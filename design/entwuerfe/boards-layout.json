@@ -502,5 +502,75 @@
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesText.dc.html": {
+  "x": 0,
+  "y": 24984,
+  "w": 1440,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Dateien · „Text scannen“ im Menü eines Bildes · dunkel · Arabisch: die erkannten Zeilen, einzeln, alle oder als Tabelle zu kopieren; gelesen wird auf dem Gerät (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "FilesTextMenu.dc.html": {
+  "x": 1520,
+  "y": 24984,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Dateien · hell · Englisch: „Text scannen“ steht im Menü eines einzelnen Bildes; bei anderen Dateien und bei mehreren fehlt der Eintrag (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfText.dc.html": {
+  "x": 0,
+  "y": 25904,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: Wörter einer gescannten Seite sind markiert; „Als Tabelle kopieren“ hält Zeilen und Spalten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfTextReading.dc.html": {
+  "x": 1040,
+  "y": 25904,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: „Text erkennen“ liest Seite für Seite neben dem Fenster; „Anhalten“ behält, was schon gelesen ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfBlack.dc.html": {
+  "x": 2080,
+  "y": 25904,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: Schwärzen – Wörter antippen oder Bereiche aufziehen; bis zur Bestätigung scheint das Wort durch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfBlackAsk.dc.html": {
+  "x": 3120,
+  "y": 25904,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: die Frage sagt, was endgültig weg ist – Text, Bildpunkte, frühere Fassungen; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ImagesText.dc.html": {
+  "x": 4160,
+  "y": 25904,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Bilder · dunkel · Englisch: jede erkannte Zeile ist im Bild umrandet, auch eine schräge, und lässt sich antippen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactImagesBlack.dc.html": {
+  "x": 5200,
+  "y": 25904,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert als neue Datei oder über die alte (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CameraDocument.dc.html": {
+  "x": 0,
+  "y": 26824,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Kamera, Dokument · hell · Englisch: nach „Als PDF speichern“ wartet die Datei auf den Text ihrer Seiten; wer nicht warten will, speichert ohne ihn (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactCameraText.dc.html": {
+  "x": 1040,
+  "y": 26824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

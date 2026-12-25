@@ -3954,3 +3954,227 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 <!-- kamera-w4: Ende -->
+
+<!-- text-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`texterkennung.py`), gebaut am 25.12.2026.
+
+## FilesText (30)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إيصال.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
+| 2 | رسالة.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
+| 3 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 4 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 5 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 6 | شاي | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 7 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 8 | قهوة | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 9 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 10 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | Entwurf Welle 4 |
+| 11 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | Entwurf Welle 4 |
+| 12 | ابحث هنا | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | Entwurf Welle 4 |
+| 13 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | Entwurf Welle 4 |
+| 14 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | Entwurf Welle 4 |
+| 15 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | Entwurf Welle 4 |
+| 16 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | Entwurf Welle 4 |
+| 17 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | Entwurf Welle 4 |
+| 18 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | Entwurf Welle 4 |
+| 19 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | Entwurf Welle 4 |
+| 20 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | Entwurf Welle 4 |
+| 21 | المجلد الرئيسي | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 22 | المستندات | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 23 | التنزيلات | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 24 | الصور | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 25 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | Entwurf Welle 4 |
+| 26 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | Entwurf Welle 4 |
+| 27 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | Entwurf Welle 4 |
+| 28 | تصغير | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 29 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 30 | إغلاق | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## FilesTextMenu (28)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Open | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
+| 2 | Scan text | `text.scan` | Reads the text in the selected picture on this device; the window shows what was found, line by line. | Entwurf Welle 4 |
+| 3 | Copy | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | Entwurf Welle 4 |
+| 4 | Rename | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | Entwurf Welle 4 |
+| 5 | Move to trash | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | Entwurf Welle 4 |
+| 6 | Receipt.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
+| 7 | Letter.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | Entwurf Welle 4 |
+| 8 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | Entwurf Welle 4 |
+| 9 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | Entwurf Welle 4 |
+| 10 | Search here | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | Entwurf Welle 4 |
+| 11 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | Entwurf Welle 4 |
+| 12 | Show as list | `files.view` | Switches the folder between grid and list. | Entwurf Welle 4 |
+| 13 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | Entwurf Welle 4 |
+| 14 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | Entwurf Welle 4 |
+| 15 | Home | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | Entwurf Welle 4 |
+| 16 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | Entwurf Welle 4 |
+| 17 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | Entwurf Welle 4 |
+| 18 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | Entwurf Welle 4 |
+| 19 | Home folder | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 20 | Documents | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 21 | Downloads | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 22 | Pictures | `files.place` | Opens the place in this window. | Entwurf Welle 4 |
+| 23 | Eject KINGSTON drive | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | Entwurf Welle 4 |
+| 24 | KINGSTON drive | `files.drive` | Opens the mounted drive in this window. | Entwurf Welle 4 |
+| 25 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | Entwurf Welle 4 |
+| 26 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 27 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 28 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## PdfText (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | التعرّف على النص | `pdf.text.scan` | Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied. | Entwurf Welle 4 |
+| 2 | نسخ | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 3 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 4 | حفظ | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | Entwurf Welle 4 |
+| 5 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 6 | شاي | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 8 | قهوة | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 9 | 4.20 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 10 | المجموع | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 11 | 7.70 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 12 | نص | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | Entwurf Welle 4 |
+| 13 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## PdfTextReading (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Stop | `text.stop` | Stops the reading; what was read so far stays. | Entwurf Welle 4 |
+| 2 | Copy | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 4 | Save | `pdf.text.save` | Saves the recognised words into the file (Ctrl+S); every other program finds them there. | Entwurf Welle 4 |
+| 5 | Close | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 6 | Tee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 7 | 3.50 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 8 | Coffee | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 9 | 4.20 | `pdf.text.mark` | Dragging marks the words from here to there; a double click marks one. | Entwurf Welle 4 |
+| 10 | Text | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | Entwurf Welle 4 |
+| 11 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 12 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## PdfBlack (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Black out | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | Entwurf Welle 4 |
+| 2 | Discard | `black.discard` | Takes all marks back; nothing was changed. | Entwurf Welle 4 |
+| 3 | Tenant: | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 4 | Anna | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 5 | Berger | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 6 | Rent: | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 7 | 850 | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 8 | EUR | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 9 | Text | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | Entwurf Welle 4 |
+| 10 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 11 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## PdfBlackAsk (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `black.no` | Changes nothing (has the focus). | Entwurf Welle 4 |
+| 2 | حجب | `black.yes` | The text under the marks leaves the document – also its hidden text, its picture parts and its earlier versions. | Entwurf Welle 4 |
+| 3 | حجب | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | Entwurf Welle 4 |
+| 4 | تجاهل | `black.discard` | Takes all marks back; nothing was changed. | Entwurf Welle 4 |
+| 5 | المستأجر: | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 6 | أنس | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 7 | الإيجار: | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 8 | 850 | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 9 | نص | `pdf.text` | Shows or hides the text bar; while it is shown, dragging marks words. | Entwurf Welle 4 |
+| 10 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 11 | تصغير | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## ImagesText (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Text | `images.text` | Reads the text in the picture and shows or hides the text bar. | Entwurf Welle 4 |
+| 2 | Copy all | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 3 | Copy as table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 4 | Black out | `black.start` | Marks what is to be blacked out: tap words, or drag a box over anything. Marked words are taken over at once. | Entwurf Welle 4 |
+| 5 | Close | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 6 | Tee | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 7 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 8 | Coffee | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 9 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 10 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 11 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 12 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## CompactImagesBlack (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | نص | `images.text` | Reads the text in the picture and shows or hides the text bar. | Entwurf Welle 4 |
+| 2 | حجب | `black.go` | Blacks out for good. In a document it asks first; in a picture the pixels are painted over, and undo brings them back until the picture is saved. | Entwurf Welle 4 |
+| 3 | تجاهل | `black.discard` | Takes all marks back; nothing was changed. | Entwurf Welle 4 |
+| 4 | شاي | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 5 | 3.50 | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 6 | قهوة | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+| 7 | 4.20 | `black.mark` | Marks this word, or takes the mark back. | Entwurf Welle 4 |
+
+## CameraDocument (15)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Read text | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | Entwurf Welle 4 |
+| 2 | Discard pages | `camera.discard` | Throws the scanned pages away. | Entwurf Welle 4 |
+| 3 | Save without the text | `camera.finish.now` | Shown while pages are still being read: saves at once, without the text that is missing. | Entwurf Welle 4 |
+| 4 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 5 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 6 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 7 | Scan page | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
+| 8 | How pages are stored | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | Entwurf Welle 4 |
+| 9 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 10 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 11 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 12 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 13 | Minimize | `win.min` | Minimises the window. | Entwurf Welle 4 |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | Entwurf Welle 4 |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | Entwurf Welle 4 |
+
+## CompactCameraText (20)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | التعرّف على النص | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | Entwurf Welle 4 |
+| 2 | حفظ كملف PDF | `camera.finish` | Saves the pages as one PDF; their words lie invisibly over the pictures. | Entwurf Welle 4 |
+| 3 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 4 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 5 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 6 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | Entwurf Welle 4 |
+| 7 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 10 | كيف تُحفظ الصفحات | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | Entwurf Welle 4 |
+| 11 | مسح الصفحة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
+| 12 | شاي | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 13 | 3.50 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 14 | قهوة | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 15 | 4.20 | `text.line` | Copies this one line. | Entwurf Welle 4 |
+| 16 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | Entwurf Welle 4 |
+| 17 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | Entwurf Welle 4 |
+| 18 | إغلاق | `text.close` | Puts the text away (Escape). | Entwurf Welle 4 |
+| 19 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | Entwurf Welle 4 |
+| 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | Entwurf Welle 4 |
+
+<!-- text-w4: Ende -->
