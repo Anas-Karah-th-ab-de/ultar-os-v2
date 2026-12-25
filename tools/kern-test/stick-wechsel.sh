@@ -5,8 +5,8 @@
 # memory; put in again it is a new drive with the files written before. fsck finds nothing on both.
 # A third disk is prepared to do harm: the chains of its folders run in a circle; it is read all the same, and soon.
 # So are two last sticks (stick_falsch.py): one names blocks of 256 bytes, one a configuration of 4 bytes; they are turned
-# away and the system goes on. In a second run with one processor a hub of 120 ports stops answering: it is left alone. So
-# does a keyboard of 15 interfaces: it is waited for seconds, not minutes.
+# away and the system goes on. In a second run with one processor a keyboard of 15 interfaces does not answer: it is waited for
+# seconds, not minutes. A hub of 120 ports stops answering: it is left alone.
 # Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
 # `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
@@ -81,9 +81,9 @@ steps+=("!device_add usb-storage,id=u3,bus=xhci.0,drive=sfat" "?nachtraeglich" "
 MONITOR="$T/mon" QARGS="$Q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-60}" timeout 900 python3 tools/kern-test/qtest.py "$T/esp.img" "${steps[@]}" > "$LOG" 2>&1 || true
 HUB="-monitor unix:$T/mon2,server,nowait -device qemu-xhci,id=xhci -chardev socket,id=stumm,path=$T/stumm -chardev socket,id=tasten,path=$T/tasten"
 MONITOR="$T/mon2" QARGS="$HUB" SMP=1 MEM=1024 WAIT="${WAIT:-60}" timeout 400 python3 tools/kern-test/qtest.py "$T/esp.img" \
-  "!device_add usb-redir,id=uh,bus=xhci.0,chardev=stumm" "?Hub mit 120" "/bin/busybox sh /bin/wechsel.sh hub" \
   "/bin/busybox sh /bin/wechsel.sh vorher" "!device_add usb-redir,id=ut,bus=xhci.0,chardev=tasten" "?device attached (Tastatur" \
-  "/bin/busybox sh /bin/wechsel.sh nachher" >> "$LOG" 2>&1 || true
+  "/bin/busybox sh /bin/wechsel.sh nachher" \
+  "!device_add usb-redir,id=uh,bus=xhci.0,chardev=stumm" "?Hub mit 120" "/bin/busybox sh /bin/wechsel.sh hub" >> "$LOG" 2>&1 || true
 fail=0
 want() { grep -aq -- "^$1" "$LOG" && echo "ok    $2" || { echo "FAIL  $2"; fail=1; }; }
 for k in fat ext4; do
