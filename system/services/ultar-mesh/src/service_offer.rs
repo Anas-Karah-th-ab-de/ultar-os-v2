@@ -42,7 +42,8 @@ impl MeshService {
     /// Opens what arrived with `app`. Empty: a file. One that was sent as such is shown by the
     /// default app (Files); one the person went on with in an app this device lacks – a letter of
     /// the phone's word processor on a computer with Ultar Office – opens in the app that opens
-    /// such files here. The app takes the keyboard with the person's press on Accept.
+    /// such files here, and so does a file of a paired device the person opened in Files. The app
+    /// takes the keyboard with the person's press on Accept, or with that double click.
     pub(super) fn open(
         &mut self,
         offer: u64,
