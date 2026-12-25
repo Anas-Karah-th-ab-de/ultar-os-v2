@@ -254,14 +254,20 @@ static void hold(long mib, long least) {
 // is not ended; should that not be enough, the largest of the session is, which only waits for that here.
 static void press(void) {
     long before = kept();
-    int st = -1;
+    int st = -1, ready[2];
+    char c = 0;
+    if (pipe(ready)) return check(0, "memory is short");
     pid_t largest = fork(), eater;
-    if (largest == 0) hold(96, 0), pause(), _exit(0);
-    usleep(300000);
-    eater = fork();
+    if (largest == 0) {
+        hold(96, 0);
+        for (;;) st = (int)write(ready[1], &c, 1), pause();
+    }
+    int holds = read(ready[0], &c, 1) == 1;
+    eater = holds ? fork() : -1;
     if (eater == 0) hold(in_the_system_group() ? 32 << 10 : 0, before / 2), _exit(1);
     waitpid(eater, &st, 0);
     kill(largest, SIGKILL), waitpid(largest, NULL, 0);
+    close(ready[0]), close(ready[1]);
     long after = kept();
     char text[96];
     snprintf(text, sizeof text, "memory is short: the names the kernel keeps go (%ld, then %ld)", before, after);
