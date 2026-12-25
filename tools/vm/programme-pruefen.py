@@ -29,10 +29,11 @@ NOT_STARTED = {}
 
 
 def own_programs():
-    """The names of the programs this workspace builds."""
+    """The names of the programs this workspace builds, and of its crates."""
     said = subprocess.run(['cargo', 'metadata', '--no-deps', '--format-version', '1', '--offline'], cwd=ROOT, check=True,
                           capture_output=True).stdout
-    return {t['name'] for p in json.loads(said)['packages'] for t in p['targets'] if 'bin' in t['kind']}
+    packages = json.loads(said)['packages']
+    return {t['name'] for p in packages for t in p['targets'] if 'bin' in t['kind']}, {p['name'] for p in packages}
 
 
 def read(path):
@@ -59,17 +60,19 @@ def configuration(tree):
             yield os.path.relpath(who, tree), path.decode()
 
 
-def missing(tree, own, left_out=()):
+def missing(tree, own, crates, left_out=()):
     out = []
+    # the longest name first (`ultar-netd` is not `ultar-net`); a name before a slash is the folder of a source file
+    word = re.compile(b'(%s)(/?)' % b'|'.join(re.escape(n.encode()) for n in sorted(own | crates, key=len, reverse=True)))
     for who, path in configuration(tree):
         if not os.path.lexists(tree + path) and os.path.basename(path) not in left_out:
             out.append(f'{path}: named in {who}')
     programs = [p for place in PLACES for p in files(tree, place) if read(p)[:4] == b'\x7fELF' or os.access(p, os.X_OK)]
     there = {os.path.basename(p) for p in programs}
-    gone = sorted(own - there - set(NOT_STARTED) - set(left_out))
+    gone = own - there - set(NOT_STARTED) - set(left_out)
     for path in programs:
-        text = read(path)
-        out += [f'{name}: named in {os.path.relpath(path, tree)}' for name in gone if name.encode() in text]
+        named = {name.decode() for name, folder in word.findall(read(path)) if not folder}
+        out += [f'{name}: named in {os.path.relpath(path, tree)}' for name in gone & named]
     return sorted(set(out))
 
 
@@ -89,28 +92,28 @@ def main():
         if os.path.isfile(what):
             unpacked(what, to)
             what = to
-        found = missing(what, own_programs(), left_out)
+        found = missing(what, *own_programs(), left_out)
     print('\n'.join('missing in the image: ' + line for line in found) or 'every program the image names is in it')
     return 1 if found else 0
 
 
 def selbsttest():
     """A small tree: whole, without a service's program, without a helper of a program."""
-    own = {'ultar-files', 'ultar-unrar', 'ultar-busd', 'ultar-extra'}
+    names = {'ultar-files', 'ultar-unrar', 'ultar-busd', 'ultar-bus', 'ultar-extra'}, {'ultar-look', 'ultar-files'}
     with tempfile.TemporaryDirectory() as tree:
         def put(path, text):
             os.makedirs(os.path.dirname(os.path.join(tree, path)), exist_ok=True)
             with open(os.path.join(tree, path), 'wb') as f:
                 f.write(text)
         put('etc/ultar/services/bus.toml', b'# not /usr/bin/ultar-none\nexec = "/usr/bin/ultar-busd"\n')
-        put('usr/bin/ultar-busd', b'\x7fELF')
+        put('usr/bin/ultar-busd', b'\x7fELF core/ultar-extra/src/lib.rs, beside ultar-busd')
         put('usr/bin/ultar-files', b'\x7fELF...listultar-unrarextract...')
         put('usr/bin/ultar-unrar', b'\x7fELF')
-        good = missing(tree, own)
+        good = missing(tree, *names)
         os.remove(os.path.join(tree, 'usr/bin/ultar-unrar'))
-        helper = missing(tree, own)
+        helper = missing(tree, *names)
         os.remove(os.path.join(tree, 'usr/bin/ultar-busd'))
-        service = missing(tree, own, {'ultar-unrar'})
+        service = missing(tree, *names, {'ultar-unrar'})
     ok = good == [] and helper == ['ultar-unrar: named in usr/bin/ultar-files'] \
         and service == ['/usr/bin/ultar-busd: named in etc/ultar/services/bus.toml']
     print('PROGRAMME-PRUEFEN: ' + ('ALLES OK' if ok else f'FEHLER {good} {helper} {service}'))
