@@ -200,6 +200,7 @@ fn takers(state: &contract::MeshState) -> Vec<Device> {
     let device = |p: &ultar_bus::messages::mesh::Peer| Device {
         id: p.id.clone(),
         name: p.name.clone(),
+        kind: p.kind,
         reachable: p.reachable,
     };
     let peers = state.peers.iter().filter(|_| state.enabled);

@@ -554,8 +554,7 @@ impl MediaApp {
         let ground = self.ui.env().palette().get(ColorRole::Ground);
         let mut data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
         if let Some(painting) = &mut self.subs.painting {
-            let film = (picture.width, picture.height);
-            for line in painting.over((film, area, self.ui.env().scale)) {
+            for line in painting.over((picture.shape, area, self.ui.env().scale)) {
                 overlay::lay(&mut data, area, line);
             }
         }

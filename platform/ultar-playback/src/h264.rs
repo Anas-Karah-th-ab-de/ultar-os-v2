@@ -5,8 +5,9 @@
 //! some back for that, so a picture that comes out is not the one just put in: the times
 //! wait here ([`H264::feed`]) and each picture takes the earliest one.
 
-use crate::video::{picture, VideoError};
-use crate::Picture;
+use crate::look::Look;
+use crate::video::VideoError;
+use crate::{shape, Picture};
 use openh264::decoder::{Decoder, DecoderConfig, Flush};
 use openh264::OpenH264API;
 use std::collections::{BTreeSet, VecDeque};
@@ -23,6 +24,8 @@ pub(crate) struct H264 {
     header: Vec<u8>,
     /// How many bytes the length of a unit takes.
     length: usize,
+    /// How the film is to be shown.
+    pub(crate) look: Look,
     /// `false` until the decoder got the parameter sets.
     primed: bool,
     waiting: BTreeSet<Duration>,
@@ -34,6 +37,10 @@ impl H264 {
     pub(crate) fn new(header: Vec<u8>, length: usize) -> Result<H264, VideoError> {
         Ok(H264 {
             decoder: decoder()?,
+            look: Look {
+                said: shape::of_stream(&header),
+                ..Look::default()
+            },
             header,
             length,
             primed: false,
@@ -56,7 +63,7 @@ impl H264 {
             self.waiting.pop_first();
         }
         let yuv = self.decoder.decode(&annex_b).ok()??;
-        let picture = picture(&yuv);
+        let picture = self.look.picture(&yuv);
         Some((self.waiting.pop_first()?, picture))
     }
 
@@ -64,7 +71,7 @@ impl H264 {
     pub(crate) fn end(&mut self) -> Option<(Duration, Picture)> {
         if self.tail.is_none() {
             let rest = self.decoder.flush_remaining().unwrap_or_default();
-            self.tail = Some(rest.iter().map(picture).collect());
+            self.tail = Some(rest.iter().map(|yuv| self.look.picture(yuv)).collect());
         }
         let picture = self.tail.as_mut()?.pop_front()?;
         Some((self.waiting.pop_first()?, picture))

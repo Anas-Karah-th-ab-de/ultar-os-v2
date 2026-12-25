@@ -158,15 +158,18 @@ fn count(n: usize, tr: &Translator) -> String {
 
 impl CalendarApp {
     /// Builds the tree anew (also after a size change); the focus stays on what it was on, and
-    /// so does the place in the list.
+    /// so does the place in the list and in the form.
     pub fn rebuild(&mut self) -> Result<(), UiError> {
         let focus = self.ui.focused().and_then(|n| self.nodes.target(n));
         let dialog = self.nodes.dialog.is_some();
-        let offset = self.scroll.and_then(|n| self.ui.scroll_offset(n).ok());
+        let offset = |n: NodeId| self.ui.scroll_offset(n).ok();
+        let (list, form) = (self.scroll.and_then(offset), self.fields.and_then(offset));
         self.build()?;
         self.show_said()?;
-        if let (Some(node), Some(offset)) = (self.scroll, offset) {
-            self.ui.set_scroll_offset(node, offset)?;
+        for (node, offset) in [(self.scroll, list), (self.fields, form)] {
+            if let (Some(node), Some(offset)) = (node, offset) {
+                self.ui.set_scroll_offset(node, offset)?;
+            }
         }
         // a sheet that opens or closes sets the focus itself
         if dialog == self.nodes.dialog.is_some() {
@@ -180,7 +183,7 @@ impl CalendarApp {
 
     fn build(&mut self) -> Result<(), UiError> {
         self.nodes = Nodes::default();
-        self.scroll = None;
+        (self.scroll, self.fields) = (None, None);
         self.ui.clear();
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));

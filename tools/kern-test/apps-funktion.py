@@ -145,7 +145,9 @@ def place_of(found, phrase):
         part = found[i:i + len(want)]
         if all(w in f[0].lower() for w, f in zip(want, part)):
             return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
-    return None
+    # the words of a button read as one ("Allowonce", CI 25.12.2026): only the whole phrase counts then
+    one = [f[1] for f in found if len(want) > 1 and f[0].lower().strip("|[]()….") == "".join(want)]
+    return ((one[0][0] + one[0][2]) // 2, (one[0][1] + one[0][3]) // 2) if one else None
 
 
 class Machine(vmin.Vm):

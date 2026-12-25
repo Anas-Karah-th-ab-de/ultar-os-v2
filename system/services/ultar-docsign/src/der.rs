@@ -130,6 +130,13 @@ impl<'a> Fields<'a> {
         self.next(tag).map(Self)
     }
 
+    /// The next element, whole, whatever it is.
+    pub fn any(&mut self) -> Option<&'a [u8]> {
+        let (element, rest) = whole(self.0)?;
+        self.0 = rest;
+        Some(element)
+    }
+
     /// Goes past the next element, whatever it is.
     pub fn skip(&mut self) -> Option<()> {
         self.0 = whole(self.0)?.1;

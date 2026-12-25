@@ -108,6 +108,8 @@ struct Job {
 pub(crate) struct Changed {
     pub bytes: Vec<u8>,
     pub say: Option<&'static str>,
+    /// Who made the time stamp of the signature the message is about.
+    pub stamped_by: String,
     /// The pages have other words than before (reading a scan, blacking out).
     pub words: bool,
 }
@@ -117,6 +119,7 @@ impl From<Vec<u8>> for Changed {
         Changed {
             bytes,
             say: None,
+            stamped_by: String::new(),
             words: false,
         }
     }
@@ -229,6 +232,8 @@ pub(crate) struct Edit {
     pub ask: Option<EditAsk>,
     /// A message for the edit bar (a key).
     pub status: Option<&'static str>,
+    /// The name in it: who made the time stamp.
+    pub stamped_by: String,
     /// Night mode.
     pub night: bool,
     pub engine: Option<TextEngine>,
@@ -387,6 +392,7 @@ impl App {
                 let first = again.then(|| self.edit.steps.back()).flatten();
                 self.edit.steps.made(first.unwrap_or(before));
                 self.edit.status = Some(new.say.unwrap_or(job.done));
+                self.edit.stamped_by = new.stamped_by;
                 self.show_bytes(Arc::new(new.bytes), job.page, new.words)?;
             }
             Err(key) => self.edit.status = Some(key),
