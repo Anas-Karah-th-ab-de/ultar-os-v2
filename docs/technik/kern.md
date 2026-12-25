@@ -67,6 +67,15 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+- **Feste Adressen ab 4 GiB** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): Unter 16 TiB liegt in der Sicht, die alle
+  Programme teilen, der Speicher der Maschine. Besteht ein Programm dort auf einer Adresse (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist
+  selbst dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon
+  abgebildet hat. Das verlangen 64-Bit-Programme für Windows, meist `0x140000000`. Alle anderen behalten die gemeinsame Sicht und ihre
+  Zufallsadressen. Es geht nur, solange das Programm einen einzigen Faden hat; danach antwortet der Kern wie zuvor mit `ENOMEM`. Umgeschaltet
+  wird je Systemaufruf, mit PCID, wo der Prozessor es hat. `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`,
+  `winetest`.
+- **Programmgrenze** (`brk`): Eine Abbildung, die ein Programm im noch freien Raum darüber verlangt, bekommt es, und die Grenze wächst nur bis
+  dorthin (seit 25.12.2026; davor wuchs sie darüber hinweg). Prüfung: `winetest`.
 - **Private Abbildungen einer Datei** (`shm.rs`, `lend` und `copy`), mit denen sich jedes Programm und jede Bibliothek lädt: Wird nur gelesen,
   teilen alle die Seiten der Datei; eine eigene Kopie entsteht, wenn `mprotect` sie schreibbar macht. Schreibbare werden stückweise kopiert.
   Bis 25.12.2026 brauchte jede ab 64 MiB einen Puffer ihrer Größe am Stück: Ultar Office (152 MiB) startete nach anderthalb Stunden mit
