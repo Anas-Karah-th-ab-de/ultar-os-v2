@@ -154,6 +154,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
 | IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
+| Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 
 ## Grenzen
 
