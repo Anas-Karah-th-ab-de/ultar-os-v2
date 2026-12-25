@@ -879,4 +879,13 @@ stuecke = ["programme", "abbild"]
 umgebung = { WAIT = "180" }
 rot = 'FAIL  VMWARE-INPUT'
 
+[[probe]]
+tor = ["ABBILD-OHNE-VERBUND"]
+fehler = "the settings of an image without the device mesh keep its page"
+datei = "tools/vm/system-apps.sh"
+alt = '[ "${OHNE_VERBUND:-0}" = 1 ] && settings='
+neu = '[ "${OHNE_VERBUND:-0}" = nie ] && settings='
+stuecke = []
+rot = 'ABBILD-OHNE-VERBUND: FEHLER .Einstellungen ohne --without mesh'
+
 [ohne]

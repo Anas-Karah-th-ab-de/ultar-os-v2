@@ -620,10 +620,10 @@ impl Request {
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
             Request::CaptureWindow { .. } => super::remote::CAPTURE_WINDOW,
             Request::ViewerInput { .. } => super::remote::VIEWER_INPUT,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
-            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             _ => 0,
         }
     }
