@@ -161,6 +161,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
 | Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
+| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

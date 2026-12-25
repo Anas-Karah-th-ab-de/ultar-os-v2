@@ -71,6 +71,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | Zurückgehen auf die vorige Fassung: Gerätepaket; die alte App startete erst nach einer Behebung, die am Gerät offen ist (2.13) |
 | Bausteine für Linux-, Windows- und Android-Programme | Angebot am Gerät, 25.12.2026; Einbau aus dem Store: Gerätepaket | Einbau am Gerät offen (2.21a) |
 | Kamera-App | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026: Foto, Video mit Ton, Codes | am Gerät offen (9.11) |
+| USB-Headset: Musik, Sprachausgabe, Mikrofon, abziehen und anstecken | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026 | am Gerät offen; ein Gespräch darüber braucht ein Modem (4.1a, 8.2c) |
 | Fernansicht | Gerätepaket, zwei Installationen: fragen, sehen, tippen, beenden, nur ein Fenster zeigen | zwei echte Geräte fehlen (11.18, 6.7) |
 | Telefon | QEMU | echter Anruf ungeprüft (7.4) |
 | Drucken | Gerätepaket mit einem Ersatzdrucker als Programm | echter Drucker ungeprüft (11.20) |

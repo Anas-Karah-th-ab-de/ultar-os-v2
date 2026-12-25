@@ -28,7 +28,7 @@ sind aber nicht geprüft.
 | USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage: 40 Minuten am Gerät ohne Einfrieren (25.12.2026), ab Werk aus, bis ein zweiter Lauf gut ist |
 | Ton Intel HDA | Kern; Prozess mit Schalter | Gerät | Wiedergabe über den Prozess; hören, was das Mikrofon aufnimmt |
 | Älterer Ton (AC'97) | Kern; Prozess mit Schalter | QEMU, Wiedergabe und Aufnahme | echte Karte |
-| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät (Logitech C920, 21.12.2026); Kamera-App, Codes und Kameras ohne MJPEG in QEMU mit dem Prüfgerät (25.12.2026) | eine USB-Tonkarte je Prozess; Kamera-App am Gerät |
+| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät (Logitech C920, 21.12.2026); Kamera-App, Codes, Kameras ohne MJPEG und Headset in QEMU mit dem Prüfgerät (25.12.2026) | eine USB-Tonkarte je Prozess; Kamera-App am Gerät |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
 | Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
 | Intel-Grafik rechnen | Kern | Gerät (Sprachmodell mit 23,5 Token je Sekunde, 24.12.2026) | Neustart nach Absturz |
@@ -60,7 +60,7 @@ bestimmte Kamera, Tastatur oder ein bestimmter Router verhält; das bleibt offen
 |---|---|---|
 | USB-Tastatur und -Maus | Firmware-Menü und System am Referenzgerät bedient (Gerät, seit 19.12.2026) | US-Belegung |
 | USB-Kamera mit Mikrofon: MJPEG 640 × 480 oder nur unkomprimiert (YUY2, 320 × 240) | Bild, Foto, Video mit Ton, Codes (QEMU mit dem Gerätepaket, 25.12.2026) | je eine feste Bildgröße |
-| USB-Headset | noch kein Ergebnis | misst Pegel und Tonhöhe, beurteilt keinen Klang |
+| USB-Headset | Musik, Sprachausgabe und Mikrofon, auch nach dem Abziehen und Anstecken mitten in der Musik (QEMU/KVM, 25.12.2026) | misst Pegel und Tonhöhe, beurteilt keinen Klang; unter voller Last setzte der Ton in der virtuellen Maschine 1 bis 40 ms aus |
 | Bluetooth-Tastatur mit Maus (LE) | koppeln, tippen, zeigen, von selbst wiederkommen, auch unter wechselnden Adressen (QEMU mit der echten Karte BE200, 25.12.2026) | kein klassisches Bluetooth |
 | WLAN-Zugangspunkt und WLAN-Gast (2,4 GHz, 802.11n, WPA2 und WPA3) | noch kein Ergebnis | kein 5 GHz, kein 802.11ac, nicht zwei Zugangspunkte zugleich; sein Netz führt nicht ins Internet |
 
