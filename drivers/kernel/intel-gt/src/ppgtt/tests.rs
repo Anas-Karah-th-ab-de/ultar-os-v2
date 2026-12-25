@@ -282,3 +282,29 @@ fn mapped_names_the_memory_behind_every_address_once() {
     pt.unmap(&mut m, 5 * MIB2, 512).unwrap();
     assert!(pt.mapped(&mut m).is_empty());
 }
+
+#[test]
+fn the_chips_own_memory_is_marked_and_no_memory_to_anybody_else() {
+    let mut m = Mem::default();
+    let mut pt = Ppgtt::new(&mut m).unwrap();
+    // 512 pages that follow each other from a 2 MiB boundary: still single pages, each with the mark
+    let phys: Vec<u64> = (0..512)
+        .map(|k| (MIB2 + k * PAGE) | DEVICE_MEMORY)
+        .collect();
+    assert_eq!(pt.map_cached(&mut m, 4 * MIB2, &phys, 2), Ok(0));
+    pt.map(&mut m, 6 * MIB2, &[0x9000]).unwrap();
+    let entry = {
+        let leaf = pt.leaf(&mut m, 4 * MIB2, false).unwrap().unwrap();
+        m.read(leaf, 3)
+    };
+    assert_eq!(entry & ADDR, MIB2 + 3 * PAGE);
+    assert_eq!(entry & DEVICE_MEMORY, DEVICE_MEMORY);
+    assert_eq!(pt.lookup(&mut m, 4 * MIB2 + 3 * PAGE), None);
+    assert_eq!(pt.mapped(&mut m), vec![(9, 9)]);
+    // it is mapped all the same: the range is taken until it is given back
+    assert!(pt.map(&mut m, 4 * MIB2, &[0x9000]).is_err());
+    pt.unmap(&mut m, 4 * MIB2, 512).unwrap();
+    pt.map(&mut m, 4 * MIB2, &[0x9000]).unwrap();
+    // any other low bit is still no page address
+    assert!(pt.map(&mut m, 8 * MIB2, &[0x9000 | 1 << 10]).is_err());
+}

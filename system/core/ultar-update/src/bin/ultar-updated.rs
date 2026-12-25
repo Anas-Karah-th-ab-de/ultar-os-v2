@@ -11,14 +11,17 @@
 //! privilege gain; it runs as root on purpose (it writes the slots and the boot control). It
 //! reports readiness to `ultar-init` once it is registered on the bus. `SIGTERM`/`SIGINT` end
 //! it: a running operation stops at its next checkpoint without clean-up (every point is safe,
-//! as for a power loss), the bus connection is closed, exit code 0.
+//! as for a power loss), the bus connection is closed, exit code 0. With `ULTAR_IDLE_STOP`
+//! (`idle_stop` of its service file) it also ends, with exit code 0, when nobody needed it for
+//! that long; a call, its timer or a drive starts it again.
 
 #![forbid(unsafe_code)]
 
 use std::process::ExitCode;
 use ultar_i18n::{Arg, Lang, Translator};
-use ultar_service::log::{LogTarget, LoggerConfig};
+use ultar_service::log::{Level, LogTarget, LoggerConfig, Record};
 use ultar_service::{exit, Right, RightSet, Runtime, ServiceSpec};
+use ultar_update::contract::SERVICE;
 use ultar_update::daemon::{parse_args, run, DaemonArgs, DaemonError, Hooks, SOCKET_ENV};
 use ultar_update::msg::{lang_hint, translator};
 use ultar_update::version::Version;
@@ -90,9 +93,14 @@ fn serve(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
         ];
         eprintln!("{}", tr.t_args("update.daemon.adopted", &args));
     };
+    let left = || {
+        let record = Record::new(Level::Info, "svc.leave").word("service", SERVICE);
+        runtime.logger().emit(record.word("why", "quiet"));
+    };
     let hooks = Hooks {
         ready: &mut ready,
         adopted: &adopted,
+        left: &left,
         on_stop: &on_stop,
     };
     match run(args, hooks) {

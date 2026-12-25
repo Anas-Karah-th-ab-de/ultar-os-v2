@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest forktest tastebild
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest forktest tastebild
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -18,8 +18,8 @@ lauscher: lauscher.c
 	gcc -O2 -static -o $@ $<
 zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest.h
 	gcc -O2 -Wall -Wextra -static -o $@ zelltest.c zelltest-zelle.c zelltest-kennungen.c
-grenztest: grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
-	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c
+grenztest: grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-angriff.c grenztest-stuecke.c
 # the security reviewer's attack program (its --dos modes are run by grenztest)
 ausbruch: ../../../tools/kern-test/attacks/ausbruch.c
 	gcc -O2 -static -pthread -Wno-unused-result -o $@ $<
@@ -30,8 +30,8 @@ rechtetest: rechtetest.c
 geraetetest: geraetetest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # wake-ups: posix_spawn/vfork at execve, AF_UNIX shutdown/close, accept, signalfd with threads
-weckertest: weckertest.c
-	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
+weckertest: weckertest.c weckertest-signale.c
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ weckertest.c weckertest-signale.c
 # waiting per object: an event wakes the threads waiting for exactly this object (weckziel.sh)
 weckziel: weckziel.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
@@ -47,6 +47,9 @@ fenstertest: fenstertest.c fenstertest-geraete.c fenstertest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ fenstertest.c fenstertest-geraete.c
 # installer mode: whole-disk nodes, rights, the boot disk never a target (tools/kern-test/installer-disk.sh)
 installtest: installtest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# from a key press to the changed picture in /dev/fb0, on a device with a text field in focus
+tastebild: tastebild.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # device nodes of the privileged services: /dev/ultar/uinput (virtual input devices) and /dev/ultar/hciN
 bttest: bttest.c
@@ -121,8 +124,8 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest.h
-	gcc -O2 -Wall -Wextra -static -o $@ fdtest.c fdtest-absender.c
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ fdtest.c fdtest-absender.c fdtest-datei.c
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)
 neustart-ultar: neustart-ultar.c
@@ -163,3 +166,6 @@ ip6test: ip6test.c
 # the tunnel interface and the VPN lock (vpn-sperre.sh)
 tuntest: tuntest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
+# what fork shares and when it is copied (tools/kern-test/fork-kopie.sh)
+forktest: forktest.c forktest-wege.c forktest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ forktest.c forktest-wege.c

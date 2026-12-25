@@ -3,7 +3,7 @@
 //! children), `WNOHANG`, and `WNOWAIT` (the child stays a zombie). Wine and Python wait this way.
 
 use crate::proc::{Proc, State, PROCS};
-use crate::syscall::{put, with};
+use crate::syscall::{put, ready_for, with};
 
 const ECHILD: i64 = 10;
 const EFAULT: i64 = 14;
@@ -79,6 +79,9 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
         },
         _ => return Outcome::Val(-EINVAL),
     };
+    if info != 0 && !ready_for(&[(info, 128)], 128) {
+        return Outcome::Val(-EFAULT);
+    }
     let mut ps = PROCS.lock();
     let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && target.matches(c);
     if !ps.iter().any(|c| mine(&c)) {

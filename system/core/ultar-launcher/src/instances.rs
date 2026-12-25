@@ -8,6 +8,7 @@ use crate::manifest::Restart;
 use crate::open::Opening;
 use crate::plan::{self, Prepared};
 use crate::policy::{History, Next};
+use crate::relay;
 use crate::spawn::{self, Events, Handshake, START_DEADLINE};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -171,6 +172,8 @@ struct Watcher {
     log_name: String,
     /// A line of the app is with the service for apps from other systems right now.
     relaying: Arc<std::sync::atomic::AtomicBool>,
+    /// The runtime of an Android app said that the app's memory is used up.
+    memory_out: std::sync::atomic::AtomicBool,
 }
 
 /// Longest wait for the answer to an Android app's line: the person may be asked in the
@@ -179,23 +182,10 @@ const RELAY_WAIT: Duration = Duration::from_secs(62);
 /// Longest wait for telling the service that an Android app ended.
 const ENDED_WAIT: Duration = Duration::from_secs(2);
 
-/// Whether the lines of the app `key` are passed on: the UI of an Android app, which the
-/// service for apps from other systems registered under `foreign.apk-…`.
-pub(crate) fn relays(key: &Key) -> bool {
-    key.1 == Role::Ui && key.0.as_str().starts_with("foreign.apk-")
-}
-
-fn relay_line_ok(line: &str) -> bool {
-    line.len() <= ultar_bus::messages::foreign::MAX_ANDROID_LINE
-        && line.bytes().all(|b| b.is_ascii_graphic() || b == b' ')
-        // `ended` is the launcher's own word, never an app's
-        && line != "ended"
-}
-
 impl Events for Watcher {
     fn relay(&self, line: &str, back: &spawn::Back) {
         use std::sync::atomic::Ordering;
-        if !relay_line_ok(line) || self.relaying.swap(true, Ordering::SeqCst) {
+        if !relay::line_ok(line) || self.relaying.swap(true, Ordering::SeqCst) {
             // one line at a time: an app cannot queue questions to the person
             return back.write("error");
         }
@@ -223,17 +213,22 @@ impl Events for Watcher {
     }
 
     fn line(&self, stream: Stream, text: &str) {
+        if relay::relays(&self.key) && relay::memory_out(text) {
+            self.memory_out
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         let mut output = lock(&self.launcher.output);
         output.push(&self.log_name, stream, text);
         output.pump(Instant::now());
     }
 
     fn ended(&self, exit: Exit) {
-        if relays(&self.key) {
+        if relay::relays(&self.key) {
             // "this time only" and the app's notifications end with the app
+            let memory_out = self.memory_out.load(std::sync::atomic::Ordering::SeqCst);
             let call = AndroidLine {
                 id: self.key.0.as_str().to_owned(),
-                line: "ended".to_owned(),
+                line: relay::ended_line(memory_out, exit).to_owned(),
             };
             if let Some(client) = lock(&self.launcher.bus).clone() {
                 let _ = client.call(&call, ENDED_WAIT);
@@ -337,7 +332,7 @@ impl Core {
 
 /// What the cell of `key` gets as its standard input; its program is told where it matters.
 fn input_of(key: &Key, prepared: &mut Prepared) -> spawn::Input {
-    if relays(key) {
+    if relay::relays(key) {
         spawn::Input::Relay
     } else if crate::cellfiles::has_channel(key) {
         let name = ultar_bus::cellfiles::CHANNEL_ENV.to_owned();
@@ -454,6 +449,7 @@ impl Launcher {
             generation,
             log_name: key.0.log_name(),
             relaying: Arc::default(),
+            memory_out: std::sync::atomic::AtomicBool::default(),
         })
     }
 
@@ -552,32 +548,5 @@ impl Launcher {
         }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
-    }
-}
-
-#[cfg(test)]
-mod relay_tests {
-    use super::*;
-
-    #[test]
-    fn only_the_ui_of_an_android_app_is_passed_on() {
-        let key = |id: &str, role| (AppId::new(id).unwrap(), role);
-        assert!(relays(&key("foreign.apk-chat", Role::Ui)));
-        assert!(!relays(&key("foreign.apk-chat", Role::Service)));
-        assert!(!relays(&key("foreign.deb-mousepad", Role::Ui)));
-        assert!(!relays(&key("foreign.exe-apk-tool", Role::Ui)));
-        assert!(!relays(&key("files", Role::Ui)));
-    }
-
-    #[test]
-    fn a_passed_on_line_is_short_printable_and_never_the_launchers_own_word() {
-        assert!(relay_line_ok("ask android.permission.CAMERA"));
-        assert!(relay_line_ok("notify 3 61 -"));
-        assert!(!relay_line_ok("ended"));
-        assert!(!relay_line_ok("ask android.permission.CAMERA\u{1b}[2J"));
-        assert!(!relay_line_ok("ask \u{0645}"));
-        assert!(!relay_line_ok(
-            &"a".repeat(ultar_bus::messages::foreign::MAX_ANDROID_LINE + 1)
-        ));
     }
 }

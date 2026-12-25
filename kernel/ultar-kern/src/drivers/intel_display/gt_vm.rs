@@ -11,7 +11,7 @@ use super::gt_exec::{invalidate, quiesce, HUGE_ENTRIES, PAT_ASKED};
 use super::gt_run::Runtime;
 use alloc::vec::Vec;
 use core::sync::atomic::Ordering;
-use ultar_intel_gt::ppgtt::{Ppgtt, Tables};
+use ultar_intel_gt::ppgtt::{Ppgtt, Tables, DEVICE_MEMORY};
 use ultar_intel_gt::uapi::Errno;
 
 /// `VM_BIND` map: `pages` at `va` in address space `vm` with cache attribute `pat`. Fails:
@@ -28,8 +28,14 @@ pub(super) fn map(
     if let Some(n) = PAT_ASKED.get(pat as usize) {
         n.fetch_add(pages.len() as u64, Ordering::Relaxed);
     }
-    // into the GPU's domain first (merged into runs, one IOMMU invalidation)
-    let runs = ultar_iommu::space::runs_of(pages);
+    // into the GPU's domain first (merged into runs, one IOMMU invalidation); the chip's own memory is not
+    // reached through the IOMMU
+    let runs = if pages.iter().any(|p| p & DEVICE_MEMORY != 0) {
+        let ram: Vec<u64> = pages.iter().copied().filter(|p| p & DEVICE_MEMORY == 0).collect();
+        ultar_iommu::space::runs_of(&ram)
+    } else {
+        ultar_iommu::space::runs_of(pages)
+    };
     if !crate::iommu::dma_map(dev.dma_dev(), &runs) {
         return Err(Errno::NoMem);
     }

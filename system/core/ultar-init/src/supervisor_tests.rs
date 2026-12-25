@@ -44,6 +44,9 @@ fn spec(name: &str, body: &str) -> ServiceSpec {
     ServiceSpec::parse(body, name).unwrap()
 }
 
+/// A service that sleeps until it is called, and does not stay when nobody needs it.
+const SLEEPS: &str = "restart = \"on-failure\"\nwake = [\"call:x\"]\nidle_stop = 60";
+
 fn supervisor(dir: &std::path::Path, specs: Vec<ServiceSpec>) -> Supervisor {
     let env = Environment {
         launcher: fake_launcher(dir),
@@ -398,6 +401,78 @@ fn a_topic_wakes_its_service_once() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// A drive has no fixed name: a trigger that ends in `*` wakes its service for every new entry
+/// of the folder, not for one that is still there; two services of one path are both woken.
+#[test]
+fn every_new_entry_of_a_folder_wakes_its_services() {
+    let dir = temp("entries");
+    let media = dir.join("media");
+    std::fs::create_dir_all(media.join("disk-0")).unwrap();
+    let file = format!(
+        "exec = \"/bin/true\"\nmanual = true\nrestart = \"on-failure\"\nidle_stop = 60\n\
+         wake = [\"path:{}/usb*\"]",
+        media.display()
+    );
+    let mut sup = supervisor(&dir, vec![spec("one", &file), spec("two", &file)]);
+    let start = Instant::now();
+    let after = |s: u64| start + Duration::from_secs(s);
+    let states = |s: &Supervisor| [s.state_of("one"), s.state_of("two")];
+    let starts = |s: &Supervisor| s.status().iter().map(|u| u.restarts).sum::<u32>();
+    sup.tick(start);
+    assert_eq!(states(&sup), [Some(ServiceState::Stopped); 2], "another name");
+    std::fs::create_dir(media.join("usb0-0")).unwrap();
+    sup.tick(after(3));
+    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    // it is still there: nothing new
+    sup.tick(after(600));
+    assert_eq!(starts(&sup), 0);
+    // a second drive, and the first one put in again
+    std::fs::create_dir(media.join("usb1-0")).unwrap();
+    sup.tick(after(603));
+    assert_eq!(starts(&sup), 2);
+    std::fs::remove_dir(media.join("usb0-0")).unwrap();
+    sup.tick(after(606));
+    std::fs::create_dir(media.join("usb0-0")).unwrap();
+    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    sup.tick(after(609));
+    assert_eq!(starts(&sup), 4);
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
+/// A topic that is published while its service is just ending is not lost: the service is
+/// started once more. One that heard it and went on for a while is not.
+#[test]
+fn a_topic_in_the_last_moment_of_its_service_starts_it_again() {
+    let dir = temp("lastmoment");
+    let brief = "exec = \"/bin/sh\"\nargs = [\"-c\", \"sleep 0.4\"]\nmanual = true\n\
+                 restart = \"on-failure\"\nwake = [\"topic:mesh.peer\"]\nidle_stop = 60";
+    let mut sup = supervisor(&dir, vec![spec("hears", brief)]);
+    let restarts = |s: &Supervisor| s.status()[0].restarts;
+    let rests = |s: &Supervisor| s.state_of("hears") == Some(ServiceState::Done);
+    let now = Instant::now();
+    sup.tick(now);
+    sup.wake("topic:mesh.peer", "system.meshd", now);
+    assert_eq!(sup.state_of("hears"), Some(ServiceState::Running));
+    // long ago when it ends: it has heard it
+    let Some(long_ago) = now.checked_sub(Duration::from_secs(10)) else {
+        return;
+    };
+    sup.wake("topic:mesh.peer", "system.meshd", long_ago);
+    assert!(drive(&mut sup, rests));
+    assert_eq!(restarts(&sup), 0);
+    // now it runs again, and is wanted in the moment it ends
+    sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
+    assert_eq!(restarts(&sup), 1);
+    sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
+    assert!(drive(&mut sup, |s| restarts(s) == 2));
+    // … and then rests, because nobody wanted it again
+    assert!(drive(&mut sup, rests));
+    assert_eq!(restarts(&sup), 2);
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
 #[test]
 fn a_path_that_appears_and_a_timer_wake_their_services() {
     let dir = temp("pathtimer");
@@ -437,13 +512,16 @@ fn a_one_time_step_says_so_on_its_exit_line() {
                 "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 3\"]\noneshot = true",
             ),
             spec("daemon", "exec = \"/bin/sh\"\nargs = [\"-c\", \"exit 0\"]"),
+            spec("sleeper", &format!("exec = \"/bin/true\"\n{SLEEPS}")),
+            spec("faulty", &format!("exec = \"/bin/false\"\n{SLEEPS}")),
+            spec("ended", &format!("exec = \"/bin/sleep\"\nargs = [\"30\"]\n{SLEEPS}")),
         ],
     );
     let seen = std::rc::Rc::clone(&lines);
     sup.journal = Box::new(move |line| seen.borrow_mut().push(line.to_owned()));
     assert!(drive(&mut sup, |_| {
         let l = lines.borrow();
-        ["named", "plain", "broken", "daemon"]
+        ["named", "plain", "broken", "daemon", "sleeper", "faulty"]
             .iter()
             .all(|n| l.iter().any(|x| x.starts_with(&format!("exit {n} "))))
     }));
@@ -477,8 +555,14 @@ fn a_one_time_step_says_so_on_its_exit_line() {
         "{}",
         exit_of("daemon")
     );
+    // a service that ends because nobody needs it is at rest; a failure of it is one, and so
+    // is not what the service manager itself ended
+    assert!(exit_of("sleeper").ends_with(" at rest"), "{}", exit_of("sleeper"));
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
+    for name in ["daemon", "faulty", "ended"] {
+        assert!(!exit_of(name).contains("rest"), "{}", exit_of(name));
+    }
 }
 
 #[test]
@@ -487,7 +571,9 @@ fn a_failed_step_says_why_and_is_tried_again_when_asked_to() {
     let mark = dir.join("mark").display().to_string();
     let lines = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
     // fails the first time, then goes through
-    let args = format!("args = [\"-c\", \"[ -e {mark} ] || {{ : > {mark}; echo no-luck >&2; exit 1; }}\"]");
+    let args = format!(
+        "args = [\"-c\", \"[ -e {mark} ] || {{ : > {mark}; echo no-luck >&2; exit 1; }}\"]"
+    );
     let mut sup = supervisor(
         &dir,
         vec![spec(

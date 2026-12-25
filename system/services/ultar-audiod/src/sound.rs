@@ -338,9 +338,7 @@ impl Sound {
         let named = |name: &str| std::thread::Builder::new().name(name.into());
         let started = named("audiod-door")
             .spawn(move || door_loop(&doors, &tx))
-            .and_then(|_| {
-                named("audiod-engine").spawn(move || engine_loop(engine, &rx, &poster))
-            });
+            .and_then(|_| named("audiod-engine").spawn(move || engine_loop(engine, &rx, &poster)));
         if started.is_err() {
             bus.log(Record::new(Level::Error, "audiod.engine_not_started"));
         }

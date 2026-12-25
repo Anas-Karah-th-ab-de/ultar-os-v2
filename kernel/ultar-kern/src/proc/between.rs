@@ -1,0 +1,39 @@
+//! What a core owes the rest of the system while a system call on it takes long.
+//!
+//! A system call runs to its end with interrupts off. One that moves a large file to or from the disk takes up to
+//! seconds, and on core 0 nobody read the keyboard and the pointer or turned the kernel's network meanwhile (that is
+//! the work of its tick, `on_timer`); handlers of device interrupts that came during a wait for the disk
+//! waited for the end, too. The G1 lost its network while a language model was loaded (24.12.2026). So such a call
+//! does this work itself between two pieces, where it holds no lock that the work needs.
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+/// The work of core 0's tick is done at most this often.
+const TICK_MS: u64 = 10;
+/// When it was last done here.
+static DONE: AtomicU64 = AtomicU64::new(0);
+
+/// Between two pieces of a long system call. The caller holds no lock of a device, of the file systems or of the heap
+/// (the content or the name of a file is none of these: nothing here looks at files). While the table of processes
+/// is taken – perhaps by the caller – nothing is done.
+pub fn pieces() {
+    if super::PROCS.try_lock().is_none() {
+        return;
+    }
+    crate::irqwait::replay();
+    if crate::percpu::id() == 0 {
+        let now = crate::arch::uptime_ms();
+        if now.saturating_sub(DONE.load(Ordering::Relaxed)) >= TICK_MS {
+            DONE.store(now, Ordering::Relaxed);
+            // (what is queued for others is not the caller's memory)
+            crate::heap::kernel(|| {
+                crate::drivers::gen_xhci::irq::timer_pump();
+                crate::eingabe::pumpen();
+                crate::socket::poll();
+                crate::syscall::poll_input();
+            });
+        }
+    }
+    // events reported here meanwhile are looked at by a core that sleeps, not only after this call
+    crate::apic::without_interrupts(super::nap::to_user);
+}

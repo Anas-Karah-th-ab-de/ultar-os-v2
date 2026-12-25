@@ -20,7 +20,7 @@ Geräts zu erzeugen (Tabelle unten).
 
 ## Entscheidung
 
-1. **Tabelle von Generationen** (`waitkey::GENS`, 4096 Zähler) und ein **Schlüssel** (`Key`) je Ereignisquelle:
+1. **Tabelle von Generationen** (`waitkey::GENS`, 32768 Zähler; bis 25.12.2026 4096: am G1 teilte sich ein ruhender Dienst seinen mit einem oft bewegten und lief 23-mal je Sekunde umsonst) und ein **Schlüssel** (`Key`) je Ereignisquelle:
    - Objekt: Schlüssel = Hash seiner Adresse (`Key::of`). Rohr (damit beide Richtungen eines Unix-Sockets, Pty,
      netlink- und uevent-Warteschlangen), lauschender Unix-Socket, eventfd, timerfd, epoll-Liste. Teilen zwei Objekte
      einen Schlüssel, schaut ein Wartender einmal vergeblich nach – mehr nicht.
@@ -60,7 +60,7 @@ Geräts zu erzeugen (Tabelle unten).
 | `accept` (Unix) | Schlüssel des Lauschers | `connect`, `shutdown`, `close` |
 | `read` eventfd | Schlüssel des Zählers | `write` darauf, `close` |
 | `read` timerfd | Schlüssel + Frist | `timerfd_settime` (neu), Zeit, `close` |
-| `read` signalfd | `Key::SIGNAL` + Prüfung im Durchlauf | `signal::send_locked` |
+| `read` signalfd | Schlüssel der Fadengruppe (`Key::signals`, seit 25.12.2026; vorher einer für alle: jedes Prozessende weckte jeden Dienst, am G1 45 Dienste je 3,6-mal in der Sekunde) + Prüfung im Durchlauf | `signal::send_locked` |
 | `read` `/dev/input/event*`, `hci` | `INPUT_NODES` (seit 24.12.2026 ohne Frist) / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |

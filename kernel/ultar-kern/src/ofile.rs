@@ -9,15 +9,28 @@
 //! Before, each descriptor held its own copy and the last close won (`ps > file` over an existing
 //! file came out empty: the shell's empty copy replaced what its child had written).
 
+mod again;
+mod dir;
+mod durable;
 mod gone;
 mod large;
-pub use gone::{gone, host_of, leaving, Gone};
+mod node;
+pub use again::reopen;
+pub use dir::{getdents, OpenDir};
+pub use durable::{close, fsync};
+pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
+pub use node::{leaving, open_below, removed, renamed, renamed_tree, still, Node};
+
+/// The file at `path`: the node of whoever has it open or mapped, or a new one. `None`: no memory.
+pub fn node_at(path: &str) -> Option<Arc<Node>> {
+    node::at(path, false)
+}
+
 
 use crate::fs::piece;
 use crate::proc::{Fd, FdKind};
-use alloc::string::String;
-use alloc::sync::{Arc, Weak};
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
@@ -28,11 +41,8 @@ pub struct Content {
     pub data: Arc<Vec<u8>>,
     /// Written since the last store.
     pub dirty: bool,
-    /// Where the content is stored: the path it was opened at, the new one after a rename, `None`
-    /// after the file was removed (what is written then is not stored, as on Linux).
-    pub path: Option<String>,
-    /// Mode and owner the file had when its name went away (gone.rs), for `fstat`.
-    left: Option<crate::perm::Attr>,
+    /// Which file it is: stored under the name that has now, nowhere once it was removed (as on Linux).
+    node: Arc<Node>,
     /// The file is written to its disk piece by piece (it grew beyond what is held in memory):
     /// `data` is then only the part after the pieces.
     spool: Option<Spooled>,
@@ -57,8 +67,9 @@ impl Drop for Spooled {
     }
 }
 
-/// Bytes kept in memory before whole blocks of a spooled file go to the disk.
-const SPOOL_CHUNK: usize = 32 << 20;
+/// Bytes kept in memory before whole blocks of a spooled file go to the disk: the `write` that fills them takes as
+/// long as their way there (32 MiB until 24.12.2026: half a second on the G1).
+const SPOOL_CHUNK: usize = 4 << 20;
 /// The smallest piece, whatever room the writer's group has left.
 const SPOOL_CHUNK_MIN: usize = 1 << 20;
 
@@ -77,21 +88,36 @@ impl Content {
         self.spool.as_ref().map_or(0, |s| s.base) + self.data.len() as u64
     }
 
+    /// The file was stored with `bytes` from elsewhere (a shared mapping): every description sees
+    /// them, nothing is left to store.
+    fn stored(&mut self, bytes: Arc<Vec<u8>>) {
+        self.spool = None;
+        self.data = bytes;
+        self.dirty = false;
+    }
+
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
     fn spool_out(&mut self, all: bool) -> bool {
-        let Some(sp) = self.spool.as_mut() else { return true };
-        let n = if all { self.data.len() } else { self.data.len() / sp.block as usize * sp.block as usize };
-        let Some(disk) = sp.disk.as_mut() else { return false };
-        if n == 0 {
-            return true;
+        let Some((block, open)) = self.spool.as_ref().map(|s| (s.block as usize, s.disk.is_some())) else { return true };
+        let n = if all { self.data.len() } else { self.data.len() / block * block };
+        if !open || n == 0 {
+            return open;
         }
-        if !piece::append(sp.mount, disk, &self.data[..n]) {
+        // (a copy when a reader still holds the bytes: what the disk refuses in the middle stays here)
+        if self.tail(0).is_err() {
             return false;
         }
-        sp.base += n as u64;
-        let rest = self.data[n..].to_vec();
-        self.data = Arc::new(rest);
-        true
+        let Some((sp, disk)) = self.spool.as_mut().and_then(|s| Some((s.mount, s.disk.as_mut()?))) else { return false };
+        let done = piece::append(sp, disk, &self.data[..n]);
+        if let Some(s) = self.spool.as_mut() {
+            s.base += done as u64;
+        }
+        if done == n {
+            self.data = Arc::new(self.data[n..].to_vec());
+        } else if let Some(tail) = Arc::get_mut(&mut self.data) {
+            tail.drain(..done);
+        }
+        done == n
     }
 
     /// Appends `data` to a spooled file.
@@ -130,7 +156,9 @@ impl Content {
     /// that failed (the file keeps its old content). Nothing written, or the file was removed:
     /// nothing is stored.
     fn finish(&mut self) -> bool {
-        let Some(path) = self.path.clone().filter(|_| self.spool.is_some() && self.dirty) else {
+        let node = self.node.clone();
+        let _name = node.hold_name();
+        let Some(path) = node.path().filter(|_| self.spool.is_some() && self.dirty) else {
             self.spool = None;
             return true;
         };
@@ -158,27 +186,62 @@ impl Drop for Content {
     }
 }
 
-/// One open file description: the shared content and this description's position.
+/// One open file description: the file, the content it shares, and its own position.
 pub struct OpenFile {
+    node: Arc<Node>,
     content: Arc<Mutex<Content>>,
     pos: AtomicU64,
 }
 
-/// The contents of the paths that are open now (weak: a content goes with its last description).
-static OPEN: Mutex<Vec<(String, Weak<Mutex<Content>>)>> = Mutex::new(Vec::new());
+/// An open description of a memory object: its position, shared by `dup` and `fork`, and the file whose
+/// pages the object shows (bigfile.rs; `None`: `memfd_create`).
+pub struct MemFile {
+    pub pos: AtomicU64,
+    pub file: Option<Arc<Node>>,
+    /// The file was opened below a `noexec` mount: its pages are never executable.
+    pub no_exec: bool,
+}
+
+impl MemFile {
+    pub fn new(file: Option<Arc<Node>>, no_exec: bool) -> Arc<MemFile> {
+        Arc::new(MemFile { pos: AtomicU64::new(0), file, no_exec })
+    }
+}
+
+impl Drop for OpenFile {
+    fn drop(&mut self) {
+        crate::flock::description_gone();
+    }
+}
+
+impl Drop for MemFile {
+    fn drop(&mut self) {
+        crate::flock::description_gone();
+    }
+}
 
 impl OpenFile {
-    /// A description of `path` at position 0: the content of an open of the same path if there is
+    fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
+        let node = content.lock().node.clone();
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0) })
+    }
+
+    /// A description of `path` at position 0: the content of an open of the same file if there is
     /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
-        let content = shared(path, stored)?;
-        Some(Arc::new(OpenFile { content, pos: AtomicU64::new(0) }))
+        node::content_at(path, |node| Content { data: stored, dirty: false, node, spool: None }).map(OpenFile::of)
+    }
+
+    /// Which file it is.
+    pub fn node(&self) -> &Arc<Node> {
+        &self.node
     }
 
     /// A description of `path` that empties the file (`O_TRUNC`, `O_CREAT` of a new file): the
-    /// shared content becomes empty for every description of the path.
+    /// shared content becomes empty for every description of the path, and for who has it mapped.
     pub fn open_empty(path: &str) -> Option<Arc<OpenFile>> {
         let f = OpenFile::open(path, Arc::new(Vec::new()))?;
+        crate::filemap::truncated(&f.node, 0);
         {
             let mut c = f.content.lock();
             // pieces of a spooled file are given back; an existing large file keeps its blocks
@@ -223,7 +286,7 @@ impl OpenFile {
             if end <= limit {
                 return None;
             }
-            let (mount, disk, block) = piece::begin(c.path.as_deref()?)?;
+            let (mount, disk, block) = piece::begin(&c.node.path()?)?;
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         // a position past the end: zeros up to it
@@ -266,39 +329,34 @@ impl OpenFile {
         Ok(r)
     }
 
-    /// Where to store and the bytes, when they were written since the last store (they count as
-    /// stored now). Nothing for a removed file.
-    pub fn take_written(&self) -> Option<(String, Arc<Vec<u8>>)> {
+    /// Stores what was written since the last store under the name the file has now: `Some(result)`, or
+    /// `None` when there is nothing to store. A removed file is stored nowhere; what could not be stored
+    /// counts as written still. A spooled file is stored by `finish_spool`, not as a whole.
+    pub fn store(&self) -> Option<Result<(), i64>> {
         let mut c = self.content.lock();
-        // a spooled file is stored by `finish_spool`, not as a whole
         if !c.dirty || c.spool.is_some() {
             return None;
         }
+        // (the content is free for others while the disk is written, the name is not)
+        let _name = self.node.hold_name();
         c.dirty = false;
-        Some((c.path.clone()?, c.data.clone()))
+        let (path, data) = (self.node.path()?, c.data.clone());
+        drop(c);
+        let stored = crate::fs::store_file_res(&path, data);
+        if stored.is_err() {
+            self.content.lock().dirty = true;
+        }
+        Some(stored)
     }
 
     /// Where the file is now (`None`: it was removed).
-    pub fn path(&self) -> Option<String> {
-        self.content.lock().path.clone()
+    pub fn path(&self) -> Option<alloc::string::String> {
+        self.node.path()
     }
 
     /// Whether something was written that is not stored yet.
     pub fn written(&self) -> bool {
         self.content.lock().dirty
-    }
-
-    /// Storing what [`OpenFile::take_written`] gave failed: it counts as written again.
-    pub fn unstored(&self) {
-        self.content.lock().dirty = true;
-    }
-
-    /// The file was stored with `bytes` from elsewhere (a shared mapping): every description sees
-    /// them, nothing is left to store.
-    pub fn stored(&self, bytes: Arc<Vec<u8>>) {
-        let mut c = self.content.lock();
-        c.data = bytes;
-        c.dirty = false;
     }
 
     /// Whether this description is the last one holding the content.
@@ -311,7 +369,7 @@ impl OpenFile {
 /// stored yet count – or `None` when no description of it is open. `stat` by name answers with
 /// it, so it agrees with `fstat` and with what a reader gets, as on Linux.
 pub fn open_size(path: &str) -> Option<u64> {
-    let content = OPEN.lock().iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade())?;
+    let content = node::open_at(path)?;
     let size = content.lock().size();
     Some(size)
 }
@@ -327,85 +385,4 @@ const O_WRONLY: u32 = 1;
 /// direction themselves.
 pub fn write_only(fd: &Fd) -> bool {
     matches!(fd.kind, FdKind::File { .. }) && fd.flags & O_ACCMODE == O_WRONLY
-}
-
-/// The content of `path` shared with its open descriptions, or a new one with `stored`.
-fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
-    let mut open = OPEN.lock();
-    open.retain(|(_, w)| w.strong_count() > 0);
-    if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
-        return Some(c);
-    }
-    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), left: None, spool: None })));
-    // the list is shared: its growth belongs to the kernel, not to the caller's group (a 256-byte
-    // list grown in a cell stayed charged to the removed cell, GRENZTEST OFFEN-PLAN 3.24)
-    if !crate::heap::kernel(|| crate::mem::try_reserve(&mut open, 1)) {
-        return None;
-    }
-    crate::heap::kernel(|| open.push((String::from(path), Arc::downgrade(&content))));
-    Some(content)
-}
-
-/// The file at `old` was renamed to `new`: open descriptions store at the new name from now on (as
-/// on Linux, where they keep writing into the renamed file), and a later open of `new` joins them.
-/// What was open at `new` before is no longer that file (it was replaced).
-pub fn renamed(old: &str, new: &str) {
-    let mut open = OPEN.lock();
-    // the file that was at `new` is gone: its descriptions store nothing over the renamed one
-    for (p, w) in open.iter() {
-        if p == new {
-            if let Some(c) = w.upgrade() {
-                c.lock().path = None;
-            }
-        }
-    }
-    open.retain(|(p, w)| p != new && w.strong_count() > 0);
-    for (p, w) in open.iter_mut() {
-        if p == old {
-            crate::heap::kernel(|| {
-                if let Some(c) = w.upgrade() {
-                    c.lock().path = Some(String::from(new));
-                }
-                *p = String::from(new);
-            });
-        }
-    }
-}
-
-/// Whether a file below the directory `at` is open.
-pub fn open_below(at: &str) -> bool {
-    let below = alloc::format!("{at}/");
-    OPEN.lock().iter().any(|(p, w)| w.strong_count() > 0 && p.starts_with(&below))
-}
-
-/// The directory `old` was moved to `new` with its contents: open files below it store at their
-/// new place.
-pub fn renamed_tree(old: &str, new: &str) {
-    let below = alloc::format!("{old}/");
-    let mut open = OPEN.lock();
-    for (p, w) in open.iter_mut() {
-        if let Some(rest) = p.strip_prefix(&below) {
-            let moved = crate::heap::kernel(|| alloc::format!("{new}/{rest}"));
-            crate::heap::kernel(|| {
-                if let Some(c) = w.upgrade() {
-                    c.lock().path = Some(moved.clone());
-                }
-            });
-            *p = moved;
-        }
-    }
-}
-
-/// The file at `path` was removed: what open descriptions write from now on is not stored (it
-/// would bring the file back), and a later open of the name is a new file.
-pub fn removed(path: &str) {
-    let mut open = OPEN.lock();
-    for (p, w) in open.iter() {
-        if p == path {
-            if let Some(c) = w.upgrade() {
-                c.lock().path = None;
-            }
-        }
-    }
-    open.retain(|(p, w)| p != path && w.strong_count() > 0);
 }

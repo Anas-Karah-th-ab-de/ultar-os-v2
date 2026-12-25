@@ -4,6 +4,7 @@
 //! bus; the service posts the notifications they ask for. The daily downloads clean-up is
 //! the launcher's (it owns the person's file areas).
 
+use serde::{Deserialize, Serialize};
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency};
 use ultar_bus::{Text, TextArg};
 
@@ -14,7 +15,7 @@ pub const APP_ID: &str = "org.ultar.volumed";
 pub const MOUNT_ACTION: &str = "mount";
 
 /// The state of the periodic work between ticks.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Jobs {
     /// A low-space warning is out (not posted again until the space rose).
     low_warned: bool,

@@ -490,9 +490,16 @@ impl Shell {
                 open: Opening::uri(action),
             })
         } else {
-            Outcome::effect(Effect::Service(crate::model::services::Call::NoteAction(
-                id, action,
-            )))
+            let told = Effect::Service(crate::model::services::Call::NoteAction(id, action));
+            match self.d.notes.opens(id, index as usize) {
+                // "Open": as a click on the app; the sender is told, too
+                Some(app) => {
+                    let mut out = sheets::open_app(self, &app);
+                    out.effects.push(told);
+                    out
+                }
+                None => Outcome::effect(told),
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 //! "clear all" with a 5 s undo, and what the lock screen may show (DESKTOP-SPEC §5.3:
 //! content hidden on the lock screen).
 
-use ultar_bus::messages::notify::{Action, Body, Category, Post, Posted, Urgency};
+use ultar_bus::messages::notify::{Action, Body, Category, Post, Posted, Urgency, OPEN_APP};
 use ultar_bus::Text;
 
 /// Most notifications kept.
@@ -215,6 +215,13 @@ impl Notes {
     pub fn action(&self, id: u64, index: usize) -> Option<String> {
         let note = self.list.iter().find(|n| n.id == id)?;
         note.actions.get(index).map(|a| a.id.clone())
+    }
+
+    /// The app button `index` of notification `id` opens ([`OPEN_APP`]); `None`: another button.
+    pub fn opens(&self, id: u64, index: usize) -> Option<String> {
+        let note = self.list.iter().find(|n| n.id == id)?;
+        let button = note.actions.get(index)?;
+        (button.id == OPEN_APP).then(|| crate::ports::bus::shell_id(&note.app_id))
     }
 
     /// The notifications, newest first.

@@ -25,6 +25,7 @@ const ENOMEM: i64 = 12;
 const EACCES: i64 = 13;
 /// `mmap` protection bit: executable pages.
 const PROT_EXEC: u64 = 4;
+const EINTR: i64 = 4;
 const EFAULT: i64 = 14;
 const EEXIST: i64 = 17;
 const ENOTEMPTY: i64 = 39;
@@ -289,11 +290,11 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
         // with `AT_EMPTY_PATH` take the descriptor itself before they come here)
         let base = if dirfd != AT_FDCWD && !path.starts_with('/') && !path.is_empty() {
             match p.fd(dirfd as u64).map(|f| &f.kind) {
-                Some(FdKind::Dir { view: at, tag, .. }) => {
-                    if *tag != view.tag() {
+                Some(FdKind::Dir(d)) => {
+                    if d.tag != view.tag() {
                         return Err(crate::isolation::path::PathError::OtherView.errno());
                     }
-                    at.clone()
+                    d.place(&view)?
                 }
                 // a relative path starts at a directory, never at the working directory instead
                 Some(_) => return Err(-ENOTDIR),
@@ -603,7 +604,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         62 => Res::Val(sys_kill(a[0] as i32 as i64, a[1])),
         63 => Res::Val(sys_uname(a[0])),
         72 => Res::Val(sys_fcntl(a[0], a[1], a[2])),
-        73 => Res::Val(crate::flock::sys_flock(a[0], a[1])),
+        73 => match crate::flock::sys_flock(a[0], a[1]) {
+            crate::flock::Answer::Val(v) => Res::Val(v),
+            crate::flock::Answer::Wait(seen) => Res::Block(Wait::Net(seen)),
+        },
         79 => Res::Val(sys_getcwd(a[0], a[1])),
         80 => Res::Val(sys_chdir(a[0])),
         83 => Res::Val(sys_mkdir(-100, a[0], a[1])),
@@ -636,7 +640,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         169 => Res::Val(sys_reboot(a[2], a[3])),
         213 | 291 => Res::Val(sys_epoll_create(if nr == 291 { a[0] } else { 0 })),
         233 => Res::Val(sys_epoll_ctl(a[0], a[1], a[2] as i32 as i64, a[3])),
-        232 | 281 | 441 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        232 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        // epoll_pwait, epoll_pwait2 (its limit is a timespec)
+        281 | 441 => masked(a[4], a[5], || sys_epoll_wait(a[0], a[1], a[2], if nr == 441 { limit_ms(a[3]) } else { a[3] as i32 as i64 })),
         284 | 290 => Res::Val({
             let (init, fl) = (a[0] & 0xffff_ffff, if nr == 290 { a[1] } else { 0 });
             with(|p| p.add_fd(Fd { kind: FdKind::EventFd(Arc::new(spin::Mutex::new(init)), fl & 1 != 0), cloexec: fl & 0x80000 != 0, flags: 2 | (fl as u32 & 0x800) }, 0)).unwrap_or(-EBADF)
@@ -730,7 +736,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             }
             Res::Val(s as i64)
         }
-        217 => Res::Val(sys_getdents(a[0], a[1], a[2])),
+        217 => Res::Val(crate::ofile::getdents(a[0], a[1], a[2])),
         218 => Res::Val(with(|p| {
             p.clear_tid = a[0];
             shown(p, p.pid)
@@ -760,7 +766,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         269 | 439 => Res::Val(crate::perm::sys_access(a[0] as i32 as i64, a[1], a[2], if nr == 439 { a[3] } else { 0 })),
         // select: timeval (microseconds), rounded up to whole milliseconds
         23 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
-        270 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        // pselect6: the last argument points to the mask and its size
+        270 => {
+            let word = |o| get(a[5], 16).and_then(|b| crate::le::u64_at(&b, o)).unwrap_or(0);
+            let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
+            masked(mask, size, || sys_select(a[0], a[1], a[2], limit_ms(a[4])))
+        }
         130 | 34 => {
             if nr == 130 {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
@@ -772,7 +783,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::BlockWith(Wait::Signal, -4)
         }
         // ppoll: the timespec with its nanoseconds (rounded up to whole milliseconds, never to 0 early)
-        271 => sys_poll(a[0], a[1], if a[2] == 0 { -1 } else { get(a[2], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        271 => masked(a[3], a[4], || sys_poll(a[0], a[1], limit_ms(a[2]))),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
         302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
@@ -904,11 +915,11 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             Some(FdKind::Zero) => Direct::Fill(false),
             Some(FdKind::Random) => Direct::Fill(true),
             // a file mapped shared somewhere: its object holds the current bytes (filemap.rs)
-            Some(FdKind::File { of, path, .. }) => match crate::filemap::live(path) {
+            Some(FdKind::File { of, .. }) => match crate::filemap::live(of.node()) {
                 Some(obj) => Direct::Shared(obj, of.pos()),
                 None => Direct::File(of.data(), of.pos()),
             },
-            Some(FdKind::Mem(m, pos)) => Direct::Mem(m.clone(), pos.load(Ordering::SeqCst)),
+            Some(FdKind::Mem(m, d)) => Direct::Mem(m.clone(), d.pos.load(Ordering::SeqCst)),
             _ => Direct::No,
         };
         match direct {
@@ -969,24 +980,27 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     return Src::Done(-EFAULT);
                 }
                 if at.is_none() {
-                    if let Some(FdKind::Mem(_, pos)) = p.fd(fd).map(|d| &d.kind) {
-                        pos.fetch_add(bytes.len() as u64, Ordering::SeqCst);
+                    if let Some(FdKind::Mem(_, d)) = p.fd(fd).map(|d| &d.kind) {
+                        d.pos.fetch_add(bytes.len() as u64, Ordering::SeqCst);
                     }
                 }
                 return Src::Done(bytes.len() as i64);
             }
             Direct::No => {}
         }
+        // (what a queue gives away is gone: the caller's pages for it are made ready first)
+        let space = p.g.space.clone();
+        let ready = |n: usize| space.as_ref().is_some_and(|s| s.ready_to_write(buf, n));
         let Some(d) = p.fd(fd) else { return Src::Err(-EBADF) };
         match &mut d.kind {
             FdKind::Console => Src::Console,
             FdKind::Null => Src::Data(Vec::new()),
             // handled above (copied straight into the caller's memory)
             FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Tun(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
-            FdKind::Dir { .. } => Src::Err(-EISDIR),
+            FdKind::Dir(_) => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
-                Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
+                Some(off) => crate::eingabe::fb_lesen(f.1, off, n).map_or(Src::Err(-ENOMEM), Src::Data),
                 None => Src::Err(-EINVAL),
             },
             FdKind::Eingabe(e) => {
@@ -1016,6 +1030,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Net(seen))
                     }
+                } else if !ready(pp.next_read(&b, n)) {
+                    Src::Err(-EFAULT)
                 } else {
                     match pp.take(&mut b, n) {
                         Some(out) => {
@@ -1043,6 +1059,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(c).seen(), 0))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let out = if *sem { 1 } else { *v };
                     *v -= out;
@@ -1062,6 +1080,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     } else {
                         Src::Block(Wait::Poll(crate::waitkey::Key::of(t).seen(), dl))
                     }
+                } else if !ready(8) {
+                    Src::Err(-EFAULT)
                 } else {
                     let n = if iv > 0 { 1 + (now - dl) / iv } else { 1 };
                     st.0 = if iv > 0 { dl + n * iv } else { 0 };
@@ -1088,7 +1108,10 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         Src::Sock(id) => sock_recv(id, buf, n as u64, 0, 0, 0),
         Src::SigFd(m, nb) => {
             // read before the look: a signal sent right after it still ends the wait
-            let seen = crate::waitkey::Key::SIGNAL.seen();
+            let seen = crate::waitkey::Key::signals(proc::current_group()).seen();
+            if !ready_for(&[(buf, 128)], 128) {
+                return Res::Val(-EFAULT);
+            }
             let sig = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
@@ -1140,13 +1163,21 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 /// Room a resource group keeps for reading when one of its processes writes a file (`write_file`).
 const ROOM_KEEP: u64 = 32 << 20;
 
-/// A write into the open file `of` at host path `path` (`append`: at its end, else at the
-/// description's position); `Ok((at, end))`. A file larger than memory holds goes to its disk
+/// A write into the open file `of` (`append`: at its end, else at the description's position, which moves
+/// behind it); its mappings see the bytes, too. A file larger than memory holds goes to its disk
 /// piece by piece (ofile.rs). So does a file written at its end whose buffer cannot grow because
 /// the writer's resource group reached its `memory.max`: before, every further write failed with
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
-fn write_file(of: &crate::ofile::OpenFile, append: bool, path: &str, data: &[u8]) -> Result<(u64, u64), i64> {
+fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let (at, end) = write_bytes_of(of, append, data)?;
+    of.set_pos(end);
+    crate::filemap::wrote(of.node(), at, data);
+    Ok(())
+}
+
+/// The bytes of [`write_file`] into the content; where they begin and end.
+fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(u64, u64), i64> {
     if let Some(r) = of.spool_write(append, data, max_file_bytes()) {
         return r;
     }
@@ -1159,10 +1190,11 @@ fn write_file(of: &crate::ofile::OpenFile, append: bool, path: &str, data: &[u8]
             return r;
         }
     }
+    let path = of.node().last();
     let r = of.change(|bytes| {
         let mut pos = if append { bytes.len() as u64 } else { of.pos() };
         let at = pos;
-        file_write(bytes, &mut pos, path, data).map(|()| (at, pos))
+        file_write(bytes, &mut pos, &path, data).map(|()| (at, pos))
     });
     match r {
         Err(e) if e == -ENOMEM => of.spool_write(append, data, 0).unwrap_or(r),
@@ -1217,7 +1249,7 @@ enum Out {
     Fb(u8),
     Group(String),
     /// A file: its content is changed after the process lock is let go.
-    File(Arc<crate::ofile::OpenFile>, bool, String),
+    File(Arc<crate::ofile::OpenFile>, bool),
     Res(Res),
 }
 
@@ -1319,24 +1351,25 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         match &mut d.kind {
             FdKind::Console => Out::Echo,
             FdKind::Null | FdKind::Zero | FdKind::Random => Out::Done(data.len()),
-            FdKind::Mem(m, pos) => match m.write(pos.load(Ordering::SeqCst), &data) {
+            FdKind::Mem(m, d) => match m.write(d.pos.load(Ordering::SeqCst), &data) {
                 Ok(k) => {
-                    pos.fetch_add(k as u64, Ordering::SeqCst);
+                    d.pos.fetch_add(k as u64, Ordering::SeqCst);
                     Out::Done(k)
                 }
                 Err(e) => Out::Res(Res::Val(e)),
             },
-            FdKind::File { of, write, append, path, .. } => {
+            FdKind::File { of, write, append, .. } => {
                 if !*write {
                     return Out::Res(Res::Val(-EBADF));
                 }
-                if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some() {
-                    return Out::Group(path.clone());
+                let path = of.node().last();
+                if crate::groups::files::is_inside(&path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(&path) || crate::isolation::userns::map_file(&path).is_some() {
+                    return Out::Group(path);
                 }
                 // the file's content and its file system are worked on without the process lock
                 // (a write may reach the disk, and a disk behind a driver process is asked through
                 // the process table - svcdev/pci/block.rs)
-                Out::File(of.clone(), *append, path.clone())
+                Out::File(of.clone(), *append)
             }
             FdKind::Sock(h) => Out::Sock(h.0),
             FdKind::Fb(f) => Out::Fb(f.1),
@@ -1405,19 +1438,12 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
             data.len() as i64
         }
         Out::Done(k) => k as i64,
-        Out::File(of, append, path) => {
-            // the end is taken under the content's lock: two appenders add up
-            // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
-            let written = write_file(&of, append, &path, &data);
-            match written {
-                Ok((at, end)) => {
-                    of.set_pos(end);
-                    crate::filemap::wrote(&path, at, &data);
-                    data.len() as i64
-                }
-                Err(e) => e,
-            }
-        }
+        // the end is taken under the content's lock: two appenders add up
+        // a file beyond what memory holds goes to its disk piece by piece (ofile.rs)
+        Out::File(of, append) => match write_file(&of, append, &data) {
+            Ok(()) => data.len() as i64,
+            Err(e) => e,
+        },
         Out::Sock(id) => return sock_send(id, buf, data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
         Out::Group(path) => control_write(&path, data),
@@ -1579,7 +1605,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         const O_CREAT_EXCL: u64 = 0x40 | 0x80;
         return if flags & O_CREAT_EXCL == O_CREAT_EXCL { -EEXIST } else { -ELOOP };
     }
-    let mut path = loc.host.clone();
+    let path = loc.host.clone();
     let acc = flags & 3;
     let (creat, excl, trunc, append, dironly, cloexec) = (flags & 0x40 != 0, flags & 0x80 != 0, flags & 0x200 != 0, flags & 0x400 != 0, flags & 0x10000 != 0, flags & 0x80000 != 0);
     let rights = with(|p| p.g.iso.rights).unwrap_or(Rights::NONE);
@@ -1590,48 +1616,9 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 let Some(ns) = proc::ns_ref(tgid, kind) else { return -ENOENT };
                 return with(|p| p.add_fd(Fd { kind: FdKind::Ns(ns), cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
             }
-            // /proc/self/fd/N of the own group: a file or directory opens anew (own position), any
-            // other descriptor (pipe, socket, eventfd …) is the same object, as Linux follows the link
+            // /proc/self/fd/N of the own group: what the descriptor stands for (ofile/again.rs)
             if let Some(n) = entry.strip_prefix("fd/").and_then(|n| n.parse::<u64>().ok()) {
-                if tgid != proc::current_group() {
-                    return -EACCES;
-                }
-                enum Again {
-                    Path(String),
-                    Same(Fd),
-                }
-                // opening a file again asks its permissions for the new access mode, as on Linux: a
-                // descriptor received write-only is no way to read a file its holder may not read
-                let reopened = with(|p| p.fd(n).and_then(|d| match &d.kind {
-                    FdKind::File { of, path, .. } => Some(crate::ofile::host_of(of, path)),
-                    _ => None,
-                }))
-                .flatten();
-                if let Some(Err(e)) = reopened.map(|file| crate::perm::open_gate(&file, acc, trunc, false)) {
-                    return e;
-                }
-                // a file opens as a new description of the same content (written but not yet stored
-                // bytes too)
-                let again = with(|p| {
-                    p.fd(n).map(|d| match &d.kind {
-                        FdKind::File { of, path, no_exec, .. } => Again::Same(Fd {
-                            kind: FdKind::File { of: of.again(), path: crate::ofile::host_of(of, path), append, write: acc != 0, no_exec: *no_exec },
-                            cloexec,
-                            flags: flags as u32,
-                        }),
-                        FdKind::Dir { path, .. } => Again::Path(path.clone()),
-                        _ => Again::Same(d.dup()),
-                    })
-                })
-                .flatten();
-                match again {
-                    None => return -ENOENT,
-                    Some(Again::Path(h)) => path = h,
-                    Some(Again::Same(mut d)) => {
-                        d.cloexec = cloexec;
-                        return with(|p| p.add_fd(d, 0)).unwrap_or(-EBADF);
-                    }
-                }
+                return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
         if acc != 0 && (path == "/proc/ultar/firewall" || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
@@ -1658,17 +1645,22 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
     if !dironly && !(creat && excl) && !(acc != 0 && (trunc || loc.read_only)) {
         match crate::ofile::OpenFile::open_large(&path, acc != 0, max_file_bytes()) {
-            Some(Ok(of)) => return with(|p| p.add_fd(Fd { kind: FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF),
+            Some(Ok(of)) => return with(|p| p.add_fd(Fd { kind: FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF),
             Some(Err(e)) => return e,
             None => {}
         }
     }
     // a large file of a disk, read only: not read as a whole (bigfile.rs)
     let big = if acc == 0 && !creat && !trunc && !dironly { crate::bigfile::open(&path) } else { None };
-    if let Some(obj) = big {
-        return with(|p| p.add_fd(Fd { kind: FdKind::Mem(obj, Arc::new(AtomicU64::new(0))), cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
+    if let Some((obj, file)) = big {
+        let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
+        return with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
     }
-    let kind = match fs::open(&path) {
+    // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
+    // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
+    let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
+    let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
+    let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
             fs::EIO_NODE => return -5,
@@ -1712,7 +1704,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if acc != 0 {
                 return -EISDIR;
             }
-            FdKind::Dir { ents: Arc::new(ents), pos: 0, path: path.clone(), view: loc.view.clone(), tag: loc.tag }
+            let Some(dir) = crate::ofile::OpenDir::open(&path, loc.view.clone(), loc.tag, ents) else { return -ENOMEM };
+            FdKind::Dir(dir)
         }
         Some(fs::Node::File(data)) => {
             if dironly {
@@ -1722,15 +1715,18 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return -EROFS;
             }
             // O_TRUNC empties the file for every description of it, and the stored file at once (a
-            // shell that opened `> file` for a child must not find the old bytes there later)
+            // shell that opened `> file` for a child must not find the old bytes there later). What the disk
+            // refuses is refused here, not at the `close` nobody looks at
             let of = if trunc && acc != 0 {
-                fs::store_empty(&path);
+                if let Err(e) = fs::store_empty(&path) {
+                    return e;
+                }
                 crate::ofile::OpenFile::open_empty(&path)
             } else {
                 crate::ofile::OpenFile::open(&path, data)
             };
             let Some(of) = of else { return -ENOMEM };
-            FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }
+            FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
         }
         None if creat => {
             if loc.read_only {
@@ -1747,13 +1743,13 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if path.starts_with("/proc/") || crate::groups::files::is_tree(&path) {
                 return -EPERM;
             }
-            if !fs::store_empty(&path) {
-                return -ENOSPC;
+            if let Err(e) = fs::store_empty(&path) {
+                return e;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
-            FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: loc.no_exec }
+            FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
         }
         None => return -ENOENT,
     };
@@ -1801,15 +1797,16 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
 /// `fallback` is the mode of an entry that has gone meanwhile.
 fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let a = crate::perm::of(host).unwrap_or(crate::perm::Attr { mode: fallback, uid: 0, gid: 0 });
-    let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
+    let mut b = stat_buf(a.mode, size, crate::perm::number(host), crate::perm::rdev(host));
     // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
     b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
     let (uid, gid) = crate::isolation::idmaps::shown(a.uid, a.gid);
     b[28..32].copy_from_slice(&uid.to_le_bytes());
     b[32..36].copy_from_slice(&gid.to_le_bytes());
-    // a regular file on ext4: its inode and link count (two names of a hard link are one file)
-    if a.mode & 0o170000 == 0o100000 {
+    // a file or folder on ext4: its inode and link count (two names of a hard link are one file, a renamed folder is
+    // the one it was)
+    if matches!(a.mode & 0o170000, 0o100000 | 0o040000) {
         if let Some((ino, links)) = fs::disk_ino_links(host) {
             b[8..16].copy_from_slice(&ino.to_le_bytes());
             b[16..24].copy_from_slice(&links.max(1).to_le_bytes());
@@ -1818,82 +1815,16 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     b
 }
 
-/// `fsync`, `fdatasync`. A file's data lives in the descriptor's buffer until it is stored: this
-/// stores it now – on a writable ext4 that writes the blocks to the disk before the call returns
-/// (every disk write of this kernel is synchronous), in the RAM layer or a tmpfs it makes the data
-/// visible to others and is "durable" only as far as memory is. Pipes and sockets: `EINVAL`.
 fn sys_fsync(fd: u64) -> i64 {
-    if let Some(r) = crate::rawpart::sys_fsync(fd) {
-        return r;
-    }
-    // a file written to its disk piece by piece: stored now, not only at close (OFFEN-PLAN 3.9 (b));
-    // the disk is written (and the content's lock taken) without the process table held
-    let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, .. }) => Some(of.clone()),
-        _ => None,
-    })
-    .flatten();
-    if let Some(of) = file.filter(|of| of.spooled()) {
-        return match of.sync_spooled() {
-            Some(false) => -EIO,
-            Some(true) => 0,
-            None if !of.path().is_none_or(|p| fs::sync_path(&p)) => -EIO,
-            None => 0,
-        };
-    }
-    // a directory, or a file with nothing new in it: its name, mode and owner, or the names in it, are
-    // durable with the file system's journal (the disk is written without the process table held)
-    let dir = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::Dir { path, .. }) => Some(path.clone()),
-        Some(FdKind::File { of, path, .. }) if !of.written() => Some(path.clone()),
-        _ => None,
-    })
-    .flatten();
-    if let Some(path) = dir {
-        return if fs::sync_path(&path) { 0 } else { -EIO };
-    }
-    let job = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, .. }) => Ok(of.take_written().map(|(path, bytes)| (path, bytes, of.clone()))),
-        Some(FdKind::Dir { .. }) => Ok(None),
-        Some(_) => Err(-EINVAL),
-        None => Err(-EBADF),
-    })
-    .unwrap_or(Err(-EBADF));
-    let (path, data, of) = match job {
-        Ok(Some(j)) => j,
-        Ok(None) => return 0,
-        Err(e) => return e,
-    };
-    if let Err(e) = fs::store_file_res(&path, data) {
-        of.unstored();
-        return e;
-    }
-    0
+    crate::rawpart::sys_fsync(fd).unwrap_or_else(|| crate::ofile::fsync(fd))
 }
 
-/// `close`: a written file is stored first, and an error doing so is the result (`EIO`,
-/// `ENOSPC`) – the data is then not on the medium, and the caller must know.
+/// `close`: a written file is stored first, and an error doing so is the result (ofile/durable.rs).
 pub(crate) fn sys_close(fd: u64) -> i64 {
-    let taken = with(|p| p.g.fds.get_mut(fd as u32 as usize).and_then(Option::take)).flatten();
-    let Some(mut f) = taken else { return -EBADF };
-    // a writer, or the last description of the path: stored here (not again when the descriptor
-    // is dropped)
-    // a file written piece by piece becomes the file now; a failure is the result (`EIO`)
-    let lost = matches!(&f.kind, FdKind::File { of, .. } if of.last() && !of.finish_spool());
-    let job = match &mut f.kind {
-        FdKind::File { of, write, .. } if *write || of.last() => of.take_written(),
-        _ => None,
-    };
-    drop(f);
-    match job {
-        _ if lost => -EIO,
-        Some((path, data)) => fs::store_file_res(&path, data).err().unwrap_or(0),
-        None => 0,
+    match with(|p| p.g.fds.get_mut(fd as u32 as usize).and_then(Option::take)).flatten() {
+        Some(f) => crate::ofile::close(f),
+        None => -EBADF,
     }
-}
-
-fn ino(path: &str) -> u64 {
-    path.bytes().fold(1469598103934665603u64, |h, c| (h ^ c as u64).wrapping_mul(1099511628211)) | 1
 }
 
 fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
@@ -1906,9 +1837,15 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
         Err(e) => return e,
     };
     let path = loc.host.clone();
-    if flags & 0x100 != 0 {
+    let nofollow = flags & 0x100 != 0;
+    if nofollow {
         if let Some(target) = link_at(&loc) {
             return if put(buf, &stat_entry(&path, 0o120777, target.len() as u64)) { 0 } else { -EFAULT };
+        }
+    }
+    if path.starts_with("/proc/") {
+        if let Some(r) = stat_proc_link(&path, buf, nofollow) {
+            return r;
         }
     }
     let b = match fs::stat(&path) {
@@ -1923,6 +1860,22 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
     } else {
         -EFAULT
     }
+}
+
+/// `stat` of a link in `/proc/<pid>` (`procfs::is_link`): the link itself without following it, else – a
+/// descriptor of the calling process – what is behind it. `None`: no such link.
+fn stat_proc_link(path: &str, buf: u64, nofollow: bool) -> Option<i64> {
+    let (tgid, entry) = crate::procfs::pid_entry(path).filter(|e| crate::procfs::is_link(e.1))?;
+    let n = entry.strip_prefix("fd/").and_then(|n| n.parse::<u64>().ok());
+    if n.is_some_and(|n| tgid != proc::current_group() || with(|p| p.fd(n).is_none()).unwrap_or(true)) {
+        return Some(-ENOENT);
+    }
+    if !nofollow {
+        return n.map(|n| sys_fstat(n, buf));
+    }
+    let mut b = stat_entry(path, 0o120777, 0);
+    b[24..28].copy_from_slice(&0o120777u32.to_le_bytes());
+    Some(if put(buf, &b) { 0 } else { -EFAULT })
 }
 
 /// `struct stat` of an open file without a name: its own attributes, no link.
@@ -1948,14 +1901,15 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Console => Ok(stat_buf(0o020620, 0, 3, (136 << 8) | 0)),
             FdKind::Null | FdKind::Zero | FdKind::Random => Ok(stat_buf(0o020666, 0, 4, (1 << 8) | 3)),
             // renamed since it was opened: the entry it is now
-            FdKind::File { of, path, .. } => Err((crate::ofile::host_of(of, path), 0o100755, of.len())),
+            FdKind::File { of, .. } => Err((of.node().last(), 0o100755, of.len())),
+            FdKind::Mem(m, d) if d.file.is_some() => Err((d.file.as_ref().map(|n| n.last()).unwrap_or_default(), 0o100755, m.size())),
             // a memory object: its size, and as many 512-byte blocks as its pages hold (all of it is allocated)
             FdKind::Mem(m, _) => {
                 let mut b = stat_buf(0o100600, m.size(), 13, 0);
                 b[64..72].copy_from_slice(&(m.pages() * 8).to_le_bytes());
                 Ok(b)
             }
-            FdKind::Dir { path, .. } => Err((path.clone(), 0o040755, 4096)),
+            FdKind::Dir(d) => Err((d.node.last(), 0o040755, 4096)),
             FdKind::PipeR(_) | FdKind::PipeW(_) => Ok(stat_buf(0o010600, 0, 5, 0)),
             FdKind::Sock(h) => Ok(stat_buf(0o140777, 0, 6 + h.0 as u64, 0)),
             FdKind::SigFd(_) => Ok(stat_buf(0o000600, 0, 7, 0)),
@@ -2010,14 +1964,11 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
                 of.set_pos(n as u64);
                 n
             }
-            FdKind::Dir { pos, .. } => {
-                *pos = off.max(0) as usize;
-                off
-            }
-            FdKind::Mem(m, pos) => {
+            FdKind::Dir(d) => d.seek(off, wh),
+            FdKind::Mem(m, d) => {
                 let base = match wh {
                     0 => 0,
-                    1 => pos.load(Ordering::SeqCst) as i64,
+                    1 => d.pos.load(Ordering::SeqCst) as i64,
                     2 => m.size() as i64,
                     _ => return -EINVAL,
                 };
@@ -2025,7 +1976,7 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
                 if n < 0 {
                     return -EINVAL;
                 }
-                pos.store(n as u64, Ordering::SeqCst);
+                d.pos.store(n as u64, Ordering::SeqCst);
                 n
             }
             FdKind::Null | FdKind::Zero | FdKind::Random => 0,
@@ -2033,53 +1984,6 @@ fn sys_lseek(fd: u64, off: i64, wh: u64) -> i64 {
         }
     })
     .unwrap_or(-EBADF)
-}
-
-fn sys_getdents(fd: u64, buf: u64, count: u64) -> i64 {
-    // one call fills at most 64 KiB (the caller asks again for the rest)
-    let count = count.min(65536) as usize;
-    let out = with(|p| {
-        let Some(d) = p.fd(fd) else { return Err(-EBADF) };
-        let FdKind::Dir { ents, pos, path, .. } = &mut d.kind else { return Err(-ENOTDIR) };
-        let Some(mut out) = crate::mem::try_with_capacity::<u8>(count) else { return Err(-ENOMEM) };
-        // entries 0 and 1 are "." and "..", then the listing
-        let total = ents.len() + 2;
-        while *pos < total {
-            let (name, t) = match *pos {
-                0 => (".", 4u8),
-                1 => ("..", 4),
-                i => (ents[i - 2].name.as_str(), if ents[i - 2].dir { 4 } else { 8 }),
-            };
-            let reclen = (19 + name.len() + 1 + 7) & !7;
-            if out.len() + reclen > count {
-                break;
-            }
-            let start = out.len();
-            out.resize(start + reclen, 0);
-            let r = &mut out[start..];
-            r[0..8].copy_from_slice(&ino(&alloc::format!("{path}/{name}")).to_le_bytes());
-            r[8..16].copy_from_slice(&((*pos + 1) as u64).to_le_bytes());
-            r[16..18].copy_from_slice(&(reclen as u16).to_le_bytes());
-            r[18] = t;
-            r[19..19 + name.len()].copy_from_slice(name.as_bytes());
-            *pos += 1;
-        }
-        if out.is_empty() && *pos < total {
-            return Err(-EINVAL);
-        }
-        Ok(out)
-    })
-    .unwrap_or(Err(-EBADF));
-    match out {
-        Ok(v) => {
-            if put(buf, &v) || v.is_empty() {
-                v.len() as i64
-            } else {
-                -EFAULT
-            }
-        }
-        Err(e) => e,
-    }
 }
 
 fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
@@ -2189,7 +2093,7 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         match &mut d.kind {
             FdKind::Console => Ok(None),
             FdKind::Null => Ok(Some(data.len())),
-            FdKind::File { of, write: true, append, path, .. } => {
+            FdKind::File { of, write: true, append, .. } => {
                 // RLIMIT_FSIZE as in `sys_write` (sendfile, sendmsg into a file): cut at the limit, at or
                 // beyond it EFBIG and SIGXFSZ (rlimit::regel)
                 let start = if *append { of.len() } else { of.pos() };
@@ -2197,7 +2101,7 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
                     xfsz = true;
                     return Err(Res::Val(-27));
                 };
-                file = Some((of.clone(), *append, path.clone(), n));
+                file = Some((of.clone(), *append, n));
                 Ok(Some(n))
             }
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
@@ -2214,15 +2118,8 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
     if xfsz {
         with(|p| p.pending |= 1 << (25 - 1)); // SIGXFSZ
     }
-    if let Some((of, append, path, n)) = file {
-        let written = write_file(&of, append, &path, &data[..n]).map(|x| x.1);
-        return match written {
-            Ok(end) => {
-                of.set_pos(end);
-                Res::Val(n as i64)
-            }
-            Err(e) => Res::Val(e),
-        };
+    if let Some((of, append, n)) = file {
+        return Res::Val(write_file(&of, append, &data[..n]).map_or_else(|e| e, |()| n as i64));
     }
     match r {
         Ok(None) => {
@@ -2235,16 +2132,28 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
 }
 
 /// `statfs(path, buf)` / `fstatfs(fd, buf)`: a path in a RAM tree (tmpfs, the host's RAM layer)
-/// reports that tree's quota and use; everything else the machine's memory as before.
+/// reports that tree's quota and use; what is on no file system the machine's memory. A descriptor stands
+/// for its file: where that lies now, not where it was opened.
 fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
     let host = if by_fd {
-        with(|p| match p.fd(what).map(|d| &d.kind) {
-            Some(FdKind::File { path, .. }) | Some(FdKind::Dir { path, .. }) => Some(path.clone()),
+        match with(|p| p.fd(what).map(|d| match &d.kind {
+            FdKind::File { of, .. } => Some(of.node().last()),
+            FdKind::Dir(d) => Some(d.node.last()),
+            FdKind::Mem(_, d) => d.file.as_ref().map(|n| n.last()),
             _ => None,
-        })
+        }))
         .flatten()
+        {
+            Some(host) => host,
+            None => return -EBADF,
+        }
     } else {
-        ustr(what).and_then(|p| locate(-100, &p, true).ok()).map(|l| l.host)
+        let Some(p) = ustr(what) else { return -EFAULT };
+        match locate(-100, &p, true) {
+            Ok(l) if fs::stat(&l.host).is_none() => return -ENOENT,
+            Ok(l) => Some(l.host),
+            Err(e) => return e,
+        }
     };
     let (total, free, kind) = (crate::mem::total_bytes(), crate::mem::free_bytes(), 0xEF53u64);
     // RAM trees: their quota; an ext4: its own counts (a program that checks for room before it
@@ -2298,36 +2207,8 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if let Err(e) = crate::perm::may_remove(&ol.host).and_then(|_| crate::perm::may_remove(&nl.host)) {
         return e;
     }
-    // a symbolic link is moved as a link: within tmpfs, or by a cell within its writable disk mounts
     if let Some(target) = link_at(&ol) {
-        let tmp = crate::isolation::tmpfs::is_private(&nl.host);
-        let disk = !tmp
-            && !crate::isolation::tmpfs::is_private(&ol.host)
-            && nl.confined
-            && crate::perm::cell_owns(&crate::isolation::path::parent(&nl.host));
-        if !tmp && !disk {
-            return -EXDEV;
-        }
-        if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(&nl).is_none() {
-            return -EISDIR;
-        }
-        fs::unlink(&nl.host);
-        let made = if tmp {
-            crate::isolation::tmpfs::symlink(&nl.host, &target)
-        } else {
-            fs::disk_symlink(&nl.host, &target)
-        };
-        if !made {
-            return -EEXIST;
-        }
-        if tmp {
-            crate::perm::moved(&ol.host, &nl.host);
-        } else {
-            // a link on disk has no attributes of its own to carry (they would reach its target)
-            crate::perm::forget(&ol.host);
-        }
-        fs::unlink(&ol.host);
-        return 0;
+        return rename_link(&ol, &nl, &target);
     }
     // a socket node moves as a node, with its listener: copying its (empty) bytes made a regular file
     // nobody could connect to, in the way of the next bind (the browser's engine socket, Beelink
@@ -2345,6 +2226,54 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     rename_file(ol.host, nl.host, onto_link)
 }
 
+/// `rename` of the symbolic link at `ol` (to `target`): moved as a link, within tmpfs or by a cell within its
+/// writable disk mounts.
+fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
+    let tmp = crate::isolation::tmpfs::is_private(&nl.host);
+    let disk = !tmp
+        && !crate::isolation::tmpfs::is_private(&ol.host)
+        && nl.confined
+        && crate::perm::cell_owns(&crate::isolation::path::parent(&nl.host));
+    if !tmp && !disk {
+        return -EXDEV;
+    }
+    if matches!(fs::stat(&nl.host), Some((1, _))) && link_at(&nl).is_none() {
+        return -EISDIR;
+    }
+    // (a file that stood there is replaced, not written through the link later: ofile/node.rs)
+    crate::ofile::still([&nl.host, &nl.host], || {
+        crate::ofile::leaving(&nl.host);
+        fs::unlink(&nl.host);
+        crate::ofile::removed(&nl.host);
+    });
+    let made = if tmp {
+        crate::isolation::tmpfs::symlink(&nl.host, target)
+    } else {
+        fs::disk_symlink(&nl.host, target)
+    };
+    if !made {
+        return -EEXIST;
+    }
+    if tmp {
+        crate::perm::moved(&ol.host, &nl.host);
+    } else {
+        // a link on disk has no attributes of its own to carry (they would reach its target)
+        crate::perm::forget(&ol.host);
+    }
+    fs::unlink(&ol.host);
+    0
+}
+
+/// The folder of the new name `n` must be there (in memory a file was put below a missing one, where
+/// nobody lists it).
+fn folder_of(n: &str) -> Result<(), i64> {
+    match fs::stat(&fs::normalize(n, "..")) {
+        Some((1, _)) => Ok(()),
+        Some(_) => Err(-ENOTDIR),
+        None => Err(-ENOENT),
+    }
+}
+
 /// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
 fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     // a link at the new name is replaced, not written through
@@ -2355,44 +2284,46 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     if o == n {
         return 0;
     }
-    // the folder of the new name must be there (in memory a file was put below a missing one, where
-    // nobody lists it)
-    match fs::stat(&fs::normalize(&n, "..")) {
-        Some((1, _)) => {}
-        Some(_) => return -ENOTDIR,
-        None => return -ENOENT,
+    if let Err(e) = folder_of(&n) {
+        return e;
     }
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
     }
-    crate::ofile::leaving(&n);
+    // nothing is stored under either name meanwhile (ofile/node.rs)
+    crate::ofile::still([&o, &n], || replace_file(&o, &n, replaced_link))
+}
+
+/// The renaming itself ([`rename_file`]).
+fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
+    crate::ofile::leaving(n);
     // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
-    if let Some(done) = fs::rename_disk_file(&o, &n) {
+    if let Some(done) = fs::rename_disk_file(o, n) {
         if let Err(e) = done {
             return e;
         }
         // two names of one file: both stay (POSIX)
-        if fs::stat(&o).is_some() {
+        if fs::stat(o).is_some() {
             return 0;
         }
-        crate::perm::moved(&o, &n);
-        crate::ofile::renamed(&o, &n);
+        crate::perm::moved(o, n);
+        crate::ofile::renamed(o, n);
         return 0;
     }
-    let Some(data) = fs::read_all(&o) else { return -ENOENT };
+    let Some(data) = fs::read_all(o) else { return -ENOENT };
     if replaced_link {
-        fs::unlink(&n);
+        fs::unlink(n);
     }
-    if let Err(e) = fs::store_file_res(&n, data) {
+    if let Err(e) = fs::store_file_res(n, data) {
         return e;
     }
     // mode and owner go with the entry (before the old name – and its record – is removed)
-    crate::perm::moved(&o, &n);
-    if !fs::unlink(&o) {
+    crate::perm::moved(o, n);
+    if !fs::unlink(o) {
         return -EROFS;
     }
-    crate::ofile::renamed(&o, &n);
+    crate::ofile::renamed(o, n);
     0
 }
 
@@ -2417,17 +2348,24 @@ fn rename_socket(old: &str, new: &str) -> i64 {
     }
     crate::perm::moved(old, new);
     fs::unlink(old);
+    listeners_moved(old, new);
+    0
+}
+
+/// The listeners bound at `old`, and those below it when it is a directory, are reached at `new` from now on.
+fn listeners_moved(old: &str, new: &str) {
     // the list is locked before a socket (as everywhere)
     let mut list = UNIX_LISTEN.lock();
-    for (path, sock, _) in list.iter_mut().filter(|(p, _, _)| p == old) {
-        crate::heap::kernel(|| *path = String::from(new));
+    for (path, sock, _) in list.iter_mut() {
+        let Some(rest) = path.strip_prefix(old).filter(|r| r.is_empty() || r.starts_with('/')) else { continue };
+        let now = alloc::format!("{new}{rest}");
         if let Some(sock) = sock.upgrade() {
             if let proc::UnixState::Listening(at, _) = &mut *sock.lock() {
-                crate::heap::kernel(|| *at = String::from(new));
+                crate::heap::kernel(|| *at = now.clone());
             }
         }
+        crate::heap::kernel(|| *path = now.clone());
     }
-    0
 }
 
 /// The entries of the directory at `host` (none for anything else).
@@ -2443,6 +2381,9 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     }
     if new.starts_with(&alloc::format!("{old}/")) {
         return -EINVAL;
+    }
+    if let Err(e) = folder_of(new) {
+        return e;
     }
     if dir_has_entries(old) {
         return rename_full_dir(old, new);
@@ -2462,7 +2403,9 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
         return -EROFS;
     }
     crate::perm::moved(old, new);
+    crate::ofile::renamed_tree(old, new);
     if !fs::unlink(old) {
+        crate::ofile::renamed_tree(new, old);
         // put things back: the old directory stays, the new one goes (never refused memory itself)
         crate::heap::undo(|| {
             crate::perm::moved(new, old);
@@ -2473,11 +2416,11 @@ fn rename_empty_dir(old: &str, new: &str) -> i64 {
     0
 }
 
-/// `rename` of a directory with entries: moved on its ext4 file system, onto a free name or an empty
-/// directory (removed first, made again if the move fails). Elsewhere `EXDEV`: the caller copies the
+/// `rename` of a directory with entries: moved in its tree in memory or on its file system, onto a free name or
+/// an empty directory (removed first, made again if the move fails). Elsewhere `EXDEV`: the caller copies the
 /// tree, as across file systems (the Linux component's new area could not take the old one's place).
 fn rename_full_dir(old: &str, new: &str) -> i64 {
-    if !fs::disk_dir_movable(old, new) {
+    if !fs::dir_movable(old, new) {
         return -EXDEV;
     }
     let emptied = match fs::stat(new) {
@@ -2491,15 +2434,20 @@ fn rename_full_dir(old: &str, new: &str) -> i64 {
         Some(_) => return -ENOTDIR,
         None => false,
     };
-    match fs::rename_disk_dir(old, new) {
-        Ok(()) => {
-            if emptied {
-                crate::perm::forget(new);
-            }
-            crate::perm::moved_tree(old, new);
-            crate::ofile::renamed_tree(old, new);
-            0
+    // (what is open below is not stored at its old place meanwhile, ofile/node.rs)
+    let moved = crate::ofile::still([old, new], || {
+        fs::rename_dir(old, new)?;
+        if emptied {
+            crate::perm::forget(new);
         }
+        crate::perm::moved_tree(old, new);
+        crate::ftime::renamed_tree(old, new);
+        crate::ofile::renamed_tree(old, new);
+        listeners_moved(old, new);
+        Ok(())
+    });
+    match moved {
+        Ok(()) => 0,
         Err(e) => {
             if emptied {
                 crate::heap::undo(|| fs::mkdir(new));
@@ -2561,7 +2509,7 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     0
 }
 
-fn sys_ftruncate(fd: u64, len: u64) -> i64 {
+pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     let obj = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Mem(m, _)) => Some(m.clone()),
         _ => None,
@@ -2578,11 +2526,11 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     // the file is taken under the process lock and changed after it: `fs::grow` asks the mount table,
     // which a call that waits for a disk behind a driver process may hold (proc::lend needs the lock)
     let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, write: true, path, .. }) => Ok((of.clone(), path.clone())),
+        Some(FdKind::File { of, write: true, .. }) => Ok(of.clone()),
         _ => Err(-EINVAL),
     })
     .unwrap_or(Err(-EBADF));
-    let (of, path) = match file {
+    let of = match file {
         Ok(f) => f,
         Err(e) => return e,
     };
@@ -2593,12 +2541,13 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {
             Ok(()) => {
-                crate::filemap::truncated(&path, len);
+                crate::filemap::truncated(of.node(), len);
                 0
             }
             Err(e) => e,
         };
     }
+    let path = of.node().last();
     let changed = of.change(|data| {
         if len as usize > data.len() && !fs::grow(&path, len) {
             return Err(-ENOSPC);
@@ -2613,7 +2562,7 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     });
     match changed {
         Ok(()) => {
-            crate::filemap::truncated(&path, len);
+            crate::filemap::truncated(of.node(), len);
             0
         }
         Err(e) => e,
@@ -2677,10 +2626,16 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     if dir && crate::isolation::tmpfs::is_private(&path) && dir_has_entries(&path) {
         return -ENOTEMPTY;
     }
-    crate::ofile::leaving(&path);
-    if fs::unlink(&path) {
-        crate::perm::forget(&path);
-        crate::ofile::removed(&path);
+    let gone = crate::ofile::still([&path, &path], || {
+        crate::ofile::leaving(&path);
+        let gone = fs::unlink(&path);
+        if gone {
+            crate::perm::forget(&path);
+            crate::ofile::removed(&path);
+        }
+        gone
+    });
+    if gone {
         0
     } else if dir_has_entries(&path) {
         -ENOTEMPTY
@@ -2893,6 +2848,9 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
 }
 
 fn sys_pipe(fds: u64, flags: u64) -> i64 {
+    if !ready_for(&[(fds, 8)], 8) {
+        return -EFAULT;
+    }
     // both ends count as open from the start: a descriptor that cannot be placed is dropped and
     // gives its count back
     let p = Pipe::new();
@@ -3334,6 +3292,29 @@ fn store_edges(e: &spin::Mutex<Vec<(i32, u32, u64)>>, edges: &[(i32, u32)]) {
     }
 }
 
+type EpollList = Vec<(i32, u32, u64)>;
+
+/// What one wait works with: a copy of the list `e` (up to 65536 entries), its descriptors, and room for what the
+/// edge-triggered entries saw. `None`: no memory for them.
+#[allow(clippy::type_complexity)]
+fn epoll_copy(e: &spin::Mutex<EpollList>) -> Option<(EpollList, Vec<i64>, Vec<(i32, u32)>)> {
+    loop {
+        let n = e.lock().len();
+        let mut list = crate::mem::try_with_capacity(n)?;
+        let mut fds = crate::mem::try_with_capacity(n)?;
+        let l = e.lock();
+        // (another process that shares it may have added to it)
+        if l.len() > n {
+            continue;
+        }
+        list.extend_from_slice(&l);
+        drop(l);
+        fds.extend(list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64));
+        let edges = crate::mem::try_with_capacity(list.iter().filter(|x| x.1 & EPOLLET != 0).count())?;
+        return Some((list, fds, edges));
+    }
+}
+
 fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let e = with(|p| match p.fd(epfd).map(|d| &d.kind) {
         Some(FdKind::Epoll(e)) => Some(e.clone()),
@@ -3346,14 +3327,12 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
     let inp = input_ready();
     // (the list's own generation from before the copy: an epoll_ctl right after it ends the wait)
     let own = crate::waitkey::Key::of(&e).seen();
-    let list = e.lock().clone();
-    let fds: Vec<i64> = list.iter().filter(|x| x.0 != EPOLL_GEN_ENTRY).map(|x| x.0 as i64).collect();
+    let Some((list, fds, mut edges)) = epoll_copy(&e) else { return Res::Val(-ENOMEM) };
     // what this wait watches, read before the descriptors are looked at: a change in between wakes the wait at once
     let seen = watch_fds(&fds, Some(own));
     let mut buf = Vec::new();
     let mut n = 0;
     let mut oneshot = Vec::new();
-    let mut edges: Vec<(i32, u32)> = Vec::new();
     let rearm = epoll_rearm(&e, &list, seen.value());
     for &(fd, events, data) in &list {
         if n >= max.min(1024) {
@@ -3397,7 +3376,7 @@ fn sys_epoll_wait(epfd: u64, out: u64, max: u64, timeout: i64) -> Res {
 fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey::Seen {
     use crate::waitkey::{Key, Seen, MAX_WATCH};
     with(|p| {
-        let mut watch = core::mem::take(&mut p.watch);
+        let (mut watch, tgid) = (core::mem::take(&mut p.watch), p.tgid);
         watch.clear();
         // (a descriptor has two keys at most: no push below allocates)
         let whole = fds.len() <= MAX_WATCH / 2 && crate::mem::try_reserve(&mut watch, 2 * fds.len() + 1);
@@ -3405,7 +3384,7 @@ fn watch_fds(fds: &[i64], first: Option<crate::waitkey::Seen>) -> crate::waitkey
             watch.extend(first.map(|f| f.slot()));
             for &fd in fds {
                 match p.fd(fd as u64) {
-                    Some(d) => crate::waitkey::keys_of(&d.kind, |k| watch.push(k.slot())),
+                    Some(d) => crate::waitkey::keys_of(&d.kind, tgid, |k| watch.push(k.slot())),
                     // not open (any more): the wait looks again when this process gets a descriptor
                     None => watch.push(p.fd_table_key().slot()),
                 }
@@ -3453,6 +3432,30 @@ fn poll_wait(timeout: i64, timer_dl: u64, seen: crate::waitkey::Seen) -> Res {
 
 fn poll_done() {
     with(|p| p.poll_dl = None);
+}
+
+/// The limit of a wait from the program's `timespec` at `at` in milliseconds; -1: none (a null pointer).
+fn limit_ms(at: u64) -> i64 {
+    if at == 0 {
+        return -1;
+    }
+    get(at, 16).map_or(-1, |b| timespec_ms_up(&b) as i64)
+}
+
+/// A wait that brings a signal mask (`ppoll`, `pselect6`, `epoll_pwait`; `signal::mask_for_wait`).
+fn masked(mask: u64, size: u64, wait: impl FnOnce() -> Res) -> Res {
+    if mask == 0 {
+        return wait();
+    }
+    if let Err(e) = crate::signal::mask_for_wait(mask, size) {
+        return Res::Val(e);
+    }
+    match wait() {
+        // nothing there, and a signal this mask lets through: its handler runs before the old mask is back, also
+        // with a limit of 0
+        Res::Val(0) if with(|p| crate::signal::due(p).is_some()).unwrap_or(false) => Res::BlockWith(Wait::Signal, -EINTR),
+        r => r,
+    }
 }
 
 /// A wait time given as `timespec` in milliseconds, rounded up (1 ns waits 1 ms, not 0); huge values saturate.
@@ -3743,6 +3746,9 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
     if domain != 1 {
         return -95;
     }
+    if !ready_for(&[(sv, 8)], 8) {
+        return -EFAULT;
+    }
     // SOCK_DGRAM and SOCK_SEQPACKET keep message boundaries (WebKit's IPC: SEQPACKET pairs)
     let stype = _typ & 0xf;
     let (a, b) = match stype {
@@ -4010,6 +4016,9 @@ const IPV6_V6ONLY: u64 = 26;
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
     // read before the look at the socket: data or an end arriving right after still ends the wait
     let seen = crate::socket::gen(id);
+    if !ready_for(&[(buf, n)], crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
@@ -4027,6 +4036,21 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
             }
         }
     }
+}
+
+/// Whether the first `n` bytes of the caller's buffers `iov` can be written, with every page of them in place
+/// and its own (paging/cow.rs): asked before bytes are taken out of a queue – what was taken and could not
+/// be handed over (no memory for the page) was lost.
+pub(crate) fn ready_for(iov: &[(u64, u64)], n: usize) -> bool {
+    let mut left = n;
+    with(|p| {
+        iov.iter().all(|&(b, l)| {
+            let k = left.min(l as usize);
+            left -= k;
+            p.space().ready_to_write(b, k)
+        })
+    })
+    .unwrap_or(false)
 }
 
 fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> Res {
@@ -4266,20 +4290,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         }
         return r;
     };
-    let total: u64 = v.iter().map(|x| x.1).sum();
+    let total = v.iter().fold(0u64, |a, x| a.saturating_add(x.1));
     // read before the look at the socket (as in `sock_recv`)
     let seen = crate::socket::gen(id);
+    if !ready_for(&v, crate::socket::waiting(id)) {
+        return Res::Val(-EFAULT);
+    }
     match crate::socket::recv(id, total.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
-            let mut off = 0usize;
-            for (b, l) in v {
-                if off >= d.len() {
-                    break;
-                }
-                let k = (l as usize).min(d.len() - off);
-                put(b, &d[off..off + k]);
-                off += k;
-            }
+            with(|p| crate::scm::scatter(p, &v, &d));
             if let (Some((ip, port)), true) = (from, name != 0) {
                 put_addr(id, name, m + 8, ip, port);
             }
@@ -4449,8 +4468,8 @@ fn mmap_file(fd: i64, prot: u64, off: u64) -> Result<(Arc<Vec<u8>>, bool), i64> 
 
 /// `MAP_SHARED` of a file (filemap.rs): `None` when `fd` is no file.
 fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
-    let (data, path, writable, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, path, write, no_exec, .. }) => Some((of.data(), path.clone(), *write, *no_exec)),
+    let (of, writable, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
+        Some(FdKind::File { of, write, no_exec, .. }) => Some((of.clone(), *write, *no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -4464,7 +4483,7 @@ fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u6
     if no_exec && prot & PROT_EXEC != 0 {
         return Some(-EPERM);
     }
-    let Some(obj) = crate::filemap::object(&path, &data, want_write) else { return Some(-ENOMEM) };
+    let Some(obj) = crate::filemap::object(of.node(), &of.data(), want_write) else { return Some(-ENOMEM) };
     Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
 }
 
@@ -4478,7 +4497,7 @@ fn file_unmappable(fd: i64) -> Option<i64> {
 /// memory object, `bigfile.rs`): shared, the pages of its object; private, a copy of the range.
 /// `None`: `fd` is no such file.
 fn mmap_file_large(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
-    let (of, path, writable, no_exec) = crate::ofile::spooled_of(fd as u64)?;
+    let (of, writable, no_exec) = crate::ofile::spooled_of(fd as u64)?;
     if off & 0xfff != 0 {
         return Some(-EINVAL);
     }
@@ -4490,17 +4509,11 @@ fn mmap_file_large(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64
     if want_write && !writable {
         return Some(-EACCES);
     }
-    let live = crate::filemap::live(&path);
     if !shared {
-        return Some(match live {
-            Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
-            None => match crate::filemap::large_pages(&of) {
-                Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
-                None => -ENOMEM,
-            },
-        });
+        let obj = crate::filemap::live(of.node()).or_else(|| crate::filemap::large_pages(&of).map(Arc::new));
+        return Some(obj.map_or(-ENOMEM, |obj| crate::shm::copy(addr, len, prot, flags, (&obj, no_exec), off)));
     }
-    let Some(obj) = crate::filemap::object_large(&path, &of, want_write) else { return Some(-ENOMEM) };
+    let Some(obj) = crate::filemap::object_large(&of, want_write) else { return Some(-ENOMEM) };
     Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
 }
 
@@ -4531,9 +4544,9 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             return r;
         }
     }
-    // a private read-only file mapping (libraries): one object's pages for all (filemap::object_same)
-    if flags & 0x20 == 0 && flags & 0xf == 2 && prot & 2 == 0 && len >= PRIVATE_SHARE_MIN {
-        if let Some(r) = mmap_file_private_ro(addr, len, prot, flags, fd, off) {
+    if flags & 0x20 == 0 {
+        // a private mapping: a copy of what shared ones hold now, or (libraries) one object's pages for all
+        if let Some(r) = mmap_file_live(addr, len, prot, flags, fd, off).or_else(|| mmap_file_private_ro(addr, len, prot, flags, fd, off)) {
             return r;
         }
     }
@@ -4565,6 +4578,23 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
     .unwrap_or(-ENOMEM)
 }
 
+/// `MAP_PRIVATE` of a file that is mapped shared somewhere: a copy of its object, which holds the current
+/// bytes (`filemap::live`). `None`: not such a file.
+fn mmap_file_live(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
+    let (obj, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
+        Some(FdKind::File { of, no_exec, .. }) => crate::filemap::live(of.node()).map(|o| (o, *no_exec)),
+        _ => None,
+    })
+    .flatten()?;
+    if off & 0xfff != 0 {
+        return Some(-EINVAL);
+    }
+    if no_exec && prot & PROT_EXEC != 0 {
+        return Some(-EPERM);
+    }
+    Some(crate::shm::copy(addr, len, prot, flags, (&obj, no_exec), off))
+}
+
 /// Private read-only file mappings from this size on share the file object's pages; smaller ones
 /// stay a private copy (a page or two: not worth an object).
 const PRIVATE_SHARE_MIN: u64 = 64 * 1024;
@@ -4575,8 +4605,11 @@ const PRIVATE_SHARE_MIN: u64 = 64 * 1024;
 /// case (no file, a `noexec` file, an object that differs from the file now, no memory) – the caller
 /// makes a private copy.
 fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
-    let (data, path, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
-        Some(FdKind::File { of, path, no_exec, .. }) if !of.spooled() => Some((of.data(), path.clone(), *no_exec)),
+    if flags & 0xf != 2 || prot & 2 != 0 || len < PRIVATE_SHARE_MIN {
+        return None;
+    }
+    let (data, node, no_exec) = with(|p| match p.fd(fd as u64).map(|d| &d.kind) {
+        Some(FdKind::File { of, no_exec, .. }) if !of.spooled() => Some((of.data(), of.node().clone(), *no_exec)),
         _ => None,
     })
     .flatten()?;
@@ -4587,7 +4620,7 @@ fn mmap_file_private_ro(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off
     if off >= file_pages {
         return None;
     }
-    let obj = crate::filemap::object_same(&path, &data)?;
+    let obj = crate::filemap::object_same(&node, &data)?;
     drop(data);
     let what = crate::memfd::Backing::of(obj, false, off);
     let frames = what.frames(len.min(file_pages - off))?;
@@ -4915,6 +4948,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             watch: Vec::new(),
             blocked_at: 0,
             looks: (0, false),
+            again: false,
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
@@ -4941,10 +4975,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
     {
         // the namespace's pid 1 may have ended meanwhile: checked under the same lock that ends it
         let mut ps = PROCS.lock();
-        if child.link.ns().is_dead() {
+        if child.link.ns().is_dead() || !crate::heap::kernel(|| crate::mem::try_reserve(&mut ps, 1)) {
             return -ENOMEM;
         }
-        crate::heap::kernel(|| ps.push(child));
+        ps.push(child);
     }
     if flags & VFORK != 0 {
         proc::vfork_started(pid, with(|p| p.tgid).unwrap_or(0));
@@ -4955,9 +4989,15 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
 
 fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
     let cmd = op & 0x7f;
-    let Some(pa) = with(|p| p.space().translate(addr).map(|x| x.0)).flatten() else { return Res::Val(-EFAULT) };
+    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
+    if addr & 3 != 0 {
+        return Res::Val(-EINVAL);
+    }
+    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
     match cmd {
         0 | 9 => {
+            // before the look at the word (`proc::switch_out`)
+            let seen = proc::futex_wakes(key);
             // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
             let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
             if cur != val as u32 {
@@ -4980,14 +5020,14 @@ fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64) -> Res {
             } else {
                 0
             };
-            Res::BlockWith(Wait::Futex(pa, deadline), 0)
+            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
         }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         3 | 4 => {
             // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, u64::MAX) as i64)
+            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
         }
-        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), pa, val.max(1)) as i64),
+        5 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
         _ => Res::Val(-ENOSYS),
     }
 }
@@ -5066,10 +5106,10 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
         p.g.auxv = img.auxv.clone();
-        p.g.space = Some(Arc::new(img.space));
-        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
+        p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
+        p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
@@ -5150,6 +5190,10 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     } else {
         pid
     };
+    // (a child taken whose status could not be handed over would have ended for nobody)
+    if status != 0 && !ready_for(&[(status, 4)], 4) {
+        return Res::Val(-EFAULT);
+    }
     let mut ps = proc::PROCS.lock();
     let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && (pid <= 0 || c.pid == pid as u64);
     if !ps.iter().any(|c| mine(&c)) {

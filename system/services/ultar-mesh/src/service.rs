@@ -158,6 +158,11 @@ impl MeshService {
         })
     }
 
+    /// The node on the network (what its host sets before the start).
+    pub fn runtime_mut(&mut self) -> &mut Runtime {
+        &mut self.runtime
+    }
+
     /// Ties the mesh key to the device identity (`docs/DEVICE-IDENTITY.md` §4.1): the
     /// public mesh key is written to `key_out` for the account service, whose signed
     /// binding is read from `binding` before every link. `false` when the key could not
@@ -548,6 +553,16 @@ impl Service for MeshService {
         } else {
             self.handing(request, bus);
         }
+    }
+
+    /// While the mesh is on the other devices reach this one at any moment. Off, its port is
+    /// closed and there is nothing to keep but what the apps said is open in them.
+    fn in_use(&self) -> bool {
+        self.net.is_some() || self.runtime.node.enabled() || !self.acting.is_empty()
+    }
+
+    fn leaving(&mut self) {
+        self.runtime.node.keep_activities();
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {

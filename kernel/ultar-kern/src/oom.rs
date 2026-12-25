@@ -6,6 +6,8 @@
 //!   its own group is the reason (explicit limit, protected minimum, fair share). When the machine as
 //!   a whole is short, the kernel first ends the victim chosen by `groups::policy` and lets the
 //!   faulting process try again.
+//! * Before any of that the kernel takes back what it holds without need (`groups/reclaim.rs`): nobody is
+//!   refused memory or ended for file pages that only passed through.
 //! * [`watch`] runs at every scheduling decision and after every system call: below the critical
 //!   watermark it ends the victim. One victim at a time – the next one is chosen only after the
 //!   memory of the previous one has been released or [`HOLD_MS`] have passed.
@@ -40,14 +42,28 @@ fn alive(p: &Proc) -> bool {
     p.pid == p.tgid && !matches!(p.state, State::Zombie(_) | State::Dead) && p.killed.is_none()
 }
 
-/// Thread groups to end for `victim`, with the name of what is ended.
-fn targets(ps: &[Box<Proc>], victim: Victim) -> (Vec<u64>, u16) {
+/// Ends the processes of `victim`: (how many, in which group, bytes they held, whether that is the whole group –
+/// of the session only the largest process is ended). Without a list of them: there may be no memory for one now.
+fn end(ps: &mut Vec<Box<Proc>>, victim: Victim) -> (usize, u16, u64, bool) {
     match victim {
-        Victim::Group(g) => (ps.iter().filter(|p| alive(p) && groups::within(p.g.res, g)).map(|p| p.tgid).collect(), g),
+        Victim::Group(g) => {
+            let (used, mut n) = (groups::memory(g), 0);
+            for i in 0..ps.len() {
+                if alive(&ps[i]) && groups::within(ps[i].g.res, g) {
+                    proc::kill_group(ps, ps[i].tgid, KILLED);
+                    n += 1;
+                }
+            }
+            (n, g, used, true)
+        }
         Victim::LargestOfSession => {
             let size = |p: &Proc| p.g.space.as_ref().map(|s| s.resident.load(Ordering::Relaxed)).unwrap_or(0);
-            let best = ps.iter().filter(|p| alive(p) && groups::branch_of(p.g.res) == groups::SESSION).max_by_key(|p| (size(p), p.pid));
-            (best.map(|p| p.tgid).into_iter().collect(), groups::SESSION)
+            let of_session = |p: &&Box<Proc>| alive(p) && groups::branch_of(p.g.res) == groups::SESSION;
+            let best = ps.iter().filter(of_session).max_by_key(|p| (size(p), p.pid)).map(|p| (p.tgid, size(p) * 4096));
+            if let Some((t, _)) = best {
+                proc::kill_group(ps, t, KILLED);
+            }
+            (best.is_some() as usize, groups::SESSION, best.map_or(0, |b| b.1), false)
         }
     }
 }
@@ -67,25 +83,18 @@ fn kill_victim() -> usize {
 
 fn choose_and_kill() -> usize {
     let now = crate::arch::uptime_ms();
-    if now < HOLD_UNTIL.load(Ordering::Relaxed) {
+    if now < HOLD_UNTIL.load(Ordering::Relaxed) || groups::reclaim::instead_of_ending() {
         return usize::MAX;
     }
     let free = crate::mem::free_bytes();
     let (n, g, used, whole) = {
         let mut ps = PROCS.lock();
         let victim = policy::victim(&|g| ps.iter().any(|p| alive(p) && groups::within(p.g.res, g)));
-        let (tgids, g) = targets(&ps, victim);
-        // a group is ended as a whole; of the session only its largest process (pages × 4 KiB)
-        let whole = matches!(victim, Victim::Group(_));
-        let resident = |t: &u64| ps.iter().find(|p| p.pid == *t).and_then(|p| p.g.space.as_ref()).map(|s| s.resident.load(Ordering::Relaxed) * 4096);
-        let used = if whole { groups::memory(g) } else { tgids.first().and_then(resident).unwrap_or(0) };
-        for t in &tgids {
-            proc::kill_group(&mut ps, *t, KILLED);
-        }
-        if !tgids.is_empty() {
+        let ended = end(&mut ps, victim);
+        if ended.0 > 0 {
             HOLD_UNTIL.store(now + HOLD_MS, Ordering::Relaxed);
         }
-        (tgids.len(), g, used, whole)
+        ended
     };
     if n == 0 {
         return 0;
@@ -116,6 +125,9 @@ fn me_name() -> (String, u16) {
 /// instruction directly: the process ends, or it is rescheduled and faults again later.
 pub fn fault(f: &TrapFrame) -> ! {
     let reason = crate::heap::last_denial().unwrap_or(Denied::Reserve);
+    if groups::reclaim::after_refusal(crate::heap::context(), reason == Denied::Limit) {
+        proc::switch_out(f, None);
+    }
     if reason == Denied::Reserve {
         // the machine is short, not this group: end the worst offender and try again
         let n = kill_victim();
