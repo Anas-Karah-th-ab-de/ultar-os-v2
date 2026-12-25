@@ -1,9 +1,6 @@
 # nur zum Suchen (nicht einchecken in misch)
-== k Kamera am Kern
-root dmesg | tail -5
-anmelden
-pause 3
-foto schirm
+== k Dialog lesen
+app camera
+pause 6
 lies
-root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera-voll
+foto a
