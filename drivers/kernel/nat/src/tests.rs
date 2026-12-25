@@ -172,6 +172,29 @@ fn one_endpoint_keeps_its_port_two_have_two() {
 }
 
 #[test]
+fn a_flow_whose_card_has_no_way_any_more_begins_anew_on_another() {
+    const SECOND: V4 = [198, 51, 100, 50];
+    let mut nat = Nat::new();
+    let send = || tcp((PHONE, 5000), (FAR, 443), ACK, &[]);
+    assert_eq!(nat.leaves_with(&send()), None);
+    let mut first = send();
+    through(&mut nat, &mut first, 0).unwrap();
+    assert_eq!(nat.leaves_with(&send()), Some(OUT));
+    // (another conversation of the same device goes on)
+    let mut other = udp((PHONE, 5000), (OTHER, 443), b"x");
+    through(&mut nat, &mut other, 0).unwrap();
+    nat.forget(&send());
+    assert_eq!((nat.len(), nat.leaves_with(&send())), (1, None));
+    let mut late = tcp((FAR, 443), ends(&first).0, ACK, &[]);
+    assert_eq!(nat.back(&mut late, MSS, 1), Ok(None), "what still comes to the old address is nobody's");
+    let mut again = send();
+    nat.out(&mut again, (SECOND, MSS), 2, &mut numbers()).unwrap();
+    assert_eq!((ends(&again).0 .0, nat.leaves_with(&send())), (SECOND, Some(SECOND)));
+    nat.forget(&[0; 7]);
+    assert_eq!(nat.len(), 2);
+}
+
+#[test]
 fn each_flow_lasts_as_long_as_its_kind() {
     let after = |mut p: Vec<u8>, answer: Option<u8>, ms: u64| {
         let mut nat = Nat::new();
