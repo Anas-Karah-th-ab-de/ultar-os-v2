@@ -79,7 +79,10 @@ fn a_setting_there_is_not_comes_back_with_those_that_are_near() {
 
 #[test]
 fn values_no_device_takes_are_named_and_the_others_pass() {
-    let told = |tool: &str, name: &str, value: &str| no_value(tool, &Call::new(tool, &[(name, value)]));
+    let told = |tool: &str, name: &str, value: &str| {
+        let call = Call::new(tool, &[(name, value)]);
+        no_value(tool, &call)
+    };
     for (tool, name, bad, good) in [
         ("set_volume", "percent", "300", "20"),
         ("wifi", "on", "maybe", "false"),

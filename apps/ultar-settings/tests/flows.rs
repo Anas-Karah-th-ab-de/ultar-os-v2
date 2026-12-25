@@ -262,3 +262,26 @@ fn a_routine_says_what_it_does_and_where_it_came_to_a_stand() {
     let (_, mut app) = open(vec![well]);
     assert!(!texts(&mut app).contains("Stopped"));
 }
+
+/// What the helper tells names this page; it opens by its address, and back leads to the Assistant.
+#[test]
+fn the_page_has_its_address() {
+    let world = board_world(1, true);
+    world.borrow_mut().system.helper.flows.flows = Some(vec![morning()]);
+    let size = content_size(1440.0, 900.0);
+    let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "displays");
+    let at = |app: &mut App, uri: &str| {
+        app.open_address(Some(uri)).unwrap();
+        app.state.sub
+    };
+    assert_eq!(
+        at(&mut app, "settings://assistant/routines"),
+        SubPage::HelperFlows
+    );
+    assert!(app.view.node(Act::FlowToggle(0)).is_some());
+    press(&mut app, Act::FlowsBack);
+    assert_eq!(app.state.sub, SubPage::None);
+    let memory = at(&mut app, "settings://assistant/memory");
+    assert_eq!(memory, SubPage::HelperMemory);
+    assert_eq!(at(&mut app, "settings://assistant"), SubPage::None);
+}

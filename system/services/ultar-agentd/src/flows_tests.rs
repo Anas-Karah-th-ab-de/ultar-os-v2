@@ -432,8 +432,9 @@ fn why_a_flow_stands_is_a_sentence_for_the_person() {
 /// the tools with their arguments.
 #[test]
 fn a_flow_from_before_is_still_read() {
-    let old = r#"{"name":"Old","trigger":{"Every":5},"steps":[{"tool":"mute","args":{"on":"true"}}]}"#;
-    let old: Flow = serde_json::from_str(old).unwrap();
+    let steps = r#"[{"tool":"mute","args":{"on":"true"}}]"#;
+    let old = format!(r#"{{"name":"Old","trigger":{{"Every":5}},"steps":{steps}}}"#);
+    let old: Flow = serde_json::from_str(&old).unwrap();
     assert!(old.enabled && old.shown.is_empty());
     assert_eq!(old.as_shown(), [ActionSubject::new("mute", &[("on", "true")])]);
 }

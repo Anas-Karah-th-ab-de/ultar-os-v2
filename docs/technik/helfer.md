@@ -31,7 +31,8 @@ flowchart LR
 1. Was nicht in der Werkzeugliste (`tools.rs`) steht, gibt es für den Helfer nicht, egal was ein Modell schreibt.
 2. Werkzeuge sind eingestuft: liest, ändert, gefährlich. Gefährliches bestätigt die Person im Systemdialog.
 3. Handeln ist aus, bis die Person es einschaltet.
-4. Texte aus Dokumenten, Web und anderen Geräten sind Inhalt, nie Auftrag. Danach braucht jede Änderung eine Bestätigung.
+4. Texte aus Dokumenten, Web und anderen Geräten sind Inhalt, nie Auftrag. Danach braucht jede Änderung eine Bestätigung. Die
+   gespeicherten Schritte eines Ablaufs zählen ebenso: Auch wenn er von selbst startet, fragt jede Änderung.
 5. Jede Änderung wird vorher protokolliert; ohne Protokoll keine Änderung.
 6. Der Helfer kann seine eigenen Rechte nicht ändern.
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
@@ -50,6 +51,7 @@ flowchart LR
 |---|---|---|
 | Fenster lesen | Knöpfe, Felder und Texte des Fensters vorn, unter dem Zeiger oder in einem Ausschnitt; nur nach Zustimmung, Kennwörter stehen nie darin | `ultar-surface` `proto/tree.rs`, `ultar-captured`, `see_screen`, `see_part` |
 | „Gewohnt“ | hält die offenen Apps und die Plätze ihrer Fenster unter einem Namen fest, keine Titel und Dokumente; öffnet sie auf Bitte wieder dort | `usual.rs`, `shell.places` |
+| Abläufe | starten zu einer Zeit, bei einer Nachricht, einem Gerät oder einer neuen Datei. Angelegt wird nur, was gehen kann: Jeder Schritt wird vor der Frage geprüft wie ein eigener Aufruf, ein falscher Name kommt mit den nächsten richtigen zum Modell zurück. Die Frage mit Kennwort sagt Auslöser und Schritte in Worten („alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“). Bleibt ein Ablauf stehen, sagt der Helfer es einmal, mit Schritt und Grund; die Seite Einstellungen › Assistent › Abläufe zeigt es, bis er durchläuft oder geändert wird | `flows.rs`, `flows_store.rs`, `toolbox_check.rs`, `service_flows.rs`; Wörter: `ultar-dialog-core` `named.rs` |
 | Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; Ausschalten löscht die Zähler | `habits.rs`, `service_suggest.rs` |
 | Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
 | Rand und Figur | der Bildschirmrand leuchtet, solange er zuhört oder arbeitet, nie bei Sperre oder Systemdialog; die Figur bleibt auch bei ausgeblendeter Leiste | Compositor `state/helper_sign.rs` |
@@ -234,7 +236,7 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
-| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es hell |
+| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |
 | 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“, danach „Was hat die Prüfung meiner Anwendung gefunden?“ | Systemdialog mit Ziel und Grenzen; danach die offene Datei `/.env` |
 | 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
 

@@ -116,7 +116,7 @@ nachher() {
 case "$WAS" in
   vorher) vorher ;;
   nachher) nachher ;;
-  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx"; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
+  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx" "$A"/flows/hell.*; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
   *) echo "Aufruf: vorher|nachher|weg <konto>"; exit 2 ;;
 esac
 echo "FEHLER GESAMT: $F"

@@ -179,7 +179,7 @@ pub struct Flow {
     /// Switched on by the person (Settings); off it never starts by itself.
     #[serde(default = "on")]
     pub enabled: bool,
-    /// The steps as the person agreed to them in the dialog (empty in flows kept before 25.12.2026).
+    /// The steps as the person agreed to them in the dialog (empty: kept before 25.12.2026).
     #[serde(default)]
     pub shown: Vec<ActionSubject>,
 }

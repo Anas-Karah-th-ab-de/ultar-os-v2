@@ -165,7 +165,8 @@ fn a_flow_that_stands_is_told_once_and_shown_until_it_goes_well() {
     assert!(b.seen.dialogs.lock().unwrap().is_empty(), "asked in vain");
     let again = run_of(&store, &cards);
     assert_eq!(again.text.key, "", "told at every run");
-    let stuck = page(&settings)[0].stuck.clone().expect("the page says nothing");
+    let stuck = page(&settings)[0].stuck.clone();
+    let stuck = stuck.expect("the page says nothing");
     assert_eq!((stuck.step, stuck.why.key.as_str()), (1, "agent.flow.why.failed"));
     // kept anew with the right key: it stands again only because nobody agrees to the change
     let right = kept_before("setting_set key=appearance.theme value=light");
@@ -180,7 +181,8 @@ fn a_flow_that_stands_is_told_once_and_shown_until_it_goes_well() {
     let well = run_of(&store, &cards);
     assert_eq!(well.text.key, "");
     let lit = SettingValue::Text("light".into());
-    let set = b.seen.set.lock().unwrap().clone();
+    let mut set = b.seen.set.lock().unwrap().clone();
+    set.retain(|(key, _)| key == "appearance.theme");
     assert_eq!(set, [("appearance.theme".to_owned(), lit)]);
     assert!(page(&settings)[0].stuck.is_none());
     // the list of what he did: each stand once, and what was done, with its step

@@ -451,8 +451,9 @@ mod tests {
         // a change shows by itself, whatever its tool told the model
         let changed = ran(StepOutcome::Done, "set; the system asks the person whether to keep it");
         assert_eq!(words(&light, &changed), None);
-        let battery = words(&flow("battery"), &ran(StepOutcome::Done, "80 percent, charging false"));
-        assert_eq!(battery.unwrap().key, "agent.tells.battery");
+        let full = ran(StepOutcome::Done, "80 percent, charging false");
+        let battery = words(&flow("battery"), &full).unwrap();
+        assert_eq!(battery.key, "agent.tells.battery");
         // it stands: once, with the name, the step and the reason
         let stands = ran(StepOutcome::Failed, "no such setting");
         let first = words(&light, &stands).unwrap();

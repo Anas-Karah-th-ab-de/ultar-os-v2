@@ -41,12 +41,9 @@ fn theme(value: &str) -> ActionSubject {
     ActionSubject::new(SETTING, &args)
 }
 
-fn json(value: &impl serde::Serialize) -> String {
-    serde_json::to_string(value).unwrap()
-}
-
 fn kept(trigger: &FlowTrigger, steps: &[ActionSubject]) -> ActionSubject {
-    let (when, steps) = (json(trigger), json(&steps));
+    let when = serde_json::to_string(trigger).unwrap();
+    let steps = serde_json::to_string(steps).unwrap();
     let args = [("name", "Hell"), ("when", &when), ("steps", &steps)];
     ActionSubject::new(FLOW, &args)
 }
@@ -140,8 +137,9 @@ fn a_flow_that_is_not_understood_is_shown_as_it_is() {
         let args = [("name", "X"), ("when", when), ("steps", steps)];
         told(&ActionSubject::new(FLOW, &args))
     };
-    let device = json(&FlowTrigger::Device);
-    let inner = json(&[kept(&FlowTrigger::Device, &[theme("light")])]);
+    let device = serde_json::to_string(&FlowTrigger::Device).unwrap();
+    let inner = [kept(&FlowTrigger::Device, &[theme("light")])];
+    let inner = serde_json::to_string(&inner).unwrap();
     for (when, steps) in [
         ("every 5m", "setting_set key=ui_theme value=light"),
         (device.as_str(), "setting_set key=ui_theme value=light"),

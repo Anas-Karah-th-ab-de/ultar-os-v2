@@ -116,19 +116,39 @@ warte Auf einen Blick
 da Kern
 da Archiv
 foto ringe
-== 5.10 Ein Ablauf, der von selbst startet, fragt mit Kennwort und läuft
+== 5.10 Ein Ablauf, der von selbst startet: angelegt mit Kennwort, beim Lauf eine Frage; nach einem Nein meldet er sich einmal
 root! usettings set appearance.theme dark
 frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
 warte =Bestätigen :: 60
+da alle 5 Minuten
+da Farbwelt
+fehlt setting_set
 foto frage
 kennwort
 fertig
 helfer? tool=flow_save .*outcome=done
 taste esc
-pause 330
+# Nach 5 Minuten startet er und fragt vor der Änderung (gespeicherte Schritte zählen als Daten von außen). Ein Nein: er bleibt stehen.
+warte =Erlauben :: 360
+da Farbwelt
+foto lauf
+klick =Ablehnen
+warte stehen geblieben :: 20
+foto meldung
+root? agent\.flow\.why\.unconfirmed :: cat /data/ultar/agentd/people/*/flows/hell.stuck
+app settings settings://assistant/routines
+taste super+hoch
+warte stehen geblieben :: 25
+foto seite
+# Der nächste Lauf, gleich statt in 5 Minuten: ein Ja, es wird hell, und nichts steht mehr da
+root! for f in /data/ultar/agentd/people/*/flows/hell.last; do echo 1 > $f; done
+warte =Erlauben :: 40
+klick =Erlauben
+pause 3
 root? light :: usettings get appearance.theme
+root? ^weg$ :: ls /data/ultar/agentd/people/*/flows/hell.stuck 2>/dev/null || echo weg
 foto hell
-root! usettings set appearance.theme dark
+root! sed -i 's/"enabled": true/"enabled": false/' /data/ultar/agentd/people/*/flows/hell.uflow && usettings set appearance.theme dark
 == 5.12 An ein Handy schicken, das es nicht gibt
 frage Schick brief.docx an mein Handy.
 foto antwort
