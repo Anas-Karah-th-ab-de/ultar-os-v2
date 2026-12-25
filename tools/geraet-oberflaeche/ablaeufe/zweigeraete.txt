@@ -143,7 +143,9 @@ warte Reiseplan :: 60
 rechts Reiseplan
 klick Freigeben für
 pause 1
-klick =Arbeitsplatz #-1
+# (der erste Eintrag im Untermenü; „arbeitsplatz“ steht auch in der Seitenleiste)
+taste runter
+taste enter
 pause 2
 foto b-freigegeben
 ziel a
@@ -163,7 +165,9 @@ ziel b
 rechts Reiseplan
 klick Freigeben für
 pause 1
-klick =Arbeitsplatz #-1
+# (der erste Eintrag im Untermenü; „arbeitsplatz“ steht auch in der Seitenleiste)
+taste runter
+taste enter
 pause 2
 ziel a
 neu
