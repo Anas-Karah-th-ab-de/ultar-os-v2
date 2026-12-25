@@ -285,6 +285,7 @@ mod tests {
             }
         }
     }
+
     /// What stands on a screen runs level: a bar with its icons below each other is no page on its
     /// side, and a slanted sign no slanted page.
     #[test]
@@ -294,7 +295,8 @@ mod tests {
         assert!(page > 1.5 && found[0].turn > 1.5);
         let (found, page) = lines(&standing, 400, true);
         assert_eq!((page, found[0].turn), (0.0, 0.0));
-        assert!(found[0].h > 200.0 && found[0].w < 40.0);
+        // (18 pixels wide as it leans, and what every line is grown by)
+        assert!(found[0].h > 200.0 && found[0].w < 50.0, "{:?}", found[0]);
     }
 
     /// A picture of nothing but specks: so many are read, the largest, and no more.
