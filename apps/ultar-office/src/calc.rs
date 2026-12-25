@@ -275,7 +275,7 @@ impl Calc {
                 Some(a) => {
                     let mut ev = Eval::new(wb, self.now, Some(&self.memo));
                     ev.visiting.insert(k);
-                    ev.ast(k.0, a)
+                    ev.ast(k, a)
                 }
                 None => Value::Err("#ERROR!".into()),
             };

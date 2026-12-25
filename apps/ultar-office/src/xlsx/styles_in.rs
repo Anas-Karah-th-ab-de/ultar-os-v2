@@ -7,15 +7,18 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::collections::HashMap;
 
-/// The custom number formats of `styles.xml` (id → code).
+/// The custom number formats of `styles.xml` (id → code). Only those of the cells: the formats
+/// for conditional formatting further down (`dxfs`) reuse numbers with another meaning.
 fn styles_num_fmts(x: &[u8]) -> HashMap<u32, String> {
     let mut r = Reader::from_reader(x);
     let mut buf = Vec::new();
-    let mut map = HashMap::new();
+    let (mut map, mut of_cells) = (HashMap::new(), false);
     loop {
         match r.read_event_into(&mut buf) {
+            Ok(Event::Start(ref e)) if local(e.name().as_ref()) == b"numFmts" => of_cells = true,
+            Ok(Event::End(ref e)) if local(e.name().as_ref()) == b"numFmts" => break,
             Ok(Event::Start(ref e)) | Ok(Event::Empty(ref e))
-                if local(e.name().as_ref()) == b"numFmt" =>
+                if of_cells && local(e.name().as_ref()) == b"numFmt" =>
             {
                 if let (Some(id), Some(code)) = (
                     attr(e, b"numFmtId").and_then(|v| v.parse().ok()),
@@ -139,10 +142,12 @@ fn styles_fills(x: &[u8], theme: &Theme) -> Vec<Option<u32>> {
     fills
 }
 
-/// The format code of a (possibly built-in) number format id.
+/// The format code of a (possibly built-in) number format id; empty for "General".
 fn num_fmt_code(id: u32, custom: &HashMap<u32, String>) -> String {
-    if let Some(c) = custom.get(&id) {
-        return c.clone();
+    match custom.get(&id) {
+        Some(code) if code == "General" => return String::new(),
+        Some(code) => return code.clone(),
+        None => {}
     }
     match id {
         1 => "0".into(),

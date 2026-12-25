@@ -29,7 +29,7 @@ impl crate::book::Book {
     /// Whether saving asks for a new file: this one was handed over for reading only, or it is
     /// a kind this app does not write (`.xlsm`), or – handed over open – it holds parts a save
     /// would lose, and there is no place beside it here for a copy of the original.
-    fn needs_new_file(&self) -> bool {
+    pub(crate) fn needs_new_file(&self) -> bool {
         let written = self.name().is_none_or(|name| file::storable(&name));
         self.is_read_only() || !written || (self.is_kept() && !self.lossy.is_empty())
     }
@@ -46,27 +46,6 @@ impl crate::book::Book {
 }
 
 impl SheetApp {
-    /// Says once, when a workbook is opened, what a save here would lose.
-    pub(crate) fn warn_lossy(&mut self) {
-        if !self.core.book.lossy.is_empty() {
-            self.ask = Some(Ask::Lossy);
-        }
-    }
-
-    /// The parts by name, and where the original stays.
-    pub(crate) fn lossy_message(&self, name: &str) -> Label {
-        let parts = self.core.book.lossy.iter();
-        let parts: Vec<String> = parts.map(|k| self.t(&format!("sheet.lossy.{k}"))).collect();
-        let parts = parts.join(", ");
-        if self.core.book.needs_new_file() {
-            return Label::key_with("sheet.lossy.new_file", &[("parts", &parts)]);
-        }
-        let path = std::path::Path::new(name);
-        let copy = file::original_of(path);
-        let copy = copy.to_string_lossy();
-        Label::key_with("sheet.lossy.message", &[("parts", &parts), ("copy", &copy)])
-    }
-
     /// The name "save as" starts with: the workbook's, with an ending this app writes.
     pub(crate) fn suggested_name(&self) -> String {
         match self.core.book.name() {
