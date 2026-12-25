@@ -21,7 +21,8 @@ pub(super) struct StyleTables {
 
 pub(super) fn build_style_tables(wb: &Workbook) -> StyleTables {
     let mut index: HashMap<CellStyle, u32> = HashMap::new();
-    let mut styles: Vec<CellStyle> = Vec::new();
+    // (the first one is that of every cell that names none)
+    let mut styles = vec![CellStyle::default()];
     for sh in &wb.sheets {
         for st in sh.styles.values() {
             if !st.is_default() {

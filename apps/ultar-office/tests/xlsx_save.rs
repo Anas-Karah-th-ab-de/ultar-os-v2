@@ -5,6 +5,7 @@ use std::io::{Cursor, Write};
 use ultar_office::csv::{read_csv, write_csv};
 use ultar_office::docx::read_zip_entry;
 use ultar_office::sheet::{Sheet, Value, Workbook};
+use ultar_office::style::CellStyle;
 use ultar_office::xlsx;
 
 fn part(bytes: &[u8], name: &str) -> String {
@@ -117,6 +118,52 @@ fn digits_a_number_would_lose_stay_as_they_are() {
     back.sheets[0].set(4, 1, "=COUNTIF(A2:A4,\"01067\")");
     let results = [0, 1].map(|c| back.value(0, 4, c));
     assert_eq!(results, [Value::Num(1068.0), Value::Num(1.0)]);
+}
+
+/// A coloured gap, a high row without a word in it: what has a look and no content stays.
+#[test]
+fn what_is_empty_keeps_its_look() {
+    let mut wb = Workbook::new();
+    let sheet = &mut wb.sheets[0];
+    sheet.set(1, 1, "text");
+    sheet.set(4, 0, "=1+1");
+    let places = [(0, 3), (1, 0), (1, 1), (1, 5), (3, 2), (9, 0)];
+    for ((r, c), colour) in places.into_iter().zip([0xFF0000, 0x00FF00, 0x0000FF].repeat(2)) {
+        let look = CellStyle {
+            fill: Some(colour),
+            ..CellStyle::default()
+        };
+        sheet.set_style(r, c, look);
+    }
+    let heights = [(0, 40.0), (1, 30.0), (2, 25.0), (6, 50.0), (12, 60.0)];
+    sheet.heights.extend(heights);
+    let bytes = xlsx::write(&wb).unwrap();
+    hand_out("looks.xlsx", &bytes);
+    let (was, back) = (&wb.sheets[0], &xlsx::read(&bytes).unwrap().sheets[0]);
+    assert_eq!(was.cells, back.cells);
+    assert_eq!(was.styles, back.styles);
+    assert_eq!(was.heights, back.heights);
+}
+
+/// A cell that names no format has the first one of the file: it is the plain one, or the bold
+/// heading of a list would make the whole list bold in every other program.
+#[test]
+fn a_cell_without_a_format_is_plain_elsewhere_too() {
+    let mut wb = Workbook::new();
+    wb.sheets[0].set(0, 0, "Kopf");
+    wb.sheets[0].set(1, 0, "Zeile");
+    let bold = CellStyle {
+        bold: true,
+        ..CellStyle::default()
+    };
+    wb.sheets[0].set_style(0, 0, bold);
+    let bytes = xlsx::write(&wb).unwrap();
+    hand_out("plain.xlsx", &bytes);
+    let plain = r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"#;
+    let first = format!(r#"<cellXfs count="2">{plain}<xf numFmtId="0" fontId="1""#);
+    assert!(part(&bytes, "xl/styles.xml").contains(&first));
+    let sheet = part(&bytes, "xl/worksheets/sheet1.xml");
+    assert!(sheet.contains(r#"<c r="A1" s="1""#) && sheet.contains(r#"<c r="A2" t="s""#));
 }
 
 /// A part that is damaged is said; its texts are not missing in their cells without a word.
