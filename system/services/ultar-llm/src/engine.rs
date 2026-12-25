@@ -79,6 +79,8 @@ pub struct Stats {
     pub gen_ms: f64,
     /// "stop" (Ende/Stoppwort) oder "length" (max_tokens/Kontext voll)
     pub finish: String,
+    /// so viele Bytes am Anfang des Textes waren doch laut gedacht ([`Thoughts::late`])
+    pub thought: usize,
 }
 
 impl Stats {
@@ -275,6 +277,11 @@ impl StopFilter {
     pub fn text(&self) -> &str {
         &self.out
     }
+
+    /// So viele Bytes am Anfang waren doch laut gedacht ([`Thoughts::late`]).
+    pub fn thought(&self) -> usize {
+        self.thoughts.as_ref().map_or(0, Thoughts::late)
+    }
 }
 
 /// Das Gespräch für ein Modell, dessen Chat-Vorlage llama.cpp nicht in seiner Liste hat (es liest
@@ -340,6 +347,18 @@ impl Mock {
             }
             wanted
         })
+    }
+
+    /// Was `mock:think` vor der Antwort auf `user` laut denkt.
+    fn thought(&self, prompt: &str, user: &str) -> String {
+        let quiet = prompt.ends_with("[/THINK]");
+        match (self.thinks, quiet) {
+            (true, false) => format!("[THINK]They ask: {user} [/THINK]"),
+            // obwohl die Denkphase leer vorgegeben ist (gemessen: Ministral 3 mit einer Anweisung, laut
+            // zu denken, und `enable_thinking: false`)
+            (true, true) if user.contains("(stubborn)") => format!("They ask: {user} [/THINK]"),
+            _ => String::new(),
+        }
     }
 
     /// Was geantwortet wird: die Frage zurück, in der erbetenen Form.
@@ -425,10 +444,7 @@ impl Session for Mock {
             .unwrap_or(prompt)
             .trim()
             .to_string();
-        let mut text = self.reply(&user, p.grammar.is_some());
-        if self.thinks && !prompt.ends_with("[/THINK]") {
-            text = format!("[THINK]They ask: {user} [/THINK]{text}");
-        }
+        let text = self.thought(prompt, &user) + &self.reply(&user, p.grammar.is_some());
         let template = if self.thinks { MOCK_THINKS } else { "" };
         let mut f = StopFilter::of(p, template, "", prompt);
         let mut st = Stats {
@@ -465,6 +481,7 @@ impl Session for Mock {
         if !r.is_empty() {
             sink(&r);
         }
+        st.thought = f.thought();
         st.gen_ms = t0.elapsed().as_secs_f64() * 1000.0;
         Ok(st)
     }

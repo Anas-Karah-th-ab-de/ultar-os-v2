@@ -1,10 +1,11 @@
 #!/bin/sh
-# Prüft am Gerät, womit der Helfer rechnet (OFFEN-PLAN 3.17, 4.5b, 5.1c, 5.1d, 5.1f). Läuft in Ultar als root, nur busybox:
+# Prüft am Gerät, womit und wie schnell der Helfer rechnet (OFFEN-PLAN 3.17, 4.5b, 5.1c, 5.1d, 5.1f, 5.1g). Läuft in Ultar
+# als root, nur busybox:
 #
 #   ssh root@<geraet> sh -s < tools/helfer/geraet-modell.sh
 #
-# Liest nur; einzige Wirkung ist eine kurze Frage an den Modell-Dienst, falls er läuft (lädt das Modell, bis zu einigen
-# Minuten). Je Zeile OK, FEHLER oder UNGEPRUEFT mit Grund; am Ende die Zahl der Fehler (auch als Rückgabewert).
+# Liest nur; einzige Wirkung sind zwei Fragen an den Modell-Dienst, falls er läuft (lädt das Modell, bis zu einigen
+# Minuten): eine kurze und eine mit langem Text, deren Einlesen gemessen wird. Je Zeile OK, FEHLER oder UNGEPRUEFT mit Grund; am Ende die Zahl der Fehler (auch als Rückgabewert).
 # WURZEL=<ordner>: statt des Geräts ein nachgebauter Baum (Probe des Skripts).
 R=${WURZEL:-}; F=0
 ok() { echo "OK          $*"; }
@@ -55,6 +56,17 @@ else
     if [ $GPU = nein ]; then offen "4.5b ohne Bau für die Grafikeinheit"
     elif [ "$n" -gt "$v" ]; then ok "4.5b Grafikeinheit rechnete $(((n - v) / 1000000)) ms"
     else nein "4.5b die Grafikeinheit rechnete nicht"; fi
+    # Einlesen eines langen Textes: rund 900 Token, bei jedem Aufruf andere (sonst nimmt der Dienst den Anfang wieder)
+    i=0; T="Lauf $(date +%s):"
+    while [ $i -lt 60 ]; do i=$((i + 1)); T="$T Im Regal $((i * 37 % 91)) steht Kiste $i mit $((i * 53 % 97)) Schrauben und Muttern."; done
+    "$R/usr/bin/ultar-llm" ask "$T Antworte mit einem Wort: Hallo. /no_think" --endpoint unix:/run/ultar/llm/llm.sock </dev/null >/dev/null 2>&1
+    S=$("$R/usr/bin/ultar-llm" status --endpoint unix:/run/ultar/llm/llm.sock 2>/dev/null </dev/null | tr -d ' ,"')
+    wert() { echo "$S" | sed -n "s/^$1:\([0-9]*\).*/\1/p" | head -n 1; }
+    n=$(wert prompt_tokens); a=$(wert cached_tokens); v=$(wert prompt_tps)
+    # am G1 unter Linux 210–245 Token/s mit breiten Blöcken, 51–69 ohne (Qwen3.6 und Qwen4 35B, 25.12.2026)
+    if [ -z "$v" ] || [ "${n:-0}" -lt 400 ]; then offen "5.1g Einlesen nicht gemessen (${n:-?} Token)"
+    elif [ $GPU = nein ] || [ "$v" -ge 120 ]; then ok "5.1g Einlesen: $v Token/s ($n Token, $a wiederverwendet)"
+    else offen "5.1g Einlesen: $v Token/s ($n Token, $a wiederverwendet); mit einem 35B-Modell auf der Grafikeinheit sind über 120 zu erwarten"; fi
   else nein "4.5b der Dienst antwortet nicht"; fi
 fi
 echo "GERAET-MODELL: $F Fehler"

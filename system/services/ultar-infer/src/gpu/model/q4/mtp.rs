@@ -4,7 +4,7 @@
 //! naechsten Schritts (hmtp); Kopf ueber den eigenen HC-Mischer `nextn.hc_head_*`. Wie llama.cpp `graph_mtp`.
 
 use super::super::layer::LayerW;
-use super::super::GpuModel;
+use super::super::{GpuModel, WIDE};
 use super::{layer_w, mix_w, HcW, LayerHc, Q4Gpu, D, MAXN};
 use crate::model::{LayerKind, ModelDesc};
 use crate::vk::kernels::RowsPar;
@@ -48,10 +48,15 @@ impl Q4Mtp {
             enorm: t("enorm.weight")?,
             hnorm: t("hnorm.weight")?,
             head: HcW::new(w, &head)?,
-            cat: m
-                .ctx
-                .buffer(MAXN as u64 * hc as u64 * 2 * D as u64 * 4, MemKind::Device)?,
+            cat: m.ctx.buffer(
+                m.shape.cols as u64 * hc as u64 * 2 * D as u64 * 4,
+                MemKind::Device,
+            )?,
         })
+    }
+
+    pub(crate) fn layer(&self) -> &LayerW {
+        &self.layer
     }
 }
 
@@ -156,10 +161,17 @@ impl GpuModel<'_> {
         let y = cat + D as u64 * 4;
         k.rmsnorm_grouped(rec, h, D, mt.hnorm.addr, q.hc, y, row, D, n * q.hc, eps)?;
         rec.barrier();
-        for c in 0..n as u64 {
-            let xc = cat + c * (q.hc * row) as u64 * 4;
-            let yc = res + c * (q.hc * D) as u64 * 4;
-            self.mv(rec, &mt.eh, xc, row, None, yc, D, q.hc, false)?;
+        // Spalten und Stroeme liegen hintereinander: jeder Strom ist fuer die Matrix eine Spalte
+        let (all, most) = (n * q.hc, if n > MAXN { WIDE } else { q.hc });
+        for c0 in (0..all).step_by(most as usize) {
+            let xc = cat + (c0 * row) as u64 * 4;
+            let yc = res + (c0 * D) as u64 * 4;
+            let nc = most.min(all - c0);
+            if n > MAXN {
+                self.wide_mul(rec, &mt.eh, (xc, row), (yc, D), nc)?;
+            } else {
+                self.mv(rec, &mt.eh, xc, row, None, yc, D, nc, false)?;
+            }
         }
         rec.barrier();
         Ok(())

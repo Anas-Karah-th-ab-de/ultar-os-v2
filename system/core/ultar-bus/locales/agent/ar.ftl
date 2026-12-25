@@ -16,6 +16,9 @@ agent.says_checked_sources = {arg0}
 agent.tells.battery = البطارية: {arg0}%
 agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
 agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.
+agent.tells.sound = مستوى الصوت: {arg0}%
+agent.tells.sound_muted = الصوت مكتوم (المستوى {arg0}%)
+agent.tells.apps = التطبيقات المثبتة: {arg0}
 agent.tells.storage = المساحة الحرة:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
 agent.tells.storage_own = المساحة الحرة على هذا الجهاز: {arg0} من {arg1} غيغابايت.

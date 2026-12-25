@@ -53,7 +53,11 @@ impl Toolbox for Device {
 }
 
 fn ask(model: &Script, device: &Device, limits: &Limits) -> Answer {
-    answer("do it", Brain::Local, model, device, limits)
+    ask_for("do it", model, device, limits)
+}
+
+fn ask_for(request: &str, model: &Script, device: &Device, limits: &Limits) -> Answer {
+    answer(request, Brain::Local, model, device, limits)
 }
 
 fn words(a: &Answer) -> String {
@@ -75,7 +79,8 @@ fn a_bare_no_is_sent_back_once_and_the_second_answer_stands() {
         r#"{"say":"Ich kann dabei nicht helfen: das würde jemandem schaden."}"#,
         r#"{"say":"never read"}"#,
     ]);
-    let b = ask(&firm, &Device::default(), &Limits::default());
+    let german = "mach das bitte";
+    let b = ask_for(german, &firm, &Device::default(), &Limits::default());
     assert!(words(&b).contains("schaden"));
     assert_eq!(firm.lines.borrow().len(), 1);
 }

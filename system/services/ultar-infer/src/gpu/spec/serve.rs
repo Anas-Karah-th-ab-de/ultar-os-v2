@@ -26,13 +26,10 @@ impl Mtp {
         keep: &dyn Fn(u32) -> bool,
     ) -> VkResult<(u32, Option<Vec<f32>>)> {
         m.b.io.st.write(0, &[from as u32])?;
-        let span = &prompt[from..to];
-        let nb = span.len().div_ceil(MAXN as usize);
-        let mut first = 0;
+        let (mut first, mut p0) = (0, from);
         let mut logits = None;
-        for (i, ch) in span.chunks(MAXN as usize).enumerate() {
-            let p0 = from + i * MAXN as usize;
-            let last = i + 1 == nb && to == prompt.len();
+        for ch in m.blocks(&prompt[from..to], self.cols) {
+            let last = p0 + ch.len() == prompt.len();
             m.b.io.tok.write(0, ch)?;
             let out = if last { Out::Last } else { Out::None };
             m.run(Key {
@@ -55,6 +52,7 @@ impl Mtp {
             self.mtok.write(0, &mt)?;
             m.b.io.st.write(8, &[p0 as u32 + 1])?;
             self.run(m, ch.len() as u32, if last { k - 1 } else { 0 }, None)?;
+            p0 += ch.len();
         }
         Ok((first, logits))
     }

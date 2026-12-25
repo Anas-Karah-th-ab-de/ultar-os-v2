@@ -11,6 +11,7 @@
 //!   bw [modell.gguf]            R0: Bandbreitentest Grafik/Prozessor (mit Modell: Lesen der importierten Gewichte)
 //!   peak                        Spitzenleistung der Grafik je Einheit (FP32/FP16/dp4a/Wandlung/Cache/geteilter Speicher)
 //!   kbench <modell.gguf> [N..]  Mikro-Bench aller Grafik-Kerne (N = Spaltenzahlen, Standard 1 4 16)
+//!   mmbench [N..]               Kerne fuer breite Prompt-Bloecke gegen die je Spalte, ohne Modell (Standard 16 64 128)
 //!   kcheck <modell.gguf>        Grafik-Kerne gegen die CPU-Referenz pruefen
 //!   tokbench <modell.gguf> [N] [Token]  Geruest-Token (alle Gewichtszugriffe eines Decode-Schritts, ein Befehlspuffer)
 //!   gen <modell> <prompt|@datei> <n> [--chat] [--q8] [--reps K]   Grafik-Rechnung, greedy (Agent C)
@@ -42,6 +43,7 @@ fn main() {
         Some("peak") => peak(),
         Some("disp") => disp(),
         Some("kbench") => kbench(Path::new(&args[2]), &args[3..]),
+        Some("mmbench") => mmbench(&args[2..]),
         Some("kcheck") => kcheck(Path::new(&args[2])),
         Some("tokbench") => tokbench(Path::new(&args[2]), &args[3..]),
         Some("gen") if args.len() >= 5 => ultar_infer::gpu::cli::gen(&args[2..]),
@@ -307,6 +309,15 @@ fn bw(p: Option<&Path>) -> Res {
             vk::bench::bw(&ctx, None)?;
         }
     }
+    Ok(())
+}
+
+fn mmbench(rest: &[String]) -> Res {
+    let mut cols: Vec<u32> = rest.iter().filter_map(|s| s.parse().ok()).collect();
+    if cols.is_empty() {
+        cols = vec![16, 64, 128];
+    }
+    vk::bench::mmbench(&vk::open()?, &cols)?;
     Ok(())
 }
 

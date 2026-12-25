@@ -521,6 +521,10 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                 Ok(Event::Started { model: m }) => model = m,
                 Ok(Event::Text(t)) => text.push_str(&t),
                 Ok(Event::Done(st)) => {
+                    let text = match st.thought {
+                        0 => text.as_str(),
+                        late => text.get(late..).unwrap_or_default().trim_start(),
+                    };
                     let choice = if chat {
                         json!({"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": st.finish})
                     } else {

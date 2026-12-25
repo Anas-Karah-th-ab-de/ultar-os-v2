@@ -102,7 +102,9 @@ fn bench(tag: &str) -> Bench {
     }
 }
 
-const WORDS: &str = "eins zwei drei vier fünf sechs sieben acht neun zehn elf zwölf مرحبا";
+/// (English, as what the helper adds: the test engine says all of it back, and an answer in
+/// another language than the person's would be asked for once more)
+const WORDS: &str = "what is one two three four five six seven eight nine ten مرحبا";
 
 fn saying(b: &Bench) -> Option<String> {
     match b.progress.try_recv() {
@@ -130,7 +132,9 @@ fn the_words_arrive_while_the_model_writes_and_the_answer_is_whole() {
         panic!("{answer:?}");
     };
     assert_eq!(answer.brain, Brain::Local);
-    assert!(whole.ends_with(WORDS), "{whole}");
+    let after = whole.split_once(WORDS).map(|(_, after)| after);
+    let language = "\n(What you say to them is in English.)";
+    assert_eq!(after, Some(language), "{whole}");
     // several beginnings of exactly this answer, each longer than the one before
     assert!(seen.len() >= 4, "{seen:?}");
     for pair in seen.windows(2) {

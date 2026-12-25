@@ -2,10 +2,12 @@
 //! what was done is written down step by step.
 
 use crate::audit::Entry;
+use crate::manual;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
 use crate::planner::{self, Planner};
 use crate::sources::Sources;
+use crate::tongue::{self, Tongue};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
@@ -260,13 +262,13 @@ pub(crate) fn with_model(
             Move::Say(_) if turn.away.is_some() => {
                 return turn.away.map(|key| (says(key), turn.steps));
             }
-            Move::Say(text) => match turn.planner.object(&text) {
+            Move::Say(text) => match turn.ending(request, &text, limits) {
                 // the model's next answer stands; if none comes, this one does
-                Some(why) => {
+                Ending::Again(why) => {
                     said = Some(text);
                     work.add(&why);
                 }
-                None => return Some((sourced(text, limits, &turn.sources), turn.steps)),
+                Ending::Answer(text) => return Some((text, turn.steps)),
             },
             Move::Plan(plan) => {
                 turn.planner.keep(plan);
@@ -314,6 +316,16 @@ fn last_words(
     }
 }
 
+/// What becomes of the words a model wants to end a request with.
+enum Ending {
+    Answer(Text),
+    /// Why the model answers once more.
+    Again(String),
+}
+
+/// So much of what the tools told is kept for looking at the language of the answer.
+const MOST_TOLD: usize = 16 * 1024;
+
 /// What a request with a model has done so far.
 struct Turn {
     /// The number of this request's data markers (P6.7).
@@ -325,6 +337,11 @@ struct Turn {
     last: Option<(Call, tools::Outcome)>,
     /// What was looked at, for the answer's list of sources (5.3c).
     sources: Sources,
+    /// What the tools told so far (the names in it belong to no language).
+    told: String,
+    /// What the model said in another language than the person's, once it was asked to say it
+    /// again.
+    other_words: Option<String>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -339,10 +356,45 @@ impl Turn {
             tainted: limits.from_outside,
             last: None,
             sources: Sources::default(),
+            told: String::new(),
+            other_words: None,
             steps: Vec::new(),
             planner: Planner::default(),
             away: None,
         }
+    }
+
+    /// The words of the model as the answer – or why it answers once more: the planner misses
+    /// something, or they are not in the person's language (small models, 5.1a). There the
+    /// system's own sentence for what was done or read goes first.
+    fn ending(&mut self, request: &str, words: &str, limits: &Limits) -> Ending {
+        if let Some(why) = self.planner.object(words) {
+            return Ending::Again(why);
+        }
+        let tongue = tongue::of_answer(request, &self.told, words);
+        if let Some(text) = self.own_sentence(tongue) {
+            return Ending::Answer(text);
+        }
+        let wanted = manual::language_name(request).filter(|_| self.other_words.is_none());
+        if let Some(wanted) = wanted.filter(|_| tongue == Tongue::Other) {
+            self.other_words = Some(words.to_owned());
+            return Ending::Again(tongue::again(wanted));
+        }
+        Ending::Answer(sourced(words.to_owned(), limits, &self.sources))
+    }
+
+    /// The system's sentence for the one thing this request did or read, where the model's words
+    /// are in another language than the person's, or the tool's own; `None` when there is none.
+    fn own_sentence(&self, tongue: Tongue) -> Option<Text> {
+        let one = self.last.as_ref().filter(|_| self.steps.len() == 1);
+        let (call, (outcome, told)) = one.filter(|_| tongue != Tongue::Fits)?;
+        if *outcome != StepOutcome::Done {
+            return None;
+        }
+        if tools::find(&call.tool)?.risk == tools::Risk::Reads {
+            return crate::plain::said(&call.tool, told);
+        }
+        (tongue == Tongue::Other).then(|| says(outcome_key(*outcome)))
     }
 
     /// The answer when the model gives none any more; `said` is one the planner sent back.
@@ -379,6 +431,11 @@ impl Turn {
         limits: &Limits,
         work: &mut crate::workshop::Work,
     ) -> Option<Text> {
+        // Asked for nothing but the same words in the person's language: whatever a small model
+        // would do instead is not done, and what it said stands.
+        if let Some(words) = self.other_words.take() {
+            return Some(sourced(words, limits, &self.sources));
+        }
         // after data from outside, a change is confirmed by the person first
         call.tainted = self.tainted;
         // A small model asks for the same thing again instead of answering: the result it
@@ -400,6 +457,8 @@ impl Turn {
         if outcome == StepOutcome::Done {
             result.1 = self.sources.take(&call, result.1);
         }
+        let room = MOST_TOLD.saturating_sub(self.told.len());
+        self.told.extend(result.1.chars().take(room).chain(['\n']));
         // some results are the whole answer, in the person's language (a part of the system
         // that is not on this device): the model is not asked again – unless another tool here
         // reaches the same: then the work goes on with that (a document has three readers; the
@@ -417,18 +476,29 @@ impl Turn {
         if self.planner.note(&call, &result) && !work.workshop {
             work.budget = (work.budget + 1).min(planner::MOST_STEPS);
         }
+        self.hand_back(call, result, limits, work);
+        None
+    }
+
+    /// Gives the model what the tool told, only as data between this request's markers.
+    fn hand_back(
+        &mut self,
+        call: Call,
+        result: tools::Outcome,
+        limits: &Limits,
+        work: &mut crate::workshop::Work,
+    ) {
         let advice = self.planner.advice(&call, &result, limits, work.workshop);
-        // what the tool told goes back only as data between this request's markers
         let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
         self.tainted |= untrusted::taints(source, &result.1);
         let block = format!(
-            "{source} -> {outcome:?}:\n{}\n{advice}{}",
+            "{source} -> {:?}:\n{}\n{advice}{}",
+            result.0,
             untrusted::wrap(&self.nonce, source, &result.1),
             work.next_ask()
         );
         work.add(&block);
         self.last = Some((call, result));
-        None
     }
 }
 
@@ -465,6 +535,10 @@ pub fn answer(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "session_tongue_tests.rs"]
+mod tongue_tests;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

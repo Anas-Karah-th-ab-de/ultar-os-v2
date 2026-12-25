@@ -240,6 +240,29 @@ pub fn read(answer: &str) -> Option<Move> {
     Some(read)
 }
 
+/// `{"tool":"name","args":{…}}`; `None`: "say" without words.
+fn named_tool(object: &Object, tool: &str) -> Option<Move> {
+    // arguments in "args", or (a common slip) beside the tool name
+    let args = match object.get("args") {
+        Some(serde_json::Value::Object(inner)) => args_of(inner.iter()),
+        _ => args_of(
+            object
+                .iter()
+                .filter(|(k, _)| !matches!(k.as_str(), "tool" | "args" | "say")),
+        ),
+    };
+    if tool == "say" {
+        // no tool has this name, its words are meant (Ministral 3 3B, 25.12.2026)
+        let mut words = args.into_values().filter(|w| !w.trim().is_empty());
+        return words.next().map(Move::Say);
+    }
+    Some(Move::Use(Call {
+        tool: tool.to_owned(),
+        args,
+        tainted: false,
+    }))
+}
+
 fn form_of(answer: &str) -> Option<Move> {
     // a model that thinks aloud all the same: what it thought is no answer, and a tool named
     // there is not used
@@ -261,20 +284,7 @@ fn form_of(answer: &str) -> Option<Move> {
             .filter(|t| !t.trim().is_empty())
     };
     if let Some(tool) = text("tool") {
-        // arguments in "args", or (a common slip) beside the tool name
-        let args = match object.get("args") {
-            Some(serde_json::Value::Object(inner)) => args_of(inner.iter()),
-            _ => args_of(
-                object
-                    .iter()
-                    .filter(|(k, _)| !matches!(k.as_str(), "tool" | "args" | "say")),
-            ),
-        };
-        return Some(Move::Use(Call {
-            tool: tool.to_owned(),
-            args,
-            tainted: false,
-        }));
+        return named_tool(&object, tool);
     }
     if let Some(say) = text("say") {
         // a quotation mark the model did not escape ends the text early, and the rest of it
@@ -351,6 +361,13 @@ mod tests {
         assert!(rules.contains("{\"say\":\"text\"}"));
         // Seeing the screen is not told to the model until the person allowed it.
         assert!(!system_prompt(&Limits::default()).contains("see_screen"));
+    }
+
+    #[test]
+    fn a_tool_named_say_is_meant_as_words() {
+        let said = read(r#"{"tool": "say", "args": {"text": "12 times 12 is 144."}}"#);
+        assert_eq!(said, Some(Move::Say("12 times 12 is 144.".into())));
+        assert_eq!(read(r#"{"tool": "say", "args": {}}"#), None);
     }
 
     #[test]
