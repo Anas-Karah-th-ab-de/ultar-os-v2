@@ -171,7 +171,7 @@ fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
     assert_eq!(wanted(&mut behind, &mut comp), None, "not worked in");
     let (tree, change) = wanted(&mut front, &mut comp).unwrap();
     assert!(!change);
-    tell(&mut front, &mut comp, tree, nodes.clone());
+    tell(&mut front, &mut comp, tree, nodes);
     let seen = got(&mut helper, &mut comp);
     assert_eq!(seen.done, [LookOutcome::Seen]);
     assert_eq!(names(&seen.trees[0])[0], "Sichern");
@@ -186,6 +186,11 @@ fn the_helper_gets_the_window_in_front_and_what_is_under_the_pointer() {
     move_to(&mut comp, f64::from(x), f64::from(y));
     look(&mut helper, &mut comp, LookAt::Pointer);
     let (tree, _) = wanted(&mut behind, &mut comp).unwrap();
+    let corner = Rect::new(content.w - 10, content.h - 10, 10, 10);
+    let nodes = vec![
+        node(1, TreeRole::Button, "Sichern", corner),
+        node(2, TreeRole::Button, "Abbrechen", Rect::new(0, 0, 40, 10)),
+    ];
     tell(&mut behind, &mut comp, tree, nodes);
     let under = got(&mut helper, &mut comp);
     assert_eq!(names(&under.trees[0]), ["Sichern"]);

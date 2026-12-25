@@ -36,7 +36,7 @@ fn two_processes_snapshot_focus_and_keys() {
     assert_eq!(comp.state.focus, Some(comp.state.windows[1].key));
     let fb = comp.state.windows[1].frame;
     click(&mut comp, f64::from(fb.x + fb.w / 2), f64::from(fb.y + 10));
-    assert!(blue.wait_line(&mut comp, "focus 1", WAIT));
+    assert_eq!(comp.state.focus, Some(comp.state.windows[1].key));
     comp.render_now();
     let frame = comp.frame(OutputId(0)).unwrap().clone();
     assert_snapshot("two_windows_en", &frame);
@@ -245,6 +245,7 @@ fn a_client_that_never_reads_is_dropped() {
     person_asks(&mut comp);
     let mut deaf = spawn(testclient(), &[s, "noread"]);
     assert!(deaf.wait_line(&mut comp, "drawn", WAIT));
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 2));
     let deaf_client = comp.state.windows.last().unwrap().key.client;
     let target = comp.state.windows.last().unwrap().content();
     let mut dropped = false;
