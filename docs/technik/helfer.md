@@ -117,7 +117,7 @@ Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig hei�
 | Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | 23 (8 von 10 · 7 von 8 · 8 von 10) | 16–25 s |
 | Qwen2.5 0,5B Q4_K_M | 0,4 GB | – | 9 | – | 19 s |
 
-Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2, 4 Fäden neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
+Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2 neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
 große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026. In vier von 28 schwereren Anfragen schrieb Qwen3 1,7B im Schlüssel eines
 JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel erlauben Grammatik (`JSON_GBNF`) und Wächter
 (`guide.rs`) deshalb keine Klammern mehr; mit dieser Regel sind es 23.
