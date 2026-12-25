@@ -9806,6 +9806,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal",
  "ultar-hal-linux",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
