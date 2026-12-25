@@ -24,7 +24,7 @@ use ultar_sys::cell::PROC;
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 pub const WORK: &str = "/tmp/fa";
-/// The apps' own data: on the disk, as on a device (in memory the kernel has other rules for links).
+/// The apps' own data: on the disk, as on a device (in memory there are other rules for links).
 pub const APP_DATA: &str = "/data/appdata";
 /// The compositor socket where the bridge looks for it (its default).
 const UI_DIR: &str = "/run/ultar/ui";

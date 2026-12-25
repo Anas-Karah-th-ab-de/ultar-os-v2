@@ -26,9 +26,9 @@ pub fn followed(owner: u32, caller: u32) -> bool {
 
 /// Whose link on a disk (user, group) the calling process makes at `loc`; `None`: it may not make one there.
 ///
-/// Only a cell makes links on a disk. One that holds `CELL_CHOWN` makes root's, on its own writable mounts: the packages
-/// of the Linux area carry them. An app makes its own, in its own data only: below a mount whose top folder belongs to
-/// it – not in a folder of the person that it was given.
+/// Only a cell makes links on a disk. One that holds `CELL_CHOWN` makes root's, on its own writable mounts: the
+/// packages of the Linux area carry them. An app makes its own, in its own data only: below a mount whose top folder
+/// belongs to it – not in a folder of the person that it was given.
 pub fn maker(loc: &Loc) -> Option<(u32, u32)> {
     if !loc.confined {
         return None;
