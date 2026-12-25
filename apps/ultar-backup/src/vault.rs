@@ -379,10 +379,10 @@ impl Vault {
     /// `ids` says. How many went; what only they needed is still there ([`Vault::clear`]).
     pub fn forget(&self, ids: &[String]) -> Result<usize, Fault> {
         self.alone()?;
-        let chosen = |s: &SnapshotFile| {
-            s.hostname != self.device && ids.iter().any(|id| *id == *s.id.to_hex())
-        };
-        let gone: Vec<_> = self.snaps(chosen)?.iter().map(|s| s.id).collect();
+        // (by their ids afterwards: while the library asks which ones, they have none yet)
+        let others = self.snaps(|s| s.hostname != self.device)?;
+        let chosen = |s: &&SnapshotFile| ids.iter().any(|id| *id == *s.id.to_hex());
+        let gone: Vec<_> = others.iter().filter(chosen).map(|s| s.id).collect();
         self.told(self.repo.delete_snapshots(&gone))?;
         Ok(gone.len())
     }
