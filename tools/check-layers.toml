@@ -369,7 +369,7 @@ crates = ["apps/ultar-printing"]
 
 # Text from pictures: the way to the text recognition service, the words of a line with their places
 # and the card that shows what was read are the same in the picture viewer, the camera, Files and the
-# PDF reader: one library, no window and no process of its own (docs/integration/texterkennung.md).
+# PDF reader: one library, no window and no process of its own (docs/archiv/integration/texterkennung.md).
 [[allow]]
 from = "apps"
 to = "apps"

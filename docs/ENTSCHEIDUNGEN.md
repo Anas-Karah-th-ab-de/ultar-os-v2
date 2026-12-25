@@ -1,6 +1,6 @@
 # Entscheidungen
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die wissen wollen, warum etwas so gebaut ist
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: alle, die wissen wollen, warum etwas so gebaut ist
 
 Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entscheidung bleibt stehen und nennt ihre Nachfolgerin.
 
@@ -37,7 +37,73 @@ Neue Entscheidungen kommen oben in die passende Tabelle. Eine überholte Entsche
 | L-03 | 23.12.2026 | Eigene Offline-Wurzel für die Startkette; Geräte mit alter Wurzel werden neu installiert |
 | L-04 | 24.12.2026 | Alle früheren Dokumente liegen im Archiv; gepflegt wird nur noch der schlanke Satz unter `docs/` |
 
+## Arbeitssitzung, änderbar
+
+Am 23. und 24.12.2026 hat der Inhaber der Arbeitssitzung Entscheidungen übertragen, damit die Arbeit nicht wartet. Gewählt ist jeweils die
+sichere Auslegung, die sich zurücknehmen lässt. **Jede Zeile kann er ändern.** Alle stammen vom 24. und 25.12.2026; „Punkt“ ist die Nummer im
+[Plan](OFFEN-PLAN.md).
+
+### Ab Werk aus
+
+| Nr | Punkt | Was aus bleibt | Bis wann oder warum |
+|---|---|---|---|
+| A-01 | 3.18 | IPv6 | bis der Lauf am Gerät da ist |
+| A-02 | 4.3f, 8.1 | eigenes WLAN für „Internet teilen“ | bis die echte Karte es einmal gesendet hat |
+| A-03 | 4.7b | USB meldet sich selbst, statt abgefragt zu werden | bis ein zweiter Gerätelauf keine verpasste Meldung zählt |
+| A-04 | 3.2 | Schlafzustand des Rechners (S3, S0ix); Schlaf von Apps ohne Fenster | den ersten kann der Kern nicht; der zweite spart am Referenzgerät nur 0,1 von 16 Watt |
+| A-05 | 6.5c | Rechenleistung an andere Geräte verleihen | – |
+| A-06 | 7.24 | Treiber als eigener Prozess: Vorgabe wird eine Klasse erst nach ihrem Gerätelauf, zuerst WLAN, dann Ton | bis die Klasse 24 Stunden am Gerät in Gebrauch war |
+
+### Erst nach 1.0
+
+| Nr | Punkt | Was | Grund |
+|---|---|---|---|
+| A-07 | 4.3n | Senden mit 802.11ax | die Befehle der Karte dafür sind nicht aufgezeichnet, geratene lassen ihre Firmware abstürzen |
+| A-08 | 4.12 | Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020 | – |
+| A-09 | 4.22 | Realtek mit 2,5 und 5 Gbit/s, IDE mit DMA | – |
+| A-10 | 4.2c | Ton über Bluetooth; bis dahin zeigt Ultar „kein Ton“ an | siehe P-05 |
+| A-11 | 9.6b | Netzlaufwerke, zuerst SFTP | dieser Teil ist im System schon da; siehe P-05 |
+| A-12 | 9.7b, 9.12 | AV1 und AVIF. VP9, H.265 und HEIC kommen gar nicht | H.265 bräuchte eine Patentlizenz (Frage B8) |
+
+### Sicherheit
+
+| Nr | Punkt | Entscheidung | Grund oder Folge |
+|---|---|---|---|
+| A-13 | 8.5 | Ein voller VPN-Tunnel sperrt immer; einen Schalter „ohne Sperre“ gibt es nicht | wer etwas daran vorbei braucht, nimmt einen Teiltunnel |
+| A-14 | 7.3a | Der geprüfte Start der Systempartition bleibt Pflicht | – |
+| A-15 | 5.5a, 5.15 | Der Helfer bekommt in der ersten Fassung keine weiteren Rechte und installiert nichts; er öffnet die Seite im Store | installieren tut immer die Person |
+| A-16 | 2.7 | Der neue Schlüssel eines Herausgebers gilt nur, wenn der alte ihn unterschrieben übergibt | sonst ist es eine andere App |
+| A-17 | 9.2d | Eine App mit sichtbarem Fenster darf nach einer Datei fragen, wenn ihr Manifest es anmeldet | sie bekommt nur die gewählte, der Rahmen nennt die App |
+| A-18 | 2.19 | Eine App darf in ihren eigenen Daten Verknüpfungen anlegen, denen nur sie selbst folgt | ohne sie findet Wine sein Laufwerk C: nicht |
+| A-19 | 9.9a, 9.9b | Ganze Platten löscht nur ein Verwalter nach dem Systemdialog, nie die Startplatte oder eine mit `/data`. Verschlüsselte Sticks sind LUKS2 | Linux kann sie öffnen, Windows und macOS nicht |
+| A-20 | 11.20 | Gedruckt wird verschlüsselt mit dem gemerkten Schlüssel des Druckers; ändert er sich, wird gefragt | unverschlüsselt nur, wenn der Drucker nichts anderes kann, mit Hinweis |
+| A-21 | 11.3 | Für Unterschriften ist kein Anbieter von Zeitstempeln voreingestellt | der Inhaber wählt ihn |
+| A-22 | 7.17 | USB, SD-Karten und virtuelle Platten zählen nicht zur Gerätekennung | sie wandern von Gerät zu Gerät |
+| A-23 | 9.7d | Eine Wiedergabeliste reicht nie über ihren Ordner hinaus | – |
+| A-24 | – | `chrono` und `chrono-tz` bleiben, obwohl niemand sie mehr betreut | keine Lücke bekannt, keine neuere Fassung (Befund N-52) |
+
+### Bedienung und Umfang
+
+| Nr | Punkt | Entscheidung | Grund oder Folge |
+|---|---|---|---|
+| A-25 | 1.6 | Angemeldet ist immer eine Person; gewechselt wird, nebeneinander geht nicht | so lassen sich Dateien und App-Daten trennen; beim Wechsel enden die Apps. [Mehr](archiv/architecture/adr-personen.md) |
+| A-26 | 2.19, 2.20 | Ein Fenster, das ohne Zutun der Person aufgeht, öffnet hinter dem benutzten, mit Marke in der Leiste | kein Fenster verdeckt, worin jemand tippt |
+| A-27 | 1.5 | Sprachausgabe mit `espeak-ng` (GPL) als eigenem Programm, nicht eingebunden; farbige Emoji aus Noto Color Emoji | – |
+| A-28 | 3.22 | Android verlangt 4 GiB Speicher; darunter bekommt eine App wenig Platz, und Ultar sagt es | – |
+| A-29 | 8.2c | Ton je App und Kommunikationsgerät sind gebaut, die Stufen T3 bis T6 gestrichen | sie waren nirgends beschrieben |
+| A-30 | 4.8d | Kein eigener Schreibtest für die SSD | das Schreiben über das Dateisystem ist am Gerät belegt |
+| A-31 | 6.12 | Die gebauten Maße der Gerätekarten gelten | die Tafeln folgen ihnen (Frage B21) |
+
+### Arbeitsweise
+
+| Nr | Punkt | Entscheidung |
+|---|---|---|
+| A-32 | – | Fehlende Tafeln werden nach dem Designsystem entworfen und gebaut (`design/entwuerfe`); die Freigabe des Inhabers steht aus |
+| A-33 | 9.14 | Prüfdateien für Office-Formate kommen aus Apache POI |
+| A-34 | – | Ein rotes Tor wird nicht zusammengeführt, und eine Prüfung wird nicht gelockert, damit sie grün wird |
+
 ## Eine Entscheidung eintragen
 
-Nummer fortlaufend, ein Satz je Spalte, Nachteile nennen. Braucht sie mehr als eine Zeile, kommt die Begründung in das passende
+Nummer fortlaufend je Tabelle (E Technik, P Produkt, L Lieferung, A Arbeitssitzung), ein Satz je Spalte, Nachteile nennen. Bestätigt der
+Inhaber eine Zeile mit A, bekommt sie eine Nummer in der passenden Tabelle. Braucht sie mehr als eine Zeile, kommt die Begründung in das passende
 Dokument unter `technik/` und die Zeile verweist darauf.

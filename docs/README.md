@@ -36,6 +36,7 @@ Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau ein
 | [`technik/kern.md`](technik/kern.md) | Ultar-Kern |
 | [`technik/start-und-update.md`](technik/start-und-update.md) | Startkette, Slots, Secure Boot |
 | [`technik/treiber.md`](technik/treiber.md) | Treiber und Geräte-Handle |
+| [`technik/laufwerke.md`](technik/laufwerke.md) | Sticks, Platten, Verschlüsselung |
 | [`technik/dienste-und-bus.md`](technik/dienste-und-bus.md) | Dienste und Systembus |
 | [`technik/oberflaeche.md`](technik/oberflaeche.md) | Compositor, Desktop, Baukasten |
 | [`technik/apps.md`](technik/apps.md) | Apps und Programme anderer Systeme |

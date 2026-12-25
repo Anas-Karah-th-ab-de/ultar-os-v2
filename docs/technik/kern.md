@@ -1,6 +1,6 @@
 # Ultar-Kern
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Kernentwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Kernentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -15,10 +15,10 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Speicher | `mem.rs`, `buddy.rs`, `paging/`, `oom.rs` | Speichermangel beendet den Verursacher, nicht das System |
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
-| Rechte und Zellen | `isolation/` | 18 Rechte-Bits, Namensräume, Systemaufruf-Filter |
-| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal; NTFS nur lesend |
-| Verschlüsselung | `crypt.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft |
-| Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun` |
+| Rechte und Zellen | `isolation/` | 19 Rechte-Bits, Namensräume, Systemaufruf-Filter |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar |
+| Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
+| Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
 | Fehlerfall | `panik.rs`, `wachhund.rs` | anhalten, protokollieren, neu starten |
 
@@ -34,6 +34,7 @@ nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
 | `net_admin`, `set_time`, `reboot`, `kill_any` | Netz einstellen, Uhr, Neustart, fremde Prozesse beenden |
 | `sound`, `camera`, `bluetooth`, `compute`, `input_inject`, `device_nodes` | je eine Geräteklasse |
 | `device_handle` | ein zugewiesenes Gerät als Treiberprozess |
+| `device_consent` | das Ja der Person zu einem Gerät an USB4 weitergeben; nur der Gerätedienst `devd` |
 | `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
 
 Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
@@ -58,37 +59,59 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
   schreibbar (`EACCES`).
 
-## IPv6 und VPN
+## Netz
 
-- **IPv6 ist aus**, bis `/etc/ultar/firewall` die Zeile `ipv6 an` enthält. Bis dahin gibt es keinen Socket und keine Adresse. Brandmauer
-  und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp `Ip` verlangen.
-- **VPN:** `ultar-vpnd` spricht WireGuard. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und das eigene Netz hinaus.
-  Die Sperre bleibt, wenn der Dienst abstürzt; nur „VPN aus“ oder das Löschen des Tunnels öffnet sie. Vor dem Start des Netzdienstes gilt sie nicht.
+- **IPv6 ist ab Werk aus** (Einstellung `network.ipv6`). Bis dahin gibt es keinen Socket und keine Adresse. Eingeschaltet kommen Adressen vom
+  Router, über DHCPv6 oder fest. Brandmauer und Netzsperre der Zellen gelten für beide Protokolle, weil alle Stellen denselben Adresstyp
+  `Ip` verlangen.
+- **VPN:** `ultar-vpnd` spricht WireGuard, auch mit IPv6 im Tunnel. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und
+  das eigene Netz hinaus. Die Sperre bleibt, wenn der Dienst abstürzt, und gilt schon ab dem Einschalten: Der Kern liest vor dem ersten
+  Paket die Firmware-Variable `UltarVpnSperre`. Nur „VPN aus“ oder das Löschen des Tunnels öffnet sie; einen Schalter „ohne Sperre“
+  gibt es nicht.
+- **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
+  Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
+- **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
+  mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
 
 ## Verhalten bei einem Kernstopp
 
 Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nach 10 Sekunden folgt der Neustart. Nach drei Stopps in
 Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
+## Belegt und offen
+
+| Aussage | Beleg |
+|---|---|
+| Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
+| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
+| ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
+
 ## Grenzen
 
-Keine ladbaren Module, kein ARM64, kein Schlafzustand, bei IPv6 kein DHCPv6. Der ausgelieferte Kern enthält keine Konsole; die
-Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
+- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Satzsperren mit `fcntl` wirken nicht.
+- Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
+- Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 
 ## Prüfen
 
 ```bash
 tools/kern-test/ci.sh                 # alle Kernprüfungen
 tools/kern-test/fork-kopie.sh         # fork, Dateien über Abbildungen
+tools/kern-test/ext4-gross.sh         # große Dateien, auch ext3
+tools/kern-test/stromausfall.sh       # Stromausfall beim Schreiben
 tools/kern-test/panik-test.sh         # Kernstopp, Stapelschutz, Wachhund
 tools/kern-test/angriff-test.sh       # Netzangriffe
 tools/kern-test/dauerlast.sh          # Dauerlast
 tools/kern-test/ipv6-e2e.sh           # IPv6
 tools/kern-test/vpn-sperre.sh         # Sperre am Tunnel vorbei
+tools/kern-test/hotspot-e2e.sh        # Internet teilen
 bash tools/fuzz/run.sh                # Parser mit Zufallseingaben
 ```
 
-Diagnose im laufenden System: `/proc/ultar/sicherheit`, `/proc/ultar/cpu-schutz`, `/proc/ultar/geraet`, `/proc/ultar/rechenzeit`.
+Diagnose im laufenden System: `/proc/ultar/sicherheit`, `/proc/ultar/cpu-schutz`, `/proc/ultar/geraet`, `/proc/ultar/rechenzeit`,
+`/proc/ultar/gruppen`. Am Gerät liest `tools/kern-test/geraet-ablesen.sh` die Schutzmaßnahmen ab, ohne etwas zu ändern.
 
 ## Vertiefung im Archiv
 

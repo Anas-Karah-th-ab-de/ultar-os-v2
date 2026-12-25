@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -53,12 +53,13 @@ flowchart LR
 | Handy | Seite mit dem Gespräch, Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs` |
 | Prüfmodus | nur Ziele, die eine verwaltende Person als eigene bestätigt; liest nur, mit Grenzen, Abbruch und Protokoll; der Prüfer läuft in einer Zelle ohne Kernrecht und Netz | `ultar-apptestd` |
 
-Die Tafeln dieser Teile sind Entwürfe der Welle 4 (`design/entwuerfe/ayo.py`); die Freigabe des Inhabers steht aus.
+Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
 
 ## Modelle
 
 Auf der Grafikeinheit rechnet `ultar-llm` nur, wenn es eine gibt und der Prozessor x86-64-v3 kann; sonst nutzt es den Bau für AVX2 oder
-den für jeden PC. Vulkan-Lader und Intel-Treiber liegen in der geprüften Systempartition (gebaut 24.12.2026, am Gerät offen).
+den für jeden PC. Vulkan-Lader und Intel-Treiber liegen in der geprüften Systempartition. Das Messprogramm lief am Gerät auf der
+Grafikeinheit (24.12.2026); ob auch eine Frage im Helfer sie benutzt, ist dort noch nicht belegt (OFFEN-PLAN 4.5b).
 
 Viele Modelle denken laut, bevor sie antworten. Wie sie das tun, steht in ihrer Chat-Vorlage; `ultar-llm` (`thoughts.rs`) kennt die
 Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. Beim Helfer beginnt jedes Modell sofort mit der
@@ -71,9 +72,11 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 
 | Aussage | Beleg |
 |---|---|
-| Antwortet mit lokalem Modell | Gerät |
+| Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
+| Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
+| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt und mit echtem Ultar Office unter Linux geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
-| Eigener Rechenweg erzeugt 17–26 Token je Sekunde | Gerät; Ziel sind über 50 |
+| Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 

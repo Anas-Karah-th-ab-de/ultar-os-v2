@@ -1,6 +1,6 @@
 # Verbund
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -12,6 +12,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 2. Können mehrere Geräte etwas annehmen, wählt die sendende Person.
 3. Rechte gelten je gekoppeltem Gerät und sind einzeln entziehbar.
 4. Vertrauliche Einträge der Zwischenablage verlassen das Gerät nie.
+5. Wer zusieht, steht immer sichtbar oben im Bild, mit „Beenden“.
 
 ## Aufbau
 
@@ -19,23 +20,42 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 |---|---|
 | Dienst | `system/services/ultar-mesh`, Vertrag `mesh.*` am Systembus |
 | Kanal | Noise XX mit X25519, ChaCha20-Poly1305 und BLAKE2s; beide Seiten beweisen ihren Schlüssel |
-| Kopplung | Code über SPAKE2, fünf Versuche, fünf Minuten |
+| Kopplung | Code über SPAKE2, auch als QR-Code; fünf Versuche, fünf Minuten |
 | Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist |
 | Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter |
-| Identität | Verbundschlüssel an den Geräteschlüssel gebunden, Beglaubigung gilt 90 Tage |
+| Identität | Verbundschlüssel an den Geräteschlüssel gebunden; die Beglaubigung gilt 90 Tage und erneuert sich von selbst, eine Kopie auf einem fremden Rechner wird abgewiesen |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
+
+## Was zwischen den Geräten geht
+
+| Funktion | Verhalten |
+|---|---|
+| Dort weitermachen | Datei, Stelle und Ungespeichertes gehen mit. Ungespeichertes reist nur im Speicher und heißt im Dialog „Entwurf“; auf keiner Platte liegt etwas, bevor drüben jemand Ja sagt |
+| Zwischenablage | erscheint auf dem anderen Gerät mit Herkunft und verschwindet nach zwei Minuten |
+| Fernansicht | ganzer Bildschirm oder ein einzelnes Fenster; Getipptes kommt in jeder Schrift an |
+| Anrufe | Sprache als Opus (rund 32 kbit/s). Ein Videoanruf am anderen Gerät schaltet die Kamera des Telefons nicht ein |
 
 ## Belegt und offen
 
-Geprüft ist mit echten Prozessen unter Linux und mit zwei gekoppelten Maschinen in QEMU (Dateien, Neustart; 24.12.2026).
-**Zwischen zwei echten Geräten ist der Verbund nie gelaufen** (OFFEN-PLAN 6.2). `OHNE_VERBUND=1` baut ein Abbild ohne ihn; ein solches
-Abbild ist noch nicht gebaut (OFFEN-PLAN 6.6). Das Gerüst für die Beglaubigung ist auf dem Server noch nicht ausgerollt (OFFEN-PLAN 6.3a).
+| Aussage | Beleg |
+|---|---|
+| Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
+| Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
+| Fünf Geräte mit Abstürzen, gezogenen Kabeln und gestörten Leitungen | Linux, 25.12.2026 (18 von 18 Schritten); zwei neue Schritte noch nicht gelaufen (OFFEN-PLAN 11.16) |
+| Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
+| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2) |
+| Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |
+
+Bis zum 25.12.2026 galten 14 von 15 Unterschriften unter einem Kanal nicht; das ist behoben
+([Register](../archiv/security/VULNERABILITY-REGISTER.md), N-45). Der erste Verbund (`ultar-verbund`) ist seit dem 24.12.2026 entfernt.
 
 ## Prüfen
 
 ```bash
 cargo test -p ultar-mesh
+cargo test -p view-e2e                # Fernansicht mit zwei Geräten
 tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
+tools/kern-test/geraet-verbund.sh     # am Gerät, ohne zweites Gerät
 ```
 
 ## Vertiefung im Archiv
