@@ -55,14 +55,14 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
 }
 
 fn attach_as(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, both: bool) -> Result<Option<String>, String> {
-    let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { return Ok(None) };
+    let Some((dci, mp, interval)) = hc.reports_at(slot, d) else { return Ok(None) };
     let buf = dma_alloc(hc.dma, 1).ok_or("no memory")?;
     // GET_DESCRIPTOR (HID report descriptor) of the interface
     // a wireless receiver may not answer right after it was configured: ask up to three times
     let mut n = 0;
     for _ in 0..3 {
         n = hc.control(slot, 0x81, 6, 0x2200, d.iface as u16, 4096, buf).unwrap_or(0);
-        if n > 0 {
+        if n > 0 || hc.mute(slot) {
             break;
         }
         crate::arch::sleep_us(30_000);
@@ -78,7 +78,6 @@ fn attach_as(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, both: bool)
         free_dma_page(buf);
         return Ok(None);
     }
-    let dci = (addr as u32 & 0xf) * 2 + 1;
     let set_up = config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)]);
     if set_up.is_err() {
         free_dma_page(buf);

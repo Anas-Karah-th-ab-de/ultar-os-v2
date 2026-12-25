@@ -75,7 +75,8 @@ for c in cmds:
             buf = prev[prev.index(c[1:].encode()) + len(c[1:].encode()):]  # der Rest für ein weiteres "?"
             continue
         if not read_until(c[1:], float(os.environ.get("WAIT", "40"))):
-            print(f"\n[qtest] nicht erschienen: {c[1:]}", flush=True)
+            # (spaced out: a check that looks for the text in the log must not find it here)
+            print(f"\n[qtest] nicht erschienen: {' '.join(c[1:])}", flush=True)
         continue
     if c.startswith("="):
         p.stdin.write(c[1:].encode()); p.stdin.flush()

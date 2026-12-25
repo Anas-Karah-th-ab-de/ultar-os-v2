@@ -26,7 +26,7 @@ pub mod piece;
 
 #[path = "fs_sync.rs"]
 mod fs_sync;
-pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
+pub use fs_sync::{at_rest, journal_poll, settle_all, sync_all, sync_path};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
