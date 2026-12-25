@@ -105,7 +105,10 @@ fn of_the_seven_drives_of_the_device_the_page_offers_the_stick_by_its_name() {
     });
     // and one the drive service has not told of is not called by its folder either
     outside.drives_are(VolumesState::default());
-    until(&mut app, "no name", |app| read(app).contains("Festplatte"));
+    until(&mut app, "no size any more", |app| {
+        let text = read(app);
+        text.contains("USB-Speicher") && !text.contains("2,0")
+    });
     assert!(!read(&mut app).contains("usb0"));
 }
 
