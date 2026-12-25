@@ -6,7 +6,8 @@ emulated USB keyboard and tablet, and what the window shows is read from the scr
 
    foreign-fenster.py <esp.img> <disk.img> <output prefix> <program file in the machine>
 
-Steps, one line `FENSTER <step>: …` each: the window is on the screen (compared with the empty one) · typed text
+Steps, one line `FENSTER <step>: …` each: the window is on the screen (compared with the empty one) · an Android app's
+name stands in its title bar, in the language of the machine (LANG_APP: en, de), and nothing was compiled at its start · typed text
 stands in it · a menu opens and goes again · pulled at its corner it gets smaller and larger, and draws itself anew ·
 its own close button ends the program. Last line `FOREIGN-FENSTER: ALLES OK (…)` or `FOREIGN-FENSTER: FEHLER …`.
 Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s)."""
@@ -31,7 +32,7 @@ EDGE = 24
 KEYS_NO = ("tab", "spc")
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
 # and a word in it, whether it takes text, the answer to its question about text that is not saved (a button, or keys),
-# and what it says before its window comes (`says`).
+# and what it says before its window comes (`says`), and an app's name by language (`title`).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
@@ -46,12 +47,20 @@ PROGRAMS = {
     "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                   "answer": "No", "says": "DEV eins zwei drei vier"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
+    "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None,
+                       "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
+    "sprachprobe": {"words": [], "menu": None, "text": False, "answer": None,
+                    "title": {"en": "Language sample", "de": "Sprachprobe"}},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
     "asktest": {"words": ["Open", "New", "Document"], "menu": None, "text": True, "answer": "Discard"},
 }
 
 
+# The language of the machine and so of the program
+LANG = os.environ.get("LANG_APP", "en")
+# What the Android runtime writes when it compiles at the start of an app: the code belongs into the component (OFFEN-PLAN 2.23)
+COMPILED = re.compile(rb"FOREIGN-APP: AUS [^\r\n]*(?:GenerateImage|dex2oat took)[^\r\n]*")
 # What Wine's server says when it breaks off: its own checks, and those of the C library
 BROKEN = re.compile(rb"FOREIGN-APP: AUS [^\r\n]*(?:release_object|corrupted |free\(\): |wineserver: [^\r\n]*failed)[^\r\n]*")
 
@@ -129,7 +138,7 @@ def install(m, file):
     """Installed and started by the driver in the machine; the empty screen is taken before."""
     if not m.until(af.PROMPT, 180):
         raise Fehler("no shell prompt")
-    m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang en")
+    m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang {LANG}")
     m.reply(rb"FOREIGN-APP: rights ok", WAIT)
     m.empty = m.shot("0-leer")
     app = m.reply(rb"FOREIGN-APP: HAND (\S+)", 900).group(1).decode()
@@ -149,6 +158,22 @@ def drawn(m):
     colours = picture.crop((box[0] + 8, box[1] + 48, box[2] - 8, box[3] - 8)).getcolors(1 << 24)
     most = max(n for n, _ in colours) / sum(n for n, _ in colours)
     return "" if len(colours) >= 8 and most < 0.98 else f"{len(colours)} colours, {most:.0%} one of them"
+
+
+def titled(m, program):
+    """An Android app's window carries the app's name, not the package's, and nothing was compiled at its start."""
+    name = program["title"][LANG]
+    want, read = name.lower().replace(" ", ""), []
+    def there():
+        read[:] = [head(m, "1-titel")]
+        return want in read[0].lower().replace(" ", "")
+    try:
+        m.wait("", there, 60)
+    except Fehler:
+        raise Fehler(f"the window's title is not “{name}” (read: {read[0][:200]})") from None
+    if (made := COMPILED.search(m.buf)):
+        raise Fehler("compiled at the start: " + made.group(0).decode("utf-8", "replace").strip()[:200])
+    note("titel", f"“{name}” ({LANG}), nothing compiled at the start")
 
 
 def answers(m, box):
@@ -325,6 +350,8 @@ def main():
         app = install(m, file)
         # a Windows program installs itself at its first start: the prefix, then its own installer
         box = appears(m, program, 2400 if name.endswith((".msi", ".exe")) else 900)
+        if "title" in program:
+            titled(m, program)
         if "says" in program:
             m.reply(b"FOREIGN-APP: AUS " + program["says"].encode(), 30)
             note("sagt", program["says"])

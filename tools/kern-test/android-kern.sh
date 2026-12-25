@@ -7,7 +7,9 @@
 # (tools/foreign/android-testapp.sh, or APK=<file>), the kernel. Then, one after the other:
 #   1. foreign-e2e.sh: ART runs a program of its own (hello.dex) in the cell on this kernel – "android-art ok";
 #   2. foreign-app-kern.sh HAND=1: the APK is read, confirmed and installed by the service, started by the launcher, its
-#      window appears, answers the pointer, is pulled larger and closed (foreign-fenster.py), the app removed again.
+#      window appears with the app's name in its title, answers the pointer, is pulled larger and closed
+#      (foreign-fenster.py), the app removed again; nothing is compiled at its start (OFFEN-PLAN 2.23). With ANDROID_SDK
+#      then the same with an app of ours whose name stands in its resources, on a machine that speaks German.
 # STELLVERTRETER=1: everything but Android itself, on a machine that does not reach the sources: a real APK (our own test
 # app, tools/foreign/android-ultar/testapp; ANDROID_SDK) is read, confirmed, installed and started as above in the Linux
 # area LINUX_AREA, but in place of the runtime a script asks the system for a permission as ATL does and starts the
@@ -70,5 +72,13 @@ fi
 if [ "${NUR:-app}" = app ]; then
   FILE="$APK" HAND=1 MEM="${MEM:-6144}" LIMIT="${LIMIT:-7200}" SHOT="$OUT/kern/app" LOG="$OUT/kern/app.txt" \
     bash tools/kern-test/foreign-app-kern.sh || fail "the app's window"
+  if [ -n "${ANDROID_SDK:-}" ]; then
+    S="$OUT/kern/sprachprobe.apk"
+    sh tools/foreign/android-ultar/testapp/build.sh "$ANDROID_SDK" "$S" "$PWD/tools/foreign/android-ultar/sprachprobe" || fail "app with names"
+    FILE="$S" LANG_APP=de HAND=1 MEM="${MEM:-6144}" LIMIT="${LIMIT:-7200}" SHOT="$OUT/kern/name" LOG="$OUT/kern/name.txt" \
+      bash tools/kern-test/foreign-app-kern.sh || fail "the name in the language of the machine"
+  else
+    echo "skip  the name in the language of the machine (no ANDROID_SDK)"
+  fi
 fi
 echo "ANDROID-KERN: ALLES OK"
