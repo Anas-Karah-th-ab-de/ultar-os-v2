@@ -1413,26 +1413,31 @@ def camera(m, cam):
 
 
 def newest(s):
-    """The middle of the small picture of the newest photo, a light square left of the round button: the first thing
-    from the left below the live picture that is light over thirty rows. (Letters are not so high.)"""
+    """The middle of the small picture of the newest photo, a light square below the live picture: over thirty rows are
+    light, and none right before it (the round button grows from the left, letters are not so high)."""
+    before = 0
     for x in range(s.w):
         column = [(y, (y * s.w + x) * 3) for y in range(s.h * 7 // 10, s.h)]
         light = [y for y, at in column if min(s.px[at:at + 3]) > 200]
-        if len(light) >= 30:
+        if len(light) >= 30 and not before:
             return x + 15, sum(light) // len(light)
+        before = len(light)
     return None
 
 
 def gallery(m, folder):
     """A photo of somebody else lies there too, one that takes more memory than the app has: it ends the process that
-    reads it, the window stays, and a new one reads the others."""
+    reads it, the window stays, and a new one reads the next photo."""
     pid = m.state("camera")["pid"]
     foreign = f"'{folder}/riesig.jpg'"
     m.sh(f"cp /apptest/daten/riesig.jpg {foreign} && chown 805:836 {foreign} && chmod 660 {foreign}")
     m.click(*m.wait("the photo just taken has no small picture", lambda: newest(m.shot("kamera-galerie"))))
     m.says("kamera-galerie-offen", ["riesig", "Foto"], 30)
-    reads = "for p in $(pidof ultar-camera); do grep -q -e --read- /proc/$p/cmdline && echo $p; done"
-    m.wait("nobody reads the small pictures", lambda: m.sh(reads), 10)
+    # back at the camera the newest one is that of somebody else, without a small picture, until the next photo
+    m.key("esc")
+    m.wait("a small picture of what nobody can read", lambda: newest(m.shot("kamera-zurueck")) is None)
+    m.key("spc")
+    m.wait("nobody reads the next photo", lambda: newest(m.shot("kamera-naechstes")), 20)
     now = m.state("camera")
     if now["state"] != "running" or now["pid"] != pid:
         raise Fehler(f"the app did not stay: {now}")

@@ -198,11 +198,19 @@ fn small(question: &[u8]) -> Option<Preview> {
 }
 
 /// Reads the small pictures, one after the other.
-pub struct Reader(Warm);
+pub struct Reader {
+    helper: Warm,
+    /// What the next one may take. After one that takes longer it is half of that: a folder full
+    /// of them holds the window no longer than two.
+    most: Duration,
+}
 
 impl Default for Reader {
     fn default() -> Reader {
-        Reader(HELPER.warm())
+        Reader {
+            helper: HELPER.warm(),
+            most: MOST,
+        }
     }
 }
 
@@ -213,14 +221,19 @@ impl Reader {
         let video = u8::from(shot.kind == Kind::Video);
         let question = [&[video], &file[..]].concat();
         let most = picture::longest((THUMB_EDGE * THUMB_EDGE) as usize, 4);
-        match self.0.ask(&question, most, MOST, &|| false) {
+        match self.helper.ask(&question, most, self.most, &|| false) {
             Ok(answer) => {
                 let (width, height, rgba) = picture::take(answer, 4)?;
                 Preview::new(width, height, rgba)
             }
             // (a system that starts no second process has small pictures all the same)
             Err(Lost::Start) => small(&question),
-            Err(_) => None,
+            Err(lost) => {
+                if lost == Lost::Slow {
+                    self.most /= 2;
+                }
+                None
+            }
         }
     }
 }

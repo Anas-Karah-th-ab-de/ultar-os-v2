@@ -14,6 +14,8 @@ use ultar_apart::{picture, Limits, Lost, Origin, Warm};
 
 /// Most pixels a picture may have (guards memory).
 const MAX_PIXELS: u64 = 40_000_000;
+/// Widest a photo is kept for the screen; the file keeps it whole.
+const MAX_SHOWN: usize = 2400;
 /// Largest picture file that is read.
 const MAX_FILE: usize = 64 << 20;
 /// Longest work on one picture: the window waits for it.
@@ -38,11 +40,19 @@ pub fn serve() -> ExitCode {
 
 /// Reads the pictures of a document, one after the other.
 #[derive(Debug)]
-pub struct Reader(Warm);
+pub struct Reader {
+    helper: Warm,
+    /// What the next one may take. After one that takes longer it is half of that: a document full
+    /// of them holds the window no longer than two.
+    most: Duration,
+}
 
 impl Default for Reader {
     fn default() -> Reader {
-        Reader(HELPER.warm())
+        Reader {
+            helper: HELPER.warm(),
+            most: MOST,
+        }
     }
 }
 
@@ -54,19 +64,22 @@ impl Reader {
             return Ok(None);
         }
         let most = picture::longest(MAX_PIXELS as usize, 4);
-        match self.0.ask(file, most, MOST, &|| false) {
+        match self.helper.ask(file, most, self.most, &|| false) {
             Ok(answer) => {
                 let read = picture::take(answer, 4);
                 Ok(read.map(|(w, h, xrgb)| Decoded { w, h, xrgb }))
             }
             // (a system that starts no second process shows the pictures all the same)
             Err(Lost::Start) => Ok(decode(file)),
-            Err(lost) => Err(lost),
+            Err(lost) => {
+                if lost == Lost::Slow {
+                    self.most /= 2;
+                }
+                Err(lost)
+            }
         }
     }
 }
-/// Widest a photo is kept for the screen; the file keeps it whole.
-const MAX_SHOWN: usize = 2400;
 
 /// A decoded picture: BGRX pixels over a white ground.
 pub struct Decoded {
