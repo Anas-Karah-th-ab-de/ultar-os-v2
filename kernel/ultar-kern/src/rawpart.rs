@@ -23,12 +23,13 @@
 //! For the drive service only: the partitions behind the places below `/media` (`/dev/ultar/wechsel/<name>`,
 //! `rawpart/wechsel.rs`) and the disks as a whole (`/dev/ultar/platte/<name>`, `rawpart/platte.rs`).
 
-use crate::driver::BLOCK;
+use crate::driver::{BlockDev, BLOCK};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::ops::Range;
 use spin::Mutex;
 use ultar_slots::gpt::Header;
 use ultar_slots::layout::{self, RAW_PARTS};
@@ -52,6 +53,10 @@ const ENOSPC: i64 = 28;
 const EROFS: i64 = 30;
 /// Largest transfer of one call; a longer request is a short read/write.
 const MAX_IO: usize = 1 << 20;
+/// Moved under one hold of the disks' lock on a drive that can be pulled out. Such a one is slow, and everybody else's
+/// files wait that long: while a stick was written that takes 8 MB/s, a service needed more than ten seconds to say
+/// how much room is free (QEMU, 25.12.2026).
+const SLOW_PIECE: usize = 128 << 10;
 
 /// Node names below `/dev/` (same order as `RAW_PARTS`).
 pub const NODES: [&str; 5] = [
@@ -330,10 +335,33 @@ fn read_at(part: &Part, off: u64, len: usize) -> Result<Vec<u8>, i64> {
         return Ok(Vec::new());
     }
     let (first, count, skip) = span(part, off, len);
-    let mut buf = read_sectors(part.disk, part.first + first, count, part.sector_size).ok_or(-EIO)?;
+    let mut buf = crate::trybuf::try_vec(count * part.sector_size).ok_or(-EIO)?;
+    in_pieces(part, first, buf.len(), |dev, lba, range| crate::diskstat::read(dev, part.disk, lba, &mut buf[range]))?;
     buf.drain(..skip);
     buf.truncate(len);
     Ok(buf)
+}
+
+/// What a disk says to one piece.
+type Done = crate::driver::Result<()>;
+
+/// Moves `len` bytes from sector `first` of the partition on, in pieces: `each` gets the disk, the sector on it and the
+/// range. Between two pieces the disks are everybody else's.
+fn in_pieces(part: &Part, first: u64, len: usize, mut each: impl FnMut(&mut dyn BlockDev, u64, Range<usize>) -> Done) -> Result<(), i64> {
+    let piece = if crate::fs::fs_rw::removable(part.disk) { SLOW_PIECE } else { MAX_IO };
+    let mut done = 0;
+    while done < len {
+        if done > 0 {
+            BLOCK.give_way();
+        }
+        let n = piece.min(len - done);
+        let mut bl = BLOCK.lock();
+        let dev = bl.get_mut(part.disk).filter(|d| !d.gone()).ok_or(-EIO)?;
+        let lba = part.first + first + (done / part.sector_size) as u64;
+        each(dev.as_mut(), lba, done..done + n).map_err(|_| -EIO)?;
+        done += n;
+    }
+    Ok(())
 }
 
 fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
@@ -345,23 +373,20 @@ fn write_at(part: &Part, off: u64, data: &[u8]) -> Result<usize, i64> {
     let (first, count, skip) = span(part, off, len);
     let ss = part.sector_size;
     let mut buf = crate::trybuf::try_vec(count * ss).ok_or(-ENOSPC)?;
-    let mut bl = BLOCK.lock();
-    let dev = bl.get_mut(part.disk).ok_or(-EIO)?;
     // partial first/last sector: read-modify-write
-    if dev.gone() {
-        return Err(-EIO);
-    }
     if skip != 0 || len % ss != 0 {
-        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first, &mut buf[..ss]).map_err(|_| -EIO)?;
         let tail = (count - 1) * ss;
-        crate::diskstat::read(dev.as_mut(), part.disk, part.first + first + count as u64 - 1, &mut buf[tail..]).map_err(|_| -EIO)?;
+        for (sector, at) in [(first, 0), (first + count as u64 - 1, tail)] {
+            in_pieces(part, sector, ss, |dev, lba, _| crate::diskstat::read(dev, part.disk, lba, &mut buf[at..at + ss]))?;
+        }
     }
     buf[skip..skip + len].copy_from_slice(&data[..len]);
-    // a raw write may lie beneath an encrypted or logical volume: the ext4 metadata cache is
-    // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
-    crate::ext4::cache_clear();
-    crate::diskstat::write(dev.as_mut(), part.disk, part.first + first, &buf).map_err(|_| -EIO)?;
-    drop(bl);
+    in_pieces(part, first, buf.len(), |dev, lba, range| {
+        // a raw write may lie beneath an encrypted or logical volume: the ext4 metadata cache is
+        // dropped whole (under the lock of the block devices, see `ext4::CACHE`)
+        crate::ext4::cache_clear();
+        crate::diskstat::write(dev, part.disk, lba, &buf[range])
+    })?;
     // the updater confirms a trial by writing the slot table: the trial's watchdog deadline ends
     if part.name == layout::BOOTCTL_PART {
         crate::bootslot::table_written();
@@ -384,6 +409,8 @@ pub fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Option<i64> {
     if at.is_none() {
         *pos = off + data.len() as u64;
     }
+    drop(pos);
+    BLOCK.give_way();
     Some(data.len() as i64)
 }
 
@@ -404,6 +431,8 @@ pub fn sys_write(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Option<i64> {
     if at.is_none() {
         *pos = off + done as u64;
     }
+    drop(pos);
+    BLOCK.give_way();
     Some(done as i64)
 }
 
