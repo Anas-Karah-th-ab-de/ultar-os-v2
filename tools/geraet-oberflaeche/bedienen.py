@@ -11,10 +11,11 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+  lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
   neu                    alle Apps beenden, Startmenü zu"""
-import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
+import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
 KEY = os.path.expanduser(os.environ.get("GUI_KEY", "~/w4/sitzung_ed25519"))
 AUS = os.environ.get("GUI_AUS", "/tmp/gui"); os.makedirs(AUS, exist_ok=True)
@@ -49,6 +50,11 @@ def root(cmd, zeit=120):
     else: raise Fehler(f"root: keine Antwort nach {zeit} s: {cmd[:60]}")
     _, aus = roh(f"cat {h}/{n}.txt 2>/dev/null; rm -f {h}/{n}.*")
     return int(re.sub(r"\D", "", o) or 1), aus
+def lege(r):
+    *was, ziel = r.split(); p = io.BytesIO(); wurzel = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    with tarfile.open(fileobj=p, mode="w") as t:
+        for w in was: t.add(os.path.join(wurzel, w), arcname=os.path.basename(w.rstrip("/")))
+    bef(f"mkdir -p {HEIM}/{ziel} && tar -x -C {HEIM}/{ziel}", ein=p.getvalue())
 GR = [0, 0]
 def foto(name):
     a = bef("bildschirm").split(); w, h = (int(x) for x in a[1].split("x")); GR[:] = [w, h]
@@ -115,8 +121,11 @@ def kennwort():
     rc, o = roh("text " + pw)
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
-def anmelden():
-    rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm nicht liest; das erste Kennwort nach dem Start kommt manchmal nicht an
+    for v in range(4):
+        if "Failed" not in roh("lesen")[1]: return
+        bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+    raise Fehler("nicht angemeldet")
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def lauf(datei, marken):
@@ -161,6 +170,7 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
+            elif w == "lege": lege(r); sag(f"   lege {r}")
             elif w == "anmelden": anmelden(); sag("   anmelden")
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)

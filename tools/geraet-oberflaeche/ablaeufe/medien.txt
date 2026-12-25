@@ -1,0 +1,29 @@
+# Bilder, Medien, Büro, Drucken: 9.7a mit 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
+== vor Anmelden, Prüfdateien hinlegen
+anmelden
+lege kern-test/geraet-medien.sh geraet-oberflaeche/proben medien
+root? geraet-medien: bereit :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh vor
+foto schreibtisch
+== 9.7a Text im Bild lesen
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste t
+warte Erkannte Textzeilen :: 25
+foto text
+lies
+== film Film mit Ton und Untertiteln
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf film
+pause 4
+foto film
+lies
+pause 10
+root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 9.12 Zuschneiden
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste c
+pause 1
+foto zuschneiden
+lies
