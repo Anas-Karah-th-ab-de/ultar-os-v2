@@ -19,6 +19,7 @@ unsafe impl GlobalAlloc for Pieces {
         }
         System.alloc(l)
     }
+    // SAFETY: what is given back came from the system's allocator with this layout (`alloc` above).
     unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
         System.dealloc(p, l)
     }

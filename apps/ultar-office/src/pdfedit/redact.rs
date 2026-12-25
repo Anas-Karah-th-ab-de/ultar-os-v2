@@ -5,18 +5,24 @@
 //! of the old page is in it any more. That is why this is no incremental update.
 //!
 //! What goes with a blacked page: its links, notes and form fields (what they showed is on the
-//! picture) and the values of fields that stood nowhere else. What goes with the document: the
-//! structure tree (it may repeat the text of any page), the XFA copy of a form, and digital
-//! signatures, which no longer hold for the new file.
+//! picture), the values of fields that stood nowhere else, and the pictures and fonts only it used,
+//! also where the pages share their resources ([`drawn`]). What goes with the document: the
+//! structure tree (it may repeat the text of any page), the XFA copy of a form, digital
+//! signatures, which no longer hold for the new file, and what else may say it all once more where
+//! no page shows it: attached files (an invoice carries itself as XML), the private data of the
+//! program that made it, its XMP description. A bookmark or a property of the document that repeats
+//! a blacked word says it no more.
 //!
 //! The written file is opened again before it is handed over ([`gone`]): a box that is not black,
 //! or a word that can still be read in one, is an error and no file.
 
+mod drawn;
 mod shot;
 
 use super::{raw, EditError, Tail};
 use crate::hidden::{self, HiddenLine, HiddenWord};
-use crate::pdf::{Line, PdfDoc, Word};
+use crate::pdf::{bytes_text, Line, PdfDoc, Word};
+use drawn::Drawn;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, Object, ObjectIdentifier, Stream};
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::Affine;
@@ -29,14 +35,27 @@ use std::sync::Arc;
 const DEPTH: usize = 64;
 const OBJECTS: usize = 2_000_000;
 /// Entries of the catalog and of the form that say more than the pages do.
-const DROPPED: [&[u8]; 6] = [
+const DROPPED: [&[u8]; 10] = [
     b"StructTreeRoot",
     b"MarkInfo",
     b"Perms",
     b"DSS",
     b"XFA",
     b"SigFlags",
+    b"EmbeddedFiles",
+    b"Collection",
+    b"PieceInfo",
+    b"Metadata",
 ];
+/// Files that belong to something, in the dictionary of a page, the catalog and others. (Resources
+/// may call a font so, but a dictionary of them has no type.)
+const FILES: &[u8] = b"AF";
+/// What stands in a bookmark for a title that repeats a blacked word: three blocks.
+const TITLE: &[u8] = b"<FEFF258825882588>";
+/// The properties of the document that may, and the shortest word that counts in them: they belong
+/// to no page.
+const PROPERTIES: [&[u8]; 3] = [b"Title", b"Subject", b"Keywords"];
+const LONG: usize = 4;
 
 /// What is blacked out on one page.
 #[derive(Debug, Clone, PartialEq)]
@@ -75,12 +94,17 @@ pub fn redact(bytes: &Arc<Vec<u8>>, pages: &[Blackout]) -> Result<Vec<u8>, EditE
         pdf: &pdf,
         next: tail.size,
         gone: BTreeSet::new(),
+        said: BTreeSet::new(),
+        told: BTreeSet::new(),
+        info: tail.named(b"Info").map(ObjectIdentifier::from),
         written: BTreeMap::new(),
     };
     for blackout in pages {
         new.page(&doc, blackout)?;
+        new.repeated(&doc, blackout);
     }
     new.fields_without_places();
+    new.shown_nowhere_else(pages);
     new.reachable(&tail)?;
     let out = new.file(&tail);
     match gone(&out, pages) {
@@ -145,6 +169,12 @@ fn kept(lines: &[Line], boxes: &[[f32; 4]], shot: &Shot) -> Vec<HiddenLine> {
     out
 }
 
+/// The words of `text` in small letters, without the marks around them.
+fn words_of(text: &str) -> impl Iterator<Item = String> + '_ {
+    let words = text.split(|c: char| !c.is_alphanumeric());
+    words.filter(|w| !w.is_empty()).map(str::to_lowercase)
+}
+
 /// The new file under construction.
 struct New<'a> {
     pdf: &'a Pdf,
@@ -152,6 +182,12 @@ struct New<'a> {
     next: u32,
     /// Objects that are not taken over: what stood on a blacked page.
     gone: BTreeSet<ObjectIdentifier>,
+    /// The blacked words.
+    said: BTreeSet<String>,
+    /// Bookmarks that repeat one of them.
+    told: BTreeSet<ObjectIdentifier>,
+    /// The properties of the document.
+    info: Option<ObjectIdentifier>,
     /// The objects written, by number and generation.
     written: BTreeMap<(u32, i32), Body>,
 }
@@ -211,6 +247,55 @@ impl New<'_> {
         let num = (id.obj_number, id.gen_number);
         self.written.insert(num, Body::Plain(body));
         Ok(())
+    }
+
+    /// The words under the boxes, and the bookmarks to this page (or to nobody knows where) that
+    /// repeat one of them.
+    fn repeated(&mut self, doc: &PdfDoc, blackout: &Blackout) {
+        let words = doc.page_words(blackout.page);
+        let under = |w: &&Word| blackout.boxes.iter().any(|r| meet(r, &ink(w)));
+        let under = words.iter().filter(under).flat_map(|w| words_of(&w.text));
+        let under: BTreeSet<String> = under.collect();
+        for item in doc.bookmarks(OBJECTS) {
+            let here = item.page.is_none_or(|p| p == blackout.page);
+            if here && words_of(&item.title).any(|w| under.contains(&w)) {
+                self.told.insert(item.id);
+            }
+        }
+        self.said.extend(under);
+    }
+
+    /// Whether the property `key` of the document repeats a blacked word (one so short that it
+    /// says nothing does not count, a number does).
+    fn repeats(&self, info: &Dict<'_>, key: &[u8]) -> bool {
+        use hayro::hayro_syntax::object::String as Text;
+        let counts = |w: &str| w.chars().count() >= LONG || w.contains(char::is_numeric);
+        let text = info.get::<Text<'_>>(key).map(|t| bytes_text(t.as_bytes()));
+        let mut words = words_of(text.as_deref().unwrap_or_default());
+        words.any(|w| counts(&w) && self.said.contains(&w))
+    }
+
+    /// The bookmark or the properties `id` without what repeats a blacked word.
+    fn silent(&self, d: &Dict<'_>, id: ObjectIdentifier) -> Option<Vec<u8>> {
+        if self.told.contains(&id) {
+            return raw::rewrite(d.data(), &[(b"Title", TITLE)], &[]);
+        }
+        let keys = PROPERTIES.into_iter();
+        let drop: Vec<&[u8]> = keys.filter(|key| self.repeats(d, key)).collect();
+        raw::rewrite(d.data(), &[], &drop)
+    }
+
+    /// The pictures, forms, patterns and fonts only blacked pages draw with.
+    fn shown_nowhere_else(&mut self, pages: &[Blackout]) {
+        let (mut here, mut elsewhere) = (Drawn::new(self.pdf), Drawn::new(self.pdf));
+        for (i, page) in self.pdf.pages().iter().enumerate() {
+            match pages.iter().any(|b| b.page == i) {
+                true => here.page(page.raw()),
+                false => elsewhere.page(page.raw()),
+            }
+        }
+        elsewhere.fields();
+        self.gone.extend(here.but(&elsewhere));
     }
 
     /// A field whose places are all on blacked pages goes with them: it holds what stood there.
@@ -280,6 +365,9 @@ impl New<'_> {
         let object = self.pdf.xref().get::<Object<'_>>(id)?;
         Some(match object {
             Object::Stream(s) => self.take_stream(&s)?,
+            Object::Dict(d) if self.told.contains(&id) || self.info == Some(id) => {
+                Body::Plain(clean(&self.silent(&d, id)?)?)
+            }
             Object::Dict(d) => Body::Plain(clean(d.data())?),
             Object::Array(a) => {
                 let mut raw = b"[".to_vec();
@@ -333,9 +421,12 @@ impl New<'_> {
         if raw.starts_with(b"<<") {
             let entries = raw::entries(raw)?;
             let signature = entries.iter().any(|(k, v)| k == b"FT" && *v == b"/Sig");
+            let typed = entries.iter().any(|(k, _)| k == b"Type");
             let mut out = b"<<".to_vec();
             for (key, value) in entries {
-                let drop = DROPPED.contains(&key.as_slice()) || signature && key == b"V";
+                let drop = DROPPED.contains(&key.as_slice())
+                    || signature && key == b"V"
+                    || typed && key == FILES;
                 if drop || !value.starts_with(b"[") && gone(value) {
                     continue;
                 }

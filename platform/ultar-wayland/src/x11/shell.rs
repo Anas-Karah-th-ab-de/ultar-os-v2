@@ -112,7 +112,7 @@ fn surface(state: &State, window: u32) -> Option<ObjectId> {
 }
 
 /// `window` as it is shown now.
-fn shown<'a>(state: &'a mut State, window: u32) -> Option<(ObjectId, &'a mut Shown)> {
+fn shown(state: &mut State, window: u32) -> Option<(ObjectId, &mut Shown)> {
     let id = surface(state, window)?;
     match &mut state.objects.surfaces.get_mut(&id)?.role {
         Role::X11(shown) => Some((id, shown)),

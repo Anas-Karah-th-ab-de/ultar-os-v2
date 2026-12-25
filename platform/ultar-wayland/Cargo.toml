@@ -17,6 +17,8 @@ path = "src/main.rs"
 [dependencies]
 ultar-surface = { path = "../ultar-surface", default-features = false }
 ultar-hal-gfx = { path = "../../system/hal/ultar-hal-gfx" }
+# The launcher's request to end is noted, not obeyed at once (run.rs).
+ultar-hal-linux = { path = "../../system/hal/ultar-hal-linux" }
 # Only for the layout tables (keymap.rs): the app gets exactly the compositor's characters.
 ultar-compositor = { path = "../ultar-compositor" }
 # The files channel to the launcher (src/files, `ultar_bus::cellfiles`).

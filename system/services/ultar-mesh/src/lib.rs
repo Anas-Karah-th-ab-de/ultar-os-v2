@@ -33,6 +33,7 @@ mod codec;
 pub mod compute;
 pub mod device;
 pub mod file_gate;
+mod greeting;
 pub mod handoff;
 pub mod inbox;
 pub mod job_cell;

@@ -123,6 +123,13 @@ impl Host {
                 self.up.push(Up::Ready(false));
             }
             (op::LE_CREATE_CONNECTION_CANCEL, s) => self.taken_back(s),
+            // Command Disallowed: the controller is still busy with something else
+            (
+                op::LE_SET_ADDRESS_RESOLUTION
+                | op::LE_CLEAR_RESOLVING_LIST
+                | op::LE_ADD_TO_RESOLVING_LIST,
+                0x0C,
+            ) => self.keys_refused(),
             _ => {}
         }
         self.answered(opcode);
@@ -211,7 +218,9 @@ impl Host {
             audio: false,
             dual: false,
         });
-        d.rssi = s.rssi.or(d.rssi);
+        // the signal as the device was found: it changes with every packet, and the lists sorted
+        // by it would change places under the pointer
+        d.rssi = d.rssi.or(s.rssi);
         if !s.le {
             d.class = s.class;
         }

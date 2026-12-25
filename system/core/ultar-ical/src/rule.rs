@@ -16,6 +16,10 @@ const MOST: u16 = 4096;
 const MAX_COUNT: u32 = 10_000;
 /// Within so many days a rule has to give a day, else it is none.
 const SOON: u64 = 12 * 366;
+/// The steps the library goes before it gives up on a rule that names no day: about a tenth of a
+/// second.
+#[cfg(feature = "ics")]
+pub(crate) const LOST: u64 = 100_000;
 /// A series that counts further than this costs noticeably at every question: it is walked from
 /// its first day on.
 const FAR: u32 = 1_000;
@@ -81,6 +85,26 @@ impl Rule {
             days.insert(0, self.first);
         }
         days
+    }
+
+    /// The last day of a rule that counts its repetitions (at most in the year 2200), and about
+    /// how many steps the library goes to get there; `None`: it does not count.
+    #[cfg(feature = "ics")]
+    pub(crate) fn last(&self) -> Option<(NaiveDate, u64)> {
+        let count = u16::try_from(self.rule.get_count()?).ok()?;
+        let end = NaiveDate::from_ymd_opt(2200, 12, 31)?;
+        let days = self.walk(self.first, end, count);
+        let last = days.last().copied().unwrap_or(self.first);
+        let period = match self.rule.get_freq() {
+            Frequency::Daily => 1,
+            Frequency::Weekly => 7,
+            Frequency::Monthly => 28,
+            _ => 365,
+        };
+        let period = period * i64::from(self.rule.get_interval().max(1));
+        let to = if days.len() < count.into() { end } else { last };
+        let steps = (to - self.first).num_days() / period;
+        Some((last, u64::try_from(steps).unwrap_or(0)))
     }
 
     fn walk(&self, from: NaiveDate, to: NaiveDate, most: u16) -> Vec<NaiveDate> {

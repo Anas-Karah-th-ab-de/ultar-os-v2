@@ -332,9 +332,17 @@ fn a_service_switched_on_while_it_leaves_starts_again() {
     let at = |n: u32| t0 + SWITCH_PAUSE * n;
     let leaving = Ok(ServiceState::Stopping);
     assert_eq!(sup.switch("model", false, keeper, at(1)), leaving);
-    assert_eq!(sup.switch("model", false, keeper, at(1)), leaving, "off twice");
+    assert_eq!(
+        sup.switch("model", false, keeper, at(1)),
+        leaving,
+        "off twice"
+    );
     assert_eq!(sup.switch("model", true, keeper, at(2)), leaving);
-    assert_eq!(sup.switch("model", true, keeper, at(2)), leaving, "on twice");
+    assert_eq!(
+        sup.switch("model", true, keeper, at(2)),
+        leaving,
+        "on twice"
+    );
     let again = |s: &Supervisor| running(s) && s.status()[0].pid != first;
     assert!(drive(&mut sup, again), "it is on again");
     // off, on, and off again before it is gone: the last word counts

@@ -49,8 +49,7 @@ impl Node {
             return Vec::new();
         }
         self.config.name = name;
-        let linked = self.links.keys();
-        let told = linked.map(|peer| Effect::Send(peer.clone(), self.hello()));
+        let told = self.greet_all().into_iter();
         told.chain([Effect::Changed]).collect()
     }
 }

@@ -189,7 +189,7 @@ impl Reply {
             }
             if looked.elapsed() >= self.until.look_every() {
                 if loading() {
-                    self.until.still_loading();
+                    self.until.not_thinking_yet();
                 }
                 looked = Instant::now();
             }
@@ -243,10 +243,19 @@ fn content_of(reply: &Value) -> &str {
 
 /// Reads the events of an answer until `[DONE]`; `words` gets each piece. An answer that
 /// failed or ended without `[DONE]` is none.
+///
+/// Before its first word the model reads what it is asked, and the model service says every half
+/// second with a comment (`:`) that it is at it. After a start those are the helper's rules as
+/// well, nearly 4000 tokens: without a graphics unit that alone takes longer than the time for
+/// thinking, and the first question got no answer (test device, 25.12.2026).
 fn read_events(reply: &mut Reply, words: &mut dyn FnMut(&str)) -> Result<String, Trouble> {
     let mut text = String::new();
     loop {
-        match stream_line(&reply.line()?) {
+        let line = reply.line()?;
+        if text.is_empty() && line.starts_with(':') {
+            reply.until.not_thinking_yet();
+        }
+        match stream_line(&line) {
             StreamLine::Words(w) => {
                 let w = cut(&w, MAX_ANSWER - text.len());
                 if !w.is_empty() {

@@ -235,6 +235,46 @@ fn a_taken_name_gets_its_number_before_the_ending() {
 }
 
 #[test]
+fn what_is_saved_under_the_name_meanwhile_stays() {
+    let parts = Some(1_000_000);
+    for (part, saved, first) in [
+        (None, "Reise.zip", "Reise 2.zip"),
+        (parts, "Reise.zip.002", "Reise 2.zip.001"),
+    ] {
+        let root = filled();
+        root.write("documents/Reise/gross.bin", &noise(6_000_000));
+        let other = root.path(&format!("documents/{saved}"));
+        let mut sink = |p: Progress| {
+            if p.done_bytes > 1_500_000 && !other.exists() {
+                std::fs::write(&other, b"eben gespeichert").unwrap();
+            }
+        };
+        let fs = root.fs();
+        let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+        let docs = loc(AreaId::Documents, &[]);
+        let sources = [loc(AreaId::Documents, &["Reise"])];
+        let how = How {
+            part,
+            ..How::default()
+        };
+        let report = pack(&mut job, &fs, &sources, (&docs, "Reise.zip"), &how);
+        assert!(report.failed.is_empty(), "{report:?}");
+        assert_eq!(std::fs::read(&other).unwrap(), b"eben gespeichert");
+        assert!(made(&root).contains(&first.to_owned()), "{report:?}");
+        assert!(!report.done.iter().any(|(_, l)| l.name() == Some(saved)));
+    }
+}
+
+#[test]
+fn what_a_power_cut_left_is_not_in_the_way() {
+    let root = filled();
+    root.write("documents/.Alles.zip.part", b"halb");
+    let report = packed(&root, "Alles.zip", &How::default());
+    assert!(report.failed.is_empty(), "{report:?}");
+    assert_eq!(made(&root), [".Alles.zip.part", "Alles.zip"]);
+}
+
+#[test]
 fn a_missing_or_torn_part_is_a_damaged_archive_and_not_a_short_one() {
     for format in PackFormat::ALL {
         let root = filled();

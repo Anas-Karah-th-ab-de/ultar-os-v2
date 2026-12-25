@@ -16,8 +16,6 @@ use ultar_ical::{date_of, later};
 /// How far ahead the service looks and stays for a reminder, in seconds: more than the time
 /// until the service manager starts it again.
 pub const AHEAD: i64 = 13 * 3600;
-/// An event without a length counts as going on for so long after its start.
-const FRESH: i64 = 15 * 60;
 /// Most reminders given at once; of more only the last ones.
 const AT_ONCE: usize = 8;
 /// Longest title with the place beside it (the notification service takes 512 bytes).
@@ -69,12 +67,10 @@ impl Reminders {
         if quiet && self.looked != i64::MIN && (0..3600).contains(&(now - self.looked)) {
             return Vec::new();
         }
-        let mut due = book.reminders(self.given.min(now), now, here);
-        due.retain(|d| d.ends.max(d.when.unix + FRESH) > now);
-        let first = due.len().saturating_sub(AT_ONCE);
+        let due = book.missed(self.given.min(now), now, here, AT_ONCE);
         self.given = self.given.max(now);
         self.look(book, now, here);
-        due.split_off(first)
+        due
     }
 }
 
