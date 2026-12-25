@@ -76,6 +76,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
+- **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
+  Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste
+  (`proc/robust.rs`). Prüfung: `weckertest`.
 - **Zeiten von Dateien und Ordnern** (`ftime.rs`, `perm/times.rs`, seit 25.12.2026; davor nahm der Kern jede Zeit an und verwarf sie):
   `utimensat`, `futimens`, `futimesat`, `utimes` und `utime` wie unter Linux. ext4 hält sie auf die Nanosekunde im Inode, über das Journal
   (`ext4/times.rs`), exFAT auf 10 ms, FAT auf 2 s (beide in UTC), Speicherbäume bis zum Neustart. Jede Zeit setzt der Besitzer, `file_admin`
