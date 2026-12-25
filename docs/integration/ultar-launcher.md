@@ -563,11 +563,16 @@ person's folder into a running cell is what B34 rules out.
 |---|---|---|
 | `person_front {user, uid, owner}` → `Done · AppsRun · Unknown · Failed` | `system.sessiond` (pseudo method `launcher.session`) | ends what still runs, puts this person's entries in place, then lets apps start |
 | `person_end {}` → `{ended, left}` | `system.sessiond` | every app gets `SIGTERM` and its usual time, then its cell and memory group are ended; no app starts any more |
+| `person_none {}` → `Done · Unknown` | `system.sessiond` | this device has no account at all (the account service and the credential store both say so: a phone set up without one): nobody could sign in, so apps start without; `Unknown` once somebody signed in here |
 | `person_remove {uid, name, data, heir}` → `Done · InFront · Failed` | `system.accountd` (`launcher.people`) | deletes the person's folder, or hands the files (never the app data) to the administrator `heir`: documents, folder "Files of <name>" |
 | topic `launcher.person_wanted` | `system.sessiond` hears it | the launcher came back on the bus and asks who is in front |
 
-* **Gate.** While nobody is in front, `start` answers error 17 (`ERROR_NOBODY`) and every call that opens, lists or names
-  a file (`file_*`, `save_*`, `place_*`, `share_*`, `peer_*`, `cache_*`, `pick*`, `take_opening`) is refused the same way.
+* **Gate.** While nobody is in front, `start` answers error 17 (`ERROR_NOBODY`, `ulaunch`: "Nobody is signed in; no app
+  starts without a person") and every call that opens, lists or names a file (`file_*`, `save_*`, `place_*`, `share_*`,
+  `peer_*`, `cache_*`, `pick*`, `take_opening`) is refused the same way – whoever asks, root's `ulaunch` included, and from
+  the first start of a new installation on (until 2026-12-25 apps started there before the first sign-in: found on the
+  device). A mere lock changes nothing: the person is signed in, their apps go on and new ones start. A computing job of
+  the mesh (`job_run`) is no app of anybody: it sees no area and no data and runs without a person.
 * **Exchange** by `rename` of the entries, written down step by step in `people_root/state` (`journal.rs`: `front A` →
   `out A B` → `in B` → `front B`). `Launcher::open` finishes or takes back an interrupted one before anything else
   touches the folders. Files change hands only when a *different* person signs in.
@@ -765,7 +770,8 @@ Tests in the tree (not run again on 2026-12-05):
   `src/people/`): what one person's app wrote into its data and the documents is not there for the next and there again
   for the first, over a restart too; what lay there before belongs to the first administrator; rights and shares per
   person; removal for everybody; `SIGKILL` before each of the 14 changes on the disk and a crash at every step of the
-  repair leave one person's things whole. Linux, 2026-12-25; counter-checks in the decision record.
+  repair leave one person's things whole; before the first sign-in nothing starts, whoever asks, except on a device
+  without any account. Linux, 2026-12-25; counter-checks in the decision record.
 * opening (`tests/opening.rs`): the URI reaches a fresh app as `ULTAR_OPEN_URI` verbatim (quotes, `$(…)` stay
   data); undeclared/upper-case scheme, line feed, ESC, NUL, DEL, C1, empty, no scheme, 2049+ bytes, for a
   service, for an app without `[open]` – all `invalid` and nothing started; exactly 2048 bytes pass; running app:

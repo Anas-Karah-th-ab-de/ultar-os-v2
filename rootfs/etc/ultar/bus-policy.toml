@@ -277,14 +277,16 @@ call      = ["init.power", "init.energy", "init.shutdown", "lock.lock", "sysdial
 # their sessions end at its end, with a warning before (notify.post).
 # One person at a time (docs/architecture/adr-personen.md): before it names a new person it has
 # the launcher put their files and app data in place (launcher.person_front), and when somebody
-# leaves it has their apps ended (launcher.person_end). launcher.session is the right to say
-# whose files are shown (a pseudo method the launcher asks for): this service and nobody else.
+# leaves it has their apps ended (launcher.person_end). While nobody is signed in no app starts;
+# only of a device without any account it says so (launcher.person_none). launcher.session is the
+# right to say whose files are shown (a pseudo method the launcher asks for): this service and
+# nobody else.
 [[rule]]
 identity  = "system.sessiond"
 register  = ["session"]
 publish   = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
-call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.session"]
+call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.person_none", "launcher.session"]
 
 # Notification service (821): offers `notify` and publishes its topics.
 [[rule]]

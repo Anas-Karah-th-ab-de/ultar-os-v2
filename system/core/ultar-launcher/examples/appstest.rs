@@ -489,6 +489,7 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            asking::sign_in(&admin)?;
             if run.console {
                 if !run.again {
                     install_all(run, &admin, &ids)?;
