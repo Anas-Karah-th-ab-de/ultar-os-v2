@@ -5,47 +5,67 @@
 # dieselben Bytes: C-Bibliothek, C-Übersetzer, e2fsprogs, mtools, dosfstools, qemu-img, Python und BusyBox gehen in das
 # Abbild ein. Kern, Prozessor, Rechnername, Ordner, umask, Zeitzone und Sprache bleiben die des jeweiligen Rechners bzw.
 # der Variante von reproduzierbar.sh – genau das prüft der Vergleich.
-#   bau-wurzel.sh bauen <wurzel>                 legt sie an (root oder sudo -n; nichts zu tun, wenn sie schon passt)
+#   bau-wurzel.sh bauen <wurzel> [<archiv>]      legt sie an (root oder sudo -n; nichts zu tun, wenn sie schon passt); mit
+#                                                <archiv> (tar) aus diesem, wenn es passt, sonst baut es sie und legt
+#                                                sie dort ab: der gehostete Rechner hebt es im Zwischenspeicher auf
 #   bau-wurzel.sh starten <wurzel> <befehl …>    führt den Befehl darin aus, im Checkout, als der aufrufende Benutzer, mit
 #                                                eigenem /tmp, mit CARGO_HOME und RUSTUP_HOME des Rechners
 #   bau-wurzel.sh kennung                        die Kennung (Zeitpunkt, Pakete)
 # In eigenen Namensräumen (unshare): nach dem Befehl bleibt keine Einhängung zurück.
+# ULTAR_BAU_ZUSATZ="paket …": weitere Pakete, Teil der Kennung (tools/release/trockenlauf.py: die des Release-Ablaufs)
 # Umgebung, die weitergegeben wird: EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX RECHNER (OUT: Pfad im Checkout).
 set -euo pipefail
 ZEITPUNKT=20261201T000000Z
 SPIEGEL=${ULTAR_BAU_SPIEGEL:-https://snapshot.ubuntu.com/ubuntu/$ZEITPUNKT}
 PAKETE="build-essential binutils-dev cmake clang libclang-dev pkg-config git python3 file openssl ca-certificates curl xz-utils zip unzip
- cpio bc mtools dosfstools qemu-utils e2fsprogs busybox-static locales util-linux"
+ cpio bc mtools dosfstools qemu-utils e2fsprogs busybox-static locales util-linux${ULTAR_BAU_ZUSATZ:+ $ULTAR_BAU_ZUSATZ}"
 SRC=$(cd "$(dirname "$0")/../.." && pwd -P)
 kennung() { printf 'noble %s %s\n' "$ZEITPUNKT" "$(echo $PAKETE | tr ' ' ',')"; }
 fail() { echo "BAU-WURZEL: FEHLER ($*)" >&2; exit 1; }
 als_root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo -n "$@"; fi; }
+source "$SRC/tools/ci/umgebung.sh"
 
 bauen() {
-  local w=$1 neu
+  local w=$1 archiv=${2:-} neu
   if [ -f "$w/.ultar-bau-wurzel" ] && [ "$(cat "$w/.ultar-bau-wurzel")" = "$(kennung)" ]; then
     echo "BAU-WURZEL: OK (vorhanden: $w)"; return
   fi
-  command -v mmdebstrap >/dev/null || fail "mmdebstrap fehlt (Paket mmdebstrap)"
-  [ -f /usr/share/keyrings/ubuntu-archive-keyring.gpg ] || fail "Schlüssel des Ubuntu-Archivs fehlt (Paket ubuntu-keyring)"
   # nur ein Ordner, den dieses Werkzeug angelegt hat, wird ersetzt
   [ ! -e "$w" ] || [ -f "$w/.ultar-bau-wurzel" ] || fail "$w gibt es schon und ist keine Bauwurzel"
   mkdir -p "$(dirname "$w")"
+  if [ -s "$archiv" ]; then
+    neu=$(mktemp -d "$w.neu.XXXXXX")
+    if als_root tar --numeric-owner -xpf "$archiv" -C "$neu" && [ "$(cat "$neu/.ultar-bau-wurzel" 2>/dev/null)" = "$(kennung)" ]; then
+      [ ! -e "$w" ] || als_root rm -rf --one-file-system "$w"
+      als_root mv "$neu" "$w"; echo "BAU-WURZEL: OK (aus $archiv: $w)"; return
+    fi
+    echo "BAU-WURZEL: $archiv passt nicht, sie wird neu gebaut"; als_root rm -rf --one-file-system "$neu"
+  fi
+  command -v mmdebstrap >/dev/null || fail "mmdebstrap fehlt (Paket mmdebstrap)"
+  [ -f /usr/share/keyrings/ubuntu-archive-keyring.gpg ] || fail "Schlüssel des Ubuntu-Archivs fehlt (Paket ubuntu-keyring)"
   neu=$(mktemp -d "$w.neu.XXXXXX")
   als_root chmod 755 "$neu"
-  # shellcheck disable=SC2086 # die Liste besteht aus Wörtern
-  als_root mmdebstrap --quiet --mode=root --variant=apt --architectures=amd64 \
-    --include="$(echo $PAKETE | tr ' ' ',')" \
-    --aptopt='Acquire::Retries "5"' --aptopt='Acquire::Check-Valid-Until "false"' \
-    --customize-hook='echo "de_DE.UTF-8 UTF-8" >"$1/etc/locale.gen"; chroot "$1" locale-gen >/dev/null' \
-    noble "$neu" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble main universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble-updates main universe" \
-    "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble-security main universe" \
-    || { als_root rm -rf --one-file-system "$neu"; fail "mmdebstrap"; }
+  anlegen() { # auch ein zweites Mal: mmdebstrap will einen leeren Ordner
+    als_root find "$neu" -xdev -mindepth 1 -delete
+    # shellcheck disable=SC2086 # die Liste besteht aus Wörtern
+    als_root mmdebstrap --quiet --mode=root --variant=apt --architectures=amd64 \
+      --include="$(echo $PAKETE | tr ' ' ',')" \
+      --aptopt='Acquire::Retries "5"' --aptopt='Acquire::Check-Valid-Until "false"' \
+      --customize-hook='echo "de_DE.UTF-8 UTF-8" >"$1/etc/locale.gen"; chroot "$1" locale-gen >/dev/null' \
+      noble "$neu" \
+      "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble main universe" \
+      "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble-updates main universe" \
+      "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] $SPIEGEL noble-security main universe"
+  }
+  mit_wiederholung "Bauwurzel ($SPIEGEL)" "$SPIEGEL/dists/noble/Release" anlegen || { rc=$?; als_root rm -rf --one-file-system "$neu"; [ "$rc" != 75 ] || exit 75; fail "mmdebstrap"; }
   kennung | als_root tee "$neu/.ultar-bau-wurzel" >/dev/null
   [ ! -e "$w" ] || als_root rm -rf --one-file-system "$w"
   als_root mv "$neu" "$w"
+  if [ -n "$archiv" ]; then
+    # ungepackt: actions/cache packt selbst
+    als_root tar --numeric-owner --one-file-system -C "$w" -cf - . > "$archiv.neu" && mv "$archiv.neu" "$archiv" \
+      && echo "BAU-WURZEL: abgelegt in $archiv ($(du -h "$archiv" | cut -f1))"
+  fi
   echo "BAU-WURZEL: OK (neu: $w)"
 }
 
@@ -83,8 +103,8 @@ starten() {
 }
 
 case "${1:-}" in
-  bauen) [ $# = 2 ] || fail "bauen <wurzel>"; bauen "$2" ;;
+  bauen) [ $# = 2 ] || [ $# = 3 ] || fail "bauen <wurzel> [<archiv>]"; bauen "$2" "${3:-}" ;;
   starten) [ $# -ge 3 ] || fail "starten <wurzel> <befehl>"; shift; mkdir -p "$SRC/out"; starten "$@" ;;
   kennung) kennung ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac

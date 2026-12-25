@@ -85,6 +85,12 @@ impl SystemSource {
         self.read("proc/ultar/ident")
     }
 
+    /// The bytes that only this machine's TPM holds (`/proc/ultar/ident_key`, root only: 64
+    /// hexadecimal digits, empty without a TPM) for `ultar-ident`; `None` when the file is missing.
+    pub fn identity_key(&self) -> Option<String> {
+        self.read("proc/ultar/ident_key")
+    }
+
     /// The rights table of the Ultar kernel (`/proc/ultar/rechte`: one line per process with
     /// identity, rights and the column `filter`); `None` when it is missing (not the Ultar kernel).
     pub fn kernel_rights_table(&self) -> Option<String> {

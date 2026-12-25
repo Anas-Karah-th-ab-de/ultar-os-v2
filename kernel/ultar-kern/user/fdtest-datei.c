@@ -227,6 +227,35 @@ static void file_systems(const char *dir) {
     check(fstatfs(999, &a) == -1 && errno == EBADF, "fstatfs of a closed number: EBADF");
 }
 
+/* the number an entry has in its directory's list */
+static ino_t listed(const char *dir, const char *name) {
+    DIR *d = opendir(dir);
+    ino_t n = 0;
+    for (struct dirent *e; d && (e = readdir(d));)
+        if (!strcmp(e->d_name, name))
+            n = e->d_ino;
+    if (d)
+        closedir(d);
+    return n;
+}
+
+/* st_ino is the file's own: it goes along with a rename, and nobody who comes to the old name has it */
+static void numbers(void) {
+    struct stat a, b, c;
+    int fd = made("nummer", "a", 1);
+    check(fstat(fd, &a) == 0 && rename("nummer", "nummer-neu") == 0 && fstat(fd, &b) == 0 && stat("nummer-neu", &c) == 0 && a.st_ino == b.st_ino && a.st_ino == c.st_ino, "st_ino: the same after a rename");
+    int other = made("nummer", "b", 1);
+    check(fstat(other, &b) == 0 && a.st_ino != b.st_ino, "st_ino: a new file at the old name has another");
+    check(rename("nummer", "nummer-neu") == 0 && stat("nummer-neu", &c) == 0 && b.st_ino == c.st_ino, "st_ino: a file that replaces another keeps its own");
+    close(fd), close(other), unlink("nummer-neu");
+    mkdir("nr", 0755), mkdir("nr/tief", 0755);
+    close(made("nr/tief/datei", "x", 1));
+    check(stat("nr", &a) == 0 && stat("nr/tief/datei", &b) == 0 && rename("nr", "nr-neu") == 0 && stat("nr-neu", &c) == 0 && a.st_ino == c.st_ino, "st_ino of a directory: the same after a rename");
+    check(stat("nr-neu/tief/datei", &c) == 0 && b.st_ino == c.st_ino, "st_ino of what is in it too");
+    check(listed("nr-neu/tief", "datei") == c.st_ino && stat("nr-neu", &a) == 0 && listed("nr-neu/tief", "..") == a.st_ino, "d_ino: what stat says");
+    unlink("nr-neu/tief/datei"), rmdir("nr-neu/tief"), rmdir("nr-neu");
+}
+
 static const char *fd_path(int fd, const char *rest) {
     static char b[4][96];
     static int next;
@@ -390,6 +419,7 @@ void files(const char *dir) {
     locks();
     mappings();
     file_systems(dir);
+    numbers();
     through_proc(dir);
     kinds();
     folder_moves(!strncmp(dir, "/tmp", 4));

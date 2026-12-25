@@ -55,7 +55,9 @@ def read_until(pat, timeout):
                 return True
     return False
 
-ok = read_until(os.environ.get("START", "PROMPT"), float(os.environ.get("ANFANG", "60")))
+# (the start may take minutes on a busy computer: a first prompt that came later than this was taken for the end of the first
+# command, and that ran unseen – 60 s until 25.12.2026)
+ok = read_until(os.environ.get("START", "PROMPT"), float(os.environ.get("ANFANG", "240")))
 for c in cmds:
     # the output of the step before: a background line may arrive before that step's prompt ("?text")
     prev, buf = buf, b""

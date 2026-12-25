@@ -19,6 +19,7 @@
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
 //  7. SO_PASSCRED (fdtest-absender.c).
 //  8. a descriptor, a mapping, a lock stand for the file, whatever its name is by then (fdtest-datei.c).
+//  9. poll and select look at every descriptor of their list (fdtest-warten.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -589,6 +590,7 @@ int main(int argc, char **argv) {
     stored_when_replaced();
     senders();
     files(dir);
+    waits();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");

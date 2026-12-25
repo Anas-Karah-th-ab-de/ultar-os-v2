@@ -53,6 +53,8 @@ args = [
     "--listen", "/run/ultar/bus/contactsd.sock=system.contactsd", "--mode", "0660", "--group", "847", "--max-connections", "2",
     # Document signing (853): the signing keys of the people.
     "--listen", "/run/ultar/bus/docsignd.sock=system.docsignd", "--mode", "0660", "--group", "853", "--max-connections", "2",
+    # Time stamps for signatures (879): the way to the provider, asked by the signing service.
+    "--listen", "/run/ultar/bus/stampd.sock=system.stampd", "--mode", "0660", "--group", "879", "--max-connections", "2",
     # Printing (854): the printers the person added.
     "--listen", "/run/ultar/bus/printd.sock=system.printd", "--mode", "0660", "--group", "854", "--max-connections", "2",
     "--listen", "/run/ultar/bus/taskd.sock=system.taskd", "--mode", "0660", "--group", "860", "--max-connections", "2",
@@ -97,7 +99,7 @@ user = 801
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864, 877]
+groups = [802, 803, 804, 805, 813, 814, 815, 816, 817, 818, 819, 820, 821, 822, 823, 824, 825, 826, 827, 828, 829, 833, 834, 835, 859, 837, 839, 840, 841, 842, 843, 844, 845, 846, 847, 850, 853, 854, 860, 864, 877, 879]
 public_dirs = ["/run/ultar/bus", "/run/ultar/appbus"]
 notify = true
 after = ["logd"]

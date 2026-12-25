@@ -89,6 +89,14 @@ impl Daemon {
         None
     }
 
+    /// The most memory it has had so far (KiB; its program file counts as far as it was read):
+    /// it has to fit the `memory.max` of the service file.
+    pub fn peak_kib(&self) -> Option<u64> {
+        let status = std::fs::read_to_string(format!("/proc/{}/status", self.0.id())).ok()?;
+        let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+        line.trim().strip_suffix(" kB")?.trim().parse().ok()
+    }
+
     /// Ends it at once (`SIGKILL`), like a crash.
     pub fn crash(&mut self) {
         let _ = self.0.kill();

@@ -230,7 +230,6 @@ are unmounted, power off or restart.
 
 - see OFFEN-PLAN 7.2 – `updated` runs as uid 0 (decision of the owner: no work before the release).
 - see OFFEN-PLAN 3.6 – triggers `topic:`/`path:`/`timer:` are built, no shipped service uses them.
-- see OFFEN-PLAN 3.7a–c – the kernel console and start page that start init (`shell.rs`) are to leave the kernel.
 
 ## History
 

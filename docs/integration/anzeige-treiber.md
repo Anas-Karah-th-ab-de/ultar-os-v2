@@ -100,8 +100,8 @@ endete der Compositor ohne `/dev/fb0` und mit ihm jede App.
 
 ## Prüfung
 
-`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/anzeige-treiber.sh` (in `tools/kern-test/ci.sh` als
-5o7b): QEMU hinter `intel-iommu` mit Remapping, `-vga none`; `/bin/tonproz anzeige-warte|anzeige-absturz` wartet im
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/anzeige-treiber.sh` (Tor ANZEIGE-TREIBER in
+`tools/kern-test/ci.sh`): QEMU hinter `intel-iommu` mit Remapping, `-vga none`; `/bin/tonproz anzeige-warte|anzeige-absturz` wartet im
 Gast auf die Brücke und beendet den Treiber; Bildschirmfotos über den QEMU-Monitor (`screendump`) prüfen Größe,
 Goldlinie und Titelleiste der Konsole.
 

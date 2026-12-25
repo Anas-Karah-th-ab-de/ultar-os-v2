@@ -28,7 +28,7 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `place`, `service`, `probe` | Orte und Zuletzt-Liste, Mesh-Meldung, Zugriffe für Tests |
 | `edit`, `edit_build`, `edit_save` | Bearbeiten: Werkzeuge (Auswahl, Notiz, Unterschreiben), Änderung auf eigenem Thread, Rückgängig, Bearbeiten-Leiste und Fragen, Speichern |
 | `edit_sign` | digitale Signatur: Update vorbereiten, Hash an `docsign.sign_pdf`, Signatur einsetzen |
-| `print`, `print_build` | Drucken: Drucker des Dienstes, Hinzufügen, Kopien, Auftrag als PDF oder PWG-Raster über eine Pipe; Druckdialog |
+| `print` | Drucken: Knopf und Strg+P, das Dokument wie gezeigt für den gemeinsamen Druckdialog (`apps/ultar-printing`, `ultar-print.md`) |
 | `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben; die Umrisse liefert `TextEngine::glyph_outline` (`ultar-ui`), der Leser hängt nicht selbst an einem Schrift-Parser |
 | `ultar-office` `pdfedit` (`raw`, `annot`, `form`) | schreibt jede Änderung als inkrementelles Update (PDF 32000-1 §7.5.6); liest Felder und Notizen einer Datei (`PdfDoc::marks`) |
 
@@ -98,7 +98,8 @@ gewählte, installierte Standard-App gewinnt.
 | Suche | Strg+F, Enter / F3 weiter, Umschalt+Enter zurück, Esc schließt; „n von m“ im Suchfeld |
 | Markieren | Ziehen über den Text; Strg+A alles auf der Seite; Strg+C kopiert, Esc hebt auf |
 | Öffnen | Strg+O |
-| Bearbeiten | Knopf „Bearbeiten“ in der Leiste blendet die Bearbeiten-Leiste ein: Markieren, Notiz, Unterschreiben, Rückgängig, Speichern |
+| Bearbeiten | Knopf „Bearbeiten“ in der Leiste blendet die Bearbeiten-Leiste ein: Markieren, Notiz, Unterschreiben, Nächstes Element, Rückgängig, Speichern |
+| Greifen und verschieben | mit eingeblendeter Bearbeiten-Leiste: Klick greift, Ziehen verschiebt, Ecken ändern die Größe; Pfeiltasten 8 Punkte (mit Umschalt 1), + und −, Entf löscht, Esc lässt los |
 | Speichern, Rückgängig | Strg+S, Strg+Z |
 | Nachtmodus | Knopf „Nachtmodus“ in der Leiste, Strg+Umschalt+N |
 | Drucken | Knopf „Drucken“ in der Leiste (nur mit Bus), Strg+P |
@@ -153,8 +154,10 @@ ausgelieferten Zelle keinen Bus (am Code gelesen, nicht am Gerät nachgestellt).
 | Kontrollkästchen | Klick oder Tippen | `/V` und `/AS` (An-Zustand aus `/AP /N`) |
 | Optionsfeld | Klick oder Tippen | `/AS` an jedem Knopf der Gruppe, `/V` an der Gruppe |
 | Auswahlliste, Kombinationsfeld | Klick oder Tippen, im Fenster wählen, „Übernehmen“ | `/V` mit dem Wert der Option (nicht ihrer Beschriftung), neues Erscheinungsbild, alter Index `/I` entfällt |
+| Anmerkung verschieben, Größe ändern | Zeichnung, Notiz, Stempel, Form oder Textfeld-Anmerkung greifen (siehe unten) | `/Rect` neu, die Punkte der Anmerkung (`InkList`, `QuadPoints`, `Vertices`, `L`, `CL`, `RD`) mit ihr, ihr Aufklappfenster um denselben Weg; das Erscheinungsbild bleibt (jedes Programm passt es in `/Rect` ein) |
 | Notiz löschen | Notiz anklicken, „Löschen“ | der Eintrag und sein Aufklappfenster verschwinden aus `/Annots`; gesperrte Notizen bleiben |
 | Markierung entfernen | markierten Text auswählen, wieder „Markieren“ | der Eintrag verschwindet aus `/Annots` |
+| Unterschriftsfeld des Dokuments | leeres Feld anklicken, Namen eingeben (darf leer bleiben), „Digital signieren“, dann Ja im Systemdialog | dieselbe Signatur, aber `/V` in diesem Feld, mit Erscheinungsbild (Name, Datum, Uhrzeit), `/F 132`; bei `/Lock` ein Verweis `/FieldMDP` und die genannten Felder sind danach gesperrt |
 | Digital signieren | „Digital signieren“ (nur mit Bus), dann Ja im Systemdialog | unsichtbares Signaturfeld auf der gezeigten Seite, `/Sig` mit `/SubFilter /ETSI.CAdES.detached`, `/ByteRange` über die ganze Datei, CMS-Signatur (ECDSA P-256) in `/Contents` |
 
 Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhabers vom 10.12.2026):
@@ -180,9 +183,26 @@ Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhab
 - **Unterschrift = Tinte, Signatur = Nachweis.** „Unterschreiben“ ist eine gezeichnete Anmerkung und
   beweist nichts. „Digital signieren“ ist eine PAdES-Signatur (B-B): der Leser schickt nur den
   SHA-256 der abgedeckten Bytes, der Dienst `ultar-docsignd` fragt die Person und signiert mit ihrem
-  Schlüssel, den der Leser nie sieht (`ultar-docsign.md`). Die Signatur ist die letzte Änderung;
+  Schlüssel, den der Leser nie sieht (`ultar-docsign.md`). Ist ein Anbieter für Zeitstempel eingetragen
+  (ausgeliefert: keiner), sagt der Leser, ob die Signatur einen trägt (B-T). Die Signatur ist die letzte Änderung;
   jede spätere Änderung hängt hinter ihr an, Prüfprogramme melden dann „nach der Signatur geändert“.
   Rückgängig nimmt sie vor dem Speichern zurück.
+
+**Greifen (`src/hold.rs`, `src/hold_build.rs`, seit 24.12.2026; Tafeln `PdfHeld`, `PdfHeldPhone`: Entwurf Welle 4,
+Freigabe des Inhabers steht aus).** Nur bei eingeblendeter Bearbeiten-Leiste, damit beim Lesen nichts verrutscht. Die
+Leiste zeigt dann den Namen des Gegriffenen und Kleiner, Größer, Löschen, Fertig. Zeichnungen und Stempel behalten ihr
+Seitenverhältnis; eine Notiz hat eine feste Größe, ein Klick ohne Ziehen zeigt weiter ihren Text. Am Rand der Ansicht
+rollt die Seite mit; auf eine andere Seite geht eine Anmerkung nicht. Am Handy greift das Tippen, erst das nächste Ziehen
+verschiebt (vorher blättert der Finger); jede Ecke hat 44 Punkte Griffweite. „Nächstes Element“ geht Felder und
+Anmerkungen in Lesereihenfolge durch – so lassen sich auch Formularfelder ohne Zeiger erreichen. Alle Bewegungen
+derselben Anmerkung hintereinander sind ein Schritt für „Rückgängig“ und ein Update in der Datei; während ein Update
+geschrieben wird, geht die Bewegung weiter und wird danach geschrieben. Nicht angeboten werden Markierungen (sie gehören
+zum Text), Felder, Verweise, gesperrte Anmerkungen und solche ohne Erscheinungsbild (der Leser zeigt sie nicht).
+
+**Unterschriftsfelder** (`ultar-office` `pdfedit/sigfield.rs`, Tafel `PdfSignField`: Entwurf Welle 4, Freigabe des
+Inhabers steht aus): verlangt das Feld in `/SV` zwingend etwas, das diese Signatur nicht leistet (anderes Verfahren,
+Begründung, Zeitstempel, bestimmter Aussteller, Autorensignatur), wird nicht signiert und der Grund gesagt. Der Name im
+Feld ist, was die Person eintippt; der Leser fragt den Dienst nicht nach ihrem Namen.
 
 Die Änderung läuft auf einem eigenen Thread („pdf-edit“); das Fenster bleibt bedienbar und zeigt das
 Dokument danach aus den neuen Bytes, Seitenbilder anderer Seiten bleiben im Speicher.
@@ -211,12 +231,12 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
   scharf in Kacheln von 1024 Pixeln (`tiles.rs`, höchstens 9 zugleich = 36 MB, die Mitte zuerst; seit 23.12.2026). Auf
   einem 4K-Bildschirm reichen 9 Kacheln nicht für das ganze Fenster: der Rand bleibt gedehnt.
 - Auswahl nur innerhalb einer Seite, wortweise.
-- Bearbeiten: keine Kennwort-, Datei- und Signaturfelder, keine Listen mit Mehrfachauswahl (sie werden gezählt, aber
-  nicht angeboten). Vorhandene Notizen und Markierungen lassen sich entfernen, nicht verschieben; Tinte und andere
-  Anmerkungen bleiben. Entferntes ist nicht mehr zu sehen, steht aber weiter in der früheren Fassung in der Datei
+- Bearbeiten: keine Kennwort- und Dateifelder, keine Listen mit Mehrfachauswahl (sie werden gezählt, aber
+  nicht angeboten). Eine Anmerkung bleibt auf ihrer Seite; Markierungen lassen sich entfernen, nicht verschieben. Eine
+  Zertifizierung des Dokuments (`/DocMDP`) prüft der Leser nicht: eine Änderung kann sie ungültig machen. Entferntes ist nicht mehr zu sehen, steht aber weiter in der früheren Fassung in der Datei
   (nur Anhängen, siehe oben) – das Entfernen ist kein Schwärzen. Höchstens 2000 Felder, Notizen und Markierungen je
   Dokument werden gelesen.
-- Drucken: kein Seitenbereich, kein beidseitiger Druck, keine Papierwahl (OFFEN-PLAN 11.20).
+- Drucken: keine Papierwahl; die Seiten gehen in ihrer eigenen Größe an den Drucker (`ultar-print.md`).
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
   Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
@@ -234,8 +254,9 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 | `tests/perf.rs` | 300 Seiten: Öffnen und Blättern; 500 Seiten: Speichergrenze; Mausrad/Zoom; Suche in 300 Seiten |
 | `tests/pick.rs` | Öffnen aus der übergebenen Datei, Passwort, beschädigte Datei, Fehler, ohne Auswahl |
 | `tests/edit.rs` | Bearbeiten im Fenster: Markieren, Rückgängig und Speichern in die Datei; Notiz per Klick setzen und wieder lesen; Unterschrift mit Zeiger und Finger (die Ansicht rollt dabei nicht); Textfeld ausfüllen und Kästchen ankreuzen (dunkle Pixel im Feld); Nachtmodus (dunkle Seite, bleibt erhalten, Strg+Umschalt+N); Nachfrage beim Schließen (Abbrechen/Verwerfen/Speichern); verschlüsselte Datei; Datei aus der Systemauswahl: „Speichern unter“, die gelesene Datei bleibt, spätere Speichern in die neue Datei; digitale Signatur: ohne Dienst kein Knopf, Nein ändert nichts, Ja deckt jedes Byte außer der Signatur ab und die Signatur des Dienstes steht in der Datei. `ULTAR_PDF_OUT=<dir>` schreibt Bilder zum Ansehen |
+| `tests/hold.rs` | Greifen im Fenster: Zeichnung mit dem Zeiger verschieben, mit den Pfeiltasten weiter, ein Schritt Rückgängig, gespeichert am neuen Ort; Rollen am Rand; Ecke und Knöpfe ändern die Größe; Notiz verschieben, Klick liest sie; Finger blättert, bis gegriffen ist; alles mit der Tastatur; ohne Bearbeiten-Leiste ändert sich nichts; Schließen gleich nach dem Verschieben behält den letzten Ort; Unterschriftsfeld mit Namen (Dienst fehlt, Ja, schon signiert, gesperrte Felder); Signieren bleibt nach dem Öffnen eines anderen Dokuments möglich |
 | `tests/print.rs` | Drucken gegen einen nachgebauten Druckdienst: ohne Dienst kein Knopf; Strg+P, Drucker über die Adresse hinzufügen, Kopien, die Datei Byte für Byte an einen PDF-Drucker; drei PWG-Rasterseiten an einen Drucker ohne PDF, Nein im Dialog druckt nichts; ein Dokument mit Kennwort geht nur als Raster |
-| `ultar-office` `src/pdfedit/tests.rs` | Markierung (auch über Text), Notiz und Tinte mit zweitem Update in Folge, Datei mit Querverweis-Strom, gedrehte Seite (`/Rotate 90`), Formular (Wert am Elternfeld, Kästchen an/aus), verschlüsselt, beschädigt, fehlende Seite – jedes Ergebnis wieder mit hayro geöffnet und gezeichnet; Signatur-Update (`sign.rs`: `/ByteRange` über die ganze Datei, Hash, Einsetzen, Lesen); `pwg.rs`: Kopf und Lauflängen des PWG-Rasters |
+| `ultar-office` `src/pdfedit/tests.rs` | Markierung (auch über Text), Notiz und Tinte mit zweitem Update in Folge, Datei mit Querverweis-Strom, gedrehte Seite (`/Rotate 90`), Formular (Wert am Elternfeld, Kästchen an/aus), verschlüsselt, beschädigt, fehlende Seite – jedes Ergebnis wieder mit hayro geöffnet und gezeichnet; Signatur-Update (`sign.rs`: `/ByteRange` über die ganze Datei, Hash, Einsetzen, Lesen); `pwg.rs`: Kopf und Lauflängen des PWG-Rasters; `place_tests.rs`: Verschieben und Größe (Tinte, Notiz mit Aufklappfenster, gedrehte Seite, Linie eines anderen Programms, Gesperrtes); `sigfield_tests.rs`: Signaturfelder (Wert am Elternfeld, `/Lock`, `/SV`) |
 | `tests/clicks.rs` | jeder Knopf mit dem Zeiger über den Widget-Baum: Zoom, Einpassen, Drehen, Suchen/Weiter/Zurück/Schließen, Reiter Seiten/Gliederung, Gliederungseintrag, Vorschaubild, „Öffnen“ (Leiste und leeres Fenster), Abbrechen, Adresse bestätigen, Zuletzt-Liste; ohne Dokument sind die Werkzeuge aus |
 | `tests/fixtures/` | `mixed.pdf` (2 Seiten, Noto Naskh + DejaVu, ToUnicode, Presentation Forms, arabische Gliederung), `plain3.pdf`, `locked.pdf` (RC4-40, Passwort `ultar`), `broken.pdf`; alle unter 50 kB, erzeugt von `tests/make_fixtures.py` |
 
@@ -269,6 +290,11 @@ dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 `tests/edit.rs` (dasselbe mit Klicks). Behoben: Dateien, deren `/Annots` oder `/Fields` ein eigenes Objekt ist (so schreiben
 es viele Programme), ließen sich nicht ändern oder signieren („Aufbau nicht lesbar“).
 
+24.12.2026 (Zweig `offen/w4-medien`, Linux, Container): `ultar-office` `pdfedit` 23 grün, `ultar-pdf` `--lib` 55, `edit` 11,
+`hold` 10, `clicks` 4, `flow` 12, `leave` 4, `logic` 10, `print` 4, `window` 7 grün. Behoben dabei: nach dem Öffnen eines anderen
+Dokuments fehlte „Digital signieren“ (der Dienst hing am alten Dokument); nach jeder Änderung verlor der Knopf mit der
+Tastatur seinen Fokus. Nicht geprüft: am Gerät, in Adobe Acrobat.
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
@@ -276,5 +302,5 @@ es viele Programme), ließen sich nicht ändern oder signieren („Aufbau nicht 
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
 - siehe OFFEN-PLAN 5.11, 5.3c – Handlungen des Helfers und die Suche: Lauf am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
-- siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
-- siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).
+- siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (Anbieter für den Zeitstempel, Zertifizierungsstelle der Signatur).
+- siehe OFFEN-PLAN 11.20 – Drucken: Beleg an einem echten Drucker.

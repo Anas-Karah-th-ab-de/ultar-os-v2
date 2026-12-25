@@ -20,12 +20,12 @@ pub fn pieces() {
     if super::PROCS.try_lock().is_none() {
         return;
     }
-    crate::irqwait::replay();
+    // (what is made for others here is not the caller's memory)
+    crate::heap::kernel(crate::irqwait::replay);
     if crate::percpu::id() == 0 {
         let now = crate::arch::uptime_ms();
         if now.saturating_sub(DONE.load(Ordering::Relaxed)) >= TICK_MS {
             DONE.store(now, Ordering::Relaxed);
-            // (what is queued for others is not the caller's memory)
             crate::heap::kernel(|| {
                 crate::drivers::gen_xhci::irq::timer_pump();
                 crate::eingabe::pumpen();

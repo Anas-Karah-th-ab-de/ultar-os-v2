@@ -588,22 +588,6 @@ pub fn list(text: &str) -> Vec<String> {
         .collect()
 }
 
-impl MeshService {
-    /// Sends and receives files through the launcher (`--files launcher`): the launcher
-    /// opens the one file in the person's areas and hands the open descriptor over the
-    /// bus; this service needs no folder of the person ([`crate::file_gate`]).
-    #[must_use]
-    pub fn with_launcher_files(mut self) -> Self {
-        self.launcher.files = true;
-        self
-    }
-}
-
-/// The inbox below `home` when none is given.
-pub fn default_inbox(home: &Path) -> PathBuf {
-    home.join("Received")
-}
-
 // the device key signs each channel (OFFEN-PLAN 6.3b)
 #[path = "service_proof.rs"]
 mod proof;

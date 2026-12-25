@@ -98,3 +98,32 @@ unsafe fn index(tcg: *mut Tcg2, nv: u32, kind: Kind) -> Option<Index> {
         Seen::ReadValue => tpm::parse_read(submit(tcg, tpm::read(nv), &mut out)?).ok().map(Index::Value),
     }
 }
+
+/// The firmware's TPM for the commands of `ultar_loader::idkey`, while boot services are valid.
+pub(super) struct FirmwareTpm(*mut Tcg2);
+
+/// The firmware's TPM; `None`: it has none.
+///
+/// # Safety
+/// Firmware phase; `st` as the firmware passed it. The answer is valid until ExitBootServices.
+// SAFETY: (contract) see `# Safety`; LocateProtocol per UEFI 2.10 §7.3.16, its pointer is checked
+// for null.
+pub(super) unsafe fn firmware_tpm(st: *mut SystemTable) -> Option<FirmwareTpm> {
+    let locate: extern "efiapi" fn(*const Guid, *mut c_void, *mut *mut c_void) -> Status =
+        core::mem::transmute(bs(st, BS_LOCATE_PROTOCOL));
+    let mut p: *mut c_void = core::ptr::null_mut();
+    let found = locate(&TCG2, core::ptr::null_mut(), &mut p) == 0 && !p.is_null();
+    found.then_some(FirmwareTpm(p as *mut Tcg2))
+}
+
+impl ultar_loader::seal::Tpm for FirmwareTpm {
+    fn submit(&mut self, cmd: &[u8], out: &mut [u8; ultar_loader::seal::BUF]) -> Option<usize> {
+        let (sent, room) = (cmd.len() as u32, out.len() as u32);
+        // SAFETY: the protocol pointer comes from `firmware_tpm`, whose caller keeps it to the
+        // firmware phase; both sizes are the buffers' own.
+        let status =
+            unsafe { ((*self.0).submit)(self.0, sent, cmd.as_ptr(), room, out.as_mut_ptr()) };
+        let n = u32::from_be_bytes([out[2], out[3], out[4], out[5]]) as usize;
+        (status == 0 && (10..=out.len()).contains(&n)).then_some(n)
+    }
+}

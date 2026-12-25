@@ -6,8 +6,11 @@
 #  2. cryptsetup formats, dm-crypt encrypts -> ultar-luks opens and decrypts the same bytes.
 set -eu
 cd "$(dirname "$0")/../.."
-cargo build --release -q -p ultar-luks
-TOOL="$PWD/target/release/ultar-luks"
+# HOST_BIN=<folder> (vorbau.sh programme): already built
+if [ -n "${HOST_BIN:-}" ]; then TOOL=$(cd "$HOST_BIN" && pwd)/ultar-luks; else cargo build --release -q -p ultar-luks; TOOL="$PWD/target/release/ultar-luks"; fi
+# the mappings are named once for the whole computer: a gate of another runner on it waits (crypt-data.sh)
+exec 7<"$(command -v cryptsetup)"
+flock -w 900 7 || { echo "UMGEBUNG: another gate of this computer has kept the LUKS test mapping for 15 minutes"; exit 75; }
 W=$(mktemp -d)
 trap 'sudo -n cryptsetup close ultar-luks-t1 2>/dev/null || true; sudo -n cryptsetup close ultar-luks-t2 2>/dev/null || true; rm -rf "$W"' EXIT
 PASS="interop-passwort-1"

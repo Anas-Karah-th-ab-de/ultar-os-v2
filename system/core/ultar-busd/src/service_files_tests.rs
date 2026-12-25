@@ -144,6 +144,7 @@ const IDS: [(&str, i64); 42] = [
     ("contactsd", 847),
     ("sshd", 850),
     ("docsignd", 853),
+    ("stampd", 879),
     ("printd", 854),
     ("taskd", 860),
     ("folderwatch", 864),

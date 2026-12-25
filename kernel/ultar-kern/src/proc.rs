@@ -1314,6 +1314,7 @@ fn run_one() -> Option<bool> {
                 crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
             }
         }
+        crate::groups::share::arrive(look);
         let busy = &busy[..busy_n];
         let is_busy = |p: &Proc| {
             let sp = space_of(p);

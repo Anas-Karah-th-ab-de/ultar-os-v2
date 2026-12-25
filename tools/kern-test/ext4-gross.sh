@@ -22,7 +22,7 @@
 # Step 7 writes the 300 MiB again onto a file system of 76 small groups (8 MiB each) and reads the kernel's
 # count of block bitmaps its searches for free blocks looked at (/proc/ultar/ext4, printed by grossdatei):
 # every piece must start where the last one ended. Before 11.12.2026 every piece walked over all groups the
-# file had filled already - 256 bitmaps here instead of 52; on the Beelink a 180-GiB file read 1440 bitmaps
+# file had filled already - 256 bitmaps here instead of 52 (pieces of 32 MiB then, of 1 MiB now); on the Beelink a 180-GiB file read 1440 bitmaps
 # before every 32-MiB piece and writing fell from 1.3 GB/s to 80 MB/s (device report HW-5f70e717 I3).
 # Steps 11 and 12: a file with holes (200 MiB, 1 MiB of data) is written into its holes, through a mapping and
 # across its end; after a hard stop it is that, e2fsck is clean and only what was written takes room.
@@ -45,7 +45,7 @@ e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  GROSSDATEI (the prepared file s
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 run() { # log, command, [text that ends the run instead of the prompt]
   QARGS="-drive file=$DISK,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" UNTIL="${3:-PROMPT}" \
-    timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "$2" > "$LOGS/$1" 2>&1 || true
+    timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "$2" > "$LOGS/$1" 2>&1 || true
 }
 fail=0
 step() { # log, command, expected line, name, [text that ends the run]
@@ -60,6 +60,8 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 # a descriptor, a mapping and a lock stand for the file, whatever its name is by then: on the ext4 (in memory: ci.sh)
 step 0b "/bin/fdtest datei /data" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
+# the numbers of the task manager: load per processor, what the disks move per disk, process and group (11.22)
+step 0c "/bin/messtest /data" "MESSTEST: ALLES OK" "load per processor, bytes per disk, process and group"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 16 "/bin/grossdatei knapp /data" "GROSSDATEI: KNAPP OK" "its pages go when memory is short"
@@ -96,8 +98,10 @@ dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 step 7 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write onto 76 small groups"
 BITMAPS=$(grep -a "GROSSDATEI: zuteilung" "$LOGS/7" | sed -n 's/.* bitmaps \([0-9]*\).*/\1/p' | tail -1)
-if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt 100 ]; then
-  echo "FAIL  GROSSDATEI (the searches for free blocks looked at ${BITMAPS:-no counted} block bitmaps for 300 MiB in 38 groups, at most 100 expected)"; fail=1
+CALLS=$(grep -a "GROSSDATEI: zuteilung" "$LOGS/7" | sed -n 's/.* aufrufe \([0-9]*\).*/\1/p' | tail -1)
+# one bitmap per piece, and the next one where a group ends (38 of them are filled): never the ones before
+if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt $((CALLS + 76)) ]; then
+  echo "FAIL  GROSSDATEI (${CALLS:-?} searches for free blocks looked at ${BITMAPS:-no counted} block bitmaps for 300 MiB in 38 groups, at most 76 more than searches expected)"; fail=1
 fi
 from_disk
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the write onto small groups"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
@@ -135,4 +139,4 @@ step 15 "/bin/busybox sh -c '/bin/grossdatei verify-append /data && /bin/grossda
 whole "holes and removed files"
 cat "$LOGS"/[1-9] "$LOGS"/1[0-5] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; all of it on an ext3 too; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; all of it on an ext3 too; e2fsck clean; onto 76 small groups $CALLS searches for free blocks looked at $BITMAPS bitmaps)"

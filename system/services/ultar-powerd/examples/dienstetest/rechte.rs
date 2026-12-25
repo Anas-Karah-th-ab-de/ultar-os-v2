@@ -2,7 +2,8 @@
 //! plan 5.6). Root only for the test and the service manager it starts; every running service with
 //! the user, the kernel rights, the system call filter (`-` = none) and the network lock its file names.
 
-use crate::setup::SERVICES;
+use crate::setup::{ASLEEP, SERVICES};
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 use ultar_bus::Client;
 use ultar_init::spec::ServiceSpec;
@@ -83,30 +84,38 @@ fn check_once(table: &str, services: &[(String, u32, u32)]) -> Result<(), String
     Ok(())
 }
 
-/// Checks the table (a service just started may still be its launcher: looks again for a while).
+/// Waits until every service that starts with the system has run as its file says (a service just
+/// started may still be its launcher: it is looked at again). Each is checked while it runs: one
+/// that nobody needs has gone to rest a while later (`idle_stop`).
 pub fn check(admin: &Client) -> Result<(), String> {
     let source = ultar_hal_system::SystemSource::running();
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let Some(table) = source.kernel_rights_table() else {
-            return Ok(()); // not the Ultar kernel
-        };
-        let services = crate::running(admin);
-        let last = match check_once(&table, &services) {
-            Ok(()) => {
-                println!(
-                    "DIENSTE: rechte root only {ROOT_ALLOWED:?}, {} services as their files say",
-                    services.len()
-                );
-                return Ok(());
-            }
-            Err(what) => what,
-        };
+    let names = SERVICES.iter().map(|(name, _)| *name);
+    let mut open: BTreeSet<&str> = names.filter(|name| !ASLEEP.contains(name)).collect();
+    let deadline = Instant::now() + crate::WAIT;
+    let mut last = String::new();
+    while !open.is_empty() {
         if Instant::now() > deadline {
-            return Err(format!("rechte: {last}"));
+            return Err(format!("services not up as their files say: {open:?} {last}"));
+        }
+        let services = crate::running(admin);
+        // services that run only while somebody needs them are not started with the system
+        if let Some((name, _, _)) = services.iter().find(|s| ASLEEP.contains(&s.0.as_str())) {
+            return Err(format!("{name} should sleep and was started with the system"));
+        }
+        let table = source.kernel_rights_table();
+        match table.map_or(Ok(()), |table| check_once(&table, &services)) {
+            Ok(()) => open.retain(|name| !services.iter().any(|(s, _, _)| s == name)),
+            Err(what) => last = what,
         }
         std::thread::sleep(Duration::from_millis(300));
     }
+    if source.kernel_rights_table().is_some() {
+        println!(
+            "DIENSTE: rechte root only {ROOT_ALLOWED:?}, {} services as their files say",
+            SERVICES.len() - ASLEEP.len()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]

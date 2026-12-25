@@ -40,8 +40,8 @@ fn accel(tail: &[&str]) -> Option<Node> {
     let pci = accel_device()?;
     match tail {
         [] => Some(Node::Dir(alloc::vec![
-            DirEnt { name: String::from("device"), kind: Kind::Dir, size: 0 },
-            DirEnt { name: String::from("uevent"), kind: Kind::File, size: 0 },
+            DirEnt::new("device", Kind::Dir),
+            DirEnt::new("uevent", Kind::File),
         ])),
         ["uevent"] => Some(Node::File(Arc::new(format!("MAJOR=261\nMINOR=0\nDEVNAME={}\nDEVTYPE=accel_minor\n", crate::svcdev::accel::NODE).into_bytes()))),
         ["device", below @ ..] => super::sysfs::pci_device(&pci, below),
@@ -50,7 +50,7 @@ fn accel(tail: &[&str]) -> Option<Node> {
 }
 
 fn dir(names: &[&str], dirs: bool) -> Option<Node> {
-    Some(Node::Dir(names.iter().map(|n| DirEnt { name: String::from(*n), kind: Kind::of(dirs), size: 0 }).collect()))
+    Some(Node::Dir(names.iter().map(|n| DirEnt::new(*n, Kind::of(dirs))).collect()))
 }
 
 /// Node at `/sys/dev/<rest>`.
@@ -66,8 +66,8 @@ pub fn open(rest: &[&str]) -> Option<Node> {
             let pci = render_device()?;
             match tail {
                 [] => Some(Node::Dir(alloc::vec![
-                    DirEnt { name: String::from("device"), kind: Kind::Dir, size: 0 },
-                    DirEnt { name: String::from("uevent"), kind: Kind::File, size: 0 },
+                    DirEnt::new("device", Kind::Dir),
+                    DirEnt::new("uevent", Kind::File),
                 ])),
                 ["uevent"] => {
                     let text = format!("MAJOR=226\nMINOR=128\nDEVNAME={}\nDEVTYPE=drm_minor\n", crate::svcdev::dri::NODE);

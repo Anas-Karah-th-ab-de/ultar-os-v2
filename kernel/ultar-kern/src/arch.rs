@@ -5,6 +5,8 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 mod cpu;
 pub use cpu::{cli, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
+mod msr;
+pub use msr::{no_msr, try_rdmsr};
 mod tls;
 mod tsc;
 pub use tsc::{calibrate_tsc, rdtsc, sleep_us, tsc_bericht, tsc_khz, uptime_ms, uptime_ns};

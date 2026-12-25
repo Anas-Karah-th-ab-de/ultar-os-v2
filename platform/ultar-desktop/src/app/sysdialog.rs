@@ -23,10 +23,9 @@ use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
-use ultar_bus::messages::sysdialog::{
-    AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
-};
-use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Decision, PermissionReply};
+use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
+use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
@@ -44,7 +43,8 @@ pub struct DialogApp {
     look: Look,
     shown: Option<(SurfaceId, u64)>,
     ports: Option<BusPorts>,
-    endpoint: Option<ServiceEndpoint>,
+    /// The name on the bus; the program ends when nobody needs it ([`Offer::ends`]).
+    offer: Option<Offer>,
     topics: Topics,
     /// The incoming-call band (its own surface, independent of the questions).
     call_band: CallSurface,
@@ -101,29 +101,55 @@ impl DialogApp {
         if let Some(c) = &client {
             super::look_follow::read(c, &mut look);
         }
-        Ok(DialogApp {
+        // the topics first, then the name (see `ultar_dialog_core::offer`)
+        let topics = Topics::new(client.as_ref());
+        let call_band = CallSurface::new(client.as_ref());
+        let mut app = DialogApp {
             host,
             dialogs: Dialogs::default(),
             look,
             shown: None,
-            endpoint: client.as_ref().and_then(|c| c.register(SERVICE).ok()),
-            topics: Topics::new(client.as_ref()),
-            call_band: CallSurface::new(client.as_ref()),
+            topics,
+            call_band,
+            offer: client.as_ref().map(Offer::new),
             ports: client.map(BusPorts::new),
             calls: BTreeMap::new(),
             next_id: 1,
             verify: None,
             clock,
             shown_as: None,
-        })
+        };
+        app.ask_waiting();
+        Ok(app)
     }
 
-    /// Runs until `stop`.
+    /// Asks "keep these display settings?" for the changes that wait already: the one that
+    /// started this program was told before it listened.
+    fn ask_waiting(&mut self) {
+        let waiting = (self.ports.as_ref()).map(|p| waiting_changes(p.client()));
+        for question in waiting.unwrap_or_default() {
+            self.ask(question, None);
+        }
+    }
+
+    /// Runs until `stop`, or until nobody needs it any more.
     pub fn run(&mut self, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
         while !stop() {
             self.turn()?;
+            if self.ends() {
+                break;
+            }
         }
         Ok(())
+    }
+
+    /// Nothing is asked, no password is being checked and no call rings, for the whole quiet.
+    fn ends(&mut self) -> bool {
+        let busy = !self.dialogs.queue.is_empty()
+            || !self.calls.is_empty()
+            || self.verify.is_some()
+            || self.call_band.band.ring().is_some();
+        self.offer.as_mut().is_some_and(|offer| offer.ends(busy))
     }
 
     /// One turn.
@@ -171,7 +197,18 @@ impl DialogApp {
             }
         }
         self.call_band.read();
-        while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
+        // before the questions: a pairing that ended closes the question about it, not the
+        // next one
+        while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
+            let running = b
+                .pairing
+                .is_some_and(|p| p.phase == ultar_bus::messages::bluetooth::PairPhase::Running);
+            if !running {
+                let effects = self.dialogs.pairing_over();
+                self.run_effects(effects);
+            }
+        }
+        while let Some(request) = self.offer.as_mut().and_then(Offer::next) {
             let caller = request.caller().to_owned();
             if let Ok(p) = request.decode::<AskPermission>() {
                 let p = ultar_dialog_core::permission_from(p, &caller);
@@ -207,15 +244,6 @@ impl DialogApp {
         }
         while let Some(Ok(Some(r))) = self.topics.resolved.as_ref().map(|s| s.try_recv()) {
             self.dialogs.resolved(&r.key);
-        }
-        while let Some(Ok(Some(b))) = self.topics.bluetooth.as_ref().map(|s| s.try_recv()) {
-            let running = b
-                .pairing
-                .is_some_and(|p| p.phase == ultar_bus::messages::bluetooth::PairPhase::Running);
-            if !running {
-                let effects = self.dialogs.pairing_over();
-                self.run_effects(effects);
-            }
         }
     }
 
