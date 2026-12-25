@@ -3428,6 +3428,15 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
 | 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
 
+## SheetBeyond (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فهمت | `sheet.beyond.ok` | Closes the notice (Enter, Escape): the file has more rows or columns than a sheet shows. Nothing is lost; saved as CSV it keeps them. | Entwurf Welle 4 |
+| 2 | تصغير | `win.min` | Minimises the window. | board |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
 ## SheetLossesPhone (2)
 
 | # | Element (accessible name) | Action | What it does | Ref |
