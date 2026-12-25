@@ -195,7 +195,7 @@ esp U 1
 # ultar-appkit-run, beide statisch.
 anmelden
 esp J kamera/strichcode.jpg
-root rm -rf /data/lager /data/lager.log; mkdir -p /data/lager; chmod 755 /data/lager; P=/data/ultar/entwickler-heim/neu; chmod 755 $P/made_app; (cd /; $P/made_app stock Lager $P/ultar-appkit-run /data/lager de > /data/lager.log 2>&1 &); sleep 3; cat /data/lager.log
+root ulaunch uninstall local.lager; rm -rf /data/lager /data/lager.log; mkdir -p /data/lager; chmod 755 /data/lager; P=/data/ultar/entwickler-heim/neu; chmod 755 $P/made_app; (cd /; $P/made_app stock Lager $P/ultar-appkit-run /data/lager de > /data/lager.log 2>&1 &); sleep 3; cat /data/lager.log
 warte selbst gebaut :: 30
 foto frage
 kennwort
