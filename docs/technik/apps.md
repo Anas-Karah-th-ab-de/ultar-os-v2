@@ -300,7 +300,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
 | Am Gerät ist der Baustein für Linux-Programme eingebaut (aus dem Store, 253 MiB in 48 s, 25.12.2026). Der für Android scheiterte dort, weil die Platte keine Dateien mehr annahm (N-157, behoben), der für Windows fehlt; benutzt wurde dort noch kein Programm eines anderen Systems | OFFEN-PLAN 2.20, 2.21a |
-| Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159) | OFFEN-PLAN 11.23 |
+| Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen

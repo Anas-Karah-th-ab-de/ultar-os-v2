@@ -45,6 +45,7 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Neuinstallation und erster Start mit dem Stand vom 25.12. | bestanden | Labor 9018 (91c1bbad3), Prüfschlüssel, 25.12.2026 |
 | Schutz vor fremdem Speicherzugriff der Geräte (IOMMU) | an, 31 Bereiche, jedes Gerät ein eigener, 0 Fehler | Labor 9018, 25.12.2026 |
 | Kernprüfungen am Gerät (Fäden, Signale, Schutz, mehrere Kerne, große Dateien) | bestanden | Labor 9018, 25.12.2026 |
+| Grenzen je Programm für Speicher und Rechenzeit (`grenztest`) | zwei Prüfungen **rot**, die übrigen bestanden; beide berichtigt, am Gerät zu wiederholen (OFFEN-PLAN 7.7) | Labor 9018, 25.12.2026 |
 | Untergrenze gegen ältere Versionen im TPM | nach der Installation richtig gelesen (9018) | Labor 9018, 25.12.2026 |
 | Ruhe | Dienste wachen 138-mal je Sekunde auf (Ziel 150), die Prozessoren wecken einander 161-mal statt 12 000- bis 16 000-mal; acht Dienste schlafen, bis sie jemand braucht | 24. und 25.12.2026 |
 | Sperre nach Ruhe | sperrt nach rund zehn Minuten von selbst | Labor 9018, 25.12.2026 |
@@ -68,7 +69,7 @@ Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät fehlt (Kamera, H
 |---|---|
 | Die Datenpartition nahm nach 32 768 Dateien und Ordnern nichts Neues mehr an; daran scheiterte der Baustein für Android-Programme | N-157 |
 | Der Wechsel zu einer anderen Person, nachdem Ultar Office gelaufen war | N-158 |
-| Die Datensicherung bot nur lesbare Platten eines anderen Systems an und wählte eine davon vor | N-159 |
+| Die Datensicherung bot auch die nur lesbaren Platten eines anderen Systems an und wählte dessen Startpartition vor | N-159 |
 | Der Helfer speicherte einen Ablauf, der nichts tut; „Machen“ in der Liste der Vorschläge startete nichts | N-160, OFFEN-PLAN 5.3b |
 | Ultar Office: Zur Ablehnung einer Datei kam eine zweite, falsche Meldung | N-161 |
 | Kabel und WLAN zugleich: Seiten kamen über das WLAN, obwohl das Kabel vorgeht | N-164 |
@@ -98,7 +99,7 @@ Handel war das selbst gebaute angeschlossen.
 | Store: laden, abbrechen, installieren, entfernen, auf die vorige Fassung zurückgehen, aus der Mitteilung aktualisieren | Gerät, 24. und 25.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | volle Platte und „Platz freigeben“ am Gerät offen (2.6a, 2.6b) |
 | Bausteine für Linux-, Windows- und Android-Programme | Gerät, 25.12.2026: der für Linux aus dem Store, 253 MiB in 48 s ausgepackt; die anderen: Gerätepaket | der für Android scheiterte am Gerät (N-157), der für Windows fehlt dort (2.21a) |
 | Kamera-App | Gerät mit dem Prüfgerät, 25.12.2026: Foto mit Zoom und Selbstauslöser, Video mit Ton, Codes, Erlaubnis geben und zurücknehmen | eine Kamera aus dem Handel |
-| USB-Headset: Ausgabe je App, Mikrofon, abziehen und anstecken | Gerät mit dem Prüfgerät, 25.12.2026 | Musik, die im Spielen umzieht, ist dort zum größten Teil still (N-166); ein Gespräch darüber braucht ein Modem (8.2c) |
+| USB-Headset: Ausgabe je App, Mikrofon, abziehen und anstecken | Gerät mit dem Prüfgerät, 25.12.2026 | rot: Musik, die im Spielen umzog, war dort zum größten Teil still (N-166); ein Gespräch darüber braucht ein Modem (8.2c) |
 | Bluetooth-Tastatur und -Maus | Gerät mit dem Prüfgerät, 25.12.2026: koppeln, tippen, zeigen, trennen und verbinden | nach einem Neustart nur in QEMU mit der echten Karte; Geräte aus dem Handel fehlen |
 | WLAN | Gerät mit dem Prüfgerät, 25.12.2026: beitreten in den Einstellungen und über einen Code vor der Kamera, 48 von 48 Beitritten hintereinander, WPA2 und WPA3, 72 Mbit/s bei 2,4 GHz, Verbindungen von außen, Regeln je Netz | 5 GHz zuletzt am 18.12.2026 (4.3c), Wechsel zwischen zwei Zugangspunkten (4.3d); rot N-164, N-165, N-167 |
 | Fernansicht | Gerätepaket, zwei Installationen: fragen, sehen, tippen, beenden, nur ein Fenster zeigen | zwei echte Geräte fehlen (11.18, 6.7) |

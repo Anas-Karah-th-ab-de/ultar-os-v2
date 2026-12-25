@@ -28,7 +28,7 @@ sind aber nicht geprüft.
 | USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage: 40 Minuten am Gerät ohne Einfrieren (25.12.2026), ab Werk aus, bis ein zweiter Lauf gut ist |
 | Ton Intel HDA | Kern; Prozess mit Schalter | Gerät (meldet sich selbst, statt abgefragt zu werden, 25.12.2026) | Wiedergabe über den Prozess; hören, was das Mikrofon aufnimmt |
 | Älterer Ton (AC'97) | Kern; Prozess mit Schalter | QEMU, Wiedergabe und Aufnahme | echte Karte |
-| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät: Logitech C920 (21.12.2026); Kamera-App mit Foto, Video und Ton, Codes, Kamera ohne MJPEG, Headset mit Mikrofon (25.12.2026, Prüfgerät) | eine USB-Tonkarte je Prozess. **Am 25.12.2026 rot:** Musik, die ins Headset umzieht, ist dort zum größten Teil still (N-166, in Arbeit); das eingebaute Mikrofon des Referenzgeräts lieferte nur Stille (behoben, nicht wiederholt; OFFEN-PLAN 4.1a) |
+| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät: Logitech C920 (21.12.2026); Kamera-App mit Foto, Video und Ton, Codes, Kamera ohne MJPEG, Headset mit Mikrofon (25.12.2026, Prüfgerät) | eine USB-Tonkarte je Prozess. **Am 25.12.2026 rot:** Musik, die ins Headset umzog, war dort zum größten Teil still (N-166), und das eingebaute Mikrofon des Referenzgeräts lieferte nur Stille (OFFEN-PLAN 4.1a); beides ist behoben, dort aber nicht wiederholt |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
 | Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
 | Intel-Grafik rechnen | Kern | Gerät (Sprachmodell: 23,5 Token je Sekunde schreiben, 24.12.2026; 296 einlesen, 25.12.2026) | Neustart nach Absturz |

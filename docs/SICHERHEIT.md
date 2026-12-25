@@ -91,7 +91,6 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-160 | mittel | Der Helfer speichert einen Ablauf mit einer unbekannten Einstellung, der dann nichts tut | 5.10 |
 | N-162 | mittel | Ein präpariertes Bild im Videoanruf beendet die ganze Telefonie | in Arbeit |
 | N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
-| N-166 | mittel | Zieht laufende Musik in ein Headset am USB um, ist sie dort zum größten Teil still | 8.2c |
 | N-167 | niedrig | Die Liste der WLAN-Netze rutscht unter dem Zeiger, ein Klick trifft die falsche Zeile | 11.27 |
 | N-168 | niedrig | Programme lassen sich nicht anhalten (`SIGSTOP`, Strg+Z) | 3.40 |
 
@@ -106,7 +105,7 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen ist N-148; in Arbeit sind N-160, N-162, N-163 und N-166 bis N-168. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+Offen ist N-148; in Arbeit sind N-160, N-162, N-163, N-167 und N-168. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
 behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
 **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 55 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
