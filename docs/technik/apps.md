@@ -323,7 +323,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |
 | Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
-| Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“) | – |
+| Browser: Hat eine Seite im Internet ein ungültiges Zertifikat, bleibt sie zu, aber das Fenster nennt den falschen Grund („funktioniert nicht mehr“). Knöpfe, die die Engine selbst zeichnet („Choose Files“), sind englisch | – |
 | Stürzt ein Leser für fremde Punktbilder („Bilder“) oder PDFs ab, endet das Fenster: Beide lesen im eigenen Prozess (N-142) | OFFEN-PLAN 9.20 |
 | Tabelle: führende Nullen („01067“) werden in der `.xlsx` zu Zahlen, Formate leerer Zellen gehen beim Speichern verloren; bei 4 Mio. Zellen hält die Wiederherstellungskopie das Fenster rund 5 s an | OFFEN-PLAN 9.19 |
 | Unsichtbare Zeichen macht „Dateien“ in Dateinamen sichtbar; in Namen von Laufwerken und Geräten und in Meldungen von Editor, Dokument und Bildern noch nicht | OFFEN-PLAN 9.18 |
