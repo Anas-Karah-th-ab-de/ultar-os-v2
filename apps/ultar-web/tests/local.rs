@@ -337,6 +337,7 @@ fn the_answer_counts_until_the_browser_ends_or_from_now_on() {
     let Overlay::Shield(panel) = b.overlay().clone() else {
         panic!("no page panel");
     };
+    assert!(panel.rights.is_empty(), "none it could use without TLS");
     let node = panel.home.expect("a switch for the device");
     let kind = ActionKind::Toggled(false);
     b.handle_actions(&[Action { node, kind }]).unwrap();

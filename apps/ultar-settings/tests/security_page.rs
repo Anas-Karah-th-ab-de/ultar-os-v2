@@ -152,8 +152,9 @@ fn a_provider_without_tls_is_warned_about() {
     );
     let warns = |app: &mut App| {
         let tr = app.ui.translator().clone();
-        let names = app.ui.a11y_tree().into_iter().filter_map(|n| n.name);
-        let said: Vec<String> = names.map(|l| l.resolve(&tr).into_owned()).collect();
+        let tree = app.ui.a11y_tree().into_iter();
+        let said = tree.flat_map(|n| [n.name, n.value]).flatten();
+        let said: Vec<String> = said.map(|l| l.resolve(&tr).into_owned()).collect();
         let says = |key: &str| said.iter().any(|t| t.contains(&*tr.t(key)));
         let title = says("app.settings.time_stamp.plain");
         assert_eq!(title, says("app.settings.time_stamp.plain.sub"));

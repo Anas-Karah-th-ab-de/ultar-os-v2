@@ -64,17 +64,20 @@ impl<E: WebEngine> Browser<E> {
         } else {
             &self.state.permissions
         };
+        let tls = crate::url::is_secure(&tab.url);
+        // (WebKit gives none of these rights to a page without TLS: of a device in the home
+        // network, which seldom has it, only those are listed that were decided)
+        let plain = !tls && self.at_home(tab).is_some();
+        let rights = PermissionKind::ALL.map(|k| (k, store.get(&host, k)));
+        let listed = |(_, d): &(PermissionKind, Decision)| !plain || *d != Decision::Ask;
         Some(ShieldView {
-            rights: PermissionKind::ALL
-                .iter()
-                .map(|k| (*k, store.get(&host, *k)))
-                .collect(),
+            rights: rights.into_iter().filter(listed).collect(),
             filter: self.engine.filter(),
             home: self.home_kept(tab),
             site_on: self.state.settings.protects(&host),
             blocked: tab.blocked,
             secure: tab.secure,
-            tls: crate::url::is_secure(&tab.url),
+            tls,
             host,
         })
     }
