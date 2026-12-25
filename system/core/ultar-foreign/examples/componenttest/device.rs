@@ -54,6 +54,12 @@ impl Device<'_> {
         rustix::fs::fstatvfs(&root).or_fail("statvfs").f_bavail
     }
 
+    /// What the start of the service removes.
+    fn tidy(&self) {
+        service::tidy(self.ctx, &service::leftovers(&self.ctx.layout));
+        std::fs::create_dir_all(self.dir).or_fail("inbox");
+    }
+
     /// The area under its name is the one of `version`, whole, and nothing is beside it.
     fn only(&self, version: &str, files: usize) {
         let area = self.ctx.layout.runtime();
@@ -81,7 +87,7 @@ pub fn replace(device: &Device, files: usize) {
         .install(&device.found(NEW, files))
         .or_fail("the new one");
     device.mark("MARK-NEW");
-    service::tidy(device.ctx, &service::leftovers(&device.ctx.layout));
+    device.tidy();
     device.mark("MARK-END");
 }
 
@@ -93,8 +99,7 @@ pub fn start_again(device: &Device, files: usize) {
     let had = root.join("linux").exists() || root.join("linux.old").exists();
     service::recover(layout);
     check(layout.runtime_installed() == had, "no area after the start");
-    service::tidy(device.ctx, &service::leftovers(layout));
-    std::fs::create_dir_all(device.dir).or_fail("inbox");
+    device.tidy();
     match layout.runtime_version().as_str() {
         "" => check(
             !had && service::leftovers(layout).len() == 1,
@@ -160,6 +165,7 @@ pub fn no_room(device: &Device, files: usize) {
     }
     std::fs::remove_file(&fill).or_fail("fill");
     device.install(&found).or_fail("with room again");
+    device.tidy();
     device.only(NEW, files);
 }
 
