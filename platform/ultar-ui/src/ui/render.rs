@@ -93,6 +93,7 @@ impl Ui {
             Widget::Badge(w) => w.paint(p, cx, rect),
             Widget::Progress(w) => w.paint(p, rect, cx.spin),
             Widget::Graph(w) => w.paint(p, rect, cx),
+            Widget::Rings(w) => w.paint(p, rect),
             Widget::Checkbox(w) => w.paint(p, cx, rect, &v, error, self.hosted(id).w),
             Widget::RadioGroup(w) => w.paint(p, cx, rect, &v, parts),
             Widget::Tabs(w) => w.paint(p, cx, rect, &v, parts),
