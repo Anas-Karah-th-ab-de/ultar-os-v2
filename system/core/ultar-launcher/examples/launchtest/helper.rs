@@ -1,6 +1,7 @@
 //! The helper and the document apps under the real launcher (`launchtest --helfer`,
 //! `tools/kern-test/helfer-e2e.sh`, OFFEN-PLAN 5.11): the shipped `ultar-agentd` as its own
-//! user, the packages of `pdf`, `sheet` and `doc` with their own manifests, each service in its
+//! user, the packages of `pdf`, `sheet` and `doc` (and in `office_send.rs` Ultar Office and
+//! Files, OFFEN-PLAN 5.9, 5.12) with their own manifests, each service in its
 //! cell with the app's user id, the shipped bus policy, real documents in the person's places.
 //! Stand-ins, on the sockets of the services they stand for: the model (a script), the settings
 //! (the person switched acting on) and the system dialog (says what the run wants).
@@ -21,7 +22,7 @@ use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{Call, Client, ClientOptions, ErrorCode, IncomingRequest};
 
-const APPS: [&str; 3] = ["pdf", "sheet", "doc"];
+const APPS: [&str; 5] = ["pdf", "sheet", "doc", "office-suite", "files"];
 const PDF: &str = "files://documents/three%20pages.pdf";
 const BOOK: &str = "files://documents/stock.csv";
 const LETTER: &str = "files://documents/letter.docx";
@@ -35,15 +36,15 @@ const FILES_GROUP: u32 = 836;
 
 /// What the stand-ins share.
 #[derive(Default)]
-struct Seen {
+pub(super) struct Seen {
     script: Mutex<Vec<String>>,
     prompts: Mutex<Vec<String>>,
-    confirm: AtomicBool,
+    pub(super) confirm: AtomicBool,
     /// The catalogue keys the system dialog was asked with.
     asked: Mutex<Vec<String>>,
 }
 
-fn client(run: &Run, socket: &str) -> Result<Client, String> {
+pub(super) fn client(run: &Run, socket: &str) -> Result<Client, String> {
     let options = ClientOptions {
         connect_retry_for: WAIT,
         ..ClientOptions::named("launchtest")
@@ -53,7 +54,7 @@ fn client(run: &Run, socket: &str) -> Result<Client, String> {
 }
 
 /// Offers `service` as the identity of `socket` until the run ends.
-fn stand_in(
+pub(super) fn stand_in(
     run: &Run,
     socket: &str,
     service: &str,
@@ -134,11 +135,11 @@ fn stand_ins(run: &Run, seen: &Arc<Seen>) -> Result<(), String> {
     })
 }
 
-struct Bench<'a> {
-    admin: &'a Client,
+pub(super) struct Bench<'a> {
+    pub(super) admin: &'a Client,
     shell: Client,
-    seen: Arc<Seen>,
-    documents: PathBuf,
+    pub(super) seen: Arc<Seen>,
+    pub(super) documents: PathBuf,
 }
 
 impl Bench<'_> {
@@ -161,15 +162,18 @@ impl Bench<'_> {
             *held(&self.seen.script) = vec![step.clone(), "{\"say\":\"ok\"}".into()];
             let answer: Result<Answer, _> = self.shell.call(&Ask::new("my document"), WAIT);
             match answer {
-                Ok(a) if a.steps.len() == 1 => return Ok(a.steps[0].outcome),
+                Ok(a) if a.steps.len() == 1 && a.steps[0].outcome != StepOutcome::NotAllowed => {
+                    return Ok(a.steps[0].outcome)
+                }
                 other if Instant::now() > deadline => return Err(format!("{tool}: {other:?}")),
-                // the helper is still starting (no model known yet, not on the bus yet)
+                // the helper is still starting (no model known yet, not on the bus yet, the person's
+                // settings not read: until then it changes nothing)
                 _ => std::thread::sleep(Duration::from_millis(300)),
             }
         }
     }
 
-    fn wants(
+    pub(super) fn wants(
         &self,
         tool: &str,
         args: &[(&str, &str)],
@@ -190,7 +194,7 @@ impl Bench<'_> {
         Ok(())
     }
 
-    fn service(&self, app: &str) -> Result<InstanceStatus, String> {
+    pub(super) fn service(&self, app: &str) -> Result<InstanceStatus, String> {
         let list = apps(self.admin)?;
         let of = list.iter().find(|a| a.app == app);
         let mut services = of
@@ -203,16 +207,16 @@ impl Bench<'_> {
         }
     }
 
-    fn file(&self, name: &str) -> Result<Vec<u8>, String> {
+    pub(super) fn file(&self, name: &str) -> Result<Vec<u8>, String> {
         std::fs::read(self.documents.join(name)).map_err(|e| format!("{name} {e}"))
     }
 
-    fn asked(&self) -> Vec<String> {
+    pub(super) fn asked(&self) -> Vec<String> {
         held(&self.seen.asked).clone()
     }
 }
 
-fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+pub(super) fn put(dir: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     let path = dir.join(name);
     std::fs::write(&path, bytes)?;
     std::os::unix::fs::chown(&path, None, Some(FILES_GROUP))?;
@@ -238,12 +242,12 @@ fn fill(run: &Run, documents: &Path) -> std::io::Result<()> {
 }
 
 /// What `kept` holds (a stand-in that broke off leaves it readable).
-fn held<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(super) fn held<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
     kept.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The process runs as the app's user, not as the launcher or root.
-fn own_user(pid: u32, uid: u32) -> Result<(), String> {
+pub(super) fn own_user(pid: u32, uid: u32) -> Result<(), String> {
     match ultar_sys::procs::user_of(pid) {
         Some(user) if user == uid => Ok(()),
         other => Err(format!("pid {pid} runs as {other:?}, not {uid}")),
@@ -386,6 +390,8 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client, dir: &Path) -> Result
     )?;
     let insert = [("place", LETTER), ("text", "Regards")];
     changing(&b, "doc_insert", &insert, "letter.docx", "Regards")?;
+    super::office_send::office(&b, uids[3])?;
+    super::office_send::send(run, &b)?;
     rest(&b, "pdf")?;
     // … and comes again when it is needed
     let again = [("place", PDF), ("part", "1")];

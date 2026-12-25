@@ -165,8 +165,8 @@ impl<'a> Card<'a> {
         self.w8(CR9346, 0xc0);
         self.w16(IMR, 0);
         self.w16(ISR, u16::MAX);
-        self.w32(MAR0, 0);
-        self.w32(MAR0 + 4, 0);
+        self.w32(MAR0, u32::MAX);
+        self.w32(MAR0 + 4, u32::MAX);
         for i in 0..TX_SLOTS {
             self.w32(TSAD0 + i * 4, self.tx.device_address(i * TX_BUF) as u32);
         }

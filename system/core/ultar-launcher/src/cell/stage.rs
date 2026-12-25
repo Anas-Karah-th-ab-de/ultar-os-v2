@@ -16,14 +16,16 @@
 //! comes early waits instead of ending a stage half way. Each stage dies
 //! with its parent where the kernel offers that (`PR_SET_PDEATHSIG`).
 
+use super::more::{Lines, MAX_MORE};
 use super::{view, CellFailure, CellPlan, NetGuard, StatusLine, CELL_INIT_ARG, STATUS_ENV};
 use crate::platform::{
     PROBE_BASE, PROBE_CELL, PROBE_FILE_BIND, PROBE_IPC, PROBE_NET, PROBE_NET_GUARD,
 };
 use std::fs::File;
 use std::io::{Read, Write};
+use std::os::fd::AsFd;
 use std::path::Path;
-use std::process::{Child, Command};
+use std::process::{Child, Command, Stdio};
 use ultar_sys::cell::{self as sys_cell, BindMode, Ended, Namespaces, StopSignal};
 use ultar_sys::{Errno, Identity, Resource};
 
@@ -275,13 +277,19 @@ pub fn stage_two(words: &[String]) -> i32 {
 /// cell. After `READY` the status pipe is closed (review L-9): pid 1 runs as
 /// the app's user, and the app must not be able to reach it; stage 1
 /// reports the end.
+///
+/// With `limits.more_windows` its standard input brings further windows of the app ([`super::more`]):
+/// each one another process, and the cell then ends with the last of them.
 fn supervise(mut status: File, plan: &CellPlan) -> Result<Ended, CellFailure> {
     // the app starts with an empty mask; this process blocks only now
     ultar_sys::set_signal_mask(0).map_err(|_| CellFailure::Setup)?;
-    let started = Command::new(&plan.program.exec)
-        .args(&plan.program.args)
-        .env_remove(STATUS_ENV)
-        .spawn();
+    let mut first = Command::new(&plan.program.exec);
+    first.args(&plan.program.args).env_remove(STATUS_ENV);
+    if plan.limits.more_windows {
+        // the lines are for this process
+        first.stdin(Stdio::null());
+    }
+    let started = first.spawn();
     let app = match started {
         Ok(app) => app,
         Err(_) => {
@@ -296,11 +304,76 @@ fn supervise(mut status: File, plan: &CellPlan) -> Result<Ended, CellFailure> {
     }
     report(&mut status, StatusLine::Ready);
     drop(status);
-    relay_until_ended(&app, |signal| match signal {
+    let relay = |signal| match signal {
         SIGTERM => Relay::Send(StopSignal::Terminate),
         SIGUSR1 => Relay::Send(StopSignal::Kill),
         _ => Relay::Reap,
-    })
+    };
+    if plan.limits.more_windows {
+        return relay_windows(&app, plan, relay);
+    }
+    relay_until_ended(&app, relay)
+}
+
+/// [`relay_until_ended`] for an app that may get further windows: signals go to every process of
+/// it, and the end is that of the last one – told as the first one's unless that went well.
+fn relay_windows(
+    app: &Child,
+    plan: &CellPlan,
+    relay: impl Fn(i32) -> Relay,
+) -> Result<Ended, CellFailure> {
+    let mut signals = File::from(ultar_sys::signal_fd(MASK).map_err(|_| CellFailure::Setup)?);
+    let mut windows = vec![app.id()];
+    let (mut end, mut lines, mut open, mut stopping) = (None, Lines::default(), true, false);
+    let stdin = std::io::stdin().as_fd().try_clone_to_owned();
+    let mut stdin = File::from(stdin.map_err(|_| CellFailure::Setup)?);
+    loop {
+        while let Ok(Some((reaped, ended))) = sys_cell::reap_any() {
+            let before = windows.len();
+            windows.retain(|pid| *pid != reaped);
+            if windows.len() < before && !matches!(end, Some(Ended::Code(1..) | Ended::Signal(_))) {
+                end = Some(ended);
+            }
+        }
+        if let (true, Some(ended)) = (windows.is_empty(), end) {
+            return Ok(ended);
+        }
+        let waiting = [signals.as_fd(), stdin.as_fd()];
+        let waiting = &waiting[..if open { 2 } else { 1 }];
+        let ready = ultar_sys::poll_readable(waiting, None).map_err(|_| CellFailure::Setup)?;
+        if ready.first() == Some(&true) {
+            let mut info = [0u8; SIGINFO];
+            let read = signals.read_exact(&mut info);
+            read.map_err(|_| CellFailure::Setup)?;
+            let signal = i32::from_le_bytes([info[0], info[1], info[2], info[3]]);
+            if let Relay::Send(what) = relay(signal) {
+                stopping = true;
+                for pid in &windows {
+                    let _ = sys_cell::send_signal(*pid, what);
+                }
+            }
+        }
+        if ready.get(1) == Some(&true) {
+            let mut bytes = [0u8; 4096];
+            // 0: the launcher is gone, no further window will come
+            let read = stdin.read(&mut bytes).unwrap_or(0);
+            open = read > 0;
+            for more in lines.push(&bytes[..read]) {
+                if !stopping && windows.len() <= MAX_MORE {
+                    // it inherits the mask: with `SIGTERM` blocked it could not be stopped. One that
+                    // comes in this moment is lost, as at the first start; the stop then escalates
+                    let _ = ultar_sys::set_signal_mask(0);
+                    let started = more.command(&plan.program).spawn();
+                    ultar_sys::block_signals(MASK).map_err(|_| CellFailure::Setup)?;
+                    if let Err(e) = &started {
+                        // the app's log: the launcher was told that the window comes
+                        eprintln!("ultar-launcher: a further window did not start: {e}");
+                    }
+                    windows.extend(started.map(|child| child.id()));
+                }
+            }
+        }
+    }
 }
 
 fn can_bind_a_node(scratch: &Path) -> bool {

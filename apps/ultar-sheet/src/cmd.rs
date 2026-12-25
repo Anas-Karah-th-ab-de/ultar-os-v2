@@ -248,6 +248,9 @@ impl SheetApp {
     }
 
     fn new_workbook(&mut self) -> Result<(), UiError> {
+        if self.covered(Then::New) {
+            return Ok(());
+        }
         if self.core.book.dirty() && self.state == crate::app::State::Ready {
             self.ask = Some(Ask::Unsaved(Then::New));
             return self.rebuild();
@@ -257,6 +260,7 @@ impl SheetApp {
 
     /// Replaces the workbook by an empty one.
     pub(crate) fn reset(&mut self) -> Result<(), UiError> {
+        self.waiting.saves.forget();
         self.upkeep.recovery.clear();
         let dir = self.upkeep.recovery.dir().to_owned();
         self.core = crate::core::Core::new(crate::book::Book::new());

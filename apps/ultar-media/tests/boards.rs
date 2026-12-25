@@ -58,7 +58,7 @@ fn open(root: &Root, name: &str, lang: Lang) -> MediaApp {
     )
     .unwrap();
     let uri = format!("{FOLDER}/{name}");
-    let mut app = MediaApp::with(ui, root.0.clone(), Some(&uri), Some("/nonexistent")).unwrap();
+    let mut app = MediaApp::with(ui, root.0.clone(), Some(&uri), "/nonexistent").unwrap();
     app.ui.layout();
     app
 }

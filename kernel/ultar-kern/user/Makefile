@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -153,4 +153,13 @@ dauerlast: dauerlast.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # a session whose PID 1 dies while its children live (konsole-zu.sh)
 sitzungstest: sitzungstest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# an ejected drive as a raw node for the drive service alone (tools/kern-test/stick-formatieren.sh)
+wechseltest: wechseltest.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# IPv6 against the network of tools/kern-test/ipv6-netz.py
+ip6test: ip6test.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# the tunnel interface and the VPN lock (vpn-sperre.sh)
+tuntest: tuntest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<

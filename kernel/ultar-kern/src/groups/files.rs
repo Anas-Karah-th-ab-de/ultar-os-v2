@@ -194,12 +194,19 @@ fn may_manage() -> bool {
     crate::proc::current() == 0 || crate::isolation::calls::holds(Rights::MANAGE_GROUPS)
 }
 
+/// Whether a change in or below the group `g` is within the caller's window (V-06): with one that bounds
+/// its rights as a whole only below `apps` and `cells`, the cells it builds – never a service's group.
+fn in_reach(g: u16) -> bool {
+    !(crate::cred::bounded()) || super::within(g, APPS) || super::within(g, CELLS)
+}
+
 /// `mkdir` in the tree: create a group. On `false` the error slot holds the reason.
 pub fn mkdir(path: &str) -> bool {
     if !may_manage() {
         return fail(EPERM);
     }
     match resolve(path) {
+        Some((parent, Some(_))) if !in_reach(parent) => fail(EPERM),
         Some((parent, Some(name))) => match crate::heap::kernel(|| super::create(parent, name, false)) {
             Ok(_) => true,
             Err(e) => fail(-e.errno()),
@@ -215,6 +222,7 @@ pub fn rmdir(path: &str) -> bool {
         return fail(EPERM);
     }
     match resolve(path) {
+        Some((g, None)) if !in_reach(g) => fail(EPERM),
         Some((g, None)) => match super::remove(g) {
             Ok(()) => true,
             Err(GroupError::Fixed) => fail(EBUSY),
@@ -247,6 +255,10 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
         _ => return Err(-EINVAL),
     };
     let done = |r: Result<(), GroupError>| r.map_err(|e| e.errno());
+    // (the slices `apps` and `cells` themselves are the system's: their limits are not the launcher's)
+    if !in_reach(g) || g < super::FIXED && crate::cred::bounded() {
+        return Err(-EPERM);
+    }
     match file {
         "memory.max" => done(super::set_memory_max(g, parse_limit(text, true).ok_or(-EINVAL)?)),
         "pids.max" => done(super::set_pids_max(g, parse_limit(text, false).ok_or(-EINVAL)?)),
@@ -277,6 +289,9 @@ pub fn write(path: &str, text: &str, pid_of: &dyn Fn(u64) -> Option<u64>) -> Res
             }
             let local: u64 = text.parse().map_err(|_| -EINVAL)?;
             let tgid = if local == 0 { crate::proc::current_group() } else { pid_of(local).ok_or(-ESRCH)? };
+            if !crate::proc::group_in_reach(tgid) {
+                return Err(-EPERM);
+            }
             crate::proc::move_group(tgid, g)
         }
         f if file_text(g, f).is_some() => Err(-EACCES),

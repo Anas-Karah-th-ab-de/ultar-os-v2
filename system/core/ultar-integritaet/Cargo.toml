@@ -11,4 +11,4 @@ name = "ultar_integritaet"
 path = "src/lib.rs"
 
 [dependencies]
-sha2 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false, features = ["compress"] }

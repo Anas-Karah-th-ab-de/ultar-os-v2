@@ -94,6 +94,9 @@ struct Surface {
 /// that offers without one.
 const OFFER_AFTER_PRESS: Duration = Duration::from_secs(8);
 
+/// Longest clipboard text taken (bytes), as in every window of the toolkit.
+const MAX_PASTE: usize = ultar_surface::ui::MAX_PASTE;
+
 /// The window's side of the system's clipboard: what the browser offers ("Copy link address",
 /// what a page copied) goes to the compositor tied to the last press, and is sent when somebody
 /// pastes. Without the keyboard or without a recent press the text is dropped (a page that
@@ -106,6 +109,17 @@ struct Clip {
     focused: bool,
     /// The offered text.
     offered: Option<String>,
+    /// The clipboard's text as it arrives (`None`: nobody pastes).
+    pasting: Option<Vec<u8>>,
+}
+
+/// A piece of the clipboard's text.
+#[derive(Debug, PartialEq, Eq)]
+enum Arrived {
+    /// More comes.
+    Piece,
+    /// The whole text; `None`: the clipboard has none.
+    All(Option<String>),
 }
 
 impl Clip {
@@ -134,6 +148,41 @@ impl Clip {
             _ => {}
         }
         None
+    }
+
+    /// Asks for the clipboard's text, or `None` when the compositor would refuse it (it ends a
+    /// client that reads without the keyboard or a recent press).
+    fn read(&mut self, now: Instant) -> Option<Request> {
+        let (serial, at) = self.press.filter(|_| self.focused)?;
+        if now.saturating_duration_since(at) > OFFER_AFTER_PRESS {
+            return None;
+        }
+        self.pasting = Some(Vec::new());
+        Some(Request::ReadSelection {
+            serial,
+            mime: ultar_surface::ui::TEXT_MIME.to_owned(),
+        })
+    }
+
+    /// What `event` brings of the text that was asked for; `None`: it is something else.
+    fn arrived(&mut self, event: &Event) -> Option<Arrived> {
+        match event {
+            Event::Data { data, last, .. } => {
+                let buffer = self.pasting.as_mut()?;
+                let room = MAX_PASTE.saturating_sub(buffer.len());
+                buffer.extend_from_slice(&data[..data.len().min(room)]);
+                if !*last {
+                    return Some(Arrived::Piece);
+                }
+                let bytes = self.pasting.take().unwrap_or_default();
+                let text = String::from_utf8_lossy(&bytes).into_owned();
+                Some(Arrived::All(Some(text).filter(|t| !t.is_empty())))
+            }
+            Event::TransferCancelled { .. } if self.pasting.take().is_some() => {
+                Some(Arrived::All(None))
+            }
+            _ => None,
+        }
     }
 
     /// The offer of `text`, or `None` when the compositor would refuse it.
@@ -213,6 +262,12 @@ impl Surface {
     ) -> Result<(), WindowError> {
         if let Some(answer) = self.clip.note(&event, Instant::now()) {
             self.client.send(&answer)?;
+            return Ok(());
+        }
+        if let Some(arrived) = self.clip.arrived(&event) {
+            if let Arrived::All(text) = arrived {
+                browser.pasted(text.as_deref())?;
+            }
             return Ok(());
         }
         if self.window.handle(&event) {
@@ -368,6 +423,13 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         if let Some(text) = browser.take_copy() {
             s.offer(text)?;
         }
+        if browser.take_paste() {
+            match s.clip.read(Instant::now()) {
+                Some(request) => s.client.send(&request)?,
+                // what the page copied itself is still pasted
+                None => browser.pasted(None)?,
+            }
+        }
         s.announce(browser)?;
         s.draw(browser)?;
     }
@@ -421,5 +483,40 @@ mod clip_tests {
             panic!("no answer");
         };
         assert_eq!((data.as_slice(), last), (&b"a"[..], true));
+    }
+
+    #[test]
+    fn the_clipboard_is_read_with_a_recent_press_and_put_together() {
+        let (mut clip, now) = (Clip::default(), Instant::now());
+        assert!(clip.read(now).is_none(), "no press yet");
+        let focus = Event::KeyboardFocus {
+            surface: SurfaceId(1),
+            focused: true,
+        };
+        clip.note(&focus, now);
+        clip.note(&key(9), now);
+        let asked = clip.read(now);
+        assert!(matches!(
+            asked,
+            Some(Request::ReadSelection { serial: 9, .. })
+        ));
+        let piece = |data: &[u8], last| Event::Data {
+            transfer: TransferId(4),
+            data: data.to_vec(),
+            last,
+        };
+        let first = clip.arrived(&piece("gr\u{fc}".as_bytes(), false));
+        assert_eq!(first, Some(Arrived::Piece));
+        let whole = clip.arrived(&piece(b"n", true));
+        assert_eq!(whole, Some(Arrived::All(Some("gr\u{fc}n".into()))));
+        assert_eq!(clip.arrived(&piece(b"x", true)), None, "nobody pastes");
+        // an empty clipboard
+        assert!(clip.read(now).is_some());
+        let none = Event::TransferCancelled {
+            transfer: TransferId(5),
+        };
+        assert_eq!(clip.arrived(&none), Some(Arrived::All(None)));
+        assert_eq!(clip.arrived(&none), None);
+        assert!(clip.read(now + OFFER_AFTER_PRESS * 2).is_none());
     }
 }

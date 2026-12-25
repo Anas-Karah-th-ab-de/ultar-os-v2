@@ -59,6 +59,7 @@ impl Supervisor {
                 PipeNews::Lines(lines) => {
                     for line in lines {
                         self.forwarder.push(name, stream, &line);
+                        run.last_line = Some(line);
                     }
                 }
                 _ => {
@@ -106,6 +107,10 @@ impl Supervisor {
             exit_word(exit),
             ran.as_millis()
         ));
+        // why a step failed: its journal lies on the device, this line is on every console log
+        if let (true, false, Some(last)) = (exit != Exit::Code(0), step.is_empty(), run.last_line) {
+            self.note(&format!("output {name}: {last}"));
+        }
         self.decide(&name, exit, ran, now);
     }
 
@@ -132,7 +137,10 @@ impl Supervisor {
             } else {
                 UnitState::Stopped
             }
-        } else if unit.spec.life.oneshot && !failing {
+        } else if unit.spec.life.oneshot
+            && !failing
+            && (ok || unit.spec.life.restart != Restart::OnFailure)
+        {
             UnitState::Done { ok }
         } else if !restart {
             UnitState::Done { ok: ok && !failing }

@@ -84,7 +84,7 @@ fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
         return None;
     }
     match grow(mount, &rel)? {
-        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), spool: Some(spool) }))),
+        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), left: None, spool: Some(spool) }))),
         Err(e) => Some(Err(e)),
     }
 }
@@ -130,17 +130,21 @@ impl Content {
     /// Overwrites the bytes from `pos` on (all of them inside the file): in the blocks on the disk,
     /// then in the tail in memory.
     pub(super) fn overwrite(&mut self, pos: u64, data: &[u8]) -> Result<(), i64> {
-        let sp = self.spool.as_ref().ok_or(-EIO)?;
+        let sp = self.spool.as_mut().ok_or(-EIO)?;
         let on_disk = (sp.base.saturating_sub(pos) as usize).min(data.len());
         if on_disk > 0 {
-            let disk = sp.disk.as_ref().ok_or(-EIO)?;
+            let disk = sp.disk.as_mut().ok_or(-EIO)?;
+            // a hole gets its blocks now: part of the bytes may be new blocks of the file even when it fails
+            self.dirty = true;
             if !piece::overwrite(sp.mount, disk, pos, &data[..on_disk]) {
-                return Err(-EIO);
+                let full = piece::room(sp.mount).is_some_and(|r| r < on_disk as u64);
+                return Err(if full { -ENOSPC } else { -EIO });
             }
         }
+        let base = sp.base;
         let rest = &data[on_disk..];
         if !rest.is_empty() {
-            let from = (pos.max(sp.base) - sp.base) as usize;
+            let from = (pos.max(base) - base) as usize;
             let tail = self.tail(0)?;
             tail.get_mut(from..from + rest.len()).ok_or(-EIO)?.copy_from_slice(rest);
         }
@@ -283,14 +287,20 @@ pub fn spooled_of(fd: u64) -> Option<(Arc<OpenFile>, String, bool, bool)> {
     .flatten()
 }
 
-/// What a read through `fd` of the calling process takes its bytes from: the spooled file, or
-/// `None` (a file held in memory, or no file at all). `EBADF`: a file opened write-only – every
+/// What a read of a file that is not held in memory takes its bytes from: the file, and while it is
+/// mapped shared the object of the mapping (`filemap.rs`).
+type Source = (Arc<OpenFile>, Option<Arc<crate::memfd::MemObj>>);
+
+/// The [`Source`] of a read through `fd` of the calling process, or `None` (a file held in memory, or no
+/// file at all). File and object are taken in one look: the object is forgotten on another core once its
+/// last mapping is stored, and a second look then found neither – `read` right after `munmap` gave 0
+/// bytes in the middle of the file (CI 24.12.2026, `grossdatei append`). `EBADF`: a file opened write-only – every
 /// read of a file comes through here first, so the access mode is checked in this one place.
-fn read_source(fd: u64) -> Result<Option<Arc<OpenFile>>, i64> {
+fn read_source(fd: u64) -> Result<Option<Source>, i64> {
     // one look at the descriptor (the process table is taken once per read)
     crate::syscall::with(|p| match p.fd(fd) {
         Some(d) if super::write_only(d) => Err(-EBADF),
-        Some(crate::proc::Fd { kind: FdKind::File { of, path, .. }, .. }) if of.spooled() && crate::filemap::live(path).is_none() => Ok(Some(of.clone())),
+        Some(crate::proc::Fd { kind: FdKind::File { of, path, .. }, .. }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(path)))),
         _ => Ok(None),
     })
     .unwrap_or(Ok(None))
@@ -299,14 +309,15 @@ fn read_source(fd: u64) -> Result<Option<Arc<OpenFile>>, i64> {
 /// `read`/`pread` of a file that is not held in memory: disk and tail, in steps, without the
 /// process table being held while the disk is read. `None`: `fd` is no such file.
 pub fn read_fd(fd: u64, buf: u64, n: usize, at: Option<u64>) -> Option<i64> {
-    let of = match read_source(fd) {
-        Ok(of) => of?,
+    let (of, mapped) = match read_source(fd) {
+        Ok(source) => source?,
         Err(e) => return Some(e),
     };
     let start = at.unwrap_or_else(|| of.pos());
     let mut done = 0usize;
     while done < n {
-        let bytes = match of.read_large(start + done as u64, (n - done).min(STEP)) {
+        let (pos, n) = (start + done as u64, (n - done).min(STEP));
+        let bytes = match mapped.as_ref().map_or_else(|| of.read_large(pos, n), |obj| Some(obj.read(pos, n))) {
             Some(Ok(b)) if !b.is_empty() => b,
             Some(Err(e)) if done == 0 => return Some(e),
             _ => break,

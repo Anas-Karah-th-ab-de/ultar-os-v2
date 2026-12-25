@@ -1,0 +1,16 @@
+[package]
+name = "ultar-ip6"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "IPv6 for the Ultar kernel as pure logic: addresses of both families, header, ICMPv6, neighbour discovery, address autoconfiguration - no_std, no network access"
+
+[lib]
+name = "ultar_ip6"
+path = "src/lib.rs"
+
+[dependencies]
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

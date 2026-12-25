@@ -145,6 +145,26 @@ pub mod isolation {
 }
 
 /// The addresses of the cards (`dhcp.rs`).
+/// `net.rs`: the MTU of an interface.
+pub mod net {
+    pub fn mtu(_n: usize) -> u32 {
+        1500
+    }
+}
+
+/// `ip6.rs`: one address and one router.
+pub mod ip6 {
+    pub fn on() -> bool {
+        true
+    }
+    pub fn addresses(n: usize) -> Vec<([u8; 16], u8, bool)> {
+        vec![([0x20; 16], 64, false); usize::from(n == 0)]
+    }
+    pub fn routes() -> Vec<([u8; 16], u8, [u8; 16], usize)> {
+        vec![([0; 16], 0, [0xfe; 16], 0)]
+    }
+}
+
 pub mod dhcp {
     use alloc::vec::Vec;
     use spin::Mutex;

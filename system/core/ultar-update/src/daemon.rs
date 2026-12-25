@@ -16,6 +16,7 @@ use crate::health::{BusHealth, FsSpace, HealthCheck};
 use crate::net::HttpSource;
 use crate::notify::{BusPost, NotifyingPublisher};
 use crate::partctl::PartitionBootControl;
+use crate::runstate::RunState;
 use crate::service::{Core, SourceFactory};
 use crate::settings::UpdateSettings;
 use crate::source::UpdateSource;
@@ -96,14 +97,23 @@ pub struct DaemonArgs {
     pub socket: PathBuf,
     /// Socket of the log service; `None`: log records are not sent anywhere.
     pub log_socket: Option<PathBuf>,
+    /// Directory that ends with the system start, for what the next run of the service must know
+    /// ([`crate::runstate`]); `None`: every run starts without.
+    pub run_dir: Option<PathBuf>,
 }
 
-/// Reads `--config FILE [--socket PATH] [--log-socket PATH] [--lang xx]`; the bus socket may
+/// Reads `--config FILE [--socket PATH] [--log-socket PATH] [--run-dir DIR] [--lang xx]`; the bus socket may
 /// come from the environment.
 pub fn parse_args(words: &[String], socket_env: Option<String>) -> Result<DaemonArgs, DaemonError> {
     let args = crate::args::Args::parse(words, &[]).map_err(|_| DaemonError::Usage)?;
     let known = args
-        .only(&["--config", "--socket", "--log-socket", "--lang"])
+        .only(&[
+            "--config",
+            "--socket",
+            "--log-socket",
+            "--run-dir",
+            "--lang",
+        ])
         .is_ok()
         && args.positional.is_empty();
     let one = |name| args.one(name).ok().flatten().map(str::to_string);
@@ -112,6 +122,7 @@ pub fn parse_args(words: &[String], socket_env: Option<String>) -> Result<Daemon
             config: PathBuf::from(config),
             socket: PathBuf::from(socket),
             log_socket: one("--log-socket").map(PathBuf::from),
+            run_dir: one("--run-dir").map(PathBuf::from),
         }),
         _ => Err(DaemonError::Usage),
     }
@@ -304,18 +315,14 @@ fn run_with<B: BootControl + 'static>(
     ));
     let settings = Arc::new(Mutex::new(UpdateSettings::default()));
     let poster = Arc::new(BusPost(client.clone()));
-    let publisher = Arc::new(NotifyingPublisher::new(
-        BusPublisher(client.clone()),
-        poster.clone(),
-        settings.clone(),
-    ));
-    let core = Arc::new(Core::new(
-        engine,
-        cancel.clone(),
-        sources,
-        publisher,
-        config.access.clone(),
-    ));
+    let run_dir = args.run_dir.as_deref();
+    let run_state = Arc::new(run_dir.map(RunState::open).unwrap_or_default());
+    let to_bus = BusPublisher(client.clone());
+    let publisher = NotifyingPublisher::new(to_bus, poster.clone(), settings.clone());
+    let publisher = Arc::new(publisher.with_run_state(run_state.clone()));
+    let access = config.access.clone();
+    let core = Core::new(engine, cancel.clone(), sources, publisher, access);
+    let core = Arc::new(core.with_run_state(run_state.clone()));
     let health = BusHealth::new(
         client.clone(),
         config.health_services.clone(),
@@ -334,7 +341,8 @@ fn run_with<B: BootControl + 'static>(
     }
     let endpoint = client.register(crate::contract::SERVICE)?;
     (hooks.ready)(outcome);
-    start_followers(core.clone(), client.clone(), config, settings, poster);
+    let notes = (poster, run_state);
+    start_followers(core.clone(), client.clone(), config, settings, notes);
     start_timer(core.clone(), u64::from(config.check_interval_minutes) * 60);
     serve(core, endpoint);
     Ok(())
@@ -348,7 +356,7 @@ fn start_followers<B: BootControl + 'static>(
     client: Client,
     config: &DaemonConfig,
     settings: Arc<Mutex<UpdateSettings>>,
-    poster: Arc<BusPost>,
+    (poster, run_state): (Arc<BusPost>, Arc<RunState>),
 ) {
     follow_settings(
         core,
@@ -361,6 +369,7 @@ fn start_followers<B: BootControl + 'static>(
         config.access.offline_roots.clone(),
         settings,
         poster,
+        run_state,
     );
 }
 
@@ -391,7 +400,9 @@ mod tests {
         assert_eq!(args.socket, PathBuf::from("/run/bus"));
         let env = parse_args(&words("--config c --lang de"), Some("/run/env".into())).unwrap();
         assert_eq!(env.socket, PathBuf::from("/run/env"));
-        assert_eq!(env.log_socket, None);
+        assert_eq!((env.log_socket, env.run_dir), (None, None));
+        let kept = parse_args(&words("--config c --socket s --run-dir /run/u"), None);
+        assert_eq!(kept.unwrap().run_dir, Some(PathBuf::from("/run/u")));
         let logged = parse_args(&words("--config c --socket s --log-socket /run/log"), None);
         assert_eq!(logged.unwrap().log_socket, Some(PathBuf::from("/run/log")));
         for bad in [

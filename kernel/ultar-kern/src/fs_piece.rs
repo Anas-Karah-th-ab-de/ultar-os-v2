@@ -78,7 +78,7 @@ pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
 }
 
 /// Overwrites the bytes from `pos` on (all of them inside the file).
-pub fn overwrite(i: usize, p: &Piece, pos: u64, data: &[u8]) -> bool {
+pub fn overwrite(i: usize, p: &mut Piece, pos: u64, data: &[u8]) -> bool {
     match p {
         Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_overwrite(sp, pos, data)), Some(Ok(()))),
         Piece::Fat(id) => matches!(with_rw(i, |x| x.grow_over(*id, pos, data)), Some(Ok(()))),

@@ -26,7 +26,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "capture.focus", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -55,6 +55,8 @@ struct Seen {
     confirm: AtomicBool,
     /// The person switched acting on.
     acts: AtomicBool,
+    /// The settings service is not there yet when it is asked for that the first time.
+    late: AtomicBool,
     asked_to_confirm: Mutex<Vec<String>>,
     /// What the dialogs named besides the action (receiver, words).
     named: Mutex<Vec<Vec<TextArg>>>,
@@ -107,7 +109,9 @@ struct Bench {
 }
 
 fn serve_capture(world: &World, seen: &Arc<Seen>) {
-    use ultar_bus::messages::capture::{LookOutcome, LookReply, TextOutcome, TextReply};
+    use ultar_bus::messages::capture::{
+        FocusReply, LookOutcome, LookReply, TextOutcome, TextReply,
+    };
     use ultar_bus::messages::ocr::TextLine;
     let s = seen.clone();
     world.serve("system.stand_in", "capture", move |request| {
@@ -121,6 +125,12 @@ fn serve_capture(world: &World, seen: &Arc<Seen>) {
                 };
                 let outcome = TextOutcome::Lines(vec![line]);
                 let _ = request.reply(&TextReply { outcome });
+            }
+            "focus" => {
+                let _ = request.reply(&FocusReply {
+                    app: "org.ultar.office".into(),
+                    title: "Invoice".into(),
+                });
             }
             // no model that sees pictures here: the picture is taken but nobody describes it
             "look" => {
@@ -180,6 +190,14 @@ fn serve_model(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+fn own_model() -> LlmState {
+    LlmState {
+        ready: true,
+        model: "own".into(),
+        class: ModelClass::Small,
+    }
+}
+
 fn bench_with(tag: &str, acts: bool) -> Bench {
     let ids = [
         "system.agentd",
@@ -188,8 +206,11 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         "app.settings",
     ];
     let world = World::new(tag, POLICY, &ids);
-    let seen = Arc::new(Seen::default());
-    seen.acts.store(acts, Ordering::SeqCst);
+    let seen = Arc::new(Seen {
+        acts: acts.into(),
+        late: acts.into(),
+        ..Seen::default()
+    });
     serve_model(&world, &seen);
     serve_capture(&world, &seen);
     serve_call(&world, &seen);
@@ -200,6 +221,10 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         } else if request.method() == Get::METHOD {
             // the person switched acting on; nothing else is set
             let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
+            if acts && s.late.swap(false, Ordering::SeqCst) {
+                let _ = request.fail(ErrorCode::UnknownService);
+                return;
+            }
             let value = (acts && s.acts.load(Ordering::SeqCst)).then_some(SettingValue::Flag(true));
             let _ = request.reply(&GetReply { value });
         } else if let Ok(set) = request.decode::<Set>() {
@@ -211,12 +236,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     });
     serve_dialog(&world, &seen);
     let stand_in = world.client("system.stand_in");
-    let state = LlmState {
-        ready: true,
-        model: "own".into(),
-        class: ModelClass::Small,
-    };
-    stand_in.publish(&state).unwrap();
+    stand_in.publish(&own_model()).unwrap();
     let state_dir = world.subdir("agent-state");
     let log = log_sink::LogSink::new(&world.dir);
     let args = [
@@ -237,6 +257,8 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     }
 }
 
+/// The person lets the helper act – which it learns although the settings service came up while it
+/// was reading them.
 fn bench(tag: &str) -> Bench {
     let b = bench_with(tag, true);
     latest::<Reach>(&b.settings, |r| r.acts);

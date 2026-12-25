@@ -41,6 +41,8 @@ case "${1:-}" in
   einlegen)
     src=${2:?"einlegen <Ordner mit den sieben .pem>"}
     mountpoint -q "$MNT" || fail "erst oeffnen"
+    # der Unterschlüssel für Systempartitionen (OFFEN-PLAN 7.34 b), wenn es ihn gibt
+    [ ! -e "$src/verity.pem" ] || KEYS="$KEYS verity"
     for n in $KEYS; do
       [ -r "$src/$n.pem" ] || fail "$src/$n.pem fehlt"
       openssl pkey -in "$src/$n.pem" -noout 2>/dev/null || fail "$n.pem ist kein privater Schlüssel"

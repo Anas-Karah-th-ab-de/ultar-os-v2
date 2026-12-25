@@ -20,5 +20,6 @@ pub mod app_text;
 pub mod decode;
 pub mod i18n;
 pub mod place;
+pub mod svg;
 pub mod text;
 pub mod view;

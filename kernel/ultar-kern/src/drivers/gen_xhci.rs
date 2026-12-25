@@ -8,7 +8,7 @@
 //! (USB 2.0 Kap. 11 / USB 3.2 Kap. 10, bis 5 Ebenen, Übersetzer/TT für Low-/Full-Speed hinter High-Speed-Hubs),
 //! Boot-Tastaturen (Zeichen landen in der Konsole) und USB-Sticks/Festplatten (als Datenträger `usbN`).
 
-use crate::driver::{BlockDev, Driver, Result, BLOCK};
+use crate::driver::{Driver, Result, BLOCK};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
@@ -20,6 +20,7 @@ use spin::Mutex;
 
 pub mod bt;
 mod cdc_ecm;
+mod disk;
 #[cfg(feature = "displaylink")]
 pub mod dl3;
 // shipped kernel: the DisplayLink driver is not compiled at all (GPL-2.0-only)
@@ -34,13 +35,16 @@ pub mod irq;
 mod kbd;
 
 /// Whether a started controller gets its interrupt (see the note in `Drv::probe`).
-pub(crate) const USE_INTERRUPT: bool = false;
+pub(crate) const USE_INTERRUPT: bool = cfg!(feature = "xhci-irq");
 mod net_common;
 mod pointer;
 mod rndis;
+mod teardown;
 pub mod uac;
 pub mod uvc;
+mod uvc_bulk;
 pub use hotplug::hotplug;
+pub use teardown::give_up;
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
@@ -88,6 +92,33 @@ pub static DROPPED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU6
 const RING: usize = 256;
 /// Entries of the event ring (a camera completes a transfer every 125 µs; four pages).
 const EV_RING: usize = 1024;
+
+/// The DMA pages the controller itself reads and writes (rings, contexts, transfer buffers of the core
+/// driver), with the device slot they belong to (0: the controller's own). Before 24.12.2026 nobody kept
+/// them: every USB device that was pulled out left its contexts, rings and buffers behind.
+struct Pages {
+    dma: DmaDev,
+    list: Vec<(u32, u64, usize)>,
+}
+
+impl Pages {
+    /// `n` contiguous pages for `slot`.
+    fn take(&mut self, slot: u32, n: usize) -> Option<u64> {
+        self.list.try_reserve(1).ok()?;
+        let a = dma_alloc(self.dma, n)?;
+        self.list.push((slot, a, n));
+        Some(a)
+    }
+    /// Gives the pages of `slot` back; the controller must have let go of them.
+    fn free(&mut self, slot: u32) {
+        self.list.retain(|&(s, a, n)| {
+            if s == slot {
+                crate::iommu::dma_free(a, n);
+            }
+            s != slot
+        });
+    }
+}
 
 /// Gives one DMA page of a controller back (`iommu::dma_free`: out of its domain, IOTLB
 /// invalidated, then freed).
@@ -167,6 +198,7 @@ struct Hc {
     db: u64,
     ctx: usize,
     dcbaa: u64,
+    pages: Pages,
     cmd: Ring,
     ev_base: u64,
     ev_idx: usize,
@@ -491,11 +523,12 @@ fn hid_chars(u: u8, shift: bool, altgr: bool, ctrl: bool) -> Vec<char> {
 /// Take what keyboards and pointers reported (the driver uses no interrupts). From the kernel's
 /// regular poll: without it reports were only taken when the console asked for a key – about a
 /// dozen times a second on a machine whose screen is not the console's, which is what made a
-/// mouse crawl (measured on the Beelink: 12 reports a second instead of 125).
+/// mouse crawl (measured on the Beelink: 12 reports a second instead of 125). The records of a Bluetooth
+/// controller a program has open come in here as well: its reader waits for `waitkey::Key::BLUETOOTH`.
 pub fn pump_input() {
     let Some(mut g) = HC.try_lock() else { return };
     for hc in g.iter_mut() {
-        if !hc.kbds.is_empty() || pointer::any(hc.index) {
+        if !hc.kbds.is_empty() || pointer::any(hc.index) || bt::held(hc.index) {
             hc.pump();
         }
     }
@@ -600,13 +633,23 @@ fn parse_descs(cd: &[u8], config: u8) -> Vec<Desc> {
     ifs
 }
 
+/// Gives the device at `lage` a slot and sets it up; a device that fails on the way gives the slot and all
+/// its memory back (it is not in the device list yet, so nothing else would).
 fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, String> {
-    let port = lage.root;
     let ev = hc.command(0, TRB_ENABLE_SLOT << 10).ok_or("Slot freigeben fehlgeschlagen")?;
     let slot = ev.slot();
+    let done = set_up(hc, lage, speed, slot);
+    if done.is_err() {
+        teardown::forget(hc, slot);
+    }
+    done
+}
+
+fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Result<String, String> {
+    let port = lage.root;
     let ctx = hc.ctx;
-    let out = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
-    let inp = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
+    let out = hc.pages.take(slot, 1).ok_or("kein Speicher")?;
+    let inp = hc.pages.take(slot, 1).ok_or("kein Speicher")?;
     w64(hc.dcbaa + slot as u64 * 8, out);
     let ep0 = Ring::new(hc.dma).ok_or("kein Speicher")?;
     let ep0_base = ep0.base;
@@ -629,7 +672,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
     w32(e0 + 16, 8);
     hc.command(inp, (TRB_ADDRESS << 10) | (slot << 24)).ok_or("Adresse vergeben fehlgeschlagen")?;
     crate::arch::sleep_us(10_000); // SetAddress-Erholzeit (USB 2.0 9.2.6.3; der USB-2-Hub eines USB-C-Docks braucht sie)
-    let buf = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
+    let buf = hc.pages.take(slot, 1).ok_or("kein Speicher")?;
     // Gerätebeschreibung (erst 8 Byte für die Paketgröße von EP0)
     hc.control(slot, 0x80, 6, 0x0100, 0, 8, buf).ok_or("Gerätebeschreibung fehlt")?;
     // SAFETY: `buf` is a fresh DMA page of this controller; the 8-byte control transfer has completed.
@@ -784,9 +827,9 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             let (din, dout) = ((ina as u32 & 0xf) * 2 + 1, (outa as u32 & 0xf) * 2);
             config_ep(hc, slot, inp, out, speed, &[(din, 6, inmp as u32, 0), (dout, 2, outmp as u32, 0)])?;
             let _ = d.config;
-            let disk = UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
-            what = format!("Datenträger {} {} MB ({what})", disk.name, disk.sectors * disk.bsize as u64 >> 20);
-            USB_DISKS.lock().push((hc.index, slot, disk.left.clone()));
+            let disk = disk::UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
+            what = format!("Datenträger {} ({what})", disk.describe());
+            disk.announce();
             BLOCK.lock().push(Box::new(disk));
         }
     }
@@ -866,315 +909,85 @@ fn config_ep_x(
     Ok(())
 }
 
-// ------------------------------------------------------------------ USB-Massenspeicher
-
-/// Mass storage figures since the last line (commands, bytes, milliseconds, slowest command, failures):
-/// a line every 10 s while the disk is used, so a slow stick shows where its time goes.
-static MSC: Mutex<(u64, u64, u64, u64, u64, u64)> = Mutex::new((0, 0, 0, 0, 0, 0));
-
-fn msc_stat(len: usize, ms: u64, failed: bool) {
-    let mut m = MSC.lock();
-    m.0 += 1;
-    m.1 += len as u64;
-    m.2 += ms;
-    m.3 = m.3.max(ms);
-    m.4 += failed as u64;
-    let now = crate::arch::uptime_ms();
-    if m.5 == 0 {
-        m.5 = now;
-    }
-    if now - m.5 >= 10_000 {
-        crate::kprintln!("[usb-disk] in {} ms: {} commands, {} KiB, {} ms in them, slowest {} ms, {} failed", now - m.5, m.0, m.1 >> 10, m.2, m.3, m.4);
-        *m = (0, 0, 0, 0, 0, now);
-    }
-}
-
-struct UsbDisk {
-    /// Interface number of the mass storage interface (Bulk-Only Mass Storage Reset goes to it)
-    iface: u16,
-    name: String,
-    hc: usize,
-    slot: u32,
-    din: u32,
-    dout: u32,
-    sectors: u64,
-    bsize: usize,
-    buf: u64,
-    tag: u32,
-    /// Read cache of whole 32-KiB windows (at most [`FENSTER_ZAHL`], most recent last). Without it the
-    /// file systems read a stick in 4-KiB pieces, one SCSI command (~3.6 ms on G1) each: ~0.5 MB/s,
-    /// the installer session from the stick took minutes to start (G1, 14.12.2026).
-    fenster: Vec<(u64, Vec<u8>)>,
-    /// Set when the device left its port ([`disk_left`]); its slot may belong to another device then.
-    left: alloc::sync::Arc<core::sync::atomic::AtomicBool>,
-    /// The device refused SYNCHRONIZE CACHE: it has no cache of its own, nothing to flush.
-    no_flush: bool,
-}
-
-/// A command the device ended with status 1 (CSW), the transport in order.
-const REFUSED: &str = "SCSI-Status 1";
-/// SYNCHRONIZE CACHE (10).
-const SYNC_CACHE: u8 = 0x35;
-
-/// The attached USB disks: controller, slot, their `left`.
-type Attached = (usize, u32, alloc::sync::Arc<core::sync::atomic::AtomicBool>);
-static USB_DISKS: Mutex<Vec<Attached>> = Mutex::new(Vec::new());
-
-/// The device in `slot` of controller `hc` left: its disk, if it was one, answers nothing any more.
-fn disk_left(hc: usize, slot: u32) {
-    USB_DISKS.lock().retain(|(h, s, left)| {
-        let it = (*h, *s) == (hc, slot);
-        if it {
-            left.store(true, core::sync::atomic::Ordering::Release);
-            crate::driver::LEFT.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
-        }
-        !it
-    });
-}
-
-/// Sectors of one read-ahead window (32 KiB, one Bulk-Only data phase as before).
-const FENSTER: u64 = 64;
-/// Windows kept (2 MiB).
-const FENSTER_ZAHL: usize = 64;
-
-impl UsbDisk {
-    fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
-        let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
-        let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false };
-        // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
-        for _ in 0..10 {
-            if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
-                break;
-            }
-            crate::arch::sleep_us(100_000);
-        }
-        let mut cap = [0u8; 16];
-        cap[0] = 0x25;
-        d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("Kapazität: {e}"))?;
-        // SAFETY: `d.buf` is the disk's 17-page DMA buffer; READ CAPACITY put its 8 bytes there and
-        // completed; the slice is dropped before the next transfer.
-        let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };
-        let last = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64;
-        d.bsize = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as usize;
-        d.sectors = last + 1;
-        if d.bsize == 0 || d.bsize > 4096 {
-            return Err(format!("Blockgröße {}", d.bsize));
-        }
-        Ok(d)
-    }
-
-    /// SCSI-Befehl über Bulk-Only, with the reset recovery of the Bulk-Only spec (5.3.4) and up to three
-    /// attempts: a failed phase leaves the device waiting for a CBW it will never get, so it is reset
-    /// (Bulk-Only Mass Storage Reset, both endpoints cleared) before the next try.
-    fn scsi(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
-        let mut last = String::new();
-        for _ in 0..3 {
-            // a stick that was pulled out fails at once: each try cost its time-outs (10 s) under the
-            // controller's lock, and the installer never got to say that its medium is gone
-            if self.gone() || hc.gone(self.slot) {
-                return Err("Geraet abgezogen".into());
-            }
-            let t0 = crate::arch::uptime_ms();
-            let r = self.scsi_once(hc, cb, len, input);
-            msc_stat(len, crate::arch::uptime_ms() - t0, r.is_err());
-            match r {
-                Ok(n) => return Ok(n),
-                Err(e) => last = e,
-            }
-            // the command came to its end and the device refused it: the transport is in order, so no reset
-            // (Bulk-Only 5.3.3), only the reason is fetched, which also ends the condition. SYNCHRONIZE CACHE is
-            // not asked again: the stick of G1 has no such command and was reset three times per write (23.12.2026)
-            if last == REFUSED {
-                let sense = self.sense(hc);
-                if cb[0] == SYNC_CACHE {
-                    if !self.no_flush {
-                        crate::kprintln!("[usb-disk] {}: no cache to flush (sense {:02x}/{:02x})", self.name, sense.0, sense.1);
-                    }
-                    self.no_flush = true;
-                    return Err(last);
-                }
-                last = format!("{REFUSED}, sense {:02x}/{:02x}", sense.0, sense.1);
-                continue;
-            }
-            if hc.gone(self.slot) {
-                return Err("Geraet abgezogen".into());
-            }
-            let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
-            hc.recover(self.slot, self.din);
-            hc.recover(self.slot, self.dout);
-        }
-        Err(last)
-    }
-
-    /// REQUEST SENSE: (sense key, additional sense code); (0xff, 0xff) when the device gives none. The data
-    /// part of the buffer is as before afterwards: a refused write is tried again from it.
-    fn sense(&mut self, hc: &mut Hc) -> (u8, u8) {
-        let mut kept = [0u8; 18];
-        // SAFETY: the first 18 bytes of the disk's own 68-KiB DMA buffer; no transfer is under way.
-        unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, kept.as_mut_ptr(), kept.len()) };
-        let r = self.scsi_once(hc, &[3, 0, 0, 0, 18, 0], 18, true);
-        let mut reply = [0u8; 18];
-        // SAFETY: as above; the transfer has ended.
-        unsafe {
-            core::ptr::copy_nonoverlapping(self.buf as *const u8, reply.as_mut_ptr(), reply.len());
-            core::ptr::copy_nonoverlapping(kept.as_ptr(), self.buf as *mut u8, kept.len());
-        }
-        if r.is_ok_and(|n| n >= 14) { (reply[2] & 15, reply[12]) } else { (0xff, 0xff) }
-    }
-
-    /// One SCSI command: CBW → Daten (im Puffer) → CSW
-    fn scsi_once(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
-        let cbw = self.buf + 64 * 1024;
-        // SAFETY: the CBW lies in page 17 of the disk's own DMA buffer (64 KiB + 64 < 68 KiB).
-        unsafe { core::ptr::write_bytes(cbw as *mut u8, 0, 64) };
-        self.tag = self.tag.wrapping_add(1);
-        w32(cbw, 0x4342_5355);
-        w32(cbw + 4, self.tag);
-        w32(cbw + 8, len as u32);
-        // SAFETY: bytes 12..15 + cb.len() (a CDB is at most 16 bytes) inside the 64-byte CBW above.
-        unsafe {
-            *((cbw + 12) as *mut u8) = if input { 0x80 } else { 0 };
-            *((cbw + 14) as *mut u8) = cb.len() as u8;
-            core::ptr::copy_nonoverlapping(cb.as_ptr(), (cbw + 15) as *mut u8, cb.len());
-        }
-        hc.transfer_msc(self.slot, self.dout, cbw, 31, 2000).ok_or("CBW")?;
-        let mut got = 0;
-        if len > 0 {
-            got = hc.transfer_msc(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000).ok_or("Daten")?;
-        }
-        let csw = cbw + 512;
-        hc.transfer_msc(self.slot, self.din, csw, 13, 2000).ok_or("CSW")?;
-        if r32(csw) != 0x5342_5355 {
-            return Err("CSW ungültig".into());
-        }
-        // SAFETY: the 13-byte CSW at `cbw + 512` (same DMA page) was received; byte 12 is bStatus.
-        let status = unsafe { *((csw + 12) as *const u8) };
-        match status {
-            0 => Ok(got),
-            1 => Err(REFUSED.into()),
-            _ => Err(format!("CSW: phase error ({status})")),
-        }
-    }
-
-    fn rw(&mut self, write: bool, lba: u64, n: usize) -> core::result::Result<(), String> {
-        let mut cb = [0u8; 10];
-        cb[0] = if write { 0x2A } else { 0x28 };
-        cb[2..6].copy_from_slice(&(lba as u32).to_be_bytes());
-        cb[7..9].copy_from_slice(&(n as u16).to_be_bytes());
-        let mut g = HC.lock();
-        let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
-        self.scsi(hc, &cb, n * self.bsize, !write).map(|_| ())
-    }
-}
-
-impl UsbDisk {
-    /// Reads through the window cache (512-byte sectors): every window is one 32-KiB READ(10), the
-    /// last window of the device is shorter.
-    fn read_fenster(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
-        let mut done = 0usize;
-        while done < buf.len() {
-            let s = lba + (done / 512) as u64;
-            let base = s - s % FENSTER;
-            let at = match self.fenster.iter().position(|(b, _)| *b == base) {
-                Some(i) => {
-                    let w = self.fenster.remove(i);
-                    self.fenster.push(w);
-                    self.fenster.len() - 1
-                }
-                None => {
-                    let n = FENSTER.min(self.sectors.saturating_sub(base)) as usize;
-                    if n == 0 {
-                        return Err("Lesen hinter dem Ende".into());
-                    }
-                    self.rw(false, base, n)?;
-                    let mut w = alloc::vec![0u8; n * 512];
-                    // SAFETY: READ(10) of `n <= 64` sectors put `n * 512 <= 32 KiB` bytes into the
-                    // 64-KiB data part of the disk's own DMA buffer.
-                    unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, w.as_mut_ptr(), w.len()) };
-                    if self.fenster.len() >= FENSTER_ZAHL {
-                        self.fenster.remove(0);
-                    }
-                    self.fenster.push((base, w));
-                    self.fenster.len() - 1
-                }
-            };
-            let w = &self.fenster[at].1;
-            let off = ((s - base) * 512) as usize;
-            if off >= w.len() {
-                return Err("Lesen hinter dem Ende".into());
-            }
-            let n = (w.len() - off).min(buf.len() - done);
-            buf[done..done + n].copy_from_slice(&w[off..off + n]);
-            done += n;
-        }
-        Ok(())
-    }
-}
-
-impl BlockDev for UsbDisk {
-    fn name(&self) -> String {
-        self.name.clone()
-    }
-    fn sectors(&self) -> u64 {
-        self.sectors * self.bsize as u64 / 512
-    }
-    fn sector_size(&self) -> usize {
-        512
-    }
-    fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
-        if self.bsize == 512 {
-            return self.read_fenster(lba, buf);
-        }
-        // Kern rechnet in 512-Byte-Sektoren; Gerät evtl. größer
-        let per = self.bsize / 512;
-        for (i, chunk) in buf.chunks_mut(32 * 1024).enumerate() {
-            let s = lba + (i * 64) as u64;
-            let first = s / per as u64;
-            let last = (s + (chunk.len() / 512) as u64).div_ceil(per as u64);
-            self.rw(false, first, (last - first) as usize)?;
-            let off = ((s % per as u64) * 512) as usize;
-            // SAFETY: `off < bsize <= 4096` and the chunk is at most 32 KiB: inside the 64-KiB data part.
-            unsafe { core::ptr::copy_nonoverlapping((self.buf + off as u64) as *const u8, chunk.as_mut_ptr(), chunk.len()) };
-        }
-        Ok(())
-    }
-    fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
-        if self.bsize != 512 {
-            return Err("Schreiben nur bei 512-Byte-Sektoren".into());
-        }
-        for (i, chunk) in buf.chunks(32 * 1024).enumerate() {
-            // SAFETY: at most 32 KiB into the 64-KiB data part of the disk's own DMA buffer.
-            unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.buf as *mut u8, chunk.len()) };
-            self.rw(true, lba + (i * 64) as u64, chunk.len() / 512)?;
-        }
-        // written windows are read again from the device
-        let end = lba + (buf.len() / 512) as u64;
-        self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
-        Ok(())
-    }
-    fn gone(&self) -> bool {
-        self.left.load(core::sync::atomic::Ordering::Acquire)
-    }
-    /// SYNCHRONIZE CACHE (10): what the stick holds in its cache goes to its memory (a writable
-    /// FAT/exFAT/ext4 of a removable drive, `fs_rw.rs`). A stick that refuses the command (SCSI
-    /// status, no cache of its own) has nothing to flush; a failed transfer is an error.
-    fn flush(&mut self) -> Result<()> {
-        if self.no_flush {
-            return Ok(());
-        }
-        let cb = [SYNC_CACHE, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let mut g = HC.lock();
-        let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
-        match self.scsi(hc, &cb, 0, false) {
-            Ok(_) => Ok(()),
-            Err(e) if e == REFUSED => Ok(()),
-            Err(e) => Err(e),
-        }
-    }
-}
-
 // ------------------------------------------------------------------ Controller
+
+/// The controller's register blocks and figures.
+struct Regs {
+    op: u64,
+    rt: u64,
+    db: u64,
+    hcs2: u32,
+    hcc1: u32,
+    max_slots: u32,
+    ports: u32,
+    ctx: usize,
+}
+
+impl Regs {
+    fn read(base: u64) -> Regs {
+        let (hcs1, hcc1) = (r32(base + 4), r32(base + 0x10));
+        Regs {
+            op: base + (r32(base) & 0xff) as u64,
+            rt: base + (r32(base + 0x18) & !0x1f) as u64,
+            db: base + (r32(base + 0x14) & !3) as u64,
+            hcs2: r32(base + 8),
+            hcc1,
+            max_slots: (hcs1 & 0xff).min(32),
+            ports: hcs1 >> 24,
+            ctx: if hcc1 & 4 != 0 { 64 } else { 32 },
+        }
+    }
+}
+
+/// Übergabe vom BIOS (erweiterte Fähigkeit 1)
+fn take_over(base: u64, hcc1: u32) {
+    let mut x = ((hcc1 >> 16) as u64) << 2;
+    while x != 0 {
+        let cap = base + x;
+        let v = r32(cap);
+        if v & 0xff == 1 {
+            w32(cap, v | (1 << 24));
+            wait(|| r32(cap) & (1 << 16) == 0, 1000);
+            w32(cap + 4, r32(cap + 4) & 0xffff_e000);
+        }
+        let next = (v >> 8) & 0xff;
+        x = if next == 0 { 0 } else { x + ((next as u64) << 2) };
+    }
+}
+
+/// Gives the reset controller its memory (slot 0 of `pages`) and starts it: context table, command ring,
+/// event ring.
+fn start(r: &Regs, pages: &mut Pages) -> Result<(u64, Ring, u64)> {
+    const NO_MEMORY: &str = "kein Speicher";
+    w32(r.op + 0x38, r.max_slots);
+    let dcbaa = pages.take(0, 1).ok_or(NO_MEMORY)?;
+    let sp = ((r.hcs2 >> 27) & 0x1f) | (((r.hcs2 >> 21) & 0x1f) << 5);
+    if sp > 0 {
+        let arr = pages.take(0, 1).ok_or(NO_MEMORY)?;
+        for i in 0..sp.min(512) as u64 {
+            w64(arr + i * 8, pages.take(0, 1).ok_or(NO_MEMORY)?);
+        }
+        w64(dcbaa, arr);
+    }
+    w64(r.op + 0x30, dcbaa);
+    let cmd = Ring { base: pages.take(0, 1).ok_or(NO_MEMORY)?, idx: 0, cycle: 1 };
+    w64(r.op + 0x18, cmd.base | 1);
+    // Ereignisring mit einem Segment
+    let ev = pages.take(0, EV_RING * 16 / 4096).ok_or(NO_MEMORY)?;
+    let erst = pages.take(0, 1).ok_or(NO_MEMORY)?;
+    w64(erst, ev);
+    w32(erst + 8, EV_RING as u32);
+    let ir = r.rt + 0x20;
+    w32(ir + 8, 1);
+    w64(ir + 0x18, ev);
+    w64(ir + 0x10, erst);
+    w32(ir, r32(ir) & !2); // keine Interrupts
+    w32(r.op, 1); // starten
+    if !wait(|| r32(r.op + 4) & 1 == 0, 1000) {
+        return Err("startet nicht".into());
+    }
+    Ok((dcbaa, cmd, ev))
+}
 
 impl Driver for Drv {
     fn name(&self) -> &'static str {
@@ -1186,73 +999,45 @@ impl Driver for Drv {
     fn matches(&self, d: &PciDev) -> bool {
         d.class == 0x0c && d.subclass == 0x03 && d.prog_if == 0x30
     }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// A disk behind the controller that something holds, an open camera, sound card or Bluetooth node.
+    fn in_use(&self, d: &PciDev) -> bool {
+        teardown::busy(DmaDev::of(d))
+    }
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        teardown::remove(d)
+    }
+    fn failed(&self, d: &PciDev) -> bool {
+        teardown::failed(DmaDev::of(d))
+    }
     fn probe(&self, d: &PciDev) -> Result<()> {
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
         d.enable();
-        let base = bar.addr;
-        let caplen = (r32(base) & 0xff) as u64;
-        let hcs1 = r32(base + 4);
-        let hcs2 = r32(base + 8);
-        let hcc1 = r32(base + 0x10);
-        let op = base + caplen;
-        let db = base + (r32(base + 0x14) & !3) as u64;
-        let rt = base + (r32(base + 0x18) & !0x1f) as u64;
-        let max_slots = (hcs1 & 0xff).min(32);
-        let ports = hcs1 >> 24;
-        let ctx = if hcc1 & 4 != 0 { 64 } else { 32 };
-        // Übergabe vom BIOS (erweiterte Fähigkeit 1)
-        let mut x = ((hcc1 >> 16) as u64) << 2;
-        while x != 0 {
-            let cap = base + x;
-            let v = r32(cap);
-            if v & 0xff == 1 {
-                w32(cap, v | (1 << 24));
-                wait(|| r32(cap) & (1 << 16) == 0, 1000);
-                w32(cap + 4, r32(cap + 4) & 0xffff_e000);
-            }
-            let next = (v >> 8) & 0xff;
-            x = if next == 0 { 0 } else { x + ((next as u64) << 2) };
-        }
+        let regs = Regs::read(bar.addr);
+        take_over(bar.addr, regs.hcc1);
         // anhalten, zurücksetzen
-        w32(op, r32(op) & !1);
-        wait(|| r32(op + 4) & 1 != 0, 100);
-        w32(op, 2);
-        if !wait(|| r32(op) & 2 == 0 && r32(op + 4) & (1 << 11) == 0, 1000) {
+        if !teardown::reset(regs.op) {
             return Err("Rücksetzen hängt".into());
         }
-        w32(op + 0x38, max_slots);
-        let dma = DmaDev::of(d);
-        let dcbaa = dma_alloc(dma, 1).ok_or("kein Speicher")?;
-        let sp = ((hcs2 >> 27) & 0x1f) | (((hcs2 >> 21) & 0x1f) << 5);
-        if sp > 0 {
-            let arr = dma_alloc(dma, 1).ok_or("kein Speicher")?;
-            for i in 0..sp.min(512) as u64 {
-                w64(arr + i * 8, dma_alloc(dma, 1).ok_or("kein Speicher")?);
+        let mut pages = Pages { dma: DmaDev::of(d), list: Vec::new() };
+        let (dcbaa, cmd, ev) = match start(&regs, &mut pages) {
+            Ok(x) => x,
+            Err(e) => {
+                // only a controller that confirms its reset gives its memory back
+                if teardown::reset(regs.op) {
+                    pages.free(0);
+                }
+                return Err(e);
             }
-            w64(dcbaa, arr);
-        }
-        w64(op + 0x30, dcbaa);
-        let cmd = Ring::new(dma).ok_or("kein Speicher")?;
-        w64(op + 0x18, cmd.base | 1);
-        // Ereignisring mit einem Segment
-        let ev = dma_alloc(dma, EV_RING * 16 / 4096).ok_or("kein Speicher")?;
-        let erst = dma_alloc(dma, 1).ok_or("kein Speicher")?;
-        w64(erst, ev);
-        w32(erst + 8, EV_RING as u32);
-        let ir = rt + 0x20;
-        w32(ir + 8, 1);
-        w64(ir + 0x18, ev);
-        w64(ir + 0x10, erst);
-        w32(ir, r32(ir) & !2); // keine Interrupts
-        w32(op, 1); // starten
-        if !wait(|| r32(op + 4) & 1 == 0, 1000) {
-            return Err("startet nicht".into());
-        }
+        };
+        let Regs { op, rt, db, max_slots, ports, ctx, .. } = regs;
         crate::kprintln!("[xhci] Controller {:04x}:{:04x}: {} Port(s), {} Slots, Kontext {} Byte", d.vendor, d.device, ports, max_slots, ctx);
-        let index = NEXT_HC.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let mut hc = Hc { index, dma, ports, op, rt, db, ctx, dcbaa, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
+        let index = teardown::free_index();
+        let mut hc = Hc { index, dma: pages.dma, ports, op, rt, db, ctx, dcbaa, pages, cmd, ev_base: ev, ev_idx: 0, ev_cycle: 1, max_slots, rings: Vec::new(), pending: VecDeque::new(), kbds: Vec::new(), hubs: Vec::new(), next_hub: 0, keys: VecDeque::new() };
         // Anschlüsse mit Strom versorgen (falls der Controller das verlangt, HCCPARAMS1.PPC)
-        if hcc1 & 8 != 0 {
+        if regs.hcc1 & 8 != 0 {
             for p in 1..=ports {
                 let pr = op + 0x400 + (p as u64 - 1) * 0x10;
                 let sc = r32(pr);
@@ -1268,14 +1053,9 @@ impl Driver for Drv {
             hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
-        // Events are polled (timer tick, `irq::timer_pump`), as before 03.12. With the controller's
-        // interrupt the Beelink stood still: once while the ports were attached (interrupt on
-        // before the controller was in `HC`), and - with that moved here - the whole system froze
-        // seconds after the start, as soon as the pointer moved (04.12., three starts; with
-        // `USE_INTERRUPT` off the same image runs). The handler took input reports in interrupt
-        // context (`pump_input`); since 21.12.2026 it only acknowledges and wakes (`irq.rs`,
-        // second design), but that is not run on the device yet: stays off until it is
-        // (`docs/OFFEN-PLAN.md` 4.7b, line `xhci-irq` in `/proc/ultar/geraet`).
+        // Events are polled (timer tick, `irq::timer_pump`) unless the kernel is built with the feature
+        // `xhci-irq`: why the first design froze the Beelink on 04.12. and what the second one does
+        // differently stands in `irq.rs`; it stays off until it ran on the device (OFFEN-PLAN 4.7b).
         if USE_INTERRUPT {
             match irq::setup(d, op, rt) {
                 Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),

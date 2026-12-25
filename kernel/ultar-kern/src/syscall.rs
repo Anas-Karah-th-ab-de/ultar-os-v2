@@ -688,7 +688,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
+        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -826,7 +826,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         }
     }
     // offene Signale vor der Rückkehr zustellen
-    if let Some(Err(sig)) = with(|p| crate::signal::deliver(p, f)) {
+    let over = |p: &mut Proc| {
+        proc::syscall_done(p);
+        crate::signal::deliver(p, f)
+    };
+    if let Some(Err(sig)) = with(over) {
         proc::exit_current(sig);
     }
 }
@@ -837,10 +841,15 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
     if let Some(r) = crate::rawpart::sys_read(fd, buf, n, at) {
         return Res::Val(r);
     }
+    match crate::svcdev::tun::sys_read(fd, buf, n) {
+        Some(crate::svcdev::pci::Io::Val(v)) => return Res::Val(v),
+        Some(crate::svcdev::pci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, crate::arch::uptime_ms() + 1000)),
+        None => {}
+    }
     match crate::svcdev::hci::sys_read(fd, buf, n) {
         Some(crate::svcdev::hci::Io::Val(v)) => return Res::Val(v),
-        // the driver polls: look again in 8 ms or when something happens
-        Some(crate::svcdev::hci::Io::Block) => return Res::Block(Wait::Poll(crate::waitkey::Key::BLUETOOTH.seen(), crate::arch::uptime_ms() + 8)),
+        // a record, a halted endpoint and the controller's end move the key (`gen_xhci::pump_input`, `svcdev/pci/hci.rs`)
+        Some(crate::svcdev::hci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, 0)),
         None => {}
     }
     if let Some(r) = crate::svcdev::uinput::sys_read(fd) {
@@ -973,24 +982,23 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Console => Src::Console,
             FdKind::Null => Src::Data(Vec::new()),
             // handled above (copied straight into the caller's memory)
-            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
+            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Tun(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
                 Some(off) => Src::Data(crate::eingabe::fb_lesen(f.1, off, n)),
                 None => Src::Err(-EINVAL),
             },
-            FdKind::Eingabe(e) if e.0 >= crate::input::FIRST => match crate::input::read(e.0, e.2, n) {
-                Ok(Some(d)) => Src::Data(d),
-                Ok(None) if d.flags & 0x800 != 0 => Src::Err(-11),
-                Ok(None) => Src::Block(Wait::Poll(crate::waitkey::Key::INPUT_NODES.seen(), crate::arch::uptime_ms() + 8)),
-                Err(e) => Src::Err(e),
-            },
-            FdKind::Eingabe(e) => match crate::eingabe::lesen(e.2, n) {
-                Some(d) => Src::Data(d),
-                None if d.flags & 0x800 != 0 => Src::Err(-11),
-                None => Src::Block(Wait::Poll(crate::waitkey::Key::INPUT_NODES.seen(), crate::arch::uptime_ms() + 8)),
-            },
+            FdKind::Eingabe(e) => {
+                // (seen before the look: an event queued right after it ends the wait)
+                let seen = crate::waitkey::Key::INPUT_NODES.seen();
+                match if e.0 >= crate::input::FIRST { crate::input::read(e.0, e.2, n) } else { Ok(crate::eingabe::lesen(e.2, n)) } {
+                    Ok(Some(d)) => Src::Data(d),
+                    Ok(None) if d.flags & 0x800 != 0 => Src::Err(-11),
+                    Ok(None) => Src::Block(Wait::Poll(seen, 0)),
+                    Err(e) => Src::Err(e),
+                }
+            }
             FdKind::PipeR(pp) | FdKind::UnixConn(pp, _) | FdKind::Pty(pp, _, _) => {
                 let timeout = pp.read_timeout_ms.load(Ordering::Relaxed);
                 // read before the look at the buffer and the writers: bytes or an end closing
@@ -1245,6 +1253,9 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     if let Some(r) = crate::rawpart::sys_write(fd, buf, n, None) {
         return Res::Val(r);
     }
+    if let Some(r) = crate::svcdev::tun::sys_write(fd, buf, n) {
+        return Res::Val(r);
+    }
     if let Some(r) = crate::svcdev::hci::sys_write(fd, buf, n) {
         return Res::Val(r);
     }
@@ -1444,6 +1455,10 @@ fn control(path: &str, data: &[u8]) -> i64 {
         return -EPERM;
     }
     if path == PIPE_MAX_FILE {
+        // a limit of the whole system: not with a right bounded to a service's own cells (V-06)
+        if crate::cred::bounded() {
+            return -EPERM;
+        }
         return match text.parse::<u64>() {
             Ok(v) if crate::pipe::set_max_size(v) => data.len() as i64,
             _ => -EINVAL,
@@ -1584,12 +1599,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 enum Again {
                     Path(String),
                     Same(Fd),
-                    NoMemory,
                 }
                 // opening a file again asks its permissions for the new access mode, as on Linux: a
                 // descriptor received write-only is no way to read a file its holder may not read
                 let reopened = with(|p| p.fd(n).and_then(|d| match &d.kind {
-                    FdKind::File { path, .. } => Some(path.clone()),
+                    FdKind::File { of, path, .. } => Some(crate::ofile::host_of(of, path)),
                     _ => None,
                 }))
                 .flatten();
@@ -1600,14 +1614,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 // bytes too)
                 let again = with(|p| {
                     p.fd(n).map(|d| match &d.kind {
-                        FdKind::File { of, path, no_exec, .. } => match crate::ofile::OpenFile::open(path, of.data()) {
-                            Some(of) => Again::Same(Fd {
-                                kind: FdKind::File { of, path: path.clone(), append, write: acc != 0, no_exec: *no_exec },
-                                cloexec,
-                                flags: flags as u32,
-                            }),
-                            None => Again::NoMemory,
-                        },
+                        FdKind::File { of, path, no_exec, .. } => Again::Same(Fd {
+                            kind: FdKind::File { of: of.again(), path: crate::ofile::host_of(of, path), append, write: acc != 0, no_exec: *no_exec },
+                            cloexec,
+                            flags: flags as u32,
+                        }),
                         FdKind::Dir { path, .. } => Again::Path(path.clone()),
                         _ => Again::Same(d.dup()),
                     })
@@ -1615,7 +1626,6 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 .flatten();
                 match again {
                     None => return -ENOENT,
-                    Some(Again::NoMemory) => return -ENOMEM,
                     Some(Again::Path(h)) => path = h,
                     Some(Again::Same(mut d)) => {
                         d.cloexec = cloexec;
@@ -1676,6 +1686,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                     Err(e) => return e,
                 }
             }
+            crate::rawpart::wechsel::DIR => match crate::rawpart::wechsel::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
             "ptmx" | "pts" => match open_pty(&path, rights) {
                 Ok(k) => k,
                 Err(e) => return e,
@@ -1910,14 +1924,29 @@ fn sys_stat_path(dirfd: i64, path: u64, buf: u64, flags: u64) -> i64 {
     }
 }
 
+/// `struct stat` of an open file without a name: its own attributes, no link.
+fn stat_gone(g: &crate::ofile::Gone) -> Vec<u8> {
+    let mut b = stat_buf(g.attr.mode, g.size, g.ino, 0);
+    b[0..8].copy_from_slice(&fs::device_of(&g.path).to_le_bytes());
+    b[16..24].copy_from_slice(&0u64.to_le_bytes());
+    b[28..32].copy_from_slice(&g.attr.uid.to_le_bytes());
+    b[32..36].copy_from_slice(&g.attr.gid.to_le_bytes());
+    b
+}
+
 fn sys_fstat(fd: u64, buf: u64) -> i64 {
+    // removed or replaced while it is open: this file, not what stands at its name now
+    if let Some(gone) = crate::ofile::gone(fd) {
+        return if put(buf, &stat_gone(&gone)) { 0 } else { -EFAULT };
+    }
     // a file's attributes are looked up after the process lock is released (a look into /proc takes it)
     let b = with(|p| {
         let d = p.fd(fd)?;
         Some(match &d.kind {
             FdKind::Console => Ok(stat_buf(0o020620, 0, 3, (136 << 8) | 0)),
             FdKind::Null | FdKind::Zero | FdKind::Random => Ok(stat_buf(0o020666, 0, 4, (1 << 8) | 3)),
-            FdKind::File { of, path, .. } => Err((path.clone(), 0o100755, of.len())),
+            // renamed since it was opened: the entry it is now
+            FdKind::File { of, path, .. } => Err((crate::ofile::host_of(of, path), 0o100755, of.len())),
             // a memory object: its size, and as many 512-byte blocks as its pages hold (all of it is allocated)
             FdKind::Mem(m, _) => {
                 let mut b = stat_buf(0o100600, m.size(), 13, 0);
@@ -1936,6 +1965,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Eingabe(e) => Err((alloc::format!("/dev/input/event{}", e.0), 0o020600, 0)),
             FdKind::Ns(_) => Ok(stat_buf(0o100444, 0, 12, 0)),
             FdKind::RawPart(r) => Ok(stat_buf(0o060600, r.size(), 13, 0)),
+            FdKind::Tun(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::tun::NODE).unwrap_or(0))),
             FdKind::Hci(_) | FdKind::Uinput(_) => Ok(stat_buf(0o020600, 0, 14, 0)),
             FdKind::Pci(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pci::NODE).unwrap_or(0))),
             FdKind::Pcm(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pcm::NODE).unwrap_or(0))),
@@ -2333,6 +2363,7 @@ fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
     }
+    crate::ofile::leaving(&n);
     // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
     // the new state (3.9, 7.35 a)
     if let Some(done) = fs::rename_disk_file(&o, &n) {
@@ -2640,6 +2671,11 @@ fn sys_unlink(dirfd: i64, path: u64, dir: bool) -> i64 {
     if let Err(e) = crate::perm::may_remove(&path) {
         return e;
     }
+    // a tmpfs would drop the directory's own entry and keep what is in it
+    if dir && crate::isolation::tmpfs::is_private(&path) && dir_has_entries(&path) {
+        return -ENOTEMPTY;
+    }
+    crate::ofile::leaving(&path);
     if fs::unlink(&path) {
         crate::perm::forget(&path);
         crate::ofile::removed(&path);
@@ -2928,6 +2964,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         }
         _ => {}
     }
+    if let Some(r) = crate::svcdev::tun::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     if let Some(r) = crate::svcdev::uinput::sys_ioctl(fd, req, arg) {
         return r;
     }
@@ -3097,6 +3136,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Epoll(_) => 0,
         FdKind::Eingabe(e) => r(crate::eingabe::bereit(e.0, e.2)),
         FdKind::Hci(h) => r(crate::svcdev::hci::ready(h)) | w(true),
+        FdKind::Tun(t) => r(t.ready()) | w(true),
         FdKind::Pci(h) => r(crate::svcdev::pci::ready(h)),
         FdKind::Uinput(_) => w(true),
         FdKind::Pcm(f) => {
@@ -3119,17 +3159,14 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
                 best = dl;
             }
         }
-        // Eingabegeräte werden abgefragt (kein Interrupt): alle 8 ms neu prüfen. A sound stream and a
-        // camera move with time as well (their blocking reads look every 4 to 5 ms). A Bluetooth
-        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
-        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
-        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
-        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
-            if h.bridged() {
-                continue;
-            }
-        }
-        if let Some(Fd { kind: FdKind::Eingabe(_) | FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
+        // A sound stream and a camera move with time (their blocking reads look every 4 to 5 ms). Input
+        // devices need no look: core 0 asks them at every tick, idle or not (`eingabe::pumpen`,
+        // `gen_xhci::pump_input`), and an event moves `waitkey::Key::INPUT_NODES`; the 8-ms look they had
+        // until 24.12.2026 woke the compositor 120 times a second while idle (OFFEN-PLAN 3.10). Bluetooth
+        // controllers need none either: the same pump, or the bridge of a driver process, moves
+        // `waitkey::Key::BLUETOOTH` with every packet; the 8-ms look woke `ultar-btd` 135 times a second
+        // while idle (G1 24.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
                 best = dl;
@@ -3626,7 +3663,8 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
         }
         return crate::devices::events::socket(typ, proto);
     }
-    if domain != 2 {
+    let v6 = domain == 10 && crate::ip6::on();
+    if domain != 2 && !v6 {
         return -97;
     }
     if let Err(e) = crate::isolation::net::may_open() {
@@ -3634,9 +3672,10 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
-        (2 | 3, 1) => crate::socket::icmp_socket(typ & 0xf == 3),
-        (1, _) => crate::socket::create(false).ok_or(-23),
-        (2, _) => crate::socket::create(true).ok_or(-23),
+        (2 | 3, 1) if !v6 => crate::socket::icmp_socket(typ & 0xf == 3, false),
+        (2 | 3, 58) if v6 => crate::socket::icmp_socket(typ & 0xf == 3, true),
+        (1, _) => crate::socket::create(false, v6).ok_or(-23),
+        (2, _) => crate::socket::create(true, v6).ok_or(-23),
         _ => return -93,
     };
     // ENFILE: the socket table is full, or this group holds its share of it
@@ -3794,7 +3833,11 @@ fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
     })
     .unwrap_or(Err(-EBADF));
     match family {
-        Ok(Some(id)) => crate::sockopt::ignored(Family::Inet { stream: crate::socket::kind(id).0 }, level, opt),
+        Ok(Some(id)) => {
+            let stream = crate::socket::kind(id).0;
+            let family = if crate::socket::is_v6(id) { Family::Inet6 { stream } } else { Family::Inet { stream } };
+            crate::sockopt::ignored(family, level, opt)
+        }
         Ok(None) => crate::sockopt::ignored(Family::Unix, level, opt),
         Err(_) if crate::devices::events::is_event_fd(fd) => crate::sockopt::ignored(Family::Kernel, level, opt),
         Err(e) => Err(e),
@@ -3921,8 +3964,7 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
         Some(nid) => {
             if addr != 0 {
                 if let Some((_, (rip, rport))) = crate::socket::names(nid) {
-                    put(addr, &crate::socket::make_addr(rip, rport));
-                    put(lenp, &16u32.to_le_bytes());
+                    put_addr(id, addr, lenp, rip, rport);
                 }
             }
             let h = Arc::new(crate::socket::Handle(nid));
@@ -3936,16 +3978,40 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
     }
 }
 
+/// Writes the address `ip`:`port` as the family of socket `id` shows it to `addr`: at most as many
+/// bytes as `lenp` says there is room for; its whole length then goes to `lenp`.
+fn put_addr(id: usize, addr: u64, lenp: u64, ip: crate::socket::Ip, port: u16) {
+    let a = crate::socket::make_addr(ip, port, crate::socket::is_v6(id));
+    let room = if lenp == 0 { None } else { get(lenp, 4).and_then(|b| crate::le::arr::<4>(&b, 0)) };
+    let room = room.map_or(a.len(), |b| u32::from_le_bytes(b) as usize);
+    put(addr, &a[..room.min(a.len())]);
+    if lenp != 0 {
+        put(lenp, &(a.len() as u32).to_le_bytes());
+    }
+}
+
+/// `setsockopt(IPPROTO_IPV6, IPV6_V6ONLY)` on an internet socket; `None`: another option or descriptor.
+fn sock_only_v6(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    if (level, opt) != (IPPROTO_IPV6, IPV6_V6ONLY) {
+        return None;
+    }
+    let id = sock_id(fd)?;
+    if len < 4 {
+        return Some(-EINVAL);
+    }
+    Some(get(val, 4).map_or(-EFAULT, |b| crate::socket::set_only_v6(id, b != [0; 4])))
+}
+
+const IPPROTO_IPV6: u64 = 41;
+const IPV6_V6ONLY: u64 = 26;
+
 fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> Res {
     // read before the look at the socket: data or an end arriving right after still ends the wait
     let seen = crate::socket::gen(id);
     match crate::socket::recv(id, n.min(1 << 20) as usize, flags & 2 != 0) {
         crate::socket::Recv::Data(d, from) => {
             if let (Some((ip, port)), true) = (from, addr != 0) {
-                put(addr, &crate::socket::make_addr(ip, port));
-                if lenp != 0 {
-                    put(lenp, &16u32.to_le_bytes());
-                }
+                put_addr(id, addr, lenp, ip, port);
             }
             sock_done(id, false, Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT }))
         }
@@ -3987,7 +4053,7 @@ const SOCK_PIECE: usize = 1 << 16;
 /// the window yet is sent after the peer's acknowledgement makes room (the call is continued, see
 /// [`Res::Partial`]; nothing fits: wait and repeat). A nonblocking socket returns what fit, or
 /// EAGAIN. A continued call reports the sum, also when the rest fails.
-fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>, dontwait: bool) -> Res {
+fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<(crate::socket::Ip, u16)>, dontwait: bool) -> Res {
     // read before the attempt: an acknowledgement that makes room right after still ends the wait
     let seen = crate::socket::gen(id);
     let (sent, r) = send_pieces(id, buf, first, want, to);
@@ -4019,7 +4085,7 @@ fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 
 /// Send `first`, then further pieces of the caller's `buf` as long as each one went out whole and
 /// less than `want` is sent (a datagram is one piece: it is sent whole or not at all). Returns the
 /// bytes sent and the result of the last attempt when it was an error (otherwise 0).
-fn send_pieces(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 4], u16)>) -> (usize, i64) {
+fn send_pieces(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<(crate::socket::Ip, u16)>) -> (usize, i64) {
     let mut piece = first;
     let mut sent = 0usize;
     loop {
@@ -4213,8 +4279,7 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
                 off += k;
             }
             if let (Some((ip, port)), true) = (from, name != 0) {
-                put(name, &crate::socket::make_addr(ip, port));
-                put(m + 8, &16u32.to_le_bytes());
+                put_addr(id, name, m + 8, ip, port);
             }
             put(m + 40, &0u64.to_le_bytes());
             put(m + 48, &0u32.to_le_bytes());
@@ -4289,8 +4354,7 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
     if peer && port == 0 {
         return -107;
     }
-    put(addr, &crate::socket::make_addr(ip, port));
-    put(lenp, &16u32.to_le_bytes());
+    put_addr(id, addr, lenp, ip, port);
     0
 }
 
@@ -4302,9 +4366,10 @@ fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let (stream, listens) = crate::socket::kind(id);
     let v: i32 = match (level, opt) {
         (1, 4) => -(crate::socket::pending_error(id) as i32),
-        // SO_TYPE, SO_DOMAIN (AF_INET), SO_PROTOCOL (TCP / UDP)
+        // SO_TYPE, SO_DOMAIN (AF_INET, AF_INET6), SO_PROTOCOL (TCP / UDP)
         (1, 3) => if stream { 1 } else { 2 },
-        (1, 39) => 2,
+        (1, 39) => if crate::socket::is_v6(id) { 10 } else { 2 },
+        (IPPROTO_IPV6, IPV6_V6ONLY) => crate::socket::only_v6(id) as i32,
         (1, 38) => if stream { 6 } else { 17 },
         // SO_ACCEPTCONN
         (1, 30) => listens as i32,
@@ -4844,6 +4909,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             io_done: 0,
             watch: Vec::new(),
             blocked_at: 0,
+            looks: (0, false),
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)

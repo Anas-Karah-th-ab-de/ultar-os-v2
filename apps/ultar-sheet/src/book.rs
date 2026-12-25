@@ -93,6 +93,8 @@ pub struct Book {
     pub format: Format,
     /// How the file looked when it was read or last saved here (`crate::saving`).
     pub stamp: Option<ultar_office::stamp::Stamp>,
+    /// What the file holds that a save here loses (`crate::saving`).
+    pub lossy: Vec<&'static str>,
     calc: Calc,
     undo: Vec<Step>,
     redo: Vec<Step>,
@@ -120,6 +122,7 @@ impl Book {
             kept: None,
             format,
             stamp: None,
+            lossy: Vec::new(),
             calc: Calc::new(excel_now()),
             undo: Vec::new(),
             redo: Vec::new(),
@@ -166,10 +169,10 @@ impl Book {
         self.kept.as_ref().is_some_and(|(_, k)| k.read_only())
     }
 
-    /// Saves `bytes` into the handed-over file the workbook lives in, whole or not at all.
-    pub fn save_kept(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        match &mut self.kept {
-            Some((_, kept)) => kept.save(bytes),
+    /// Another handle on that file, to save on a thread of its own (`crate::saving`).
+    pub(crate) fn kept_twin(&self) -> std::io::Result<ultar_pick::Kept> {
+        match &self.kept {
+            Some((_, kept)) => kept.twin(),
             None => Err(std::io::ErrorKind::NotFound.into()),
         }
     }

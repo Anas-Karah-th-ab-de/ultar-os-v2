@@ -32,9 +32,71 @@ fn layout(engine: &mut TextEngine, lang: Lang) -> Vec<(FontId, u16)> {
 fn a_script_without_a_pack_has_no_glyphs() {
     let mut engine = TextEngine::new().unwrap();
     let style = TextStyle::new(16.0, Lang::En);
-    // no pack for Thai is installed: the letters are the "missing" glyph 0
-    let thai = engine.layout("ไทย", &style, None);
-    assert!(thai.glyphs.iter().all(|g| g.id == 0), "{:?}", thai.glyphs);
+    // no pack for Devanagari is installed: the letters are the "missing" glyph 0
+    let hindi = engine.layout("नमक", &style, None);
+    assert!(hindi.glyphs.iter().all(|g| g.id == 0), "{:?}", hindi.glyphs);
+    assert!(!font_packs::drawable("नमक"));
+}
+
+/// The packs beside the embedded faces (OFFEN-PLAN 1.5): arrows, dingbats, symbols, the older
+/// emoticons and Thai are drawn in every language; an emoji no pack has is known as such.
+#[test]
+fn symbols_emoticons_and_thai_have_glyphs() {
+    let mut engine = TextEngine::new().unwrap();
+    for text in ["←↑→↓", "☀☂★☎☺♪⚙✈✉✓✗", "❤ 😀😂", "❤\u{FE0F}", "ภาษาไทย"]
+    {
+        for lang in [Lang::En, Lang::Ar] {
+            let l = engine.layout(text, &TextStyle::new(16.0, lang), None);
+            assert!(!l.glyphs.is_empty());
+            assert!(l.glyphs.iter().all(|g| g.id != 0), "{text}: {:?}", l.glyphs);
+        }
+        assert!(font_packs::drawable(text), "{text}");
+    }
+    assert!(!font_packs::drawable("🦭"), "in no shipped face");
+}
+
+/// What `scripts/font-packs.sh` puts into the image: folders the toolkit reads, each with its
+/// licence and faces that have the script's characters.
+#[test]
+fn the_image_gets_a_pack_for_every_shipped_script() {
+    let out = std::env::temp_dir().join(format!("ultar-ui-packs-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/font-packs.sh");
+    let made = std::process::Command::new("sh")
+        .arg(script)
+        .arg(&out)
+        .status();
+    assert!(made.unwrap().success());
+    for (name, text) in [
+        ("Hebr", SHALOM),
+        ("Zsym", "✓→☺😀"),
+        ("Thai", "ภาษาไทย"),
+        ("Hans", "中文文件ひらカナ"),
+        ("Kore", "한국어"),
+    ] {
+        assert!(font_packs::valid_script(name));
+        let (mut licence, mut faces) = (false, 0);
+        for entry in std::fs::read_dir(out.join(name)).unwrap() {
+            let path = entry.unwrap().path();
+            let file = path.file_name().unwrap().to_string_lossy().into_owned();
+            licence |= file.starts_with("LICENSE") || file == "OFL.txt";
+            if !file.ends_with(".ttf") {
+                continue;
+            }
+            faces += 1;
+            let bytes = std::fs::read(&path).unwrap();
+            assert!(bytes.len() as u64 <= font_packs::MAX_FILE_BYTES, "{file}");
+            let face = rustybuzz::Face::from_slice(&bytes, 0).unwrap();
+            for ch in text.chars().filter(|c| !c.is_whitespace()) {
+                assert!(face.glyph_index(ch).is_some(), "{file}: {ch}");
+            }
+        }
+        assert!(
+            licence && (1..=font_packs::MAX_FILES).contains(&faces),
+            "{name}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&out);
 }
 
 #[test]

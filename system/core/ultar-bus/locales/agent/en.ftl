@@ -26,6 +26,7 @@ agent.model.memory = There is too little free memory for the language model now.
 agent.model.resting = The language model rests now because the battery is low or the device is too hot. Connect the charger or let it cool down, then ask again.
 agent.model.too_long = This request is too long for the language model. Ask for a smaller part.
 agent.model.slow = The language model took too long, so I stopped it. Ask again, or more briefly.
+agent.model.limit = The limit for the cloud model is reached, so nothing was sent. It counts anew with the next day or month.
 agent.model.gone = The language model stopped while it was answering. It starts again by itself; ask again in a moment.
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
@@ -50,6 +51,9 @@ agent.action.open_app = Open the app {arg0}
 agent.action.store_show = Open the Store at {arg0}
 agent.action.flow_save = Keep the flow "{arg0}" ({arg1}) with these steps: {arg2}
 agent.action.flow_run = Run the flow "{arg0}" now
+agent.action.usual_save = Keep the open apps as "{arg0}"
+agent.action.start_usual = Open the apps kept as "{arg0}"
+agent.action.usual_delete = Forget the apps kept as "{arg0}"
 agent.action.wifi = Switch Wi-Fi on or off (on = {arg0})
 agent.action.bluetooth = Switch Bluetooth on or off (on = {arg0})
 agent.action.airplane = Switch airplane mode on or off (on = {arg0})

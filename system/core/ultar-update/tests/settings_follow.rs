@@ -19,6 +19,7 @@ use ultar_update::busfront::{serve, BusPublisher};
 use ultar_update::contract::{GetPolicy, PolicyMessage};
 use ultar_update::follow::{follow_settings, follow_volumes};
 use ultar_update::notify::{BusPost, NotifyingPublisher, AVAILABLE_KEY, USB_KEY};
+use ultar_update::runstate::RunState;
 use ultar_update::settings::{Ceiling, UpdateSettings};
 
 const UPDATED: &str = "system.updated";
@@ -156,6 +157,7 @@ struct Rig2 {
     settings: Arc<Mutex<UpdateSettings>>,
     published: Arc<Mutex<Option<Vec<u8>>>>,
     service: Client,
+    run_state: Arc<RunState>,
     _server: std::thread::JoinHandle<()>,
 }
 
@@ -183,7 +185,14 @@ fn rig2(ceiling: Ceiling) -> Rig2 {
     let server = std::thread::spawn(move || serve(serving, endpoint));
     follow_settings(core.clone(), service.clone(), ceiling, settings.clone());
     let roots = vec![device.dir.path().join("usb")];
-    follow_volumes(service.clone(), roots, settings.clone(), poster);
+    let run_state = Arc::new(RunState::default());
+    follow_volumes(
+        service.clone(),
+        roots,
+        settings.clone(),
+        poster,
+        run_state.clone(),
+    );
     Rig2 {
         _broker: broker,
         dir,
@@ -192,6 +201,7 @@ fn rig2(ceiling: Ceiling) -> Rig2 {
         settings,
         published,
         service,
+        run_state,
         _server: server,
     }
 }
@@ -354,6 +364,21 @@ fn notifies_through_notifyd_while_switched_on() {
     );
 }
 
+/// The state of `ultar-volumed` with one plugged-in drive.
+fn one_drive(id: &str, name: &str, at: &std::path::Path) -> VolumesState {
+    VolumesState {
+        mounted: vec![Mounted {
+            id: id.into(),
+            name: name.into(),
+            uri: format!("file://{}", at.display()),
+            internal: false,
+            ..Mounted::default()
+        }],
+        ejected: Vec::new(),
+        formatting: Vec::new(),
+    }
+}
+
 #[test]
 fn offers_an_update_from_a_plugged_in_drive() {
     let rig = rig2(Ceiling::default());
@@ -365,23 +390,31 @@ fn offers_an_update_from_a_plugged_in_drive() {
     let new = release((0, 7, 1), 2);
     rig.device.write_bundle("update.uup", &new);
     let stick = rig.device.dir.path().join("usb");
-    let mounted = VolumesState {
-        mounted: vec![Mounted {
-            id: "sdb1".into(),
-            name: "STICK".into(),
-            uri: format!("file://{}", stick.display()),
-            internal: false,
-            ..Mounted::default()
-        }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
-    };
+    let mounted = one_drive("sdb1", "STICK", &stick);
     volumed.publish(&mounted).unwrap();
     wait_titles(&notes, "drive offer", |t| t.iter().any(|k| k == USB_KEY));
     // The same drive is not offered again on a later state event.
     volumed.publish(&mounted).unwrap();
     std::thread::sleep(Duration::from_millis(200));
     assert_eq!(notes.titles().iter().filter(|t| *t == USB_KEY).count(), 1);
+    // Nor by the next run of the service (OFFEN-PLAN 3.6), which gets the held state anew …
+    let poster = Arc::new(BusPost(rig.service.clone()));
+    let again = |run_state| {
+        let roots = vec![stick.clone()];
+        let settings = rig.settings.clone();
+        follow_volumes(
+            rig.service.clone(),
+            roots,
+            settings,
+            poster.clone(),
+            run_state,
+        );
+        std::thread::sleep(Duration::from_millis(300));
+        volumed.publish(&mounted).unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+        notes.titles().iter().filter(|t| *t == USB_KEY).count()
+    };
+    assert_eq!(again(rig.run_state.clone()), 1);
 
     // Switched off: a newly plugged drive is not offered.
     settingsd.set("updates.offline_usb", SettingValue::Flag(false));
@@ -393,17 +426,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    let other = VolumesState {
-        mounted: vec![Mounted {
-            id: "sdc1".into(),
-            name: "OTHER".into(),
-            uri: format!("file://{}", stick.display()),
-            internal: false,
-            ..Mounted::default()
-        }],
-        ejected: Vec::new(),
-        formatting: Vec::new(),
-    };
+    let other = one_drive("sdc1", "OTHER", &stick);
     volumed.publish(&other).unwrap();
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(notes.titles().iter().filter(|t| *t == USB_KEY).count(), 1);

@@ -198,6 +198,10 @@ pub fn of(path: &str) -> Option<Attr> {
             let mode = if path == "/dev/ultar/medium" { 0o440 } else { 0o660 };
             return Some(Attr { mode: S_IFBLK | mode, uid: 0, gid: crate::rawpart::INSTALLER_ID });
         }
+        // an ejected drive (rawpart/wechsel.rs): the drive service's alone
+        if path.starts_with("/dev/ultar/wechsel/") {
+            return Some(Attr { mode: S_IFBLK | 0o600, uid: crate::rawpart::wechsel::VOLUMED_ID, gid: 0 });
+        }
         // a terminal's slave: its owner's, group tty, like devpts' mode=0620
         if let Some(owner) = path.strip_prefix("/dev/pts/").and_then(|n| n.parse().ok()).and_then(crate::pty::owner) {
             return Some(Attr { mode: S_IFCHR | 0o620, uid: owner, gid: 5 });
@@ -438,7 +442,10 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
 fn fd_path(fd: u64) -> Result<String, i64> {
     use crate::proc::FdKind;
     with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { path, .. }) | Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
+        // the file it is now, after a rename too; one without a name never means what stands at its old
+        // name now (ofile/gone.rs)
+        Some(FdKind::File { of, .. }) => of.path().ok_or(-2),
+        Some(FdKind::Dir { path, .. }) => Ok(path.clone()),
         Some(_) => Err(-EINVAL),
         None => Err(-9),
     })

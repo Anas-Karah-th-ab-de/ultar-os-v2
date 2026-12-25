@@ -29,10 +29,10 @@ on:
         description: "apps: only these (crate, binary or short name, space-separated; empty = all of apps.list)"
         default: ""
       remove:
-        description: "apps: take these apps out of the store (app ids, space-separated; built into the delivery, so the approval covers it)"
+        description: "apps: take these out of the store (ids of apps or of components foreign.…, space-separated; built into the delivery, so the approval covers it)"
         default: ""
       model:
-        description: "models: id of a manifest in tools/release/models (its parts go on sticks: model-stick.sh)"
+        description: "models: id in tools/release/models (<id>.quelle.toml: fetched, cut, parts in the release; <id>.modelpack.toml: manifest only, parts on sticks)"
         default: ""
       runtime:
         description: "components: which runtime"
@@ -230,8 +230,17 @@ jobs:
             mv out/upload/ultar-component-*.zip delivery-in/ ;;
           models)
             case "$MODEL" in ''|*[!a-z0-9._-]*) echo "::error::model id '$MODEL'"; exit 1 ;; esac
-            [ -f "tools/release/models/$MODEL.modelpack.toml" ] || { echo "::error::no tools/release/models/$MODEL.modelpack.toml"; exit 1; }
-            cp "tools/release/models/$MODEL.modelpack.toml" delivery-in/ ;;
+            if [ -f "tools/release/models/$MODEL.quelle.toml" ]; then
+              # fetched in the pinned version (size, SHA-256, licence checked), cut into parts (OFFEN-PLAN 5.14d)
+              cargo build -q --locked --release -p ultar-modelpack --bin ultar-modelpack
+              ULTAR_MODELPACK=$PWD/target/release/ultar-modelpack python3 -I tools/release/modell-holen.py holen \
+                "tools/release/models/$MODEL.quelle.toml" "$RUNNER_TEMP/modell" delivery-in
+              rm -rf "$RUNNER_TEMP/modell"
+            elif [ -f "tools/release/models/$MODEL.modelpack.toml" ]; then
+              cp "tools/release/models/$MODEL.modelpack.toml" delivery-in/
+            else
+              echo "::error::no tools/release/models/$MODEL.quelle.toml or .modelpack.toml"; exit 1
+            fi ;;
           update|os)
             set -o pipefail   # a failed build must not go on behind tee
             EDITION=$EDITION UPDATE_CHANNEL=$CHANNEL bash tools/release/build-release.sh | tee build.log

@@ -26,6 +26,7 @@ const P_CMD: u64 = 0x18;
 const P_TFD: u64 = 0x20;
 const P_SIG: u64 = 0x24;
 const P_SSTS: u64 = 0x28;
+const P_SCTL: u64 = 0x2c;
 const P_SERR: u64 = 0x30;
 const P_CI: u64 = 0x38;
 
@@ -34,6 +35,11 @@ const CMD_FRE: u32 = 1 << 4;
 const CMD_FR: u32 = 1 << 14;
 const CMD_CR: u32 = 1 << 15;
 const IS_TFES: u32 = 1 << 30;
+/// Task file: busy or data requested.
+const TFD_BUSY: u32 = 0x88;
+
+/// Longest wait for one command: a disk that spins up again or rereads a weak sector takes seconds.
+const BEFEHL_MS: u64 = 10_000;
 
 const ATA_IDENTIFY: u8 = 0xec;
 const ATA_READ_DMA_EXT: u8 = 0x25;
@@ -122,6 +128,17 @@ struct Disk {
     sectors: u64,
     /// Seriennummer aus IDENTIFY (Wörter 10–19)
     serial: String,
+    /// The port did not stop: the drive may still use the buffers, nothing is sent any more.
+    tot: bool,
+    versuche: ultar_ringe::neustart::Versuche,
+}
+
+/// How a command ended without success.
+enum Ende {
+    /// The drive reports an error (task file).
+    Fehler(u32),
+    /// No answer in time, or the drive stayed busy before it.
+    Still(&'static str),
 }
 
 impl Disk {
@@ -130,9 +147,9 @@ impl Disk {
         let p = self.port;
         let over = || r(p + P_CI) & 1 == 0 || r(p + P_IS) & IS_TFES != 0;
         let Some((hba_is, bit)) = self.irq else {
-            return wait(over, 5000);
+            return wait(over, BEFEHL_MS);
         };
-        let done = LINE.wait(crate::arch::uptime_ms() + 5000, over);
+        let done = LINE.wait(crate::arch::uptime_ms() + BEFEHL_MS, over);
         // acknowledged here, not in the handler: port first, then the controller's bit, so
         // that the next completion raises the interrupt again
         w(p + P_IS, r(p + P_IS));
@@ -140,11 +157,68 @@ impl Disk {
         done
     }
 
-    /// ATA-Befehl über Slot 0 ausführen; `bytes` Daten vom Gerät nach `self.data`
+    /// ATA-Befehl ausführen; `bytes` Daten vom Gerät nach `self.data`. Nach jedem Fehlschlag wird der Port neu
+    /// gestartet, bevor irgendetwas anderes geschieht (OFFEN-PLAN 7.18): der Controller hält nach einem Fehler die
+    /// Befehlsliste an – ohne Neustart war die Platte nach dem ersten unlesbaren Sektor bis zum nächsten Einschalten
+    /// verloren –, und ein Befehl ohne Antwort läuft weiter und griffe in den Puffer des nächsten. Ein Befehl ohne
+    /// Antwort wird einmal wiederholt.
     fn ata(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> Result<()> {
+        if self.tot {
+            return Err("SATA: Port steht nicht still, Laufwerk abgeschaltet".into());
+        }
+        let mut what = "";
+        for _ in 0..2 {
+            match self.versuch(cmd, lba, count, bytes) {
+                Ok(()) => return Ok(()),
+                Err(Ende::Fehler(tfd)) => {
+                    self.port_neu("ATA-Fehler")?;
+                    return Err(format!("ATA-Fehler (TFD {tfd:#x})"));
+                }
+                Err(Ende::Still(w)) => {
+                    what = w;
+                    self.port_neu(w)?;
+                    if !self.versuche.noch_einmal(crate::arch::uptime_ms()) {
+                        break;
+                    }
+                }
+            }
+        }
+        Err(what.into())
+    }
+
+    /// Port anhalten und wieder starten (AHCI 1.3.1, 6.2.2): danach läuft kein Befehl mehr. Hält er nicht an oder bleibt
+    /// das Laufwerk beschäftigt, wird die Verbindung neu aufgebaut (COMRESET, 10.4.2).
+    fn port_neu(&mut self, why: &str) -> Result<()> {
         let p = self.port;
-        if !wait(|| r(p + P_TFD) & 0x88 == 0, 1000) {
-            return Err("Laufwerk beschäftigt".into());
+        crate::kprintln!("[ahci] {}: {why} (TFD {:#x}, SERR {:#x}), Port neu gestartet", self.name, r(p + P_TFD), r(p + P_SERR));
+        w(p + P_CMD, r(p + P_CMD) & !CMD_ST);
+        let mut still = wait(|| r(p + P_CMD) & CMD_CR == 0, 500);
+        if !still || r(p + P_TFD) & TFD_BUSY != 0 {
+            w(p + P_SCTL, (r(p + P_SCTL) & !0xf) | 1);
+            crate::arch::sleep_us(2000);
+            w(p + P_SCTL, r(p + P_SCTL) & !0xf);
+            wait(|| r(p + P_SSTS) & 0xf == 3, 1000);
+            still = wait(|| r(p + P_CMD) & CMD_CR == 0, 500);
+        }
+        if !still {
+            self.tot = true;
+            return Err("SATA: Port hält nicht an, Laufwerk abgeschaltet".into());
+        }
+        w(p + P_SERR, 0xffff_ffff);
+        w(p + P_IS, 0xffff_ffff);
+        if let Some((hba_is, bit)) = self.irq {
+            w(hba_is, bit);
+        }
+        wait(|| r(p + P_TFD) & TFD_BUSY == 0, 5000);
+        w(p + P_CMD, r(p + P_CMD) | CMD_ST);
+        Ok(())
+    }
+
+    /// Ein Versuch über Slot 0.
+    fn versuch(&mut self, cmd: u8, lba: u64, count: u16, bytes: usize) -> core::result::Result<(), Ende> {
+        let p = self.port;
+        if !wait(|| r(p + P_TFD) & TFD_BUSY == 0, 1000) {
+            return Err(Ende::Still("Laufwerk beschäftigt"));
         }
         // Befehlstabelle: H2D-Register-FIS (Norm Abschnitt 4.2.3, SATA 10.5.6)
         let mut fis = [0u8; 16];
@@ -187,10 +261,11 @@ impl Disk {
         let done = self.finished();
         let tfd = r(p + P_TFD);
         if !done {
-            return Err("Zeitüberschreitung".into());
+            return Err(Ende::Still("Zeitüberschreitung"));
         }
+        // (with the interrupt `finished` has acknowledged the port's status already: the task file says it, too)
         if r(p + P_IS) & IS_TFES != 0 || tfd & 1 != 0 {
-            return Err(format!("ATA-Fehler (TFD {:#x})", tfd));
+            return Err(Ende::Fehler(tfd));
         }
         Ok(())
     }
@@ -258,7 +333,7 @@ impl Driver for Drv {
                 continue;
             }
             let Some((clb, ctba, data)) = port_init(DmaDev::of(d), p) else {
-                crate::kprintln!("[ahci] Port {i}: lässt sich nicht anhalten");
+                crate::kprintln!("[ahci] Port {i}: bleibt nicht stehen");
                 continue;
             };
             // Signatur kommt mit dem ersten FIS vom Gerät (erst nach FRE gültig)
@@ -273,7 +348,7 @@ impl Driver for Drv {
                 w(p + P_IE, PORT_IE);
                 (abar + HBA_IS, 1u32 << i)
             });
-            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new() };
+            let mut disk = Disk { name: String::new(), port: p, irq, clb, ctba, data, sectors: 0, serial: String::new(), tot: false, versuche: Default::default() };
             if let Err(e) = disk.ata(ATA_IDENTIFY, 0, 0, 512) {
                 crate::kprintln!("[ahci] Port {i}: IDENTIFY {e}");
                 continue;
@@ -355,6 +430,9 @@ impl BlockDev for Disk {
     fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
         for (i, chunk) in buf.chunks(MAXB).enumerate() {
             let start = lba + (i * MAXB / 512) as u64;
+            if self.tot {
+                return Err("SATA: Laufwerk abgeschaltet".into());
+            }
             // SAFETY: at most MAXB bytes into `data`; no command runs between two `ata` calls.
             unsafe { core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len()) };
             self.ata(ATA_WRITE_DMA_EXT, start, (chunk.len() / 512) as u16, chunk.len())?;

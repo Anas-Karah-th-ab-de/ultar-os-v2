@@ -9,7 +9,9 @@
 //! Before, each descriptor held its own copy and the last close won (`ps > file` over an existing
 //! file came out empty: the shell's empty copy replaced what its child had written).
 
+mod gone;
 mod large;
+pub use gone::{gone, host_of, leaving, Gone};
 pub use large::{read_fd, spooled_of};
 
 use crate::fs::piece;
@@ -29,6 +31,8 @@ pub struct Content {
     /// Where the content is stored: the path it was opened at, the new one after a rename, `None`
     /// after the file was removed (what is written then is not stored, as on Linux).
     pub path: Option<String>,
+    /// Mode and owner the file had when its name went away (gone.rs), for `fstat`.
+    left: Option<crate::perm::Attr>,
     /// The file is written to its disk piece by piece (it grew beyond what is held in memory):
     /// `data` is then only the part after the pieces.
     spool: Option<Spooled>,
@@ -332,7 +336,7 @@ fn shared(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<Mutex<Content>>> {
     if let Some(c) = open.iter().find(|(p, _)| p == path).and_then(|(_, w)| w.upgrade()) {
         return Some(c);
     }
-    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), spool: None })));
+    let content = crate::heap::kernel(|| Arc::new(Mutex::new(Content { data: stored, dirty: false, path: Some(String::from(path)), left: None, spool: None })));
     // the list is shared: its growth belongs to the kernel, not to the caller's group (a 256-byte
     // list grown in a cell stayed charged to the removed cell, GRENZTEST OFFEN-PLAN 3.24)
     if !crate::heap::kernel(|| crate::mem::try_reserve(&mut open, 1)) {

@@ -49,6 +49,8 @@ pub enum Place {
     Stick,
     /// Installed on this device (and not on a drive right now).
     Installed,
+    /// On the store server.
+    Server,
 }
 
 /// One pack the service knows.

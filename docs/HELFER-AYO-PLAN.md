@@ -87,10 +87,10 @@ Zustände (Randleuchten + Figur): **Ruhe** · **Hört zu** · **Denkt** · **Spr
 | Stufe | Stand | Vorhanden | Offen |
 |---|---|---|---|
 | P1 | teilweise | Karte am Bus (`agent.card`), Schnellfrage mit fünf Reitern, wachsende Antwort, Figur mit festem Platz, `agent.cancel`, `assistant.incognito` | Randleuchten, Handy-Blatt für freie Fragen (Tafeln fehlen): 5.4 |
-| P2 | teilweise | `AskMode::Screen`/`Clip` am Bus, Reiter „Bildschirm“ und „Markierung“, Werkzeug `see_screen` (über die Texterkennung) | der Vertrag `sight.*` (H3): 5.2a; H11 am 05.12. nicht geprüft |
+| P2 | teilweise | `AskMode::Screen`/`Clip` am Bus, Reiter „Bildschirm“ und „Markierung“, Werkzeug `see_screen` (über die Texterkennung), Fenster vorn (`capture.focus`), Kennwortfelder geschwärzt | `sight.tree`, `sight.at`, `sight.region` (H3): 5.2a; H11 am 05.12. nicht geprüft |
 | P3 | teilweise | sieben Werkzeuge in `ultar-agentd` (`toolbox_memory.rs`) – einen eigenen Dienst `ultar-memoryd`/`ultar-tasksd` gibt es nicht; seit 23.12.2026 je Person getrennt | Ringe (Tafel fehlt): 5.3a |
 | P4 | teilweise | Dienst `ultar-voiced` ist im Abbild (`docs/integration/ultar-voiced.md`); Umfang (Weckwort, Stimmprofil, H4, H14) am 05.12. nicht geprüft | kein eigener Punkt in OFFEN-PLAN |
-| P5 | offen | – | Tafeln für die Karte „Machen / Nicht jetzt“ und „Gewohnt“ fehlen: 5.3b |
+| P5 | teilweise | „Gewohnt“ als Werkzeuge ohne Fensterplätze (`usual_save`, `start_usual`) | `session.snapshot` mit Fensterplätzen; Tafeln für die Karte „Machen / Nicht jetzt“ und „Gewohnt“ fehlen: 5.3b |
 | P6 | teilweise | Dokumente lesen über Ultar Office und die Apps des Systems, lokaler Index (`find_documents`), Quellen unter der Antwort, `web_lookup` nach Ja im Systemdialog | Lauf über das echte Netz und am Gerät: 5.3c |
 
 Dazu in OFFEN-PLAN: Modell und Modell-Dienst 5.1a–f, Werkzeuge für den Store und Updates 5.5a/b.

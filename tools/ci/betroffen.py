@@ -148,13 +148,13 @@ def package_dirs(crates):
     return out
 
 
-def path_deps(folder):
+def path_deps(folder, kinds=("dependencies", "build-dependencies")):
     """Folders of the path dependencies of the crate in <folder> (normal, build, every target; optional ones too)."""
     manifest = tomllib.loads((folder / "Cargo.toml").read_text())
     workspace = tomllib.loads((ROOT / "Cargo.toml").read_text()).get("workspace", {}).get("dependencies", {})
-    tables = [manifest.get(t, {}) for t in ("dependencies", "build-dependencies")]
+    tables = [manifest.get(t, {}) for t in kinds]
     for spec in manifest.get("target", {}).values():
-        tables += [spec.get(t, {}) for t in ("dependencies", "build-dependencies")]
+        tables += [spec.get(t, {}) for t in kinds]
     out = []
     for table in tables:
         for name, dep in table.items():
@@ -256,6 +256,70 @@ def area_of(path, crates, fuzzed=()):
     return "unknown", EVERY
 
 
+# a path that leaves its folder, in a string of the source: include_str!, CARGO_MANIFEST_DIR joined with it, a tool called
+OUTSIDE = re.compile(r'(include(?:_str|_bytes)?!\(\s*|path\s*=\s*)?"((?:/?\.\./)+[\w./-]*|/?(?:\.\./)*\.\.)"')
+
+
+def reads_outside(crate):
+    """The repository paths outside <crate> its sources name and that exist: relative to the file in include!/#[path],
+    otherwise to the crate's folder (CARGO_MANIFEST_DIR, the folder a test runs in)."""
+    out = set()
+    for f in (ROOT / crate).rglob("*.rs"):
+        if "target" in f.relative_to(ROOT).parts:
+            continue
+        for m in OUTSIDE.finditer(f.read_text(encoding="utf-8", errors="replace")):
+            full = ((f.parent if m.group(1) else ROOT / crate) / m.group(2).lstrip("/")).resolve()
+            if (full == ROOT or ROOT in full.parents) and full.exists():
+                rel = full.relative_to(ROOT).as_posix()
+                if not (rel + "/").startswith(crate):
+                    out.add("" if rel == "." else rel)
+    return out
+
+
+def test_packages(paths, crates):
+    """The workspace packages whose tests a change of <paths> can reach, or None for all of them: the crates changed,
+    every crate that depends on one (also only for its tests), and every crate whose sources name a changed path or a
+    folder above a crate (its tests may walk the tree). A path outside the crates that the job `test` runs for: all."""
+    changed = set()
+    for path in paths:
+        name, jobs = area_of(path, crates)
+        if name == "crate":
+            changed.add(next(c for c in crates if path.startswith(c)))
+        elif "test" in jobs:
+            return None
+    users = {}
+    for c in crates:
+        for dep in path_deps(ROOT / c, ("dependencies", "build-dependencies", "dev-dependencies")):
+            users.setdefault(dep.resolve().relative_to(ROOT).as_posix() + "/", set()).add(c)
+    reached, todo = set(), list(changed)
+    while todo:
+        c = todo.pop()
+        if c not in reached:
+            reached.add(c)
+            todo += users.get(c, ())
+    for c in set(crates) - reached:
+        for r in reads_outside(c):
+            above = r == "" or any(k.startswith(r + "/") and k != r + "/" for k in crates)
+            if above or any(p == r or p.startswith(r + "/") for p in paths):
+                reached.add(c)
+                break
+    names = {folder: name for name, folder in package_dirs(crates).items()}
+    return sorted(names[c] for c in reached if c in names)
+
+
+def report_tests(paths, crates):
+    """The output `pakete` for the job `test` of a single pull request: `-p <name> …`, empty for the workspace."""
+    try:
+        names = test_packages(paths, crates)
+    except Exception as e:                        # fail open: every test runs
+        print(f"betroffen.py: tests not narrowed ({type(e).__name__}: {e})", file=sys.stderr)
+        names = None
+    print("tests of: " + ("the whole workspace" if names is None else f"{len(names)} of {len(crates)} packages: {' '.join(names)}"))
+    if os.environ.get("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+            f.write(f"pakete={'' if not names else ' '.join('-p ' + n for n in names)}\n")
+
+
 def choose(paths, crates, fuzzed=(), partial=None):
     """{job: [why, ...]} for every job that has to run; why = 'area: path'. partial: {job: folders} of the QEMU jobs
     that build only a part (PARTIAL_QEMU); a crate outside a job's folders does not run it. None: every one runs."""
@@ -352,6 +416,17 @@ PARTIAL_CASES = (
 )
 
 
+# (change, paths, packages that must be tested, packages that must not); None: the whole workspace
+TEST_CASES = (
+    ("an app only", ["apps/ultar-tasks/src/main.rs"], {"ultar-tasks"}, {"ultar-audiod", "ultar-infer", "ultar-powerd"}),
+    ("a crate many use", ["system/core/ultar-bus/src/lib.rs"], {"ultar-bus", "ultar-sshd", "ultar-launcher"}, set()),
+    ("a file another crate's test reads", ["system/core/ultar-launcher/src/lib.rs"], {"ultar-launcher", "ultar-init"}, set()),
+    ("a service file", ["rootfs/etc/ultar/services/mesh.toml"], None, None),
+    ("documents beside a crate", ["docs/README.md", "apps/ultar-tasks/src/main.rs"], {"ultar-tasks"}, set()),
+    ("the lock file", ["Cargo.lock"], None, None),
+)
+
+
 def selftest(crates, fuzzed):
     bad = 0
     try:
@@ -380,6 +455,11 @@ def selftest(crates, fuzzed):
             print(f"FAIL  {name}: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
         else:
             print(f"ok    {name}: {', '.join(j for j in JOBS if j in got) or 'gate only'}")
+    for name, paths, has, hasnot in TEST_CASES:
+        got = test_packages(paths, crates)
+        wrong = got is not None if has is None else got is None or set(has) - set(got) or set(hasnot) & set(got)
+        bad += bool(wrong)
+        print(f"{'FAIL ' if wrong else 'ok   '} tests, {name}: {'the workspace' if got is None else f'{len(got)} packages'}")
     left = set(without_passed(everything("t"), {"fuzz": "U", "test": "U"}))
     if left != EVERY - {"fuzz", "test"}:
         bad += 1
@@ -433,6 +513,7 @@ def main(argv):
     if "--dateien" in argv:
         paths = argv[argv.index("--dateien") + 1:]
         report(choose(paths, crates, fuzzed), f"{len(paths)} path(s)")
+        report_tests(paths, crates)
         return 0
     base = argv[argv.index("--basis") + 1]
     passed = json.loads(Path(argv[argv.index("--bestanden") + 1]).read_text()) if "--bestanden" in argv else {}
@@ -463,23 +544,31 @@ def main(argv):
     if "--grob" in argv and why:
         why = everything(f"main: not only documentation")
     report(without_passed(why, passed), headline)
+    report_tests(changed_paths(base, crates)[0], crates)
     return 0
+
+
+def changed_paths(base, crates):
+    """(changed files with Cargo.lock replaced by the manifests of the members it reaches, these members or None)."""
+    paths = changed_since(base)
+    if "Cargo.lock" not in paths:
+        return paths, None
+    try:
+        members = lock_members(base, crates)
+    except Exception as e:                        # old lock not readable, a package outside the workspace: area cargo
+        print(f"betroffen.py: Cargo.lock as a whole ({type(e).__name__}: {e})", file=sys.stderr)
+        return paths, None
+    return [p for p in paths if p != "Cargo.lock"] + [m + "Cargo.toml" for m in members], members
 
 
 def selection(base, crates, fuzzed, partial):
     """({job: [why]}, headline) for the change base..HEAD; raises when git cannot read the base."""
-    paths = changed_since(base)
-    headline = f"{len(paths)} changed file(s) since {base[:12]}"
+    paths, members = changed_paths(base, crates)
+    headline = f"{len(changed_since(base))} changed file(s) since {base[:12]}"
     extra = {}
-    if "Cargo.lock" in paths:
-        try:
-            members = lock_members(base, crates)
-        except Exception as e:                    # old lock not readable, a package outside the workspace: area cargo
-            print(f"betroffen.py: Cargo.lock as a whole ({type(e).__name__}: {e})", file=sys.stderr)
-        else:
-            paths = [p for p in paths if p != "Cargo.lock"] + [m + "Cargo.toml" for m in members]
-            extra["supply_chain"] = ["cargo: Cargo.lock"]
-            headline += f"; Cargo.lock reaches {len(members)} crate(s)"
+    if members is not None:
+        extra["supply_chain"] = ["cargo: Cargo.lock"]
+        headline += f"; Cargo.lock reaches {len(members)} crate(s)"
     why = choose(paths, crates, fuzzed, partial)
     for job, reasons in extra.items():
         why.setdefault(job, []).extend(reasons)

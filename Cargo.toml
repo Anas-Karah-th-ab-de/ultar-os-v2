@@ -5,6 +5,7 @@ members = [
     "system/core/ultar-brand",
     "system/core/ultar-catalog",
     "system/core/ultar-modelpack",
+    "system/core/ultar-prueffreigabe",
     "system/core/ultar-i18n",
     "system/core/ultar-update",
     "system/core/ultar-slots",
@@ -186,6 +187,11 @@ strip = true
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
+# SVG im Bildbetrachter: Filter rechnen über jedes Pixel (im Testbau sonst Minuten)
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.tiny-skia]
+opt-level = 3
 
 # Oberfläche: auf Geschwindigkeit optimiert (Software-Rendering); alles andere auf Größe
 [profile.release.package.ultar-shell]
@@ -197,6 +203,12 @@ opt-level = 3
 
 # Oberflächen-Werkzeugkasten: zeichnet jedes Bild (Budget 8 ms PC / 16 ms Telefon)
 [profile.release.package.ultar-ui]
+opt-level = 3
+
+# SVG im Bildbetrachter
+[profile.release.package.resvg]
+opt-level = 3
+[profile.release.package.tiny-skia]
 opt-level = 3
 
 # Schrift (Setzen/Rastern) läuft in jedem Bild: auf Geschwindigkeit statt Größe

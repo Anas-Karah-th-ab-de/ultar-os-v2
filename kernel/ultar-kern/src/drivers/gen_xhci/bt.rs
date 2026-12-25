@@ -372,6 +372,8 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
             // halted (stall, babble, transaction error): reset later in `recover`, not here – a
             // reset waits for a command completion, which runs this function again
             b.halted |= if ev { 1 } else { 2 };
+            // (the reader's next look does it)
+            crate::waitkey::Key::BLUETOOTH.changed(crate::kernspeed::Src::Bluetooth);
             return true;
         }
         b.arrived(dci, part, td.saturating_sub(left) as usize);
@@ -383,12 +385,18 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
     true
 }
 
+/// Whether a program has one of controller `hc` open.
+pub(super) fn held(hc: usize) -> bool {
+    BTS.lock().iter().any(|b| b.hc == hc && b.open)
+}
+
 /// The device in `slot` left: its controllers go away (open descriptors read `ENODEV`).
 pub(super) fn remove(hc: &mut Hc, slot: u32) {
     let mut list = BTS.lock();
     for b in list.iter().filter(|b| b.hc == hc.index && b.slot == slot) {
         crate::kprintln!("[bt] hci{}: removed", b.index);
         [b.ev.buf, b.acl.buf, b.out.1].into_iter().for_each(free_dma_page);
+        crate::waitkey::Key::BLUETOOTH.changed(crate::kernspeed::Src::Bluetooth);
     }
     list.retain(|b| !(b.hc == hc.index && b.slot == slot));
 }
@@ -531,9 +539,10 @@ pub fn untake(id: u64, rec: Vec<u8>) {
     }
 }
 
-/// Whether a read would not wait (a record is there, or the controller left).
+/// Whether a program should read: a record is there, the controller left, or an endpoint halted (only the
+/// read resets it, `recover`; it may then find nothing).
 pub fn ready(id: u64) -> bool {
-    BTS.lock().iter().find(|b| b.id == id).is_none_or(|b| !b.queue.is_empty())
+    BTS.lock().iter().find(|b| b.id == id).is_none_or(|b| !b.queue.is_empty() || b.halted != 0)
 }
 
 /// Check one H4 record from the service: a command (3 + length octets) or ACL data (4 + length

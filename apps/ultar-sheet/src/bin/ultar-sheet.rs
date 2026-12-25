@@ -38,7 +38,7 @@ use ultar_ui::Size;
 const APP_ID: &str = "org.ultar.sheet";
 /// Longest wait for an event.
 const POLL: Duration = Duration::from_millis(250);
-/// Wait while a file is being read (the progress picture moves).
+/// Wait while a file is being read (the progress picture moves) or saved.
 const POLL_LOADING: Duration = Duration::from_millis(40);
 
 /// The grid has the keyboard: every key but Ctrl+Tab goes to the app before the widgets
@@ -194,7 +194,7 @@ fn report(s: &mut Session) {
 
 /// One event and what follows from it; `false` when the window closes.
 fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
-    let wait = if matches!(s.app.state(), State::Loading(_)) {
+    let wait = if matches!(s.app.state(), State::Loading(_)) || s.app.saving() {
         POLL_LOADING
     } else {
         POLL
@@ -215,6 +215,7 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
             app.loaded(path, result)?;
         }
         app.take_picked()?;
+        app.poll_save()?;
         while let Some(picked) = s.picker.take() {
             match picked {
                 Picked::Open(file, name) => app.picked_open(file, &name)?,

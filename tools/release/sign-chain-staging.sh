@@ -137,6 +137,13 @@ if [ "$CHAIN" = delivery ]; then
     "$RMK" kern-cert --root "$T/offline/root.secret" --sub "ext:boot-$role" --roles "$role" --from "$RBI" \
       --until $((RBI + 3)) --out "$KEYS/boot-$role.cert" >/dev/null
   done
+  if [ -n "${VERITY_UNTER:-}" ]; then
+    # the system partitions under the offline root too (OFFEN-PLAN 7.34 b)
+    sh tools/release/test-signer.sh keygen verity ed25519
+    "$ULTAR_SIGNER" public verity | sed 's/^302a300506032b6570032100//' >"$KEYS/verity.ed25519"
+    "$RMK" kern-cert --root "$T/offline/root.secret" --sub ext:verity --roles system --from "$RBI" \
+      --until $((RBI + 3)) --out "$KEYS/verity.cert" >/dev/null
+  fi
   "$ULTAR_TOOLS/ultar-sb-sign" cert --cn "Ultar OS db (staging)" --key ext:sb-db --usage signing --days 30 \
     --out "$KEYS/sb-db.crt" >/dev/null
   "$T/bin/ultar-signd" ssh-signers ext: >"$KEYS/ultar-allowed-signers"
@@ -288,6 +295,14 @@ for a in rel["assets"]:
 PY
 }
 
+if [ -n "${VERITY_UNTER:-}" ]; then
+  step "delivery: half of the verity subkey, or another key than the signer's, stops it"
+  mv "$KEYS/verity.cert" "$T/verity.cert"
+  refused "verity.ed25519 without verity.cert" "belong together" "${DENV[@]}" bash tools/release/deliver.sh update "$T/upload.zip" "$T/out-halb"
+  mv "$T/verity.cert" "$KEYS/verity.cert"; cp "$KEYS/verity.ed25519" "$T/verity.pub"; printf '%064d\n' 0 >"$KEYS/verity.ed25519"
+  refused "another key behind the signer" "is not" "${DENV[@]}" bash tools/release/deliver.sh update "$T/upload.zip" "$T/out-fremd"
+  cp "$T/verity.pub" "$KEYS/verity.ed25519"
+fi
 step "delivery: system update (deliver.sh update → gh-deliver.py publish → what a device fetches)"
 "${DENV[@]}" bash tools/release/deliver.sh update "$T/upload.zip" "$T/out-update" | tee "$T/deliver-update.log" | sed 's/^/     /'
 grep -q '^PUBLISH-UPDATE: ALLES OK' "$T/deliver-update.log" || fail "deliver.sh update"
@@ -419,6 +434,8 @@ PY
 grep -q "^payload=system [0-9]* [0-9a-f]* $ROOT\$" "$T/check/manifest.txt" || fail "the manifest's verity root"
 "$SMK" check --image "$T/check/system" --record-root "$ROOT" --floor "$RBI" | tee "$T/check/system.log" | sed 's/^/     /'
 grep -q "^VERITY-CHECK: OK (verified, version $RBI," "$T/check/system.log" || fail "system payload"
+if [ -n "${VERITY_UNTER:-}" ]; then WANT=UVR2; else WANT=UVR1; fi
+grep -aq "$WANT" "$T/check/system" || fail "system payload: signature is not of the form $WANT"
 "$SMK" kern-check --image "$T/check/kernel" --role kernel | tee "$T/check/kernel.log" | sed 's/^/     /'
 grep -q "^kernel ok: .* version $RBI, .*versions $RBI..=$((RBI + 3)) root $ROOT_ID\$" "$T/check/kernel.log" || fail "kernel payload"
 auth_ok "$T/check/kernel" "kernel payload"

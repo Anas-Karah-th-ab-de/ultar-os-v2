@@ -295,7 +295,11 @@ impl Backend for HalBackend {
                     .cloned()
                     .map(Hotplug::Added),
                 DisplayEvent::Disconnected(id) => Some(Hotplug::Removed(id.0)),
-                DisplayEvent::ModeChanged(_) => None,
+                DisplayEvent::ModeChanged(id) => outputs
+                    .iter()
+                    .find(|o| o.hal == id.0)
+                    .cloned()
+                    .map(Hotplug::Changed),
             })
             .collect()
     }

@@ -35,6 +35,14 @@ path = "src/fault.rs"
 test = false
 required-features = ["probe"]
 
+# test program of signed key updates (OFFEN-PLAN 7.26, tools/kern-test/secureboot.py): hands .auth files to the
+# firmware's SetVariable and prints its answers. Never part of a system.
+[[bin]]
+name = "sb-auth"
+path = "src/sbauth.rs"
+test = false
+required-features = ["probe"]
+
 [profile.dev]
 panic = "abort"
 debug = false

@@ -66,6 +66,11 @@ impl<E: WebEngine> Browser<E> {
             let actions = self.ui.paste(text);
             return self.handle_actions(&actions);
         };
+        self.type_in_page(tab, text)
+    }
+
+    /// Types `text` into the page of `tab`, a key press for each character.
+    pub(super) fn type_in_page(&mut self, tab: TabId, text: &str) -> Result<(), AppError> {
         for c in text.chars().filter(|c| !c.is_control()) {
             for pressed in [true, false] {
                 let key = KeyInput {

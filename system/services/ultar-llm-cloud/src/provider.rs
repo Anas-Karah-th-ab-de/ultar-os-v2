@@ -2,6 +2,7 @@
 //! server that speaks the widely used chat-completions interface (the person's own
 //! server, or another provider). Another interface is another [`Provider`].
 
+use crate::usage::Tokens;
 use serde_json::{json, Value};
 use std::time::Duration;
 use ultar_bus::messages::llm::MAX_ANSWER;
@@ -12,8 +13,19 @@ use ultar_bus::messages::llm_cloud::{ModelInfo, MAX_ENDPOINT, MAX_MODELS};
 pub enum Failure {
     /// The provider refused the key.
     Key,
-    /// No connection, a time-out, or an answer that is none.
+    /// A time-out, an error, or an answer that is none.
     Unreachable,
+    /// No connection: the request never reached the provider (nothing to bill).
+    NotSent,
+}
+
+/// An answer with what it cost.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Answer {
+    /// The words.
+    pub text: String,
+    /// The tokens the provider states.
+    pub tokens: Tokens,
 }
 
 /// Where and what to ask.
@@ -38,7 +50,7 @@ pub trait Provider: Send + Sync {
     /// The models the key may use.
     fn models(&self, at: &Target, key: &str) -> Result<Vec<ModelInfo>, Failure>;
     /// One answer.
-    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<String, Failure>;
+    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<Answer, Failure>;
 }
 
 /// One request to a model.
@@ -86,12 +98,38 @@ fn cut(mut text: String) -> Option<String> {
 fn failure(error: &ureq::Error) -> Failure {
     match error {
         ureq::Error::Status(401 | 403, _) => Failure::Key,
+        ureq::Error::Transport(t)
+            if matches!(
+                t.kind(),
+                ureq::ErrorKind::Dns | ureq::ErrorKind::ConnectionFailed
+            ) =>
+        {
+            Failure::NotSent
+        }
         _ => Failure::Unreachable,
     }
 }
 
 fn url(at: &Target, path: &str) -> String {
     format!("{}{path}", at.endpoint.trim_end_matches('/'))
+}
+
+/// What Claude reads for a request: new text, and text written to or read from its cache.
+const CLAUDE_INPUT: [&str; 3] = [
+    "input_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+];
+
+/// The tokens an answer states in `usage` (0 where it states none).
+fn tokens_of(reply: &Value, input: &[&str], output: &str) -> Tokens {
+    let count = |name: &str| reply["usage"][name].as_u64().unwrap_or(0);
+    Tokens {
+        input: input
+            .iter()
+            .fold(0, |n, name| n.saturating_add(count(name))),
+        output: count(output),
+    }
 }
 
 /// The models of a list answer (`data[].id`, with `display_name` when given).
@@ -190,7 +228,7 @@ impl Provider for Claude {
         Ok(models_of(&reply))
     }
 
-    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<String, Failure> {
+    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<Answer, Failure> {
         let body = json!({
             "model": at.model,
             "max_tokens": ask.tokens,
@@ -204,7 +242,9 @@ impl Provider for Claude {
             .map_err(|e| failure(&e))?
             .into_json()
             .map_err(|_| Failure::Unreachable)?;
-        claude_text(&reply).ok_or(Failure::Unreachable)
+        let tokens = tokens_of(&reply, &CLAUDE_INPUT, "output_tokens");
+        let text = claude_text(&reply).ok_or(Failure::Unreachable)?;
+        Ok(Answer { text, tokens })
     }
 }
 
@@ -248,7 +288,7 @@ impl Provider for Compatible {
         Ok(models_of(&reply))
     }
 
-    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<String, Failure> {
+    fn complete(&self, at: &Target, key: &str, ask: &Ask<'_>) -> Result<Answer, Failure> {
         let body = json!({
             "model": at.model,
             "max_tokens": ask.tokens,
@@ -266,7 +306,9 @@ impl Provider for Compatible {
             .map_err(|e| failure(&e))?
             .into_json()
             .map_err(|_| Failure::Unreachable)?;
-        compatible_text(&reply).ok_or(Failure::Unreachable)
+        let tokens = tokens_of(&reply, &["prompt_tokens"], "completion_tokens");
+        let text = compatible_text(&reply).ok_or(Failure::Unreachable)?;
+        Ok(Answer { text, tokens })
     }
 }
 
@@ -291,6 +333,17 @@ mod tests {
         let chat = json!({"choices":[{"message":{"role":"assistant","content":"hi"}}]});
         assert_eq!(compatible_text(&chat).as_deref(), Some("hi"));
         assert_eq!(compatible_text(&json!({"choices":[]})), None);
+    }
+
+    #[test]
+    fn the_tokens_are_those_the_provider_states() {
+        let claude = json!({"usage":
+            {"input_tokens":7,"cache_read_input_tokens":3,"output_tokens":5}});
+        let of = |reply: &Value| tokens_of(reply, &CLAUDE_INPUT, "output_tokens");
+        let want = |input, output| Tokens { input, output };
+        assert_eq!(of(&claude), want(10, 5));
+        assert_eq!(of(&json!({"usage":{"input_tokens":-1}})), want(0, 0));
+        assert_eq!(of(&json!({})), want(0, 0));
     }
 
     #[test]

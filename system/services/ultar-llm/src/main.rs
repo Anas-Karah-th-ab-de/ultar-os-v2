@@ -114,7 +114,7 @@ fn main() {
         "chat" => chat(&args),
         "bench" => bench(&args),
         "--version" | "version" => {
-            println!("ultar-llm {} ({}{})", env!("CARGO_PKG_VERSION"), if cfg!(feature = "llama") { "llama.cpp" } else { "ohne Rechenkern" }, if cfg!(feature = "infer") { ", ultar-infer" } else { "" });
+            println!("ultar-llm {} ({}{}{})", env!("CARGO_PKG_VERSION"), if cfg!(feature = "llama") { "llama.cpp" } else { "ohne Rechenkern" }, if cfg!(feature = "infer") { ", ultar-infer" } else { "" }, if cfg!(target_feature = "avx2") { ", AVX2" } else { "" });
             Ok(())
         }
         "help" | "--help" | "-h" => {
@@ -135,6 +135,12 @@ fn serve(args: &[String]) -> Result<(), String> {
     if let Some(why) = ultar_llm::gpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
     {
         eprintln!("ultar-llm: {why} – rechne auf dem Prozessor");
+    }
+    // sonst mit AVX2, wo Prozessor und Kern es können (cpubuild.rs, OFFEN-PLAN 3.17)
+    #[cfg(all(unix, not(any(feature = "gpu-vulkan", feature = "gpu-cuda"))))]
+    if let Some(why) = ultar_llm::cpubuild::hand_over(&std::env::args().skip(1).collect::<Vec<_>>())
+    {
+        eprintln!("ultar-llm: {why} – rechne ohne AVX2");
     }
     let (c, p) = load_cfg(args)?;
     eprintln!(

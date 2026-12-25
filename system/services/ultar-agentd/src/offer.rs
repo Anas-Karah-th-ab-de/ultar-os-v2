@@ -44,13 +44,14 @@ fn needs(tool: &str) -> Needs {
         "web_lookup" => Needs::App(&[web_lookup::APP]),
         "sheet_write" | "sheet_add" => Needs::App(&[SHEET]),
         "doc_insert" | "doc_replace" => Needs::App(&[DOC]),
-        "store_show" => Needs::App(&["store"]),
+        "store_search" | "store_show" => Needs::App(&["store"]),
         "check_project" | "build_package" | "install_package" | "app_start" | "app_change"
         | "app_templates" | "app_show" => Needs::App(&[appbuilder::APP]),
         "workshop" => Needs::App(&[codewerk::APP]),
         name if WORKSHOP.contains(&name) => Needs::App(&[codewerk::APP]),
         "continue_on" | "send_file" | "ask_device" => Needs::Device,
-        "flows" | "flow_save" | "flow_run" | "flow_delete" => Needs::Flows,
+        "flows" | "flow_save" | "flow_run" | "flow_delete" | "usual_save" | "start_usual"
+        | "usual_delete" => Needs::Flows,
         "remember" | "recall" | "forget" | "task_add" | "tasks" | "task_done" | "task_delete" => {
             Needs::Notes
         }

@@ -1,0 +1,13 @@
+[package]
+name = "ultar-prueffreigabe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "The gate of the test mode for one's own applications: what a confirmed approval covers (targets, addresses, ports), limits, stop and journal. Decides only; it opens no connection and brings no testing tool (system/core)."
+
+[lib]
+name = "ultar_prueffreigabe"
+path = "src/lib.rs"
+
+[dependencies]

@@ -22,6 +22,8 @@
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.opening` / `take_opening` | topic / call | no | `ultar-launcher` (an address for an app that runs) |
+//! | `launcher.cache_items` / `cache_free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
@@ -66,6 +68,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `store.search` | call | – | the Store's background service, asked by the helper (see [`store`]) |
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
@@ -112,7 +115,7 @@
 //! | `llm.cancel` | call | – | language-model service: ends the answers the caller waits for (the helper only) |
 //! | `llm.complete_stream` / `llm.piece` | call / topic | – / no | language-model service: the answer piece by piece while the model writes (the helper only) |
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
-//! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |
+//! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.set_limits`, `llmcloud.complete` | call | – | cloud model |
 //! | `agent.state` | topic | yes | local helper (`ultar-agentd`, see [`agent`]) |
 //! | `agent.operating` | topic | yes | local helper: the app it operates in a step (see [`agent_marks`]) |
 //! | `agent.ask` | call | – | local helper |
@@ -175,6 +178,7 @@ pub mod launcher;
 mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;
+mod launcher_opening;
 mod launcher_own;
 mod launcher_places;
 mod launcher_space;
@@ -211,6 +215,7 @@ mod settings_ext;
 pub mod settings_history;
 pub mod shell;
 pub mod ssh;
+pub mod store;
 pub mod sysdialog;
 pub mod tasks;
 pub mod update;
@@ -359,7 +364,9 @@ mod tests {
         check_call::<super::net::Connect>();
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
+        check_call::<super::capture::Focus>();
         check_call::<super::ocr::Read>();
+        check_call::<super::store::Search>();
         check_call::<super::doc_actions::PdfLook>();
         check_call::<super::doc_actions::SheetLook>();
         check_call::<super::doc_actions::SheetChange>();

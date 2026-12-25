@@ -26,7 +26,7 @@ use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
+use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
@@ -228,14 +228,20 @@ impl AgentService {
             if hidden {
                 keys.push(INCOGNITO_KEY.to_owned());
             }
-            let mut answered = false;
+            // every key, not one: at the start the settings service may come up between two of these
+            // calls, and "the helper may act" would stay unasked for good (CI 24.12.2026)
+            let mut answered = true;
             let mut values: Vec<(String, SettingValue)> = Vec::new();
             for key in keys {
-                if let Ok(reply) = client.call(&Get { key: key.clone() }, CALL_TIME) {
-                    answered = true;
-                    // (a value nobody set ends "nothing is written down" of `follow_person`)
-                    let shown = (key == INCOGNITO_KEY).then_some(SettingValue::Flag(false));
-                    values.extend(reply.value.or(shown).map(|value| (key, value)));
+                match client.call(&Get { key: key.clone() }, CALL_TIME) {
+                    Ok(reply) => {
+                        // (a value nobody set ends "nothing is written down" of `follow_person`)
+                        let shown = (key == INCOGNITO_KEY).then_some(SettingValue::Flag(false));
+                        values.extend(reply.value.or(shown).map(|value| (key, value)));
+                    }
+                    // the service refuses this key: asking again changes nothing
+                    Err(BusError::Remote(code)) if code != ErrorCode::UnknownService => {}
+                    Err(_) => answered = false,
                 }
             }
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {

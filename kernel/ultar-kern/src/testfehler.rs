@@ -10,8 +10,11 @@
 //!                         fault, "Kernel-Stapel übergelaufen"), nothing below is written
 //! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
 //!                         machine (`wachhund.rs`)
+//! `testfehler schleife` – this core turns in the kernel for ever, its interrupts on (`ferntest.rs`, heartbeat)
 //! `testfehler geraet <vvvv:dddd|bb:dd.f> <kind>` – a fault of a device held by a driver process, or of that
 //!                         process (`svcdev/pci/einspeisen.rs`)
+//! `testfehler xhci`     – the first USB controller is told to read memory outside its domain: it gives up
+//!                         (`devices/recover.rs` sets it up again)
 //! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
 /// Whether this kernel is a test kernel with the commands above.
@@ -31,6 +34,7 @@ pub fn ausloesen(art: &str) -> bool {
         "panik" => crate::stop(format_args!("panicked at testfehler: Kernel-Panik auf Bestellung")),
         "kstapel" => kstapel(),
         "wachhund" => wachhund(),
+        "schleife" => schleife(),
         _ => false,
     }
 }
@@ -50,6 +54,7 @@ pub fn geraet(args: &[&str]) -> bool {
             );
             true
         }
+        ["xhci"] => crate::drivers::gen_xhci::give_up(),
         ["geraet", id, art] => crate::start::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
         _ => false,
     }
@@ -68,4 +73,12 @@ pub fn kstapel() -> ! {
 pub fn wachhund() -> ! {
     crate::kprintln!("[test] Kern {} haengt mit gesperrten Unterbrechungen (Wachhund {})", crate::percpu::id(), if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
     crate::arch::halt_forever()
+}
+
+/// This core never leaves the kernel again; its timer interrupt still comes.
+pub fn schleife() -> ! {
+    crate::kprintln!("[test] Kern {} dreht sich im Kern", crate::percpu::id());
+    loop {
+        crate::arch::pause();
+    }
 }

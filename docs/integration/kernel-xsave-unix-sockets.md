@@ -64,10 +64,11 @@ effect: such a client held the broker's thread for as long as it wanted.
    (the test needs no opt-in). XCR0 is limited to x87|SSE|AVX: **AVX-512** (opmask/ZMM, XCR0 bits 5–7) is not
    switched on – its XSAVE area (2.7 KiB) does not fit `trap::FX_SIZE` (1024) and the target processors (Arc
    140T host: Arrow Lake H; ThinkPad P1 Gen 3) have no AVX-512. AMX is not switched on either.
-2. llama.cpp and whisper are built for SSE4.2 only (`tools/ultar-paketbau/pakete/llama/paket.toml`,
-   `whisper/paket.toml`; their comment still says the kernel does not save the AVX registers – outdated). An AVX2
-   build was not tried
-   (`GGML_AVX2=ON`, measure against the SSE4.2 build on the Beelink). Graviola TLS (store, updater) can be tried
+2. Since 2026-12-24 there is a second build for AVX2 of what computes on the processor, chosen at run time by
+   processor and kernel (`is_x86_feature_detected!`: CPUID and XCR0): `ultar-llm`
+   (`scripts/build-ultar-llm-avx2.sh`, `/usr/lib/ultar/llm-avx2`, `src/cpubuild.rs`) and `whisper-server`
+   (`tools/ultar-paketbau/pakete/whisper`, `bin/avx2/`). The builds for every PC stay (llama.cpp in the image: SSE2,
+   whisper: SSE4.2). Not run on the Ultar kernel yet. Graviola TLS (store, updater) can be tried
    on the Ultar kernel again (it refused because AVX was not usable).
 3. TCP and UDP timeouts: `kernel-tcp.md`.
 4. The signal frame carries the whole XSAVE area, but without Linux' `FP_XSTATE_MAGIC` markers: programs

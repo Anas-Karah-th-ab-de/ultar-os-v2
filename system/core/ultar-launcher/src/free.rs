@@ -10,10 +10,9 @@
 //!   the version before kept to go back to (`.prev-<id>`, [`crate::previous`]) – freeing it
 //!   means the app can no longer go back.
 //!
-//! Never an app's data, its program, or anything of the person. The launcher knows no
-//! cache folder of an app (a cell has its data directory and a private `/tmp` in memory)
-//! and keeps no package files (a package is read where the caller put it), so neither is
-//! listed.
+//! Never an app's data, its program, or anything of the person. The cache folders of the
+//! apps are listed and emptied by calls of their own ([`crate::caches`]); package files the
+//! launcher does not keep (a package is read where the caller put it).
 //!
 //! An item is a kind and an app id, never a path: the id is checked like every app id and
 //! the name below the program root is made here. The tree is opened folder by folder
@@ -58,17 +57,22 @@ fn is_own_dir(dir: &OwnedFd, name: &CStr, device: u64) -> bool {
     })
 }
 
-/// The program root, opened as what it must be: a real directory.
-struct Root {
+/// The program root (or an app's data directory), opened as what it must be: a real directory.
+pub(crate) struct Root {
     fd: OwnedFd,
     device: u64,
 }
 
 impl Root {
-    fn open(path: &Path) -> Option<Self> {
+    pub(crate) fn open(path: &Path) -> Option<Self> {
         let fd = open(path, dir_flags(), Mode::empty()).ok()?;
         let device = fstat(&fd).ok()?.st_dev;
         Some(Self { fd, device })
+    }
+
+    /// Whether `name` lies in it as a real directory of the same file system.
+    pub(crate) fn holds_dir(&self, name: &str) -> bool {
+        c_name(name).is_some_and(|name| is_own_dir(&self.fd, &name, self.device))
     }
 
     /// What lies in the root under a name of a leftover with a valid app id.
@@ -94,21 +98,38 @@ impl Root {
     /// Whether the directory `name` (one of [`programs::leftover_names`] of the item) is there
     /// and nothing needs it.
     fn may_go_name(&self, kind: FreeKind, id: &AppId, name: &str, live: bool) -> bool {
-        let is_dir =
-            |name: &str| c_name(name).is_some_and(|name| is_own_dir(&self.fd, &name, self.device));
-        let needed = kind == FreeKind::OldVersion && (live || !is_dir(id.as_str()));
-        !needed && is_dir(name)
+        let needed = kind == FreeKind::OldVersion && (live || !self.holds_dir(id.as_str()));
+        !needed && self.holds_dir(name)
     }
 }
 
 /// Removes trees and counts what went.
-struct Removal {
+pub(crate) struct Removal {
     device: u64,
     left: usize,
     bytes: u64,
 }
 
 impl Removal {
+    /// Removes on the file system of `root`, at most `left` entries.
+    pub(crate) fn within(root: &Root, left: usize) -> Self {
+        Self {
+            device: root.device,
+            left,
+            bytes: 0,
+        }
+    }
+
+    /// Removes the directory `name` of `root` with everything in it; `true`: it is gone.
+    pub(crate) fn named(&mut self, root: &Root, name: &str) -> bool {
+        c_name(name).is_some_and(|name| self.tree(&root.fd, &name, 0))
+    }
+
+    /// The bytes of the files removed so far.
+    pub(crate) const fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
     /// Removes the directory `name` in `parent` with everything in it; `true`: it is gone.
     /// A folder on another file system, or one that became a link, is not entered.
     fn tree(&mut self, parent: &OwnedFd, name: &CStr, depth: usize) -> bool {
@@ -229,19 +250,13 @@ impl Launcher {
         let Some(root) = path.as_deref().and_then(Root::open) else {
             return Ok(FreeReply::default());
         };
-        let mut removal = Removal {
-            device: root.device,
-            left: MAX_REMOVED,
-            bytes: 0,
-        };
+        let mut removal = Removal::within(&root, MAX_REMOVED);
         let mut removed = 0u32;
         for (kind, id) in &named {
             let live = lock(&self.core).live(id);
             let mut gone = false;
             for name in programs::leftover_names(*kind, id) {
-                let c = c_name(&name);
-                gone |= root.may_go_name(*kind, id, &name, live)
-                    && c.is_some_and(|c| removal.tree(&root.fd, &c, 0));
+                gone |= root.may_go_name(*kind, id, &name, live) && removal.named(&root, &name);
             }
             removed += u32::from(gone);
         }

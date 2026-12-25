@@ -4,14 +4,15 @@
 use crate::config::{Config, ConfigFile};
 use crate::key::{clean, KeyStore};
 use crate::provider::{
-    endpoint_ok, pick_model, Ask, Failure, HelperHttp, HelperWay, Provider, Target,
+    endpoint_ok, pick_model, Answer, Ask, Failure, HelperHttp, HelperWay, Provider, Target,
 };
+use crate::usage::{Counter, Payer};
 use std::sync::Arc;
 use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
 use ultar_bus::messages::llm::{Completion, Trouble, MAX_PROMPT};
 use ultar_bus::messages::llm_cloud::{
     ClearKey, CloudComplete, CloudState, Configure, ModelInfo, ProviderInfo, Refusal, Saved,
-    SetKey, SERVICE,
+    SetKey, SetLimits, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_svckit::{Bus, Service};
@@ -60,6 +61,8 @@ pub struct LlmCloud {
     /// The last ticket for it (kept until it ends or is refused).
     ticket: Option<Ticket>,
     helper: Arc<dyn HelperWay>,
+    /// What was asked, against the limits.
+    counter: Counter,
 }
 
 fn saved(refusal: Refusal) -> Saved {
@@ -72,7 +75,12 @@ fn saved(refusal: Refusal) -> Saved {
 impl LlmCloud {
     /// The service with its key store, its stored choice and the providers it can ask
     /// (the first one is the default).
-    pub fn new(keys: KeyStore, file: ConfigFile, providers: Vec<Arc<dyn Provider>>) -> Self {
+    pub fn new(
+        keys: KeyStore,
+        file: ConfigFile,
+        counter: Counter,
+        providers: Vec<Arc<dyn Provider>>,
+    ) -> Self {
         let config = file.read();
         Self {
             keys,
@@ -86,6 +94,7 @@ impl LlmCloud {
             helper_until: 0,
             ticket: None,
             helper: Arc::new(HelperHttp),
+            counter,
         }
     }
 
@@ -116,6 +125,8 @@ impl LlmCloud {
     ) {
         let kept = self.ticket.clone().filter(|t| t.until > unix_now() + 30);
         let helper = self.helper.clone();
+        self.counter
+            .begin(Payer::Helper, &self.config.limits, unix_now());
         self.next += 1;
         let id = self.next;
         let started = bus.later(move |client| {
@@ -125,7 +136,7 @@ impl LlmCloud {
                 tokens: ask.max_tokens,
             };
             let mut ticket = kept;
-            let mut said = Err(Failure::Unreachable);
+            let mut said = Err(Failure::NotSent);
             for first in [true, false] {
                 let Some(t) = ticket.take().or_else(|| fetch_ticket(client)) else {
                     break;
@@ -139,8 +150,13 @@ impl LlmCloud {
                 }
                 break;
             }
-            Box::new(move |service: &mut Self, _bus: &Bus<'_, Self>| {
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.ticket = ticket;
+                // no ticket, no connection or a refused ticket: nothing was answered for it
+                if matches!(said, Err(Failure::NotSent | Failure::Key)) {
+                    service.counter.not_sent(Payer::Helper);
+                }
+                service.publish(bus);
                 if let Some(request) = service.take(id) {
                     let _ = request.reply(&Completion::of(said.map_err(|_| Trouble::Other)));
                 }
@@ -149,6 +165,7 @@ impl LlmCloud {
         if started {
             self.waiting.push((id, request));
         } else {
+            self.counter.not_sent(Payer::Helper);
             let _ = request.fail(ErrorCode::ServiceBusy);
         }
     }
@@ -169,7 +186,8 @@ impl LlmCloud {
         }
     }
 
-    fn publish(&self, bus: &Bus<'_, Self>) {
+    fn publish(&mut self, bus: &Bus<'_, Self>) {
+        let usage = self.counter.usage(unix_now());
         let provider = self.provider();
         let info = |p: &Arc<dyn Provider>| ProviderInfo {
             id: p.id().to_owned(),
@@ -185,6 +203,8 @@ impl LlmCloud {
             providers: self.providers.iter().map(info).collect(),
             models: self.models.clone(),
             helper_until: self.helper_until,
+            usage,
+            limits: self.config.limits,
         });
     }
 
@@ -274,6 +294,7 @@ impl LlmCloud {
             provider: want.provider,
             endpoint,
             model: model.to_owned(),
+            limits: self.config.limits,
         };
         if !self.file.write(&config) {
             return Refusal::Storage;
@@ -299,6 +320,13 @@ impl LlmCloud {
             let _ = request.reply(&Completion::default());
             return;
         };
+        if !self
+            .counter
+            .begin(Payer::OwnKey, &self.config.limits, unix_now())
+        {
+            let _ = request.reply(&Completion::of(Err(Trouble::Limit)));
+            return;
+        }
         let target = self.target(&*provider);
         self.next += 1;
         let id = self.next;
@@ -310,10 +338,7 @@ impl LlmCloud {
             };
             let said = provider.complete(&target, &key, &asked);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                if said == Err(Failure::Key) && service.verified {
-                    service.verified = false;
-                    service.publish(bus);
-                }
+                service.said(&said, bus);
                 // a key kept unchecked (no network then) is checked again once an answer
                 // shows the provider can be reached, as at the start
                 if said.is_ok() && !service.verified {
@@ -325,15 +350,43 @@ impl LlmCloud {
                     }
                 }
                 if let Some(request) = service.take(id) {
-                    let _ = request.reply(&Completion::of(said.map_err(|_| Trouble::Other)));
+                    let said = said.map(|a| a.text).map_err(|_| Trouble::Other);
+                    let _ = request.reply(&Completion::of(said));
                 }
             })
         });
         if started {
             self.waiting.push((id, request));
         } else {
+            self.counter.not_sent(Payer::OwnKey);
             let _ = request.fail(ErrorCode::ServiceBusy);
         }
+    }
+
+    /// What an answer with the person's key means for the counter and the key.
+    fn said(&mut self, said: &Result<Answer, Failure>, bus: &Bus<'_, Self>) {
+        match said {
+            Ok(answer) => self.counter.answered(answer.tokens, unix_now()),
+            // refused at the door or never there: the provider bills nothing
+            Err(Failure::Key | Failure::NotSent) => self.counter.not_sent(Payer::OwnKey),
+            Err(Failure::Unreachable) => {}
+        }
+        if *said == Err(Failure::Key) {
+            self.verified = false;
+        }
+        self.publish(bus);
+    }
+
+    fn set_limits(&mut self, want: SetLimits) -> Refusal {
+        let config = Config {
+            limits: want.limits,
+            ..self.config.clone()
+        };
+        if !self.file.write(&config) {
+            return Refusal::Storage;
+        }
+        self.config = config;
+        Refusal::None
     }
 }
 
@@ -398,6 +451,16 @@ impl Service for LlmCloud {
             Configure::METHOD => match request.decode::<Configure>() {
                 Ok(want) => {
                     let refusal = self.configure(want);
+                    let _ = request.reply(&saved(refusal));
+                    self.publish(bus);
+                }
+                Err(_) => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                }
+            },
+            SetLimits::METHOD => match request.decode::<SetLimits>() {
+                Ok(want) => {
+                    let refusal = self.set_limits(want);
                     let _ = request.reply(&saved(refusal));
                     self.publish(bus);
                 }

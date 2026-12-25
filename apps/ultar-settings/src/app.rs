@@ -90,6 +90,15 @@ impl App {
         Ok(app)
     }
 
+    /// This image has no device mesh: its page is offered nowhere (sidebar, search).
+    pub fn leave_out_mesh(&mut self) -> Result<(), AppError> {
+        self.state.more.without_mesh = true;
+        self.apply(Outcome {
+            rebuild_all: true,
+            ..Outcome::default()
+        })
+    }
+
     /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
     /// mesh page shows that it waits, and the dialog opens as soon as the device is in reach.
     pub fn offer_pairing(
@@ -103,6 +112,20 @@ impl App {
                 ..Outcome::default()
             });
         self.apply(out)
+    }
+
+    /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
+    /// it names. An address without a known page changes nothing.
+    pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
+        let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
+            return Ok(());
+        };
+        let out = update::open_area(&mut self.state, &mut self.ports, area);
+        self.apply(out)?;
+        match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
+            Some(join) => self.offer_pairing(join),
+            None => Ok(()),
+        }
     }
 
     /// Asks settingsd for the theme in effect (derived there, listed in no panel).

@@ -9,6 +9,9 @@
 //   weckziel leerlauf <sec> [sockets] [hz]  wake-ups per second while <sockets> threads wait in vain
 //                                 on TCP connections of their own and one more connection carries
 //                                 <hz> messages a second (100; 0: none - the machine at rest)
+//   weckziel eingabe <sec>        one thread in read, one in poll on the keyboard node: wake-ups per second
+//                                 while nobody types, then one line per key for <sec> seconds
+//                                 (tools/kern-test/eingabe-warten.py types and takes the time)
 //   weckziel stoerer <hz> <sec>   a source of events nobody waits for: writes and reads its own
 //                                 eventfd <hz> times a second (two events each) for <sec> seconds
 //
@@ -349,10 +352,40 @@ static int leerlauf(long sec, int idle, long hz) {
     return 0;
 }
 
+// `weckziel eingabe`: a reader waiting for the keyboard sleeps until a key comes (OFFEN-PLAN 3.10)
+static void *key_main(void *arg) {
+    int polls = arg != NULL, fd = open("/dev/input/event1", O_RDONLY | (polls ? O_NONBLOCK : 0));
+    struct { uint64_t sec, usec; uint16_t type, code; int32_t value; } e[16];
+    if (fd < 0) fail("event1 nicht offen", -1);
+    while (fd >= 0) {
+        struct pollfd p = {.fd = fd, .events = POLLIN};
+        if (polls && poll(&p, 1, -1) != 1) continue;
+        ssize_t n = read(fd, e, sizeof e);
+        for (int i = 0; n > 0 && i < (int)(n / (ssize_t)sizeof *e); i++)
+            if (e[i].type == 1 && e[i].value == 1) printf("%s-TASTE %d\n", polls ? "POLL" : "READ", e[i].code);
+    }
+    return NULL;
+}
+
+static int eingabe(long sec) {
+    pthread_t t[2];
+    unsigned long w0 = 0, w1 = 0;
+    for (long i = 0; i < 2; i++) pthread_create(&t[i], NULL, key_main, (void *)i);
+    nap_us(500000);
+    int counted = kernel_wakes(&w0);
+    nap_us(5000000);
+    counted = counted && kernel_wakes(&w1);
+    printf("WECKZIEL-EINGABE: %s, in Ruhe %lu Weckungen/s\n", counted && !failures ? "bereit" : "FEHLER", (w1 - w0) / 5);
+    nap_us(sec * 1000000);
+    printf("WECKZIEL-EINGABE: ENDE\n");
+    return failures;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "leerlauf"))
         _exit(leerlauf(atol(argv[2]), argc > 3 ? atoi(argv[3]) : 48, argc > 4 ? atol(argv[4]) : 100));
+    if (argc >= 3 && !strcmp(argv[1], "eingabe")) _exit(eingabe(atol(argv[2])));
     if (argc >= 4 && !strcmp(argv[1], "stoerer"))
         return stoerer(atol(argv[2]), atol(argv[3]));
     // `netz`: the waiters wait for sockets of the network stack instead

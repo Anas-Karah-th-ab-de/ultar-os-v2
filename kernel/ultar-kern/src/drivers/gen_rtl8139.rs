@@ -159,8 +159,8 @@ impl Driver for Drv {
         w8(m, CR9346, 0xc0);
         w16(m, IMR, 0);
         w16(m, ISR, 0xffff);
-        w32(m, MAR0, 0);
-        w32(m, MAR0 + 4, 0);
+        w32(m, MAR0, u32::MAX);
+        w32(m, MAR0 + 4, u32::MAX);
         for i in 0..TX_SLOTS as u64 {
             w32(m, TSAD0 + i * 4, (tx + i * TX_BUF as u64) as u32);
         }

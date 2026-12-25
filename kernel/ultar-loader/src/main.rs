@@ -266,7 +266,7 @@ fn admit(ctx: &mut Ctx, what: &str, signed: &Signed, confirmed: bool) -> bool {
     let gate = floor::gate(&mut ctx.floor, signed.version, confirmed, &mut |v| {
         let stored = firmware::write_floor(v);
         if let Some(a) = anchor.as_mut() {
-            a.raise(v);
+            a.raise(v, stored);
         }
         stored
     });

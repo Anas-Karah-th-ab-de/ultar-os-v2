@@ -218,3 +218,75 @@ fn a_file_saved_by_libreoffice_is_read_and_written_again() {
         assert_eq!(s.style(8, 0).align, Align::Center);
     }
 }
+
+/// A formula filled down in Excel stands once in the file; the other cells name its number.
+#[test]
+fn a_formula_excel_shares_over_cells_is_a_formula_in_each() {
+    let wb = xlsx::read(&fixture("excel-shared.xlsx")).unwrap();
+    let again = xlsx::read(&xlsx::write(&wb).unwrap()).unwrap();
+    for wb in [&wb, &again] {
+        let raw: Vec<&str> = (0..5).map(|r| wb.sheets[0].get(r, 1)).collect();
+        let formulas = ["=A1*$A$1", "=A2*$A$1", "=A3*$A$1", "=A4*$A$1", "=A5*$A$1"];
+        assert_eq!(raw, formulas);
+        assert_eq!(val(wb, 0, "B5"), Value::Num(5.0));
+        // Excel's own numbers for formats: a month and a time stay what they are
+        let shown = |r: u32| {
+            let n = wb.sheets[0].get(r, 2).parse().unwrap();
+            format_number(n, &wb.sheets[0].style(r, 2).num_fmt)
+        };
+        assert_eq!((shown(0).as_str(), shown(1).as_str()), ("Jan-24", "18:00"));
+    }
+    assert_eq!(xlsx::lossy_features(&fixture("excel-shared.xlsx")), [""; 0]);
+}
+
+#[test]
+fn what_a_save_would_lose_is_named() {
+    let named = xlsx::lossy_features(&fixture("xlsxwriter-rich.xlsx"));
+    let expected = [
+        "charts",
+        "pictures",
+        "comments",
+        "merged_cells",
+        "conditional",
+        "validation",
+        "links",
+        "filter",
+        "hidden",
+        "array_formulas",
+        "names",
+        "rich_text",
+        "borders",
+    ];
+    for key in expected {
+        assert!(named.contains(&key), "{key} missing in {named:?}");
+    }
+    let office = xlsx::lossy_features(&fixture("libreoffice-rich.xlsx"));
+    for key in ["charts", "comments", "merged_cells", "borders", "hidden"] {
+        assert!(office.contains(&key), "{key} missing in {office:?}");
+    }
+    for key in ["protection", "outline", "print_setup"] {
+        assert!(
+            !office.contains(&key),
+            "{key} is not in the file: {office:?}"
+        );
+    }
+    assert!(named.iter().all(|k| xlsx::FEATURES.contains(k)));
+    // a plain table of LibreOffice is no reason for a warning about these
+    let plain = xlsx::lossy_features(&fixture("libreoffice.xlsx"));
+    assert!(
+        !plain.contains(&"protection") && !plain.contains(&"outline"),
+        "{plain:?}"
+    );
+    // what the model carries is still read, by both writers
+    for file in ["xlsxwriter-rich.xlsx", "libreoffice-rich.xlsx"] {
+        let wb = xlsx::read(&fixture(file)).unwrap();
+        assert_eq!(val(&wb, 0, "A1"), Value::Text("Bestand مخزون".into()));
+        assert_eq!(val(&wb, 0, "C4"), Value::Num(60.0), "{file}");
+        assert_eq!(wb.sheets[0].style(0, 0).fill, Some(0x4472C4), "{file}");
+        assert_eq!(wb.sheets[0].get(5, 0), "halb fett");
+        // a file of our own loses nothing
+        let own = xlsx::write(&wb).unwrap();
+        assert_eq!(xlsx::lossy_features(&own), [""; 0]);
+    }
+    assert_eq!(xlsx::lossy_features(b"no workbook"), [""; 0]);
+}

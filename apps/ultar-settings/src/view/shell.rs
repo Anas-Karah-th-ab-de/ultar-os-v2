@@ -101,7 +101,8 @@ fn search_row(
 
 /// `false` for an area whose page is a settingsd panel the service does not offer on this
 /// device (its hardware is absent: no modem, no pointer, no display). While the service
-/// cannot be read every area stays, so its page can say why.
+/// cannot be read every area stays, so its page can say why. The device mesh is left out where the
+/// image has none.
 ///
 /// An area made only of settings nothing follows yet stays listed (the boards' sidebar): its
 /// page says that nothing can be set there yet (UI-UMBAU B4).
@@ -110,6 +111,7 @@ pub fn offered(state: &State, area: usize) -> bool {
         Some(crate::areas::PageKind::Panel(id)) => {
             state.panels_error.is_some() || state.panels.is_empty() || state.panel(id).is_some()
         }
+        Some(crate::areas::PageKind::Mesh) => !state.more.without_mesh,
         _ => true,
     }
 }

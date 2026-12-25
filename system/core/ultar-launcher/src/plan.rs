@@ -118,6 +118,7 @@ fn environment(
     };
     let mut env = vec![
         ("PATH".to_owned(), PATH.to_owned()),
+        crate::caches::variable(&home),
         ("HOME".to_owned(), home),
         ("TMPDIR".to_owned(), tmp),
         ("ULTAR_APP_ID".to_owned(), id.to_string()),
@@ -452,6 +453,7 @@ pub(crate) fn prepare(
             nproc: Some(u64::from(limits.pids)),
             // every app in a cell on the Ultar kernel: the profile "app" (security roadmap S4)
             syscalls: (platform.ultar && cell).then_some(ultar_sys::sysfilter::Profil::App),
+            more_windows: role == Role::Ui && !foreign && manifest.open.extra_process,
         },
         foreign: ForeignBinds::default(),
         program,

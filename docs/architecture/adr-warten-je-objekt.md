@@ -1,6 +1,6 @@
 # ADR: Warten je Objekt statt globalem Ereigniszähler
 
-Stand: 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %); QEMU/TCG 05.12.2026 (TCP/UDP je Socket, Konsole, epoll – am Gerät nicht nachgemessen)
+Stand: 24.12.2026 (Eingabeknoten ohne Frist, Zweig `offen/w3-kern`) / 05.12.2026 · geprüft gegen `integration/produktionsreife-1` d2e2224c · Beleg: Gerät (05.12.2026: Leerlauf ≈ 97 % über 16 Kerne, `weckziel` zweimal bestanden); QEMU/KVM (16 Kerne: 37,2 % → 99,81 %); QEMU/TCG 05.12.2026 (TCP/UDP je Socket, Konsole, epoll – am Gerät nicht nachgemessen)
 
 Status: **angenommen und gebaut** · Code:
 `kernel/ultar-kern/src/waitkey.rs`, `proc.rs` (`wake_inner`, `poll_wakes`, `net_wakes`), `proc/nap.rs`, `pipe.rs`, `socket.rs` (`key`),
@@ -39,7 +39,9 @@ Geräts zu erzeugen (Tabelle unten).
    genau dann, wenn sich ein Summand ändert. `pipe.rs` meldet jede Änderung des Puffers selbst (`Pipe::changed`).
 4. **Netz darunter:** Ein Warten auf ein Ereignis wird nach 1 s auch ohne Ereignis einmal nachgesehen
    (`proc::RECHECK_MS`, Zähler `nachschau`). Eine Änderung, die keine Quelle meldet, kostet dann eine Sekunde, nicht
-   das Programm.
+   das Programm. Findet die Nachschau nichts, wartet die nächste desselben Aufrufs doppelt so lange, höchstens 32 s
+   (seit 24.12.2026: am G1 weckte sie in Ruhe 210-mal je Sekunde, bei 600 wartenden Fäden). Der dritte Wert hinter
+   `nachschau` zählt Aufrufe, die nur eine Nachschau beendet hat: dauerhaft über null heißt, einer Quelle fehlt die Meldung.
 5. **Wer weckt den Kern?** Der Weckdurchlauf läuft, wenn ein Kern durch den Planer kommt. Meldet ein Kern ein
    Ereignis und kehrt ohne eigenen Durchlauf in den Benutzercode zurück, weckt er **einen** schlafenden Kern
    (`nap::event`/`to_user`, IPI `VEC_WAKE`); blockiert er gleich danach selbst (Aufruf und Warten auf die Antwort),
@@ -59,7 +61,7 @@ Geräts zu erzeugen (Tabelle unten).
 | `read` eventfd | Schlüssel des Zählers | `write` darauf, `close` |
 | `read` timerfd | Schlüssel + Frist | `timerfd_settime` (neu), Zeit, `close` |
 | `read` signalfd | `Key::SIGNAL` + Prüfung im Durchlauf | `signal::send_locked` |
-| `read` `/dev/input/event*`, `hci` | `INPUT_NODES` / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
+| `read` `/dev/input/event*`, `hci` | `INPUT_NODES` (seit 24.12.2026 ohne Frist) / `BLUETOOTH` + 8 ms | `input.rs`, `eingabe.rs`, `gen_xhci/bt.rs` |
 | `read` `pcm`, `kamera` | Zeit (5 / 4 ms, unverändert) | – |
 | `read` Konsole (`Wait::Input`) | Terminal | Durchlauf fragt das Terminal |
 | poll-Warten mit der Konsole | `Key::CONSOLE` in der Liste | Durchlauf fragt das Terminal – nur für Wartende, die die Konsole beobachten |
@@ -107,6 +109,5 @@ nach) und bringt die kurze Weckzeit.
 
 ## Offen
 
-- OFFEN-PLAN 3.10 – Rest: 8-ms-Frist der Eingabeknoten, Nachschau nach 1 s (`RECHECK_MS`); die Änderungen vom
-  05.12.2026 (TCP/UDP je Socket, Konsole, epoll) am Gerät nachmessen.
+- OFFEN-PLAN 3.10 – Rest: Ruhe am Gerät mit der wachsenden Nachschau nachmessen (`geraet-kern.sh`).
 - OFFEN-PLAN 3.11 – Weck-IPI am Gerät nachmessen.

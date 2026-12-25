@@ -249,8 +249,8 @@ impl Usb<'_> {
         Ok(st)
     }
 
-    /// Serves every request of the kernel's block layer that waits. Without the medium (pulled,
-    /// or its transport failed) a request fails; the disk stays in the block layer.
+    /// Serves every request of the kernel's block layer that waits. When the medium's transport failed a
+    /// request fails and the disk stays; a pulled medium takes its disk along (`discard`).
     pub fn store_serve(&mut self, buf: &mut [u8]) {
         while self.store_attached {
             let Ok(Some(r)) = self.c.dev.blk_next(buf) else {

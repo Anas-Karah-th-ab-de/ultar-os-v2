@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 23.12.2026 (Prüfsummen beim Empfang, Ende eines Lauschers, Zweig `offen/prod-kern`) / 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 24.12.2026 („fragmentation needed“ wird gelesen, Zweig `offen/w3-netz`) / 23.12.2026 (Prüfsummen beim Empfang, Ende eines Lauschers, Zweig `offen/prod-kern`) / 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -37,7 +37,9 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   kommt auch „fragmentation needed“ nicht zurück (Pfad-MTU-Schwarzloch, RFC 4821 §7.1): bleibt ein volles
   Segment zweimal unbeantwortet, sendet die Verbindung ab da in Segmenten zu 1200 Byte, und das Ziel wird 10 min
   gemerkt (`PATH_MSS`, 64 Einträge), sodass die nächste Verbindung gleich klein beginnt; Kernzeile `[tcp] segments
-  of a connection lowered …` ohne Adresse. Ist nichts im Flug, geht mindestens ein Byte hinaus
+  of a connection lowered …` ohne Adresse. Kommt die Meldung (ICMP Typ 3 Code 4,
+  RFC 1191; bei IPv6 „packet too big“), sendet die Verbindung sofort kleiner – nur wenn Adressen, Ports und
+  Folgenummer zu ihr passen, nie unter 536 Byte (`socket/family.rs` `too_big`, seit 24.12.2026). Ist nichts im Flug, geht mindestens ein Byte hinaus
   (Probe eines geschlossenen Fensters); ist weniger als ein Segment frei, wartet der Schreiber (keine
   Kleinstsegmente). Ein blockierendes `write` kopiert Stücke zu 64 KiB nach, solange jedes ganz hineinpasst,
   und wartet dann auf Platz (`Res::Partial`); ein leeres `write` liefert 0.

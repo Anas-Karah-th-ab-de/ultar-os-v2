@@ -2,8 +2,7 @@
 //! signed manifest when it arrives ([`crate::store::Store::receive`]).
 //!
 //! * [`FolderSource`]: a folder or a USB stick that holds the parts by their SHA-256.
-//! * The network source (store server through the portal, HTTP `Range` for resume) lives in
-//!   the installing service; it implements [`Source`] the same way.
+//! * `net::Server` (feature `net`): the store server, HTTP `Range` for resume.
 //!
 //! A stick holds `ultar-models/<id>.modelpack.toml`, its `.sig` and the parts next to them.
 
@@ -43,6 +42,8 @@ pub struct Found {
     pub manifest: Manifest,
     /// Id of the key that signed it.
     pub signer: String,
+    /// The server that has it (`net::Server`); `None`: it lies in `dir`.
+    pub server: Option<String>,
 }
 
 /// Every signed pack in `<dir>/ultar-models/` and in `<media>/<stick>/ultar-models/` for each
@@ -76,6 +77,7 @@ pub fn find(media: &Path, trusted: &Path) -> (Vec<Found>, Vec<(PathBuf, Error)>)
                     dir: dir.clone(),
                     manifest,
                     signer,
+                    server: None,
                 }),
                 Err(e) => bad.push((path, e)),
             }

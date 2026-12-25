@@ -344,6 +344,7 @@ mod tests {
                 drop_rights: None,
                 nproc: None,
                 syscalls: None,
+                more_windows: false,
             },
             foreign: ForeignBinds::default(),
             program: Program {

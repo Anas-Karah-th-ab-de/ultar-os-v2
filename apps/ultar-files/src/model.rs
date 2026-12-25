@@ -424,7 +424,7 @@ pub fn file_kind(entry: &Entry) -> FileKind {
     let lower = entry.name.to_ascii_lowercase();
     let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
     match ext {
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" => FileKind::Image,
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "tif" | "tiff" => FileKind::Image,
         "xlsx" | "xls" | "ods" | "csv" => FileKind::Sheet,
         "docx" | "doc" | "odt" | "rtf" | "pdf" => FileKind::Text,
         "txt" | "md" | "log" | "ini" | "conf" | "cfg" | "toml" | "json" | "yaml" | "yml"

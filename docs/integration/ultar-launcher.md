@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -69,8 +69,10 @@ user's file areas for system apps (§8).
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
 | `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
 | `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `cache_items {}` / `cache_free {apps}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{app, bytes}]}` (≤ 256) / `{freed, removed}` – the cache folders of apps that do not run |
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
+| `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -81,9 +83,17 @@ Windows are never restarted (a crash is `Crashed`); a `[service]` follows `resta
 back-off 200 ms·2ⁿ ≤ 30 s; 5 failures **or runs shorter than 10 s** (also with code 0, review L-6) within 60 s
 → `Failed` (until started on request). Errors
 `Service(code)`: 1 unknown app, 2 not declared, 3 not grantable, 4 package refused, 5 platform, 6 limit,
-7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (URI or second window for a
+7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (second window, or a URI without `[open] running`, for a
 running instance), 13 busy (being uninstalled / cell did not end; `rollback`: the app runs). `rollback` without a
 kept version, or with one that no longer fits, is 4 (`launcher.error.no_previous`). `list` shows every app (`MAX_APPS` = the store's 4096, review L-10).
+
+### An address for an app that runs (6.13 b, 2026-12-24, `src/openings.rs`)
+
+An app whose manifest says `[open] running = true` (Settings) gets an address also while it runs: `start` with a
+URI keeps it, publishes `launcher.opening` with the app's id – never the address – and answers `already`, `opened`;
+the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
+the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
+`ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
 
 ### Compositor rights – a file, not a bus lookup
 
@@ -171,6 +181,8 @@ while the log service is away (`ultar_init::output::Forwarder`); the launcher's 
 Status pipe: number in `ULTAR_CELL_STATUS_FD`, lines `CELL`, `READY`, `FAIL`, `EXIT`, `SIGNAL` (first end wins;
 a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
+`XDG_CACHE_HOME=/data/.cache` (what the app can make again: the app makes the folder, the launcher may empty it
+while the app does not run, `src/caches.rs`, `launcher.cache_items`/`cache_free`),
 `ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
 docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
 first start only); the person's look (`src/look.rs`): `ULTAR_LANG` (`ar`, `en` or the tag of a language pack),
@@ -295,15 +307,19 @@ disk blocks instead of file lengths; untested on a device and on the Ultar kerne
   installed. A file system that does not answer `statvfs` does not stop an installation. The error
   carries no numbers (a bus error is a code); `free_items` names what is free and the reserve.
   `ulaunch` says "Not enough free space on the device; nothing was installed." (ar/en/de).
+* **`cache_items` / `cache_free {apps}` (2.6a, 2026-12-24, `src/caches.rs`).** Every app hears
+  `XDG_CACHE_HOME=/data/.cache`: what it keeps there it can make again. The app makes the folder; the
+  launcher names it with its bytes and empties it only while no window and no service of the app runs –
+  never anything beside it, never through a link, never on another file system. Calls of their own beside
+  `free_items`, so that a Store and a launcher of different versions still understand each other. The
+  Store shows their sum as "Temporary files". Tests `tests/caches.rs`, `ultar-store/tests/space_caches.rs`.
 * **`free_items` / `free`.** Only what the launcher made itself in its program tree and no longer
   needs: `Staging` = a staging directory `.new-<id>` no installation works on; `OldVersion` = the
   version before an update `.old-<id>`, once no instance of the app runs **and** its current
   program is in place (a `.old-<id>` that is the only copy of a program is not offered – the next
   start puts it back). Never an app's data, a program in use or anything of the person. **Not
-  offered, because the launcher has no such thing:** a cache folder per app (a cell has its data
-  directory and a private `/tmp` in memory – the `app:cache` area of APP-RULES is not built) and
-  downloaded package files (the launcher reads a package where the caller put it; the Store's
-  downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
+  offered, because the launcher has no such thing:** downloaded package files (the launcher reads a
+  package where the caller put it; the Store's downloads lie in the Store's own data). An item is a kind and an app id, never a path: the id is
   checked like every app id, the name below `programs_root` is made by the launcher. Trees are
   opened folder by folder with `O_NOFOLLOW` and stay on their file system; a link is removed, never
   followed. `freed` is the sum of the lengths of the regular files removed. Bounds: listing looks
@@ -388,10 +404,18 @@ id from `account.users`). Bus policy: `system.launcher` gains `settings.get` and
 `Cc`: NUL, line feed, ESC, DEL, C1 …), starts with a lower-case scheme (RFC 3986 letters) that the manifest lists
 in `[open] schemes = [...]` (≤ 16), and only a window (`Ui`) takes one – otherwise `11 invalid`, before anything
 starts. A fresh instance gets it **as data** in `ULTAR_OPEN_URI` (never on the command line, never parsed or
-followed by the launcher); `opened = true`. A running instance cannot be reached yet (apps have no bus endpoint,
-`app.open` does not exist): a URI for it is refused with `12`. `new_window`: without `[open] multi_window = true`
-the running window is reported (`already = true`, the shell raises it); with it, a second window of a running app
-is also `12` for now.
+followed by the launcher); `opened = true`.
+
+**A running app** (OFFEN-PLAN 2.7). With `[open] multi_window = true` and `extra_process = true` (`files`, `editor`,
+`terminal`, `media`) a URI or `new_window` starts the app's program once more **in its running cell**; the answer says
+`already` and `opened`. The launcher writes one line (token and URI) to the standard input of the cell's first process –
+its own code, `cell/more.rs`, `stage.rs` –, which starts the program as another child: same user, view, rights, limits,
+network and call filter, since it is the confined process itself that starts it. At most 8 further processes; the token
+and URI of an earlier window are not passed on; a stop reaches all of them, and the instance ends with the last one. The
+new process has the look and language of the first start. The key says that the app shares its data safely between
+processes (the editor locks its recovery copies); `sheet` and `web` have not been checked for that and do not have it. For
+every other app a URI for a running instance is refused with `12`, and `new_window` reports the running window
+(`already = true`, the shell raises it) unless it has `multi_window`, then also `12`.
 
 **Revoke is fail-closed** (review L-4): a revoke first stops the app's instances, then stores; if the compositor's
 file cannot be written it is **withdrawn** (absent = no app has a `ui.*` right) and the error reported; a grant
@@ -600,8 +624,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
   (OFFEN-PLAN 7.13).
 * Linux without a cgroup2 memory controller (this machine): memory limit not testable here (refused unless
   `groups` accepted); `RLIMIT_NPROC` bounds processes per app uid there. The memory attack runs in QEMU only.
-* `noexec`: the kernel has the mount flag (`kernel/ultar-kern/src/isolation/mount.rs`); that an app cannot run what
-  it wrote to `/data` or `/tmp` is tested on Linux only – on the Ultar kernel unchecked.
+* `noexec` on the Ultar kernel is checked by `zelltest` (`zelltest-zelle.c` `cell_noexec`: no `execve`, no executable
+  mapping, not through a bind) and `schutztest` (`mprotect` of a copy); an app's own try from `/data` runs on Linux only.
 * Without a pid namespace (`accept_missing cell`, development only) ending a cell kills the app but not processes
   the app started.
 * Key rotation: an app id stays bound to its first signer for ever (also after uninstall); a new key of the same
@@ -609,8 +633,8 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 * A stop in the instant while stage 2 starts the app (its signals briefly unblocked) is ignored by pid 1; the
   stop escalation then ends the cell.
 * Exit codes 129–192 of an app read as signals (`128+n`, like a shell).
-* `app.open` for a running instance (URI, second window) does not exist; until then
-  error `12`.
+* A URI or second window for a running app without `extra_process` is error `12` (Settings, PDF, documents, sheets,
+  images, browser).
 * Bus requests are answered one at a time (a start waits ≤ 10 s for its cell).
 * Only `kind = "native"`; compat kinds (deb/exe/apk) keep their own runners (`cell.*` profiles not done).
 * No per-app CPU weight, IO, GPU limits; `[limits] cpu` is accepted, not applied. Holding apps that are not
@@ -712,17 +736,24 @@ Tests in the tree (not run again on 2026-12-05):
   areas, foreign places, network, bus calls, processes, user – against manifest and policy). Not in this run: WebKit's
   engine (the image has the reader engine only: no downloads), drives, camera, telephony, the mesh, a Store catalogue.
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
-  parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
+  parallel (`StartFailed` / `Platform(Groups)`: the tests' launchers took each other's `cells/job-0` away on the
+  machine's one tree; since 2026-12-24 they take turns there, and
+  `two_jobs_run_at_once_each_in_a_cell_of_its_own` runs two cells of one launcher); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives
   `EPERM` there.
+* The two findings (6.1a), Ultar kernel in QEMU, 2026-12-24: `fstat` answered by the name a file was opened under, so
+  after `rename` a descriptor showed another file's inode and the launcher refused the second save. Static
+  `handover_apps` on the kernel before the change: `an_app_saves_through_the_launcher_…` and
+  `saving_into_a_file_handed_over_…` red as on the device; with `ofile/gone.rs` both green. The tests that need a
+  link (6 of `handover`, 1 of `handover_apps`) break off there as „NICHT GEPRÜFT“ (`EPERM` in `/tmp`).
 
 ## Open
 
-- see OFFEN-PLAN 6.1a – saving through the launcher on the device: two findings of `tests/handover.rs`.
+- see OFFEN-PLAN 6.1a – the corrected kernel has not run `tests/handover_apps.rs` on the device.
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
-- see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
+- see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device with the turns (Linux: green).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app; store paths and the question untested on the device.
+- see OFFEN-PLAN 2.6b – store paths, the cache folders and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2 – `launcher.pick`: Store apps, Ultar Office, the device.
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.

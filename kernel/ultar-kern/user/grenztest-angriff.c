@@ -408,6 +408,11 @@ static void fair_share(void) {
     check("Anteil: die grösste Zelle wird an der Schwelle `knapp` abgewiesen", ok && got > 8 && free_now < low + 2 * MB && free_now > low - 4 * MB);
     /* a third, small cell still gets memory below the watermark; the big one still does not */
     pid_t third = cell(holding_cell, 3);
+    if (third < 0) {
+        say("       (clone: %s; frei %ld KiB)\n", strerror(errno), free_kb());
+        say_line("/proc/ultar/gruppen", "freie-bloecke");
+        say_line("/proc/ultar/gruppen", "abgelehnt");
+    }
     check("Anteil: eine kleine Zelle bekommt unterhalb der Schwelle weiter Speicher", ready_from(rd[0], third, 60000) && free_kb() * 1024 < low);
     check("Anteil: die grosse Zelle bleibt abgewiesen, lebt aber weiter", ask(&big, 1) == 0 && kill(big.pid, 0) == 0);
     end_peer(&big);
@@ -505,6 +510,13 @@ void dynamic_tests(void) {
     aftermath("Schutz", free_before, cells_before, NULL);
     fair_share();
     aftermath("Anteil", free_before, cells_before, NULL);
+    /* the same with a first piece larger than the machine: every refused piece had filled all memory down to
+     * the kernel reserve and gave it back (OFFEN-PLAN 7.7) */
+    say("       (Anteil noch einmal, erstes Stück 1 GiB)\n");
+    first_piece = 1024;
+    fair_share();
+    first_piece = 0;
+    aftermath("Anteil, grosse Stücke", free_before, cells_before, NULL);
     killing_order();
     aftermath("Reihenfolge", free_before, cells_before, NULL);
 }

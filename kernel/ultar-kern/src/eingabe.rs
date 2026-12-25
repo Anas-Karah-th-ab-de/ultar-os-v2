@@ -148,6 +148,7 @@ fn ereignis(art: u8, typ: u16, code: u16, wert: i32) {
 }
 
 fn taste(code: u16, gedrueckt: bool) {
+    crate::ferntest::taste(code, gedrueckt);
     ereignis(TASTATUR, 1, code, gedrueckt as i32);
     ereignis(TASTATUR, 0, 0, 0);
 }
@@ -383,6 +384,9 @@ pub fn fb_schreiben(idx: u8, off: u64, daten: &[u8]) -> i64 {
     // SAFETY: `fb` is a framebuffer the display layer mapped (identity, `grafik::fb`) of
     // `stride * height * 4` bytes; `off + n` stays inside (clamped above).
     unsafe { core::ptr::copy_nonoverlapping(daten.as_ptr(), (fb.base + off) as *mut u8, n) };
+    if idx == 0 {
+        crate::drivers::virtio_gpu::wrote(off, n as u64, u64::from(fb.stride) * 4);
+    }
     n as i64
 }
 

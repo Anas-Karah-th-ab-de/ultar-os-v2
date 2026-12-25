@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prepares the owner's permanent runner (labels self-hosted, ultar-kvm; Linux X64 with KVM) for the QEMU
 # jobs of .github/workflows/ci.yml and says plainly what is missing, before an hour of tests starts:
-#   1. leftovers of an earlier run: QEMU processes started from this workspace, the LUKS test mapping of
+#   1. leftovers of an earlier run: scripts of a job that is gone (tools/ci/reste-beenden.sh), QEMU processes
+#      started from this workspace, the LUKS test mapping of
 #      crypt-data.sh, untracked files and out/ (cleared here at the start, never at the end of a job: the
 #      logs of a failed run stay in out/ until the next run), build directories (target/) only when they
 #      have grown beyond TARGET_MAX_GB together;
@@ -23,6 +24,9 @@ have_sudo=0
 sudo -n true 2>/dev/null && have_sudo=1
 
 # 1. leftovers
+# scripts of a cancelled job that go on in this workspace (24.12.2026: they formatted the image the next job was filling)
+bash tools/ci/reste-beenden.sh "${GITHUB_WORKSPACE:-$ws}" \
+  || problems+=("processes of an earlier job still run in $ws and would write into this job's files")
 if pgrep -f "qemu-system-x86_64.*$ws/" >/dev/null 2>&1; then
   pkill -f "qemu-system-x86_64.*$ws/" || true
   sleep 2
@@ -52,7 +56,7 @@ if [ "${used_gb:-0}" -gt "$limit_gb" ]; then
 fi
 
 # 2. packages: only what is missing
-KERN_PAKETE="rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools exfatprogs qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool osslsigncode python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl"
+KERN_PAKETE="rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools exfatprogs ntfs-3g qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl openssl sbsigntool osslsigncode python3-virt-firmware swtpm softhsm2 opensc libengine-pkcs11-openssl"
 if [ "$#" -eq 0 ]; then
   # shellcheck disable=SC2086 # the list is words
   set -- $KERN_PAKETE

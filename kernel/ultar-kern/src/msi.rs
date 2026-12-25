@@ -30,9 +30,15 @@ const PCI_CAP_MSIX: u8 = 0x11;
 
 /// Je Pool-Vektor: der registrierte Handler. Er bekommt seinen eigenen Vektor übergeben, damit ein
 /// Treiber mit mehreren Warteschlangen (NVMe, 10G) erkennt, welche Warteschlange ihn geweckt hat.
-/// Wie bei `gt_irq` wird die Sperre auch im Interrupt kurz genommen (Vergabe nur beim Einrichten,
-/// Zustellung nur lesend).
+/// Die Zustellung nimmt die Sperre im Interrupt; wer sie sonst nimmt, sperrt deshalb die Unterbrechungen
+/// ([`table`]): beim Start und in der Hauptschleife von Kern 0 laufen Treiber mit offenen Unterbrechungen, und
+/// eine, die denselben Kern mitten in der Vergabe träfe, wartete für immer auf ihn (OFFEN-PLAN 4.7b).
 static HANDLERS: Mutex<[Option<fn(u8)>; POOL_LEN]> = Mutex::new([None; POOL_LEN]);
+
+/// Runs `f` on the table with interrupts off on this core (see [`HANDLERS`]).
+fn table<R>(f: impl FnOnce(&mut [Option<fn(u8)>; POOL_LEN]) -> R) -> R {
+    crate::apic::without_interrupts(|| f(&mut HANDLERS.lock()))
+}
 
 /// Nächster zu vergebender Index (einfacher fortlaufender Zeiger, es werden nie welche frei, außer
 /// ein Gerät gibt sie beim Abbau zurück – dann bleibt die Lücke bis zum nächsten Rundlauf).
@@ -44,24 +50,25 @@ fn find_free(table: &[Option<fn(u8)>; POOL_LEN]) -> Option<usize> {
 /// oder `None`, wenn der Pool voll ist. Der Handler läuft im Interrupt; danach ruft die Zustellung
 /// selbst `apic::eoi()`.
 pub fn alloc(handler: fn(u8)) -> Option<u8> {
-    let mut t = HANDLERS.lock();
-    let i = find_free(&t)?;
-    t[i] = Some(handler);
-    Some(POOL_FIRST + i as u8)
+    table(|t| {
+        let i = find_free(t)?;
+        t[i] = Some(handler);
+        Some(POOL_FIRST + i as u8)
+    })
 }
 
 /// Einen Vektor zurückgeben (Gerät abgebaut). Ein danach eintreffender später Interrupt findet
 /// keinen Handler und wird nur quittiert.
 pub fn free(vector: u8) {
     if (POOL_FIRST..=POOL_LAST).contains(&vector) {
-        HANDLERS.lock()[(vector - POOL_FIRST) as usize] = None;
+        table(|t| t[(vector - POOL_FIRST) as usize] = None);
         crate::iommu::ir::release(vector);
     }
 }
 
 /// Vectors given out now.
 pub fn in_use() -> usize {
-    HANDLERS.lock().iter().filter(|h| h.is_some()).count()
+    table(|t| t.iter().filter(|h| h.is_some()).count())
 }
 
 /// Index of a pool vector in tables of [`POOL_LEN`] entries.

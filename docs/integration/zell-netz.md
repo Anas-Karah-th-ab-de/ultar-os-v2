@@ -1,6 +1,6 @@
 # Network isolation of cells
 
-Status: 2026-12-23 (barrier with the local network, branch `offen/prod-fremd`, QEMU/KVM) / 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
+Status: 2026-12-24 (IPv6 side of the barrier: `ipv6.md`, branch `offen/w3-netz`) / 2026-12-23 (barrier with the local network, branch `offen/prod-fremd`, QEMU/KVM) / 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
 
 ## Purpose
 
@@ -78,7 +78,8 @@ a namespace's loopback has no traffic counters.
 
 ### Limits
 
-* No IPv6 at all in the kernel (`AF_INET6` → `EAFNOSUPPORT`); the barrier rules for IPv6 come with IPv6.
+* IPv6 is off unless the firewall file says `ipv6 an` (`AF_INET6` → `EAFNOSUPPORT`). Switched on, namespaces and both
+  forms of the barrier cover it; the /48 around the device counts as the local network (`ipv6.md`).
 * `/proc/net` (the socket list) is not filtered per namespace: a cell can read the host's socket table
   (addresses and ports, no data).
 * The host answers a connection to its own non-loopback address on a closed port silently (no reset): a cell's

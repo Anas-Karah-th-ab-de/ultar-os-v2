@@ -4,6 +4,8 @@ use crate::{maske, Befehl, Fehler, Offen, Sperre, TCP, UDP};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use ultar_ip6::addr::masked;
+use ultar_ip6::{parse_v6, Ip};
 
 /// nur Ziffern, höchstens `stellen` (kein Vorzeichen, kein Leerraum)
 fn zahl(s: &str, stellen: usize) -> Option<u64> {
@@ -27,7 +29,27 @@ fn nutzer(s: &str) -> Result<u32, Fehler> {
         .ok_or(Fehler::Nutzer)
 }
 
+/// `<IPv6-Adresse>[/<präfix>]`
+fn netz6(s: &str) -> Result<Sperre, Fehler> {
+    let (adresse, praefix) = match s.split_once('/') {
+        Some((a, p)) => (a, zahl(p, 3).filter(|p| *p <= 128).ok_or(Fehler::Ziel)? as u8),
+        None => (s, 128),
+    };
+    let a = parse_v6(adresse).ok_or(Fehler::Ziel)?;
+    // eine abgebildete IPv4-Adresse ist für den Kern die IPv4-Adresse: die Regel träfe nie
+    if matches!(Ip::from_mapped(a), Ip::V4(_)) {
+        return Err(Fehler::Ziel);
+    }
+    Ok(Sperre::Ziel6 {
+        netz: masked(a, praefix),
+        praefix,
+    })
+}
+
 fn netz(s: &str) -> Result<Sperre, Fehler> {
+    if s.contains(':') {
+        return netz6(s);
+    }
     let (adresse, praefix) = match s.split_once('/') {
         Some((a, p)) => (
             a,
@@ -79,6 +101,8 @@ pub fn lesen(zeile: &str) -> Result<Befehl, Fehler> {
         [] => Ok(Befehl::Zeigen),
         ["ping", "an"] => Ok(Befehl::Ping(true)),
         ["ping", "aus"] => Ok(Befehl::Ping(false)),
+        ["ipv6", "an"] => Ok(Befehl::Ipv6(true)),
+        ["ipv6", "aus"] => Ok(Befehl::Ipv6(false)),
         ["offen", rest @ ..] => {
             let (proto, port, rest) = proto_port(rest)?;
             let nutzer = match rest {
@@ -131,5 +155,7 @@ pub fn sperre_zeile(s: &Sperre) -> String {
             netz: [a, b, c, d],
             praefix,
         } => format!("sperre ziel {a}.{b}.{c}.{d}/{praefix}"),
+        Sperre::Ziel6 { netz, praefix: 128 } => format!("sperre ziel {}", Ip::V6(netz)),
+        Sperre::Ziel6 { netz, praefix } => format!("sperre ziel {}/{praefix}", Ip::V6(netz)),
     }
 }

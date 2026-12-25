@@ -62,6 +62,7 @@
 #![warn(missing_docs)]
 
 mod broker;
+pub mod cellfiles;
 mod client;
 pub mod doc_service;
 mod error;

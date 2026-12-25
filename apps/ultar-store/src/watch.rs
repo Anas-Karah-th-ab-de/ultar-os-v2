@@ -183,6 +183,11 @@ impl Watcher {
         self.store.has_catalog()
     }
 
+    /// The catalogue loaded last.
+    pub fn catalog(&self) -> Option<&crate::catalog::Catalog> {
+        self.store.catalog.data.as_ref()
+    }
+
     fn feed(&mut self, backend: &dyn Backend, cmd: Command) {
         let mut events = Vec::new();
         backend.run(cmd, &mut |ev| events.push(ev));

@@ -131,7 +131,7 @@ fn on_irq(vector: u8) {
 
 /// Zähler aller 10G-Unterbrechungen (für Selbsttest/Protokoll).
 pub fn irq_count() -> u64 {
-    IRQS.lock().iter().map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed)).sum()
+    crate::apic::without_interrupts(|| IRQS.lock().iter().map(|q| q.count.load(core::sync::atomic::Ordering::Relaxed)).sum())
 }
 
 fn r(b: u64, o: u64) -> u32 {
@@ -301,7 +301,7 @@ fn setup_msix(d: &PciDev, m: u64) -> Option<u8> {
     w(m, EITR0, 100 << 3);
     w(m, EIAC, 1); // Ursache Bit 0 quittiert sich selbst
     w(m, EIAM, 1); // Ursache Bit 0 maskiert sich beim Auslösen, Handler schaltet wieder scharf
-    IRQS.lock().push(Irq { vector, mmio: m, count: core::sync::atomic::AtomicU64::new(0) });
+    crate::apic::without_interrupts(|| IRQS.lock().push(Irq { vector, mmio: m, count: core::sync::atomic::AtomicU64::new(0) }));
     w(m, EIMS, 1); // Bit 0 scharf
     Some(vector)
 }
@@ -357,7 +357,7 @@ impl Driver for Drv {
         w(m, RXCTRL, 0);
         w(m, HLREG0, (r(m, HLREG0) | 1 | 2 | (1 << 10)) & !(1 << 15));
         w(m, RDRXCTL, r(m, RDRXCTL) | 2);
-        w(m, FCTRL, (r(m, FCTRL) | (1 << 10)) & !((1 << 8) | (1 << 9)));
+        w(m, FCTRL, (r(m, FCTRL) | (1 << 8) | (1 << 10)) & !(1 << 9)); // MPE: alle Gruppen (mDNS, IPv6-Nachbarsuche)
         let rx_ring = dma_alloc(DmaDev::of(d), 1).ok_or("kein Speicher")?;
         let rx_bufs = dma_alloc(DmaDev::of(d), N * BUF / 4096).ok_or("kein Speicher")?;
         for i in 0..N {

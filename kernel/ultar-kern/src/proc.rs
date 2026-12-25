@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod alarms;
 pub mod carried;
 pub mod lend;
 pub mod nap;
@@ -82,6 +83,8 @@ pub enum FdKind {
     Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
+    /// Tunnel interface `/dev/net/tun` (svcdev/tun.rs)
+    Tun(Arc<crate::svcdev::tun::TunFd>),
     /// Virtual input devices `/dev/ultar/uinput` (svcdev/uinput.rs)
     Uinput(Arc<crate::svcdev::uinput::UinputFd>),
     /// GPU render node `/dev/dri/renderD128` (svcdev/dri.rs)
@@ -207,6 +210,7 @@ impl Fd {
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
             FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
+            FdKind::Tun(t) => FdKind::Tun(t.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
             FdKind::Uinput(u) => FdKind::Uinput(u.clone()),
             FdKind::Dri(d) => FdKind::Dri(d.clone()),
@@ -444,6 +448,9 @@ pub struct Proc {
     pub watch: Vec<u16>,
     /// When this thread blocked last (ms since start): a long wait is looked at again (`RECHECK_MS`)
     pub blocked_at: u64,
+    /// The looks in a row of this one system call that found nothing (`recheck`), and whether the last
+    /// thing that woke it was such a look; both end with the system call (`syscall_done`)
+    pub looks: (u8, bool),
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -1208,7 +1215,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0,
+        blocked_at: 0, looks: (0, false),
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1676,15 +1683,35 @@ fn vfork_done(c: u64, alive: bool) -> bool {
 }
 
 /// A wait that an event ends is looked at again after this time (ms) even without one: a change
-/// that no source reported costs a second then, not the program (`waitkey`).
+/// that no source reported costs a second then, not the program (`waitkey`). While the looks find nothing,
+/// each waits twice as long as the one before, up to 32 s: the 600 waiting threads of a desktop at rest
+/// woke 210 times a second for them (G1, 24.12.2026, OFFEN-PLAN 3.10).
 const RECHECK_MS: u64 = 1000;
+const RECHECK_DOUBLED: u8 = 5;
+
+/// Whether the wait of `p` is looked at again now.
+fn recheck(p: &mut Proc, now: u64) -> bool {
+    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS << p.looks.0.min(RECHECK_DOUBLED);
+    p.looks.0 = p.looks.0.saturating_add(late as u8);
+    p.looks.1 = late;
+    late
+}
+
+/// A system call of `p` is over: the next wait is a new one. One that only such a look ended has met a
+/// change that no source reported – or one of this very moment (counted, `kernspeed`).
+pub fn syscall_done(p: &mut Proc) {
+    if core::mem::take(&mut p.looks).1 {
+        crate::kernspeed::woke(13);
+    }
+}
 
 /// Whether a thread in a blocking read, write, accept or connect goes on.
-fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
+fn net_wakes(p: &mut Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
     if seen.moved(&p.watch) {
+        p.looks.1 = false;
         return true;
     }
-    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+    let late = recheck(p, now);
     if late {
         crate::kernspeed::woke(12);
     }
@@ -1692,12 +1719,13 @@ fn net_wakes(p: &Proc, seen: crate::waitkey::Seen, now: u64) -> bool {
 }
 
 /// Whether a thread waiting in poll/select/epoll goes on, and why (counted, see `kernspeed`).
-fn poll_wakes(p: &Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
-    let late = now.saturating_sub(p.blocked_at) >= RECHECK_MS;
+fn poll_wakes(p: &mut Proc, seen: crate::waitkey::Seen, t: u64, now: u64, input: bool) -> bool {
+    let late = recheck(p, now);
     // unread terminal input ends only a wait that watches the console (`waitkey::Key::CONSOLE`)
     let input = input && seen.covers(crate::waitkey::Key::CONSOLE, &p.watch);
     let why = [seen.moved(&p.watch), input, t != 0 && now >= t, p.pending & !p.sigmask != 0, p.pending & p.sigmask != 0 && has_sigfd(p), late];
     let Some(i) = why.iter().position(|w| *w) else { return false };
+    p.looks.1 = i == 5;
     crate::kernspeed::woke(6 + i);
     crate::kernspeed::poll_waker(p.tgid, &p.name);
     true
@@ -2029,6 +2057,7 @@ pub fn on_timer(f: &mut TrapFrame) {
     if cpu == 0 {
         // keyboards and pointers at every tick, also while a program runs on this core
         crate::drivers::gen_xhci::irq::timer_pump();
+        crate::eingabe::pumpen();
     }
     // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
     // many times in those 10 ms: the first tick counts
@@ -2487,6 +2516,14 @@ pub fn connections_in(g: u16) -> (Vec<Arc<crate::socket::Handle>>, Vec<Arc<Pipe>
         }
     }
     (socks, pipes)
+}
+
+/// Whether the caller's window lets it move the process `tgid` into another memory group (V-06,
+/// [`crate::cred::reaches`]); a process that is gone passes, [`move_group`] says so.
+pub fn group_in_reach(tgid: u64) -> bool {
+    let Some(w) = crate::syscall::with(|p| p.g.iso.ids) else { return true };
+    let ps = PROCS.lock();
+    ps.iter().find(|p| p.tgid == tgid).is_none_or(|p| crate::cred::reaches(w.as_ref(), &p.g.iso.outward_cred().uid))
 }
 
 /// Move the thread group `tgid` (kernel-wide number) into resource group `to`: its threads are

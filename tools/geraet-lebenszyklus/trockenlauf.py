@@ -155,7 +155,7 @@ def ablauf(dev, stick):
              "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
     sys.path.insert(0, HIER)
     import gemeinsam
-    for phase in gemeinsam.PHASEN + gemeinsam.WEITERE:
+    for phase in gemeinsam.PHASEN + ["dauer"]:  # „geraet“ misst echte Hardware
         rc, out = rufe("vorbereiten.py", phase, *(["--stunden", "0.05"] if phase == "dauer" else []))
         check(f"{phase}: vorbereitet", rc == 0, out[-600:])
         if rc:
@@ -208,8 +208,8 @@ def main():
     if all(lz.sb.RESULTS):
         check("der ganze Ablauf mit den Skripten des Geräts", ablauf(dev, stick))
     rc, out = rufe("vorbereiten.py", "aufraeumen")
-    check("aufraeumen: Schlüsselabschrift und Lauf weg", rc == 0 and not os.path.exists(os.path.join(ABLAGE, "schluessel"))
-          and not os.path.exists(os.path.join(ABLAGE, "lauf.json")), out[-300:])
+    reste = [x for x in ("schluessel", "kennwort", "lauf.json") if os.path.exists(os.path.join(ABLAGE, x))]
+    check("aufraeumen: Schlüsselabschrift, Prüfkennwort und Lauf weg", rc == 0 and not reste, f"{reste} {out[-300:]}")
     check("die Ubuntu-Platte ist Byte für Byte die vom Anfang", summe(ubuntu) == ubuntu_vorher)
     print(f"note  {dev.n} starts in {time.time() - t0:.0f} s")
 

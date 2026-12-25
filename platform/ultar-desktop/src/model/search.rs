@@ -354,6 +354,8 @@ fn table_hits(
         out.extend(
             super::characters::search(query, variants)
                 .into_iter()
+                // no empty box is offered: a character no installed font has is left out
+                .filter(|c| ultar_ui::text::font_packs::drawable(&c.ch))
                 .take(MAX_PER_GROUP)
                 .map(|c| Hit::Character(c.ch.clone())),
         );
@@ -526,6 +528,21 @@ mod tests {
         .contains(&hit));
     }
 
+    /// OFFEN-PLAN 1.5: what no installed font can draw is not offered (it showed as an empty box).
+    #[test]
+    fn only_characters_with_a_glyph_are_offered() {
+        let en = crate::i18n::translator(Lang::En).unwrap();
+        let mut offered = 0;
+        for c in super::super::characters::table() {
+            let hits = search_in(&c.en, &[], &en, Sources::default());
+            let shown = hits.contains(&Hit::Character(c.ch.clone()));
+            let can = ultar_ui::text::font_packs::drawable(&c.ch);
+            assert!(can || !shown, "{} is offered without a glyph", c.ch);
+            offered += usize::from(shown);
+        }
+        assert!(offered >= 15, "only {offered}");
+    }
+
     #[test]
     fn a_source_switched_off_in_settings_is_not_searched() {
         let ar = crate::i18n::translator(Lang::Ar).unwrap();
@@ -544,7 +561,7 @@ mod tests {
         // Without the Arabic variants only the exact spelling matches.
         assert!(find("الملفات", &ar, "search.arabic_variants").contains(&files));
         assert!(!find("المِلفات", &ar, "search.arabic_variants").contains(&files));
-        // A key the search does not follow is refused (the places of the file search).
+        // The places of the file search are no switch (`OverviewState::follow`).
         assert!(!Sources::default().set("search.file_places", false));
     }
 }

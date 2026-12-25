@@ -168,6 +168,9 @@ pub const SEND_TARGET: u32 = 1000;
 /// `State::drives`).
 pub const SEND_DRIVE: u32 = 2000;
 
+/// Menu id of "Show in folder" of a recently used file (`files.recent`).
+pub const SHOW_IN_FOLDER: u32 = 900;
+
 impl Command {
     /// Every command in menu id order.
     pub const ALL: [Command; 24] = [

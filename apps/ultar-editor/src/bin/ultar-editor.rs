@@ -32,6 +32,8 @@ use ultar_ui::Size;
 const APP_ID: &str = "org.ultar.editor";
 /// Longest wait for an event.
 const POLL: Duration = Duration::from_millis(250);
+/// The same while a save is under way (its end comes from another thread).
+const POLL_SAVING: Duration = Duration::from_millis(30);
 
 /// The text has the keyboard: every key but Tab goes to the editor before the widgets
 /// (they would move the focus with the arrows).
@@ -130,25 +132,25 @@ fn turn(
     size: &mut Size,
     picker: &Picker,
 ) -> Result<bool, String> {
-    let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
+    let poll = if editor.saving() { POLL_SAVING } else { POLL };
+    let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
     let pasted = window.take_pasted();
-    let from = window
-        .clipboard_origin()
-        .map(|o| ultar_editor::app::PasteFrom {
-            device: o.device,
-            image: o.image,
-            size: o.size,
-            age_s: o.age_s,
-        });
+    let from = paste_from(window);
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     let result = (|| {
         if editor.ui.size() != *size {
+            // the first real size: the line the address named (another device) is in sight
+            let first = *size == Size::new(0.0, 0.0);
             *size = editor.ui.size();
             editor.rebuild()?;
+            if first {
+                editor.show_caret()?;
+            }
         }
+        editor.poll_save()?;
         deliver(picker, editor)?;
         editor.set_paste_from(from)?;
         // the text sees the pointer first: a click that answers a question must not also
@@ -184,6 +186,18 @@ fn turn(
     Ok(true)
 }
 
+/// Where the text in the clipboard comes from, when that is another device.
+fn paste_from(window: &UiWindow) -> Option<ultar_editor::app::PasteFrom> {
+    window
+        .clipboard_origin()
+        .map(|o| ultar_editor::app::PasteFrom {
+            device: o.device,
+            image: o.image,
+            size: o.size,
+            age_s: o.age_s,
+        })
+}
+
 /// Does what the editor asked of the window; `false` for closing.
 fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String> {
     match o {
@@ -204,32 +218,51 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
+/// What the device mesh was told last.
+#[derive(Default)]
+struct Shared {
+    offering: Offering,
+    file: Option<String>,
+    /// The line last said, and the one the caret is in now since when.
+    said: usize,
+    now: (usize, Duration),
+}
+
+/// How long the caret stays in a line before the mesh hears of it: not every key is a call.
+const SETTLED: Duration = Duration::from_millis(700);
+
 /// Tells the device mesh which document is open, with the launcher's offer of its saved
-/// file, so the person can continue it on another device. Said again only when the
-/// editor shows another file.
-fn report(picker: &Picker, editor: &Editor, shared: &mut (Offering, Option<String>)) {
+/// file and the line the caret is in, so the person can continue there on another device.
+/// Said again only when the editor shows another file, or another line for [`SETTLED`].
+fn report(picker: &Picker, editor: &Editor, shared: &mut Shared, time: Duration) {
     let Some(bus) = picker.bus() else {
         return;
     };
+    let line = editor.doc.caret().line;
+    if shared.now.0 != line {
+        shared.now = (line, time);
+    }
+    let moved = shared.said != line && time.saturating_sub(shared.now.1) >= SETTLED;
     let key = editor.doc.shared_key();
-    let file = shared
-        .0
-        .id(bus, key.as_deref(), || editor.doc.shared_file());
-    if shared.1 == file {
+    let open = || editor.doc.shared_file();
+    let file = shared.offering.id(bus, key.as_deref(), open);
+    if shared.file == file && !moved {
         return;
     }
     if file.is_some() {
         let title = editor.doc.name().unwrap_or_default();
-        ultar_pick::report(bus, APP_ID, &title, None, file.clone());
+        let uri = ultar_editor::place::at_line(line);
+        ultar_pick::report(bus, APP_ID, &title, Some(&uri), file.clone());
     }
-    shared.1 = file;
+    shared.file = file;
+    shared.said = line;
 }
 
 fn run(o: Options) -> Result<(), String> {
     let picker = Picker::connect(o.bus.as_deref(), APP_ID);
     let (mut window, mut editor) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
-    let mut shared = (Offering::default(), None);
+    let mut shared = Shared::default();
     let start = std::time::Instant::now();
     loop {
         match turn(&mut window, &mut editor, &mut size, &picker) {
@@ -241,7 +274,7 @@ fn run(o: Options) -> Result<(), String> {
                 return Err(e);
             }
         }
-        report(&picker, &editor, &mut shared);
+        report(&picker, &editor, &mut shared, start.elapsed());
         editor.tick(start.elapsed());
     }
     editor.closed();

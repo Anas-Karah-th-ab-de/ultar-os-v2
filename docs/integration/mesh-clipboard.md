@@ -1,6 +1,6 @@
 # Geteilte Zwischenablage zwischen gekoppelten Geräten (Verbund B5)
 
-Stand: 21.12.2026 (Sperre, 6.10: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.10: `main` 93c369e mit dem Zweig) · Beleg: Linux (Ende-zu-Ende-Test mit echtem kopflosem Compositor und echtem `ultar-mesh`; auf einem Gerät nicht gelaufen)
+Stand: 24.12.2026 (Ablauf nach 2 Minuten, Zweig `offen/w3-verbund`, Linux) / 21.12.2026 (Sperre, 6.10: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.10: `main` 93c369e mit dem Zweig) · Beleg: Linux (Ende-zu-Ende-Test mit echtem kopflosem Compositor und echtem `ultar-mesh`; auf einem Gerät nicht gelaufen)
 
 ## Zweck
 
@@ -128,9 +128,9 @@ neue Kopplungen.
 
 * **Quelle „anderes Gerät“:** seit 21.12.2026 sagt der Compositor sie dem Fenster (Ereignis 48); nur das Menü
   des Editors nennt das Gerät – andere Apps und die Textfelder von `ultar-ui` zeigen sie noch nicht.
-* **Ablauf nach 2 Minuten** ist mit eingespeister Zeit im Knoten geprüft, nicht mit echter Uhr
-  im Ende-zu-Ende-Test. Die Brücke nimmt das Angebot im Compositor zurück (Code in
-  `clip_bridge.rs`); dieser Schritt hat keinen eigenen Test gegen den echten Compositor.
+* **Ablauf nach 2 Minuten** ist seit 24.12.2026 auch mit echter Uhr gegen den echten Compositor geprüft
+  (`tests/clip_e2e`, `an_entry_of_the_other_device_goes_after_two_minutes_an_own_copy_stays`, Linux): nach 100 s
+  ist der fremde Eintrag noch da, bald nach 120 s fort; was der Mensch inzwischen selbst kopiert hat, bleibt.
 * **Gesperrte Sitzung auf der Verbund-Seite:** der Compositor sagt der Brücke Sperren und Entsperren
   (`Event::SessionLocked`, seit 21.12.2026; einer Brücke, die sich an eine gesperrte Sitzung verbindet, sofort).
   Ein Eintrag eines anderen Geräts, der während der Sperre ankommt, wird gehalten und nach dem Entsperren

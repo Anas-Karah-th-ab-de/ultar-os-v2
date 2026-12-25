@@ -11,6 +11,7 @@ use std::io;
 const UPCI_BLK_ATTACH: u64 = 0x5550_4310;
 const UPCI_BLK_NEXT: u64 = 0x5550_4311;
 const UPCI_BLK_DONE: u64 = 0x5550_4312;
+const UPCI_BLK_DETACH: u64 = 0x5550_432c;
 
 /// Bit of [`Device::wait`]'s mask: a request waits to be fetched with [`Device::blk_next`].
 pub const BLK_PENDING: u64 = 1 << 61;
@@ -52,6 +53,11 @@ impl Device {
             Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// The medium was pulled: its disk is gone, the next [`Device::blk_attach`] announces a new one.
+    pub fn blk_detach(&self) -> io::Result<()> {
+        self.ioctl(UPCI_BLK_DETACH, 0).map(|_| ())
     }
 
     /// Reports the end of request `id`; `data` is what a read returned (at least its length).

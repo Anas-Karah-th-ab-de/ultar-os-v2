@@ -7,13 +7,12 @@
 //! entry stays and fails every access (the file systems hold it by index); its mounts go
 //! (`fs_late.rs`).
 
-use super::{attach, enable_port, r32, w32, w64, Desc, Hc, Lage, HC};
+use super::{attach, enable_port, r32, w32, Desc, Hc, Lage, HC};
 use crate::devices::usb::{Iface, UsbDev};
 use alloc::format;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
-const TRB_DISABLE_SLOT: u32 = 10;
 /// PORTSC: current connect status, connect status change.
 const CCS: u32 = 1;
 const CSC: u32 = 1 << 17;
@@ -67,21 +66,7 @@ fn detach(hc: &mut Hc, port: u32) {
 pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
     let gone = crate::devices::usb::removed(hc.index, path);
     for &slot in &gone {
-        super::disk_left(hc.index, slot);
-        hc.hubs.retain(|h| h.slot != slot);
-        hc.kbds.retain(|k| k.slot != slot);
-        super::pointer::remove(hc, slot);
-        super::bt::remove(hc, slot);
-        super::uvc::remove(hc, slot);
-        super::uac::remove(hc, slot);
-        super::dl3::remove(hc, slot);
-        super::rndis::remove(hc.index, slot);
-        super::cdc_ecm::remove(hc.index, slot);
-        super::usbchip::remove(hc.index, slot);
-        crate::input::usb_removed(hc.index, slot);
-        hc.rings.retain(|r| r.0 != slot);
-        hc.command(0, (TRB_DISABLE_SLOT << 10) | (slot << 24));
-        w64(hc.dcbaa + slot as u64 * 8, 0);
+        super::teardown::forget(hc, slot);
     }
     gone.len()
 }

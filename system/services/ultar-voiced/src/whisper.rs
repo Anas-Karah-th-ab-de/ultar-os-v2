@@ -8,7 +8,7 @@ use crate::engine::{EngineError, Transcriber};
 use crate::http::{can_connect, post_form, Form};
 use crate::models::ModelCatalog;
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -33,6 +33,30 @@ impl Running {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// The program to start for `bin`: its build for processors with AVX2, `avx2/<name>` next to it,
+/// where the package has one and `capable` says that this processor **and** the kernel support it
+/// (OFFEN-PLAN 3.17); else `bin` itself, which runs on every PC.
+pub fn fastest(bin: &Path, capable: bool) -> PathBuf {
+    let fast = bin
+        .parent()
+        .zip(bin.file_name())
+        .map(|(dir, name)| dir.join("avx2").join(name))
+        .filter(|fast| capable && fast.is_file());
+    fast.unwrap_or_else(|| bin.to_owned())
+}
+
+/// What the package's AVX2 build uses (its recipe), asked of processor and kernel.
+#[cfg(target_arch = "x86_64")]
+fn avx2() -> bool {
+    use std::is_x86_feature_detected as has;
+    has!("avx2") && has!("fma") && has!("f16c") && has!("bmi2") && has!("sse4.2")
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+fn avx2() -> bool {
+    false
 }
 
 /// The speech-to-text server of the `whisper` package, started on demand.
@@ -70,7 +94,7 @@ impl WhisperServer {
             .models
             .file(model)
             .ok_or(EngineError::Missing("model"))?;
-        let child = Command::new(&self.bin)
+        let child = Command::new(fastest(&self.bin, avx2()))
             .arg("-m")
             .arg(&file)
             .args(["-l", language, "-nt", "--host", "127.0.0.1", "--port"])
@@ -211,6 +235,19 @@ mod tests {
         assert_eq!(text_of(arabic.as_bytes()).unwrap(), "افتح الإعدادات");
         assert!(text_of(b"not json").is_err());
         assert!(text_of(br#"{"nothing": 1}"#).is_err());
+    }
+
+    #[test]
+    fn the_avx2_build_is_started_only_where_it_is_and_can_run() {
+        let dir = std::env::temp_dir().join(format!("voiced-avx2-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("avx2")).unwrap();
+        let bin = dir.join("whisper-server");
+        assert_eq!(fastest(&bin, true), bin, "an older package has none");
+        let fast = dir.join("avx2/whisper-server");
+        std::fs::write(&fast, b"x").unwrap();
+        assert_eq!(fastest(&bin, true), fast);
+        assert_eq!(fastest(&bin, false), bin);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

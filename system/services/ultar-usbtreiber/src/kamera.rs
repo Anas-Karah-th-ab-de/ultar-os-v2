@@ -1,6 +1,6 @@
 //! A USB camera (USB Video Class, MJPEG) behind the controller. Its node stays in the kernel
 //! (`/dev/ultar/kamera`, `kamera-voll`) behind the camera bridge of the device handle
-//! (`UPCI_CAM_*`); this process negotiates the stream, receives the isochronous payloads, puts the
+//! (`UPCI_CAM_*`); this process negotiates the stream, receives the isochronous or bulk payloads, puts the
 //! pictures together (`ultar_usbtreiber::uvc`) and hands each finished one to the kernel. One
 //! camera per controller is served (the bridge has one place).
 //!
@@ -16,12 +16,16 @@ use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
 use ultar_hal_pci::Wanted;
-use ultar_usbtreiber::uvc::{self, Alt, Frames, Layout};
+use ultar_usbtreiber::uvc::{self, Alt, Frames, Layout, Payload};
 use ultar_usbtreiber::{iso_interval, trb, Event};
 
 /// Isochronous transfer block and its flags: interrupt on completion, on a short packet, block
 /// the interrupt of the event, start as soon as possible.
 const TRB_ISOCH: u32 = 5;
+/// Transfer block of a bulk endpoint, and the endpoint types isochronous IN and bulk IN.
+const TRB_NORMAL: u32 = 1;
+const ISO_IN: u32 = 5;
+const BULK_IN: u32 = 6;
 const IOC: u32 = 1 << 5;
 const ISP: u32 = 1 << 2;
 const BEI: u32 = 1 << 9;
@@ -46,6 +50,8 @@ struct Stream {
     td: usize,
     room: usize,
     inflight: VecDeque<(u64, usize)>,
+    /// Of a bulk endpoint: the payload that arrives.
+    payload: Option<Payload>,
     /// Transfers completed, lost or with an error.
     seen: [u32; 2],
 }
@@ -58,12 +64,18 @@ impl Stream {
 
     fn arm(&mut self, c: &Controller, i: usize) {
         let burst = u32::from(self.alt.mps >> 11 & 3);
-        let quiet = if (i + 1).is_multiple_of(IRQ_EVERY) {
+        // (a bulk payload ends with any transfer: each one is reported)
+        let quiet = if self.alt.bulk || (i + 1).is_multiple_of(IRQ_EVERY) {
             0
         } else {
             BEI
         };
-        let control = TRB_ISOCH << 10 | IOC | ISP | quiet | burst << 16 | SIA;
+        let kind = if self.alt.bulk {
+            TRB_NORMAL << 10
+        } else {
+            TRB_ISOCH << 10 | burst << 16 | SIA
+        };
+        let control = kind | IOC | ISP | quiet;
         let at = c.a.addr(self.place(i));
         let t = self.ring.push(&c.a, (at, self.td as u32, control));
         self.inflight.push_back((t, i));
@@ -114,13 +126,15 @@ impl Camera {
             };
             let ok = k == at && e.ok();
             s.seen[usize::from(!ok)] += 1;
+            let (mut payload, mut read) = (Vec::new(), false);
             if ok {
                 let n = s.td.saturating_sub(e.left() as usize);
-                let mut payload = vec![0u8; n];
-                let read = c.a.read(s.place(i), &mut payload);
-                self.frames.put(&payload, read);
-            } else {
-                self.frames.put(&[], false);
+                payload = vec![0u8; n];
+                read = c.a.read(s.place(i), &mut payload);
+            }
+            match s.payload.as_mut() {
+                Some(p) => p.add(&payload, payload.len() < s.td, read, &mut self.frames),
+                None => self.frames.put(&payload, read),
             }
             s.arm(c, i);
         }
@@ -229,7 +243,11 @@ impl Usb<'_> {
             .ok_or_else(|| io::Error::other("probe/commit abgelehnt"))?;
         for alt in uvc::alt_order(&l.alts, payload) {
             let dci = (alt.ep as u32 & 0xf) * 2 + 1;
-            let td = alt.payload().clamp(1, PAGE);
+            let td = if alt.bulk {
+                PAGE
+            } else {
+                alt.payload().clamp(1, PAGE)
+            };
             let room = td.next_power_of_two().min(PAGE);
             let ring = Ring::new(&mut self.c.a)?;
             let mut s = Stream {
@@ -241,6 +259,7 @@ impl Usb<'_> {
                 td,
                 room,
                 inflight: VecDeque::new(),
+                payload: alt.bulk.then(|| Payload::new(payload)),
                 seen: [0; 2],
             };
             for _ in 0..TDS.div_ceil(PAGE / room) {
@@ -252,8 +271,9 @@ impl Usb<'_> {
                     }
                 }
             }
-            let iv = iso_interval(d.speed, alt.interval);
-            self.endpoint_context(d, (dci, s.ring.page, iv, alt.mps as u32, 5), None);
+            let iso = (iso_interval(d.speed, alt.interval), ISO_IN);
+            let (iv, kind) = if alt.bulk { (0, BULK_IN) } else { iso };
+            self.endpoint_context(d, (dci, s.ring.page, iv, alt.mps as u32, kind), None);
             let addr = self.c.a.addr(d.inp);
             if self
                 .command(addr, trb::CONFIG_EP << 10 | d.slot << 24)
@@ -262,10 +282,12 @@ impl Usb<'_> {
                 self.release_stream(&s);
                 continue;
             }
-            if self
-                .control(d, (0x01, 11, alt.alt as u16, l.vs as u16, 0))
-                .is_none()
-            {
+            // (a bulk camera has only setting 0, and that is selected)
+            let chosen = alt.bulk && alt.alt == 0
+                || self
+                    .control(d, (0x01, 11, alt.alt as u16, l.vs as u16, 0))
+                    .is_some();
+            if !chosen {
                 self.drop_endpoint(d, dci);
                 self.release_stream(&s);
                 continue;
@@ -301,7 +323,12 @@ impl Usb<'_> {
             s.seen[0], s.seen[1], k[0], k[1], k[2]
         );
         let vs = cam.layout.vs as u16;
-        self.control(d, (0x01, 11, 0, vs, 0));
+        if s.alt.bulk {
+            // it stops at the endpoint's CLEAR_FEATURE(ENDPOINT_HALT) (UVC 1.1 §4.3.1.1)
+            self.control(d, (0x02, 1, 0, u16::from(s.alt.ep), 0));
+        } else {
+            self.control(d, (0x01, 11, 0, vs, 0));
+        }
         self.drop_endpoint(d, s.dci);
         self.release_stream(&s);
     }

@@ -550,3 +550,37 @@ fn locked_session_has_no_shell_keys() {
     shell.pump(&mut comp);
     assert!(comp.state.session.shell.focus.is_none());
 }
+
+/// Input to picture (OFFEN-PLAN 4.16): a key reaches the focused window, the window draws, the
+/// picture is presented – measured over the whole way, within the PC budget of COMPOSITOR.md §9.
+#[test]
+fn a_key_press_is_measured_to_the_picture_it_causes() {
+    let mut comp = compositor(test_config(), &[(640, 400)]);
+    let mut app = Peer::hello(&mut comp);
+    let s = app.window(&mut comp, 1, 0x20_4060);
+    comp.render_now();
+    assert_eq!(comp.stats.input.count, 0, "no key was pressed");
+    for i in 0..30u32 {
+        app.take_keys();
+        key(&mut comp, 30, true);
+        app.pump(&mut comp);
+        assert!(app.take_keys() > 0, "the window hears the key");
+        app.draw(&mut comp, s, 0x20_4060 + i);
+        // the loop itself presents, paced to the display
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(1);
+        while comp.stats.input.count == u64::from(i) && std::time::Instant::now() < end {
+            app.pump(&mut comp);
+        }
+        key(&mut comp, 30, false);
+        app.pump(&mut comp);
+    }
+    let l = comp.stats.input;
+    println!(
+        "input to picture: mean {} µs, max {} µs",
+        l.total_us / l.count,
+        l.max_us
+    );
+    assert_eq!(l.count, 30);
+    // one frame interval (16.7 ms) and the client's drawing; wide for a loaded build machine
+    assert!(l.total_us / l.count < 60_000, "{l:?}");
+}

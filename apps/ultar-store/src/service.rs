@@ -11,6 +11,8 @@
 //! Updates page (`store://updates`). It installs through `launcher.install` like the window: the launcher
 //! verifies every package and keeps the app's data.
 //!
+//! Meanwhile it answers the helper's `store.search` from the loaded catalogue ([`crate::ask`]).
+//!
 //! When the Store itself was updated the service ends; the launcher starts the new version
 //! (`restart = "always"`).
 
@@ -214,6 +216,12 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     follow_net(client.clone(), Arc::clone(&metered), tick_tx);
     let data = crate::data_dir();
     let desk = BusDesk(client.clone());
+    let catalog = crate::ask::Shared::default();
+    crate::ask::serve(
+        client.clone(),
+        Arc::clone(&catalog),
+        ultar_i18n::Lang::from_env(),
+    );
     let mut watcher = Watcher::new(read_notified(data.as_deref()));
     let mut fetched: Option<Instant> = None;
     // like the window's start: loaded package files left behind for more than a day go
@@ -233,6 +241,7 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         };
         if fetch && watcher.has_catalog() {
             fetched = Some(Instant::now());
+            *lock(&catalog) = watcher.catalog().cloned();
         }
         if watcher.notified() != before {
             save_notified(data.as_deref(), watcher.notified());

@@ -13,12 +13,18 @@ baupfad_cargo() {
   shift
   repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
   link=${ULTAR_BAUPFAD:-/tmp/ultar-os-bau}
+  # the link of another user (root builds of another checkout on the same computer) cannot be moved in /tmp: a
+  # build nobody compares takes a path of its own; one that is compared (ULTAR_BAUPFAD_FEST=1: release, reproduzierbar.sh) stops below
+  if [ -z "${ULTAR_BAUPFAD:-}${ULTAR_BAUPFAD_FEST:-}" ] && [ -L "$link" ] && [ "$(stat -c %u "$link")" != "$(id -u)" ]; then
+    link=$link-$(id -u)
+    echo "BAUPFAD: /tmp/ultar-os-bau belongs to another user, building through $link" >&2
+  fi
   (
     (umask 000; : >>"$link.lock") 2>/dev/null || true
-    exec 9<"$link.lock" || { echo "BAUPFAD: FEHLER ($link.lock nicht lesbar)"; exit 1; }
+    exec 9<"$link.lock" || { echo "BAUPFAD: FEHLER ($link.lock nicht lesbar)" >&2; exit 1; }
     flock 9
     if ! ln -sfn "$repo" "$link" 2>/dev/null || [ "$(readlink "$link")" != "$repo" ]; then
-      echo "BAUPFAD: FEHLER ($link lässt sich nicht auf $repo setzen – gehört er einem anderen Benutzer? ULTAR_BAUPFAD=<Pfad>)"
+      echo "BAUPFAD: FEHLER ($link lässt sich nicht auf $repo setzen – gehört er einem anderen Benutzer? ULTAR_BAUPFAD=<Pfad>)" >&2
       exit 1
     fi
     # 9<&-: cargo and what it starts do not inherit the lock. A compiler cache server (sccache) that cargo starts

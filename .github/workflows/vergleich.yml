@@ -33,7 +33,9 @@ concurrency:
 jobs:
   vergleich:
     name: Same attacks against Ultar OS and Ubuntu 26.04
-    runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
+    # ULTAR_NETZ_RUNNER: a computer whose kernel passes DHCP over a bridge of its own (24.12.2026: green on server1 every
+    # time, never a lease under WSL)
+    runs-on: ${{ fromJSON(vars.ULTAR_NETZ_RUNNER || vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     # the Ultar disk is built here (about 35-45 minutes on a hosted runner), each side is then measured in ~10, the
     # launcher test on the Ultar kernel takes ~15 more
     timeout-minutes: 150
@@ -62,7 +64,7 @@ jobs:
       - name: Runner check (tools, KVM, packages, leftovers)
         run: |
           # newer Ubuntu releases have no package of that name any more; vergleich.sh says so when the key is missing
-          ring=ubuntu-cloudimage-keyring; apt-cache show "$ring" >/dev/null 2>&1 || ring=ubuntu-keyring
+          ring=ubuntu-cloudimage-keyring; LC_ALL=C apt-cache policy "$ring" | grep -q "Candidate: [0-9]" || ring=ubuntu-keyring
           NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools \
             dosfstools qemu-utils e2fsprogs python3-pil mmdebstrap cryptsetup build-essential acl \
             dnsmasq-base cloud-image-utils "$ring" iproute2
@@ -72,7 +74,9 @@ jobs:
           PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
           grep -q "^VERGLEICH ubuntu: GEMESSEN" out/vergleich-ubuntu.log
       - name: Ultar OS (the installed disk of this tree)
-        if: always()
+        # also when Ubuntu could not be measured, but not in a cancelled run: always() started this hour of work after
+        # the cancellation, and its processes went on in the workspace of the next job (24.12.2026)
+        if: ${{ !cancelled() }}
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ultar | tee out/vergleich-ultar.log
           grep -q "^VERGLEICH ultar: GEMESSEN" out/vergleich-ultar.log

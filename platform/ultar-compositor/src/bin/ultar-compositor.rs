@@ -266,7 +266,8 @@ const O_NOFOLLOW: i32 = 0o100_000;
 const O_NOFOLLOW: i32 = 0o400_000;
 
 /// `--input-ack`: the number of key events taken so far into the file (only the count –
-/// never which key; the end-to-end test waits for it instead of pressing keys blindly).
+/// never which key; the end-to-end test waits for it instead of pressing keys blindly), and how
+/// long the presses before took to a picture: how many, the sum and the longest (µs).
 fn input_ack(path: Option<&std::path::Path>, compositor: &Compositor, acked: &mut u64) {
     let seen = compositor.state.keyboard.events;
     if let Some(path) = path.filter(|_| seen != *acked) {
@@ -282,7 +283,8 @@ fn input_ack(path: Option<&std::path::Path>, compositor: &Compositor, acked: &mu
             .custom_flags(O_NOFOLLOW)
             .open(path);
         if let Ok(mut file) = file {
-            let _ = writeln!(file, "{seen}");
+            let l = &compositor.stats.input;
+            let _ = writeln!(file, "{seen} {} {} {}", l.count, l.total_us, l.max_us);
         }
     }
 }
@@ -338,7 +340,7 @@ mod tests {
         assert!(!path.exists(), "nothing yet");
         c.state.keyboard.events = 2;
         input_ack(Some(&path), &c, &mut acked);
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "2\n");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "2 0 0 0\n");
         let _ = std::fs::remove_file(&path);
     }
 

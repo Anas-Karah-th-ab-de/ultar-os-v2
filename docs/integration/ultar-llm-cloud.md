@@ -1,6 +1,6 @@
 # ultar-llm-cloud – das Cloud-Modell als letzter Weg
 
-Stand: 10.12.2026 · geprüft gegen `main` 66d11fd0 (Zweig `app-pruefung/helfer`) · Beleg: Linux (10.12.2026: 5 Unit-Tests und 3 Tests als echter Prozess gegen einen Ersatz-Anbieter grün); gegen einen echten Anbieter und am Gerät nicht gelaufen
+Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9 (Zweig `offen/w3-modell`) · Beleg: Linux (24.12.2026: 9 Unit-Tests und 5 Tests als echter Prozess gegen einen Ersatz-Anbieter grün); gegen einen echten Anbieter und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -17,8 +17,8 @@ Start bei Bedarf: `wake = ["call:llmcloud"]`, `idle_stop = 120`).
 
 | Name | Art | Wer darf |
 |---|---|---|
-| `llmcloud.state` | Thema, gehalten: `configured`, `verified`, `provider`, `endpoint`, `model`, Liste der Anbieter und der Modelle | Helfer, Einstellungen |
-| `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.configure` | Aufruf | nur die Einstellungen-App |
+| `llmcloud.state` | Thema, gehalten: `configured`, `verified`, `provider`, `endpoint`, `model`, Liste der Anbieter und der Modelle, `usage` (Zähler), `limits` (Grenzen) | Helfer, Einstellungen |
+| `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.configure`, `llmcloud.set_limits` | Aufruf | nur die Einstellungen-App |
 | `llmcloud.complete` | Aufruf | nur der Helfer |
 
 Kein Aufruf gibt den Schlüssel heraus. `SetKey` druckt sich nie aus (kein Schlüssel im Protokoll).
@@ -87,6 +87,17 @@ steht in `llmcloud.state` als `helper_until` – daraus wählt der Helfer. Der A
 dem Server; endet die Funktion, wird das Ticket verworfen und es geht nichts mehr hinaus (ohne eigenen
 Schlüssel). Ziel-Adresse wie bei Anbietern: `https://`, nur auf dem eigenen Gerät (`127.0.0.1`) auch `http`.
 
+### Zähler und Grenzen (seit 24.12.2026, `src/usage.rs`)
+
+Jede Anfrage mit dem eigenen Schlüssel wird gezählt, **bevor** sie das Gerät verlässt (`usage.json` im
+Zustandsordner, mit `fsync`): Tag, Monat (UTC) und die Token, die der Anbieter in `usage` nennt (Claude mit den
+Cache-Token). Nennt er keine, bleiben die Token 0 – dann hält nur die Grenze der Anfragen. Eine Anfrage, die ihn nie
+erreichte (kein Netz, Schlüssel abgelehnt), wird zurückgenommen; eine nach Zeitüberschreitung nicht, der Anbieter kann
+sie berechnen. Grenzen (`llmcloud.set_limits`, nur die Einstellungen-App; 0 = keine): Vorgabe 500 Anfragen am Tag und
+5 000 000 Token im Monat. Ist eine erreicht, geht nichts hinaus, und der Helfer sagt den Grund (`Trouble::Limit`,
+`agent.model.limit` in ar/en/de). Die Monatsgrenze wird vor der Anfrage geprüft, die letzte Antwort kann sie also
+überschreiten. Anfragen mit dem gekauften Helfer-Schlüssel zählen getrennt und ohne Grenze (dort zählt der Server).
+
 ### Prüfung des Schlüssels
 
 `set_key` fragt zuerst die Modell-Liste des Anbieters ab. Lehnt der Anbieter ab (401/403), wird **nichts**
@@ -104,7 +115,7 @@ Platte ohne Plattenverschlüsselung). Mehr geht erst mit einem Schlüsselspeiche
 den gibt es im System noch nicht. Dann wird nur die Herkunft des Geheimnisses getauscht (Version im Kopf der
 Datei).
 
-- Es gibt keinen Zähler für verbrauchte Anfragen (nur den Kosten-Hinweis).
+- Zähler und Grenzen haben noch keine Zeile in den Einstellungen (keine Tafel); gesetzt werden sie bisher nur über den Bus.
 - Die Tafeln sind gebaut; ob der Inhaber sie freigegeben hat, ist ungeprüft. Auf dem Handy gibt es die Seite nicht.
 
 ## Prüfung

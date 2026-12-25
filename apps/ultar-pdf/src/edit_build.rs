@@ -5,7 +5,7 @@
 
 use crate::app::App;
 use crate::doc::DocState;
-use crate::edit::{EditAsk, Tool, MAX_FIELD, MAX_NOTE};
+use crate::edit::{EditAsk, Leaving, Tool, MAX_FIELD, MAX_NOTE};
 use crate::state::px_to_page;
 use ultar_office::pdfedit::FieldKind;
 use ultar_ui::event::{Action, ActionKind, Event};
@@ -134,7 +134,7 @@ impl App {
         {
             ui.set_disabled(id, busy)?;
         }
-        ui.set_disabled(undo, busy || self.edit.undo.is_empty())?;
+        ui.set_disabled(undo, busy || self.edit.steps.is_empty())?;
         ui.set_disabled(save, busy || !self.edit.dirty())?;
         n.undo = Some(undo);
         n.save = Some(save);
@@ -244,7 +244,7 @@ impl App {
         let clicked = matches!(a.kind, ActionKind::Activated);
         if node == n.dialog && matches!(a.kind, ActionKind::Closed) || clicked && node == n.cancel {
             self.edit.ask = None;
-            self.edit.close_after_save = false;
+            self.edit.leave = Leaving::Stay;
             self.rebuild()?;
             return Ok(true);
         }
@@ -264,8 +264,7 @@ impl App {
                 Some(EditAsk::Field(_)) => self.set_field(&typed)?,
                 Some(EditAsk::Leave) => {
                     self.edit.ask = None;
-                    self.edit.close_after_save = true;
-                    self.save()?;
+                    self.save_now()?;
                 }
                 _ => {
                     self.edit.ask = None;
@@ -280,7 +279,8 @@ impl App {
         }
         if clicked && node == n.drop {
             self.edit.ask = None;
-            self.out.push(crate::app::Out::Close);
+            let to = std::mem::take(&mut self.edit.leave);
+            self.go(to)?;
             return Ok(true);
         }
         if !clicked {

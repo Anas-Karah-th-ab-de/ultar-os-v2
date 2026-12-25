@@ -14,6 +14,7 @@ mod overlay;
 mod page;
 pub mod page_context;
 pub mod page_ui;
+mod paste;
 mod places;
 mod text;
 mod vault;

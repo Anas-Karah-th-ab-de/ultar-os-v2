@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-23 (sources behind the barrier, barrier with the local network, MSI and old icons, heap below 2 GiB, JIT rule; branch `offen/prod-fremd`: Linux tests; QEMU/KVM `foreign-e2e.sh` with the Linux area `FOREIGN: ALLES OK`, `fremd-kern.sh`, `schutztest`) · 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
+Status: 2026-12-24 (prefix template, files of the person through the system's picker, folders end to end; branch `offen/w3-fremd`, evidence in Verification) · 2026-12-23 (sources behind the barrier, barrier with the local network, MSI and old icons, heap below 2 GiB, JIT rule; branch `offen/prod-fremd`: Linux tests; QEMU/KVM `foreign-e2e.sh` with the Linux area `FOREIGN: ALLES OK`, `fremd-kern.sh`, `schutztest`) · 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
 
 ## Purpose
 
@@ -314,13 +314,51 @@ its libraries through `/proc/self/exe` (the cells bring their own `/proc`), NSIS
 (code 2) when started through Wine's `\\?\unix\` path – they read themselves through their own path –
 so the wrapper runs every installer from a drive of its own, `S:` = the read-only `/.setup`, removed again
 after the installation; and a new prefix is about
-**1.2 GB** (Wine copies its Windows libraries, 64 and 32 bit, into every prefix) – per Windows app, in
-its own data.
+**1.2 GB** (Wine copies its Windows libraries, 64 and 32 bit, into every prefix) – hence the template below.
+
+**The prefix template** (`tools/foreign/wine/make-prefix.sh`, OFFEN-PLAN 2.19). While the area is built, Wine makes
+one prefix as a user without a name (never root) at `/usr/lib/ultar/wine/prefix`; every file below `C:\windows`
+that is the same as one of Wine's own libraries becomes a link to it. `ultar-wine-app` copies the template into the
+app's data at the first start: about 370 MB instead of 1.2 GB, in seconds. What this does not loosen:
+the area is read-only in the cell, so no app changes what another one sees; the copy is the app's own, with a
+Windows machine id of its own (the template's would let programs of different cells recognise each other).
+Microsoft's runtime libraries and the DirectX extras in `system32`/`syswow64` stay real files, because installers
+overwrite them in place. A template whose Wine is not the area's (its `.update-timestamp` against `wine.inf`), or
+none, means `wineboot -i` as before; there the result counts, not the exit code (the Ultar kernel gives 1 with a
+whole prefix). A prefix that was broken off is made again, one that already holds a program is never deleted.
 
 Security notes: Wine's `\\?\unix\` path reaches what the cell sees (the read-only area, its own data, its
 `/tmp`), never the host – the cell is the boundary, the missing `Z:` is tidiness. The installer copy is
 read-only in the cell (`/.setup`), and the data mount is `noexec` (Wine maps Windows programs by reading
 them). No network without the person's permission (same rules as Linux programs).
+
+### Files of the person (OFFEN-PLAN 9.6d)
+
+A Linux program asks for a file as a native app does, without a granted folder: its "Open" and "Save as" show the
+Files window with the system's frame, and it gets the one file the person chose.
+
+```
+ program ─ GTK, Qt, Firefox … ─ org.freedesktop.portal.FileChooser ─▶ bridge (ultar-wayland, `src/files`)
+             on a session bus of this cell alone                        │ files channel (standard input,
+                                                                        ▼  `ultar_bus::cellfiles`)
+                              launcher (`cellfiles.rs`) ─ the hand-over of `launcher.pick`, `save_begin`, `save_end`
+```
+
+* **Launcher.** The window of a Linux or Windows program gets one connected socket as its standard input. Who asks
+  is the app that socket was made for, never something the app says. The answer is what `launcher.pick` gives a
+  native app: one open file, no path, no folder, only while the app's window runs, refused outside the areas and for
+  links, read-only on a drive. Saving proves the file by its descriptor as everywhere (`docs/integration/file-picker.md`).
+  The cell still has no way to the system's bus; anything malformed on the channel ends it.
+* **Bridge.** A bus at `$XDG_RUNTIME_DIR/bus` in the app's own runtime directory, with the program's own names and the
+  portal's `OpenFile` and `SaveFile`; every other portal answers that it does not exist. `GTK_USE_PORTAL`,
+  `GDK_DEBUG=portals` and `QT_QPA_PLATFORMTHEME=xdgdesktopportal` make the toolkits use it.
+* **A path for the program.** The chosen file is copied to `~/.ultar-files/<n>/<name>` in the app's data. When the
+  program has saved there and the copy has been quiet for 0.8 s (or the program ends), the content goes back whole
+  through `save_begin`/`save_end`. A file that may only be read is read-only for the program too, so that it asks for
+  another place. Content that could not be saved is kept in `~/Ultar-unsaved`. The copies go when the program ends.
+* **Not covered.** Windows programs (Wine shows its own dialog and asks no portal) and Android apps (their standard
+  input is the runtime's; ATL has no way to the picker); several files at once (one is given); folders; files over 1 GiB. A
+  program's list of recent files names the copy, which is gone at the next start.
 
 ### Android apps (stage P5)
 
@@ -815,7 +853,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
   test uses its own key).
 * Linux hosts: without a seccomp filter a cell can create a user namespace (all app cells, not only these;
   reported by the end to end). The Ultar kernel has no user namespaces.
-* Windows: each app's prefix is about 1.2 GB (a shared read-only prefix template would save it); the
+* Windows: a prefix that was made before the template existed (about 1.2 GB) stays as it is; the
   Wayland driver is the default but the end to end shows windows through X11 in the cell (Xvfb) – the
   run with the real bridge `ultar-wayland` (P1) is still to be done; a program with several start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
   the network permission; the installer copy stays as the app's own (repair/reinstall) until removal.
@@ -862,6 +900,18 @@ before, it fell back to the open default); test `policy_and_ids`, red with the o
 `ultar-zellen`) before the file is touched; without it only the policy applies. `unique_id` ends at `name-9999` with
 an error instead of an `unwrap`. Test `only_root_may_pass_over_the_policy` (red without the check); `cargo test
 --locked -p ultar-apps` 5 green (Linux, `main` 1b79a82d).
+
+2026-12-24 (branch `offen/w3-fremd`; Linux, real cells on server1): `tools/foreign/windows-e2e.sh` `FOREIGN-WINDOWS-E2E: ALLES OK`
+with the template (Notepad++ 397 MB, 7-Zip 386 MB of data with program; the linked library cannot be written) and
+`WINE-WAYLAND: ALLES OK`: Notepad on the real bridge and compositor (window, larger window, typed text, question when closing).
+On the Ultar kernel (QEMU/KVM) `cmd`, 7-Zip and the installer of Notepad++ run, without a window: `docs/integration/kern-wine.md`, 2026-12-24.
+Before that day no Windows program had a window on a device: Wine's Wayland driver ends without `wp_viewporter`, which the
+bridge did not offer, and the end-to-end test showed the windows through X11 only. `tools/foreign/linux-e2e.sh`
+`FOREIGN-LINUX-E2E: ALLES OK` with the folders.  `sh tools/foreign/test-wine-prefix.sh` (template
+and first start with stand-ins for Wine, CI job "gate"); `cargo test -p ultar-wayland --test files` (the bus and the portal by
+hand, saving in place and by renaming, read-only, lost saves, garbage); `cargo test -p ultar-launcher --test handover_cell`
+(the channel against the real hand-over). `foreign_e2e.rs` grants "Documents", reads and writes there, finds every other
+folder hidden and nothing executable, and takes it back.
 
 ### The Ultar kernel (QEMU)
 

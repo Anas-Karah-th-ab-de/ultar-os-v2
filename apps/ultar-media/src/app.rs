@@ -110,11 +110,16 @@ pub struct MediaApp {
     pub(crate) sound: Sound,
     pub(crate) nodes: Nodes,
     pub(crate) seen: Seen,
-    /// Another sound card node than the system's (tests).
-    pub pcm: Option<String>,
+    /// The sound server's socket ([`SOUND_SOCKET`]; tests: another one).
+    pub pcm: String,
     /// Asks the person for a subtitle file (`launcher.pick`).
     pub(crate) asking: Asking,
 }
+
+/// The player's own socket at the sound server: it lets in only the user id this app was given at
+/// installation (`ultar-audiod --streams app.media:launcher`). At the browser's socket the
+/// player was refused and every file played without sound (found 24.12.2026).
+pub const SOUND_SOCKET: &str = "/run/ultar/audio/app.media.sock";
 
 /// `m:ss`, or `h:mm:ss` from an hour on.
 pub fn clock_text(at: Duration) -> String {
@@ -129,16 +134,11 @@ pub fn clock_text(at: Duration) -> String {
 impl MediaApp {
     /// A window playing the file `uri` names (`files://…`), or an empty one.
     pub fn new(ui: Ui, areas: PathBuf, uri: Option<&str>) -> Result<MediaApp, UiError> {
-        MediaApp::with(ui, areas, uri, None)
+        MediaApp::with(ui, areas, uri, SOUND_SOCKET)
     }
 
-    /// As [`MediaApp::new`], with another sound card node (tests).
-    pub fn with(
-        ui: Ui,
-        areas: PathBuf,
-        uri: Option<&str>,
-        pcm: Option<&str>,
-    ) -> Result<MediaApp, UiError> {
+    /// As [`MediaApp::new`], with another sound socket (tests).
+    pub fn with(ui: Ui, areas: PathBuf, uri: Option<&str>, pcm: &str) -> Result<MediaApp, UiError> {
         let mut app = MediaApp {
             ui,
             areas,
@@ -155,7 +155,7 @@ impl MediaApp {
             },
             nodes: Nodes::default(),
             seen: Seen::default(),
-            pcm: pcm.map(str::to_owned),
+            pcm: pcm.to_owned(),
             asking: Asking::default(),
         };
         match uri.map(place_of) {
@@ -214,10 +214,7 @@ impl MediaApp {
                     self.listing.list = crate::playlist::PlayList::of(names);
                     (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
                 }
-                let player = match &self.pcm {
-                    Some(pcm) => Player::open_with(source, mime, None, pcm),
-                    None => Player::open(source, mime, None),
-                };
+                let player = Player::open_with(source, mime, None, &self.pcm);
                 player.set_volume(self.sound.volume);
                 player.set_muted(self.sound.muted);
                 self.player = Some(player);

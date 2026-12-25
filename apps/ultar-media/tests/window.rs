@@ -57,7 +57,7 @@ fn open(root: &Root, name: Option<&str>, lang: Lang, size: Size) -> MediaApp {
     )
     .unwrap();
     let uri = name.map(|n| format!("{FOLDER}/{n}"));
-    let mut app = MediaApp::with(ui, root.0.clone(), uri.as_deref(), Some("/nonexistent")).unwrap();
+    let mut app = MediaApp::with(ui, root.0.clone(), uri.as_deref(), "/nonexistent").unwrap();
     app.ui.layout();
     app
 }
@@ -185,7 +185,7 @@ fn what_cannot_be_played_says_why_and_links_are_never_followed() {
     }
     let ui = || open(&root, None, Lang::En, WIDE).ui;
     for uri in ["files://media-music/../secret.wav", "file:///etc/passwd"] {
-        let app = MediaApp::with(ui(), root.0.clone(), Some(uri), Some("/x")).unwrap();
+        let app = MediaApp::with(ui(), root.0.clone(), Some(uri), "/x").unwrap();
         assert_eq!(app.failed(), Some(OpenError::Missing), "{uri}");
     }
     assert_eq!(open(&root, None, Lang::En, WIDE).status(), None);
@@ -334,7 +334,7 @@ fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
     std::fs::write(videos.join("Video_2026-12-10_10-05-00.avi"), &avi[..300]).unwrap();
     let ui = open(&root, None, Lang::Ar, WIDE).ui;
     let uri = "files://media-videos/Kamera/Video_2026-12-10_10-00-00.avi";
-    let mut app = MediaApp::with(ui, root.0.clone(), Some(uri), Some("/nonexistent")).unwrap();
+    let mut app = MediaApp::with(ui, root.0.clone(), Some(uri), "/nonexistent").unwrap();
     until(&mut app, |a| a.picture_node().is_some());
     assert_eq!(app.time().unwrap().1, Some(Duration::from_secs(3)));
     assert!(app.slider().is_some() && app.enabled(Command::Forward));
@@ -381,4 +381,21 @@ fn a_video_of_the_camera_plays_and_a_damaged_one_says_so() {
             .any(|l| matches!(l, ultar_ui::widgets::Label::Key { key: k, .. } if k == key))
     };
     assert!(said("media.error.title"), "the window says why");
+}
+
+/// The player's sound goes to its own socket at the sound server, which the shipped service file
+/// makes for this app (`ultar-audiod` `tests/shipped_rights.rs`), never to another app's.
+#[test]
+fn the_window_plays_at_its_own_sound_socket() {
+    let root = Root::new();
+    let ui = Ui::new(
+        PaintEnv::new(Lang::En, ThemeKind::Dark),
+        InputMode::Pointer,
+        Size::new(800.0, 600.0),
+        ultar_media::i18n::translator(Lang::En),
+    )
+    .unwrap();
+    let app = MediaApp::new(ui, root.0.clone(), None).unwrap();
+    assert_eq!(app.pcm, ultar_media::app::SOUND_SOCKET);
+    assert_eq!(app.pcm, "/run/ultar/audio/app.media.sock");
 }

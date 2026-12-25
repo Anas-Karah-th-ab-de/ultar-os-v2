@@ -14,6 +14,7 @@ use crate::fault::CancelFlag;
 use crate::health::HealthCheck;
 use crate::history::{self, HistoryKind};
 use crate::policy::Policy;
+use crate::runstate::RunState;
 use crate::source::UpdateSource;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -119,6 +120,7 @@ pub struct Core<B: BootControl> {
     running: AtomicBool,
     pub(crate) guard: Mutex<Guard>,
     pub(crate) clock: Arc<dyn Clock>,
+    run_state: Arc<RunState>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -172,9 +174,36 @@ impl<B: BootControl> Core<B> {
             access,
             state_dir,
             running: AtomicBool::new(false),
+            run_state: Arc::default(),
         };
         core.refresh(&lock(&core.engine), None);
         core
+    }
+
+    /// Goes on with what the service knew when it ended ([`crate::runstate`]) and keeps it there.
+    pub fn with_run_state(mut self, run_state: Arc<RunState>) -> Self {
+        let kept = run_state.get();
+        {
+            let mut snapshot = lock(&self.snapshot);
+            snapshot.metered = kept.metered;
+            snapshot.available = kept.available;
+        }
+        lock(&self.guard).recent = kept.recent.into();
+        self.run_state = run_state;
+        self.refresh(&lock(&self.engine), None);
+        self
+    }
+
+    /// Keeps the parts of the snapshot that a new run of the service needs.
+    pub(crate) fn keep(&self) {
+        let (metered, available) = {
+            let snapshot = lock(&self.snapshot);
+            (snapshot.metered, snapshot.available.clone())
+        };
+        self.run_state.change(|k| {
+            k.metered = metered;
+            k.available = available;
+        });
     }
 
     /// True when `caller` is an administrator of the service.
@@ -272,6 +301,7 @@ impl<B: BootControl> Core<B> {
                 metered: s.metered,
             });
         });
+        self.keep();
     }
 
     /// The full state. Never blocks on a running operation.
@@ -309,6 +339,8 @@ impl<B: BootControl> Core<B> {
             .map_err(|_| UpdateError::Busy)?;
         if !privileged {
             guard.recent.push_back(now);
+            let recent = guard.recent.iter().copied().collect();
+            self.run_state.change(|k| k.recent = recent);
         }
         guard.privileged = privileged;
         // A cancel request that arrived after the previous job had ended belongs to nobody.
@@ -385,6 +417,7 @@ impl<B: BootControl> Core<B> {
             return Err(UpdateError::PermissionDenied);
         }
         lock(&self.snapshot).metered = Some(metered);
+        self.keep();
         Ok(())
     }
 
@@ -419,6 +452,8 @@ impl<B: BootControl> Core<B> {
         if let Some(status) = &mut snapshot.status {
             status.channel = policy.channel;
         }
+        drop(snapshot);
+        self.keep();
         Ok(())
     }
 

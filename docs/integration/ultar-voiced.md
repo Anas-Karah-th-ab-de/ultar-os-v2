@@ -59,7 +59,7 @@ Dazu gehören in `rootfs/etc/ultar/bus-policy.toml` die Regel `system.voiced`, `
 | Aufgabe | Wahl | Lizenz | Wie eingebunden |
 |---|---|---|---|
 | Spracherkennung auf der NPU | Whisper als drei vorab übersetzte Netze (`tools/npu/whisper.py`), Level Zero über `ultar-hal-npu`, Paket `npu-laufzeit` | MIT (Lader, Treiber) | im Dienst; Netze beim ersten Bedarf geladen, nach 120 s Leerlauf freigegeben; vor `whisper-server` (`engine::Fallback`) |
-| Spracherkennung | whisper.cpp 1.9.6 (`whisper-server`, CPU, SSE4.2) | MIT | eigener Prozess, nur bei Bedarf gestartet, nach 120 s Leerlauf beendet; Rückfall ohne NPU oder ohne Netze |
+| Spracherkennung | whisper.cpp 1.9.6 (`whisper-server`, CPU, SSE4.2 und seit 24.12.2026 ein zweiter Bau für AVX2) | MIT | eigener Prozess, nur bei Bedarf gestartet, nach 120 s Leerlauf beendet; Rückfall ohne NPU oder ohne Netze |
 | Modelle | `ggml-tiny.bin`, `ggml-base.bin`, `ggml-small.bin`, `ggml-medium.bin` (Whisper-Gewichte von OpenAI); für die NPU `npu/whisper-<name>-{enc,kv,dec}.blob` mit `whisper-<name>.json` und `-vocab.json` | MIT | Dateien in `/data/ultar/models/voice` und `…/voice/npu` (Dienstdatei `--models`, `--npu-models`, seit 13.12.2026; Rolle `stt-npu` im Modellpaket), kommen mit einem signierten Modellpaket (Netz oder USB-Stick, `architecture/adr-modellpakete.md`), nicht im Paket |
 | Sprachausgabe | eSpeak NG 1.52.0 | GPL-3.0-or-later | eigener Prozess (CLI), Text über stdin, WAV über stdout; nicht gelinkt |
 | Weckwort / Geheimwort | eigene Vorlagen-Erkennung (MFCC + DTW), in Rust | eigen | im Dienst |
@@ -85,7 +85,9 @@ Gründe:
 
 - `whisper/paket.toml`: ninja 1.13.2, cmake 4.5.1 als Werkzeug-Teile, dann `whisper-cpp` 1.9.6
   (nur CPU, Ziele `whisper-server` und `whisper-cli`). Prüfungen: `whisper-server --help`
-  enthält `--inference-path`, `whisper-cli --help` enthält `--language`.
+  enthält `--inference-path`, `whisper-cli --help` enthält `--language`. Seit 24.12.2026 (OFFEN-PLAN 3.17)
+  zweimal gebaut: `bin/` (SSE4.2, jeder PC) und `bin/avx2/` (AVX2, FMA, F16C, BMI2); der Dienst startet den
+  zweiten, wenn das Paket ihn hat und Prozessor **und** Kern ihn tragen (`whisper::fastest`, Einheitstest).
 - `espeak-ng/paket.toml`: eSpeak NG 1.52.0 (ohne MBROLA, Sonic, PCAudio, SpeechPlayer, Async).
   Prüfungen: `--voices=ar` nennt „Arabic“, `-v ar --stdout hello` liefert „RIFF“.
 

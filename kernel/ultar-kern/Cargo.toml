@@ -58,6 +58,8 @@ ultar-zeiger = { path = "../../drivers/kernel/zeiger" }
 ultar-usbnetz = { path = "../../drivers/kernel/usbnetz" }
 # firewall rules: rule file, inbound default deny (also per user), outgoing blocks (pure, host-tested)
 ultar-firewall = { path = "../../drivers/kernel/firewall" }
+# IPv6: addresses of both families, neighbour discovery, autoconfiguration (pure, host-tested)
+ultar-ip6 = { path = "../../drivers/kernel/ip6" }
 # ext4: block runs of files read and written piece by piece (pure, host-tested)
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)
@@ -73,7 +75,9 @@ ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps", "
 ultar-sysfilter = { path = "../../system/core/ultar-sysfilter" }
 # checksum per block of the encrypted data partition (crypt.rs; P3.6, pure, host-tested)
 ultar-integritaet = { path = "../../system/core/ultar-integritaet" }
-# data partition decryption (crypt.rs): reviewed RustCrypto ciphers, software AES (aes_force_soft)
+# data partition decryption (crypt.rs): the processor's AES and SHA instructions, checked against known answers ...
+ultar-krypto-ni = { path = "../../drivers/kernel/krypto-ni" }
+# ... and where it has none, reviewed RustCrypto ciphers, software AES (aes_force_soft)
 aes = { version = "0.8", default-features = false, features = ["zeroize"] }
 xts-mode = { version = "0.5", default-features = false }
 
@@ -103,6 +107,9 @@ verity-nur-wurzel = ["ultar-verity/nur-wurzel"]
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such
 # a controller (src/proc/carried.rs, docs/integration/block-bruecke.md).
 startplatte = []
+# The xHCI controllers get their interrupt (second design, src/drivers/gen_xhci/irq.rs): for the run on the device
+# that OFFEN-PLAN 4.7b waits for, and for tools/kern-test/xhci-irq.sh. Off in the shipped kernel.
+xhci-irq = []
 # The screens of a DisplayLink dock (src/drivers/gen_xhci/dl3.rs). Links GPL-2.0-only code: for a laboratory
 # kernel that stays in the house. tools/release/check-kern-gpl.sh refuses it (mark ULTAR-KENNUNG:DISPLAYLINK=AN)
 # and tools/ci/lieferkette.py refuses GPL crates in the default build.

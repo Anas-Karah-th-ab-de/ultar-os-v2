@@ -259,7 +259,10 @@ pub fn chatml(msgs: &[Msg]) -> String {
 /// `enable_thinking=false` tun. Ein Modell ohne Denkphase bekommt den Prompt unverändert.
 pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> String {
     // schon geschlossen (die Vorlage selbst gibt den leeren Block vor)
-    if prompt.trim_end().ends_with("</think>") {
+    if ["</think>", "[/THINK]"]
+        .iter()
+        .any(|end| prompt.trim_end().ends_with(end))
+    {
         return prompt;
     }
     // die Vorlage öffnet den Block am Ende (DeepSeek-R1, QwQ): nur schließen
@@ -280,9 +283,15 @@ pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> Strin
         "Assistant｜>",
         "assistant<|end_header_id|>\n\n",
         "[/INST]",
+        "<|assistant|>",
+        "<|assistant|>\n",
     ];
-    if thinks && opened.iter().any(|end| prompt.ends_with(end)) {
+    let begins = opened.iter().any(|end| prompt.ends_with(end));
+    if begins && thinks {
         prompt.push_str("<think>\n\n</think>\n\n");
+    } else if begins && template.contains("[THINK]") {
+        // Mistral (Magistral, Ministral): eigene Marken, ohne Leerzeilen
+        prompt.push_str("[THINK][/THINK]");
     }
     prompt
 }
@@ -453,6 +462,18 @@ mod tests {
         // DeepSeek-R1 und Abkömmlinge (auch mit der Bauart llama oder qwen2)
         let r1 = "<｜User｜>hi<｜Assistant｜>";
         assert_eq!(off(r1, "<think>", "deepseek2"), format!("{r1}{empty}"));
+        // GLM: eigene Rollenmarke, mit und ohne Zeilenende
+        for glm in [
+            "[gMASK]<sop><|user|>\nhi<|assistant|>",
+            "<|user|>\nhi<|assistant|>\n",
+        ] {
+            assert_eq!(off(glm, "<think>", "glm4moe"), format!("{glm}{empty}"));
+        }
+        // Mistral: eigene Marken; schon geschlossen bleibt
+        let mistral = "<s>[INST]hi[/INST]";
+        let quiet = format!("{mistral}[THINK][/THINK]");
+        assert_eq!(off(mistral, "[THINK]", "mistral3"), quiet);
+        assert_eq!(off(&quiet, "[THINK]", "mistral3"), quiet);
         // die Vorlage öffnet den Block schon (QwQ, neuere R1): nur schließen
         let open = format!("{ask}<think>\n");
         assert_eq!(off(&open, "<think>", "qwen2"), format!("{ask}{empty}"));
@@ -467,6 +488,7 @@ mod tests {
         for (prompt, template, arch) in [
             (ask, "{{ messages }}", "qwen2"),
             (ask, "", "llama"),
+            ("<s>[INST]hi[/INST]", "[INST]", "llama"),
             ("<start_of_turn>model\n", "<start_of_turn>", "gemma3"),
         ] {
             assert_eq!(off(prompt, template, arch), prompt, "{arch}");

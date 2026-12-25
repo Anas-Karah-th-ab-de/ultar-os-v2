@@ -169,8 +169,12 @@ impl Scene {
             assert!(Instant::now() < deadline, "no card waits for the person");
             std::thread::sleep(Duration::from_millis(5));
         }
+        // (cards and progress reach this test through two threads)
         let waiting = Progress::Waiting("send_file".into());
-        assert!(self.progress.lock().unwrap().contains(&waiting));
+        while !self.progress.lock().unwrap().contains(&waiting) {
+            assert!(Instant::now() < deadline, "no progress says it waits");
+            std::thread::sleep(Duration::from_millis(5));
+        }
         uri
     }
 

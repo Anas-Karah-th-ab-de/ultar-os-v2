@@ -53,6 +53,10 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   Pforte braucht `/proc/net/tcp`; der Ultar-Kern hat es seit 15.12.2026 (`fdtest` „tcp:“, QEMU/KVM).
 - Tracking-Schutz: `FILTER_LISTS="<easylist> <easyprivacy>"` für `web-pc.sh`; ohne Listen keine Filterliste im
   Bündel (so am 15.12. gebaut).
+- `prctl` (24.12.2026, am Quelltext von 2.54 und am Maschinencode von JavaScriptCore, GLib, GStreamer und glibc
+  nachgesehen, OFFEN-PLAN 7.33): gerufen werden `PR_SET_NAME`, `PR_GET_NAME` und `PR_SET_DUMPABLE`, die der Kern kennt, und
+  `PR_SET_VMA` (Namen für Speicherbereiche), dessen `EINVAL` WebKit nicht liest. Die Probe der Engine nach seccomp
+  (`PR_SET_SECCOMP`) bekommt `EINVAL` und meldet „system calls are not filtered“. Ein Lauf mit dem Bündel steht aus.
 - Unter dem Ultar-Kern (21.12.2026, QEMU/KVM, Abbild aus `make-vmware.sh` mit diesem Bündel und `DISK_MIB=8192` –
   mit den voreingestellten 4096 MiB lehnt der Installer mangels Platz ab): der Browser, aus der Leiste geöffnet, startet
   die volle Engine (`ultar-web-engine: WPE WebKit for UltarWeb/0.9.10`, `ultar-web: full engine started`) und endet mit
@@ -74,8 +78,9 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   eigene `WPEClipboard`; WebKit schreibt hinein, was die Seite kopiert („Kopieren“/„Ausschneiden“, Strg+C). Nach jeder
   Runde der Schleife liest `uw_page_clipboard` den Änderungszähler und meldet neuen Text als Ereignis 18 (`UW_EVENT_COPIED`,
   höchstens 1 000 000 Bytes); der Host gibt ihn als Ereignis 120 (`Copied`, höchstens 60 000 Bytes) an den Browser, der ihn
-  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung – Einfügen aus der Systemablage in die Seite – ist nicht
-  gebaut: WebKit fügt nur ein, was es selbst kopiert hat.
+  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung macht seit 24.12.2026 der
+  Browser (`apps/ultar-web/src/app/paste.rs`): er tippt den Text in das Feld; `EditCommand::Paste` bekommt WebKit nur
+  noch für das, was es selbst kopiert hat.
 - **Schriften für Chinesisch, Japanisch, Koreanisch und Thai.** Die Laufzeit bringt nur DejaVu mit, das Bündel dazu
   Noto (Latein, Arabisch, Hebräisch): WebKit zeichnete für jedes CJK- und Thai-Zeichen ein Kästchen. Seit 21.12.2026 legt
   `web-bundle.sh` `assets/fonts/web/` nach `share/fonts/web` (Droid Sans Fallback für Han/Kana, Nanum Gothic für

@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! ultar-settings [--compositor PATH] [--bus PATH] [--lang ar|en|de] [--light]
-//!                [--area ID] [--catalogs DIR] [--documents DIR]
+//!                [--area ID] [--catalogs DIR] [--documents DIR] [--without mesh]
 //! ```
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--bus` to `$ULTAR_BUS_SOCKET`,
 //! `--catalogs` (service catalogs `<dir>/<service>/<lang>.ftl`) to `$ULTAR_CATALOGS`,
@@ -16,14 +16,16 @@ use std::time::Duration;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_settings::areas::{index_of, AREAS, HOME};
+use ultar_settings::areas::{area_of_uri, index_of, AREAS, HOME};
 use ultar_settings::service::bus::{
     BusAccount, BusDevices, BusDisplay, BusSettings, BusStatus, BusUpdate, ClipboardQueue,
     DocumentsFiles,
 };
+use ultar_settings::service::openings::Openings;
 use ultar_settings::service::Ports;
 use ultar_settings::{App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -41,17 +43,13 @@ struct Options {
     bus: Option<PathBuf>,
     lang: Lang,
     light: bool,
+    /// The image has no device mesh.
+    without_mesh: bool,
     area: usize,
     catalogs: Option<PathBuf>,
     documents: Option<PathBuf>,
     /// A pairing the camera read from a QR code (`settings://mesh/pair?device=…&code=…`).
     pair: Option<PairJoin>,
-}
-
-/// The page a `settings://<area>[/…]` URI names (an unknown area: none).
-fn area_of_uri(uri: &str) -> Option<usize> {
-    let rest = uri.strip_prefix("settings://")?;
-    index_of(rest.split(['/', '?', '#']).next()?)
 }
 
 fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
@@ -61,6 +59,7 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
         bus: env("ULTAR_BUS_SOCKET"),
         lang: Lang::from_env(),
         light: false,
+        without_mesh: false,
         // `settings://<area>[/…]` from the launcher (`ULTAR_OPEN_URI`), else the start page
         area: std::env::var("ULTAR_OPEN_URI")
             .ok()
@@ -84,6 +83,11 @@ fn parse(args: impl Iterator<Item = String>) -> Result<Options, AppError> {
             "--area" => o.area = index_of(&value()?).ok_or(AppError::Usage)?,
             "--catalogs" => o.catalogs = Some(value()?.into()),
             "--documents" => o.documents = Some(value()?.into()),
+            // the image has no such part (OFFEN-PLAN 6.6): no page for it
+            "--without" => match value()?.as_str() {
+                "mesh" => o.without_mesh = true,
+                _ => return Err(AppError::Usage),
+            },
             _ => return Err(AppError::Usage),
         }
     }
@@ -117,6 +121,23 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         picker: Box::new(ultar_settings::service::picker::BusPicker::new(bus)),
         clipboard: Box::new(clipboard),
     }
+}
+
+/// The address asked for while this window is open (quick settings, the camera's QR code); the
+/// window comes to the front with the token of that action.
+fn asked(
+    window: &mut UiWindow,
+    openings: &mut Openings,
+) -> Result<Option<String>, ultar_surface::client::ClientError> {
+    let Some(asked) = openings.take() else {
+        return Ok(None);
+    };
+    if let Some(token) = asked.activation_token.filter(|token| *token != 0) {
+        let surface = window.window().surface();
+        let front = Request::Activate { surface, token };
+        window.client_mut().send(&front)?;
+    }
+    Ok(asked.uri)
 }
 
 fn run(o: Options) -> Result<(), AppError> {
@@ -157,6 +178,9 @@ fn run(o: Options) -> Result<(), AppError> {
         ports(&bus, documents, clipboard.clone()),
         o.area.min(AREAS.len() - 1),
     )?;
+    if o.without_mesh {
+        app.leave_out_mesh()?;
+    }
     if !o.light {
         app.apply_stored_theme();
     }
@@ -166,6 +190,7 @@ fn run(o: Options) -> Result<(), AppError> {
     std::mem::swap(window.ui_mut(), &mut app.ui);
     // Alt+arrow (back, S15) reaches the app before the widget tree moves the focus with it.
     window.set_shortcuts(Some(ultar_settings::update::back::is_shortcut));
+    let mut openings = Openings::follow(bus.clone(), APP_ID);
     loop {
         let size = window.ui_mut().size();
         let actions = window.dispatch(Some(POLL)).map_err(surface_err)?;
@@ -173,12 +198,14 @@ fn run(o: Options) -> Result<(), AppError> {
         if window.window().close_requested() {
             return Ok(());
         }
+        let asked = asked(&mut window, &mut openings).map_err(surface_err)?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
             if app.ui.size() != size {
                 app.resized()?;
             }
             app.actions(actions)?;
+            app.open_address(asked.as_deref())?;
             // Escape the widget tree did not use, and the shortcuts: back (S15).
             for key in window_keys.drain(..) {
                 app.key(key)?;

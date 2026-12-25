@@ -20,6 +20,7 @@ mod dialog;
 mod files;
 mod menu;
 mod recovery;
+mod saving;
 mod spell;
 
 pub use menu::{item as menu_item, PasteFrom};
@@ -43,9 +44,10 @@ pub enum Out {
 }
 
 /// What follows once the document is saved (or its changes are given up).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 enum Then {
     /// Nothing: the document stays open (Ctrl+S, "Save").
+    #[default]
     Stay,
     /// The window closes.
     Close,
@@ -108,8 +110,8 @@ pub struct Editor {
     out: Vec<Out>,
     /// Find and replace.
     find: Find,
-    /// What follows when the picker hands over the file a copy is saved into.
-    pick_then: Option<Then>,
+    /// The save that is under way, and what waits for the picker's answer.
+    flow: saving::Flow,
     /// The spelling check (F7).
     spell: spell::Spelling,
     /// Another device's entry on the clipboard (the menu says "Paste from …").
@@ -136,7 +138,7 @@ impl Editor {
             selecting: false,
             out: Vec::new(),
             find: Find::default(),
-            pick_then: None,
+            flow: saving::Flow::default(),
             spell: spell::Spelling::default(),
             paste_from: None,
             recovery: crate::recover::Recovery::default(),
@@ -158,9 +160,22 @@ impl Editor {
             .ok_or(DocError::Missing)
             .and_then(|p| Doc::open(&p));
         match opened {
-            Ok(doc) => (doc, None),
+            Ok(mut doc) => {
+                if let Some(line) = place::line_of(uri) {
+                    doc.go_to_line(line);
+                }
+                (doc, None)
+            }
             Err(e) => (Doc::new(), Some(e)),
         }
+    }
+
+    /// Scrolls to the caret (a document opened at a line, once the window has its size).
+    pub fn show_caret(&mut self) -> Result<(), UiError> {
+        let rows = self.rows();
+        self.view.reveal(self.doc.caret().line, rows);
+        self.status()?;
+        self.draw_text()
     }
 
     /// Says in the status line why the file did not open.
@@ -334,7 +349,7 @@ impl Editor {
             Effect::Spell => return self.open_spell(),
             Effect::SaveAs => {
                 let name = self.doc.name().unwrap_or_default();
-                self.pick_then = None;
+                self.flow.pick_then = None;
                 self.out.push(Out::PickSave(name));
             }
             Effect::Page(down) => {
@@ -444,7 +459,7 @@ impl Editor {
             self.out.push(Out::Close);
             return Ok(());
         }
-        if self.ask.is_none() {
+        if self.ask.is_none() && !self.flow.saves.covers(self.doc.revision(), Then::Close) {
             self.ask = Some(Ask::Unsaved(Then::Close));
             self.rebuild()?;
         }

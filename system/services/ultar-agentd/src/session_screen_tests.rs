@@ -2,7 +2,7 @@
 //! system dialog, the screen's text only as data, an answer also without a model.
 
 use super::*;
-use crate::toolbox_more::{NO_TEXT, PICTURE, SCREEN_TEXT};
+use crate::toolbox_more::{FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
 use crate::tools;
 use std::cell::RefCell;
 
@@ -82,7 +82,7 @@ fn without_a_model_the_screens_text_is_the_answer() {
     // a description by a model that sees pictures is left out of the plain text
     let both = screen(
         StepOutcome::Done,
-        &format!("{SCREEN_TEXT}Invoice{PICTURE}a bill in the office app"),
+        &format!("{SCREEN_TEXT}Invoice{FRONT}Bill (app office){PICTURE}a bill in the office app"),
     );
     let b = answer_screen("?", Brain::Minimal, &script(&[]), &both, &allowed());
     assert_eq!(b.text.args, vec![TextArg::Verbatim("Invoice".into())]);

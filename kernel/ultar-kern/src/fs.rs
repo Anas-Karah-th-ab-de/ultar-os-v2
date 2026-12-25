@@ -17,7 +17,7 @@ use spin::Mutex;
 #[path = "fs_exfat.rs"]
 mod fs_exfat;
 #[path = "fs_late.rs"]
-mod fs_late;
+pub mod fs_late;
 pub use fs_late::{ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
 
 /// Files written to their disk piece by piece.
@@ -30,7 +30,7 @@ pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
-mod fs_rw;
+pub mod fs_rw;
 
 #[derive(Clone)]
 pub struct DirEnt {
@@ -765,18 +765,23 @@ fn raw_node(d: &str) -> Option<Node> {
             if !names.is_empty() {
                 v.push(DirEnt { name: "part".into(), dir: true, size: 0 });
             }
+            if !crate::rawpart::wechsel::names().is_empty() {
+                v.push(DirEnt { name: "wechsel".into(), dir: true, size: 0 });
+            }
             if installer {
                 v.push(DirEnt { name: "disk".into(), dir: true, size: 0 });
                 v.push(DirEnt { name: "medium".into(), dir: false, size: 0 });
             }
             Some(Node::Dir(v))
         }
+        "net" => Some(Node::Dir(alloc::vec![DirEnt { name: "tun".into(), dir: false, size: 0 }])),
         "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "renderD128".into(), dir: false, size: 0 }])),
         "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "accel0".into(), dir: false, size: 0 }])),
         "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
         "ultar/disk" if installer => Some(Node::Dir(crate::rawpart::disk_names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
         _ if d.starts_with("ultar/part/") => crate::rawpart::node(d).map(Node::Dev),
-        _ => crate::rawpart::installer_node(d).map(Node::Dev),
+        crate::rawpart::wechsel::DIR => Some(Node::Dir(crate::rawpart::wechsel::names().into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),
+        _ => crate::rawpart::installer_node(d).or_else(|| crate::rawpart::wechsel::node(d)).map(Node::Dev),
     }
 }
 
@@ -940,15 +945,17 @@ pub fn developer_dir_sealed() -> bool {
     crate::perm::of(DEVELOPER_DIR).is_some_and(|a| a.mode & crate::perm::S_IFMT == crate::perm::S_IFDIR && a.uid == DEVELOPER_OWNER && a.mode & 0o077 == 0)
 }
 
-/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): `pkg` on the
-/// data partition; with developer access on, also `pkg` of another mounted disk (a build machine's).
+/// Chooses where packages come from and shows that folder at `/pkg` (isolation/mount.rs): the ones of the
+/// checked system image, then `pkg` on the data partition; with developer access on, first `pkg` on the data
+/// partition and of another mounted disk (a build machine's).
 pub fn packages() {
-    let developer = developer();
-    let mut places = alloc::vec![String::from("/data/pkg")];
-    if developer {
+    let mut places = alloc::vec::Vec::new();
+    if developer() {
+        places.push(String::from("/data/pkg"));
         let media = MOUNTS.lock().iter().filter(|(p, _)| p.starts_with("/media/")).map(|(p, _)| alloc::format!("{p}/pkg")).collect::<Vec<_>>();
         places.extend(media);
     }
+    places.extend([String::from("/usr/lib/ultar/pkg"), String::from("/data/pkg")]);
     if let Some(dir) = places.into_iter().find(|d| matches!(stat(d), Some((1, _)))) {
         crate::isolation::mount::set_packages(&dir);
         crate::kprintln!("[fs] packages: /pkg shows {dir}");
@@ -1345,48 +1352,45 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     }
 }
 
-/// Datei auf einer FAT-Partition an Ort überschreiben (Selbsttest-Protokoll); liefert den Pfad
-pub fn fat_overwrite(rel: &str, data: &[u8]) -> Option<String> {
+/// `f` for each FAT partition that has `rel` until one answers: the start partition first. An Ultar stick
+/// that is plugged in has the same files; mounted before the disk it took the word that a start went well, and
+/// the next start of the disk ran without its display driver (G1, 24.12.2026).
+fn fat_with<T>(rel: &str, mut f: impl FnMut(&str, &Fat) -> Option<T>) -> Option<T> {
     let m = MOUNTS.lock();
-    for (at, mnt) in m.iter() {
-        if let Mnt::Fat(f) = mnt {
-            if f.lookup(rel).is_some() && f.overwrite(rel, data) {
-                return Some(alloc::format!("{}/{rel}", at.trim_end_matches('/')));
-            }
-        }
-    }
-    None
+    let start = |at: &str| matches!(at, "/boot/efi" | "/");
+    let own = m.iter().filter(|(at, _)| start(at));
+    own.chain(m.iter().filter(|(at, _)| !start(at))).find_map(|(at, mnt)| match mnt {
+        Mnt::Fat(x) if x.lookup(rel).is_some() => f(at, x),
+        _ => None,
+    })
 }
 
-/// A file from the first FAT partition that has it (wherever that partition is mounted).
+/// Datei auf einer FAT-Partition an Ort überschreiben (Selbsttest-Protokoll); liefert den Pfad
+pub fn fat_overwrite(rel: &str, data: &[u8]) -> Option<String> {
+    fat_with(rel, |at, x| x.overwrite(rel, data).then(|| alloc::format!("{}/{rel}", at.trim_end_matches('/'))))
+}
+
+/// A file from a FAT partition that has it (the start partition before any other).
 pub fn fat_read_any(rel: &str) -> Option<Vec<u8>> {
-    let m = MOUNTS.lock();
-    m.iter().find_map(|(_, mnt)| match mnt {
-        Mnt::Fat(f) => match f.lookup(rel)? {
-            (false, size, c) => f.chain(c, size),
-            _ => None,
-        },
+    fat_with(rel, |_, x| match x.lookup(rel)? {
+        (false, size, c) => x.chain(c, size),
         _ => None,
     })
 }
 
 /// Datei auf allen FAT-Partitionen überschreiben, die sie haben; liefert die Anzahl
 pub fn fat_overwrite_alle(rel: &str, data: &[u8]) -> usize {
-    let m = MOUNTS.lock();
     let mut n = 0;
-    for (_, mnt) in m.iter() {
-        if let Mnt::Fat(f) = mnt {
-            if f.lookup(rel).is_some() && f.overwrite(rel, data) {
-                n += 1;
-            }
-        }
-    }
+    fat_with(rel, |_, x| {
+        n += x.overwrite(rel, data) as usize;
+        None::<()>
+    });
     n
 }
 
 /// FAT-Partition mit dieser Datei vorhanden?
 pub fn fat_has(rel: &str) -> bool {
-    MOUNTS.lock().iter().any(|(_, mnt)| matches!(mnt, Mnt::Fat(f) if f.lookup(rel).is_some()))
+    fat_with(rel, |_, _| Some(())).is_some()
 }
 
 /// The host's mounts: (place, file system type, writable).

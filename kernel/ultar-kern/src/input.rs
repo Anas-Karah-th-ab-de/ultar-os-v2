@@ -175,6 +175,9 @@ pub fn virtual_events(index: u8, events: &[(u16, u16, i32)]) -> bool {
         ok.push((t, c, v));
     }
     for (t, c, v) in ok {
+        if t == 1 && v != 2 {
+            crate::ferntest::taste(c, v != 0);
+        }
         push(n, t, c, v);
     }
     crate::waitkey::Key::INPUT_NODES.changed(crate::kernspeed::Src::Input);

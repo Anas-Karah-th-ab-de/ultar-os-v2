@@ -39,7 +39,7 @@
 //! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
 //! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
 //! dialogs run too, with one administrator (`appstest/asking.rs`). `--dienste`: those two and the services behind
-//! the apps for drives and the phone, with a stand-in modem ([`BEHIND`]).
+//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]).
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -122,9 +122,9 @@ const ASKING: [(&str, &str); 3] = [
         include_str!("../../../../rootfs/etc/ultar/services/sysdialog.toml"),
     ),
 ];
-/// The services behind the apps that show nothing without them (`--dienste`): the drives and the phone
-/// (its modem is `modemdoppel`, tools/phone-e2e).
-const BEHIND: [(&str, &str); 2] = [
+/// The services behind the apps that show nothing without them (`--dienste`): the drives, the phone
+/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server and the camera.
+const BEHIND: [(&str, &str); 4] = [
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -132,6 +132,14 @@ const BEHIND: [(&str, &str); 2] = [
     (
         "call",
         include_str!("../../../../rootfs/etc/ultar/services/call.toml"),
+    ),
+    (
+        "audiod",
+        include_str!("../../../../rootfs/etc/ultar/services/audiod.toml"),
+    ),
+    (
+        "camerad",
+        include_str!("../../../../rootfs/etc/ultar/services/camerad.toml"),
     ),
 ];
 /// Configuration files the services read, by their name below `/etc/ultar/`.

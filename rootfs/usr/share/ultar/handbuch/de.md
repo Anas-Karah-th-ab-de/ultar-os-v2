@@ -198,6 +198,7 @@ Im Ultar Store findest, installierst, aktualisierst und entfernst du Apps. Berei
 - Läuft schon eine Installation, wartet eine zweite mit Grund, bis die erste fertig ist.
 - Aktualisieren einzeln oder alle; automatisch nur, wenn du es unter Einstellungen › Aktualisierungen erlaubst und das Gerät gerade nichts zu tun hat.
 - Entfernen fragt: „Entfernen, Daten behalten“ oder „Entfernen und Daten löschen“.
+- Auch der Helfer findet Apps im Katalog („Gibt es eine App für Tabellen?“) und öffnet ihre Seite; installieren tust du dort selbst.
 - Ohne Internet arbeitet der Store aus Offline-Quellen (USB-Stick oder Ordner mit signiertem Katalog).
 - Reicht der Platz nicht, schlägt der Store vor, was frei werden kann (Papierkorb, temporäre Dateien, alte Aktualisierungen, Reste); deine Dateien bleiben.
 
@@ -508,7 +509,7 @@ Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assiste
 ## helper-screen · Den Helfer fragen, was auf dem Bildschirm ist
 <!-- such: was ist auf dem bildschirm, bildschirm erklären, was sehe ich, was zeigt mein bildschirm, fenster erklären, bild beschreiben, helfer figur, figur, avatar, super umschalt h, schwebend, immer da -->
 
-Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, und es wird nichts gespeichert.
+Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, ebenso ein ganzes Fenster, solange du darin ein Kennwort oder eine PIN eingibst, und es wird nichts gespeichert.
 
 - Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
 - Steht im Eingabefeld eine Frage, etwa „Welcher Knopf speichert hier?“, nimmt er sie; sonst fragt er allgemein, was zu sehen ist.
@@ -537,6 +538,8 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten), täglich zu einer Uhrzeit, oder wenn eine Nachricht, eine Datei oder ein Gerät ankommt. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf.
 
 Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
+
+Deine gewohnten Apps: „Merk dir die offenen Apps als Arbeit“ hält fest, welche Apps gerade offen sind; „Starte Arbeit“ öffnet sie wieder. Gemerkt werden nur die Apps, keine Fensterplätze und keine Dokumente, je Person eigene. Von selbst startet nichts.
 
 Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst, und jede Person des Geräts hat ihre eigenen. Lesen, ändern und löschen kannst du sie auch unter Einstellungen › Assistent. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
 

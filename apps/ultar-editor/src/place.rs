@@ -9,12 +9,28 @@ pub const MAX_URI: usize = 4096;
 /// The area new documents are saved in.
 pub const NEW_IN: &str = "documents";
 
-/// The path of the file a `files://` URI names below `areas`; `None` for anything else.
+/// The line (from 0) an address names behind the file (`…#line=12`, counted from 1): where the
+/// person was when they handed the document over from another device. `None`: none.
+pub fn line_of(uri: &str) -> Option<usize> {
+    let (_, place) = uri.split_once('#')?;
+    let line: usize = place.strip_prefix("line=")?.parse().ok()?;
+    line.checked_sub(1)
+}
+
+/// The address that says "this document, line `line` (from 0)" to the mesh. It names no file –
+/// what travels is the launcher's offer of the open file; only the place is taken from here.
+pub fn at_line(line: usize) -> String {
+    format!("files:///#line={}", line.saturating_add(1))
+}
+
+/// The path of the file a `files://` URI names below `areas`, whatever place in the file follows
+/// (`#…`; a `#` of a name is written `%23`); `None` for anything else.
 pub fn path_of(uri: &str, areas: &Path) -> Option<PathBuf> {
     if uri.len() > MAX_URI || uri.chars().any(char::is_control) {
         return None;
     }
     let rest = uri.strip_prefix("files://")?;
+    let rest = rest.split_once('#').map_or(rest, |(file, _)| file);
     let mut path = areas.to_path_buf();
     let mut parts = 0;
     for raw in rest.split('/').filter(|p| !p.is_empty()) {
@@ -89,6 +105,28 @@ mod tests {
         assert_eq!(path_of("files://documents/a%2Fb", a), None);
         assert_eq!(path_of("files://documents", a), None);
         assert_eq!(path_of("file:///etc/passwd", a), None);
+    }
+
+    #[test]
+    fn a_place_in_the_file_is_no_part_of_its_name() {
+        let a = Path::new("/areas");
+        let uri = "files://documents/a%23b.txt#line=12";
+        assert_eq!(
+            path_of(uri, a),
+            Some(PathBuf::from("/areas/documents/a#b.txt"))
+        );
+        assert_eq!(line_of(uri), Some(11));
+        for none in [
+            "files://d/a.txt",
+            "files://d/a#line=0",
+            "files://d/a#line=x",
+            "files://d/a#b3",
+        ] {
+            assert_eq!(line_of(none), None, "{none}");
+        }
+        // what the editor reports names the line and no file
+        assert_eq!(line_of(&at_line(11)), Some(11));
+        assert_eq!(path_of(&at_line(11), a), None);
     }
 
     #[test]

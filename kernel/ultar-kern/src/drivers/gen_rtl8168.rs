@@ -282,10 +282,10 @@ impl Nic {
         // Senden: Standardabstand, unbegrenzter DMA-Burst; die Kennung des Chips steht im selben Register
         let tcr = r32(m, TCR);
         w32(m, TCR, (3 << 24) | (7 << 8));
-        // Empfang: eigene Adresse, Gruppen über MAR (leer), Rundsendung; keine FIFO-Schwelle, DMA unbegrenzt
+        // Empfang: eigene Adresse, alle Gruppen (MAR: mDNS, IPv6-Nachbarsuche), Rundsendung; keine FIFO-Schwelle, DMA unbegrenzt
         w32(m, RCR, (1 << 1) | (1 << 2) | (1 << 3) | (7 << 8) | (7 << 13));
-        w32(m, MAR0, 0);
-        w32(m, MAR0 + 4, 0);
+        w32(m, MAR0, u32::MAX);
+        w32(m, MAR0 + 4, u32::MAX);
         w8(m, CR9346, 0);
         tcr
     }

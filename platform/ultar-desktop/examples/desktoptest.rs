@@ -8,7 +8,9 @@
 //! the host (`tools/kern-test/desktop-qemu.py`) locks with Super+L, types the password through
 //! the virtual keyboard and judges screenshots. The call service runs with a stand-in modem
 //! (`modemdoppel`, tools/phone-e2e): console lines `modem <command>` go to it, so that the host can
-//! let the phone ring while the session is locked. Last line `DESKTOP-TREIBER: ENDE` or
+//! let the phone ring while the session is locked. The console line `sperre toeten` ends the lock
+//! screen's process with SIGKILL (OFFEN-PLAN 4.16): `SPERRE: beendet pid=<n>`, then `SPERRE: wieder da pid=<n>
+//! nach <ms> ms` when ultar-init has started it again. Last line `DESKTOP-TREIBER: ENDE` or
 //! `DESKTOP-TREIBER: FEHLER <what>`.
 //!
 //! ```text
@@ -20,6 +22,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{ServiceState, Status};
 use ultar_bus::{Client, ClientOptions};
@@ -304,7 +307,8 @@ fn wait_running(admin: &Client) -> Result<(), String> {
 }
 
 /// Prints `EINGABE: <n>` each time the compositor's count of key events changes (the host
-/// waits for it after every key it sends; a count only – never which key).
+/// waits for it after every key it sends; a count only – never which key) and, behind it, how many
+/// presses were followed by a picture, their sum and the longest in µs (`BILD: <n> <sum> <max>`).
 fn relay_acks(path: PathBuf) {
     let _ = std::thread::Builder::new()
         .name("acks".into())
@@ -314,7 +318,11 @@ fn relay_acks(path: PathBuf) {
                 if let Ok(text) = std::fs::read_to_string(&path) {
                     let now = text.trim().to_owned();
                     if now != last && !now.is_empty() {
-                        println!("EINGABE: {now}");
+                        let (events, latency) = now.split_once(' ').unwrap_or((&now, ""));
+                        println!("EINGABE: {events}");
+                        if !latency.is_empty() {
+                            println!("BILD: {latency}");
+                        }
                         last = now;
                     }
                 }
@@ -332,8 +340,15 @@ fn modem(run: &Run) -> Result<Child, String> {
         .spawn()
         .map_err(|e| format!("modemdoppel {e}"))?;
     let mut commands = child.stdin.take().ok_or("modemdoppel without stdin")?;
+    let bus = run.at("run/bus/system.sock");
     std::thread::spawn(move || {
         for line in std::io::stdin().lines().map_while(Result::ok) {
+            if line.contains("sperre toeten") {
+                if let Err(what) = kill_lock(&bus) {
+                    println!("SPERRE: FEHLER {what}");
+                }
+                continue;
+            }
             let told = line.split_once("modem ").map(|(_, c)| c.trim().to_owned());
             if told.is_some_and(|c| writeln!(commands, "{c}").is_err()) {
                 return;
@@ -341,6 +356,42 @@ fn modem(run: &Run) -> Result<Child, String> {
         }
     });
     Ok(child)
+}
+
+/// How often the host ended the lock screen: so many restarts of it are not a fault.
+static KILLED: AtomicU32 = AtomicU32::new(0);
+
+/// Ends the lock screen's process as a crash does and waits until another one runs.
+fn kill_lock(bus: &Path) -> Result<(), String> {
+    let admin = Client::connect(bus, ClientOptions::named("desktoptest-lock"))
+        .map_err(|e| format!("bus {e}"))?;
+    let running = || -> Result<Option<u32>, String> {
+        let status = admin
+            .call(&Status {}, CALL)
+            .map_err(|e| format!("status {e}"))?;
+        let lock = status.services.iter().find(|s| s.name == "lock");
+        Ok(lock
+            .filter(|s| s.state == ServiceState::Running)
+            .map(|s| s.pid))
+    };
+    let old = running()?.ok_or("the lock screen does not run")?;
+    let pid = i32::try_from(old)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw);
+    KILLED.fetch_add(1, Ordering::SeqCst);
+    let at = Instant::now();
+    rustix::process::kill_process(pid.ok_or("pid 0")?, rustix::process::Signal::KILL)
+        .map_err(|e| format!("kill {e}"))?;
+    println!("SPERRE: beendet pid={old}");
+    while at.elapsed() < WAIT {
+        if let Some(new) = running()?.filter(|new| *new != old) {
+            let ms = at.elapsed().as_millis();
+            println!("SPERRE: wieder da pid={new} nach {ms} ms");
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    Err("not started again".into())
 }
 
 /// Ends the session: init and, with it, its services (the host has its verdict by now).
@@ -389,7 +440,10 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
                 let restarted: Vec<&str> = status
                     .services
                     .iter()
-                    .filter(|s| s.restarts > 0)
+                    .filter(|s| {
+                        let ended = KILLED.load(Ordering::SeqCst);
+                        s.restarts > if s.name == "lock" { ended } else { 0 }
+                    })
                     .map(|s| s.name.as_str())
                     .collect();
                 if !restarted.is_empty() {

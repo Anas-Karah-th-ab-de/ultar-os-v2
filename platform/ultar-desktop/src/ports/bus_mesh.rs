@@ -14,7 +14,8 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Longest wait for the launcher before a handoff (best effort).
 const ARM_TIMEOUT: Duration = Duration::from_secs(1);
 /// The helper may think (also on another device) and act in several steps.
-const HELPER_TIMEOUT: Duration = Duration::from_secs(170);
+const HELPER_TIMEOUT: Duration =
+    Duration::from_secs(170).saturating_add(ultar_bus::messages::llm::LOAD_TIME);
 
 impl BusPorts {
     fn send(&self, target: &Option<String>) -> Result<SendOutcome, PortError> {

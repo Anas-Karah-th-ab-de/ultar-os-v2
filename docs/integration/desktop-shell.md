@@ -194,7 +194,7 @@ while the start surface or the overview is open and again when its names are old
 finished walk and filters the names in memory, at most six hits. A hit shows its kind's icon and where it lies
 ("Documents › Projekte"); choosing it asks the launcher which app opens its `files://` URI (`launcher.resolve`), starts
 that app on it and remembers it like a file opened on the desktop. Switched off, no walk runs and the names are
-forgotten. `search.file_places` (places to search) is not followed (`settings-wiring.md`, section 2).
+forgotten. `search.file_places` (places to search) is followed since 2026-12-24 (`settings-wiring.md`, section 1).
 
 ### Limits
 
@@ -262,7 +262,7 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 
 ## Open
 
-- see OFFEN-PLAN 1.1b – `vmware-input-e2e` run `usb-xga` is unsteady (high contrast at the lock screen after a restart).
+- see OFFEN-PLAN 1.1b – `vmware-input-e2e` run `usb-xga`: high contrast after a restart, fixed 2026-12-22/23, no red run since.
 - see OFFEN-PLAN 7.4 – the call band above the lock screen against the real call service.
 - see OFFEN-PLAN 5.4 – the helper's cards and the phone sheet.
 - see OFFEN-PLAN 1.9.

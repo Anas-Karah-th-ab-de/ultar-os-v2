@@ -63,9 +63,17 @@ pub fn pack_of(m: &Manifest, fit: Fit, installed: bool) -> Pack {
 
 /// Looks at the drives below `media` (packs signed by a key in `trusted`) and at the record
 /// of `store`; installed packs that are on no drive are listed too (without a manifest).
-pub fn look(media: &Path, trusted: &Path, store: &Store, device: &Device) -> Look {
+/// `online`: the signed packs the server offered when it was last asked.
+pub fn look(
+    media: &Path,
+    trusted: &Path,
+    store: &Store,
+    device: &Device,
+    online: &[Found],
+) -> Look {
     let (mut found, bad) = find(media, trusted);
-    // the same pack on two drives: the first one
+    found.extend_from_slice(online);
+    // the same pack twice: the first one, a drive before the server
     let mut seen = std::collections::BTreeSet::new();
     found.retain(|f| seen.insert((f.manifest.id.clone(), f.manifest.version.clone())));
     found.truncate(MAX_PACKS);
@@ -76,6 +84,11 @@ pub fn look(media: &Path, trusted: &Path, store: &Store, device: &Device) -> Loo
         .zip(fits)
         .map(|(m, fit)| pack_of(m, fit, store.installed(m)))
         .collect();
+    for (pack, from) in packs.iter_mut().zip(&found) {
+        if from.server.is_some() {
+            pack.place = Place::Server;
+        }
+    }
     for (id, version) in store.record() {
         let listed = packs.iter().any(|p| p.id == id && p.version == version);
         if !listed && packs.len() < MAX_PACKS {
@@ -159,6 +172,7 @@ mod tests {
             trusted.path(),
             &Store::new(data.path()),
             &device,
+            &[],
         );
         assert!(look.packs.is_empty() && look.found.is_empty());
         assert_eq!(look.refused, 0);
@@ -182,6 +196,7 @@ mod tests {
             trusted.path(),
             &Store::new(data.path()),
             &device,
+            &[],
         );
         assert!(look.packs.is_empty());
         assert_eq!(look.refused, 1);

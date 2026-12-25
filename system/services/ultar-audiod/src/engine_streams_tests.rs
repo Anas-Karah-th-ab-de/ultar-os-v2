@@ -132,3 +132,25 @@ fn the_level_is_told_every_100_ms_only_while_watched_and_names_the_watcher() {
         "nobody watches"
     );
 }
+
+/// Behind the last sound the card's ring is filled with silence (HDA and AC'97 walk round in
+/// 16 384 frames); without it the last piece sounded again and again. Then nothing more is
+/// written, and the loop may sleep.
+#[test]
+fn the_cards_ring_is_silent_after_the_last_sound() {
+    let mut r = Rig::new("tail", &[("system.web", play_rights())]);
+    let mut a = r.connect("system.web", media()).unwrap();
+    for _ in 0..40 {
+        a.push(&level(240, 0.4)).unwrap();
+        r.step();
+    }
+    drop(a);
+    r.run(1_000);
+    let played = r.played();
+    let last = played.iter().rposition(|s| *s != 0).unwrap() / 2;
+    let behind = played.len() / 2 - last;
+    assert!((16_384..24_000).contains(&behind), "{behind} silent frames");
+    assert!(r.eng.idle());
+    r.run(500);
+    assert_eq!(r.played().len(), played.len(), "nothing more is written");
+}

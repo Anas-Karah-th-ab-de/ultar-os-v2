@@ -32,7 +32,7 @@ fn walked(tag: &str) -> FileIndex {
     ] {
         std::fs::write(root.join(file), b"x").unwrap();
     }
-    let index = walk(&root, Budget::default());
+    let index = walk(&root, &[], Budget::default());
     let _ = std::fs::remove_dir_all(&root);
     index
 }
@@ -130,4 +130,25 @@ fn the_switch_of_settings_takes_the_files_away() {
     apply_setting(&mut h.shell.d, "search.source.files", &on);
     h.type_popup(" ");
     assert!(h.popup_target(&report), "on again: found again");
+}
+
+/// `search.file_places`: other places forget the names, so that the next turn walks the new ones
+/// (`app/desktop/file_scan.rs`); any other value of the setting changes nothing.
+#[test]
+fn the_places_of_settings_reach_the_search() {
+    use ultar_bus::messages::settings::SettingValue;
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    h.shell.d.overview.files = walked("places");
+    let places = vec!["/data/ultar/areas/documents/Projekte".to_owned()];
+    let list = SettingValue::List(places.clone());
+    apply_setting(
+        &mut h.shell.d,
+        "search.file_places",
+        &SettingValue::Flag(true),
+    );
+    assert!(!h.shell.d.overview.files.files.is_empty());
+    apply_setting(&mut h.shell.d, "search.file_places", &list);
+    assert_eq!(h.shell.d.overview.places, places);
+    assert!(h.shell.d.overview.files.files.is_empty());
+    assert!(ultar_desktop::app::desktop::link::FOLLOWED.contains(&"search.file_places"));
 }

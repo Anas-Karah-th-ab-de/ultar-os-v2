@@ -5,6 +5,7 @@
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
 /// Name of the service on the bus.
 pub const SERVICE: &str = "llm";
@@ -14,6 +15,11 @@ pub const MAX_PROMPT: usize = 40 * 1024;
 /// Longest answer of one call, in bytes: 4096 tokens of the helper's workshop (a whole source
 /// file) fit, also in Arabic (up to 8 bytes a token).
 pub const MAX_ANSWER: usize = 32 * 1024;
+
+/// Longest time the model may take to load before it answers (a large model after the assistant
+/// was switched on, or after it was unloaded): added to the time for thinking, by the model
+/// service and by whoever waits for its answer (OFFEN-PLAN 11.24 a).
+pub const LOAD_TIME: Duration = Duration::from_secs(300);
 
 /// How much a model can be trusted with (ordered: a larger class thinks better).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -73,6 +79,9 @@ pub enum Trouble {
     Gone,
     /// The caller stopped the answer ([`CancelAnswers`]).
     Stopped,
+    /// The limit for the person's own key at a provider is reached (`llmcloud.set_limits`);
+    /// nothing was sent.
+    Limit,
 }
 
 impl Trouble {

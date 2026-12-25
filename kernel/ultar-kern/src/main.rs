@@ -50,6 +50,7 @@ mod heap;
 mod bild;
 mod install;
 mod iommu;
+mod ip6;
 mod isolation;
 mod itimer;
 mod power;
@@ -92,6 +93,7 @@ mod pty;
 mod procfs;
 mod rawpart;
 mod verity;
+mod vpn;
 mod route;
 mod rtnl;
 mod genl;
@@ -209,6 +211,10 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         sprache::set(l);
         sprache::FEST.store(true, core::sync::atomic::Ordering::Relaxed);
     }
+    // SAFETY: firmware image, system table and file buffer remain valid in the boot phase.
+    if unsafe { efi::datei_lesen(image, st, startseite::LAUT_PFAD, &mut schalter) }.is_some() {
+        startseite::LAUT.store(true, core::sync::atomic::Ordering::Relaxed);
+    }
     // SAFETY: firmware phase (ConOut valid); `st` is what the firmware passed.
     unsafe { efi::print(st, concat!(ultar_brand::product!(), " ...\n")) };
     // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
@@ -226,7 +232,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     console::screen_init(boot.fb);
     // installiertes System: ruhiger Start (Protokoll nur seriell und über `protokoll`), Startbild statt Textflut
     let ruhig = sprache::FEST.load(core::sync::atomic::Ordering::Relaxed);
-    console::grafik(ruhig);
+    console::grafik(ruhig && !startseite::LAUT.load(core::sync::atomic::Ordering::Relaxed));
     // SAFETY: the boot core alone, interrupts off, in the order each start-up function asks for
     // (`# Safety` of percpu::init, arch::init_gdt/init_idt, trap::init, paging::init, apic::init …):
     // GDT before IDT, the kernel's page table before memory and W^X, all before the other cores start.
@@ -259,6 +265,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         if !paging::wx::protect(&rt) {
             console::grafik(false);
             kprintln!("{}", msg::WX_REFUSED);
+            ferntest::vor_halt();
             arch::halt_forever();
         }
         // the image the firmware loaded is not the running one any more (KASLR): wiped, nothing stays

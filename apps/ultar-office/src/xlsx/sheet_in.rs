@@ -3,9 +3,11 @@
 
 use super::{attr, local, MAX_CELLS, TOO_LARGE};
 use crate::sheet::{fmt_num, parse_cell, Sheet, Value};
+use crate::sheet_refs::move_refs;
 use crate::style::CellStyle;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
+use std::collections::HashMap;
 
 /// The state while the events of one sheet go by.
 struct SheetReader<'a> {
@@ -17,6 +19,10 @@ struct SheetReader<'a> {
     typ: String,
     val: String,
     formula: Option<String>,
+    /// The number of the shared formula this cell takes part in (`<f t="shared" si="…">`).
+    shared: Option<u32>,
+    /// The shared formulas so far: the cell that spells one out, and its text.
+    shares: HashMap<u32, ((u32, u32), String)>,
     in_v: bool,
     in_f: bool,
     in_is_t: bool,
@@ -66,6 +72,7 @@ impl SheetReader<'_> {
         self.style_idx = attr(e, b"s").and_then(|v| v.parse().ok());
         self.val.clear();
         self.formula = None;
+        self.shared = None;
         self.cur = if empty { None } else { Some(pos) };
     }
 
@@ -79,9 +86,12 @@ impl SheetReader<'_> {
             b"pane" if attr(e, b"state").as_deref() == Some("frozen") => self.pane(e),
             b"c" => self.cell(e, empty),
             b"v" if !empty => self.in_v = true,
-            b"f" if !empty => {
-                self.in_f = true;
+            b"f" => {
+                self.in_f = !empty;
                 self.formula = Some(String::new());
+                let shared = attr(e, b"t").as_deref() == Some("shared");
+                let number = attr(e, b"si").and_then(|v| v.parse().ok());
+                self.shared = number.filter(|_| shared);
             }
             b"t" if !empty => self.in_is_t = true,
             b"col" => self.cols(e),
@@ -140,10 +150,25 @@ impl SheetReader<'_> {
         }
     }
 
+    /// Excel writes a formula that was filled over many cells once, in the first of them; the
+    /// others only name its number. Each gets the formula as it reads there.
+    fn share(&mut self, at: (u32, u32)) {
+        let (Some(number), Some(formula)) = (self.shared.take(), self.formula.as_mut()) else {
+            return;
+        };
+        if !formula.is_empty() {
+            self.shares.insert(number, (at, formula.clone()));
+        } else if let Some((from, text)) = self.shares.get(&number) {
+            let away = |to: u32, from: u32| i64::from(to) - i64::from(from);
+            *formula = move_refs(text, away(at.0, from.0), away(at.1, from.1));
+        }
+    }
+
     fn end_cell(&mut self) -> Result<(), String> {
         let Some((r, c)) = self.cur.take() else {
             return Ok(());
         };
+        self.share((r, c));
         let raw = self.raw();
         self.sh.set(r, c, &raw);
         if self.sh.cells.len() > MAX_CELLS {
@@ -183,6 +208,8 @@ pub(super) fn read_sheet(
         typ: String::new(),
         val: String::new(),
         formula: None,
+        shared: None,
+        shares: HashMap::new(),
         in_v: false,
         in_f: false,
         in_is_t: false,

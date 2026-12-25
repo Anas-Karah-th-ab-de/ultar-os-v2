@@ -127,8 +127,8 @@ class Tpm:
 
     def remove(self):
         """Undefines both indices (owner authorization, empty): what root can do in a running system."""
-        out = []
-        for index in (COUNTER, BASE):
-            rc, _ = self.send(_cmd(0x8002, 0x122, struct.pack(">II", RH_OWNER, index) + AUTH))
-            out.append(rc)
-        return out
+        return [self.remove_one(index) for index in (COUNTER, BASE)]
+
+    def remove_one(self, index):
+        """Undefines `index`: the response code."""
+        return self.send(_cmd(0x8002, 0x122, struct.pack(">II", RH_OWNER, index) + AUTH))[0]

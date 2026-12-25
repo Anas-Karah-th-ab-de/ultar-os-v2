@@ -482,6 +482,37 @@ fn a_one_time_step_says_so_on_its_exit_line() {
 }
 
 #[test]
+fn a_failed_step_says_why_and_is_tried_again_when_asked_to() {
+    let dir = temp("step-again");
+    let mark = dir.join("mark").display().to_string();
+    let lines = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+    // fails the first time, then goes through
+    let args = format!(
+        "args = [\"-c\", \"[ -e {mark} ] || {{ : > {mark}; echo no-luck >&2; exit 1; }}\"]"
+    );
+    let mut sup = supervisor(
+        &dir,
+        vec![spec(
+            "step",
+            &format!("exec = \"/bin/sh\"\n{args}\noneshot = true\nrestart = \"on-failure\""),
+        )],
+    );
+    let seen = std::rc::Rc::clone(&lines);
+    sup.journal = Box::new(move |line| seen.borrow_mut().push(line.to_owned()));
+    let exits = |code: &str| {
+        let l = lines.borrow();
+        l.iter()
+            .filter(|x| x.starts_with("exit step ") && x.contains(code))
+            .count()
+    };
+    assert!(drive(&mut sup, |_| exits(" code=0 ") == 1), "{lines:?}");
+    assert_eq!(exits(" code=1 "), 1);
+    assert!(lines.borrow().iter().any(|x| x == "output step: no-luck"));
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
+#[test]
 fn the_ready_deadline_counts_from_the_real_start_not_from_the_tick() {
     // a tick that began long ago (it started a batch of slow starts before this one)
     let dir = temp("late-tick");

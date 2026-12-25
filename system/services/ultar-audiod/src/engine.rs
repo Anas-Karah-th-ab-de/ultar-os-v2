@@ -7,7 +7,7 @@
 use crate::conn::{read_some, Conn, Greeted, Phase, Rights};
 use crate::device::Device;
 use crate::mix::Mix;
-use crate::resample::{to_i16, Resampler};
+use crate::resample::Resampler;
 use std::collections::{HashMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
@@ -23,6 +23,7 @@ mod clips;
 mod holders;
 mod level;
 mod listen;
+mod play;
 mod record;
 pub use holders::Holder;
 pub use level::{percent as level_percent, LEVEL_FRAMES};
@@ -163,6 +164,8 @@ struct CardState {
     frac: f64,
     queued: u64,
     fresh: bool,
+    /// Frames of silence the card still gets after the last sound (`play.rs`).
+    tail: u64,
 }
 
 struct EchoState {
@@ -222,6 +225,7 @@ impl Engine {
                 frac: 0.0,
                 queued: 0,
                 fresh: true,
+                tail: 0,
             },
             echo: EchoState {
                 reference: VecDeque::new(),
@@ -301,6 +305,7 @@ impl Engine {
             && self.mix.is_empty()
             && self.echo.bus_users.is_empty()
             && !self.level_watched()
+            && self.card.tail == 0
     }
 
     /// What happened since the last call.
@@ -384,7 +389,7 @@ impl Engine {
     fn lose_card(&mut self, now: Instant) {
         self.card.device = None;
         self.stats.card_lost += 1;
-        self.card.queued = 0;
+        (self.card.queued, self.card.tail) = (0, 0);
         self.echo.reference.clear();
         self.events.push(Event::Card(false));
         self.card.next_open = Some(now + REOPEN);
@@ -518,58 +523,6 @@ impl Engine {
             }
             c.phase = Phase::Closing;
         }
-    }
-
-    /// Keeps the card's queue at [`QUEUE`]; returns the mono sound that left the queue (what
-    /// the speaker played while this step's time passed).
-    fn play(&mut self, frames: u64) -> Vec<f32> {
-        self.card.queued -= frames.min(self.card.queued);
-        let far: Vec<f32> = (0..frames)
-            .map(|_| self.echo.reference.pop_front().unwrap_or(0.0))
-            .collect();
-        let mut lost = false;
-        if let Some(dev) = self.card.device.as_mut() {
-            while self.card.queued < QUEUE && self.mix.sounding() {
-                let mut buf = vec![0.0f32; PERIOD * 2];
-                let done = self.mix.mix(&mut buf);
-                self.finished.extend(done);
-                if self.mono {
-                    for f in buf.chunks_exact_mut(2) {
-                        let m = (f[0] + f[1]) / 2.0;
-                        f[0] = m;
-                        f[1] = m;
-                    }
-                }
-                // the echo canceller hears what the speaker plays: the gain comes first
-                if self.master != 1000 {
-                    let gain = f32::from(self.master) / 1000.0;
-                    buf.iter_mut().for_each(|s| *s *= gain);
-                }
-                let pcm = to_i16(&buf);
-                match dev.write(&pcm) {
-                    Ok(n) => {
-                        let taken = n / 2;
-                        self.card.queued += taken as u64;
-                        self.echo
-                            .reference
-                            .extend(buf.chunks_exact(2).take(taken).map(|f| (f[0] + f[1]) / 2.0));
-                        if n < pcm.len() {
-                            // the card is full: the rest is dropped, not piled up
-                            self.card.queued = self.card.queued.max(FULL);
-                            break;
-                        }
-                    }
-                    Err(_) => {
-                        lost = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if lost {
-            self.lose_card(self.card.last.unwrap_or_else(Instant::now));
-        }
-        far
     }
 
     fn finish(&mut self) {

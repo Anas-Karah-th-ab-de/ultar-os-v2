@@ -25,6 +25,9 @@
 //!   driven by a driver process; right [`Rights::DEVICE_HANDLE`] plus the device in the caller's
 //!   device window.
 //!
+//! * `/dev/net/tun` – a tunnel interface whose packets a program carries (`tun.rs`, Linux layout) for
+//!   the VPN; right [`Rights::NET_ADMIN`].
+//!
 //! The gate of these nodes is their right alone (default deny): `RAW_DEVICE`, `FILE_ADMIN`, the
 //! node's owner and mode open nothing here. The nodes report root-owned `0600`.
 
@@ -39,6 +42,7 @@ pub mod hci;
 pub mod kamera;
 pub mod pci;
 pub mod pcm;
+pub mod tun;
 pub mod uinput;
 
 /// Names below `/dev/` of the controller nodes (index = node number).
@@ -54,6 +58,9 @@ const USB_MIC_NODES: [&str; crate::drivers::gen_xhci::uac::MAX_CARDS] = ["ultar/
 pub fn node(d: &str) -> Option<&'static str> {
     if d == UINPUT_NODE {
         return Some(UINPUT_NODE);
+    }
+    if d == tun::NODE {
+        return Some(tun::NODE);
     }
     if d == pci::NODE {
         return Some(pci::NODE);
@@ -112,6 +119,8 @@ pub fn right_for(path: &str) -> Option<Rights> {
     let d = path.strip_prefix("/dev/")?;
     if d == UINPUT_NODE {
         Some(Rights::INPUT_INJECT)
+    } else if d == tun::NODE {
+        Some(Rights::NET_ADMIN)
     } else if d == pcm::NODE || d == pcm::MONO_NODE || usb_pcm_index(d).is_some() {
         Some(Rights::SOUND)
     } else if d == kamera::NODE || d == kamera::FULL_NODE {
@@ -161,6 +170,9 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
     if !opens(&alloc::format!("/dev/{d}"), rights).ok_or(-ENOENT)? {
         return Err(-EACCES);
     }
+    if d == tun::NODE {
+        return Ok(tun::open());
+    }
     if d == pci::NODE {
         return pci::open();
     }
@@ -196,6 +208,10 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
 pub fn rdev(d: &str) -> Option<u64> {
     if d == UINPUT_NODE {
         return Some(10 << 8 | 223);
+    }
+    if d == tun::NODE {
+        // as on Linux
+        return Some(10 << 8 | 200);
     }
     if d == pci::NODE {
         // misc major, a minor of its own

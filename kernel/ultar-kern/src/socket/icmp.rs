@@ -16,6 +16,7 @@ use super::{device, flush, give_port, key, poll, send_ip, Sock, MAX_DGRAM, MAX_R
 use crate::isolation::net::NetView;
 use crate::net::csum;
 use alloc::vec::Vec;
+use ultar_firewall::Ip;
 
 /// Art eines ICMP-Sockets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -30,11 +31,11 @@ pub enum Icmp {
 
 /// Neuer ICMP-Socket. `Err`: negative Fehlernummer (EPERM für einen Roh-Socket ohne root,
 /// ENFILE bei voller Tabelle).
-pub fn create(raw: bool) -> Result<usize, i64> {
+pub fn create(raw: bool, v6: bool) -> Result<usize, i64> {
     if raw && crate::cred::current().euid() != 0 {
         return Err(-1); // EPERM: Roh-Sockets nur für root, wie Linux ohne CAP_NET_RAW
     }
-    let id = super::create(true).ok_or(-23)?;
+    let id = super::create(true, v6).ok_or(-23)?;
     if let Some(s) = SOCKS.lock().get_mut(&id) {
         s.icmp = if raw { Icmp::Raw } else { Icmp::Dgram };
     }
@@ -43,22 +44,27 @@ pub fn create(raw: bool) -> Result<usize, i64> {
 
 /// Die Echo-Anfrage, die `s` an `to` (oder sein verbundenes Ziel) sendet: geprüft, mit Kennung
 /// (Ping-Socket) und Prüfsumme; das Ziel und die Kennung werden gemerkt, ihre Antworten dürfen herein.
-fn echo_request(s: &mut Sock, data: &[u8], to: Option<[u8; 4]>, view: NetView) -> Result<([u8; 4], Vec<u8>), i64> {
+fn echo_request(s: &mut Sock, data: &[u8], to: Option<Ip>, view: NetView) -> Result<(Ip, Vec<u8>), i64> {
     let ip = to.unwrap_or(s.rip);
-    if ip == [0; 4] && to.is_none() {
+    if ip.is_any() && to.is_none() {
         return Err(-89); // EDESTADDRREQ
     }
     if data.len() > MAX_DGRAM {
         return Err(-90); // EMSGSIZE
     }
-    // nur Echo-Anfragen mit vollständigem Kopf (Linux `ping_v4_sendmsg` verlangt dasselbe)
-    if data.len() < 8 || data[0] != 8 || data[1] != 0 {
+    // nur Echo-Anfragen mit vollständigem Kopf (Linux `ping_v4_sendmsg` verlangt dasselbe;
+    // ICMPv6: Typ 128)
+    if data.len() < 8 || data[0] != if ip.is_v6() { 128 } else { 8 } || data[1] != 0 {
         return Err(-22); // EINVAL
     }
-    let ip = if ip == [0; 4] { [127, 0, 0, 1] } else { ip };
+    let ip = ip.or_loopback();
+    s.takes(ip)?;
     view.may_reach(ip, 0, &device())?;
     if !crate::firewall::ausgehend_erlaubt(crate::firewall::ICMP, ip, 0) {
         return Err(-super::EPERM);
+    }
+    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0) {
+        return Err(-super::ENETUNREACH);
     }
     let mut m = Vec::new();
     if crate::heap::fallible(|| m.try_reserve_exact(data.len())).is_err() {
@@ -70,6 +76,7 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<[u8; 4]>, view: NetView) -
     }
     m[2] = 0;
     m[3] = 0;
+    // (die Prüfsumme von ICMPv6 rechnet die Adressen mit: `ip6::packet`)
     let c = csum(&m);
     m[2..4].copy_from_slice(&c.to_be_bytes());
     let peer = (ip, u16::from_be_bytes([m[4], m[5]]));
@@ -83,7 +90,7 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<[u8; 4]>, view: NetView) -
 }
 
 /// `send`/`sendto` auf einem ICMP-Socket: Anzahl der Bytes oder negative Fehlernummer.
-pub fn send(id: usize, data: &[u8], to: Option<[u8; 4]>) -> i64 {
+pub fn send(id: usize, data: &[u8], to: Option<Ip>) -> i64 {
     let caller = NetView::current();
     let mut ss = SOCKS.lock();
     give_port(&mut ss, id);
@@ -94,7 +101,7 @@ pub fn send(id: usize, data: &[u8], to: Option<[u8; 4]>) -> i64 {
         Err(e) => return e,
     };
     drop(ss);
-    send_ip(ns, ip, 1, &m);
+    send_ip(ns, ip, if ip.is_v6() { ultar_ip6::ICMP6 } else { 1 }, &m);
     flush();
     poll();
     data.len() as i64
@@ -102,9 +109,9 @@ pub fn send(id: usize, data: &[u8], to: Option<[u8; 4]>) -> i64 {
 
 /// Eine eingetroffene Echo-Antwort (`body`: ICMP-Nachricht, `packet`: das IP-Paket) für die
 /// ICMP-Sockets, die an `src` mit ihrer Kennung gesendet haben; `ns`: Namensraum des Rahmens.
-pub fn reply_in(ns: u64, src: [u8; 4], packet: &[u8], body: &[u8]) {
+pub fn reply_in(ns: u64, src: Ip, packet: &[u8], body: &[u8]) {
     // a damaged reply is dropped here, as Linux does before any socket sees it
-    if csum(body) != 0 {
+    if !src.is_v6() && csum(body) != 0 {
         return;
     }
     let ident = u16::from_be_bytes([body[4], body[5]]);

@@ -243,3 +243,96 @@ fn the_address_field_is_left_to_right_in_an_arabic_window() {
         _ => panic!("the address field is no text field"),
     }
 }
+
+const V: u16 = 47;
+const CTRL: u8 = 2;
+
+fn ctrl_v(b: &mut Browser<TestEngine>) {
+    for pressed in [true, false] {
+        let key = KeyInput {
+            code: V,
+            character: 0,
+            modifiers: CTRL,
+            pressed,
+        };
+        let ui_event = pressed.then_some(Event::Key {
+            key: Key::Char('v'),
+            modifiers: Modifiers {
+                ctrl: true,
+                ..Modifiers::NONE
+            },
+        });
+        b.key(key, ui_event).unwrap();
+    }
+}
+
+fn typed(b: &Browser<TestEngine>) -> String {
+    page_keys(b)
+        .iter()
+        .filter(|(code, _, pressed)| *code == 0 && *pressed)
+        .filter_map(|(_, c, _)| char::from_u32(*c))
+        .collect()
+}
+
+fn pastes(b: &Browser<TestEngine>) -> usize {
+    let paste = ultar_web::engine::page_ui::EditCommand::Paste;
+    let of = |r: &&Recorded| matches!(r, Recorded::Edit(_, c) if *c == paste);
+    b.engine().recorded().iter().filter(of).count()
+}
+
+/// OFFEN-PLAN 2.10b: a text copied in another program comes into the page's field (before, Ctrl+V
+/// reached only the engine, which knows nothing but its own copies).
+#[test]
+fn ctrl_v_brings_the_systems_clipboard_into_the_pages_field() {
+    let (mut b, tab) = on_a_page(false);
+    // no field: the key is the page's
+    ctrl_v(&mut b);
+    assert!(!b.take_paste());
+    assert_eq!(page_keys(&b).len(), 2);
+    field(&mut b, tab, Some(TEXT));
+    ctrl_v(&mut b);
+    assert_eq!(
+        page_keys(&b).len(),
+        2,
+        "neither press nor release reach the page"
+    );
+    assert!(b.take_paste() && !b.take_paste(), "asked once");
+    b.pasted(Some("Grüße\nمرحبا")).unwrap();
+    assert_eq!(typed(&b), "Grüße مرحبا");
+    assert_eq!(pastes(&b), 0);
+    // what the page copied itself is pasted by the engine, with its formatting
+    let text = "aus der Seite".to_owned();
+    b.engine_event(EngineEvent::Copied { text }).unwrap();
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    b.pasted(Some("aus der Seite")).unwrap();
+    assert_eq!((pastes(&b), typed(&b).as_str()), (1, "Grüße مرحبا"));
+    // the person went to the address field before the text came: it is typed nowhere
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    let address = b.chrome().address;
+    b.ui_mut().focus(address).unwrap();
+    b.pasted(Some("zu spät")).unwrap();
+    assert_eq!(typed(&b), "Grüße مرحبا");
+}
+
+#[test]
+fn the_address_field_pastes_and_copies_with_the_systems_clipboard() {
+    let (mut b, _) = on_a_page(false);
+    let address = b.chrome().address;
+    b.ui_mut().focus(address).unwrap();
+    b.ui_mut().set_text(address, "").unwrap();
+    ctrl_v(&mut b);
+    assert!(b.take_paste());
+    b.pasted(Some("ultar.example/seite")).unwrap();
+    assert_eq!(b.ui().text(address).unwrap(), "ultar.example/seite");
+    for c in ['a', 'c'] {
+        let modifiers = Modifiers {
+            ctrl: true,
+            ..Modifiers::NONE
+        };
+        let key = Key::Char(c);
+        b.ui_mut().handle(Event::Key { key, modifiers });
+    }
+    assert_eq!(b.take_copy().as_deref(), Some("ultar.example/seite"));
+}

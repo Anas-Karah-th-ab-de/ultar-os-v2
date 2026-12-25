@@ -159,9 +159,8 @@ pub struct Start {
     pub activation_token: Option<u64>,
     /// What to open: one URI of a scheme the app declares (`[open] schemes`),
     /// e.g. `trash:///`, `settings://network`. At most [`MAX_URI`] bytes, no
-    /// control characters. Handed to a fresh instance as data
-    /// (`ULTAR_OPEN_URI`), never interpreted by the launcher. `None`: start
-    /// or raise.
+    /// control characters. Handed to a fresh instance as data (`ULTAR_OPEN_URI`), to a
+    /// running one that takes it with [`TakeOpening`]; never interpreted by the launcher.
     pub uri: Option<String>,
     /// Another window even when the instance runs (`[open] multi_window`).
     pub new_window: bool,
@@ -485,6 +484,7 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
 }
 
 pub use super::launcher_jobs::*;
+pub use super::launcher_opening::*;
 pub use super::launcher_own::{office_suite_of_uri, system_app_of_uri, OFFICE_SUITE};
 pub use super::launcher_space::*;
 pub use super::{launcher_files::*, launcher_history::*, launcher_places::*};
