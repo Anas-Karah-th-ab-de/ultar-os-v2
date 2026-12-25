@@ -809,6 +809,8 @@ desk.helper.ask_about = Explain the handbook section "{ $section }" to me
 desk.reader.no_voice = Screen reader without a voice
 desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.
 
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = A window for the other half
 # The clipboard's history (Super+V, draft of wave 4)
 desk.clips.title = Clipboard
 desk.clips.clear = Clear

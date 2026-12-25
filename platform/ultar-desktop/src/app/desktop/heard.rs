@@ -3,6 +3,7 @@
 
 use super::DesktopApp;
 use crate::app::AppError;
+use crate::model::beside::Half;
 use crate::shell::Outcome;
 use ultar_surface::proto::Event;
 
@@ -59,6 +60,7 @@ impl DesktopApp {
                 Outcome::none()
             }
             Event::WindowMenu { window, x, y } => self.shell.on_window_menu(window, (x, y)),
+            Event::FreeHalf { window, half } => self.shell.on_free_half(Half::of(window, half)),
             Event::SelectionChange {
                 mimes,
                 confidential,

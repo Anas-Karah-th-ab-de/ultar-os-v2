@@ -90,8 +90,8 @@ def framed(af, m, name):
 
 
 def connect(af, viewer):
-    viewer.says("fern-auswahl", ["Connect"], 60)
-    viewer.click_word("fern-verbinden", "Connect")
+    viewer.says("fern-auswahl", ["Screen of another device", "desktop"], 60)
+    viewer.click_filled("fern-verbinden", af.ACCENT)  # “Connect” (tesseract does not read its dark word)
     viewer.says("fern-wartet", ["Waiting for"], 20)
 
 

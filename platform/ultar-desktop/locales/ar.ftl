@@ -825,6 +825,8 @@ desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
 desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.
 
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = نافذة للنصف الآخر
 # سجل الحافظة (Super+V، مسودة الموجة 4)
 desk.clips.title = الحافظة
 desk.clips.clear = إفراغ

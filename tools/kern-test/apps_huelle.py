@@ -4,8 +4,9 @@ stand-in (`appstest --huelle`), used over keyboard and pointer:
 * the clipboard's history (OFFEN-PLAN 11.14): two texts copied one after the other, the older one pasted with Super+V;
   switched off, nothing is listed any more and nothing is taken in;
 * the window menu (11.14): Alt+Space, “Move”, the arrow keys and Enter put the window somewhere else;
+* the free half beside a docked window (11.12): Super+arrow, and the window chosen there fills it;
 * a second display (11.12): plugged in while the session runs, it has the desktop's ground; the picture the person chooses
-  in Pictures ("As background") stands on it too, and with `bar.displays` on "all" a bar of its own.
+  in Pictures (“As background”) stands on it too, and with `bar.displays` on “all” a bar of its own.
 """
 import os
 import subprocess
@@ -79,6 +80,20 @@ def window_menu(af, m):
     return f"moved by {moved} with the arrow keys, then the keys are the document's again"
 
 
+def docked(af, m):
+    """Files in front of the editor, docked to the left half: the other half is offered, and the editor fills it."""
+    title, middle = FILE.partition(".")[0], m.size[0] // 2
+    m.start("files")
+    m.key("meta_l+left")
+    m.says("huelle-haelfte", ["A window for the other half", title])
+    m.click_text("huelle-haelfte", title)
+    m.wait("the chosen window does not fill the other half",
+           lambda: (at := m.find("huelle-haelften", title)) and at[0] > middle
+           and (left := m.find("huelle-haelften", "Documents")) and left[0] < middle, 15)
+    m.stop("files")
+    return "docked to one half, the other window chosen for the other one"
+
+
 def second(m, name):
     """The picture of the second display."""
     path = f"{m.prefix}-{name}.ppm"
@@ -150,6 +165,7 @@ def run(af, machine, prefix, verdict):
         af.latin(m)
         verdict(m, "huelle", "verlauf", lambda: history(af, m))
         verdict(m, "huelle", "fenstermenue", lambda: window_menu(af, m))
+        verdict(m, "huelle", "andocken", lambda: docked(af, m))
         verdict(m, "huelle", "bildschirme", lambda: displays(af, m, viewer))
 
     try:

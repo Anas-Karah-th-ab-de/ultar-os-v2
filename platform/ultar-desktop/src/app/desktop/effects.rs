@@ -66,6 +66,7 @@ fn asked_of_compositor(effect: &Effect) -> Option<Request> {
         Effect::Workspace(index) => Request::SwitchWorkspace { index },
         Effect::ToWorkspace(window, index) => Request::MoveToWorkspace { window, index },
         Effect::ToDisplay(window, output) => Request::WindowToOutput { window, output },
+        Effect::Beside(window, beside) => Request::WindowBeside { window, beside },
         Effect::Layout(index) => Request::SetKeyboardLayout { index },
         _ => return None,
     })
@@ -130,6 +131,7 @@ impl DesktopApp {
             | Effect::Workspace(_)
             | Effect::ToWorkspace(..)
             | Effect::ToDisplay(..)
+            | Effect::Beside(..)
             | Effect::Layout(_) => {}
         }
         if let Some(request) = asked_of_compositor(effect) {

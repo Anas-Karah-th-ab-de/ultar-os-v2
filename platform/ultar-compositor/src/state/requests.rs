@@ -277,7 +277,8 @@ impl State {
             Request::WindowThumbnail { .. }
             | Request::SwitchWorkspace { .. }
             | Request::MoveToWorkspace { .. }
-            | Request::WindowToOutput { .. } => self.apply_overview(client, request),
+            | Request::WindowToOutput { .. }
+            | Request::WindowBeside { .. } => self.apply_overview(client, request),
             Request::Capture { output } => self.capture(client, output, false),
             Request::CaptureMasked { output } => self.capture(client, output, true),
             Request::CaptureWindow { window, raise } => self.capture_window(client, window, raise),

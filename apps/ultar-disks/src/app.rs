@@ -76,7 +76,10 @@ pub enum Target {
 const COMPACT: f32 = 600.0;
 /// What the question needs besides its scrolling part: title, buttons, margins.
 const CHROME: f32 = 220.0;
-/// The scrolling part of the question at most (its content on a wide window).
+/// What the warning above the buttons needs.
+const LOST: f32 = 60.0;
+/// The scrolling part of the question at least and at most (its content on a wide window).
+const BODY_MIN: f32 = 160.0;
 const BODY_MAX: f32 = 600.0;
 /// How its content is laid out: the scrollbar has its own room at the end.
 const BODY: Flex = Flex::column().gap(Space::S12).padding(Padding {

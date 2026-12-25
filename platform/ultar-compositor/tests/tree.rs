@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use std::sync::mpsc::{channel, Sender};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_compositor::{Compositor, Config, RightsTable};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::*;
@@ -447,7 +447,8 @@ fn keys_of_the_screen_reader_are_its_own_and_others_stay_unnamed() {
 }
 
 /// A window with a password field and a button in a thread of its own; the button renames
-/// itself when it is pressed and says so.
+/// itself when it is pressed and says so. A while later the program renames it once more and
+/// paints that itself, as the apps do with what their services tell them.
 fn toolkit_window(path: std::path::PathBuf, pressed: Sender<()>) -> JoinHandle<()> {
     std::thread::spawn(move || {
         let env = ultar_ui::paint::PaintEnv::new(ultar_ui::Lang::Ar, Default::default());
@@ -461,11 +462,20 @@ fn toolkit_window(path: std::path::PathBuf, pressed: Sender<()>) -> JoinHandle<(
         let save = ui.add(root, Button::new(Label::data("Sichern"))).unwrap();
         let client = Client::connect(&path, "org.ultar.test").unwrap();
         let mut win = UiWindow::new(client, &WindowConfig::toplevel("ملاحظات"), ui).unwrap();
+        let mut later = None;
         while let Ok(actions) = win.dispatch(Some(Duration::from_millis(20))) {
             if actions.iter().any(|a| a.node == save) {
                 let renamed = Label::data("Gesichert");
                 win.ui_mut().set_label(save, renamed).unwrap();
                 let _ = pressed.send(());
+                later = Some(Instant::now() + Duration::from_millis(500));
+            }
+            if later.is_some_and(|at| Instant::now() >= at) {
+                later = None;
+                let renamed = Label::data("Von selbst");
+                win.ui_mut().set_label(save, renamed).unwrap();
+                // (the compositor may be gone: the reader has heard it by now)
+                let _ = win.draw();
             }
         }
     })
@@ -517,6 +527,7 @@ fn a_window_of_the_toolkit_is_read_and_operated() {
     let changed = tree_with(&mut comp, &mut reader, "Gesichert");
     assert!(pressed.recv_timeout(Duration::from_secs(5)).is_ok());
     assert!(changed.tree > tree.tree);
+    tree_with(&mut comp, &mut reader, "Von selbst");
     drop(comp);
     window.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
