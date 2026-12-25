@@ -56,6 +56,7 @@ NEW = {
     'images.leave.save': ('Asks for the new file, saves and then goes on. Where nothing can be saved it is not offered.', '9.12'),
     'images.stop': ('Gives up a picture that takes longer than a second to open. A drawing that needs more than 20 seconds is given up by itself.', '9.12'),
     'sheet.losses.show': ('Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone.', '9.14'),
+    'sheet.beyond.ok': ('Closes the notice (Enter, Escape): the file has more rows or columns than a sheet shows. Nothing is lost; saved as CSV it keeps them.', '9.14'),
     'sheet.losses.ok': ('Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file.', '9.14'),
     'pdf.edit': ('Shows or hides the edit bar. Only while it is shown can annotations be picked and moved.', '11.3'),
     'pdf.hold': ('A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go.', '11.3'),
@@ -509,6 +510,15 @@ def SheetLosses():
     tools = bar(tx('lager.xlsx') + button('ما سيضيع', 'sheet.losses.show', 'quiet'))
     done_('الجداول', MW, MH, appwindow('lager.xlsx – الجداول', column(tools, cells(5, STOCK)), overlay=losses()),
           'Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder')
+
+
+@board('9.14')
+def SheetBeyond():
+    begin_('SheetBeyond')
+    said = 'عدد الصفوف في الملف: 1,048,578، وعدد الأعمدة: 2. أقصى ما تعرضه الورقة: 1,048,576 من الصفوف و16,384 من الأعمدة، ولا ترى الصيغ ما بعد ذلك. الحفظ كملف CSV يُبقي كل شيء.'
+    ask = dialog('لا يظهر كل شيء', said, button('فهمت', 'sheet.beyond.ok', 'primary'))
+    done_('الجداول', MW, MH, appwindow('kunden.csv – الجداول', column(bar(tx('kunden.csv')), cells(5, STOCK)), overlay=ask),
+          'Tabelle · dunkel · Arabisch: eine CSV mit mehr Zeilen oder Spalten, als ein Blatt zeigt; der Hinweis kommt einmal beim Öffnen')
 
 
 @board('9.14')

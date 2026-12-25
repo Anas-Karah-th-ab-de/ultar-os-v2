@@ -3,6 +3,7 @@
 //! is asked by the program ([`BackupApp::poll`]) every moment.
 
 use crate::job::{Job, Order, Outcome};
+use crate::others::Other;
 use crate::outside::{Known, Outside};
 use crate::places::{area_of, stamp, Places, Stick, AREAS};
 use crate::secret::Secret;
@@ -15,6 +16,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Label, Tone};
 
+mod others;
 mod view;
 
 /// How often the window looks which drives there are and what the background program did.
@@ -51,6 +53,12 @@ pub enum Target {
     Area(&'static str),
     /// Open the settings.
     Settings,
+    /// Remove what this other device has in the backup (its place in the list): it asks first.
+    Remove(usize),
+    /// The question before it goes: remove it.
+    Forget,
+    /// The question before it goes: leave it there.
+    Keep,
     /// End what is running.
     Stop,
     /// The question before the window closes: go on.
@@ -116,6 +124,8 @@ struct Wish {
     close: bool,
     /// To see the settings.
     settings: bool,
+    /// To remove what this device has in the backup: it asks first.
+    remove: Option<Other>,
 }
 
 /// The window of the app.
@@ -287,6 +297,10 @@ impl BackupApp {
                 self.say(Tone::Success, text);
             }
             Ok(Outcome::Whole) => self.say(Tone::Success, Label::key("backup.check.whole")),
+            Ok(Outcome::Gone(versions)) => {
+                let gone = Label::key_count("backup.others.gone", "count", versions as i64);
+                self.say(Tone::Success, gone);
+            }
             // the passphrase is said where it was typed
             Err(Fault::Passphrase) if matches!(order, Some(Order::Unlock { .. })) => {
                 self.form.wrong.0 = Some(Fault::Passphrase.key());
@@ -376,6 +390,13 @@ impl BackupApp {
             Target::Versions => self.start(Order::List),
             Target::Check => self.start(Order::Check),
             Target::Settings => self.wish.settings = true,
+            Target::Remove(i) => self.wish.remove = self.seen.kept.others.get(i).cloned(),
+            Target::Keep => return self.leave_there(),
+            Target::Forget => {
+                if let Some(other) = self.wish.remove.take() {
+                    self.start(Order::Forget(other.ids));
+                }
+            }
             Target::Stop => {
                 if let Some(job) = &self.job {
                     job.stop();

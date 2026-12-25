@@ -45,6 +45,9 @@ NEW = {
     'backup.version': ('Chooses the version, the newest first.', '11.23'),
     'backup.folder': ('Chooses the area of the version.', '11.23'),
     'backup.restore': ('Writes the area into a new folder in the documents; nothing is overwritten.', '11.23'),
+    'backup.others.remove': ('Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it.', '11.23'),
+    'backup.others.forget': ('Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay.', '11.23'),
+    'backup.others.keep': ('Nothing is removed (has the focus; Escape does the same).', '11.23'),
     'backup.stop': ('Ends what is running at the next file; the versions there are stay as they are.', '11.23'),
     'backup.quit': ('Ends what is running and closes the window once it has ended.', '11.23'),
     'backup.goon': ('The window stays and the run goes on (has the focus; Escape does the same).', '11.23'),
@@ -168,6 +171,15 @@ def BackupSetup():
           'Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst')
 
 
+def others():
+    rows = ((L('laptop', 'laptop'), L('12 إصدارًا من 03/03/2026 إلى 08/05/2026، أحدثها 48.2 غيغابايت', '12 versions from 03/03/2026 to 08/05/2026, latest 48.2 GB')),
+            (L('جهاز بلا اسم', 'Device without a name'), L('إصدار واحد من 19/12/2025، 31.0 غيغابايت', '1 version from 19/12/2025, 31.0 GB')))
+    lines_ = ''.join(row(name, what, button(L('إزالة', 'Remove'), 'backup.others.remove'), last=i == 1) for i, (name, what) in enumerate(rows))
+    return (h2(L('أجهزة أخرى', 'Other devices'), f14) + card(lines_)
+            + sub(L('تبقى إصدارات الأجهزة الأخرى حتى تزيلها. وإن أُعِدّ هذا الجهاز من جديد فإصداراته السابقة هنا أيضًا.',
+                    'The versions of other devices stay until you remove them. If this device was set up anew, its earlier ones are listed here too.')))
+
+
 def standing():
     areas = ''.join(checkrow(x, 'backup.area', on) for x, on in ((L('المستندات', 'Documents'), True), (L('الصور', 'Pictures'), True), (L('الفيديو', 'Videos'), False), (L('المجلد الشخصي', 'Home folder'), True)))
     return (h2(L('النسخ الاحتياطي', 'Backup'), f20)
@@ -176,20 +188,27 @@ def standing():
             + h2(L('تلقائيًا', 'By itself'), f14) + lines(L('كل يوم عند 21:00. إن لم يكن القرص موصولًا حينها فعندما يعود.', 'Every day at 21:00. If the drive is not connected then, as soon as it is back.'), L('تبقى أحدث 10 إصدارات.', 'The newest 10 versions are kept.'))
             + line(button(L('الإعدادات', 'Settings'), 'backup.settings')) + h2(L('ما يُنسخ', 'What is backed up'), f14) + f'<div>{areas}</div>'
             + sub(L('لا تشمل بيانات التطبيقات ولا البرامج ولا الإعدادات.', 'Data of apps, programs and settings are not part of it.'))
-            + line(button(L('إعداد نسخة أخرى', 'Set up another backup'), 'backup.setup', 'quiet'), button(L('فتح نسخة موجودة', 'Open an existing one'), 'backup.other', 'quiet'), wrap=True))
+            + others() + line(button(L('إعداد نسخة أخرى', 'Set up another backup'), 'backup.setup', 'quiet'), button(L('فتح نسخة موجودة', 'Open an existing one'), 'backup.other', 'quiet'), wrap=True))
 
 
 @board('11.23')
 def BackupHome():
     begin_('BackupHome', 'light', False)
-    done_('Backup', MW, 210, column(standing()), 'Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt')
+    done_('Backup', MW, 275, column(standing()), 'Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt')
+
+
+@board('11.23')
+def BackupRemove():
+    begin_('BackupRemove')
+    ask = dialog('إزالة إصدارات laptop؟', 'يُحذف 12 إصدارًا من 03/03/2026 إلى 08/05/2026، ولا تمكن بعدها استعادة شيء منها. تبقى إصدارات هذا الجهاز.', button('إزالة', 'backup.others.forget', 'danger') + button('إبقاء', 'backup.others.keep'))
+    done_('النسخ الاحتياطي', MW, 275, column(standing(), ask), 'Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist')
 
 
 @board('11.23')
 def CompactBackup():
     begin_('CompactBackup')
     page_ = f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s4}">{standing()}</div>'
-    done_('Ultar OS – الهاتف: النسخ الاحتياطي', PW, 230, statusbar() + screen(page_) + gesturebar(), 'Handy · dunkel · Arabisch: dieselbe Seite')
+    done_('Ultar OS – الهاتف: النسخ الاحتياطي', PW, 320, statusbar() + screen(page_) + gesturebar(), 'Handy · dunkel · Arabisch: dieselbe Seite')
 
 
 @board('11.23')

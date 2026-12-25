@@ -167,8 +167,15 @@
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "SheetLossesPhone.dc.html": {
+ "SheetBeyond.dc.html": {
   "x": 1040,
+  "y": 6220,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Tabelle · dunkel · Arabisch: eine CSV mit mehr Zeilen oder Spalten, als ein Blatt zeigt; der Hinweis kommt einmal beim Öffnen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SheetLossesPhone.dc.html": {
+  "x": 2080,
   "y": 6220,
   "w": 360,
   "h": 800,
@@ -955,25 +962,32 @@
   "x": 5200,
   "y": 48344,
   "w": 960,
-  "h": 840,
-  "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+  "h": 1100,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "CompactBackup.dc.html": {
+ "BackupRemove.dc.html": {
   "x": 6240,
   "y": 48344,
+  "w": 960,
+  "h": 1100,
+  "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactBackup.dc.html": {
+  "x": 7280,
+  "y": 48344,
   "w": 360,
-  "h": 920,
+  "h": 1280,
   "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupVersions.dc.html": {
-  "x": 6680,
+  "x": 7720,
   "y": 48344,
   "w": 960,
   "h": 700,
   "title": "ENTWURF (Freigabe offen) · Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BackupRunning.dc.html": {
-  "x": 7720,
+  "x": 8760,
   "y": 48344,
   "w": 960,
   "h": 640,
