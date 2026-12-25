@@ -601,7 +601,6 @@ impl Request {
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
-            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
@@ -719,9 +718,6 @@ impl Request {
                 last,
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
-            }
-            Request::AcceptDrag { surface, accept } => {
-                w.u32(surface.0).bool(*accept);
             }
             Request::AcceptDrag { surface, accept } => {
                 w.u32(surface.0).bool(*accept);
