@@ -184,6 +184,8 @@ klick Neu @60,60
 taste strg+p
 warte Exemplare :: 30
 klick =Drucken #-1
+warte Texteditor möchte :: 30
+klick =Drucken #-1
 warte weist sich anders aus :: 30
 foto anderer-schluessel
 klick =Abbrechen #-1
