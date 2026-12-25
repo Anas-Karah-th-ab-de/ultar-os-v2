@@ -108,7 +108,7 @@ def tesseract_zeilen(png):   # zwei Blicke nebeneinander: der eine liest gefüll
 def norm(s): return "".join(c for c in s.lower().translate(UMLAUT) if c.isalnum())
 UMLAUT = str.maketrans("äöüß", "aous")   # so liest sie tesseract
 def funde(phrase, zl=None):
-    ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.78 if norm(phrase) != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
+    ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.75 if norm(phrase) != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
     for x, y, b, h, t in zl if zl is not None else zeilen():
         idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(norm(t[i]) for i in idx)
         if ganz and abs(len(n) - len(p)) > len(p) // 6: continue
