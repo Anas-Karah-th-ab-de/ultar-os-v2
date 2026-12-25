@@ -134,6 +134,15 @@ taste enter
 warte führt zu diesem Gerät selbst :: 30
 fehlt Im Heimnetz öffnen
 foto dieses-geraet
+# auch unter der Adresse, die es im Netz hat: der Knopf sieht nach und fragt gar nicht erst
+merke eigen address=([\d.]+) :: cat $(grep -l '^gateway=[1-9]' /sys/class/net/eth*/ultar_ipv4 | head -1)
+taste strg+l
+text {eigen}:2222
+taste enter
+warte =Im Heimnetz öffnen :: 30
+klick =Im Heimnetz öffnen
+warte führt zu diesem Gerät selbst :: 30
+fehlt Einmal erlauben
 # „Einmal“ gilt bis zum Ende des Browsers: danach steht wieder die Karte da
 neu
 app browser
