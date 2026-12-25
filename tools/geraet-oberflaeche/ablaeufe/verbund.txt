@@ -34,13 +34,14 @@ klick Zwischenablage teilen @660,9
 pause 1
 foto erlaubt
 root? kopiert: .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh ablage Hallo vom Handy
+# (erst die Einstellungen zu: ein Fenster, das nicht die Person öffnet, nimmt einem anderen die Tastatur nicht weg)
+neu
 app editor
-pause 2
+warte Zeile 1, Spalte 1
 text Erste Zeile
 rechts Erste Zeile
 warte Einfügen von Pruefhandy
 foto menue
-lies
 klick Einfügen von Pruefhandy
 warte Hallo vom Handy
 foto eingefuegt
@@ -65,7 +66,6 @@ app settings settings://mesh
 warte Abgewiesen :: 20
 da Erneut koppeln
 foto abgewiesen
-lies
 == weg Gegenstelle beenden, Kopplung aufheben, Verbund aus
 root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
 app settings settings://mesh
