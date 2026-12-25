@@ -88,7 +88,7 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
 #[test]
 fn areas_made_only_of_planned_settings_say_so_until_the_developer_option_shows_them() {
     let world = world();
-    for area in ["printers", "colour", "backup", "cells"] {
+    for area in ["printers", "colour", "cells"] {
         planned(&world, false);
         let mut app = wide(&world, Lang::En, area);
         let tr = app.ui.translator().clone();
@@ -102,6 +102,11 @@ fn areas_made_only_of_planned_settings_say_so_until_the_developer_option_shows_t
         let row = app.view.node(Act::PanelItem(0)).expect("planned row");
         assert!(app.ui.is_disabled(row), "{area}");
     }
+    // the backup has an app that follows its settings (OFFEN-PLAN 11.23 b)
+    planned(&world, false);
+    let app = wide(&world, Lang::En, "backup");
+    let row = app.view.node(Act::PanelItem(0)).expect("the switch");
+    assert!(!app.ui.is_disabled(row));
 }
 
 /// The kind of background (OFFEN-PLAN 9.12): the row takes effect and offers the system's

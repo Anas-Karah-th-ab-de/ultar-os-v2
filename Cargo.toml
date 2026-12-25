@@ -113,6 +113,7 @@ members = [
     "apps/ultar-disks",
     "apps/ultar-manual",
     "apps/ultar-tasks",
+    "apps/ultar-backup",
     "apps/ultar-calendar",
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
@@ -200,6 +201,21 @@ strip = true
 
 # Kennwort-Prüfung (Argon2id): auch im Testbau schnell genug (sonst Sekunden je Prüfung)
 [profile.dev.package.argon2]
+opt-level = 3
+# Datensicherung: Ableitung aus der Passphrase, Verschlüsseln, Prüfsummen, Zerlegen (im Testbau sonst eine Minute je Öffnen)
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package."sha2@0.11.1"]
+opt-level = 3
+[profile.dev.package."aes@0.8.4"]
+opt-level = 3
+[profile.dev.package."poly1305@0.8.0"]
+opt-level = 3
+[profile.dev.package.rustic_cdc]
+opt-level = 3
+[profile.dev.package.rustic_core]
 opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3

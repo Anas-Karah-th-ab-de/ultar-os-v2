@@ -21,6 +21,7 @@ fn base_app_manifests_parse() {
         "ultar-media",
         "ultar-disks",
         "ultar-tasks",
+        "ultar-backup",
         "ultar-calendar",
         "ultar-manual",
         "ultar-web",

@@ -1,0 +1,103 @@
+//! What the device keeps about the backup, in the app's own data area (it changes with the person
+//! in front like all app data): the backup's name and key, what is left out, and how the last run
+//! went. And the lock that lets one run go on at a time – the window and the background program are
+//! two processes.
+
+use crate::secret::Secret;
+use crate::vault::Fault;
+use serde::{Deserialize, Serialize};
+use std::fs::{File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use zeroize::Zeroizing;
+
+/// How the last run went.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Last {
+    /// When it ended (Unix seconds).
+    pub time: i64,
+    /// Files in the version.
+    pub files: u64,
+    /// Bytes the drive holds more.
+    pub added: u64,
+    /// Files that could not be read.
+    pub unread: u64,
+}
+
+/// What is kept (`backup.json`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    /// The backup's folder below `Ultar-Backup` on its drive; empty: there is none yet.
+    pub name: String,
+    /// Its key.
+    pub key: Secret,
+    /// What the drive was called when it was there last.
+    pub drive: String,
+    /// The areas the person left out.
+    pub left_out: Vec<String>,
+    /// The last run that made a version.
+    pub last: Option<Last>,
+    /// Why the run after it made none (a text key of the app).
+    pub failed: Option<String>,
+    /// When the person was last told that a backup is overdue.
+    pub told: i64,
+}
+
+/// The app's data area.
+#[derive(Clone, Debug)]
+pub struct Store(pub PathBuf);
+
+/// One run goes on; dropping it ends that.
+pub struct Turn {
+    _lock: File,
+}
+
+fn private(path: &Path) -> std::io::Result<File> {
+    let mut how = OpenOptions::new();
+    how.write(true).create(true).truncate(false).mode(0o600);
+    how.open(path)
+}
+
+impl Store {
+    /// What is kept; nothing when there is nothing (or it cannot be read).
+    pub fn read(&self) -> Kept {
+        let text = std::fs::read_to_string(self.0.join("backup.json"));
+        let text = Zeroizing::new(text.unwrap_or_default());
+        serde_json::from_str(&text).unwrap_or_default()
+    }
+
+    /// Keeps `kept`, whole or not at all.
+    pub fn write(&self, kept: &Kept) -> std::io::Result<()> {
+        std::fs::create_dir_all(&self.0)?;
+        let part = self.0.join("backup.json.part");
+        let _ = std::fs::remove_file(&part);
+        let mut file = private(&part)?;
+        file.write_all(&Zeroizing::new(serde_json::to_vec_pretty(kept)?))?;
+        file.sync_all()?;
+        std::fs::rename(part, self.0.join("backup.json"))
+    }
+
+    /// Changes what is kept: read anew, so that the other process's change is not lost.
+    pub fn change(&self, f: impl FnOnce(&mut Kept)) -> std::io::Result<Kept> {
+        let mut kept = self.read();
+        f(&mut kept);
+        self.write(&kept)?;
+        Ok(kept)
+    }
+
+    /// Takes the turn; [`Fault::Busy`] while another run goes on. A process that ends lets go.
+    pub fn turn(&self) -> Result<Turn, Fault> {
+        use rustix::fs::{flock, FlockOperation};
+        let _ = std::fs::create_dir_all(&self.0);
+        let lock = private(&self.0.join("backup.lock")).map_err(|_| Fault::Files)?;
+        flock(&lock, FlockOperation::NonBlockingLockExclusive).map_err(|_| Fault::Busy)?;
+        Ok(Turn { _lock: lock })
+    }
+
+    /// Whether a run goes on, here or in the other process.
+    pub fn busy(&self) -> bool {
+        matches!(self.turn(), Err(Fault::Busy))
+    }
+}

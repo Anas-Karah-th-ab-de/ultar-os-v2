@@ -884,6 +884,13 @@ identity  = "app.camera"
 call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
 
 [[rule]]
+# apps/ultar-backup/ultar-app.toml: when to back up (its four settings only the person changes, in
+# Settings), what the drives are called; the button "Settings" opens their page
+identity  = "app.backup"
+subscribe = ["settings.changed", "volumes.state"]
+call      = ["settings.get", "launcher.start"]
+
+[[rule]]
 # apps/ultar-disks/ultar-app.toml
 identity  = "app.disks"
 subscribe = ["volumes.state"]

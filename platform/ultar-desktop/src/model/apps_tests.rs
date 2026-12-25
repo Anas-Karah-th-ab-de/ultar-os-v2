@@ -76,7 +76,7 @@ fn the_launchers_list_keeps_the_assistant_of_the_shell() {
     // bounded, the assistant included
     let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
     assert_eq!(from_launcher(&many).len(), MAX_APPS);
-    assert_eq!(all_base_apps().len(), 18);
+    assert_eq!(all_base_apps().len(), 19);
 }
 
 #[test]
