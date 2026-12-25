@@ -75,7 +75,9 @@ fn window(o: Options) -> Result<(), Failed> {
     let client = Client::connect(&socket, APP_ID)?;
     let mut window = UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?)?;
     let options = ultar_bus::ClientOptions::named(APP_ID);
-    let bus = o.bus.and_then(|b| ultar_bus::Client::connect(&b, options).ok());
+    let bus = o
+        .bus
+        .and_then(|b| ultar_bus::Client::connect(&b, options).ok());
     let outside = bus.map_or_else(Outside::default, |b| Outside::follow(b, None));
     let tree = std::mem::replace(window.ui_mut(), ui()?);
     let mut app = BackupApp::new(tree, o.store, o.places, outside)?;

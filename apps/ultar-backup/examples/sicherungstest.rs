@@ -60,7 +60,12 @@ impl Device {
             areas: self.work.join("areas"),
             drives: self.drive.parent().unwrap_or(&self.drive).to_owned(),
         };
-        order.run(&store, &places, &Plan::default(), Arc::new(Meter::default()))
+        order.run(
+            &store,
+            &places,
+            &Plan::default(),
+            Arc::new(Meter::default()),
+        )
     }
 
     fn create(&self) {
@@ -130,9 +135,15 @@ fn damage(drive: &Path) {
 
 fn everything(device: &Device) {
     for i in 0..200u64 {
-        device.put(&format!("Ordner/Blatt {i}.txt"), format!("Seite {i}\n").as_bytes());
+        device.put(
+            &format!("Ordner/Blatt {i}.txt"),
+            format!("Seite {i}\n").as_bytes(),
+        );
     }
-    device.put("\u{0631}\u{0633}\u{0627}\u{0644}\u{0629}.txt", "سلام".as_bytes());
+    device.put(
+        "\u{0631}\u{0633}\u{0627}\u{0644}\u{0629}.txt",
+        "\u{633}\u{644}\u{627}\u{645}".as_bytes(),
+    );
     device.put("leer.txt", b"");
     device.put("gross.bin", &noise(40_000_000, 7));
     let before = files(&device.documents());

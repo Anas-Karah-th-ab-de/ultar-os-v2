@@ -172,10 +172,21 @@ fn only_the_switch_reports_ssh_and_only_settings_asks_for_keys() {
 fn of_the_installed_apps_only_one_made_here_wakes_the_camera() {
     let policy = policy();
     let wakes = |who: &str| policy.may_call(&id(who), "camera", "prepare");
-    for who in ["app.camera", "app.local.lager", "system.calld", "system.foreign"] {
+    for who in [
+        "app.camera",
+        "app.local.lager",
+        "system.calld",
+        "system.foreign",
+    ] {
         assert!(wakes(who), "{who}");
     }
-    for who in ["app.acme.scan", "app.local", "app.locale.x", "app.acme.local", "app.editor"] {
+    for who in [
+        "app.acme.scan",
+        "app.local",
+        "app.locale.x",
+        "app.acme.local",
+        "app.editor",
+    ] {
         assert!(!wakes(who), "{who}");
     }
     let made = id("app.local.lager");

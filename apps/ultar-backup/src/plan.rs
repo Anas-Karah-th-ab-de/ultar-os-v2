@@ -153,7 +153,10 @@ mod tests {
         assert_eq!(p.due(None, back, 0), Some(back), "never yet: at once");
         // in Damascus (UTC+3) nine in the evening is 18:00 UTC
         let damascus = 3 * HOUR;
-        assert_eq!(p.due(Some(MIDNIGHT), MIDNIGHT, damascus), Some(nine - damascus));
+        assert_eq!(
+            p.due(Some(MIDNIGHT), MIDNIGHT, damascus),
+            Some(nine - damascus)
+        );
         // just after midnight there it is still the day before in UTC
         let night = plan(Every::Day, "00:30");
         let due = night.due(Some(MIDNIGHT - 2 * HOUR), MIDNIGHT, damascus);
@@ -166,7 +169,10 @@ mod tests {
         assert_eq!(hour.due(Some(MIDNIGHT), MIDNIGHT, 0), Some(MIDNIGHT + HOUR));
         let week = plan(Every::Week, "21:00");
         let nine = MIDNIGHT + 21 * HOUR;
-        assert_eq!(week.due(Some(nine + 60), nine + 60, 0), Some(nine + 7 * DAY));
+        assert_eq!(
+            week.due(Some(nine + 60), nine + 60, 0),
+            Some(nine + 7 * DAY)
+        );
         let never = plan(Every::Never, "21:00");
         assert_eq!(never.due(None, nine, 0), None);
         let off = Plan { on: false, ..hour };

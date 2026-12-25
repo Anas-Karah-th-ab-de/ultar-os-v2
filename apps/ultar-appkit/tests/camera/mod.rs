@@ -25,7 +25,9 @@ fn jpeg(gray: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
     let encoder = jpeg_encoder::Encoder::new(&mut out, 85);
     let (w, h) = (SIZE.0 as u16, SIZE.1 as u16);
-    encoder.encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb).unwrap();
+    encoder
+        .encode(&rgb, w, h, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
     out
 }
 

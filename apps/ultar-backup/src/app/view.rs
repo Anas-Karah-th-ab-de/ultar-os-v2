@@ -46,7 +46,8 @@ impl BackupApp {
         self.targets.clear();
         self.bar = None;
         self.ui.clear();
-        self.ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
+        self.ui
+            .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let root = self.ui.root();
         let flex = Flex::column().cross(CrossAlign::Center);
         let scroll = Scroll::new().flex(flex.padding(Padding::all(Space::S16)));
@@ -94,7 +95,9 @@ impl BackupApp {
     fn lines(&mut self, page: NodeId, lines: Vec<Label>) -> Done {
         let block = Flex::column().gap(Space::S4).cross(CrossAlign::Stretch);
         let block = self.ui.add(page, block)?;
-        lines.into_iter().try_for_each(|line| self.text(block, line))
+        lines
+            .into_iter()
+            .try_for_each(|line| self.text(block, line))
     }
 
     fn row(&mut self, page: NodeId, main: MainAlign) -> Result<NodeId, UiError> {
@@ -128,7 +131,8 @@ impl BackupApp {
         self.told(page)?;
         let empty = EmptyState::new(IconId::Backup, Label::key("backup.empty.title"));
         let empty = empty.message(Label::key("backup.empty.message"));
-        self.ui.add_sized(page, empty, Sizing::AUTO.with_height(EMPTY))?;
+        self.ui
+            .add_sized(page, empty, Sizing::AUTO.with_height(EMPTY))?;
         let row = self.row(page, MainAlign::Center)?;
         self.button(row, "backup.other", ButtonVariant::Plain, Target::Other)?;
         self.button(row, "backup.setup", ButtonVariant::Primary, Target::SetUp)?;
@@ -216,16 +220,23 @@ impl BackupApp {
         let keep = Label::key_count("backup.auto.keep", "count", keep);
         self.lines(page, vec![Label::key_with(when, &[("time", &at)]), keep])?;
         let row = self.row(page, MainAlign::Start)?;
-        self.button(row, "backup.auto.settings", ButtonVariant::Plain, Target::Settings)?;
+        self.button(
+            row,
+            "backup.auto.settings",
+            ButtonVariant::Plain,
+            Target::Settings,
+        )?;
         Ok(())
     }
 
     /// What is backed up, area by area.
     fn areas(&mut self, page: NodeId) -> Done {
         self.head(page, "backup.what")?;
-        let list = self.ui.add(page, Flex::column().cross(CrossAlign::Stretch))?;
+        let list = self
+            .ui
+            .add(page, Flex::column().cross(CrossAlign::Stretch))?;
         for area in self.places.areas() {
-            let on = !self.seen.kept.left_out.iter().any(|a| a == area);
+            let on = !self.seen.kept.skipped.iter().any(|a| a == area);
             let text = Label::key(area_key(Path::new(area)));
             let node = self.ui.add(list, Checkbox::new(text, on).wide())?;
             self.targets.push((node, Target::Area(area)));
@@ -334,7 +345,10 @@ impl BackupApp {
         let mut group = RadioGroup::new(Label::key("backup.versions.which"), names);
         for (i, v) in self.versions.iter().enumerate() {
             let size = units::format_size(v.bytes, self.ui.translator());
-            group = group.detail(i, Label::key_with("backup.versions.size", &[("size", &size)]));
+            group = group.detail(
+                i,
+                Label::key_with("backup.versions.size", &[("size", &size)]),
+            );
         }
         self.head(page, "backup.versions.which")?;
         let group = group.layout(RadioLayout::Cards).selected(self.form.version);
@@ -378,7 +392,12 @@ impl BackupApp {
         let dialog = self.ui.add(root, dialog)?;
         self.text(dialog, Label::key("backup.close.what"))?;
         let row = self.row(dialog, MainAlign::End)?;
-        self.button(row, "backup.close.quit", ButtonVariant::Danger, Target::Quit)?;
+        self.button(
+            row,
+            "backup.close.quit",
+            ButtonVariant::Danger,
+            Target::Quit,
+        )?;
         let on = self.button(row, "backup.close.on", ButtonVariant::Plain, Target::GoOn)?;
         self.ui.set_default_action(dialog, Some(on))?;
         self.ui.set_cancel_action(dialog, Some(on))?;

@@ -72,7 +72,12 @@ impl World {
             std::fs::create_dir_all(dir.join(area)).unwrap();
         }
         std::fs::write(dir.join("areas/documents/Brief.txt"), "Guten Tag").unwrap();
-        let names = ["system.settingsd", "system.volumed", "system.notifyd", "app.backup"];
+        let names = [
+            "system.settingsd",
+            "system.volumed",
+            "system.notifyd",
+            "app.backup",
+        ];
         let mut broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap());
         for name in names {
             let identity = FixedIdentity::new(Identity::new(name).unwrap());
@@ -121,7 +126,9 @@ impl World {
     }
 
     fn aged(&self, ago: i64) {
-        let kept = self.store().change(|k| k.last.as_mut().unwrap().time = now() - ago);
+        let kept = self
+            .store()
+            .change(|k| k.last.as_mut().unwrap().time = now() - ago);
         kept.unwrap();
     }
 
@@ -201,11 +208,16 @@ fn it_adds_a_version_when_the_drive_is_put_in_and_reminds_when_it_was_away() {
     // it comes back: nobody has to press anything
     std::fs::rename(&away, w.stick()).unwrap();
     w.say(true);
-    until("a new version", || w.store().read().last.unwrap().time > last);
+    until("a new version", || {
+        w.store().read().last.unwrap().time > last
+    });
     until("it is done", || !w.store().busy());
     assert_eq!(w.versions(), 2);
     assert!(w.notes.try_recv().is_err(), "no second notice");
-    assert!(program.0.try_wait().unwrap().is_none(), "it goes on running");
+    assert!(
+        program.0.try_wait().unwrap().is_none(),
+        "it goes on running"
+    );
 }
 
 /// How many bytes lie on the drive.

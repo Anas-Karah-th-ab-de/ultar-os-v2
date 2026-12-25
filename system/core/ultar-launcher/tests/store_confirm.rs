@@ -129,7 +129,10 @@ fn setup(tag: &str) -> Setup {
         .listen(&world.path("dialog.sock"), fixed("system.sysdialog"))
         .listen(&world.path("admin.sock"), fixed("system.admin"))
         .listen(&world.path("store.sock"), fixed("app.store"))
-        .listen(&world.path("builder.sock"), fixed("app.km-code-craft.appbuilder"))
+        .listen(
+            &world.path("builder.sock"),
+            fixed("app.km-code-craft.appbuilder"),
+        )
         .start()
         .unwrap();
     let answers = Arc::new(Dialog::default());
@@ -355,29 +358,52 @@ fn an_app_this_device_made_is_installed_after_a_question() {
     let s = setup("made-here");
     let (own, public) = ultar_pkg::keygen();
     let first = signed(&s, ("local.stock", "1.0.0"), "", &own);
-    assert!(declined(s.builder.call(&made(&first, &public), common::WAIT)));
+    assert!(declined(
+        s.builder.call(&made(&first, &public), common::WAIT)
+    ));
     let asked = s.answers.last.lock().unwrap().clone().unwrap();
     assert_eq!(asked.app_id, "app.km-code-craft.appbuilder");
     assert_eq!(asked.action.key, "launcher.confirm.made");
     assert_eq!(shown(&s.answers), ["المخزن", "local.stock", "1.0.0"]);
     assert_eq!(version_of(&s.store, "local.stock"), None);
     s.answers.yes.store(true, Ordering::SeqCst);
-    let reply = s.builder.call(&made(&first, &public), common::WAIT).unwrap();
-    assert_eq!((reply.app.as_str(), reply.profile.as_str()), ("local.stock", "app.standard"));
+    let reply = s
+        .builder
+        .call(&made(&first, &public), common::WAIT)
+        .unwrap();
+    assert_eq!(
+        (reply.app.as_str(), reply.profile.as_str()),
+        ("local.stock", "app.standard")
+    );
 
     // the same key again: no question without new rights, one with them
     s.answers.yes.store(false, Ordering::SeqCst);
     let second = signed(&s, ("local.stock", "1.1.0"), "", &own);
-    s.builder.call(&made(&second, &public), common::WAIT).unwrap();
+    s.builder
+        .call(&made(&second, &public), common::WAIT)
+        .unwrap();
     assert_eq!(times(&s), 2);
-    let more = signed(&s, ("local.stock", "1.2.0"), "bus = [\"launcher.pick\"]", &own);
-    assert!(declined(s.builder.call(&made(&more, &public), common::WAIT)));
+    let more = signed(
+        &s,
+        ("local.stock", "1.2.0"),
+        "bus = [\"launcher.pick\"]",
+        &own,
+    );
+    assert!(declined(
+        s.builder.call(&made(&more, &public), common::WAIT)
+    ));
     // another key never takes the app over, whatever the person would say
     s.answers.yes.store(true, Ordering::SeqCst);
     let (thief, thiefs) = ultar_pkg::keygen();
     let stolen = signed(&s, ("local.stock", "2.0.0"), "", &thief);
-    assert!(s.builder.call(&made(&stolen, &thiefs), common::WAIT).is_err());
-    assert_eq!(version_of(&s.store, "local.stock").as_deref(), Some("1.1.0"));
+    assert!(s
+        .builder
+        .call(&made(&stolen, &thiefs), common::WAIT)
+        .is_err());
+    assert_eq!(
+        version_of(&s.store, "local.stock").as_deref(),
+        Some("1.1.0")
+    );
 }
 
 /// The key given with a package makes nothing trusted: not another id, not a language pack, not a
@@ -393,10 +419,19 @@ fn the_app_builder_installs_nothing_but_apps_of_this_device() {
     let refused = [
         (local.clone(), others.clone()),
         (local.clone(), "no key".to_owned()),
-        (signed(&s, ("acme.stock", "1.0.0"), "", &own), public.clone()),
+        (
+            signed(&s, ("acme.stock", "1.0.0"), "", &own),
+            public.clone(),
+        ),
         (signed(&s, ("stock", "1.0.0"), "", &own), public.clone()),
-        (signed(&s, ("store.good", "1.0.0"), "", &s.world.store_key), s.world.store_pub.clone()),
-        (s.world.sign_with("language", language, &own), public.clone()),
+        (
+            signed(&s, ("store.good", "1.0.0"), "", &s.world.store_key),
+            s.world.store_pub.clone(),
+        ),
+        (
+            s.world.sign_with("language", language, &own),
+            public.clone(),
+        ),
     ];
     for (package, key) in &refused {
         let answer = s.builder.call(&made(package, key), common::WAIT);
@@ -410,7 +445,9 @@ fn the_app_builder_installs_nothing_but_apps_of_this_device() {
     let stranger = s.store.call(&made(&local, &public), common::WAIT);
     assert!(denied(stranger.unwrap_err()));
     // and once such an app is installed, its key opens no other door
-    s.builder.call(&made(&local, &public), common::WAIT).unwrap();
+    s.builder
+        .call(&made(&local, &public), common::WAIT)
+        .unwrap();
     let next = signed(&s, ("local.other", "1.0.0"), "", &own);
     assert!(s.store.call(&install(next), common::WAIT).is_err());
     assert_eq!(times(&s), 1);
