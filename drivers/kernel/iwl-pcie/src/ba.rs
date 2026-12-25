@@ -345,6 +345,9 @@ impl Wlan {
             c.group += 1;
         } else {
             c.unicast += 1;
+            if let Some(a) = self.ap.as_mut().filter(|_| m.decrypted) {
+                a.mfp.query.heard();
+            }
         }
         if ultar_iwl::frame::ethertype(m.body) == Some(ETH_P_ARP) {
             c.arp += 1;

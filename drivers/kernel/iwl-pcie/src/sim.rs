@@ -56,6 +56,10 @@ struct Air {
     frames: Vec<(u16, Vec<u8>)>,
     /// Ein Zugangspunkt ist da: seine Adresse, die Elemente seiner Antwort.
     access_point: Option<([u8; 6], Vec<u8>)>,
+    /// Er kennt die Station; er beantwortet keine SA Query; so viele hat er beantwortet.
+    knows: bool,
+    mute: bool,
+    answered: u64,
 }
 
 static CARD: Mutex<Option<State>> = Mutex::new(None);
@@ -157,6 +161,14 @@ impl Card {
     pub fn near(&self, bssid: [u8; 6], elements: &[u8]) {
         with(|s| s.air.access_point = Some((bssid, elements.to_vec())));
     }
+    /// Der Zugangspunkt vergisst die Station, ohne ein Wort (er ist neu gestartet). Eine neue Anmeldung nimmt er an.
+    pub fn forgets(&self) {
+        with(|s| s.air.knows = false)
+    }
+    /// Er beantwortet keine SA Query, auch nicht der Station, die er kennt.
+    pub fn is_mute(&self) {
+        with(|s| s.air.mute = true)
+    }
     /// Ein Rahmen kommt über den Funk; `pn`: mit CCMP verschlüsselt, unter dieser Paketnummer.
     pub fn hears(&self, frame: &[u8], pn: Option<u64>) {
         with(|s| s.packet(0xc1, 0, 0x8000, &by_radio(frame, pn)))
@@ -187,7 +199,8 @@ fn by_radio(frame: &[u8], pn: Option<u64>) -> Vec<u8> {
         status |= 1 << 11 | 1 << 6 | 0x2 << 8;
         raw[1] |= 0x40;
         let n = pn.to_le_bytes();
-        raw.extend_from_slice(&[n[0], n[1], 0, 0x20, n[2], n[3], n[4], n[5]]);
+        // (an eine Gruppe unter dem Gruppenschlüssel 1)
+        raw.extend_from_slice(&[n[0], n[1], 0, 0x20 | (frame[4] & 1) << 6, n[2], n[3], n[4], n[5]]);
     }
     if qos {
         p[3] = 0x20; // zwei Bytes Auffüllung hinter dem Kopf
@@ -350,16 +363,26 @@ impl State {
         }
     }
 
-    /// Der Zugangspunkt hört einen Rahmen der Station und antwortet auf ihre Anmeldung.
+    /// Der Zugangspunkt hört einen Rahmen der Station und antwortet auf ihre Anmeldung und, wenn er sie kennt, auf
+    /// ihre geschützte Frage danach (SA Query).
     fn heard_by_access_point(&mut self, f: &[u8]) {
         let Some((bssid, elements)) = self.air.access_point.clone() else { return };
-        let (kind, body) = match f.first() {
-            Some(0xb0) => (0xb0, vec![0, 0, 2, 0, 0, 0]),
-            Some(0x00) => (0x10, [&[1, 0, 0, 0, 1, 0xc0][..], &elements].concat()),
+        let mut pn = None;
+        let (kind, body) = match (f[0], f[1] & 0x40, &f[24..]) {
+            (0xb0, ..) => (0xb0, vec![0, 0, 2, 0, 0, 0]),
+            (0x00, ..) => {
+                self.air.knows = true;
+                (0x10, [&[1, 0, 0, 0, 1, 0xc0][..], &elements].concat())
+            }
+            (0xd0, 0x40, [8, 0, id @ ..]) if self.air.knows && !self.air.mute => {
+                self.air.answered += 1;
+                pn = Some(self.air.answered);
+                (0xd0, [&[8, 1][..], id].concat())
+            }
             _ => return,
         };
         let answer = [&[kind, 0, 0, 0][..], &f[10..16], &bssid, &bssid, &[0, 0], &body].concat();
-        self.packet(0xc1, 0, 0x8000, &by_radio(&answer, None));
+        self.packet(0xc1, 0, 0x8000, &by_radio(&answer, pn));
     }
 
     fn control(&mut self, v: u32) {
