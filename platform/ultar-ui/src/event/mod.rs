@@ -280,6 +280,9 @@ impl Ui {
             Event::PointerDown { .. } | Event::TouchDown { .. } => self.input.last_key = None,
             _ => {}
         }
+        if !matches!(event, Event::Key { .. } | Event::Modifiers { .. }) {
+            self.input.hand_at = self.now_ms;
+        }
         let consumed = match event {
             Event::PointerMove { pos } => {
                 self.input.pointer = Some(pos);

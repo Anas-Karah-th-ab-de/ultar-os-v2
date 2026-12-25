@@ -158,10 +158,10 @@ fn tree(
     let row = view.ui.add(root, Flex::row().gap(Space::S12))?;
     let decline = Button::new(Label::key("dialog.call.decline")).variant(ButtonVariant::Danger);
     let decline = view.ui.add(row, decline)?;
-    view.mark(decline, Target::CallDecline);
+    view.mark_about(decline, Target::CallDecline, ring.id.into());
     let answer = Button::new(Label::key("dialog.call.answer")).variant(ButtonVariant::Primary);
     let answer = view.ui.add(row, answer)?;
-    view.mark(answer, Target::CallAnswer);
+    view.mark_about(answer, Target::CallAnswer, ring.id.into());
     Ok(view)
 }
 

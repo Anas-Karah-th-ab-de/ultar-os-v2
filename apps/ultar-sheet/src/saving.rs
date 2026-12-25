@@ -239,8 +239,12 @@ impl SheetApp {
         self.poll_save()
     }
 
-    /// Takes the end of the save under way, if it has ended, and goes on with what was asked.
+    /// Takes the end of the save under way, if it has ended, and goes on with what was asked. It
+    /// builds the window anew, so it waits for the person's hand.
     pub fn poll_save(&mut self) -> Result<(), UiError> {
+        if self.ui.is_busy() {
+            return Ok(());
+        }
         if self.waiting.saves.told() {
             self.sync_bars()?;
         }

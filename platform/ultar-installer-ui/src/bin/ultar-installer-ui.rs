@@ -248,9 +248,13 @@ fn report_line(app: &InstallerApp) -> String {
 }
 
 /// Takes what the writing thread said since the last look; `false`: the window could not be changed.
+/// The end builds the page anew, so it waits for the person's hand.
 fn hear_worker(app: &mut InstallerApp, rx: &mpsc::Receiver<Report>, report: bool) -> bool {
     let mut ok = true;
-    while let Ok(msg) = rx.try_recv() {
+    while !app.ui.is_busy() {
+        let Ok(msg) = rx.try_recv() else {
+            break;
+        };
         ok &= match msg {
             Ok((d, t)) => app.progress(d, t).is_ok(),
             Err(result) => {

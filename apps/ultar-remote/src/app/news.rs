@@ -14,7 +14,12 @@ impl RemoteApp {
         };
         let before = shown(self);
         self.peers = peers;
-        if before != shown(self) && self.phase == Phase::Choose {
+        let now = shown(self);
+        // the chosen device stays chosen, wherever it stands in the list now
+        let chosen = before.get(self.choice).map(|(id, _)| id);
+        let at = now.iter().position(|(id, _)| Some(id) == chosen);
+        self.choice = at.unwrap_or(0);
+        if before != now && self.phase == Phase::Choose {
             return self.rebuild();
         }
         Ok(())

@@ -173,8 +173,11 @@ fn turn(
 }
 
 /// Hands what the picker brought (`launcher.pick`: the chosen file, open – the app gets no
-/// path) to the app.
+/// path) to the app. It builds the window anew, so it waits for the person's hand.
 fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
+    if app.ui.is_busy() {
+        return Ok(());
+    }
     while let Some(picked) = picker.take() {
         match picked {
             Picked::Open(file, name) if app.picks_document() => app.picked_doc(file, &name)?,

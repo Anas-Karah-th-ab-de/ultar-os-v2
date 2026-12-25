@@ -2,7 +2,8 @@
 //! framebuffer, `mremap`, and the simulated vertical blank of `/dev/fb0`.
 //!
 //! A shared mapping maps the object's own pages; every process that maps it sees the same bytes, also
-//! after `fork`. A private mapping (`MAP_PRIVATE`) gets a copy of the bytes at the time of the call.
+//! after `fork`. A private mapping (`MAP_PRIVATE`) gets a copy of the bytes at the time of the call; of a
+//! file that is only read it gets the file's pages, and its copy when `mprotect` makes them writable.
 
 use crate::memfd::{Backing, MemObj, SEAL_FUTURE_WRITE, SEAL_WRITE};
 use crate::proc::{FdKind, Proc};
@@ -65,7 +66,9 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
                 return Some(-EPERM);
             }
             if !shared {
-                return Some(copy(addr, len, prot, flags, (&m, no_exec), off));
+                // a file of the disk that is only read (a library, a program): no copy, its own pages
+                let lent = if write || no_exec || !m.passes() { None } else { lend(addr, len, (prot, flags), m.clone(), off) };
+                return Some(lent.unwrap_or_else(|| copy(addr, len, prot, flags, (&m, no_exec), off)));
             }
             Backing::of(m, write, off)
         }
@@ -132,16 +135,31 @@ pub(crate) fn map(addr: u64, len: u64, flags: u64, what: Backing) -> i64 {
     .unwrap_or(-ENOMEM)
 }
 
+/// Bytes of a private copy that are read at once.
+const COPY_PIECE: u64 = 256 * 1024;
+
 /// `MAP_PRIVATE` of a memory object: own pages holding a copy of its bytes. `no_exec`: of a file below a
 /// `noexec` mount, never executable afterwards either (`mprotect`).
+///
+/// The bytes are read piece by piece: a buffer of the mapping's own size is not to be had once the free memory
+/// lies in pieces. Ultar Office (152 MiB) did not start any more after an hour and a half, with 3.9 GiB free
+/// (25.12.2026).
 pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, (m, no_exec): (&MemObj, bool), off: u64) -> i64 {
-    let want = len.min(m.size().saturating_sub(off)) as usize;
+    let want = len.min(m.size().saturating_sub(off));
+    let (mut pieces, mut have) = (alloc::vec::Vec::new(), 0);
+    if !crate::mem::try_reserve(&mut pieces, want.div_ceil(COPY_PIECE) as usize) {
+        return -ENOMEM;
+    }
     // the copy is whole or the mapping fails: no zeros in place of what could not be read
-    let bytes = match m.read(off, want) {
-        Ok(b) if b.len() == want => b,
-        Ok(_) => return -EIO,
-        Err(e) => return e,
-    };
+    while have < want {
+        let n = (want - have).min(COPY_PIECE);
+        match m.read(off + have, n as usize) {
+            Ok(b) if b.len() as u64 == n => pieces.push(b),
+            Ok(_) => return -EIO,
+            Err(e) => return e,
+        }
+        have += n;
+    }
     crate::syscall::with(|p| {
         let va = match crate::syscall::place(p, addr, len, flags) {
             Ok(v) => v,
@@ -150,15 +168,51 @@ pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, (m, no_exec): (&M
         if !p.space().reserve(va, len, true, prot & PROT_EXEC != 0) {
             return -ENOMEM;
         }
-        if !bytes.is_empty() && !crate::proc::write_user(p.space(), va, &bytes) {
-            return -ENOMEM;
+        // (each piece goes as soon as it is written)
+        let mut at = va;
+        for bytes in pieces {
+            if !crate::proc::write_user(p.space(), at, &bytes) {
+                return -ENOMEM;
+            }
+            at += bytes.len() as u64;
         }
         if no_exec {
-            (va..va + bytes.len() as u64).step_by(4096).for_each(|a| p.space().mark_noexec_file(a));
+            (va..at).step_by(4096).for_each(|a| p.space().mark_noexec_file(a));
         }
         va as i64
     })
     .unwrap_or(-ENOMEM)
+}
+
+/// `MAP_PRIVATE` without `PROT_WRITE` of a file: the pages of its object `obj`, shared with every other such
+/// mapping, never writable until `mprotect` copies them (`copy_private_file`); what lies past the file's last page
+/// is zeros. `None`: `off` lies past the file, or its pages could not be had – nothing is mapped then.
+pub(crate) fn lend(addr: u64, len: u64, (prot, flags): (u64, u64), obj: Arc<MemObj>, off: u64) -> Option<i64> {
+    let file_pages = obj.size().div_ceil(4096) * 4096;
+    if off >= file_pages {
+        return None;
+    }
+    let exec = prot & PROT_EXEC != 0;
+    let what = Backing::of(obj, false, off);
+    let frames = what.frames(len.min(file_pages - off))?;
+    let mapped = frames.len() as u64 * 4096;
+    crate::syscall::with(|p| {
+        let va = match crate::syscall::place(p, addr, len, flags) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        if !p.space().map_private_file(va, &frames, exec, what) {
+            return -ENOMEM;
+        }
+        // past the file: zeros, read-only like the rest (as the copy had them)
+        let rest = (va + mapped, len - mapped);
+        if rest.1 > 0 && (!p.space().unreserve(rest.0, rest.1) || !p.space().reserve(rest.0, rest.1, false, exec)) {
+            p.space().unmap_shared(va, mapped);
+            return -ENOMEM;
+        }
+        va as i64
+    })
+    .or(Some(-ENOMEM))
 }
 
 /// `mremap(old, old_len, new_len, flags, new_addr)`.

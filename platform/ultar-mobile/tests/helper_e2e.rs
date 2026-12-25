@@ -157,8 +157,9 @@ impl World {
             let mut app = ShellProgram::start(&options).unwrap();
             while !stop.load(Ordering::SeqCst) {
                 app.turn().unwrap();
+                let proposed = app.model.status.helper.proposed.as_ref().map(|p| p.0);
                 let mut at = |click: Click| app.locate(&click).map(|r| r.center());
-                let yes = at(Click::HelperProposal(true));
+                let yes = proposed.and_then(|id| at(Click::HelperProposal(id, true)));
                 let send = at(Click::HelperSend);
                 let helper = &app.model.status.helper;
                 let last = helper.talk.last();

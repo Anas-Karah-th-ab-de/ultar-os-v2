@@ -2,10 +2,10 @@
 //! with or without its `.idx`, the text that says where each line begins, in which language and
 //! with which colours.
 
-use super::{stopped, Collect, Form, Track, MAX_LINES};
+use super::{Collect, Form, Track, MAX_LINES};
 use crate::ebml::Ebml;
 use crate::source::Source;
-use std::sync::atomic::AtomicBool;
+use crate::Effort;
 use std::time::Duration;
 use ultar_subpictures::packet::{self, at_90k, Packet};
 use ultar_subpictures::{idx, pgs, vobsub};
@@ -15,14 +15,14 @@ use ultar_subpictures::{idx, pgs, vobsub};
 const MAX_PACKET: usize = 1 << 16;
 const MAX_AROUND: u64 = 1 << 20;
 
-/// The track of the `.sup` file in `source`; `None`: it is none, or `stop` ended the walk.
-pub fn sup_track(source: &Source, stop: &AtomicBool) -> Option<Track> {
-    let mut file = Ebml::new(source);
+/// The track of the `.sup` file in `source`, as far as `effort` lasts; `None`: it is none.
+pub fn sup_track(source: &Source, effort: &Effort) -> Option<Track> {
+    let mut file = Ebml::within(source, effort);
     let mut collect = Collect::new(source, Form::Pgs { headed: true }, "");
     let (mut at, mut set) = (0, None);
     // a display set lasts from one composition to the next
     while let Some(head) = file.range(at, at + 13, 13) {
-        if stopped(stop) || !head.starts_with(b"PG") {
+        if !head.starts_with(b"PG") {
             break;
         }
         let end = at + 13 + u64::from(u16::from_be_bytes([head[11], head[12]]));
@@ -42,22 +42,19 @@ pub fn sup_track(source: &Source, stop: &AtomicBool) -> Option<Track> {
         let end = at.min(file.len());
         collect.block(&mut file, (from, end), time, None);
     }
-    collect.finish().filter(|_| !stopped(stop))
+    collect.finish()
 }
 
 /// The tracks an `.idx` file names, one for each language, their pictures out of the `.sub` file
-/// in `sub`.
-pub fn idx_tracks(index: &str, sub: &Source, stop: &AtomicBool) -> Vec<Track> {
+/// in `sub`: those (and the lines of the last one) `effort` lasts for.
+pub fn idx_tracks(index: &str, sub: &Source, effort: &Effort) -> Vec<Track> {
     let head = vobsub::Head::read(index);
-    let mut file = Ebml::new(sub);
+    let mut file = Ebml::within(sub, effort);
     let mut tracks = Vec::new();
     for language in idx::languages(index) {
         let form = Form::Packets(head.clone(), language.number);
         let mut collect = Collect::new(sub, form, &language.name);
         for (time, at) in language.lines {
-            if stopped(stop) {
-                return Vec::new();
-            }
             let end = at.saturating_add(MAX_AROUND).min(file.len());
             collect.packets(&mut file, (at, end), time);
         }
@@ -66,15 +63,12 @@ pub fn idx_tracks(index: &str, sub: &Source, stop: &AtomicBool) -> Vec<Track> {
     tracks
 }
 
-/// The first language of a `.sub` file without its `.idx`: the times are in the packets, the
-/// colours are greys.
-pub fn sub_track(sub: &Source, stop: &AtomicBool) -> Option<Track> {
-    let mut file = Ebml::new(sub);
+/// The first language of a `.sub` file without its `.idx`, as far as `effort` lasts: the times
+/// are in the packets, the colours are greys.
+pub fn sub_track(sub: &Source, effort: &Effort) -> Option<Track> {
+    let mut file = Ebml::within(sub, effort);
     let (mut at, mut collect) = (0, None);
     while let Some(packet) = packet_at(&mut file, at) {
-        if stopped(stop) {
-            return None;
-        }
         // (a line begins with the packet that has a time)
         if let (Some(number), Some(time)) = (packet.number, packet.time) {
             let form = || Form::Packets(vobsub::Head::default(), number);

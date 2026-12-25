@@ -13,6 +13,10 @@ use ultar_mobile::Effect;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
 
+fn button(id: u64, action: &str) -> Click {
+    Click::NoteAction(id, action.to_owned())
+}
+
 fn with_update_note() -> ultar_mobile::MobileApp {
     let mut m = sample(false);
     m.notes.insert(
@@ -46,14 +50,14 @@ fn names(a: &mut ultar_mobile::MobileApp) -> Vec<String> {
 fn a_notification_shows_its_buttons_named_with_its_title() {
     let mut a = with_update_note();
     tap(&mut a, &Click::Status);
-    assert!(a.built().node(&Click::NoteAction(9, 0)).is_some());
-    assert!(a.built().node(&Click::NoteAction(9, 1)).is_some());
+    assert!(a.built().node(&button(9, "update")).is_some());
+    assert!(a.built().node(&button(9, "later")).is_some());
     let all = names(&mut a).join("\n");
     assert!(all.contains("تحديث «الوسائط» جاهز: تحديث"), "{all}");
     assert!(all.contains("تحديث «الوسائط» جاهز: لاحقاً"), "{all}");
     // counter-check: the sample's notifications have no actions, so no buttons
-    assert!(a.built().node(&Click::NoteAction(1, 0)).is_none());
-    assert!(a.built().node(&Click::NoteAction(2, 0)).is_none());
+    let pressable = |(_, click): &(_, Click)| matches!(click, Click::NoteAction(id, _) if *id != 9);
+    assert!(!a.built().clicks.iter().any(pressable));
 }
 
 /// "Open" (`notify::OPEN_APP`, a notification of an Android app): the app's window comes to
@@ -78,7 +82,7 @@ fn the_open_button_opens_the_app_and_tells_its_sender() {
         );
         let mut a = app(Lang::Ar, ThemeKind::Dark, m);
         tap(&mut a, &Click::Status);
-        let effects = tap(&mut a, &Click::NoteAction(9, 0));
+        let effects = tap(&mut a, &button(9, OPEN_APP));
         assert!(a.model.notes.iter().all(|n| n.id != 9));
         effects
     };
@@ -101,14 +105,14 @@ fn the_open_button_opens_the_app_and_tells_its_sender() {
 fn note_action_runs_the_action_and_the_notification_goes() {
     let mut a = with_update_note();
     tap(&mut a, &Click::Status);
-    let effects = tap(&mut a, &Click::NoteAction(9, 1));
+    let effects = tap(&mut a, &button(9, "later"));
     let told = |action: &str| vec![Effect::Invoke(9, action.into(), "app.store".into())];
     assert_eq!(effects, told("later"));
     assert!(a.model.notes.iter().all(|n| n.id != 9));
-    assert!(a.built().node(&Click::NoteAction(9, 0)).is_none());
+    assert!(a.built().node(&button(9, "update")).is_none());
     // the other notifications stay
     assert_eq!(a.model.notes.len(), 2);
     let mut a = with_update_note();
     tap(&mut a, &Click::Status);
-    assert_eq!(tap(&mut a, &Click::NoteAction(9, 0)), told("update"));
+    assert_eq!(tap(&mut a, &button(9, "update")), told("update"));
 }

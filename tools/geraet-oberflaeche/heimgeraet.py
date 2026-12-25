@@ -24,7 +24,7 @@ import threading
 
 SEITE = """<!doctype html><html lang=de><head><meta charset=utf-8><title>Probe-Router</title><style>
 body{margin:40px;font:24px sans-serif;background:#fff;color:#111}</style></head><body><h1>%s</h1>
-<p id=e>Eigenes: offen</p><p id=h>Internet: offen</p><p><a href="http://203.0.113.96:8096/schutz.html?hinaus">Weiter ins Internet</a></p>
+<p>Selbst gebaut</p><p id=e>Eigenes: offen</p><p id=h>Internet: offen</p><p><a href="http://203.0.113.96:8096/schutz.html?hinaus">Weiter ins Internet</a></p>
 <script>
 document.cookie='geraet=angemeldet; max-age=9999';
 function sag(wo,was){document.getElementById(wo).textContent=was}

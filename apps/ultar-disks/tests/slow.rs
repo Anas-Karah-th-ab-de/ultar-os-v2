@@ -76,6 +76,51 @@ fn a_click_counts_although_the_service_tells_something_meanwhile() {
     assert_eq!(app.drives()[0].label, "PHOTOS");
 }
 
+/// Two sticks. A double click on "Eject" of the upper one spares the lower one: each card keeps
+/// its place, ejected and mounted again. One that is pulled out lets the next card move up; a
+/// click in that moment was not for it.
+#[test]
+fn a_second_click_on_eject_spares_the_next_drive() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    let tell = |app: &mut DisksApp, mounted, ejected| {
+        fake.borrow_mut().states.push_back(state(mounted, ejected));
+        app.poll().unwrap();
+    };
+    let (stick, music) = (drive("sdb1", "STICK", false), drive("sdd1", "MUSIC", false));
+    // (the service names the new one first: it comes below all the same)
+    tell(&mut app, vec![music.clone(), stick.clone()], vec![]);
+    let place = |app: &mut DisksApp, target: Target| {
+        app.ui.layout();
+        app.ui.rect(app.button(&target).unwrap()).unwrap().center()
+    };
+    let click = |app: &mut DisksApp, pos| {
+        let button = PointerButton::Primary;
+        for event in [
+            Event::PointerMove { pos },
+            Event::PointerDown { pos, button },
+            Event::PointerUp { pos, button },
+        ] {
+            let actions = app.ui.handle(event).actions;
+            app.actions(actions).unwrap();
+        }
+    };
+    let first = place(&mut app, Target::Eject("sdb1".into()));
+    assert!(first.y < place(&mut app, Target::Eject("sdd1".into())).y);
+    click(&mut app, first);
+    click(&mut app, first);
+    assert_eq!(fake.borrow().ejected, ["sdb1"]);
+    assert_eq!(fake.borrow().mounted, ["sdb1"], "the same card");
+    assert_eq!(place(&mut app, Target::Eject("sdb1".into())), first);
+    // it is pulled out while the person clicks
+    tell(&mut app, vec![music], vec![]);
+    assert_eq!(place(&mut app, Target::Eject("sdd1".into())), first);
+    click(&mut app, first);
+    assert_eq!(fake.borrow().ejected, ["sdb1"], "not the one that moved up");
+    std::thread::sleep(Duration::from_millis(520));
+    click(&mut app, first);
+    assert_eq!(fake.borrow().ejected, ["sdb1", "sdd1"]);
+}
+
 #[test]
 fn a_window_that_knows_nothing_yet_says_that_it_is_looking() {
     let (mut app, fake) = open_with(Lang::En, WIDE, |f| f.slow = true);

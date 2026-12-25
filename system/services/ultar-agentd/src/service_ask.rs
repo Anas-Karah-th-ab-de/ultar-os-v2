@@ -106,7 +106,7 @@ impl AgentService {
                 stop,
                 audit,
                 undo: Some(undo),
-                vain: Default::default(),
+                sofar: Default::default(),
             };
             let answer = session_screen::answer_as(screen, &text, brain, &thinker, &tools, &limits);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
