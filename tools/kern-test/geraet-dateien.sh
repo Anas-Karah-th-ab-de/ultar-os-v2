@@ -133,10 +133,12 @@ platten() { # the drive service's own code reads them; nothing is written
 #   stick anfang <directory of platten>   takes it when exactly one drive carries the file, can be pulled and is in a GPT; calls it
 #                                         PROBE and writes down all the others: how they lie and what files they hold. After a
 #                                         run that was cut off it first makes the partition what it was
+#   stick gross|modell     its size in MiB; how "Datenträger" calls the stick (the title of a question names it)
 #   stick ist <pattern>    waits up to a minute until its line in the list of the drive service looks like that
 #   stick schreibt|liest <word>   a file of the person on it
 #   stick marke            the marker again, after it was formatted
 #   stick fremd <image>    lays a partition over it that another system encrypted (fremd-luks.sh)
+#   stick zurueck          deletes it and makes it a FAT drive with the marker again (what the next `anfang` does after a cut)
 #   stick ende             it is a FAT drive with the marker again, has its old name, and all the others are as they were
 teil() { p liste | awk -v d="$u" -v s="$mib" '$1 == "PLATTE" { hier = ($2 == d) } hier && $1 == "teil" && $2 == s'; }
 andere() {
@@ -153,7 +155,7 @@ unberuehrt() { # [seconds]: all others are as they were; a change of the table t
 marke() { : > "/media/$n/ultar-probestick" && sync && ok "die Kennung ist wieder da" || nein "die Kennung laesst sich nicht schreiben"; }
 stick_zurueck() { # after a run that was cut off: the same place and size, FAT32, with the marker and the old name
   read -r n u mib gross < $W/wer
-  unberuehrt 20 || { echo "Es steckt nicht der Stick, an dem ein Lauf abbrach ($W): nichts geschehen"; exit 1; }
+  unberuehrt 20 || { echo "Es steckt nicht der Stick, an dem ein Lauf abbrach: nichts geschehen (soll das so sein: rm -r $W)"; exit 1; }
   if [ ! -f "/media/$n/ultar-probestick" ]; then
     case "$(teil)" in *" Free "*) ;; *) p weg "$u" "$mib" ;; esac
     p anlegen "$u" "$mib" "$gross" fat32 PROBE; marke
@@ -192,6 +194,8 @@ stick() {
   was=$1; shift; [ "$was" = anfang ] && { stick_anfang "$@"; return; }
   read -r n u mib gross < $W/wer || { echo "erst: stick anfang"; exit 1; }
   case $was in
+  gross) echo "$gross" ;;
+  modell) m=$(p liste | sed -n "s/^PLATTE $u .* \[\(.*\)\]$/\1/p"); [ -n "$m" ] && echo "$m" || nein "der Stick nennt sein Modell nicht" ;;
   ist) i=0; until teil | grep -Eq "$1"; do i=$((i + 1)); [ $i -lt 30 ] || break; sleep 2; done
     teil | grep -Eq "$1" && ok "$(teil)" || nein "gesucht $1, da ist: $(teil)" ;;
   schreibt) case "$(p person "/media/$n" "$1")" in *"Ok(\"$1\")") ok "eine Person schreibt „$1“ darauf" ;; *) nein "schreiben geht nicht" ;; esac ;;
@@ -200,6 +204,7 @@ stick() {
   marke) marke ;;
   fremd) stick_fremd "$1" ;;
   ende) stick_ende ;;
+  zurueck) rm -f "/media/$n/ultar-probestick"; stick_zurueck ;;
   *) nein "stick $was?" ;;
   esac
   [ $rot = 0 ] && echo "STICK: OK" || { echo "STICK: FEHLER"; exit 1; }

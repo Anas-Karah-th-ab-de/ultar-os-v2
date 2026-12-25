@@ -371,8 +371,11 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
 
 ==! stick-teile Prüfstick: Partition löschen, anlegen, mit Dateien vergrößern, umbenennen, verschlüsselt anlegen (9.13); LÖSCHT eine Partition
-# Vorher wie bei „stick“. Was geändert wird, steht im Titel der Frage und wird dort geprüft; danach bestätigt das Prüfkonto im Systemdialog.
+# Vorher wie bei „stick“. Die Seite zeigt alle Platten: Was geändert wird, steht im Titel der Frage (die Partition PROBE oder der Stick) und wird
+# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt.
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+merke gross (\d+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick gross
+merke modell (.+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick modell
 app disks
 warte =Partitionen :: 30
 taste super+hoch
@@ -381,14 +384,119 @@ warte Zustand :: 60
 rolle 0.5 0.6 30
 pause 1
 ort probe =PROBE
+foto vorher
 klick =PROBE >0.97
 klick =Löschen…
 warte =„PROBE“ löschen? :: 10
+foto loeschen
 klick =Löschen #-1
 warte Verwalter :: 30
 foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell}“ anlegen :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick Größe in GB @0,30
+taste strg+a
+text 0,5
+klick =ext4
+foto anlegen
+klick =Anlegen #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt eins
+ort probe =PROBE
+klick =PROBE >0.97
+klick =Vergrößern…
+warte =„PROBE“ vergrößern :: 10
+foto vergroessern
+klick =Vergrößern #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
+ort probe =PROBE
+klick =PROBE >0.97
+klick =Umbenennen…
+warte =„PROBE“ umbenennen :: 10
+klick =Name @0,30
+taste strg+a
+text PROBE-ZWEI
+klick =Umbenennen #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
+foto umbenannt
+ort probe =PROBE-ZWEI
+klick =PROBE-ZWEI >0.97
+klick =Löschen…
+warte =„PROBE-ZWEI“ löschen? :: 10
+klick =Löschen #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell}“ anlegen :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick =ext4
+klick Mit Kennwort verschlüsseln
+foto anlegen-verschluesselt
+klick =Anlegen #-1
+warte Verwalter :: 30
+kennwort
+warte Kennwort für „PROBE“ festlegen :: 30
+text Birne-Regal-7
+taste tab
+text Birne-Regal-7
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Luks eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt geheim
+foto verschluesselt
+ort probe =PROBE
+klick =PROBE >0.97
+klick =Löschen…
+warte =„PROBE“ löschen? :: 10
+klick =Löschen #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell}“ anlegen :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick =FAT32
+klick =Anlegen #-1
+warte Verwalter :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
+foto nachher
+
+==! stick-fremd Prüfstick: eine Partition, die ein anderes System verschlüsselt hat (9.6a, 9.9b); LÖSCHT eine Partition
+# Vorher wie bei „stick“. fremd.img macht tools/kern-test/fremd-luks.sh fremd.img Fremdes-Wort-1 (cryptsetup); auf dem Gerät liegt es im Bündel geraet.
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick fremd /data/ultar/entwickler-heim/geraet/fremd.img
+warte Kennwort des Laufwerks :: 60
+foto frage
+text Fremdes-Wort-1
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
+merke ort (usb\S+) :: awk '{print $1}' /data/geraet-dateien-stick/wer
+root? ^Fremdes-Wort-1$ :: cat /media/{ort}/fremd.txt
+oeffne files://removable/{ort}
+warte fremd.txt :: 30
+foto offen
+neu
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick zurueck
 
 == weg Aufräumen
 root sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh weg; rm -rf /data/ultar/entwickler-heim/dateien /data/ultar/appdata/editor/.local
