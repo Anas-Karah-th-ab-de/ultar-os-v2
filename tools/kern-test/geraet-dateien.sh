@@ -27,6 +27,9 @@ vorbereiten)
   sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Geraetepruefung" ;;
 pruefen)
   [ -d $D ] || { echo "erst: sh geraet-dateien.sh vorbereiten"; exit 1; }
+  # 9.1: Settings has the folder that was chosen in the window of Files (the shell's socket: the settings of the person)
+  s=$(usettings --lang en --socket /run/ultar/bus/desktop.sock get search.file_places 2>&1)
+  case "$s" in *Geraetepruefung*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
   # 9.2a: the editor changed the file it was given, "Save as" made a new one
   case "$(cat $D/1-Auswahl/auswahl.txt)" in
     'gewaehlt 4711') fehlt "9.2a der Editor hat auswahl.txt nicht geaendert" ;;
@@ -63,6 +66,6 @@ pruefen)
   else fehlt "Dateien ist zu: kein Speicherwert (Fenster offen lassen)"; fi
   [ $rot = 0 ] || { echo "GERAET-DATEIEN: FEHLER"; exit 1; }
   [ $offen = 0 ] && echo "GERAET-DATEIEN: ALLES OK" || echo "GERAET-DATEIEN: $offen Schritte noch offen, sonst OK" ;;
-weg) rm -rf $D && echo "weg: $D" ;;
+weg) rm -rf $D && usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places; echo "weg: $D" ;;
 *) sed -n '2,8p' "$0"; exit 2 ;;
 esac
