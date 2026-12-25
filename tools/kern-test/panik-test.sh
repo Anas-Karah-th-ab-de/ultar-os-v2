@@ -117,9 +117,10 @@ check "watchdog counter-check: without its restart the hang is never ended (it w
 
 # --- 5. no hang: one system call stores 48 MiB on a slow disk (1.5 MB/s), and on the only core no timer interrupt reloads the
 # watchdog (10 s) meanwhile. Each finished request does: until 25.12.2026 the machine was restarted in the middle of the file
+# (noreboot=false: QEMU's watchdog restarts nothing without it, and these checks could not go wrong)
 mke2fs -q -t ext4 "$W/langsam.ext4" 96M
 python3 tools/kern-test/gptimg.py "$W/langsam.img" "ultar-data:linux:$W/langsam.ext4"
-LANGSAM="-drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c"
+LANGSAM="-global ICH9-LPC.noreboot=false -drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c"
 QARGS=$LANGSAM SMP=1 MEM=1536 WAIT=200 \
   q "$W/test.img" "/bin/busybox time /bin/busybox dd if=/dev/zero of=/data/gross bs=1M count=48 conv=fsync" > "$W/langsam.log" 2>&1
 s=$(sed -nE 's/.*real[[:space:]]+([0-9]+)m ([0-9]+)\..*/\1 \2/p' "$W/langsam.log" | tail -1 | awk '{ print $1 * 60 + $2 }')

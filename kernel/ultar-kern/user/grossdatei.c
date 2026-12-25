@@ -16,9 +16,10 @@
 //                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
 //   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
 //                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
-//   grossdatei warten <dir>   one thread stores 48 MiB with one fsync, not on the first processor, another one computes
-//                             there: it comes into the kernel at the next tick and waits until the fsync is over
-//                             (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET <seconds>"
+//   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
+//                             fsync, the other one computes there, comes into the kernel at the next tick and waits
+//                             until the fsync is over (panik-test.sh, a slow disk); ends with "GROSSDATEI: GEWARTET
+//                             <seconds>", or with FEHLER when the other one did not wait
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
@@ -513,32 +514,44 @@ static int do_tight(const char *path) {
   return !ok;
 }
 
-static volatile int computing;
-static void *compute(void *no) {
-  while (!computing) usleep(2000);
-  for (;;) computing++;
-  return no;
+// two threads, each on a processor of its own: the one that is not on the first stores, the other one computes there
+static int store_fd;
+static volatile int at[2] = {-1, -1}, taken;
+// what each computed, ms the storing took (-2: it failed), how much of that time the other one computed (percent)
+static volatile long rounds[2], took = -1, meanwhile;
+// the processor this thread is on right now (its APIC id; the first one has 0)
+static int here(void) {
+  unsigned a = 1, b, c = 0, d;
+  __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
+  return b >> 24;
 }
-// whether this thread is on the first processor: 50 ms of work show there
-static int on_first(void) {
-  long was = number_in("/proc/stat", "cpu0 "), end = ms_now() + 50;
-  while (ms_now() < end);
-  return number_in("/proc/stat", "cpu0 ") - was >= 3;
+static void *one_of_two(void *which) {
+  long me = (long)which, other = 1 - me;
+  while (took == -1) {
+    at[me] = here(), rounds[me]++;
+    if (at[me] == 0 || at[other] != 0 || taken) continue;
+    long from = ms_now(), before = rounds[other];
+    while (ms_now() < from + 100) rounds[me]++;
+    long rate = (rounds[other] - before) / (ms_now() - from);
+    if (here() == 0 || at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&taken, 1)) continue;
+    from = ms_now(), before = rounds[other];
+    int ok = fsync(store_fd) == 0;
+    long ms = ms_now() - from;
+    meanwhile = (rounds[other] - before) / rate * 100 / (ms + 1);
+    took = ok ? ms : -2;
+  }
+  return 0;
 }
 static int do_wait(const char *path) {
   pthread_t t;
-  int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644), first = 1;
-  for (int i = 0; i < 48; i++) fill(i), first &= write(fd, buf, MB) == MB;
-  if (!first || pthread_create(&t, 0, compute, 0)) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
-  for (int i = 0; i < 300 && (first = on_first()); i++) usleep(3000);
-  if (first) return printf("GROSSDATEI: FEHLER never on another processor\n"), 1;
-  // the other thread gets the first processor, this one keeps its own
-  computing = 1;
-  for (long end = ms_now() + 50; ms_now() < end;);
-  long from = ms_now();
-  int ok = fsync(fd) == 0;
-  printf("GROSSDATEI: %s %ld\n", ok ? "GEWARTET" : "FEHLER fsync nach", (ms_now() - from) / 1000);
-  return !ok;
+  int ok = (store_fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)) >= 0;
+  for (int i = 0; i < 48; i++) fill(i), ok &= write(store_fd, buf, MB) == MB;
+  if (!ok || pthread_create(&t, 0, one_of_two, (void *)1)) return printf("GROSSDATEI: FEHLER %s\n", strerror(errno)), 1;
+  one_of_two(0);
+  pthread_join(t, 0);
+  if (took < 0 || meanwhile > 5) return printf("GROSSDATEI: FEHLER fsync %ld, the other thread computed %ld %% of the time\n", took, meanwhile), 1;
+  printf("GROSSDATEI: GEWARTET %ld\n", took / 1000);
+  return 0;
 }
 
 static int do_anew(const char *path) {
