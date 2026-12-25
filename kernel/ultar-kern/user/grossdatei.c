@@ -616,17 +616,21 @@ static void one_round(int me) {
   if (two->began && from - two->began > SETTLED_MS && ms > two->longest) two->longest = ms;
   if (two->taken && two->at[me]) usleep(1000); // (perhaps it goes on on the first processor)
 }
-// the longest time in which nobody read the keyboard, the pointer and the network, in the last `ms` (us): the kernel names it
-// for each of the last eight spans of ten seconds
-static long longest_pause(long ms) {
+// the longest time in which nobody read the keyboard, the pointer and the network since `from` (us): the kernel names it for each
+// of the last eight spans of ten seconds, the running one first; they go to `each`
+static long longest_pause(long from, char *each, size_t room) {
   char text[2048] = "", *at;
   int fd = open("/proc/ultar/zeitplan", O_RDONLY);
-  long most = -1;
-  if (fd >= 0 && read(fd, text, sizeof text - 1) > 0 && (at = strstr(text, "takt_pause_us")))
-    for (at += strlen("takt_pause_us"); ms > -10000 && *at == ' '; ms -= 10000) {
+  long most = -1, spans = ms_now() / 10000 - from / 10000 + 1;
+  *each = 0;
+  if (fd >= 0 && read(fd, text, sizeof text - 1) > 0 && (at = strstr(text, "takt_pause_us"))) {
+    at += strlen("takt_pause_us");
+    snprintf(each, room, "%.*s", (int)strcspn(at, "\n"), at);
+    for (; spans > 0 && *at == ' '; spans--) {
       long one = strtol(at, &at, 10);
       if (one > most) most = one;
     }
+  }
   close(fd);
   return most;
 }
@@ -643,9 +647,10 @@ static void *one_of_two(void *which) {
     printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout);
     two->began = from = ms_now(), before = two->rounds[other];
     int ok = fsync(store_fd) == 0;
-    long ms = ms_now() - from, pause = longest_pause(ms);
+    char each[200];
+    long ms = ms_now() - from, pause = longest_pause(from, each, sizeof each);
     two->meanwhile = (two->rounds[other] - before) / rate * 100 / (ms + 1);
-    if (asked[0]) printf("GROSSDATEI: PAUSE %ld.%ld ms\n", pause / 1000, pause / 100 % 10);
+    if (asked[0]) printf("GROSSDATEI: PAUSE %ld.%ld ms (us in je 10 s, die letzten zuerst:%s)\n", pause / 1000, pause / 100 % 10, each);
     two->took = ok ? ms : -2;
   }
   return 0;
