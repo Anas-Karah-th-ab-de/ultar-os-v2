@@ -68,7 +68,7 @@ klick Auslöser sofort
 klick Auslöser 3 s
 foto ausloeser
 root touch /data/ultar/entwickler-heim/davor; sleep 1
-klick Galerie @495,0
+klick Galerie >0.5
 foto laeuft
 root? ffd8ff :: for i in $(seq 20); do f=$(find /data/ultar/areas/media-pictures/Kamera -type f -newer /data/ultar/entwickler-heim/davor | head -1); [ -n "$f" ] && break; sleep 1; done; ls -la "$f"; head -c 3 "$f" | od -An -tx1 | tr -d ' '
 foto gespeichert
