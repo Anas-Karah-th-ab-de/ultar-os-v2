@@ -15,6 +15,8 @@ pub const COMPOSITION: u8 = 0x16;
 const MAX_PLACED: usize = 8;
 const MAX_OBJECTS: usize = 64;
 const MAX_PALETTES: usize = 8;
+/// Most packed bytes of the objects of one epoch (a player has room for 1 MiB, one for UHD for 4).
+const MAX_RUNS: usize = 16 << 20;
 
 /// The pieces of a display set: a type, then the content. In a `.sup` file each piece has "PG"
 /// and two times in front (`headed`), in a Matroska block it stands bare.
@@ -144,8 +146,15 @@ impl Epoch {
     /// An object, or the next piece of one that is too long for a single piece.
     fn object(&mut self, data: &[u8]) -> Option<()> {
         let (id, place) = (be16(data, 0)?, *data.get(3)?);
+        let held: usize = self.objects.values().map(|o| o.runs.len()).sum();
+        if held + data.len() > MAX_RUNS {
+            return None;
+        }
         if place & 0x80 == 0 {
-            let object = self.objects.get_mut(&id).filter(|_| self.open == Some(id))?;
+            let object = self
+                .objects
+                .get_mut(&id)
+                .filter(|_| self.open == Some(id))?;
             object.runs.extend_from_slice(data.get(4..)?);
         } else {
             if self.objects.len() >= MAX_OBJECTS && !self.objects.contains_key(&id) {
@@ -253,6 +262,53 @@ fn unpack(runs: &[u8], width: usize, height: usize) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{bare, blu_ray, Piece, Spots};
+
+    fn drawn(sets: &[Vec<Piece>]) -> Option<Drawn> {
+        let mut epoch = Epoch::default();
+        for set in sets {
+            let (data, headed) = (&bare(set), false);
+            epoch.take(Pieces { data, headed });
+        }
+        epoch.draw()
+    }
+
+    #[test]
+    fn a_part_beside_its_picture_shows_nothing() {
+        let whole = blu_ray((1920, 1080), Some((&Spots::framed(4, 4), (10, 20))));
+        let part = |part: [u16; 4]| {
+            let mut set = whole.clone();
+            set[0].1[14] = 0x80;
+            set[0].1.extend(part.iter().flat_map(|w| w.to_be_bytes()));
+            drawn(&[set])
+        };
+        for beside in [[9, 0, 4, 4], [0, 9, 4, 4], [u16::MAX; 4], [0, 0, 0, 4]] {
+            assert_eq!(part(beside), None, "{beside:?}");
+        }
+        let inside = part([1, 1, 2, 9]).expect("the part inside is shown");
+        let sizes = inside.patches.iter().map(|p| (p.width, p.height));
+        assert_eq!(sizes.collect::<Vec<_>>(), [(2, 3)]);
+    }
+
+    #[test]
+    fn an_object_that_never_ends_does_not_fill_the_memory() {
+        let set = blu_ray((1920, 1080), Some((&Spots::framed(4, 4), (0, 0))));
+        let mut epoch = Epoch::default();
+        epoch.take(Pieces {
+            data: &bare(&set[..3]),
+            headed: false,
+        });
+        let more = (OBJECT, [vec![0; 4], vec![7; 60_000]].concat());
+        for _ in 0..400 {
+            epoch.take(Pieces {
+                data: &bare(std::slice::from_ref(&more)),
+                headed: false,
+            });
+        }
+        let held: usize = epoch.objects.values().map(|o| o.runs.len()).sum();
+        assert!(held <= MAX_RUNS, "{held}");
+        assert!(epoch.draw().is_some(), "what fits is shown");
+    }
 
     #[test]
     fn runs_become_pixels_and_never_leave_the_picture() {
