@@ -105,6 +105,28 @@ warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
 klick =Audio #1
 pause 1
+== sauber Zehn Sekunden Musik im Headset ohne einen Aussetzer (nur am Gerät ein Urteil: auf einem vollen Rechner setzt die Probe-VM aus)
+merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
+anmelden
+neu
+pause 12
+app settings settings://sound
+warte Ausgabegerät :: 20
+klick Ausgabegerät @640,0
+klick USB Audio {karte}
+neu
+app media files://media-music/Ultar-Tonprobe.wav
+warte Pause :: 20
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+pause 10
+# (der Zähler beginnt mit dem Ton; eins ist die Stille davor)
+esp? spielt=1 .* still=0 aussetzer=[01] :: TON STAND
+neu
+app settings settings://sound
+warte Ausgabegerät :: 20
+klick Ausgabegerät @640,0
+klick =Audio #1
+pause 1
 == gespraech Das Headset für Gespräche wählen: die Musik bleibt, wo sie ist
 merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 anmelden
