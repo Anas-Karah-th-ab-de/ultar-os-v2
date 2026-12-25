@@ -1158,7 +1158,7 @@ impl<'a> Eval<'a> {
             ($a:expr) => {
                 match self.eval(sheet, $a) {
                     Arg::One(e @ Value::Err(_)) if !matches!($a, Ast::Ref(_, _, _, false)) => {
-                        return e
+                        return e;
                     }
                     block => block,
                 }
