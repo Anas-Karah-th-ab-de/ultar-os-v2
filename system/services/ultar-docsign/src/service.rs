@@ -7,6 +7,7 @@ use crate::tsp::{self, NoStamp, Trust, NONCE_LEN};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::docsign::{
     AskDocSign, SignOutcome, SignPdf, SignPdfReply, TimeStamp, DIGEST_LEN, MAX_DOCUMENT_NAME,
     MAX_SIGNATURE, SERVICE,
@@ -271,7 +272,7 @@ impl Service for DocSignService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
@@ -285,7 +286,9 @@ impl Service for DocSignService {
     }
 
     fn event(&mut self, event: RawEvent, _bus: &Bus<'_, Self>) {
-        if let Ok(state) = event.decode::<SessionState>() {
+        if let Some(names) = ultar_svckit::person::removed(&event) {
+            names.iter().for_each(|name| self.keys.forget(name));
+        } else if let Ok(state) = event.decode::<SessionState>() {
             // a name that is no safe file name is nobody: nothing is signed
             let user = state.user.filter(|u| valid_account(u));
             if let Ok(mut front) = self.front.lock() {

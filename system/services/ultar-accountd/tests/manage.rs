@@ -140,8 +140,8 @@ fn a_removed_account_goes_with_its_files_and_its_name_stays_taken() {
     let app = connect(&w.socket, "app.settings");
     let launcher = connect(&w.socket, "system.launcher");
     let removed = launcher.subscribe::<RemovedAccounts>().unwrap();
-    let names = || removed.recv_timeout(WAIT).unwrap().names;
-    assert!(names().is_empty());
+    let said = || removed.try_recv().unwrap().map(|r| r.names);
+    assert_eq!(said(), None, "nobody was removed yet: no service wakes for it");
     let remove = RemoveUser {
         user: "leila".into(),
         data: RemoveData::Keep,
@@ -153,12 +153,12 @@ fn a_removed_account_goes_with_its_files_and_its_name_stays_taken() {
     assert!(w.cred("leila").is_none());
     let list = users(&app);
     assert!(!list.users.iter().find(|u| u.name == "leila").unwrap().can_sign_in);
-    assert!(names().is_empty(), "her things are not all gone");
+    assert_eq!(said(), None, "her things are not all gone");
     w.shared.lock().unwrap().launcher_fails = false;
     w.answer(Answer::Yes);
     let left = app.call(&remove, WAIT).unwrap().outcome.unwrap();
     assert_eq!(left.users.len(), 1);
-    assert_eq!(names(), ["leila"]);
+    assert_eq!(removed.recv_timeout(WAIT).unwrap().names, ["leila"]);
     let (first, _) = w.uids();
     let asked = w.shared.lock().unwrap().removed.clone();
     let told: Vec<_> = asked.iter().map(|r| (r.uid, r.data, r.heir)).collect();

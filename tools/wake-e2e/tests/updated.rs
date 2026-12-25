@@ -64,6 +64,7 @@ fn a_call_and_a_drive_wake_the_updater() {
         label: String::new(),
         size_bytes: 1 << 30,
         plugged: true,
+        read_only: false,
     };
     let state = VolumesState {
         mounted: vec![stick],

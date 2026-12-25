@@ -14,6 +14,7 @@ use crate::pipeline::{Effect, Pipeline};
 use crate::state::{Enrollment, Settings, Store, DEFAULT_WAKE_WORD};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::voice::{
@@ -333,7 +334,12 @@ impl Service for VoiceService {
     fn subscriptions(&self) -> Vec<&'static str> {
         // whether the session is locked comes from the lock screen (S-05), whose it is from
         // the session service
-        vec![MicChunk::TOPIC, LockStatus::TOPIC, SessionState::TOPIC]
+        vec![
+            MicChunk::TOPIC,
+            LockStatus::TOPIC,
+            SessionState::TOPIC,
+            RemovedAccounts::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -362,6 +368,9 @@ impl Service for VoiceService {
             if let Ok(state) = event.decode::<SessionState>() {
                 self.follow_person(state, bus);
             }
+            return;
+        }
+        if self.store.forget_removed(&event) {
             return;
         }
         // Nothing is looked at unless the stream was asked for: a chunk that nobody wanted is

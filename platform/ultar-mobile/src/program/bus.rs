@@ -17,6 +17,7 @@ use crate::model::Mobile;
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::agent_words;
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
@@ -106,8 +107,8 @@ enum NetAnswer {
     Networks(Option<Vec<NetworkInfo>>, Vec<String>),
     /// `net.join` for a network (`None`: no answer).
     Joined(String, Option<JoinOutcome>),
-    /// The helper's answer to the handbook's question (`None`: it could not be asked).
-    Helper(Option<ultar_bus::Text>),
+    /// The helper's answer to this request (`None`: it could not be asked).
+    Helper(String, Option<Answer>),
 }
 
 /// The shell's bus connection.
@@ -187,6 +188,11 @@ impl Link {
     pub fn drawn_for(&mut self, user: &Option<String>) {
         let user = user.clone();
         self.person.set(&self.client, ShellPerson { user });
+    }
+
+    /// The accounts that were removed, when that was said anew.
+    pub fn removed(&self) -> Vec<String> {
+        self.topics.others.removed()
     }
 
     /// The time zone's name.
@@ -286,12 +292,17 @@ impl Link {
                 NetAnswer::Joined(ssid, outcome) => {
                     m.wifi.joined(&ssid, outcome);
                 }
-                NetAnswer::Helper(text) => {
-                    let say = |t: &ultar_bus::Text| {
-                        super::bus_map::text_of(t, tr).unwrap_or_default()
-                    };
-                    let parts = text.map(|t| agent_words::parts(&t, &say));
-                    m.status.assistant.question.answer = Some(parts);
+                NetAnswer::Helper(asked, answer) => {
+                    let question = &mut m.status.assistant.question;
+                    if question.sent && question.answer.is_none() && question.text == asked {
+                        let say = |t: &ultar_bus::Text| {
+                            super::bus_map::text_of(t, tr).unwrap_or_default()
+                        };
+                        let parts = answer.map(|a| agent_words::parts(&a.text, &say));
+                        question.answer = Some(parts);
+                    } else {
+                        m.status.helper.answered(&asked, answer);
+                    }
                 }
             }
         }
@@ -332,7 +343,7 @@ impl Link {
                 {
                     m.quick.brightness = (*v).clamp(0, 100) as u8;
                 }
-                _ => changed = false,
+                (k, v) => changed = m.status.helper.setting(k, v),
             }
         }
         changed
@@ -408,6 +419,10 @@ impl Link {
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
             Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
             Effect::AskHelper(text) => self.ask(text),
+            e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
+                super::bus_helper::run(c, e);
+                Ok(())
+            }
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),
@@ -529,11 +544,11 @@ impl Link {
         self.client.call(&set, CALL).map(|_| ())
     }
 
-    /// The handbook's question to the helper, off the loop; the answer comes as a [`NetAnswer`].
+    /// A request to the helper, off the loop; the answer comes as a [`NetAnswer`].
     fn ask(&self, text: &str) -> Result<(), ultar_bus::BusError> {
-        let tx = self.net_tx.clone();
-        let done = move |a| {
-            let _ = tx.send(NetAnswer::Helper(a));
+        let (tx, asked) = (self.net_tx.clone(), text.to_owned());
+        let done = move |answer| {
+            let _ = tx.send(NetAnswer::Helper(asked, answer));
         };
         super::bus_topics::ask(self.client.clone(), text.to_owned(), done);
         Ok(())

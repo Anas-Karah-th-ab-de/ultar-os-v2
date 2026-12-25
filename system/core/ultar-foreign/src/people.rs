@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::RawEvent;
+use ultar_svckit::person::removed;
 use ultar_svckit::Bus;
 
 /// What one person answered about one Android app.
@@ -74,6 +75,22 @@ impl State {
         true
     }
 
+    /// The accounts `names` were removed: their answers go; `false`: there were none.
+    pub fn forget_people(&mut self, names: &[String]) -> bool {
+        let others = &mut self.people.others;
+        let before = others.len();
+        others.retain(|name, _| !names.contains(name));
+        if self.people.whose.as_ref().is_some_and(|w| names.contains(w)) {
+            // they were in front last: whoever comes next starts without answers
+            for app in &mut self.apps {
+                app.answer(Answers::default());
+            }
+            self.people.whose = Some(String::new());
+            return true;
+        }
+        self.people.others.len() != before
+    }
+
     /// The app `id` was removed: an app that gets its id later has nobody's answers.
     pub fn forget(&mut self, id: &str) {
         self.apps.retain(|app| app.id != id);
@@ -87,6 +104,12 @@ impl ForeignService {
     /// `session.state`: with somebody else in front "this time only" is over, and the apps have
     /// the answers of the person who came.
     pub(crate) fn follow_person(&mut self, event: &RawEvent, bus: &Bus<'_, Self>) {
+        if let Some(names) = removed(event) {
+            if self.state.forget_people(&names) {
+                self.save(bus);
+            }
+            return;
+        }
         let Ok(state) = event.decode::<SessionState>() else {
             return;
         };
@@ -144,6 +167,28 @@ mod tests {
         let mut state: State = toml::from_str(&kept).unwrap();
         assert!(state.person("bert"));
         assert_eq!(may(&state, "foreign.apk-scan"), (false, true), "his");
+    }
+
+    #[test]
+    fn the_answers_of_a_removed_account_go() {
+        let mut state = State::default();
+        let mut scan = app("foreign.apk-scan", &["camera"]);
+        scan.apk.android.set("camera", true);
+        state.put(scan);
+        state.person("anna");
+        state.person("bert");
+        assert!(!state.forget_people(&["clara".into()]));
+        assert!(state.forget_people(&["anna".into()]));
+        assert!(state.people.others.is_empty());
+        // the one who was in front last: the next person does not get what he answered
+        let mut scan = state.get("foreign.apk-scan").cloned().unwrap();
+        scan.apk.android.set("camera", true);
+        state.put(scan);
+        assert!(state.forget_people(&["bert".into()]));
+        assert_eq!(may(&state, "foreign.apk-scan"), (false, false));
+        assert!(state.person("clara"));
+        assert_eq!(may(&state, "foreign.apk-scan"), (false, false));
+        assert!(!state.forget_people(&["bert".into()]), "nothing is left");
     }
 
     #[test]

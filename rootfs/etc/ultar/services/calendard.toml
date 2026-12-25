@@ -20,10 +20,11 @@ notify = true
 # Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `calendar`
 # starts it (it learns who is in front from the retained session.state), a minute of quiet ends it.
 # At every sign-in and every twelve hours it looks for reminders and stays while one is due within
-# the next thirteen hours.
+# the next thirteen hours. A removed account (`account.removed`) wakes it too: what it kept for that person is
+# deleted.
 after = ["bus"]
 manual = true
-wake = ["call:calendar", "topic:session.state", "timer:12h"]
+wake = ["call:calendar", "topic:session.state", "topic:account.removed", "timer:12h"]
 idle_stop = 60
 restart = "on-failure"
 

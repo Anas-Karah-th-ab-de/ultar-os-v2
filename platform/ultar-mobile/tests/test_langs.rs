@@ -123,7 +123,40 @@ fn screens() -> Vec<(&'static str, Mobile)> {
         ..SecurityFacts::default()
     });
     out.push(("lock-secure", secure));
+    out.push(("helper-empty", helper(false)));
+    out.push(("helper", helper(true)));
     out
+}
+
+/// The helper's page: before anything was asked, and with a request, its steps and its answer.
+fn helper(asked: bool) -> Mobile {
+    use ultar_bus::messages::agent::{AgentState, Answer, Area, Brain, Step, StepOutcome};
+    use ultar_bus::{Text, TextArg};
+    let mut m = sample(false);
+    m.status.helper.state = Some(AgentState {
+        brain: Brain::Local,
+        ..AgentState::default()
+    });
+    if asked {
+        m.status.helper.typed("Wo ist meine Rechnung vom Februar?");
+        m.status.helper.send();
+        let step = |area, outcome| Step {
+            detail: "files://documents/invoice.pdf".into(),
+            ..Step::new("find_files", outcome, area)
+        };
+        let answer = Answer {
+            text: Text::key("agent.says").with(TextArg::Verbatim("Dokumente › Rechnungen".into())),
+            steps: vec![
+                step(Area::Documents, StepOutcome::Done),
+                step(Area::Notifications, StepOutcome::NotConfirmed),
+            ],
+            ..Answer::default()
+        };
+        let asked = m.status.helper.talk[0].asked.clone();
+        m.status.helper.answered(&asked, Some(answer));
+    }
+    m.go(Screen::Helper);
+    m
 }
 
 fn dialog(lang: Lang, size: Size, problems: &mut Vec<String>) {

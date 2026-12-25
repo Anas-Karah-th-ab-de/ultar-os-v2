@@ -7,6 +7,7 @@ mod common;
 
 use common::{Rig, WAIT};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, PersonValues, Set, SettingValue};
 use ultar_bus::messages::settings_history::History;
@@ -158,6 +159,44 @@ fn whose_values_are_in_effect_is_said_after_the_last_change() {
     let late = game.subscribe::<PersonValues>().unwrap();
     assert_eq!(late.recv_timeout(WAIT).unwrap().user, None);
     drop(server);
+}
+
+/// Her account is removed: her own values and what the history says about them go, his stay
+/// (OFFEN-PLAN 1.6).
+#[test]
+fn nothing_of_a_removed_account_stays() {
+    let rig = Rig::new("svc-person-removed");
+    let server = rig.start();
+    let sessiond = rig.client("system.sessiond");
+    let accountd = rig.client("system.accountd");
+    let app = rig.client("app.settings");
+    let viewer = rig.client("app.viewer");
+    let persons = viewer.subscribe::<PersonValues>().unwrap();
+    for user in ["anna", "bert"] {
+        in_front(&sessiond, Some(user));
+        let said = persons.recv_timeout(WAIT).unwrap().user;
+        assert_eq!(said.as_deref(), Some(user));
+        set(&app, "appearance.theme", "light");
+        written(&rig, &server, &format!("person-{user}.toml"));
+    }
+    let hers = rig.store_dir().join("person-anna.toml");
+    let removed = RemovedAccounts {
+        names: vec!["anna".into(), "../person-bert".into()],
+    };
+    accountd.publish(&removed).unwrap();
+    let until = Instant::now() + WAIT;
+    while hers.exists() {
+        assert!(Instant::now() < until, "her values are still there");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    rig.advance(2000);
+    server.tick();
+    assert!(!hers.exists() && rig.store_dir().join("person-bert.toml").exists());
+    assert_eq!(get(&app, "appearance.theme"), text("light"), "his own");
+    drop(server);
+    let kept = ultar_settingsd::history_store::load(&rig.store_dir());
+    assert!(!kept.is_empty());
+    assert!(kept.persons().iter().all(|(_, person)| person == "bert"));
 }
 
 #[test]

@@ -8,6 +8,8 @@ use crate::binding::{DeviceKey, DEVICE_KEY_BYTES, PROOF_BYTES};
 use crate::device;
 use crate::node::{Effect, Link, Node};
 use crate::wire::Frame;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey};
 use std::time::{Duration, Instant};
 
@@ -37,6 +39,14 @@ pub fn channel_holds(device: &DeviceKey, hash: &[u8; 32], proof: &[u8]) -> bool 
         && key
             .verify_strict(&message, &Signature::from_bytes(&proof))
             .is_ok()
+}
+
+/// A signature as text. The account service writes base64url (`account.mesh_proof`), the frames of
+/// the mesh the standard alphabet. A device before 25.12.2026 sent the account service's text on as
+/// it was and read every one in the other alphabet: 14 of 15 signatures were refused.
+fn signature(text: &str) -> Option<[u8; PROOF_BYTES]> {
+    let bytes = device::decode(text).or_else(|| URL_SAFE_NO_PAD.decode(text).ok())?;
+    bytes.try_into().ok()
 }
 
 /// Whether this device signed a channel it presented its binding on.
@@ -102,15 +112,14 @@ impl Node {
         self.trust.wants_fresh(peer)
     }
 
-    /// The frame with the signature of this channel to `peer`, when the channel is still the one
-    /// the hash names (`None`: it went, or another came); from then on the channel is signed.
+    /// The frame with the signature of this channel to `peer`, when `proof` (the account
+    /// service's answer) is one and the channel is still the one the hash names (`None`: it went,
+    /// or another came); from then on the channel is signed.
     pub fn fresh_frame(&mut self, peer: &str, hash: &[u8; 32], proof: &str) -> Option<Frame> {
         let link = self.links.get_mut(peer)?;
-        if link.hash.as_ref() != Some(hash) || proof.is_empty() {
-            return None;
-        }
+        let proof = signature(proof).filter(|_| link.hash.as_ref() == Some(hash))?;
         link.own_sign = OwnSign::Sent;
-        let proof = proof.to_owned();
+        let proof = device::encode(&proof);
         Some(Frame::Fresh { proof })
     }
 
@@ -120,7 +129,7 @@ impl Node {
         let Some(link) = self.links.get_mut(peer) else {
             return Vec::new();
         };
-        let proven = match (link.bound, link.hash, device::decode(proof)) {
+        let proven = match (link.bound, link.hash, signature(proof)) {
             (Some(dev), Some(hash), Some(proof)) => channel_holds(&dev, &hash, &proof),
             _ => false,
         };

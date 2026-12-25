@@ -84,6 +84,13 @@ impl Keys {
         }
     }
 
+    /// Deletes the key of a removed account: nobody signs in their name any more.
+    pub fn forget(&self, account: &str) {
+        if let Ok(file) = self.path(account) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+
     /// The identity of `account`, `None` before the first signature.
     pub fn load(&self, account: &str) -> Result<Option<Identity>, KeyError> {
         let stored = match store::load::<Stored>(&self.path(account)?) {

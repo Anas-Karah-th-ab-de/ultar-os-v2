@@ -361,6 +361,14 @@ pub fn file(dir: Option<&Path>, user: Option<&str>) -> Option<PathBuf> {
     id_ok(user).then(|| dir.join(user).join("home"))
 }
 
+/// Deletes what is kept for `user` (their account was removed).
+pub fn forget(dir: Option<&Path>, user: &str) {
+    let account = user.starts_with(|c: char| c.is_ascii_lowercase()) && id_ok(user);
+    if let Some(dir) = dir.filter(|_| account) {
+        let _ = std::fs::remove_dir_all(dir.join(user));
+    }
+}
+
 /// Reads the arrangement of `file` (`None`: none kept or not readable).
 pub fn load(file: &Path) -> Option<(Layout, Vec<String>)> {
     let meta = std::fs::symlink_metadata(file).ok()?;

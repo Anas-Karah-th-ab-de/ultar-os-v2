@@ -23,7 +23,7 @@ const POLICY: &str = r#"
 identity = "system.foreign"
 register = ["foreign"]
 publish = ["foreign.progress", "foreign.changed"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 call = ["sysdialog.permission", "notify.post", "notify.dismiss", "contacts.list"]
 
 [[rule]]

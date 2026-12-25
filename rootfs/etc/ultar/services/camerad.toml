@@ -49,8 +49,9 @@ dirs = ["/data/ultar/camerad"]
 public_dirs = ["/run/ultar/camera", "/run/ultar/camera/app.foreign", "/run/ultar/camera/app.system"]
 notify = true
 after = ["bus"]
+# A removed account (`account.removed`) wakes it too: what it kept for that person is deleted.
 manual = true
-wake = ["call:camera"]
+wake = ["call:camera", "topic:account.removed"]
 idle_stop = 30
 restart = "on-failure"
 
