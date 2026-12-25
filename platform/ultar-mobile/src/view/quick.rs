@@ -298,7 +298,7 @@ pub fn power_menu(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), U
     let dialog = ultar_ui::widgets::Dialog::new(Label::key("mobile.power.title")).flex(column);
     let d = b.add(root, dialog, Sizing::AUTO)?;
     let sign_out = (IconId::User, "mobile.power.sign_out", Click::SignOut);
-    let sign_out = Some(sign_out).filter(|_| m.status.session.offers_sign_out());
+    let sign_out = m.status.session.offers_sign_out().then_some(sign_out);
     for (icon, key, click) in [
         (IconId::Reload, "mobile.power.restart", Click::PowerRestart),
         (IconId::Power, "mobile.power.off", Click::PowerOff),
@@ -332,7 +332,7 @@ fn sign_out(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     b.add(d, text.color(ColorRole::TextMuted), Sizing::AUTO)?;
     let open = crate::model::session::open_apps(m);
     for id in open.iter().take(MAX_NAMED) {
-        let name = m.app(id).map_or(Label::data(*id), super::app_label);
+        let name = m.app(id).map_or(Label::data(id), super::app_label);
         let name = Text::new(name).spec(TextSpec::new(TypeSize::S15));
         b.add(d, name, Sizing::AUTO)?;
     }
