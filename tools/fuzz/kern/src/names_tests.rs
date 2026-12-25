@@ -71,6 +71,11 @@ fn the_names_take_little_room() {
         assert!(counted("namen") > 500);
         cache_drop();
         assert_eq!(counted("namen"), 0, "short of memory");
+        // nobody fills the memory with names no ext4 can have
+        for i in 1000..1100 {
+            assert!(fs.lookup(&format!("viele/{}", "x".repeat(i))).is_none());
+        }
+        assert!(counted("namen") <= 1);
         // a folder takes the names in it along: another one may get its number
         let ask = || (0..50).for_each(|i| assert!(fs.lookup(&format!("viele/{i}")).is_none()));
         ask();

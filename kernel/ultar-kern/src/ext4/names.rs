@@ -1,10 +1,10 @@
-//! Names in folders, kept from one look to the next: the inode a name stands for, or that there is none. Every change
-//! makes what paths name unknown (`paths.rs`), and for a single new file each folder above it was searched again some
-//! 40 times – half of what the kernel computed while it unpacked a Linux area (25.12.2026).
+//! Names in folders, kept from one look to the next: the inode a name stands for, or that there is none. Every
+//! change makes what paths name unknown (`paths.rs`), and for a single new file each folder above it was searched
+//! again some 40 times – half of what the kernel computed while it unpacked a Linux area (25.12.2026).
 //!
 //! What stands in a folder changes in two places, [`Ext4::dir_add`] and [`Ext4::dir_remove`]; both say so here, and
-//! [`Ext4::free_inode`] when a folder is gone. Everything is dropped with what paths name at other times: a change that is
-//! taken back, a journal that is lost or replayed, a write past the file systems, a machine short of memory.
+//! [`Ext4::free_inode`] when a folder is gone. Everything is dropped with what paths name at other times: a change
+//! that is taken back, a journal that is lost or replayed, a write past the file systems, a machine short of memory.
 
 use super::{paths::ANSWERS, Ext4};
 use alloc::collections::BTreeMap;
@@ -12,6 +12,8 @@ use alloc::string::String;
 
 /// Most names kept for one file system; one more, and they start anew.
 const MOST: usize = 4096;
+/// Bytes of the longest name an ext4 can have. Who asks for a longer one gets no room for it here.
+const LONGEST: usize = 255;
 
 struct Known {
     folder: u64,
@@ -57,7 +59,7 @@ impl Ext4 {
     /// `name` in `folder` stands for `ino` now, or for nothing.
     pub(super) fn name_is(&self, folder: u64, name: &str, ino: Option<u64>) {
         // (a name that is no UTF-8 is asked for as it is shown, and two of them can look alike)
-        if !name.contains(char::REPLACEMENT_CHARACTER) {
+        if name.len() <= LONGEST && !name.contains(char::REPLACEMENT_CHARACTER) {
             self.names(|n| n.keep(folder, name, ino));
         }
     }
