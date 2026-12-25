@@ -382,7 +382,7 @@ pub fn mount() {
     } else if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data") {
         let (_, x, w) = exts.remove(i);
         crate::kprintln!("[fs] ext4 auf {w} als /data");
-        m.push((String::from("/data"), Mnt::Ext4(x, true)));
+        m.push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
@@ -458,7 +458,7 @@ pub fn mount() {
 pub fn attach_data(x: crate::ext4::Ext4) {
     x.open_rw();
     crate::kprintln!("[fs] ext4 on ultar-data-crypt as /data");
-    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x, true)));
+    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
 }
 
 impl Fat {
