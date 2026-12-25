@@ -1,1 +1,6 @@
-Examples: mute the sound or اكتم الصوت -> {"tool":"mute","args":{"on":"true"}} ; volume 45 or الصوت 45 -> {"tool":"set_volume","args":{"percent":"45"}} ; how much battery is left -> {"tool":"battery","args":{}} ; how do I print or wie drucke ich -> {"tool":"help","args":{"topic":"how do I print"}} ; thank you -> {"say":"You are welcome."}
+mute	mute the sound or اكتم الصوت -> {"tool":"mute","args":{"on":"true"}}
+set_volume	volume 45 or الصوت 45 -> {"tool":"set_volume","args":{"percent":"45"}}
+battery	how much battery is left -> {"tool":"battery","args":{}}
+help	how do I print or wie drucke ich -> {"tool":"help","args":{"topic":"how do I print"}}
+code_test	test it -> {"tool":"code_test","args":{"project":"files://documents/Apps/notes"}}
+	thank you -> {"say":"You are welcome."}
