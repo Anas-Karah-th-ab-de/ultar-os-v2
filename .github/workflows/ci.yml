@@ -124,6 +124,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest && python3 -I tools/release/quellen.py --selbsttest && python3 -I tools/release/lizenzpflichten.py --selbsttest
 
+      - name: App names in the signed manifests, language packs whole
+        if: ${{ !cancelled() }}
+        run: python3 -I tools/release/app-names.py --selbsttest && sh scripts/locale-packs.sh "$RUNNER_TEMP/locale-packs"
+
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         if: ${{ !cancelled() }}
         run: python3 -I tools/ci/binaerdateien.py --selbsttest && python3 -I tools/ci/binaerdateien.py

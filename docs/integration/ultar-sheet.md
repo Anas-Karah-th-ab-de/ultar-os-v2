@@ -118,6 +118,11 @@ Währungszeichen).
 Läuft auf einem eigenen Faden (`ultar_pick::Saves`, `file-picker.md`): was währenddessen eingegeben wird, bleibt ungespeichert;
 Schließen wartet auf das Speichern. „Nicht speichern“ vor „Öffnen“ gibt die Änderungen erst auf, wenn eine andere Mappe kommt.
 
+### Mehrere Mappen zugleich (OFFEN-PLAN 2.7, seit 24.12.2026)
+
+Eine zweite Mappe öffnet ein zweites Fenster, einen eigenen Prozess in derselben Zelle (`[open] extra_process`). Jeder Prozess
+hält seine Wiederherstellungskopie unter eigener Sperre; vorher überschrieb eine zweite unbenannte Mappe die Kopie der ersten.
+
 ### Sicherheit (Zelle)
 
 - Die App sieht nur ihre Bereiche unter `/areas/<name>` (`--areas` / `ULTAR_AREAS`); Dateinamen werden

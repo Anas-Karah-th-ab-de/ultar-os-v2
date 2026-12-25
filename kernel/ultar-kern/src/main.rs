@@ -37,6 +37,7 @@ mod input;
 mod memfd;
 mod scm;
 mod schutzprobe;
+mod script;
 mod shm;
 mod driver;
 mod drivers;

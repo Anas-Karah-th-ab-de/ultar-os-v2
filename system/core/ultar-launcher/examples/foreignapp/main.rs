@@ -10,12 +10,20 @@
 //!
 //! ```text
 //! foreignapp --bin DIR --deb FILE [--groups] [--draw SECONDS] [--component PROGRAM]
+//! foreignapp --bin DIR --file FILE --hand [--groups] [--lang LANG]
+//! foreignapp --bin DIR --file FILE --attack [--groups]
 //! ```
+//!
+//! With `--file` any program file of another system is installed (`.deb`, `.msi`, `.exe`), with
+//! `--hand` the driver works the app on the screen (`hand.rs`, `foreign-fenster.py`), and with
+//! `--attack` the package holds the attacking program of the launcher's test (`attack.rs`).
 //!
 //! Runs as root. `DIR` holds the static `ultar-launcher`, `ultar-foreign`,
 //! `ultar-compositor` and `ultar-wayland`; the data disk holds the Linux area at
 //! `/data/foreign/linux`.
 
+mod attack;
+mod hand;
 mod world;
 
 use std::path::Path;
@@ -24,7 +32,7 @@ use ultar_bus::messages::foreign::{
     Choices, Install, InstallFrom, InstallOutcome, List, Outcome, Remove, RuntimeState, Step,
 };
 use ultar_bus::messages::launcher::Role;
-use world::{Args, World, APP};
+use world::{Args, World};
 
 /// Patience for the package manager (QEMU without KVM is slow).
 const APT_WAIT: Duration = Duration::from_secs(1500);
@@ -115,7 +123,7 @@ fn install(world: &World) -> (u32, Vec<String>) {
         .subscribe::<ultar_bus::messages::foreign::Progress>()
         .unwrap_or_else(|e| fail(&format!("subscribe: {e:?}")));
     let install = Install {
-        from: InstallFrom::File(world.deb.display().to_string()),
+        from: InstallFrom::File(world.file.display().to_string()),
         choices: Choices::default(),
     };
     let InstallOutcome::Started(job) = world.call(&files, &install).outcome else {
@@ -124,11 +132,8 @@ fn install(world: &World) -> (u32, Vec<String>) {
     let done =
         world::end_of(&progress, job, APT_WAIT).unwrap_or_else(|| fail("install did not end"));
     check(done.step == Step::Done, &format!("install: {done:?}"));
-    // the package brings the editor and (Ubuntu 26.04) its settings window: two apps
-    check(
-        done.apps.iter().any(|a| a == APP),
-        &format!("apps: {:?}", done.apps),
-    );
+    // a package may bring several apps: mousepad (Ubuntu 26.04) also has its settings window
+    check(world.found(&done.apps), &format!("apps: {:?}", done.apps));
     check(world.asked() >= 1, "the administrator was not asked");
     let status = world.app().unwrap_or_else(|| fail("no launcher entry"));
     check(status.profile == "app.foreign", &status.profile);
@@ -148,28 +153,33 @@ fn install(world: &World) -> (u32, Vec<String>) {
 
 /// Steps 2 and 3: started as from the app grid (its cell, behind the bridge, on the
 /// screen), then the stop ends the cell.
-fn run_and_stop(world: &World, uid: u32, draw: u64) {
+fn run_and_stop(world: &World, uid: u32, args: &Args) {
+    let app = world.id();
     world
         .launcher
-        .start(APP, Role::Ui, None)
+        .start(app, Role::Ui, None)
         .unwrap_or_else(|e| fail(&format!("start: {e:?}")));
     check(
         world::poll(Duration::from_secs(600), || !world.cell_pids().is_empty()),
         &format!("the cell has no process (launcher: {:?})", world.app()),
     );
-    check(
-        world::poll(Duration::from_secs(600), || world.window_drawn()),
-        "no window of the app",
-    );
-    println!(
-        "FOREIGN-APP: running in apps/{APP} ({} processes)",
-        world.cell_pids().len()
-    );
-    println!("FOREIGN-APP: SHOT");
-    std::thread::sleep(Duration::from_secs(draw));
+    if args.hand {
+        hand::over(world);
+    } else {
+        check(
+            world::poll(Duration::from_secs(600), || world.window_drawn()),
+            "no window of the app",
+        );
+        println!(
+            "FOREIGN-APP: running in apps/{app} ({} processes)",
+            world.cell_pids().len()
+        );
+        println!("FOREIGN-APP: SHOT");
+        std::thread::sleep(Duration::from_secs(args.draw));
+    }
     let owned = world.data_owned_by(uid);
     println!("FOREIGN-APP: files in its data owned by {uid}: {owned}");
-    let _ = world.launcher.stop(APP, Role::Ui);
+    let _ = world.launcher.stop(app, Role::Ui);
     check(
         world::poll(Duration::from_secs(120), || world.cell_pids().is_empty()),
         "the cell outlived the stop",
@@ -198,9 +208,9 @@ fn remove(world: &World, settings: &ultar_bus::Client, apps: &[String]) {
     }
     check(
         world::poll(APT_WAIT, || {
-            !world.call(settings, &RuntimeState {}).busy && !world.installed("mousepad")
+            !world.call(settings, &RuntimeState {}).busy && !world.installed()
         }),
-        "mousepad stayed in the area",
+        "the package stayed in the area",
     );
     check(world.app().is_none(), "the launcher entry stayed");
     check(
@@ -217,17 +227,25 @@ fn remove(world: &World, settings: &ultar_bus::Client, apps: &[String]) {
 
 fn main() {
     let args = Args::parse().unwrap_or_else(|| {
-        println!("foreignapp --bin DIR --deb FILE [--groups] [--draw SECONDS]");
+        println!(
+            "foreignapp --bin DIR --deb|--file FILE [--groups] [--draw SECONDS | --hand | --attack]"
+        );
         std::process::exit(2)
     });
     let world = World::start(&args).unwrap_or_else(|e| fail(&format!("setup: {e}")));
     let settings = world.client("app.settings");
     service_ready(&settings);
     let (uid, apps) = install(&world);
-    run_and_stop(&world, uid, args.draw);
+    let attacked = args.attack.then(|| attack::run(&world, uid, &args));
+    if attacked.is_none() {
+        run_and_stop(&world, uid, &args);
+    }
     remove(&world, &settings, &apps);
     world.stop();
     // the component „Linux-Programme“ as the service installs it, on this kernel
     component_test();
+    if let Some(said) = attacked {
+        println!("FOREIGN-ANGRIFF: ALLES OK ({said})");
+    }
     println!("FOREIGN-APP-KERN: ALLES OK");
 }

@@ -62,9 +62,7 @@ impl Launcher {
         let (id, _) = self.app_of(caller)?;
         let id = crate::launcher::app_id(&id).ok()?;
         let core = lock(&self.core);
-        let named = |m: crate::manifest::Manifest| {
-            (m.bus.iter()).any(|c| c == call || c == "launcher.*")
-        };
+        let named = |m: crate::manifest::Manifest| crate::busnames::calls(&m.bus, call);
         let declared = crate::foreign::is_foreign_id(&id) || core.manifest(&id).is_ok_and(named);
         let window = (core.instances.iter())
             .any(|((app, role), i)| *app == id && *role == Role::Ui && i.state.is_active());

@@ -7,12 +7,21 @@ use crate::app::{AppError, Browser};
 use crate::engine::{KeyInput, WebEngine};
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use std::fmt;
+use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
 use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers, Request};
 use ultar_surface::ui::{device_size, Contacts};
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::{Direction, Size};
+
+/// Addresses other apps open with this browser while it runs.
+pub trait Addresses {
+    /// Readable when one arrived.
+    fn fd(&self) -> BorrowedFd<'_>;
+    /// The next one, with the compositor's token of the action that opened it.
+    fn take(&mut self) -> Option<(String, Option<u64>)>;
+}
 
 /// Default compositor socket.
 pub const DEFAULT_SOCKET: &str = "/run/ultar/ui/compositor.sock";
@@ -248,10 +257,19 @@ impl Surface {
         Ok(())
     }
 
-    /// Offers `text` on the system's clipboard (dropped when the compositor would refuse it).
-    fn offer(&mut self, text: String) -> Result<(), WindowError> {
-        if let Some(request) = self.clip.offer(text, Instant::now()) {
+    /// What was copied goes to the system's clipboard (dropped when the compositor would refuse
+    /// it); what is to be pasted is asked for.
+    fn clipboard<E: WebEngine>(&mut self, browser: &mut Browser<E>) -> Result<(), WindowError> {
+        let copied = browser.take_copy();
+        if let Some(request) = copied.and_then(|text| self.clip.offer(text, Instant::now())) {
             self.client.send(&request)?;
+        }
+        if browser.take_paste() {
+            match self.clip.read(Instant::now()) {
+                Some(request) => self.client.send(&request)?,
+                // what the page copied itself is still pasted
+                None => browser.pasted(None)?,
+            }
         }
         Ok(())
     }
@@ -339,7 +357,27 @@ impl Surface {
         Ok(())
     }
 
-    fn wait<E: WebEngine>(&self, browser: &Browser<E>) -> Result<(), WindowError> {
+    /// Opens what arrived; with the action's token the window comes to the front.
+    fn open_arrived<E: WebEngine>(
+        &mut self,
+        browser: &mut Browser<E>,
+        addresses: &mut dyn Addresses,
+    ) -> Result<(), WindowError> {
+        while let Some((address, token)) = addresses.take() {
+            if let Some(token) = token {
+                let surface = self.window.surface();
+                self.client.send(&Request::Activate { surface, token })?;
+            }
+            browser.arrived(&address)?;
+        }
+        Ok(())
+    }
+
+    fn wait<E: WebEngine>(
+        &self,
+        browser: &Browser<E>,
+        addresses: Option<&dyn Addresses>,
+    ) -> Result<(), WindowError> {
         let now = self.started.elapsed().as_millis() as u64;
         let wake = browser
             .ui()
@@ -361,6 +399,9 @@ impl Surface {
         let engine_fd = browser.engine().wake_fd();
         if let Some(fd) = &engine_fd {
             fds.push(PollFd::new(fd, PollFlags::IN));
+        }
+        if let Some(a) = addresses {
+            fds.push(PollFd::from_borrowed_fd(a.fd(), PollFlags::IN));
         }
         match poll(&mut fds, Some(&spec)) {
             Ok(_) | Err(rustix::io::Errno::INTR) => Ok(()),
@@ -389,7 +430,12 @@ fn survive<E: WebEngine>(
 
 /// Shows `browser` in a new toplevel window of `client` until the window is closed or the
 /// last tab closes. Settings, history and permissions are written at the end.
-pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result<(), WindowError> {
+/// `addresses`: what other apps open with it meanwhile.
+pub fn run<E: WebEngine>(
+    browser: &mut Browser<E>,
+    mut client: Client,
+    mut addresses: Option<Box<dyn Addresses>>,
+) -> Result<(), WindowError> {
     let title = browser.ui().translator().t("web.title").into_owned();
     client.tell_trees()?;
     let window = Window::create(&mut client, &WindowConfig::toplevel(&title))?;
@@ -404,7 +450,11 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         tree: Default::default(),
     };
     while !browser.is_closed() && !s.window.close_requested() {
-        s.wait(browser)?;
+        s.wait(browser, addresses.as_deref())?;
+        if let Some(addresses) = addresses.as_deref_mut() {
+            let r = s.open_arrived(browser, addresses);
+            survive(browser, r)?;
+        }
         while let Some(event) = s.client.next_event(Some(Duration::ZERO))? {
             let r = s.event(browser, event);
             survive(browser, r)?;
@@ -422,16 +472,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
             .tick(s.started.elapsed().as_millis() as u64)
             .map_err(WindowError::from);
         survive(browser, r)?;
-        if let Some(text) = browser.take_copy() {
-            s.offer(text)?;
-        }
-        if browser.take_paste() {
-            match s.clip.read(Instant::now()) {
-                Some(request) => s.client.send(&request)?,
-                // what the page copied itself is still pasted
-                None => browser.pasted(None)?,
-            }
-        }
+        s.clipboard(browser)?;
         s.announce(browser)?;
         let surface = s.window.surface();
         s.tree.tell(&mut s.client, surface, browser.ui_mut())?;

@@ -231,6 +231,7 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
     };
     Ok(Manifest {
         id,
+        names: crate::names::Names::plain(&raw.name),
         version: raw.version,
         ui: program(raw.exec, raw.args)?,
         service: None,
@@ -248,8 +249,14 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
 }
 
 /// The environment of an app from another system (added to the launcher's own:
-/// `PATH`, `HOME=/data`, `TMPDIR`, the app id and the person's look).
-pub fn environment(lang: &str) -> Vec<(String, String)> {
+/// `PATH`, `HOME=/data`, `TMPDIR`, the app id and the person's look). `program`: what it starts.
+///
+/// Wine names the person's folders after the user (`C:\users\wine`): it keeps the name it takes
+/// where there is none, as in the area's template and in every prefix made before the cell had a
+/// user database.
+pub fn environment(lang: &str, program: &str) -> Vec<(String, String)> {
+    let windows = program.ends_with("/ultar-wine-app");
+    let user = if windows { "wine" } else { "app" };
     let locale = match lang {
         "en" => "en_US.UTF-8",
         "de" => "de_DE.UTF-8",
@@ -268,6 +275,8 @@ pub fn environment(lang: &str) -> Vec<(String, String)> {
         ("NO_AT_BRIDGE", "1"),
         ("LANG", locale),
         ("LC_ALL", locale),
+        ("USER", user),
+        ("LOGNAME", user),
     ]
     .into_iter()
     .map(|(k, v)| (k.to_owned(), v.to_owned()))
@@ -414,9 +423,12 @@ mod tests {
 
     #[test]
     fn environment_names_the_locale() {
-        let env = environment("de");
+        let env = environment("de", "/usr/bin/mousepad");
         assert!(env.contains(&("LANG".into(), "de_DE.UTF-8".into())));
         assert!(env.contains(&("WAYLAND_DISPLAY".into(), "wayland-0".into())));
-        assert!(environment("xx").contains(&("LANG".into(), "ar_SY.UTF-8".into())));
+        assert!(env.contains(&("USER".into(), "app".into())));
+        let env = environment("xx", "/usr/lib/ultar/wine/ultar-wine-app");
+        assert!(env.contains(&("LANG".into(), "ar_SY.UTF-8".into())));
+        assert!(env.contains(&("USER".into(), "wine".into())), "C:\\users\\wine stays");
     }
 }

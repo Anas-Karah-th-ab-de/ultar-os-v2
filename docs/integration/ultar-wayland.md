@@ -31,12 +31,13 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
   from `ULTAR_APP_ID`, runtime dir `$XDG_RUNTIME_DIR` (else `/tmp/ultar-wayland-<uid>`, mode 0700).
 * It listens on `<runtime-dir>/wayland-0`, then starts the program with `WAYLAND_DISPLAY=wayland-0`,
   `XDG_SESSION_TYPE=wayland`, `GDK_BACKEND`, `QT_QPA_PLATFORM`, `SDL_VIDEODRIVER`/`SDL_VIDEO_DRIVER`,
-  `MOZ_ENABLE_WAYLAND`, … set to Wayland and `DISPLAY`/`WAYLAND_SOCKET` removed. The child is
+  `MOZ_ENABLE_WAYLAND`, … set to Wayland (first; X11 second where there is an X display) and `WAYLAND_SOCKET` removed. The child is
   started by fork + exec (`src/run.rs`; written for kernel gap K10, which is fixed since: the kernel releases a vfork parent at `execve`, `docs/integration/kernel-process-wakeups.md` – the fork path stays in the code).
 * It ends with the program and returns its exit code (signal → 128 + n). If the compositor goes
   away, the program is ended and the bridge exits with 70; a program that cannot start gives 127;
   wrong arguments 64. Messages in Arabic, English, German (`ULTAR_LANG`/`LANG`).
-* The only sockets: the compositor connection and the own Wayland socket.
+* The only sockets: the compositor connection, the own Wayland socket and, where the area has `Xwayland`, the X display
+  of the cell ("X11 programs").
 
 ### Protocols
 
@@ -52,9 +53,12 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
 | `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
 | `wp_viewporter` | 1 | a part of the buffer shown at a size of its own (nearest scaling); Wine's Wayland driver needs it (since 2026-12-24) |
-| `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
+| `wl_data_device_manager` | 3 | clipboard both ways (text, HTML, pictures, links, ≤ 8 types, ≤ 16 MiB each) and drag and drop (both below) |
 
 ## Behaviour and limits
+
+The bridge says once in the log that its program has a window (`ultar-wayland: window 768x456`): from outside a cell nothing
+else shows it (`tools/foreign/geraet-fremd.sh`).
 
 ### Security and limits
 
@@ -73,35 +77,64 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
   8 s; the compositor allows 10 s). Without them the copy is cancelled and the paste returns
   nothing – the compositor is never asked for something it would refuse.
 
-### Drag and drop (`src/drag.rs`, since 2026-12-23)
+### Drag and drop (`src/drag.rs`, inside a window since 2026-12-23, between windows since 2026-12-24)
 
-Inside **one window** of the app (tabs, files in a list, a piece of text), any type: the button is held on that
-window, so the compositor keeps sending the pointer's way to it, and the bridge makes `enter`, `motion`, `leave` and
-`drop` of it. The data goes through a pipe from the app's source to the app's reader and never leaves the cell.
-A drag starts only from a press still held (its serial); it ends without a drop when nobody takes the type or no
-action is agreed, outside the window, with Escape (the app does not get that key) and when the compositor takes the
-pointer. The app's drag picture is not shown. Between two windows and to other apps nothing is dragged: the
-compositor's protocol tells a target only about the finished drop and the source nothing at all, and no system app
-reads such a drop yet.
+Inside the app's own windows and to and from every other window, any type. The bridge hands `start_drag` on to the
+compositor (`StartDrag`, `docs/COMPOSITOR.md` §2b) and makes `enter`, `motion`, `leave` and `drop` of what the compositor
+tells about the surface under the pointer; the types the program accepts become the answer `AcceptDrag`. Data between two
+windows of the app goes through a pipe from its source to its reader and never leaves the cell; from or to another app it
+goes through the compositor, once, after the person let go there. A drag starts only from a press still held (its
+serial); it ends without a drop when nobody takes the type or no action is agreed, over nothing, with Escape (the app does
+not get that key) and with the lock. The app's drag picture is not shown.
+
+### Clipboard (`src/data.rs`, `src/types.rs`, `src/transfers.rs`)
+
+Up to 8 types each way: text under all its usual names, HTML, pictures, links. Several reads at once wait in line (the
+compositor allows one transfer per reader); a read that cannot be answered – nothing there, an unknown type, no focus –
+closes the program's pipe at once, so no program waits for ever.
 
 ### Files of the person (`src/files`, since 2026-12-24)
 
 When the launcher gives the bridge the files channel (`ULTAR_FILES_FD=0`, a socket as standard input), it offers the
 program a session bus of its own with the file chooser portal and keeps the copies of the chosen files; the program gets
-`/dev/null` as standard input. Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
+`/dev/null` as standard input. An Android app needs its standard input for the lines of its runtime: there the channel comes
+as a descriptor with the first byte of it (`ULTAR_FILES_FD=arrives`), and the program reads on behind it. The answer of the
+portal goes out when the program listens for it, at most two seconds later (Qt listens only once it has heard of its
+request). Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
 the channel nothing changes.
+
+### X11 programs (`src/x11`, since 2026-12-24, OFFEN-PLAN 3.21)
+
+Programs that know only X11 (Motif, Xt, Xlib, Tk, old Electron and games) run with an X server of their cell: `Xwayland`
+of the Linux area. Decision and alternatives: `docs/architecture/adr-x11-fremdprogramme.md`.
+
+* **Start.** The bridge takes the first free display number (0–63: the socket `/tmp/.X11-unix/X<n>` of the cell and its
+  name without a file), sets `DISPLAY` and starts the server only with the first program that connects (`display.rs`); an app that
+  speaks Wayland never has one. GTK, Qt and SDL are told to try Wayland first, then X11. The server ends with the app;
+  if it ends earlier, the next program starts another. An area without `/usr/bin/Xwayland`: no `DISPLAY`, as before.
+* **Windows.** The server is one more Wayland client of the bridge (`-rootless`, pixels in shared memory); only its
+  connection sees `xwayland_shell_v1`, which says which surface is which X window. Every X window becomes a native window
+  with the compositor's title bar (`shell.rs`); menus and tooltips (`override_redirect`) become native popups of the
+  window they belong to: the one the program names (`WM_TRANSIENT_FOR`), else the one in use.
+* **Window manager.** A small one, on a thread of its own (`wm.rs`), because the server and the bridge wait for each other
+  otherwise. Titles, smallest and largest size, Motif's "no decoration", moving, resizing, full screen and maximised
+  (`_NET_WM_STATE`, `_NET_WM_MOVERESIZE`), focus (`WM_TAKE_FOCUS`), closing (`WM_DELETE_WINDOW`; a program that does not
+  know it loses its connection). Every window lies at 0,0 of the X screen: a program does not learn where it is, and its
+  menus are placed relative to its window.
+* **Clipboard** (`clip.rs`): the X selection `CLIPBOARD` both ways under the compositor's rules, up to 16 MiB, pieces
+  (`INCR`) of a program included. `STRING`, the text type of old programs, is Latin-1 there and becomes UTF-8 here and the
+  other way round (what it does not know: `?`).
+* **Who gets in.** The server runs as the app's own user in its cell and takes only programs of this user (Xwayland's rule without
+  a key file; `tests/x11.rs` tries it as another user). Within an app its programs see each other's windows and keys, as
+  X11 is made; no other app is there to be seen.
+* **Limits:** no dragging files into or out of X11 programs, no primary selection (middle click), no OpenGL through GLX
+  (no graphics card in the cell), integer scale only, a window's own icon is not shown.
 
 ### Assessed and not built (2026-12-24, OFFEN-PLAN 3.21)
 
 * **`zwp_linux_dmabuf`**: nobody could fill such a buffer. The cells have no render node (on purpose: it would open the
   graphics driver to foreign code) and Mesa in them is set to its software renderer; the compositor has no import either.
   It makes sense only together with a decision to give foreign apps a GPU.
-* **Xwayland**: possible without weakening the cell, since an X server per cell shows an app only its own windows. It
-  needs the package in the Linux area and, for windows of their own, a window manager in the bridge (`xwayland_shell_v1`,
-  placing, focus, clipboard). The other way, one X screen in one window, would work with the bridge as it is, but
-  without any window handling. Wine has its own Wayland driver, GTK, Qt, SDL, Firefox and Chromium as well.
-* **Drag between two windows of the app**: a client is told neither where its windows lie nor, during a drag, over which
-  one the pointer is. It needs an event of the compositor's protocol for drags of the same client.
 
 ### Not supported
 
@@ -110,9 +143,8 @@ the channel nothing changes.
   (`ui.client-header`, `docs/integration/ultar-foreign.md` "Title bars").
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
-* No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
-  no primary selection, no drag and drop between windows, no fractional scale (integer scale,
-  nearest scaling for odd scales).
+* No input method of the app's own system (ibus, fcitx), no primary selection, no drag picture,
+  no fractional scale (integer scale, nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
 * Popups: shown as native popups of their window, at most 8 per window, nested popups are placed
   relative to the window; positioner constraints (flip/slide) are not applied – the compositor

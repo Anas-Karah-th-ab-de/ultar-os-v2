@@ -308,6 +308,10 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 None => kprintln!("{p}: nicht gefunden"),
             }
         }
+        "spur" if args.first() == Some(&"zustand") => {
+            crate::syscall::trace_states(args.get(1).copied().unwrap_or(""));
+            kprintln!("alle 10 s: worauf die Fäden warten");
+        }
         "spur" if args.first() == Some(&"fehler") => {
             // only failing calls (not ENOENT/EAGAIN/EINTR) of processes whose name holds the word
             let word = args.get(1).copied().unwrap_or("");

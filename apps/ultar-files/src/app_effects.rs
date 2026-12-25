@@ -46,6 +46,7 @@ impl App {
                 Effect::ForeignInspect(path) => self.ports.foreign.inspect(&path),
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
+                Effect::PickedAll(files) => self.picked_all(&files),
                 Effect::SendToDevice { item, device } => self.send_item(&item, &device),
                 Effect::Outer(want) => self.outer(want),
                 Effect::Peek(archive) => self.peek(archive),
@@ -155,20 +156,12 @@ impl App {
         let replace = loc
             .as_ref()
             .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
-        let choice = match &loc {
-            Some(loc) => {
-                let tr = self.ui.translator();
-                let shown = crate::view::area_name(&self.state, &loc.area, tr);
-                match crate::pick::choice(loc, &self.state.drives, &shown) {
-                    Some(choice) => Some(choice),
-                    None => {
-                        self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
-                        return;
-                    }
-                }
-            }
-            None => None,
-        };
+        let choice = loc.as_ref().map(|loc| self.choice_of(loc));
+        if choice == Some(None) {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, 1));
+            return;
+        }
+        let choice = choice.flatten();
         let answer = ultar_bus::messages::filepick::Picked {
             ticket: pick.ticket,
             choice,
@@ -180,6 +173,38 @@ impl App {
             Err(_) if loc.is_none() => self.done = true,
             Err(e) => self.state.dialog = Some(port_failed(e)),
         }
+    }
+
+    /// How `loc` is named in an answer; `None`: the device's services could not see it.
+    fn choice_of(&self, loc: &Loc) -> Option<ultar_bus::messages::filepick::Choice> {
+        let shown = crate::view::area_name(&self.state, &loc.area, self.ui.translator());
+        crate::pick::choice(loc, &self.state.drives, &shown)
+    }
+
+    /// Answers a request for several files: one answer each, then the one without a choice
+    /// that ends it (`filepick::Purpose::Several`).
+    fn picked_all(&mut self, files: &[Loc]) {
+        let ticket = self.state.outside.pick.as_ref().map(|p| p.ticket.clone());
+        let Some(ticket) = ticket.filter(|_| !self.done) else {
+            return;
+        };
+        let choices: Option<Vec<_>> = files.iter().map(|f| self.choice_of(f)).collect();
+        let Some(choices) = choices else {
+            self.state.dialog = Some(Dialog::Failed(FsError::NotFound, files.len()));
+            return;
+        };
+        for choice in choices.into_iter().map(Some).chain([None]) {
+            let answer = ultar_bus::messages::filepick::Picked {
+                ticket: ticket.clone(),
+                choice,
+                replace: false,
+            };
+            if let Err(e) = self.ports.pick.picked(answer) {
+                self.state.dialog = Some(port_failed(e));
+                return;
+            }
+        }
+        self.done = true;
     }
 
     /// Unpacks `archive` – all of it, or the one `entry` into its folder (boards

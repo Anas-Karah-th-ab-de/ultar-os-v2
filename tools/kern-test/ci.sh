@@ -52,10 +52,10 @@ stueck_umgebung() {
     kern-start) export KERN_START=$V/$1/ultar-kern.efi ;;
     programme)
       export GATE_BIN=$b HOST_BIN=$V/programme/host INIT_BIN=$b LAUNCH_BIN=$b HELFER_BIN=$b SVC_BIN=$b ST_BIN=$b DIENSTE_BIN=$b TEL_BIN=$b
-      export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b DESK_BIN=$V/programme/haken
+      export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b FOREIGN_BIN=$b DESK_BIN=$V/programme/haken
       export FORMATIEREN=$b/examples/formatieren DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv
       export IDENT=$b/ultar-ident FERTIGUNG=$V/programme/host/ultar-fertigung ;;
-    fremdbereich) export AREA_TAR=$V/fremdbereich ;;
+    fremdbereich | fremdwindows) export AREA_TAR=$V/$1 ;;
   esac
 }
 tor() { # <NAME> <seconds> [option…] -- <command…>
@@ -335,6 +335,13 @@ tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 90 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
+# … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
+# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
+tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
+  -- env PARTS=fremd MEM=4096 SHOTS=out/apps-funktion-fremd/bild bash tools/kern-test/apps-funktion.sh
+# Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
+tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh

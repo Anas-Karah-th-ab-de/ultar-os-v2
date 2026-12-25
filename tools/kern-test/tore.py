@@ -40,7 +40,7 @@ import time
 HIER = os.path.dirname(os.path.abspath(__file__))
 WURZEL = os.path.dirname(os.path.dirname(HIER))
 # seconds of the pieces of vorbau.sh, for the shares only; half of a cold build: a store or a kept target/ is usual
-BAUZEIT = {"kern": 80, "lader": 10, "programme": 150, "fremdbereich": 60, "abbild": 300}
+BAUZEIT = {"kern": 80, "lader": 10, "programme": 150, "fremdbereich": 60, "fremdwindows": 240, "abbild": 300}
 BAUZEIT_KERN = 60
 BAU_NACH = {"abbild": ("kern-verity", "lader", "programme")}
 BAU_NEBEN = 6

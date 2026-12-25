@@ -57,6 +57,14 @@ payload into its program tree and the app runs from `/app` in its cell
 
 The online source (`ULTAR_STORE_URL`, `ULTAR_STORE_OFFLINE`, cache): `docs/integration/release.md`, "Store server".
 
+### The device check (`ultar-store --component-check`, since 2026-12-24)
+
+`ultar-store --component-check [--as UID:GID] [component]` looks for runtime components without a window, with the code of
+the page (`src/component/check.rs`): what the catalogues offer for this device, size and state, one line each; with a
+component's id also fetch, hand-over to `foreign` and the end the service names. `--as` starts it again as the Store's own user, by which the bus
+and the service know the Store. It answers no question: the administrator's password stays in the system dialog. Used by
+`tools/foreign/geraet-bausteine.sh` ([ultar-foreign.md](ultar-foreign.md), OFFEN-PLAN 2.21 a); test `tests/components.rs`.
+
 ### Catalogue format (`ultar-catalog-v1`)
 
 ```toml

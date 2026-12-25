@@ -212,6 +212,44 @@ fn user_db(root: &Path, identity: (u32, u32)) -> Result<(), CellFailure> {
     Ok(())
 }
 
+/// Largest database of an area the app is added to.
+const MAX_DB: usize = 64 * 1024;
+
+/// `text`, a database of the Linux area, with `line` after it; `None` where it names `id` already
+/// (the Android area does) or is no small file of lines.
+fn with_app(mut text: Vec<u8>, id: u32, line: &str) -> Option<Vec<u8>> {
+    let id = id.to_string();
+    let its = |l: &[u8]| l.split(|b| *b == b':').nth(2) == Some(id.as_bytes());
+    if text.len() > MAX_DB || !text.ends_with(b"\n") || text.split(|b| *b == b'\n').any(its) {
+        return None;
+    }
+    text.extend_from_slice(line.as_bytes());
+    Some(text)
+}
+
+/// The Linux area knows no app: its databases with the app after them, laid over them in this cell
+/// alone. Without a name programs that ask who they are fail (`ssh`: "No user exists for uid"), and
+/// the X server of the cell, which lets its own user in by name, lets nobody in (OFFEN-PLAN 3.21).
+/// The app starts without it too: it is no part of what confines the app.
+fn area_user_db(root: &Path, (uid, gid): (u32, u32)) {
+    let lines = [
+        ("passwd", format!("app:x:{uid}:{gid}:app:{DATA}:/bin/sh\n")),
+        ("group", format!("app:x:{gid}:\n")),
+    ];
+    for ((name, line), id) in lines.into_iter().zip([uid, gid]) {
+        let at = root.join("etc").join(name);
+        let small = std::fs::metadata(&at).is_ok_and(|m| m.len() <= MAX_DB as u64);
+        let text = small.then(|| std::fs::read(&at).ok()).flatten();
+        let Some(text) = text.and_then(|text| with_app(text, id, &line)) else {
+            continue;
+        };
+        let own = root.join(format!(".{name}"));
+        if write_readable(&own, &text).is_ok() {
+            let _ = sys_cell::bind(&own, &at, BindMode::ReadOnly);
+        }
+    }
+}
+
 /// Where the host keeps its name servers (ultar-netd, then the kernel's own DHCP).
 const HOST_RESOLV: [&str; 2] = ["/run/ultar/net/resolv.conf", "/etc/resolv.conf"];
 
@@ -238,7 +276,10 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     let tmp = mount_point(root, Path::new(TMP))?;
     sys_cell::mount_tmpfs(&tmp, &tmp_options(plan)).map_err(|_| CellFailure::Mounts)?;
     match &plan.foreign.runtime {
-        Some(runtime) => bind_runtime(root, runtime)?,
+        Some(runtime) => {
+            bind_runtime(root, runtime)?;
+            plan.identity.iter().for_each(|ids| area_user_db(root, *ids));
+        }
         None => {
             let var_tmp = mount_point(root, Path::new(VAR_TMP))?;
             sys_cell::bind(&tmp, &var_tmp, BindMode::WritableNoExec)
@@ -318,6 +359,18 @@ mod tests {
             "own\n"
         );
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_area_gets_the_app_after_its_own_users() {
+        let area = b"root:x:0:0:root:/root:/bin/bash\n".to_vec();
+        let line = "app:x:20000:20000:app:/data:/bin/sh\n";
+        let text = with_app(area.clone(), 20000, line).unwrap();
+        assert_eq!(text, [&area[..], line.as_bytes()].concat());
+        // it is there already, as in the Android area; a file that is none
+        assert_eq!(with_app(text, 20000, line), None);
+        assert_eq!(with_app(b"root:x:0:0".to_vec(), 20000, line), None);
+        assert_eq!(with_app(vec![b'\n'; MAX_DB + 1], 20000, line), None);
     }
 
     #[test]
