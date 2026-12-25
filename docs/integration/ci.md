@@ -283,3 +283,8 @@ OFFEN-PLAN 1.11, 7.28.
 - 23.12.2026 (PROD-1, Zweig `offen/prod-ci`): Bau-Jobs auf eigene Runner, Bauwurzel, Zug-Ergebnis für alle Jobs auf `main`,
   `minuten.py`; Anlass: das Repository ist privat.
 - 24.12.2026 (Zweig `offen/w3-kette`): Reste eines abgebrochenen Jobs werden vor dem nächsten beendet.
+- 24./25.12.2026 (Zweig `offen/w4-fremd`): Windows-Programme laufen in der Kern-CI (`ci.sh`, Block WINE-KERN:
+  `foreign-e2e.sh` mit dem Bereich `out/foreign-windows`, nur mit KVM, rund 10 Minuten; `WINE_E2E=0` schaltet es ab);
+  Schritt „App names in the signed manifests, language packs whole“ im Job `gate`; `android-kern.yml` (nur von Hand:
+  Android-Laufzeit aus ihren Quellen, dann ART und eine App mit Fenster auf dem Ultar-Kern, `ultar-foreign.md`); die Wächter
+  `tools/bus-regeln.py` und `tools/release/app-names.py --selbsttest`.

@@ -224,8 +224,9 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
 
 * Store apps: the shipped policy lets no app but those named above call `launcher.pick`; whether the trusted
   frame is enough to open it to every app that declares it is the owner's decision (9.2d).
-* Apps from other systems: Linux programs reach the picker through the file chooser portal of their cell, Windows
-  programs through a file dialog library of the Linux area (`docs/integration/ultar-foreign.md`, "Files of the person").
+* Apps from other systems: Linux programs and Android apps (their runtime's dialog is GTK's) reach the picker through the
+  file chooser portal of their cell, Windows programs through a file dialog library of the Linux area
+  (`docs/integration/ultar-foreign.md`, "Files of the person"). With the real Android runtime it has not run.
 * Not moved to the picker: Ultar Office, whose helper `ultar-office-pick`
   has a window of its own and works on paths in the granted areas (9.2d).
 * A file on a drive is handed over for reading only. A folder is never handed over by `launcher.pick`.
@@ -324,7 +325,7 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 - see OFFEN-PLAN 9.1, 9.2a – the same runs on a device.
 - see OFFEN-PLAN 9.2b – the frame in phone mode.
 - see OFFEN-PLAN 9.2d – Store apps and Ultar Office.
-- see OFFEN-PLAN 9.6d – the picker for Windows and Android apps.
+- see OFFEN-PLAN 9.6d – the picker with the real Android runtime (`tools/kern-test/android-kern.sh`).
 - see OFFEN-PLAN 9.15.
 
 ## History

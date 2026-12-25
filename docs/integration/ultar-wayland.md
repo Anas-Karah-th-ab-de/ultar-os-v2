@@ -94,7 +94,10 @@ closes the program's pipe at once, so no program waits for ever.
 
 When the launcher gives the bridge the files channel (`ULTAR_FILES_FD=0`, a socket as standard input), it offers the
 program a session bus of its own with the file chooser portal and keeps the copies of the chosen files; the program gets
-`/dev/null` as standard input. Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
+`/dev/null` as standard input. An Android app needs its standard input for the lines of its runtime: there the channel comes
+as a descriptor with the first byte of it (`ULTAR_FILES_FD=arrives`), and the program reads on behind it. The answer of the
+portal goes out when the program listens for it, at most two seconds later (Qt listens only once it has heard of its
+request). Everything about it: `docs/integration/ultar-foreign.md`, "Files of the person". Without
 the channel nothing changes.
 
 ### X11 programs (`src/x11`, since 2026-12-24, OFFEN-PLAN 3.21)

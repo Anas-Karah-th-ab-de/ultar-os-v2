@@ -105,7 +105,13 @@ imitate it. Limits: memory
 1024/4096 MiB, 256/1024 processes, `/tmp` 256 MiB, no kernel rights. Environment: `PATH`,
 `XDG_RUNTIME_DIR=/tmp/.run`, `WAYLAND_DISPLAY=wayland-0`, `GDK_BACKEND`/`QT_QPA_PLATFORM`/
 `SDL_VIDEODRIVER=wayland`, `MOZ_ENABLE_WAYLAND=1`, `LIBGL_ALWAYS_SOFTWARE=1`, `NO_AT_BRIDGE=1`, `LANG`/`LC_ALL`
-from the person's language (`ar_SY`, `en_US`, `de_DE`).
+from the person's language (`ar_SY`, `en_US`, `de_DE`), `USER`/`LOGNAME`.
+
+**The app has a name** (since 2026-12-24). The Linux area knows no app, so `getpwuid` failed in its cells: `ssh` ends with
+"No user exists for uid", and the X server of a cell, which lets its own user in by name, let nobody in. The cell lays
+the area's `/etc/passwd` and `/etc/group` with one line for the app after them over the area's own (`cell/view.rs`,
+`area_user_db`; name `app`, home `/data`); the Android area names every id itself and stays as it is. Wine names the
+person's folders after the user: it gets `USER=wine`, the name it took while there was none, so `C:\users\wine` stays.
 
 ### In the system image
 
@@ -247,6 +253,12 @@ shipped policy against a service double (`tests/component_bus.rs`). **Not tested
 `ultar-foreign` taking a Store download on a device (bus + Downloads area of a cell + system dialog),
 a real store server (HTTPS, `Range`), and no component has been published.
 
+**On a device** (OFFEN-PLAN 2.21 a): `sh tools/foreign/geraet-bausteine.sh [component]` as root asks the installed Store
+itself, as the user it runs as (`ultar-store --component-check`): which components the catalogues offer, their size and
+state – last line `GERAET-BAUSTEINE: ANGEBOT OK`. With the id of a component it fetches and hands it over as the page
+does, waits for the end, checks the area the service left and removes nothing – last line `GERAET-BAUSTEINE: ALLES OK`.
+The administrator's password in the system dialog is the one thing a hand has to do: no program may answer it.
+
 ## Behaviour and limits
 
 ### The surfaces (stage P3)
@@ -344,8 +356,10 @@ Files window with the system's frame, and it gets the one file the person chose.
                               launcher (`cellfiles.rs`) ─ the hand-over of `launcher.pick`, `save_begin`, `save_end`
 ```
 
-* **Launcher.** The window of a Linux or Windows program gets one connected socket as its standard input. Who asks
-  is the app that socket was made for, never something the app says. The answer is what `launcher.pick` gives a
+* **Launcher.** The window of a Linux or Windows program gets one connected socket as its standard input. An Android
+  app's standard input carries the lines of its runtime (`@ultar …`); its socket comes ahead of them, as a descriptor with the
+  first byte (`ULTAR_FILES_FD=arrives`, `ultar_bus::cellfiles::{send_ahead, arrived}`), and the runtime, whose file dialog is
+  GTK's, asks the same portal. Who asks is the app that socket was made for, never something the app says. The answer is what `launcher.pick` gives a
   native app: one open file, no path, no folder, only while the app's window runs, refused outside the areas and for
   links, read-only on a drive. Saving proves the file by its descriptor as everywhere (`docs/integration/file-picker.md`).
   The cell still has no way to the system's bus; anything malformed on the channel ends it.
@@ -363,8 +377,11 @@ Files window with the system's frame, and it gets the one file the person chose.
 * **Several files at once** (since 2026-12-24). A program that asks for more than one gets all the person marked, at most 64
   (`Purpose::Several`, `docs/integration/file-picker.md`): the portal's option `multiple`, a Windows dialog with
   `OFN_ALLOWMULTISELECT` or `FOS_ALLOWMULTISELECT`. Each is a copy of its own and is brought back on its own.
-* **Not covered.** Android apps (their standard input is the runtime's); folders. A program's list of recent files names the
-  copy, which is gone at the next start.
+* **An answer waits for its program** (since 2026-12-24). Qt asks for the signals of a request only once it has heard of the
+  request. An answer that was there at once (nobody could be asked) got lost, and the program waited for its dialog for
+  ever; the bridge keeps it until the program listens, at most two seconds.
+* **Not covered.** Folders. A program's list of recent files names the copy, which is gone at the next start. The channel of an
+  Android app is tested with the bridge and a stand-in for the runtime; with the real runtime it has not run (3.1).
 
 #### The file dialog of Windows programs (since 2026-12-24)
 
@@ -876,11 +893,9 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
   test uses its own key).
 * Linux hosts: without a seccomp filter a cell can create a user namespace (all app cells, not only these;
   reported by the end to end). The Ultar kernel has no user namespaces.
-* Windows: a prefix that was made before the template existed (about 1.2 GB) stays as it is; the
-  Wayland driver is the default but the end to end shows windows through X11 in the cell (Xvfb) – the
-  run with the real bridge `ultar-wayland` (P1) is still to be done; a program with several start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
+* Windows: a prefix that was made before the template existed (about 1.2 GB) stays as it is; a program with several
+  start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
   the network permission; the installer copy stays as the app's own (repair/reinstall) until removal.
-* Folders (`files` areas) for foreign apps are wired through the launcher but not covered by the end to end.
 * P3: the surfaces ran in the click and picture tests only, not on the Ultar kernel (settings-e2e and
   launcher-e2e do not cover `foreign.*`); on the phone a foreign app is removed in Settings (the grid has
   no menu); "Install" of a file the person picks is offered by Files, not by the Store (the Store shows
@@ -901,6 +916,11 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 | kernel features alone (QEMU) | `tools/kern-test/fremd-kern.sh` | `FREMD-KERN: ALLES OK` |
 | GTK window (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-gtk-kern.sh` | `FOREIGN-GTK: SHOT …` |
 | the component „Linux-Programme“ (root; Linux or the Ultar kernel) | `componenttest --helper ultar-foreign` (example of `ultar-foreign`) | `COMPONENT: ALLES OK` |
+| real GTK 4, Qt 6 and X11 programs on the real bridge and compositor (root; part of `linux-e2e.sh`, `EXTRA`) | `ULTAR_LINUX_AREA=OUT/linux cargo test -p ultar-wayland --test programs --test x11` | `LINUX-GTK4`, `LINUX-QT6`, `X11-WINDOW`, `X11-CLIPBOARD`: `ALLES OK` |
+| Notepad, its file dialog and every other way Windows programs ask for files (root; part of `windows-e2e.sh`) | `ULTAR_WINE_AREA=OUT/linux cargo test -p ultar-wayland --test wine` | `WINE-WAYLAND`, `WINE-FILES`, `WINE-PICK`: `ALLES OK` |
+| a window used at the screen, Ultar kernel (QEMU: typed into, a menu, made smaller and larger, closed) | `HAND=1 AREA=OUT [FILE=<.deb, .msi, .exe>] [X11=1] tools/kern-test/foreign-app-kern.sh` | `FOREIGN-FENSTER: ALLES OK` |
+| the attack of `launchtest` as an app from another system (QEMU, OFFEN-PLAN 7.22 a) | `ATTACK=1 AREA=OUT tools/kern-test/foreign-app-kern.sh` | `FOREIGN-ANGRIFF: ALLES OK` |
+| an Android app on the Ultar kernel (QEMU; „Android runtime on the Ultar kernel“) | `tools/kern-test/android-kern.sh [OUT]` | `ANDROID-KERN: ALLES OK` |
 | the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips; without `AREA` it builds the area itself, which needs `mmdebstrap` and root – not root, it runs the area build, the copy and `mke2fs` through `sudo -n`; the CI job installs `mmdebstrap`) | `FOREIGN-APP-KERN: ALLES OK` |
 
 The Linux end to end uses the shipped bus policy, the real launcher (in-process, real cells) and the
@@ -1066,7 +1086,15 @@ the barrier of stage P0).
 * The check's whole run ended before its verdict line (time limit while `package-install` worked on the
   large Android area); every line up to `package-fields` was `ok`.
 
-Not run on the Ultar kernel: ATL itself (GTK, the Wayland bridge) and any app with a window.
+**An app with a window, in one command** (since 2026-12-24, OFFEN-PLAN 3.1): `tools/kern-test/android-kern.sh [OUT]`
+builds what is missing – Linux area, Android runtime from its pinned sources (gitlab.com and github.com, about an hour, 25 GB),
+the test app, the kernel – and runs both steps on the Ultar kernel in QEMU: ART's own program in the cell, then an
+`.apk` read, confirmed, installed, started and used at the screen (`foreign-fenster.py`). On GitHub:
+`gh workflow run android-kern.yml` (by hand only). `STELLVERTRETER=1 LINUX_AREA=<area> ANDROID_SDK=<sdk>` runs everything but
+Android itself, for machines that do not reach the sources: a real `.apk`, and in place of the runtime a script that asks the
+system for a permission as ATL does and starts the area's GTK 4 editor.
+
+Not run on the Ultar kernel: ATL itself, and so any Android app with a window of its own.
 
 The three notes above are those of the run of 2026-12-02. `docs/OFFEN-PLAN.md` lists ART with the JIT's code
 area as running in QEMU (check `android-art`); whether a later run confirmed the JIT's way and reached the
@@ -1100,6 +1128,10 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
   0600 (`OpenOptions::mode(0o644)` is cut by the service's umask 077), and the unpacking cell's root, not its
   owner, could not open it; copies in the inbox are now set to 0644 (test
   `a_copy_in_the_inbox_is_readable_by_the_cell_whatever_the_umask`).
+- 2026-12-24/25 (branch `offen/w4-fremd`): several files at once, any size, the file dialog of Windows programs, the files
+  channel of Android apps, X11 programs, the app's name in the Linux area; the attack as an app from another system (7.22 a);
+  the window used at the screen and the Android run on the Ultar kernel as one command; the device check of the
+  components (2.21 a).
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`): own tests of the distribution of calls (`tests/dispatch.rs`, the real
   service behind the real broker without root: `list`, `microphones`, `remove` of an unknown app, `runtime_state`,
   `UnknownMethod`, `BadPayload`, a caller without the right; OFFEN-PLAN 11.17).
