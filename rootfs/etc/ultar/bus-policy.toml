@@ -1002,7 +1002,7 @@ subscribe = ["security.state", "settings.changed", "settings.pending", "settings
              "bluetooth.state", "net.ipv4_trial", "account.users", "account.state", "launcher.locales",
              "launcher.opening", "foreign.changed", "foreign.progress", "agent.reach", "agent.activity",
              "voice.state", "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
-             "mesh.handoff_progress", "apptest.state"]
+             "mesh.relay", "mesh.handoff_progress", "apptest.state"]
 call      = ["settings.history", "settings.undo", "settings.list", "settings.get", "settings.set",
              "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
              "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
