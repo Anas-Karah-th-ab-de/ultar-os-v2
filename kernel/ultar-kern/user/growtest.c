@@ -66,6 +66,14 @@ static int as_made(const char *path, char kind) {
     return n == (kind == 'e' ? 0 : (ssize_t)strlen(path)) && memcmp(back, path, (size_t)n) == 0;
 }
 
+/* all changes on the disk of `dir` are stored: `close` waits only for a file that was written, not for an empty one */
+static int stored(const char *dir) {
+    int fd = open(dir, O_RDONLY | O_DIRECTORY);
+    int ok = fd >= 0 && syncfs(fd) == 0;
+    if (fd >= 0) close(fd);
+    return ok;
+}
+
 /* makes n entries below `dir`, or looks at them; ends at the first one that fails */
 static int many(const char *dir, int making, int n) {
     char path[256];
@@ -80,6 +88,7 @@ static int many(const char *dir, int making, int n) {
     }
     snprintf(path, sizeof path, "%d of %d files and folders %s in %s", i, n, making ? "made" : "as made", dir);
     check(path, i == n);
+    if (making) check("stored", stored(dir));
     printf(fails ? "GROWTEST: %d FEHLER\n" : "GROWTEST: ALLES OK\n", fails);
     return fails != 0;
 }
