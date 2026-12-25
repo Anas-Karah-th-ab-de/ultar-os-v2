@@ -201,14 +201,14 @@ impl State {
             (if up { v.ceil() } else { v.floor() }) as i32
         };
         let (x, y) = (point(r.x.into(), false), point(r.y.into(), false));
-        let right = point(i64::from(r.x) + i64::from(r.width), true); // physical
+        let far = point(i64::from(r.x) + i64::from(r.width), true);
         let bottom = point(i64::from(r.y) + i64::from(r.height), true);
         let area = Rect::new(
             o.x.saturating_add(x),
             o.y.saturating_add(y),
-            right - x,
+            far - x,
             bottom - y,
-        ); // physical
+        );
         area.intersect(&o.logical_rect())
     }
 

@@ -247,6 +247,10 @@ pub enum Act {
     MemoryForget(usize),
     /// Forget every note and task.
     MemoryForgetAll,
+    /// Show only what is on ring `n` (`view::memory_rings::RINGS`); again: everything.
+    MemoryRing(usize),
+    /// Show everything again, not only one ring.
+    MemoryRingAll,
     /// Mesh on or off.
     MeshToggle,
     /// Copy this device's id.
@@ -473,6 +477,8 @@ impl Act {
             Act::MemoryCancel => "assistant.memory.cancel",
             Act::MemoryForget(_) => "assistant.memory.forget",
             Act::MemoryForgetAll => "assistant.memory.clear",
+            Act::MemoryRing(_) => "assistant.memory.ring",
+            Act::MemoryRingAll => "assistant.memory.ring.all",
             _ => return self.page_id(),
         })
     }

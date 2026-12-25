@@ -29,11 +29,7 @@ pub fn lay_text(
 }
 
 /// The file with the section at its end.
-pub(super) fn finish(
-    bytes: &[u8],
-    mut sec: Section,
-    tail: &Tail,
-) -> Result<Vec<u8>, EditError> {
+pub(super) fn finish(bytes: &[u8], mut sec: Section, tail: &Tail) -> Result<Vec<u8>, EditError> {
     if tail.stream {
         sec.xref_stream(tail)?;
     } else {
@@ -134,7 +130,10 @@ fn entry_dict(pdf: &Pdf, raw: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     let named = raw::items(value)?.first().and_then(|(_, r)| *r);
     match named {
         Some(r) => Some(pdf.xref().get::<Dict<'_>>(r.into())?.data().to_vec()),
-        None => value.trim_ascii().starts_with(b"<<").then(|| value.to_vec()),
+        None => value
+            .trim_ascii()
+            .starts_with(b"<<")
+            .then(|| value.to_vec()),
     }
 }
 
@@ -174,8 +173,16 @@ mod tests {
     #[test]
     fn a_scanned_page_can_be_searched_and_looks_as_before() {
         let before = scan();
-        let latin = line(&[("Rechnung", 0.0, 0.5), ("4711", 0.6, 1.0)], (100.0, 200.0), 0.0);
-        let arabic = line(&[("مرحبا", 0.6, 1.0), ("بكم", 0.2, 0.5)], (100.0, 100.0), 0.0);
+        let latin = line(
+            &[("Rechnung", 0.0, 0.5), ("4711", 0.6, 1.0)],
+            (100.0, 200.0),
+            0.0,
+        );
+        let arabic = line(
+            &[("مرحبا", 0.6, 1.0), ("بكم", 0.2, 0.5)],
+            (100.0, 100.0),
+            0.0,
+        );
         let after = lay_text(&before, &[(1, vec![latin, arabic])]).unwrap_or_default();
         assert!(after.starts_with(&before), "one update at the end");
         let (old, new) = (PdfDoc::open(before.to_vec()), PdfDoc::open(after));
@@ -188,10 +195,19 @@ mod tests {
         let words = new.page_words(1);
         let near = |a: f32, b: f32| (a - b).abs() < 0.6;
         assert_eq!(words[0].text, "Rechnung");
-        assert!(near(words[0].x0, 100.0) && near(words[0].x1, 200.0), "{words:?}");
-        assert!(near(words[0].y0, 204.0) && near(words[0].y1, 224.0), "{words:?}");
+        assert!(
+            near(words[0].x0, 100.0) && near(words[0].x1, 200.0),
+            "{words:?}"
+        );
+        assert!(
+            near(words[0].y0, 204.0) && near(words[0].y1, 224.0),
+            "{words:?}"
+        );
         assert_eq!(words[2].text, "مرحبا");
-        assert!(near(words[2].x0, 220.0) && near(words[2].x1, 300.0), "{words:?}");
+        assert!(
+            near(words[2].x0, 220.0) && near(words[2].x1, 300.0),
+            "{words:?}"
+        );
         let picture = |d: &PdfDoc| d.render_at(1, 1.0).map(|i| i.rgba);
         assert_eq!(picture(&old), picture(&new), "the page looks as before");
     }
@@ -200,7 +216,11 @@ mod tests {
     fn slanted_lines_are_read_in_their_direction() {
         let turn = 3.0f32.to_radians();
         let slant = |text: [&str; 3], y: f32| {
-            let words = [(text[0], 0.0, 0.3), (text[1], 0.4, 0.6), (text[2], 0.7, 1.0)];
+            let words = [
+                (text[0], 0.0, 0.3),
+                (text[1], 0.4, 0.6),
+                (text[2], 0.7, 1.0),
+            ];
             line(&words, (100.0, y), turn)
         };
         let lines = vec![
@@ -257,6 +277,9 @@ mod tests {
         };
         let read: Vec<String> = doc.page_lines(0).into_iter().map(|l| l.text).collect();
         assert_eq!(read, ["eins", "zwei"]);
-        assert_eq!(lay_text(&scan(), &[(7, Vec::new())]), Err(EditError::Missing));
+        assert_eq!(
+            lay_text(&scan(), &[(7, Vec::new())]),
+            Err(EditError::Missing)
+        );
     }
 }

@@ -158,7 +158,14 @@ impl NetService {
                 let reply = client.call(&get, Duration::from_secs(2)).ok()?;
                 Some((key.to_owned(), reply.value?))
             };
-            let keys = [chip::KEY, chip::ZONE, time::KEY, ipv6::KEY, air::KEY, roam::KEY];
+            let keys = [
+                chip::KEY,
+                chip::ZONE,
+                time::KEY,
+                ipv6::KEY,
+                air::KEY,
+                roam::KEY,
+            ];
             let all = keys.into_iter().chain(care::KEYS);
             let values: Vec<_> = all.filter_map(get).collect();
             Box::new(move |svc: &mut NetService, bus: &Bus<'_, NetService>| {
