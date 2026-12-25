@@ -508,17 +508,19 @@ impl Usb<'_> {
                 "usbtreiber: tonkarte endpunkt {} steht: {} uebertragungen, {} verloren oder mit fehler, {} mit stille",
                 dir.dci, dir.seen[0], dir.seen[1], dir.seen[2]
             );
-            self.control(d, (0x01, 11, 0, dir.choice.alt.iface as u16, 0));
             if let Some(fb) = dir.fb.as_ref() {
                 self.drop_endpoint(d, fb.dci);
             }
             self.drop_endpoint(d, dir.dci);
+            self.control(d, (0x01, 11, 0, dir.choice.alt.iface as u16, 0));
             self.sound_release(&dir);
         }
     }
 
-    /// Configure Endpoint with only the drop flag of `dci`.
+    /// Stops the endpoint `dci` with what is still queued on it, then Configure Endpoint with only
+    /// its drop flag. The device is told afterwards (SET_INTERFACE): it takes the endpoint away.
     pub(crate) fn drop_endpoint(&mut self, d: &UsbDevice, dci: u32) {
+        self.command(0, trb::STOP_EP << 10 | dci << 16 | d.slot << 24);
         let a = &self.c.a;
         a.zero(d.inp);
         a.w32(d.inp, 1 << dci);
