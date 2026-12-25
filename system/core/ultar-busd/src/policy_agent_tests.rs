@@ -405,3 +405,18 @@ fn only_voice_control_doubts_who_is_there_and_only_the_dialog_answers() {
     let person = Pattern::parse("session.state").unwrap();
     assert!(policy.may_subscribe(&id("system.sysdialog"), &person));
 }
+
+/// "Your usual" (OFFEN-PLAN 5.3b): only the helper asks where the windows stand and has them put
+/// somewhere, and only the shell answers.
+#[test]
+fn only_the_helper_asks_where_the_windows_stand() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        for method in ["places", "arrange"] {
+            let may = policy.may_call(&who, "shell", method);
+            assert_eq!(may, who.as_str() == "system.agentd", "{who} {method}");
+        }
+        let offers = policy.may_register(&who, "shell");
+        assert_eq!(offers, who.as_str() == "system.shell", "{who}");
+    }
+}
