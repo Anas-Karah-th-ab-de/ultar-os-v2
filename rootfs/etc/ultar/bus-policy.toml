@@ -743,6 +743,25 @@ register = ["eap"]
 identity = "system.netd"
 call     = ["eap.begin", "eap.packet", "eap.end"]
 
+# The test mode for one's own applications (ultar-apptestd, OFFEN-PLAN 5.16): it asks an
+# administrator before anything goes out. Only Settings and the helper start a test, stop it and
+# read what was found; never an app or a paired device.
+[[rule]]
+identity  = "system.apptestd"
+register  = ["apptest"]
+publish   = ["apptest.state"]
+call      = ["sysdialog.authenticate"]
+subscribe = ["session.state"]
+
+[[rule]]
+identity  = "app.settings"
+call      = ["apptest.start", "apptest.stop", "apptest.report"]
+subscribe = ["apptest.state"]
+
+[[rule]]
+identity  = "system.agentd"
+call      = ["apptest.start", "apptest.report"]
+
 # Folder watch (ultar-folderwatch): watches folders the person chose (Settings asks, with the
 # path Files answered) and tells only the folder's id; only the helper follows it.
 [[rule]]

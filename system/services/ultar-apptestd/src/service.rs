@@ -234,6 +234,7 @@ impl AppTest {
             apps: plan.apps,
             cell: self.cell.clone(),
             journal: own.join(JOURNAL),
+            patience: run::PATIENCE,
         };
         let shared: Arc<Mutex<Shared>> = Arc::default();
         let Ok(gate) = run::gate(&order, &shared) else {

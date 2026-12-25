@@ -60,6 +60,7 @@ args = [
     "--listen", "/run/ultar/log/taskd.sock=system.taskd", "--mode", "0660", "--group", "860",
     "--listen", "/run/ultar/log/folderwatch.sock=system.folderwatch", "--mode", "0660", "--group", "864",
     "--listen", "/run/ultar/log/eapd.sock=system.eapd", "--mode", "0660", "--group", "877",
+    "--listen", "/run/ultar/log/apptestd.sock=system.apptestd", "--mode", "0660", "--group", "880",
     "--listen", "/run/ultar/log/mesh.sock=system.mesh", "--mode", "0660", "--group", "833",
     # The helper waits for each change's record until it is stored, synced and chained
     # (SECURITY-AUDIT S-06): only this socket answers confirm requests (each costs a sync).
