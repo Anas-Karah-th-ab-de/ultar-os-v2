@@ -42,7 +42,10 @@ network     = "none"
 background  = true
 
 [limits]
-memory_mb   = 120
+# A limit, nothing is set aside: about 100 MB for the window, the rest for the process that reads the document
+# (src/apart.rs, at most three quarters of it): the document, a large scanned page, the new file of a change.
+# Measured with a note written: a scan of 8 pages at 600 dpi 230 MB, a document of 100 MB 590 MB.
+memory_mb   = 1536
 cpu         = "foreground"
 
 [agent]

@@ -16,7 +16,7 @@ use ultar_apart::Kept;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfInfo};
 use ultar_office::pdfedit::PageMarks;
 
-/// Bytes of page pictures kept (the manifest allows 120 MB for the whole app).
+/// Bytes of page pictures kept.
 pub const PAGE_BUDGET: usize = 40 * 1024 * 1024;
 /// Bytes of thumbnails kept.
 pub const THUMB_BUDGET: usize = 8 * 1024 * 1024;

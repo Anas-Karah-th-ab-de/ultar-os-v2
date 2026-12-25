@@ -25,8 +25,9 @@ use ultar_office::pdfedit::{EditError, PageMarks};
 
 /// The argument by which the program knows that it is the helper.
 pub const FLAG: &str = "--read-pdf";
-/// Address space of the helper: the largest document, the same again as a new file, and pages.
-const SPACE: u64 = 3 << 30;
+/// Address space of the helper: the largest document, the same again as a new file, and pages. (In
+/// the app's cell it is less: three quarters of what the app may take.)
+const SPACE: u64 = 2 << 30;
 /// Longest question (a change may hold the words of many scanned pages) and answer; a picture for
 /// a printer has 40 million pixels at most.
 const MOST_ASKED: usize = 64 << 20;
