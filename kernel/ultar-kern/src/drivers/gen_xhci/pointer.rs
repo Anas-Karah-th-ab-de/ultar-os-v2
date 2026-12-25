@@ -79,7 +79,11 @@ fn attach_as(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, both: bool)
         return Ok(None);
     }
     let dci = (addr as u32 & 0xf) * 2 + 1;
-    config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)])?;
+    let set_up = config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)]);
+    if set_up.is_err() {
+        free_dma_page(buf);
+    }
+    set_up?;
     if d.sub == 1 {
         hc.control(slot, 0x21, 0x0B, 1, d.iface as u16, 0, 0); // SET_PROTOCOL: report
     }
@@ -119,8 +123,10 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         let list = PTRS.lock();
         let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
         REPORTS[usize::from(!matches!(code, 1 | 13))].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        // the completed request names its part of the page in its first word
-        let named = if trb != 0 { u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32 } else { 0 };
+        // the completed request, one in this endpoint's ring, names its part of the page in its first word
+        let ring = hc.rings.iter().find(|r| (r.0, r.1) == (slot, dci)).map_or(0, |r| r.2.base);
+        let queued = ring != 0 && trb & 15 == 0 && (ring..ring + 4096).contains(&trb);
+        let named = if queued { u64::from(super::r32(trb)) | u64::from(super::r32(trb + 4)) << 32 } else { 0 };
         let at = if (p.buf..p.buf + AHEAD * u64::from(REPORT)).contains(&named) && (named - p.buf) % u64::from(REPORT) == 0 { named } else { p.buf };
         if matches!(code, 1 | 13) {
             let n = p.len.saturating_sub(left) as usize;

@@ -222,11 +222,17 @@ impl Device {
             }),
             "{app} was not opened"
         );
-        let status = self.app(app).unwrap();
         let runs = |i: &ultar_bus::messages::launcher::InstanceStatus| {
             i.state == InstanceState::Running && i.pid > 0
         };
-        assert!(status.instances.iter().any(runs), "{status:?}");
+        let mut status = None;
+        assert!(
+            wait_until(WAIT, || {
+                status = self.app(app);
+                status.iter().any(|s| s.instances.iter().any(runs))
+            }),
+            "{status:?}"
+        );
         uri
     }
 

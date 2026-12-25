@@ -111,7 +111,7 @@ fn streams(pdf: &Pdf, page: &Dict<'_>) -> Option<Vec<Vec<u8>>> {
 }
 
 /// The resources a page draws with: its own or those it takes from the page tree.
-fn resources(pdf: &Pdf, page: &Dict<'_>) -> Option<Vec<u8>> {
+pub(super) fn resources(pdf: &Pdf, page: &Dict<'_>) -> Option<Vec<u8>> {
     let mut node = page.clone();
     for _ in 0..LEVELS {
         if let Some(own) = entry_dict(pdf, node.data(), b"Resources") {
@@ -125,7 +125,7 @@ fn resources(pdf: &Pdf, page: &Dict<'_>) -> Option<Vec<u8>> {
 
 /// The raw text of a dictionary that is an entry of the dictionary `raw`, whether it stands there
 /// or is named.
-fn entry_dict(pdf: &Pdf, raw: &[u8], key: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn entry_dict(pdf: &Pdf, raw: &[u8], key: &[u8]) -> Option<Vec<u8>> {
     let value = raw::value(raw, key)?;
     let named = raw::items(value)?.first().and_then(|(_, r)| *r);
     match named {

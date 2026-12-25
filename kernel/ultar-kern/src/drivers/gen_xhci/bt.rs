@@ -504,7 +504,7 @@ pub fn recover() {
         };
         for (slot, dci) in halted {
             // the reset drops every transfer still queued; queue them all again
-            hc.reset_ep(slot, dci);
+            hc.let_go(slot, dci);
             let ep = BTS.lock().iter().find(|b| b.hc == hc.index && b.slot == slot).map(|b| if b.ev.dci == dci { b.ev } else { b.acl });
             if let Some(mut ep) = ep {
                 ep.arm_all(hc, slot);

@@ -145,5 +145,9 @@ fn the_shadow_goes_on_under_the_rounded_corners() {
     let (corner, beside) = (at(39, 39), at(40, 39));
     assert!(corner <= beside && beside < 0xf0, "{corner:x} {beside:x}");
     assert!(beside - corner < 0x18, "no step: {corner:x} {beside:x}");
-    assert_eq!((at(30, 39), at(39, 30)), (0xff, 0xff), "the window covers the rest");
+    assert_eq!(
+        (at(30, 39), at(39, 30)),
+        (0xff, 0xff),
+        "the window covers the rest"
+    );
 }

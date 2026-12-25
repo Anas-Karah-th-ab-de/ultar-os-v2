@@ -75,6 +75,38 @@ fn many_at_once_are_the_last_ones_only() {
     assert_eq!(r.take(&book(&events), monday(595), here()).len(), AT_ONCE);
 }
 
+#[test]
+fn after_a_year_off_only_what_still_matters_is_looked_at() {
+    // every day three weeks long: what a file of somebody else can say
+    let daily = |n: u16| Entry {
+        title: format!("{n} {}", "x".repeat(200)),
+        place: "y".repeat(256),
+        date: date(2025, 1, 5),
+        start_minute: n,
+        duration_minutes: 21 * DAY,
+        rule: "FREQ=DAILY".into(),
+        reminder: Some(10),
+        ..Entry::default()
+    };
+    let mut b = Book::default();
+    for n in 0..1000 {
+        let put = Put {
+            id: None,
+            instead_of: None,
+            event: daily(n),
+        };
+        assert!(matches!(b.put(put, "u".into()), CalendarOutcome::Done(_)));
+    }
+    let before = crate::book::tests::peak();
+    let mut r = Reminders::since(monday(-360 * i64::from(DAY)));
+    let due = r.take(&b, monday(0), here());
+    let more = crate::book::tests::peak() - before;
+    assert!(more < 16, "{more} MiB more");
+    // the last ones: ten minutes before what begins on Monday
+    let starts: Vec<u16> = due.iter().map(|d| d.when.start_minute).collect();
+    assert_eq!(starts, [3, 4, 5, 6, 7, 8, 9, 10]);
+}
+
 fn said(start: u16, now: i64, change: impl FnOnce(&mut Due)) -> (String, Vec<TextArg>) {
     let b = book(&[(start, "Arzt", 4 * DAY)]);
     let mut due = b

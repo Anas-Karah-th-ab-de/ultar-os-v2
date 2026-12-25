@@ -3,12 +3,15 @@
 //! clock there – then it is the zone of the world whose clock goes the same way.
 
 use crate::date_of;
-use crate::read::{param, Stamp};
+use crate::read::{param, Patience, Stamp};
 use crate::rule::Rule;
 use crate::windows;
 use crate::zone::Zone;
 use chrono::{Days, NaiveDate};
 use icalendar::parser::{Component, Property};
+
+/// What the rule of one change costs ([`Patience`]): two years are looked through six times.
+const COST: u64 = 2_000;
 
 /// The zones of one calendar file.
 pub(crate) struct Zones {
@@ -43,7 +46,7 @@ fn seconds(text: &str) -> Option<i64> {
 }
 
 impl Change {
-    fn of(c: &Component<'_>) -> Option<Change> {
+    fn of(c: &Component<'_>, patience: &Patience) -> Option<Change> {
         let value = |name: &str| {
             let p = c.properties.iter().find(|p| p.name.as_str() == name);
             p.map(|p| p.val.as_str())
@@ -53,10 +56,12 @@ impl Change {
         let year = first.get(..4)?.max("1970");
         let first = Stamp::parse(&format!("{year}{}", &first[4..]), None)?;
         let kept = |rule: &str| {
-            let parts = rule.split(';').filter(|p| !p.starts_with("UNTIL="));
+            let ends = |p: &&str| p.starts_with("UNTIL=") || p.starts_with("COUNT=");
+            let parts = rule.split(';').filter(|p| !ends(p));
             parts.collect::<Vec<_>>().join(";")
         };
         let rule = value("RRULE").and_then(|r| Rule::parse(&kept(r), date_of(first.day)?));
+        let rule = rule.filter(|r| patience.comes(r) && patience.spend(COST));
         let dates = |p: &&Property<'_>| p.name.as_str() == "RDATE" && param(p, "VALUE").is_none();
         let more = c
             .properties
@@ -127,7 +132,7 @@ fn alike(changes: &[Change], here: Zone) -> Option<Zone> {
 
 impl Zones {
     /// The zones `calendar` defines, for somebody in `here`.
-    pub(crate) fn of(calendar: &Component<'_>, here: Zone) -> Zones {
+    pub(crate) fn of(calendar: &Component<'_>, here: Zone, patience: &Patience) -> Zones {
         let defined = calendar.components.iter().filter(|c| c.name == "VTIMEZONE");
         let known = defined.take(64).filter_map(|c| {
             let value = |name: &str| {
@@ -138,8 +143,9 @@ impl Zones {
             let by_name = windows::zone(&name);
             let by_name = by_name.or_else(|| windows::zone(&value("X-LIC-LOCATION")?));
             let zone = by_name.or_else(|| {
-                let changes: Vec<Change> = c.components.iter().filter_map(Change::of).collect();
-                alike(&changes, here)
+                let changes = c.components.iter();
+                let changes = changes.filter_map(|c| Change::of(c, patience));
+                alike(&changes.collect::<Vec<_>>(), here)
             })?;
             Some((name, zone))
         });

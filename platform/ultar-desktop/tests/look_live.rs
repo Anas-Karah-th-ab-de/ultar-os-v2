@@ -273,11 +273,17 @@ fn a_question_keeps_its_answers_in_sight_in_every_language() {
                 break;
             }
             let late = start.elapsed() >= WAIT;
-            assert!(!late, "{lang:?}: {window:?} for {needs}, answers end at {answer}");
+            assert!(
+                !late,
+                "{lang:?}: {window:?} for {needs}, answers end at {answer}"
+            );
             w.comp.dispatch(Some(Duration::from_millis(5))).unwrap();
         }
     }
-    assert!(heights[0] < heights[1], "the German text is longer: {heights:?}");
+    assert!(
+        heights[0] < heights[1],
+        "the German text is longer: {heights:?}"
+    );
     w.end(program);
     let _ = ask.join();
 }

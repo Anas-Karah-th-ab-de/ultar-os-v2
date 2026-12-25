@@ -117,8 +117,6 @@ pub struct Nodes {
     pub cancel: Option<NodeId>,
     pub discard: Option<NodeId>,
     pub picks: Vec<(NodeId, Pick)>,
-    /// The commands of "More"; in a low window they scroll.
-    pub rows: Option<NodeId>,
 }
 
 fn preview(s: &str) -> String {
@@ -165,22 +163,14 @@ impl App {
         if ask == Ask::Spell {
             return self.io.spell.ask(&mut self.ui, None);
         }
-        self.lay_dialog(&ask, None)?;
-        if let Some(high) = self.low_window() {
-            if let Some(dialog) = self.nodes.dialog.take() {
-                self.ui.remove(dialog)?;
-            }
-            self.nodes.picks.clear();
-            self.lay_dialog(&ask, Some(high))?;
-        }
+        self.lay_dialog(&ask)?;
         if let Some(field) = self.nodes.name_field.or(self.nodes.find.field) {
             self.ui.focus(field)?;
         }
         Ok(())
     }
 
-    /// Lays the question out; `high`: the height of the commands of "More" in a low window.
-    fn lay_dialog(&mut self, ask: &Ask, high: Option<f32>) -> Result<(), UiError> {
+    fn lay_dialog(&mut self, ask: &Ask) -> Result<(), UiError> {
         let name = self
             .doc
             .name()
@@ -212,7 +202,7 @@ impl App {
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
-        self.dialog_body(dialog, ask, high)?;
+        self.dialog_body(dialog, ask)?;
         self.dialog_buttons(dialog, ask)?;
         self.ui.open_dialog(dialog)
     }
@@ -222,7 +212,7 @@ impl App {
             .add(parent, Text::new(label).color(ColorRole::TextMuted))
     }
 
-    fn dialog_body(&mut self, dialog: NodeId, ask: &Ask, high: Option<f32>) -> Result<(), UiError> {
+    fn dialog_body(&mut self, dialog: NodeId, ask: &Ask) -> Result<(), UiError> {
         match ask {
             Ask::Unsaved { .. } => {
                 self.muted(dialog, Label::key("doc.ask.message"))?;
@@ -252,7 +242,7 @@ impl App {
             Ask::Spell => {}
             Ask::Color => self.picks(dialog, &TEXT_COLORS, Pick::Text)?,
             Ask::Highlight => self.picks(dialog, &MARKS, Pick::Mark)?,
-            Ask::More => self.more_body(dialog, high)?,
+            Ask::More => self.more_body(dialog)?,
             Ask::Recover { .. } => {
                 self.muted(dialog, Label::key("doc.recover.message"))?;
             }

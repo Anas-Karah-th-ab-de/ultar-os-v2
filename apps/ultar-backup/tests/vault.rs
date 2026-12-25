@@ -8,6 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use ultar_backup::drive::Meter;
+use ultar_backup::job::{Order, Outcome};
+use ultar_backup::places::Places;
+use ultar_backup::plan::Plan;
+use ultar_backup::secret::Secret;
+use ultar_backup::store::Store;
 use ultar_backup::vault::{found, Fault, Vault, FOLDER};
 
 const WORDS: &str = "ein langer Satz am Abend";
@@ -226,6 +231,54 @@ fn the_oldest_versions_go_and_the_others_stay_whole() {
         .restore(oldest, &w.area("media-pictures"), &w.back("alt"))
         .unwrap();
     assert_eq!(files(&w.back("alt"))[0].1, noise(2_000_000, 22));
+}
+
+#[test]
+fn a_new_device_leaves_the_versions_of_a_lost_one() {
+    let w = World::new("devices");
+    let (areas, drives) = (w.dir.join("areas"), w.dir.clone());
+    let places = Places { areas, drives };
+    let plan = Plan {
+        keep: 2,
+        ..Plan::default()
+    };
+    let (old, new) = (Store(w.dir.join("old")), Store(w.dir.join("new")));
+    let run = |order: Order, at: &Store| order.run(at, &places, &plan, meter()).unwrap();
+    let (passphrase, called) = (Secret::new(WORDS), "Stick".to_owned());
+    let create = Order::Create {
+        drive: w.dir.join("stick"),
+        called: called.clone(),
+        passphrase: passphrase.clone(),
+    };
+    let Outcome::Backed(lost) = run(create, &old) else {
+        panic!("no version")
+    };
+    // the new device opens it with the passphrase, and has hardly any files yet
+    let unlock = Order::Unlock {
+        dir: places.backups().remove(0),
+        called,
+        passphrase,
+    };
+    run(unlock, &new);
+    std::fs::remove_file(w.area("media-pictures/gross.bin")).unwrap();
+    for i in 0..4u8 {
+        w.write("documents/leer.txt", &[i]);
+        run(Order::Run, &new);
+    }
+    let Outcome::Versions(versions) = run(Order::List, &new) else {
+        panic!("no list")
+    };
+    assert_eq!(versions.last(), Some(&lost.version), "{versions:?}");
+    assert_eq!(versions.len(), 3, "two of its own and that one");
+    let back = Order::Restore {
+        version: lost.version.id,
+        folder: w.area("media-pictures"),
+        to: "alt".into(),
+    };
+    let Outcome::Back(to) = run(back, &new) else {
+        panic!("nothing back")
+    };
+    assert_eq!(files(&to)[0].1, noise(3_000_000, 7));
 }
 
 #[test]

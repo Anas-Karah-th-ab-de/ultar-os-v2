@@ -13,7 +13,8 @@
 //! every kind of socket (`uds::setsockopt`, `socket::set_timeout`), and a call that gets here with one of
 //! them is refused rather than told a limit that does not hold. A list that says no to something programs
 //! of the system need stops the whole system (23.12.2026: every connection to the bus sets both), so what
-//! they and the libraries below them set stands in `sockopt_tests.rs`, name by name.
+//! they and the libraries below them set stands in `sockopt_tests.rs`, name by name. The same goes for the
+//! keep-alive times and the user timeout of a TCP connection (`socket/alive.rs`).
 
 const ENOPROTOOPT: i64 = 92;
 
@@ -36,9 +37,8 @@ const SOCKET: [u64; 27] = [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 29, 
 /// `IPPROTO_IP`: type of service, time to live, errors, path MTU, packet information, multicast (its
 /// packets come in without a membership).
 const IP: [u64; 16] = [1, 2, 6, 7, 8, 10, 11, 12, 13, 15, 24, 32, 33, 34, 35, 36];
-/// `IPPROTO_TCP`: no delay, segment size, cork, keep-alive times, retries, window, quick ACK, user
-/// timeout, low-water mark.
-const TCP: [u64; 14] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 18, 25, 37];
+/// `IPPROTO_TCP`: no delay, segment size, cork, retries, window, quick ACK, low-water mark.
+const TCP: [u64; 10] = [1, 2, 3, 7, 8, 9, 10, 12, 25, 37];
 
 /// `IPPROTO_IPV6`: hop limits, multicast, path MTU, errors, packet information, traffic class, address
 /// choice (`IPV6_V6ONLY` is acted on: `socket::set_only_v6`).
