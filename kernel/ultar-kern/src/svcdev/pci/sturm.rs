@@ -28,6 +28,11 @@ fn key((bus, dev, func): (u8, u8, u8)) -> u32 {
     ((bus as u32) << 16 | (dev as u32) << 8 | func as u32) + 1
 }
 
+/// The process that holds the device at `bdf`.
+pub fn process(bdf: (u8, u8, u8)) -> Option<u64> {
+    slot_of(bdf).map(|(_, tgid)| tgid)
+}
+
 /// `bind`: slot `slot` now belongs to process group `tgid`.
 pub(super) fn bound(slot: usize, tgid: u64, bdf: (u8, u8, u8)) {
     FAULTS.lock()[slot] = Faults::NONE;

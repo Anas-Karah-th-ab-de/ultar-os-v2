@@ -119,7 +119,7 @@ mod abbau;
 mod reset;
 pub use reset::by_force;
 mod sturm;
-pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, first_bound, holds, take_back};
+pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, first_bound, holds, process, take_back};
 mod haenger;
 pub use haenger::watch;
 pub mod einspeisen;

@@ -14,6 +14,11 @@
 /// Most single devices the switch names.
 pub const KENNUNGEN: usize = 4;
 
+/// What holds without a switch file, in the words of the file: the classes that go to processes ex factory. A class comes in
+/// here once it has the proofs of `docs/integration/treiber-sicherheit.md` ("Umstellweg"); a file of the owner replaces all of it, so
+/// `kern` takes a computer back. (The network cards that are a process already stand in the kernel's own lists.)
+pub const AB_WERK: &[u8] = b"";
+
 /// The devices of one kind of driver service.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -104,6 +109,11 @@ pub struct Schalter {
 }
 
 impl Schalter {
+    /// What holds: the owner's file, or without one what is set ex factory (`werk`: [`AB_WERK`]).
+    pub fn gilt(datei: Option<&[u8]>, werk: &[u8]) -> Schalter {
+        Schalter::lesen(datei.unwrap_or(werk))
+    }
+
     /// Reads the switch's text; words nobody knows are passed over.
     pub fn lesen(text: &[u8]) -> Schalter {
         let mut s = Schalter::default();
@@ -214,6 +224,23 @@ mod tests {
 
     const E1000E: Geraet = Geraet { id: (0x8086, 0x10d3), art: (2, 0, 0) };
     const HDA: Geraet = Geraet { id: (0x8086, 0x2668), art: (4, 3, 0) };
+
+    #[test]
+    fn eine_datei_des_inhabers_ersetzt_was_ab_werk_gilt() {
+        let usb = g(0x8086, 0x7ae0, (0x0c, 3, 0x30));
+        let werk = Schalter::gilt(None, b"ton usb");
+        assert!(werk.nennt(&HDA) && werk.nennt(&usb));
+        let nur_ton = Schalter::gilt(Some(b"ton"), b"ton usb");
+        assert!(nur_ton.nennt(&HDA) && !nur_ton.nennt(&usb));
+        for zurueck in [&b"kern"[..], b"", b"\n"] {
+            let s = Schalter::gilt(Some(zurueck), b"ton usb");
+            assert!(!s.nennt(&HDA) && !s.nennt(&usb), "{zurueck:?}");
+        }
+        // every word that stands there names a class (a slip of the pen would switch nothing, without a word)
+        for w in AB_WERK.split(|b| *b == b' ').filter(|w| !w.is_empty()) {
+            assert!(Klasse::ALLE.iter().any(|k| k.wort().as_bytes() == w), "{w:?}");
+        }
+    }
 
     #[test]
     fn der_schalter_nennt_geraete_klassen_oder_alles() {
