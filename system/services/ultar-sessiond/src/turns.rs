@@ -85,6 +85,12 @@ fn put_in_place(client: &Client, front: &PersonFront) -> SessionOutcome {
     }
 }
 
+/// Asks the account service who `user` is (its list was not said yet, or is older than `user`).
+fn who(client: &Client, user: &str) -> Option<PersonFront> {
+    let users = call_when_there(client, &ListUsers {}, WAIT)?.outcome.ok()?;
+    Accounts::of(&users).front(user)
+}
+
 /// (Name, administrator) of every account the credential store has.
 fn credentials(client: &Client) -> Option<Vec<(String, bool)>> {
     let users = client.call(&AuthUsers {}, WAIT).ok()?.users;
@@ -110,11 +116,7 @@ fn come(
         Some(_) if back => return SessionOutcome::Done,
         Some(_) => {}
     }
-    let asked = || {
-        let users = call_when_there(client, &ListUsers {}, WAIT)?.outcome.ok()?;
-        Accounts::of(&users).front(user)
-    };
-    match front.or_else(asked) {
+    match front.or_else(|| who(client, user)) {
         Some(front) => put_in_place(client, &front),
         None => SessionOutcome::Unavailable,
     }
@@ -234,11 +236,13 @@ impl SessionService {
     /// The launcher does not know who is in front any more: it is told again. Their apps ended
     /// with it; when it cannot put their files in place no app starts (fail closed).
     fn begin_again(&self, user: &str, bus: &Bus<'_, Self>) -> bool {
-        let front = self.accounts.front(user).unwrap_or_else(|| PersonFront {
-            user: user.to_owned(),
-            ..PersonFront::default()
-        });
+        let (user, front) = (user.to_owned(), self.accounts.front(user));
         bus.later(move |client| {
+            // (without the account service by name: only whose files are in place already)
+            let front = front.or_else(|| who(client, &user)).unwrap_or(PersonFront {
+                user,
+                ..PersonFront::default()
+            });
             let outcome = put_in_place(client, &front);
             let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
                 if outcome != SessionOutcome::Done {

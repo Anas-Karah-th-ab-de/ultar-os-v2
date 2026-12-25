@@ -429,7 +429,11 @@ fn apps_are_refused_and_sessions_survive_a_crash_but_not_removed_accounts() {
     let accounts_service = world.client("system.accountd");
     accounts_service.publish(&accounts(&[])).unwrap();
     std::thread::sleep(Duration::from_millis(400));
-    assert!(state.try_recv().unwrap().is_none());
+    // (the broker may hold the state of the ended daemon beside that of the new one)
+    while let Some(state) = state.try_recv().unwrap() {
+        assert_eq!(state.user.as_deref(), Some("amal"));
+    }
+    assert!(seen.lock().unwrap().take_asked().is_empty());
     // An administrator removed amal: her session ends like a sign-out.
     accounts_service.publish(&accounts(&["badr"])).unwrap();
     in_front(&state, None);
