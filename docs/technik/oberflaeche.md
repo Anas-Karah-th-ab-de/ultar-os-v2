@@ -39,7 +39,8 @@ nachahmen, bedienen oder mitlesen.
 - Zeichnet eine App ihr Bild selbst, sagt sie dem Fenster, was ein Finger darin tut (`UiWindow::set_finger`: Tippen ist ein Klick, Bewegen das
   Rad, ein ruhender Finger markiert oder öffnet das Menü), oder sie liest die Finger selbst (`take_touch_events`). Ohne beides tut er dort nichts.
 - Große Schrift, hoher Kontrast, weniger Bewegung und die Doppelklickzeit gelten in jedem Fenster, auch in offenen: `ultar-displayd` sagt
-  sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`).
+  sie dem Compositor, der jeder App (`AppLook`, `AppEase`; `ultar-compositor/tests/app_look.rs`). Hülle, Sperrbildschirm und Systemdialoge
+  folgen ihnen selbst, am Handy mit höchstens einem Viertel größerer Schrift (`ultar-mobile/tests/render_sizes.rs`).
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
