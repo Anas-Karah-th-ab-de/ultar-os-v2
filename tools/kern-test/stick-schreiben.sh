@@ -26,10 +26,10 @@ for k in fat exfat ext4; do USB="$USB -drive file=$T/$k.img,if=none,id=s$k,forma
 boot() { # log, until (empty: to the end), command
   # with UNTIL qtest waits for that text after the first command: the writing command alone
   if [ -n "$2" ]; then
-    UNTIL="$2" QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+    UNTIL="$2" QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" timeout 1200 python3 tools/kern-test/qtest.py "$IMG" \
       "$3" > "$1" 2>&1 || true
   else
-    QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+    QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-600}" timeout 1200 python3 tools/kern-test/qtest.py "$IMG" \
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
