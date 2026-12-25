@@ -114,6 +114,9 @@ impl Driver for Drv {
     }
 }
 
+/// Die Übersicht [`text`]; lesen darf sie nur root (`perm.rs`).
+pub const PATH: &str = "/proc/ultar/wlan";
+
 /// `/proc/ultar/wlan`: erkannte Geräte, ihre Kennungen und die Auswertung der Firmware-Datei.
 pub fn text() -> String {
     let found = FOUND.lock().clone();
