@@ -5,6 +5,7 @@
 //! cargo build --release -p ultar-ocr --example lesen --target x86_64-unknown-linux-gnu
 //! lesen /usr/lib/ultar/ocr picture.jpg [more.png …]      the lines, seconds and memory
 //! lesen --zeichen /usr/lib/ultar/ocr picture.png          what each model named, with its place
+//! lesen --schirm /usr/lib/ultar/ocr screen.png           as a picture of a screen: never turned
 //! ```
 //!
 //! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher bis <MB> MB`.
@@ -45,7 +46,7 @@ fn marks(models: &Path, picture: &Picture) -> Result<(), Failed> {
     };
     let mut arabic = reader(READ_MODEL, read::CLOSE)?;
     let mut latin = reader(LATIN_MODEL, read::WHOLE)?;
-    let (strips, page) = finder.find(picture)?;
+    let (strips, page) = finder.find(picture, false)?;
     println!("page {:.1} degrees", page.to_degrees());
     for s in strips {
         let turn = s.turn.to_degrees();
@@ -66,12 +67,13 @@ fn marks(models: &Path, picture: &Picture) -> Result<(), Failed> {
 
 fn main() -> Result<(), Failed> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    let single = args.first().is_some_and(|a| a == "--zeichen");
-    if single {
-        args.remove(0);
-    }
+    let mut asked = |word: &str| {
+        let first = args.first().is_some_and(|a| a == word);
+        first.then(|| args.remove(0)).is_some()
+    };
+    let (single, is_screen) = (asked("--zeichen"), asked("--schirm"));
     let [models, pictures @ ..] = args.as_slice() else {
-        return Err("lesen [--zeichen] <models> <picture> ...".into());
+        return Err("lesen [--zeichen] [--schirm] <models> <picture> ...".into());
     };
     let begun = Instant::now();
     let mut engine = Engine::load(Path::new(models))?;
@@ -87,7 +89,7 @@ fn main() -> Result<(), Failed> {
             marks(Path::new(models), &picture)?;
         }
         let begun = Instant::now();
-        let read = engine.recognize(&picture)?;
+        let read = engine.recognize(&picture, is_screen)?;
         took += begun.elapsed();
         lines += read.len();
         println!(

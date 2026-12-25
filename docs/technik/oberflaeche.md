@@ -129,6 +129,9 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 
 Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
 dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+Unsichtbare Marken (U+200E, U+200F, U+061C) bleiben in übersetzten Texten, vertauschen in einem Dateinamen aber dessen Teile
+(`exe.Bild.jpg` ist ein Programm). Darum zeigen „Dateien“, seine Rückfragen, die Dateiauswahl, die Arbeitsfläche, die Frage nach einer
+Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Label::name`, `text::plain_name`), ebenso Zeilenenden.
 
 ## Bekannte Lücken
 

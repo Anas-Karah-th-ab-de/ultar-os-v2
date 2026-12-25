@@ -89,6 +89,7 @@ impl Workbook {
         o: &FindOpts,
     ) -> Vec<(usize, u32, u32)> {
         let mut out = Vec::new();
+        let mut calc = crate::calc::Calc::new(crate::sheet::excel_now());
         for (si, sh) in self.sheets.iter().enumerate() {
             if only.is_some_and(|s| s != si) {
                 continue;
@@ -97,7 +98,7 @@ impl Workbook {
                 let hit = text_matches(raw, needle, o)
                     || (o.in_values
                         && raw.starts_with('=')
-                        && text_matches(&self.value(si, r, c).text(), needle, o));
+                        && text_matches(&calc.value(self, si, r, c).text(), needle, o));
                 if hit {
                     out.push((si, r, c));
                 }

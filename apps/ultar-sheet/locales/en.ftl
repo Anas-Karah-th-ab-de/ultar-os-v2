@@ -5,7 +5,7 @@ app.sheet.desc = Calculate with tables, formulas and charts of numbers in Arabic
 sheet.untitled = New workbook
 sheet.loading = Opening the workbook…
 sheet.too_big.title = This workbook is too large
-sheet.too_big = The file is too large to open here (limit {mb} MB).
+sheet.too_big = The file is too large to open here (limit {mb} MB or {cells} cells).
 sheet.damaged.title = This file can’t be opened
 sheet.damaged = The file is not a workbook this app can read: {reason}.
 
@@ -79,6 +79,7 @@ sheet.cut = Cut
 sheet.pasted = Pasted
 sheet.paste_cut = Pasted; what did not fit was left out.
 sheet.no_room = There is no room for more rows or columns.
+sheet.too_many = That is too many cells at once. Select a smaller area.
 sheet.sort_failed = The selection can’t be sorted.
 sheet.not_found = Nothing found.
 sheet.replaced = Replaced in {n} cells.
@@ -101,6 +102,10 @@ sheet.outside.message = Another program wrote this file after it was opened here
 sheet.outside.overwrite = Overwrite
 sheet.outside.copy = Save as copy
 sheet.outside.copied = Saved as a copy, “{name}”; the changed file stays as it is
+sheet.beyond.title = Not everything is shown
+sheet.beyond.message = The file has {rows} rows and {cols} columns. A sheet shows at most {max_rows} rows and {max_cols} columns; formulas do not see the rest either. Saving it as a CSV file keeps everything.
+sheet.beyond.ok = Got it
+
 sheet.lossy.title = Saving loses something
 sheet.lossy.intro = “{name}” holds parts this app cannot keep. As long as you do not save, the file stays as it is.
 sheet.lossy.content = Content

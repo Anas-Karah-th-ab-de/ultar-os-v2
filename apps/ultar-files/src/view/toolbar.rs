@@ -222,7 +222,7 @@ fn crumbs(
             part(ui, Label::data("…"), first)?;
         }
         for to in first..depth - 1 {
-            part(ui, Label::data(&s.folder.parts[to]), to + 1)?;
+            part(ui, Label::name(&s.folder.parts[to]), to + 1)?;
         }
     }
     let title = Text::new(sides::folder_label(s, &s.folder));
