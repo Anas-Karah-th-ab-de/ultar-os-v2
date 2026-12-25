@@ -530,13 +530,15 @@ fn hid_chars(u: u8, shift: bool, altgr: bool, ctrl: bool) -> Vec<char> {
 /// dozen times a second on a machine whose screen is not the console's, which is what made a
 /// mouse crawl (measured on the Beelink: 12 reports a second instead of 125). The records of a Bluetooth
 /// controller a program has open come in here as well: its reader waits for `waitkey::Key::BLUETOOTH`.
-pub fn pump_input() {
-    let Some(mut g) = HC.try_lock() else { return };
+/// `false`: somebody else works with a controller, nobody looked.
+pub fn pump_input() -> bool {
+    let Some(mut g) = HC.try_lock() else { return false };
     for hc in g.iter_mut() {
         if !hc.kbds.is_empty() || pointer::any(hc.index) || bt::held(hc.index) {
             hc.pump();
         }
     }
+    true
 }
 
 /// Zeichen von USB-Tastaturen (für Konsole und Terminal)
