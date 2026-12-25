@@ -11,7 +11,7 @@ Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau ein
 | Investor, Partner, Kunde | [Überblick](UEBERBLICK.md) ([English](UEBERBLICK.en.md), [العربية](UEBERBLICK.ar.md)) → [Stand](STAND.md) → [Übergabe und Prüfung](UEBERGABE.md) |
 | Übernehmendes Unternehmen | [Übergabe](UEBERGABE.md) → [Architektur](ARCHITEKTUR.md) → [Entwicklung](ENTWICKLUNG.md) → [Lieferung](LIEFERUNG.md) |
 | Sicherheitsprüfer | [Sicherheit](SICHERHEIT.md) → [Nachweise](referenz/NACHWEISE.md) → [technik/kern.md](technik/kern.md) |
-| Anwender, Administrator | [Hardware](HARDWARE.md) → [Installation](INSTALLATION.md) → Handbuch im System |
+| Anwender, Verwalter | [Hardware](HARDWARE.md) → [Installation](INSTALLATION.md) → Handbuch im System |
 | Entwickler, KI-Agent | Regeln unten → [Offene Punkte](OFFEN-PLAN.md) → [Entwicklung](ENTWICKLUNG.md) → Kapitel unter `technik/` |
 
 ## Alle Dokumente
