@@ -13,6 +13,9 @@ const CALL: Duration = Duration::from_secs(30);
 const WORK: Duration = Duration::from_secs(2);
 /// What it has to show of that at least, tenths of a percent.
 const BUSY: u32 = 500;
+/// So much less than the process itself the processors together may show: every number is rounded,
+/// and the kernel is asked for the one after the other.
+const APART: u32 = 100;
 
 fn ask(app: &Client) -> Result<SnapshotReply, String> {
     wait("tasks.snapshot", || app.call(&Snapshot {}, CALL).ok())
@@ -26,27 +29,33 @@ fn work() {
     }
 }
 
+/// The share of one processor this program had.
+fn own(s: &SnapshotReply) -> u32 {
+    let mut all = s.processes.iter();
+    all.find(|p| p.name == "dienstetest")
+        .map_or(0, |p| p.cpu_permille)
+}
+
 /// What is wrong with the second reading.
 fn wrong(s: &SnapshotReply, ultar: bool) -> Option<&'static str> {
     let of = |name: &str| s.processes.iter().find(|p| p.name == name);
     let here = std::thread::available_parallelism().map_or(0, usize::from);
     let read: u64 = s.disks.iter().map(|d| d.read_total).sum();
+    let own = own(s);
+    let cores: u32 = s.cores.iter().sum();
     let checks = [
         (
             "processors",
             s.cores.len() == here && s.processors as usize == here,
         ),
-        (
-            "load of a busy processor",
-            s.cores.iter().any(|c| *c >= BUSY),
-        ),
+        ("load of the process", own >= BUSY),
+        // the scheduler may hand the work from one processor to the next (on a shared computer it
+        // does): one of them need not be busy all the time, but nothing of the work may be missing
+        ("load of the processors", cores + APART >= own),
         (
             "load of all together",
-            s.cpu_permille.is_some_and(|c| c > 0),
-        ),
-        (
-            "load of the process",
-            of("dienstetest").is_some_and(|p| p.cpu_permille >= BUSY),
+            s.cpu_permille
+                .is_some_and(|c| (c * s.processors).abs_diff(cores) <= 2 * s.processors),
         ),
         (
             "memory",
@@ -72,7 +81,7 @@ pub fn check(run: &Run) -> Result<(), String> {
         .kernel_rights_table()
         .is_some();
     if let Some(what) = wrong(&s, ultar) {
-        let seen = (s.processors, &s.cores, s.cpu_permille, &s.disks);
+        let seen = (s.processors, &s.cores, s.cpu_permille, own(&s), &s.disks);
         return Err(format!(
             "task service: {what} {seen:?} of {}",
             s.processes.len()

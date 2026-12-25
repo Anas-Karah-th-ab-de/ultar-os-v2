@@ -140,6 +140,8 @@ sagt eins "^PLATTEN: anlegen usb[^ ]* 1 256 ext4 Geheim $WORT Ok\(Done\)" "an en
 sagt eins "^PLATTEN: person /media/usb[^ ]+ fuenf Ok\(\"fuenf\"\)" "it is open at once"
 tabelle "$T/nvme.img" "NVMe"; tabelle "$T/stick.img" "stick"
 stueck "$T/nvme.img" 1 399 "$T/bilder.img"; stueck "$T/nvme.img" 400 64 "$T/reise.img"
+# (its journal first, as at every mount: the changes of the last two seconds may stand only there, and debugfs does not look)
+e2fsck -y -E journal_only "$T/bilder.img" > /dev/null 2>&1 || true
 e2fsck -fn "$T/bilder.img" > "$T/fsck" 2>&1 && ok "e2fsck finds nothing in the enlarged ext4" || { bad "e2fsck"; tail -8 "$T/fsck"; }
 [ "$(debugfs -R 'cat /person.txt' "$T/bilder.img" 2>/dev/null)" = vier ] && ok "the person's file is in it" || bad "the file in ext4"
 dumpe2fs -h "$T/bilder.img" 2>/dev/null | grep -q "^Block count: *102144" && ok "it has all of the partition" || bad "its size: $(dumpe2fs -h "$T/bilder.img" 2>/dev/null | grep '^Block count')"
