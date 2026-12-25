@@ -1,6 +1,6 @@
 # Sicherheit
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
 
 **Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
 und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
