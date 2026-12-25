@@ -1,12 +1,10 @@
 //! Subtitles that lie in a film as pictures: a Blu-ray's (PGS: `S_HDMV/PGS` in Matroska, `.sup`
 //! beside the film) and a DVD's (VobSub: `S_VOBSUB`, `.idx` with `.sub`). A [`Track`] knows when
-//! each line is shown and where its data lies; the picture is read and drawn when it is needed, so
-//! a whole film costs no memory. The files are hostile input: the number of lines, the bytes read
-//! for one and the pixels drawn are bounded, and what makes no sense shows nothing.
+//! each line is shown and where its data lies; the picture is read and drawn
+//! (`ultar-subpictures`) when it is needed, so a whole film costs no memory. The files are hostile
+//! input: the number of lines and the bytes read for one are bounded.
 
 mod files;
-mod pgs;
-mod vobsub;
 
 use crate::ebml::Ebml;
 use crate::mkv::Packed;
@@ -14,12 +12,11 @@ use crate::source::Source;
 pub use files::{idx_tracks, sub_track, sup_track};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+pub use ultar_subpictures::{Drawn, Patch};
+use ultar_subpictures::{pgs, vobsub};
 
 /// Most lines of a track.
-pub const MAX_LINES: usize = 20_000;
-/// Longest side of a film's picture, and most pixels drawn for one line.
-pub const MAX_SIDE: u32 = 4096;
-pub const MAX_PIXELS: usize = 4 << 20;
+pub const MAX_LINES: usize = ultar_subpictures::idx::MAX_LINES;
 /// Most bytes of one line, packed and unpacked.
 const MAX_LINE: usize = 4 << 20;
 /// Most display sets a line of a Blu-ray is drawn from (as a rule it is one).
@@ -28,53 +25,6 @@ const MAX_SETS: usize = 64;
 /// more than an hour does not say it.
 const LAST: Duration = Duration::from_secs(5);
 const HOUR: Duration = Duration::from_secs(3600);
-
-fn be16(b: &[u8], at: usize) -> Option<u16> {
-    let two = b.get(at..at.checked_add(2)?)?;
-    Some(u16::from_be_bytes([two[0], two[1]]))
-}
-
-/// One picture of a line and where it stands.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Patch {
-    /// Its first column and row on the film's picture.
-    pub x: u32,
-    pub y: u32,
-    /// Its size.
-    pub width: u32,
-    pub height: u32,
-    /// Blue, green, red and how opaque, for each pixel.
-    pub bgra: Vec<u8>,
-}
-
-impl Patch {
-    /// The part of the picture that leaves out `[across, down]` and is `[wide, high]`.
-    fn part(self, [across, down, wide, high]: [u32; 4]) -> Patch {
-        let width = wide.min(self.width.saturating_sub(across));
-        let height = high.min(self.height.saturating_sub(down));
-        let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
-        for row in down..down + height {
-            let from = (row as usize * self.width as usize + across as usize) * 4;
-            bgra.extend_from_slice(&self.bgra[from..from + width as usize * 4]);
-        }
-        Patch {
-            width,
-            height,
-            bgra,
-            ..self
-        }
-    }
-}
-
-/// What is shown at one time.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Drawn {
-    /// The size of the film's picture the places count on (often not that of the film as it was
-    /// packed later).
-    pub canvas: (u32, u32),
-    /// The pictures, the later ones above.
-    pub patches: Vec<Patch>,
-}
 
 /// When a line is shown and where its data lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

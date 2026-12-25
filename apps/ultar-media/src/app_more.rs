@@ -3,6 +3,8 @@
 //! list beside the player – saved lists, random order, repeating.
 
 use crate::app::{Command, MediaApp};
+use crate::app_pictures::Painting;
+use crate::files::SubTrack;
 use crate::playlist::Repeat;
 use ultar_place::Place;
 use ultar_ui::event::{Action, ActionKind};
@@ -20,6 +22,24 @@ const ADD: u32 = 2;
 const TRACK: u32 = 10;
 /// Steps of the volume slider (per cent).
 const VOLUME_STEP: f32 = 5.0;
+
+/// What a track is called in the menu: the file it comes from, its language, or both.
+fn track_label(track: &SubTrack) -> Label {
+    let language = track.language.as_deref().and_then(crate::languages::name);
+    match (language, &track.file) {
+        (language, Some(file)) => {
+            let name = match language {
+                Some(language) => format!("{file} · {language}"),
+                None => file.clone(),
+            };
+            Label::key_with("media.subtitles.beside", &[("name", &name)])
+        }
+        (Some(language), None) => {
+            Label::key_with("media.subtitles.inside", &[("language", language)])
+        }
+        (None, None) => Label::key("media.subtitles.inside_plain"),
+    }
+}
 
 impl MediaApp {
     /// The subtitle track shown: `None` off.
@@ -40,7 +60,10 @@ impl MediaApp {
     pub fn choose_track(&mut self, index: Option<usize>) -> Result<(), UiError> {
         let index = index.filter(|i| *i < self.subs.tracks.len());
         self.subs.track = index;
-        self.subs.cues = index.map_or_else(Vec::new, |i| self.subs.tracks[i].cues.clone());
+        let chosen = index.and_then(|i| self.subs.tracks.get(i));
+        let pictures = chosen.and_then(|t| t.pictures.clone());
+        self.subs.cues = chosen.map_or_else(Vec::new, |t| t.cues.clone());
+        self.subs.painting = pictures.and_then(Painting::start);
         self.rebuild()
     }
 
@@ -117,19 +140,8 @@ impl MediaApp {
                 let mut items = vec![MenuItem::new(OFF, Label::key("media.subtitles.off"))
                     .checked(self.subs.track.is_none())];
                 for (i, t) in self.subs.tracks.iter().enumerate() {
-                    let label = match (&t.language, &t.file) {
-                        (_, Some(file)) => {
-                            Label::key_with("media.subtitles.beside", &[("name", file.as_str())])
-                        }
-                        (Some(lang), None) => Label::key_with(
-                            "media.subtitles.inside",
-                            &[("language", lang.as_str())],
-                        ),
-                        (None, None) => Label::key("media.subtitles.inside_plain"),
-                    };
-                    items.push(
-                        MenuItem::new(TRACK + i as u32, label).checked(self.subs.track == Some(i)),
-                    );
+                    let item = MenuItem::new(TRACK + i as u32, track_label(t));
+                    items.push(item.checked(self.subs.track == Some(i)));
                 }
                 items.push(
                     MenuItem::new(ADD, Label::key("media.subtitles.add"))

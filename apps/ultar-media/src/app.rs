@@ -7,6 +7,7 @@ use crate::app_state::{Asking, Listing, Sound, Subs};
 use crate::continued::Going;
 use crate::files;
 use crate::frame;
+use crate::overlay;
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_place::{place_of, OpenError, Place};
@@ -418,8 +419,8 @@ impl MediaApp {
             self.redraw()?;
             changed = true;
         }
-        let spoken = self.speak()?;
-        Ok(self.tick()? || changed || spoken)
+        let said = self.speak()? | self.paint_line()?;
+        Ok(self.tick()? || changed || said)
     }
 
     /// What the file that ended last did (once).
@@ -543,7 +544,13 @@ impl MediaApp {
             return Ok(());
         };
         let ground = self.ui.env().palette().get(ColorRole::Ground);
-        let data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        let mut data = frame::render(&picture, area, [ground.r, ground.g, ground.b]);
+        if let Some(painting) = &mut self.subs.painting {
+            let film = (picture.width, picture.height);
+            for line in painting.over((film, area, self.ui.env().scale)) {
+                overlay::lay(&mut data, area, line);
+            }
+        }
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
         self.ui.set_picture(node, canvas)
     }

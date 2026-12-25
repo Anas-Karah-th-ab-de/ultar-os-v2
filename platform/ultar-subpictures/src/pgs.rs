@@ -4,12 +4,13 @@
 //! Everything is hostile input: sizes are looked at before anything is drawn, a run never writes
 //! past its picture, and a set that makes no sense shows nothing.
 
-use super::{be16, Drawn, Patch, MAX_PIXELS, MAX_SIDE};
+use crate::{be16, Drawn, Patch, MAX_PIXELS, MAX_SIDE};
 use std::collections::BTreeMap;
 
 const PALETTE: u8 = 0x14;
 const OBJECT: u8 = 0x15;
-pub(super) const COMPOSITION: u8 = 0x16;
+/// The type of the piece a display set begins with.
+pub const COMPOSITION: u8 = 0x16;
 /// Most objects of one composition (the format allows two), of one epoch, and palettes of it.
 const MAX_PLACED: usize = 8;
 const MAX_OBJECTS: usize = 64;
@@ -17,7 +18,7 @@ const MAX_PALETTES: usize = 8;
 
 /// The pieces of a display set: a type, then the content. In a `.sup` file each piece has "PG"
 /// and two times in front (`headed`), in a Matroska block it stands bare.
-pub(super) struct Pieces<'a> {
+pub struct Pieces<'a> {
     pub data: &'a [u8],
     pub headed: bool,
 }
@@ -39,7 +40,7 @@ impl<'a> Iterator for Pieces<'a> {
 
 /// What the head of a composition says without drawing it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Composition {
+pub struct Composition {
     /// Everything it needs comes with it or after it: an epoch begins, or a player may start here.
     pub begins: bool,
     /// Something is shown (else the screen is cleared).
@@ -47,7 +48,7 @@ pub(super) struct Composition {
 }
 
 /// The composition a display set begins with; `data` may be cut off behind it.
-pub(super) fn composition(data: &[u8], headed: bool) -> Option<Composition> {
+pub fn composition(data: &[u8], headed: bool) -> Option<Composition> {
     let (kind, head) = Pieces { data, headed }.next()?;
     (kind == COMPOSITION && head.len() >= 11).then(|| Composition {
         begins: head[7] & 0xC0 != 0,
@@ -72,7 +73,7 @@ struct Placed {
 
 /// The state of an epoch.
 #[derive(Default)]
-pub(super) struct Epoch {
+pub struct Epoch {
     canvas: (u32, u32),
     palettes: BTreeMap<u8, Box<[[u8; 4]; 256]>>,
     objects: BTreeMap<u16, Object>,

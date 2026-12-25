@@ -3,8 +3,9 @@ use super::*;
 use crate::fixtures::subtitles::{blu_ray, dvd, idx, sub, sup, Spots};
 use crate::source::Bytes;
 use std::sync::Arc;
+use ultar_subpictures::MAX_PIXELS;
 
-const GO: AtomicBool = AtomicBool::new(false);
+static GO: AtomicBool = AtomicBool::new(false);
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 
@@ -186,11 +187,6 @@ fn sizes_are_looked_at_before_anything_is_drawn() {
     // a palette or an object that never came
     assert_eq!(set(&|c| c[0][9] = 5), None);
     assert_eq!(set(&|c| c[0][12] = 5), None);
-    let mut line = dvd(&spots, (0, 0), None);
-    let area = usize::from(be16(&line, 2).unwrap()) + 11;
-    assert!(vobsub::draw(&line, &vobsub::Head::default()).is_some());
-    line[area..area + 6].copy_from_slice(&[0, 0x0F, 0xFF, 0, 0x0F, 0xFF]);
-    assert_eq!(vobsub::draw(&line, &vobsub::Head::default()), None);
 }
 
 /// Files with a few changed bytes, and cut ones: never a crash, never more than the limits.

@@ -21,6 +21,7 @@
 //! | `tcp` | `drivers/kernel/tcp` (options, loss recovery with SACK, reports, clocks), whole transfers over a bad way | the network: every segment of a connection |
 //! | `rar` | `rarchive` (RAR 1.5–7: headers, LZ, PPMd, filters, AES), as `ultar-unrar` runs it for Files | archives from downloads, sticks, mail |
 //! | `codes` | `platform/ultar-codes` (QR codes through `rqrr`, bar codes) | what the camera sees |
+//! | `subpictures` | `platform/ultar-subpictures` (subtitles of a Blu-ray and a DVD) | films and the files beside them |
 //!
 //! Disk targets read an [`image`]: a few patches over a built-in valid volume or over zeros, so
 //! the fuzzer changes structures deep inside a volume with inputs of a few bytes. The seeds
@@ -40,6 +41,7 @@ pub mod ntfs;
 pub mod pkg;
 pub mod rar;
 pub mod seed;
+pub mod subpictures;
 pub mod tcp;
 pub mod usb;
 pub mod verity;
@@ -57,7 +59,7 @@ mod regressions {
     #[test]
     fn the_inputs_of_fixed_findings_run_clean() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions");
-        let targets: [Target; 14] = [
+        let targets: [Target; 15] = [
             ("ext4", crate::ext4::run),
             ("exfat", crate::exfat::run),
             ("ntfs", crate::ntfs::run),
@@ -68,6 +70,7 @@ mod regressions {
             ("netproto", crate::netproto::run),
             ("rar", crate::rar::run),
             ("codes", crate::codes::run),
+            ("subpictures", crate::subpictures::run),
             ("bus", crate::bus::run),
             ("usb", crate::usb::run),
             ("netlink", crate::netlink::run),

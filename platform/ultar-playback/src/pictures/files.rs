@@ -2,25 +2,18 @@
 //! with or without its `.idx`, the text that says where each line begins, in which language and
 //! with which colours.
 
-use super::{be16, pgs, stopped, vobsub, Collect, Form, Track, MAX_LINES};
+use super::{stopped, Collect, Form, Track, MAX_LINES};
 use crate::ebml::Ebml;
 use crate::source::Source;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
+use ultar_subpictures::packet::{self, at_90k, Packet};
+use ultar_subpictures::{idx, pgs, vobsub};
 
-/// Most languages of an `.idx` file.
-const MAX_LANGUAGES: usize = 32;
-/// Largest line of a DVD (its size has two bytes), and the bytes looked through for it: packets
-/// of other languages may stand between its own.
-const MAX_WHOLE: usize = 1 << 16;
+/// Most bytes of one packet, and those looked through for a line: packets of other languages may
+/// stand between its own.
+const MAX_PACKET: usize = 1 << 16;
 const MAX_AROUND: u64 = 1 << 20;
-/// The numbers of a DVD's subtitle languages in its packets.
-const FIRST: u8 = 0x20;
-
-/// A time in steps of 1/90 000 s.
-fn at_90k(ticks: u64) -> Duration {
-    Duration::from_micros(ticks.saturating_mul(100) / 9)
-}
 
 /// The track of the `.sup` file in `source`; `None`: it is none, or `stop` ended the walk.
 pub fn sup_track(source: &Source, stop: &AtomicBool) -> Option<Track> {
@@ -32,7 +25,7 @@ pub fn sup_track(source: &Source, stop: &AtomicBool) -> Option<Track> {
         if stopped(stop) || !head.starts_with(b"PG") {
             break;
         }
-        let end = at + 13 + u64::from(be16(&head, 11)?);
+        let end = at + 13 + u64::from(u16::from_be_bytes([head[11], head[12]]));
         if head[10] == pgs::COMPOSITION {
             if let Some((from, time)) = set {
                 collect.block(&mut file, (from, at), time, None);
@@ -52,70 +45,14 @@ pub fn sup_track(source: &Source, stop: &AtomicBool) -> Option<Track> {
     collect.finish().filter(|_| !stopped(stop))
 }
 
-/// `hh:mm:ss:mmm`, as an `.idx` writes it.
-fn clock(text: &str) -> Option<Duration> {
-    let mut parts = text.trim().split(':');
-    let mut number = || parts.next()?.trim().parse::<u64>().ok().filter(|n| *n < 1000);
-    let (hours, minutes, seconds, millis) = (number()?, number()?, number()?, number()?);
-    let seconds = (hours * 60 + minutes) * 60 + seconds;
-    Some(Duration::from_millis(seconds * 1000 + millis))
-}
-
-/// A language of an `.idx`: its number, its name and where its lines begin.
-struct Language {
-    number: u8,
-    name: String,
-    lines: Vec<(Duration, u64)>,
-}
-
-fn languages(index: &str) -> Vec<Language> {
-    let mut all: Vec<Language> = Vec::new();
-    for line in index.lines() {
-        let Some((name, value)) = line.split_once(':') else {
-            continue;
-        };
-        match name.trim() {
-            // id: en, index: 0
-            "id" => {
-                let (name, number) = value.split_once(',').unwrap_or((value, ""));
-                let number = number.trim().strip_prefix("index:");
-                let number = number.and_then(|n| n.trim().parse::<u8>().ok());
-                if all.len() >= MAX_LANGUAGES {
-                    break;
-                }
-                all.push(Language {
-                    number: number.filter(|n| *n < 32).unwrap_or(all.len() as u8),
-                    name: name.trim().chars().take(16).collect(),
-                    lines: Vec::new(),
-                });
-            }
-            // timestamp: 00:00:01:101, filepos: 0000003000
-            "timestamp" => {
-                let place = value.split_once(',').and_then(|(time, place)| {
-                    let place = place.trim().strip_prefix("filepos:")?;
-                    let place = u64::from_str_radix(place.trim(), 16).ok()?;
-                    Some((clock(time)?, place))
-                });
-                if let (Some(place), Some(language)) = (place, all.last_mut()) {
-                    if language.lines.len() < MAX_LINES {
-                        language.lines.push(place);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
-    all
-}
-
 /// The tracks an `.idx` file names, one for each language, their pictures out of the `.sub` file
 /// in `sub`.
 pub fn idx_tracks(index: &str, sub: &Source, stop: &AtomicBool) -> Vec<Track> {
     let head = vobsub::Head::read(index);
     let mut file = Ebml::new(sub);
     let mut tracks = Vec::new();
-    for language in languages(index) {
-        let form = Form::Packets(head.clone(), FIRST + language.number);
+    for language in idx::languages(index) {
+        let form = Form::Packets(head.clone(), language.number);
         let mut collect = Collect::new(sub, form, &language.name);
         for (time, at) in language.lines {
             if stopped(stop) {
@@ -134,7 +71,7 @@ pub fn idx_tracks(index: &str, sub: &Source, stop: &AtomicBool) -> Vec<Track> {
 pub fn sub_track(sub: &Source, stop: &AtomicBool) -> Option<Track> {
     let mut file = Ebml::new(sub);
     let (mut at, mut collect) = (0, None);
-    while let Some(packet) = Packet::read(&mut file, at) {
+    while let Some(packet) = packet_at(&mut file, at) {
         if stopped(stop) {
             return None;
         }
@@ -148,7 +85,7 @@ pub fn sub_track(sub: &Source, stop: &AtomicBool) -> Option<Track> {
                 Collect::packets(collect, &mut file, (at, end), time);
             }
         }
-        at = packet.end;
+        at += packet.long;
     }
     collect.and_then(|(collect, _)| collect.finish())
 }
@@ -173,64 +110,10 @@ impl Collect {
     }
 }
 
-/// One packet of a DVD's stream.
-struct Packet {
-    /// Whose it is, when it is a subtitle's.
-    number: Option<u8>,
-    time: Option<Duration>,
-    /// Where its data lies, and where the next packet begins.
-    data: (u64, u64),
-    end: u64,
-}
-
-impl Packet {
-    fn read(file: &mut Ebml, at: u64) -> Option<Packet> {
-        let start = file.range(at, at.checked_add(6)?, 6)?;
-        let [0, 0, 1, kind] = start[..4] else {
-            return None;
-        };
-        let other = |end| Packet {
-            number: None,
-            time: None,
-            data: (at, at),
-            end,
-        };
-        if kind == 0xBA {
-            // the head of a pack: 14 bytes and what fills it up
-            let fill = file.range(at + 13, at + 14, 1)?[0] & 7;
-            return Some(other(at + 14 + u64::from(fill)));
-        }
-        let end = at + 6 + u64::from(be16(&start, 4)?);
-        if kind != 0xBD {
-            return (kind > 0xB9).then(|| other(end));
-        }
-        let head = file.range(at + 6, at + 9, 3)?;
-        let from = at + 9 + u64::from(head[2]);
-        if from >= end {
-            return Some(other(end));
-        }
-        let number = file.range(from, from + 1, 1)?[0];
-        let time = match head[1] & 0x80 != 0 && head[2] >= 5 {
-            true => Some(at_90k(pts(&file.range(at + 9, at + 14, 5)?))),
-            false => None,
-        };
-        Some(Packet {
-            number: (FIRST..FIRST + 32).contains(&number).then_some(number),
-            time,
-            data: (from + 1, end),
-            end,
-        })
-    }
-}
-
-/// A time of 33 bits, spread over five bytes.
-fn pts(b: &[u8]) -> u64 {
-    let part = |at: usize, mask: u8| u64::from(b[at] & mask);
-    (part(0, 0x0E) << 29)
-        | (part(1, 0xFF) << 22)
-        | (part(2, 0xFE) << 14)
-        | (part(3, 0xFF) << 7)
-        | (part(4, 0xFE) >> 1)
+/// The packet at `at`.
+fn packet_at(file: &mut Ebml, at: u64) -> Option<Packet> {
+    let end = at.checked_add(packet::HEAD as u64)?.min(file.len());
+    packet::read(&file.range(at, end, packet::HEAD)?)
 }
 
 /// The whole line whose first packet lies at `at`, put together from the packets of `number`
@@ -238,16 +121,17 @@ fn pts(b: &[u8]) -> u64 {
 pub(super) fn packets(file: &mut Ebml, mut at: u64, end: u64, number: u8) -> Option<Vec<u8>> {
     let mut whole = Vec::new();
     while at < end {
-        let packet = Packet::read(file, at)?;
+        let packet = packet_at(file, at)?;
         if packet.number == Some(number) {
-            whole.extend(file.range(packet.data.0, packet.data.1, MAX_WHOLE)?);
+            let (from, to) = (at + packet.data.0, at + packet.data.1);
+            whole.extend(file.range(from, to, MAX_PACKET)?);
             let size = vobsub::size(&whole)?;
             if whole.len() >= size {
                 whole.truncate(size);
                 return Some(whole);
             }
         }
-        at = packet.end;
+        at += packet.long;
     }
     None
 }

@@ -3,7 +3,7 @@
 //! where it stands. Everything is hostile input: the commands are counted, the size is looked at
 //! before anything is drawn, and a run never writes past its picture.
 
-use super::{be16, Drawn, Patch, MAX_PIXELS, MAX_SIDE};
+use crate::{be16, Drawn, Patch, MAX_PIXELS, MAX_SIDE};
 use std::time::Duration;
 
 /// Most groups of commands of one line, and commands of a group.
@@ -12,7 +12,7 @@ const MAX_COMMANDS: usize = 64;
 
 /// What the text beside the pictures (`.idx`, or the head of a Matroska track) says.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Head {
+pub struct Head {
     /// The size of the film's picture the places count on.
     pub canvas: (u32, u32),
     /// The sixteen colours: blue, green, red.
@@ -109,7 +109,7 @@ impl Commands {
                 return;
             };
             let long = match command {
-                0 | 1 | 2 => 0,
+                0..=2 => 0,
                 3 | 4 => 2,
                 5 => 6,
                 6 => 4,
@@ -145,18 +145,18 @@ impl Commands {
 }
 
 /// When a line appears and goes, counted from its own time (`None`: it does not say).
-pub(super) fn times(line: &[u8]) -> (Duration, Option<Duration>) {
+pub fn times(line: &[u8]) -> (Duration, Option<Duration>) {
     let read = Commands::read(line).unwrap_or_default();
     (read.from.unwrap_or_default(), read.to)
 }
 
 /// The size of a whole line in bytes, out of its first two.
-pub(super) fn size(line: &[u8]) -> Option<usize> {
+pub fn size(line: &[u8]) -> Option<usize> {
     be16(line, 0).map(usize::from).filter(|n| *n > 4)
 }
 
 /// The picture of a line.
-pub(super) fn draw(line: &[u8], head: &Head) -> Option<Drawn> {
+pub fn draw(line: &[u8], head: &Head) -> Option<Drawn> {
     let read = Commands::read(line)?;
     let [first, last, top, bottom] = read.area?;
     let width = last.checked_sub(first)? + 1;
@@ -205,7 +205,7 @@ struct Runs<'a> {
 impl Runs<'_> {
     fn nibble(&mut self) -> Option<usize> {
         let byte = *self.data.get(self.at / 2)?;
-        let shift = if self.at % 2 == 0 { 4 } else { 0 };
+        let shift = if self.at.is_multiple_of(2) { 4 } else { 0 };
         self.at += 1;
         Some(usize::from((byte >> shift) & 15))
     }
@@ -248,6 +248,34 @@ impl Runs<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fixtures::{dvd, Spots};
+
+    /// A line that claims more than a film can show, or whose rows lie nowhere, is not drawn; one
+    /// whose commands lead round in a circle comes to an end.
+    #[test]
+    fn a_line_that_makes_no_sense_shows_nothing() {
+        let head = Head::default();
+        let line = dvd(&Spots::framed(8, 4), (0, 0), Some(9));
+        let commands = usize::from(be16(&line, 2).unwrap());
+        let changed = |at: usize, bytes: &[u8]| {
+            let mut line = line.clone();
+            line[commands + at..][..bytes.len()].copy_from_slice(bytes);
+            draw(&line, &head)
+        };
+        assert!(changed(0, &[]).is_some());
+        let area = 11;
+        assert_eq!(changed(area, &[0, 0x0F, 0xFF, 0, 0x0F, 0xFF]), None);
+        let round = changed(area, &[0xFF, 0xF0, 0]);
+        assert_eq!(round, None, "it ends before it begins");
+        assert_eq!(changed(area + 7, &[0xFF, 0xFF]), None, "its rows");
+        assert_eq!(changed(8, &[0, 0]), None, "all of it clear");
+        // the second group leads back to the first
+        let back = (commands as u16).to_be_bytes();
+        assert!(changed(26, &back).is_some());
+        for cut in 0..line.len() {
+            let _ = (draw(&line[..cut], &head), times(&line[..cut]));
+        }
+    }
 
     #[test]
     fn the_text_beside_the_pictures_gives_size_and_colours() {
@@ -266,7 +294,7 @@ palette: 000000, ff8000, zz, 0000FF\nid: en, index: 0\n";
     #[test]
     fn runs_of_every_length_fill_a_row() {
         // 1×3, 5×2, 20×1, 100×2, then to the end with 3
-        let bits = [0x7, 0x1, 0x6, 0x0, 0x5, 0x1, 0x0, 0x1, 0x9, 0x2, 0x0, 0x0, 0x0, 0x3];
+        let bits = [7, 1, 6, 0, 5, 1, 0, 1, 9, 2, 0, 0, 0, 3];
         let data: Vec<u8> = bits.chunks(2).map(|n| n[0] << 4 | n[1]).collect();
         let colours: Vec<[u8; 4]> = (0..4u8).map(|i| [i; 4]).collect();
         let mut row = vec![9; 200 * 4];

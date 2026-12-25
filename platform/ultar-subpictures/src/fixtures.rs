@@ -48,7 +48,11 @@ pub type Piece = (u8, Vec<u8>);
 
 /// Brightness, red and blue difference and opacity of the colours 1, 2 and 3 of [`blu_ray`]: white,
 /// black, half a red.
-const COLOURS: [[u8; 4]; 3] = [[235, 128, 128, 255], [16, 128, 128, 255], [63, 240, 102, 128]];
+const COLOURS: [[u8; 4]; 3] = [
+    [235, 128, 128, 255],
+    [16, 128, 128, 255],
+    [63, 240, 102, 128],
+];
 
 /// A display set on a film of `canvas`: the picture with its place, or nothing (the screen is
 /// cleared).
@@ -202,10 +206,13 @@ pub fn sub(lines: &[(u8, u32, Vec<u8>)]) -> (Vec<u8>, Vec<u64>) {
     (out, places)
 }
 
-/// The `.idx` of such a file: size, colours (white, black, red as 1, 2 and 3) and for each
-/// language its name, its number and its lines (milliseconds, place).
-pub fn idx(size: (u16, u16), languages: &[(&str, u8, &[(u32, u64)])]) -> String {
-    let mut out = format!("# VobSub index file, v7 (do not modify this line!)\nsize: {}x{}\n", size.0, size.1);
+/// A language of an `.idx`: its name, its number and its lines (milliseconds, place).
+pub type Language<'a> = (&'a str, u8, &'a [(u32, u64)]);
+
+/// The `.idx` of such a file: size, colours (white, black, red as 1, 2 and 3) and its languages.
+pub fn idx(size: (u16, u16), languages: &[Language]) -> String {
+    let mut out = String::from("# VobSub index file, v7 (do not modify this line!)\n");
+    out.push_str(&format!("size: {}x{}\n", size.0, size.1));
     out.push_str("palette: 000000, ffffff, 000000, ff0000\n");
     for (name, number, lines) in languages {
         out.push_str(&format!("\nid: {name}, index: {number}\n"));
