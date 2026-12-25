@@ -60,14 +60,14 @@ Bildschirm und die Behebungen der Durchsicht vom 25.12.2026 ([SICHERHEIT.md](SIC
 
 ## Funktionen
 
-„Gerätepaket“ heißt: In QEMU/KVM lief dasselbe Paket, das auf das Referenzgerät kommt (9018 aus f4ae4f40f, 25.12.2026), bedient wie von einer
+„Gerätepaket“ heißt: In QEMU/KVM lief dasselbe Paket, das auf das Referenzgerät kommt (9018 aus f4ae4f40f oder 0515f0fa4, 25.12.2026), bedient wie von einer
 Person. Es ersetzt den Lauf am Gerät nicht.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
 | Desktop, Sperre, Einstellungen | Gerät, 25.12.2026 | mehrere Bildschirme mit eigener Leiste, Farbe und eigenem Hintergrund nur in QEMU (11.12) |
 | Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
-| Browser (WPE WebKit) | Gerät, 24.12.2026: zwei echte Seiten | Lesezeichen, Verlauf, Kennwörter: Gerätepaket (11.8); Tracking-Schutz und Seiten im Heimnetz: Linux mit echtem WebKit, 25.12.2026 (2.10b) |
+| Browser (WPE WebKit) | Gerät, 24.12.2026: zwei echte Seiten | Lesezeichen, Verlauf, Kennwörter, Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, am Gerät offen (11.8, 2.10b). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
 | Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | Zurückgehen auf die vorige Fassung: Gerätepaket; die alte App startete erst nach einer Behebung, die am Gerät offen ist (2.13) |
 | Bausteine für Linux-, Windows- und Android-Programme | Angebot am Gerät, 25.12.2026; Einbau aus dem Store: Gerätepaket | Einbau am Gerät offen (2.21a) |
 | Kamera-App | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026: Foto, Video mit Ton, Codes | am Gerät offen (9.11) |
