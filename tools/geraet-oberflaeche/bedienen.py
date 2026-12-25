@@ -14,6 +14,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
+                         (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
