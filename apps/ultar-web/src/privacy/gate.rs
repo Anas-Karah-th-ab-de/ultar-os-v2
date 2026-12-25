@@ -26,6 +26,9 @@
 //! name (SOCKS5 with the name, RFC 1928, user and password RFC 1929), so neither the name nor the
 //! page reaches the network outside Tor. The engine needs no password for it: the gate has it.
 //!
+//! **Into the home network** a gate of its own leads to each address the person allowed, for the
+//! pages of that address alone ([`home`]).
+//!
 //! [`guard::local_ip`]: crate::privacy::guard::local_ip
 
 use std::io::{self, Read, Write};
@@ -36,12 +39,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+#[path = "gate_home.rs"]
+pub mod home;
 #[path = "gate_pages.rs"]
 pub mod pages;
 #[path = "gate_sites.rs"]
 pub mod sites;
 #[path = "gate_socks.rs"]
 mod socks;
+use home::Home;
 use pages::Pages;
 use sites::Sites;
 pub use socks::Socks;
@@ -66,9 +72,29 @@ pub struct Gate {
     sites: Sites,
 }
 
+/// Where a gate leads.
+enum Reach {
+    /// To every address on the internet.
+    Internet,
+    /// To every name, through Tor's port.
+    Tor(Socks),
+    /// To one address in the home network.
+    Home(Home),
+}
+
+impl Reach {
+    fn connect(&self, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+        match self {
+            Reach::Internet => reach(host, port),
+            Reach::Tor(socks) => reach_via(socks, host, port),
+            Reach::Home(home) => home.reach(host, port),
+        }
+    }
+}
+
 /// How the gate reaches a site, what it says when it does not, and to whom.
 struct Way {
-    socks: Option<Socks>,
+    reach: Reach,
     pages: Pages,
     sites: Sites,
 }
@@ -82,10 +108,19 @@ impl Gate {
     /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name,
     /// and `pages` say why nothing was opened.
     pub fn start_via(socks: Option<Socks>, pages: Pages) -> io::Result<Gate> {
+        Gate::open(socks.map_or(Reach::Internet, Reach::Tor), pages)
+    }
+
+    /// A gate that leads to `home` and nowhere else.
+    pub fn start_home(home: Home, pages: Pages) -> io::Result<Gate> {
+        Gate::open(Reach::Home(home), pages)
+    }
+
+    fn open(reach: Reach, pages: Pages) -> io::Result<Gate> {
         let sites = Sites::default();
         let told = sites.clone();
         let way = Arc::new(Way {
-            socks,
+            reach,
             pages,
             sites,
         });
@@ -258,10 +293,7 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     let (host, port) = match &ask {
         Ask::Tunnel { host, port } | Ask::Plain { host, port, .. } => (host.as_str(), *port),
     };
-    let reached = match &way.socks {
-        Some(socks) => reach_via(socks, host, port),
-        None => reach(host, port),
-    };
+    let reached = way.reach.connect(host, port);
     let started = std::time::Instant::now();
     let target = format!("{host}:{port}");
     let (mut site, _runs) = match reached {

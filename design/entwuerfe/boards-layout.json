@@ -832,19 +832,68 @@
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "BrowserUnreachable.dc.html": {
+ "BrowserNoFilter.dc.html": {
   "x": 0,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser ohne Filterliste, Startseite · dunkel · Arabisch: Startseite und Schild sagen es, nichts verspricht einen Schutz; dasselbe Bild mit anderen Worten, solange eine neue Liste übersetzt wird oder der Schutz ausgeschaltet ist (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserNoFilterSetting.dc.html": {
+  "x": 1520,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser ohne Filterliste, Einstellungen · hell · Englisch: der Schalter ist aus und gesperrt, darunter steht, warum; im Blatt einer Seite ebenso (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserUnreachable.dc.html": {
+  "x": 3040,
   "y": 42744,
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "BrowserRefused.dc.html": {
-  "x": 1520,
+  "x": 4560,
   "y": 42744,
   "w": 1440,
   "h": 900,
-  "title": "ENTWURF (Freigabe offen) · Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Adresse dieses Geräts (getippt, angeklickt oder als Weiterleitung) wird nie geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalOffer.dc.html": {
+  "x": 6080,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalAsk.dc.html": {
+  "x": 7600,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · hell · Englisch: einmal je Adresse; nennt sie, sagt, wie weit die Antwort reicht und dass Seiten aus dem Internet auch danach nicht ins Heimnetz kommen; „Ablehnen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalPage.dc.html": {
+  "x": 9120,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser, Blatt einer Seite im Heimnetz · dunkel · Arabisch: „ohne Nachfrage öffnen“ lässt sich hier zurücknehmen; die Rechte der Seite wie bei jeder anderen (hier weggelassen) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserLocalOutside.dc.html": {
+  "x": 10640,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Browser: eine Seite aus dem Heimnetz führt hinaus · hell · Englisch: ihr Weg endet am Gerät; die Adresse öffnet sich in einem eigenen Tab, getrennt vom Heimnetz (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsTimeStampPlain.dc.html": {
+  "x": 12160,
+  "y": 42744,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Datenschutz und Sicherheit · hell · Englisch: eine Adresse mit http:// wird angenommen, darunter steht, was dann geschehen kann; mit https:// verschwindet der Hinweis (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "Calendar.dc.html": {
   "x": 0,

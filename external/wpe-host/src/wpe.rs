@@ -8,7 +8,7 @@ use crate::{events, runtime};
 use std::path::Path;
 use ultar_hal_wpe::{Config, Frame, Pointer, Wpe};
 use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
-use ultar_web::engine::{PointerInput, TabId};
+use ultar_web::engine::{Filter, PointerInput, TabId};
 use ultar_web::ipc::HostLink;
 
 /// Starts WebKit for the options of the browser; `link` is watched for commands.
@@ -78,6 +78,10 @@ impl Engine for Wpe {
         self.tab_create(tab.0, private)
     }
 
+    fn create_home_tab(&mut self, tab: TabId, gate: u16) -> bool {
+        self.tab_create_home(tab.0, gate)
+    }
+
     fn close_tab(&mut self, tab: TabId) {
         self.tab_close(tab.0);
     }
@@ -122,6 +126,10 @@ impl Engine for Wpe {
             modifiers: key.modifiers,
         };
         self.tab_key(tab.0, key);
+    }
+
+    fn filter(&self) -> Filter {
+        events::filter(Wpe::filter(self))
     }
 
     fn protection(&mut self, tab: TabId, on: bool) {

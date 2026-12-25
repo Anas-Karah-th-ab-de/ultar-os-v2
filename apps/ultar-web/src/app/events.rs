@@ -4,7 +4,7 @@ use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
 use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
-use crate::model::tabs::Asked;
+use crate::model::tabs::By;
 use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
 use std::time::Duration;
@@ -24,7 +24,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(e) = self.handoff.failed() {
             self.notify(e.key());
         }
-        self.take_answer()
+        self.answers()
     }
 
     /// Applies one engine event.
@@ -74,6 +74,7 @@ impl<E: WebEngine> Browser<E> {
             EngineEvent::PageAsk { tab, request, ask } => self.page_ask(tab, request, ask)?,
             EngineEvent::PageContext(c) => self.page_context(c)?,
             EngineEvent::Copied { text } => self.copied(text),
+            EngineEvent::Filter(_) => self.filter_changed()?,
             EngineEvent::Crashed { tab } => {
                 self.page_text_field(tab, None);
                 if let Some(t) = self.state.tabs.by_engine(tab) {
@@ -135,8 +136,9 @@ impl<E: WebEngine> Browser<E> {
                     t.progress = progress;
                     // reloaded, and the site was not reached: the engine still shows the page
                     // of before
-                    if !loading && std::mem::take(&mut t.asked.anew) {
-                        return self.not_reached(tab);
+                    if !loading {
+                        let anew = std::mem::take(&mut t.asked.anew);
+                        return self.not_reached(tab, anew);
                     }
                 }
             }
@@ -163,6 +165,7 @@ impl<E: WebEngine> Browser<E> {
         can_forward: bool,
     ) -> Result<(), AppError> {
         let Some(t) = self.state.tabs.by_engine(tab) else {
+            self.behind_moved(tab, can_back);
             return Ok(());
         };
         if t.refused.is_some() {
@@ -177,15 +180,18 @@ impl<E: WebEngine> Browser<E> {
         // the same with a site that the gate did not reach. (Over TLS: a plain request gets a
         // page of the gate that says so)
         if (t.loading || url.is_empty()) && url != t.url {
-            self.not_reached(tab)?;
+            self.not_reached(tab, true)?;
         }
         let refused = self.is_refused(tab);
         let Some(t) = self.state.tabs.by_engine(tab).filter(|_| !refused) else {
             return Ok(());
         };
+        // (an address the window did not ask for is one a page wants)
+        let by = if url == t.url { t.asked.by } else { By::Page };
         if !t.loading {
-            t.asked = Asked::told();
+            t.asked = t.asked.told(url == t.url);
         }
+        t.asked.by = by;
         // the engine gave the address up (its page process did not start or ended at once): keep
         // the address the person asked for and say why, with the engine's last line – an empty
         // address showed the start page again as if nothing had been asked (G1, 15.12.2026)
@@ -198,18 +204,29 @@ impl<E: WebEngine> Browser<E> {
         t.can_back = can_back;
         t.can_forward = can_forward;
         t.blocked = None;
-        // a link of a page, or a site that sends the browser on into the home network: the gate
-        // refuses it (over TLS without a word), here stands why
-        if guard::check(&url) == Err(Blocked::Local) {
-            t.refuse(Why::Local);
+        let (private, title) = (t.private, t.title.clone());
+        if self.led_home(tab, &url) {
             return Ok(());
         }
-        let (private, title) = (t.private, t.title.clone());
         if !private && crate::url::host_of(&url).is_some() {
             self.state.history.visit(&url, &title);
             self.note_visit()?;
         }
         Ok(())
+    }
+
+    /// A link of a page, or a site that sends the browser on into the home network: the gate
+    /// refuses it (over TLS without a word), here stands why. (The gate of a device opened there
+    /// refuses whatever is not this device, and says so itself.)
+    fn led_home(&mut self, tab: TabId, url: &str) -> bool {
+        let shown = self.state.tabs.by_engine(tab).cloned();
+        let home = shown.is_some_and(|t| self.at_home(&t).is_some());
+        let led = guard::check(url) == Err(Blocked::Local) && !home;
+        let why = self.why_local(url);
+        if let Some(t) = self.state.tabs.by_engine(tab).filter(|_| led) {
+            t.refuse(why);
+        }
+        led
     }
 
     fn is_refused(&mut self, tab: TabId) -> bool {
@@ -218,15 +235,17 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// The engine is done with the page of `tab`. If the gate did not get to its site, the window
-    /// says so in place of what the engine shows: an empty page, or the one of before.
-    fn not_reached(&mut self, tab: TabId) -> Result<(), AppError> {
-        let Some(t) = self.state.tabs.by_engine(tab) else {
-            return Ok(());
-        };
-        let host = crate::url::host_of(&t.url);
-        if let Some(why) = host.and_then(|h| self.outside.sites.why(&h, t.asked.at)) {
+    /// says so in place of what the engine shows: an empty page, or the one of before. Without
+    /// `all` only what was refused counts, not what did not answer: what the engine shows then
+    /// can come out of its store, or it is the gate's page that says so.
+    fn not_reached(&mut self, tab: TabId, all: bool) -> Result<(), AppError> {
+        let shown = self.state.tabs.by_engine(tab).cloned();
+        let why = shown.and_then(|t| self.why_not_reached(&t));
+        let why = why.filter(|why| all || *why != Why::Unreachable);
+        if let (Some(why), Some(t)) = (why, self.state.tabs.by_engine(tab)) {
             t.refuse(why);
             self.engine.load(tab, NOTHING)?;
+            self.refused_home(tab)?;
         }
         Ok(())
     }
@@ -289,7 +308,8 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// A page asked for a new tab: opens it after its opener, with the opener's privacy.
+    /// A page asked for a new tab: opens it after its opener, with the opener's privacy. Another
+    /// page of the same device in the home network is one the person has allowed.
     fn open_from(&mut self, opener: TabId, url: &str) -> Result<(), AppError> {
         let Ok(target) = crate::url::resolve(url, self.state.settings.search) else {
             return Ok(());
@@ -303,10 +323,14 @@ impl<E: WebEngine> Browser<E> {
             .list()
             .iter()
             .any(|t| t.engine == opener && t.private);
+        let by = match self.same_device(opener, &target.url) {
+            true => By::Person,
+            false => By::Page,
+        };
         if let Some(i) = self.state.tabs.index_of(opener) {
             self.state.tabs.select(i);
         }
         self.new_tab(private)?;
-        self.load(&target.url)
+        self.load_for(&target.url, by)
     }
 }

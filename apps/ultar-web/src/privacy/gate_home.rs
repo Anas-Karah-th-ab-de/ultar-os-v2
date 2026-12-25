@@ -1,0 +1,134 @@
+//! The gate of one address in the home network (a router, a printer, a store of files) that the
+//! person let the browser open, and where a name leads there.
+//!
+//! The gate of the internet never changes: whatever the person allows, a page from the internet
+//! gets to no device of the home network through it. A page of the home network has a gate of
+//! its own ([`super::Gate::start_home`]) and an engine session of its own that knows no other
+//! way (`WebEngine::create_home_tab`): no cookie, no store and no connection is shared. That
+//! gate connects to **one** address, the allowed one, on any of its ports:
+//!
+//! * a request that names this address, or a name that leads to it now, goes there;
+//! * every other one is refused – another device, this device, the internet, and also the name
+//!   that was allowed, once it leads elsewhere (DNS rebinding).
+//!
+//! This device itself is never reached: not its loopback, and no address of its own cards.
+
+use super::Refusal;
+use crate::privacy::guard::home_ip;
+use std::fmt;
+use std::io;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a device of the home network may take to answer.
+const NEAR: Duration = Duration::from_secs(5);
+
+/// The network, as the home network's gate uses it; the tests put one of their own here.
+pub trait Net: Send + Sync {
+    /// The addresses `host` has now.
+    fn look_up(&self, host: &str) -> Vec<IpAddr>;
+    /// Whether `ip` is an address of this device.
+    fn is_own(&self, ip: IpAddr) -> bool;
+    /// A connection to a device of the home network.
+    fn connect(&self, to: SocketAddr) -> io::Result<TcpStream>;
+}
+
+/// The network of this device.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct System;
+
+impl Net for System {
+    fn look_up(&self, host: &str) -> Vec<IpAddr> {
+        let found = (host, 0).to_socket_addrs();
+        found.map_or_else(|_| Vec::new(), |all| all.map(|a| a.ip()).collect())
+    }
+
+    /// (What is sent to an address of this device carries it as its sender, too. Nothing is
+    /// sent: a datagram socket only chooses the way.)
+    fn is_own(&self, ip: IpAddr) -> bool {
+        let any: IpAddr = match ip {
+            IpAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+            IpAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+        };
+        let sender = UdpSocket::bind((any, 0))
+            .and_then(|s| s.connect((ip, 9)).map(|()| s))
+            .and_then(|s| s.local_addr());
+        ip.is_loopback() || sender.is_ok_and(|a| a.ip() == ip)
+    }
+
+    fn connect(&self, to: SocketAddr) -> io::Result<TcpStream> {
+        let there = TcpStream::connect_timeout(&to, NEAR)?;
+        if there.local_addr()?.ip() == to.ip() {
+            return Err(io::Error::other("an address of this device"));
+        }
+        Ok(there)
+    }
+}
+
+/// Where a name or an address leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leads {
+    /// To this device of the home network.
+    Home(IpAddr),
+    /// To this device itself.
+    Here,
+    /// Nowhere the home network's gate could go: nobody knows the name, or it is one of the
+    /// internet.
+    Elsewhere,
+}
+
+/// Where `host` (a name, or an address without brackets) leads now.
+pub fn leads(net: &dyn Net, host: &str) -> Leads {
+    let all = addresses(net, host);
+    if all.iter().any(|ip| net.is_own(*ip)) {
+        return Leads::Here;
+    }
+    let home = all.into_iter().find(|ip| home_ip(*ip));
+    home.map_or(Leads::Elsewhere, Leads::Home)
+}
+
+fn addresses(net: &dyn Net, host: &str) -> Vec<IpAddr> {
+    match host.parse::<IpAddr>() {
+        Ok(ip) => vec![ip.to_canonical()],
+        Err(_) => {
+            let found = net.look_up(host).into_iter();
+            found.map(|ip| ip.to_canonical()).collect()
+        }
+    }
+}
+
+/// The one address a gate of the home network connects to.
+#[derive(Clone)]
+pub struct Home {
+    ip: IpAddr,
+    net: Arc<dyn Net>,
+}
+
+impl fmt::Debug for Home {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Home({})", self.ip)
+    }
+}
+
+impl Home {
+    /// The device at `ip`; `None` for anything that is not in the home network, and for this
+    /// device.
+    pub fn new(ip: IpAddr, net: Arc<dyn Net>) -> Option<Home> {
+        let ip = ip.to_canonical();
+        (home_ip(ip) && !net.is_own(ip)).then_some(Home { ip, net })
+    }
+
+    /// A connection to `host:port`, only if that is this address now.
+    pub(super) fn reach(&self, host: &str, port: u16) -> Result<TcpStream, Refusal> {
+        if !addresses(&*self.net, host).contains(&self.ip) {
+            return Err(Refusal::Forbidden);
+        }
+        let there = SocketAddr::new(self.ip, port);
+        self.net.connect(there).map_err(|_| Refusal::Unreachable)
+    }
+}
+
+#[cfg(test)]
+#[path = "gate_home_tests.rs"]
+mod tests;

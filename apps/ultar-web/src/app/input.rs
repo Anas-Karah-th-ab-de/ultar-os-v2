@@ -149,6 +149,10 @@ impl<E: WebEngine> Browser<E> {
     /// One page back or forward. What stands in place of a page that was not opened goes with
     /// it: from then on the engine is told where to go, it does not turn back by itself.
     pub(super) fn history_step(&mut self, back: bool) -> Result<(), AppError> {
+        let tab = self.state.tabs.active();
+        if back && tab.is_some_and(|t| self.home_back(t)) {
+            self.leave_home()?;
+        }
         if let Some(tab) = self.state.tabs.active_mut() {
             let goes = if back { tab.can_back } else { tab.can_forward };
             if goes {

@@ -1,6 +1,7 @@
 //! A site's request for the camera, the microphone, the location or notifications goes to
 //! the system dialog (`sysdialog.permission`, OFFEN-PLAN 7.11): the question is shown in the
-//! compositor's trusted frame, never as a dialog of the browser that a page could imitate.
+//! compositor's trusted frame, never as a dialog of the browser that a page could imitate. So
+//! does the browser's own wish to open an address in the home network (`home.rs`).
 //! The browser waits for the answer without stopping its window; one question at a time,
 //! the others wait in [`super::State::prompts`].
 
@@ -22,6 +23,11 @@ pub trait Asker {
     /// Starts the question whether the site `host` may use `kind`; `false` when it cannot
     /// be asked (the request is then refused).
     fn start(&mut self, host: &str, kind: PermissionKind) -> bool;
+    /// Starts the question whether the browser may open `device` (an address, or a name with
+    /// where it leads) in the home network; `false` when it cannot be asked.
+    fn start_home(&mut self, _device: &str) -> bool {
+        false
+    }
     /// The answer to the started question, once it came.
     fn poll(&mut self) -> Option<SystemAnswer>;
 }
@@ -51,7 +57,9 @@ mod bus {
     use std::path::PathBuf;
     use std::sync::mpsc::{channel, Receiver, TryRecvError};
     use std::time::Duration;
-    use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
+    use ultar_bus::messages::sysdialog::{
+        AskPermission, Decision, Permission, CALL_TIMEOUT_MS, REASON_LOCAL_SITE,
+    };
     use ultar_bus::{Client, ClientOptions, Text, TextArg};
 
     /// The app id of the browser; the system dialog names the app by the caller's bus
@@ -67,13 +75,21 @@ mod bus {
             PermissionKind::Location => Permission::Location,
             PermissionKind::Notifications => Permission::Notifications,
         };
+        ask(permission, "dialog.permission.site", host)
+    }
+
+    /// The question for one device of the home network. It names the address: a page from the
+    /// internet can give any name to it.
+    pub fn home_question(device: &str) -> AskPermission {
+        ask(Permission::LocalNetwork, REASON_LOCAL_SITE, device)
+    }
+
+    fn ask(permission: Permission, reason: &str, shown: &str) -> AskPermission {
         AskPermission {
             app_id: APP_ID.to_owned(),
             app_name: format!("app.{APP_ID}"),
             permission,
-            reason: Some(
-                Text::key("dialog.permission.site").with(TextArg::Verbatim(host.to_owned())),
-            ),
+            reason: Some(Text::key(reason).with(TextArg::Verbatim(shown.to_owned()))),
         }
     }
 
@@ -101,15 +117,13 @@ mod bus {
                 waiting: None,
             }
         }
-    }
 
-    impl Asker for BusAsker {
-        fn start(&mut self, host: &str, kind: PermissionKind) -> bool {
+        fn ask(&mut self, ask: AskPermission) -> bool {
             if self.waiting.is_some() {
                 return false;
             }
             let (tx, rx) = channel();
-            let (socket, ask) = (self.socket.clone(), question(host, kind));
+            let socket = self.socket.clone();
             let started = std::thread::Builder::new()
                 .name("web-ask".into())
                 .spawn(move || {
@@ -129,6 +143,16 @@ mod bus {
             }
             self.waiting = Some(rx);
             true
+        }
+    }
+
+    impl Asker for BusAsker {
+        fn start(&mut self, host: &str, kind: PermissionKind) -> bool {
+            self.ask(question(host, kind))
+        }
+
+        fn start_home(&mut self, device: &str) -> bool {
+            self.ask(home_question(device))
         }
 
         fn poll(&mut self) -> Option<SystemAnswer> {
@@ -159,6 +183,14 @@ mod bus {
                 question("x", PermissionKind::Notifications).permission,
                 Permission::Notifications
             );
+            let q = home_question("fritz.box (192.168.178.1)");
+            assert_eq!(q.permission, Permission::LocalNetwork);
+            let reason = q.reason.clone().unwrap();
+            assert_eq!(reason.key, "dialog.permission.local_site");
+            let shown = TextArg::Verbatim("fritz.box (192.168.178.1)".into());
+            assert_eq!(reason.args, [shown]);
+            // "this time" is one of the answers
+            assert!(!ultar_bus::messages::sysdialog::two_choices(&q));
             assert_eq!(answer(None), SystemAnswer::Deny);
             assert_eq!(answer(Some(Decision::AllowAlways)), SystemAnswer::Always);
         }
