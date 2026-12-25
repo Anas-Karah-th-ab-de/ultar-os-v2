@@ -1,6 +1,6 @@
 # Nachweise je Kriterium
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Sicherheitsprüfer, Freigabe
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Sicherheitsprüfer, Freigabe
 
 Jede Zeile mit `PASS` nennt ihr automatisches Tor. `tools/ci/nachweise.py` prüft in der CI, dass es das Tor gibt und dass es im Lauf
 grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.

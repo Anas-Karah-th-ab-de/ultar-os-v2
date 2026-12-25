@@ -17,6 +17,10 @@ pub enum Why {
     Local,
     /// It does not answer, or nobody knows its name.
     Unreachable,
+    /// It is this device itself, which no page is ever opened from.
+    Device,
+    /// A page of the home network led out of it: its gate goes to that one address alone.
+    Outside,
 }
 
 /// What is known of one site.

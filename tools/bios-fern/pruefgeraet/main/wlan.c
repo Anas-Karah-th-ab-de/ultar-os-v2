@@ -7,11 +7,11 @@
 //   PUNKT <0-9>                    je Zahl eine andere Kennung (BSSID): derselbe Name an einem anderen Zugangspunkt
 //   LEISTUNG <2-20>                Sendeleistung in dBm, sofort
 //   INTERNET ja | nein             sofort: jeden Namen mit der eigenen Adresse beantworten, als wäre hier das Internet | keinen Namen kennen
-//   GAST <kennwort> <name>         einem fremden Netz beitreten und eine Adresse holen (0.0.0.0: es vergibt keine)
-//   SUCHE <name>                   ist das Netz in der Luft? Kanal, Signal, Schutz
-//   HOLE http://<wirt>[:port]/<weg>    eine Seite abrufen: Status, Bytes, Zeit, Titel
-//   RUF <adresse> <port> [text]    Verbindung aufbauen, Text schicken, den Anfang der Antwort nennen
-//   STAND
+//   GAST <kennwort> <name>         einem fremden Netz beitreten und eine Adresse holen: beigetreten=1 adresse=… (0.0.0.0: es vergibt keine)
+//   SUCHE <name>                   ist das Netz in der Luft? gefunden=1 kanal=… signal=…
+//   HOLE http://<wirt>[:port]/<weg>    eine Seite abrufen: status=200 bytes=… ms=… titel=…
+//   RUF <adresse> <port> [text]    Verbindung aufbauen, Text schicken: verbunden=1 ms=… antwort=…
+//   STAND                          (was nicht gelang, steht ebenso in der Antwort, etwa verbunden=0; FEHLER heißt: der Befehl war falsch)
 // Seiten des eigenen Netzes: /null/<n> liefert n Byte Nullen, POST schluckt alles, jede andere nennt sich selbst.
 #include "pruefgeraet.h"
 #include "dhcpserver/dhcpserver.h"
@@ -230,7 +230,6 @@ static const char *gast_sein(const char *rest, bool nur_suchen, char *aus, size_
   if (esp_wifi_start()) return "WLAN startet nicht";
   if (!nur_suchen) {
     warten(&adresse_da, BEITRITT_MS);  // ohne Adresse bleibt es Gast: das Netz vergibt vielleicht keine
-    if (!beigetreten) return snprintf(aus, n, "nicht beigetreten, grund=%d", letzter_grund), aus;
     return stand_gast(aus, n), NULL;
   }
   const wifi_scan_config_t s = {.ssid = (uint8_t *)c.sta.ssid};
@@ -238,7 +237,7 @@ static const char *gast_sein(const char *rest, bool nur_suchen, char *aus, size_
   uint16_t zahl = 4;
   if (esp_wifi_scan_start(&s, true) || esp_wifi_scan_get_ap_records(&zahl, da)) zahl = 0;
   still();
-  if (!zahl) return "nicht in der Luft";
+  snprintf(aus, n, " gefunden=%d", zahl);
   for (int i = 0; i < zahl; i++)
     snprintf(aus + strlen(aus), n - strlen(aus), " kanal=%d signal=%d schutz=%d kennung=%02X:%02X", da[i].primary, da[i].rssi, da[i].authmode, da[i].bssid[4], da[i].bssid[5]);
   return NULL;
@@ -283,12 +282,12 @@ static const char *ruf(const char *rest, char *aus, size_t n) {
   if (sscanf(rest, "%63s %7s%n", wirt, port, &ende) < 2) return "RUF <adresse> <port> [text]";
   const int64_t seit = ms();
   const int s = verbinden(wirt, port, RUF_MS), dauer = ms() - seit;
-  if (s < 0) return snprintf(aus, n, "keine Verbindung (%s, %d ms)", strerror(errno), dauer), aus;
+  if (s < 0) return snprintf(aus, n, " verbunden=0 ms=%d grund=%s", dauer, strerror(errno)), NULL;
   if (rest[ende]) send(s, rest + ende + 1, strlen(rest + ende + 1), 0), send(s, "\r\n", 2, 0);
   const int m = recv(s, antwort, sizeof antwort - 1, 0);
   antwort[m > 0 ? m : 0] = 0;
   close(s);
-  snprintf(aus, n, " verbunden ms=%d antwort=%s", dauer, zeigbar(antwort));
+  snprintf(aus, n, " verbunden=1 ms=%d antwort=%s", dauer, zeigbar(antwort));
   return NULL;
 }
 
@@ -300,7 +299,7 @@ static const char *hole(const char *rest, char *aus, size_t n) {
   if (rest[ende] == ':') sscanf(rest + ende, ":%7[0-9]", port), ende += 1 + strlen(port);
   const int64_t seit = ms();
   const int s = verbinden(wirt, port, RUF_MS);
-  if (s < 0) return snprintf(aus, n, "keine Verbindung (%s)", strerror(errno)), aus;
+  if (s < 0) return snprintf(aus, n, " status=0 grund=%s", strerror(errno)), NULL;
   m = snprintf(b, sizeof b, "GET %s HTTP/1.0\r\nHost: %s\r\nUser-Agent: Ultar-Pruefgeraet\r\nConnection: close\r\n\r\n", rest[ende] ? rest + ende : "/", wirt);
   send(s, b, m, 0);
   uint64_t alle = 0;
@@ -314,7 +313,7 @@ static const char *hole(const char *rest, char *aus, size_t n) {
   }
   close(s);
   snprintf(aus, n, " status=%d bytes=%llu ms=%lld titel=%s", status, alle, ms() - seit, zeigbar(titel));
-  return status ? NULL : "keine Antwort";
+  return NULL;
 }
 
 // ---- Befehle ----

@@ -140,9 +140,11 @@ impl DesktopApp {
         Ok(())
     }
 
-    /// The shell's own notice `key`.
+    /// The shell's own notice `key`. (Every notice carries the time of day: by it the banners go,
+    /// and it stands beside them. Taken from the shell's own running time, a notice was gone
+    /// before it was seen and said "00:26" in the list – test VM, 25.12.2026.)
     fn say(&mut self, key: &str) {
-        let now = self.now_ms();
+        let now = self.shell.clock.now_ms();
         self.shell.d.notes.post_notice(SHELL, key, now);
     }
 
@@ -206,7 +208,7 @@ impl DesktopApp {
         let Some(link) = &self.link else {
             return;
         };
-        let now = self.now_ms();
+        let now = self.shell.clock.now_ms();
         if call.is_slow() {
             if !self.slow.start(&link.ports, call.clone()) && !self.slow.runs(call) {
                 self.shell
@@ -306,8 +308,8 @@ impl DesktopApp {
 
     /// The call that waited for the windows, once none is left (or the person said "anyway").
     pub(super) fn leave_due(&mut self) -> Result<(), AppError> {
-        let now = self.now_ms();
-        let (call, told) = self.shell.d.leave_due(now);
+        let (now, at) = (self.now_ms(), self.shell.clock.now_ms());
+        let (call, told) = self.shell.d.leave_due(now, at);
         if let Some(call) = &call {
             self.service(call);
         }
@@ -320,7 +322,7 @@ impl DesktopApp {
     /// The slow calls that finished: their answers into the state, then a rebuild.
     pub(super) fn finish_slow(&mut self) -> Result<(), AppError> {
         for (call, answer) in self.slow.finished() {
-            let now = self.now_ms();
+            let now = self.shell.clock.now_ms();
             let outcome = match (&call, answer) {
                 (Call::Join(ssid, ..) | Call::JoinHidden(ssid, ..), answer) => {
                     let outcome = match answer {
@@ -370,7 +372,7 @@ impl DesktopApp {
         if !due {
             return Ok(());
         }
-        let now = self.now_ms();
+        let now = self.shell.clock.now_ms();
         if let (Some((app, mut open, _)), Some(link)) = (self.starts.pending.take(), &self.link) {
             open.token = token.filter(|t| *t != 0).or(open.token);
             match link.ports.start(&app, &open) {

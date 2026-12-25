@@ -12,8 +12,11 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
-use ultar_web::engine::{EngineError, EngineEvent, FrameDamage, TabId, WebEngine};
-use ultar_web::ipc::{Command, Decoder, HostEvent, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION};
+use ultar_web::engine::{EngineError, EngineEvent, Filter, FrameDamage, TabId, WebEngine};
+use ultar_web::ipc::{
+    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, OLDEST_HOST,
+    PROTOCOL_VERSION,
+};
 
 fn pair() -> (OwnedFd, UnixStream) {
     let (a, b) = socketpair(
@@ -24,6 +27,15 @@ fn pair() -> (OwnedFd, UnixStream) {
     )
     .unwrap();
     (a, UnixStream::from(b))
+}
+
+/// What a host of `version` says first.
+fn greet(host: &mut UnixStream, version: u16, filter: Filter) {
+    host.write_all(&HostEvent::Ready(version).encode()).unwrap();
+    if version >= FILTER_SINCE {
+        let said = HostEvent::Engine(EngineEvent::Filter(filter));
+        host.write_all(&said.encode()).unwrap();
+    }
 }
 
 /// The next command, which has to be one that every engine sends.
@@ -73,8 +85,7 @@ fn send_with_fd(host: &UnixStream, bytes: &[u8], fd: &OwnedFd) {
 #[test]
 fn a_frame_travels_through_shared_memory() {
     let (ours, mut host) = pair();
-    host.write_all(&HostEvent::Ready(PROTOCOL_VERSION).encode())
-        .unwrap();
+    greet(&mut host, PROTOCOL_VERSION, Filter::Missing);
     let mut engine = RemoteEngine::with_socket(ours);
     engine.wait_ready(Duration::from_secs(5)).unwrap();
     let tab = engine.create_tab(false).unwrap();
@@ -121,7 +132,7 @@ fn a_frame_travels_through_shared_memory() {
 fn an_older_host_works_and_is_not_asked_what_it_cannot() {
     for version in OLDEST_HOST..=PROTOCOL_VERSION {
         let (ours, mut host) = pair();
-        host.write_all(&HostEvent::Ready(version).encode()).unwrap();
+        greet(&mut host, version, Filter::Active);
         let mut engine = RemoteEngine::with_socket(ours);
         engine.wait_ready(Duration::from_secs(5)).unwrap();
         let tab = engine.create_tab(false).unwrap();
@@ -132,10 +143,43 @@ fn an_older_host_works_and_is_not_asked_what_it_cannot() {
         if taken {
             read_one_of(&mut host, &[Command::Insert(tab, text.to_owned())]);
         }
+        // a tab for the home network with a way out of its own, or none at all
+        let home = engine.create_home_tab(8123).unwrap();
+        let able = version >= HOME_SINCE;
+        assert_eq!((engine.homes(), home.is_some()), (able, able), "{version}");
+        if let Some(home) = home {
+            read_one_of(&mut host, &[Command::HomeTab(home, 8123)]);
+        }
         // an older host got nothing in between
         engine.stop(tab).unwrap();
         read_one_of(&mut host, &[Command::Stop(tab)]);
     }
+}
+
+/// The window learns before its first picture whether ads and trackers are blocked, and later
+/// when that changes: the first start with a new list has to translate it.
+#[test]
+fn the_host_says_whether_its_filter_list_is_at_work() {
+    let (ours, mut host) = pair();
+    let mut engine = RemoteEngine::with_socket(ours);
+    assert_eq!(engine.filter(), Filter::Missing, "nothing is promised");
+    greet(&mut host, PROTOCOL_VERSION, Filter::Preparing);
+    engine.wait_ready(Duration::from_secs(5)).unwrap();
+    assert_eq!(engine.filter(), Filter::Preparing);
+    let ready = EngineEvent::Filter(Filter::Active);
+    host.write_all(&HostEvent::Engine(ready.clone()).encode())
+        .unwrap();
+    let events = engine.poll(Some(Duration::from_secs(5))).unwrap();
+    assert_eq!(events, [ready], "the window is told");
+    assert_eq!(engine.filter(), Filter::Active);
+    // a host that says something else first is none of ours
+    let (ours, mut host) = pair();
+    let other = EngineEvent::Crashed { tab: TabId(1) };
+    host.write_all(&HostEvent::Ready(PROTOCOL_VERSION).encode())
+        .unwrap();
+    host.write_all(&HostEvent::Engine(other).encode()).unwrap();
+    let mut engine = RemoteEngine::with_socket(ours);
+    assert!(engine.wait_ready(Duration::from_secs(5)).is_err());
 }
 
 #[test]

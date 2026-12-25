@@ -5,10 +5,12 @@ use super::{today, App};
 use crate::data;
 use crate::plan::{FieldKind, Use};
 use std::collections::BTreeMap;
+use ultar_i18n::Lang;
 
 impl App {
-    /// The result of a function part, as shown (`None`: not a function that has one).
-    pub fn result(&self, u: &Use) -> Option<String> {
+    /// The result of a function part, as shown to a person who reads `lang` (`None`: not a
+    /// function that has one).
+    pub fn result(&self, u: &Use, lang: Lang) -> Option<String> {
         let rows = self.rows_of(&u.table);
         let table = self.table(&u.table)?;
         let first_number = || {
@@ -18,19 +20,19 @@ impl App {
         };
         Some(match u.part.as_str() {
             "count" => rows.len().to_string(),
-            "sum" => format!("{:.2}", data::sum(rows, &first_number()?)),
-            "average" => format!("{:.2}", data::average(rows, &first_number()?)),
+            "sum" => data::amount(data::sum(rows, &first_number()?), lang),
+            "average" => data::amount(data::average(rows, &first_number()?), lang),
             "low_stock" => data::low_stock(table, rows).len().to_string(),
             "stock_value" => {
                 let price = u.params.get("price")?;
-                format!("{:.2}", data::stock_value(table, rows, price))
+                data::amount(data::stock_value(table, rows, price), lang)
             }
             _ => return None,
         })
     }
 
     /// The function parts of this screen whose ids a tiles part lists, with their results.
-    pub fn tiles(&self, u: &Use) -> Vec<(String, String)> {
+    pub fn tiles(&self, u: &Use, lang: Lang) -> Vec<(String, String)> {
         let ids: Vec<&str> = u
             .params
             .get("show")
@@ -41,7 +43,7 @@ impl App {
                     .parts()
                     .iter()
                     .find(|p| p.params.get("id").map(String::as_str) == Some(id))?;
-                Some((f.part.clone(), self.result(f)?))
+                Some((f.part.clone(), self.result(f, lang)?))
             })
             .collect()
     }

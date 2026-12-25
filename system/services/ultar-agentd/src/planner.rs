@@ -45,26 +45,43 @@ tool does all of it, do the part that can be done, name exactly what stands in t
 next step the person can take. Stay with a no only when doing it would harm someone, and then \
 say why and what you can do instead.";
 
-/// Sent after a plan. Asked to compare its plan with the request first, the real model planned again
-/// and again until the steps were used up (23.12.2026): a plan is followed by a step, always.
+/// Sent after a plan. Asked to compare its plan with the request first, the real model planned
+/// again and again until the steps were used up (23.12.2026): a plan is followed by a step, always.
 pub const GO: &str = "The plan stands. Do not plan again: answer now with the tool of its first \
-step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan is \
-done too.";
+step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan \
+is done too.";
 
 /// Said beside what the Store found: the real model offered to install the app itself, which it
 /// cannot (Gerätelauf 24.12.2026; the helper installs nothing, OFFEN-PLAN 5.5a).
 pub const STORE: &str = "You cannot install an app. Do not offer it: offer to open the app's \
      page in the Store (store_show with its id), where the person installs it.\n";
 
+/// Said beside a request a note has a word of: a small model did not think of the notes, whatever
+/// their tool says about itself (test VM, 25.12.2026).
+pub const KEPT: &str = "(You keep a note that may answer this: look first with recall, about one \
+word of it.)";
+
 /// Said beside the second section of the handbook in one request: asked when a code changes, which
 /// the person had told the helper, a small model looked into the handbook six times (test device,
 /// 25.12.2026).
 pub const HANDBOOK: &str = "The handbook is only about this system. What the person told you to \
-keep is in recall, what stands in their papers in find_documents. Use one of these now, or answer.\n";
+keep is in recall, what stands in their papers in find_documents. Use one of these now, or \
+answer.\n";
 
 /// Sent once when the model asks for the same list of tools again instead of using one.
 pub const HAVE_IT: &str = "You already have this list. Do now what the person asked for, with one \
 of its tools and the right arguments, or tell the person with {\"say\":\"text\"}.";
+
+/// Said beside a change that is done: a small model wrote the same cell again under other names,
+/// asked the person a second time and said in the end that it had not worked (test VM,
+/// 25.12.2026).
+pub const DONE: &str = "This is done and need not be done again. If the person asked for nothing \
+else, tell them now that it is done.\n";
+
+/// Sent instead of asking the person again for what they agreed to and what is done; once.
+pub const DONE_ALREADY: &str = "This is already done in this request: the person agreed to it and \
+it worked. Do what is still missing, or tell the person now with {\"say\":\"text\"} that it is \
+done.";
 
 /// Sent when no steps are left.
 pub const CLOSE: &str = "No more tools for this request. Tell the person now with \
@@ -81,6 +98,7 @@ pub struct Planner {
     checked: bool,
     counted: bool,
     pushed: bool,
+    reminded: bool,
 }
 
 impl Planner {
@@ -150,6 +168,20 @@ impl Planner {
         (0..self.tried.len()).any(|i| failed(i) && !after(i, &self.tried[i].0.tool))
     }
 
+    /// Whether the person already agreed to this very step in this request, it is done, and
+    /// doing it again would change nothing they asked for.
+    pub fn done_before(&self, call: &Call) -> bool {
+        let dangerous = tools::find(&call.tool).is_some_and(|t| t.risk == Risk::Dangerous);
+        let asked = dangerous && !adds_up(call);
+        let mut done = self.tried.iter().filter(|(_, o)| *o == StepOutcome::Done);
+        asked && done.any(|(before, _)| before.means(call))
+    }
+
+    /// What the model is told when it asks for such a step again; once.
+    pub fn remind(&mut self) -> Option<&'static str> {
+        (!std::mem::replace(&mut self.reminded, true)).then_some(DONE_ALREADY)
+    }
+
     /// What the model is told when it asks for the same list of tools again; once.
     pub fn push(&mut self, tool: &str) -> Option<&'static str> {
         let first = guides(tool) && !std::mem::replace(&mut self.pushed, true);
@@ -169,6 +201,7 @@ impl Planner {
             (StepOutcome::Done, _) if call.tool == "help" && self.uses("help") > 1 => {
                 HANDBOOK.to_owned()
             }
+            (StepOutcome::Done, _) if !workshop && changes(&call.tool) => DONE.to_owned(),
             (StepOutcome::Done, _) => String::new(),
             (StepOutcome::NotConfirmed, _) => "The person did not agree to this step. Leave it: \
                 do not ask for it again and do not reach the same by another tool.\n"
@@ -274,6 +307,23 @@ impl Planner {
 /// never the answer.
 pub fn guides(tool: &str) -> bool {
     matches!(tool, "office_tools" | "app_templates")
+}
+
+/// Whether the same step again is meant: a package is built again after its code changed, a
+/// second row is put in like the first. The person is asked each time.
+fn adds_up(call: &Call) -> bool {
+    const ONCE: [&str; 5] = [
+        "_set_",
+        "_clear_",
+        "_replace_",
+        "_insert_text",
+        "_insert_paragraph",
+    ];
+    match call.tool.as_str() {
+        "build_package" | "install_package" => true,
+        "office_change" => !ONCE.iter().any(|does| call.arg("tool").contains(does)),
+        _ => false,
+    }
 }
 
 /// Whether `tool` does something, not only looks.

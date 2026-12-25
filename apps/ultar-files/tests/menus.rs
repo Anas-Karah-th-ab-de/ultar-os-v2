@@ -151,7 +151,11 @@ fn a_right_click_is_about_the_item_under_it() {
         click(&mut app, "a.txt", Modifiers::default());
         right_click(&mut app, "c.txt");
         choose(&mut app, Command::Rename, None);
-        assert_eq!(app.state.dialog, Some(Dialog::Rename(doc("c.txt"))), "{view:?}");
+        assert_eq!(
+            app.state.dialog,
+            Some(Dialog::Rename(doc("c.txt"))),
+            "{view:?}"
+        );
     }
 }
 
@@ -242,7 +246,12 @@ fn beside_the_items_the_menu_is_about_the_folder() {
             Point::new(items.x + items.w - 20.0, items.y + 14.0),
         ] {
             click(&mut app, "a.txt", Modifiers::default());
-            press(&mut app, pos, PointerButton::Secondary, Modifiers::default());
+            press(
+                &mut app,
+                pos,
+                PointerButton::Secondary,
+                Modifiers::default(),
+            );
             assert!(app.state.selected.is_empty(), "{view:?} {pos:?}");
             choose(&mut app, Command::Properties, None);
             let folder = Loc::root(AreaId::Documents);
@@ -260,7 +269,12 @@ fn an_empty_folder_has_its_menu_too() {
     let r = root();
     let (mut app, _) = app(&r, Mode::Window, Lang::En, Some("files://downloads/"));
     let pos = Point::new(560.0, 300.0);
-    press(&mut app, pos, PointerButton::Secondary, Modifiers::default());
+    press(
+        &mut app,
+        pos,
+        PointerButton::Secondary,
+        Modifiers::default(),
+    );
     choose(&mut app, Command::NewFolder, None);
     assert_eq!(app.state.items.len(), 1);
 }

@@ -72,9 +72,9 @@ rechts Rechtsklick: ausschneiden @265,0
 klick =Ausschneiden
 warte Probe fertig: 8 von 8 :: 60
 foto fertig
-# in einer anderen App einfügen, was die Seite ausgeschnitten hat
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat (mit `app` bliebe das Fenster hinter dem Browser)
 root rm -rf /data/ultar/appdata/editor/.local
-app editor
+oeffne app:editor
 warte Neues Dokument :: 60
 taste strg+v
 warte Ausschnitt 6 :: 30
@@ -200,6 +200,9 @@ pause 1
 taste alt+f4
 root? ^zu$ :: for i in $(seq 40); do ulaunch list | grep '^editor' | grep -q running || { echo zu; break; }; sleep 1; done
 oeffne settings://sharing/developer
+pause 8
+da Erlaubte Schlüssel
+wenn Fernsteuerung für Entwickler :: oeffne settings://sharing/developer
 warte Erlaubte Schlüssel :: 60
 klick Schlüssel erlauben
 warte Öffentlicher Schlüssel :: 30

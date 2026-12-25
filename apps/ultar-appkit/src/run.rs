@@ -439,9 +439,17 @@ impl App {
         Some(Note::Failed)
     }
 
-    fn file_name(&self, part: &str, table: &str, end: &str) -> String {
-        let base = crate::plan::id_of(&self.plan.name);
-        format!("{base}-{table}-{part}.{end}")
+    /// What a file is called that holds `what`: `Mein Lager - Artikel.xlsx`.
+    fn file_name(&self, what: &str, end: &str) -> String {
+        let kept = |c: char| c.is_alphanumeric() || "-_".contains(c);
+        let plain = |text: &str| {
+            let words = text.split(|c| !kept(c)).filter(|w| !w.is_empty());
+            let words: Vec<&str> = words.collect();
+            words.join(" ").chars().take(60).collect::<String>()
+        };
+        let parts = [plain(&self.plan.name), plain(what)];
+        let parts: Vec<String> = parts.into_iter().filter(|p| !p.is_empty()).collect();
+        format!("{}.{end}", parts.join(" - "))
     }
 
     /// Standard document `n`: its file name and what is in it, or what is missing for it.
@@ -456,21 +464,23 @@ impl App {
             .get("title")
             .cloned()
             .unwrap_or_else(|| self.plan.name.clone());
+        let mut what = table.name.clone();
         let doc = match u.part.as_str() {
             "pdf_list" => report::list(table, rows, &u.fields, &title, &date, tr),
-            "pdf_stock" => report::stock(table, rows, &title, &date, tr),
-            "pdf_row" => match self.chosen_row(&u.table) {
-                Some(row) => report::row(table, row, &title, &date, tr),
-                None => return Err(Note::NoRow),
-            },
-            "sheet" => {
-                let name = self.file_name("sheet", &u.table, "xlsx");
-                return Ok((name, report::sheet(table, rows)));
+            "pdf_stock" => {
+                what = tr.t("appkit.doc.stock").into_owned();
+                report::stock(table, rows, &title, &date, tr)
             }
+            "pdf_row" => {
+                let row = self.chosen_row(&u.table).ok_or(Note::NoRow)?;
+                let first = table.fields.iter().find_map(|f| row.get(&f.id));
+                what = first.cloned().unwrap_or(what);
+                report::row(table, row, &title, &date, tr)
+            }
+            "sheet" => return Ok((self.file_name(&what, "xlsx"), report::sheet(table, rows))),
             _ => return Err(Note::Failed),
         };
-        let name = self.file_name(&u.part, &u.table, "pdf");
-        Ok((name, report::pdf(doc, &title)))
+        Ok((self.file_name(&what, "pdf"), report::pdf(doc, &title)))
     }
 
     fn find_code(&mut self, table: &str, field: &str) -> Note {
@@ -544,8 +554,10 @@ impl App {
             },
             Act::Export(table) => {
                 let rows = self.rows_of(&table);
-                let bytes = self.table(&table).and_then(|t| report::sheet(t, rows));
-                self.write((self.file_name("sheet", &table, "xlsx"), bytes))
+                let of = self.table(&table);
+                let name = self.file_name(of.map_or("", |t| &t.name), "xlsx");
+                let bytes = of.and_then(|t| report::sheet(t, rows));
+                self.write((name, bytes))
             }
             Act::Month(by) => {
                 self.month = (self.month + by).clamp(-1200, 1200);

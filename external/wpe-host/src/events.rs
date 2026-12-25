@@ -7,7 +7,7 @@ use ultar_web::engine::page_ui::{
     cut, DialogKind, PageAsk, PageContext, PageOption, MAX_DIALOG_TEXT, MAX_OPTIONS,
     MAX_OPTION_LABEL,
 };
-use ultar_web::engine::{EngineEvent, RequestId, TabId};
+use ultar_web::engine::{EngineEvent, Filter, RequestId, TabId};
 use ultar_web::ipc::MAX_STRING;
 
 /// What an event of the layer means; `None` for a kind this host does not know.
@@ -15,6 +15,7 @@ pub fn happened(e: Event) -> Option<Happened> {
     let tab = TabId(e.tab);
     Some(match e.kind {
         kind::SOCKET => Happened::Socket,
+        kind::FILTER => Happened::Filter(filter(e.a)),
         kind::NAVIGATED => Happened::Navigated {
             tab,
             url: e.text,
@@ -68,6 +69,13 @@ pub fn happened(e: Event) -> Option<Happened> {
         }),
         _ => return None,
     })
+}
+
+/// The state of the content filter as the layer numbers it; one this host does not know promises
+/// nothing.
+pub fn filter(state: u32) -> Filter {
+    let code = u8::try_from(state).ok();
+    code.and_then(Filter::from_code).unwrap_or_default()
 }
 
 /// What a page asks (OFFEN-PLAN 2.10b) as the browser's event; `None` for a dialog kind this
@@ -183,6 +191,21 @@ mod tests {
     }
 
     #[test]
+    fn a_state_of_the_filter_this_host_does_not_know_promises_nothing() {
+        for (a, state) in [
+            (0, Filter::Missing),
+            (1, Filter::Preparing),
+            (2, Filter::Active),
+            (3, Filter::Missing),
+            (258, Filter::Missing),
+        ] {
+            let mut e = event(kind::FILTER);
+            e.a = a;
+            assert_eq!(happened(e), Some(Happened::Filter(state)), "{a}");
+        }
+    }
+
+    #[test]
     fn a_text_field_of_the_page_has_a_kind_the_browser_knows() {
         let tab = TabId(3);
         let mut e = event(kind::TEXT_FIELD);
@@ -203,7 +226,7 @@ mod tests {
     #[test]
     fn what_this_host_does_not_know_is_no_event_and_no_right() {
         assert_eq!(happened(event(0)), None);
-        assert_eq!(happened(event(19)), None, "a kind of a newer layer");
+        assert_eq!(happened(event(20)), None, "a kind of a newer layer");
         let mut e = event(kind::PERMISSION);
         (e.a, e.text) = (70_000, "ultar.example".into());
         let asked = Happened::Permission {

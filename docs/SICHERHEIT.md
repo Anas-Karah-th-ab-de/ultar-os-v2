@@ -17,6 +17,7 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
 | Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (17 Angriffe aus einer Zelle abgewehrt, 25.12.2026) |
+| Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | Linux (25.12.2026), am Gerät offen |
 | Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
 | Mikrofon | läuft nur, solange jemand aufnimmt | QEMU (25.12.2026) |
 | Wechsellaufwerke | auf Wunsch verschlüsselt (LUKS2); das Kennwort sieht keine App | QEMU (25.12.2026) |

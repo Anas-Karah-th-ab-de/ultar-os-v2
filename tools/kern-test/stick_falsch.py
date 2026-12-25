@@ -2,9 +2,11 @@
 """A USB stick for QEMU (`-device usb-redir`) that says of itself what no stick should (stick-wechsel.sh):
     stick_falsch.py <unix socket path> <bytes of a block> [<bytes of its configuration>]
     stick_falsch.py <unix socket path> hub <ports>
+    stick_falsch.py <unix socket path> tastatur <interfaces>
 Bulk-Only transport, interface 8/6/0x50; every command succeeds, and what is read is zero. QEMU's own `usb-storage`
-refuses blocks below 512 bytes. The hub describes itself and answers no request to one of its ports, as one that hangs; it says
-which of them the host took back. The connection and its messages are those of hid_kombi.py."""
+refuses blocks below 512 bytes. The hub describes itself and answers no request to one of its ports, as one that hangs, the
+keyboard none to one of its interfaces; they say which of them the host took back. The connection and its messages are those
+of hid_kombi.py."""
 import struct, sys, threading
 from hid_kombi import CONTROL, EP_INFO, IFACE_INFO, RESET, Kombi
 
@@ -73,16 +75,27 @@ class Stick(Kombi):
         super().handle(typ, ident, body)
 
 
-class Hub(Kombi):
-    def __init__(self, path, ports):
-        body = bytes([9, 4, 0, 0, 1, 9, 0, 0, 0, 7, 5, IN, 3, 1, 0, 12])
-        config = CONFIG[:2] + struct.pack("<H", 9 + len(body)) + CONFIG[4:9] + body
-        self.described = {1: DEVICE[:4] + bytes([9]) + DEVICE[5:], 2: config, 0x29: bytes([9, 0x29, ports]) + bytes(6)}
+class Silent(Kombi):
+    # described: its descriptors by type; parts: its interfaces, each with one interrupt endpoint; to: requests to whom
+    # (USB 2.0 table 9-2: 1 an interface, 3 a port of a hub) stay without an answer
+    def __init__(self, path, described, body, parts, to):
+        config = CONFIG[:2] + struct.pack("<H", 9 + len(body)) + bytes([parts]) + CONFIG[5:9] + body
+        self.described, self.parts, self.to = {1: DEVICE, 2: config} | described, parts, to
         super().__init__(path)
+
+    def describe(self):
+        pad = lambda v: bytes([v] * self.parts).ljust(32, b"\0")
+        numbers = bytes(range(self.parts)).ljust(32, b"\0")
+        self.send(IFACE_INFO, 0, struct.pack("<I", self.parts) + numbers + pad(3) + pad(1) + pad(1))
+        typ, interval, mps = [0] + [255] * 31, [0] * 32, [64] * 32
+        typ[16] = 0
+        for k in range(17, 17 + self.parts):
+            typ[k], interval[k], mps[k] = 3, 10, 8
+        self.send(EP_INFO, 0, bytes(typ) + bytes(interval) + bytes(32) + struct.pack("<32H", *mps))
 
     def control(self, ident, hdr):
         ep, req, rtype, _, value, index, length = struct.unpack("<BBBBHHH", hdr)
-        if rtype & 0x7F == 0x23:
+        if rtype & 0x1F == self.to:
             return print("OHNE ANTWORT", ident, flush=True)
         data = self.described.get(value >> 8, b"")[:length] if req == 6 else b""
         status = 4 if rtype & 0x80 and not data else 0
@@ -95,7 +108,17 @@ class Hub(Kombi):
         super().handle(typ, ident, body)
 
 
+def hub(path, ports):
+    described = {1: DEVICE[:4] + bytes([9]) + DEVICE[5:], 0x29: bytes([9, 0x29, ports]) + bytes(6)}
+    return Silent(path, described, bytes([9, 4, 0, 0, 1, 9, 0, 0, 0, 7, 5, IN, 3, 1, 0, 12]), 1, 3)
+
+
+def keyboard(path, parts):
+    body = b"".join(bytes([9, 4, i, 0, 1, 3, 1, 1, 0, 7, 5, IN + i, 3, 8, 0, 10]) for i in range(parts))
+    return Silent(path, {}, body, parts, 1)
+
+
 if __name__ == "__main__":
-    made, numbers = (Hub, sys.argv[3:]) if sys.argv[2] == "hub" else (Stick, sys.argv[2:])
-    made(sys.argv[1], *map(int, numbers))
+    made = {"hub": hub, "tastatur": keyboard}.get(sys.argv[2], Stick)
+    made(sys.argv[1], *map(int, sys.argv[2 if made is Stick else 3:]))
     threading.Event().wait()

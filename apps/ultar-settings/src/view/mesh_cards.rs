@@ -201,7 +201,10 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
         let gone = Button::new(k("app.settings.mesh.refused.remove")).variant(ButtonVariant::Quiet);
         let gone = cx.act(line, gone, Act::MeshForget(n))?;
-        let who = Label::key_with("app.settings.mesh.refused.remove.name", &[("name", &p.name)]);
+        let who = Label::key_with(
+            "app.settings.mesh.refused.remove.name",
+            &[("name", &p.name)],
+        );
         cx.ui.set_accessible_name(gone, Some(who))?;
     }
     Ok(())

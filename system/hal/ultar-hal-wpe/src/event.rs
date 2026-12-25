@@ -47,6 +47,8 @@ pub mod kind {
     pub const CONTEXT: u32 = 17;
     /// What a page copied into WebKit's clipboard ("Copy", Ctrl+C): `text`.
     pub const COPIED: u32 = 18;
+    /// The content filter: `a` 0 none, 1 being compiled, 2 at work (`Wpe::filter`).
+    pub const FILTER: u32 = 19;
 }
 
 /// One thing that happened; which fields count depends on [`Event::kind`] (see [`kind`]).

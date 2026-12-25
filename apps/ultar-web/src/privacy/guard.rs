@@ -123,6 +123,60 @@ pub fn local_ip(ip: IpAddr) -> bool {
     }
 }
 
+/// Where the devices of a home or an office are (a router, a printer, a store of files): private
+/// networks, link-local without the address clouds answer on, unique local IPv6. The person can
+/// let the browser open one of them ([`super::gate::home`]); nothing else that is
+/// [`local_ip`] can ever be opened.
+pub fn home_ip(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            let metadata = v4 == Ipv4Addr::new(169, 254, 169, 254);
+            v4.is_private() || (v4.is_link_local() && !metadata)
+        }
+        IpAddr::V6(v6) => (v6.segments()[0] & 0xfe00) == 0xfc00,
+    }
+}
+
+/// Whether `url` can lead to a device of the home network: it names the address of one, or it
+/// has a name – where that leads is looked up when the person wants it opened. This device
+/// itself is none of them.
+pub fn may_be_home(url: &str) -> bool {
+    match place_of(url) {
+        Some(Place::Address(ip)) => home_ip(ip),
+        Some(Place::Name(name)) => name != "localhost" && !name.ends_with(".localhost"),
+        None => false,
+    }
+}
+
+/// Whether `url` names this device itself.
+pub fn is_here(url: &str) -> bool {
+    match place_of(url) {
+        Some(Place::Address(ip)) => ip.is_loopback() || ip.is_unspecified(),
+        Some(Place::Name(name)) => name == "localhost" || name.ends_with(".localhost"),
+        None => false,
+    }
+}
+
+/// Whose address or name stands in a web address, in one spelling (`3232235521`, `192.168.1`
+/// and `[::ffff:192.168.0.1]` are the same device).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Place {
+    /// An address.
+    Address(IpAddr),
+    /// A name, in small letters.
+    Name(String),
+}
+
+/// The place `url` names (`None`: it is no `http(s)` address).
+pub fn place_of(url: &str) -> Option<Place> {
+    let host = crate::url::host_of(url)?;
+    let host = host.trim_matches(['[', ']']).trim_end_matches('.');
+    Some(match parse_ip(host) {
+        Some(ip) => Place::Address(ip.to_canonical()),
+        None => Place::Name(host.to_owned()),
+    })
+}
+
 fn local_v4(v4: Ipv4Addr) -> bool {
     let [a, b, ..] = v4.octets();
     v4.is_loopback()
@@ -181,5 +235,60 @@ mod tests {
             check("https://user@evil.com@127.0.0.1/"),
             Err(Blocked::Invalid)
         );
+    }
+
+    #[test]
+    fn a_device_of_the_home_network_is_not_this_device_and_not_the_internet() {
+        let home = |ip: &str| home_ip(ip.parse().unwrap());
+        for yes in [
+            "10.0.0.1",
+            "172.16.5.5",
+            "192.168.178.1",
+            "169.254.3.4",
+            "fd00::1",
+            "::ffff:192.168.0.1",
+        ] {
+            assert!(home(yes) && local_ip(yes.parse().unwrap()), "{yes}");
+        }
+        for no in [
+            "127.0.0.1",
+            "0.0.0.0",
+            "169.254.169.254",
+            "100.64.0.1",
+            "224.0.0.251",
+            "255.255.255.255",
+            "172.32.0.1",
+            "8.8.8.8",
+            "::1",
+            "fe80::1",
+            "ff02::fb",
+            "::ffff:127.0.0.1",
+            "2606:4700::1111",
+        ] {
+            assert!(!home(no), "{no}");
+        }
+        for (url, may) in [
+            ("http://192.168.0.1/", true),
+            ("http://[fd00::1]:8080/x", true),
+            ("https://fritz.box/", true),
+            ("http://drucker/", true),
+            ("http://127.0.0.1:8096/", false),
+            ("http://127.1/", false),
+            ("http://localhost:631/", false),
+            ("http://a.localhost./", false),
+            ("http://[::1]/", false),
+            ("http://8.8.8.8/", false),
+            ("file:///etc/passwd", false),
+        ] {
+            assert_eq!(may_be_home(url), may, "{url}");
+        }
+        for here in ["http://127.1/", "http://[::1]/", "http://a.localhost./"] {
+            assert!(is_here(here), "{here}");
+        }
+        assert!(!is_here("http://192.168.0.1/") && !is_here("http://100.64.0.1/"));
+        let router = Place::Address(Ipv4Addr::new(192, 168, 0, 1).into());
+        for same in ["http://3232235521/", "https://[::ffff:c0a8:1]/x"] {
+            assert_eq!(place_of(same).as_ref(), Some(&router), "{same}");
+        }
     }
 }

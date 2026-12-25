@@ -236,7 +236,8 @@ fn the_service_reads_a_screen_file_and_gives_text_and_a_table() {
 }
 
 /// A screen with almost nothing on it: a clock, a sign, the charge. It was taken for a page that
-/// lies upside down (`13:57` became `LS:EL`), as the picture of the screen as well as in a file.
+/// lies upside down (`13:57` became `LS:EL`), as the picture of the screen as well as in a file:
+/// the signs beside the clock are poor letters, and the other way round the clock is read surely.
 #[test]
 fn a_nearly_empty_screen_is_not_turned_round() {
     let Some(dir) = std::env::var_os("ULTAR_OCR_MODELS") else {
@@ -263,4 +264,18 @@ fn a_nearly_empty_screen_is_not_turned_round() {
     let turned = wrong.iter().filter(|w| w.4.ends_with("true")).count();
     eprintln!("{} of 80 read otherwise: {wrong:#?}", wrong.len());
     assert_eq!(turned, 0, "{wrong:#?}");
+    for theme in [ThemeKind::Light, ThemeKind::Dark] {
+        for text in ["13:57", "10:01", "15:51"] {
+            let picture = common::bar(text, theme);
+            for screen in [true, false] {
+                let lines = engine.recognize(&picture, screen).unwrap();
+                let said: Vec<_> = lines.iter().map(|l| l.text.trim()).collect();
+                let upright = lines.iter().all(|l| l.strip.turn.cos() > 0.9);
+                assert!(
+                    upright && said.contains(&text),
+                    "{text} {theme:?}: {said:?}"
+                );
+            }
+        }
+    }
 }

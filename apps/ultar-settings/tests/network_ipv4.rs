@@ -14,6 +14,8 @@ use ultar_settings::state::DialogPurpose;
 use ultar_settings::App;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
+use ultar_ui::widgets::Label;
 
 fn wired() -> Shared {
     let world = board_world(1, false);
@@ -132,6 +134,10 @@ fn a_fixed_address_is_checked_at_its_fields_and_kept() {
     assert_eq!(last(&world), "net.keep_ipv4 eth0");
     assert!(app.view.node(Act::NetKeep).is_none(), "nothing waits");
     assert_eq!(method(&world), AddressMethod::Static, "kept");
+    // which the card says in a row like the others, not in a bare text at its edge
+    let fixed = Label::key("app.settings.net.fixed");
+    let mut shown = app.ui.a11y_tree().into_iter();
+    assert!(shown.any(|n| n.name.as_ref() == Some(&fixed) && n.role == Role::Row));
     // back to DHCP: on trial as well, taken back at once with "Go back now"
     press(&mut app, Act::NetDhcp(0));
     assert_eq!(last(&world), "net.try_ipv4 eth0 dhcp");

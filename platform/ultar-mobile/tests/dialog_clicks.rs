@@ -312,6 +312,38 @@ fn the_cameras_microphone_question_has_two_answers() {
     );
 }
 
+/// The browser wants to open an address in the home network (OFFEN-PLAN 2.10b): the question
+/// names it and offers "this time".
+#[test]
+fn the_browsers_question_for_an_address_at_home_has_three_answers() {
+    use ultar_bus::messages::sysdialog::REASON_LOCAL_SITE;
+    use ultar_bus::{Text, TextArg};
+    let site = TextArg::Verbatim("192.168.0.1".into());
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let mut d = Dialogs::default();
+        let question = Question::Permission(AskPermission {
+            app_id: "browser".into(),
+            app_name: "app.browser".into(),
+            permission: Permission::LocalNetwork,
+            reason: Some(Text::key(REASON_LOCAL_SITE).with(site.clone())),
+        });
+        d.ask(1, question, 0);
+        let tr = ultar_mobile::i18n::translator(lang).unwrap();
+        let env = PaintEnv::new(lang, ThemeKind::Dark);
+        let mut ui = Ui::new(env, InputMode::Touch, Size::new(360.0, 760.0), tr).unwrap();
+        let built = build(&mut ui, &d, 0).unwrap().unwrap();
+        assert!(built.node(DialogClick::AllowOnce).is_some(), "{lang:?}");
+        let names = ui.a11y_tree().into_iter().filter_map(|n| n.name);
+        let names = names.map(|l| l.resolve(ui.translator()).into_owned());
+        let said = names.collect::<Vec<_>>().join("\n");
+        assert!(said.contains("192.168.0.1"), "{lang:?}: {said}");
+        assert!(!said.contains("local_site"), "{lang:?}: a key: {said}");
+        let once = Answer::Permission(Decision::AllowOnce);
+        let reply = vec![DialogEffect::Reply(1, once)];
+        assert_eq!(tap(&mut d, DialogClick::AllowOnce), reply);
+    }
+}
+
 /// Forgetting what the helper keeps (board CompactHelperMemory) needs the tap; "Cancel" and
 /// nobody answering keep it. Only Settings may ask.
 #[test]

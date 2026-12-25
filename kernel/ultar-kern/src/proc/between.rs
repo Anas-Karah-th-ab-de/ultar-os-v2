@@ -13,10 +13,28 @@ const TICK_MS: u64 = 10;
 /// When it was last done here.
 static DONE: AtomicU64 = AtomicU64::new(0);
 
+/// This core stands still, its interrupts off, until a sibling of the thread that just came into the kernel here is
+/// done there (`paging/mark.rs`): it may be storing a large file for half a minute. Called in a loop; `next`: when the
+/// work is due (ms since the start, 0 at first).
+///
+/// The work needs nothing of the address space that is waited for: core 0 does the same between two programs, where
+/// it has none (`run_all`). Devices are not set up here: that may wait for a disk, too.
+pub fn standing(next: &mut u64) {
+    let now = crate::arch::uptime_ms();
+    if now >= *next && core::mem::replace(next, now + TICK_MS) != 0 {
+        work(crate::socket::poll_running);
+    }
+}
+
 /// Between two pieces of a long system call. The caller holds no lock of a device, of the file systems or of the heap
 /// (the content or the name of a file is none of these: nothing here looks at files). While the table of processes
 /// is taken – perhaps by the caller – nothing is done.
 pub fn pieces() {
+    work(crate::socket::poll);
+}
+
+/// What this core owes the rest, with this look at the network.
+fn work(network: fn()) {
     if super::PROCS.try_lock().is_none() {
         return;
     }
@@ -29,7 +47,7 @@ pub fn pieces() {
             crate::heap::kernel(|| {
                 crate::drivers::gen_xhci::irq::timer_pump();
                 crate::eingabe::pumpen();
-                crate::socket::poll();
+                network();
                 crate::syscall::poll_input();
             });
         }
