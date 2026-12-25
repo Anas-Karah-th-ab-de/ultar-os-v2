@@ -1,6 +1,8 @@
 //! Small media files made in memory, for the tests here and of the crates on top (feature
 //! `fixtures`).
 
+pub mod subtitles;
+
 use mp4::{AvcConfig, MediaConfig, Mp4Config, Mp4Sample, Mp4Writer, TrackConfig, TrackType};
 use openh264::encoder::Encoder;
 use openh264::formats::{RgbSliceU8, YUVBuffer};
