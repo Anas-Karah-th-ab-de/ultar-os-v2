@@ -469,7 +469,7 @@ fn the_bluetooth_page_says_that_a_headset_gives_no_sound_yet() {
 /// The sheet of the clock claims nothing about appointments the calendar service did not say.
 #[test]
 fn the_calendar_says_when_the_day_could_not_be_read() {
-    let mut h = Harness::with(served().shell.d, Lang::En, ThemeKind::Dark);
+    let mut h = served();
     let mut says = |unread| {
         h.shell.d.svc.day = None;
         h.shell.d.svc.more.day_unread = unread;
@@ -479,8 +479,8 @@ fn the_calendar_says_when_the_day_could_not_be_read() {
         let said = labels.flatten().map(|l| l.resolve(&h.shell.tr));
         let said: Vec<String> = said.map(|text| text.into_owned()).collect();
         h.click_bar(Target::Clock);
-        ["No appointments today", "Appointments could not be read"]
-            .map(|text| said.iter().any(|line| line == text))
+        ["desk.cal.no_events", "desk.cal.unread"]
+            .map(|key| said.iter().any(|line| *line == h.shell.tr.t(key)))
     };
     assert_eq!(says(None), [true, false]);
     assert_eq!(says(Some((2026, 11, 22))), [false, true]);
