@@ -69,7 +69,7 @@ klick Wie die Ausgabe in Gebrauch #-1
 rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0
-klick =Audio #-1
+klick =Audio #1
 esp? links=-99 :: TON STAND
 foto wie-vorher
 == gespraech Das Headset für Gespräche wählen: die Musik bleibt, wo sie ist
