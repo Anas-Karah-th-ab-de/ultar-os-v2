@@ -37,6 +37,15 @@ fn read(w: &World) -> String {
     text.trim().to_owned()
 }
 
+/// Waits until the file is written: under load that takes longer.
+fn written(there: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !there() {
+        assert!(Instant::now() < end, "nothing was saved");
+        std::thread::sleep(SLOW);
+    }
+}
+
 fn ended(a: &mut App) {
     let end = Instant::now() + Duration::from_secs(20);
     while a.saving() {
@@ -166,12 +175,12 @@ fn a_button_that_is_held_outlives_the_end_of_the_save() {
     a.ui.layout();
     let (pos, button) = (a.ui.rect(undo).unwrap().center(), PointerButton::Primary);
     a.ui.handle(Event::PointerDown { pos, button });
-    std::thread::sleep(SLOW * 4);
+    written(|| {
+        let file = ultar_office::docx::read(&std::fs::read(w.file()).unwrap());
+        file.is_ok_and(|doc| doc.to_text().trim() == "neu alt")
+    });
     a.poll_saves().unwrap();
-    assert!(
-        read(&w) == "neu alt" && a.saving(),
-        "it ended, and that waits"
-    );
+    assert!(a.saving(), "it ended, and that waits");
     let actions = a.ui.handle(Event::PointerUp { pos, button }).actions;
     a.actions(actions).unwrap();
     assert_ne!(text(&a, 0), "neu alt");

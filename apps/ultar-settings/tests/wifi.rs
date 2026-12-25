@@ -231,10 +231,15 @@ fn a_second_click_on_forget_spares_the_network_that_moved_up() {
         let forgot = all.iter().filter_map(|l| l.strip_prefix("net.forget "));
         forgot.map(str::to_owned).collect::<Vec<_>>()
     };
+    let settle = |app: &mut App, s| {
+        let rows = &mut app.state.status.lines.forget;
+        rows.set_settle(std::time::Duration::from_secs(s));
+    };
+    settle(&mut app, 3600);
     press(&mut app, Act::WifiForget(0));
     press(&mut app, Act::WifiForget(0));
     assert_eq!(forgotten(&world), ["cafe"]);
-    std::thread::sleep(std::time::Duration::from_millis(520));
+    settle(&mut app, 0);
     press(&mut app, Act::WifiForget(0));
     assert_eq!(forgotten(&world), ["cafe", "home"]);
 }
