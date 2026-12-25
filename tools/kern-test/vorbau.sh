@@ -117,7 +117,7 @@ bau_kern-start() {
 # the test programs beside the image's programs, <package>:<example>; and programs the build computer runs, <package>:<bin>
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
   ultar-desktop:desktoptest phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
-  ultar-powerd:dienstetest ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
+  ultar-powerd:dienstetest ultar-hal-gfx:helligkeit ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
   ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest \
   ultar-mesh:meshpaar ultar-catalog:catalog-sign"
 HOST_PROGRAMME="ultar-driverpkg:udrv ultar-ext4grow:ultar-ext4grow ultar-luks:ultar-luks ultar-modelpack:ultar-modelpack \

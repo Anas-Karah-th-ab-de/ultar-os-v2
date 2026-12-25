@@ -83,7 +83,7 @@ pub fn light(
 }
 
 /// The first output no pipe drives whose monitor answers, with its link.
-fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
+pub(super) fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
     let mut busy: alloc::vec::Vec<u8> = dev
         .pipes
         .iter()
@@ -309,7 +309,8 @@ pub fn hotplug_poll() {
     let Some(dev) = g.as_mut() else {
         return;
     };
-    if dev.poll_hotplug() == 0 {
+    super::sleep::again(dev);
+    if super::sleep::resting() || dev.poll_hotplug() == 0 {
         return;
     }
     if lit_changed(dev) {

@@ -231,6 +231,9 @@ pub fn pipes_text() -> Option<String> {
     use ultar_intel_display::{tc, Hw};
     let mut g = DEVICE.try_lock()?;
     let dev = g.as_mut()?;
+    if sleep::resting() {
+        return Some(String::from("at rest"));
+    }
     let ver = dev.plat.display_ver;
     let mut out: alloc::vec::Vec<String> = alloc::vec::Vec::new();
     for p in 0..dev.plat.pipes {

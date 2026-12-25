@@ -100,7 +100,10 @@ fn desk(tag: &str) -> Desk {
 
 impl Desk {
     fn kernel_says(&self, lines: &str) {
-        std::fs::write(&self.control, format!("pcie ask\n{lines}")).unwrap();
+        // whoever reads the kernel's file gets one text whole, never the beginning of the next
+        let next = self.control.with_extension("next");
+        std::fs::write(&next, format!("pcie ask\n{lines}")).unwrap();
+        std::fs::rename(&next, &self.control).unwrap();
         // the kernel's event wakes the daemon; here a call does
         self.bus.call(&External {}, WAIT).unwrap();
         self.bus.call(&External {}, WAIT).unwrap();

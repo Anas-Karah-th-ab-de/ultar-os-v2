@@ -26,7 +26,7 @@ pub(super) fn remove(d: &PciDev) -> Result<(), String> {
     let gt = super::gt_start::leave();
     let Some(mut dev) = DEVICE.lock().take() else { return Ok(()) };
     super::second::leave(&mut dev);
-    super::sleep::forget_all();
+    super::sleep::forget_all(&mut dev);
     let dark = dev.let_go();
     super::panel::forget();
     // what is still scanned out stays the device's

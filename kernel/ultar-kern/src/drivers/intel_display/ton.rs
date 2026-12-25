@@ -101,7 +101,7 @@ pub fn poll() {
     }
     NEXT.store(now + 500, Ordering::Relaxed);
     let Some(mut g) = DEVICE.try_lock() else { return };
-    let Some(dev) = g.as_mut().filter(|d| d.plat.can_modeset()) else { return };
+    let Some(dev) = g.as_mut().filter(|d| d.plat.can_modeset() && !sleep::resting()) else { return };
     dev.sound_power();
     let Some(s) = dev.silent() else { return };
     let frames = regs::pipe(s.pipe, regs::FRMCOUNT);
@@ -109,6 +109,11 @@ pub fn poll() {
     crate::kprintln!("[intel-display] pipe {} port {}: sound to {:?}, {:?}", s.pipe, s.port, s.eld.name, s.out);
     PLAYING.lock().push(s);
     SERIAL.fetch_add(1, Ordering::Relaxed);
+}
+
+/// The display core loses its power, and the clock between the two halves with it.
+pub(super) fn core_off() {
+    POWERED.store(false, Ordering::Relaxed);
 }
 
 /// `-ton`: every sound ends, the pictures stay.

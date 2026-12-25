@@ -5,15 +5,23 @@
 //! Windows. What the screen showed (timing, plane, buffer) is kept, so it comes back with the
 //! same picture; `/dev/fbN` stays, the compositor keeps drawing into it. A monitor pulled while
 //! off is noticed when it is switched on again: it is then turned off for good (uevent remove).
+//!
+//! The last running screen goes off only with the word `sparen` (`guard::more`; no machine has proven it yet). Then the
+//! display core rests as well (`ultar_intel_display::rest`), and a screen that does not come back is tried again every
+//! two seconds, at another socket too ([`again`]): nobody is left in front of a dark device.
 
-use super::device::Device;
-use super::DEVICE;
+use super::device::{Device, Output};
+use super::hdmi::Link;
+use super::{guard, DEVICE};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_intel_display::mode::Timing;
+use ultar_intel_display::optin::More;
 use ultar_intel_display::plane::PlaneConfig;
+use ultar_intel_display::{init, rest, Error};
 
 /// A screen that is off but stays.
 #[derive(Clone, Copy, Debug)]
@@ -37,9 +45,69 @@ fn find(idx: u8) -> Option<Asleep> {
     ASLEEP.lock().iter().copied().find(|a| a.idx == idx)
 }
 
-/// The driver leaves the device: no screen waits to come back.
-pub(super) fn forget_all() {
+/// The display core has no power: its registers say nothing and take nothing.
+static RESTING: AtomicBool = AtomicBool::new(false);
+/// Screen 0 shall be on and did not come back yet; when it is tried next (uptime, ms).
+static MISSING: AtomicBool = AtomicBool::new(false);
+static NEXT_TRY: AtomicU64 = AtomicU64::new(0);
+
+/// Whether the display core rests (nothing may look at its registers).
+pub(super) fn resting() -> bool {
+    RESTING.load(Ordering::Relaxed)
+}
+
+/// The driver leaves the device: no screen waits to come back, and the core has power.
+pub(super) fn forget_all(dev: &mut Device) {
+    let _ = dev.rise(0);
+    MISSING.store(false, Ordering::Relaxed);
     ASLEEP.lock().clear();
+}
+
+impl Device {
+    /// Every screen is off: the display core rests.
+    fn rest(&mut self) {
+        super::ton::core_off();
+        let r = rest::down(&mut self.mmio, self.plat.pipes);
+        RESTING.store(true, Ordering::Relaxed);
+        match r {
+            Ok(()) => crate::kprintln!("[intel-display] every screen is off, the display core rests"),
+            // (half way down: what follows is the same way up)
+            Err(e) => crate::kprintln!("[intel-display] every screen is off, the display core does not rest: {e}"),
+        }
+    }
+
+    /// The display core has power again, ready for a mode with this pixel clock (kHz).
+    fn rise(&mut self, clock: u32) -> Result<(), Error> {
+        if !RESTING.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        rest::up(&mut self.mmio);
+        init::core_init(&mut self.mmio, clock, false)?;
+        RESTING.store(false, Ordering::Relaxed);
+        self.rearm();
+        Ok(())
+    }
+
+    /// The output that takes the picture of screen `a` now: its own, or another one whose monitor has the same mode
+    /// size (it was plugged into another socket while the device was dark).
+    fn way_for(&mut self, a: &Asleep) -> Result<(Output, Link, Timing), String> {
+        let own = self.outputs.iter().copied().find(|o| o.port == a.port);
+        if let Some((o, l)) = own.and_then(|o| self.link_of(o).map(|l| (o, l))) {
+            return match l.carries(&a.timing) {
+                true => Ok((o, l, a.timing)),
+                false => Err(String::from("the monitor does not take the mode any more")),
+            };
+        }
+        let none = || String::from("the monitor does not answer");
+        if a.idx != 0 {
+            return Err(none());
+        }
+        let (o, l) = super::second::free_output(self).ok_or_else(none)?;
+        let size = (a.timing.hdisplay, a.timing.vdisplay);
+        let modes = self.read_sink(o, None).modes;
+        let t = modes.into_iter().find(|t| (t.hdisplay, t.vdisplay) == size && l.carries(t));
+        t.map(|t| (o, l, t)).ok_or_else(|| String::from("the monitor has no mode of this size"))
+    }
 }
 
 /// Surfaces of screens that are off: their buffers stay.
@@ -109,8 +177,8 @@ pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
         .enumerate()
         .filter(|(q, r)| r.active && *q as u8 != p)
         .count();
-    if others == 0 {
-        return Err(String::from("the last running screen stays on"));
+    if others == 0 && !guard::more().has(More::SAVING) {
+        return Err(String::from("the last running screen stays on (word sparen)"));
     }
     let rt = dev.pipes[p as usize];
     if dev.keeps(rt.port) {
@@ -129,6 +197,9 @@ pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
         "[intel-display] screen {idx} off (pipe {p}, port {})",
         rt.port
     );
+    if others == 0 {
+        dev.rest();
+    }
     Ok(())
 }
 
@@ -137,20 +208,16 @@ pub(super) fn wake(dev: &mut Device, idx: u8) -> Result<(), String> {
     let Some(a) = find(idx) else {
         return Ok(());
     };
-    let link = dev
-        .outputs
-        .iter()
-        .copied()
-        .find(|o| o.port == a.port)
-        .and_then(|o| dev.link_of(o).map(|l| (o, l)));
-    let r = match link {
-        Some((o, l)) if l.carries(&a.timing) => dev
-            .modeset_link(a.pipe, o, a.timing, a.plane, l)
-            .map_err(|e| format!("mode set failed: {e}")),
-        Some(_) => Err(String::from("the monitor does not take the mode any more")),
-        None => Err(String::from("the monitor does not answer")),
-    };
-    ASLEEP.lock().retain(|x| x.idx != idx);
+    let r = relight(dev, &a);
+    let running = dev.pipes.iter().any(|r| r.active);
+    if idx == 0 {
+        // the only screen: it is tried again until it is there
+        MISSING.store(r.is_err() && !running, Ordering::Relaxed);
+        NEXT_TRY.store(crate::arch::uptime_ms() + 2000, Ordering::Relaxed);
+    }
+    if r.is_ok() || idx != 0 || running {
+        ASLEEP.lock().retain(|x| x.idx != idx);
+    }
     match r {
         Ok(()) => {
             crate::kprintln!("[intel-display] screen {idx} on (pipe {})", a.pipe);
@@ -164,6 +231,23 @@ pub(super) fn wake(dev: &mut Device, idx: u8) -> Result<(), String> {
             dev.release_unshown(&[]);
             Err(e)
         }
+    }
+}
+
+fn relight(dev: &mut Device, a: &Asleep) -> Result<(), String> {
+    dev.rise(a.timing.clock).map_err(|e| format!("the display core does not start: {e}"))?;
+    let (o, l, t) = dev.way_for(a)?;
+    dev.modeset_link(a.pipe, o, t, a.plane, l).map_err(|e| format!("mode set failed: {e}"))
+}
+
+/// From the look at the connectors: the only screen, wanted and still dark, is tried again.
+pub(super) fn again(dev: &mut Device) {
+    let now = crate::arch::uptime_ms();
+    if !MISSING.load(Ordering::Relaxed) || now < NEXT_TRY.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Err(e) = wake(dev, 0) {
+        crate::kprintln!("[intel-display] screen 0 still dark: {e}");
     }
 }
 
