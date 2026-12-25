@@ -12,7 +12,8 @@
    START=<Text>: am Anfang auf diesen Text statt auf die Eingabeaufforderung warten (Kern ohne Konsole, konsole-zu.sh),
    höchstens ANFANG s (60).
    "=text" sendet genau diese Zeichen ohne Enter und wartet nicht (einzelne Tasten; danach "?text" oder "%<s>").
-   "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses)."""
+   "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses).
+   WIRT=1: am Ende eine Zeile, wie lange QEMU Prozessoren des Wirts hatte und wie lange es auf einen wartete (mehrkern.sh)."""
 import atexit, codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
 img = sys.argv[1]
@@ -89,6 +90,18 @@ for c in cmds:
         continue
     p.stdin.write(c.encode() + b"\r"); p.stdin.flush()
     read_until(os.environ.get("UNTIL", "PROMPT"), float(os.environ.get("WAIT", "40")))
+# how short of processors the host is: what QEMU's threads used of them, and what they waited in the host's queues
+if os.environ.get("WIRT") == "1" and p.poll() is None:
+    rechnete = wartete = 0
+    for t in os.listdir(f"/proc/{p.pid}/task"):
+        try:
+            with open(f"/proc/{p.pid}/task/{t}/schedstat") as f:
+                a = [int(x) for x in f.read().split()]
+            rechnete, wartete = rechnete + a[0] / 1e9, wartete + a[1] / 1e9
+        except (OSError, ValueError, IndexError):  # a thread that just ended, a host without these numbers
+            continue
+    print(f"\nWIRT: QEMU rechnete {rechnete:.0f} s und wartete {wartete:.0f} s auf einen Prozessor "
+          f"({100 * wartete / max(rechnete + wartete, 1):.0f} %)", flush=True)
 # QEMU ended by itself (power off, or reset with -no-reboot): report it for tools/kern-test/ausschalten.sh
 rc = p.poll()
 if rc is None:

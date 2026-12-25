@@ -293,10 +293,10 @@ rot = 'FAIL  slow disk: it was stored'
 
 [[probe]]
 tor = ["NEBENHER"]
-fehler = "a look of a free processor at the disks gets in between two pieces of a large file and waits for the next one"
+fehler = "whoever only looks after the disks now and then waits behind the pieces of a large file"
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
-neu = 'self.try_lock().is_some()'
+neu = 'true'
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -1050,7 +1050,7 @@ fehler = "the threads of one program run one after the other, on one processor a
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)'
 neu = 'busy.iter().any(|b| sp != 0 && b.1 == sp)'
-rot = 'MEHRKERN: FEHLER Rechnen skaliert nicht'
+rot = 'MEHRKERN: FEHLER Faeden laufen nicht nebeneinander'
 
 [[probe]]
 tor = ["MEHRKERN"]

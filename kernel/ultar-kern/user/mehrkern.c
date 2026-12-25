@@ -36,6 +36,26 @@ static double lauf(int n) {
   return now() - a;
 }
 
+// ---- 1b: all threads at the same time: a token goes round, and each thread spins until it is its turn. On processors of
+// their own a round takes less than a microsecond, and there is time for thousands however little a busy host gives the
+// machine under test. A thread that waits for a processor gets it with the next tick (10 ms): 25 rounds a second, no more
+enum { RUNDEN = 2000 };
+static atomic_long marke; static atomic_int genug; static int reihe;
+static void *reihum(void *a) {
+  long i = (long)(uintptr_t)a, m;
+  while (!atomic_load(&genug))
+    if ((m = atomic_load(&marke)) % reihe == i) atomic_store(&marke, m + 1); else __builtin_ia32_pause();
+  return 0;
+}
+static long nebeneinander(int n) {
+  pthread_t t[64]; double a = now(); reihe = n;
+  for (int i = 0; i < n; i++) pthread_create(&t[i], 0, reihum, (void *)(uintptr_t)i);
+  while (now() - a < 5 && atomic_load(&marke) < (long)RUNDEN * n) usleep(20000);
+  atomic_store(&genug, 1);
+  for (int i = 0; i < n; i++) pthread_join(t[i], 0);
+  return atomic_load(&marke) / n;
+}
+
 // ---- 2: threads map, touch, protect and unmap memory at the same time; a lock counts exactly
 static pthread_mutex_t schloss = PTHREAD_MUTEX_INITIALIZER;
 static long gezaehlt; static atomic_long atomar;
@@ -126,32 +146,31 @@ int main(int argc, char **argv) {
   long cpus = sysconf(_SC_NPROCESSORS_ONLN);
   int n = argc > 1 ? atoi(argv[1]) : (cpus > 8 ? 8 : (int)cpus);
   if (n < 2) { printf("MEHRKERN: nur %ld Kern – nichts zu pruefen\n", cpus); return 1; }
-  double one = lauf(1), many = lauf(n);
-  // n threads do n times the work: on n cores in about the time of one
-  double gewinn = one * n / many;
+  long runden = nebeneinander(n);
+  CHECK(runden >= RUNDEN, "Faeden laufen nicht nebeneinander (%ld Runden durch %d Faeden)", runden, n);
+  double one = lauf(1), many = lauf(n), ziel = 1.0 + (n - 1) * 0.5;
   // what all looks together can have cost at most: every thread computing from start to end
-  double hoechstens = one + many * n, einer = kleiner(one, many); int blicke = 1;
-  // a busy host takes cores away from the machine under test, which only ever makes the gain smaller:
-  // the best of a few looks counts; a kernel that keeps threads on one core never gets past x1
-  for (int r = 0; r < 5 && gewinn <= 1.0 + (n - 1) * 0.5; r++) {
-    printf("MEHRKERN: Gewinn x%.2f, noch einmal\n", gewinn);
+  double hoechstens = one + many * n; int blicke = 1;
+  // n threads do n times the work: on n cores in about the time of one. A busy host takes cores away from the machine
+  // under test, now from the one thread, now from the many: of a few looks the shortest time of each counts
+  for (int r = 0; r < 5 && one * n / many <= ziel; r++) {
+    printf("MEHRKERN: Gewinn x%.2f, noch einmal\n", one * n / many);
     sleep(2);
     double o = lauf(1), m = lauf(n);
     hoechstens += o + m * n; blicke++;
-    einer = kleiner(einer, kleiner(o, m));
-    if (o * n / m > gewinn) { one = o; many = m; gewinn = o * n / m; }
+    one = kleiner(one, o); many = kleiner(many, m);
   }
+  double gewinn = one * n / many;
   printf("MEHRKERN: 1 Faden %.2f s, %d Faeden %.2f s, Gewinn x%.2f (%ld Kerne)\n", one, n, many, gewinn, cpus);
-  CHECK(gewinn > 1.0 + (n - 1) * 0.5, "Rechnen skaliert nicht (x%.2f mit %d Faeden)", gewinn, n);
+  CHECK(gewinn > ziel, "Rechnen skaliert nicht (x%.2f mit %d Faeden)", gewinn, n);
 
   // the processor time of that work, of every look, is on the books (getrusage, the CPU clock, /proc, times)
   struct rusage ru; getrusage(RUSAGE_SELF, &ru);
   double cpu = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
   struct timespec ct; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ct);
-  // (`einer`: the work of one thread, held up least – it was never longer at it than the shortest look took. The look with the
-  // best gain can be the one whose single thread a busy host held up: by its time more was due than all threads can have had,
-  // 14.8 s of 10.5 s, 25.12.2026)
-  double uhr = ct.tv_sec + ct.tv_nsec / 1e9, soll = einer * (n + 1) * blicke;
+  // (the work of one thread took no longer than the shortest look: so this is never more than all threads can have had. By
+  // the time of a single thread that a busy host held up, 14.8 s of 10.5 s were due, 25.12.2026)
+  double uhr = ct.tv_sec + ct.tv_nsec / 1e9, soll = kleiner(one, many) * (n + 1) * blicke;
   struct tms tm; times(&tm);
   long stat_u = -1; { FILE *f = fopen("/proc/self/stat", "r"); if (f) { if (fscanf(f, "%*d %*s %*c %*d %*d %*d %*d %*d %*d %*d %*d %*d %*d %ld", &stat_u) != 1) stat_u = -1; fclose(f); } }
   printf("MEHRKERN: Rechenzeit getrusage %.2f s, Uhr %.2f s, times %.2f s, /proc %.2f s (erwartet um %.2f s, hoechstens %.2f s)\n", cpu, uhr, (tm.tms_utime + tm.tms_stime) / 100.0, stat_u / 100.0, soll, hoechstens);
@@ -183,6 +202,9 @@ int main(int argc, char **argv) {
   getrusage(RUSAGE_CHILDREN, &ru);
   CHECK(ru.ru_utime.tv_sec * 1000000 + ru.ru_utime.tv_usec > 20000, "Rechenzeit der Kinder fehlt (%ld us)", (long)(ru.ru_utime.tv_sec * 1000000 + ru.ru_utime.tv_usec));
 
+  // all threads ran at the same time and had a processor most of the time, by the books, and still it took them too long:
+  // the host held this machine up, or the kernel took the time for itself. mehrkern.sh knows which
+  if (fails == 1 && gewinn <= ziel && cpu > hoechstens * 0.7) printf("MEHRKERN: nur der Gewinn fehlt\n");
   if (fails) { printf("MEHRKERN: %d FEHLER\n", fails); return 1; }
   printf("MEHRKERN: ALLES OK\n");
   return 0;
