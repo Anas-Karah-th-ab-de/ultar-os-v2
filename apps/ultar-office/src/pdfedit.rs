@@ -286,6 +286,12 @@ impl Tail {
         })
     }
 
+    /// The object the trailer names as `key`.
+    fn named(&self, key: &[u8]) -> Option<ObjRef> {
+        let entry = self.keep.iter().find(|(k, _)| k == key);
+        entry.and_then(|(_, v)| *raw::items(v)?.first().map(|(_, r)| r)?)
+    }
+
     /// The trailer entries of the update (without `/Size` and the stream's own).
     fn entries(&self, size: u32) -> Vec<u8> {
         let mut out = format!("/Size {size} /Prev {}", self.prev).into_bytes();
