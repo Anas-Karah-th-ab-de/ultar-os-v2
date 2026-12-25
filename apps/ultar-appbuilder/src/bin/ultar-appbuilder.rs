@@ -37,7 +37,8 @@ fn worker() -> (Sender<Command>, Receiver<Event>) {
             ultar_bus::Client::connect(Path::new(&p), ultar_bus::ClientOptions::named(APP_ID)).ok()
         });
         let install = |p: &Path| match &bus {
-            Some(b) => ultar_appbuilder::package::install(b, p),
+            Some(b) => ultar_appbuilder::devkey::load_or_create(&data)
+                .and_then(|key| ultar_appbuilder::package::install(b, p, &key)),
             None => Err(AppError::NoLauncher),
         };
         for cmd in cmd_rx {

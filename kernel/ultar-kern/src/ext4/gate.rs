@@ -23,19 +23,21 @@ const NAMES: [(usize, u64, &str); 9] = [
     (100, 0x4000, "shared_blocks"),
 ];
 
-/// How files and directory entries of a file system look.
+/// How files and directory entries of a file system look, and whether a link among them leads on.
 #[derive(Clone, Copy)]
 pub(super) struct Form {
     /// Files are made of extents (feature `extent`), else of block numbers (ext2, ext3).
     pub extents: bool,
     /// An entry says what it names (feature `filetype`), else that byte stays 0.
     pub kinds: bool,
+    /// The data disk ([`super::Ext4::plain`]): a name with a link in it is not found here.
+    pub plain: bool,
 }
 
 impl Form {
     /// From the superblock's `s_feature_incompat`.
     pub(super) fn of(incompat: u64) -> Form {
-        Form { extents: incompat & 0x40 != 0, kinds: incompat & 0x2 != 0 }
+        Form { extents: incompat & 0x40 != 0, kinds: incompat & 0x2 != 0, plain: false }
     }
 }
 

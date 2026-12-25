@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "Ultar OS camera: live picture, photos, and a document scanner (edges found, straightened, cleaned, saved as PDF)"
+description = "Ultar OS camera: live picture, photos, and a document scanner (edges found, straightened, cleaned, saved as PDF, its text read)"
 
 [lib]
 name = "ultar_camera"
@@ -30,6 +30,10 @@ zune-jpeg = "0.5"
 jpeg-encoder = "0.6"
 # QR codes and the bar codes on goods.
 ultar-codes = { path = "../../platform/ultar-codes" }
+# "Read text": the text recognition service and the card with what was read.
+ultar-textscan = { path = "../ultar-textscan" }
+# The PDF of scanned pages, with their words as text nobody sees.
+ultar-office = { path = "../ultar-office" }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }

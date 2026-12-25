@@ -7,6 +7,7 @@
 
 mod app_look;
 mod behaviour;
+pub mod beside;
 mod capture;
 mod clip_origin;
 mod cursor;

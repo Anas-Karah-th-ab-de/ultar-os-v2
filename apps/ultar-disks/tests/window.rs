@@ -163,6 +163,37 @@ fn the_question_opens_under_the_pointer_in_a_low_window() {
     }
     assert_eq!(app.asking(), Some("sdb1"));
     assert_eq!(app.ui.focused(), app.button(&Target::Name));
+    // what is lost is read without scrolling, right above the button that does it
+    let go = app.ui.rect(app.button(&Target::Go).unwrap()).unwrap();
+    assert!(go.y + go.h <= h as f32, "{go:?}");
+    let lost = lost_line(&mut app).expect("the warning");
+    assert!(lost.y > 0.0 && lost.y + lost.h <= go.y, "{lost:?} {go:?}");
+    shot(&mut app, "disks-en-low.png");
+    // a choice below: rolled there and chosen, it stays under the pointer
+    let system = |app: &DisksApp| {
+        let node = app.button(&Target::FileSystem).unwrap();
+        app.ui.rect(node).unwrap()
+    };
+    let top = system(&app).y;
+    let pos = Point::new(w as f32 / 2.0, h as f32 / 2.0);
+    for _ in 0..3 {
+        app.ui.handle(Event::Scroll { pos, lines: 3.0 });
+    }
+    app.ui.layout();
+    let rolled = system(&app).y;
+    assert!(rolled < top - 100.0, "{top} {rolled}");
+    choose(&mut app, Target::FileSystem, 2);
+    app.ui.layout();
+    assert_eq!(system(&app).y, rolled);
+}
+
+/// Where the line stands that says what formatting deletes.
+fn lost_line(app: &mut DisksApp) -> Option<ultar_ui::Rect> {
+    let tree = app.ui.a11y_tree();
+    let tr = app.ui.translator();
+    let says = |l: &ultar_ui::widgets::Label| l.resolve(tr).contains("will be deleted");
+    let node = tree.iter().find(|n| n.name.as_ref().is_some_and(says))?;
+    app.ui.rect(node.id)
 }
 
 #[test]

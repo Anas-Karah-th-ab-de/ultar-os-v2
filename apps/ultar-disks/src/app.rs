@@ -76,7 +76,10 @@ pub enum Target {
 const COMPACT: f32 = 600.0;
 /// What the question needs besides its scrolling part: title, buttons, margins.
 const CHROME: f32 = 220.0;
-/// The scrolling part of the question at most (its content on a wide window).
+/// What the warning above the buttons needs.
+const LOST: f32 = 60.0;
+/// The scrolling part of the question at least and at most (its content on a wide window).
+const BODY_MIN: f32 = 160.0;
 const BODY_MAX: f32 = 600.0;
 /// How its content is laid out: the scrollbar has its own room at the end.
 const BODY: Flex = Flex::column().gap(Space::S12).padding(Padding {
@@ -163,6 +166,8 @@ pub struct DisksApp {
     plates: plates::Plates,
     /// The scrolling list of the page shown.
     list: NodeId,
+    /// The choices of the open question, where they scroll.
+    choices: Option<NodeId>,
 }
 
 impl DisksApp {
@@ -170,6 +175,7 @@ impl DisksApp {
     pub fn new(ui: Ui, port: Box<dyn Drives>) -> Result<DisksApp, UiError> {
         let mut app = DisksApp {
             list: ui.root(),
+            choices: None,
             plates: plates::Plates::default(),
             ui,
             port,
@@ -506,6 +512,8 @@ impl DisksApp {
             hit.map(|(_, target)| target.clone())
         });
         let offset = self.ui.scroll_offset(self.list).ok();
+        let choices = self.choices.take();
+        let rolled = choices.and_then(|c| self.ui.scroll_offset(c).ok());
         self.build()?;
         if let Some(offset) = offset {
             self.ui.set_scroll_offset(self.list, offset)?;
@@ -524,6 +532,10 @@ impl DisksApp {
             // behind the question that has just opened it cannot be there: the question has it
             // then (QEMU, 25.12.2026: as an error it ended the app at a click on "Format…")
             let _ = self.ui.focus(node);
+        }
+        // the person stays at the choice just made: the question is built anew with each
+        if let (Some(choices), Some(offset)) = (self.choices, rolled) {
+            self.ui.set_scroll_offset(choices, offset)?;
         }
         Ok(())
     }

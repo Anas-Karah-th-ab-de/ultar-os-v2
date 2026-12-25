@@ -13,6 +13,7 @@ appbuilder.key.title = Entwicklerschlüssel
 appbuilder.key.id = Schlüsselkennung: { $id }
 appbuilder.key.public = Öffentlicher Schlüssel: { $key }
 appbuilder.key.trust = Damit dieses Gerät Ihre Pakete annimmt, muss ein Administrator diesen öffentlichen Schlüssel als { $file } zu den vertrauenswürdigen Schlüsseln hinzufügen.
+appbuilder.key.here = Dieses Gerät installiert das Paket, wenn ein Administrator es bestätigt. Andere Geräte nehmen es erst an, wenn dort ein Administrator diesen öffentlichen Schlüssel als { $file } zu den vertrauenswürdigen Schlüsseln hinzufügt.
 appbuilder.issue.no-manifest = Im Ordner gibt es keine ultar-app.toml.
 appbuilder.issue.manifest-damaged = Das Manifest ist nicht lesbar (ungültiges TOML).
 appbuilder.issue.bad-id = Die Kennung muss <Herausgeber>.<App> aus kleinen lateinischen Buchstaben, Ziffern und Bindestrichen sein; der Herausgeber muss dem Feld publisher entsprechen.

@@ -32,7 +32,6 @@ NEW = {
     'images.fit': ('As large as the window allows (0).', '9.12'),
     'images.actual': ('One point of the screen per point of the picture (1).', '9.12'),
     'images.turn': ('A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file.', '9.12'),
-    'images.text': ('Reads the text in the picture on this device (T).', '5.7'),
     'images.more': ('The commands that have no button. Only what can be done now is in the menu.', '9.12'),
     'images.open': ('Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O).', '9.12'),
     'images.undo': ('Takes the last cut back (Ctrl+Z); the message about a cut offers it too.', '9.12'),

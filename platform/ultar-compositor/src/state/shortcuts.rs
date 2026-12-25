@@ -92,6 +92,7 @@ impl State {
         };
         let (state, snap) = wm::keyboard_snap(self.windows[i].state, self.windows[i].snap, arrow);
         self.set_window_state(i, state, snap);
+        self.offer_free_half(i);
         true
     }
 

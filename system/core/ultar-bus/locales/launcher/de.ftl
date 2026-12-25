@@ -3,6 +3,7 @@
 # another system (OFFEN-PLAN 9.5). The system dialog shows them. Arabic is the reference. An app is named by
 # the name of its signed manifest and, in brackets, its id: two apps may have the same name.
 launcher.confirm.install = „{arg0}“ ({arg1}) in Version {arg2} über den Store installieren.
+launcher.confirm.made = „{arg0}“ ({arg1}) in Version {arg2} installieren. Diese App hat dieses Gerät selbst gebaut; kein Herausgeber hat sie geprüft.
 launcher.confirm.update = „{arg0}“ ({arg1}) auf Version {arg2} aktualisieren. Die neue Version verlangt mehr als die installierte.
 launcher.confirm.uninstall = „{arg0}“ ({arg1}) samt Daten entfernen.
 launcher.confirm.uninstall.keep = „{arg0}“ ({arg1}) entfernen; die Daten bleiben.

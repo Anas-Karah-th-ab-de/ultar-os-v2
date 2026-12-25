@@ -14,6 +14,7 @@ mobile.app.media = Medien
 mobile.app.office = Büro
 mobile.app.pdf = PDF-Leser
 mobile.app.calendar = Kalender
+mobile.app.backup = Datensicherung
 mobile.app.phone = Telefon
 mobile.app.remote = Fernansicht
 mobile.app.settings = Einstellungen
@@ -180,7 +181,10 @@ mobile.dialog.auth.wrong = Falsches Kennwort.
 mobile.dialog.auth.wait = Falsches Kennwort. Erneut in {seconds} s.
 mobile.dialog.keep.title = Diese Anzeigeeinstellungen behalten?
 mobile.dialog.keep.text = Der Anzeigemodus ist jetzt „{mode}“. Ohne Antwort kehrt der vorige zurück.
-mobile.dialog.keep.timer = Wird in {seconds} Sekunden zurückgenommen
+mobile.dialog.keep.timer = { $seconds ->
+    [one] Wird in einer Sekunde zurückgenommen
+   *[other] Wird in { $seconds } Sekunden zurückgenommen
+}
 mobile.dialog.keep.left = Verbleibende Zeit
 mobile.dialog.keep.keep = Behalten
 mobile.dialog.keep.revert = Zurücknehmen
@@ -297,6 +301,12 @@ desk.note.apps.show = Anzeigen
 desk.note.apps.update = Aktualisieren
 desk.note.apps.later = Später
 desk.note.apps.updated = Apps aktualisiert: {arg0}
+desk.note.backup.overdue = Tage seit der letzten Sicherung: {arg0}
+desk.note.backup.connect = Schließe das Laufwerk {arg0} an, dann wird von selbst gesichert.
+desk.note.backup.failed = Datensicherung nicht gelungen
+desk.note.backup.full = Das Laufwerk ist voll.
+desk.note.backup.why = Die App Datensicherung sagt, woran es lag.
+desk.note.backup.open = Öffnen
 mobile.apps.all = Alle Apps
 mobile.folder.default = Ordner { $number }
 mobile.folder.hint = Lange drücken: App aus dem Ordner nehmen. Den Namen oben ändern.

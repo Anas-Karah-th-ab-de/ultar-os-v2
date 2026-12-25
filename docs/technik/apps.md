@@ -23,6 +23,8 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
   liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
+- **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
+  App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
 - **Neuer Schlüssel eines Herausgebers** gilt nur, wenn der alte ihn unterschrieben übergibt (`ultar_pkg::handover`). Sonst ist es eine andere App.
 - **Große Pakete** liest der Starter stückweise: Ultar Office mit 98 MiB brauchte am Gerät höchstens 47 von 64 MiB (25.12.2026).
@@ -112,6 +114,45 @@ und wie viele Textzeilen gelesen wurden, nie einen Namen.
 
 Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 
+Was mehrere Apps brauchen, liegt in eigenen Kisten: Rechtschreibung mit F7 in `apps/ultar-spelling` (Editor, Dokument, Tabelle),
+Dateiauswahl in `ultar-pick`. Gespeichert wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das
+Schließen wartet darauf.
+
+## Apps aus der Werkstatt
+
+Der App-Builder setzt sie aus geprüften Bausteinen zusammen (`apps/ultar-appkit`) und signiert sie mit dem Schlüssel des Geräts;
+sie heißen `local.<name>` und laufen im Profil `app.standard`, ohne Netz und ohne Ordner der Person.
+
+| Fähigkeit | Weg |
+|---|---|
+| Tabelle einlesen | die Person wählt die Datei in „Dateien“; Spalten nach Namen, Vorhandenes bleibt, vor dem Übernehmen eine Frage |
+| Tabelle oder PDF ablegen | die Person wählt den Ort; Text aus der App wird nie zur Formel |
+| Code scannen | Kameradienst, zwei gleiche Bilder nacheinander zählen; das System fragt die Person und nennt die App „auf diesem Gerät gebaut“ |
+
+Installiert wird über `launcher.install_made`, das nur der App-Builder rufen darf: Der mitgegebene Schlüssel gilt für dieses eine Paket,
+dessen Name mit `local.` beginnen muss, und ein Verwalter bestätigt es im Systemdialog („Diese App hat dieses Gerät selbst gebaut“).
+Vertraut wird dem Schlüssel danach nirgends; eine neue Fassung kommt nur mit demselben. Andere Geräte nehmen das Paket nicht an.
+
+Die Rechte leitet `kit.rs` aus dem Bauplan ab: Kamera und Dateiauswahl bekommt nur, wer den Baustein hat. Die Kamera darf im
+Standardprofil nur eine App dieses Geräts anmelden (`Profile::of`), keine aus dem Store.
+
+## Datensicherung
+
+`apps/ultar-backup` sichert die Bereiche der Person (Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads, persönlicher Ordner)
+auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
+
+- **Format:** `Ultar-Backup/<Zufallsname>/` im offenen Format von restic, geschrieben mit `rustic_core`. Jedes Stück liegt einmal da,
+  gepackt und verschlüsselt; Namen und Inhalte sind auf dem Laufwerk nicht zu lesen.
+- **Schlüssel:** Die Passphrase (mindestens 10 Zeichen) öffnet die Sicherung überall. Das Gerät behält den Schlüssel, nicht die
+  Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
+- **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
+  sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
+  die früheren Fassungen, wie sie waren.
+- **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
+
+Netzfreigabe und Ultar-Konto als Ziel fehlen.
+
 ## Kamera
 
 | Teil | Umsetzung |
@@ -123,26 +164,62 @@ Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 | Webadresse | Frage mit dem Namen der Seite, dann `launcher.resolve` und `launcher.start`; Warnung ohne Verschlüsselung, bei einem Namen vor „@“ und bei fremden Buchstaben |
 | WLAN-Code | `settings://wifi/join?…` (`ultar-bus`, `NetCode`): Die Einstellungen fragen, erst dann wird verbunden. Das Kennwort steht im Aufruf und im Feld des Dialogs, nie im Bild, in der Zwischenablage oder im Protokoll |
 
+Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt, geradegerückt wie eine Seite, und bietet den Text zum
+Kopieren an. Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor
+alles gelesen ist, wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
+
 Anordnung: Fenster ab 760 Punkten in einer Zeile, darunter eine eigene Zeile für Zoom und Selbstauslöser, unter 480 Punkten Höhe
 alles neben dem Bild (`apps/ultar-camera/src/app_bar.rs`). Eine Kamera mit beweglichem Objektiv wird noch nicht gesteuert.
+
+## Schwärzen
+
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+
+| App | Was geschieht | Code |
+|---|---|---|
+| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
+| Bilder | Die Bildpunkte werden übermalt; gespeichert wird eine neue Datei | `ultar-images` `app_black.rs` |
+
+Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
+keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
+Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe des Inhabers steht aus.
 
 ## Programme anderer Systeme
 
 | Art | Weg | Beleg |
 |---|---|---|
-| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: Fenster von `nedit` und `mousepad`, Text getippt |
-| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: `cmd`, 7-Zip, Installation von Notepad++; Fenster nur unter Linux |
-| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU, nur Laufzeit |
+| Linux `.deb` | Linux-Bereich auf Basis von Ubuntu, Wayland und X11 | QEMU/KVM, 25.12.2026: `mousepad` und `nedit` (X11) geöffnet, beschrieben, größer und kleiner gezogen, geschlossen, entfernt |
+| Windows `.exe`, `.msi` | Wine im Linux-Bereich, gemeinsame Vorlage (rund 390 MB je App) | QEMU/KVM, 25.12.2026: 7-Zip aus seiner `.msi` und Notepad++ aus seiner `.exe` ebenso |
+| Android `.apk` | Android-Laufzeit (ART); 256 MB Heap ab 4 GiB Speicher, darunter kleiner | QEMU: Laufzeit; Weg einer `.apk` vom Einbau bis zum Entfernen mit einem Ersatz für die Laufzeit (25.12.2026) |
 
 `ultar-foreign` erkennt die Datei am Inhalt, ein Verwalter bestätigt die Installation, und jedes Programm bekommt seine eigene Zelle.
 Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten aus dem Store. Auch diese Programme bekommen Dateien nur
-über das Auswahlfenster des Systems. 17 Angriffe eines Linux-Programms aus seiner Zelle kamen nicht durch (QEMU/KVM, 25.12.2026).
+über das Auswahlfenster des Systems. Von 17 Angriffen eines Linux-Programms aus seiner Zelle kamen 16 nicht durch; der letzte, viele
+Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
+
+| Was ein Programm in seiner Zelle vorfindet | |
+|---|---|
+| `/usr`, `/etc` … | der Linux-Bereich, nur lesbar; seine Dateien gehören root, auch nach dem Start des Dienstes (`owners_kept` in `foreign.toml`) |
+| `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
+| `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
+| Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
+
+Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie
+lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
+- „Im Ordner zeigen“ im Browser geht nicht: Er ruft `ultar-files --select`, das Dateien nicht kennt (OFFEN-PLAN 11.25).
+- `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
+- Farbige Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
+- Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
+- Kamera in einer gebauten App und Sicherung auf einen echten Stick sind am Gerät noch nicht gelaufen (OFFEN-PLAN 11.13, 11.23).
+
 | Lücke | Nummer |
 |---|---|
-| Fenster von Windows-Programmen auf dem Ultar-Kern sind noch nicht belegt | OFFEN-PLAN 2.19 |
+| Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 3.16 |
+| Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Eine echte Android-App mit Fenster ist nie gelaufen | OFFEN-PLAN 3.1 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
@@ -154,10 +231,14 @@ Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten 
 tools/kern-test/launcher-e2e.sh       # Starter und Zellen
 tools/kern-test/apps-funktion.sh      # Funktion, Rechte, Absturz der System-Apps
 tools/kern-test/foreign-e2e.sh        # Programme anderer Systeme
+cargo test -p werkstatt-e2e           # gebaute App: Tabelle, Kamera, Ablegen
+cargo test -p ultar-backup            # Sicherung: Fassungen, Abbruch, Schaden, Fenster
+
 tools/kern-test/foreign-app-kern.sh   # ihr Fenster auf dem Kern
 tools/foreign/geraet-fremd.sh         # am Gerät
 tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich
 cargo test -p ultar-camera            # Fenster mit gespielter Kamera
+cargo test -p ultar-pdf -p ultar-images --test black   # Schwärzen; geprüft an der geschriebenen Datei
 ```
 
 ## Vertiefung im Archiv

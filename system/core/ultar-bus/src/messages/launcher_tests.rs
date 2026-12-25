@@ -181,7 +181,7 @@ fn the_confirmation_texts_and_the_declined_code() {
     }
     assert_eq!(PART.name, "ultar-bus-launcher");
     let reference = keys(PART.ar);
-    assert_eq!(reference.len(), 7);
+    assert_eq!(reference.len(), 8);
     let german = include_str!("../../locales/launcher/de.ftl");
     for source in [PART.en, german] {
         assert_eq!(keys(source), reference);

@@ -109,6 +109,8 @@ pub enum Open {
     Clips,
     /// The menu of a window (its id) at this point of the desktop (Alt+Space).
     WindowMenu(u32, i32, i32),
+    /// The windows that could fill the half beside a docked one (`windows.snap_suggest`).
+    Beside(super::beside::Half),
 }
 
 /// How the person in front leaves.

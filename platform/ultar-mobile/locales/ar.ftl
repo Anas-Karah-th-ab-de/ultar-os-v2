@@ -14,6 +14,7 @@ mobile.app.media = الوسائط
 mobile.app.office = المكتب
 mobile.app.pdf = قارئ PDF
 mobile.app.calendar = التقويم
+mobile.app.backup = النسخ الاحتياطي
 mobile.app.phone = الهاتف
 mobile.app.remote = العرض عن بعد
 mobile.app.settings = الإعدادات
@@ -196,7 +197,14 @@ mobile.dialog.auth.wrong = كلمة المرور غير صحيحة.
 mobile.dialog.auth.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
 mobile.dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 mobile.dialog.keep.text = تغيّر وضع العرض إلى «{mode}». إن لم تختر، يعود الوضع السابق.
-mobile.dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
+mobile.dialog.keep.timer = { $seconds ->
+    [zero] تُلغى الآن
+    [one] تُلغى تلقائياً خلال ثانية واحدة
+    [two] تُلغى تلقائياً خلال ثانيتين
+    [few] تُلغى تلقائياً خلال { $seconds } ثوانٍ
+    [many] تُلغى تلقائياً خلال { $seconds } ثانية
+   *[other] تُلغى تلقائياً خلال { $seconds } ثانية
+}
 mobile.dialog.keep.left = الوقت المتبقّي
 mobile.dialog.keep.keep = احتفاظ
 mobile.dialog.keep.revert = تراجع
@@ -313,6 +321,12 @@ desk.note.apps.show = عرض
 desk.note.apps.update = تحديث
 desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
+desk.note.backup.overdue = أيام منذ آخر نسخ احتياطي: {arg0}
+desk.note.backup.connect = صِل القرص {arg0} فيبدأ النسخ تلقائيًا.
+desk.note.backup.failed = لم ينجح النسخ الاحتياطي
+desk.note.backup.full = القرص ممتلئ.
+desk.note.backup.why = يبيّن تطبيق النسخ الاحتياطي السبب.
+desk.note.backup.open = فتح
 mobile.apps.all = كل التطبيقات
 mobile.folder.default = مجلد { $number }
 mobile.folder.hint = اضغط مطولاً لإخراج تطبيق من المجلد. غيّر الاسم في الأعلى.

@@ -12,6 +12,7 @@
 //!   new key is the same signer only when the old one signed so
 //!   ([`ultar_pkg::handover`], OFFEN-PLAN 2.7).
 
+mod signed;
 mod staging;
 
 use crate::appid::AppId;
@@ -25,50 +26,17 @@ use crate::profile::ProfileName;
 use crate::programs::Staged;
 use crate::store::Entry;
 use crate::version::order as version_order;
+use signed::verify;
+pub use signed::OwnKey;
 use staging::{unpack, usable};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
-use ultar_pkg::{SignedManifest, StreamLimits, StreamedPackage};
+use ultar_pkg::SignedManifest;
 
 /// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
 /// most a payload may hold unpacked ([`ultar_pkg::PayloadLimits::APP`]). The package is read
 /// in pieces ([`ultar_pkg::open_stream`]), so this bounds time and disk, not memory.
 pub const MAX_PACKAGE: u64 = 1 << 30;
-
-/// Verifies `package` against the system keys, then the store keys: one pass over the
-/// file, which hashes the payload piece by piece (`watch` hears how far). Nothing is
-/// unpacked here. A package of a revoked key is refused ([`crate::revoked`]).
-fn verify(
-    config: &Config,
-    package: &Path,
-    watch: ultar_pkg::Watch<'_>,
-) -> Result<(StreamedPackage, ProfileName), PackageError> {
-    let meta = std::fs::symlink_metadata(package).map_err(|_| PackageError::Read)?;
-    if !meta.file_type().is_file() || meta.len() > MAX_PACKAGE {
-        return Err(PackageError::Read);
-    }
-    let revoked = crate::revoked::current(config)?;
-    let paths = &config.paths;
-    let mut keys = vec![paths.system_keys.as_path()];
-    if let Some(image) = crate::image_keys::image_keys_for(&paths.apps, package) {
-        keys.push(image);
-    }
-    let system_dirs = keys.len();
-    keys.push(paths.store_keys.as_path());
-    let limits = StreamLimits::up_to(MAX_PACKAGE);
-    ultar_pkg::open_stream_revoked(package, &keys, limits, watch, &revoked)
-        .map(|(index, signed)| {
-            if index < system_dirs {
-                (signed, ProfileName::System)
-            } else {
-                (signed, ProfileName::Standard)
-            }
-        })
-        .map_err(|e| match e.as_str() {
-            ultar_pkg::revoke::REVOKED => PackageError::Revoked,
-            _ => PackageError::Signature,
-        })
-}
 
 /// The signer every app from another system is recorded with (`launcher.install_foreign`):
 /// the SHA-256 of a fixed text, so no key of a package can ever be it.
@@ -176,7 +144,7 @@ impl Launcher {
     /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
     /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Path::new(package), None)
+        self.install_with(package, Path::new(package), None, None)
     }
 
     /// Like [`Self::install`], but asks first, as [`Self::install_for`] does for a caller.
@@ -185,21 +153,23 @@ impl Launcher {
         package: &str,
         ask: &dyn Fn(&crate::confirm::Change) -> bool,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Path::new(package), Some(ask))
+        self.install_with(package, Path::new(package), None, Some(ask))
     }
 
     /// The installation `caller` asks for over the bus: `package` as the caller sees it
     /// (`crate::callerpath`). With `ask` a new app or language pack and an update that wants more
     /// than the installed version ([`crate::confirm::widens`]) are only installed when it
     /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
-    /// question and stays open meanwhile: what is installed is what was asked about.
+    /// question and stays open meanwhile: what is installed is what was asked about. `own`: the
+    /// package is one this device made ([`OwnKey`]).
     pub(crate) fn install_for(
         &self,
         caller: &str,
         package: &str,
+        own: Option<&OwnKey>,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, &self.named_by(caller, package)?, ask)
+        self.install_with(package, &self.named_by(caller, package)?, own, ask)
     }
 
     /// `package`: as the caller named it (its progress says so); `file`: where it lies.
@@ -207,6 +177,7 @@ impl Launcher {
         &self,
         package: &str,
         file: &Path,
+        own: Option<&OwnKey>,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
@@ -217,9 +188,9 @@ impl Launcher {
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
+        let watch = &mut |done, of| report.checked(done, of);
         let (mut streamed, profile_name) =
-            verify(&config, file, &mut |done, of| report.checked(done, of))
-                .map_err(LaunchError::Package)?;
+            verify(&config, file, own, watch).map_err(LaunchError::Package)?;
         mark.go_on()?;
         let signed = streamed.manifest.clone();
         let locale = crate::locale::package_of(&signed.bytes);
@@ -232,6 +203,7 @@ impl Launcher {
             None => None,
             Some(_) => self.change_of_package(&config, locale.as_ref(), manifest.as_ref()),
         };
+        let change = change.map(|c| c.made_here(own.is_some()));
         let _programs = match (ask, change) {
             (Some(ask), Some(change)) => {
                 drop(programs);

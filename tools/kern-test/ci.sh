@@ -355,7 +355,7 @@ tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmde
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
   -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
 # … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
-tor "FOREIGN-FENSTER (Windows)" 700 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+tor "FOREIGN-FENSTER (Windows)" 180 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
   -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
@@ -385,6 +385,8 @@ tor FREMD-PLATTEN 85 root werkzeug=mkntfs,ntfs-3g,mkfs.exfat braucht=kern -- als
 tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern -- als_root env SMP="$SMP" IMG="${IMG:-}" bash tools/kern-test/stick-schreiben.sh
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
 tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
+# the encrypted backup on FAT32 and exFAT: versions, the way back, damage, a hard stop in the middle of a run (11.23 b)
+tor SICHERUNG 180 werkzeug=mkfs.exfat,fsck.exfat,fsck.fat braucht=kern,programme -- bash tools/kern-test/sicherung.sh
 tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
 # the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
 tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
@@ -421,7 +423,7 @@ tor "APPS-FUNKTION (fern)" 200 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract br
 # service in three languages; the services behind the shell (power, session, notifications, calendar, audio; power off via init)
 tor SVC 14 braucht=kern,programme -- bash tools/kern-test/svc-e2e.sh
 tor SETTINGS 26 braucht=kern,programme -- bash tools/kern-test/settings-e2e.sh
-tor DIENSTE 18 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
+tor DIENSTE 32 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
 # The phone with the test-double modem; sound for calls at the card's pace, the same through a USB sound card (recording needs a
 # real one); the camera node with a scripted USB camera over an isochronous and a bulk endpoint; Bluetooth: USB controller
 # node, ultar-btd on it as its own user, virtual input devices

@@ -119,7 +119,7 @@ fn every_app_of_the_image_has_its_section() {
         .filter_map(|entry| entry.split(':').next())
         .collect();
     // doc and sheet left the image with Ultar Office (OF-1); office comes with its own delivery
-    assert_eq!(apps.len(), 16, "{apps:?}");
+    assert_eq!(apps.len(), 17, "{apps:?}");
     let de = ids("de");
     for app in apps {
         let id = format!("app-{app}");

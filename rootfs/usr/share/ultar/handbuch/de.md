@@ -200,7 +200,7 @@ Einstellungen (Super+I) hat eine Startseite und 36 Bereiche in sechs Gruppen: Ve
 Einstellungen, die das System noch nicht umsetzt, werden nicht gezeigt.
 
 ## app-files · Dateien
-<!-- such: dateien, explorer, ordner, datei, papierkorb, kopieren, verschieben, umbenennen, löschen, zip, archiv, entpacken, usb-stick -->
+<!-- such: dateien, explorer, ordner, datei, papierkorb, kopieren, verschieben, umbenennen, löschen, zip, archiv, entpacken, usb-stick, text aus bild, text scannen, texterkennung -->
 
 Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), Laufwerke und den Papierkorb.
 
@@ -212,6 +212,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 - Archive (zip, tar, 7z) entpacken, packen, Inhalt ansehen, auch mit Kennwort.
 - Laufwerke öffnen und auswerfen.
 - Rechtsklick › „An Gerät senden ▸“ schickt eine Datei an ein gekoppeltes Gerät.
+- Rechtsklick auf ein Bild › „Text scannen“ liest den Text darin auf diesem Gerät. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten für eine Tabelle.
 
 Volle Platte, fehlende Rechte und belegte Namen nennt Dateien in klaren Worten.
 
@@ -277,8 +278,10 @@ Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe blei
 Die Textverarbeitung schreibt und formatiert Dokumente: fett, kursiv, unterstrichen, durchgestrichen, Größe, Farbe, Überschriften, Listen, Ausrichtung und Abstand; dazu Tabellen und Bilder. Arabisch läuft je Absatz von rechts nach links.
 
 - Öffnen (Strg+O): .docx, .txt und .md. Eine .odt-Datei wird mit Grund abgelehnt.
-- Speichern als .docx (Strg+S); Export als PDF (auch Arabisch und Bilder); Drucken mit Strg+P; Rechtschreibung mit F7.
+- Speichern als .docx (Strg+S); Export als PDF (auch Arabisch und Bilder); Drucken mit Strg+P.
 - Suchen und Ersetzen (findet Arabisch auch ohne Vokalzeichen); Rückgängig macht ein Ersetzen in einem Schritt rückgängig.
+- Rechtschreibung mit F7: geht einmal durch das ganze Dokument, auch durch Tabellen, mit Vorschlägen; „Ignorieren“ überspringt das Wort überall, die Formatierung bleibt.
+- Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“; auf einem langsamen Laufwerk schließt das Fenster erst danach.
 - Schließen oder „Neu“ mit ungespeicherten Änderungen fragt vorher. Nach einem Absturz bietet die App die automatisch gesicherte Fassung an.
 
 - Hat ein anderes Programm die Datei inzwischen geändert, fragt „Speichern“, was gelten soll: überschreiben, als Kopie speichern oder abbrechen.
@@ -294,6 +297,8 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 
 - Enter und Tab gehen zur nächsten Zelle; Kopieren, Einfügen, Ausfüllen, Zeilen und Spalten einfügen oder löschen, Sortieren (Arabisch nach dem Alphabet), Blätter hinzufügen.
 - Suchen und Ersetzen über alle Blätter.
+- Rechtschreibung mit F7 über alle Blätter; Formeln und Zahlen bleiben aus.
+- Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“.
 - Ein arabisches Blatt läuft von rechts nach links, die Pfeiltasten folgen.
 - Formeln verstehen ganze Spalten und Zeilen (A:A, 2:4); Matrixformeln, Tabellenspalten und benannte Bereiche aus Excel rechnen weiter.
 - Ungespeicherte Änderungen überstehen einen Absturz und werden wieder angeboten. Hat ein anderes Programm die Datei inzwischen geändert, fragt „Speichern“ nach.
@@ -303,18 +308,20 @@ Excel-Dateien: Enthält eine Datei Diagramme, Bilder, Kommentare, verbundene Zel
 Bekannte Grenze: Nicht jede Funktion von Excel ist da; eine unbekannte zeigt #NAME?, die Formel selbst bleibt beim Speichern erhalten.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
-- Text markieren und mit Strg+C kopieren.
+- Text kopieren: „Text“ in der Leiste, Wörter aufziehen, dann „Kopieren“ (oder Strg+C). „Als Tabelle kopieren“ hält Zeilen und Spalten.
+- Gescannte Seiten: „Text“ › „Text erkennen“ liest sie auf diesem Gerät. Danach lässt sich das Dokument durchsuchen und markieren; „Speichern“ behält den Text unsichtbar in der Datei.
 - Ein geschütztes PDF fragt nach dem Kennwort; beschädigte oder fehlende Dateien nennen den Grund.
 - Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
+- Schwärzen: „Schwärzen“, Wörter antippen oder einen Bereich aufziehen, noch einmal „Schwärzen“ und bestätigen. Der Inhalt ist dann aus dem Dokument entfernt, nicht nur verdeckt, auch aus früheren Fassungen. Links, Notizen und Formularfelder dieser Seiten gehen mit. Bis zum Speichern holt Strg+Z ihn zurück, danach nichts mehr.
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
 - Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.
@@ -351,7 +358,7 @@ Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter un
 - Speichern: „Speichern unter …“ (Strg+S) schreibt das Bild so, wie du es siehst, in eine neue Datei. Das Original bleibt, wie es ist. Bevor eine ungespeicherte Änderung verloren geht, fragt Bilder.
 - Diaschau (F5): die Bilder des Ordners im ganzen Bildschirm, 3 bis 60 Sekunden je Bild. Die Leertaste hält an, Esc beendet.
 - Als Hintergrund: legt das Bild, wie es gerade gezeigt wird, auf den Schreibtisch. Zurück zum Bild des Systems geht es unter Einstellungen › Darstellung › „Art des Hintergrunds“.
-- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), umrandet ihn und kopiert alles mit einem Klick. „Schwärzen“ daneben macht Wörter oder Bereiche endgültig schwarz; auch das kommt in eine neue Datei.
+- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
 - Drucken: Strg+P.
 
 Dateien, die sich nicht zeigen lassen, nennen den Grund; HEIC und AVIF gehören dazu. Braucht eine Zeichnung (SVG) zu lange, kannst du das Öffnen abbrechen, nach 20 Sekunden hört es von selbst auf.
@@ -368,7 +375,7 @@ Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und 
 Untertitel nimmt Medien aus dem Film selbst (MP4, MKV) oder aus einer Datei mit demselben Namen daneben: .srt, .vtt, .ass, dazu die Untertitel von Blu-ray (.sup) und DVD (.idx und .sub zusammen). Text steht unter dem Film, die Bilder von Blu-ray und DVD liegen darüber. Der Knopf „Untertitel“ wählt die Sprache, schaltet sie aus oder nimmt eine andere Datei dazu. Sollen sie nie von selbst erscheinen, schalte in Einstellungen › Barrierefreiheit „Untertitel“ aus.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, text vom blatt kopieren, durchsuchbares pdf, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
 
 Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
@@ -376,13 +383,14 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code
 - Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
 - Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
 - Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
-- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
+- Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Ihr Text wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
+- Text übernehmen: Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle; gespeichert wird nichts.
 - Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: Text aus dem Kamerabild übernehmen und eine Kamera mit beweglichem Objektiv steuern.
+> Ziel: eine Kamera mit beweglichem Objektiv steuern.
 
 ## app-calendar · Kalender
 <!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->
@@ -413,6 +421,24 @@ Aufgaben zeigt, was auf dem Rechner läuft und wie stark er ausgelastet ist.
 Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Administrator-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
 
 > Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
+
+## app-backup · Datensicherung
+<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung, dateien zurückholen, gelöschte datei, frühere fassung, passphrase -->
+
+Die App Datensicherung legt deine Dateien verschlüsselt auf ein Laufwerk: Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads und deinen persönlichen Ordner. Frühere Fassungen bleiben erhalten, falls etwas gelöscht oder überschrieben wurde.
+
+1. Schließe einen USB-Stick oder eine Festplatte an und öffne „Datensicherung“.
+2. „Sicherung einrichten“: Laufwerk wählen und zweimal eine Passphrase eingeben, mindestens 10 Zeichen. Schreib sie auf und bewahre sie getrennt vom Laufwerk auf: Ohne sie sind die gesicherten Dateien verloren, niemand kann sie zurücksetzen.
+3. „Jetzt sichern“ legt eine neue Fassung an. Was du abwählst, wird nicht gesichert.
+4. Von selbst: Einstellungen › Datensicherung – jede Stunde, jeden Tag oder jede Woche, und wie viele Fassungen bleiben. Ist das Laufwerk gerade nicht angeschlossen, wird gesichert, sobald es wieder da ist; nach einigen Tagen erinnert dich eine Mitteilung.
+5. „Dateien zurückholen“: Fassung und Bereich wählen. Die Dateien kommen in einen neuen Ordner in deinen Dokumenten; was dort liegt, bleibt, wie es ist.
+6. „Prüfen“ liest die ganze Sicherung und sagt, ob sie heil ist.
+
+Auf einem anderen Gerät öffnet „Vorhandene öffnen“ dieselbe Sicherung mit der Passphrase. Das Format ist offen (restic): Auch ein anderer Rechner kann sie mit der Passphrase lesen.
+
+Bekannte Grenze: Gesichert werden Dateien, nicht die Daten der Apps, die Programme oder die Einstellungen. Zurück kommt immer ein ganzer Bereich. Geprüft ist das unter Linux; am Gerät mit einem echten Stick ist es noch nicht gelaufen.
+
+> Ziel: Sicherung ins Ultar-Konto und auf eine Netzfreigabe.
 
 ## app-manual · Handbuch
 <!-- such: handbuch-app, handbuch lesen, leseansicht, anleitung lesen, abschnitte -->
@@ -626,9 +652,11 @@ Sag dem Helfer, welche App du brauchst, etwa „eine App für meine Kundentermin
 2. Fehlt etwas, sag es: Der Helfer erweitert die App Schritt für Schritt. Jeder Schritt wird geprüft; passt er nicht, ändert sich nichts und der Helfer sagt dir den Grund. „Nimm das zurück“ macht die letzte Änderung rückgängig.
 3. Bauen und zum Testen installieren: beides fragt dich vorher im Systemdialog.
 
-Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie nur, wenn du ihr den Ordner Dokumente erlaubst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
+Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge bleiben in ihrem eigenen Datenbereich, und Dokumente (PDF, Tabelle) speichert sie dort, wo du es im Fenster „Dateien“ auswählst. Der Helfer setzt Apps nur aus fertigen, geprüften Bausteinen zusammen: Listen, Tabellen, Formulare, Suche, Filter, Summen, Lagerbuchungen, Kalender, Dokumente. Was kein Baustein kann, sagt er dir ehrlich.
 
-Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App); am Gerät ist es noch nicht gelaufen. Das Paket ist mit dem Entwicklerschlüssel dieses Geräts signiert, den ein Administrator einmal als vertrauenswürdig eintragen muss. Das Einlesen einer Tabelle in eine schon laufende App und das Scannen mit der Kamera kommen später; einen Code kannst du eintippen.
+In der laufenden App liest „Tabelle einlesen“ eine Tabelle ein, die du auswählst (xlsx, ods oder csv): Die Spalten erkennt sie an ihren Namen, was es schon gibt, bleibt, und vor dem Übernehmen siehst du, wie viele Einträge neu sind und welche Zeilen nicht passen. „Mit der Kamera scannen“ liest einen Strich- oder QR-Code; beim ersten Mal fragt das System, ob die App die Kamera benutzen darf. Gibt es den Code schon, steht sein Eintrag da, sonst ein neuer mit diesem Code.
+
+Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket trägt den Schlüssel dieses Geräts: Hier installiert es, sobald ein Administrator es bestätigt; andere Geräte nehmen es nicht an. Einen Code kannst du auch eintippen.
 
 ## foreign · Apps aus anderen Systemen
 <!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->
@@ -685,13 +713,6 @@ Ultar OS schützt dich durch Abschottung, Signaturen und deine Zustimmung: Jede 
 - Der Entwicklerzugang (SSH) ist aus; eingeschaltet fragt das System, bevor er startet (Einstellungen › Freigaben).
 
 Secure Boot mit eigenen Schlüsseln ist vorbereitet. Bekannte Grenze: Auf echter Hardware ist die Startkette noch in Prüfung.
-
-## backup · Datensicherung
-<!-- such: sicherung, backup, daten sichern, kopie, wiederherstellen daten, datensicherung -->
-
-Sichere wichtige Dateien heute selbst: In Dateien auf einen USB-Stick oder ein anderes Laufwerk kopieren, oder an ein gekoppeltes Gerät senden.
-
-> Ziel: Datensicherung unter Einstellungen › Datensicherung, auch als verschlüsselte Kopie im Ultar-Konto. Die Seite ist vorbereitet, aber noch ohne Wirkung und deshalb leer.
 
 ## fix-general · Vorgehen bei Problemen
 <!-- such: problem, fehler, funktioniert nicht, geht nicht, kaputt, hilfe problem, störung, absturz, hängt -->

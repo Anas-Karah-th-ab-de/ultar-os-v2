@@ -54,6 +54,9 @@ mod old_tests;
 mod inline_tests;
 #[cfg(test)]
 mod journal_tests;
+/// Links on the data disk: the path walk follows them, never the file system (N-56).
+#[cfg(test)]
+mod plain_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.

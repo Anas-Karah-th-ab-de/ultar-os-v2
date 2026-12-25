@@ -200,7 +200,7 @@ Settings (Super+I) has a start page and 36 areas in six groups: Connections, Dev
 Settings the system does not put into effect yet are not shown.
 
 ## app-files · Files
-<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick -->
+<!-- such: files, explorer, folder, file, trash, copy, move, rename, delete, zip, archive, extract, unzip, usb stick, text from picture, scan text, text recognition -->
 
 The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), drives and the trash.
 
@@ -212,6 +212,7 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 - Archives (zip, tar, 7z): extract, pack, view the content, also with a password.
 - Open and eject drives.
 - Right click › "Send to device ▸" sends a file to a paired device.
+- Right click on a picture › "Scan text" reads the text in it on this device. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns for a sheet.
 
 Full disk, missing permissions and taken names are told in plain words.
 
@@ -277,8 +278,10 @@ Without modem, SIM or network and in airplane mode the app says what is missing;
 The word processor writes and formats documents: bold, italic, underlined, struck through, size, colour, headings, lists, alignment and spacing; plus tables and pictures. Arabic runs from right to left per paragraph.
 
 - Open (Ctrl+O): .docx, .txt and .md. An .odt file is refused with the reason.
-- Save as .docx (Ctrl+S); export as PDF (Arabic and pictures too); print with Ctrl+P; check the spelling with F7.
+- Save as .docx (Ctrl+S); export as PDF (Arabic and pictures too); print with Ctrl+P.
 - Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
+- Spelling with F7: goes once through the whole document, tables too, with suggestions; "Ignore" skips the word everywhere, the formatting stays.
+- Saving runs in the background, "Saving" is shown below meanwhile; on a slow drive the window closes only after that.
 - Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
 
 - If another program changed the file meanwhile, "Save" asks what should count: overwrite, save a copy, or cancel.
@@ -294,6 +297,8 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 
 - Enter and Tab go to the next cell; copy, paste, fill, insert or delete rows and columns, sort (Arabic by the alphabet), add sheets.
 - Find and replace across all sheets.
+- Spelling with F7 across all sheets; formulas and numbers are left out.
+- Saving runs in the background, "Saving" is shown below meanwhile.
 - An Arabic sheet runs from right to left, the arrow keys follow.
 - Formulas know whole columns and rows (A:A, 2:4); array formulas, table columns and named areas from Excel go on calculating.
 - Unsaved changes survive a crash and are offered again. If another program changed the file meanwhile, "Save" asks first.
@@ -303,18 +308,20 @@ Excel files: if a file holds charts, pictures, comments, merged cells or anythin
 Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark, read text, scanned pdf, searchable, black out, redact -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
-- Select text and copy it with Ctrl+C.
+- Copy text: "Text" in the bar, drag over the words, then "Copy" (or Ctrl+C). "Copy as table" keeps rows and columns.
+- Scanned pages: "Text" › "Read text" reads them on this device. After that the document can be searched and its words selected; "Save" keeps the text invisibly in the file.
 - A protected PDF asks for the password; damaged or missing files name the reason.
 - Print with Ctrl+P: see "Printing".
 
 Editing (the "Edit" button in the bar):
 
 - Highlight: select text, then "Highlight"; it gets a yellow background.
+- Black out: "Black out", tap words or drag over an area, "Black out" once more and confirm. The content is then removed from the document, not just covered, from its earlier versions as well. Links, notes and form fields on these pages go with it. Until you save, Ctrl+Z brings it back; after that nothing does.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
 - Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
@@ -351,7 +358,7 @@ Pictures shows a photo together with the other pictures of its folder. Next and 
 - Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
 - Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
 - As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
-- Text (T): recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. "Black out" beside it makes words or areas black for good; that too goes into a new file.
+- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
 - Print: Ctrl+P.
 
 Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
@@ -368,7 +375,7 @@ Below are the volume and mute (M) of this app, subtitles, full screen (F) and th
 Media takes subtitles from the film itself (MP4, MKV) or from a file of the same name next to it: .srt, .vtt, .ass, and the subtitles of a Blu-ray (.sup) or a DVD (.idx and .sub together). Text stands below the film, the pictures of a Blu-ray or DVD lie over it. The “Subtitles” button chooses the language, turns them off or adds another file. If they should never appear by themselves, turn off “Captions” in Settings › Accessibility.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, copy text from paper, searchable pdf, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
 The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
@@ -376,13 +383,14 @@ The camera shows the live picture and has tabs for photo, video, document and co
 - Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
 - Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
 - Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
-- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
+- Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF. Their text is read on the way and lies invisibly in it, so that you can search the PDF. If you do not want to wait, choose "Save without the text".
+- Take over text: in the "Document" tab "Read text" reads the sheet the camera shows. A tap copies one line, "Copy all" all of them; nothing is stored.
 - Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: taking text out of the camera picture, and driving a camera whose lens moves.
+> Planned: driving a camera whose lens moves.
 
 ## app-calendar · Calendar
 <!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
@@ -413,6 +421,24 @@ Tasks shows what runs on the computer and how busy it is.
 The "Processes" tab lists every process with its owner, CPU and memory; the search and a click on a column help you find one. "End" is there only for apps: it asks first and closes the app like its window. Processes of the system cannot be ended here. "Performance" shows processor, memory, graphics, network and the space on the drives. Under "Services" you can start, stop or restart system services – only after confirming with the administrator password, and never the protected services of the system. "Startup" shows what starts with the system and what starts only when needed.
 
 > Planned: load per processor core, drive throughput and history graphs.
+
+## app-backup · Backup
+<!-- such: backup, back up, save data, copy, restore data, data backup, bring files back, deleted file, earlier version, passphrase -->
+
+The Backup app puts your files on a drive, encrypted: documents, pictures, videos, music, desktop, downloads and your home folder. Earlier versions are kept in case something was deleted or overwritten.
+
+1. Connect a USB stick or a hard disk and open "Backup".
+2. "Set up a backup": choose the drive and enter a passphrase twice, at least 10 characters. Write it down and keep it apart from the drive: without it the backup is lost, nobody can reset it.
+3. "Back up now" adds a new version. What you untick is not backed up.
+4. By itself: Settings › Backup – every hour, every day or every week, and how many versions are kept. If the drive is not connected, the backup runs as soon as it is back; after some days a notification reminds you.
+5. "Bring files back": choose the version and the area. The files go to a new folder in your documents; what is there stays as it is.
+6. "Check" reads the whole backup and says whether it is whole.
+
+On another device, "Open an existing one" opens the same backup with the passphrase. The format is open (restic): another computer can read it with the passphrase too.
+
+Known limit: files are backed up, not the data of apps, programs or settings. A whole area always comes back. This is tested on Linux; it has not run on the device with a real stick yet.
+
+> Planned: backup to the Ultar account and to a network share.
 
 ## app-manual · Handbook
 <!-- such: handbook app, read the handbook, reading view, read the manual, sections -->
@@ -626,9 +652,11 @@ Tell the helper which app you need, for example "an app for my customer appointm
 2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
 3. Build and install for testing: both ask you first in the system dialog.
 
-The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) only when you allow it the Documents folder. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
+The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) where you choose in the Files window. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
 
-Known limit: this is tested on Linux (templates, extending, building, the app's window); it has not run on the device yet. The package is signed with this device's developer key, which an administrator must mark as trusted once. Importing a spreadsheet into an app that already runs and scanning with the camera come later; you can type a code.
+In the running app, "Read a sheet" reads a spreadsheet you choose (xlsx, ods or csv): it knows the columns by their names, what is there already stays, and before you take it over you see how many entries are new and which lines do not fit. "Scan with the camera" reads a bar code or QR code; the first time the system asks whether the app may use the camera. If the code is there already, its entry is shown, otherwise a new one with this code.
+
+Known limit: this is tested on Linux (templates, extending, building, the app's window, importing a sheet, scanning a code with a simulated camera); it has not run on the device yet. The package carries the key of this device: it installs here once an administrator confirms it; other devices do not accept it. You can also type a code.
 
 ## foreign · Apps from other systems
 <!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->
@@ -685,13 +713,6 @@ Ultar OS protects you through isolation, signatures and your consent: every app 
 - The developer access (SSH) is off; switched on, the system asks before it starts (Settings › Sharing).
 
 Secure Boot with own keys is prepared. Known limit: on real hardware the start chain is still being tested.
-
-## backup · Backup
-<!-- such: backup, back up, save data, copy, restore data, data backup -->
-
-Today you back up important files yourself: copy them in Files to a USB stick or another drive, or send them to a paired device.
-
-> Planned: backup under Settings › Backup, also as an encrypted copy in the Ultar account. The page is prepared but has no effect yet and is therefore empty.
 
 ## fix-general · What to do when something goes wrong
 <!-- such: problem, error, does not work, doesn't work, not working, broken, trouble, crash, hangs, stuck -->

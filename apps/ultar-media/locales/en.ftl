@@ -35,9 +35,9 @@ media.list.choose = Play list
 media.list.folder = This folder
 media.list.save = Save list
 media.list.base = List
-media.list.count = {count ->
-    [one] 1 file
-   *[other] {count} files
+media.list.count = { $count ->
+    [one] One file
+   *[other] { $count } files
 }
 media.shuffle.on = Random order: on
 media.shuffle.off = Random order: off

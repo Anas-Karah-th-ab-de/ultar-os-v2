@@ -4,13 +4,14 @@ Erzeugt von `tools/doku-generieren.py` aus `apps/*/ultar-app.toml` und `tools/vm
 
 **Nicht von Hand ändern.** Quelle ändern und das Werkzeug neu laufen lassen.
 
-20 Manifeste. „Bus“ ist die Zahl der erlaubten Aufrufe; sie stehen im Manifest.
+21 Manifeste. „Bus“ ist die Zahl der erlaubten Aufrufe; sie stehen im Manifest.
 
 | Kennung | Ordner unter `apps/` | Im Desktop-Abbild | Netz | Dateibereiche | Bus |
 |---|---|---|---|---|---|
 | `km-code-craft.appbuilder` | `ultar-appbuilder` | nein | none | `documents:rw`, `app:data:rw` | 2 |
+| `backup` | `ultar-backup` | ja | none | `app:data:rw`, `home`, `documents:rw`, `desktop`, `downloads`, `media:pictures`, `media:music`, `media:videos`, `removable:rw` | 4 |
 | `calendar` | `ultar-calendar` | ja | none | `downloads`, `documents`, `desktop`, `home`, `removable` | 16 |
-| `camera` | `ultar-camera` | ja | none | `media:pictures:rw`, `media:videos:rw`, `documents:rw` | 4 |
+| `camera` | `ultar-camera` | ja | none | `media:pictures:rw`, `media:videos:rw`, `documents:rw` | 5 |
 | `km-code-craft.codewerk` | `ultar-codewerk` | nein | none | `documents:rw`, `app:data:rw` | 1 |
 | `disks` | `ultar-disks` | ja | none | – | 8 |
 | `doc` | `ultar-doc` | nein | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 16 |

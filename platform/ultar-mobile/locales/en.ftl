@@ -14,6 +14,7 @@ mobile.app.media = Media
 mobile.app.office = Office
 mobile.app.pdf = PDF reader
 mobile.app.calendar = Calendar
+mobile.app.backup = Backup
 mobile.app.phone = Phone
 mobile.app.remote = Remote view
 mobile.app.settings = Settings
@@ -180,7 +181,10 @@ mobile.dialog.auth.wrong = Wrong password.
 mobile.dialog.auth.wait = Wrong password. Try again in {seconds} s.
 mobile.dialog.keep.title = Keep these display settings?
 mobile.dialog.keep.text = The display mode changed to “{mode}”. Without an answer the previous mode returns.
-mobile.dialog.keep.timer = Reverts automatically in {seconds} seconds
+mobile.dialog.keep.timer = { $seconds ->
+    [one] Reverts automatically in one second
+   *[other] Reverts automatically in { $seconds } seconds
+}
 mobile.dialog.keep.left = Time left
 mobile.dialog.keep.keep = Keep
 mobile.dialog.keep.revert = Revert
@@ -297,6 +301,12 @@ desk.note.apps.show = Show
 desk.note.apps.update = Update
 desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
+desk.note.backup.overdue = Days since the last backup: {arg0}
+desk.note.backup.connect = Connect the drive {arg0}; the backup then runs by itself.
+desk.note.backup.failed = The backup did not work
+desk.note.backup.full = The drive is full.
+desk.note.backup.why = The Backup app says what the reason was.
+desk.note.backup.open = Open
 mobile.apps.all = All apps
 mobile.folder.default = Folder { $number }
 mobile.folder.hint = Long press: take an app out of the folder. Change the name above.

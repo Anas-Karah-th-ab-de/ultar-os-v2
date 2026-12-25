@@ -35,9 +35,9 @@ media.list.choose = Wiedergabeliste
 media.list.folder = Dieser Ordner
 media.list.save = Liste speichern
 media.list.base = Liste
-media.list.count = {count ->
-    [one] 1 Datei
-   *[other] {count} Dateien
+media.list.count = { $count ->
+    [one] Eine Datei
+   *[other] { $count } Dateien
 }
 media.shuffle.on = Zufällige Reihenfolge: an
 media.shuffle.off = Zufällige Reihenfolge: aus

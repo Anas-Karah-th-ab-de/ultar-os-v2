@@ -165,6 +165,10 @@ fn a_change_that_could_not_be_written_is_said_on_every_page_until_it_was() {
         world.borrow_mut().told.unsaved = true;
         app.poll().expect("poll");
         assert!(texts(&mut app).contains(&title), "{lang:?}: the open page");
+        if let Some(out) = std::env::var_os("ULTAR_TAFELN") {
+            let name = format!("ober-nicht-gespeichert-{}.png", lang.code());
+            write_png(&std::path::Path::new(&out).join(name), &mut app.ui);
+        }
         app.open_area(index_of("network").unwrap()).expect("page");
         assert!(texts(&mut app).contains(&title), "{lang:?}: another page");
         world.borrow_mut().told.unsaved = false;

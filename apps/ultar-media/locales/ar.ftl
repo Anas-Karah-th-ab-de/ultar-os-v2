@@ -35,13 +35,13 @@ media.list.choose = قائمة التشغيل
 media.list.folder = هذا المجلد
 media.list.save = حفظ القائمة
 media.list.base = قائمة
-media.list.count = {count ->
+media.list.count = { $count ->
     [zero] لا ملفات
     [one] ملف واحد
     [two] ملفان
-    [few] {count} ملفات
-    [many] {count} ملفًا
-   *[other] {count} ملف
+    [few] { $count } ملفات
+    [many] { $count } ملفًا
+   *[other] { $count } ملف
 }
 media.shuffle.on = ترتيب عشوائي: مفعّل
 media.shuffle.off = ترتيب عشوائي: متوقف

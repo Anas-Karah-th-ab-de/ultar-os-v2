@@ -225,6 +225,23 @@ fn only_the_helper_calls_the_app_builder() {
     assert!(!policy.may_call(&helper, "appbuilder", "sign"));
 }
 
+/// What this device made is installed by the App-Builder alone (`launcher.install_made`, OFFEN-PLAN
+/// 11.13; beside it only the administrator's tool, which may call everything), and that is its only
+/// way to the launcher's installations.
+#[test]
+fn only_the_app_builder_installs_what_this_device_made() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "launcher", "install_made");
+        let does = ["app.km-code-craft.appbuilder", "system.admin"].contains(&who.as_str());
+        assert_eq!(may, does, "{who}");
+    }
+    let builder = id("app.km-code-craft.appbuilder");
+    for method in ["install", "uninstall", "rollback", "admin", "store"] {
+        assert!(!policy.may_call(&builder, "launcher", method), "{method}");
+    }
+}
+
 /// The Code-Werkstatt's service (`codewerk`): registered only by its cell, called only by the
 /// helper, one method.
 #[test]

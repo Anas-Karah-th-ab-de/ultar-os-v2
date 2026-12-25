@@ -1,8 +1,10 @@
 //! The developer's own signing key, kept in the app's data area (`app:data`).
 //!
 //! Created once with mode `0600` (never wider, not even for a moment), one hex line. The key
-//! signs only the developer's own packages; a device trusts it only after an administrator put
-//! the public key into its trusted keys as `<publisher>.ed25519`.
+//! signs only the developer's own packages. This device installs one of the publisher `local`
+//! after an administrator's yes (`launcher.install_made`); any other package, and every other
+//! device, only after an administrator put the public key into its trusted keys as
+//! `<publisher>.ed25519`.
 //!
 //! Note: APP-RULES §5 wants secrets in the keyring service; there is no such service yet, so
 //! the key stays in the app's private data area (owner-only, removed with the app).

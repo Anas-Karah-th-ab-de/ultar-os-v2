@@ -135,10 +135,14 @@ fn key_card(ui: &mut Ui, root: NodeId, s: &State) -> Result<(), UiError> {
             .color(ColorRole::TextMuted),
         )?;
         let file = publisher_file(s);
+        // an app of this device's own publisher installs here after an administrator's yes
+        let what = match file.as_str() {
+            "local.ed25519" => "appbuilder.key.here",
+            _ => "appbuilder.key.trust",
+        };
         ui.add(
             card,
-            Text::new(Label::key_with("appbuilder.key.trust", &[("file", &file)]))
-                .color(ColorRole::TextMuted),
+            Text::new(Label::key_with(what, &[("file", &file)])).color(ColorRole::TextMuted),
         )?;
     }
     Ok(())
