@@ -69,6 +69,13 @@ fn named(id: &NetworkId) -> bool {
 
 /// Whether `rule` can be kept: a name without control characters, a metric in range, endings that
 /// are some; for the VPN nothing but those.
+/// An ending as people write it (`*.Firma.example`, `.firma.example`, `firma.example.`).
+fn as_ending(typed: &str) -> String {
+    let t = typed.trim();
+    let t = t.strip_prefix("*.").or_else(|| t.strip_prefix('.')).unwrap_or(t);
+    t.strip_suffix('.').unwrap_or(t).to_ascii_lowercase()
+}
+
 fn valid(rule: &NetworkRule) -> bool {
     let only_names = || {
         let automatic = NetworkRule::automatic(NetworkId::Vpn);
@@ -112,7 +119,8 @@ impl Rules {
     /// Takes `rule` in place of the network's old one; the automatic rule is none at all. `false`:
     /// not a rule.
     pub fn set(&mut self, mut rule: NetworkRule) -> bool {
-        rule.domains.iter_mut().for_each(|d| d.make_ascii_lowercase());
+        rule.domains.iter_mut().for_each(|d| *d = as_ending(d));
+        rule.domains.dedup();
         if !valid(&rule) {
             return false;
         }

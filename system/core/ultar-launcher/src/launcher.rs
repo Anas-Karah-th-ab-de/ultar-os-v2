@@ -146,6 +146,7 @@ impl Core {
             if let Some(path) = &self.config.paths.compositor_rights {
                 rightsfile::withdraw(path);
                 rightsfile::withdraw(&path.with_file_name(rightsfile::ORIGINS_FILE));
+                rightsfile::withdraw(&path.with_file_name(rightsfile::IDS_FILE));
             }
             if let Some(path) = &self.config.paths.bus_apps {
                 rightsfile::withdraw(path);
@@ -154,7 +155,7 @@ impl Core {
         written
     }
 
-    /// Writes the compositor's app rights file and the broker's app map.
+    /// Writes the compositor's app rights file, the lists beside it and the broker's app map.
     pub(crate) fn write_rights(&self) -> Result<(), LaunchError> {
         self.write_bus_map()?;
         let Some(path) = &self.config.paths.compositor_rights else {
@@ -168,8 +169,15 @@ impl Core {
             .map(|(_, e)| (e.uid, e.granted))
             .collect();
         rightsfile::write_origins(path, &self.origins())
-            .map_err(|e| LaunchError::Storage(e.into()))?;
-        rightsfile::write(path, &apps).map_err(|e| LaunchError::Storage(e.into()))
+            .and_then(|()| rightsfile::write_ids(path, &self.ids()))
+            .and_then(|()| rightsfile::write(path, &apps))
+            .map_err(|e| LaunchError::Storage(e.into()))
+    }
+
+    /// Which user every installed app is (the network service's rules per app).
+    fn ids(&self) -> Vec<(u32, String)> {
+        let installed = self.store.state.apps().filter(|(_, e)| e.installed);
+        installed.map(|(id, e)| (e.uid, id.to_string())).collect()
     }
 
     /// Where the installed apps of other systems come from, by uid (the compositor's

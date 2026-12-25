@@ -6,27 +6,16 @@
 # IMG=<esp image> (else scripts/build-kern.sh builds one); METHODS="peap:1.3 …"; EAP_LOG=<file>; BUILD_ONLY=1: only the programs.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd"
-IMG="${IMG:-}"
-if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
+. tools/kern-test/dienste-bild.sh
 T=x86_64-unknown-linux-gnu
-export RUSTFLAGS="-C target-feature=+crt-static"
-cargo build -q --release --target $T -p ultar-init -p ultar-busd -p ultar-logd -p ultar-auth -p ultar-sessiond -p ultar-powerd \
-  -p ultar-notifyd -p ultar-calendard -p ultar-audiod -p ultar-mediad -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-agentd \
-  -p ultar-folderwatch -p ultar-eapd --bins
-cargo build -q --release --target $T -p ultar-powerd --example dienstetest
-cargo build -q --release --target $T -p ultar-eap --example eap-partner
-BIN="${CARGO_TARGET_DIR:-target}/$T/release"
+RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --target $T -p ultar-eap --example eap-partner
+PARTNER="${CARGO_TARGET_DIR:-target}/$T/release/examples/eap-partner"
+services_build
 if [ "${BUILD_ONLY:-0}" = 1 ]; then exit 0; fi
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
-truncate -s 256M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
-mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"; mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
-for b in $PROGRAMS examples/dienstetest; do
-  cp "$BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true
-  mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
-done
+services_image "$WORK/esp.img"
 OUT="${EAP_LOG:-$WORK/eap.txt}"; : > "$OUT"; bad=0
-one() { LOG="$OUT.$1" timeout 600 python3 tools/kern-test/eap-kabel.py "$WORK/esp.img" "$BIN/examples/eap-partner" "$@" >> "$OUT" 2>&1; }
+one() { LOG="$OUT.$1" timeout 600 python3 tools/kern-test/eap-kabel.py "$WORK/esp.img" "$PARTNER" "$@" >> "$OUT" 2>&1; }
 for m in ${METHODS:-peap:1.3 ttls:1.2 tls:1.3}; do
   if one "${m%:*}" "${m#*:}"; then echo "ok     ${m%:*} over TLS ${m#*:}"; else echo "FEHLER ${m%:*} over TLS ${m#*:}"; bad=1; fi
 done

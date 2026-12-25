@@ -53,4 +53,4 @@ pub mod time;
 pub mod wifi;
 pub mod wired;
 
-pub use service::NetService;
+pub use service::{AppIds, NetService};

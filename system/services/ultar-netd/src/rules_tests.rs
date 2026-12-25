@@ -77,12 +77,16 @@ fn odd_rules_are_refused_and_the_list_is_bounded() {
         rule(wired("eth0"), false, Some(METRIC_MAX + 1)),
         with(wifi("a"), vec!["firma..example".into()]),
         with(wifi("a"), vec!["x\nnameserver 1.2.3.4".into()]),
-        with(wifi("a"), vec!["a".into(); DOMAINS_MAX + 1]),
+        with(wifi("a"), (0..=DOMAINS_MAX).map(|i| format!("a{i}")).collect()),
         rule(NetworkId::Vpn, true, None),
     ] {
         assert!(!rules.set(bad.clone()), "{bad:?}");
     }
-    assert!(rules.set(with(NetworkId::Vpn, vec!["firma.example".into()])));
+    // the ways people write an ending
+    for typed in ["firma.example", "*.Firma.example", ".firma.example", " firma.example. "] {
+        assert!(rules.set(with(NetworkId::Vpn, vec![typed.into()])));
+        assert_eq!(rules.of(&NetworkId::Vpn).unwrap().domains, ["firma.example"]);
+    }
     for i in 0..MOST + 3 {
         assert!(rules.set(rule(wifi(&format!("n{i}")), true, None)));
     }

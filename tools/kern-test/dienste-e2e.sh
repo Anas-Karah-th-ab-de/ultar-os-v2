@@ -13,27 +13,10 @@
 # DIENSTE_BIN=<dir> with static builds of the programs and examples/dienstetest (else they are built here).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-PROGRAMS="ultar-init ultar-busd ultar-logd ultar-authd ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-audiod ultar-mediad ultar-netd ultar-btd ultar-volumed ultar-agentd ultar-folderwatch ultar-eapd"
-IMG="${IMG:-}"
-if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
-if [ -z "${DIENSTE_BIN:-}" ]; then
-  RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
-    -p ultar-init -p ultar-busd -p ultar-logd -p ultar-auth -p ultar-sessiond -p ultar-powerd \
-    -p ultar-notifyd -p ultar-calendard -p ultar-audiod -p ultar-mediad -p ultar-netd -p ultar-btd -p ultar-volumed \
-    -p ultar-agentd -p ultar-folderwatch -p ultar-eapd --bins
-  RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
-    -p ultar-powerd --example dienstetest
-  DIENSTE_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
-fi
+. tools/kern-test/dienste-bild.sh
+services_build
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
-# A larger copy of the image: the static programs do not fit the 64 MiB test image.
-truncate -s 256M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
-mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
-mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
-for b in $PROGRAMS examples/dienstetest; do
-  cp "$DIENSTE_BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true
-  mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
-done
+services_image "$WORK/esp.img"
 LOG="${LOG:-$WORK/dienste-e2e.log}"
 SMP="${SMP:-2}" MEM="${MEM:-1024}" WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
   "/bin/dienstetest --bin /bin --work /tmp/dienste --group-root /sys/fs/cgroup" > "$LOG" 2>&1 || true

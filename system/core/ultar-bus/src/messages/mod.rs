@@ -87,7 +87,10 @@
 //! | `net.wifi` | topic | yes | network service (Wi-Fi connection) |
 //! | `net.networks` / `join` / `disconnect` / `forget` / `known` | calls | – | network service |
 //! | `net.join_hidden` / `saved` / `set_auto_connect` / `try_ipv4` / `keep_ipv4` / `revert_ipv4` | calls | – | network service |
-//! | `net.rules` / `set_rule` | calls | – | network service (a network metered or with a fixed metric) |
+//! | `net.rules` / `set_rule` | calls | – | network service (metered, metric, role, trust, names per network) |
+//! | `net.app_rules` / `set_app_rule` | calls | – | network service (which networks an app uses) |
+//! | `net.ipv6` | topic | yes | network service (IPv6 on or off, address, name servers) |
+//! | `net.set_ipv6` | call | – | network service (a network's fixed IPv6 address) |
 //! | `net.ipv4_trial` | topic | yes | network service (fixed address waiting for "keep") |
 //! | `vpn.state` | topic | yes | VPN service (`ultar-vpnd`) |
 //! | `vpn.import` / `set` / `remove` | calls | – | VPN service |

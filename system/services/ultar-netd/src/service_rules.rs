@@ -255,3 +255,7 @@ impl NetService {
         self.policy.names.set(plan)
     }
 }
+
+#[cfg(test)]
+#[path = "service_rules_tests.rs"]
+mod tests;

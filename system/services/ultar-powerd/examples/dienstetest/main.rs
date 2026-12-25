@@ -13,15 +13,18 @@
 //! Last line: `DIENSTE: ALLES OK` or `DIENSTE: FEHLER <what>`.
 //!
 //! ```text
-//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root] [--cable DIR --method M]
+//! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root] [--cable DIR --method M | --nets]
 //! ```
 //!
-//! With `--cable` only the sign-in at a cable is checked (`cable.rs`).
+//! With `--cable` only the sign-in at a cable is checked (`cable.rs`), with `--nets` only the rules
+//! for networks and apps (`nets.rs`).
 
 #[path = "cable.rs"]
 mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "nets.rs"]
+mod nets;
 #[path = "rechte.rs"]
 mod rechte;
 #[path = "setup.rs"]
@@ -63,10 +66,15 @@ pub fn running(admin: &Client) -> Vec<(String, u32, u32)> {
         .unwrap_or_default()
 }
 
-/// Where the certificates of the cable's sign-in lie, and the method.
-type Cable = Option<(std::path::PathBuf, String)>;
+/// What is checked.
+enum What {
+    Everything,
+    /// Where the certificates of the cable's sign-in lie, and the method.
+    Cable(std::path::PathBuf, String),
+    Nets,
+}
 
-fn test(run: &Run, group_root: Option<&str>, cable: &Cable) -> Result<(), String> {
+fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> {
     let config = run.layout(group_root).map_err(|e| format!("layout {e}"))?;
     let mut init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
@@ -87,11 +95,12 @@ fn test(run: &Run, group_root: Option<&str>, cable: &Cable) -> Result<(), String
         }
         println!("DIENSTE: running {:?}", running(&admin));
         rechte::check(&admin)?;
-        if let Some((dir, method)) = cable {
-            cable::check(run, &admin, dir, method)?;
-            return steps::end(run);
+        match what {
+            What::Everything => return steps::all(run, &admin),
+            What::Cable(dir, method) => cable::check(run, &admin, dir, method)?,
+            What::Nets => nets::check(run, &admin)?,
         }
-        steps::all(run, &admin)
+        steps::end(run)
     })();
     if checked.is_err() {
         let pid = rustix::process::Pid::from_raw(init.id() as i32).ok_or("pid")?;
@@ -103,6 +112,11 @@ fn test(run: &Run, group_root: Option<&str>, cable: &Cable) -> Result<(), String
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [ask, kind, what] = words.as_slice() {
+        if ask == "--ask" {
+            return println!("{}", nets::ask(kind, what));
+        }
+    }
     let value = |name: &str| {
         let index = words.iter().position(|word| word == name)?;
         words.get(index + 1).map(std::path::PathBuf::from)
@@ -119,8 +133,12 @@ fn main() {
         fake_root,
     };
     let method = value("--method").map_or("peap".into(), |m| m.display().to_string());
-    let cable = value("--cable").map(|d| (d, method));
-    match test(&run, group_root.as_deref(), &cable) {
+    let what = match value("--cable") {
+        Some(dir) => What::Cable(dir, method),
+        None if words.iter().any(|w| w == "--nets") => What::Nets,
+        None => What::Everything,
+    };
+    match test(&run, group_root.as_deref(), &what) {
         Ok(()) => println!("DIENSTE: ALLES OK"),
         Err(what) => println!("DIENSTE: FEHLER {what}"),
     }
