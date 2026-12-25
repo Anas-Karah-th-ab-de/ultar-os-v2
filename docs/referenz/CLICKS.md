@@ -4610,3 +4610,52 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | Entwurf Welle 4 |
 
 <!-- text-w4: Ende -->
+
+<!-- browser-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`ober_apps.py`), gebaut am 25.12.2026.
+
+## BrowserNoFilter (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | ابحث في الويب بخصوصية | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 2 | علامة تبويب جديدة | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | الحماية من التتبع: لا توجد قائمة حظر | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserNoFilterSetting (19)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Search engine | `browser.settings.search` | The search engine for words typed into the address field. | Entwurf Welle 4 |
+| 2 | Block ads and trackers | `browser.settings.protection` | Blocks ads and trackers on every page. Without a filter list it is off and locked, and the row says why. | Entwurf Welle 4 |
+| 3 | Browse through Tor (anonymous, slower) | `browser.settings.tor` | Pages go through Tor from the next start of the browser on. | Entwurf Welle 4 |
+| 4 | Clear history | `browser.settings.clear` | Clears the history. | Entwurf Welle 4 |
+| 5 | Close | `browser.settings.close` | Closes the settings. | Entwurf Welle 4 |
+| 6 | Search the web privately | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 7 | New tab | `browser.tab` | Shows this tab. | vorhanden |
+| 8 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 9 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 10 | Tracking protection: no filter list | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 11 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 12 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 13 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 14 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 15 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 16 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 17 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 18 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 19 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+<!-- browser-w4: Ende -->

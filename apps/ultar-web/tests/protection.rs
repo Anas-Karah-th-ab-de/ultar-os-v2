@@ -140,3 +140,27 @@ fn switched_off_the_start_page_says_so() {
     assert!(says(&mut b, "web.start.off") && says(&mut b, "web.shield.off"));
     assert!(!promises(&mut b));
 }
+
+/// The other rows of the settings (board BrowserNoFilterSetting): each is kept in the profile.
+#[test]
+fn search_engine_and_tor_are_kept() {
+    use ultar_ui::event::{Action, ActionKind};
+    use ultar_web::model::settings::Settings;
+    use ultar_web::url::SearchEngine;
+    let (mut b, paths) = browser_with_profile("settings-rows", Files::default());
+    let shield = b.chrome().shield;
+    click(&mut b, shield);
+    let Overlay::Settings(d) = b.overlay().clone() else {
+        panic!("no settings");
+    };
+    let last = SearchEngine::ALL.len() - 1;
+    let chosen = Action {
+        node: d.search,
+        kind: ActionKind::Selected(last),
+    };
+    b.handle_actions(&[chosen]).unwrap();
+    click(&mut b, d.tor);
+    assert!(says(&mut b, "web.settings.tor-restart"));
+    let kept = Settings::load(&paths.profile.join("settings.tsv")).unwrap();
+    assert!(kept.tor && kept.search == SearchEngine::ALL[last]);
+}

@@ -52,6 +52,23 @@ Kanäle: `preview`, `beta`, `stable`, `lts`.
 Bleibt ein Schritt rot, ist nichts veröffentlicht. Die Schritte 4 bis 6 und 8 kann nur der Inhaber. Bis zum Tag ist der Weg geprobt (Linux,
 24. und 25.12.2026); ein echter Tag steht aus (OFFEN-PLAN 7.29), ebenso die Entscheidung zu acht Lizenzpflichten (OFFEN-PLAN 7.34).
 
+## Browser-Bündel
+
+Die Engine des Browsers (WPE WebKit) kommt als fertiges Bündel ins Abbild (`WEB_BUNDLE` von `tools/vm/make-vmware.sh`). Es trägt die Listen des
+Tracking-Schutzes, und die altern: für jede Lieferung neu bauen, mit frisch geladenen Listen.
+
+```bash
+for l in easylist easyprivacy; do curl -fsSLO "https://easylist.to/easylist/$l.txt"; done
+FILTER_LISTS="easylist.txt easyprivacy.txt" tools/release/web-pc.sh <Buildroot-Ausgabe> <Ziel>
+```
+
+- Ohne Listen bricht das Skript ab. Bis zum 25.12.2026 baute es dann still ein Bündel ohne Schutz, und eines davon kam ins Gerätepaket.
+  `OHNE_FILTER=1` baut so eines mit Absicht.
+- `<Ziel>/CHECK.txt` nennt Fassung und Datum der Listen, die Zahl der Regeln und wie lange ihre Übersetzung brauchte. Die macht die Engine des
+  Bündels gleich hier (`web-filter-store.py`, braucht `bwrap`), damit es kein Gerät beim ersten Start tun muss.
+- Urheber und Lizenz der Listen (GPL-3.0-or-later OR CC-BY-SA-3.0-or-later) stehen im Bündel in `share/licenses/EasyList.txt`, der Text der GPL
+  daneben. Fehlen sie, lehnt `lieferkette.py --pruefe-abbild` das Abbild ab.
+
 ## Ablauf: etwas zurückrufen
 
 | Fall | Maßnahme | Wirkung |

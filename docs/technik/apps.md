@@ -52,6 +52,14 @@ dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserU
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
 
+**Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
+sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
+„an“. Fehlt sie, sagen Startseite, Schild, Einstellung und Seitenblatt „keine Filterliste vorhanden“, und der Schalter ist aus und gesperrt
+(Tafeln `BrowserNoFilter`, `BrowserNoFilterSetting`). Die Reader-Engine hat keine Liste. Übersetzt ist die Liste schon im Bündel; sie wirkt,
+bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt das Gerät sie beim Start, und das Fenster sagt so lange „wird
+vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.md).
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`); am Gerät offen.
+
 ### Kalender
 
 Die App `ultar-calendar` zeigt Monat und Termine; die Termine selbst hält der Dienst `ultar-calendard`, je Person eine geprüfte Datei mit

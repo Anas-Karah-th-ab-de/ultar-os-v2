@@ -53,16 +53,29 @@ ober.NEW.update({
 })
 
 
+ober.NEW.update({
+    'browser.settings.search': ('The search engine for words typed into the address field.', '2.10b'),
+    'browser.settings.protection': ('Blocks ads and trackers on every page. Without a filter list it is off and locked, and the row says why.', '2.10b'),
+    'browser.settings.tor': ('Pages go through Tor from the next start of the browser on.', '2.10b'),
+    'browser.settings.clear': ('Clears the history.', '2.10b'),
+    'browser.settings.close': ('Closes the settings.', '2.10b'),
+})
+
+
 # ---------- Browser ----------
-def browser(title, address, overlay='', instead=''):
-    """The browser's window with one tab and what lies over the page, or what stands instead of the page."""
+def browser(title, address, overlay='', instead='', shield='on'):
+    """The browser's window with one tab and what lies over the page, or what stands instead of the page; shield: what the
+    button of the tracking protection says (web.shield.…)."""
     tab = (f'<div style="height: {tgt}; display: flex; align-items: center; border-radius: {r_ctl}; background: {t.surface}; border: {HAIR} solid {t.ctl}; box-sizing: border-box">'
            f'<button role="tab" aria-selected="true"{act("browser.tab", title)} style="height: 100%; padding: 0 {s3}; font-weight: {w6}">{tx(title)}</button>{ibtn(L("إغلاق علامة التبويب", "Close tab"), "close", "browser.tabclose")}</div>')
     tabs = f'<div role="tablist" aria-label="{L("علامات التبويب", "Tabs")}" style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s1}; padding: 0 {s2}; background: {t.raised}; border-bottom: {HAIR} solid {t.line}">{tab}{ibtn(L("علامة تبويب جديدة", "New tab"), "plus", "browser.newtab")}</div>'
+    says, at_work = web('shield.' + shield), shield == 'on'
+    protect = (f'<button{act("browser.shield", says)} aria-label="{says}" aria-haspopup="dialog" style="height: {tgt}; padding: 0 {s2}; border-radius: {r_ctl}; display: inline-flex; align-items: center; gap: {s1}; color: {t.ok if at_work else t.mute}">'
+               f'{ic("block", True)}{ic("check" if at_work else "close", True)}</button>')
     bar = (f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">'
            + ibtn(L('رجوع', 'Back'), 'back', 'browser.back') + ibtn(L('تقدّم', 'Forward'), 'forward', 'browser.forward', state='disabled') + ibtn(L('إعادة التحميل', 'Reload'), 'reload', 'browser.reload')
            + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon='secure' if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead else '')
-           + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
+           + protect + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
     page = instead or f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
     return appwindow('Ultar Browser', f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">{tabs}{bar}{page}</div>', overlay=overlay)
 
@@ -112,6 +125,32 @@ def BrowserVaultNew():
              + ober.ends(button(web('vault.cancel'), 'browser.vault.cancel', 'quiet'), button(web('vault.create'), 'browser.vault.create', 'primary')))
     done_('Ultar OS – ' + web('vault.new.title'), browser('bank.example', 'https://bank.example/', at_end(web('vault.new.title'), inner, 100, False)),
           'Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld')
+
+
+def start_page(line):
+    """The browser's start page with what it says below the search field."""
+    small = f'<div role="status" style="font-size: {f12}; color: {t.mute}; display: flex; align-items: center; gap: {s1}">{ic("block", True)}<span>{line}</span></div>'
+    return (f'<div style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: {s5}"><div style="display: flex; align-items: center; gap: {s3}">{mark()}<span style="font-family: {FF_TITLE}; font-size: {f24}; font-weight: {w7}">{tx(web("title"))}</span></div>'
+            f'{field(web("start.search"), "browser.address", hint=web("start.search"), icon="search", show_label=False, width=g(120))}{small}</div>')
+
+
+@board('2.10b')
+def BrowserNoFilter():
+    begin_('BrowserNoFilter')
+    done_('Ultar OS – ' + web('shield.missing'), browser(web('tab.new'), '', instead=start_page(web('start.missing')), shield='missing'),
+          'Browser ohne Filterliste, Startseite · dunkel · Arabisch: Startseite und Schild sagen es, nichts verspricht einen Schutz; dasselbe Bild mit anderen Worten, solange eine neue Liste übersetzt wird oder der Schutz ausgeschaltet ist')
+
+
+@board('2.10b')
+def BrowserNoFilterSetting():
+    begin_('BrowserNoFilterSetting', 'light', False)
+    protection = web('settings.protection')
+    rows = (row(web('settings.search'), '', select('DuckDuckGo', web('settings.search'), 'browser.settings.search'))
+            + row(protection, web('protection.missing'), switch(False, protection, 'browser.settings.protection', state='disabled'))
+            + row(web('settings.tor'), '', switch(False, web('settings.tor'), 'browser.settings.tor'), True))
+    dlg = dialog(web('settings.title'), '', button(web('settings.clear'), 'browser.settings.clear') + button(web('settings.close'), 'browser.settings.close', 'primary'), live=card(rows), width=140)
+    done_('Ultar OS – ' + web('protection.missing'), browser(web('tab.new'), '', dlg, instead=start_page(web('start.missing')), shield='missing'),
+          'Browser ohne Filterliste, Einstellungen · hell · Englisch: der Schalter ist aus und gesperrt, darunter steht, warum; im Blatt einer Seite ebenso')
 
 
 def not_opened(icon, why):
