@@ -30,6 +30,10 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
   Wiederherstellen (`ULTAR_IBRS_EIN`); `verw` als letzter Befehl vor `iretq` in den Benutzermodus (Merker in
   `kpti::ULTAR_KPTI`, damit er auch in der Benutzer-Sicht lesbar ist).
 - `kernel/ultar-kern/src/kpti.rs`: KPTI (Abschnitt „KPTI“ unten); `/proc/ultar/kpti` mit Selbstprüfung.
+- `kernel/ultar-kern/src/arch/msr.rs`: `try_rdmsr` liest ein Prozessorregister, das es vielleicht nicht gibt. Den #GP dieses
+  einen Befehls fängt `trap.rs` ab (`no_msr`), statt den Kern anzuhalten: CPUID nennt die Energiezähler nicht, und in einer VM
+  sagt auch das Prozessormodell nichts (KVM zeigt das des Wirts und verweigert das Lesen; so hielt am 25.12.2026
+  `/proc/ultar/energie` den Kern in QEMU an, gefunden von `rechtetest`). Alle anderen Lesestellen fragen vorher CPUID.
 - `kernel/ultar-kern/src/rlimit.rs`: `Grenzen` je Fadengruppe (`proc::Group::rlim`), `sys_prlimit` für die
   Aufrufe 97, 160, 302, und die Prüfstellen; die reinen Regeln (FSIZE beim Ändern der Länge, NICE, RTPRIO, fremder
   Prozess) in `rlimit/regel.rs`, auf dem Wirt getestet in `tools/fuzz/kern` (`rlimit_tests.rs`); benutzt von
@@ -119,8 +123,8 @@ dahinter. Umschalten heißt CR3 Bit 12 setzen/löschen; mit PCID kommt Bit 11 da
   je Adressraum): die Kern-Sicht behält dort ihre 1:1-Abbildung. Der Kern greift nie über eine Benutzeradresse zu, immer
   über den Rahmen (`translate`, `writable_page`; es gibt kein `stac`), also fehlt ihm nichts. Neben den Eintrittsseiten legt
   `AddrSpace::next` eine eigene Kopie der Tabelle an; `leaf` lehnt eine vorhandene Seite ohne Benutzer-Bit ab, `Drop` und
-  `fork` gehen auch über diese Hälfte. Folge: die Fenster unter 2 GiB sind auf jeder Maschine offen und kosten keinen
-  Speicher (`kern-wine.md`, „Room below 4 GiB“).
+  `fork` gehen auch über diese Hälfte. Folge: die Fenster unter 2 GiB sind offen, gleich was die Firmware dort hält (außer der
+  Kern liegt selbst darin: unter 1,25 GiB Speicher), und kosten keinen Speicher (`kern-wine.md`, „Room below 4 GiB“).
 - **Eintritt** (`trap.rs`): aus dem Benutzermodus legt die CPU den Rahmen auf den Eintrittsstapel (TSS.RSP0 bleibt
   mit KPTI fest darauf); der Einsprung schaltet CR3 auf die Kern-Sicht (mit PCID NOFLUSH) und zieht den Rahmen auf den
   Kernstapel des Fadens (`gs:[8]`) um. `syscall`: Umschalten mit `rsp` als Zwischenregister. Aus dem Kernmodus (NMI,

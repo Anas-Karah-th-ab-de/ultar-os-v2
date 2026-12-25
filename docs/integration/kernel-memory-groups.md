@@ -21,6 +21,7 @@ faster (numbers: Design, 9).
 | `src/slab.rs`, `src/heap.rs`, `src/trybuf.rs` | kernel heap on the page allocator: slabs (≤ 2 KiB), chunks (< 64 KiB), page runs; emergency heap; owner header; charge context, `scope`, `kernel`, `fallible`; `mem::try_vec`/`try_with_capacity`/`try_reserve`/`try_copy` |
 | `src/groups/` (`mod`, `tree`, `pids`, `stats`, `policy`, `files`) | group tree, counters, explicit limits, dynamic rules, choice of the victim, the `cgroup2`-style file tree |
 | `src/groups/share.rs`, `src/prio.rs` | `cpu.weight`, `cpu.max`: whose thread the scheduler takes next, who stands still (Design 10) |
+| `src/syscall/pollset.rs` | `poll` and `select` without a bound of their own, their lists refusable |
 | `src/groups/high.rs`, `src/groups/reclaim.rs`, `src/memfd/clean.rs` | `memory.high`; taking back clean file pages and the ext4 cache before anybody is slowed down, refused or ended (Design 11) |
 | `src/paging/cow.rs`, `src/mem.rs` (`share_page`, `release_page`) | pages shared after `fork`, copied at the first write (Design 12) |
 | `src/proc/list.rs`, `src/trybuf.rs` (`Text`) | what `/proc` and the scheduler ask of all processes, without copying what they do not show; text that can be refused |
@@ -57,6 +58,7 @@ victim (design §4, §6). Nothing below panics.
 | `write`, `pwrite64`, `ftruncate` on a file | `ENOSPC`: quota of the tmpfs / RAM layer; `ENOMEM`: group limit or memory; `EFBIG` (64 MiB per file) as before. A buffer shared with the stored file is copied on the first write |
 | `write` to a file of the group tree or `/proc/sys/fs/pipe-max-size` | takes effect at once and reports its error: `EPERM` (no right), `EINVAL`, `EBUSY`, `ESRCH`, `EAGAIN`, `EACCES` (read-only file) |
 | `open`, `openat` | `EMFILE` beyond 65536 descriptors; `ENOMEM` if the file cannot be held; `O_CREAT`: `ENOSPC` if the RAM tree is full, `EPERM` below `/proc` and in the group tree; opening a group file or `pipe-max-size` for writing without `MANAGE_GROUPS`: `EACCES` |
+| `poll`, `ppoll`, `select`, `pselect6` (`src/syscall/pollset.rs`) | every entry counts (2026-12-25; before only the first 256, or numbers below 1024: an event of any other was never told), the list and what is gathered for it can be refused (`ENOMEM`); more entries than `RLIMIT_NOFILE`: `EINVAL`; an entry with a negative number is passed over (before: ready at once with `POLLNVAL`, so a program that switches entries off turned without waiting); `select` answers all three sets, a closed descriptor is `EBADF` |
 | `close` | writes back without copying; a file whose tree has no room is not stored (cannot happen for a single writer: `write` reserves the room) |
 | `pipe`, `pipe2`, `socketpair`, `eventfd`, `timerfd_create`, `epoll_create`, `signalfd`, `dup`, `dup2`, `dup3`, `fcntl(F_DUPFD*)`, `accept` | `EMFILE` (65536) / `ENOMEM` from the descriptor table instead of unbounded growth |
 | `fcntl` | new: `F_SETPIPE_SZ` (1031; rounded up to a page; `EBUSY` if more is buffered; above the largest size `EPERM` without `MANAGE_GROUPS`), `F_GETPIPE_SZ` (1032) |
@@ -369,11 +371,13 @@ within the two other classes the scheduler divides the time by the group tree.
   the thread goes first that had a processor longest ago. So the four branches get equal parts of a busy machine, and
   so do two apps – however many threads each of them starts.
 * **The clocks compare only who wants a processor at the same time.** At each look the scheduler notes which groups have
-  a thread running or ready. One that comes back is placed where the others are: what it did not use it did not save.
-  And nobody stands further from the others than one second of its own processor time – a group that had the machine
-  for itself for an hour owes nothing for it, and a single thread that cannot use its group's share collects nothing.
-  (The first version lacked this: with one processor a group that had computed alone got next to nothing for seconds
-  after a second one began. With several processors the test did not see it.)
+  a thread running or ready (`present`); then those that were not there at the look before are placed where the lowest
+  of the others stands (`arrive`), or, with nobody else there, where the furthest one stopped. So a group that slept
+  has nothing saved up, and one that had the machine for itself owes nothing for it. While one thread runs alone there is no
+  look at all; after 50 ms without one everybody is placed anew. And nobody stands further from the others than one
+  second of its own processor time: a single thread that cannot use its group's share collects no more than that.
+  (Two earlier versions lacked a part of this and gave a group that had computed alone next to nothing for a second
+  after another one began; `grenztest anteile` showed it, `share_tests.rs` shows it on the host.)
 * **Nobody waits for ever.** Every 16th pick of a core takes the thread that had no processor for the longest time,
   whatever its class and group. Before, that pick could fall on the same thread each time when two threads took turns,
   and a background thread never ran.
@@ -462,8 +466,8 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
   (design §4) and, since 2026-12-24, the lists that grow with the number of processes or epoll entries (§8). Still
   forced (served from the reserve / emergency heap, a panic only if those are exhausted or
   too fragmented for the block): FAT/ext4 metadata reads up to 64 KiB (one block, a superblock, a group
-  descriptor or inode table block – forced on purpose since 2026-12-06, see below), the dynamic loader's file.
-  Larger FAT/ext4 reads (file data, whole directories) can be refused. The panic handler itself is unchanged.
+  descriptor or inode table block – forced on purpose since 2026-12-06, see below).
+  Larger FAT/ext4 reads (file data – a program and its dynamic loader too –, whole directories) can be refused. The panic handler itself is unchanged.
 * Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
   `unshare()` of namespaces does not create a group – only `clone` does.
 * `memory.max` cannot be set below the current use (`EBUSY`); there is no swap. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
@@ -522,9 +526,15 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   10000 still runs; `cpu.max` 20 % of a core with more processes than cores, `cpu.stat`, a bound on the group above, a
   stopped group ends at once; `memory.high` 16 MiB slows a program down that takes 40, nobody is refused or ended, a
   slowed call has its result although signals come; nonsense is `EINVAL`; a new group inherits nothing from its slot.
-* **Lists** (`listen`): in a group filled to the last page, beside 24 programs with 100 KB of command line, a process with
+* **Lists** (`listen`): in a group filled up to 64 KiB, beside 24 programs with 100 KB of command line, a process with
   20000 epoll entries makes twelve calls that gather something (`fork`, `epoll_wait`, `poll`, `F_DUPFD`, `/proc` …): each works
-  or answers `ENOMEM`, the program goes on, the group stays below its limit, and with room again all of them work.
+  or answers `ENOMEM`, the program goes on, the group stays below its limit, and with room again all of them work. (The 64
+  KiB are for the small objects a call leaves behind: those are never refused, and a program whose group they carry over
+  its limit is ended, §4.)
+* The division of processor time also on the host, under a model of the scheduler with one, two and four processors:
+  `cargo test -p ultar-fuzz-kern share` in `tools/fuzz` (`share_tests.rs` around the unchanged `groups/share.rs`).
+* `fdtest`, part 9 (`fdtest-warten.c`, the same on Linux): `poll` and `select` with 900 entries, entries switched off, closed
+  descriptors, numbers above 1023.
 * `grossdatei knapp` (in `ext4-gross.sh`): the pages of a 300 MiB file that was read go before its reader is ended at
   `memory.max`, slowed down at `memory.high`, or refused because the whole machine is short.
 * `forktest` (`fork-kopie.sh`, with and without KPTI): both directions, nested children, threads, every system call that

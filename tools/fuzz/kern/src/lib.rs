@@ -185,11 +185,33 @@ pub mod driver {
     }
 }
 
-/// The clock and the slot of the kernel: a system that is not on trial, time stands still.
+/// The clock and the slot of the kernel: a system that is not on trial, time stands still – but for the time
+/// stamp counter, which a test sets.
 pub mod arch {
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static TSC: AtomicU64 = AtomicU64::new(1);
     /// Milliseconds since the start.
     pub fn uptime_ms() -> u64 {
         0
+    }
+    /// The time stamp counter runs at 1 GHz.
+    pub fn tsc_khz() -> u64 {
+        1_000_000
+    }
+    /// See [`set_rdtsc`].
+    pub fn rdtsc() -> u64 {
+        TSC.load(Relaxed)
+    }
+    /// The time stamp counter stands at `t` now.
+    pub fn set_rdtsc(t: u64) {
+        TSC.store(t, Relaxed);
+    }
+}
+/// Bookkeeping of processor time (`acct.rs`).
+pub mod acct {
+    /// Time stamp ticks in nanoseconds.
+    pub fn ns(ticks: u64) -> u64 {
+        ticks
     }
 }
 /// See [`arch`].
@@ -323,3 +345,10 @@ pub mod userns;
 
 #[cfg(test)]
 mod userns_tests;
+
+/// How processor time is divided among groups (`kernel/ultar-kern/src/groups/share.rs`), unchanged, with a small
+/// tree around it; tested under a model of the scheduler (`share_tests.rs`).
+#[cfg(test)]
+mod groups;
+#[cfg(test)]
+mod share_tests;
