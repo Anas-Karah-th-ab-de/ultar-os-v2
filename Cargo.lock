@@ -9782,11 +9782,13 @@ dependencies = [
  "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
@@ -9870,6 +9872,7 @@ dependencies = [
  "ultar-pick",
  "ultar-place",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-textview",
  "ultar-ui",
@@ -10809,11 +10812,13 @@ dependencies = [
 name = "ultar-sheet"
 version = "0.9.10"
 dependencies = [
+ "spellbook",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
  "ultar-pick",
  "ultar-printing",
+ "ultar-spelling",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10875,6 +10880,16 @@ name = "ultar-sound"
 version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
+]
+
+[[package]]
+name = "ultar-spelling"
+version = "0.9.10"
+dependencies = [
+ "spellbook",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
 ]
 
 [[package]]
