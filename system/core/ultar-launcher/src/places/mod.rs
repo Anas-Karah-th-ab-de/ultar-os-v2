@@ -1,4 +1,4 @@
-//! The file broker ("Dateivermittler", `docs/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
+//! The file broker ("Dateivermittler", `docs/archiv/DATEIEN-EXPLORER-PLAN.md` D3/D4, OFFEN-PLAN 9.5,
 //! decision B34): the separated areas of the apps and the person's shares, for the Files
 //! window and the device mesh (`ultar_bus::messages::launcher`, `launcher_places.rs`).
 //!
@@ -69,7 +69,11 @@ impl Places {
     /// The broker of the launcher configured by `config`, with the shares kept in `file`.
     pub fn of(config: &crate::config::Config, file: PathBuf) -> Self {
         let paths = &config.paths;
-        Self::new(paths.data_root.clone(), paths.areas_root.clone(), Some(file))
+        Self::new(
+            paths.data_root.clone(),
+            paths.areas_root.clone(),
+            Some(file),
+        )
     }
 
     /// The person in front left: "show all data" is over for everybody.

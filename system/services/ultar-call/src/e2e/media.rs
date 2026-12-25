@@ -84,12 +84,7 @@ pub struct Media {
 
 impl Media {
     /// Media over `net` towards the peer's addresses.
-    pub fn new(
-        mut net: Net,
-        keys: MediaKeys,
-        peer: Vec<SocketAddr>,
-        switches: Switches,
-    ) -> Self {
+    pub fn new(mut net: Net, keys: MediaKeys, peer: Vec<SocketAddr>, switches: Switches) -> Self {
         net.permit(&peer);
         Self {
             net,

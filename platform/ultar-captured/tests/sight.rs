@@ -136,14 +136,23 @@ fn check_the_form(form: &Window) {
     assert_eq!(form.title, "Formular");
     assert_eq!(find(form, "Name").value, "Amal");
     let secret = find(form, "Kennwort");
-    assert_eq!((secret.role.as_str(), secret.value.as_str()), ("password_field", ""));
+    assert_eq!(
+        (secret.role.as_str(), secret.value.as_str()),
+        ("password_field", "")
+    );
     assert!(!format!("{form:?}").contains("geheim"));
-    let cell = form.nodes.iter().find(|n| n.role == "cell" && n.name == "12 KB");
+    let cell = form
+        .nodes
+        .iter()
+        .find(|n| n.role == "cell" && n.name == "12 KB");
     assert_eq!(cell.unwrap().label, "Größe");
     let page = form.nodes.iter().position(|n| n.name == "Seite").unwrap();
     assert_eq!(form.nodes[page].role, "image");
     let read = &form.nodes[page + 1];
-    assert_eq!((read.role.as_str(), read.name.as_str()), ("text", "Summe 120,00"));
+    assert_eq!(
+        (read.role.as_str(), read.name.as_str()),
+        ("text", "Summe 120,00")
+    );
 }
 
 fn daemon(world: &World, socket: &Path) -> ultar_svckit::testkit::Daemon {
@@ -238,7 +247,10 @@ fn the_helper_gets_texts_and_controls_and_never_a_password() {
     let foreign = windows.iter().find(|w| w.title == "Rechnung.exe").unwrap();
     assert_eq!(foreign.source, Source::Read);
     assert_eq!(foreign.nodes[0].name, "Summe 120,00");
-    assert_eq!(call(&helper, &CORNER).unwrap().outcome, SeenOutcome::Nothing);
+    assert_eq!(
+        call(&helper, &CORNER).unwrap().outcome,
+        SeenOutcome::Nothing
+    );
     check_nobody_else(&world.client("app.spy"));
     assert_eq!(service.terminate(), Some(0));
     stop.store(true, Ordering::SeqCst);

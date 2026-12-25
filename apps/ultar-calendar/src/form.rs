@@ -76,7 +76,10 @@ impl Repeat {
 
     /// What the rule of an event that begins on `date` says.
     pub fn of(rule: &str, date: Date) -> Repeat {
-        let parts: Vec<&str> = rule.split(';').filter(|p| !p.starts_with("WKST=")).collect();
+        let parts: Vec<&str> = rule
+            .split(';')
+            .filter(|p| !p.starts_with("WKST="))
+            .collect();
         let value = |name: &str| parts.iter().find_map(|p| p.strip_prefix(name));
         let known = ["FREQ=", "INTERVAL=", "BYDAY="];
         let plain = parts.iter().all(|p| known.iter().any(|k| p.starts_with(k)));
@@ -157,7 +160,12 @@ pub fn minute_of(text: &str) -> Option<u16> {
 /// Minutes after midnight of a time typed to its end: `10:3` on the way to `10:30` is none.
 fn finished(text: &str) -> Option<u16> {
     let digits = text.trim().chars().filter(|c| c.is_numeric()).count();
-    let minutes = text.trim().chars().rev().take_while(|c| c.is_numeric()).count();
+    let minutes = text
+        .trim()
+        .chars()
+        .rev()
+        .take_while(|c| c.is_numeric())
+        .count();
     minute_of(text).filter(|_| digits >= 3 && minutes >= 2)
 }
 
@@ -237,8 +245,15 @@ pub struct Form {
 }
 
 /// Reminders the form offers, in minutes before the start.
-pub const REMINDERS: [Option<u32>; 7] =
-    [None, Some(0), Some(10), Some(30), Some(60), Some(DAY), Some(7 * DAY)];
+pub const REMINDERS: [Option<u32>; 7] = [
+    None,
+    Some(0),
+    Some(10),
+    Some(30),
+    Some(60),
+    Some(DAY),
+    Some(7 * DAY),
+];
 /// Reminders of whole days: on the day at nine, the day before, a week before.
 pub const DAY_REMINDERS: [Option<u32>; 4] = [None, Some(0), Some(DAY), Some(7 * DAY)];
 
@@ -295,7 +310,11 @@ impl Form {
             uid: String::new(),
             date: if e.all_day { one.own } else { one.date },
             start_minute: one.start_minute,
-            zone: if e.all_day { String::new() } else { here.name().to_owned() },
+            zone: if e.all_day {
+                String::new()
+            } else {
+                here.name().to_owned()
+            },
             rule: String::new(),
             until: None,
             skipped: Vec::new(),
@@ -320,7 +339,10 @@ impl Form {
 
     /// Whether the choice of repetitions has the rule it came with.
     pub fn has_other_rule(&self) -> bool {
-        matches!(Repeat::of(&self.base.rule, self.base.date), Repeat::Other(_))
+        matches!(
+            Repeat::of(&self.base.rule, self.base.date),
+            Repeat::Other(_)
+        )
     }
 
     /// Another first day: the end moves along, and so does the day of a weekly event.
@@ -386,7 +408,11 @@ impl Form {
         let entry = Entry {
             title: title.to_owned(),
             place: self.place.trim().to_owned(),
-            note: if same_note { self.base.note.clone() } else { self.note.trim().to_owned() },
+            note: if same_note {
+                self.base.note.clone()
+            } else {
+                self.note.trim().to_owned()
+            },
             all_day: self.all_day,
             date: self.from.date,
             start_minute,
@@ -398,7 +424,11 @@ impl Form {
             },
             rule: self.repeat.rule(self.from.date),
             until: self.until.filter(|_| series),
-            skipped: if series { self.base.skipped.clone() } else { Vec::new() },
+            skipped: if series {
+                self.base.skipped.clone()
+            } else {
+                Vec::new()
+            },
             reminder: self.reminder.filter(|r| *r <= MAX_REMINDER),
             uid: self.base.uid.clone(),
         };

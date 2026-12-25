@@ -12,7 +12,7 @@ use crate::registry;
 /// What a language *is* – tag, own name, direction, script, plural rule, separators, first weekday –
 /// is data from its `lang.toml` ([`crate::langinfo::LangInfo`]), never decided by matching on the
 /// handle. Arabic and English are built in; every other language (German too) comes as a language
-/// pack (`docs/integration/sprachpakete.md`). The constants [`Lang::Ar`], [`Lang::En`] and
+/// pack (`docs/archiv/integration/sprachpakete.md`). The constants [`Lang::Ar`], [`Lang::En`] and
 /// [`Lang::De`] stay for existing callers; outside this crate they must not be used to branch
 /// (rule R10 of `ultar-check`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]

@@ -1,4 +1,4 @@
-//! Processor time of the groups (OFFEN-PLAN 7.7, docs/integration/kernel-memory-groups.md, Design 10):
+//! Processor time of the groups (OFFEN-PLAN 7.7, docs/archiv/integration/kernel-memory-groups.md, Design 10):
 //! `cpu.weight`, how a busy machine is divided, and `cpu.max`, how much a group gets at most.
 //!
 //! **Weight.** Every group has a clock that moves with the processor time of its threads and of the groups below

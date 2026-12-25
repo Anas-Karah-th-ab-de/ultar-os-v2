@@ -68,7 +68,9 @@ fn show_full(window: &mut UiWindow, full: bool) -> Result<(), ClientError> {
         WindowState::Normal
     };
     let surface = window.window().surface();
-    window.client_mut().send(&Request::SetState { surface, state })
+    window
+        .client_mut()
+        .send(&Request::SetState { surface, state })
 }
 
 /// The window and the player in it.

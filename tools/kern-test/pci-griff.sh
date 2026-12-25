@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Drivers in user mode (SECURITY-AUDIT V-07, docs/architecture/adr-treiber-benutzermodus.md): the device
+# Drivers in user mode (SECURITY-AUDIT V-07, docs/archiv/architecture/adr-treiber-benutzermodus.md): the device
 # handle /dev/ultar/pci (kernel/ultar-kern/src/svcdev/pci.rs) and the first driver in user mode,
 # ultar-zufallsquelle (virtio-rng 1af4:1044), in QEMU with VT-d and interrupt remapping.
 #
@@ -35,7 +35,7 @@ UNIT="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
 # fault storm the next driver gets the device back; on the root bus it has none and stays stopped.
 RNG="-device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
 [ "${FLR:-0}" = 1 ] && RNG="-device pcie-root-port,id=rp1,bus=pcie.0,chassis=1 -device virtio-rng-pci,bus=rp1,disable-legacy=on,iommu_platform=on"
-# QEMU 8.2's AMD IOMMU never writes its event log (docs/integration/treiber-sicherheit.md): no DMA fault
+# QEMU 8.2's AMD IOMMU never writes its event log (docs/archiv/integration/treiber-sicherheit.md): no DMA fault
 # storm to see there, the storm part runs behind VT-d
 PCIARGS=""
 [ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on" && PCIARGS="ohne-sturm"

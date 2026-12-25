@@ -21,8 +21,17 @@ fn disturbs(c: u8, n: &Near) -> u32 {
 pub fn quietest(may: &[u8], near: &[Near]) -> Option<u8> {
     let low = || may.iter().copied().filter(|c| (1..=13).contains(c));
     let apart: Vec<u8> = low().filter(|c| APART.contains(c)).collect();
-    let all: Vec<u8> = if apart.is_empty() { low().collect() } else { apart };
-    let noise = |c: &u8| near.iter().filter(|n| n.0 <= 14).map(|n| disturbs(*c, n)).sum::<u32>();
+    let all: Vec<u8> = if apart.is_empty() {
+        low().collect()
+    } else {
+        apart
+    };
+    let noise = |c: &u8| {
+        near.iter()
+            .filter(|n| n.0 <= 14)
+            .map(|n| disturbs(*c, n))
+            .sum::<u32>()
+    };
     all.into_iter().min_by_key(|c| (noise(c), *c))
 }
 
@@ -34,7 +43,11 @@ mod tests {
     fn the_channel_with_the_least_around_it() {
         let all: Vec<u8> = (1..=13).chain([36, 40]).collect();
         assert_eq!(quietest(&all, &[]), Some(1));
-        assert_eq!(quietest(&all, &[(1, -40)]), Some(6), "the first of two quiet ones");
+        assert_eq!(
+            quietest(&all, &[(1, -40)]),
+            Some(6),
+            "the first of two quiet ones"
+        );
         assert_eq!(quietest(&all, &[(1, -40), (6, -80), (11, -60)]), Some(6));
         // one between two of them disturbs both; one at 5 GHz none
         assert_eq!(quietest(&all, &[(3, -50), (36, -30)]), Some(11));

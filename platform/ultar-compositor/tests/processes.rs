@@ -37,6 +37,10 @@ fn two_processes_snapshot_focus_and_keys() {
     let fb = comp.state.windows[1].frame;
     click(&mut comp, f64::from(fb.x + fb.w / 2), f64::from(fb.y + 10));
     assert_eq!(comp.state.focus, Some(comp.state.windows[1].key));
+    // both have drawn what they were told last, then compose
+    for _ in 0..20 {
+        comp.dispatch(Some(Duration::from_millis(5))).unwrap();
+    }
     comp.render_now();
     let frame = comp.frame(OutputId(0)).unwrap().clone();
     assert_snapshot("two_windows_en", &frame);

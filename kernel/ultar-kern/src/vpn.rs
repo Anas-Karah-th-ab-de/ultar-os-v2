@@ -1,4 +1,4 @@
-//! The VPN lock and the VPN's own way out (OFFEN-PLAN 8.5, `docs/integration/vpn-sperre.md`): what may leave
+//! The VPN lock and the VPN's own way out (OFFEN-PLAN 8.5, `docs/archiv/integration/vpn-sperre.md`): what may leave
 //! while a tunnel is to carry everything. The rules are `ultar_firewall::vpn`; here they meet the routes.
 //!
 //! Checked twice: when a program opens a connection or sends a datagram (it learns `ENETUNREACH` at once),

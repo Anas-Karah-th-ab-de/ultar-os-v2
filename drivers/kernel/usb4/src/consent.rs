@@ -51,52 +51,94 @@ impl Cm {
         match self.policy.pcie {
             Access::Never => false,
             Access::Always => true,
-            Access::Asked => self.routers.get(&child).is_some_and(|r| r.uid != 0 && self.allowed.contains(&r.uid)),
+            Access::Asked => self
+                .routers
+                .get(&child)
+                .is_some_and(|r| r.uid != 0 && self.allowed.contains(&r.uid)),
         }
     }
 
     /// Whether a PCIe tunnel leaves the host at its `n`-th USB4 port.
     pub fn pcie_at(&self, n: usize) -> bool {
-        let down = self.routers.get(&Route::HOST).and_then(|h| h.of_kind(kind::PCIE_DOWN).nth(n)).map(|a| a.num);
-        down.is_some_and(|d| self.tunnels.iter().any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, d)))
+        let down = self
+            .routers
+            .get(&Route::HOST)
+            .and_then(|h| h.of_kind(kind::PCIE_DOWN).nth(n))
+            .map(|a| a.num);
+        down.is_some_and(|d| {
+            self.tunnels
+                .iter()
+                .any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, d))
+        })
     }
 
     fn has_pcie(&self, r: Route) -> bool {
-        self.tunnels.iter().any(|t| t.kind == Kind::Pcie && t.dst.0 == r)
+        self.tunnels
+            .iter()
+            .any(|t| t.kind == Kind::Pcie && t.dst.0 == r)
     }
 
     /// The PCIe tunnel of `child`, if it may have one. Behind a device without one there is none either: its functions
     /// would hang from a switch nobody reaches.
     pub(crate) fn pcie_for(&mut self, c: &mut impl Cfg, child: Route) {
-        let Some((parent, p)) = child.parent() else { return };
+        let Some((parent, p)) = child.parent() else {
+            return;
+        };
         if self.has_pcie(child) || parent != Route::HOST && !self.has_pcie(parent) {
             return;
         }
         if self.may(child) {
-            self.simple_tunnel(c, Kind::Pcie, (parent, p), child, (kind::PCIE_DOWN, kind::PCIE_UP));
+            self.simple_tunnel(
+                c,
+                Kind::Pcie,
+                (parent, p),
+                child,
+                (kind::PCIE_DOWN, kind::PCIE_UP),
+            );
         } else if self.policy.pcie == Access::Asked {
             if let Some(w) = self.waiting().into_iter().find(|w| w.route == child) {
-                self.note(format!("router {child} {:016x}: pcie waits for a yes", w.uid));
+                self.note(format!(
+                    "router {child} {:016x}: pcie waits for a yes",
+                    w.uid
+                ));
             }
         }
     }
 
     /// PCIe for every router, those near the host first.
     fn pcie_for_all(&mut self, c: &mut impl Cfg) {
-        let mut all: Vec<Route> = self.routers.keys().copied().filter(|r| *r != Route::HOST).collect();
+        let mut all: Vec<Route> = self
+            .routers
+            .keys()
+            .copied()
+            .filter(|r| *r != Route::HOST)
+            .collect();
         all.sort_by_key(|r| r.depth());
         all.into_iter().for_each(|r| self.pcie_for(c, r));
     }
 
     fn devices(&self, pick: impl Fn(&Router) -> bool) -> Vec<Device> {
-        let routers = self.routers.values().filter(|r| r.route != Route::HOST && r.of_kind(kind::PCIE_UP).next().is_some());
-        let one = |r: &Router| Device { route: r.route, uid: r.uid, vendor: r.vendor, device: r.device, name: r.name.clone() };
+        let routers = self
+            .routers
+            .values()
+            .filter(|r| r.route != Route::HOST && r.of_kind(kind::PCIE_UP).next().is_some());
+        let one = |r: &Router| Device {
+            route: r.route,
+            uid: r.uid,
+            vendor: r.vendor,
+            device: r.device,
+            name: r.name.clone(),
+        };
         routers.filter(|r| pick(r)).map(one).collect()
     }
 
     /// Devices somebody could say yes to.
     pub fn waiting(&self) -> Vec<Device> {
-        self.devices(|r| self.policy.pcie == Access::Asked && !self.has_pcie(r.route) && !self.allowed.contains(&r.uid))
+        self.devices(|r| {
+            self.policy.pcie == Access::Asked
+                && !self.has_pcie(r.route)
+                && !self.allowed.contains(&r.uid)
+        })
     }
 
     /// Devices with a PCIe tunnel.
@@ -112,7 +154,10 @@ impl Cm {
 
     /// The device `uid` may have PCIe, now and whenever it comes. `false`: no valid id, or the list is full.
     pub fn allow(&mut self, c: &mut impl Cfg, uid: u64) -> bool {
-        if uid == 0 || uid == u64::MAX || !self.allowed.contains(&uid) && self.allowed.len() >= ALLOWED_MOST {
+        if uid == 0
+            || uid == u64::MAX
+            || !self.allowed.contains(&uid) && self.allowed.len() >= ALLOWED_MOST
+        {
             return false;
         }
         if !self.allowed.contains(&uid) {
@@ -125,7 +170,12 @@ impl Cm {
     /// The device `uid` may not have PCIe any more; its tunnel and those behind it go.
     pub fn forbid(&mut self, c: &mut impl Cfg, uid: u64) {
         self.allowed.retain(|u| *u != uid);
-        let tops: Vec<Route> = self.routers.values().filter(|r| r.uid == uid && r.route != Route::HOST).map(|r| r.route).collect();
+        let tops: Vec<Route> = self
+            .routers
+            .values()
+            .filter(|r| r.uid == uid && r.route != Route::HOST)
+            .map(|r| r.route)
+            .collect();
         self.drop_pcie(c, |r| tops.iter().any(|t| r.is_below(*t)));
     }
 
@@ -133,7 +183,12 @@ impl Cm {
     pub fn set_access(&mut self, c: &mut impl Cfg, access: Access) {
         self.policy.pcie = access;
         if access != Access::Always {
-            let gone: Vec<Route> = self.routers.keys().copied().filter(|r| *r != Route::HOST && !self.may(*r)).collect();
+            let gone: Vec<Route> = self
+                .routers
+                .keys()
+                .copied()
+                .filter(|r| *r != Route::HOST && !self.may(*r))
+                .collect();
             self.drop_pcie(c, |r| gone.iter().any(|t| r.is_below(*t)));
         }
         self.pcie_for_all(c);

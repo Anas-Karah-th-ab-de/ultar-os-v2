@@ -1,4 +1,4 @@
-//! One person at a time (`docs/architecture/adr-personen.md`): the real `ultar-llm-cloud` keeps
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`): the real `ultar-llm-cloud` keeps
 //! key, choice and count of each person apart.
 
 mod common;
@@ -50,7 +50,10 @@ fn the_key_of_a_removed_account_is_deleted() {
     for name in ["amal", "omar"] {
         b.world.person_in_front(Some(name));
         state(&b.helper, |s| !s.configured);
-        assert_eq!(call(&b.settings, &set("sk-good")).unwrap(), Saved::default_ok());
+        assert_eq!(
+            call(&b.settings, &set("sk-good")).unwrap(),
+            Saved::default_ok()
+        );
         assert!(folder(name).join("key").exists());
     }
     b.world.accounts_removed(&["amal", "../people/omar"]);

@@ -1,4 +1,4 @@
-//! State of the page Settings › Apps from other systems (`docs/FREMD-APPS.md`).
+//! State of the page Settings › Apps from other systems (`docs/archiv/FREMD-APPS.md`).
 
 use ultar_bus::messages::foreign::{ForeignApp, RuntimeStateReply};
 use ultar_bus::Text;

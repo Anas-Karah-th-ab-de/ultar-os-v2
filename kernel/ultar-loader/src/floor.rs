@@ -14,7 +14,7 @@
 //!
 //! With a TPM 2.0 the floor is anchored there as well ([`crate::anchor`]): clearing the variable store
 //! alone no longer resets it. The rescue image has its own floor ([`crate::rescue`]). Limits:
-//! `docs/integration/boot-ab.md`. The decision here is pure and tested on the host; `main.rs` and
+//! `docs/archiv/integration/boot-ab.md`. The decision here is pure and tested on the host; `main.rs` and
 //! `nvfloor.rs` bind it to `GetVariable`/`SetVariable` and the TPM.
 
 use crate::image::ImageError;

@@ -14,7 +14,7 @@
 //! und die RMRR-Bereiche, die die Firmware für dieses Gerät nennt. Alle übrigen Requester-IDs
 //! teilen die Domäne 1 mit nur den RMRR-Bereichen. Kein Gerät bekommt pauschal den RAM: die
 //! Übergangsliste mit einer Tabelle für den ganzen RAM gibt es seit 06.12.2026 nicht mehr
-//! (docs/integration/iommu.md).
+//! (docs/archiv/integration/iommu.md).
 //!
 //! Fail-closed: hat die Maschine VT-d, bekommt ein Gerät nur dann einen Treiber, wenn die Einheit,
 //! die es übersetzt (DRHD-Geräte-Scopes bzw. INCLUDE_PCI_ALL), eingeschaltet ist ([`dma_blocked`]).

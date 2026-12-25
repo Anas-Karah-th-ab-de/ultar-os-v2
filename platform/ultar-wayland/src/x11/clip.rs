@@ -145,7 +145,9 @@ impl Clip {
                     let kind = AtomEnum::ATOM;
                     let cookie = (wm.conn).get_property(true, wm.own, property, kind, 0, 1024)?;
                     let answer = answered(cookie.reply())?;
-                    answer.and_then(|r| Some(r.value32()?.collect())).unwrap_or_default()
+                    answer
+                        .and_then(|r| Some(r.value32()?.collect()))
+                        .unwrap_or_default()
                 }
             };
             let types = names(wm, &types)?;
@@ -228,7 +230,8 @@ impl Clip {
             (true, false) => return Ok(()),
         };
         let clipboard = wm.atoms.CLIPBOARD;
-        wm.conn.set_selection_owner(owner, clipboard, CURRENT_TIME)?;
+        wm.conn
+            .set_selection_owner(owner, clipboard, CURRENT_TIME)?;
         Ok(())
     }
 
@@ -236,7 +239,11 @@ impl Clip {
     fn asks(&mut self, wm: &Manager, e: &SelectionRequestEvent) -> Did {
         let a = &wm.atoms;
         // an old program names no property: the target's name is meant
-        let property = if e.property == NONE { e.target } else { e.property };
+        let property = if e.property == NONE {
+            e.target
+        } else {
+            e.property
+        };
         let e = SelectionRequestEvent { property, ..*e };
         if e.selection != a.CLIPBOARD || self.offered.is_empty() {
             return answer(wm, &e, false);
@@ -249,7 +256,8 @@ impl Clip {
             }
             let (to, kind) = (e.requestor, AtomEnum::ATOM);
             let replace = PropMode::REPLACE;
-            wm.conn.change_property32(replace, to, property, kind, &atoms)?;
+            wm.conn
+                .change_property32(replace, to, property, kind, &atoms)?;
             return answer(wm, &e, true);
         }
         let name = names(wm, &[e.target])?.pop().unwrap_or_default();
@@ -299,14 +307,20 @@ impl Clip {
 fn from_old(text: Vec<u8>) -> Vec<u8> {
     match std::str::from_utf8(&text) {
         Ok(_) => text,
-        Err(_) => text.iter().map(|b| char::from(*b)).collect::<String>().into(),
+        Err(_) => text
+            .iter()
+            .map(|b| char::from(*b))
+            .collect::<String>()
+            .into(),
     }
 }
 
 /// Text for a program that asks for the old type: what that does not know is a question mark.
 fn to_old(text: &[u8]) -> Vec<u8> {
     let text = String::from_utf8_lossy(text);
-    text.chars().map(|c| u8::try_from(c).unwrap_or(b'?')).collect()
+    text.chars()
+        .map(|c| u8::try_from(c).unwrap_or(b'?'))
+        .collect()
 }
 
 /// Tells the program that asked with `e` whether the content is in its property.

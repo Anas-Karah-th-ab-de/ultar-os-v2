@@ -1,4 +1,4 @@
-# Ultar PDF reader – app manifest (docs/APP-RULES.md §3).
+# Ultar PDF reader – app manifest (docs/referenz/APP-REGELN.md §3).
 id          = "pdf"
 version     = "0.1.0"
 publisher   = "km-code-craft"
@@ -21,7 +21,7 @@ optional    = []
 # files://<area>/<path>[#page=N] – a PDF of the user (Files opens .pdf with it).
 schemes      = ["files"]
 multi_window = true
-# a further window is a further process in the same cell (docs/integration/ultar-launcher.md)
+# a further window is a further process in the same cell (docs/archiv/integration/ultar-launcher.md)
 extra_process = true
 
 [permissions]

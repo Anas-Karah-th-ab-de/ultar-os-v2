@@ -164,7 +164,10 @@ fn a_pause_of_the_far_end_is_no_reason_to_forget_the_room() {
         let part = 16_000 * second + 6_000..16_000 * (second + 1);
         let erle = erle_db(&echo[part.clone()], &out[part]);
         println!("ERLE after pause {second}: {erle:.1} dB");
-        assert!(erle > 8.0 + 6.0 * second as f32, "pause {second}: {erle} dB");
+        assert!(
+            erle > 8.0 + 6.0 * second as f32,
+            "pause {second}: {erle} dB"
+        );
     }
 }
 

@@ -48,7 +48,11 @@ fn world(name: &str) -> World {
         Box::new(Headless::new(&[(1280, 800)])),
         Box::new(MonotonicClock::default()),
     );
-    let (socket, bus, store) = (dir.join("c.sock"), dir.join("bus.sock"), dir.join("store.sock"));
+    let (socket, bus, store) = (
+        dir.join("c.sock"),
+        dir.join("bus.sock"),
+        dir.join("store.sock"),
+    );
     comp.set_listener(UnixListener::bind(&socket).unwrap())
         .unwrap();
     let identity = |id: &str| Arc::new(FixedIdentity::new(Identity::new(id).unwrap()));
@@ -200,7 +204,12 @@ fn the_helper_learns_where_a_window_stands_and_has_it_there_again() {
     w.join(files.1);
     w.until("it is closed", |c| c.state.shell_windows().is_empty());
     let mut windows = vec![right];
-    assert!(w.call(Arrange { windows: windows.clone() }).ok);
+    assert!(
+        w.call(Arrange {
+            windows: windows.clone()
+        })
+        .ok
+    );
     let files = spawn_app(&w, "org.ultar.files");
     w.until("the window again", |c| !c.state.shell_windows().is_empty());
     assert!(half(&w.comp), "it opened there");
@@ -247,7 +256,10 @@ fn a_window_opened_for_the_person_comes_to_the_front_and_any_other_waits_behind(
     assert!(token.is_some_and(|token| token != 0), "{token:?}");
     let editor = spawn_with(&w, "org.ultar.editor", token);
     w.until("the editor", shown(3));
-    assert_eq!(in_use(&w.comp), (Some("org.ultar.editor".to_owned()), behind));
+    assert_eq!(
+        in_use(&w.comp),
+        (Some("org.ultar.editor".to_owned()), behind)
+    );
     // an app gets no sign for itself: nobody pressed a button of its notification
     let store = w.store.clone();
     assert_eq!(w.call_from(store, Sign {}).token, None);

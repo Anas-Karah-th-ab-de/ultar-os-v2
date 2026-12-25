@@ -105,8 +105,8 @@ fn cut(ui: &mut Ui, b: &Built, bar: NodeId, title: NodeId) -> Result<(), UiError
             break;
         }
         let width = ui.rect(title).map_or(0.0, |r| r.w);
-        let left = (width - short).max(Space::S48.points());
-        ui.set_sizing(title, Sizing::width(left))?;
+        let kept = (width - short).max(Space::S48.points());
+        ui.set_sizing(title, Sizing::width(kept))?;
     }
     Ok(())
 }
@@ -148,13 +148,7 @@ fn parts(
 /// A phone's toolbar: the places, where the person is, the search (a row of its own below) and
 /// "More" with what the folder offers. All of it in one row left no room for the field, and the
 /// buttons behind it were outside the window.
-fn phone(
-    ui: &mut Ui,
-    b: &mut Built,
-    main: NodeId,
-    bar: NodeId,
-    s: &State,
-) -> Result<(), UiError> {
+fn phone(ui: &mut Ui, b: &mut Built, main: NodeId, bar: NodeId, s: &State) -> Result<(), UiError> {
     let places = (IconId::Home, "files.places", Target::PlacesMenu);
     sign(ui, b, bar, places)?;
     let title = match s.sides.over.page.title() {

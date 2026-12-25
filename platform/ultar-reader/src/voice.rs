@@ -1,5 +1,5 @@
 //! The speech output of the package `espeak-ng` (GPL, a program of its own: only its command
-//! line and the sound it writes are used, `docs/integration/ultar-voiced.md`). The text goes in
+//! line and the sound it writes are used, `docs/archiv/integration/ultar-voiced.md`). The text goes in
 //! on standard input, the speech comes out as it is made and goes to the sound server just
 //! ahead of the ear, so that silence comes at once when the person wants it.
 

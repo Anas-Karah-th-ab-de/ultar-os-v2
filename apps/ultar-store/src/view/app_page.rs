@@ -163,9 +163,7 @@ fn main_button_row(
             install_button(ui, line, store, hits, "store.app.update", &app.id)
         }
         (MainAction::Open, _) => open_remove_buttons(ui, line, store, hits, &app.id),
-        (MainAction::Unavailable, _) => {
-            note(ui, line, "store.app.unavailable")
-        }
+        (MainAction::Unavailable, _) => note(ui, line, "store.app.unavailable"),
         (MainAction::InstalledOnly, _) => Ok(()),
         (MainAction::Component | MainAction::Blocked | MainAction::NoService, _) => {
             if let Some(key) = super::component::state_key(action) {

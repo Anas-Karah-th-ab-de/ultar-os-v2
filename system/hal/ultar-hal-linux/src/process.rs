@@ -285,6 +285,14 @@ pub fn effective_uid() -> u32 {
     unsafe { libc::geteuid() }
 }
 
+/// The most memory this process had in use so far, in KiB (`VmHWM`); `None`: the kernel does not
+/// say.
+pub fn peak_memory() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find_map(|l| l.strip_prefix("VmHWM:"))?;
+    line.split_whitespace().next()?.parse().ok()
+}
+
 /// Bytes an unprivileged user may still write on the file system that holds `path`
 /// (`f_bavail * f_frsize` from `statvfs(3)`).
 pub fn free_space(path: impl AsRef<std::path::Path>) -> io::Result<u64> {
@@ -375,6 +383,13 @@ pub fn ignore_sigpipe() -> io::Result<()> {
 mod tests {
     use super::*;
     use std::fs::File;
+
+    #[test]
+    fn the_peak_of_the_memory_is_said() {
+        // a test program takes more than a megabyte, and less than all of a machine
+        let kib = peak_memory().unwrap();
+        assert!((1024..64 * 1024 * 1024).contains(&kib), "{kib}");
+    }
 
     #[test]
     fn effective_uid_matches_proc_status() {

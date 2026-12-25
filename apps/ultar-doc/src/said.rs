@@ -12,7 +12,9 @@ fn words(line: &LineBox) -> String {
     let mut pieces: Vec<_> = line.pieces.iter().collect();
     pieces.sort_by_key(|p| p.start);
     let marker = line.marker.iter().flat_map(|m| [m.text.as_str(), " "]);
-    marker.chain(pieces.iter().map(|p| p.text.as_str())).collect()
+    marker
+        .chain(pieces.iter().map(|p| p.text.as_str()))
+        .collect()
 }
 
 impl App {

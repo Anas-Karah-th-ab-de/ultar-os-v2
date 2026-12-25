@@ -1,6 +1,6 @@
 # Attack test and comparison with Ubuntu
 
-Proof instead of claims (OFFEN-PLAN AT-1, `docs/integration/angriffstest.md`):
+Proof instead of claims (OFFEN-PLAN AT-1, `docs/archiv/integration/angriffstest.md`):
 
 * `prompt.md` – the prompt that lets people and AI agents (Claude and others) attack Ultar OS with the owner's
   permission: only a test instance of their own without internet, the targets, the limits, the report and where

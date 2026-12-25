@@ -73,7 +73,10 @@ fn secret(own: &Path) -> Option<[u8; 32]> {
 /// What an application at `host` has to show: the same for this person and host every time, and
 /// worthless for any other.
 fn code(secret: &[u8; 32], host: &str) -> String {
-    let digest = Sha256::new().chain_update(secret).chain_update(host).finalize();
+    let digest = Sha256::new()
+        .chain_update(secret)
+        .chain_update(host)
+        .finalize();
     let hex: String = digest.iter().take(10).map(|b| format!("{b:02x}")).collect();
     format!("ultar-{hex}")
 }
@@ -98,8 +101,12 @@ fn confirmed(client: &Client, ledger: &Ledger, caller: &str, plan: Plan) -> Opti
         subject: Some(subject.clone()),
     };
     let asked = now_ms();
-    let answer = client.call(&ask, Duration::from_millis(CALL_TIMEOUT_MS)).ok()?;
-    let grant = answer.grant.filter(|_| answer.result == AuthResult::Authorized);
+    let answer = client
+        .call(&ask, Duration::from_millis(CALL_TIMEOUT_MS))
+        .ok()?;
+    let grant = answer
+        .grant
+        .filter(|_| answer.result == AuthResult::Authorized);
     let spent = ledger.spend(grant.as_ref(), &subject, asked, now_ms());
     spent.is_ok().then_some(plan)
 }
@@ -125,7 +132,10 @@ impl AppTest {
     /// Turns to what is kept for the person in front.
     fn turn(&mut self) {
         self.own = own_folder(&self.state, self.front.user(), &[]);
-        let kept = self.own.as_ref().and_then(|own| store::load(&own.join(REPORT)).ok());
+        let kept = self
+            .own
+            .as_ref()
+            .and_then(|own| store::load(&own.join(REPORT)).ok());
         self.report = kept.unwrap_or_default();
         self.phase = self.report.end.map_or(Phase::None, Phase::Ended);
     }
@@ -218,7 +228,9 @@ impl AppTest {
     /// Starts the confirmed test on a thread of its own.
     fn begin(&mut self, plan: Plan, bus: &Bus<'_, Self>) {
         let Some(own) = self.own.clone() else { return };
-        let began = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let began = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
         let approved = plan.grant.draft().requests;
         self.report = Report {
             at: began,
@@ -275,7 +287,9 @@ impl AppTest {
                 self.report.findings = shared.findings.clone();
                 self.report.journal = shared.journal.iter().cloned().collect();
             }
-            self.report.findings.sort_by_key(|f| std::cmp::Reverse(f.weight));
+            self.report
+                .findings
+                .sort_by_key(|f| std::cmp::Reverse(f.weight));
         }
     }
 

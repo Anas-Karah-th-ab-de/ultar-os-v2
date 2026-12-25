@@ -60,7 +60,7 @@ pub struct Manifest {
     pub exec: String,
     #[serde(default)]
     pub services: Vec<String>,
-    /// Legacy list of permission names. A manifest after `docs/APP-RULES.md` §3 has a
+    /// Legacy list of permission names. A manifest after `docs/archiv/APP-RULES.md` §3 has a
     /// `[permissions]` table instead; it is read by the app launcher from the signed bytes
     /// ([`verify_manifest_bytes`]) and shows up here as an empty list.
     #[serde(default, deserialize_with = "permission_list")]

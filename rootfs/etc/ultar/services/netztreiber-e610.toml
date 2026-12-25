@@ -1,5 +1,5 @@
 # Intel E610 network card (the first free port) driven by a process instead of by the kernel (ADR
-# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/pci-griff.md).
+# docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/archiv/integration/pci-griff.md).
 # The kernel lists the E610 in drivers::USER_MODE: it binds no driver to it and hands each port over
 # through /dev/ultar/pci (register pages, DMA buffers in the card's own IOMMU domain, MSI-X). Two
 # services of the same program, one per port: each binds the first port nobody holds. When the

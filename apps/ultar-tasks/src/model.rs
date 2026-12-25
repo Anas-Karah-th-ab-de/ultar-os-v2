@@ -197,11 +197,7 @@ pub fn filtered<'a>(processes: &'a [Process], filter: &str) -> Vec<&'a Process> 
 
 /// The rows of the process table (its first `columns` cells) and their keys: the pid, and the
 /// name in the upper half – the selection never goes over to another program that got the pid.
-pub fn process_rows(
-    rows: &[Row],
-    columns: usize,
-    tr: &Translator,
-) -> (Vec<Vec<Label>>, Vec<u64>) {
+pub fn process_rows(rows: &[Row], columns: usize, tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>) {
     let cells = |row: &Row| {
         let p = &row.process;
         let nothing = || Label::data("");

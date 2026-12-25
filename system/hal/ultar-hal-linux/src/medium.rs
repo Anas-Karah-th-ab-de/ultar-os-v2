@@ -52,7 +52,10 @@ impl Medium {
             },
         );
         let outside = ["usb", "ext"];
-        if outside.iter().any(|k| disk.strip_prefix(k).is_some_and(numeric)) {
+        if outside
+            .iter()
+            .any(|k| disk.strip_prefix(k).is_some_and(numeric))
+        {
             Medium::Usb
         } else if disk.strip_prefix("sd").is_some_and(numeric) {
             Medium::Card

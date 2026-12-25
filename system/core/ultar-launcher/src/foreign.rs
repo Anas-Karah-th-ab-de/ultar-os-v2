@@ -1,4 +1,4 @@
-//! Apps from other systems (`docs/FREMD-APPS.md`): their manifest and their cell.
+//! Apps from other systems (`docs/archiv/FREMD-APPS.md`): their manifest and their cell.
 //!
 //! Such an app is a program of the shared **Linux area** (later Wine and the Android
 //! layer inside it) that nobody here checked. The service for such apps
@@ -429,6 +429,9 @@ mod tests {
         assert!(env.contains(&("USER".into(), "app".into())));
         let env = environment("xx", "/usr/lib/ultar/wine/ultar-wine-app");
         assert!(env.contains(&("LANG".into(), "ar_SY.UTF-8".into())));
-        assert!(env.contains(&("USER".into(), "wine".into())), "C:\\users\\wine stays");
+        assert!(
+            env.contains(&("USER".into(), "wine".into())),
+            "C:\\users\\wine stays"
+        );
     }
 }

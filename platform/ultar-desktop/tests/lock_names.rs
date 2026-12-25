@@ -5,11 +5,11 @@
 mod common;
 
 use common::*;
+use ultar_bus::messages::notify::Body;
+use ultar_bus::Text;
 use ultar_desktop::lock::{self, LockState};
 use ultar_desktop::model::time::LocalTime;
 use ultar_desktop::view::Look;
-use ultar_bus::messages::notify::Body;
-use ultar_bus::Text;
 use ultar_i18n::Lang;
 use ultar_lock_core::notes::Waiting;
 use ultar_ui::tokens::ThemeKind;
@@ -76,6 +76,9 @@ fn a_text_stands_there_only_where_the_person_allows_it() {
     let title = tr.t("desk.media.title").into_owned();
     let has = |all: &[String], text: &str| all.iter().any(|t| t.contains(text));
     assert!(!has(&silent, "Milk") && has(&silent, "2 notifications · content hidden"));
-    assert!(has(&told, &title) && has(&told, "Milk and bread"), "{told:?}");
+    assert!(
+        has(&told, &title) && has(&told, "Milk and bread"),
+        "{told:?}"
+    );
     assert!(has(&told, "2 notifications") && !has(&told, "content hidden"));
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start-image signature in QEMU (OFFEN-PLAN P3.2, P3.5, P3.7; docs/integration/boot-ab.md):
+# Start-image signature in QEMU (OFFEN-PLAN P3.2, P3.5, P3.7; docs/archiv/integration/boot-ab.md):
 # the A/B loader starts a slot's kernel and \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature
 # (uverity-mk kern-sign: trailer UKS2, Ed25519 of a subkey whose certificate chains to a built-in root; the
 # laboratory loader also trusts the development key as a root; P3.4).

@@ -35,13 +35,17 @@ fn cell_closed(run: &Run) -> Result<(), String> {
     let text = String::from_utf8_lossy(&said.stdout).replace('\n', " ");
     println!("DIENSTE: test mode, the tool alone: {text}");
     let closed = text.contains("apptest-cell: closed") && said.status.success();
-    closed.then_some(()).ok_or(format!("the cell is open: {text}"))
+    closed
+        .then_some(())
+        .ok_or(format!("the cell is open: {text}"))
 }
 
 /// The system dialog, played: says yes while `yes` is set.
 fn dialog(run: &Run, yes: Arc<AtomicBool>, over: Arc<AtomicBool>) -> Result<(), String> {
     let client = run.client("system.sysdialog")?;
-    let endpoint = client.register("sysdialog").map_err(|e| format!("sysdialog: {e}"))?;
+    let endpoint = client
+        .register("sysdialog")
+        .map_err(|e| format!("sysdialog: {e}"))?;
     std::thread::spawn(move || {
         let _keep = client;
         while !over.load(Ordering::SeqCst) {
@@ -63,7 +67,9 @@ fn dialog(run: &Run, yes: Arc<AtomicBool>, over: Arc<AtomicBool>) -> Result<(), 
 
 /// Tests `shop` once and gives the report when it ended as `end`.
 fn tested(settings: &Client, shop: &Target, end: End) -> Result<Report, String> {
-    let states = settings.subscribe::<TestState>().map_err(|e| e.to_string())?;
+    let states = settings
+        .subscribe::<TestState>()
+        .map_err(|e| e.to_string())?;
     let start = StartTest {
         apps: vec![AppToTest {
             address: shop.addr.to_string(),
@@ -94,7 +100,10 @@ pub fn all(run: &Run) -> Result<(), String> {
     if !run.fake_root {
         cell_closed(run)?;
     }
-    let (yes, over) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+    let (yes, over) = (
+        Arc::new(AtomicBool::new(false)),
+        Arc::new(AtomicBool::new(false)),
+    );
     dialog(run, yes.clone(), over.clone())?;
     let settings = run.client("app.settings")?;
     let shop = Target::start((IpAddr::V4(Ipv4Addr::LOCALHOST), 0), Kind::Weak);
@@ -105,10 +114,17 @@ pub fn all(run: &Run) -> Result<(), String> {
     yes.store(true, Ordering::SeqCst);
     let report = tested(&settings, &shop, End::Done)?;
     over.store(true, Ordering::SeqCst);
-    let mut found: Vec<&str> = report.findings.iter().map(|f| f.what.key.as_str()).collect();
+    let mut found: Vec<&str> = report
+        .findings
+        .iter()
+        .map(|f| f.what.key.as_str())
+        .collect();
     found.dedup();
     let exposed = found.contains(&"apptest.found.exposed");
-    println!("DIENSTE: test mode, {} requests, found {found:?}", report.sent);
+    println!(
+        "DIENSTE: test mode, {} requests, found {found:?}",
+        report.sent
+    );
     let ok = exposed && report.sent > 10 && report.journal.len() as u32 == report.sent + 1;
     ok.then_some(()).ok_or(format!("report {report:?}"))
 }

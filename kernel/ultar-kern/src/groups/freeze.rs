@@ -1,4 +1,4 @@
-//! Light sleep (docs/architecture/adr-wecken-und-ruhe.md, stage 3): a group stands still as a
+//! Light sleep (docs/archiv/architecture/adr-wecken-und-ruhe.md, stage 3): a group stands still as a
 //! whole – its threads keep their memory, their files and their connections, but get no processor –
 //! and the kernel tells when data arrived on one of its connections, so that whoever put it to
 //! sleep (the launcher) can let it go on.

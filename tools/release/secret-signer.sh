@@ -1,6 +1,6 @@
 #!/bin/sh
 # The signer program of the GitHub delivery with the keys as GitHub secrets (protocol: system/core/ultar-signer/src/lib.rs;
-# docs/integration/delivery.md, "Keys"). The job `sign` of .github/workflows/deliver.yml writes the secrets of the
+# docs/archiv/integration/delivery.md, "Keys"). The job `sign` of .github/workflows/deliver.yml writes the secrets of the
 # protected environment ultar-release – only on main, only after the owner's approval – into a directory of its own
 # (ULTAR_KEY_DIR, 0700, removed at the end of the step); this program signs with them. The owner makes the keys on
 # his own computer (tools/release/key-ceremony.sh) and keeps the only other copy offline.

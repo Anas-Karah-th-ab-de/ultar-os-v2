@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`), over a real bus:
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`), over a real bus:
 //! the list of calls, the blocked numbers and how calls ring are those of the person in front;
 //! a person who leaves ends their calls, an emergency call goes on; a removed account leaves
 //! nothing.
@@ -9,8 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::call::{
-    Block, Blocked, CallState, Cellular, Dial, End, Log, PhonePrefs, Prefs, RingTone, SetPrefs,
-    Way,
+    Block, Blocked, CallState, Cellular, Dial, End, Log, PhonePrefs, Prefs, RingTone, SetPrefs, Way,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{

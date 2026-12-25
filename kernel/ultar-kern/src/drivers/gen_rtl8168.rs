@@ -6,7 +6,7 @@
 //! „C+ mode“), IEEE 802.3 Klausel 22 (PHY über PHYAR); Ablauf nach dem Redox-Treiber `rtl8168d` (MIT,
 //! Hinweis in `drivers/kernel/THIRD-PARTY.md`), hier im Abfragebetrieb wie `gen-intel-eth`.
 //! Jeder Empfangsdeskriptor wird vor dem Lesen geprüft (`ultar_ringe::rtl8169`).
-//! Belegstufe: gebaut; QEMU hat kein Modell der Karte, Gerät offen (`docs/TREIBER-STAND.md`).
+//! Belegstufe: gebaut; QEMU hat kein Modell der Karte, Gerät offen (`docs/archiv/TREIBER-STAND.md`).
 
 use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, DmaDev};

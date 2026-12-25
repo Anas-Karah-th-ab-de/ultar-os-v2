@@ -205,9 +205,7 @@ fn rule(text: &str) -> bool {
 /// A row of a table, after its first `|`.
 fn table(row: &str) -> Line {
     let cells = || row.trim_end_matches('|').split('|').map(str::trim);
-    let under = |cell: &str| {
-        cell.contains('-') && cell.chars().all(|c| matches!(c, '-' | ':'))
-    };
+    let under = |cell: &str| cell.contains('-') && cell.chars().all(|c| matches!(c, '-' | ':'));
     if cells().all(under) {
         return Line::Under;
     }
@@ -290,11 +288,13 @@ fn unlinked(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('[') {
-        let link = rest[start + 1..].split_once("](").and_then(|(words, after)| {
-            let (address, after) = after.split_once(')')?;
-            let plain = !words.contains(['[', ']']) && !address.contains(char::is_whitespace);
-            (plain && !address.is_empty()).then_some((words, address, after))
-        });
+        let link = rest[start + 1..]
+            .split_once("](")
+            .and_then(|(words, after)| {
+                let (address, after) = after.split_once(')')?;
+                let plain = !words.contains(['[', ']']) && !address.contains(char::is_whitespace);
+                (plain && !address.is_empty()).then_some((words, address, after))
+            });
         let Some((words, address, after)) = link else {
             out.push_str(&rest[..=start]);
             rest = &rest[start + 1..];

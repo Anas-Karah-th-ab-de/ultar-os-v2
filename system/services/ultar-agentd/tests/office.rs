@@ -56,7 +56,11 @@ fn the_helper_reads_documents_freely() {
         &use_tool("office_read", "docx_replace_text", PLACE, REPLACE),
     );
     assert_eq!(sneaky.steps[0].outcome, StepOutcome::Failed);
-    assert!(told(&b).contains("use it with office_change"), "{}", told(&b));
+    assert!(
+        told(&b).contains("use it with office_change"),
+        "{}",
+        told(&b)
+    );
     assert_eq!(document(&b), TEXT);
     // every run: the program's server on its input, limited to the areas, read-only
     let documents = b.world.dir.join("areas/documents");

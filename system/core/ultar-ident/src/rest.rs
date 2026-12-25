@@ -1,5 +1,5 @@
 //! The installation secret at rest: encrypted under a key that only this machine's TPM holds
-//! (`/proc/ultar/ident_key`; `docs/DEVICE-IDENTITY.md` §12 "At rest").
+//! (`/proc/ultar/ident_key`; `docs/archiv/DEVICE-IDENTITY.md` §12 "At rest").
 //!
 //! Every TPM has files of its own in the state folder, named after it: `secret.<tpm>.tpm` and
 //! `anchors.<tpm>`. A disk copied into another machine gets an identity of its own there; back in

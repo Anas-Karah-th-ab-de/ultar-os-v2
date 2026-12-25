@@ -45,7 +45,8 @@ pub struct Told {
 /// Asks the compositor at `socket` for the operating trees `at` a place.
 pub fn look(socket: &Path, at: Where) -> Result<Told, SeenOutcome> {
     let failed = |_| SeenOutcome::Failed;
-    let mut client = Client::connect(socket, "ultar-captured").map_err(|_| SeenOutcome::NoDisplay)?;
+    let mut client =
+        Client::connect(socket, "ultar-captured").map_err(|_| SeenOutcome::NoDisplay)?;
     let area = match at {
         Where::Part(output, part) => {
             let output = output_of(&mut client, output)?;
@@ -271,7 +272,10 @@ fn states(n: &TreeNode) -> Vec<&'static str> {
         (TreeStates::FOCUSED, "focused"),
         (TreeStates::DISABLED, "disabled"),
         (TreeStates::CHECKED, if switch { "on" } else { "checked" }),
-        (TreeStates::UNCHECKED, if switch { "off" } else { "unchecked" }),
+        (
+            TreeStates::UNCHECKED,
+            if switch { "off" } else { "unchecked" },
+        ),
         (TreeStates::MIXED, "partly checked"),
         (TreeStates::OPEN, "open"),
         (TreeStates::CLOSED, "closed"),
@@ -451,7 +455,10 @@ mod tests {
             place: (4, 5, w, h),
             ..Node::default()
         };
-        assert_eq!(picture_of(&node("image", 640, 480)), Some(Rect::new(4, 5, 640, 480)));
+        assert_eq!(
+            picture_of(&node("image", 640, 480)),
+            Some(Rect::new(4, 5, 640, 480))
+        );
         assert_eq!(picture_of(&node("image", 24, 24)), None, "an icon");
         assert_eq!(picture_of(&node("button", 640, 480)), None);
     }

@@ -112,7 +112,11 @@ pub(super) fn new(
     error: Option<&'static str>,
 ) -> Result<NewForm, UiError> {
     ui.add(dialog, small(Label::key("web.vault.new.text")))?;
-    let field = |key: &str| TextField::password(Label::key(key)).labelled().max_len(MAX_FIELD);
+    let field = |key: &str| {
+        TextField::password(Label::key(key))
+            .labelled()
+            .max_len(MAX_FIELD)
+    };
     let master = ui.add(dialog, field("web.vault.master"))?;
     let again = ui.add(dialog, field("web.vault.again"))?;
     error_bar(ui, dialog, error)?;

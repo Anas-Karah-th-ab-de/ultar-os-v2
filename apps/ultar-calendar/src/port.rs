@@ -94,9 +94,11 @@ fn connect(path: &std::path::Path, name: &str, said: &Sender<Answer>) -> Option<
     if let Ok(changes) = bus.subscribe::<Changed>() {
         let said = said.clone();
         let thread = std::thread::Builder::new().name("calendar-changes".into());
-        let _ = thread.spawn(move || {
-            while changes.recv().is_ok() && said.send(Answer::Changed).is_ok() {}
-        });
+        let _ = thread.spawn(
+            move || {
+                while changes.recv().is_ok() && said.send(Answer::Changed).is_ok() {}
+            },
+        );
     }
     Some(bus)
 }

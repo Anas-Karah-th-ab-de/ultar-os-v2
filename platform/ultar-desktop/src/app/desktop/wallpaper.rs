@@ -14,7 +14,7 @@ use ultar_bus::messages::shell_wallpaper::{Wallpaper, WallpaperReply, WallpaperR
 use ultar_bus::IncomingRequest;
 
 /// The setting that names the kind of background.
-pub const MODE: &str = "appearance.wallpaper.mode";
+pub use ultar_look::keys::WALLPAPER_MODE as MODE;
 /// Its value for the person's own picture.
 pub const OWN: &str = "custom";
 

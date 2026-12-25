@@ -1,5 +1,5 @@
 //! Signing out, switching users, restarting and switching off wait for the open windows (each of
-//! them ends the apps, `docs/architecture/adr-personen.md`): every app is asked to close its
+//! them ends the apps, `docs/archiv/architecture/adr-personen.md`): every app is asked to close its
 //! windows first, as with the close button. An app with unsaved work asks its own
 //! question then and keeps the window; what was asked for happens as soon as the last window is
 //! gone. When some stay for a moment, a notice names them and offers "anyway" and "cancel" –

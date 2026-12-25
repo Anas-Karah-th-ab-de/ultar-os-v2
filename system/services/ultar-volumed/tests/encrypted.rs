@@ -57,6 +57,23 @@ struct Bench {
     _world: World,
 }
 
+/// What is told to the person from now on.
+fn posted(world: &World) -> Arc<Mutex<Vec<String>>> {
+    let posts: Arc<Mutex<Vec<String>>> = Arc::default();
+    let p = posts.clone();
+    world.serve("system.shell", "notify", move |request| {
+        if let Ok(post) = request.decode::<Post>() {
+            let said = format!("{:?}", post.body);
+            // (not that the disk of the testing machine is nearly full)
+            p.lock()
+                .unwrap()
+                .extend((!said.contains("low_space")).then_some(said));
+            let _ = request.reply(&PostReply { id: 1 });
+        }
+    });
+    posts
+}
+
 impl Bench {
     fn new(tag: &str) -> Bench {
         let world = World::new(tag, POLICY, &["system.volumed", "system.shell"]);
@@ -78,16 +95,7 @@ impl Bench {
             let password = typed.map(|t| Secret::new(t.to_owned()));
             let _ = request.reply(&DrivePassword { password });
         });
-        let posts: Arc<Mutex<Vec<String>>> = Arc::default();
-        let p = posts.clone();
-        world.serve("system.shell", "notify", move |request| {
-            if let Ok(post) = request.decode::<Post>() {
-                let said = format!("{:?}", post.body);
-                // (not that the disk of the testing machine is nearly full)
-                p.lock().unwrap().extend((!said.contains("low_space")).then_some(said));
-                let _ = request.reply(&PostReply { id: 1 });
-            }
-        });
+        let posts = posted(&world);
         let daemon = world.spawn(
             env!("CARGO_BIN_EXE_ultar-volumed"),
             "system.volumed",
@@ -231,7 +239,11 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     assert_eq!(open.mounted[0].id, open.encrypted[0].id);
     // open: there is nothing to unlock
     assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Unknown);
-    assert_eq!(*b.posts.lock().unwrap(), [""; 0], "it opened: nothing to say");
+    assert_eq!(
+        *b.posts.lock().unwrap(),
+        [""; 0],
+        "it opened: nothing to say"
+    );
 }
 
 /// OFFEN-PLAN 1.6: what one person opened with their password is open for nobody else. It is
@@ -301,7 +313,11 @@ fn what_does_not_open_is_said() {
     b.types(Some(PASSWORD));
     let said = |b: &Bench| b.posts.lock().unwrap().join(" ");
     assert!(wait_until(WAIT, || said(&b).contains("volumed.unlock.")));
-    assert!(said(&b).contains("volumed.unlock.unsupported"), "{}", said(&b));
+    assert!(
+        said(&b).contains("volumed.unlock.unsupported"),
+        "{}",
+        said(&b)
+    );
     // five wrong passwords end it
     b.put_in("usb0-2048", "rw");
     b.answers.lock().unwrap().extend([Some("falsch"); 6]);
@@ -340,7 +356,10 @@ fn a_new_password_makes_a_volume_only_it_opens() {
     let order = b.order(Duration::from_secs(120)).expect("the new key");
     assert_eq!((order.1, order.2), (DATA_OFFSET, 512));
     let last = b.asked.lock().unwrap().last().unwrap().clone();
-    assert_eq!((last.drive.as_str(), last.purpose), ("Reise", DriveSecret::New));
+    assert_eq!(
+        (last.drive.as_str(), last.purpose),
+        ("Reise", DriveSecret::New)
+    );
     let node = b.node("usb0-2048");
     assert!(decrypted(&node, PASSWORD).is_none(), "the old key is gone");
     let data = decrypted(&node, "ein neues Kennwort").expect("the new one opens it");

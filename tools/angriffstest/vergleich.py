@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Same attack, two systems: the attacker's probes that tools/kern-test/angriff.py does not have, the reading of
-Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md, docs/integration/angriffstest.md).
+Ubuntu's own measurement and the comparison table (tools/angriffstest/README.md, docs/archiv/integration/angriffstest.md).
 
   vergleich.py udp     <target>               protocol probes on well-known UDP ports + ICMP "unreachable" count
   vergleich.py banner  <target> <port>...     first line each open TCP port sends (names the service)
@@ -361,7 +361,7 @@ def bericht(ultar_path, ubuntu_path, out_json, out_md, desktop_path=None):
     namen = ["Ubuntu Server"] + (["Ubuntu Desktop"] if D else [])
     md = tabelle(["Prüfung", "Ultar", *namen], netz_zeilen([U, *linux]) + innen_zeilen(U, linux))
     if not D:
-        md += ["", "Ubuntu Desktop: in diesem Lauf nicht gemessen (kein Abbild auf dem Rechner, docs/integration/angriffstest.md)."]
+        md += ["", "Ubuntu Desktop: in diesem Lauf nicht gemessen (kein Abbild auf dem Rechner, docs/archiv/integration/angriffstest.md)."]
     # the foreign app only when a run made it: tools/angriffstest/vergleich.sh reads out/vergleich/ultar-fremd-app.log
     wege = [("Ultar, Store-App", U["app"])] + ([("Ultar, Linux-Programm", U["app_fremd"])] if U["app_fremd"] else [])
     wege += [(f"{n}, Programm der Person", s["app"]) for n, s in zip(namen, linux)]

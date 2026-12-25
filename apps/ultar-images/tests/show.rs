@@ -47,7 +47,10 @@ fn one_picture_follows_the_other_around_the_end() {
     // a file that is no picture lies between them
     root.write(&format!("{TRIP}/bb.png"), b"no picture at all");
     let mut app = started(&root);
-    assert!(!app.play_show(Instant::now()).unwrap(), "its time is not over");
+    assert!(
+        !app.play_show(Instant::now()).unwrap(),
+        "its time is not over"
+    );
     let mut seen = vec![name(&app).to_owned()];
     for round in 1..=4u64 {
         assert!(app.play_show(later(round * 60)).unwrap());
@@ -120,7 +123,11 @@ fn the_controls_come_and_go() {
     app.ui.focus(next).unwrap();
     press(&mut app, next);
     assert_eq!(name(&app), "c.bmp");
-    assert_eq!(app.ui.focused(), app.show_button(ShowCommand::Next), "the keyboard stays there");
+    assert_eq!(
+        app.ui.focused(),
+        app.show_button(ShowCommand::Next),
+        "the keyboard stays there"
+    );
 }
 
 #[test]
@@ -174,7 +181,10 @@ fn one_picture_alone_is_no_show_and_the_controls_fit() {
             let mut nodes = ALL.map(|c| app.show_button(c)).to_vec();
             nodes.push(app.show_times());
             assert_inside(&mut app, &nodes, &format!("{lang:?} {size:?}"));
-            shot(&mut app, &format!("images-diaschau-{}-{}", lang.code(), size.w));
+            shot(
+                &mut app,
+                &format!("images-diaschau-{}-{}", lang.code(), size.w),
+            );
         }
     }
 }

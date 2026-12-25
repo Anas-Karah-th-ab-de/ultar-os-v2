@@ -83,7 +83,10 @@ fn shell(world: &World, told: &Told) {
         } else if request.decode::<Sign>().is_ok() {
             let _ = request.reply(&SignReply { token: Some(7) });
         } else if let Ok(ask) = request.decode::<Arrange>() {
-            let line = ask.windows.iter().map(|w| format!("{} {:?}", w.app, w.spot));
+            let line = ask
+                .windows
+                .iter()
+                .map(|w| format!("{} {:?}", w.app, w.spot));
             told.lock().unwrap().extend(line);
             let _ = request.reply(&ArrangeReply { ok: true });
         }

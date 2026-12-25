@@ -1,4 +1,4 @@
-//! Signing out on the phone (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`): one person at a
+//! Signing out on the phone (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`): one person at a
 //! time, so the person's apps end – the open ones are named first; whoever signs in next gets a
 //! phone shell of their own. And the sign-in's choice of people.
 
@@ -31,7 +31,10 @@ fn menu(accounts: usize, open: bool, lang: Lang) -> MobileApp {
 
 #[test]
 fn signing_out_is_offered_where_somebody_else_has_an_account() {
-    assert!(menu(1, false, Lang::En).built().node(&Click::SignOut).is_none());
+    assert!(menu(1, false, Lang::En)
+        .built()
+        .node(&Click::SignOut)
+        .is_none());
     let mut a = menu(2, false, Lang::En);
     assert_eq!(tap(&mut a, &Click::SignOut), vec![Effect::SignOut]);
     assert!(!a.model.power_menu, "with no app open nobody is asked");
@@ -56,7 +59,10 @@ fn the_open_apps_are_named_before_they_end() {
             .collect();
         assert!(tap(&mut a, &Click::SignOut).is_empty(), "asked first");
         assert!(a.model.power_menu && a.model.status.session.asks);
-        dump(&mut a, &format!("personen-abmelden-{lang:?}").to_lowercase());
+        dump(
+            &mut a,
+            &format!("personen-abmelden-{lang:?}").to_lowercase(),
+        );
         assert_eq!(ultar_mobile::model::session::open_apps(&a.model).len(), 2);
         // staying
         assert!(tap(&mut a, &Click::PowerCancel).is_empty());

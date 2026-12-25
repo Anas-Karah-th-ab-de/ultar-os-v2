@@ -1,6 +1,6 @@
 //! The update manifest: what a release is, for whom, and what its payloads must hash to.
 //!
-//! The manifest is a small text with one canonical byte form (see `docs/SYSTEM-UPDATE.md` §2.1).
+//! The manifest is a small text with one canonical byte form (see `docs/archiv/SYSTEM-UPDATE.md` §2.1).
 //! [`Manifest::parse`] accepts only that form: it parses, encodes again and compares.
 
 use crate::error::Malformed;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Test of the GitHub delivery (docs/integration/delivery.md) without AWS and without GitHub: the real
+# Test of the GitHub delivery (docs/archiv/integration/delivery.md) without AWS and without GitHub: the real
 # kms-signer.sh against a stand-in `aws` (it answers with the throw-away keys of test-signer.sh and checks every
 # argument KMS would check), the real ultar-signd (ext:), the real publish scripts through deliver.sh, gh-deliver.py
 # against a stand-in GitHub (fake-github.py), and at the end the device code's catalogue check on what a device gets

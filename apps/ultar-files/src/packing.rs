@@ -61,7 +61,11 @@ impl std::fmt::Debug for Packing {
     /// and a password reaches no log.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let (format, part, wrong) = (self.format, self.part, self.wrong);
-        write!(f, "{} items {format:?} part={part} {wrong:?}", self.items.len())
+        write!(
+            f,
+            "{} items {format:?} part={part} {wrong:?}",
+            self.items.len()
+        )
     }
 }
 
@@ -157,7 +161,11 @@ mod tests {
         let root = Loc::root(AreaId::Documents);
         let mut s = State::new(vec![AreaId::Documents], true, root.clone());
         let items = vec![root.child("a.txt").unwrap()];
-        s.dialog = Some(Dialog::Pack(Box::new(Packing::new(items, root, "a.txt".into()))));
+        s.dialog = Some(Dialog::Pack(Box::new(Packing::new(
+            items,
+            root,
+            "a.txt".into(),
+        ))));
         s
     }
 
@@ -179,7 +187,10 @@ mod tests {
         assert!(!format!("{:?}", s.dialog).contains("geheim"));
         assert!(click(&mut s, Target::DialogOk, ActionKind::Activated).is_empty());
         let shown = format!("{:?}", s.dialog);
-        assert!(shown.contains("files.pack.differ") && shown.contains("Repeat"), "{shown}");
+        assert!(
+            shown.contains("files.pack.differ") && shown.contains("Repeat"),
+            "{shown}"
+        );
         typed(&mut s, Field::Repeat, "geheim 1");
         let effects = click(&mut s, Target::Pack(Field::Repeat), ActionKind::Submitted);
         let [Effect::Job(JobKind::Pack(items, _, name, how))] = effects.as_slice() else {
@@ -205,7 +216,10 @@ mod tests {
         };
         assert_eq!(name, "Reise.tar.zst");
         let (password, part) = (how.password.is_none(), how.part);
-        assert_eq!((how.format, password, part), (PackFormat::TarZst, true, PARTS[1]));
+        assert_eq!(
+            (how.format, password, part),
+            (PackFormat::TarZst, true, PARTS[1])
+        );
     }
 
     #[test]
@@ -217,7 +231,11 @@ mod tests {
             let Some(Dialog::Pack(p)) = &s.dialog else {
                 panic!("the question is gone");
             };
-            assert_eq!(p.wrong, Some((Field::Name, "files.error.bad_name")), "{name}");
+            assert_eq!(
+                p.wrong,
+                Some((Field::Name, "files.error.bad_name")),
+                "{name}"
+            );
         }
     }
 }

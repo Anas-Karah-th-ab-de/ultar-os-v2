@@ -188,7 +188,10 @@ fn a_tunnel_of_the_firmware_does_not_stand_in_for_a_yes() {
     // the firmware's manager ran before: a dock at port 1 with all its tunnels
     let d = add_dock(&f, true);
     f.borrow_mut().plug(0, 1, d, 10_000);
-    let mut before = Cm::new(Policy { pcie: Access::Always, ..DEFAULT });
+    let mut before = Cm::new(Policy {
+        pcie: Access::Always,
+        ..DEFAULT
+    });
     before.start(&mut c).unwrap();
     before.poll(&mut c);
     assert!(pcie_on(&f, d) && entry(&f, 0, 8, fixed::PCIE).enable);
@@ -201,7 +204,10 @@ fn a_tunnel_of_the_firmware_does_not_stand_in_for_a_yes() {
     // the others are there again, and the control paths were not touched
     let kinds: Vec<Kind> = cm.tunnels.iter().map(|t| t.kind).collect();
     assert_eq!(kinds, [Kind::Usb3, Kind::Dp]);
-    assert!(cm.log.iter().any(|l| l.contains("were on before the start")));
+    assert!(cm
+        .log
+        .iter()
+        .any(|l| l.contains("were on before the start")));
     assert!(cm.allow(&mut c, uid) && pcie_on(&f, d));
 }
 
@@ -216,7 +222,13 @@ fn pcie_only_after_a_yes_to_this_device() {
     cm.poll(&mut c);
     assert!(!pcie_on(&f, d) && f.borrow().hop(0, 8, fixed::PCIE) == [0, 0]);
     let name = "Example Corp Dock with a long name for two reads and more".into();
-    let want = Device { route: Route(1), uid, vendor: 0x8087, device: 0x5786, name };
+    let want = Device {
+        route: Route(1),
+        uid,
+        vendor: 0x8087,
+        device: 0x5786,
+        name,
+    };
     assert_eq!(cm.waiting(), [want]);
     assert!(cm.log.iter().any(|l| l.contains("pcie waits for a yes")));
     // a yes to another device changes nothing
@@ -232,7 +244,14 @@ fn pcie_only_after_a_yes_to_this_device() {
     f.borrow_mut().plug(0, 3, again, 10_000);
     cm.poll(&mut c);
     assert!(pcie_on(&f, again) && cm.waiting().is_empty());
-    assert_eq!((cm.tunneled().len(), cm.tunneled()[0].uid, cm.host_port(Route(3))), (1, uid, Some(1)));
+    assert_eq!(
+        (
+            cm.tunneled().len(),
+            cm.tunneled()[0].uid,
+            cm.host_port(Route(3))
+        ),
+        (1, uid, Some(1))
+    );
     assert_eq!([0, 1].map(|n| cm.pcie_at(n)), [false, true]);
     // a no takes the tunnel away, the others stay
     cm.forbid(&mut c, uid);
@@ -254,7 +273,10 @@ fn a_device_behind_one_nobody_allowed_waits_for_both() {
     assert_eq!(cm.waiting().len(), 2);
     // (this dock has no PCIe port of its own to lead further: only its own functions come)
     cm.allow(&mut c, ids[1]);
-    assert!(!pcie_on(&f, first) && !pcie_on(&f, second), "its way leads through one without a yes");
+    assert!(
+        !pcie_on(&f, first) && !pcie_on(&f, second),
+        "its way leads through one without a yes"
+    );
     cm.allow(&mut c, ids[0]);
     assert!(pcie_on(&f, first));
     cm.forbid(&mut c, ids[0]);
@@ -282,7 +304,10 @@ fn a_device_without_an_id_cannot_be_allowed() {
 #[test]
 fn for_everybody_or_for_nobody() {
     let (f, mut c) = setup();
-    let mut cm = Cm::new(Policy { pcie: Access::Never, ..DEFAULT });
+    let mut cm = Cm::new(Policy {
+        pcie: Access::Never,
+        ..DEFAULT
+    });
     cm.start(&mut c).unwrap();
     let d = add_dock(&f, false);
     let uid = f.borrow().routers[d].uid();
@@ -448,9 +473,15 @@ fn whole_stack_over_the_host_interface_rings() {
 /// A running domain over the rings of a host interface, with a dock and its tunnels.
 fn running() -> (Rc<RefCell<SimNhi>>, Chan<Link<NhiRegs, Mem>, NhiClock>, Cm) {
     let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
-    let mem = |base| Mem { base, bytes: Rc::new(RefCell::new(vec![0u8; ring_bytes(8)])) };
+    let mem = |base| Mem {
+        base,
+        bytes: Rc::new(RefCell::new(vec![0u8; ring_bytes(8)])),
+    };
     let (tx, rx) = (mem(0x1000_0000), mem(0x2000_0000));
-    let nhi = Rc::new(RefCell::new(SimNhi::new(f.clone(), vec![tx.clone(), rx.clone()])));
+    let nhi = Rc::new(RefCell::new(SimNhi::new(
+        f.clone(),
+        vec![tx.clone(), rx.clone()],
+    )));
     let mut link = Link::new(NhiRegs(nhi.clone()), 8, tx, rx).unwrap();
     link.start();
     let mut c = Chan::new(link, NhiClock(nhi.clone()));

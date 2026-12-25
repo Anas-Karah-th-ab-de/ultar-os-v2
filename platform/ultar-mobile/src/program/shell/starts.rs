@@ -1,6 +1,6 @@
 //! What the person starts on the phone takes the compositor's sign of their tap along: the app's
 //! window comes to the front with the keyboard, not behind the app that is open
-//! (docs/integration/ultar-compositor.md). And the phone's door for those who start something
+//! (docs/archiv/integration/ultar-compositor.md). And the phone's door for those who start something
 //! for a person who asked in another way (`shell.sign`, [`ultar_shell_host::sign`]).
 
 use super::ShellProgram;

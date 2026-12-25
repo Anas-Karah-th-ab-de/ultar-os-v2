@@ -29,7 +29,10 @@ fn ask(purpose: DriveSecret, name: &str) -> Dialogs {
 
 fn shown(d: &Dialogs, lang: Lang, theme: ThemeKind) -> View {
     let tr = ultar_desktop::i18n::translator(lang).unwrap();
-    assert!(!frame_title(d, &tr).is_empty(), "the frame names the system");
+    assert!(
+        !frame_title(d, &tr).is_empty(),
+        "the frame names the system"
+    );
     let mut view = build(d, 0, Look::new(lang, theme), &tr).unwrap().unwrap();
     view.ui.layout();
     view
@@ -67,24 +70,37 @@ fn a_drive_is_opened_with_one_field_and_a_wrong_password_is_said_there() {
     for (lang, name, wrong) in [
         (Lang::De, "USB-Speicher 64,0 GB", "Falsches Kennwort."),
         (Lang::En, "USB drive 64.0 GB", "Wrong password."),
-        (Lang::Ar, "ذاكرة USB بسعة 64.0 غيغابايت", "كلمة المرور غير صحيحة."),
+        (
+            Lang::Ar,
+            "ذاكرة USB بسعة 64.0 غيغابايت",
+            "كلمة المرور غير صحيحة.",
+        ),
     ] {
         let mut view = shown(&ask(DriveSecret::Open, ""), lang, ThemeKind::Dark);
         let text = said(&mut view);
-        assert!(text.contains(name) && !text.contains(wrong), "{lang}: {text}");
+        assert!(
+            text.contains(name) && !text.contains(wrong),
+            "{lang}: {text}"
+        );
         assert!(!text.contains("dialog."), "{lang}: {text}");
         let field = view.node(&Target::Password).unwrap();
         assert_eq!(view.ui.focused(), Some(field), "the person types at once");
         assert!(view.node(&Target::PasswordAgain).is_none());
         typed(&mut view, "Sommer in Aleppo");
         assert_eq!(view.ui.text(field).unwrap(), "Sommer in Aleppo");
-        assert!(!said(&mut view).contains("Sommer"), "{lang}: what was typed is hidden");
+        assert!(
+            !said(&mut view).contains("Sommer"),
+            "{lang}: what was typed is hidden"
+        );
         // the same question after a wrong password, for a drive with a name of its own
         let mut view = shown(&ask(DriveSecret::Again, "KINGSTON"), lang, ThemeKind::Dark);
         let field = view.node(&Target::Password).unwrap();
         assert!(view.ui.error(field).is_some());
         let text = said(&mut view);
-        assert!(text.contains("KINGSTON") && text.contains(wrong), "{lang}: {text}");
+        assert!(
+            text.contains("KINGSTON") && text.contains(wrong),
+            "{lang}: {text}"
+        );
         picture(&mut view, &format!("SysDriveUnlock-{lang}"));
     }
 }

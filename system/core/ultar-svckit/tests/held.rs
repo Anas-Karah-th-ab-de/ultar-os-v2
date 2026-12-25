@@ -114,7 +114,10 @@ fn a_service_in_use_beyond_its_quiet_waits_and_leaves_after_the_use() {
     let since = Instant::now();
     assert!(until(QUIET * 3, || runs.is_finished()));
     assert!(runs.join().unwrap() && held.left.load(Ordering::SeqCst));
-    assert!(since.elapsed() >= QUIET - Duration::from_secs(2), "too soon");
+    assert!(
+        since.elapsed() >= QUIET - Duration::from_secs(2),
+        "too soon"
+    );
     drop(broker);
     let _ = std::fs::remove_dir_all(&dir);
 }

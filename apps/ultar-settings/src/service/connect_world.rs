@@ -4,7 +4,9 @@ use crate::service::fake::Shared;
 use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::modem::ModemSummary;
-use ultar_bus::messages::net::{Ipv4Trial, Ipv6State, JoinOutcome, NetworkInfo, WifiSecurity};
+use ultar_bus::messages::net::{
+    Hotspot, Ipv4Trial, Ipv6State, JoinOutcome, NetworkInfo, WifiSecurity,
+};
 
 /// The network and sound services of the tests: their data in the shared world.
 #[derive(Debug, Clone)]
@@ -55,4 +57,8 @@ pub struct RulesWorld {
     pub sound: Option<RoutesReply>,
     /// `net.ipv6` (`None`: no such topic).
     pub ipv6: Option<Ipv6State>,
+    /// `net.hotspot` (`None`: no such topic) and the password of its Wi-Fi.
+    pub hotspot: Option<Hotspot>,
+    /// `net.hotspot_password`.
+    pub hotspot_password: Option<Secret>,
 }

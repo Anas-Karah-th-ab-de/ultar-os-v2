@@ -492,7 +492,16 @@ mod tests {
         ] {
             assert_eq!(format_of(name), Some((format, stem)), "{name}");
         }
-        let none = [".zip", "a.gz", ".rar", "zip", "a.zip.txt", "", "a.001", "a.zip.002"];
+        let none = [
+            ".zip",
+            "a.gz",
+            ".rar",
+            "zip",
+            "a.zip.txt",
+            "",
+            "a.001",
+            "a.zip.002",
+        ];
         for name in none.into_iter().chain(["a.rar.001"]) {
             assert_eq!(format_of(name), None, "{name}");
         }

@@ -8,8 +8,7 @@ use crate::pixels::Image;
 use crate::surface::{Buffer, Storage, Surface};
 use ultar_hal_gfx::shm::SealedMapping;
 use ultar_surface::proto::{
-    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE,
-    MAX_SIDE,
+    BufferId, ErrorCode, Event, PixelFormat, Request, Rights, Role, SurfaceId, MAX_DAMAGE, MAX_SIDE,
 };
 
 type Outcome = Result<(), ErrorCode>;

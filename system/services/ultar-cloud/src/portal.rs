@@ -1,4 +1,4 @@
-//! Signing in through the company portal `code-craft.tech/portal` (`docs/PORTAL-KONTO.md`).
+//! Signing in through the company portal `code-craft.tech/portal` (`docs/archiv/PORTAL-KONTO.md`).
 //!
 //! The device never sees the customer's password: it asks the portal for a code
 //! ([`Client::portal_start`], the client's base is the portal), shows it with a QR code, asks

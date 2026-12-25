@@ -35,14 +35,20 @@ fn an_nvme_disk_names_itself_and_its_own_ways_of_erasing() {
     let ways = |oacs, sanicap, fna| identity(&controller(oacs, sanicap, fna)).erase;
     let (blocks, key) = (EraseWay::Blocks, EraseWay::Key);
     // Sanitize goes before Format: it also survives a power cut
-    let sanitize = [(blocks, SelfErase::SanitizeBlocks), (key, SelfErase::SanitizeKey)];
+    let sanitize = [
+        (blocks, SelfErase::SanitizeBlocks),
+        (key, SelfErase::SanitizeKey),
+    ];
     assert_eq!(ways(2, 3, 4), sanitize);
     let format = [(blocks, SelfErase::FormatData), (key, SelfErase::FormatKey)];
     assert_eq!(ways(2, 0, 4), format);
     assert_eq!(ways(2, 0, 0), format[..1]);
     assert_eq!(ways(0, 0, 4), [], "no Format: its bits say nothing");
     let who = identity(&controller(2, 0, 0));
-    assert_eq!((who.model.as_str(), who.nvme), ("Muster SSD 990 PRO 1TB", true));
+    assert_eq!(
+        (who.model.as_str(), who.nvme),
+        ("Muster SSD 990 PRO 1TB", true)
+    );
     assert_eq!(identity(&[0; 100]), Identity::default());
 }
 
@@ -57,7 +63,11 @@ fn the_health_of_an_nvme_disk() {
     assert_eq!(good.written_bytes, Some(1_024_000_000_000));
     for (log, condition, reason) in [
         (nvme_log(8, 41, 3, 0), Condition::Failing, Reason::ReadOnly),
-        (nvme_log(4, 41, 3, 0), Condition::Failing, Reason::OwnVerdict),
+        (
+            nvme_log(4, 41, 3, 0),
+            Condition::Failing,
+            Reason::OwnVerdict,
+        ),
         (nvme_log(1, 41, 3, 0), Condition::Failing, Reason::Spare),
         (nvme_log(0, 41, 104, 0), Condition::Watch, Reason::Worn),
         (nvme_log(0, 41, 3, 2), Condition::Watch, Reason::BadSectors),
@@ -69,7 +79,11 @@ fn the_health_of_an_nvme_disk() {
         assert_eq!((h.condition, h.reasons), (condition, vec![reason]));
     }
     assert_eq!(of(nvme_log(0, 75, 3, 0)).condition, Condition::Good);
-    assert_eq!(of(vec![0; 100]), Health::default(), "no answer, no judgement");
+    assert_eq!(
+        of(vec![0; 100]),
+        Health::default(),
+        "no answer, no judgement"
+    );
 }
 
 /// ATA IDENTIFY with the words that count here.
@@ -102,7 +116,14 @@ fn an_ata_disk_erases_itself_only_when_its_security_is_free() {
     assert_eq!(ways(2, 0x01), [(EraseWay::Blocks, SelfErase::AtaErase)]);
     assert_eq!(ways(2, 0x21), [(EraseWay::Blocks, SelfErase::AtaEnhanced)]);
     // not there, in use, locked, frozen by the firmware, too many tries
-    for (features, security) in [(0, 0x01), (2, 0), (2, 0x03), (2, 0x05), (2, 0x09), (2, 0x11)] {
+    for (features, security) in [
+        (0, 0x01),
+        (2, 0),
+        (2, 0x03),
+        (2, 0x05),
+        (2, 0x09),
+        (2, 0x11),
+    ] {
         assert_eq!(ways(features, security), [], "{security:#x}");
     }
     let who = identity(&ata(0, 0));
@@ -125,7 +146,10 @@ fn the_health_of_an_ata_disk() {
     assert_eq!((h.condition, h.bad_sectors), (Condition::Watch, Some(5)));
     assert_eq!(h.reasons, [Reason::BadSectors]);
     let h = of(&[(5, 100, 0)], (0xF4, 0x2C));
-    assert_eq!((h.condition, h.reasons), (Condition::Failing, vec![Reason::OwnVerdict]));
+    assert_eq!(
+        (h.condition, h.reasons),
+        (Condition::Failing, vec![Reason::OwnVerdict])
+    );
     let h = of(&[], GOOD);
     assert_eq!((h.condition, h.bad_sectors), (Condition::Good, None));
 }

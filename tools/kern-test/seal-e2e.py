@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The data key sealed in the TPM (VS-1) through the real start chain: OVMF + swtpm + laboratory loader + kernel
-(called by seal-e2e.sh; docs/integration/installer-boot.md, "Sealed data key").
+(called by seal-e2e.sh; docs/archiv/integration/installer-boot.md, "Sealed data key").
 
    seal-e2e.py <work dir> <uverity-mk>     (work dir holds kernel.efi, loader-labor.efi, loader-release.efi)
 

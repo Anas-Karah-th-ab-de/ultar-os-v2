@@ -260,7 +260,10 @@ mod tests {
             query: "typed".into(),
             ..Helper::default()
         };
-        assert_eq!(h.ask_keeping("the screen", true).as_deref(), Some("the screen"));
+        assert_eq!(
+            h.ask_keeping("the screen", true).as_deref(),
+            Some("the screen")
+        );
         assert_eq!(h.query, "typed");
         assert!(h.stop() && !h.stop());
         assert_eq!(h.turns[0].said.as_ref().unwrap().key, STOPPED);

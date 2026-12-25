@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/integration/ipv6.md): this script is the whole network of a QEMU
+"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/archiv/integration/ipv6.md): this script is the whole network of a QEMU
 machine – its card's frames come as UDP datagrams (`-netdev dgram`): router, neighbours, a piece of internet, and
 an attacker. No root, no address on the host.
 

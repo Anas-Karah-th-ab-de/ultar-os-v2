@@ -355,10 +355,7 @@ mod tests {
         let (mine, theirs) = UnixStream::pair().unwrap();
         mine.set_read_timeout(Some(TICK)).unwrap();
         let run = Run {
-            child: Command::new("/bin/sh")
-                .args(["-c", shell])
-                .spawn()
-                .unwrap(),
+            child: Command::new("/bin/sh").args(["-c", shell]).spawn().unwrap(),
             socket: BufReader::with_capacity(1 << 20, mine),
             heard: Instant::now(),
             over: false,

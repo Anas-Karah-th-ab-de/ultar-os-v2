@@ -269,7 +269,7 @@ fn heading(view: &mut View, middle: NodeId, s: &LockState) -> Result<String, UiE
             Label::key("brand.label.mark"),
         ),
     )?;
-    // docs/BRAND.md §3: the product name beside the mark, weight 600.
+    // docs/referenz/MARKE.md §3: the product name beside the mark, weight 600.
     let title = TextSpec {
         role: FontRole::Title,
         ..TextSpec::new(TypeSize::S20).weight(Weight::Semibold)

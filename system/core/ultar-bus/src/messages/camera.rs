@@ -1,5 +1,5 @@
 //! Contract of the camera service for apps from other systems (`ultar-camerad`,
-//! `docs/integration/ultar-foreign.md` § Camera).
+//! `docs/archiv/integration/ultar-foreign.md` § Camera).
 //!
 //! The pictures never travel over the bus: an allowed app reads them from the service's
 //! stream socket in its cell. The bus carries one call, made by the service for apps from

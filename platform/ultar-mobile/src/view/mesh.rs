@@ -1,4 +1,4 @@
-//! The choice on the sending device (board CompactMeshSend, docs/ui/mesh.md §2.5) and the
+//! The choice on the sending device (board CompactMeshSend, docs/archiv/ui/mesh.md §2.5) and the
 //! notices about an offer (board MeshStates, phone form).
 //!
 //! The choice: the page of the app with its back arrow behind a dimmed scrim, and the sheet

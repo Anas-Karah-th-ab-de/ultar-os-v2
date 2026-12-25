@@ -1,0 +1,60 @@
+# Installation, Update und Wiederherstellung
+
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Anwender, Administratoren, Support
+
+> **Vor der Installation Daten sichern.** Bei der Wahl „ganzer Datenträger“ wird die Zielplatte vollständig überschrieben.
+> Bewahren Sie den 48-stelligen Wiederherstellungsschlüssel getrennt vom Gerät auf. Ohne PIN oder Passphrase und ohne diesen Schlüssel
+> sind die Daten nicht wiederherstellbar.
+
+## Vorbereiten
+
+1. Voraussetzungen in [HARDWARE.md](HARDWARE.md) prüfen.
+2. Abbild von `https://ultar.code-craft.tech` laden.
+3. Echtheit prüfen, bevor der Stick beschrieben wird:
+
+   ```bash
+   ssh-keygen -Y verify -f ultar-allowed-signers -I release@ultar.code-craft.tech \
+     -n ultar-release -s <datei>.sig < <datei>
+   ```
+
+   Erwartet wird `Good "ultar-release" signature`. Den Fingerabdruck des Schlüssels auf einem zweiten Weg vergleichen, etwa per Telefon.
+4. Abbild auf einen USB-Stick ab 8 GB schreiben, zum Beispiel mit Ultar Flash (`tools/ultar-flash`).
+
+## Installieren
+
+1. Vom Stick starten. „Ultar OS testen“ ändert nichts, „Ultar OS installieren“ führt weiter.
+2. Sprache, Tastatur und Netz wählen; das Netz ist nicht nötig.
+3. Treiberprüfung abwarten. Fehlt ein Treiber, geht es trotzdem weiter.
+4. Komponenten wählen; sie lassen sich später im Store ändern.
+5. Datenträger wählen.
+6. Verschlüsselung einrichten: mit TPM eine PIN, sonst eine Passphrase. Wiederherstellungsschlüssel notieren.
+7. Konto anlegen und Zusammenfassung prüfen. **Erst nach dieser Bestätigung wird geschrieben.**
+8. Stick entfernen und neu starten.
+
+## Aktualisieren
+
+Einstellungen › Aktualisierungen, über das Netz oder vom Stick. Das Update landet im zweiten Systembereich, der laufende bleibt
+unberührt. Startet die neue Fassung dreimal nicht, kehrt das Gerät von selbst zur vorigen zurück.
+
+Geräte mit Version 0.9.9 oder älter haben noch die alte Vertrauenswurzel und müssen für die nächste Lieferung neu installiert werden.
+
+## Wenn etwas nicht geht
+
+| Beobachtung | Was tun |
+|---|---|
+| „Secure Boot Violation“ | Das Abbild ist nicht mit einem Schlüssel des Geräts signiert. Signatur prüfen; eigene Schlüssel eintragen ([technik/start-und-update.md](technik/start-und-update.md)) |
+| PIN wird nicht angenommen | Wiederherstellungsschlüssel eingeben. Nach einer Änderung an Firmware oder Startmenü ist das normal |
+| Neue Version startet nicht | Dreimal starten lassen; danach läuft die vorige |
+| Rettungssystem erscheint | Beide Systembereiche sind unbrauchbar. Vom Stick neu installieren. „Reparieren“ mit erhaltenen Daten ist gebaut, aber noch nicht im Assistenten |
+| Gerät ohne Netz | Einstellungen › Treiber und Hardware öffnen; Kabel statt WLAN versuchen |
+| Kern hält an | Das Gerät startet nach 10 Sekunden neu. Grund: `/proc/ultar/absturz`, nur für Verwalter |
+
+## Entfernen
+
+Eine Funktion zum Entfernen gibt es nicht. Ein anderes System installieren und die Platte dabei neu beschreiben; vorher eigene Daten
+sichern. Danach in der Firmware die Werksschlüssel für Secure Boot wiederherstellen, falls eigene eingetragen wurden.
+
+## Bedienung
+
+Die vollständige Anleitung liegt im System in der App „Handbuch“ und im Repository unter
+[`rootfs/usr/share/ultar/handbuch/`](../rootfs/usr/share/ultar/handbuch/) auf Deutsch, Englisch und Arabisch.

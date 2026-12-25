@@ -144,7 +144,10 @@ fn bubble() -> Flex {
 fn answer(view: &mut View, reply: NodeId, said: &BusText, tr: &Translator) -> Result<(), UiError> {
     if words_of(said).is_none() {
         // a sentence of the helper or of this sheet
-        return view.ui.add(reply, Text::new(label_of(said, tr))).map(|_| ());
+        return view
+            .ui
+            .add(reply, Text::new(label_of(said, tr)))
+            .map(|_| ());
     }
     let say = |text: &BusText| label_of(text, tr).resolve(tr).into_owned();
     for part in parts(said, &say) {

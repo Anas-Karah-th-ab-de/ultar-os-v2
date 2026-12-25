@@ -28,9 +28,17 @@ fn every_code_is_read_straight_upside_down_and_on_its_side() {
             let wanted = Some((kind, text.clone()));
             let picture = shot(pattern, s);
             assert_eq!(said(read(&picture, s.w, s.h)), wanted, "{share}");
-            assert_eq!(said(read(&over(&picture), s.w, s.h)), wanted, "over, {share}");
+            assert_eq!(
+                said(read(&over(&picture), s.w, s.h)),
+                wanted,
+                "over, {share}"
+            );
             let on_side = side(&picture, s.w, s.h);
-            assert_eq!(said(read(&on_side, s.h, s.w)), wanted, "on its side, {share}");
+            assert_eq!(
+                said(read(&on_side, s.h, s.w)),
+                wanted,
+                "on its side, {share}"
+            );
         }
     }
 }
@@ -43,10 +51,7 @@ fn a_bar_may_be_one_and_a_half_pixels_wide() {
             noise: 4.0,
             ..PLAIN
         };
-        assert_eq!(
-            said(read(&shot(pattern, s), s.w, s.h)),
-            Some((kind, text))
-        );
+        assert_eq!(said(read(&shot(pattern, s), s.w, s.h)), Some((kind, text)));
     }
 }
 
@@ -100,7 +105,10 @@ fn the_corners_lie_on_the_bars() {
         assert!([a.1, c.1].iter().all(|y| (y - 180.0).abs() < 80.0));
     }
     let [a, b, c, d] = read(&side(&picture, 640, 360), 360, 640).unwrap().corners;
-    assert!(a.0 == d.0 && b.0 == c.0 && a.0 < b.0, "{a:?} {b:?} {c:?} {d:?}");
+    assert!(
+        a.0 == d.0 && b.0 == c.0 && a.0 < b.0,
+        "{a:?} {b:?} {c:?} {d:?}"
+    );
     assert!((a.1 - left).abs() < 3.0 && (c.1 - right).abs() < 3.0);
 }
 

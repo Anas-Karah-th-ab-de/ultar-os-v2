@@ -31,7 +31,10 @@ fn loads(health: &Value) -> bool {
 fn state_of(health: &Value, models: &Value, want: Option<ModelClass>) -> LlmState {
     let list = model_list(models);
     let loaded = health["model"].as_str().unwrap_or("");
-    let in_use = || list.iter().find(|(id, _)| !loaded.is_empty() && id == loaded);
+    let in_use = || {
+        list.iter()
+            .find(|(id, _)| !loaded.is_empty() && id == loaded)
+    };
     let chosen = want
         .and_then(|class| pick_class(&list, class))
         .or_else(in_use)
@@ -140,7 +143,10 @@ mod tests {
         assert_eq!(known.after(Seen::Busy { loading: false }), loads);
         assert_eq!(known.after(Seen::Now(ready())), ready(), "loaded");
         // gone is gone at once, and slow does not count for ever
-        assert_eq!(known.after(Seen::Now(LlmState::default())), LlmState::default());
+        assert_eq!(
+            known.after(Seen::Now(LlmState::default())),
+            LlmState::default()
+        );
         let long = LOAD_TIME + Duration::from_secs(1);
         let mut old = Known::answered(long, ready());
         assert_eq!(old.after(Seen::Busy { loading: true }), LlmState::default());

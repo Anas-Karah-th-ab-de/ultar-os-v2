@@ -86,7 +86,7 @@ impl BusTools<'_> {
 
     /// Opens an app, or `uri` in it. What the person at this device asked for comes to the front
     /// with the keyboard (the shell's sign); what a flow or another device asked for opens behind
-    /// what somebody works with here (docs/integration/ultar-agentd.md).
+    /// what somebody works with here (docs/archiv/integration/ultar-agentd.md).
     pub(crate) fn show(&self, app: &str, uri: Option<String>) -> bool {
         let start = Start {
             app: launcher_id(app).to_owned(),
@@ -327,7 +327,11 @@ impl Toolbox for BusTools<'_> {
         self.after_change(tool, call, before, &outcome);
         if reason.is_some() {
             let failed = outcome.0 == StepOutcome::Failed;
-            let vain = if failed { self.vain.load(SeqCst) + 1 } else { 0 };
+            let vain = if failed {
+                self.vain.load(SeqCst) + 1
+            } else {
+                0
+            };
             self.vain.store(vain, SeqCst);
         }
         outcome

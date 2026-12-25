@@ -220,12 +220,8 @@ pub const KERNEL_CAMERA: u64 = 1 << 13;
 /// (`compute`: the model service alone; `device_nodes`: the seat service alone; `device_handle`:
 /// the driver processes alone; `device_consent`: the device service alone; `ultar-init`), never to an app or
 /// a person's choice.
-pub const INTERNAL_RIGHTS: [&str; 4] = [
-    "compute",
-    "device_nodes",
-    "device_handle",
-    "device_consent",
-];
+pub const INTERNAL_RIGHTS: [&str; 4] =
+    ["compute", "device_nodes", "device_handle", "device_consent"];
 
 /// The bit mask of the kernel rights named in `names`; `None` for an
 /// unknown name and for a right that is internal to the system.

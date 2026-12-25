@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What is in ONE package: the SBOM and the licence texts of a store app, the SBOM of a runtime area (OFFEN-PLAN 7.34 e;
-docs/integration/delivery.md "Evidence of a delivery"). The SBOM of a whole delivery is tools/ci/lieferkette.py; a package,
+docs/archiv/integration/delivery.md "Evidence of a delivery"). The SBOM of a whole delivery is tools/ci/lieferkette.py; a package,
 though, travels alone: the store keeps it over many deliveries, and a person gets one app.
 
   paket_sbom.py baum <apps.list> <tree file>                 cargo's own answer to what every app is linked from, with the

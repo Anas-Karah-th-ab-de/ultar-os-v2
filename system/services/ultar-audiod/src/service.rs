@@ -404,11 +404,7 @@ impl Service for AudioService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![
-            Changed::TOPIC,
-            SessionState::TOPIC,
-            RemovedAccounts::TOPIC,
-        ]
+        vec![Changed::TOPIC, SessionState::TOPIC, RemovedAccounts::TOPIC]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {

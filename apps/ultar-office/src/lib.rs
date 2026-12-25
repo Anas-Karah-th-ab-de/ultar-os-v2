@@ -6,6 +6,7 @@
 //! | Schreiben (Word) | .docx lesen/schreiben, .md, .txt | [`doc`], [`docx`] |
 //! | Tabellen (Excel) | .xlsx lesen/schreiben mit Formeln, .csv/.tsv | [`sheet`], [`xlsx`] |
 //! | Code (Notepad++) | jede Textdatei, Kodierungen, Hervorhebung | [`code`] |
+//! | PDF, Bilder, Kamera | verborgene Textschicht über einem eingescannten Blatt | [`hidden`] |
 //! | alle Bearbeiter | Änderung der Datei von außen erkennen | [`stamp`] |
 //! | alle Bearbeiter | Kopien ungesicherter Änderungen, je Fenster ein Platz | [`slots`] |
 //!
@@ -17,6 +18,7 @@ pub mod calc;
 pub mod code;
 pub mod doc;
 pub mod docx;
+pub mod hidden;
 pub mod numfmt;
 pub mod pdf;
 mod pdf_text;

@@ -99,7 +99,7 @@ impl Topic for DriverState {
 }
 
 /// `devices.identity` – the device code and the serial number for Settings › About and the
-/// phone's `*#06#` (docs/DEVICE-IDENTITY.md §12). Apps run in cells that do not see the files
+/// phone's `*#06#` (docs/archiv/DEVICE-IDENTITY.md §12). Apps run in cells that do not see the files
 /// `ultar-ident publish` writes, so the device service reads them. Only the system apps the bus
 /// policy names may call it: every other app sees just its own per-app id.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]

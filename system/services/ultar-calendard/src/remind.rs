@@ -54,7 +54,10 @@ impl Reminders {
     /// Looks up the next one (the book, the time zone or the hour changed).
     pub fn look(&mut self, book: &Book, now: i64, here: Zone) {
         self.looked = now;
-        self.next = book.reminders(self.given.max(now), now + AHEAD, here).first().map(|d| d.at);
+        self.next = book
+            .reminders(self.given.max(now), now + AHEAD, here)
+            .first()
+            .map(|d| d.at);
     }
 
     /// The reminders to give now.

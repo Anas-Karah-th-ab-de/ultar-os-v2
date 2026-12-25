@@ -121,7 +121,10 @@ fn serve_dialog(world: &World, seen: &Arc<Seen>) {
             let asked = ask.clone();
             s.named.lock().unwrap().push(ask.action.args.clone());
             s.asked_to_confirm.lock().unwrap().push(ask.action.key);
-            s.asked_how.lock().unwrap().push(request.method().to_owned());
+            s.asked_how
+                .lock()
+                .unwrap()
+                .push(request.method().to_owned());
             let result = if s.confirm.load(Ordering::SeqCst) {
                 AuthResult::Authorized
             } else {
@@ -171,6 +174,29 @@ fn own_model() -> LlmState {
     }
 }
 
+/// The settings service: the person switched acting on (`Seen::acts`); nothing else is set.
+fn serve_settings(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.stand_in", "settings", move |request| {
+        if request.method() == ListRequest::METHOD {
+            let _ = request.reply(&ListReply { panels: panels() });
+        } else if request.method() == Get::METHOD {
+            let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
+            if acts && s.late.swap(false, Ordering::SeqCst) {
+                let _ = request.fail(ErrorCode::UnknownService);
+                return;
+            }
+            let value = (acts && s.acts.load(Ordering::SeqCst)).then_some(SettingValue::Flag(true));
+            let _ = request.reply(&GetReply { value });
+        } else if let Ok(set) = request.decode::<Set>() {
+            s.set.lock().unwrap().push((set.key, set.value));
+            let _ = request.reply(&SetReply { changed: true });
+        } else {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+        }
+    });
+}
+
 fn bench_with(tag: &str, acts: bool) -> Bench {
     let ids = [
         "system.agentd",
@@ -186,28 +212,11 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
     });
     serve_model(&world, &seen);
     let captured = seen.clone();
-    stand_ins::serve_capture(&world, move || captured.captured.store(true, Ordering::SeqCst));
-    serve_call(&world, &seen);
-    let s = seen.clone();
-    world.serve("system.stand_in", "settings", move |request| {
-        if request.method() == ListRequest::METHOD {
-            let _ = request.reply(&ListReply { panels: panels() });
-        } else if request.method() == Get::METHOD {
-            // the person switched acting on; nothing else is set
-            let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
-            if acts && s.late.swap(false, Ordering::SeqCst) {
-                let _ = request.fail(ErrorCode::UnknownService);
-                return;
-            }
-            let value = (acts && s.acts.load(Ordering::SeqCst)).then_some(SettingValue::Flag(true));
-            let _ = request.reply(&GetReply { value });
-        } else if let Ok(set) = request.decode::<Set>() {
-            s.set.lock().unwrap().push((set.key, set.value));
-            let _ = request.reply(&SetReply { changed: true });
-        } else {
-            let _ = request.fail(ErrorCode::UnknownMethod);
-        }
+    stand_ins::serve_capture(&world, move || {
+        captured.captured.store(true, Ordering::SeqCst)
     });
+    serve_call(&world, &seen);
+    serve_settings(&world, &seen);
     serve_dialog(&world, &seen);
     let stand_in = world.client("system.stand_in");
     stand_in.publish(&own_model()).unwrap();

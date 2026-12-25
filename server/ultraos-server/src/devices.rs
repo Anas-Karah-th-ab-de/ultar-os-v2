@@ -2,7 +2,7 @@
 //! removal. All functions work on a database connection and return typed errors; the HTTP layer
 //! ([`crate::device_api`]) verifies proofs of possession before it calls them.
 //!
-//! Invariants kept here (see `docs/DEVICE-IDENTITY.md` §6):
+//! Invariants kept here (see `docs/archiv/DEVICE-IDENTITY.md` §6):
 //! * a device id belongs to exactly one public key and one account, for good;
 //! * a removed or replaced key is never registered again;
 //! * a number is never given to a different key, except by the explicit moves in

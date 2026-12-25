@@ -24,10 +24,16 @@ fn words(doc: &PdfDoc, page: usize) -> String {
 
 /// The word `text` on a page, with its place.
 fn word(doc: &PdfDoc, page: usize, text: &str) -> ultar_office::pdf::Word {
-    let words: Vec<_> = doc.page_lines(page).into_iter().flat_map(|l| l.words).collect();
+    let words: Vec<_> = doc
+        .page_lines(page)
+        .into_iter()
+        .flat_map(|l| l.words)
+        .collect();
     let found = words.iter().find(|w| w.text == text);
     let all: Vec<_> = words.iter().map(|w| w.text.as_str()).collect();
-    found.cloned().unwrap_or_else(|| panic!("{text} not in {all:?}"))
+    found
+        .cloned()
+        .unwrap_or_else(|| panic!("{text} not in {all:?}"))
 }
 
 #[test]
@@ -41,7 +47,15 @@ fn a_small_sheet_stands_upright_on_one_page_with_values_not_formulas() {
     });
     assert_eq!((doc.pages(), doc.page_size(0)), (1, A4));
     let text = words(&doc, 0);
-    for part in ["Rent", "900", "Food", "350.5", "1250.5", "Costs–Plan", "1/1"] {
+    for part in [
+        "Rent",
+        "900",
+        "Food",
+        "350.5",
+        "1250.5",
+        "Costs–Plan",
+        "1/1",
+    ] {
         assert!(text.contains(part), "{part} in {text}");
     }
     assert!(!text.contains("SUM"), "the result, not the formula");
@@ -123,7 +137,10 @@ fn a_number_that_does_not_fit_is_not_cut_to_another_number() {
 #[test]
 fn pages_are_filled_in_order_and_nothing_is_lost() {
     assert_eq!(split(&[4.0, 4.0, 4.0], 0, 10.0), [vec![0, 1], vec![2]]);
-    assert_eq!(split(&[2.0, 4.0, 4.0, 4.0], 1, 10.0), [vec![0, 1, 2], vec![0, 3]]);
+    assert_eq!(
+        split(&[2.0, 4.0, 4.0, 4.0], 1, 10.0),
+        [vec![0, 1, 2], vec![0, 3]]
+    );
     // frozen ones that would fill the page are printed once, in their place
     assert_eq!(split(&[8.0, 4.0], 1, 10.0), [vec![0], vec![1]]);
     assert_eq!(split(&[25.0, 1.0], 0, 10.0), [vec![0], vec![1]]);

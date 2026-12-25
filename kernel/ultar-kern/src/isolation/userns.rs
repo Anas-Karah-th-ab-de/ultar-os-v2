@@ -1,4 +1,4 @@
-//! User namespaces (OFFEN-PLAN 3.18, P1.2; `docs/integration/kernel-isolation.md`, "User
+//! User namespaces (OFFEN-PLAN 3.18, P1.2; `docs/archiv/integration/kernel-isolation.md`, "User
 //! namespaces"): the names a process and its children give to ids, not a privilege path.
 //!
 //! * **One id space.** Everything in the kernel – credentials, owners of files, peers of sockets –

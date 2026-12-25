@@ -41,7 +41,11 @@ fn questions_are_answered_one_after_the_other_whole() {
 fn the_helper_can_do_nothing_but_answer() {
     let mut helper = start("--helper");
     let can = helper.ask(b"m", MOST, LONG, &|| false).unwrap();
-    assert_eq!(String::from_utf8(can).unwrap(), "", "f file, s socket, p program, e environment");
+    assert_eq!(
+        String::from_utf8(can).unwrap(),
+        "",
+        "f file, s socket, p program, e environment"
+    );
 }
 
 #[test]
@@ -71,13 +75,19 @@ fn a_helper_that_breaks_off_or_says_too_much_costs_only_its_answer() {
     for (question, most) in [(b"x", MOST), (b"l", 99_999)] {
         let mut helper = start("--helper");
         let id = helper.id();
-        assert_eq!(helper.ask(question, most, LONG, &|| false), Err(Lost::Broken));
+        assert_eq!(
+            helper.ask(question, most, LONG, &|| false),
+            Err(Lost::Broken)
+        );
         assert!(gone(id));
     }
     // more than it takes: it reads nothing of it
     let mut helper = start("--helper");
     let question = vec![b'b'; (1 << 20) + 1];
-    assert_eq!(helper.ask(&question, MOST, LONG, &|| false), Err(Lost::Broken));
+    assert_eq!(
+        helper.ask(&question, MOST, LONG, &|| false),
+        Err(Lost::Broken)
+    );
     let missing = Helper::start(Path::new("/nowhere/ultar-none"), "--helper");
     assert_eq!(missing.err(), Some(Lost::Start));
 }

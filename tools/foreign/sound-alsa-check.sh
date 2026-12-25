@@ -1,5 +1,5 @@
 #!/bin/sh
-# Checks the sound path of the Linux area on a Linux host (docs/integration/ultar-foreign.md, "Sound"):
+# Checks the sound path of the Linux area on a Linux host (docs/archiv/integration/ultar-foreign.md, "Sound"):
 # ALSA's default device as make-linux-runtime.sh writes it → ultar-sound → a stand-in for the sound
 # server. One second of 44.1 kHz mono must arrive as one second of 48 kHz stereo; and what the sound
 # server records must reach a program that records one second of 16 kHz mono (the microphone:

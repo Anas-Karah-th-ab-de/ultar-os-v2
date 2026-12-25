@@ -51,7 +51,11 @@ impl Several {
 impl WifiSide {
     /// The card behind interface `name`; before the worker said which is which: the one there is.
     pub fn card(&self, name: &str) -> Option<&Card> {
-        let named = self.several.cards.iter().find(|c| c.interface.as_deref() == Some(name));
+        let named = self
+            .several
+            .cards
+            .iter()
+            .find(|c| c.interface.as_deref() == Some(name));
         named.or_else(|| self.several.cards.first().filter(|c| c.interface.is_none()))
     }
 
@@ -70,7 +74,9 @@ impl WifiSide {
     pub fn interface<'a>(&self, list: &'a [Interface]) -> Option<&'a Interface> {
         let main = self.several.main();
         let name = main.and_then(|c| c.interface.as_deref());
-        let named = list.iter().find(|i| i.wireless && Some(i.name.as_str()) == name);
+        let named = list
+            .iter()
+            .find(|i| i.wireless && Some(i.name.as_str()) == name);
         named.or_else(|| list.iter().find(|i| i.wireless))
     }
 
@@ -79,17 +85,38 @@ impl WifiSide {
     pub fn dns(&self) -> Vec<String> {
         let main = self.several.main();
         let name = main.and_then(|c| c.interface.as_ref());
-        let first = self.several.cards.iter().filter(|c| c.interface.as_ref() == name);
-        let rest = self.several.cards.iter().filter(|c| c.interface.as_ref() != name);
-        let local = |c: &&Card| c.interface.as_ref().is_some_and(|n| self.several.local.contains(n));
+        let first = self
+            .several
+            .cards
+            .iter()
+            .filter(|c| c.interface.as_ref() == name);
+        let rest = self
+            .several
+            .cards
+            .iter()
+            .filter(|c| c.interface.as_ref() != name);
+        let local = |c: &&Card| {
+            c.interface
+                .as_ref()
+                .is_some_and(|n| self.several.local.contains(n))
+        };
         let all = first.chain(rest).filter(|c| !local(c));
         all.flat_map(|c| c.link.dns.iter().cloned()).collect()
     }
 
     /// The kernel's wireless interfaces: the worker looks again when one came or went.
     pub fn interfaces(&mut self, list: &[Interface]) {
-        let now: Vec<String> = list.iter().filter(|i| i.wireless).map(|i| i.name.clone()).collect();
-        if self.several.there.as_ref().is_some_and(|before| *before != now) {
+        let now: Vec<String> = list
+            .iter()
+            .filter(|i| i.wireless)
+            .map(|i| i.name.clone())
+            .collect();
+        if self
+            .several
+            .there
+            .as_ref()
+            .is_some_and(|before| *before != now)
+        {
             self.send(Command::Cards);
         }
         self.several.there = Some(now);
@@ -179,11 +206,17 @@ mod tests {
             card("wlan2", WifiPhase::Connected, "c", "10.2.0.1"),
         ];
         let main = |s: &WifiSide, chosen| {
-            main_of(&s.several.cards, chosen).and_then(|c| c.interface.clone()).unwrap()
+            main_of(&s.several.cards, chosen)
+                .and_then(|c| c.interface.clone())
+                .unwrap()
         };
         assert_eq!(main(&side, None), "wlan1", "the first that is connected");
         assert_eq!(main(&side, Some("wlan2")), "wlan2");
-        assert_eq!(main(&side, Some("wlan0")), "wlan1", "not one that is not there yet");
+        assert_eq!(
+            main(&side, Some("wlan0")),
+            "wlan1",
+            "not one that is not there yet"
+        );
         assert_eq!(side.network("wlan2"), Some("c"));
         side.several.chosen = Some("wlan2".into());
         assert_eq!(side.dns(), ["10.2.0.1", "10.0.0.1", "10.1.0.1"]);

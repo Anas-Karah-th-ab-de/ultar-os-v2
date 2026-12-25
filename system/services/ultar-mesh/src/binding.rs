@@ -1,4 +1,4 @@
-//! The mesh key bound to the device identity (`docs/DEVICE-IDENTITY.md` §4.1).
+//! The mesh key bound to the device identity (`docs/archiv/DEVICE-IDENTITY.md` §4.1).
 //!
 //! The mesh has its own X25519 key; the Ed25519 device key lies with the account service.
 //! That service signs `label ‖ 0 ‖ device key ‖ mesh key ‖ until` and puts the result into a

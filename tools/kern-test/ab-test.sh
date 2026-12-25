@@ -41,7 +41,7 @@ trap cleanup EXIT
 # deadline and watchdog time-out so that the hang of D is ended within minutes (bootslot.rs, wachhund.rs)
 # ... with the console of the kernel tests, through which the gate drives the installed system (feature konsole); the
 # broken release: ab-panikkern.sh; the laboratory loader starts only kernels with a start-image signature and trusts the
-# development key they are signed with below (P3.2/P3.5, docs/integration/boot-ab.md)
+# development key they are signed with below (P3.2/P3.5, docs/archiv/integration/boot-ab.md)
 # AB_KERNE=<folder> with ab.efi, panik.efi and fristen (vorbau.sh kern-ab), LOADER_LABOR=<efi>: already built
 if [ -n "${AB_KERNE:-}" ]; then
   # shellcheck source=/dev/null

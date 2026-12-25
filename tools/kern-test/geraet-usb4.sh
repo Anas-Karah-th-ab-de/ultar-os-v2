@@ -1,5 +1,5 @@
 #!/bin/sh
-# USB4 on the installed device with a dock or a drive at a USB-C port (OFFEN-PLAN 4.10, B5; docs/integration/usb4.md): the
+# USB4 on the installed device with a dock or a drive at a USB-C port (OFFEN-PLAN 4.10, B5; docs/archiv/integration/usb4.md): the
 # manager starts, finds the device, its PCIe parts wait for a yes, come after it and leave after a no. Run as root in a
 # shell of the device (developer access); no hand needed once the dock is plugged in, about 1 min.
 #   sh geraet-usb4.sh [seconds to wait for the dock, default 20]

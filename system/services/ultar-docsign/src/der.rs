@@ -156,7 +156,10 @@ mod tests {
         assert!(f.end() && f.next(INTEGER).is_none() && f.skip().is_none());
         assert!(Fields::of(&one, SET).is_none());
         let longer = [&one[..], &[0]].concat();
-        assert!(Fields::of(&longer, SEQUENCE).is_none(), "something after it");
+        assert!(
+            Fields::of(&longer, SEQUENCE).is_none(),
+            "something after it"
+        );
         assert!(read(&[0x30, 0x80, 0, 0]).is_none(), "no definite length");
     }
 

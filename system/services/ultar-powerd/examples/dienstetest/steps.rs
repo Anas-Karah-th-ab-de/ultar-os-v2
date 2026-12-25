@@ -152,7 +152,9 @@ fn calendar(run: &Run, shell: &Client, admin: &Client) -> Result<(), String> {
     let kept = wait("calendar.put", || {
         let reply = app.call(&put, CALL);
         said = format!("{reply:?}");
-        reply.ok().filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
+        reply
+            .ok()
+            .filter(|r| matches!(r.outcome, CalendarOutcome::Done(_)))
     });
     kept.map_err(|e| format!("{e}: {said}"))?;
     let day = call(shell, &Day { date }, "calendar.day")?;

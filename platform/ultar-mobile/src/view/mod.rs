@@ -176,7 +176,7 @@ pub fn foreign_source(id: &str) -> Option<&'static str> {
 }
 
 /// The name of a grid cell: an app from another system says where it comes from, so it
-/// is never mistaken for an Ultar app (docs/FREMD-APPS.md, the source mark).
+/// is never mistaken for an Ultar app (docs/archiv/FREMD-APPS.md, the source mark).
 pub fn grid_label(app: &App) -> Label {
     match (foreign_source(&app.id), &app.key) {
         (Some(source), None) => Label::key_with(source, &[("name", &app.name)]),

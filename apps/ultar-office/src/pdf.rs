@@ -220,14 +220,15 @@ impl PdfDoc {
         Some((w, h, out))
     }
 
-    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen).
-    fn page_glyphs(&self, i: usize) -> Vec<G> {
+    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen); `seen_only`: nur sichtbarer Text.
+    fn page_glyphs(&self, i: usize, seen_only: bool) -> Vec<G> {
         let Some(page) = self.pdf.pages().get(i) else {
             return Vec::new();
         };
         let cache = InterpreterCache::new();
         let (w, h) = page.render_dimensions();
-        let tf = page.initial_transform(true).to_kurbo();
+        // die gezeigte Seite, y nach oben (wie die Änderungen in `pdfedit` sie nehmen)
+        let tf = page.initial_transform(false).to_kurbo();
         let mut ctx = Context::new(
             tf,
             Rect::new(0.0, 0.0, w as f64, h as f64),
@@ -235,7 +236,10 @@ impl PdfDoc {
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut dev = TextDev::default();
+        let mut dev = TextDev {
+            seen_only,
+            ..TextDev::default()
+        };
         interpret_page(page, &mut ctx, &mut dev);
         dev.glyphs
     }
@@ -250,7 +254,13 @@ impl PdfDoc {
 
     /// Zeilen einer Seite in Lesereihenfolge mit Wort-Rahmen.
     pub fn page_lines(&self, i: usize) -> Vec<Line> {
-        arrange(self.page_glyphs(i))
+        arrange(self.page_glyphs(i, false))
+    }
+
+    /// Wie [`Self::page_lines`], aber nur, was auf der Seite zu sehen ist (nicht die verborgene
+    /// Textschicht eines eingescannten Blattes).
+    pub fn seen_lines(&self, i: usize) -> Vec<Line> {
+        arrange(self.page_glyphs(i, true))
     }
 
     /// Gliederung (Lesezeichen) in Lesereihenfolge: Zielseite, Titel und Tiefe; Unterpunkte
@@ -362,7 +372,7 @@ impl PdfDoc {
 
     /// Text einer Seite in Lesereihenfolge (Zeilen von oben nach unten)
     pub fn page_text(&self, i: usize) -> String {
-        layout(self.page_glyphs(i))
+        layout(self.page_glyphs(i, false))
     }
 
     /// Ganzer Text (mit Seitenmarken "--- Seite n ---")
@@ -448,6 +458,53 @@ pub(crate) fn bytes_text(b: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Eine Seite von 200×300 Punkt mit diesem Inhalt und diesen weiteren Einträgen.
+    fn page(ops: &str, more: &str) -> PdfDoc {
+        let font = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+        let content = format!("<< /Length {} >>\nstream\n{ops}\nendstream", ops.len());
+        let page = format!(
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents 4 0 R {more} \
+             /Resources << /Font << /F1 {font} >> >> >>"
+        );
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            &page,
+            &content,
+        ];
+        PdfDoc::open(crate::pdfedit::tests::classic(&objects)).expect("öffnet")
+    }
+
+    #[test]
+    fn woerter_stehen_dort_wo_sie_gezeigt_werden() {
+        let text = "BT /F1 20 Tf 20 100 Td (Wort) Tj ET";
+        let near = |a: f32, b: f32| (a - b).abs() < 0.1;
+        let plain = page(text, "").page_words(0);
+        assert!(near(plain[0].x0, 20.0) && near(plain[0].y0, 100.0));
+        assert!(near(plain[0].y1, 120.0), "{plain:?}");
+        // viele Programme verschieben und verkleinern zuerst das Blatt (cm) und schreiben dann
+        let moved = format!("q 0.5 0 0 0.5 30 40 cm {text} Q");
+        let moved = page(&moved, "").page_words(0);
+        assert!(near(moved[0].x0, 40.0) && near(moved[0].y0, 90.0), "{moved:?}");
+        assert!(near(moved[0].y1, 100.0), "{moved:?}");
+        // ... oder zählen von oben (cm mit gespiegelter Höhe, die Schrift noch einmal gespiegelt)
+        let down = "q 1 0 0 -1 0 300 cm BT /F1 20 Tf 1 0 0 -1 20 100 Tm (Wort) Tj ET Q";
+        let down = page(down, "").page_words(0);
+        assert_eq!(down[0].text, "Wort");
+        assert!(near(down[0].x0, 20.0) && near(down[0].y0, 200.0), "{down:?}");
+        // eine gedreht gezeigte Seite: das Wort läuft nach unten, sein Rahmen steht
+        let turned = page(text, "/Rotate 90");
+        assert_eq!(turned.page_size(0), (300.0, 200.0));
+        let words = turned.page_words(0);
+        assert_eq!(words[0].text, "Wort");
+        assert!(near(words[0].x0, 100.0) && near(words[0].x1, 120.0), "{words:?}");
+        assert!(near(words[0].y1, 180.0), "{words:?}");
+        // die Schrift 20 auf 50 % gestaucht ist so hoch wie vorher
+        let narrow = page("BT /F1 20 Tf 50 Tz 20 100 Td (Wort) Tj ET", "").page_words(0);
+        assert!(near(narrow[0].y1, 120.0), "{narrow:?}");
+        assert!(near((narrow[0].x1 - 20.0) * 2.0, plain[0].x1 - 20.0), "{narrow:?}");
+    }
 
     #[test]
     fn kaputte_datei_meldet_damaged() {

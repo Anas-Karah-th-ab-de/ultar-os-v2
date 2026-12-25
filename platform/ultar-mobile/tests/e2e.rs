@@ -8,7 +8,7 @@
 mod persons;
 mod stand_ins;
 
-use stand_ins::{auth, services};
+use stand_ins::{auth, my_uid, services};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,11 +40,6 @@ const GEHEIM1: [u16; 7] = [34, 18, 35, 18, 23, 50, 2];
 fn now_ms() -> u64 {
     let since = std::time::SystemTime::UNIX_EPOCH.elapsed();
     since.map_or(0, |d| d.as_millis() as u64)
-}
-
-fn my_uid() -> u32 {
-    let (a, _b) = UnixStream::pair().unwrap();
-    ultar_compositor::server::peer_of(&a).uid
 }
 
 /// What the test sees of the programs' threads.
@@ -467,7 +462,10 @@ fn fingers_alone_tap_and_swipe() {
     // a start by finger takes the sign of the tap along
     w.finger_on(&Click::App("org.ultar.settings".into()), false);
     w.until("the start", |w| {
-        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
+        w.starts
+            .lock()
+            .unwrap()
+            .contains(&"settings with the sign".to_owned())
     });
     // up over the free part of the home screen: the search
     w.finger((180.0, 520.0), (180.0, 300.0));
@@ -539,7 +537,10 @@ fn an_apps_window_follows_the_shell(w: &mut World) {
     w.tap(&Click::Home, false);
     w.tap(&Click::App("org.ultar.settings".into()), false);
     w.until("settings started", |w| {
-        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
+        w.starts
+            .lock()
+            .unwrap()
+            .contains(&"settings with the sign".to_owned())
     });
 }
 

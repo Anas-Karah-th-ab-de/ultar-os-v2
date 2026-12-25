@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The protocols of a QEMU job, gathered in out/ci-logs for its artefact (docs/integration/ci.md "Protokolle"; one script
+# The protocols of a QEMU job, gathered in out/ci-logs for its artefact (docs/archiv/integration/ci.md "Protokolle"; one script
 # since 24.12.2026, before that four steps with four lists of names).
 #   protokolle.sh <outcome of the job: success|failure|cancelled> [folder with pictures…]
 # Text only, no images: every *.log, *.txt, *.out, *.json and tmp.* below out/ up to 64 MiB. A job that did not pass keeps

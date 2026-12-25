@@ -89,15 +89,24 @@ fn night_light_takes_blue_first_and_brightens_nothing() {
     for kelvin in (1700..6500).rev().step_by(100) {
         let now = warmth(kelvin);
         assert!((now[0] - 1.0).abs() < 1e-12, "{kelvin}: red stays");
-        assert!(now[1] <= before[1] + 1e-9 && now[2] <= before[2] + 1e-9, "{kelvin}");
+        assert!(
+            now[1] <= before[1] + 1e-9 && now[2] <= before[2] + 1e-9,
+            "{kelvin}"
+        );
         assert!(now[2] <= now[1], "{kelvin}: {now:?}");
         // no step on the way
-        assert!(before[1] - now[1] < 0.04 && before[2] - now[2] < 0.04, "{kelvin}");
+        assert!(
+            before[1] - now[1] < 0.04 && before[2] - now[2] < 0.04,
+            "{kelvin}"
+        );
         before = now;
     }
     // 4000 K: about 63 % of green and 35 % of blue light are left; at 1700 K nearly no blue
     let [_, g, b] = warmth(4000);
-    assert!((0.55..0.75).contains(&g) && (0.28..0.45).contains(&b), "{g} {b}");
+    assert!(
+        (0.55..0.75).contains(&g) && (0.28..0.45).contains(&b),
+        "{g} {b}"
+    );
     assert!(warmth(1700)[2] < 0.01);
     let map = Shows::srgb().map(warmth(4000)).unwrap();
     assert!((f64::from(map.matrix[8]) / 65_536.0 - b).abs() < 1e-3);

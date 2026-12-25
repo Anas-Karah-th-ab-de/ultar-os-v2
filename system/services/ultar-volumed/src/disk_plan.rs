@@ -164,7 +164,12 @@ pub(crate) fn subject(look: &Look, slices: &[Slice], what: &DiskChange) -> Actio
     };
     let whole = |key| ActionSubject::new(key, &[("disk", disk), ("size", &size)]);
     let of_part = |key, name: &str, what, value: &str| {
-        let args = [("disk", disk), ("size", &size), ("part", name), (what, value)];
+        let args = [
+            ("disk", disk),
+            ("size", &size),
+            ("part", name),
+            (what, value),
+        ];
         ActionSubject::new(key, &args)
     };
     match what {

@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# "The computer or the network is broken" told apart from "the code is broken" (OFFEN-PLAN 7.28; docs/integration/ci.md
+# "The computer or the network is broken" told apart from "the code is broken" (OFFEN-PLAN 7.28; docs/archiv/integration/ci.md
 # "Umgebung oder Code"); sourced by scripts that load something from outside, or called:   umgebung.sh <function> <argument…>
 #   mit_wiederholung <what> <url or -> <command…>
 #       runs the command; when it fails, looks whether <url> answers. It does: the failure is the command's own and its

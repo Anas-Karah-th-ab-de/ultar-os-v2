@@ -65,7 +65,10 @@ impl Book {
     }
 
     fn found(&mut self, id: u64) -> Option<&mut Entry> {
-        self.events.iter_mut().find(|(i, _)| *i == id).map(|(_, e)| e)
+        self.events
+            .iter_mut()
+            .find(|(i, _)| *i == id)
+            .map(|(_, e)| e)
     }
 
     /// What takes place on `days` days from `from` on, for somebody in `here`.
@@ -79,7 +82,11 @@ impl Book {
         all.sort_by_key(|(unix, o)| (*unix, !o.all_day, o.id));
         RangeReply {
             more: all.len() > MAX_RANGE_EVENTS,
-            events: all.into_iter().take(MAX_RANGE_EVENTS).map(|(_, o)| o).collect(),
+            events: all
+                .into_iter()
+                .take(MAX_RANGE_EVENTS)
+                .map(|(_, o)| o)
+                .collect(),
         }
     }
 
@@ -105,7 +112,10 @@ impl Book {
 
     /// The event `id`.
     pub fn get(&self, id: u64) -> Option<Entry> {
-        self.events.iter().find(|(i, _)| *i == id).map(|(_, e)| e.clone())
+        self.events
+            .iter()
+            .find(|(i, _)| *i == id)
+            .map(|(_, e)| e.clone())
     }
 
     /// The events with an id after `after`, a page of them.
@@ -148,7 +158,11 @@ impl Book {
         };
         let to = as_entry(to);
         let whole = event.all_day && to.start_minute == 0 && to.duration_minutes % DAY == 0;
-        let zone = if event.zone.is_empty() { "" } else { here.name() };
+        let zone = if event.zone.is_empty() {
+            ""
+        } else {
+            here.name()
+        };
         let next = Entry {
             title: to.title,
             date: to.date,

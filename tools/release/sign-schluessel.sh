@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The encrypted volume of the signing service's keys (/opt/ultar/schluessel; ULTAR_SIGN_BASE changes /opt/ultar) (docs/integration/delivery.md, "Signing service"), run by the
+# The encrypted volume of the signing service's keys (/opt/ultar/schluessel; ULTAR_SIGN_BASE changes /opt/ultar) (docs/archiv/integration/delivery.md, "Signing service"), run by the
 # owner as root on the machine of sign-dienst-einrichten.sh. The passphrase is typed by the owner and stored nowhere;
 # after every restart of the machine the volume is closed until the owner opens it again.
 #

@@ -1,7 +1,7 @@
 //! "Continue on another device" for Ultar Office (OFFEN-PLAN 6.4): the document the person opens or
 //! saves in this window is what the office shows next. The office itself – a program from another
 //! system – says nothing of it, so this program tells the device mesh and offers the file for
-//! handing over, as the system's own apps do of themselves (`docs/integration/mesh-handoff.md`).
+//! handing over, as the system's own apps do of themselves (`docs/archiv/integration/mesh-handoff.md`).
 //! Nobody hears when the office closes it again: the mesh believes the word only of a window whose
 //! title names the file.
 

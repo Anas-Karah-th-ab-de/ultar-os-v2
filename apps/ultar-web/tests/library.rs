@@ -36,8 +36,16 @@ fn library(name: &str, lang: Lang) -> (Browser<TestEngine>, Paths) {
     let now = now_s();
     let visits = [
         ("https://old.example/", "Ohne Zeit", None),
-        ("https://month.example/", "Vor drei Wochen", Some(now - 20 * DAY)),
-        ("https://yesterday.example/", "Gestern gelesen", Some(now - DAY)),
+        (
+            "https://month.example/",
+            "Vor drei Wochen",
+            Some(now - 20 * DAY),
+        ),
+        (
+            "https://yesterday.example/",
+            "Gestern gelesen",
+            Some(now - DAY),
+        ),
         ("https://soon.example/", "مكتبة المدينة", Some(now - 1800)),
         ("https://now.example/lang/pfad", "", Some(now - 5)),
     ];
@@ -75,7 +83,10 @@ fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tr = b.ui().translator();
     let labels = tree.iter().flat_map(|n| [n.name.clone(), n.value.clone()]);
     let marks = ['\u{2068}', '\u{2069}'];
-    labels.flatten().map(|l| l.resolve(tr).replace(marks, "")).collect()
+    labels
+        .flatten()
+        .map(|l| l.resolve(tr).replace(marks, ""))
+        .collect()
 }
 
 fn tr(b: &Browser<TestEngine>, key: &str) -> String {
@@ -90,8 +101,13 @@ fn choose(b: &mut Browser<TestEngine>, key: &str) {
         let label = n.name.clone()?;
         Some(label.resolve(b.ui().translator()).into_owned())
     };
-    let row = tree.iter().find(|n| n.part.is_some() && resolved(n).as_deref() == Some(&name));
-    let at = row.unwrap_or_else(|| panic!("no menu row {name}")).rect.center();
+    let row = tree
+        .iter()
+        .find(|n| n.part.is_some() && resolved(n).as_deref() == Some(&name));
+    let at = row
+        .unwrap_or_else(|| panic!("no menu row {name}"))
+        .rect
+        .center();
     click_at(b, at, PointerButton::Primary);
 }
 
@@ -122,7 +138,10 @@ fn the_history_opens_from_its_menu_and_stands_under_its_days() {
             let heading = tr(&b, key);
             assert_eq!(shown.iter().filter(|t| **t == heading).count(), 1, "{key}");
         }
-        assert!(!shown.iter().any(|t| t.starts_with("web.")), "{lang:?}: {shown:?}");
+        assert!(
+            !shown.iter().any(|t| t.starts_with("web.")),
+            "{lang:?}: {shown:?}"
+        );
         // a page without a title stands there by its address
         assert!(shown.iter().any(|t| t.contains("now.example")));
         whole(&mut b, &format!("ober-browser-verlauf-{}", lang.code()));
@@ -140,7 +159,9 @@ fn whole(b: &mut Browser<TestEngine>, name: &str) {
     let cut: Vec<String> = problems.iter().filter(cut).map(|p| p.to_string()).collect();
     assert!(cut.is_empty(), "{name}: {cut:?}");
     if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
-        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png().unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas)
+            .encode_png()
+            .unwrap();
         std::fs::write(std::path::Path::new(&dir).join(format!("{name}.png")), png).unwrap();
     }
 }
@@ -149,10 +170,18 @@ fn whole(b: &mut Browser<TestEngine>, name: &str) {
 fn a_page_is_found_as_it_is_typed_and_opened() {
     let (mut b, _) = library("search", Lang::En);
     b.open_library(Shelf::History).unwrap();
-    assert_eq!(focused(&b), Some(sheet(&b).search), "typing searches at once");
+    assert_eq!(
+        focused(&b),
+        Some(sheet(&b).search),
+        "typing searches at once"
+    );
     type_text(&mut b, "yester");
     assert_eq!(urls(&b), ["https://yesterday.example/"]);
-    assert_eq!(focused(&b), Some(sheet(&b).search), "the list alone was built again");
+    assert_eq!(
+        focused(&b),
+        Some(sheet(&b).search),
+        "the list alone was built again"
+    );
     type_text(&mut b, "xx");
     assert!(urls(&b).is_empty());
     let none = tr(&b, "web.library.not_found");
@@ -161,7 +190,10 @@ fn a_page_is_found_as_it_is_typed_and_opened() {
     b.open_library(Shelf::History).unwrap();
     type_enter(&mut b, "مكتبه");
     assert!(matches!(b.overlay(), Overlay::None));
-    assert_eq!(b.state().tabs.active().unwrap().url, "https://soon.example/");
+    assert_eq!(
+        b.state().tabs.active().unwrap().url,
+        "https://soon.example/"
+    );
     // a click does too, the middle button in a new tab
     b.open_library(Shelf::Bookmarks).unwrap();
     let row = sheet(&b).rows[0].open;
@@ -192,7 +224,11 @@ fn a_bookmark_is_renamed_removed_and_brought_back() {
     type_enter(&mut b, "Nachrichten");
     assert!(texts(&mut b).iter().any(|t| t == "Nachrichten"));
     let kept = window(&paths, Lang::De);
-    let named = kept.state().bookmarks.newest().any(|m| m.title == "Nachrichten");
+    let named = kept
+        .state()
+        .bookmarks
+        .newest()
+        .any(|m| m.title == "Nachrichten");
     assert!(named, "written at once");
     // "cancel" leaves the name
     row_menu(&mut b, "https://a.example/");
@@ -200,22 +236,36 @@ fn a_bookmark_is_renamed_removed_and_brought_back() {
     let renaming = sheet(&b).renaming.unwrap();
     b.ui_mut().set_text(renaming.field, "anders").unwrap();
     click(&mut b, renaming.cancel);
-    assert!(b.state().bookmarks.newest().any(|m| m.title == "Nachrichten"));
+    assert!(b
+        .state()
+        .bookmarks
+        .newest()
+        .any(|m| m.title == "Nachrichten"));
     // removed: the keyboard goes on at the next page, the message brings it back
     row_menu(&mut b, "https://b.example/");
     choose(&mut b, "web.menu.bookmark_remove");
     assert_eq!(urls(&b), ["https://c.example/", "https://a.example/"]);
     assert_eq!(focused(&b), Some(sheet(&b).rows[1].open));
-    assert_eq!(window(&paths, Lang::De).state().bookmarks.newest().count(), 2);
+    assert_eq!(
+        window(&paths, Lang::De).state().bookmarks.newest().count(),
+        2
+    );
     let undo = tr(&b, "web.library.undo");
     let tree = b.ui_mut().a11y_tree();
     let button = tree.iter().find(|n| {
-        let name = n.name.clone().map(|l| l.resolve(b.ui().translator()).into_owned());
+        let name = n
+            .name
+            .clone()
+            .map(|l| l.resolve(b.ui().translator()).into_owned());
         name.as_deref() == Some(undo.as_str())
     });
     let at = button.expect("undo").rect.center();
     click_at(&mut b, at, PointerButton::Primary);
-    let order = ["https://c.example/", "https://b.example/", "https://a.example/"];
+    let order = [
+        "https://c.example/",
+        "https://b.example/",
+        "https://a.example/",
+    ];
     assert_eq!(urls(&b), order, "at its place");
 }
 
@@ -233,11 +283,22 @@ fn a_part_of_the_history_is_forgotten_and_one_page_alone() {
         click(b, button);
     };
     forget(&mut b, Span::Hour);
-    assert_eq!(urls(&b), ["https://yesterday.example/", "https://old.example/"]);
-    assert_eq!(window(&paths, Lang::En).state().history.len(), 2, "written at once");
+    assert_eq!(
+        urls(&b),
+        ["https://yesterday.example/", "https://old.example/"]
+    );
+    assert_eq!(
+        window(&paths, Lang::En).state().history.len(),
+        2,
+        "written at once"
+    );
     forget(&mut b, Span::All);
     assert!(b.state().history.is_empty());
-    assert_eq!(b.state().bookmarks.newest().count(), 3, "the bookmarks stay");
+    assert_eq!(
+        b.state().bookmarks.newest().count(),
+        3,
+        "the bookmarks stay"
+    );
     // Escape closes
     let sheet_open = |b: &Browser<TestEngine>| matches!(b.overlay(), Overlay::Library(_));
     assert!(sheet_open(&b));

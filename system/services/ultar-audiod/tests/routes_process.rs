@@ -149,7 +149,10 @@ fn a_call_is_heard_in_its_own_output_also_after_a_restart() {
     let mut b = Bench::start("routes");
     assert_eq!(b.ask(&Routes {}), RoutesReply::default());
     // full volume, so that the level says which card played
-    assert_eq!(b.ask(&SetVolume { percent: 100 }).outcome, AudioOutcome::Done);
+    assert_eq!(
+        b.ask(&SetVolume { percent: 100 }).outcome,
+        AudioOutcome::Done
+    );
     let (main, usb) = b.play("system.calld", Class::Call, 9_000);
     assert!(loudest(&main) > 8_000 && usb.is_empty(), "nothing chosen");
 
@@ -159,7 +162,11 @@ fn a_call_is_heard_in_its_own_output_also_after_a_restart() {
     assert_eq!(loudest(&main), 0, "the call is not in the speakers");
     // the headset's own volume (70 % until somebody turns it): the gain follows its square
     let want = 9_000.0 * 0.49;
-    assert!((f32::from(loudest(&usb)) - want).abs() < 60.0, "{}", loudest(&usb));
+    assert!(
+        (f32::from(loudest(&usb)) - want).abs() < 60.0,
+        "{}",
+        loudest(&usb)
+    );
     let (main, usb) = b.play("system.mediad", Class::Media, 9_000);
     assert!(loudest(&main) > 8_000 && loudest(&usb) == 0, "music stays");
 
@@ -167,7 +174,10 @@ fn a_call_is_heard_in_its_own_output_also_after_a_restart() {
     let kept = b.ask(&Routes {});
     assert_eq!(kept.call_output.as_deref(), Some("usb0"));
     let (main, usb) = b.play("system.calld", Class::Call, 9_000);
-    assert!(loudest(&main) == 0 && loudest(&usb) > 4_000, "after a restart");
+    assert!(
+        loudest(&main) == 0 && loudest(&usb) > 4_000,
+        "after a restart"
+    );
     assert_eq!(b.call_in(None), AudioOutcome::Done);
     let (main, usb) = b.play("system.calld", Class::Call, 9_000);
     assert!(loudest(&main) > 8_000 && loudest(&usb) == 0);
@@ -182,7 +192,10 @@ fn an_app_keeps_the_output_it_was_given_and_only_settings_may_give_it() {
     };
     assert_eq!(b.ask(&give).outcome, AudioOutcome::Done);
     let apps = b.ask(&Routes {}).apps;
-    assert_eq!((apps[0].app.as_str(), apps[0].output.as_str()), ("browser", "usb0"));
+    assert_eq!(
+        (apps[0].app.as_str(), apps[0].output.as_str()),
+        ("browser", "usb0")
+    );
     let nameless = SetAppOutput {
         app: String::new(),
         output: None,

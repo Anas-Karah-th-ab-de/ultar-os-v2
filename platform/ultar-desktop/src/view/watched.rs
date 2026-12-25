@@ -1,5 +1,5 @@
 //! The pill at the top of the screen while another device sees this one (remote view,
-//! docs/integration/remote-view.md, board *ViewWatched*): who watches, whether it sees the
+//! docs/archiv/integration/remote-view.md, board *ViewWatched*): who watches, whether it sees the
 //! whole screen or one window, and "Stop". The compositor's blue frame says the same
 //! without the shell; the pill hangs just below its upper edge, above every window.
 

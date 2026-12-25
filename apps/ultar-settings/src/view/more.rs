@@ -173,8 +173,8 @@ fn drives(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             Label::data(&drive_name(kind, &drive.name, total, cx.tr))
         };
         let used = drive.total_bytes.saturating_sub(drive.free_bytes);
-        let sizes = [drive.free_bytes, drive.total_bytes, used]
-            .map(|bytes| format_size(bytes, cx.tr));
+        let sizes =
+            [drive.free_bytes, drive.total_bytes, used].map(|bytes| format_size(bytes, cx.tr));
         let (free, total, used_text) = (sizes[0].as_str(), sizes[1].as_str(), sizes[2].as_str());
         let usage = Label::key_with(
             "app.settings.storage.usage",

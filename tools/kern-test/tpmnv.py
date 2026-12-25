@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The loader's TPM NV indices of the rollback floor, read and removed from the host between two starts
-(tools/kern-test/secureboot.py; docs/integration/boot-ab.md, kernel/ultar-loader/src/tpm.rs).
+(tools/kern-test/secureboot.py; docs/archiv/integration/boot-ab.md, kernel/ultar-loader/src/tpm.rs).
 
 A swtpm is started on the test's TPM state directory with a server socket; raw TPM 2.0 commands go over it
 (the same bytes the loader marshals). No tpm2-tools needed.

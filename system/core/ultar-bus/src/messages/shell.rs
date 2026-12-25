@@ -69,7 +69,7 @@ impl Topic for ShellWindows {
 
 /// `shell.person` – whose desktop the shell shows (retained): said when the first picture for
 /// that person is drawn. For each person the shell starts anew
-/// (`docs/architecture/adr-personen.md`); the lock screen waits for this before it lifts the
+/// (`docs/archiv/architecture/adr-personen.md`); the lock screen waits for this before it lifts the
 /// lock for somebody who signed in, so nobody sees the desktop of the person before, nor an
 /// empty one. Only the shell publishes it, only the lock screen takes it.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]

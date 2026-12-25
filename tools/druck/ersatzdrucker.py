@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ersatzdrucker: ein IPP-Everywhere-Drucker als Programm, für den Beleg am Gerät ohne echten Drucker
-(OFFEN-PLAN 11.20, docs/integration/ultar-print.md). Nur Python 3, läuft unter Linux und Windows.
+(OFFEN-PLAN 11.20, docs/archiv/integration/ultar-print.md). Nur Python 3, läuft unter Linux und Windows.
 
     python3 ersatzdrucker.py [--port 8631] [--ordner druck] [--format beide|pdf|raster] [--name TEXT]
                              [--nur-offen] [--anderer-schluessel] [--nicht-melden] [--auftraege N]

@@ -25,7 +25,7 @@ ultar-pick = { path = "../../platform/ultar-pick" }
 ultar-place = { path = "../../platform/ultar-place" }
 # The text buffer of the office library: caret, selection, undo, encodings (Windows-1256 for Arabic).
 ultar-office = { path = "../ultar-office" }
-# The print dialog the apps share (docs/integration/ultar-print.md).
+# The print dialog the apps share (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
 
 [dev-dependencies]

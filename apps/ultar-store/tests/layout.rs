@@ -136,7 +136,10 @@ fn screens() -> Vec<(&'static str, Store)> {
         ("no number", installing(vec![percent(None)])),
         ("loads", installing(vec![percent(Some(0.15))])),
         ("failed", installing(vec![failed])),
-        ("another waits", acted(installing(vec![]), &[open("km-office")])),
+        (
+            "another waits",
+            acted(installing(vec![]), &[open("km-office")]),
+        ),
         ("remove?", acted(ready(), &[open("coder"), remove])),
         ("go back?", going_back()),
     ]

@@ -144,7 +144,11 @@ mod tests {
         let mut x = [0.0f32; N];
         for (i, v) in x.iter_mut().enumerate().take(BLOCK) {
             let a = std::f64::consts::PI * (i as f64 - at);
-            *v = if a.abs() < 1e-9 { 1.0 } else { (a.sin() / a) as f32 };
+            *v = if a.abs() < 1e-9 {
+                1.0
+            } else {
+                (a.sin() / a) as f32
+            };
         }
         vec![Fft::new().spectrum(&x)]
     }

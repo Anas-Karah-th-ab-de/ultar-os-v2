@@ -47,7 +47,12 @@ struct Bound {
 impl Bound {
     fn new(tunnel: &[u8; 128], inner: &[u8; 32]) -> Bound {
         let mut compound = Zeroizing::new([0; 60]);
-        prf_plus(&tunnel[..40], b"Inner Methods Compound Keys", inner, &mut *compound);
+        prf_plus(
+            &tunnel[..40],
+            b"Inner Methods Compound Keys",
+            inner,
+            &mut *compound,
+        );
         Bound { compound }
     }
 
@@ -58,7 +63,12 @@ impl Bound {
     fn session(&self) -> Zeroizing<[u8; 64]> {
         let mut all = Zeroizing::new([0u8; 128]);
         // (the label ends with a zero byte here, as Windows does it)
-        prf_plus(&self.compound[..40], b"Session Key Generating Function", &[0], &mut *all);
+        prf_plus(
+            &self.compound[..40],
+            b"Session Key Generating Function",
+            &[0],
+            &mut *all,
+        );
         let mut out = Zeroizing::new([0; 64]);
         out.copy_from_slice(&all[..64]);
         out
@@ -70,11 +80,18 @@ enum State {
     Begin,
     /// answered the challenge: what the server has to say to show that it knows the password, and
     /// the key
-    Answered { proof: String, key: Zeroizing<[u8; 32]> },
+    Answered {
+        proof: String,
+        key: Zeroizing<[u8; 32]>,
+    },
     /// the server showed it
-    Known { key: Zeroizing<[u8; 32]> },
+    Known {
+        key: Zeroizing<[u8; 32]>,
+    },
     Refused,
-    Done { key: Option<Zeroizing<[u8; 64]>> },
+    Done {
+        key: Option<Zeroizing<[u8; 64]>>,
+    },
 }
 
 pub(crate) struct Peap {

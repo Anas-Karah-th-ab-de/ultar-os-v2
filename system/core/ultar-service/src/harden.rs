@@ -18,7 +18,7 @@
 //! | resource limits | applied and read back | unsupported: `prlimit` ignores new values |
 //! | drop kernel rights | not applicable (note) | applied and read back (`prctl` 0x554c5201 / 0x554c5200) |
 //!
-//! Note: enforcing `refuse root` on the Ultar kernel is phase S1 of `docs/ROADMAP-SECURITY.md`.
+//! Note: enforcing `refuse root` on the Ultar kernel is phase S1 of `docs/archiv/ROADMAP-SECURITY.md`.
 
 pub use crate::rights::{Right, RightSet, PR_ULTAR_RIGHTS_DROP, PR_ULTAR_RIGHTS_GET};
 use std::fmt;
@@ -293,7 +293,7 @@ impl Hardening {
     fn identity(&self, report: &mut HardeningReport) -> Result<(), HardeningError> {
         let root = match (self.allow_root, report.platform) {
             (true, _) => Outcome::Disabled,
-            // Not yet enforced on the Ultar kernel (phase S1, docs/ROADMAP-SECURITY.md):
+            // Not yet enforced on the Ultar kernel (phase S1, docs/archiv/ROADMAP-SECURITY.md):
             // root services are allow-listed in ultar-init; rights are the
             // privilege model there (see `drop_rights`).
             (false, Platform::Ultar) => Outcome::Unsupported,

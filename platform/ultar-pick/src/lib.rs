@@ -1,4 +1,4 @@
-//! An app's way to a file the person chooses (`docs/integration/file-picker.md`): the app
+//! An app's way to a file the person chooses (`docs/archiv/integration/file-picker.md`): the app
 //! asks the launcher (`launcher.pick`), the launcher starts the Files window as the picker
 //! and hands the chosen file over **open**. The app gets no path and needs no file area.
 //!
@@ -11,7 +11,7 @@
 //! * [`Saves`] does that on a thread of its own, so the window never waits for the launcher.
 //! * [`offer`] and [`Offering`]: the app offers the file it shows for handing over to
 //!   another device. It proves which file it means with its open descriptor; the offer
-//!   id is what it reports as its activity's file (`docs/integration/ultar-mesh.md`).
+//!   id is what it reports as its activity's file (`docs/archiv/integration/ultar-mesh.md`).
 //!   What it changed and has not saved it offers as a draft ([`Offering::draft`]).
 //! * [`Continued`] tells the device mesh all of that: title, place, file or draft; [`opened`]
 //!   does it once for a program from another system.
@@ -38,9 +38,7 @@ mod openings;
 
 pub use apart::{Ended, Next, Saves, TELL_AFTER};
 pub use continued::{opened, Continued, Showing, SETTLED};
-pub use offering::{
-    file_key, first_change, offer, offer_draft, Offering, DRAFT_REST, SENDER,
-};
+pub use offering::{file_key, first_change, offer, offer_draft, Offering, DRAFT_REST, SENDER};
 pub use openings::Openings;
 
 /// Longest wait for each of the launcher's two answers when a file is saved. It moves the

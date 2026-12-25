@@ -1,6 +1,6 @@
 #!/bin/sh
 # Bringt ein signiertes Modellpaket auf einen Stick (architecture/adr-modellpakete.md, Lieferung `models`,
-# docs/integration/delivery.md): Manifest und Signatur aus der Lieferung (Release `models-<id>-<version>` im
+# docs/archiv/integration/delivery.md): Manifest und Signatur aus der Lieferung (Release `models-<id>-<version>` im
 # Lieferrepo, Portal), die Dateien des Modells von hier. Jede Datei wird neu geschnitten; nur Teile, deren Prüfsummen
 # die signierten sind, kommen auf den Stick (`ultar-modelpack stick`). Das Gerät findet das Paket dort mit
 # `ultar-modelpack find` / der Einrichtung und prüft jede Datei noch einmal.

@@ -1,5 +1,5 @@
 //! This device's way out for the devices behind one of its cards (OFFEN-PLAN 8.1,
-//! `docs/integration/netz-ton-mehrfach.md` N7): a hotspot, or a cable the person shares the internet
+//! `docs/archiv/integration/netz-ton-mehrfach.md` N7): a hotspot, or a cable the person shares the internet
 //! over. The addresses and ports are translated in `ultar-nat`; here are the ways.
 //!
 //! `teilen an|lan` to `/sys/class/net/<if>/ultar_ipv4` makes a card one with guests

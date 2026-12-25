@@ -1,6 +1,6 @@
 name: Same attack, Ultar and Ubuntu
 
-# The measured comparison of tools/angriffstest/vergleich.sh (docs/integration/angriffstest.md, OFFEN-PLAN AT-1):
+# The measured comparison of tools/angriffstest/vergleich.sh (docs/archiv/integration/angriffstest.md, OFFEN-PLAN AT-1):
 # the Ubuntu 26.04 server cloud image as Canonical publishes it, then the installed Ultar OS disk of this tree, one
 # after the other on the same virtual network card, each attacked with the same list from a Linux network namespace
 # (TCP scan of every port, UDP service requests, ping, 15 000 broken frames, ARP and SYN floods; afterwards: does it
@@ -78,7 +78,7 @@ jobs:
           PATH=/usr/lib/rust-1.97/bin:$PATH bash tools/angriffstest/vergleich.sh ubuntu | tee out/vergleich-ubuntu.log
           grep -q "^VERGLEICH ubuntu: GEMESSEN" out/vergleich-ubuntu.log
       - name: Ubuntu 26.04 Desktop (when its ISO lies on this computer; nothing is loaded)
-        # with Canonical's SHA256SUMS and SHA256SUMS.gpg beside it (docs/integration/angriffstest.md); its installer runs once, the
+        # with Canonical's SHA256SUMS and SHA256SUMS.gpg beside it (docs/archiv/integration/angriffstest.md); its installer runs once, the
         # disk it made serves the next runs. Without the ISO the table says that the desktop was not measured
         if: ${{ !cancelled() }}
         env:

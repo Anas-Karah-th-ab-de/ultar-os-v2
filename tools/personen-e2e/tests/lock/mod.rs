@@ -45,7 +45,10 @@ impl Lock {
     pub fn know_people(&self) {
         let mut users = Vec::new();
         crate::device::until("the accounts are known", || {
-            users = self.client.call(&Users {}, WAIT).map_or(Vec::new(), |r| r.users);
+            users = self
+                .client
+                .call(&Users {}, WAIT)
+                .map_or(Vec::new(), |r| r.users);
             !users.is_empty()
         });
         self.state.lock().unwrap().users = users;
@@ -79,22 +82,38 @@ impl Lock {
         let verify = {
             let mut state = self.state.lock().unwrap();
             let user = state.users.iter().find(|u| u.name == name).cloned();
-            assert!(state.stage != Stage::Hidden, "nobody signs in on an open screen");
+            assert!(
+                state.stage != Stage::Hidden,
+                "nobody signs in on an open screen"
+            );
             state.user = user;
             state.show_sign_in();
             state.retry_until_ms = 0;
             state.submit(Secret::new(password.into()), 0, NOON)
         };
-        let Some(LockEffect::Verify { user, method, secret }) = verify else {
+        let Some(LockEffect::Verify {
+            user,
+            method,
+            secret,
+        }) = verify
+        else {
             panic!("the password is not checked: {verify:?}");
         };
-        let ask = Verify { user, method, secret };
+        let ask = Verify {
+            user,
+            method,
+            secret,
+        };
         let outcome = self.client.call(&ask, WAIT).ok().map(|r| r.outcome);
         let next = self.state.lock().unwrap().verified(outcome, 0);
         if let Some(LockEffect::SignIn { user }) = next {
             right();
             // (the lock programs ask on a thread of their own and wait as long as it takes)
-            let outcome = self.client.call(&SignedIn { user }, WAIT).ok().map(|r| r.outcome);
+            let outcome = self
+                .client
+                .call(&SignedIn { user }, WAIT)
+                .ok()
+                .map(|r| r.outcome);
             self.in_front();
             let mut state = self.state.lock().unwrap();
             if state.came(outcome) == Some(LockEffect::Unlock) {

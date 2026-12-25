@@ -381,13 +381,7 @@ impl Node {
         })]
     }
 
-    fn on_call_answer(
-        &mut self,
-        peer: &str,
-        id: u64,
-        accept: bool,
-        opus: bool,
-    ) -> Vec<Effect> {
+    fn on_call_answer(&mut self, peer: &str, id: u64, accept: bool, opus: bool) -> Vec<Effect> {
         let Some(out) = self.calls.out.get(&id) else {
             return Vec::new();
         };

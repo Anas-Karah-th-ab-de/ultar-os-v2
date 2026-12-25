@@ -1,4 +1,4 @@
-//! The TPM anchor of the rollback floor (OFFEN-PLAN P3.3, audit finding B-02; `docs/integration/boot-ab.md`).
+//! The TPM anchor of the rollback floor (OFFEN-PLAN P3.3, audit finding B-02; `docs/archiv/integration/boot-ab.md`).
 //!
 //! Besides the UEFI variable ([`crate::floor`]) the floor lives in two NV indices of a TPM 2.0
 //! ([`crate::tpm`]): a counter that can only grow and a base written once and locked. The TPM's floor is

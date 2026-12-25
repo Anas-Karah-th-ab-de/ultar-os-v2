@@ -1,6 +1,6 @@
 //! Settings › Assistant, the helper's part, driven by clicks: the switches of what it
 //! reaches are settings of the panel, and what it did is listed and forgotten on request
-//! (docs/integration/ultar-agentd.md).
+//! (docs/archiv/integration/ultar-agentd.md).
 
 mod common;
 
@@ -183,7 +183,10 @@ fn what_the_helper_may_do_follows_its_switch_on_the_open_page() {
     let size = content_size(1440.0, 300.0);
     let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "assistant");
     let says = |app: &App, on: bool| {
-        let (yes, no) = ("app.settings.helper.acts.on", "app.settings.helper.acts.off");
+        let (yes, no) = (
+            "app.settings.helper.acts.on",
+            "app.settings.helper.acts.off",
+        );
         let text = shown(app);
         (text.contains(yes), text.contains(no)) == (on, !on)
     };
@@ -197,7 +200,11 @@ fn what_the_helper_may_do_follows_its_switch_on_the_open_page() {
         assert!(there > 0.0 && (at == 0.0 || at == there), "{at} {there}");
         at = there;
         let switch = app.view.node(Act::PanelItem(index));
-        assert_eq!(app.ui.focused(), switch, "the person is still on the switch");
+        assert_eq!(
+            app.ui.focused(),
+            switch,
+            "the person is still on the switch"
+        );
         app.poll().unwrap();
         assert!(says(&app, on));
     }

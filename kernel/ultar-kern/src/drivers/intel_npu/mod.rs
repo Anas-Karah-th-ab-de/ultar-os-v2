@@ -4,7 +4,7 @@
 //! Stages N0–N2: identification and power (N0), the NPU's MMU, firmware start and IPC (N1), jobs
 //! through a job queue with a doorbell (N2). The logic lives in `drivers/kernel/intel-npu` (pure,
 //! tested on the host); this module adds MMIO, kernel memory, the start guard and reports.
-//! Plan and state: `docs/integration/intel-npu.md`.
+//! Plan and state: `docs/archiv/integration/intel-npu.md`.
 //!
 //! Default: on, guarded (`guard`). The probe only binds and reads; the NPU is powered and its
 //! firmware started on first use ([`run::ensure_running`]) and powered down when idle.

@@ -79,7 +79,9 @@ impl SimNhi {
 
     /// Either ring is on.
     pub fn rings_on(&self) -> bool {
-        [TX_OPTIONS_BASE, RX_OPTIONS_BASE].iter().any(|o| self.reg(*o) & RING_ENABLE != 0)
+        [TX_OPTIONS_BASE, RX_OPTIONS_BASE]
+            .iter()
+            .any(|o| self.reg(*o) & RING_ENABLE != 0)
     }
 
     fn reg(&self, off: u32) -> u32 {
@@ -169,7 +171,9 @@ impl Regs for NhiRegs {
     fn write32(&mut self, off: u32, v: u32) {
         let mut n = self.0.borrow_mut();
         n.accesses += 1;
-        if n.gone() || n.stuck && v & RING_ENABLE == 0 && [TX_OPTIONS_BASE, RX_OPTIONS_BASE].contains(&off) {
+        if n.gone()
+            || n.stuck && v & RING_ENABLE == 0 && [TX_OPTIONS_BASE, RX_OPTIONS_BASE].contains(&off)
+        {
             return;
         }
         n.regs.insert(off, v);

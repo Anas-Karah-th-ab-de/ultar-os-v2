@@ -171,7 +171,10 @@ fn what_is_not_to_be_changed_offers_nothing() {
     assert!(!there(Target::Table(own.clone())) && !there(Target::Wipe(own.clone())));
     assert!(!there(Target::Part(own, MIB)));
     assert!(there(Target::Table(old.clone())) && there(Target::Wipe(old.clone())));
-    assert!(!there(Target::Part(old, MIB)), "an old table is only replaced");
+    assert!(
+        !there(Target::Part(old, MIB)),
+        "an old table is only replaced"
+    );
     let nvme = || NVME.to_owned();
     assert!(!there(Target::Part(nvme(), MIB)), "the start partition");
     assert!(there(Target::Part(nvme(), GIB)) && there(Target::Create(nvme(), 101 * GIB)));
@@ -191,7 +194,10 @@ fn a_partition_is_made_in_free_room() {
     assert_eq!(app.change_state().unwrap().name, "Dateien");
     // too much: said below the field, and the button waits
     typed(&mut app, Target::Size, "300");
-    let (size, go) = (app.button(&Target::Size).unwrap(), app.button(&Target::Change).unwrap());
+    let (size, go) = (
+        app.button(&Target::Size).unwrap(),
+        app.button(&Target::Change).unwrap(),
+    );
     assert!(app.ui.error(size).is_some() && app.ui.is_disabled(go));
     press(&mut app, Target::Change);
     assert!(wishes(&fake).is_empty());
@@ -300,8 +306,15 @@ fn the_card_says_how_far_a_change_is_and_how_it_ended() {
     press(&mut app, Target::Change);
     let asking = "Ein Verwalter wird nach seinem Kennwort gefragt.";
     assert!(says(&mut app, WorkState::Asking, asking));
-    assert!(app.button(&Target::Table("usb1".into())).is_none(), "one thing at a time");
-    assert!(says(&mut app, WorkState::Running(40), "Wird geändert… 40 %"));
+    assert!(
+        app.button(&Target::Table("usb1".into())).is_none(),
+        "one thing at a time"
+    );
+    assert!(says(
+        &mut app,
+        WorkState::Running(40),
+        "Wird geändert… 40 %"
+    ));
     shot(&mut app, "disks-work-de.png");
     let open = "Nichts geändert: Eine seiner Dateien ist noch offen. Programme schließen und noch \
                 einmal versuchen.";
@@ -318,7 +331,10 @@ fn a_wish_that_is_not_taken_is_explained() {
         (ChangeOutcome::System, "disks.notice.change_system"),
         (ChangeOutcome::Unknown, "disks.notice.change_gone"),
         (ChangeOutcome::Invalid, "disks.notice.change_invalid"),
-        (ChangeOutcome::Unsupported, "disks.notice.change_unsupported"),
+        (
+            ChangeOutcome::Unsupported,
+            "disks.notice.change_unsupported",
+        ),
     ] {
         fake.borrow_mut().whole.refuses = Some(outcome);
         press(&mut app, Target::Table(NVME.into()));

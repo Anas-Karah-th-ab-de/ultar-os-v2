@@ -1,6 +1,6 @@
 //! Zähler, der nur wächst, in zwei Dateien — die zuletzt gestartete Fassung (Rollback-Schutz).
 //!
-//! Dasselbe Dateiformat wie der monotone Speicher des Updaters (docs/SYSTEM-UPDATE.md §3):
+//! Dasselbe Dateiformat wie der monotone Speicher des Updaters (docs/archiv/SYSTEM-UPDATE.md §3):
 //! `<Dezimalzahl> <sha256 hex der Dezimalzahl>\n` in `<name>.a` und `<name>.b`. Lesen nimmt die
 //! größere gültige Kopie; eine beschädigte oder fehlende Kopie wird beim nächsten Schreiben
 //! ersetzt. Beide vorhanden, aber beschädigt → Fehler (der Aufrufer hält an, statt 0 anzunehmen).
@@ -8,7 +8,7 @@
 //! GRENZE: Der Zähler liegt auf der Platte, nicht in einem TPM. Wer die Platte beschreiben kann,
 //! kann beide Dateien löschen (dann gilt 0) oder mit einem kleineren Wert neu schreiben — die
 //! Prüfsumme ist kein Geheimnis. Der Zähler hält also ein altes, echt signiertes Abbild nur
-//! gegen Angreifer ohne Schreibzugriff auf diesen Speicher auf (docs/SECURITY-THREAT-MODEL.md).
+//! gegen Angreifer ohne Schreibzugriff auf diesen Speicher auf (docs/archiv/SECURITY-THREAT-MODEL.md).
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};

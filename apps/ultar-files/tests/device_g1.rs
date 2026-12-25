@@ -62,7 +62,10 @@ fn no_text_shows_its_placeholder() {
                 });
                 let tr = app.ui.translator();
                 let said: Vec<_> = label.map(|l| l.resolve(tr).into_owned()).collect();
-                assert!(said.iter().any(|t| t.contains(&shown)), "{lang:?}: {said:?}");
+                assert!(
+                    said.iter().any(|t| t.contains(&shown)),
+                    "{lang:?}: {said:?}"
+                );
             }
         }
     }
@@ -75,7 +78,11 @@ fn the_address_of_a_file_shows_it_in_its_folder() {
     let r = root();
     for (uri, folder, file) in [
         ("files://documents/a%20b.pdf", AreaId::Documents, "a b.pdf"),
-        ("file:///run/ultar/media/u/USB/old.txt", AreaId::Drive("USB".into()), "old.txt"),
+        (
+            "file:///run/ultar/media/u/USB/old.txt",
+            AreaId::Drive("USB".into()),
+            "old.txt",
+        ),
         ("files://documents/.vorlage", AreaId::Documents, ".vorlage"),
     ] {
         let (app, _) = app(&r, Mode::Window, Lang::De, Some(uri));
@@ -197,7 +204,10 @@ fn files_locked_opens_a_drive_with_its_password() {
     let now = vec![usb(), opened];
     fake.borrow_mut().drive_states.push_back(now);
     app.poll().unwrap();
-    assert_eq!(app.state.folder, Loc::root(AreaId::Drive("usb0-2048".into())));
+    assert_eq!(
+        app.state.folder,
+        Loc::root(AreaId::Drive("usb0-2048".into()))
+    );
     assert_eq!(items(&app), ["geheim.txt"]);
     // another password is being asked for: said here
     fake.borrow_mut().busy.push(disk.into());

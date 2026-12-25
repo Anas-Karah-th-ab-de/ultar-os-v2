@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Names every licence duty that is still open for ONE delivery, before it is signed (OFFEN-PLAN 7.34 f; docs/integration/release.md
+"""Names every licence duty that is still open for ONE delivery, before it is signed (OFFEN-PLAN 7.34 f; docs/archiv/integration/release.md
 "Licence duties of a delivery"). Reads what the build job hands over; nothing is loaded, nothing is changed.
 
   lizenzpflichten.py <delivery-in> [--streng] [--md <file>]

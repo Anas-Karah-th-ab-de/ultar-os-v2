@@ -78,7 +78,10 @@ fn a_switch_that_asks_nothing_is_asked_three_times() {
     let mut r = Rig::plugged();
     let starts: Vec<u64> = (0..200).map(|i| i * 1000).filter(|t| r.tick(*t)).collect();
     assert_eq!(starts, [0, 5_000, 10_000]);
-    assert_eq!((r.phase(), r.cable.deadline()), (SignInPhase::Waiting, None));
+    assert_eq!(
+        (r.phase(), r.cable.deadline()),
+        (SignInPhase::Waiting, None)
+    );
     // it may still begin by itself, later
     assert!(r.says(&ASK, 500_000).send.is_some());
     assert_eq!(r.phase(), SignInPhase::Working);
@@ -106,7 +109,10 @@ fn a_refused_sign_in_rests_longer_each_time() {
     for rest in [60_000, 600_000, 1_200_000, 1_800_000, 1_800_000] {
         assert!(r.says(&ASK, now).send.is_some());
         r.says(&NO, now);
-        assert_eq!(r.cable.state(), (SignInPhase::Failed, Some(SignInProblem::Refused)));
+        assert_eq!(
+            r.cable.state(),
+            (SignInPhase::Failed, Some(SignInProblem::Refused))
+        );
         // the switch keeps asking: no second wrong password before the rest is over
         assert_eq!(r.says(&ASK, now + rest - 1), Do::default());
         assert!(!r.tick(now + rest - 1) && r.tick(now + rest), "{rest}");
@@ -124,7 +130,10 @@ fn frames_that_begin_nothing() {
     for p in [&YES[..], &NO] {
         assert_eq!(r.says(p, 5), Do::default());
     }
-    assert_eq!(r.cable.frame(&[1, 3, 0, 0], &r.s, &mut r.h, 5), Do::default());
+    assert_eq!(
+        r.cable.frame(&[1, 3, 0, 0], &r.s, &mut r.h, 5),
+        Do::default()
+    );
     assert_eq!((r.phase(), r.h.begun), (SignInPhase::Waiting, 0));
 }
 

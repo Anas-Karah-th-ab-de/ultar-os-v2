@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up the owner's signing service and its runner on one Linux machine, as root (docs/integration/delivery.md,
+# Sets up the owner's signing service and its runner on one Linux machine, as root (docs/archiv/integration/delivery.md,
 # "Signing service"):
 #
 #   sign-dienst-einrichten.sh <freigabe-signers> [<min people>]

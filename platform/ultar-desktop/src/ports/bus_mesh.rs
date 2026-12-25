@@ -80,7 +80,9 @@ impl BusPorts {
         use ultar_bus::messages::agent_suggest::SuggestionAnswer;
         let ask = |ask: Ask| {
             let reply = self.client().call(&ask, HELPER_TIMEOUT);
-            reply.map(Answer::Helper).map_err(|_| PortError::Unavailable)
+            reply
+                .map(Answer::Helper)
+                .map_err(|_| PortError::Unavailable)
         };
         match call {
             Call::StopHelper => {
