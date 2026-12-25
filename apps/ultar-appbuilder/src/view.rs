@@ -1,6 +1,7 @@
 //! The window, from `ultar-ui` widgets only: project field, the three actions, the status
 //! line, the findings and the developer key.
 
+use crate::error::AppError;
 use crate::state::{Phase, State, Target};
 use std::collections::HashMap;
 use ultar_ui::layout::{Flex, Padding};
@@ -41,6 +42,9 @@ fn status_label(s: &State) -> Label {
             &[("path", &path.display().to_string())],
         ),
         Phase::Installed(id) => Label::key_with("appbuilder.state.installed", &[("id", id)]),
+        Phase::Failed(e @ AppError::NameTaken { name, .. }) => {
+            Label::key_with(e.message_key(), &[("name", name)])
+        }
         Phase::Failed(e) => Label::key(e.message_key()),
     }
 }
@@ -101,6 +105,7 @@ fn fill(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
         ColorRole::Text
     };
     ui.add(root, Text::new(status_label(s)).color(tone))?;
+    another_name(ui, root, s, &mut b)?;
     for issue in &s.issues {
         let label = match issue {
             crate::Issue::MissingSection(section) => {
@@ -112,6 +117,21 @@ fn fill(ui: &mut Ui, s: &State) -> Result<Built, UiError> {
     }
     key_card(ui, root, s)?;
     Ok(b)
+}
+
+/// The way out of a name that is somebody else's here: the app under the name offered, or, for
+/// a project that is not from the kit, where its maker changes it.
+fn another_name(ui: &mut Ui, root: NodeId, s: &State, b: &mut Built) -> Result<(), UiError> {
+    if let Some(offer) = s.offer() {
+        let label = Label::key_with("appbuilder.rename", &[("name", offer)]);
+        let button = Button::new(label).variant(ButtonVariant::Primary);
+        let button = ui.add(root, button)?;
+        b.targets.insert(button, Target::Rename);
+    } else if matches!(s.phase, Phase::Failed(AppError::NameTaken { .. })) {
+        let where_to = Label::key("appbuilder.error.name-taken.id");
+        ui.add(root, Text::new(where_to).color(ColorRole::TextMuted))?;
+    }
+    Ok(())
 }
 
 /// The developer key card (after the first build).

@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP,
+    History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_NAME_TAKEN,
+    ERROR_UNKNOWN_APP,
 };
 use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
@@ -376,8 +377,19 @@ fn an_app_this_device_made_is_installed_after_a_question() {
     s.answers.yes.store(true, Ordering::SeqCst);
     let (thief, thiefs) = ultar_pkg::keygen();
     let stolen = signed(&s, ("local.stock", "2.0.0"), "", &thief);
-    assert!(s.builder.call(&made(&stolen, &thiefs), common::WAIT).is_err());
+    let taken = |s: &Setup| match s.builder.call(&made(&stolen, &thiefs), common::WAIT) {
+        Err(BusError::Remote(ErrorCode::Service(code))) => code == ERROR_NAME_TAKEN,
+        _ => false,
+    };
+    let before = times(&s);
+    assert!(taken(&s), "said so, for the App-Builder to offer another name");
     assert_eq!(version_of(&s.store, "local.stock").as_deref(), Some("1.1.0"));
+    // nor its place once it is gone and its data kept; nobody is asked about either
+    let gone = Uninstall { app: "local.stock".into(), keep_data: true };
+    s.store.call(&gone, common::WAIT).unwrap();
+    assert_eq!(version_of(&s.store, "local.stock"), None);
+    assert!(taken(&s));
+    assert_eq!(times(&s), before + 1, "the removal alone");
 }
 
 /// The key given with a package makes nothing trusted: not another id, not a language pack, not a

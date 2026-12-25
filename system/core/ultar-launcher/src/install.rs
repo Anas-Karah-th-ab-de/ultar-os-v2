@@ -201,7 +201,10 @@ impl Launcher {
         // the question waits without the lock: other installations and freeing go on
         let change = match ask {
             None => None,
-            Some(_) => self.change_of_package(&config, locale.as_ref(), manifest.as_ref()),
+            Some(_) => {
+                let what = (locale.as_ref(), manifest.as_ref());
+                self.change_of_package(&config, what, (&signed, profile_name))?
+            }
         };
         let change = change.map(|c| c.made_here(own.is_some()));
         let _programs = match (ask, change) {
@@ -231,14 +234,18 @@ impl Launcher {
     }
 
     /// What installing the verified package changes that the person is asked about: a language
-    /// pack not installed yet, or what [`Self::change_of`] says for an app.
+    /// pack not installed yet, or what [`Self::change_of`] says for an app. Nobody is asked about
+    /// an app that is refused anyway ([`Self::may_register`]).
     fn change_of_package(
         &self,
         config: &Config,
-        locale: Option<&crate::locale::LocalePackage>,
-        manifest: Option<&Manifest>,
-    ) -> Option<crate::confirm::Change> {
-        match (locale, manifest) {
+        (locale, manifest): (Option<&crate::locale::LocalePackage>, Option<&Manifest>),
+        (signed, profile_name): (&SignedManifest, ProfileName),
+    ) -> Result<Option<crate::confirm::Change>, LaunchError> {
+        if let Some(manifest) = manifest {
+            Self::may_register(&lock(&self.core), manifest, signed, profile_name)?;
+        }
+        Ok(match (locale, manifest) {
             (Some(pack), _) => (!crate::locale::has_locale(config, &pack.tag)).then(|| {
                 crate::confirm::Change::Install {
                     app: crate::names::Named {
@@ -250,7 +257,7 @@ impl Launcher {
             }),
             (None, Some(manifest)) => self.change_of(manifest),
             (None, None) => None,
-        }
+        })
     }
 
     /// What installing `manifest` changes that the person is asked about: a new app (also one
