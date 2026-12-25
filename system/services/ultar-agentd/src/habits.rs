@@ -63,6 +63,15 @@ fn day(at: u64, offset: i32) -> u64 {
 }
 
 impl Habit {
+    /// `tool` used on `value`, never counted yet.
+    pub fn of(tool: &str, value: &str) -> Self {
+        Self {
+            tool: tool.to_owned(),
+            value: value.to_owned(),
+            ..Self::default()
+        }
+    }
+
     /// On how many days before today it was asked for at about the time of `now`.
     fn days(&self, now: u64, offset: i32) -> usize {
         let clock = of_day(now, offset);
@@ -131,11 +140,7 @@ impl Habits {
         }
         let mut kept = self.all();
         let known = kept.iter().position(|h| h.tool == tool && h.value == value);
-        let mut habit = known.map(|i| kept.remove(i)).unwrap_or_else(|| Habit {
-            tool: tool.to_owned(),
-            value: value.to_owned(),
-            ..Habit::default()
-        });
+        let mut habit = known.map_or_else(|| Habit::of(tool, value), |i| kept.remove(i));
         habit.times.retain(|at| *at + WINDOW > now);
         habit.times.push(now);
         let old = habit.times.len().saturating_sub(MAX_TIMES);
