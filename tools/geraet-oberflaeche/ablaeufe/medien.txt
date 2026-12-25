@@ -100,7 +100,7 @@ root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf powerpoint
 warte Ultar-Powerpointprobe.pptx :: 60
 warte Hier steht der alte Text :: 30
 foto powerpoint
-klick Hier steht der alte Text #2
+klick Hier steht der alte Text #-1
 pause 1
 foto klick
 taste strg+ende

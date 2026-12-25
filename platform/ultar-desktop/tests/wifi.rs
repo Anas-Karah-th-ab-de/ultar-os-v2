@@ -148,10 +148,13 @@ fn a_second_click_on_forget_spares_the_network_that_moved_up() {
     saved(&mut h, &["KM-Office", "Home"]);
     h.click_popup(Target::WifiForget("KM-Office".into()));
     assert_eq!(h.take().len(), 3);
+    // (at once, however long this machine takes for a click)
+    let forgot = h.shell.forgot.as_mut().expect("the time of the click");
+    *forgot += std::time::Duration::from_secs(3600);
     saved(&mut h, &["Home"]);
     h.click_popup(Target::WifiForget("Home".into()));
     assert_eq!(h.take(), []);
-    std::thread::sleep(std::time::Duration::from_millis(520));
+    h.shell.forgot = None;
     h.click_popup(Target::WifiForget("Home".into()));
     let forget = Effect::Service(Call::Forget("Home".into()));
     assert_eq!(h.take().first(), Some(&forget));

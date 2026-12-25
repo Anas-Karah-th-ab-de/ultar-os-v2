@@ -128,7 +128,8 @@ def raender(bild):   # Knöpfe mit Rand: zwei gleich lange waagerechte Linien 28
 def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, einzelne Knöpfe (gefüllt oder mit Rand)
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
-    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6] + list(raender(bild))[:14]]:
+    gold = list(knoepfe(bild))[:6]; innen = [(k[0] + 12, k[1] + 8, k[2] - 10, k[3] - 6) for k in gold]   # mit Rand fehlt manchem die Schrift ganz, ohne ihn liest er sich eher falsch: beides
+    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in gold + innen + list(raender(bild))[:14]]:
         f = tempfile.TemporaryFile(); b.resize((b.width * 2, b.height * 2), Image.LANCZOS).save(f, "PNG", compress_level=1); f.seek(0)
         laeufe.append((x, y, subprocess.Popen(["tesseract", "-", "-", "--psm", wie, "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
                                               stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1"))))

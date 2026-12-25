@@ -211,6 +211,8 @@ pub struct BtFound {
 pub struct MoreReports {
     /// Audio outputs (id, name, active) from the last `audio.outputs`.
     pub outputs: Vec<(String, String, bool)>,
+    /// The day whose appointments the calendar service did not say when it was asked.
+    pub day_unread: Option<(u16, u8, u8)>,
     /// The signed-in person's name from the account service (`None`: not asked or no
     /// answer – the session's name is shown).
     pub account: Option<String>,
@@ -258,6 +260,7 @@ impl Services {
         events.sort_by_key(|e| e.start_minute);
         events.truncate(MAX_EVENTS);
         self.day = Some((date, events));
+        self.more.day_unread = None;
     }
 
     /// Keeps the Bluetooth devices, at most [`MAX_BT_DEVICES`].
