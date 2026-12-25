@@ -344,7 +344,8 @@ def main():
     img, disk, prefix, file = sys.argv[1:5]
     os.environ.setdefault("MEM", "4096")
     name = os.path.basename(file)
-    program = next(p for key, p in PROGRAMS.items() if name.startswith(key))
+    # (any other Android app like the one without words)
+    program = next((p for key, p in PROGRAMS.items() if name.startswith(key)), None) or PROGRAMS["org." if name.endswith(".apk") else name]
     m = Tisch(img, disk, prefix, "restrict=on")
     try:
         app = install(m, file)
