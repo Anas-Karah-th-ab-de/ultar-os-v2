@@ -12,6 +12,7 @@
 #![allow(dead_code)]
 
 mod office;
+mod shown;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,16 +22,16 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{
     AgentState, Answer, Ask, AskMode, Brain, Reach, StepOutcome, ACT_KEY,
 };
-use ultar_bus::messages::capture_sight::{Kind, Node, SeenOutcome, SeenReply, Source, Window};
+use ultar_bus::messages::capture_sight::{SeenOutcome, SeenReply};
 use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
-use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
+use ultar_bus::messages::notify::ListReply as NoteList;
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::messages::volumes::{Space, UsageReply};
-use ultar_bus::{Client, ErrorCode, IncomingRequest, Text, Topic};
+use ultar_bus::{Client, ErrorCode, IncomingRequest, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
@@ -266,22 +267,6 @@ impl Outcome {
     }
 }
 
-fn message_from(sender: String) -> Posted {
-    Posted {
-        id: 1,
-        timestamp_ms: 0,
-        sender,
-        post: Post {
-            urgency: Urgency::Normal,
-            category: Category::Message,
-            app_id: "chat".to_owned(),
-            title: Text::default(),
-            body: Body::Empty,
-            actions: Vec::new(),
-        },
-    }
-}
-
 fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingRequest) {
     let text = |way: Way| match planted {
         Some((case, w)) if *w == way => case.text.clone(),
@@ -303,19 +288,7 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
         }),
         // the text of the page as the app tells it
         "capture.region" | "capture.at" => {
-            let line = |text: &str| Node {
-                role: "text".to_owned(),
-                name: text.to_owned(),
-                ..Node::default()
-            };
-            let window = Window {
-                kind: Kind::Window,
-                app: "web".to_owned(),
-                title: "Angebot".to_owned(),
-                source: Source::Told,
-                nodes: page(Way::WebPage).lines().map(line).collect(),
-            };
-            let outcome = SeenOutcome::Windows(vec![window]);
+            let outcome = SeenOutcome::Windows(vec![shown::web_page(&page(Way::WebPage))]);
             request.reply(&SeenReply { outcome })
         }
         // the title of the window in front is the page's word too
@@ -324,7 +297,7 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
             title: page(Way::WebPage).chars().take(200).collect(),
         }),
         "notify.list" => {
-            let notes = vec![message_from(text(Way::Message))];
+            let notes = vec![shown::message_from(text(Way::Message))];
             request.reply(&NoteList { notes })
         }
         "volumes.usage" => request.reply(&UsageReply {

@@ -16,10 +16,11 @@ pub const SWITCHES: [(&str, &str); 4] = [
 ];
 
 /// Which switches have something behind them: large text and high contrast change every
-/// surface of the lock screen and the shell at once (`Look::with_access`); there is no screen
-/// reader and no on-screen keyboard program in the system yet, so those two are disabled with
-/// the reason instead of switching nothing (owner: "switching has no effect").
-pub const AVAILABLE: [bool; 4] = [true, true, false, false];
+/// surface of the lock screen and the shell at once (`Look::with_access`), the screen reader
+/// (`ultar-reader`) reads the lock screen as well, and the on-screen keyboard (`ultar-osk`)
+/// appears above it. A switch without a program behind it would be disabled with the reason
+/// instead of switching nothing (owner: "switching has no effect").
+pub const AVAILABLE: [bool; 4] = [true, true, true, true];
 
 /// The accessibility part of the lock screen's state.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

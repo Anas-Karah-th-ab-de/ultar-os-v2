@@ -122,7 +122,11 @@ Platte ohne Plattenverschlüsselung). Mehr geht erst mit einem Schlüsselspeiche
 den gibt es im System noch nicht. Dann wird nur die Herkunft des Geheimnisses getauscht (Version im Kopf der
 Datei).
 
-- Zähler und Grenzen haben noch keine Zeile in den Einstellungen (keine Tafel); gesetzt werden sie bisher nur über den Bus.
+- Zähler und Grenzen stehen seit 24.12.2026 in der Karte „Cloud-Modell“ der Einstellungen (OFFEN-PLAN 5.8,
+  `apps/ultar-settings/src/view/cloud_limits.rs`, `llmcloud.set_limits`): Anfragen heute und Token in diesem Monat je mit
+  Höchstwert zur Auswahl (100/500/1000/5000/ohne; 1/5/20/100 Mio./ohne; ein anderer gesetzter Wert steht mit in der Liste),
+  darüber ein Hinweis, wenn eine Grenze erreicht ist; der gekaufte Helfer-Schlüssel wird getrennt gezählt, ohne Grenze. Auch
+  auf dem Handy. Test `ultar-settings --test cloud_limits` (3).
 - Die Tafeln sind gebaut; ob der Inhaber sie freigegeben hat, ist ungeprüft. Auf dem Handy gibt es die Seite nicht.
 
 ## Prüfung

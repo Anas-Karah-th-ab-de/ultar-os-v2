@@ -1,15 +1,15 @@
 # Ultar OS – Handbuch
 
-Stand: 10.12.2026 · Ultar OS 0.9.5 (Vorabversion) · geschrieben nach dem Code von `main` b9e718fd und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
+Stand: 24.12.2026 · geschrieben nach dem Code und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
 
 Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
 
 ## about · Was ist Ultar OS?
-<!-- such: ultar, betriebssystem, system, version, vorabversion, beta, was ist, über -->
+<!-- such: ultar, betriebssystem, system, version, fassung, was ist, über -->
 
 Ultar OS ist ein eigenes Betriebssystem mit eigenem Kern für PCs und Handys. Jede App läuft abgeschottet in ihrer eigenen Zelle, Apps und Aktualisierungen sind signiert, und ein eingebauter Helfer erledigt Aufgaben auf Zuruf. Die Oberfläche spricht Arabisch, Deutsch und Englisch.
 
-Diese Version (0.9.5) ist eine Vorabversion: Die Software ist weitgehend gebaut und automatisch geprüft, die Prüfung auf echter Hardware läuft noch. Die genaue Version steht unter Einstellungen › Über das System.
+Welche Fassung auf deinem Gerät läuft, steht unter Einstellungen › Über das System. Neue Fassungen kommen als signierte Aktualisierung.
 
 Wo dieses Handbuch eine Grenze nennt, ist das ehrlich gemeint: lieber wissen, was noch fehlt, als vergeblich suchen.
 
@@ -60,7 +60,7 @@ Den Energiemodus (Sparen, Ausgewogen, Leistung) wählst du in den Schnelleinstel
 ## desktop · Der Desktop im Überblick
 <!-- such: desktop, oberfläche, leiste, taskleiste, startmenü, startfläche, dock, schreibtisch, symbole, alle apps, übersicht -->
 
-Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, dem Statusbereich (öffnet die Schnelleinstellungen) und der Uhr (öffnet Kalender und Mitteilungen). Die Super-Taste öffnet die Startfläche mit Suche, angehefteten Apps und „Alle Apps“.
+Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, dem Statusbereich (öffnet die Schnelleinstellungen) und der Uhr (öffnet Kalender und Benachrichtigungen). Die Super-Taste öffnet die Startfläche mit Suche, angehefteten Apps und „Alle Apps“.
 
 - Eine App startest du aus der Startfläche, aus „Alle Apps“ (Super+A), über die Suche oder mit einem Klick auf ihre Kachel in der Leiste. Mittelklick auf eine Kachel öffnet ein neues Fenster.
 - Super+Tab zeigt die Übersicht aller Fenster.
@@ -82,7 +82,7 @@ Die wichtigsten Kürzel: Super öffnet die Startfläche, Super+S sucht, Super+Ta
 - Super+Pfeiltaste: Fenster an den Rand oder in eine Ecke legen · Alt+F4: Fenster schließen
 - Super+1 bis 9: App 1 bis 9 der Leiste
 - Super+I: Einstellungen · Super+E: Dateien
-- Super+N: Kalender und Mitteilungen · Super+X: Schnellmenü
+- Super+N: Kalender und Benachrichtigungen · Super+X: Schnellmenü
 - Super+P: Anzeigemodus (mehrfach drücken, Enter bestätigt, Esc bricht ab)
 - Super+K: auf anderem Gerät weitermachen
 - Druck oder Super+Umschalt+S: Bildschirmfoto (ganzer Bildschirm, landet im Ordner Bilder)
@@ -103,12 +103,12 @@ Zieh ein Fenster an den Bildschirmrand, legt es sich dort an (halb oder in eine 
 
 > Ziel: ein Fenstermenü (Rechtsklick auf die Titelleiste).
 
-## quick-settings · Schnelleinstellungen, Mitteilungen und Kalender
+## quick-settings · Schnelleinstellungen, Benachrichtigungen und Kalender
 <!-- such: schnelleinstellungen, kacheln, mitteilungen, benachrichtigungen, nicht stören, kalender, termine, uhr, datum -->
 
 Ein Klick auf den Statusbereich der Leiste öffnet die Schnelleinstellungen: Kacheln für WLAN, Kabelnetz, Bluetooth, Flugmodus, VPN, Verbund, Nachtlicht, dunkler Stil, Nicht stören, Bildschirmfoto, Sperren, Assistent und Barrierefreiheit, dazu Regler für Lautstärke und Helligkeit. Der Pfeil einer Kachel öffnet ihre Liste (WLAN-Netze, Bluetooth-Geräte, Tonausgabe).
 
-Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Mitteilungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Mitteilungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
+Ein Klick auf die Uhr (oder Super+N) zeigt Kalender und Benachrichtigungen. Dort schaltest du „Nicht stören“, löschst einzelne oder alle Benachrichtigungen (mit Rückgängig) und siehst die Termine eines Tages. Banner bleiben stehen, solange der Zeiger darauf liegt; Esc schließt das neueste.
 
 > Ziel: Termine anlegen, ändern und löschen. Dafür fehlt noch eine Kalender-App; ein Klick auf einen Termin sagt das.
 
@@ -150,7 +150,7 @@ Bekannte Grenzen: nur Netzwerkdrucker mit IPP (fast alle der letzten Jahre), kei
 ## mobile · Ultar auf dem Handy
 <!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, apps verschieben, ziehen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
-Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Mitteilungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
+Auf dem Handy zeigt Ultar eine Statusleiste, einen Startbildschirm mit Seiten und ein Dock. Wisch von oben nach unten für Schnelleinstellungen und Benachrichtigungen. Tippen startet eine App; „Zuletzt verwendet“ zeigt offene Apps zum Wechseln oder Schließen. Beim Tippen in die Suche erscheinen passende Apps.
 
 Alle Apps des Systems sind mit Namen in deiner Sprache da. Systemdialoge (Rechte, Verbund-Anfragen) erscheinen als eigenes Fenster zum Annehmen oder Ablehnen.
 
@@ -252,7 +252,7 @@ Das Zahnrad öffnet die Telefon-Einstellungen; jede Änderung gilt sofort:
 - „Auch auf meinen anderen Geräten klingeln“ (deine Geräte im Verbund).
 - „Beim Klingeln vibrieren“ – nur auf Geräten mit Vibrationsmotor; beim Einschalten vibriert es einmal kurz.
 - Gesperrte Nummern: „Freigeben“ hebt eine Sperre auf; über das Feld „Nummer sperren“ sperrst du eine weitere.
-- „App-Rechte und Mitteilungen“ führt zu Einstellungen › Apps.
+- „App-Rechte und Benachrichtigungen“ führt zu Einstellungen › Apps.
 
 Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe bleiben möglich, wo das Netz sie erlaubt.
 
@@ -493,7 +493,7 @@ Die Geräte finden sich im selben Netz. Bekannte Grenze: Zwischen zwei echten Ge
 Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K), Dateien senden, die Zwischenablage teilen, Anrufe und Ton übernehmen und ein Sprachmodell leihen – jeweils nur, was du für das Gerät erlaubt hast.
 
 - Weitermachen: Im Menü der App in der oberen Leiste „Auf anderem Gerät weitermachen…“ wählen oder Super+K drücken. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird; ohne Antwort binnen einer Minute verfällt die Anfrage.
-- Dateien: In Dateien Rechtsklick › „Senden an ▸“, auf dem Schreibtisch „Senden an …“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Mitteilung in Dateien.
+- Dateien: In Dateien Rechtsklick › „Senden an ▸“, auf dem Schreibtisch „Senden an …“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Benachrichtigung in Dateien.
 - Zwischenablage: Kopiertes steht auf dem anderen Gerät bereit (Text, Bilder bis 4 MiB, nie Vertrauliches).
 - Anrufe und Ton: auf dem anderen Gerät annehmen oder hören, wenn für das Gerät eingeschaltet.
 - Sprachmodell: Ein Gerät ohne eigenes Modell kann mit dem Modell eines gekoppelten Geräts denken (dort erlauben).
@@ -505,7 +505,7 @@ Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K
 
 Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter sagen, wie die Anfrage gemeint ist.
 
-- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
+- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Benachrichtigungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
 - Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
 - Er sucht in allen deinen Dokumenten („Was steht in meinem Mietvertrag zur Kündigung?“) und nennt unter der Antwort die Quellen mit Seite. Der Index bleibt auf dem Gerät.
 - Im Internet schlägt er nur nach, wenn du im Systemfenster zustimmst – jedes Mal, und du siehst dort genau die Worte, die hinausgehen. Gesucht wird anonym über Tor.

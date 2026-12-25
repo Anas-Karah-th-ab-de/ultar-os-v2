@@ -219,7 +219,7 @@ impl State {
         sent
     }
 
-    fn send_shell_key(&mut self, code: u16) -> bool {
+    pub(super) fn send_shell_key(&mut self, code: u16) -> bool {
         let Some(client) = self.shell_client() else {
             return false;
         };

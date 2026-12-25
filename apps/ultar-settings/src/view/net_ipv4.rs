@@ -52,7 +52,7 @@ pub(super) fn open(
         view.page.add(field, Act::DialogField(i));
         view.dialog_fields.push(field);
     }
-    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End).wrap())?;
     let cancel = ui.add(row, Button::new(k("app.settings.cancel")))?;
     view.page.add(cancel, Act::DialogCancel);
     let save = Button::new(k("app.settings.net.ipv4.save")).variant(ButtonVariant::Primary);

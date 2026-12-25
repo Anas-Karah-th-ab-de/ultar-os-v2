@@ -6,9 +6,13 @@
 //! field, only over https, only on the login's own host or a host below it, the password only
 //! into a password field and the user name never into one. So a look-alike site, a page without
 //! encryption or a field the person did not choose gets nothing.
+//!
+//! What the person has kept, changed or newly made: [`super::vault_keep`].
 
+use super::vault_keep::{Opened, Sheet, Source};
 use super::{AppError, Browser, Overlay};
 use crate::chrome::vault::{self as panel, VaultPanel, VaultView};
+use crate::chrome::vault_forms::LoginView;
 use crate::engine::WebEngine;
 use crate::model::vault::{self, Vault, VaultError};
 use std::path::PathBuf;
@@ -23,28 +27,32 @@ const PASSWORD_FIELD: u8 = 2;
 
 /// Where the vault stands.
 #[derive(Default)]
-enum Stage {
+pub(super) enum Stage {
     /// Locked.
     #[default]
     Locked,
-    /// The key is being derived.
-    Opening(Receiver<Result<Vault, VaultError>>),
+    /// The key is being derived, to open a vault or to write one; what was open meanwhile.
+    Working(Receiver<Result<Opened, VaultError>>, Option<Box<Opened>>),
     /// Open since the last use at this time.
-    Open(Vault, u64),
+    Open(Opened, u64),
 }
 
 /// The vault of the window.
 #[derive(Default)]
 pub(super) struct Passwords {
-    stage: Stage,
+    pub(super) stage: Stage,
     /// The folders searched for vault files.
-    folders: Vec<PathBuf>,
+    pub(super) folders: Vec<PathBuf>,
+    /// The browser's own folder: a new vault is made there.
+    pub(super) own: Option<PathBuf>,
     /// The chosen file.
-    chosen: Option<PathBuf>,
-    /// Why the last opening failed.
-    error: Option<VaultError>,
+    pub(super) chosen: Option<PathBuf>,
+    /// Why the last opening or writing failed (a catalog key).
+    pub(super) error: Option<&'static str>,
+    /// The form shown in place of the list.
+    pub(super) sheet: Sheet,
     /// The window's clock at the last tick.
-    now_ms: u64,
+    pub(super) now_ms: u64,
 }
 
 impl std::fmt::Debug for Passwords {
@@ -59,6 +67,12 @@ impl Passwords {
     pub(super) fn set_folders(&mut self, folders: Vec<PathBuf>) {
         self.folders = folders;
     }
+
+    /// The browser's own folder: searched first, and a new vault is made there.
+    pub(super) fn set_own(&mut self, folder: PathBuf) {
+        self.folders.insert(0, folder.clone());
+        self.own = Some(folder);
+    }
 }
 
 impl<E: WebEngine> Browser<E> {
@@ -68,9 +82,13 @@ impl<E: WebEngine> Browser<E> {
         self.vault.set_folders(folders);
     }
 
-    /// Opens a vault without its file (tests, other places).
-    pub fn set_vault(&mut self, v: Vault) {
-        self.vault.stage = Stage::Open(v, self.vault.now_ms);
+    /// Opens a vault without its file (tests, other places): nothing can be kept in it.
+    pub fn set_vault(&mut self, vault: Vault) {
+        let opened = Opened {
+            vault,
+            source: None,
+        };
+        self.vault.stage = Stage::Open(opened, self.vault.now_ms);
     }
 
     /// `true` while the vault is open.
@@ -79,7 +97,7 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// The page's host when a login may be typed into it: a site over https.
-    fn vault_host(&self) -> Option<String> {
+    pub(super) fn vault_host(&self) -> Option<String> {
         let tab = self.state.tabs.active()?;
         let https = tab.secure && crate::url::is_secure(&tab.url);
         https.then(|| crate::url::host_of(&tab.url)).flatten()
@@ -89,9 +107,12 @@ impl<E: WebEngine> Browser<E> {
     pub fn open_vault(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
         let host = self.vault_host();
+        let new = self.new_vault_file().is_some();
         let files;
-        let view = match &self.vault.stage {
-            Stage::Locked => {
+        let error = self.vault.error;
+        let view = match (&self.vault.stage, &self.vault.sheet) {
+            (Stage::Locked, Sheet::New) => VaultView::New(error),
+            (Stage::Locked, _) => {
                 files = vault::files(&self.vault.folders);
                 if self.vault.chosen.is_none() && files.len() == 1 {
                     self.vault.chosen = files.first().cloned();
@@ -99,18 +120,28 @@ impl<E: WebEngine> Browser<E> {
                 VaultView::Locked {
                     files: &files,
                     chosen: self.vault.chosen.as_deref(),
-                    error: self.vault.error.map(VaultError::key),
+                    error,
+                    new,
                 }
             }
-            Stage::Opening(_) => VaultView::Opening,
-            Stage::Open(v, _) => VaultView::Open {
+            (Stage::Working(_, None), _) => VaultView::Opening,
+            (Stage::Working(..), _) => VaultView::Saving,
+            (Stage::Open(..), Sheet::Login(f)) => VaultView::Login(LoginView {
+                host: &f.host,
+                user: &f.user,
+                password: &f.password,
+                change: f.change,
+                made: f.made,
+                error,
+            }),
+            (Stage::Open(o, _), _) => VaultView::Open {
                 logins: host.as_deref().map_or_else(Vec::new, |h| {
-                    v.for_host(h)
-                        .into_iter()
-                        .filter_map(|i| v.get(i).map(|l| (i, l)))
-                        .collect()
+                    let found = o.vault.for_host(h).into_iter();
+                    let login = |i| o.vault.get(i).map(|l| (i, l));
+                    found.filter_map(login).collect()
                 }),
                 host: host.as_deref(),
+                keeps: o.source.is_some(),
             },
         };
         let p = panel::open_vault(&mut self.ui, self.chrome.shield, &view)?;
@@ -121,31 +152,21 @@ impl<E: WebEngine> Browser<E> {
     /// Locks the vault: the logins are dropped (their passwords zeroed).
     pub fn lock_vault(&mut self) {
         self.vault.stage = Stage::Locked;
+        self.vault.sheet = Sheet::None;
+        self.vault.error = None;
     }
 
     /// The window's clock: an opening that finished is taken, an idle vault is locked.
     pub(super) fn vault_tick(&mut self, now_ms: u64) -> Result<(), AppError> {
         self.vault.now_ms = now_ms;
         match &self.vault.stage {
-            Stage::Opening(rx) => {
+            Stage::Working(rx, _) => {
                 let result = match rx.try_recv() {
                     Ok(r) => r,
                     Err(TryRecvError::Empty) => return Ok(()),
                     Err(TryRecvError::Disconnected) => Err(VaultError::Format),
                 };
-                match result {
-                    Ok(v) => {
-                        self.vault.error = None;
-                        self.vault.stage = Stage::Open(v, now_ms);
-                    }
-                    Err(e) => {
-                        self.vault.error = Some(e);
-                        self.vault.stage = Stage::Locked;
-                    }
-                }
-                if matches!(self.overlay, Overlay::Vault(_)) {
-                    self.open_vault()?;
-                }
+                self.vault_worked(result)?;
             }
             Stage::Open(_, used) if now_ms.saturating_sub(*used) >= IDLE_MS => {
                 self.lock_vault();
@@ -160,8 +181,8 @@ impl<E: WebEngine> Browser<E> {
 
     /// Waits for an opening on its way (tests: the key is derived on its own thread).
     pub fn wait_vault(&mut self) -> Result<(), AppError> {
-        for _ in 0..2000 {
-            if !matches!(self.vault.stage, Stage::Opening(_)) {
+        for _ in 0..24_000 {
+            if !matches!(self.vault.stage, Stage::Working(..)) {
                 return Ok(());
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
@@ -172,6 +193,9 @@ impl<E: WebEngine> Browser<E> {
 
     /// An action in the vault panel; `false` when it was not one.
     pub(super) fn vault_action(&mut self, p: &VaultPanel, a: &Action) -> Result<bool, AppError> {
+        if self.vault_form(p, a)? {
+            return Ok(true);
+        }
         let submitted = a.kind == ActionKind::Submitted && Some(a.node) == p.password;
         if a.kind != ActionKind::Activated && !submitted {
             return Ok(false);
@@ -208,9 +232,16 @@ impl<E: WebEngine> Browser<E> {
         }
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(Vault::open_file(&path, &master));
+            let source = |vault| Opened {
+                vault,
+                source: Some(Source {
+                    path: path.clone(),
+                    master: master.clone(),
+                }),
+            };
+            let _ = tx.send(Vault::open_file(&path, &master).map(source));
         });
-        self.vault.stage = Stage::Opening(rx);
+        self.vault.stage = Stage::Working(rx, None);
         self.open_vault()
     }
 
@@ -219,10 +250,10 @@ impl<E: WebEngine> Browser<E> {
     fn fill(&mut self, i: usize, password: bool) -> Result<(), AppError> {
         let host = self.vault_host();
         let field = self.state.tabs.active().and_then(|t| t.text_field);
-        let Stage::Open(v, used) = &mut self.vault.stage else {
+        let Stage::Open(o, used) = &mut self.vault.stage else {
             return Ok(());
         };
-        let Some(login) = v.get(i) else {
+        let Some(login) = o.vault.get(i) else {
             return Ok(());
         };
         if !host.is_some_and(|h| vault::fits(&login.host, &h)) {

@@ -329,11 +329,7 @@ pub(crate) fn form(b: &mut Builder<'_>, root: NodeId, draft: &Draft) -> Result<N
         .max_len(FIELD_LIMITS.1)
         .text(&draft.number);
     b.click(d, number, Sizing::AUTO, Click::ContactNumber)?;
-    let row = b.flex(
-        d,
-        Flex::row().gap(Space::S8).main(MainAlign::End),
-        Sizing::AUTO,
-    )?;
+    let row = b.flex(d, super::parts::dialog_buttons(), Sizing::AUTO)?;
     if draft.id.is_some() {
         let remove = Button::new(Label::key("phone.contacts.remove"))
             .icon(IconId::Trash)
@@ -359,11 +355,7 @@ pub(crate) fn remove(
     let d = b.add(root, UiDialog::new(title).flex(column), Sizing::AUTO)?;
     let body = Text::new(Label::key("phone.contacts.remove.body"));
     b.add(d, body, Sizing::AUTO)?;
-    let row = b.flex(
-        d,
-        Flex::row().gap(Space::S8).main(MainAlign::End),
-        Sizing::AUTO,
-    )?;
+    let row = b.flex(d, super::parts::dialog_buttons(), Sizing::AUTO)?;
     cancel(b, row, d)?;
     let ok = Button::new(Label::key("phone.contacts.remove.confirm"))
         .icon(IconId::Trash)

@@ -130,6 +130,26 @@ fn the_name_of_a_removed_account_is_never_given_again() {
     assert_eq!(next.removed(), ["leila"]);
 }
 
+/// The answer to the change itself says so, and the new user can be changed at once.
+#[test]
+fn a_user_just_added_can_be_changed_at_once() {
+    let (rig, mut acc) = Rig::new("just-added");
+    acc.perform(create("anas", UserKind::Administrator), &rig.ports(), 0)
+        .unwrap();
+    acc.adopt(&rig.creds.users().unwrap());
+    acc.perform(create("leila", UserKind::Standard), &rig.ports(), 0)
+        .unwrap();
+    assert!(signs_in(&acc, "leila"));
+    let rename = Op::Rename(RenameUser {
+        user: "leila".into(),
+        display_name: "Leila K.".into(),
+    });
+    acc.perform(rename, &rig.ports(), 0).unwrap();
+    acc.perform(remove("leila", RemoveData::Keep), &rig.ports(), 0)
+        .unwrap();
+    assert!(!acc.can_sign_in("leila"));
+}
+
 /// "Can only be removed" stood at a new user until the page was opened again (G1): a user is one
 /// who can sign in as soon as the credential store has them.
 #[test]

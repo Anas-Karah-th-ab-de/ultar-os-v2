@@ -33,6 +33,8 @@ pub fn service_text(service: &str, code: u32) -> Text {
         display_key(code)
     } else if service == launcher::SERVICE {
         launcher_key(code)
+    } else if service == ultar_bus::messages::ssh::SERVICE {
+        super::ssh::error_key(code)
     } else {
         None
     };

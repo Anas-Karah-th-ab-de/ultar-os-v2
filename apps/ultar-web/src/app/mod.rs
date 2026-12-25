@@ -8,8 +8,10 @@ mod actions;
 pub mod activity;
 pub mod ask;
 mod events;
+mod film;
 pub mod handoff;
 mod input;
+pub mod library;
 mod overlay;
 mod page;
 pub mod page_context;
@@ -18,6 +20,7 @@ mod paste;
 mod places;
 mod text;
 mod vault;
+mod vault_keep;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 #[cfg(feature = "bus")]
@@ -167,7 +170,7 @@ pub struct Browser<E: WebEngine> {
     overlay: Overlay,
     paths: Option<Paths>,
     handoff: Box<dyn Handoff>,
-    page_size: Option<(TabId, u32, u32)>,
+    page: page::PageView,
     toast_id: u32,
     closed: bool,
     /// The engine host is gone; the window stays ([`Browser::engine_lost`]).
@@ -224,6 +227,7 @@ impl<E: WebEngine> Browser<E> {
             let documents = p.downloads.parent().map(|h| h.join("Documents"));
             let folders = documents.into_iter().chain([p.downloads.clone()]);
             passwords.set_folders(folders.collect());
+            passwords.set_own(p.profile.clone());
         }
         let mut browser = Browser {
             engine,
@@ -233,7 +237,7 @@ impl<E: WebEngine> Browser<E> {
             overlay: Overlay::None,
             paths,
             handoff,
-            page_size: None,
+            page: page::PageView::default(),
             toast_id: 0,
             closed: false,
             engine_gone: false,
@@ -357,7 +361,7 @@ impl<E: WebEngine> Browser<E> {
         let view = self.view();
         if self.chrome.update(&mut self.ui, &view)? {
             self.overlay.forget();
-            self.page_size = None;
+            self.page.size = None;
             self.show_page_frame()?;
         }
         self.resize_page()?;

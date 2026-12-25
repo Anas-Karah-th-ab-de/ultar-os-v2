@@ -3,9 +3,10 @@
 
 use super::{AudioCall, ConnectPort, FakeConnect, JoinCall, NetCall};
 use crate::service::{PortError, PortResult};
-use ultar_bus::messages::audio::{AppVolume, Output};
+use ultar_bus::messages::audio::{AppOutput, AppVolume, Output, RoutesReply};
 use ultar_bus::messages::net::{
-    AddressMethod, Ipv4Config, Ipv4Trial, JoinOutcome, LinkState, NetworkInfo, SavedNetwork,
+    AddressMethod, Ipv4Config, Ipv4Trial, Ipv6Address, Ipv6Config, Ipv6Origin, Ipv6State,
+    JoinOutcome, LinkState, NetworkInfo, SavedNetwork,
 };
 
 impl FakeConnect {
@@ -71,7 +72,28 @@ impl FakeConnect {
                 self.change(format!("net.revert_ipv4 {interface}"))?;
                 self.end_trial(&interface);
             }
+            NetCall::Ipv6(interface, config) => self.set_ipv6(interface, config)?,
             _ => return Err(PortError::Failed),
+        }
+        Ok(())
+    }
+
+    fn set_ipv6(&self, interface: String, config: Ipv6Config) -> PortResult<()> {
+        self.change(format!("net.set_ipv6 {interface} {config:?}"))?;
+        let mut w = self.0.borrow_mut();
+        let state = w.system.connect.rules.ipv6.as_mut();
+        let links = state.map(|s| s.links.iter_mut()).into_iter().flatten();
+        for l in links.filter(|l| l.interface == interface) {
+            l.fixed = matches!(config, Ipv6Config::Static { .. });
+            l.addresses.retain(|a| a.origin != Ipv6Origin::Static);
+            if let Ipv6Config::Static { address, .. } = &config {
+                let fixed = Ipv6Address {
+                    address: address.clone(),
+                    origin: Ipv6Origin::Static,
+                    duplicate: false,
+                };
+                l.addresses.insert(0, fixed);
+            }
         }
         Ok(())
     }
@@ -209,6 +231,16 @@ impl ConnectPort for FakeConnect {
         (self.0.borrow().system.connect.app_streams.clone()).ok_or(PortError::Unavailable)
     }
 
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        let state = self.0.borrow().system.connect.rules.ipv6.clone();
+        state.ok_or(PortError::Unavailable)
+    }
+
+    fn sound_routes(&mut self) -> PortResult<RoutesReply> {
+        let routes = self.0.borrow().system.connect.rules.sound.clone();
+        routes.ok_or(PortError::Unavailable)
+    }
+
     fn level(&mut self, watch: bool) -> Option<u8> {
         let mut w = self.0.borrow_mut();
         w.system.connect.level.1 = watch;
@@ -299,7 +331,75 @@ impl ConnectPort for FakeConnect {
                     }
                 }
             }
+            AudioCall::CallDevice(output, input) => {
+                self.change(format!("audio.set_call_device {output:?} {input:?}"))?;
+                if let Some(r) = self.0.borrow_mut().system.connect.rules.sound.as_mut() {
+                    (r.call_output, r.call_input) = (output, input);
+                }
+            }
+            AudioCall::AppOutput(app, output) => {
+                self.change(format!("audio.set_app_output {app} {output:?}"))?;
+                if let Some(r) = self.0.borrow_mut().system.connect.rules.sound.as_mut() {
+                    r.apps.retain(|a| a.app != app);
+                    r.apps.extend(output.map(|output| AppOutput { app, output }));
+                }
+            }
         }
         Ok(())
+    }
+}
+
+/// The status port of the test world asks this fake.
+impl ConnectPort for crate::service::fake::Fake {
+    fn networks(&mut self) -> PortResult<Option<Vec<NetworkInfo>>> {
+        FakeConnect(self.0.clone()).networks()
+    }
+
+    fn known(&mut self) -> PortResult<Vec<String>> {
+        FakeConnect(self.0.clone()).known()
+    }
+
+    fn saved(&mut self) -> PortResult<Vec<SavedNetwork>> {
+        FakeConnect(self.0.clone()).saved()
+    }
+
+    fn begin_join(&mut self, join: JoinCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).begin_join(join)
+    }
+
+    fn join_answer(&mut self) -> Option<PortResult<JoinOutcome>> {
+        FakeConnect(self.0.clone()).join_answer()
+    }
+
+    fn ipv4_trial(&mut self) -> PortResult<Ipv4Trial> {
+        FakeConnect(self.0.clone()).ipv4_trial()
+    }
+
+    fn ipv6(&mut self) -> PortResult<Ipv6State> {
+        FakeConnect(self.0.clone()).ipv6()
+    }
+
+    fn sound_routes(&mut self) -> PortResult<RoutesReply> {
+        FakeConnect(self.0.clone()).sound_routes()
+    }
+
+    fn app_streams(&mut self) -> PortResult<Vec<AppVolume>> {
+        FakeConnect(self.0.clone()).app_streams()
+    }
+
+    fn level(&mut self, watch: bool) -> Option<u8> {
+        FakeConnect(self.0.clone()).level(watch)
+    }
+
+    fn change_net(&mut self, call: NetCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).change_net(call)
+    }
+
+    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
+        FakeConnect(self.0.clone()).devices(inputs)
+    }
+
+    fn change_audio(&mut self, call: AudioCall) -> PortResult<()> {
+        FakeConnect(self.0.clone()).change_audio(call)
     }
 }

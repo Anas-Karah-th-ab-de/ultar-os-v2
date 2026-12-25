@@ -319,6 +319,10 @@ lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
 lock.notes = Notifications
+lock.notes_count = {count ->
+    [one] 1 notification
+   *[other] {count} notifications
+}
 lock.notes_hidden = {count ->
     [one] 1 notification · content hidden
    *[other] {count} notifications · content hidden
@@ -350,6 +354,12 @@ desk.media.open = Open
 desk.qs.wired.open = Network settings
 desk.reason.workspaces_full = Unavailable: the most workspaces (8) are open
 desk.menu.eject = Eject
+desk.settings.unsaved = Settings not saved
+desk.settings.unsaved.body = Your changes are in effect now, but they could not be written to the disk and are lost at a restart. Free some space; the system keeps trying by itself.
+desk.leave.open = Windows are still open
+desk.leave.open.body = They may hold unsaved changes: {arg0}. Save or close them; then it goes on by itself.
+desk.leave.stay = Stay
+desk.leave.anyway = Continue anyway
 desk.service.failed = Could not do that
 desk.service.failed.body = The system service could not do it now (no device, busy, or not supported).
 desk.service.shot_saved = Screenshot saved
@@ -789,3 +799,7 @@ dialog.drive.different = The two passwords are different
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me
+
+# Bildschirmleser ohne Stimme (reader.state)
+desk.reader.no_voice = Screen reader without a voice
+desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.
