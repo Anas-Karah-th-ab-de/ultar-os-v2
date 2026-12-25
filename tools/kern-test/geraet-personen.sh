@@ -50,8 +50,8 @@ vorher() {
   if [ -s "$W/zwei" ] && [ -s "$D/personen-lager.csv" ]; then ok "Dateien liegen bereit"; else nein "Dateien fehlen"; fi
   rm -f "$W/stick"
   for m in "$R"/media/*/; do
-    yes "Zeile auf dem Stick" 2>/dev/null | head -c $GROSS 2>/dev/null >"${m}personen-gross.txt"
-    [ "$(wc -c <"${m}personen-gross.txt")" = $GROSS ] && { echo "$m" >"$W/stick"; break; }
+    yes "Zeile auf dem Stick" 2>/dev/null | head -c "$GROSS" 2>/dev/null >"${m}personen-gross.txt"
+    [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { echo "$m" >"$W/stick"; break; }
   done 2>/dev/null
   if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
 }
@@ -59,7 +59,7 @@ vorher() {
 gespeichert() {
   g="$(cat "$W/stick" 2>/dev/null)personen-gross.txt"; n=$(wc -c <"$g")
   if [ "$(head -c 2 "$g")" = xy ] && [ "$n" = $((GROSS + 2)) ]; then ok "beide Buchstaben sind auf dem Stick, nichts fehlt"
-  else nein "$g: $n Bytes, vorn „$(head -c 2 "$g")“ statt „xy“"; fi
+  else nein "$g: $n Bytes, vorn $(head -c 2 "$g") statt xy"; fi
 }
 
 aufraeumen() { # die Dateien gehören einer App, nicht der Person: genau das blieb früher liegen
@@ -70,7 +70,7 @@ aufraeumen() { # die Dateien gehören einer App, nicht der Person: genau das bli
     eigen "$T/files/personen-$w" 20003; eigen "$T/info/personen-$w.trashinfo" 20003
   done
   usettings set privacy.auto_clean.trash true >/dev/null || nein "die Einstellung ließ sich nicht setzen"
-  i=0; while [ -e "$T/files/personen-alt" ] && [ $i -lt 20 ]; do sleep 1; i=$((i + 1)); done
+  i=0; while [ -e "$T/files/personen-alt" ] && [ "$i" -lt 20 ]; do sleep 1; i=$((i + 1)); done
   if [ -e "$T/files/personen-alt" ] || [ -e "$T/info/personen-alt.trashinfo" ]; then
     nein "vor 40 Tagen Gelöschtes liegt nach $i s noch da (heute schon einmal gelaufen? dann nach einem Neustart)"
   else ok "vor 40 Tagen Gelöschtes ging nach $i s"; fi
@@ -89,7 +89,7 @@ stick() {
       nein "Inhalt oder Namen stehen lesbar auf dem Laufwerk"
     else ok "weder Inhalt noch Dateinamen sind lesbar"; fi
   done
-  [ $n -gt 0 ] || nein "keine Sicherung auf einem Laufwerk unter /media"
+  [ "$n" -gt 0 ] || nein "keine Sicherung auf einem Laufwerk unter /media"
 }
 
 aendern() {
