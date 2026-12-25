@@ -40,6 +40,11 @@ flowchart LR
 3. Meldet sich das neue System gesund, wird es bestätigt und die Grenze angehoben.
 4. Nach drei Fehlstarts startet der Lader den alten Slot; ist keiner startbar, das Rettungssystem.
 
+**Von selbst:** Der Dienst ruht und wird jede Stunde, durch einen Aufruf oder ein eingestecktes Laufwerk geweckt. Ist „System automatisch
+aktualisieren“ an (`updates.auto_system`, ab Werk), sucht, lädt und schreibt er Updates im Zeitfenster, ab Werk 02:00 bis 05:00 Uhr **UTC** (die
+Einstellung nennt die Weltzeit nicht, OFFEN-PLAN 2.24), und nie über getaktete Verbindungen, solange das nicht erlaubt ist. Neu gestartet wird nur
+mit der Person. In der Version 0.9.9 lief das nie (N-127). Beleg: Linux, 24.12.2026 (`ultar-update/tests/quiet.rs`); am Gerät offen.
+
 ## Eigene Secure-Boot-Schlüssel eintragen
 
 1. Schlüssel erzeugen: `tools/secureboot/sb.sh` (PK, KEK, db). PK und KEK bleiben offline.

@@ -167,3 +167,36 @@ fn a_card_pulled_out_while_it_rests_is_noticed_and_the_streams_stay() {
     }
     assert!(r.played().len() > before + 9_600, "the same stream sounds");
 }
+
+/// The headset is pulled out in the middle of the music: it goes on in the next card, for the same
+/// stream. (The player ran on in silence, also after the headset was back; test device in a VM,
+/// 25.12.2026.) A card that fails all the time is not opened anew at every step.
+#[test]
+fn a_card_pulled_out_while_it_plays_hands_its_streams_to_the_next_one() {
+    let mut r = Rig::new("play-gone", &WHO);
+    let mut web = r.connect("system.web", media()).unwrap();
+    let mut feed = |r: &mut Rig| {
+        for _ in 0..40 {
+            web.push(&level(240, 0.3)).unwrap();
+            r.step();
+        }
+    };
+    feed(&mut r);
+    let (next, speakers) = Fake::new();
+    *r.slot.lock().unwrap() = Some(next);
+    r.card.lock().unwrap().gone = true;
+    feed(&mut r);
+    assert_eq!((r.eng.has_card(), r.eng.streams()), (true, 1));
+    let heard = tail_level(&speakers.lock().unwrap().played, 400);
+    assert!((heard - 0.3).abs() < 0.01, "{heard}");
+
+    // the next one fails, too, and so does everything that is opened after it
+    speakers.lock().unwrap().gone = true;
+    let broken = Fake(r.card.clone());
+    *r.slot.lock().unwrap() = Some(broken);
+    let before = r.asked.lock().unwrap().len();
+    let _ = web.push(&level(240, 0.3));
+    r.run(1_500);
+    assert_eq!(r.asked.lock().unwrap().len(), before, "it waits");
+    assert_eq!(r.eng.streams(), 0, "and the client is told");
+}

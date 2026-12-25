@@ -164,12 +164,13 @@ if [ "$KARTE" = e1000e ]; then
   # the window names a family, not the vendor: with the windows of the other Intel network drivers (igb, ixgbe) and
   # with the former "every network controller" the same driver cannot bind the card the kernel handed over
   rm -f "$SCRATCH/treiberprozess"; mdel -i "$SCRATCH/esp.img" ::/ultar/treiberprozess 2>/dev/null || true
-  NICHTS="?behaelt der kern) - nichts zu tun"
+  # (the driver sees the card and asks for it: the kernel refuses what is outside the window)
+  NEIN="FEHLER: binden: Permission denied"
   MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
     DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="$NIC_DEV" SMP="${SMP:-2}" WAIT="${WAIT:-60}" timeout 600 \
-    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "treiberprozess /bin/ultar-netztreiber 8086:fffb 8086:fffa -- --e1000" "$NICHTS" \
-    "treiberprozess /bin/ultar-netztreiber 8086:ffff -- --e1000" "$NICHTS" > "$LOG.fenster" 2>&1 || true
-  n=$(grep -acF -- "behaelt der kern) - nichts zu tun" "$LOG.fenster" || true)
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "treiberprozess /bin/ultar-netztreiber 8086:fffb 8086:fffa -- --e1000" "?$NEIN" \
+    "treiberprozess /bin/ultar-netztreiber 8086:ffff -- --e1000" "?$NEIN" > "$LOG.fenster" 2>&1 || true
+  n=$(grep -acF -- "$NEIN" "$LOG.fenster" || true)
   if [ "$n" = 2 ] && grep -aqF -- "-> benutzermodus" "$LOG.fenster" && ! grep -aqF -- "rahmenbruecke" "$LOG.fenster"; then
     echo "ok    netz-treiber fremdes fenster: card not bound (x$n)"
   else echo "FAIL  netz-treiber fremdes fenster: bound or not refused (x$n)"; fail=1; fi

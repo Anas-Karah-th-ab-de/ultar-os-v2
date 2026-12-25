@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Card, CardState};
+use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Card, CardState, Progress};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_bus::{Text, TextArg};
 use ultar_compositor::backend::Headless;
@@ -274,6 +274,24 @@ fn an_answer_after_the_sheet_is_closed_is_a_banner() {
         came.len() == 1 && now.abs_diff(came[0]) < 60_000,
         "{came:?}"
     );
+}
+
+/// The helper waits for the person in another window (the choice of a file to send, the system
+/// dialog): the sheet makes room, it lay over "Choose" and kept the keyboard (two devices in
+/// QEMU, 25.12.2026). The request goes on, its answer comes as a banner.
+#[test]
+fn the_sheet_makes_room_for_the_window_that_asks_the_person() {
+    let mut w = typed();
+    w.key(MUTE[4]);
+    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    w.pump(300);
+    assert_eq!(w.seen.lock().unwrap().0, Open::Helper, "nobody asks yet");
+    let waiting = Progress::Waiting("send_file".into());
+    w.helper.publish(&waiting).unwrap();
+    w.until("the sheet away", |w| w.seen.lock().unwrap().0 == Open::None);
+    assert_eq!(w.comp.state.glow(), Some(ColorRole::Accent), "it still works");
+    w.answers.store(true, Ordering::SeqCst);
+    w.until("the answer", |w| !w.seen.lock().unwrap().2.is_empty());
 }
 
 #[test]
