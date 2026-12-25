@@ -83,7 +83,7 @@ pub fn light(
 }
 
 /// The first output no pipe drives whose monitor answers, with its link.
-fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
+pub(super) fn free_output(dev: &mut Device) -> Option<(Output, Link)> {
     let mut busy: alloc::vec::Vec<u8> = dev
         .pipes
         .iter()
@@ -143,7 +143,7 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
         link,
     };
     dev.second = Some(s.clone());
-    crate::grafik::zweiter_setzen(Some(fb));
+    crate::grafik::zweiter_setzen(Some((fb, &SCREEN)));
     Ok(Some(s))
 }
 
@@ -182,6 +182,15 @@ fn turn_off(dev: &mut Device) {
     crate::kprintln!("[intel-display] second monitor on port {} gone", s.port);
 }
 
+/// The driver leaves the device: `/dev/fb1` goes; its pipe goes off with the others (`leave.rs`).
+pub(super) fn leave(dev: &mut Device) {
+    PULLED.store(false, Ordering::Relaxed);
+    if dev.second.take().is_some() {
+        crate::grafik::zweiter_setzen(None);
+        uevent("remove");
+    }
+}
+
 /// The second monitor was pulled while it was off: `/dev/fb1` goes (pipe is off already).
 pub(super) fn forget(dev: &mut Device) {
     if let Some(s) = dev.second.take() {
@@ -196,11 +205,7 @@ pub(super) fn forget(dev: &mut Device) {
 
 /// Tells programs that `/dev/fb1` came or went.
 fn uevent(action: &str) {
-    let vars = [
-        ("DEVNAME", String::from("fb1")),
-        ("MINOR", String::from("1")),
-    ];
-    crate::devices::events::emit(action, "/devices/virtual/graphics/fb1", "graphics", &vars);
+    crate::grafik::zweiter_ereignis(action);
 }
 
 /// The second monitor was pulled and only put to sleep: `/dev/fb1` and its buffer stay, so the
@@ -251,7 +256,7 @@ fn lit_changed(dev: &mut Device) -> bool {
         .second
         .as_ref()
         .map(|s| s.port)
-        .filter(|_| !super::sleep::is_asleep(1));
+        .filter(|p| !super::sleep::is_asleep(1) && !dev.is_panel(*p));
     if let Some(p) = lit {
         let wiring = dev.wiring_of(p);
         match tc::lit_fate(&mut dev.mmio, p, wiring) {
@@ -304,7 +309,8 @@ pub fn hotplug_poll() {
     let Some(dev) = g.as_mut() else {
         return;
     };
-    if dev.poll_hotplug() == 0 {
+    super::sleep::again(dev);
+    if super::sleep::resting() || dev.poll_hotplug() == 0 {
         return;
     }
     if lit_changed(dev) {
@@ -398,11 +404,31 @@ pub fn switched() {
 }
 
 /// Modes (as listed to a person) and EDID of the second monitor.
-pub fn sink() -> Option<Sink> {
+fn sink() -> Option<Sink> {
     DEVICE
         .try_lock()?
         .as_ref()?
         .second
         .as_ref()
         .map(|s| s.sink.clone())
+}
+
+/// The second monitor as the display layer sees it.
+struct Screen;
+static SCREEN: Screen = Screen;
+
+impl crate::grafik::Zweiter for Screen {
+    fn modi(&self) -> alloc::vec::Vec<(u32, u32, u32)> {
+        let l = modelist::entries(&sink().map(|s| s.modes).unwrap_or_default());
+        l.iter().map(|e| (e.width, e.height, e.refresh_mhz)).collect()
+    }
+    fn edid(&self) -> Option<alloc::vec::Vec<u8>> {
+        sink()?.edid
+    }
+    fn schalten(&self, w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
+        super::guard::around_switch(|| switch(w, h, mhz))
+    }
+    fn umgeschaltet(&self) {
+        switched();
+    }
 }

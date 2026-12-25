@@ -25,6 +25,28 @@ const AHEAD: u64 = 38_400;
 const TAG_OUT: u8 = 1;
 const TAG_IN: u8 = 2;
 
+/// Where the sound of the open streams is, in frames since the node was opened (`PCM_POSITION`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Position {
+    /// The place the next frame written gets; silence the driver put in between counts.
+    pub written: u64,
+    /// Played by the card, which goes on with silence while nobody writes.
+    pub played: u64,
+    /// Recorded by the card.
+    pub recorded: u64,
+    /// Taken by the reader, and lost because it came too late.
+    pub read: u64,
+}
+
+impl Position {
+    /// From the bytes of an output `(hw, sw)` and an input `(hw, sw)`; a writer behind the card
+    /// lands [`LEAD`] bytes in front of it.
+    pub(in crate::drivers) fn of_rings(out: (u64, u64), inn: (u64, u64)) -> Self {
+        let written = if out.1 < out.0 { out.0 + LEAD } else { out.1 };
+        Self { written: written / 4, played: out.0 / 4, recorded: inn.0 / 4, read: inn.1 / 4 }
+    }
+}
+
 /// One ring and where the controller and the program are in it (counted from the start).
 pub(super) struct Ring {
     /// Stream descriptor registers.
@@ -44,7 +66,7 @@ impl Ring {
     }
 
     /// Stops the stream, sets it up as a ring and lets it run.
-    fn start(&mut self, tag: u8) {
+    pub(super) fn start(&mut self, tag: u8) {
         let sd = self.sd;
         w8(sd, r8(sd) & !2);
         wait(|| r8(sd) & 2 == 0, 20);
@@ -78,7 +100,7 @@ impl Ring {
         self.sw = 0;
     }
 
-    fn stop(&self) {
+    pub(super) fn stop(&self) {
         w8(self.sd, r8(self.sd) & !2);
         wait(|| r8(self.sd) & 2 == 0, 20);
     }
@@ -121,7 +143,7 @@ impl Ring {
     }
 
     /// Output: queues as much of `data` as fits; returns the bytes taken (whole frames).
-    fn write(&mut self, data: &[u8]) -> usize {
+    pub(super) fn write(&mut self, data: &[u8]) -> usize {
         let (from, passed) = self.advance();
         self.zero(from, passed); // played: never again
         if self.sw < self.hw {
@@ -134,6 +156,18 @@ impl Ring {
         self.copy_in((self.sw % RING as u64) as usize, &data[..n]);
         self.sw += n as u64;
         n
+    }
+
+    /// Output: whether there is room; follows the controller and clears what was played.
+    pub(super) fn writable(&mut self) -> bool {
+        let (from, passed) = self.advance();
+        self.zero(from, passed);
+        self.sw < self.hw + AHEAD
+    }
+
+    /// Bytes the controller and the program went so far.
+    pub(super) fn place(&self) -> (u64, u64) {
+        (self.hw, self.sw)
     }
 
     /// Input: bytes ready to read.
@@ -190,9 +224,17 @@ impl Hda {
     }
 
     pub(super) fn pcm_writable(&mut self) -> bool {
-        let (from, passed) = self.out.advance();
-        self.out.zero(from, passed);
-        self.out.sw < self.out.hw + AHEAD
+        self.out.writable()
+    }
+
+    /// Where both streams are now.
+    pub(super) fn pcm_position(&mut self) -> Position {
+        self.pcm_writable(); // follows the output and clears what was played
+        let inn = self.inn.as_mut().map_or((0, 0), |r| {
+            r.ready();
+            (r.hw, r.sw)
+        });
+        Position::of_rings(self.out.place(), inn)
     }
 
     /// Way into the input: an audio input (ADC) and a pin with input (microphone first, then

@@ -12,6 +12,7 @@
 #    0x48484848 - fixed delivery, edge, vector 0x48 that nobody owns - and must arrive as a stray;
 #  - iommu quarantaene: a buffer whose IOTLB invalidation counts as not confirmed is held back, and
 #    given back after the next confirmed invalidation of its domain;
+#  - iommu domaene: the entry of virtio-rng names the table of another device - found and put right (7.27);
 #  - iommu probe: virtio-rng is offered a page outside its domain - the unit blocks the write and
 #    the fault event (an interrupt of its own) reports it;
 #  - iommu grenze: a buffer one page over the quarantine's limit whose invalidation counts as not
@@ -36,12 +37,13 @@ IOMMU_DEV="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
 MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU_DEV" DEV="virtio-blk-pci$V" NIC="virtio-net-pci$V" \
   QARGS="-device virtio-rng-pci$V -netdev user,id=n2 -device e1000,netdev=n2" SMP="${SMP:-2}" timeout 600 \
   python3 tools/kern-test/qtest.py "$IMG" "/bin/kerntest" "iommu" "/bin/geraetetest" "iommu quarantaene" \
-  "iommu probe" "iommu grenze" "iommu fehlertest" > "$LOG" 2>&1 || true
+  "iommu domaene" "iommu probe" "iommu grenze" "iommu fehlertest" > "$LOG" 2>&1 || true
 fail=0
 for expect in "unit(s) on, DMA protection" " queued-invalidation" \
   "interrupt remapping on at 1 unit(s): 256 entries, compatibility format blocked" \
   "unterbrechungs-umleitung: an" "[iommu] fault events: vector" "no device gets the whole RAM" \
   "Ergebnis: ALLES OK" "iommu quarantaene: unbestaetigt -> gehalten, bestaetigt -> freigegeben (ok)" \
+  "iommu domaene: fremde tabelle erkannt, eintrag wiederhergestellt (ok)" \
   "iommu probe: fremde seite unberuehrt (getrennt)" \
   "iommu fehlertest: unbestaetigtes austragen -> fehler, bus-master aus (ok)" \
   "quarantine over its limit (4096 pages): device"; do

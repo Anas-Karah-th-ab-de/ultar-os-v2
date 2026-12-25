@@ -15,8 +15,12 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
 
+pub mod bild;
 pub mod irq;
+mod neustart;
 mod strom;
+pub use neustart::{mute, watch};
+pub use strom::Position;
 use strom::Ring;
 
 pub struct Drv;
@@ -65,6 +69,10 @@ struct Hda {
     adc: Option<u8>,
     /// A program holds `/dev/ultar/pcm`.
     offen: bool,
+    neu: neustart::Neuanfang,
+    /// The codec of the display beside this controller, once it was looked for.
+    bild: Option<bild::Bild>,
+    looked: bool,
 }
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
@@ -327,18 +335,7 @@ impl Driver for Drv {
         let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?;
         d.enable();
         let m = bar.addr;
-        // Controller zurücksetzen (4.2.2): CRST 0 → 1, danach brauchen Codecs mindestens 521 µs
-        w32(m + GCTL, r32(m + GCTL) & !1);
-        if !wait(|| r32(m + GCTL) & 1 == 0, 100) {
-            return Err("Rücksetzen hängt".into());
-        }
-        crate::arch::sleep_us(200);
-        w32(m + GCTL, r32(m + GCTL) | 1);
-        if !wait(|| r32(m + GCTL) & 1 != 0, 100) {
-            return Err("Controller kommt nicht aus dem Rücksetzen".into());
-        }
-        crate::arch::sleep_us(2000);
-        w32(m + INTCTL, 0);
+        neustart::zuruecksetzen(m)?;
         match irq::setup(d, m) {
             Ok(v) => crate::kprintln!("[hda] interrupt vector {v:#x}"),
             Err(e) => crate::kprintln!("[hda] no interrupt ({e})"),
@@ -370,7 +367,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false };
+        let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -379,7 +376,7 @@ impl Driver for Drv {
     /// A program holds `/dev/ultar/pcm` of this card.
     fn in_use(&self, d: &PciDev) -> bool {
         let m = d.bars[0].map_or(0, |b| b.addr);
-        HDA.lock().as_ref().is_some_and(|h| h.m == m && h.offen)
+        HDA.lock().as_ref().is_some_and(|h| h.m == m && (h.offen || h.bild.as_ref().is_some_and(bild::Bild::in_use)))
     }
     /// Teardown: the card leaves the sound output first, then its interrupt and streams stop and the controller goes
     /// into reset (4.2.2: CRST = 0, confirmed: no DMA of streams or command rings), then its buffers go back.
@@ -392,16 +389,18 @@ impl Driver for Drv {
         irq::release(m);
         if let Some(h) = &card {
             h.pcm_stop();
+            h.bild.iter().for_each(|b| b.ring.stop());
         }
         w8(m + CORBCTL, 0);
         w8(m + RIRBCTL, 0);
         w32(m + GCTL, r32(m + GCTL) & !1);
-        if !wait(|| r32(m + GCTL) & 1 == 0, 100) {
+        if !wait(|| r32(m + GCTL) & 1 == 0 || r32(m + GCTL) == u32::MAX, 100) {
             return Err("controller does not enter reset".into());
         }
         if let Some(h) = card {
             dma_free(h.corb, 1);
-            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(h.inn.iter().map(|r| (r, strom::RING_PAGES))) {
+            let others = h.inn.iter().chain(h.bild.iter().map(|b| &b.ring)).map(|r| (r, strom::RING_PAGES));
+            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(others) {
                 dma_free(r.bdl, 1);
                 dma_free(r.buf, pages);
             }
@@ -522,6 +521,14 @@ pub fn pcm_writable() -> bool {
     match HDA.lock().as_mut() {
         Some(h) => h.pcm_writable(),
         None => super::gen_ac97::pcm_writable(),
+    }
+}
+
+/// Where the open streams are (`None`: no card).
+pub fn pcm_position() -> Option<Position> {
+    match HDA.lock().as_mut() {
+        Some(h) => Some(h.pcm_position()),
+        None => super::gen_ac97::pcm_position(),
     }
 }
 

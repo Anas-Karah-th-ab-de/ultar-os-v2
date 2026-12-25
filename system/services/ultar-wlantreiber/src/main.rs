@@ -79,6 +79,11 @@ impl Platform for Card {
         self.bufs.lock().ok()?.insert(addr, b);
         Some(addr)
     }
+    fn dma_reset(&self) {
+        if let Ok(mut bufs) = self.bufs.lock() {
+            bufs.clear();
+        }
+    }
     fn dma_write(&self, addr: u64, bytes: &[u8]) {
         if self.with(addr, bytes.len(), |b, off| b.write_bytes(off, bytes)) != Some(true) {
             say(&format!(

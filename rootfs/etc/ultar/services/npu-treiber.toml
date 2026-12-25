@@ -18,7 +18,7 @@ geraete = ["8086:7d1d", "8086:ad1d"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 # firmware (about 4 MiB read), its run-time memory and the MMU tables (DMA buffers of the handle,

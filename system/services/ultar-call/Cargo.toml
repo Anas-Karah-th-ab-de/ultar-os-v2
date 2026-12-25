@@ -41,4 +41,8 @@ path = "src/lib.rs"
 name = "ultar-calld"
 path = "src/bin/ultar-calld.rs"
 [dev-dependencies]
+# (examples/pcmtest: where the sound of the kernel's node is)
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
+# (examples/kameratest: the uncompressed pictures of a camera without MJPEG)
+ultar-uvc = { path = "../../../drivers/kernel/uvc" }
 tempfile = "3"

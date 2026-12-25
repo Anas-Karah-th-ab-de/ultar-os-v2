@@ -2980,6 +2980,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         }
         _ => {}
     }
+    if let Some(r) = crate::svcdev::pcm::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     if let Some(r) = crate::svcdev::tun::sys_ioctl(fd, req, arg) {
         return r;
     }

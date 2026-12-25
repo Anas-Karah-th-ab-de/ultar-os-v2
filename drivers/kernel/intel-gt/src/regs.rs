@@ -61,6 +61,8 @@ pub const GT_VDBOX_MASK: u32 = genmask(7, 0);
 pub const GDRST: u32 = 0x941c;
 /// Reset the GuC.
 pub const GRDOM_GUC: u32 = 1 << 3;
+/// `GDRST`: engines, GuC and what lies between them.
+pub const GRDOM_FULL: u32 = 1 << 0;
 
 /// Power-management interrupt mask.
 pub const PMINTRMSK: u32 = 0xa168;

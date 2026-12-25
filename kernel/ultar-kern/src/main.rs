@@ -90,6 +90,7 @@ mod paging;
 mod panik;
 mod percpu;
 mod pci;
+mod pcie;
 mod perm;
 mod pipe;
 mod proc;
@@ -197,6 +198,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { kpti::firmware_phase(image, st) };
     // SAFETY: as above (owner's choice for machines without VT-d, \ultar\dma-schutz, iommu.rs).
     unsafe { iommu::firmware_phase(image, st) };
+    // SAFETY: as above (the port the system was started through stays open, pcie/aussen.rs).
+    unsafe { efi::startweg::firmware_phase(image, st) };
     // SAFETY: as above (devices for driver processes, \ultar\treiberprozess, drivers/mod.rs).
     unsafe { drivers::firmware_phase(image, st) };
     // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
@@ -327,6 +330,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
+    devices::acpi::init(boot.rsdp);
+    let devs = pcie::aussen::keep_out(devs);
     wachhund::init(&devs);
     bootslot::report_trial();
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
@@ -337,6 +342,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
+    pcie::start();
     grafik::ersatz_einrichten();
     // disk controllers handed to a driver process: the driver the kernel carries starts now,
     // before the disks are read (proc/carried.rs)

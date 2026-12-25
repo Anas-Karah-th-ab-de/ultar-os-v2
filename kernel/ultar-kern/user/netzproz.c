@@ -118,8 +118,9 @@ int main(int argc, char **argv) {
             if (argc >= 3 && sscanf(argv[2], "%4x:%4x", &v, &d) == 2) win = (unsigned long)v << 16 | d;
             long w = syscall(SYS_prctl, 0x554c520aUL, win, 0, 0, 0);
             long r = -1;
-            for (int devfn = 0; devfn < 32 * 8 && r != -EBUSY; devfn++) {
-                r = syscall(SYS_ioctl, fd, 0x55504301UL, (unsigned long)devfn);
+            /* (bus << 8 | device << 3 | function: also behind a port, pci-hotplug.sh) */
+            for (int at = 0; at < 16 * 256 && r != -EBUSY; at++) {
+                r = syscall(SYS_ioctl, fd, 0x55504301UL, (unsigned long)at);
                 if (r < 0) r = -errno;
                 else break;
             }

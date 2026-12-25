@@ -1,7 +1,7 @@
 //! Camera bridge of a device handle: the USB camera behind a USB host controller's driver process
 //! (`ultar-usbtreiber`) gives its pictures to the node `/dev/ultar/kamera` (`svcdev/kamera.rs`),
-//! which stays in the kernel with its right, its single opener and its rules (one whole JPEG per
-//! read, only the newest picture). The kernel's own camera driver (`drivers/gen_xhci/uvc.rs`) goes
+//! which stays in the kernel with its right, its single opener and its rules (one whole picture per
+//! read, only the newest one). The kernel's own camera driver (`drivers/gen_xhci/uvc.rs`) goes
 //! first: the bridge serves the node only while no camera of the kernel is there.
 //!
 //! The process announces the camera (`UPCI_CAM_ATTACH`, argument: the small and the full picture
@@ -11,8 +11,8 @@
 //! program opened or closed the node.
 //!
 //! What crosses is the picture as the camera made it: the kernel checks the length (at most
-//! [`MAX_PICTURE`]) and the JPEG start, nothing else; the program reading it (the call service)
-//! decodes it. The camera outlives its process: while nobody drives it the node stays and `open`
+//! [`MAX_PICTURE`]) and the JPEG start, or the head of an uncompressed one, nothing else; the program reading it (the
+//! camera service) decodes it. The camera outlives its process: while nobody drives it the node stays and `open`
 //! gives `ENODEV`.
 
 use super::super::{EBUSY, EFAULT, EINVAL, ENODEV};
@@ -37,7 +37,7 @@ pub const UPCI_CAM_DETACH: u64 = 0x5550_431a;
 /// Bit of the `read` mask: a program opened or closed the node.
 pub const CAM_BIT: u64 = 1 << 60;
 /// Largest picture taken (as the kernel's driver).
-pub const MAX_PICTURE: usize = 1 << 20;
+pub const MAX_PICTURE: usize = ultar_uvc::PICTURE_MAX;
 
 /// Why the node cannot be opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -64,7 +64,7 @@ struct Camera {
     taken: AtomicU64,
     /// Picture sizes the process named, for the device list.
     sizes: AtomicU64,
-    /// Pictures delivered and refused (too large, not a JPEG).
+    /// Pictures delivered and refused (too large, neither a JPEG nor a whole uncompressed one).
     pictures: AtomicU64,
     refused: AtomicU64,
 }
@@ -213,7 +213,7 @@ fn deliver(c: &Camera, arg: u64) -> i64 {
         return len as i64;
     }
     let Some(pic) = with(|p| proc::read_user(p.space(), buf, len)).flatten() else { return -EFAULT };
-    if pic[..2] != [0xFF, 0xD8] {
+    if !ultar_uvc::usable(&pic) {
         c.refused.fetch_add(1, Ordering::Relaxed);
         return -EINVAL;
     }

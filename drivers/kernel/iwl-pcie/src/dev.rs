@@ -314,6 +314,10 @@ impl Wlan {
 
     /// Einen fertigen Rahmen einreihen: Sendebefehl (`len`, `flags`, `offload`), Kopf, Auffüllung, Rumpf.
     fn tx(&mut self, data: bool, header: &[u8], body: &[u8], flags: u16) -> Result<(), String> {
+        if self.dead {
+            // der Ring gehört einer Firmware, die nicht mehr läuft (und sein Speicher gleich dem nächsten Lauf)
+            return Err(String::from("firmware stopped, restart pending"));
+        }
         let pad = if !header.len().is_multiple_of(4) { 2 } else { 0 };
         let len = (header.len() + body.len()) as u16;
         let mut offload = ((header.len() / 2) as u32) << 8;
@@ -486,33 +490,12 @@ pub fn poll() {
         None => false,
     };
     if dead {
-        restart();
+        crate::lauf::restart();
     }
-}
-
-/// Wiederanlauf nach einem Firmware-Absturz: frühestens alle 3 s, höchstens `MAX_RESTARTS` Mal in
-/// Folge ohne eine gelungene Verbindung dazwischen (dann bleibt die Karte aus).
-fn restart() {
-    use core::sync::atomic::Ordering;
-    let now = crate::platform().now_ms();
-    if now < NEXT_RESTART.load(Ordering::Relaxed) || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS {
-        return;
-    }
-    NEXT_RESTART.store(now + 3000, Ordering::Relaxed);
-    RESTARTS.fetch_add(1, Ordering::Relaxed);
-    crate::platform().restart();
-}
-
-/// Eine Verbindung steht: die Zählung der Wiederanläufe beginnt neu.
-pub fn healthy() {
-    RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
 }
 
 /// Senderahmen, die verloren gingen, weil die Karte belegt war.
 pub static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
-const MAX_RESTARTS: u32 = 5;
 
 
 /// Mit der Karte arbeiten (wartet auf die Sperre).

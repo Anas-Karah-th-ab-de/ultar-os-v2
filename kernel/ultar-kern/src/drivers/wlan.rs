@@ -7,7 +7,7 @@ use crate::svcdev::pci::wlan as bridge;
 use alloc::string::String;
 use alloc::vec::Vec;
 pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
-use ultar_iwl_pcie::dev as kern;
+use ultar_iwl_pcie::{dev as kern, lauf};
 use ultar_iwl_pcie::wire::{Answer, Request};
 use ultar_iwl::frame::Bss;
 use ultar_iwl::Mac;
@@ -25,9 +25,9 @@ fn done(a: Result<Answer, String>) -> Result<(), String> {
 pub fn present() -> bool {
     in_kernel() || bridge::present()
 }
-/// Ereignisse warten auf nl80211, auch wenn der Treiberprozess gerade fehlt (sein Trennen).
+/// Ereignisse warten auf nl80211, auch wenn die Karte abgemeldet ist oder der Treiberprozess gerade fehlt (sein Trennen).
 pub fn events_waiting() -> bool {
-    !in_kernel() && bridge::events_waiting()
+    !in_kernel() && (lauf::left() || bridge::events_waiting())
 }
 pub fn mac() -> Option<Mac> {
     if in_kernel() {
@@ -124,7 +124,7 @@ pub fn try_next_event() -> Option<Event> {
     if in_kernel() {
         kern::try_next_event()
     } else {
-        bridge::next_event()
+        lauf::left_event().or_else(bridge::next_event)
     }
 }
 /// Zustand für `/proc/ultar/wlan`.

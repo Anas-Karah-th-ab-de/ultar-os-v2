@@ -50,6 +50,7 @@ pub mod forcewake;
 pub mod freq;
 pub mod fw;
 pub mod guc;
+pub mod halt;
 pub mod hwconfig;
 pub mod hxg;
 pub mod ident;

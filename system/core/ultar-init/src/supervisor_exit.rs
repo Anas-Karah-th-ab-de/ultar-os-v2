@@ -19,12 +19,15 @@ const DRAIN_READS: usize = 64;
 
 /// The state after a failure that is restarted: the back-off `pause`, or – after a crash
 /// loop (`None`) – given up, except for an essential service, which waits the longest
-/// back-off and tries again for ever.
+/// back-off and tries again for ever, and a driver, which does so after a longer rest.
 fn after_failure(restart: Restart, pause: Option<Duration>, now: Instant) -> UnitState {
     match (pause, restart) {
         (Some(pause), _) => UnitState::Backoff { until: now + pause },
         (None, Restart::Essential) => UnitState::Backoff {
             until: now + crate::unit::MAX_BACKOFF,
+        },
+        (None, Restart::Driver) => UnitState::Backoff {
+            until: now + crate::unit::DRIVER_REST,
         },
         (None, _) => UnitState::Failed,
     }
@@ -133,9 +136,10 @@ impl Supervisor {
         let ok = exit == Exit::Code(0);
         let failing = std::mem::take(&mut unit.failing);
         let requested = matches!(unit.state, UnitState::Stopping { .. }) && !failing;
+        let mut rests = false;
         let restart = match unit.spec.life.restart {
             Restart::Always | Restart::Essential => true,
-            Restart::OnFailure => !ok || failing,
+            Restart::OnFailure | Restart::Driver => !ok || failing,
             Restart::Never => false,
         };
         unit.state = if shutting_down {
@@ -159,6 +163,7 @@ impl Supervisor {
             let pause = unit.note_failure(ran, now);
             if pause.is_none() {
                 unit.reason = Some("crash_loop".into());
+                rests = unit.spec.life.restart == Restart::Driver;
             }
             after_failure(unit.spec.life.restart, pause, now)
         };
@@ -174,8 +179,12 @@ impl Supervisor {
             unit.state = UnitState::Waiting;
         }
         if unit.state == UnitState::Failed {
-            let line = format!("failed {name} reason=crash_loop");
-            self.note(&line);
+            self.note(&format!("failed {name} reason=crash_loop"));
+        } else if rests {
+            let rest = crate::unit::DRIVER_REST.as_secs();
+            self.note(&format!(
+                "failed {name} reason=crash_loop next_try_s={rest}"
+            ));
         }
     }
 
@@ -303,6 +312,11 @@ mod tests {
             UnitState::Backoff { until: now + long }
         );
         assert_eq!(after_failure(Restart::Always, None, now), UnitState::Failed);
+        let rest = crate::unit::DRIVER_REST;
+        assert_eq!(
+            after_failure(Restart::Driver, None, now),
+            UnitState::Backoff { until: now + rest }
+        );
         let short = Duration::from_millis(200);
         assert_eq!(
             after_failure(Restart::Always, Some(short), now),

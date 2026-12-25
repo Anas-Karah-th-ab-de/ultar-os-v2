@@ -29,6 +29,7 @@
 //! * [`amd`]: AMD-Vi – the device table entries, commands, interrupt remapping entries and event
 //!   log of an AMD IOMMU, and the IVRS parser (which unit translates which device, aliases, unity
 //!   regions). The page tables are [`table`] with [`table::Format::AmdVi`].
+//! * [`kontext`]: the entry that points a device at its domain against what the kernel wrote there.
 //! * [`stop`]: devices whose DMA the kernel stopped and why, and what a device handle's teardown
 //!   decides (buffers freed or kept, the device stopped as hung) – fail-closed.
 //! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
@@ -51,6 +52,7 @@ pub mod gcmd;
 pub mod hang;
 pub mod inval;
 pub mod irte;
+pub mod kontext;
 pub mod policy;
 pub mod persist;
 pub mod qi;

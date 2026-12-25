@@ -16,6 +16,10 @@ pub struct Sim {
     pub regs: BTreeMap<Reg, u32>,
     /// Every write in order.
     pub writes: Vec<(Reg, u32)>,
+    /// Reads so far; after `gone_after` of them nobody answers any more.
+    pub reads: u64,
+    /// See `reads`.
+    pub gone_after: Option<u64>,
     delayed: BTreeMap<Reg, (u32, u32)>,
     hooks: BTreeMap<Reg, Hook>,
     now: u64,
@@ -64,6 +68,10 @@ impl Sim {
 
 impl Hw for Sim {
     fn read(&mut self, reg: Reg) -> u32 {
+        self.reads += 1;
+        if self.gone_after.is_some_and(|n| self.reads > n) {
+            return u32::MAX;
+        }
         if let Some((n, v)) = self.delayed.get_mut(&reg) {
             if *n == 0 {
                 let v = *v;
@@ -77,6 +85,9 @@ impl Hw for Sim {
     }
 
     fn write(&mut self, reg: Reg, val: u32) {
+        if self.gone_after.is_some_and(|n| self.reads > n) {
+            return;
+        }
         self.writes.push((reg, val));
         self.regs.insert(reg, val);
         if let Some(mut h) = self.hooks.remove(&reg) {

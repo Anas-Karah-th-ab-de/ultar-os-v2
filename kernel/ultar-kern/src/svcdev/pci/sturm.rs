@@ -16,6 +16,9 @@ static HOLDER: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 /// Per slot: bus << 16 | device << 8 | function, + 1 (0: free).
 static ADDR: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
 
+/// The devices a process bound so far ([`key`]) and when it did so first (ms since the start of the kernel).
+static FIRST: spin::Mutex<[(u32, u64); SLOTS]> = spin::Mutex::new([(0, 0); SLOTS]);
+
 /// Per slot: the DMA faults of its device since it was bound.
 static FAULTS: spin::Mutex<[Faults; SLOTS]> = spin::Mutex::new([const { Faults::NONE }; SLOTS]);
 /// Driver processes ended because their device kept faulting (`/proc/ultar/pci-griffe`).
@@ -30,6 +33,17 @@ pub(super) fn bound(slot: usize, tgid: u64, bdf: (u8, u8, u8)) {
     FAULTS.lock()[slot] = Faults::NONE;
     HOLDER[slot].store(tgid, Ordering::Release);
     ADDR[slot].store(key(bdf), Ordering::Release);
+    let mut first = FIRST.lock();
+    if !first.iter().any(|f| f.0 == key(bdf)) {
+        if let Some(free) = first.iter_mut().find(|f| f.0 == 0) {
+            *free = (key(bdf), crate::arch::uptime_ms());
+        }
+    }
+}
+
+/// When a process first bound the device (ms since the start of the kernel).
+pub fn first_bound(bdf: (u8, u8, u8)) -> Option<u64> {
+    FIRST.lock().iter().find(|f| f.0 == key(bdf)).map(|f| f.1)
 }
 
 /// The process group that holds `slot` (0: free).
@@ -76,6 +90,31 @@ pub fn dma_fehler(bus: u8, dev: u8, func: u8) {
     ENDED.fetch_add(1, Ordering::Relaxed);
     crate::kprintln!("[pci-griff] {bus:02x}:{dev:02x}.{func}: anhaltende dma-fehler - treiberprozess {tgid} wird beendet");
     crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
+}
+
+/// The device `bus:dev.func` worked with the domain of another one (`iommu/kontext.rs`, the entry is right again):
+/// what it read and wrote meanwhile nobody knows, so the driver process holding it ends and the teardown resets it.
+/// Called like [`dma_sturm`].
+pub fn falsche_domaene(bus: u8, dev: u8, func: u8) {
+    let Some((_, tgid)) = slot_of((bus, dev, func)) else { return };
+    let cmd = crate::pci::read32(bus, dev, func, 4) & 0xffff;
+    crate::pci::write32(bus, dev, func, 4, cmd & !(1 << 2));
+    crate::kprintln!("[pci-griff] {bus:02x}:{dev:02x}.{func}: falsche domaene - treiberprozess {tgid} wird beendet");
+    crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
+}
+
+/// The kernel needs the device back (it leaves its slot, or what leads to it failed): the driver process that holds it
+/// ends, its handle's teardown lets go of the device ([`holds`]). `false`: nobody holds it. Called like [`dma_sturm`].
+pub fn take_back(bdf: (u8, u8, u8)) -> bool {
+    let Some((_, tgid)) = slot_of(bdf) else { return false };
+    crate::kprintln!("[pci-griff] {:02x}:{:02x}.{}: geraet geht an den kern zurueck - treiberprozess {tgid} wird beendet", bdf.0, bdf.1, bdf.2);
+    crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
+    true
+}
+
+/// Whether a handle still holds the device.
+pub fn holds(bdf: (u8, u8, u8)) -> bool {
+    super::HELD.lock().contains(&bdf)
 }
 
 /// The IOMMU stopped the device `bus:dev.func` for a fault storm: the driver process holding it ends.

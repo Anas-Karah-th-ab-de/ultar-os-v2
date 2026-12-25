@@ -4,6 +4,7 @@
 
 use crate::chan::{Cfg, Chan};
 use crate::cm::{Cm, Policy};
+use crate::consent::{Access, Device};
 use crate::ctl::{ErrorCode, Space};
 use crate::error::Error;
 use crate::hopid::fixed;
@@ -27,7 +28,7 @@ fn setup() -> (Fab, Chan<SimLink, SimLink>) {
 
 const DEFAULT: Policy = Policy {
     usb3: true,
-    pcie: false,
+    pcie: Access::Asked,
     dp: true,
 };
 
@@ -142,7 +143,7 @@ fn dp_is_set_up(f: &Fab, d: usize) {
 fn unplug_tears_everything_down() {
     let (f, mut c) = setup();
     let mut cm = Cm::new(Policy {
-        pcie: true,
+        pcie: Access::Always,
         ..DEFAULT
     });
     cm.start(&mut c).unwrap();
@@ -176,25 +177,127 @@ fn unplug_tears_everything_down() {
     assert_eq!(t, vec![(Kind::Usb3, 13), (Kind::Pcie, 9)]);
 }
 
+/// Whether router `d` of the simulation has its PCIe adapter on.
+fn pcie_on(f: &Fab, d: usize) -> bool {
+    adp(f, d, 8, 0x39) & proto::PE != 0
+}
+
 #[test]
-fn pcie_only_on_request() {
+fn a_tunnel_of_the_firmware_does_not_stand_in_for_a_yes() {
+    let (f, mut c) = setup();
+    // the firmware's manager ran before: a dock at port 1 with all its tunnels
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    let mut before = Cm::new(Policy { pcie: Access::Always, ..DEFAULT });
+    before.start(&mut c).unwrap();
+    before.poll(&mut c);
+    assert!(pcie_on(&f, d) && entry(&f, 0, 8, fixed::PCIE).enable);
+    let uid = f.borrow().routers[d].uid();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    assert!(!pcie_on(&f, d) && adp(&f, 0, 8, 0x39) & proto::PE == 0);
+    assert!(!entry(&f, 0, 8, fixed::PCIE).enable && !entry(&f, d, 8, fixed::PCIE).enable);
+    assert_eq!(cm.waiting().len(), 1);
+    // the others are there again, and the control paths were not touched
+    let kinds: Vec<Kind> = cm.tunnels.iter().map(|t| t.kind).collect();
+    assert_eq!(kinds, [Kind::Usb3, Kind::Dp]);
+    assert!(cm.log.iter().any(|l| l.contains("were on before the start")));
+    assert!(cm.allow(&mut c, uid) && pcie_on(&f, d));
+}
+
+#[test]
+fn pcie_only_after_a_yes_to_this_device() {
     let (f, mut c) = setup();
     let mut cm = Cm::new(DEFAULT);
     cm.start(&mut c).unwrap();
     let d = add_dock(&f, false);
+    let uid = f.borrow().routers[d].uid();
     f.borrow_mut().plug(0, 1, d, 10_000);
     cm.poll(&mut c);
+    assert!(!pcie_on(&f, d) && f.borrow().hop(0, 8, fixed::PCIE) == [0, 0]);
+    let name = "Example Corp Dock with a long name for two reads and more".into();
+    let want = Device { route: Route(1), uid, vendor: 0x8087, device: 0x5786, name };
+    assert_eq!(cm.waiting(), [want]);
+    assert!(cm.log.iter().any(|l| l.contains("pcie waits for a yes")));
+    // a yes to another device changes nothing
+    assert!(cm.allow(&mut c, uid ^ 1) && !pcie_on(&f, d));
+    assert!(cm.allow(&mut c, uid));
+    assert!(pcie_on(&f, d) && cm.waiting().is_empty());
+    assert_eq!([0, 1].map(|n| cm.pcie_at(n)), [true, false]);
+    // pulled and put in at another port: it is known
+    f.borrow_mut().unplug(0, 1);
+    cm.poll(&mut c);
+    let again = add_dock(&f, false);
+    f.borrow_mut().routers[again].set_uid(uid);
+    f.borrow_mut().plug(0, 3, again, 10_000);
+    cm.poll(&mut c);
+    assert!(pcie_on(&f, again) && cm.waiting().is_empty());
+    assert_eq!((cm.tunneled().len(), cm.tunneled()[0].uid, cm.host_port(Route(3))), (1, uid, Some(1)));
+    assert_eq!([0, 1].map(|n| cm.pcie_at(n)), [false, true]);
+    // a no takes the tunnel away, the others stay
+    cm.forbid(&mut c, uid);
+    assert!(!pcie_on(&f, again) && cm.tunnels.iter().any(|t| t.kind == Kind::Usb3));
+    assert_eq!(cm.waiting().len(), 1);
+}
+
+#[test]
+fn a_device_behind_one_nobody_allowed_waits_for_both() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let (first, second) = (add_dock(&f, false), add_dock(&f, false));
+    let ids = [first, second].map(|r| f.borrow().routers[r].uid());
+    f.borrow_mut().plug(0, 1, first, 10_000);
+    cm.poll(&mut c);
+    f.borrow_mut().plug(first, 3, second, 10_000);
+    cm.poll(&mut c);
+    assert_eq!(cm.waiting().len(), 2);
+    // (this dock has no PCIe port of its own to lead further: only its own functions come)
+    cm.allow(&mut c, ids[1]);
+    assert!(!pcie_on(&f, first) && !pcie_on(&f, second), "its way leads through one without a yes");
+    cm.allow(&mut c, ids[0]);
+    assert!(pcie_on(&f, first));
+    cm.forbid(&mut c, ids[0]);
     assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
-    assert_eq!(f.borrow().hop(0, 8, fixed::PCIE), [0, 0]);
-    cm.set_pcie(&mut c, true);
-    assert!(cm
-        .tunnels
-        .iter()
-        .any(|t| t.kind == Kind::Pcie && t.src == (Route::HOST, 8)));
-    assert_ne!(adp(&f, d, 8, 0x39) & proto::PE, 0);
-    cm.set_pcie(&mut c, false);
-    assert!(cm.tunnels.iter().all(|t| t.kind != Kind::Pcie));
-    assert_eq!(adp(&f, d, 8, 0x39) & proto::PE, 0);
+}
+
+#[test]
+fn a_device_without_an_id_cannot_be_allowed() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    for id in [0, u64::MAX] {
+        let d = add_dock(&f, false);
+        f.borrow_mut().routers[d].set_uid(id);
+        f.borrow_mut().plug(0, 1, d, 10_000);
+        cm.poll(&mut c);
+        assert!(!cm.allow(&mut c, id) && !pcie_on(&f, d));
+        f.borrow_mut().unplug(0, 1);
+        cm.poll(&mut c);
+    }
+    // and the list ends
+    assert!((1..200).filter(|u| cm.allow(&mut c, *u)).count() == crate::consent::ALLOWED_MOST);
+}
+
+#[test]
+fn for_everybody_or_for_nobody() {
+    let (f, mut c) = setup();
+    let mut cm = Cm::new(Policy { pcie: Access::Never, ..DEFAULT });
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, false);
+    let uid = f.borrow().routers[d].uid();
+    f.borrow_mut().plug(0, 1, d, 10_000);
+    cm.poll(&mut c);
+    assert!(cm.waiting().is_empty(), "nobody is asked");
+    cm.allow(&mut c, uid);
+    assert!(!pcie_on(&f, d));
+    cm.set_access(&mut c, Access::Asked);
+    assert!(pcie_on(&f, d), "the yes from before counts");
+    cm.forbid(&mut c, uid);
+    cm.set_access(&mut c, Access::Always);
+    assert!(pcie_on(&f, d));
+    cm.set_access(&mut c, Access::Asked);
+    assert!(!pcie_on(&f, d) && cm.waiting().len() == 1);
 }
 
 #[test]
@@ -340,6 +443,63 @@ fn whole_stack_over_the_host_interface_rings() {
     assert_eq!(regs[&crate::nhi::RX_OPTIONS_BASE], 0xc000_0000);
     assert_eq!(regs[&(crate::nhi::RX_OPTIONS_BASE + 4)], 0xffff_ffff);
     assert_eq!(regs[&(crate::nhi::RX_RING_BASE + 12)], 0x0100_0008);
+}
+
+/// A running domain over the rings of a host interface, with a dock and its tunnels.
+fn running() -> (Rc<RefCell<SimNhi>>, Chan<Link<NhiRegs, Mem>, NhiClock>, Cm) {
+    let f = Rc::new(RefCell::new(Fabric::new(beelink_host())));
+    let mem = |base| Mem { base, bytes: Rc::new(RefCell::new(vec![0u8; ring_bytes(8)])) };
+    let (tx, rx) = (mem(0x1000_0000), mem(0x2000_0000));
+    let nhi = Rc::new(RefCell::new(SimNhi::new(f.clone(), vec![tx.clone(), rx.clone()])));
+    let mut link = Link::new(NhiRegs(nhi.clone()), 8, tx, rx).unwrap();
+    link.start();
+    let mut c = Chan::new(link, NhiClock(nhi.clone()));
+    let mut cm = Cm::new(DEFAULT);
+    cm.start(&mut c).unwrap();
+    let d = add_dock(&f, true);
+    f.borrow_mut().plug(0, 1, d, 20_000);
+    nhi.borrow_mut().deliver();
+    cm.poll(&mut c);
+    assert_eq!(cm.tunnels.len(), 2, "{:?}", cm.log);
+    (nhi, c, cm)
+}
+
+#[test]
+fn a_domain_that_is_shut_down_has_no_tunnel_and_no_ring() {
+    let (nhi, mut c, mut cm) = running();
+    assert!(nhi.borrow().rings_on());
+    assert!(cm.shut_down(&mut c));
+    assert!(cm.tunnels.is_empty() && !nhi.borrow().rings_on());
+}
+
+#[test]
+fn a_ring_that_stays_on_is_no_confirmation() {
+    let (nhi, mut c, mut cm) = running();
+    nhi.borrow_mut().stuck = true;
+    assert!(!cm.shut_down(&mut c));
+}
+
+#[test]
+fn gone_at_any_moment_the_teardown_ends_soon() {
+    let whole = {
+        let (nhi, mut c, mut cm) = running();
+        let before = nhi.borrow().accesses;
+        assert!(cm.shut_down(&mut c));
+        let after = nhi.borrow().accesses;
+        after - before
+    };
+    for n in 0..whole {
+        let (nhi, mut c, mut cm) = running();
+        let start = nhi.borrow().fabric.borrow().now;
+        {
+            let mut s = nhi.borrow_mut();
+            s.gone_after = Some(s.accesses + n);
+        }
+        assert!(cm.shut_down(&mut c), "after {n} of {whole}");
+        let took = nhi.borrow().fabric.borrow().now - start;
+        // every request notices it within a millisecond; without that each took three seconds
+        assert!(took < 2_000_000, "after {n}: {took} us");
+    }
 }
 
 #[test]

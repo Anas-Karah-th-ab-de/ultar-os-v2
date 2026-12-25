@@ -229,7 +229,7 @@ impl Driver for Drv {
     fn remove(&self, d: &PciDev) -> Result<()> {
         let m = Mmio { base: d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?.addr };
         m.w8(R_SWRESET, 0x01);
-        if !wait(|| m.r8(R_SWRESET) & 0x01 == 0, 100) {
+        if !wait(|| m.r8(R_SWRESET) & 0x01 == 0 || m.r8(R_SWRESET) == u8::MAX, 100) {
             return Err("SDHCI: reset hangs".into());
         }
         m.w8(R_PWRCTL, 0);

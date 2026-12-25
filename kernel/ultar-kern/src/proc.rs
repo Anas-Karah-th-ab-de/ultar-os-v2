@@ -1163,13 +1163,23 @@ fn kill_vordergrund() {
     }
 }
 
+/// When the service manager was started (ms since the start of the kernel; 0: not yet).
+static INIT_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// See [`INIT_SINCE`].
+pub fn init_since() -> u64 {
+    INIT_SINCE.load(Ordering::Relaxed)
+}
+
 /// Programm als PID 1 starten (ultar-init), wenn sonst nichts läuft (Hintergrund-Dienste ausgenommen)
 pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
     // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
+    let pid = spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)?;
+    INIT_SINCE.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
+    Ok(pid)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console

@@ -1,161 +1,89 @@
-//! The commands of the virtio-gpu control queue (virtio 1.2, 5.7.6): building a request in the
-//! request page, sending it and checking the answer. Moved unchanged out of `virtio_gpu.rs`.
+//! The commands of the control queue (virtio 1.2, 5.7.6): building a request and naming the answer it needs.
 
-use super::*;
+use super::device::{Answer, Device, HDR, SCANOUTS_MAX};
+use super::screen::sane;
 
-impl Gpu {
-    pub(super) fn put(&self, at: usize, value: u32) {
-        debug_assert!(at + 4 <= PAGE as usize);
-        // SAFETY: `request` is a page owned by this driver; `at` stays inside it (constants).
-        unsafe { write_volatile((self.request + at as u64) as *mut u32, value) }
-    }
+const CMD_GET_DISPLAY_INFO: u32 = 0x0100;
+const CMD_RESOURCE_CREATE_2D: u32 = 0x0101;
+const CMD_RESOURCE_UNREF: u32 = 0x0102;
+const CMD_SET_SCANOUT: u32 = 0x0103;
+const CMD_RESOURCE_FLUSH: u32 = 0x0104;
+const CMD_TRANSFER_TO_HOST_2D: u32 = 0x0105;
+const CMD_RESOURCE_ATTACH_BACKING: u32 = 0x0106;
+const CMD_GET_EDID: u32 = 0x010a;
+const RESP_OK_DISPLAY_INFO: u32 = 0x1101;
+const RESP_OK_EDID: u32 = 0x1104;
+/// Memory order B, G, R, X: what the console and `/dev/fb0` write (`Framebuffer::bgr`).
+const FORMAT_B8G8R8X8: u32 = 2;
 
-    pub(super) fn put64(&self, at: usize, value: u64) {
-        self.put(at, value as u32);
-        self.put(at + 4, (value >> 32) as u32);
-    }
+/// One `virtio_gpu_display_one`: rectangle (x, y, width, height), enabled, flags.
+const DISPLAY_ONE: usize = 24;
+const DISPLAY_INFO_LEN: usize = HDR + SCANOUTS_MAX as usize * DISPLAY_ONE;
+/// Size, padding and 1024 bytes of EDID.
+const EDID_RESP_LEN: usize = HDR + 8 + 1024;
 
-    pub(super) fn put_rect(&self, at: usize, x: u32, y: u32, width: u32, height: u32) {
-        self.put(at, x);
-        self.put(at + 4, y);
-        self.put(at + 8, width);
-        self.put(at + 12, height);
-    }
-
-    pub(super) fn get(&self, at: usize) -> u32 {
-        debug_assert!(at + 4 <= PAGE as usize);
-        // SAFETY: `response` is a page owned by this driver; `at` stays inside it (constants).
-        unsafe { read_volatile((self.response + at as u64) as *const u32) }
-    }
-
-    /// Starts a request of type `kind`: header and fixed part zeroed.
-    pub(super) fn begin(&self, kind: u32) {
-        // SAFETY: the first 64 bytes of the request page (the longest request is 48 bytes).
-        unsafe { core::ptr::write_bytes(self.request as *mut u8, 0, 64) };
-        self.put(0, kind);
-    }
-
-    /// Sends the request of `request_len` bytes and waits for an answer of type `want` with at
-    /// least `answer_len` bytes.
-    pub(super) fn run(&mut self, request_len: usize, answer_len: usize, want: u32) -> Answer<()> {
-        if self.stopped {
-            return Err(Fault::Stopped);
-        }
-        // SAFETY: the header of the response page; the device is idle (one request at a time).
-        unsafe { core::ptr::write_bytes(self.response as *mut u8, 0, HDR) };
-        let head = self.ctrl.submit(&[
-            Buf { addr: self.request, len: request_len as u32, write: false },
-            Buf { addr: self.response, len: answer_len as u32, write: true },
-        ]);
-        self.ctrl.kick();
-        let Some((id, written)) = self.ctrl.wait(TIMEOUT_MS) else {
-            // a late answer would be taken for the next request's: no further requests
-            self.stopped = true;
-            return Err(Fault::Timeout);
-        };
-        if id != head {
-            self.stopped = true;
-            return Err(Fault::Stray);
-        }
-        let kind = self.get(0);
-        if kind != want {
-            return Err(Fault::Refused(kind));
-        }
-        if (written as usize) < answer_len {
-            return Err(Fault::Short(written));
-        }
-        Ok(())
-    }
-
-    pub(super) fn run_plain(&mut self, request_len: usize) -> Answer<()> {
-        self.run(request_len, HDR, RESP_OK_NODATA)
-    }
-
-    /// Size of scanout `index` if the device has it enabled with a usable size.
-    pub(super) fn display_one(&self, index: u32) -> Option<(u32, u32)> {
-        let at = HDR + index as usize * DISPLAY_ONE;
-        let (mode, enabled) = ((self.get(at + 8), self.get(at + 12)), self.get(at + 16) != 0);
-        (enabled && sane(mode)).then_some(mode)
-    }
-
-    /// Reads the scanouts; `choose`: take the first enabled one as ours. Sets `preferred`.
-    pub(super) fn read_display(&mut self, choose: bool) -> Answer<()> {
+impl Device {
+    /// The displays of the host: the size each one is wished to have, `None` where it is off (or its size is no size).
+    pub(super) fn displays(&mut self) -> Answer<[Option<(u32, u32)>; SCANOUTS_MAX as usize]> {
         self.begin(CMD_GET_DISPLAY_INFO);
         self.run(HDR, DISPLAY_INFO_LEN, RESP_OK_DISPLAY_INFO)?;
-        if choose {
-            self.scanout = (0..self.scanouts).find(|i| self.display_one(*i).is_some()).unwrap_or(0);
+        let mut all = [None; SCANOUTS_MAX as usize];
+        for (i, one) in all.iter_mut().enumerate().take(self.scanouts as usize) {
+            let at = HDR + i * DISPLAY_ONE;
+            let (mode, enabled) = ((self.get(at + 8), self.get(at + 12)), self.get(at + 16) != 0);
+            *one = (enabled && sane(mode)).then_some(mode);
         }
-        self.preferred = self.display_one(self.scanout).unwrap_or(FALLBACK_MODE);
-        Ok(())
+        Ok(all)
     }
 
-    /// Reads the EDID of our scanout (kept only if it looks like one).
-    pub(super) fn read_edid(&mut self) -> Answer<()> {
-        self.edid.len = 0;
-        if self.features & F_EDID == 0 {
-            return Ok(());
-        }
-        self.begin(CMD_GET_EDID);
-        self.put(HDR, self.scanout);
+    /// Asks for the EDID of `scanout`: the size the device names; the bytes are read with [`Device::copy`].
+    pub(super) fn get_edid(&mut self, scanout: u32) -> Answer<u32> {
+        self.begin(CMD_GET_EDID).put(HDR, scanout);
         self.run(HDR + 8, EDID_RESP_LEN, RESP_OK_EDID)?;
-        let size = (self.get(HDR) as usize).min(EDID_MAX);
-        if size < EDID_BLOCK || size % EDID_BLOCK != 0 {
-            return Ok(());
-        }
-        // SAFETY: `size` <= EDID_MAX bytes behind header and size word, inside the response page.
-        unsafe { core::ptr::copy_nonoverlapping((self.response + HDR as u64 + 8) as *const u8, self.edid.bytes.as_mut_ptr(), size) };
-        if self.edid.bytes[..8] == [0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0] {
-            // the base block names its extension blocks; the device pads to its buffer size
-            self.edid.len = size.min((1 + usize::from(self.edid.bytes[126])) * EDID_BLOCK);
-        }
-        Ok(())
+        Ok(self.get(HDR))
     }
 
     pub(super) fn create(&mut self, id: u32, mode: (u32, u32)) -> Answer<()> {
-        self.begin(CMD_RESOURCE_CREATE_2D);
-        self.put(HDR, id);
-        self.put(HDR + 4, FORMAT_B8G8R8X8);
-        self.put(HDR + 8, mode.0);
-        self.put(HDR + 12, mode.1);
+        let r = self.begin(CMD_RESOURCE_CREATE_2D);
+        [id, FORMAT_B8G8R8X8, mode.0, mode.1].into_iter().enumerate().for_each(|(i, v)| r.put(HDR + 4 * i, v));
         self.run_plain(HDR + 16)
     }
 
-    /// Gives resource `id` the first `bytes` of the picture memory as its backing (one entry).
-    pub(super) fn attach(&mut self, id: u32, bytes: u32) -> Answer<()> {
-        self.begin(CMD_RESOURCE_ATTACH_BACKING);
-        self.put(HDR, id);
-        self.put(HDR + 4, 1);
-        self.put64(HDR + 8, self.backing.base);
-        self.put(HDR + 16, bytes);
+    /// Gives resource `id` the memory (first byte, size) as its backing (one entry).
+    pub(super) fn attach(&mut self, id: u32, (base, bytes): (u64, u32)) -> Answer<()> {
+        let r = self.begin(CMD_RESOURCE_ATTACH_BACKING);
+        r.put(HDR, id);
+        r.put(HDR + 4, 1);
+        r.put64(HDR + 8, base);
+        r.put(HDR + 16, bytes);
         self.run_plain(HDR + 24)
     }
 
-    /// Shows resource `id` on our scanout (`id` 0 turns the scanout off).
-    pub(super) fn show(&mut self, id: u32, mode: (u32, u32)) -> Answer<()> {
-        self.begin(CMD_SET_SCANOUT);
-        self.put_rect(HDR, 0, 0, mode.0, mode.1);
-        self.put(HDR + 16, self.scanout);
-        self.put(HDR + 20, id);
+    /// Shows resource `id` on `scanout` (`id` 0 turns it off).
+    pub(super) fn show(&mut self, scanout: u32, id: u32, mode: (u32, u32)) -> Answer<()> {
+        let r = self.begin(CMD_SET_SCANOUT);
+        r.put_rect(HDR, (0, 0), mode);
+        r.put(HDR + 16, scanout);
+        r.put(HDR + 20, id);
         self.run_plain(HDR + 24)
     }
 
     pub(super) fn unref(&mut self, id: u32) -> Answer<()> {
-        self.begin(CMD_RESOURCE_UNREF);
-        self.put(HDR, id);
+        self.begin(CMD_RESOURCE_UNREF).put(HDR, id);
         self.run_plain(HDR + 8)
     }
 
-    /// Copies `rows` full lines from line `y` on to the host and shows them.
-    pub(super) fn present(&mut self, y: u32, rows: u32) -> Answer<()> {
-        let (width, id) = (self.mode.0, self.resource);
-        self.begin(CMD_TRANSFER_TO_HOST_2D);
-        self.put_rect(HDR, 0, y, width, rows);
-        self.put64(HDR + 16, u64::from(y) * u64::from(width) * 4);
-        self.put(HDR + 24, id);
-        self.run_plain(HDR + 32)?;
-        self.begin(CMD_RESOURCE_FLUSH);
-        self.put_rect(HDR, 0, y, width, rows);
-        self.put(HDR + 16, id);
-        self.run_plain(HDR + 24)
+    /// Copies `rows` full lines of `width` pixels from line `y` on of resource `id` to the host and shows them; nobody waits for
+    /// the two answers ([`Device::answers`]).
+    pub(super) fn present(&mut self, id: u32, width: u32, y: u32, rows: u32) {
+        let r = self.next(CMD_TRANSFER_TO_HOST_2D);
+        r.put_rect(HDR, (0, y), (width, rows));
+        r.put64(HDR + 16, u64::from(y) * u64::from(width) * 4);
+        r.put(HDR + 24, id);
+        self.send(HDR + 32);
+        let r = self.next(CMD_RESOURCE_FLUSH);
+        r.put_rect(HDR, (0, y), (width, rows));
+        r.put(HDR + 16, id);
+        self.send(HDR + 24);
     }
 }

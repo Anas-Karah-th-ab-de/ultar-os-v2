@@ -14,6 +14,10 @@
 //! `read` mask says that something changed for the process: a program opened or closed the node,
 //! or wrote sound.
 //!
+//! Where the sound is (`PCM_POSITION` of the node, for the echo cancellation of a call): the process
+//! says after every turn where its card is (`UPCI_SND_POSITION`); the kernel adds its own queues
+//! and the time since then.
+//!
 //! What crosses is plain sample bytes: only lengths are checked here (whole frames, bounded
 //! queues). The kernel queue in front of the process holds at most 80 ms; the process runs at most
 //! 120 ms ahead of the card – together the 200 ms the node promised before. The card outlives its
@@ -22,6 +26,7 @@
 
 use super::super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV};
 use super::{key, Bound, EACCES, PENDING};
+use crate::drivers::gen_hda::Position;
 use crate::proc;
 use crate::syscall::with;
 use alloc::collections::VecDeque;
@@ -42,6 +47,9 @@ pub const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 pub const UPCI_SND_STATE: u64 = 0x5550_430f;
 /// The card of this handle is gone (a USB sound card unplugged): its node goes.
 pub const UPCI_SND_DETACH: u64 = 0x5550_4316;
+/// Says where the card is; argument: address of four `u64` in frames since the streams started, as in
+/// `PCM_POSITION` (`written`, `played`, `recorded`, `read`; `read`: handed over or lost).
+pub const UPCI_SND_POSITION: u64 = 0x5550_432d;
 /// Places: the HDA card behind `/dev/ultar/pcm`; place `USB + N` behind `/dev/ultar/pcm-usb<N>`.
 pub const HDA: usize = 0;
 pub const USB: usize = 1;
@@ -61,6 +69,9 @@ pub const OUT_MAX: usize = 15_360;
 const IN_MAX: usize = 65_536;
 /// Largest single fetch or delivery.
 const MAX_IO: usize = 65_536;
+/// Longest time the card is taken to have gone on since its process last said where it is (ns): a
+/// process that stands still must not make the place run away.
+const STALE_NS: u64 = 100_000_000;
 
 /// Why the node cannot be opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +98,8 @@ struct Card {
     open: AtomicBool,
     out: Mutex<VecDeque<u8>>,
     inn: Mutex<VecDeque<u8>>,
+    /// Where the process said its card is, and when (`uptime_ns`; 0: never). Locked after `out`/`inn`.
+    place: Mutex<(u64, Position)>,
     /// Bytes played and recorded through the bridge, recorded bytes dropped.
     played: AtomicU64,
     recorded: AtomicU64,
@@ -134,6 +147,7 @@ pub fn open(i: usize) -> Result<(), Refused> {
     }
     c.out.lock().clear();
     c.inn.lock().clear();
+    *c.place.lock() = (0, Position::default());
     c.nudge();
     Ok(())
 }
@@ -175,6 +189,30 @@ pub fn read(i: usize, out: &mut [u8]) -> usize {
     n
 }
 
+/// Where the streams of card `i` are: what its process said, the kernel's queues and the time since.
+/// `None`: no card, or its process has not said anything since the node was opened.
+pub fn position(i: usize) -> Option<Position> {
+    let c = card(i)?;
+    let (out, inn) = (c.out.lock(), c.inn.lock());
+    let (at, mut p) = *c.place.lock();
+    if at == 0 {
+        return None;
+    }
+    let ns = crate::arch::uptime_ns().saturating_sub(at).min(STALE_NS);
+    let since = ns * 48 / 1_000_000;
+    if c.plays.load(Ordering::Relaxed) {
+        p.played += since;
+        // (the card goes on with silence: what is written next comes after it)
+        p.written = p.written.max(p.played) + out.len() as u64 / 4;
+    }
+    if c.records.load(Ordering::Relaxed) {
+        // a card records in steps: what was handed over since it was asked is recorded, whatever the clock says
+        p.recorded = (p.recorded + since).max(p.read);
+        p.read = p.read.saturating_sub(inn.len() as u64 / 4);
+    }
+    Some(p)
+}
+
 /// Whether recorded sound waits.
 pub fn readable(i: usize) -> bool {
     card(i).is_some_and(|c| c.inn.lock().len() >= 4)
@@ -207,7 +245,7 @@ fn usb_place(addr: u16, local: u8) -> Option<usize> {
 /// request.
 pub fn split(req: u64) -> Option<(u64, u8)> {
     let base = req & !(0xf << CARD_SHIFT);
-    let known = matches!(base, UPCI_SND_ATTACH | UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH);
+    let known = matches!(base, UPCI_SND_ATTACH | UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH | UPCI_SND_POSITION);
     known.then_some((base, ((req >> CARD_SHIFT) & 0xf) as u8))
 }
 
@@ -229,6 +267,7 @@ fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
                 open: AtomicBool::new(false),
                 out: Mutex::new(VecDeque::new()),
                 inn: Mutex::new(VecDeque::new()),
+                place: Mutex::new((0, Position::default())),
                 played: AtomicU64::new(0),
                 recorded: AtomicU64::new(0),
                 lost: AtomicU64::new(0),
@@ -306,11 +345,14 @@ fn fetch(c: &Card, arg: u64) -> i64 {
         return -EINVAL;
     }
     let data: Vec<u8> = q.drain(..n).collect();
+    c.place.lock().1.written += n as u64 / 4;
     drop(q);
     if !with(|p| proc::write_user(p.space(), buf, &data)).unwrap_or(false) {
         // put it back in front: nothing is lost by a bad buffer
         let mut q = c.out.lock();
         data.iter().rev().for_each(|&x| q.push_front(x));
+        let mut place = c.place.lock();
+        place.1.written = place.1.written.saturating_sub(n as u64 / 4);
         return -EFAULT;
     }
     c.played.fetch_add(n as u64, Ordering::Relaxed);
@@ -330,6 +372,7 @@ fn deliver(c: &Card, arg: u64) -> i64 {
     }
     let mut q = c.inn.lock();
     q.extend(&data);
+    c.place.lock().1.read += len as u64 / 4;
     let over = q.len().saturating_sub(IN_MAX);
     if over > 0 {
         // whole frames: IN_MAX and every delivery are multiples of 4
@@ -342,6 +385,19 @@ fn deliver(c: &Card, arg: u64) -> i64 {
     len as i64
 }
 
+/// The process says where its card is.
+fn say_position(c: &Card, arg: u64) -> i64 {
+    let Some(b) = with(|p| proc::read_user(p.space(), arg, 32)).flatten() else { return -EFAULT };
+    let word = |i: usize| b[i * 8..i * 8 + 8].iter().rev().fold(0u64, |a, &x| a << 8 | u64::from(x));
+    let p = Position { written: word(0), played: word(1), recorded: word(2), read: word(3) };
+    // frames since the start: nothing near the end of the number range is a place
+    if [p.written, p.played, p.recorded, p.read].iter().any(|&w| w >> 48 != 0) {
+        return -EINVAL;
+    }
+    *c.place.lock() = (crate::arch::uptime_ns().max(1), p);
+    0
+}
+
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
 pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
     let (req, local) = split(req)?;
@@ -352,6 +408,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
     Some(match req {
         UPCI_SND_FETCH => fetch(&c, arg),
         UPCI_SND_DELIVER => deliver(&c, arg),
+        UPCI_SND_POSITION => say_position(&c, arg),
         UPCI_SND_DETACH => {
             // the node goes; a program that holds it gets ENODEV (the card is no longer found)
             let mut slot = CARDS[i].lock();
@@ -374,6 +431,7 @@ pub fn detach(slot: usize) {
             if c.holder.compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
                 c.out.lock().clear();
                 c.inn.lock().clear();
+                *c.place.lock() = (0, Position::default());
             }
         }
     }
