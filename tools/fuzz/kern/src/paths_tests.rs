@@ -51,7 +51,7 @@ fn a_path_asked_again_reads_nothing() {
         let ask = || {
             let there = fs.lookup(&format!("{DEEP}/datei")).is_some();
             let not = fs.lookup(&format!("/{DEEP}/keine")).is_some();
-            let time = fs.mtime(&format!("{DEEP}/datei")).is_some();
+            let time = fs.times(&format!("{DEEP}/datei")).is_some();
             let link = fs.link_at(&format!("{DEEP}/datei")).is_some();
             (there, not, time, link)
         };
@@ -160,7 +160,7 @@ fn says(fs: &Ext4, path: &str) -> String {
             first,
         )
     });
-    let (link, time, links) = (fs.link_at(path), fs.mtime(path), fs.ino_links(path));
+    let (link, time, links) = (fs.link_at(path), fs.times(path), fs.ino_links(path));
     format!("{node:?} {link:?} {time:?} {links:?}")
 }
 
@@ -193,7 +193,7 @@ fn change(fs: &Ext4, rng: &mut Rng) {
         11 => fs.set_attr(&p, mode, n as u32, 7),
         12 => fs.truncate(&p, n / 3).map(|_| ()),
         // piece by piece, and a change that is taken back as a whole
-        _ if n % 2 == 0 => fs.spool_begin(&p).and_then(|mut s| {
+        _ if n.is_multiple_of(2) => fs.spool_begin(&p).and_then(|mut s| {
             fs.spool_append(&mut s, &vec![b'p'; 8192])?;
             fs.spool_finish(s, 8192)
         }),
@@ -228,7 +228,7 @@ fn after_every_change_a_path_says_what_a_new_look_finds() {
                 fs.mkdir(f).unwrap();
             }
             let paths = watched();
-            let mut rng = Rng(0x25_12_2026 + i as u64);
+            let mut rng = Rng(0x2512_2026 + i as u64);
             let mut found = 0;
             for step in 0..200 {
                 change(fs, &mut rng);
