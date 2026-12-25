@@ -56,7 +56,12 @@ fn launcher(world: &World, told: &Told) {
             let _ = request.reply(&ListReply { apps });
         } else if let Ok(start) = request.decode::<Start>() {
             told.lock().unwrap().push(format!("start {}", start.app));
-            let _ = request.reply(&StartReply::default());
+            let _ = request.reply(&StartReply {
+                state: InstanceState::Running,
+                pid: 1,
+                already: false,
+                opened: false,
+            });
         }
     });
 }
