@@ -125,8 +125,13 @@ impl World {
 
     /// Clicks the entry of the open sheet.
     fn click_entry(&mut self) {
-        self.until("the entry", |s| s.entry.is_some());
-        let r = self.seen.lock().unwrap().entry.unwrap();
+        // (the sheet is laid out anew now and then: the place is the one of the look that had it)
+        let place = std::cell::Cell::new(None);
+        self.until("the entry", |s| {
+            place.set(s.entry);
+            s.entry.is_some()
+        });
+        let r = place.get().unwrap();
         let state = &self.comp.state;
         let popup = state.layers.iter().find(|k| {
             let role = state.surface(**k).map(|s| s.role);

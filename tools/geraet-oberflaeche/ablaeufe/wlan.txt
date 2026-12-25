@@ -25,6 +25,9 @@ pause 9
 rolle 0.6 0.6 90
 pause 2
 wenn =Vergessen :: klick =Vergessen
+pause 3
+# (rutschte die Liste gerade beim Klick, noch einmal)
+wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 # (im großen Fenster steht die Liste ganz da, im kleinen schneidet der Rand die erste Zeile ab)
 taste super+hoch
@@ -52,6 +55,9 @@ warte Zustand :: 30
 pause 9
 rolle 0.6 0.6 90
 pause 2
+wenn =Vergessen :: klick =Vergessen
+pause 3
+# (rutschte die Liste gerade beim Klick, noch einmal)
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 neu
@@ -198,6 +204,9 @@ warte Zustand :: 30
 pause 9
 rolle 0.6 0.6 90
 pause 2
+wenn =Vergessen :: klick =Vergessen
+pause 3
+# (rutschte die Liste gerade beim Klick, noch einmal)
 wenn =Vergessen :: klick =Vergessen
 weg =Vergessen :: 15
 root! (setsid sh /data/geraet-netz/netz-geraet.sh hotspot 90 > /tmp/hotspot.txt 2>&1 < /dev/null &)

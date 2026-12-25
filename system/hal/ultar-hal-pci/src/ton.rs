@@ -12,6 +12,7 @@ const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 const UPCI_SND_STATE: u64 = 0x5550_430f;
 const UPCI_SND_DETACH: u64 = 0x5550_4316;
 const UPCI_SND_POSITION: u64 = 0x5550_432d;
+const UPCI_SND_NAME: u64 = 0x5550_432e;
 /// Bits 16–19 of a request: the process's own number of the card (kernel `svcdev/pci/ton.rs`).
 const CARD_SHIFT: u64 = 16;
 
@@ -144,6 +145,13 @@ impl Device {
     pub fn snd_position_n(&self, card: u8, place: [u64; 4]) -> io::Result<()> {
         self.ioctl(card_req(UPCI_SND_POSITION, card)?, place.as_ptr() as u64)
             .map(|_| ())
+    }
+
+    /// Says who the process's card number `card` is: lines of `ultar_uac::who`, or `ausgang=` and
+    /// `eingang=` with the words of `ultar_hda::pins`. The kernel keeps them for `/proc/ultar/ton`.
+    pub fn snd_name_n(&self, card: u8, about: &str) -> io::Result<()> {
+        let at = about.as_ptr() as u64 | (about.len().min(0xffff) as u64) << 48;
+        self.ioctl(card_req(UPCI_SND_NAME, card)?, at).map(|_| ())
     }
 }
 

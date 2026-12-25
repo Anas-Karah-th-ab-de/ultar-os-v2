@@ -9,6 +9,7 @@
 //!   [`Rights::SOUND`]; one open descriptor at a time.
 //! * `pcm-usbN` (`mic-usbN` for a card that only records) – the streams of USB sound card N (`pcm.rs`, transport `gen_xhci/uac.rs`), same
 //!   contract and right as `pcm`; one open descriptor per card.
+//!   What all of these are (names, sockets): `/proc/ultar/ton` (`tonliste.rs`), same right.
 //! * `pcm-mono` – the switch that sums both channels into each (`pcm.rs`); right
 //!   [`Rights::SOUND`].
 //!
@@ -43,6 +44,7 @@ pub mod hci;
 pub mod kamera;
 pub mod pci;
 pub mod pcm;
+pub mod tonliste;
 pub mod tun;
 pub mod uinput;
 

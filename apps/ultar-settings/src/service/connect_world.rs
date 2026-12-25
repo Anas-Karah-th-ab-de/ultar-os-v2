@@ -1,7 +1,7 @@
 //! What the fake network and sound services of the tests hold.
 
 use crate::service::fake::Shared;
-use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
+use ultar_bus::messages::audio::{AppVolume, InputsReply, Output, RoutesReply};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::net::{
@@ -37,7 +37,7 @@ pub struct ConnectWorld {
     /// Outputs (`None`: the call fails).
     pub outputs: Option<Vec<Output>>,
     /// Microphones (`None`: the call fails).
-    pub inputs: Option<Vec<Output>>,
+    pub inputs: Option<InputsReply>,
     /// `net.ipv4_trial` (`None`: the service does not tell it).
     pub trial: Option<Ipv4Trial>,
     /// The apps that play (`None`: the call fails).

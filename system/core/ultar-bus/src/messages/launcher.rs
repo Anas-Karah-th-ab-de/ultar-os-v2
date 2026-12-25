@@ -86,18 +86,6 @@ impl InstanceState {
     }
 }
 
-/// How an instance ended.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Exit {
-    /// The app returned this exit code.
-    Code(i32),
-    /// A signal with this number ended it.
-    Signal(i32),
-    /// The cell could not be built; the code names the step
-    /// (`ultar-launcher`'s cell failure codes 110–127).
-    Setup(i32),
-}
-
 /// One instance in an [`AppStatus`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct InstanceStatus {
@@ -485,7 +473,7 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
 
 pub use super::launcher_opening::*;
 pub use super::launcher_own::{office_suite_of_uri, system_app_of_uri, OFFICE_SUITE};
-pub use super::{launcher_ask::*, launcher_jobs::*};
+pub use super::{launcher_ask::*, launcher_end::*, launcher_jobs::*};
 pub use super::{launcher_files::*, launcher_history::*, launcher_people::*, launcher_places::*};
 pub use super::{launcher_made::*, launcher_sleep::*, launcher_space::*, launcher_used::*};
 

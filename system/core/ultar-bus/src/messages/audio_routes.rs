@@ -3,7 +3,7 @@
 //! Settings › Sound asks (bus policy). A device that is not plugged in keeps its place in the
 //! choice; the sound goes to the output in use until it is back.
 
-use super::{AudioReply, SERVICE};
+use super::{AudioReply, Output, SERVICE};
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,8 @@ pub struct RoutesReply {
     pub call_input: Option<String>,
     /// The apps with an output of their own, sorted by id.
     pub apps: Vec<AppOutput>,
+    /// The chosen devices that are not plugged in now, as they were called.
+    pub absent: Vec<Output>,
 }
 
 /// `audio.set_call_device` – the output and the microphone of calls (kept across restarts).
@@ -55,7 +57,8 @@ pub struct SetAppOutput {
     pub output: Option<String>,
 }
 
-version_one!(Routes, AppOutput, RoutesReply, SetCallDevice, SetAppOutput);
+version_one!(Routes, AppOutput, SetCallDevice, SetAppOutput);
+version_two!(RoutesReply);
 
 call!(Routes, "routes", RoutesReply);
 call!(SetCallDevice, "set_call_device", AudioReply);
@@ -63,6 +66,7 @@ call!(SetAppOutput, "set_app_output", AudioReply);
 
 #[cfg(test)]
 mod tests {
+    use super::super::DeviceKind;
     use super::*;
     use crate::message::{decode, encode};
 
@@ -74,6 +78,11 @@ mod tests {
             apps: vec![AppOutput {
                 app: "browser".into(),
                 output: "card0".into(),
+            }],
+            absent: vec![Output {
+                id: "usb0".into(),
+                name: DeviceKind::UsbHeadset.into(),
+                active: false,
             }],
         };
         assert_eq!(decode::<RoutesReply>(&encode(&r).unwrap()).unwrap(), r);

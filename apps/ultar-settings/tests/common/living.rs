@@ -4,7 +4,7 @@
 
 use super::board_world;
 use ultar_bus::messages::account_local::{LocalUser, PictureInfo, UserKind};
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, DeviceKind};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::net::{
     AddressMethod, Internet, LinkKind, LinkState, NetLink, NetState, Wired,
@@ -54,7 +54,7 @@ pub fn speakers() -> AudioState {
         present: true,
         volume_percent: 40,
         muted: false,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         output_id: Some("spk".into()),
         has_volume: true,
     }

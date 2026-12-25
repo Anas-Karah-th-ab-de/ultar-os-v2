@@ -80,10 +80,13 @@ impl Bench {
         told
     }
 
-    /// The person changes a setting.
+    /// The person changes a setting; what the service set before was announced before.
     fn change(&mut self, key: &str, value: SettingValue) {
-        (self.rig.settings.values.borrow_mut()).insert(key.into(), value.clone());
-        self.core.on_announced(key, value, 0);
+        let mut known = self.rig.settings.values.borrow_mut();
+        let before = known.insert(key.into(), value.clone());
+        for value in before.into_iter().chain([value]) {
+            self.core.on_announced(key, value, 1_000);
+        }
     }
 
     fn value(&self, key: &str) -> SettingValue {
@@ -109,6 +112,26 @@ fn a_brightness_nobody_set_is_the_displays_own() {
     b.change(BRIGHTNESS, int(65));
     assert_eq!(b.news(), [Told::Brightness(0, 650)]);
     assert_eq!(b.news(), []);
+}
+
+/// The settings service announces the defaults of a monitor it did not know, and after them what
+/// this service set: the monitor's own brightness. In between it flashed to the default.
+#[test]
+fn what_was_announced_before_the_slider_took_over_moves_nothing() {
+    let mut b = Bench::new(&[]);
+    assert_eq!(b.news(), []);
+    b.core.on_announced(BRIGHTNESS, int(80), 1_000);
+    assert_eq!(b.news(), [], "older than what the service set");
+    b.core.on_announced(BRIGHTNESS, int(30), 1_010);
+    assert_eq!(b.news(), []);
+    // from then on another value is the person's
+    b.core.on_announced(BRIGHTNESS, int(80), 1_020);
+    assert_eq!(b.news(), [Told::Brightness(0, 800)]);
+    // its own is never announced: it does not wait for ever
+    let mut b = Bench::new(&[]);
+    assert_eq!(b.news(), []);
+    b.core.on_announced(BRIGHTNESS, int(80), 1_000 + OWN_MS);
+    assert_eq!(b.news(), [Told::Brightness(0, 800)]);
 }
 
 #[test]

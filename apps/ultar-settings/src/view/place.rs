@@ -1,11 +1,12 @@
 //! A chosen place – a file or a folder, stored as its path – as the person reads it: the name of
-//! the area or of the drive and the folders below it ("Documents › Contracts").
+//! the area or of the drive and the folders below it ("Documents › Contracts"), with everything in
+//! their names to be seen.
 
 use crate::service::system::Drive;
 use ultar_bus::messages::settings::{PanelInfo, SettingValue};
 use ultar_bus::messages::volumes_names::some_drive;
 use ultar_i18n::units::drive_name;
-use ultar_i18n::Translator;
+use ultar_i18n::{plain_name, Translator};
 
 /// Where the person's areas are on the device.
 const AREAS: &str = "/data/ultar/areas/";
@@ -16,7 +17,7 @@ const LABELLED: &str = "/run/ultar/media/";
 
 fn parts(rest: &str) -> Vec<String> {
     let parts = rest.split('/').filter(|p| !p.is_empty());
-    parts.map(str::to_owned).collect()
+    parts.map(|p| plain_name(p).into_owned()).collect()
 }
 
 /// `path` in words; one from elsewhere is shown as it is.

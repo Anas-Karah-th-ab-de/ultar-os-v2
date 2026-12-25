@@ -103,8 +103,12 @@ tools/kern-test/platten.sh            # ganze Platten und verschlüsselter Stick
 tools/kern-test/luks-laufwerke.sh     # gegen cryptsetup, ohne root
 tools/kern-test/stick-formatieren.sh  # Formatieren
 tools/kern-test/stick-wechsel.sh      # einstecken und abziehen
-tools/kern-test/geraet-laufwerke.sh   # am Gerät, ohne Handgriff
+tools/kern-test/geraet-laufwerke.sh   # am Gerät, ohne Handgriff; löscht den ganzen Prüfstick
 ```
+
+Am Gerät im Fenster „Datenträger“ fährt `tools/geraet-oberflaeche/ablaeufe/dateien.txt` drei Abschnitte: `9.9c` sieht die eingebauten Platten nur
+an; `stick` und `stick-teile` laufen nur, wenn man sie nennt, und löschen die eine Partition des Prüfsticks, auf der `ultar-probestick` liegt.
+Dass alle anderen bleiben, wie sie waren, vergleicht `tools/kern-test/geraet-dateien.sh stick`.
 
 ## Vertiefung im Archiv
 

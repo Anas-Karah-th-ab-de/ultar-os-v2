@@ -11,6 +11,7 @@ use ultar_bus::messages::mesh::{Grant, MeshState, Peer, RefusalReason, Refused, 
 use ultar_bus::messages::mesh_received::inbox_folders;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -105,6 +106,7 @@ pub fn inbox_text(place: &str, tr: &ultar_i18n::Translator) -> String {
     } else {
         area
     };
+    let folders = folders.iter().map(|f| plain_name(f).into_owned());
     std::iter::once(area)
         .chain(folders)
         .collect::<Vec<_>>()

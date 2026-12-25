@@ -1,5 +1,6 @@
-//! The rate of a USB sound card (`uac.rs`): the ranges of its clocks at attach (RANGE), selector and
-//! rate when the node opens, and the feedback endpoint of an asynchronous output (Audio 2.0
+//! What a USB sound card (`uac.rs`) is asked and told: the ranges of its clocks (RANGE), mute and
+//! volume (`ultar_uac::units`) at attach, selector and rate when the node opens; the feedback endpoint
+//! of an asynchronous output (Audio 2.0
 //! §5.12.4.2): [`FB_TDS`] transfers stay queued, each value moves the pace of the packets
 //! (`ultar_uac::pace`; a value more than 1/64 off the nominal rate is not believed). Also where the
 //! sound of an open card is ([`position`]), counted in its packets.
@@ -10,9 +11,9 @@ use super::{Dir, UacError, CARDS, TRB_ISOCH};
 use crate::drivers::gen_hda::Position;
 use crate::iommu::dma_alloc;
 use alloc::vec::Vec;
-use ultar_uac::desc::{self, Alt, Choice};
+use ultar_uac::desc::{self, Alt, Choice, Layout};
 use ultar_uac::pace::feedback_rate;
-use ultar_uac::{v2, SYSTEM_FRAME, SYSTEM_RATE};
+use ultar_uac::{units, v2, SYSTEM_FRAME, SYSTEM_RATE};
 
 /// "Set current value" and the sampling frequency control of an endpoint (Audio 1.0 §5.2.3.2.3.1).
 const SET_CUR: u8 = 0x01;
@@ -85,39 +86,42 @@ pub(super) fn feedback(hc: &mut Hc, slot: u32, d: &mut Dir, trb: u64, code: u32,
     w32(hc.db + u64::from(slot) * 4, fb.dci);
 }
 
-/// RANGE of the sampling frequency control of a class 2.0 clock (the raw answer); `None`: no
-/// memory or the card did not answer.
-pub(super) fn clock_ranges(hc: &mut Hc, slot: u32, clock: &v2::Clock) -> Option<Vec<u8>> {
-    let (rt, req, value, index, len) = v2::range_request(clock);
+/// One class request with its data; what the card answers (nothing to data towards it). `None`: no
+/// memory, or the card refused or did not answer.
+fn request(hc: &mut Hc, slot: u32, (rt, req, value, index, len): v2::Request, data: &[u8]) -> Option<Vec<u8>> {
     let buf = dma_alloc(hc.dma, 1)?;
+    let len = len.min(4096);
+    let sent = data.len().min(usize::from(len));
+    // SAFETY: `buf` is a page (4096 bytes) of this function; at most `len` bytes are written.
+    unsafe { core::ptr::copy_nonoverlapping(data.as_ptr(), buf as *mut u8, sent) };
     let got = hc.control(slot, rt, req, value, index, len, buf);
     let answer = got.map(|n| {
-        let n = n.min(usize::from(len));
-        let mut out = alloc::vec![0u8; n];
-        // SAFETY: `buf` is a page of this function; the card wrote at most `len` (< 4096) bytes.
-        unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, out.as_mut_ptr(), n) };
-        out
+        let n = if rt & 0x80 != 0 { n.min(usize::from(len)) } else { 0 };
+        // SAFETY: `buf` is a page of this function; the transfer into it has ended.
+        unsafe { core::slice::from_raw_parts(buf as *const u8, n) }.to_vec()
     });
     free_dma_page(buf);
     answer
 }
 
+/// RANGE of the sampling frequency control of a class 2.0 clock (the raw answer).
+pub(super) fn clock_ranges(hc: &mut Hc, slot: u32, clock: &v2::Clock) -> Option<Vec<u8>> {
+    request(hc, slot, v2::range_request(clock), &[])
+}
+
+/// Mute and volume of a card that was just plugged in: it may start shut.
+pub(super) fn open_ways(hc: &mut Hc, slot: u32, cd: &[u8], layout: &Layout) -> units::Opened {
+    units::open_ways(cd, layout, |req, data| request(hc, slot, req, data))
+}
+
 /// Class 2.0: set the selector on the way to the clock and then the clock's rate.
 fn set_clock_rate(hc: &mut Hc, slot: u32, clock: &v2::Clock, rate: u32) {
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
-    if let Some(((rt, req, value, index, len), pin)) = v2::selector_request(clock) {
-        // SAFETY: `buf` is a page of this function; one byte is written.
-        unsafe { core::ptr::write(buf as *mut u8, pin) };
-        hc.control(slot, rt, req, value, index, len, buf);
+    if let Some((req, pin)) = v2::selector_request(clock) {
+        request(hc, slot, req, &[pin]);
     }
     if clock.programmable {
-        let bytes = v2::rate_bytes(rate);
-        // SAFETY: `buf` is a page of this function; four bytes are written.
-        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, 4) };
-        let (rt, req, value, index, len) = v2::set_rate_request(clock);
-        hc.control(slot, rt, req, value, index, len, buf);
+        request(hc, slot, v2::set_rate_request(clock), &v2::rate_bytes(rate));
     }
-    free_dma_page(buf);
 }
 
 /// Set the rate of an endpoint that has a control for it; a card that refuses keeps running at
@@ -127,23 +131,10 @@ pub(super) fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
         set_clock_rate(hc, slot, &clock, ch.rate);
         return;
     }
-    if !ch.alt.rate_control {
-        return;
+    if ch.alt.rate_control {
+        let req = (0x22, SET_CUR, SAMPLING_FREQ, u16::from(ch.alt.ep), 3);
+        request(hc, slot, req, &desc::rate_bytes(ch.rate));
     }
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
-    let rate = desc::rate_bytes(ch.rate);
-    // SAFETY: `buf` is a page of this function; three bytes are written.
-    unsafe { core::ptr::copy_nonoverlapping(rate.as_ptr(), buf as *mut u8, 3) };
-    hc.control(
-        slot,
-        0x22,
-        SET_CUR,
-        SAMPLING_FREQ,
-        u16::from(ch.alt.ep),
-        3,
-        buf,
-    );
-    free_dma_page(buf);
 }
 
 /// Where the open card `id` is: a packet counts as played when it is done, those queued (with sound
