@@ -374,6 +374,11 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     b.run_headsets(&[other, jabra("pcm-usb1", "1-3")]);
     let after = b.used(&|o| o.id.ends_with("@1-3"));
     assert_eq!(b.state().volume_percent, 35, "after {}", after.id);
+
+    // gone again: its name moved along with it
+    b.headsets(&[other]);
+    b.used(&|o| o.id == "card0");
+    assert_eq!(b.ask(&Routes {}).absent[0].name.own, "Jabra Link 380");
 }
 
 /// Two headsets nothing tells apart, as cheap ones are: the one that stays is not taken for the
