@@ -88,7 +88,7 @@
     a.href = url; a.setAttribute("download", "");
     acts.appendChild(a);
     var sig = safeUrl(f.sig);
-    if (sig) { var s = el("a", "btn small", S.sig + " (.sig)"); s.href = sig; s.setAttribute("download", ""); acts.appendChild(s); }
+    if (sig) { var s = el("a", "btn small", S.sig + " (\u200e.sig)"); s.href = sig; s.setAttribute("download", ""); acts.appendChild(s); }
     li.appendChild(acts);
     if (f.sha256 && /^[0-9a-f]{64}$/i.test(f.sha256)) li.appendChild(el("code", "sha", "SHA-256 " + f.sha256));
     return li;

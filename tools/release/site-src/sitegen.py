@@ -61,9 +61,28 @@ def ev(kind, lang):
     return f'<span class="ev {kind}">{html.escape(tx(P.EV[kind], lang))}</span>'
 
 
+# pieces that never break at the end of a line: dates at their hyphens, "7 200" at its space
+_WHOLE = r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)|(?<![\d.,])\d{1,3}(?: \d{3})+(?![\dA-Za-z])"
+_NB = re.compile(_WHOLE)
+_RANGE = re.compile(r"\d+(?:[.,]\d+)?–\d+(?:[.,]\d+)?(?:[ \u00a0]?%)?")
+# in a right-to-left line they, and these, would also turn round:
+# sizes, sums, "7-Zip", "C/C++", "Notepad++", file endings such as .docx
+_LTR = re.compile(_WHOLE + r"|\d+×\d+|\d+(?:[*+/]\d+)+|7[-\u2011]Zip|[A-Za-z/]+\+\+|(?<![A-Za-z0-9_./-])\.[a-z]{3,4}\b")
+
+
+def whole(s, lang):
+    """Dates, grouped numbers and ranges never break; in Arabic such pieces (not the ranges, which run
+    right to left there) also keep their left-to-right order."""
+    s = _RANGE.sub(r'<span class="nb">\g<0></span>', s)
+    if lang == "ar":
+        return _LTR.sub(r'<bdi class="nb" dir="ltr">\g<0></bdi>', s)
+    return _NB.sub(r'<span class="nb">\g<0></span>', s)
+
+
 def inline(text, lang):
     """Escape, then a tiny markup: [label](href), **bold**, `code`, {{ci}} = evidence mark."""
     s = html.escape(text, quote=False)
+    s = "`".join(p if i % 2 else whole(p, lang) for i, p in enumerate(s.split("`")))  # not inside `code`
     s = re.sub(r"\{\{(dev|ci|lab|built|pub|goal)\}\}", lambda m: ev(m.group(1), lang), s)
     s = re.sub(r"`([^`]+)`", lambda m: f'<code dir="ltr">{m.group(1)}</code>', s)
     s = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", s)
@@ -294,8 +313,9 @@ def b_svg(name, cap, lang):
     return f'<figure class="diagram">{swipe}{D.svg(name, lang)}{c}</figure>'
 
 
-def b_evlegend(lang):
-    items = "".join(ev(k, lang) + f'<span>{html.escape(tx(P.EV_HELP[k], lang))}</span>' for k in ("dev", "ci", "lab", "built", "pub", "goal"))
+def b_evlegend(lang, kinds=("dev", "ci", "lab", "built", "pub", "goal")):
+    """What the evidence marks mean; a page names the kinds it uses."""
+    items = "".join(f'<span class="evk">{ev(k, lang)}<span>{html.escape(tx(P.EV_HELP[k], lang))}</span></span>' for k in kinds)
     return f'<p class="evlegend">{items}</p>'
 
 
@@ -356,7 +376,7 @@ def render(blk, lang):
     if kind == "svg":
         return b_svg(blk[1], blk[2] if len(blk) > 2 else None, lang)
     if kind == "evlegend":
-        return b_evlegend(lang)
+        return b_evlegend(lang, *blk[1:2])
     if kind == "compare":
         return b_compare(blk[1], blk[2], lang)
     if kind == "proof":
@@ -500,7 +520,7 @@ def page_html(page, lang):
     slug = page["slug"]
     path = page_path(slug)
     title = tx(page["title"], lang)
-    full = "Ultar OS – KM Code Craft" if not slug else f"{title} – Ultar OS"
+    full = tx(P.T["home_title"], lang) if not slug else f"{title} – Ultar OS"
     alts = "".join(f'<link rel="alternate" hreflang="{l2}" href="{SITE}{PREFIX[l2]}{path}">' for l2 in LANGS)
     alts += f'<link rel="alternate" hreflang="x-default" href="{SITE}{path}">'
     body = "".join(render(b, lang) for b in page["blocks"])
@@ -553,7 +573,7 @@ def jsonld(page, lang):
            "author": {"@id": SITE + "/#org"}, "publisher": {"@id": SITE + "/#org"}}
     web = {"@type": "WebSite", "@id": SITE + "/#site", "name": "Ultar OS", "url": SITE + "/",
            "inLanguage": list(LANGS), "publisher": {"@id": SITE + "/#org"}}
-    pg = {"@type": "WebPage", "@id": url, "url": url, "name": "Ultar OS – KM Code Craft" if not page["slug"] else f"{title} – Ultar OS",
+    pg = {"@type": "WebPage", "@id": url, "url": url, "name": tx(P.T["home_title"], lang) if not page["slug"] else f"{title} – Ultar OS",
           "description": desc, "inLanguage": lang, "isPartOf": {"@id": SITE + "/#site"}, "about": {"@id": SITE + "/#ultar-os"}}
     data = {"@context": "https://schema.org", "@graph": [pg, web, app, ORG]}
     # "</" must not end the element early
