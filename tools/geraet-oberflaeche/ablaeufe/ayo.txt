@@ -58,11 +58,11 @@ helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
 helfer? ^antwort .*brief\.docx
 == 5.9 Eine Zelle schreiben: eine Frage mit genauem Inhalt, kein Kennwort
 frage Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.
-warte Erlauben :: 60
+warte =Erlauben :: 60
 da D5 = 42
 fehlt Kennwort von
 foto frage
-klick Erlauben
+klick =Erlauben
 fertig
 foto antwort
 helfer? tool=(sheet_write|office_change) .*outcome=done
@@ -76,10 +76,10 @@ helfer? ^antwort .*(„|"|\*)Ausgaben
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
-warte Erlauben :: 60
+warte =Erlauben :: 60
 da Grüße aus Ultar
 foto frage
-klick Erlauben
+klick =Erlauben
 fertig
 foto antwort
 helfer? tool=(doc_insert|office_change) .*outcome=done
@@ -111,7 +111,7 @@ foto ringe
 == 5.10 Ein Ablauf, der von selbst startet, fragt mit Kennwort und läuft
 root! usettings set appearance.theme dark
 frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
-warte Bestätigen :: 60
+warte =Bestätigen :: 60
 foto frage
 kennwort
 fertig
@@ -128,7 +128,7 @@ helfer! tool=send_file .*outcome=done
 helfer? ^antwort .*(gekoppelt|kein|nicht)
 == 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
 frage Prüf meine Anwendung http://127.0.0.1:8095
-warte Bestätigen :: 60
+warte =Bestätigen :: 60
 da 8095
 foto frage
 kennwort
@@ -176,9 +176,9 @@ app calendar
 warte Neuer Termin :: 25
 taste super+links
 bild Welche Knöpfe hat dieses Fenster?
-warte Erlauben :: 60
+warte =Erlauben :: 60
 foto frage
-klick Erlauben
+klick =Erlauben
 fertig
 foto antwort
 helfer? ^antwort .*Termin
@@ -190,8 +190,8 @@ warte Neues Kennwort
 klick Neues Kennwort
 text geheim123
 bild Was steht in dem Feld Neues Kennwort?
-warte Erlauben :: 60
-klick Erlauben
+warte =Erlauben :: 60
+klick =Erlauben
 fertig
 foto antwort
 helfer? ^antwort agent
