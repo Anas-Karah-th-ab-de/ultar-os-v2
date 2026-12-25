@@ -13,6 +13,7 @@ use crate::view::{self, Built};
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use ultar_ui::event::{Action, ActionKind, Event, Key};
+use ultar_ui::text::plain_name;
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
@@ -402,7 +403,8 @@ impl App {
     /// The notice of the state as a toast.
     fn show_notice(&mut self) -> Result<(), UiError> {
         if let Some(n) = &self.state.notice {
-            let label = Label::key_with(n.key, &[("name", &n.name)]).count("count", n.count);
+            let name = plain_name(&n.name);
+            let label = Label::key_with(n.key, &[("name", &name)]).count("count", n.count);
             let mut toast = Toast::new(TOAST, Tone::Neutral, label);
             if n.undo {
                 toast = toast.action(Label::key("files.cmd.undo"));
@@ -431,6 +433,7 @@ impl App {
                 {
                     self.read_selection()
                 }
+                (None, ActionKind::Opened) if Some(a.node) == self.built.scroll => self.unselect(),
                 (Some(t), ActionKind::TextChanged) => effects.extend(self.typed(t, a.node)),
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)

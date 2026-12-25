@@ -1,16 +1,15 @@
 # Helfer: 5.1a, 5.1e, 5.1g, 5.2a, 5.3a-c, 5.4, 5.5b, 5.9-5.12, 5.16, 11.24 (Fragen und Erwartetes: docs/technik/helfer.md, "Fragen am Gerät")
-# Vorher aufs Gerät: die Prüfskripte nach entwickler-heim/geraet (vmlege), ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 liegt das große).
+# Vorher aufs Gerät nur ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 das große); die Prüfskripte bringt der Ablauf mit.
 # Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen. Das kleine Modell der VM
 # wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
 # Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
 == vor Anmelden, Schalter, Prüfskripte
 anmelden
-root! cd /data/ultar/entwickler-heim/geraet && ls helfer-dateien.sh geraet-helfer.sh geraet-modell.sh && ls -la /data/ultar/models
+lege helfer/geraet-dateien.sh helfer/geraet-helfer.sh helfer/geraet-modell.sh pr-helfer
+root! chmod 644 /data/ultar/models/*.gguf && ls -la /data/ultar/models
 root! for k in enabled=false act=false suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
 root! usettings set appearance.theme dark && usettings set bar.autohide false && usettings set search.history true
-root! printf 'sh /data/ultar/entwickler-heim/geraet/helfer-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
-# (bis zum Paket nach 76c7a55: der Starter kennt die Sprache nach einem langsamen Start erst, wenn sie sich ändert)
-root usettings set region.language en; usettings set region.language de
+root! printf 'sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
 foto schreibtisch
 == schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
 app settings settings://assistant
@@ -34,7 +33,7 @@ helfer? agent\.audit\.request.*brain=local
 helfer? ^antwort agent\.says
 == dateien Dokumente, Übungsziel, Gewohnheit
 root? HELFER vorher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh vorher
-root? FEHLER GESAMT: 0 :: sh /data/ultar/entwickler-heim/geraet/geraet-helfer.sh
+root? FEHLER GESAMT: 0 :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-helfer.sh
 == 5.1e Auskunft und Befehl in der Sprache der Frage; was das Modell laut denkt, kommt nie als Antwort an
 frage Wie voll ist mein Speicher?
 helfer? tool=storage .*outcome=done
@@ -65,14 +64,17 @@ foto frage
 klick =Erlauben
 fertig
 foto antwort
+# (eine Frage, nicht zwei: was geschehen ist, fragt er kein zweites Mal)
+fehlt Erlaubst du das
+helfer? ^antwort agent
 helfer? tool=(sheet_write|office_change) .*outcome=done
 root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
-helfer! outcome=intent
-helfer? ^antwort .*(„|"|\*)Ausgaben
+helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
+helfer? ^antwort agent\.says.*(„|"|“|\*)Ausgaben(“|"|”|\*)
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
@@ -82,13 +84,16 @@ foto frage
 klick =Erlauben
 fertig
 foto antwort
+fehlt Erlaubst du das
+helfer? ^antwort agent
 helfer? tool=(doc_insert|office_change) .*outcome=done
 root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.5b Updates und Treiber
 frage Gibt es ein Update für dieses Gerät?
 foto update
 helfer? tool=(updates|update_check) .*outcome=done
-helfer? ^antwort .*\d+\.\d+
+# (die Version nennt nur das große Modell sicher; „auf dem neuesten Stand“ darf er nur sagen, wenn er nachgesehen hat)
+helfer? ^antwort agent\.says
 frage Welche Treiber laufen auf diesem Gerät, und fehlt einer?
 foto treiber
 helfer? tool=drivers .*outcome=done
@@ -102,8 +107,11 @@ helfer? tool=recall .*outcome=done
 helfer? ^antwort .*Mai
 taste esc
 app settings settings://assistant
-warte Was der Assistent weiß :: 25
-klick Notizen und Aufgaben
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+rolle 0.6 0.6 90
+warte Was der Assistent weiß
+klick Notizen und Aufgaben >0.966
 warte Auf einen Blick
 da Kern
 da Archiv
@@ -210,9 +218,9 @@ da brief.docx
 foto zuletzt
 taste esc
 == 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
-root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/geraet/geraet-modell.sh
+root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modell.sh
 root? Empfohlen: :: ultar-llm recommend </dev/null
 == nach Was wirklich entstanden ist
 root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == weg Aufräumen
-root sh /data/ultar/entwickler-heim/hd.sh weg; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -f /data/ultar/entwickler-heim/hd.sh
+root sh /data/ultar/entwickler-heim/hd.sh weg; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer

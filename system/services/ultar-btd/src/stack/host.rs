@@ -78,8 +78,10 @@ pub struct Device {
     pub class: u32,
     /// LE appearance.
     pub appearance: Option<u16>,
-    /// RSSI when it was found.
+    /// Last RSSI.
     pub rssi: Option<i8>,
+    /// RSSI when it was found: the lists go by it, so they stay as they are while a person aims.
+    pub found: Option<i8>,
     /// LE.
     pub le: bool,
     /// Lists the HID service (LE).
@@ -491,7 +493,7 @@ impl Host {
             self.devices.retain(|a, _| keep.contains(a));
             self.names.clear();
             // LE: active or passive, interval 60 ms, window 30 ms, public address, all
-            // advertisers, duplicates reported (a name may come later).
+            // advertisers, duplicates reported (the RSSI follows the device).
             let active = u8::from(self.cfg.le_active);
             self.cmd(op::LE_SET_SCAN_PARAMS, &[active, 0x60, 0, 0x30, 0, 0, 0]);
             self.cmd(op::LE_SET_SCAN_ENABLE, &[1, 0]);

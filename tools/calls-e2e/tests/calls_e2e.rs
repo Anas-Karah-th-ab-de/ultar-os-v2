@@ -60,22 +60,27 @@ fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
 /// `CARGO_BIN_EXE_` for it).
 fn mesh_binary() -> String {
     static BUILT: std::sync::Once = std::sync::Once::new();
+    BUILT.call_once(|| build(&["-p", "ultar-mesh"]));
+    program("ultar-mesh")
+}
+
+fn build(what: &[&str]) {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
-    BUILT.call_once(|| {
-        let status = std::process::Command::new(&cargo)
-            .args(["build", "-q", "-p", "ultar-mesh"])
-            .status()
-            .expect("cargo runs");
-        assert!(status.success(), "ultar-mesh builds");
-    });
+    let mut command = std::process::Command::new(&cargo);
+    let status = command.args(["build", "-q"]).args(what).status();
+    assert!(status.expect("cargo runs").success(), "{what:?} builds");
+}
+
+/// The path of a program that [`build`] made.
+fn program(name: &str) -> String {
     let exe = std::env::current_exe().unwrap();
     let debug = exe.parent().and_then(|deps| deps.parent()).unwrap();
-    debug.join("ultar-mesh").to_str().unwrap().to_owned()
+    debug.join(name).to_str().unwrap().to_owned()
 }
 
 /// One device: the mesh service, the call service, and what a test needs of them.
 struct Device {
-    _world: World,
+    world: World,
     _daemon: Daemon,
     shell: Client,
     line: FakeControl,
@@ -84,12 +89,19 @@ struct Device {
     worker: Option<JoinHandle<()>>,
 }
 
-impl Drop for Device {
-    fn drop(&mut self) {
+impl Device {
+    /// Its call service ends.
+    fn stop_calls(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         if let Some(w) = self.worker.take() {
             let _ = w.join();
         }
+    }
+}
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        self.stop_calls();
     }
 }
 
@@ -167,7 +179,7 @@ fn device(
         "system.shell",
         "system.calld",
     ];
-    let world = World::new(tag, POLICY, &identities);
+    let world = World::with_programs(tag, POLICY, &identities, &["system.calld"]);
     launcher(&world);
     let state = world.subdir("state");
     let inbox = world.subdir("inbox");
@@ -186,7 +198,7 @@ fn device(
     let shell = world.client("system.shell");
     let (line, tap, stop, worker) = calld(&world, host);
     Device {
-        _world: world,
+        world,
         _daemon: daemon,
         shell,
         line,
@@ -429,4 +441,46 @@ fn the_voice_travels_as_opus_between_two_devices_that_have_it() {
     let said = melody();
     assert!(!b.tap.heard().contains(&said[HELD / 2]));
     the_desk_hangs_up(&a, &b, offer);
+}
+
+/// The telephone line for two real devices (`examples/anrufleitung.rs`): it rings on the desk,
+/// its melody is heard there, it hears the desk, and the caller hangs up; then the desk declines.
+#[test]
+fn the_line_for_two_real_devices_rings_talks_and_hangs_up() {
+    build(&["-p", "calls-e2e", "--example", "anrufleitung"]);
+    let (port_a, port_b) = (free_port(), free_port());
+    let b = device(("line-e2e-b", "Desk", "opus"), port_b, None, false);
+    let mut a = device(("line-e2e-a", "Phone", "opus"), port_a, Some(port_b), true);
+    switch_on_and_pair(&a, &b);
+    a.stop_calls();
+    let incoming = b.shell.subscribe::<CallIncoming>().unwrap();
+    let rings = |accept: bool| -> Vec<String> {
+        let line = std::process::Command::new(program("examples/anrufleitung"))
+            .arg(a.world.socket_of("system.calld"))
+            .args(["Samer", "2"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let seen = incoming.recv_timeout(WAIT).unwrap();
+        assert_eq!((seen.caller.as_str(), seen.video), ("Samer", false));
+        let answer = CallAnswer {
+            id: seen.id,
+            accept,
+        };
+        assert_eq!(call(&b.shell, &answer).unwrap(), Done { ok: true });
+        for frame in melody() {
+            b.tap.speak(frame);
+        }
+        let said = line.wait_with_output().unwrap().stdout;
+        let said = String::from_utf8(said).unwrap();
+        said.lines().map(str::to_owned).collect()
+    };
+    let said = rings(true);
+    assert_eq!(said[..2], ["klingelt", "angenommen"], "{said:?}");
+    assert_eq!(said.last().unwrap(), "aufgelegt hier");
+    let heard = said.iter().filter_map(|l| l.strip_prefix("gehoert "));
+    let heard = heard.filter_map(|n| n.parse::<u32>().ok()).max();
+    assert!(heard > Some(25), "{said:?}");
+    assert!(notes(&b.tap).contains(&440.0), "the melody is heard");
+    assert_eq!(rings(false), ["klingelt", "abgelehnt"]);
 }

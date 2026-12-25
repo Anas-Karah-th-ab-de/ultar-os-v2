@@ -25,12 +25,16 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
 - **Abmelden, Neustart, Ausschalten** warten auf die offenen Apps, am Rechner (`ultar-desktop`, `model/leave.rs`) wie am Handy (`ultar-mobile`,
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
-  anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026).
+  anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
+  (`stop_grace_ms`); bringt sie gerade eine Datei in die der Person zurück, wartet der Starter bis zu 60 s (`instances/stop.rs`).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
 - **Aufräumen** (Einstellungen: Downloads, Papierkorb, Zwischenspeicher; ab Werk aus) nimmt alte Dateien der Person, die vorn ist, gleich welche
-  App sie schrieb, höchstens einmal am Tag. Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+  App sie schrieb, höchstens einmal am Tag. Das Alter zählt ab dem Tag, an dem eine Datei hierher kam oder zuletzt geschrieben wurde: Ein Foto
+  von 2011, heute kopiert, ist neu (`clean::here_since`). Was keine glaubwürdige Zeit trägt (Uhr noch nicht gestellt), bleibt (Linux, 25.12.2026).
+- **Das Datum geht mit:** Entpacken, Kopieren und Verschieben auf ein anderes Laufwerk in „Dateien“ (`fs/dates.rs`) und das Zurückholen einer
+  Datensicherung behalten es, auch bei Ordnern. Zip und RAR bis Version 4 nennen oft nur eine Uhrzeit ohne Zeitzone; sie gilt als hiesige.
 - **Zweite Datei.** Ist eine App schon offen, öffnet die nächste Datei ein weiteres Fenster oder das vorhandene nimmt sie an.
 - **Neuer Schlüssel eines Herausgebers** gilt nur, wenn der alte ihn unterschrieben übergibt (`ultar_pkg::handover`). Sonst ist es eine andere App.
 - **Große Pakete** liest der Starter stückweise: Ultar Office mit 98 MiB brauchte am Gerät höchstens 47 von 64 MiB (25.12.2026).
@@ -46,11 +50,47 @@ Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein 
 (`apps/ultar-web/src/privacy/gate.rs`): Es löst jeden Namen selbst auf und lässt nur Adressen im Internet durch, auch nach einer
 Weiterleitung und wenn ein Name seine Adresse wechselt.
 
-Liegt eine Adresse auf diesem Gerät oder im Heimnetz, etwa die eines Routers, lädt der Browser nichts und sagt an der Stelle der Seite,
-warum (Tafel `BrowserRefused`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
+Liegt eine Adresse auf diesem Gerät oder im Heimnetz, lädt der Browser sie nicht von selbst und sagt an der Stelle der Seite, warum (Tafeln
+`BrowserRefused`, `BrowserLocalOffer`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
 dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
+
+**Seiten im Heimnetz.** Router, Drucker und Netzspeicher öffnet der Browser, wenn die Person es will: Die Karte bietet „Im Heimnetz öffnen“
+an, der Systemdialog fragt einmal je Adresse (Tafel `BrowserLocalAsk`), und das Ja gilt, bis der Browser endet, oder von jetzt an (`home.tsv`
+im Profil, zurücknehmen im Blatt der Seite). Dieses Gerät selbst öffnet er nie.
+
+Das Tor einfach für diese Adresse zu öffnen, wäre falsch: Dann erreichte sie auch jede Seite aus dem Internet, als Bild, mit `fetch`, durch
+eine Weiterleitung oder einen Namen, der plötzlich dorthin zeigt. Das Tor der Internet-Seiten bleibt deshalb, wie es ist. Jede erlaubte Adresse
+bekommt stattdessen
+
+- ein eigenes Tor (`gate_home.rs`), das nur zu dieser einen IP-Adresse führt, nicht zu anderen Geräten, nicht zu diesem Gerät, nicht ins
+  Internet; ein Name zählt nur, solange er dorthin zeigt;
+- einen eigenen Tab der Engine mit eigener, flüchtiger Netz-Sitzung (`uw_tab_create_home`, Befehl 22 des Protokolls), die nur dieses Tor kennt:
+  keine Kekse, kein Speicher und keine Verbindung gemeinsam mit anderen Seiten.
+
+| Fall | Was der Browser tut |
+|---|---|
+| Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
+| Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
+| Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
+| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
+| Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
+
+„Immer“ gilt für die Adresse, nicht für das Netz: In einem fremden WLAN steht hinter derselben Adresse ein anderes Gerät, und wenn die Person
+sie eintippt, öffnet es sich ohne Frage.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
+vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
+diesem Gerät kommt etwas an); am Gerät offen (OFFEN-PLAN 2.10b).
+
+**Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
+sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
+„an“. Fehlt sie, sagen Startseite, Schild, Einstellung und Seitenblatt „keine Filterliste vorhanden“, und der Schalter ist aus und gesperrt
+(Tafeln `BrowserNoFilter`, `BrowserNoFilterSetting`). Die Reader-Engine hat keine Liste. Übersetzt ist die Liste schon im Bündel; sie wirkt,
+bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt das Gerät sie beim Start, und das Fenster sagt so lange „wird
+vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.md).
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
+Liste keiner gefragt, ohne Schutz jeder); am Gerät offen (OFFEN-PLAN 2.10b).
 
 ### Kalender
 
@@ -108,9 +148,10 @@ Der PDF-Leser hält keinen Schlüssel: Er schickt `ultar-docsignd` nur die Prüf
 |---|---|
 | Schlüssel | je Person einer (ECDSA P-256), beim ersten Ja erzeugt, nur im Ordner des Dienstes; der Dienst hat kein Netz |
 | Zeitstempel | Einstellung `privacy.time_stamp` je Person, ausgeliefert leer: dann ohne Zeitstempel, und der Leser sagt es. Den Weg ins Netz hat `ultar-stampd`; hinaus geht nur eine Anfrage nach RFC 3161 |
-| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`) |
+| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`). Mit `http://` kann schon die erste Antwort von jemand anderem kommen; das steht dann unter dem Feld (Tafel `SettingsTimeStampPlain`) |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL); gegen einen echten Anbieter noch nicht gelaufen.
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL; der Hinweis `ultar-settings --test
+security_page`); gegen einen echten Anbieter noch nicht gelaufen.
 
 ### Dokument und Tabelle
 
@@ -121,9 +162,12 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 |---|---|
 | Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
-| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet und ganz als Text gespeichert, auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz; als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet, das sagt beim Öffnen eine Meldung, und ganz als Text gespeichert; auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz. Als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
+| Grenzen | geöffnet werden 4 Mio. Zellen und 64 MB Text. Texte stehen in der `.xlsx` wie bei Excel einmal (`xlsx/strings.rs`), Blätter werden stückweise geschrieben und gelesen (`xlsx/package.rs`): Was gespeichert wird, lässt sich hier wieder öffnen (`ultar-sheet/tests/large.rs` misst Zeit und Speicher) |
+| Eine Zelle in der letzten Ecke | macht den benutzten Bereich 17 Milliarden Plätze groß. `SUM`, `COUNT`, `MAX`, `COUNTBLANK` und ihre Verwandten fassen nur belegte Zellen an; was jeden Platz der Reihe nach braucht (`VLOOKUP`, `SUMIF`, Rechnen mit Blöcken), ist ab 4 Mio. Plätzen `#NUM!`; Speichern als CSV, Kopieren und Füllen sagen, dass es zu viel ist |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
+| Kaputte und feindliche Dateien | Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten am Gerät offen (OFFEN-PLAN 9.14).
@@ -185,11 +229,23 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
   Passphrase, im Datenbereich der App (`backup.json`, nur für die App lesbar).
 - **Von selbst:** Ein Hintergrundprogramm folgt `backup.enabled`, `.schedule`, `.time` und `.keep_versions`. Ist das Laufwerk nicht da,
   sichert es, sobald es wieder da ist, und erinnert nach einigen Tagen. Es sieht nur die Dateien der Person, die vorn ist.
+- **Lesen vom Laufwerk:** Die acht zuletzt gelesenen Packdateien bleiben offen; wer eine bis zum Ende liest, schließt sie (`drive.rs`).
+  Der Kern liest eine Datei unter 64 MiB beim Öffnen ganz; neu geöffnet für jedes Stück, kostete das Zurückholen von 42 MB rund 4 GB.
+  Das Tor SICHERUNG liest die Sicherung viermal ganz (zurückholen, zweimal prüfen, beschädigen), dazu die Ordner auf dem Weg zu jeder
+  Datei: 168 MB auf FAT und 223 MB auf exFAT für 38 MB (25.12.2026). Mehr als das Siebenfache lässt es nicht zu.
+- **Fehler:** Die Person liest einen Satz, das Protokoll nennt Stelle und Grund (`ultar-backup: "data/…" on the drive: …`). Zu wenig
+  freier Arbeitsspeicher ist ein eigener Satz, kein „Das Laufwerk antwortet nicht mehr“ (`fault.rs`).
 - **Abbruch:** Jede Datei bekommt ihren Namen erst, wenn sie auf dem Laufwerk steht, die Fassung zuletzt. Bricht ein Lauf ab, bleiben
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
 - **Mehrere Geräte an einer Sicherung:** Jedes hat eine zufällige Kennung in seinen Fassungen (`Kept::device`) und räumt nur die
-  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht; die bleiben, bis jemand die Sicherung löscht.
+  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht. Daneben steht, verschlüsselt wie der Rest, der Name,
+  den die Person dem Gerät gab (`sharing.device_name`).
+- **Andere Geräte:** Liegen Fassungen anderer Geräte in der Sicherung, stehen sie auf der ersten Seite: Name, Zahl, Zeitraum, Größe
+  der neuesten. „Entfernen“ fragt nach, löscht genau diese Fassungen (nie eine des eigenen Geräts) und gibt den Platz sofort frei.
+  Solange ein anderer Lauf an derselben Sicherung ist, geht es nicht; bricht es ab, räumt der nächste Lauf den Rest weg
+  (`Kept::uncleared`). Fassungen von vor dem 25.12.2026 haben keinen Namen und heißen „Gerät ohne Namen“; ein neu eingerichtetes
+  Gerät findet dort auch seine eigenen früheren. Tafeln: Entwurf, Freigabe des Inhabers steht aus.
 
 Netzfreigabe und Ultar-Konto als Ziel fehlen.
 
@@ -244,7 +300,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
-| Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` |
+| Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
 Der Dienst läuft als eigener Benutzer, nicht als root. In seinen Zellen richtet er Geräteknoten und Rechte so ein, dass die App sie
@@ -279,6 +335,7 @@ tools/foreign/geraet-fremd.sh         # am Gerät
 tools/kern-test/kamera-e2e.sh         # Kamera am Kern, auch zwei zugleich
 cargo test -p ultar-camera            # Fenster mit gespielter Kamera
 cargo test -p ultar-pdf -p ultar-images --test black   # Schwärzen; geprüft an der geschriebenen Datei
+bash tools/fuzz/run.sh office pdf ics archives   # fremde Dokumente und Archive mit Zufallseingaben, eine Minute je Ziel
 ```
 
 ## Vertiefung im Archiv

@@ -1,5 +1,5 @@
 // USB-Seite: Anmeldung als Tastatur und Maus (Art 0, wie die frühere Brücke), dazu eine Kamera mit Mikrofon, mit MJPEG (Art 1)
-// oder nur mit unkomprimierten Bildern (Art 2). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist. Die Eingabe
+// oder nur mit unkomprimierten Bildern (Art 2), oder ein Headset (Art 3). Kennung und Name bleiben, damit das Prüfgerät immer gleich zu finden ist. Die Eingabe
 // meldet sich als Starttastatur: das Firmware-Menü nimmt nur solche und bekommt dann Berichte ohne Kennzahl, also ohne Maus.
 #include "pruefgeraet.h"
 #include "esp_private/usb_phy.h"
@@ -9,10 +9,11 @@
 #include "tusb.h"
 #include <string.h>
 
-enum { EP_LEUCHTEN = 0x01, EP_EINGABE = 0x81, EP_KAMERA = 0x82, EP_TON = 0x83, PAKET = 512 };
+enum { EP_LEUCHTEN = 0x01, EP_HOEREN = 0x02, EP_EINGABE = 0x81, EP_KAMERA = 0x82, EP_TON = 0x83, PAKET = 512, TONPAKET = 34 };
 enum { SCHN_EINGABE, SCHN_STEUERUNG, SCHN_BILDER, SCHN_TON, SCHN_TONSTROM, SCHNITTSTELLEN };
 enum { KLEMME_LINSE = 1, KLEMME_USB = 2, KLEMME_MIKROFON = 1 };
-enum { TEXT_SPRACHE, TEXT_HERSTELLER, TEXT_NAME, TEXT_NUMMER, TEXT_KAMERA };
+enum { HS_SPIELT = 1, HS_OHR, HS_MUND, HS_NIMMT_AUF, KLEMME_HEADSET = 0x0402 };
+enum { TEXT_SPRACHE, TEXT_HERSTELLER, TEXT_NAME, TEXT_NUMMER, TEXT_KAMERA, TEXT_HEADSET };
 
 static int art;
 static SemaphoreHandle_t eingabe_riegel;
@@ -53,11 +54,29 @@ static const tusb_desc_device_t GERAET = {
   TUD_AUDIO10_DESC_STD_AS_INT(SCHN_TONSTROM, 1, 1, 0), \
   TUD_AUDIO10_DESC_CS_AS_INT(KLEMME_USB, 1, AUDIO10_DATA_FORMAT_TYPE_I_PCM), \
   TUD_AUDIO10_DESC_TYPE_I_FORMAT(1, 2, 16, 16000), \
-  TUD_AUDIO10_DESC_STD_AS_ISO_EP(EP_TON, (uint8_t)TUSB_XFER_ISOCHRONOUS | (uint8_t)TUSB_ISO_EP_ATT_ASYNCHRONOUS, CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX, 1, 0), \
+  TUD_AUDIO10_DESC_STD_AS_ISO_EP(EP_TON, (uint8_t)TUSB_XFER_ISOCHRONOUS | (uint8_t)TUSB_ISO_EP_ATT_ASYNCHRONOUS, TONPAKET, 1, 0), \
   TUD_AUDIO10_DESC_CS_AS_ISO_EP(0, 0, 0)
+// Headset nach USB Audio 1.0: Kopfhörer mit zwei Kanälen und Mikrofon mit einem, 16 bit, 48 kHz, ohne Regler
+#define TONSTROM(schnittstelle, klemme, kanaele, ep, takt, paket) \
+  TUD_AUDIO10_DESC_STD_AS_INT(schnittstelle, 0, 0, 0), \
+  TUD_AUDIO10_DESC_STD_AS_INT(schnittstelle, 1, 1, 0), \
+  TUD_AUDIO10_DESC_CS_AS_INT(klemme, 1, AUDIO10_DATA_FORMAT_TYPE_I_PCM), \
+  TUD_AUDIO10_DESC_TYPE_I_FORMAT(kanaele, 2, 16, 48000), \
+  TUD_AUDIO10_DESC_STD_AS_ISO_EP(ep, (uint8_t)TUSB_XFER_ISOCHRONOUS | (uint8_t)(takt), paket, 1, 0), \
+  TUD_AUDIO10_DESC_CS_AS_ISO_EP(0, 0, 0)
+#define HEADSET_TEIL \
+  TUD_AUDIO10_DESC_STD_AC(HEADSET_STEUERUNG, 0, TEXT_HEADSET), \
+  TUD_AUDIO10_DESC_CS_AC(0x0100, 2 * (TUD_AUDIO10_DESC_INPUT_TERM_LEN + TUD_AUDIO10_DESC_OUTPUT_TERM_LEN), HEADSET_HOEREN, HEADSET_SPRECHEN), \
+  TUD_AUDIO10_DESC_INPUT_TERM(HS_SPIELT, AUDIO_TERM_TYPE_USB_STREAMING, 0, 2, AUDIO10_CHANNEL_CONFIG_LEFT_FRONT | AUDIO10_CHANNEL_CONFIG_RIGHT_FRONT, 0, 0), \
+  TUD_AUDIO10_DESC_OUTPUT_TERM(HS_OHR, KLEMME_HEADSET, HS_MUND, HS_SPIELT, 0), \
+  TUD_AUDIO10_DESC_INPUT_TERM(HS_MUND, KLEMME_HEADSET, HS_OHR, 1, AUDIO10_CHANNEL_CONFIG_NON_PREDEFINED, 0, 0), \
+  TUD_AUDIO10_DESC_OUTPUT_TERM(HS_NIMMT_AUF, AUDIO_TERM_TYPE_USB_STREAMING, 0, HS_MUND, 0), \
+  TONSTROM(HEADSET_HOEREN, HS_SPIELT, 2, EP_HOEREN, TUSB_ISO_EP_ATT_ADAPTIVE, CFG_TUD_AUDIO_FUNC_1_EP_OUT_SZ_MAX), \
+  TONSTROM(HEADSET_SPRECHEN, HS_NIMMT_AUF, 1, EP_TON, TUSB_ISO_EP_ATT_ASYNCHRONOUS, CFG_TUD_AUDIO_FUNC_1_EP_IN_SZ_MAX)
 #define FORMAT_LAENGE(format, bild) ((format) + (bild) + TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING_LEN)
 
 static const uint8_t NUR_EINGABE_TEILE[] = {EINGABE_TEIL};
+static const uint8_t HEADSET_TEILE[] = {EINGABE_TEIL, HEADSET_TEIL};
 
 enum { JPEG_MAX = 256 * 1024, JPEG_FPS = 10, ROH_FPS = 3, ROH_LAENGE = ROH_B * ROH_H * 2 };
 
@@ -79,6 +98,7 @@ static const struct { const uint8_t *teile; uint16_t laenge; uint8_t schnittstel
   {NUR_EINGABE_TEILE, sizeof NUR_EINGABE_TEILE, 1},
   {MJPEG_TEILE, sizeof MJPEG_TEILE, SCHNITTSTELLEN},
   {YUY2_TEILE, sizeof YUY2_TEILE, SCHNITTSTELLEN},
+  {HEADSET_TEILE, sizeof HEADSET_TEILE, HEADSET_SPRECHEN + 1},
 };
 
 uint8_t const *tud_descriptor_device_cb(void) { return (uint8_t const *)&GERAET; }
@@ -93,7 +113,7 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t nr) {
 }
 
 uint16_t const *tud_descriptor_string_cb(uint8_t nr, uint16_t sprache) {
-  static const char *TEXTE[] = {[TEXT_HERSTELLER] = "Espressif Systems", [TEXT_NAME] = "Ultar-Pruef-HID", [TEXT_NUMMER] = "ultar-pruefgeraet", [TEXT_KAMERA] = "Ultar-Pruefkamera"};
+  static const char *TEXTE[] = {[TEXT_HERSTELLER] = "Espressif Systems", [TEXT_NAME] = "Ultar-Pruef-HID", [TEXT_NUMMER] = "ultar-pruefgeraet", [TEXT_KAMERA] = "Ultar-Pruefkamera", [TEXT_HEADSET] = "Ultar-Pruefheadset"};
   static uint16_t aus[33];
   size_t n = 1;
   if (nr == TEXT_SPRACHE) {
@@ -120,7 +140,8 @@ bool usb_da(void) { return tud_mounted(); }
 
 void usb_art(int neu) {
   tud_disconnect();
-  vTaskDelay(pdMS_TO_TICKS(500));
+  // länger als 2 s weg: QEMU sieht nur alle 2 s nach und gibt ein Gerät nach drei Fehlversuchen auf, solange es nicht einmal fehlte
+  vTaskDelay(pdMS_TO_TICKS(2500));
   art = neu;
   tud_connect();
 }

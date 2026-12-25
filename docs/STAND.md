@@ -79,6 +79,7 @@ Bildschirm.
 | Mehrere Personen an einem Gerät | Gerät, 25.12.2026: anlegen, wechseln, abmelden, getrennte Dateien | kein App-Start vor der Anmeldung und Entfernen mit „Dateien behalten“ am Gerät offen (1.6) |
 | Kalender | Linux, 25.12.2026 | am Gerät offen (11.14) |
 | Kundenkonto | gebaut | nicht ausgerollt |
+| Webseite, neue Texte und Film | öffentlich, 25.12.2026, Chromium | Safari, Firefox und echtes Handy ungeprüft; drei Aussagen gelten erst mit der nächsten Ausgabe (B35) |
 
 Hardware im Einzelnen: [HARDWARE.md](HARDWARE.md). Sicherheit je Kriterium: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
 

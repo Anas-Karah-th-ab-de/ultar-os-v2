@@ -210,6 +210,11 @@ pub fn trigger_words(trigger: &Trigger) -> String {
     }
 }
 
+/// How steps are written, for a model that wrote them another way: with an example it gets them
+/// right (one made `["tool","open_app","app","files"]` of them – test device, 25.12.2026).
+pub const STEPS_FORM: &str = "steps are your own tools with their arguments, separated by ;, \
+     like: set_volume percent=20; setting_set key=appearance.theme value=dark";
+
 /// Reads steps written as `tool arg=value arg=value; tool; …` (a value may hold spaces up
 /// to the next `name=`).
 pub fn parse_steps(text: &str) -> Option<Vec<Step>> {
@@ -280,7 +285,7 @@ pub fn fault(flow: &Flow) -> Option<String> {
     }
     for step in &flow.steps {
         let Some(tool) = tools::find(&step.tool) else {
-            return Some(format!("no such tool: {}", step.tool));
+            return Some(format!("no such tool: {}; {STEPS_FORM}", step.tool));
         };
         if OWN_TOOLS.contains(&tool.name) {
             return Some(format!("a flow cannot use {}", tool.name));

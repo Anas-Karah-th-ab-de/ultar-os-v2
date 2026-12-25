@@ -9,22 +9,25 @@
 //!
 //! The device keeps the key ([`crate::store`]), so that a run needs no passphrase; on another
 //! device the passphrase opens the backup. Each device adds its versions and lets only its own old
-//! ones go: a new device does not push out the files of a lost one ([`Vault::of`]).
+//! ones go: a new device does not push out the files of a lost one ([`Vault::of`]). Those go when
+//! the person says so ([`Vault::forget`]).
 
-use crate::back::{self, Trouble};
-use crate::drive::{Drive, Meter};
+use crate::back;
+use crate::drive::{Drive, Held, Meter};
+use crate::fault::fault;
+pub use crate::fault::Fault;
 use crate::secret::Secret;
 use bytesize::ByteSize;
 use rustic_core::repofile::{MasterKey, SnapshotFile};
 use rustic_core::{
     BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LimitOption, OpenStatus,
-    PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository, RepositoryOptions,
-    RusticError, RusticProgress, SnapshotOptions,
+    ParentOptions, PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository,
+    RepositoryOptions, RusticError, RusticProgress, SnapshotGroupCriterion, SnapshotOptions,
 };
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Once};
 use zeroize::Zeroizing;
 
 /// The folder on a drive that holds its backups.
@@ -40,45 +43,30 @@ const PACK: u64 = 16 << 20;
 /// Most data of old versions that is written anew in one clean-up.
 const REPACK: u64 = 256 << 20;
 
-/// Why something did not work.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Fault {
-    /// The passphrase does not open this backup.
-    Passphrase,
-    /// The drive is not there any more, or cannot be read or written.
-    Drive,
-    /// The drive is full.
-    Full,
-    /// The backup is damaged.
-    Damaged,
-    /// The person ended it.
-    Stopped,
-    /// A run is going on already.
-    Busy,
-    /// The files could not be written back.
-    Files,
-}
+/// Most threads that work on packs at once: each has a whole one in memory, and no drive is read
+/// faster by more of them.
+const THREADS: usize = 4;
 
-impl Fault {
-    /// What it means for the person, as a text key.
-    pub fn key(self) -> &'static str {
-        match self {
-            Fault::Passphrase => "backup.fault.passphrase",
-            Fault::Drive => "backup.fault.drive",
-            Fault::Full => "backup.fault.full",
-            Fault::Damaged => "backup.fault.damaged",
-            Fault::Stopped => "backup.fault.stopped",
-            Fault::Busy => "backup.fault.busy",
-            Fault::Files => "backup.fault.files",
-        }
-    }
+/// Tells the library how many threads it gets, once for the program.
+fn few_threads() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(cores.min(THREADS));
+        // (threads that are there already stay)
+        let _ = pool.build_global();
+    });
 }
 
 /// One version of the files.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Version {
     /// Its name in the backup.
     pub id: String,
+    /// Whose it is: the device's name in the backup ([`Vault::of`]).
+    pub device: String,
+    /// What the person called that device then; empty: not known.
+    pub called: String,
     /// When it was made (Unix seconds).
     pub time: i64,
     /// Files in it.
@@ -108,6 +96,9 @@ pub struct Vault {
     repo: Repository<OpenStatus>,
     /// Whose versions it adds.
     device: String,
+    /// What the person calls that device.
+    called: String,
+    held: Held,
 }
 
 /// Tells the library's progress to the [`Meter`].
@@ -150,25 +141,13 @@ fn options() -> RepositoryOptions {
     RepositoryOptions::default().no_cache(true)
 }
 
-/// What went wrong: what the drive said first, else what the library says.
-fn fault(drive: &Drive, e: &RusticError) -> Fault {
-    match drive.why() {
-        Some(io::ErrorKind::Interrupted) => Fault::Stopped,
-        Some(io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) => Fault::Full,
-        // (the drive is there, but not everything on it)
-        Some(io::ErrorKind::UnexpectedEof) => Fault::Damaged,
-        Some(io::ErrorKind::NotFound) if drive.there() => Fault::Damaged,
-        Some(_) => Fault::Drive,
-        None if e.is_incorrect_password() => Fault::Passphrase,
-        None => Fault::Damaged,
-    }
-}
-
 impl Version {
     fn of(snap: &SnapshotFile) -> Version {
         let summary = snap.summary.as_ref();
         Version {
             id: snap.id.to_hex().to_string(),
+            device: snap.hostname.clone(),
+            called: snap.label.clone(),
             time: snap.time.timestamp().as_second(),
             files: summary.map_or(0, |s| s.total_files_processed),
             bytes: summary.map_or(0, |s| s.total_bytes_processed),
@@ -187,6 +166,23 @@ fn going<'a>(versions: &'a [Version], keep: usize, new: &Version) -> Vec<&'a str
     old.map(|v| v.id.as_str()).collect()
 }
 
+/// Whose the versions of a device are that keeps the name `kept` for itself
+/// ([`crate::store::Kept::device`]).
+pub fn whose(kept: &str) -> &str {
+    match kept {
+        "" => NOBODY,
+        name => name,
+    }
+}
+
+/// Why the backup could not be held ([`Held`]).
+fn taken(e: io::Error) -> Fault {
+    match e.kind() {
+        io::ErrorKind::WouldBlock => Fault::Busy,
+        _ => Fault::Drive,
+    }
+}
+
 /// The backups on the drive mounted at `root`.
 pub fn found(root: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(root.join(FOLDER)) else {
@@ -199,26 +195,26 @@ pub fn found(root: &Path) -> Vec<PathBuf> {
 }
 
 impl Vault {
-    fn with(drive: Drive, repo: Repository<OpenStatus>) -> Vault {
-        let device = NOBODY.to_owned();
-        Vault {
+    fn with(drive: Drive, repo: Repository<OpenStatus>) -> Result<Vault, Fault> {
+        Ok(Vault {
+            held: drive.hold().map_err(taken)?,
             drive,
             repo,
-            device,
-        }
+            device: NOBODY.to_owned(),
+            called: String::new(),
+        })
     }
 
-    /// The same for the device `name` ([`crate::store::Kept::device`]): the versions it adds are
-    /// that one's. The name stands in them, encrypted like the rest.
-    pub fn of(mut self, name: &str) -> Vault {
-        if !name.is_empty() {
-            self.device = name.to_owned();
-        }
+    /// The same for the device `name` ([`crate::store::Kept::device`]), which the person calls
+    /// `called`: the versions it adds are that one's. Both stand in them, encrypted like the rest.
+    pub fn of(mut self, name: &str, called: &str) -> Vault {
+        (self.device, self.called) = (whose(name).to_owned(), called.to_owned());
         self
     }
 
     /// Makes a new backup in `dir`, which holds none yet; `passphrase` opens it anywhere.
     pub fn create(dir: &Path, passphrase: &str, meter: Arc<Meter>) -> Result<Vault, Fault> {
+        few_threads();
         let config = ConfigOptions::default()
             .set_treepack_size(ByteSize::b(PACK / 4))
             .set_datapack_size(ByteSize::b(PACK))
@@ -230,12 +226,13 @@ impl Vault {
         let made = Repository::new_with_progress(&options(), &drive.backends(), bars)
             .and_then(|r| r.init(&Credentials::password(passphrase), &key, &config));
         match made {
-            Ok(repo) => Ok(Vault::with(drive, repo)),
+            Ok(repo) => Vault::with(drive, repo),
             Err(e) => Err(fault(&drive, &e)),
         }
     }
 
     fn open_with(dir: &Path, by: &Credentials, meter: Arc<Meter>) -> Result<Vault, Fault> {
+        few_threads();
         let drive = Drive::new(dir, meter);
         if !drive.there() {
             return Err(Fault::Drive);
@@ -244,7 +241,7 @@ impl Vault {
         let opened = Repository::new_with_progress(&options(), &drive.backends(), bars)
             .and_then(|r| r.open(by));
         match opened {
-            Ok(repo) => Ok(Vault::with(drive, repo)),
+            Ok(repo) => Vault::with(drive, repo),
             Err(e) => Err(fault(&drive, &e)),
         }
     }
@@ -289,13 +286,18 @@ impl Vault {
             drive,
             repo,
             device,
+            called,
+            held,
         } = self;
         let told = |e: Box<RusticError>| fault(&drive, &e);
         let source: PathList = folders.iter().collect();
         let snap = SnapshotOptions::default().host(device.clone());
-        let snap = snap.to_snapshot().map_err(told)?;
+        let snap = snap.label(called.clone()).to_snapshot().map_err(told)?;
         let repo = repo.to_indexed_ids().map_err(told)?;
-        let made = repo.backup(&BackupOptions::default(), &source, snap);
+        // it goes on from this device's last version, also when the person calls it another name
+        let same = SnapshotGroupCriterion::new().hostname(true).paths(true);
+        let from = ParentOptions::default().group_by(same);
+        let made = repo.backup(&BackupOptions::default().parent_opts(from), &source, snap);
         let made = made.map_err(told)?;
         let summary = made.summary.as_ref();
         let done = Done {
@@ -308,6 +310,8 @@ impl Vault {
             drive: drive.clone(),
             repo: repo.drop_index(),
             device,
+            called,
+            held,
         };
         // the new version is there: what fails from here on waits for the next run
         let _ = kept.tidy(keep, &done.version);
@@ -327,9 +331,38 @@ impl Vault {
         let snaps = self.told(self.repo.get_snapshots(&ids))?;
         let ids: Vec<_> = snaps.iter().map(|s| s.id).collect();
         self.told(self.repo.delete_snapshots(&ids))?;
-        let opts = PruneOptions::default().max_repack(LimitOption::Size(ByteSize::b(REPACK)));
-        let plan = self.told(self.repo.prune_plan(&opts))?;
-        self.told(self.repo.prune(&opts, plan))
+        self.prune(PruneOptions::default())
+    }
+
+    fn prune(&self, how: PruneOptions) -> Result<(), Fault> {
+        let how = how.max_repack(LimitOption::Size(ByteSize::b(REPACK)));
+        let plan = self.told(self.repo.prune_plan(&how))?;
+        self.told(self.repo.prune(&how, plan))
+    }
+
+    /// Nobody else is at the backup from now on; [`Fault::Busy`] while somebody is. What a run of
+    /// theirs has written so far is in no version yet, so it would be cleared away.
+    pub fn alone(&self) -> Result<(), Fault> {
+        self.held.alone().map_err(taken)
+    }
+
+    /// Removes the versions `ids`, which the person chose – never one of this device, whatever
+    /// `ids` says. How many went; what only they needed is still there ([`Vault::clear`]).
+    pub fn forget(&self, ids: &[String]) -> Result<usize, Fault> {
+        self.alone()?;
+        // (by their ids afterwards: while the library asks which ones, they have none yet)
+        let others = self.snaps(|s| s.hostname != self.device)?;
+        let chosen = |s: &&SnapshotFile| ids.iter().any(|id| *id == *s.id.to_hex());
+        let gone: Vec<_> = others.iter().filter(chosen).map(|s| s.id).collect();
+        self.told(self.repo.delete_snapshots(&gone))?;
+        Ok(gone.len())
+    }
+
+    /// Clears away at once what no version needs any more: the drive has the room again. When it
+    /// breaks off, every version is whole, and the next time clears the rest.
+    pub fn clear(&self) -> Result<(), Fault> {
+        self.alone()?;
+        self.prune(PruneOptions::default().instant_delete(true))
     }
 
     /// Writes `folder` of version `id` (as [`Version::folders`] names it) into the new folder `to`.
@@ -349,11 +382,7 @@ impl Vault {
         })();
         written.map_err(|trouble| {
             let _ = std::fs::remove_dir_all(to);
-            match trouble {
-                Trouble::Folder(e) if e.kind() == io::ErrorKind::Interrupted => Fault::Stopped,
-                Trouble::Folder(_) => Fault::Files,
-                Trouble::Backup(e) => fault(&drive, &e),
-            }
+            Fault::of_the_way_back(&drive, &trouble)
         })
     }
 
@@ -374,9 +403,7 @@ mod tests {
         let version = |id: &str, time| Version {
             id: id.into(),
             time,
-            files: 1,
-            bytes: 1,
-            folders: Vec::new(),
+            ..Version::default()
         };
         let all = [version("c", 300), version("b", 200), version("a", 100)];
         assert_eq!(going(&all, 2, &all[0]), ["a"]);

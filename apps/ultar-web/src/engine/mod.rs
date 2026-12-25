@@ -75,6 +75,33 @@ impl PermissionKind {
     }
 }
 
+/// Whether the engine blocks ads and trackers. It needs a list of them for that
+/// (`share/ultar-web/filter.json` of its bundle), and a bundle can come without one: until
+/// 25.12.2026 the window said "Tracking protection: on" all the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Filter {
+    /// No list, or one the engine cannot use: nothing is blocked.
+    #[default]
+    Missing,
+    /// It translates the list (the first start with a new one): nothing is blocked yet.
+    Preparing,
+    /// The list is at work in every tab with the protection on.
+    Active,
+}
+
+impl Filter {
+    /// Wire code (the same as `uw_filter` of the engine's C layer).
+    pub fn code(self) -> u8 {
+        self as u8
+    }
+
+    /// The state with wire code `code`.
+    pub fn from_code(code: u8) -> Option<Filter> {
+        let all = [Filter::Missing, Filter::Preparing, Filter::Active];
+        all.into_iter().find(|f| f.code() == code)
+    }
+}
+
 /// Pointer input for a page, in device pixels of the page.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum PointerInput {
@@ -211,6 +238,8 @@ pub enum EngineEvent {
         /// What it asks for.
         kind: PermissionKind,
     },
+    /// The engine's list against ads and trackers is at work now, or it is not (see [`Filter`]).
+    Filter(Filter),
     /// Requests and elements were blocked by tracking protection (running count of the page).
     Blocked {
         /// Tab.
@@ -328,6 +357,17 @@ pub const MAX_TABS: usize = 64;
 pub trait WebEngine {
     /// Makes a tab; a private tab keeps nothing (cookies, cache, history) after it closes.
     fn create_tab(&mut self, private: bool) -> Result<TabId, EngineError>;
+    /// Whether it can show pages of the home network ([`WebEngine::create_home_tab`]).
+    fn homes(&self) -> bool {
+        false
+    }
+    /// Makes a tab for the pages of one address in the home network. Its only way out is the gate
+    /// on 127.0.0.1:`gate`, which leads to that address and nowhere else
+    /// (`privacy::gate::Gate::start_home`); it shares nothing with the tabs of the internet, and
+    /// what its pages store goes with the last tab of that gate. `None`: this engine cannot.
+    fn create_home_tab(&mut self, _gate: u16) -> Result<Option<TabId>, EngineError> {
+        Ok(None)
+    }
     /// Closes a tab and frees its page.
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError>;
     /// Loads an address (already checked by [`crate::url::resolve`]).
@@ -354,6 +394,11 @@ pub trait WebEngine {
     fn pointer(&mut self, tab: TabId, input: PointerInput) -> Result<(), EngineError>;
     /// Key input for the page.
     fn key(&mut self, tab: TabId, input: KeyInput) -> Result<(), EngineError>;
+    /// Whether it blocks ads and trackers at all; [`EngineEvent::Filter`] says when that
+    /// changes. An engine without a list says so: the window promises nothing then.
+    fn filter(&self) -> Filter {
+        Filter::Missing
+    }
     /// Tracking protection on or off for the tab's current site (exception list).
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError>;
     /// The zoom of the tab's page in percent (100: as the page is made; `browser.zoom`).

@@ -213,14 +213,14 @@ impl Host {
             class: 0,
             appearance: None,
             rssi: None,
+            found: None,
             le: s.le,
             hid: false,
             audio: false,
             dual: false,
         });
-        // the signal as the device was found: it changes with every packet, and the lists sorted
-        // by it would change places under the pointer
-        d.rssi = d.rssi.or(s.rssi);
+        d.rssi = s.rssi.or(d.rssi);
+        d.found = d.found.or(s.rssi);
         if !s.le {
             d.class = s.class;
         }

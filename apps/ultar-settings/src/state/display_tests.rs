@@ -41,13 +41,9 @@ fn panels_and_outputs_join_by_id() {
         item("display.b.position_x", SettingValue::Integer(0)),
         item("display.night_light.enabled", SettingValue::Flag(true)),
         item("bar.displays", SettingValue::Text("all".into())),
-        item(
-            "display.lid_close_with_external",
-            SettingValue::Text("stay_on".into()),
-        ),
     ]));
     assert_eq!(st.mode, DisplayMode::Mirror);
-    assert!(st.night && st.bar_all && st.lid_stay);
+    assert!(st.night && st.bar_all);
     assert_eq!(st.displays.len(), 2);
     let mode = Mode {
         width: 3840,

@@ -9,9 +9,10 @@
 //   weckziel leerlauf <sec> [sockets] [hz]  wake-ups per second while <sockets> threads wait in vain
 //                                 on TCP connections of their own and one more connection carries
 //                                 <hz> messages a second (100; 0: none - the machine at rest)
-//   weckziel eingabe <sec>        one thread in read, one in poll on the keyboard node: wake-ups per second
+//   weckziel eingabe <sec> [port] one thread in read, one in poll on the keyboard node: wake-ups per second
 //                                 while nobody types, then one line per key for <sec> seconds
-//                                 (tools/kern-test/eingabe-warten.py types and takes the time)
+//                                 (tools/kern-test/eingabe-warten.py types and takes the time); port: one
+//                                 more sends back each byte that comes from this TCP port of the host
 //   weckziel stoerer <hz> <sec>   a source of events nobody waits for: writes and reads its own
 //                                 eventfd <hz> times a second (two events each) for <sec> seconds
 //
@@ -418,10 +419,25 @@ static void *key_main(void *arg) {
     return NULL;
 }
 
-static int eingabe(long sec) {
-    pthread_t t[2];
+// a byte of the host (QEMU's address for it: 10.0.2.2) goes back at once
+static void *echo_main(void *port) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons((uint16_t)(uintptr_t)port), .sin_addr.s_addr = htonl(0x0a000202)};
+    int s = -1, open = 0;
+    for (int i = 0; i < 40 && !open; i++) {
+        if (s >= 0) close(s), nap_us(500000);
+        s = socket(AF_INET, SOCK_STREAM, 0);
+        open = s >= 0 && connect(s, (struct sockaddr *)&a, sizeof a) == 0;
+    }
+    if (!open) fail("the host does not answer", -1);
+    for (char b; open && read(s, &b, 1) == 1 && write(s, &b, 1) == 1;) {}
+    return NULL;
+}
+
+static int eingabe(long sec, long port) {
+    pthread_t t[3];
     unsigned long w0 = 0, w1 = 0;
     for (long i = 0; i < 2; i++) pthread_create(&t[i], NULL, key_main, (void *)i);
+    if (port) pthread_create(&t[2], NULL, echo_main, (void *)port);
     nap_us(500000);
     int counted = kernel_wakes(&w0);
     nap_us(5000000);
@@ -436,7 +452,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "leerlauf"))
         _exit(leerlauf(atol(argv[2]), argc > 3 ? atoi(argv[3]) : 48, argc > 4 ? atol(argv[4]) : 100));
-    if (argc >= 3 && !strcmp(argv[1], "eingabe")) _exit(eingabe(atol(argv[2])));
+    if (argc >= 3 && !strcmp(argv[1], "eingabe")) _exit(eingabe(atol(argv[2]), argc > 3 ? atol(argv[3]) : 0));
     if (argc >= 4 && !strcmp(argv[1], "stoerer"))
         return stoerer(atol(argv[2]), atol(argv[3]));
     // `netz`: the waiters wait for sockets of the network stack instead

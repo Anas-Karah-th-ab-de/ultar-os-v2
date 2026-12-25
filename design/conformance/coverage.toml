@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetBeyond:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -1010,11 +1010,11 @@ test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.lid"]
-status = "different"
-impl = "apps/ultar-settings"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+note = "withheld: the kernel reports no lid and cannot put the device to sleep; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 [action."display.resolution"]
 status = "different"
 impl = "apps/ultar-settings"
@@ -1220,11 +1220,11 @@ boards = "AppGrid:1"
 note = "the Store's removal dialog (store://app/<id>?action=remove; the Store holds the uninstall right); disabled for base apps"
 
 [action."display.autobrightness"]
-status = "different"
-impl = "apps/ultar-settings + settingsd display.auto_brightness (needs sensors)"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "CompactDisplay:1"
-note = "new settingsd key display.auto_brightness"
+note = "withheld: the kernel reports no light sensor; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 
 [action."mobile.app"]
 status = "different"
@@ -2297,7 +2297,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:4, CompactBackup:4"
+boards = "BackupHome:4, BackupRemove:4, CompactBackup:4"
 note = "Entwurf Welle 4"
 
 [action."backup.back"]
@@ -2311,7 +2311,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; damage is told: apps/ultar-backup/tests/vault.rs"
 
 [action."backup.folder"]
@@ -2339,14 +2339,35 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; by itself: apps/ultar-backup/src/service.rs"
 
 [action."backup.other"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.forget"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4; only what was chosen goes: apps/ultar-backup/tests/vault.rs"
+
+[action."backup.others.keep"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.remove"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:2, BackupRemove:2, CompactBackup:2"
 note = "Entwurf Welle 4"
 
 [action."backup.place"]
@@ -2374,14 +2395,14 @@ note = "Entwurf Welle 4; own way back, apps/ultar-backup/src/back.rs"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; launcher.start settings://backup with the token of the press"
 
 [action."backup.setup"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4"
 
 [action."backup.stop"]
@@ -2402,7 +2423,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4"
 
 [action."backup.words"]
@@ -3422,6 +3443,13 @@ test = "apps/ultar-settings/tests/security_page.rs, system/services/ultar-docsig
 boards = "SettingsTimeStamp:1"
 note = "Entwurf Welle 4; delivered empty"
 
+[action."sheet.beyond.ok"]
+status = "ok"
+impl = "apps/ultar-sheet/src/ask.rs"
+test = "apps/ultar-sheet/tests/large.rs"
+boards = "SheetBeyond:1"
+note = "Entwurf Welle 4; Ask::Beyond, Escape is the same answer"
+
 [action."sheet.losses.ok"]
 status = "ok"
 impl = "apps/ultar-sheet/src/losses.rs"
@@ -3437,3 +3465,84 @@ boards = "SheetLosses:1, SheetLossesPhone:1"
 note = "Cmd::Losses"
 
 # medien-w4: Ende
+
+# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py)
+
+[action."browser.settings.search"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/protection.rs (add_switch) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs, apps/ultar-web/tests/clicks.rs (menu_settings_and_shortcuts)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4; locked without a filter list, as the engine says it (engine::Filter)"
+
+[action."browser.settings.tor"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_settings) + app/overlay.rs"
+test = "apps/ultar-web/tests/protection.rs (search_engine_and_tor_are_kept)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.clear"]
+status = "ok"
+impl = "apps/ultar-web/src/app/places.rs (clear_history)"
+test = "apps/ultar-web/tests/clicks.rs (the_history_outlives_the_window_and_settings_clear_it)"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.settings.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (settings_action)"
+test = "apps/ultar-web/tests/protection.rs"
+boards = "BrowserNoFilterSetting:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.open"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs"
+boards = "BrowserLocalAsk:1, BrowserLocalOffer:1"
+note = "Entwurf Welle 4; the person is asked in the system dialog, once per address"
+
+[action."browser.local.outside"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
+test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart)"
+boards = "BrowserLocalOutside:1"
+note = "Entwurf Welle 4"
+
+[action."browser.local.keep"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
+test = "apps/ultar-web/tests/local.rs (the_answer_counts_until_the_browser_ends_or_from_now_on)"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.protection"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs, apps/ultar-web/tests/protection.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.page.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
+test = "apps/ultar-web/tests/clicks.rs"
+boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."perm.once"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (permission)"
+test = "platform/ultar-desktop/tests/home_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs (the_browsers_question_for_an_address_at_home_has_three_answers)"
+boards = "BrowserLocalAsk:1"
+note = "Entwurf Welle 4"
+
+# browser-w4: Ende

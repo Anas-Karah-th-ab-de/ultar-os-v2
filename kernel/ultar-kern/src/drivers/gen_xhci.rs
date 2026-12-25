@@ -126,17 +126,48 @@ fn free_dma_page(p: u64) {
     crate::iommu::dma_free(p, 1)
 }
 
+/// Time a device has for its answer to a request …
+const ANSWER_MS: u64 = 2_000;
+/// … and the time it has once it left [`SILENT`] of them without one, the last less than [`SILENT_MS`] ago. The requests
+/// run in the timer interrupt of the first processor: a keyboard that answers none cost it six to ten seconds for each
+/// of its interfaces, one with many of them the restart by the watchdog.
+const HURRY_MS: u64 = 100;
+const SILENT: u32 = 3;
+const SILENT_MS: u64 = 60_000;
+
 /// Ring aus TRBs (16 Byte) mit Link-TRB am Ende
 struct Ring {
     base: u64,
     idx: usize,
     cycle: u32,
+    /// Requests at this control endpoint without an answer, and when the last was given up (ms since the start).
+    silent: u32,
+    given_up: u64,
 }
 
 impl Ring {
     fn new(dma: DmaDev) -> Option<Ring> {
-        Some(Ring { base: dma_alloc(dma, 1)?, idx: 0, cycle: 1 })
+        Some(Ring::at(dma_alloc(dma, 1)?))
     }
+
+    /// An empty ring in the page at `base`.
+    fn at(base: u64) -> Ring {
+        Ring { base, idx: 0, cycle: 1, silent: 0, given_up: 0 }
+    }
+
+    /// How long the next request at this control endpoint waits for its answer.
+    fn patience(&self) -> u64 {
+        let lately = crate::arch::uptime_ms() < self.given_up + SILENT_MS;
+        if lately && self.silent >= SILENT { HURRY_MS } else { ANSWER_MS }
+    }
+
+    /// A request at this control endpoint got no answer.
+    fn unanswered(&mut self) {
+        let now = crate::arch::uptime_ms();
+        self.silent = if now < self.given_up + SILENT_MS { self.silent + 1 } else { 1 };
+        self.given_up = now;
+    }
+
     /// TRB einreihen; liefert seine Adresse
     fn push(&mut self, param: u64, status: u32, control: u32) -> u64 {
         let a = self.base + self.idx as u64 * 16;
@@ -332,6 +363,7 @@ impl Hc {
         let input = rt & 0x80 != 0;
         let trt = if len == 0 { 0 } else if input { 3 } else { 2 };
         let ring = self.ring(slot, 1)?;
+        let ms = ring.patience();
         ring.push(setup, 8, (TRB_SETUP << 10) | (1 << 6) | (trt << 16));
         if len > 0 {
             ring.push(buf, len as u32, (TRB_DATA << 10) | if input { 1 << 16 } else { 0 });
@@ -341,12 +373,29 @@ impl Hc {
         // nur Ereignisse des Steuerendpunkts: ein noch ausstehendes Ereignis eines anderen Endpunkts desselben
         // Geräts (isochrone Reste einer eben beendeten Kamera-Übertragung, Code 13) ist nicht die Antwort
         let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == 1 && (e.param == st || e.code() != 1);
-        let Some(e) = self.wait_for(ours, 2000).filter(|e| matches!(e.code(), 1 | 13)) else {
-            // refused (STALL), an error on the way, or no answer
-            self.let_go(slot, 1);
-            return None;
-        };
-        Some((len as usize).saturating_sub((e.status & 0xff_ffff) as usize))
+        let answer = self.wait_for(ours, ms);
+        if let Some(e) = answer.filter(|e| matches!(e.code(), 1 | 13)) {
+            return Some((len as usize).saturating_sub((e.status & 0xff_ffff) as usize));
+        }
+        // refused (STALL), an error on the way, or no answer
+        if answer.is_none() {
+            self.ring(slot, 1)?.unanswered();
+        }
+        self.let_go(slot, 1);
+        None
+    }
+
+    /// Whether the device in `slot` leaves requests without an answer ([`HURRY_MS`]): none is repeated then.
+    fn mute(&mut self, slot: u32) -> bool {
+        self.ring(slot, 1).is_none_or(|r| r.patience() < ANSWER_MS)
+    }
+
+    /// The interrupt endpoint `d` reports through, as (DCI, packet size, interval); `None`: it has none of its own
+    /// (another interface of the device may have named the same one before).
+    fn reports_at(&mut self, slot: u32, d: &Desc) -> Option<(u32, u16, u8)> {
+        let &(addr, _, mp, interval) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3)?;
+        let dci = u32::from(addr & 0xf) * 2 + 1;
+        (dci > 1 && self.ring(slot, dci).is_none()).then_some((dci, mp, interval))
     }
 
     /// The controller lets go of what is queued at an endpoint: Stop Endpoint (15), Reset Endpoint (14, for a halted
@@ -726,7 +775,13 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     let mut cam_bound = false;
     let mut sound_bound = false;
     let mut net_bound = false;
+    let mut hid = 0;
     for d in &ifs {
+        // (each keyboard or mouse needs an input endpoint of its own, and a device has fifteen)
+        hid += u32::from(d.class == 3);
+        if d.class == 3 && hid > 15 {
+            continue;
+        }
         if d.class == 9 && hub.is_none() {
             // Hub (USB 2.0 Kap. 11 / USB 3.2 Kap. 10)
             let ss = speed >= 4;
@@ -974,7 +1029,7 @@ fn start(r: &Regs, pages: &mut Pages) -> Result<(u64, Ring, u64)> {
         w64(dcbaa, arr);
     }
     w64(r.op + 0x30, dcbaa);
-    let cmd = Ring { base: pages.take(0, 1).ok_or(NO_MEMORY)?, idx: 0, cycle: 1 };
+    let cmd = Ring::at(pages.take(0, 1).ok_or(NO_MEMORY)?);
     w64(r.op + 0x18, cmd.base | 1);
     // Ereignisring mit einem Segment
     let ev = pages.take(0, EV_RING * 16 / 4096).ok_or(NO_MEMORY)?;

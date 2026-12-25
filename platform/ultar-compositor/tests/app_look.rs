@@ -109,6 +109,33 @@ fn the_accessibility_settings_reach_every_app_too() {
     assert_eq!(app.error(), Some(ErrorCode::Permission));
 }
 
+/// An installed app is as old as the day it was built; its library ends at an event it does not
+/// know. It starts under a renewed system and follows the look, without what came later.
+#[test]
+fn an_app_from_before_hears_nothing_it_cannot_read() {
+    let mut comp = rig();
+    let mut displayd = Peer::hello_as(&mut comp, UID_DISPLAYD);
+    let ease = AppEase {
+        high_contrast: true,
+        ..AppEase::default()
+    };
+    displayd.send(&Request::ConfigureAppLook(look(true)));
+    displayd.send(&Request::ConfigureAppEase(ease));
+    displayd.pump(&mut comp);
+    // with its welcome and while it is open
+    let mut older = Peer::hello_older(&mut comp, UID_APP);
+    displayd.send(&Request::ConfigureAppLook(look(false)));
+    displayd.send(&Request::ConfigureAppEase(AppEase::default()));
+    displayd.pump(&mut comp);
+    older.pump(&mut comp);
+    let heard = older.take();
+    let above = |e: &&Event| e.opcode() > Event::READ_BY_ALL;
+    assert_eq!(heard.iter().find(above), None);
+    for light in [true, false] {
+        assert!(heard.contains(&Event::AppLook(look(light))));
+    }
+}
+
 /// A window of the toolkit takes both while it is open: larger text, the other palette, no
 /// motion and the person's double click.
 #[test]
@@ -132,7 +159,7 @@ fn a_window_of_the_toolkit_follows_the_accessibility_settings() {
         }
     });
     let mut displayd = Peer::hello_as(&mut comp, UID_DISPLAYD);
-    let mut until = |comp: &mut Compositor, wanted| {
+    let until = |comp: &mut Compositor, wanted| {
         for _ in 0..500 {
             comp.dispatch(Some(Duration::from_millis(10))).unwrap();
             if told.try_iter().last() == Some(wanted) {

@@ -35,6 +35,9 @@ agent.tells.notes_none = I keep nothing about this.
 agent.tells.tasks = Your tasks:
     {arg0}
 agent.tells.tasks_none = There are no tasks.
+agent.tells.update_none = Version {arg0} is running. No newer one is known; you can look for one in Settings › Updates.
+agent.tells.update_new = Version {arg0} is running. A newer one is there: Settings › Updates.
+agent.tells.update_restart = Version {arg0} is running. A newer one is installed and takes effect at the next restart.
 agent.sources = Sources:
 agent.looked = Looked at:
 agent.reminder = Reminder: {arg0}

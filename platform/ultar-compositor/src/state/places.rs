@@ -92,7 +92,7 @@ impl State {
     }
 
     /// A window of an app that has a place of its own.
-    fn has_place(w: &Window) -> bool {
+    pub(super) fn has_place(w: &Window) -> bool {
         !w.secure && w.picker.is_none()
     }
 
@@ -100,11 +100,7 @@ impl State {
     pub fn places(&self) -> Vec<WindowPlace> {
         let displays = self.displays();
         let place = |w: &Window| {
-            let state = match w.state {
-                WindowState::Minimized => w.back.state,
-                state => state,
-            };
-            let frame = w.pending.map_or(w.frame, |(_, frame)| frame);
+            let (frame, state) = w.stands();
             let output = self.window_output(frame)?;
             let docked = w
                 .snap
@@ -225,7 +221,7 @@ impl State {
     }
 
     /// A free window: at once where it goes, as large as its app draws it.
-    fn put_free(&mut self, i: usize, wish: Rect) {
+    pub(super) fn put_free(&mut self, i: usize, wish: Rect) {
         let key = self.windows[i].key;
         if !self.windows[i].mapped {
             self.windows[i].place.wish = Some(wish);

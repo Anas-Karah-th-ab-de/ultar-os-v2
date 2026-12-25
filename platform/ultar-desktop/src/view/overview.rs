@@ -12,6 +12,7 @@ use ultar_surface::proto::{ShellWindow, WindowState, ALL_WORKSPACES};
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -273,9 +274,9 @@ fn file_item(file: &crate::model::file_search::FoundFile, tr: &Translator) -> Li
     let mut place = tr.t(&file.area_key()).into_owned();
     for folder in &file.folders {
         place.push_str(" › ");
-        place.push_str(folder);
+        place.push_str(&plain_name(folder));
     }
-    ListItem::new(Label::data(&file.name))
+    ListItem::new(Label::name(&file.name))
         .icon(crate::model::desk_files::icon(&kind))
         .sublabel(Label::data(&place))
 }
@@ -295,7 +296,7 @@ fn history_item(record: &crate::model::history::Record, d: &Desktop, tr: &Transl
         }
         Record::Setting(panel) => Label::key(format!("desk.search.panel.{panel}")),
         Record::File(_, name) => {
-            return ListItem::new(Label::data(name))
+            return ListItem::new(Label::name(name))
                 .icon(IconId::KindText)
                 .sublabel(Label::key("desk.ov.group.files"));
         }

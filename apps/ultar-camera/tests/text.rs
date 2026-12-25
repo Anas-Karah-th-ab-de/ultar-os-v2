@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::ocr::Read;
 use ultar_camera::app::{CameraApp, Notice, Wish};
 use ultar_camera::frame::Frame;
 use ultar_camera::store::Places;
@@ -56,8 +57,8 @@ fn reading(lines: Vec<TextLine>) -> (Arc<Reader>, Desk) {
     let seen: Arc<Mutex<Vec<Vec<u8>>>> = Arc::default();
     let (go, wait): (Sender<()>, Receiver<()>) = channel();
     let (keep, wait) = (Arc::clone(&seen), Mutex::new(wait));
-    let reader = move |jpeg: Vec<u8>| {
-        keep.lock().unwrap().push(jpeg);
+    let reader = move |asked: Read| {
+        keep.lock().unwrap().push(asked.data);
         match wait.lock().unwrap().recv() {
             Ok(()) => Ok(lines.clone()),
             Err(_) => Err(TextError::Failed),

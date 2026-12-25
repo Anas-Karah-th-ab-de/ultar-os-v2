@@ -108,6 +108,15 @@ fn a_flow_uses_only_the_helpers_tools_with_their_arguments() {
         .contains("cannot use"));
     let many = vec!["lock"; MAX_STEPS + 1].join("; ");
     assert!(fault(&flow(&many, "manual")).is_some());
+    // a model that wrote something else sees how steps are written, and the example is right
+    let steps = parse_steps(r#"["tool","open_app","app","files"]"#).unwrap();
+    let odd = Flow {
+        steps,
+        ..flow("lock", "manual")
+    };
+    assert!(fault(&odd).unwrap().ends_with(STEPS_FORM));
+    let example = STEPS_FORM.rsplit("like: ").next().unwrap();
+    assert_eq!(fault(&flow(example, "manual")), None);
 }
 
 #[test]

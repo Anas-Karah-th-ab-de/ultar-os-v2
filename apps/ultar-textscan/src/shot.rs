@@ -1,7 +1,7 @@
 //! A picture's pixels, and the JPEG file of bounded size the service takes.
 
 use crate::port::{Reader, TextError};
-use ultar_bus::messages::ocr::{TextLine, MAX_PICTURE, MAX_SIDE};
+use ultar_bus::messages::ocr::{Coding, Read, TextLine, MAX_PICTURE, MAX_SIDE};
 
 /// Longest edge of the picture sent (text stays readable, the file stays small).
 pub const SEND_EDGE: u32 = 2400;
@@ -14,20 +14,42 @@ pub struct Shot {
     pub w: u32,
     pub h: u32,
     pub rgb: Vec<u8>,
+    /// It shows a screen: its text stands level and never upside down.
+    pub screen: bool,
+}
+
+/// Whether the file `name` is a picture of a screen, as this system and others call them
+/// (`Screenshot-3.png`, `Bildschirmfoto vom 24.12.2026.png`).
+pub fn is_screenshot(name: &str) -> bool {
+    let name = name.to_lowercase();
+    let words = ["screenshot", "bildschirmfoto", "لقطة شاشة"];
+    words.iter().any(|word| name.starts_with(word))
 }
 
 impl Shot {
+    /// From its pixels.
+    pub fn new(w: u32, h: u32, rgb: Vec<u8>) -> Shot {
+        Shot {
+            w,
+            h,
+            rgb,
+            screen: false,
+        }
+    }
+
+    /// The same picture, of the file `name` ([`is_screenshot`]).
+    pub fn of_file(mut self, name: &str) -> Shot {
+        self.screen = is_screenshot(name);
+        self
+    }
+
     /// From pixels with their opacity; what shows through is white, like paper.
     pub fn from_rgba(w: u32, h: u32, rgba: &[u8]) -> Shot {
         let on_paper = |p: &[u8]| {
             let a = u32::from(p[3]);
             [p[0], p[1], p[2]].map(|c| ((u32::from(c) * a + 255 * (255 - a)) / 255) as u8)
         };
-        Shot {
-            w,
-            h,
-            rgb: rgba.chunks_exact(4).flat_map(on_paper).collect(),
-        }
+        Shot::new(w, h, rgba.chunks_exact(4).flat_map(on_paper).collect())
     }
 
     /// Whether there is nothing on it: every pixel (nearly) the same.
@@ -69,7 +91,7 @@ impl Shot {
                 rgb.extend(sum.map(|v| (v / n.max(1)) as u8));
             }
         }
-        Shot { w, h, rgb }
+        Shot::new(w, h, rgb)
     }
 
     fn jpeg(&self, quality: u8) -> Option<Vec<u8>> {
@@ -98,8 +120,13 @@ impl Shot {
 
     /// The lines of text on the picture, their places in its own pixels. Waits for the service.
     pub fn read(&self, reader: &Reader) -> Result<Vec<TextLine>, TextError> {
-        let (file, per) = self.prepare().ok_or(TextError::Failed)?;
-        let lines = reader(file)?.into_iter();
+        let (data, per) = self.prepare().ok_or(TextError::Failed)?;
+        let ask = Read {
+            coding: Coding::Jpeg,
+            data,
+            screen: self.screen,
+        };
+        let lines = reader(ask)?.into_iter();
         let said = lines.filter(|l| !l.text.trim().is_empty());
         Ok(said.map(|l| l.scaled(per)).collect())
     }
@@ -115,11 +142,7 @@ mod tests {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed >> 24) as u8
         };
-        Shot {
-            w,
-            h,
-            rgb: (0..w as usize * h as usize * 3).map(next).collect(),
-        }
+        Shot::new(w, h, (0..w as usize * h as usize * 3).map(next).collect())
     }
 
     #[test]
@@ -152,11 +175,7 @@ mod tests {
             ..line.clone()
         };
         let given = vec![line, empty];
-        let picture = Shot {
-            w: 4800,
-            h: 100,
-            rgb: vec![200; 4800 * 100 * 3],
-        };
+        let picture = Shot::new(4800, 100, vec![200; 4800 * 100 * 3]);
         let read = picture.read(&move |_| Ok(given.clone()));
         let Ok(lines) = read else {
             panic!("read");
@@ -174,11 +193,26 @@ mod tests {
         let shot = Shot::from_rgba(2, 1, &[0, 0, 0, 0, 10, 20, 30, 255]);
         assert_eq!(shot.rgb, [255, 255, 255, 10, 20, 30]);
         // two by two pixels become their mean
-        let four = Shot {
-            w: 2,
-            h: 2,
-            rgb: vec![0, 0, 0, 100, 100, 100, 100, 100, 100, 200, 200, 200],
-        };
+        let rgb = vec![0, 0, 0, 100, 100, 100, 100, 100, 100, 200, 200, 200];
+        let four = Shot::new(2, 2, rgb);
         assert_eq!(four.smaller(1).rgb, [100, 100, 100]);
+    }
+    #[test]
+    fn the_service_is_told_that_a_picture_shows_a_screen() {
+        for (name, screen) in [
+            ("Screenshot-1.png", true),
+            ("Bildschirmfoto vom 24.12.2026.png", true),
+            ("لقطة شاشة ٣.png", true),
+            ("IMG_2041.jpg", false),
+            ("Rechnung (Screenshot).png", false),
+            ("", false),
+        ] {
+            let shot = Shot::from_rgba(4, 4, &[255; 64]).of_file(name);
+            let told = shot.read(&move |ask| {
+                assert_eq!(ask.screen, screen, "{name}");
+                Ok(Vec::new())
+            });
+            assert_eq!(told, Ok(Vec::new()));
+        }
     }
 }

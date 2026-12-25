@@ -8,7 +8,8 @@ pub use error::ClientError;
 pub use window::{Window, WindowConfig};
 
 use crate::proto::{
-    BufferId, Event, OutputInfo, Request, Rights, SurfaceId, Transport, PROTOCOL_VERSION,
+    BufferId, Event, OutputInfo, Request, Rights, SurfaceId, Transport, CLIENT_VERSION,
+    PROTOCOL_VERSION,
 };
 use crate::wire::FrameReader;
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
@@ -93,7 +94,7 @@ impl Client {
             trees: false,
         };
         client.send(&Request::Hello {
-            version: PROTOCOL_VERSION,
+            version: CLIENT_VERSION,
             app_id: app_id.to_owned(),
             shared_memory,
         })?;
@@ -349,5 +350,39 @@ fn wait(
             Err(rustix::io::Errno::INTR) => continue,
             Err(e) => return Err(ClientError::Io(e.raw_os_error())),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::proto::PASSES_OVER;
+    use crate::wire::Writer;
+
+    /// An installed app under a later system, whose compositor sends what the app's library does
+    /// not know: it goes on, and its greeting has said that it does.
+    #[test]
+    fn a_later_event_is_passed_over_and_the_greeting_says_so() {
+        let (ours, mut peer) = UnixStream::pair().unwrap();
+        let welcome = Event::Welcome {
+            version: PROTOCOL_VERSION,
+            transport: Transport::Inline,
+            rights: Rights::NONE,
+            max_buffer_bytes: 1 << 20,
+        };
+        let later = Writer::new(Event::LAST + 1).finish().unwrap();
+        let known = Event::SessionLocked { locked: true };
+        for frame in [welcome.encode().unwrap(), later, known.encode().unwrap()] {
+            peer.write_all(&frame).unwrap();
+        }
+        let mut client = Client::with_stream(ours, "test").unwrap();
+        assert_eq!(client.next_event(None).unwrap(), Some(known));
+        let mut buf = [0u8; 256];
+        let n = peer.read(&mut buf).unwrap();
+        let mut reader = FrameReader::new();
+        reader.push(&buf[..n]);
+        let (opcode, body) = reader.next_frame().unwrap().unwrap();
+        let hello = Request::decode(opcode, &body).unwrap();
+        assert!(matches!(hello, Request::Hello { version, .. } if version >= PASSES_OVER));
     }
 }

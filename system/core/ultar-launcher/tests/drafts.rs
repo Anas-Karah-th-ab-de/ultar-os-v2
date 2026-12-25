@@ -8,7 +8,7 @@ use handover_world::*;
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 use std::os::fd::AsFd;
 use ultar_bus::messages::launcher::MAX_DRAFT_BYTES;
-use ultar_pick::{offer_draft, Offering, DRAFT_REST};
+use ultar_pick::{offer_draft, Offering, DRAFT_SOON};
 
 /// A file in memory with `bytes`, sealed with `seals`.
 fn memory(bytes: &[u8], seals: SealFlags) -> OwnedFd {
@@ -134,11 +134,12 @@ fn an_app_offers_its_changes_once_they_rest() {
     let never = || panic!("not yet");
     let at = Duration::from_secs;
     // typing: every change starts the wait anew, what was offered before stands
-    for (change, second) in [(1, 1), (2, 2), (2, 3)] {
-        let now = shown.draft(bus, (Some("letter"), change), at(second), never);
+    let still = at(2) + DRAFT_SOON / 2;
+    for (change, now) in [(1, at(1)), (2, at(2)), (2, still)] {
+        let now = shown.draft(bus, (Some("letter"), change), now, never);
         assert_eq!(now.as_ref(), Some(&saved));
     }
-    let rested = at(2) + DRAFT_REST;
+    let rested = at(2) + DRAFT_SOON;
     let draft = shown.draft(bus, (Some("letter"), 2), rested, || text("changed"));
     let draft = draft.unwrap();
     assert_ne!(draft, saved);

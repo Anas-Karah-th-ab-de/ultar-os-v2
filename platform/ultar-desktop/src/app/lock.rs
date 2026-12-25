@@ -347,7 +347,7 @@ impl LockApp {
             (Some(Target::Submit), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted) => self.submit()?,
             (Some(Target::AccountName), ActionKind::Submitted) => {
-                self.to_secret();
+                self.focus_secret();
                 return Ok(());
             }
             (Some(Target::Method), ActionKind::Activated) => self.state.switch_method(),

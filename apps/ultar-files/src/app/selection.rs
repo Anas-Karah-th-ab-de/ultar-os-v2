@@ -73,6 +73,21 @@ impl App {
             let _ = self.ui.set_context_menu(node, Some(menu.clone()));
         }
         self.built.menus_for = self.state.selected.clone();
+        // (the click that opened a menu has chosen its item just now)
+        if let Some(open) = self.ui.menu_owner() {
+            let _ = self.ui.refresh_context_menu(open);
+        }
+    }
+
+    /// The menu of the folder opened beside the items: it is about none of them.
+    pub(super) fn unselect(&mut self) {
+        for (node, _) in &self.built.item_nodes {
+            let _ = self.ui.set_item_selected(*node, false);
+        }
+        if let Some(table) = self.built.items {
+            let _ = self.ui.set_selected_rows(table, &[]);
+        }
+        self.read_selection();
     }
 
     /// "Send to ▸" asked for from the desktop: its targets open as a menu on the item, once
