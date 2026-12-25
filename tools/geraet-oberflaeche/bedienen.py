@@ -168,12 +168,13 @@ def kennwort():
     if rc: raise Fehler("Kennwort nicht getippt")
     time.sleep(0.3); bef("taste enter")
 WACH = ["privacy.lock.after", "power.screen_dim_after", "power.screen_off_after", "power.suspend_after_ac"]   # Sekunden, 0 = nie
+WACHT = set()   # die Geräte, bei denen das schon gilt
 def anmelden():   # gesperrt ist, solange das Gerät seinen eigenen Bildschirm nicht liest; die Eingabetaste führt von der Uhr zum Kennwortfeld
     for v in range(4):
         if "Failed" not in roh("lesen")[1]: break
         bef("taste esc"); time.sleep(0.5); bef("taste enter"); time.sleep(1.5); kennwort(); time.sleep(4)
     else: raise Fehler("nicht angemeldet")
-    if WACH[-1] != "an": root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACH.append("an")
+    if JETZT[0] not in WACHT: root("".join(f"usettings set {k} 0; " for k in WACH) + "true"); WACHT.add(JETZT[0])
 def esp(was, neben):
     hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
     if re.match(r"J \S*\D", was):
@@ -206,7 +207,8 @@ def merke(name, muster, cmd):
         time.sleep(1)
 def lauf(datei, marken):
     ab, erg = None, {}
-    if marken and any(z.strip() == "anmelden" for z in open(datei, encoding="utf-8")): anmelden()   # auch wenn der Abschnitt damit nicht dran ist
+    if marken and any(z.strip() == "anmelden" for z in open(datei, encoding="utf-8")):   # auch wenn der Abschnitt damit nicht dran ist
+        for g in sorted(ZIELE, reverse=True): ziel(g); anmelden()
     for z in open(datei, encoding="utf-8"):
         z = z.rstrip("\n")
         if not z.strip() or z.lstrip().startswith("#"): continue
