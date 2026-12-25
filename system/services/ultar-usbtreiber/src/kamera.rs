@@ -330,13 +330,13 @@ impl Usb<'_> {
             s.seen[0], s.seen[1], k[0], k[1], k[2]
         );
         let vs = cam.layout.vs as u16;
+        self.drop_endpoint(d, s.dci);
         if s.alt.bulk {
             // it stops at the endpoint's CLEAR_FEATURE(ENDPOINT_HALT) (UVC 1.1 §4.3.1.1)
             self.control(d, (0x02, 1, 0, u16::from(s.alt.ep), 0));
         } else {
             self.control(d, (0x01, 11, 0, vs, 0));
         }
-        self.drop_endpoint(d, s.dci);
         self.release_stream(&s);
     }
 
