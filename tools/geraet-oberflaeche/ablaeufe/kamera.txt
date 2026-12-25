@@ -121,7 +121,7 @@ klick Verbinden
 warte Der Code nennt das Netz :: 40
 da Ultar-Pruefnetz
 foto wlan-frage
-klick Abbrechen
+taste esc
 neu
 esp J kamera/strichcode.jpg
 app camera
@@ -131,7 +131,16 @@ warte 4006381333931 :: 15
 da EAN-13
 foto strichcode
 klick Text kopieren
-warte Kopiert :: 5
+pause 1
+neu
+app editor
+warte Texteditor :: 25
+taste strg+a
+taste strg+v
+warte 4006381333931 :: 10
+foto eingefuegt
+taste strg+a
+taste entf
 esp J 0
 == 6.13 Der QR-Code eines zweiten Geräts: „Koppeln“ führt zur Frage in den Einstellungen, auch wenn sie schon offen sind
 # Das zweite Gerät ist das Programm „Pruefhandy“ auf demselben Rechner (docs/technik/verbund.md); seinen Code zeigt das Bild vor der Linse.
