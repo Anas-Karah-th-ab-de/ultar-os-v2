@@ -3,10 +3,12 @@
 mod common;
 
 use common::display_settings;
+use ultar_ui::canvas::{Canvas, PixelFormat};
+use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{InputMode, SizeClass, Space, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui, UiError, MAX_DEPTH, MAX_NODES};
-use ultar_ui::widgets::{Button, Card, Label, Row, Switch, Text};
+use ultar_ui::widgets::{Button, Card, EmptyState, Label, Row, Switch, Text};
 use ultar_ui::{Direction, Lang, Rect, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -510,4 +512,40 @@ fn a_stack_without_a_growing_child_is_as_big_as_its_largest() {
         (s.x + 30.0, s.y + 15.0),
         "centred over the big one"
     );
+}
+
+/// An empty state that fills its window keeps icon, words and button together in the middle
+/// (found on the device, 24.12.2026: the icon stood at the top, the words in the middle).
+#[test]
+fn a_high_empty_state_stays_together_in_the_middle() {
+    let (w, h) = (400u32, 700u32);
+    for with_button in [false, true] {
+        let size = Size::new(w as f32, h as f32);
+        let mut ui = common::ui(Lang::De, ThemeKind::Dark, size);
+        let root = ui.root();
+        let state = EmptyState::new(IconId::Monitor, Label::data("Nichts da"))
+            .message(Label::data("Hier erscheint, was es gibt."));
+        let state = ui.add_sized(root, state, Sizing::grow(1)).unwrap();
+        let button = with_button.then(|| {
+            let button = Button::new(Label::data("Anlegen"));
+            ui.add(state, button).unwrap()
+        });
+        let mut canvas = Canvas::new(w, h, PixelFormat::Bgrx8).unwrap();
+        ui.paint(&mut canvas);
+        let empty = canvas.data()[..4].to_vec();
+        let rows: Vec<usize> = (canvas.data().chunks_exact(w as usize * 4).enumerate())
+            .filter(|(_, row)| row.chunks_exact(4).any(|p| p != empty))
+            .map(|(y, _)| y)
+            .collect();
+        let (first, last) = (rows[0], rows[rows.len() - 1]);
+        let area = ui.rect(state).unwrap();
+        let middle = (area.y + area.h / 2.0) as usize;
+        let off = (first + last).abs_diff(2 * middle);
+        assert!(off <= 16, "{first}..{last} around {middle}");
+        assert!(last - first < 160, "{first}..{last} is one group");
+        if let Some(button) = button {
+            let r = ui.rect(button).unwrap();
+            assert!((r.y + r.h - last as f32).abs() <= 2.0, "{r:?} {last}");
+        }
+    }
 }
