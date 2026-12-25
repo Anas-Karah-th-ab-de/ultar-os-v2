@@ -47,6 +47,8 @@ pub struct AudioService {
     state_file: PathBuf,
     last: Option<AudioState>,
     pub(crate) sound: Option<Sound>,
+    /// The output and the microphone in use as the sound server was told.
+    told: (Option<String>, Option<String>),
     /// Volume and mute are applied by the sound server, not by the card.
     software_volume: bool,
     /// The default sound node and the chosen microphone (the Ultar kernel's nodes only).
@@ -77,6 +79,7 @@ impl AudioService {
             state_file,
             last: None,
             sound: None,
+            told: (None, None),
             software_volume: false,
             inputs: None,
             apps_file,
@@ -144,9 +147,6 @@ impl AudioService {
         choice.set(chosen.clone());
         // kept in the state file by `request` (`save`) before the answer goes out
         self.mixer.set_input(chosen);
-        if let Some(s) = self.sound.as_mut() {
-            s.reopen();
-        }
         AudioOutcome::Done
     }
 
@@ -298,9 +298,27 @@ impl AudioService {
         None
     }
 
+    /// The sound goes to the output the state names and comes from the microphone in use: the
+    /// chosen ones as soon as they are there (a headset plugged in again, or after the start),
+    /// what is there instead while they are not.
+    fn follow(&mut self, output: Option<&String>) {
+        let input = self.input_list().into_iter().find(|i| i.active);
+        let now = (output.cloned(), input.map(|i| i.id));
+        let Some(sound) = self.sound.as_mut().filter(|_| self.told != now) else {
+            return;
+        };
+        if self.told.0 == now.0 {
+            sound.reopen();
+        } else {
+            sound.set_output(now.0.clone());
+        }
+        self.told = now;
+    }
+
     fn publish(&mut self, bus: &Bus<'_, Self>) {
-        self.send_routes();
         let now = self.mixer.state();
+        self.follow(now.output_id.as_ref());
+        self.send_routes();
         if self.last.as_ref() != Some(&now) {
             if let (true, Some(sound)) = (self.software_volume, self.sound.as_mut()) {
                 let gain = crate::nodecards::master_gain(now.volume_percent, now.muted);
@@ -375,16 +393,10 @@ impl Service for AudioService {
             m if m == SetMute::METHOD => request
                 .decode::<SetMute>()
                 .map(|c| self.mixer.set_mute(c.on)),
-            m if m == SetOutput::METHOD => request.decode::<SetOutput>().map(|c| {
-                let outcome = self.mixer.set_output(&c.id);
-                // the stream follows the choice, not only volume and mute
-                if let (ultar_bus::messages::audio::AudioOutcome::Done, Some(s)) =
-                    (outcome, self.sound.as_mut())
-                {
-                    s.set_output(Some(c.id));
-                }
-                outcome
-            }),
+            // (the sound follows the choice in `publish`)
+            m if m == SetOutput::METHOD => request
+                .decode::<SetOutput>()
+                .map(|c| self.mixer.set_output(&c.id)),
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);
                 return;
