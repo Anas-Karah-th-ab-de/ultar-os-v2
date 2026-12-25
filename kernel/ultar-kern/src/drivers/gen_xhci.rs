@@ -346,7 +346,7 @@ impl Hc {
             self.reset_ep(slot, 1);
             return None;
         }
-        matches!(e.code(), 1 | 13).then_some(len as usize - (e.status & 0xff_ffff) as usize)
+        matches!(e.code(), 1 | 13).then_some((len as usize).saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
     /// Angehaltenen Endpunkt zurücksetzen (Reset Endpoint) und den Ring an die aktuelle Schreibstelle setzen
@@ -378,7 +378,7 @@ impl Hc {
         if !matches!(e.code(), 1 | 13) {
             return None;
         }
-        Some(len - (e.status & 0xff_ffff) as usize)
+        Some(len.saturating_sub((e.status & 0xff_ffff) as usize))
     }
 
     /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
@@ -706,7 +706,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, total as u16, buf).ok_or("Konfiguration fehlt")?;
         // SAFETY: `total <= 4096` (clamped above) stays inside the DMA page `buf`; the transfer completed.
         let cd: Vec<u8> = unsafe { core::slice::from_raw_parts(buf as *const u8, total) }.to_vec();
-        let cfg_val = cd[5];
+        let cfg_val = *cd.get(5).ok_or("Konfiguration zu kurz")?;
         let ifs = parse_descs(&cd, cfg_val);
         configs.push((cfg_val, cd, ifs));
     }

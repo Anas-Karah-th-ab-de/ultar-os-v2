@@ -1240,4 +1240,12 @@ alt = 'if !matches!(d.bsize, 512 | 1024 | 2048 | 4096) {'
 neu = 'if d.bsize == 0 || d.bsize > 4096 {'
 rot = 'FAIL  a stick with blocks of 256 bytes'
 
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a USB device that names a configuration of 4 bytes stops the kernel (it reads the sixth)"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci.rs"
+alt = '*cd.get(5).ok_or("Konfiguration zu kurz")?;'
+neu = 'cd[5];'
+rot = 'FAIL  a stick with a configuration of 4 bytes'
+
 [ohne]
