@@ -49,12 +49,14 @@ fn answer(question: &[u8]) -> Vec<u8> {
     }
 }
 
-/// Takes memory until there is no more, as a decoder does that believes a file's sizes.
+/// Takes memory until there is no more, as a decoder does that believes a file's sizes. (Without
+/// the bound it is held to it stops by itself: the machine of the tests is not to run out.)
 fn take_all() -> Vec<u8> {
     let mut all = Vec::new();
-    loop {
+    while all.len() < 2 * SPACE >> 24 {
         all.push(std::hint::black_box(vec![1u8; 16 << 20]));
     }
+    Vec::new()
 }
 
 /// The helper for one file.
@@ -73,10 +75,10 @@ fn read(file: &[u8], out: &mut File) -> Vec<u8> {
             std::process::abort()
         }
         Some((b'o', _)) => take_all(),
-        // far more than there is room for
+        // more than there is room for
         Some((b'm', _)) => {
             let mut wrote = 0u64;
-            while out.write_all(&[7; 4096]).is_ok() {
+            while wrote < 32 << 20 && out.write_all(&[7; 4096]).is_ok() {
                 wrote += 4096;
             }
             wrote.to_le_bytes().to_vec()
