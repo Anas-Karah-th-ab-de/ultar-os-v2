@@ -231,7 +231,7 @@ impl Service for SessionService {
         };
         self.accounts = Accounts::of(&users);
         self.end_removed(bus);
-        if self.accounts.is_none() {
+        if self.accounts.is_none() && self.sessions.active().is_none() {
             self.turn(What::Again, None, bus);
         }
     }
