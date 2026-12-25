@@ -242,6 +242,7 @@ files.pick.file = اختر ملفًا من «{place}»
 files.pick.files = اختر ملفات من «{place}»
 files.pick.folder = اختيار المجلد «{place}»
 files.pick.for = يحصل «{app}» على الملف المختار هنا فقط
+files.pick.for_several = يحصل «{app}» على الملفات المختارة هنا فقط
 files.pick.for_save = يكتب «{app}» في هذا الملف وحده
 files.pick.choose = اختيار
 files.pick.cancel = إلغاء

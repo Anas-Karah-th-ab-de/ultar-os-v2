@@ -155,7 +155,7 @@ static void a_cell(void) {
     CHECK(unshare(CLONE_NEWNET) == 0 && prctl(PR_NET_GUARD, 0, 0, 0, 0) == 0 && become(20004), "a cell with a way out");
     questions();
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    int e = opened(s, "127.0.0.1", 7401);
+    int e = opened(s, "127.0.0.1", 7403);
     CHECK(e == ECONNREFUSED, "its loopback is its own otherwise (%s)", strerror(e));
     close(s);
 }
@@ -207,7 +207,7 @@ static void service(int u, int l) {
 }
 
 static int name_service(void) {
-    struct sockaddr_in a = in4(NAMES, 53), any = in4("0.0.0.0", 53), own = in4("127.0.0.1", 7401);
+    struct sockaddr_in a = in4(NAMES, 53), any = in4("0.0.0.0", 53), own = in4("127.0.0.1", 7403);
     int one = 1, w = socket(AF_INET, SOCK_DGRAM, 0), h = socket(AF_INET, SOCK_STREAM, 0);
     in_child(an_impostor);
     // somebody on every address before the service: the address of the service is not theirs
@@ -247,9 +247,8 @@ static int hold(int uid, const char *ip, int port, int n, char **words) {
     if (pipe(back)) return 1;
     if (fork() == 0) { // the app
         char b[80];
-        int s = socket(AF_INET, SOCK_STREAM, 0), e;
         if (!become(uid)) _exit(1);
-        e = opened(s, ip, port);
+        int s = socket(AF_INET, SOCK_STREAM, 0), e = opened(s, ip, port);
         printf("KARTEN: offen %d\n", e);
         fflush(stdout);
         if (write(back[1], "x", 1) != 1) _exit(1);

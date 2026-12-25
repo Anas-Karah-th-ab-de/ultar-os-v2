@@ -394,26 +394,29 @@ impl Server {
                 }
                 self.say(&packet(REQUEST, self.id, kind::TLV, &data))
             }
-            Inner::Result => {
-                self.inner = Inner::Over;
-                let before = self.id.wrapping_sub(1);
-                let p = Packet::parse(plain).filter(|p| p.kind == kind::TLV && p.id == before);
-                if p.is_none_or(|p| !p.data.starts_with(&[0x80, 3, 0, 2, 0, 1])) {
-                    return Some(self.refuse());
-                }
-                let data = p.unwrap().data;
-                if !self.wish.bind {
-                    let k = self.material();
-                    return self.accept(&k);
-                }
-                let nonce: [u8; 32] = data[14..46].try_into().unwrap();
-                assert_eq!(data[6..], self.binding(1, &nonce)[..], "the device's binding");
-                let ipmk = self.compound();
-                let key = prf_plus(&ipmk[..40], b"Session Key Generating Function\0", 128);
-                self.accept(&key)
-            }
+            Inner::Result => self.peap_result(plain),
             _ => Some(self.refuse()),
         }
+    }
+
+    /// The device's word on the result, with its half of the binding.
+    fn peap_result(&mut self, plain: &[u8]) -> Option<Vec<u8>> {
+        self.inner = Inner::Over;
+        let before = self.id.wrapping_sub(1);
+        let p = Packet::parse(plain).filter(|p| p.kind == kind::TLV && p.id == before);
+        if p.is_none_or(|p| !p.data.starts_with(&[0x80, 3, 0, 2, 0, 1])) {
+            return Some(self.refuse());
+        }
+        let data = p.unwrap().data;
+        if !self.wish.bind {
+            let k = self.material();
+            return self.accept(&k);
+        }
+        let nonce: [u8; 32] = data[14..46].try_into().unwrap();
+        assert_eq!(data[6..], self.binding(1, &nonce)[..], "the device's binding");
+        let ipmk = self.compound();
+        let key = prf_plus(&ipmk[..40], b"Session Key Generating Function\0", 128);
+        self.accept(&key)
     }
 
     fn compound(&self) -> Vec<u8> {
