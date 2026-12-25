@@ -1476,9 +1476,11 @@ def foreign_settings(m):
     m.click_danger("fremd-weg")
     m.wait("still installed", lambda: not there(m, PAD), 300)
     m.says("fremd-leer", ["No apps from other systems"], 60)
-    if any("mousepad" in x for x in ls(m, f"{WORK_FOREIGN}/data/foreign/linux/usr/bin")):
-        raise Fehler("the program is still in the Linux area")
-    return "its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere"
+    # its package leaves the area behind the person's back (dpkg in the installation cell)
+    begin, program = time.time(), f"{WORK_FOREIGN}/data/foreign/linux/usr/bin/mousepad"
+    m.wait("the program is still in the Linux area", lambda: m.sh(f"[ -e {program} ] || echo weg") == ["weg"], 180)
+    return (f"its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere, "
+            f"out of the Linux area {time.time() - begin:.0f} s later")
 
 
 def foreign_device(m):
