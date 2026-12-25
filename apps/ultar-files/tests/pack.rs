@@ -256,6 +256,27 @@ fn a_missing_or_torn_part_is_a_damaged_archive_and_not_a_short_one() {
     }
 }
 
+#[test]
+fn a_zip_says_when_a_file_was_changed_and_its_folders_can_be_opened() {
+    let root = filled();
+    let changed = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_790_000_002);
+    let file = root.path("documents/Reise/Bild.raw");
+    let file = std::fs::File::options().write(true).open(file).unwrap();
+    file.set_modified(changed).unwrap();
+    let report = packed(&root, "Alles.zip", &How::default());
+    assert!(report.failed.is_empty(), "{report:?}");
+    let archive = std::fs::File::open(root.path("documents/Alles.zip")).unwrap();
+    let mut zip = zip::ZipArchive::new(archive).unwrap();
+    let folder = zip.by_name("Reise/").unwrap().unix_mode().unwrap();
+    assert_eq!(folder & 0o777, 0o755, "{folder:o}");
+    let entry = zip.by_name("Reise/Bild.raw").unwrap();
+    assert_eq!(entry.unix_mode().unwrap() & 0o777, 0o644);
+    let at = entry.last_modified().unwrap();
+    let at = (at.year(), at.month(), at.day(), at.hour(), at.minute(), at.second());
+    // 1_790_000_002 s: 21.9.2026, 14:13:22 UTC (no zone was handed over)
+    assert_eq!(at, (2026, 9, 21, 14, 13, 22));
+}
+
 fn question(app: &ultar_files::App) -> &ultar_files::packing::Packing {
     match &app.state.dialog {
         Some(Dialog::Pack(p)) => p,

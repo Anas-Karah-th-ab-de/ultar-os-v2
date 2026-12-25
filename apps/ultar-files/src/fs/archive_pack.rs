@@ -9,7 +9,7 @@ use super::volumes::{Volumes, FIRST};
 use super::zst::Packed;
 use super::{Entry, Fs, FsError, Kind, Loc, MAX_DEPTH};
 use std::fs::File;
-use std::io::{Error, ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read};
 use std::time::{Duration, SystemTime};
 
 /// A kind of archive Files makes.
@@ -111,11 +111,30 @@ fn of_zip(e: zip::result::ZipError) -> Error {
     }
 }
 
-/// How a file goes into the zip: packed, and with a password locked with AES-256.
-fn zip_options(entry: &Entry, password: Option<&str>) -> zip::write::FileOptions<'_, ()> {
+/// When the entry was changed, as a zip says it: the time of the clock here.
+fn zip_time(entry: &Entry) -> Option<zip::DateTime> {
+    use ultar_i18n::{calendar::Date, tz::session_offset};
+    let offset = session_offset(entry.modified);
+    let day = Date::from_unix_seconds(entry.modified, offset).ok()?;
+    let clock = entry.modified.saturating_add(i64::from(offset));
+    let clock = clock.rem_euclid(86_400);
+    let part = |unit: i64, most: i64| u8::try_from(clock / unit % most).unwrap_or(0);
+    let (h, m, s) = (part(3600, 24), part(60, 60), part(1, 60));
+    let year = u16::try_from(day.year()).ok()?;
+    zip::DateTime::from_date_and_time(year, day.month(), day.day(), h, m, s).ok()
+}
+
+/// How an entry goes into the zip: a file packed, and with a password locked with AES-256.
+fn zip_options<'k>(
+    entry: &Entry,
+    password: Option<&'k str>,
+) -> zip::write::FileOptions<'k, 'static, ()> {
+    // (before 25.12.2026 a folder had the rights of a file: unzip on Linux made one nobody opens)
+    let folder = entry.kind == Kind::Folder;
     let options = zip::write::FileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
-        .unix_permissions(0o644)
+        .unix_permissions(if folder { 0o755 } else { 0o644 })
+        .last_modified_time(zip_time(entry).unwrap_or_default())
         .large_file(entry.size >= ZIP_LARGE);
     match password {
         Some(p) => options.with_aes_encryption(zip::AesMode::Aes256, p),
