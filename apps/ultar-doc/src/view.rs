@@ -62,6 +62,14 @@ impl App {
         );
     }
 
+    /// The caret stood in sight while the window was `more` points higher.
+    pub(crate) fn caret_seen(&mut self, more: f32) -> bool {
+        self.ensure_layout();
+        let end = self.scroll.1 + self.view_size().1 + more * self.ui.env().scale;
+        let caret = self.lay.as_ref().and_then(|l| l.caret(&self.doc.cursor));
+        caret.is_some_and(|c| c.y >= self.scroll.1 && c.y + c.h <= end)
+    }
+
     /// Scrolls so that the caret is in view.
     pub(crate) fn reveal(&mut self) {
         self.ensure_layout();

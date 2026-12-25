@@ -3,7 +3,7 @@
 
 use super::{attr, local, MAX_CELLS, TOO_LARGE};
 use crate::sheet::{fmt_num, parse_cell, Sheet, Value};
-use crate::sheet_refs::move_refs;
+use crate::sheet_refs::{move_refs, MAX_COLS, MAX_ROWS};
 use crate::style::CellStyle;
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
@@ -44,13 +44,13 @@ impl SheetReader<'_> {
     }
 
     fn pane(&mut self, e: &BytesStart) {
-        let n = |k: &[u8]| {
+        let n = |k: &[u8], most: u32| {
             attr(e, k)
                 .and_then(|v| v.parse::<f64>().ok())
-                .map_or(0, |v| v as u32)
+                .map_or(0, |v| (v as u32).min(most - 1))
         };
-        self.sh.frozen_cols = n(b"xSplit");
-        self.sh.frozen_rows = n(b"ySplit");
+        self.sh.frozen_cols = n(b"xSplit", MAX_COLS);
+        self.sh.frozen_rows = n(b"ySplit", MAX_ROWS);
     }
 
     fn cols(&mut self, e: &BytesStart) {
@@ -64,9 +64,14 @@ impl SheetReader<'_> {
     }
 
     fn cell(&mut self, e: &BytesStart, empty: bool) {
-        let pos = attr(e, b"r")
-            .and_then(|v| parse_cell(&v))
-            .unwrap_or((self.row_no, self.next_col));
+        let name = attr(e, b"r").unwrap_or_default();
+        let pos = parse_cell(&name).unwrap_or_else(|| {
+            // behind the last row of the format (the recovery copy of a very long list) a cell
+            // has no name that counts, but still its column
+            let letters = name.trim_end_matches(|c: char| c.is_ascii_digit());
+            let col = parse_cell(&format!("{letters}1")).map_or(self.next_col, |(_, c)| c);
+            (self.row_no, col)
+        });
         self.next_col = pos.1 + 1;
         self.typ = attr(e, b"t").unwrap_or_default();
         self.style_idx = attr(e, b"s").and_then(|v| v.parse().ok());
@@ -233,4 +238,22 @@ pub(super) fn read_sheet(
         buf.clear();
     }
     Ok(rd.sh)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn far_rows_keep_their_columns_and_frozen_ones_end_with_the_sheet() {
+        let read = |x: &str| read_sheet(x.as_bytes(), "S", &[], &[]).unwrap();
+        let far = r#"<row r="1048577"><c r="A1048577"><v>1</v></c><c r="C1048577"><v>2</v></c>"#;
+        let far = read(&format!("{far}<c><v>3</v></c></row>"));
+        assert_eq!((far.get(MAX_ROWS, 1), far.get(MAX_ROWS, 2)), ("", "2"));
+        assert_eq!(far.get(MAX_ROWS, 3), "3");
+        // any number may stand in a file; what goes over the frozen rows counts to it
+        let pane = read(r#"<pane state="frozen" xSplit="9e18" ySplit="9e18"/>"#);
+        let frozen = (pane.frozen_rows, pane.frozen_cols);
+        assert_eq!(frozen, (MAX_ROWS - 1, MAX_COLS - 1));
+    }
 }

@@ -151,15 +151,7 @@ fn turn(
         // the text below the question once it is gone
         pointer.into_iter().try_for_each(|e| editor.pointer(e))?;
         editor.actions(actions)?;
-        if editor.ui.size() != *size {
-            // the first real size: the line the address named (another device) is in sight
-            let first = *size == Size::new(0.0, 0.0);
-            *size = editor.ui.size();
-            editor.rebuild()?;
-            if first {
-                editor.show_caret()?;
-            }
-        }
+        editor.sized(size)?;
         editor.poll_save()?;
         editor.poll_print()?;
         deliver(picker, editor)?;

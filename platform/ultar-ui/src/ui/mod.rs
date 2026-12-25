@@ -191,6 +191,8 @@ impl InputState {
 #[derive(Default)]
 struct Dirty {
     layout: bool,
+    /// The surface got lower: after the layout the field typed into is brought back into view.
+    lower: bool,
     /// Every cached measurement is stale (language, scale, input mode, catalogs).
     remeasure: bool,
     full: bool,

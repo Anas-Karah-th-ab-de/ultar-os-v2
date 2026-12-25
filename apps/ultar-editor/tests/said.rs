@@ -4,8 +4,10 @@
 mod common;
 
 use common::{areas, editor, key};
+use ultar_editor::app::Editor;
 use ultar_ui::event::{Event, Key, Modifiers};
 use ultar_ui::ui::{A11yNode, Role, Ui};
+use ultar_ui::Size;
 
 fn plain(ui: &Ui, node: &A11yNode) -> String {
     let name = node.name.as_ref().unwrap().resolve(ui.translator());
@@ -53,5 +55,40 @@ fn the_visible_lines_are_read_and_the_caret_is_known() {
         (plain(&e.ui, blank), blank.state.focused),
         (String::new(), true)
     );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// The keyboard on the screen takes its room from the window: the line the person types in stays
+/// in sight. A window that is made lower while they read elsewhere does not jump back to it.
+#[test]
+fn a_lower_window_keeps_the_line_typed_in_in_sight() {
+    let dir = areas("lower");
+    let text: String = (1..=200).map(|n| format!("line {n}\n")).collect();
+    std::fs::write(dir.join("documents/a.txt"), text).unwrap();
+    let mut e = editor(Some("files://documents/a.txt"), &dir);
+    let typed_in = |e: &mut Editor| {
+        let tree = e.ui.a11y_tree();
+        tree.iter().any(|n| n.part.is_some() && n.state.focused)
+    };
+    let mut size = e.ui.size();
+    for _ in 0..15 {
+        key(&mut e, Key::ArrowDown, false);
+    }
+    assert!(typed_in(&mut e));
+    e.ui.set_size(Size::new(size.w, 300.0)).unwrap();
+    e.sized(&mut size).unwrap();
+    assert!(typed_in(&mut e), "behind the keyboard");
+    // read on far below, then the window gets lower: it stays there
+    e.ui.set_size(Size::new(size.w, 560.0)).unwrap();
+    e.sized(&mut size).unwrap();
+    let page = e.ui.a11y_tree();
+    let page = page.iter().find(|n| n.role == Role::Document).unwrap();
+    let pos = page.rect.center();
+    let wheel = Event::Scroll { pos, lines: 60.0 };
+    e.pointer(wheel).unwrap();
+    assert!(!typed_in(&mut e));
+    e.ui.set_size(Size::new(size.w, 300.0)).unwrap();
+    e.sized(&mut size).unwrap();
+    assert!(!typed_in(&mut e), "pulled away from what is read");
     let _ = std::fs::remove_dir_all(dir);
 }

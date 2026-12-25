@@ -5,6 +5,7 @@
 use std::path::Path;
 use ultar_office::code::{self, Enc, Eol};
 use ultar_office::sheet::{self, Workbook};
+use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_office::xlsx;
 
 /// Largest file opened (a bigger one stays closed with a message).
@@ -212,6 +213,13 @@ pub struct Saved {
     pub values_only: bool,
 }
 
+/// Whether every sheet of `wb` has at most the rows and columns of an `.xlsx`: delimited text may
+/// have more, and other programs call such a workbook damaged.
+fn fits(wb: &Workbook) -> bool {
+    let mut sizes = wb.sheets.iter().map(|s| s.extent());
+    sizes.all(|(rows, cols)| rows <= MAX_ROWS && cols <= MAX_COLS)
+}
+
 /// The bytes of `wb` in `format`; `active` is the sheet delimited text keeps.
 pub fn write_bytes(
     wb: &Workbook,
@@ -219,6 +227,7 @@ pub fn write_bytes(
     active: usize,
 ) -> Result<(Vec<u8>, Saved), DocError> {
     match format {
+        Format::Xlsx if !fits(wb) => Err(DocError::TooBig),
         Format::Xlsx => {
             let bytes = xlsx::write(wb).map_err(|_| DocError::Io)?;
             Ok((
@@ -371,6 +380,16 @@ mod tests {
         let (bytes, saved) = write_bytes(&wb, Format::csv(','), 0).unwrap();
         assert!(saved.values_only);
         assert!(String::from_utf8_lossy(&bytes).contains("25"));
+    }
+
+    #[test]
+    fn a_list_longer_than_a_workbook_is_not_saved_as_one() {
+        let mut wb = book();
+        wb.sheets[0].set(MAX_ROWS - 1, 0, "last");
+        assert!(write_bytes(&wb, Format::Xlsx, 0).is_ok());
+        wb.sheets[0].set(MAX_ROWS, 0, "one more");
+        let refused = write_bytes(&wb, Format::Xlsx, 0).unwrap_err();
+        assert_eq!(refused, DocError::TooBig);
     }
 
     #[test]

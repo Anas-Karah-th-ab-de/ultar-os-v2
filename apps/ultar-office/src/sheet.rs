@@ -498,7 +498,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                 while i < ch.len() && ch[i] != '\'' {
                     i += 1;
                 }
-                i += 1;
+                i = (i + 1).min(ch.len());
             }
             while i < ch.len()
                 && (ch[i].is_alphanumeric()
