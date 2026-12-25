@@ -21,14 +21,13 @@ pub use dir::{getdents, OpenDir};
 pub use durable::{close, fsync, settle};
 pub use gone::{gone, Gone};
 pub use large::{read_fd, spooled_of};
-pub use node::{
-    is_open, leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node,
-};
+pub use node::{is_open, leaving, open_below, removed, renamed, renamed_tree, still, stored_mappings, Node};
 
 /// The file at `path`: the node of whoever has it open or mapped, or a new one. `None`: no memory.
 pub fn node_at(path: &str) -> Option<Arc<Node>> {
     node::at(path, false)
 }
+
 
 use crate::fs::piece;
 use crate::proc::{Fd, FdKind};
@@ -80,9 +79,7 @@ const SPOOL_CHUNK_MIN: usize = 1 << 20;
 /// double its room while it grows).
 fn spool_chunk() -> usize {
     let room = crate::groups::room(crate::heap::context()) / 4;
-    SPOOL_CHUNK
-        .min(usize::try_from(room).unwrap_or(usize::MAX))
-        .max(SPOOL_CHUNK_MIN)
+    SPOOL_CHUNK.min(usize::try_from(room).unwrap_or(usize::MAX)).max(SPOOL_CHUNK_MIN)
 }
 const ENOSPC: i64 = 28;
 const ENOMEM: i64 = 12;
@@ -108,18 +105,8 @@ impl Content {
 
     /// Moves the whole blocks of the tail (`all`: every byte) to the disk.
     fn spool_out(&mut self, all: bool) -> bool {
-        let Some((block, open)) = self
-            .spool
-            .as_ref()
-            .map(|s| (s.block as usize, s.disk.is_some()))
-        else {
-            return true;
-        };
-        let n = if all {
-            self.data.len()
-        } else {
-            self.data.len() / block * block
-        };
+        let Some((block, open)) = self.spool.as_ref().map(|s| (s.block as usize, s.disk.is_some())) else { return true };
+        let n = if all { self.data.len() } else { self.data.len() / block * block };
         if !open || n == 0 {
             return open;
         }
@@ -127,13 +114,7 @@ impl Content {
         if self.tail(0).is_err() {
             return false;
         }
-        let Some((sp, disk)) = self
-            .spool
-            .as_mut()
-            .and_then(|s| Some((s.mount, s.disk.as_mut()?)))
-        else {
-            return false;
-        };
+        let Some((sp, disk)) = self.spool.as_mut().and_then(|s| Some((s.mount, s.disk.as_mut()?))) else { return false };
         let done = piece::append(sp, disk, &self.data[..n]);
         if let Some(s) = self.spool.as_mut() {
             s.base += done as u64;
@@ -170,17 +151,12 @@ impl Content {
     /// holds the old bytes.
     fn tail(&mut self, more: usize) -> Result<&mut Vec<u8>, i64> {
         if Arc::get_mut(&mut self.data).is_none() {
-            let mut own =
-                crate::mem::try_with_capacity::<u8>(self.data.len() + more).ok_or(-ENOMEM)?;
+            let mut own = crate::mem::try_with_capacity::<u8>(self.data.len() + more).ok_or(-ENOMEM)?;
             own.extend_from_slice(&self.data);
             self.data = Arc::new(own);
         }
         let tail = Arc::get_mut(&mut self.data).ok_or(-ENOMEM)?;
-        if crate::mem::try_reserve(tail, more) {
-            Ok(tail)
-        } else {
-            Err(-ENOMEM)
-        }
+        if crate::mem::try_reserve(tail, more) { Ok(tail) } else { Err(-ENOMEM) }
     }
 
     /// Ends a spooled file: the rest goes to the disk and the pieces become the file. `false`:
@@ -194,18 +170,12 @@ impl Content {
             return true;
         };
         let flushed = self.spool_out(true);
-        let Some(mut sp) = self.spool.take() else {
-            return true;
-        };
+        let Some(mut sp) = self.spool.take() else { return true };
         self.dirty = false;
         // not flushed (no room): the pieces stay in `sp`, whose drop gives their blocks back. Taken out here
         // they were dropped without that – after one large write that did not fit, the room it had taken
         // was gone until the next start (23.12.2026: 510 of 512 MiB)
-        let done = flushed
-            && sp
-                .disk
-                .take()
-                .is_some_and(|disk| piece::finish(sp.mount, disk, &path, sp.base));
+        let done = flushed && sp.disk.take().is_some_and(|disk| piece::finish(sp.mount, disk, &path, sp.base));
         if done {
             crate::ftime::touch(&path);
             crate::bigfile::forget(&path);
@@ -244,11 +214,7 @@ pub struct MemFile {
 
 impl MemFile {
     pub fn new(file: Option<Arc<Node>>, no_exec: bool) -> Arc<MemFile> {
-        Arc::new(MemFile {
-            pos: AtomicU64::new(0),
-            file,
-            no_exec,
-        })
+        Arc::new(MemFile { pos: AtomicU64::new(0), file, no_exec })
     }
 }
 
@@ -267,12 +233,7 @@ impl Drop for MemFile {
 impl OpenFile {
     fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
         let node = content.lock().node.clone();
-        Arc::new(OpenFile {
-            node,
-            content,
-            pos: AtomicU64::new(0),
-            made: None,
-        })
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None })
     }
 
     /// A description of `path` at position 0: the content of an open of the same file if there is
@@ -282,13 +243,7 @@ impl OpenFile {
         if crate::fs::is_made(path) {
             return made::open(path, stored, true);
         }
-        node::content_at(path, |node| Content {
-            data: stored,
-            dirty: false,
-            node,
-            spool: None,
-        })
-        .map(OpenFile::of)
+        node::content_at(path, |node| Content { data: stored, dirty: false, node, spool: None }).map(OpenFile::of)
     }
 
     /// A mapping was stored while this file was read for its open ([`stored_mappings`]): what came may be the bytes
@@ -298,9 +253,7 @@ impl OpenFile {
         if c.dirty || c.spool.is_some() {
             return;
         }
-        if let Some(crate::fs::Node::File(data)) =
-            self.node.path().and_then(|p| crate::fs::open(&p))
-        {
+        if let Some(crate::fs::Node::File(data)) = self.node.path().and_then(|p| crate::fs::open(&p)) {
             c.data = data;
         }
     }
@@ -361,12 +314,7 @@ impl OpenFile {
     /// memory limit `limit` does not allow, or into a file that is spooled already: the bytes
     /// go to the disk piece by piece. `None`: an ordinary write (the caller does it).
     /// `Some(Ok((at, end)))`: written from `at` to `end`.
-    pub fn spool_write(
-        &self,
-        append: bool,
-        data: &[u8],
-        limit: u64,
-    ) -> Option<Result<(u64, u64), i64>> {
+    pub fn spool_write(&self, append: bool, data: &[u8], limit: u64) -> Option<Result<(u64, u64), i64>> {
         let mut c = self.content.lock();
         let total = c.size();
         let pos = if append { total } else { self.pos() };
@@ -376,12 +324,7 @@ impl OpenFile {
                 return None;
             }
             let (mount, disk, block) = piece::begin(&c.node.path()?)?;
-            c.spool = Some(Spooled {
-                mount,
-                disk: Some(disk),
-                base: 0,
-                block,
-            });
+            c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         // a position past the end: zeros up to it
         if pos > total {

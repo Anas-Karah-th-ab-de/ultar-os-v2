@@ -37,16 +37,11 @@ pub fn target(path: &str) -> Option<(usize, String)> {
 /// Starts the file at host path `path`: the mount, the piece and the block size.
 pub fn begin(path: &str) -> Option<(usize, Piece, u64)> {
     let begun = if let Some((i, rel)) = ext4_target(path) {
-        let (sp, block) =
-            with_ext4(i, |x| x.spool_begin(&rel).map(|s| (s, x.block_size())))?.ok()?;
+        let (sp, block) = with_ext4(i, |x| x.spool_begin(&rel).map(|s| (s, x.block_size())))?.ok()?;
         (i, Piece::Ext4(sp), block)
     } else {
         let (i, _) = rw_target(path)?;
-        (
-            i,
-            Piece::Fat(with_rw(i, |x| x.grow_begin())?.ok()?),
-            FAT_BLOCK,
-        )
+        (i, Piece::Fat(with_rw(i, |x| x.grow_begin())?.ok()?), FAT_BLOCK)
     };
     tmpfs::discard(path);
     Some(begun)
@@ -57,12 +52,7 @@ pub fn begin(path: &str) -> Option<(usize, Piece, u64)> {
 pub fn open(i: usize, rel: &str) -> Option<Result<Opened, i64>> {
     if let Some(r) = with_ext4(i, |x| x.spool_open(rel).map(|g| (g, x.block_size()))) {
         return Some(match r {
-            Ok((g, block)) => Ok(Opened {
-                base: g.size - g.tail.len() as u64,
-                tail: g.tail,
-                piece: Piece::Ext4(g.spool),
-                block,
-            }),
+            Ok((g, block)) => Ok(Opened { base: g.size - g.tail.len() as u64, tail: g.tail, piece: Piece::Ext4(g.spool), block }),
             Err(e) => Err(super::ext4_errno(e)),
         });
     }
@@ -70,12 +60,7 @@ pub fn open(i: usize, rel: &str) -> Option<Result<Opened, i64>> {
         Ok(o) => o,
         Err(e) => return Some(Err(if e == -EIO { e } else { -EFBIG })),
     };
-    Some(Ok(Opened {
-        piece: Piece::Fat(id),
-        base: size,
-        tail: Vec::new(),
-        block: FAT_BLOCK,
-    }))
+    Some(Ok(Opened { piece: Piece::Fat(id), base: size, tail: Vec::new(), block: FAT_BLOCK }))
 }
 
 impl Piece {
@@ -95,10 +80,7 @@ pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
     pieces(0, data.len(), p.step(), |_, part| {
         let end = part.end;
         let ok = match p {
-            Piece::Ext4(sp) => matches!(
-                with_ext4(i, |x| x.spool_append(sp, &data[part])),
-                Some(Ok(()))
-            ),
+            Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_append(sp, &data[part])), Some(Ok(()))),
             Piece::Fat(id) => matches!(with_rw(i, |x| x.grow(*id, &data[part])), Some(Ok(()))),
         };
         if ok {
@@ -112,28 +94,16 @@ pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
 /// Reads the bytes from `pos` on (all of them inside the file).
 pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
     pieces(pos, out.len(), p.step(), |at, part| match p {
-        Piece::Ext4(sp) => matches!(
-            with_ext4(i, |x| x.spool_read(sp, at, &mut out[part])),
-            Some(Ok(()))
-        ),
-        Piece::Fat(id) => {
-            with_rw(i, |x| x.grow_read(*id, at, &mut out[part.clone()])).flatten()
-                == Some(part.len())
-        }
+        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_read(sp, at, &mut out[part])), Some(Ok(()))),
+        Piece::Fat(id) => with_rw(i, |x| x.grow_read(*id, at, &mut out[part.clone()])).flatten() == Some(part.len()),
     })
 }
 
 /// Overwrites the bytes from `pos` on (all of them inside the file).
 pub fn overwrite(i: usize, p: &mut Piece, pos: u64, data: &[u8]) -> bool {
     pieces(pos, data.len(), p.step(), |at, part| match p {
-        Piece::Ext4(sp) => matches!(
-            with_ext4(i, |x| x.spool_overwrite(sp, at, &data[part])),
-            Some(Ok(()))
-        ),
-        Piece::Fat(id) => matches!(
-            with_rw(i, |x| x.grow_over(*id, at, &data[part])),
-            Some(Ok(()))
-        ),
+        Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_overwrite(sp, at, &data[part])), Some(Ok(()))),
+        Piece::Fat(id) => matches!(with_rw(i, |x| x.grow_over(*id, at, &data[part])), Some(Ok(()))),
     })
 }
 
@@ -148,15 +118,9 @@ pub fn cut(i: usize, p: &Piece, len: u64) -> Option<bool> {
 /// The pieces become the file at host path `path`, `len` bytes, on the medium.
 pub fn finish(i: usize, p: Piece, path: &str, len: u64) -> bool {
     match p {
-        Piece::Ext4(sp) => {
-            with_ext4(i, |x| x.spool_finish(sp, len).is_ok() && x.sync()).unwrap_or(false)
-        }
+        Piece::Ext4(sp) => with_ext4(i, |x| x.spool_finish(sp, len).is_ok() && x.sync()).unwrap_or(false),
         Piece::Fat(id) => {
-            let named = rw_target(path)
-                .filter(|t| t.0 == i)
-                .is_some_and(|(_, rel)| {
-                    matches!(with_rw(i, |x| x.grow_end(id, &rel)), Some(Ok(())))
-                });
+            let named = rw_target(path).filter(|t| t.0 == i).is_some_and(|(_, rel)| matches!(with_rw(i, |x| x.grow_end(id, &rel)), Some(Ok(()))));
             if !named {
                 drop_piece(i, Piece::Fat(id));
             }

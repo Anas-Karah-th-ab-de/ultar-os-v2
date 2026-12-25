@@ -19,9 +19,7 @@ pub(super) fn sys_futex(a: [u64; 6]) -> Res {
     if at & 3 != 0 {
         return Res::Val(-EINVAL);
     }
-    let Some((key, pa)) = with(|p| p.space().futex(at)).flatten() else {
-        return Res::Val(-EFAULT);
-    };
+    let Some((key, pa)) = with(|p| p.space().futex(at)).flatten() else { return Res::Val(-EFAULT) };
     let clock = if a[1] & WALL_CLOCK != 0 { 0 } else { 1 };
     let done = match a[1] & 0x7f {
         0 => return wait((key, pa), value, deadline(a[3], None), ALL),
@@ -67,10 +65,7 @@ fn deadline(time: u64, clock: Option<u64>) -> Result<u64, i64> {
         return Ok(0);
     }
     let b = get(time, 16).ok_or(-EFAULT)?;
-    let (s, ns) = (
-        crate::le::u64_at(&b, 0).unwrap_or(0),
-        crate::le::u64_at(&b, 8).unwrap_or(0),
-    );
+    let (s, ns) = (crate::le::u64_at(&b, 0).unwrap_or(0), crate::le::u64_at(&b, 8).unwrap_or(0));
     if s > i64::MAX as u64 || ns >= 1_000_000_000 {
         return Err(-EINVAL);
     }
@@ -84,12 +79,7 @@ fn wake(key: FutexKey, n: u32, mask: u32) -> Result<u64, i64> {
     if mask == 0 {
         return Err(-EINVAL);
     }
-    Ok(proc::futex_wake_for(
-        &mut PROCS.lock(),
-        key,
-        u64::from(n.max(1)),
-        mask,
-    ))
+    Ok(proc::futex_wake_for(&mut PROCS.lock(), key, u64::from(n.max(1)), mask))
 }
 
 /// `FUTEX_REQUEUE`: up to `n` who wait on `key` wake, up to `more` of the others wait on the word at `at` from now on. A
@@ -99,12 +89,7 @@ fn requeue(key: FutexKey, n: u32, more: u32, at: u64) -> Result<u64, i64> {
         return Err(-EINVAL);
     }
     let (to, _) = with(|p| p.space().futex(at)).flatten().ok_or(-EFAULT)?;
-    Ok(proc::futex_requeue(
-        &mut PROCS.lock(),
-        key,
-        u64::from(n),
-        (to, u64::from(more)),
-    ))
+    Ok(proc::futex_requeue(&mut PROCS.lock(), key, u64::from(n), (to, u64::from(more))))
 }
 
 /// `FUTEX_WAKE_OP` (`futexop.rs`): the word at `at` is changed as `op` says; up to `n` who wait on `key` wake, and up to
@@ -115,12 +100,7 @@ fn wake_op(key: FutexKey, n: u32, most: u32, (at, op): (u64, u32)) -> Result<u64
     }
     let op = futexop::Op::read(op).ok_or(-ENOSYS)?;
     // (its own page first, as before every write; then the key of what is there)
-    let there = with(|p| {
-        p.space()
-            .writable_page(at)
-            .and_then(|_| p.space().futex(at))
-    })
-    .flatten();
+    let there = with(|p| p.space().writable_page(at).and_then(|_| p.space().futex(at))).flatten();
     let (other, pa) = there.ok_or(-EFAULT)?;
     // SAFETY: `pa` is the caller's own page for writing, the word in it is aligned, and nobody else changes the address
     // space while this call holds its mark (paging/mark.rs). Programs change the word with atomic instructions too.
@@ -128,10 +108,6 @@ fn wake_op(key: FutexKey, n: u32, most: u32, (at, op): (u64, u32)) -> Result<u64
     let mut ps = PROCS.lock();
     let held = op.change(word);
     let woken = proc::futex_wake_for(&mut ps, key, u64::from(n.max(1)), ALL);
-    let there = if op.wakes(held) {
-        proc::futex_wake_for(&mut ps, other, u64::from(most.max(1)), ALL)
-    } else {
-        0
-    };
+    let there = if op.wakes(held) { proc::futex_wake_for(&mut ps, other, u64::from(most.max(1)), ALL) } else { 0 };
     Ok(woken + there)
 }

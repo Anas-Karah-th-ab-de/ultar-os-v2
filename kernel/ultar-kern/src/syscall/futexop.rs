@@ -20,17 +20,8 @@ impl Op {
         // (two numbers of 12 bits with a sign; the first may name a bit instead)
         let number = |bits: u32| (bits << 20) as i32 >> 20;
         let (change, test, by) = (word >> 28 & 7, word >> 24 & 15, number(word >> 12));
-        let by = if word >> 31 == 1 {
-            1 << (by & 31)
-        } else {
-            by as u32
-        };
-        (change <= 4 && test <= 5).then_some(Self {
-            change,
-            by,
-            test,
-            than: number(word),
-        })
+        let by = if word >> 31 == 1 { 1 << (by & 31) } else { by as u32 };
+        (change <= 4 && test <= 5).then_some(Self { change, by, test, than: number(word) })
     }
 
     /// Changes `word`, at once for every core; what it held.
@@ -86,10 +77,7 @@ mod tests {
     #[test]
     fn every_change() {
         let to = |change, by| done(12, op(change, by, 0, 0)).0;
-        assert_eq!(
-            [to(0, 5), to(1, 5), to(2, 5), to(3, 5), to(4, 5)],
-            [5, 17, 13, 8, 9]
-        );
+        assert_eq!([to(0, 5), to(1, 5), to(2, 5), to(3, 5), to(4, 5)], [5, 17, 13, 8, 9]);
         assert_eq!(to(1, -13), u32::MAX);
         // the change names a bit instead of a number
         assert_eq!(to(8 | 2, 31), 0x8000_000c);
@@ -98,8 +86,7 @@ mod tests {
 
     #[test]
     fn every_test_with_a_sign() {
-        let with =
-            |held: i32| [0, 1, 2, 3, 4, 5].map(|test| done(held as u32, op(2, 0, test, -4)).1);
+        let with = |held: i32| [0, 1, 2, 3, 4, 5].map(|test| done(held as u32, op(2, 0, test, -4)).1);
         assert_eq!(with(-5), [false, true, true, true, false, false]);
         assert_eq!(with(-4), [true, false, false, true, false, true]);
         assert_eq!(with(3), [false, true, false, false, true, true]);

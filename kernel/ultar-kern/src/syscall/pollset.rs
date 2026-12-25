@@ -14,19 +14,12 @@ const NOT_OPEN: u32 = 0x20;
 const COUNTS: [u32; 3] = [0x19, 0x0c, 0x02];
 
 pub(super) fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
-    if n > with(|p| p.g.rlim.weich(crate::rlimit::NOFILE))
-        .unwrap_or(0)
-        .min(proc::MAX_FDS as u64)
-    {
+    if n > with(|p| p.g.rlim.weich(crate::rlimit::NOFILE)).unwrap_or(0).min(proc::MAX_FDS as u64) {
         return Res::Val(-EINVAL);
     }
-    let Some(mut list) = get(fds, n as usize * 8) else {
-        return Res::Val(-EFAULT);
-    };
+    let Some(mut list) = get(fds, n as usize * 8) else { return Res::Val(-EFAULT) };
     let number = |c: &[u8]| i32::from_le_bytes([c[0], c[1], c[2], c[3]]) as i64;
-    let Some(mut asked) = crate::mem::try_with_capacity(n as usize) else {
-        return Res::Val(-ENOMEM);
-    };
+    let Some(mut asked) = crate::mem::try_with_capacity(n as usize) else { return Res::Val(-ENOMEM) };
     asked.extend(list.chunks_exact(8).map(number).filter(|&fd| fd >= 0));
     let seen = watch_fds(&asked, None);
     poll_input();
@@ -34,11 +27,7 @@ pub(super) fn sys_poll(fds: u64, n: u64, timeout: i64) -> Res {
     let mut ready = 0;
     for c in list.chunks_exact_mut(8) {
         let (fd, events) = (number(c), u16::from_le_bytes([c[4], c[5]]) as u32);
-        let got = if fd < 0 {
-            0
-        } else {
-            ready_of(fd, events, inp) as u16
-        };
+        let got = if fd < 0 { 0 } else { ready_of(fd, events, inp) as u16 };
         c[6..8].copy_from_slice(&got.to_le_bytes());
         ready += (got != 0) as i64;
     }
@@ -62,16 +51,12 @@ pub(super) fn sys_select(n: u64, sets: [u64; 3], timeout_ms: i64) -> Res {
     let n = (n as u32 as usize).min(proc::MAX_FDS);
     let mut want: [Vec<u8>; 3] = Default::default();
     for (set, &at) in want.iter_mut().zip(&sets).filter(|(_, &at)| at != 0) {
-        let Some(b) = get(at, n.div_ceil(64) * 8) else {
-            return Res::Val(-EFAULT);
-        };
+        let Some(b) = get(at, n.div_ceil(64) * 8) else { return Res::Val(-EFAULT) };
         *set = b;
     }
     let has = |set: &[u8], i: usize| set.get(i / 8).is_some_and(|b| b & 1 << (i % 8) != 0);
     let named = |i: &usize| want.iter().any(|set| has(set, *i));
-    let Some(mut asked) = crate::mem::try_with_capacity((0..n).filter(named).count()) else {
-        return Res::Val(-ENOMEM);
-    };
+    let Some(mut asked) = crate::mem::try_with_capacity((0..n).filter(named).count()) else { return Res::Val(-ENOMEM) };
     asked.extend((0..n).filter(named).map(|i| i as i64));
     let seen = watch_fds(&asked, None);
     poll_input();
@@ -95,10 +80,7 @@ pub(super) fn sys_select(n: u64, sets: [u64; 3], timeout_ms: i64) -> Res {
         }
     }
     let answer = |v: i64| {
-        let told = want
-            .iter()
-            .zip(sets)
-            .all(|(set, at)| at == 0 || put(at, set));
+        let told = want.iter().zip(sets).all(|(set, at)| at == 0 || put(at, set));
         Res::Val(if told { v } else { -EFAULT })
     };
     if ready > 0 || timeout_ms == 0 {

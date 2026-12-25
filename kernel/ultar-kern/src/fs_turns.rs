@@ -38,13 +38,7 @@ pub struct Turns<T> {
 impl<T> Turns<T> {
     /// A free lock around `t`.
     pub const fn new(t: T) -> Turns<T> {
-        Turns {
-            inner: Mutex::new(t),
-            holder: AtomicUsize::new(0),
-            waiting: AtomicU32::new(0),
-            pausing: AtomicU32::new(0),
-            last: AtomicU64::new(0),
-        }
+        Turns { inner: Mutex::new(t), holder: AtomicUsize::new(0), waiting: AtomicU32::new(0), pausing: AtomicU32::new(0), last: AtomicU64::new(0) }
     }
 
     /// Takes the lock; waits for it.
@@ -72,9 +66,7 @@ impl<T> Turns<T> {
 
     /// Takes the lock if it is free.
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
-        self.inner
-            .try_lock()
-            .inspect(|_| self.holder.store(crate::percpu::id(), Ordering::Relaxed))
+        self.inner.try_lock().inspect(|_| self.holder.store(crate::percpu::id(), Ordering::Relaxed))
     }
 
     /// Between two pieces of a long access: lets the others in (module text), and does what this core owes the
@@ -87,9 +79,7 @@ impl<T> Turns<T> {
         loop {
             let now = crate::arch::uptime_ns();
             let coming = now.saturating_sub(self.last.load(Ordering::Relaxed)) < QUIET_NS;
-            if self.waiting.load(Ordering::SeqCst) == 0 && !coming
-                || now.saturating_sub(start) > PAUSE_NS
-            {
+            if self.waiting.load(Ordering::SeqCst) == 0 && !coming || now.saturating_sub(start) > PAUSE_NS {
                 break;
             }
             crate::arch::pause();

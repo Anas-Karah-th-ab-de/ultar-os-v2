@@ -20,9 +20,7 @@ pub fn sync_all() {
 /// `fsync` of something that holds no data of its own (a directory): the changes on the file system
 /// of `path` are on the medium. `false`: the device refused.
 pub fn sync_path(path: &str) -> bool {
-    ext4_target(path)
-        .and_then(|(i, _)| with_ext4(i, |x| x.sync()))
-        .unwrap_or(true)
+    ext4_target(path).and_then(|(i, _)| with_ext4(i, |x| x.sync())).unwrap_or(true)
 }
 
 /// Every journal empty, every file system marked clean: before the machine goes down. Never waits: a
