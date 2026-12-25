@@ -136,4 +136,19 @@ mod tests {
         let (mut cell, now) = asked_to_end(true);
         assert!(!cell.waits(now + GRACE, || true));
     }
+
+    #[test]
+    fn who_waits_for_the_launcher_waits_longer_than_the_launcher_does() {
+        use ultar_bus::messages::{launcher::PERSON_CALL_SECONDS, session::SESSION_CALL_SECONDS};
+        let shipped = |file: &str, key: &str| {
+            let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rootfs/etc/ultar");
+            let text = std::fs::read_to_string(format!("{root}/{file}")).unwrap();
+            let ms = text.parse::<toml::Table>().unwrap()[key].as_integer();
+            Duration::from_millis(ms.unwrap().try_into().unwrap())
+        };
+        let steps = SAVING + 2 * shipped("launcher.toml", "stop_grace_ms");
+        assert!(shipped("services/launcher.toml", "stop_timeout_ms") > steps);
+        assert!(Duration::from_secs(PERSON_CALL_SECONDS) > steps);
+        const { assert!(SESSION_CALL_SECONDS > PERSON_CALL_SECONDS) };
+    }
 }
