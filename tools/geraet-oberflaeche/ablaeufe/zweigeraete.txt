@@ -457,7 +457,8 @@ merke zahl (\d{3} \d{3})
 ziel b
 app settings settings://mesh
 warte Erneut koppeln :: 60
-klick =Erneut koppeln
+# (der Satz darüber endet mit denselben Worten: der Knopf ist der unterste Fund)
+klick Erneut koppeln #-1
 warte Tippe den sechsstelligen Code :: 20
 text {zahl}
 taste enter
