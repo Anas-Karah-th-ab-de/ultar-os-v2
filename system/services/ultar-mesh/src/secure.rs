@@ -4,14 +4,15 @@
 
 use crate::wire::{self, Frame};
 use snow::{Builder, StatelessTransportState};
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
 const MAX_MESSAGE: usize = 65_535;
+/// The whole handshake takes no longer.
 const HANDSHAKE_TIME: Duration = Duration::from_secs(10);
 
 /// Why a channel failed.
@@ -75,31 +76,67 @@ pub trait Rx: Send {
     fn limit(&mut self, time: Option<Duration>);
 }
 
-struct Tcp(TcpStream);
+struct Tcp {
+    stream: TcpStream,
+    /// Until when everything that is waited for has to be there.
+    until: Option<Instant>,
+}
+
+impl Tcp {
+    fn new(stream: TcpStream) -> Self {
+        Self {
+            stream,
+            until: None,
+        }
+    }
+
+    /// Fills `bytes` in time: who sends one now and then gets no more of it for that.
+    fn fill(&mut self, bytes: &mut [u8]) -> std::io::Result<()> {
+        let Some(until) = self.until else {
+            return self.stream.read_exact(bytes);
+        };
+        let mut got = 0;
+        while got < bytes.len() {
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return Err(ErrorKind::TimedOut.into());
+            }
+            self.stream.set_read_timeout(Some(left))?;
+            match self.stream.read(&mut bytes[got..]) {
+                Ok(0) => return Err(ErrorKind::UnexpectedEof.into()),
+                Ok(n) => got += n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+}
 
 impl Tx for Tcp {
     fn send(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        let len = u16::try_from(bytes.len()).map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        self.0.write_all(&len.to_be_bytes())?;
-        self.0.write_all(bytes)
+        let len = u16::try_from(bytes.len()).map_err(|_| ErrorKind::InvalidInput)?;
+        self.stream.write_all(&len.to_be_bytes())?;
+        self.stream.write_all(bytes)
     }
 
     fn close(&mut self) {
-        let _ = self.0.shutdown(std::net::Shutdown::Both);
+        let _ = self.stream.shutdown(std::net::Shutdown::Both);
     }
 }
 
 impl Rx for Tcp {
     fn recv(&mut self) -> std::io::Result<Vec<u8>> {
         let mut len = [0u8; 2];
-        self.0.read_exact(&mut len)?;
+        self.fill(&mut len)?;
         let mut bytes = vec![0u8; usize::from(u16::from_be_bytes(len))];
-        self.0.read_exact(&mut bytes)?;
+        self.fill(&mut bytes)?;
         Ok(bytes)
     }
 
     fn limit(&mut self, time: Option<Duration>) {
-        let _ = self.0.set_read_timeout(time);
+        self.until = time.map(|time| Instant::now() + time);
+        let _ = self.stream.set_read_timeout(time);
     }
 }
 
@@ -186,7 +223,7 @@ pub fn open_new(
 ) -> Result<Channel, ChannelError> {
     stream.set_nodelay(true)?;
     let writer = stream.try_clone()?;
-    let (tx, rx) = (Box::new(Tcp(writer)), Box::new(Tcp(stream)));
+    let (tx, rx) = (Box::new(Tcp::new(writer)), Box::new(Tcp::new(stream)));
     open_on(tx, rx, keys, initiator, linked)
 }
 
@@ -299,6 +336,24 @@ mod tests {
         client.sender.close();
         assert_eq!(server.receiver.receive(), None);
         assert!(!client.sender.send(&Frame::PairRefused));
+    }
+
+    /// A byte now and then kept a connection, and with it a thread, for days.
+    #[test]
+    fn who_sends_byte_by_byte_gets_no_more_time() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut slow = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let mut rx = Tcp::new(listener.accept().unwrap().0);
+        std::thread::spawn(move || {
+            slow.write_all(&[0, 200]).unwrap();
+            while slow.write_all(&[7]).is_ok() {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        });
+        let begin = Instant::now();
+        rx.limit(Some(Duration::from_millis(400)));
+        assert!(rx.recv().is_err());
+        assert!(begin.elapsed() < Duration::from_secs(3), "still waiting");
     }
 
     #[test]

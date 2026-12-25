@@ -107,6 +107,11 @@ A device is reached in the local network or through the relay, by one channel at
 - **A device that went without a word** (power, Wi-Fi out of reach). The kernel asks the other end of a channel in the
   local network after 15 s of silence and ends it after 30 s (`notice_loss`); before, a channel nobody wrote to stood for
   ever, so a phone that left the house was not looked for at the relay.
+- **Strangers.** Anybody in the local network can connect, to be paired with. What one that is not paired gets is
+  bounded, so that it cannot take the mesh from the person's own devices: 16 channels being opened at a time and 4 with one
+  address (`net.rs`), 10 s for a whole handshake (`secure.rs`), 32 channels in all and 64 frames in 10 s
+  (`STRANGERS`, `STRANGE_FRAMES`). `mesh.state` is published twice in half a second at most, however often a device
+  changes its name.
 - **At the relay.** The server ends a connection it hears nothing from for 90 s. The device says every 40 s that it is
   still there and signs in again when the server does not answer for 90 s, when its own way to the server starts at
   another address (it changed the network; looked at every 5 s, nothing is sent for it) and after sleeping longer than

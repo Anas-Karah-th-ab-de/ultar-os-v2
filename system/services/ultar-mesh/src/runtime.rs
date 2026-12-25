@@ -7,7 +7,7 @@ use crate::compute::{Job, Memory, Outcome, Scheduler, LOCAL};
 use crate::job_cell::{JobCell, NoCell, Ran};
 use crate::net::NetEvent;
 use crate::node::{Effect, Node};
-use crate::ways::{Facts, Open};
+use crate::ways::{Facts, Heard, Open};
 use crate::wire::Frame;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -234,16 +234,18 @@ impl Runtime {
         let (peer, id) = key.clone();
         let started = std::thread::Builder::new().spawn(move || {
             let (done_tx, done_rx) = mpsc::channel::<()>();
-            let alive = sender.map(|sender| {
+            let alive = sender.and_then(|sender| {
                 let id = id.clone();
-                std::thread::spawn(move || {
+                let signs = move || {
                     let waiting = mpsc::RecvTimeoutError::Timeout;
                     while done_rx.recv_timeout(ALIVE_EVERY) == Err(waiting) {
                         if !sender.send(&Frame::JobAlive { id: id.clone() }) {
                             break;
                         }
                     }
-                })
+                };
+                // (without a thread left the job runs without them; the service does not end)
+                std::thread::Builder::new().spawn(signs).ok()
             });
             let ran = work();
             drop(done_tx);
@@ -346,7 +348,8 @@ impl Runtime {
     fn up(&mut self, peer: &str, key: &[u8], new: Open) -> Vec<Effect> {
         let smaller = self.node.id() < peer;
         let old = self.senders.get(peer);
-        if old.is_some_and(|old| old.facts.stays(&new.facts, smaller)) {
+        let stays = old.is_some_and(|old| old.facts.stays(&new.facts, smaller));
+        if stays || self.node.crowded(peer, key) {
             new.sender.close();
             return Vec::new();
         }
@@ -378,8 +381,18 @@ impl Runtime {
         self.senders.get(peer).is_some_and(|open| open.link == link)
     }
 
+    /// Whether `peer` sends more than a device may this one is not paired with.
+    fn floods(&mut self, peer: &str, now: Instant) -> bool {
+        let stranger = self.node.is_stranger(peer);
+        let open = self.senders.get_mut(peer).filter(|_| stranger);
+        open.is_some_and(|open| open.heard.too_many(now))
+    }
+
     /// A frame of the channel in use.
     fn frame(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
+        if self.floods(peer, now) {
+            return self.drop_link(peer);
+        }
         // a pairing that ends presents the binding: the one the file holds now
         let ends = matches!(frame, Frame::PairReply { .. } | Frame::PairConfirm { .. });
         let mut ended = if ends {
@@ -413,6 +426,7 @@ impl Runtime {
                     link,
                     sender,
                     facts,
+                    heard: Heard::default(),
                 };
                 self.up(&peer, &key, new)
             }
