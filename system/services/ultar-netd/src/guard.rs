@@ -1,8 +1,8 @@
-//! The person's rules as the kernel holds them (OFFEN-PLAN 8.2b, N5 and N6): one line per card that is
-//! a stranger's network, one per app that may not use every card, and the ports the guests of a
-//! hotspot need ([`crate::hotspot`]). They depend on which network is behind which card now, so they
-//! are worked out again after every change and compared with what the kernel has; this service is the
-//! only one that writes them.
+//! The person's rules as the kernel holds them (OFFEN-PLAN 8.2b, N5 and N6): one line per card that
+//! is a stranger's network, one per app that may not use every card, and the ports the guests of a
+//! hotspot need ([`crate::hotspot`]). They depend on which network is behind which card now, so
+//! they are worked out again after every change and compared with what the kernel has; this service
+//! is the only one that writes them.
 
 use std::path::PathBuf;
 use ultar_bus::messages::net::{AppNetworks, NetworkId};
@@ -78,7 +78,8 @@ fn takes(line: &str) -> bool {
 /// The ports open on single cards: a card with one too many gets its list anew.
 fn ports(has: &[&str], wanted: &[&str]) -> Vec<String> {
     let card = |l: &str| l.split(' ').nth(1).unwrap_or_default().to_owned();
-    let mut spare: Vec<String> = has.iter().filter(|l| !wanted.contains(l)).map(|l| card(l)).collect();
+    let gone = has.iter().filter(|l| !wanted.contains(l));
+    let mut spare: Vec<String> = gone.map(|l| card(l)).collect();
     spare.dedup();
     let new = wanted.iter().filter(|w| !has.contains(w) || spare.contains(&card(w)));
     let close = spare.iter().map(|c| format!("karte {c} nimmt nichts"));

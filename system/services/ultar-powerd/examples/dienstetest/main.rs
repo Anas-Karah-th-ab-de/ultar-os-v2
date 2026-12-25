@@ -24,6 +24,8 @@
 mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "hotspot.rs"]
+mod hotspot;
 #[path = "launcher.rs"]
 mod launcher;
 #[path = "load.rs"]
@@ -79,6 +81,7 @@ enum What {
     /// Where the certificates of the cable's sign-in lie, and the method.
     Cable(std::path::PathBuf, String),
     Nets,
+    Hotspot,
 }
 
 fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> {
@@ -96,6 +99,7 @@ fn test(run: &Run, group_root: Option<&str>, what: &What) -> Result<(), String> 
             What::Everything => return steps::all(run, &admin),
             What::Cable(dir, method) => cable::check(run, &admin, dir, method)?,
             What::Nets => nets::check(run, &admin)?,
+            What::Hotspot => hotspot::check(run)?,
         }
         steps::end(run)
     })();
@@ -133,6 +137,7 @@ fn main() {
     let what = match value("--cable") {
         Some(dir) => What::Cable(dir, method),
         None if words.iter().any(|w| w == "--nets") => What::Nets,
+        None if words.iter().any(|w| w == "--hotspot") => What::Hotspot,
         None => What::Everything,
     };
     match test(&run, group_root.as_deref(), &what) {

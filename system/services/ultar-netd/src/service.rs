@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
     AppRules, Forget, HotspotPassword, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState,
-    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4, SetIpv6,
-    SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
+    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4,
+    SetIpv6, SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;

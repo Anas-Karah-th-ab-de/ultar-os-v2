@@ -1,4 +1,5 @@
-//! Which addresses the guests get: a small network of its own that is none of those this device is in.
+//! Which addresses the guests get: a small network of its own that is none of those this device is
+//! in.
 
 use std::net::Ipv4Addr;
 

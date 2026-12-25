@@ -7,8 +7,8 @@
 //! servers themselves, as before. The kernel lets every program with a way out reach it at
 //! `127.0.0.53` and writes who asks into the sender's address (`kernel: socket/names.rs`).
 //!
-//! A second one serves the guests of a hotspot ([`NameService::for_guests`], [`crate::hotspot`]): at
-//! the device's address among them, as long as there are any.
+//! A second one serves the guests of a hotspot ([`NameService::for_guests`], [`crate::hotspot`]):
+//! at the device's address among them, as long as there are any.
 //!
 //! It reads the name of a question ([`ultar_netproto::names`]) and passes both ways on unchanged but
 //! for the number: a fresh random one and a fresh port for each question, so that nobody off the way
