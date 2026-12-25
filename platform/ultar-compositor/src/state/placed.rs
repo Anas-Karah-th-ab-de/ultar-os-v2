@@ -4,7 +4,7 @@
 //! that display is gone, off, a mirror of the main one or the main one itself, it is not shown and
 //! reserves nothing – the main display has its own –, until the shell closes it.
 
-use super::{ClientId, State, SurfaceKey};
+use super::{ClientId, State, Surface, SurfaceKey};
 use crate::geom::Rect;
 use crate::output::{DisplayMode, Output};
 use ultar_surface::proto::{Edge, ErrorCode, OutputId, Rights, Role, SurfaceId};
@@ -34,6 +34,24 @@ impl State {
             _ => None,
         };
         self.layers.iter().filter(shown).filter_map(room).collect()
+    }
+
+    /// `area` of `output` without what the keyboard on the screen covers of it: windows end above
+    /// it, so that the field the person types into stays in sight.
+    pub(super) fn above_keyboard(&self, area: Rect, output: OutputId) -> Rect {
+        let keyboard = |key: &&SurfaceKey| {
+            let shown = |s: &Surface| s.role == Role::InputPanel && s.image.is_some();
+            self.surface(**key).is_some_and(shown)
+                && self.layer_output(**key).is_some_and(|o| o.id == output)
+        };
+        let keyboards = self.layers.iter().filter(keyboard);
+        let tops = keyboards.filter_map(|key| self.layer_rect(*key).map(|r| r.y));
+        let bottom = tops.fold(area.max_y(), i32::min);
+        // (one that takes nearly everything is no reason to leave a window without room)
+        if bottom - area.y < area.h / 3 {
+            return area;
+        }
+        Rect::new(area.x, area.y, area.w, bottom - area.y)
     }
 
     /// `SurfaceOnOutput`: only a shell client, and only for a background or panel of its own.

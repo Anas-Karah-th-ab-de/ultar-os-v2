@@ -493,7 +493,7 @@ impl State {
             self.session.shell.figure = None;
         }
         self.session.shell.on_output.remove(&key);
-        if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+        if self.takes_room(key) {
             self.panel_gone(key);
         }
     }

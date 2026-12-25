@@ -163,6 +163,11 @@ impl TextView {
             .max(1.0) as usize
     }
 
+    /// `line` is visible in a view of `rows` lines.
+    pub fn shows(&self, line: usize, rows: usize) -> bool {
+        (self.first..self.first + rows.max(1)).contains(&line)
+    }
+
     /// Scrolls so that `line` is visible in a view of `rows` lines.
     pub fn reveal(&mut self, line: usize, rows: usize) {
         if line < self.first {

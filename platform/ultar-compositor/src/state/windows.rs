@@ -10,6 +10,15 @@ use ultar_surface::proto::{Configure, Event, OutputId, Role, WindowState};
 /// Share of the work area a new window gets when the app has no wish.
 const NEW_WINDOW_SHARE: (i32, i32) = (3, 5);
 
+/// Where a system dialog stands on the phone: it covers the work area under its trusted title bar
+/// and shows its question as a sheet from the bottom edge (docs/archiv/ui/mesh.md §2.4). The work
+/// area is drawn in by the ring's width, so the security frame is seen on all four sides (UI plan
+/// §3.3) – not cut off by the screen's edges.
+pub(super) fn in_ring(work: Rect) -> Rect {
+    let t = crate::decor_marks::FRAME.ceil() as i32;
+    Rect::new(work.x + t, work.y + t, work.w - 2 * t, work.h - 2 * t)
+}
+
 impl State {
     /// Index of the window of a surface.
     pub fn window_index(&self, key: SurfaceKey) -> Option<usize> {
@@ -33,16 +42,17 @@ impl State {
         best.or_else(|| self.layout.primary().map(|o| o.id))
     }
 
-    /// The area windows may use on an output (minus the panels that are shown; a panel
-    /// hidden in place reserves nothing, `panel_hide.rs`).
+    /// The area windows may use on an output: without the panels that are shown (a panel hidden
+    /// in place reserves nothing, `panel_hide.rs`) and above the keyboard on the screen.
     pub fn work_area(&self, output: OutputId) -> Rect {
         let Some(o) = self.layout.get(output) else {
             return Rect::new(0, 0, 1, 1);
         };
         let panels = self.panels_on(output).into_iter();
-        panels.fold(o.logical_rect(), |area, (edge, size)| {
+        let free = panels.fold(o.logical_rect(), |area, (edge, size)| {
             layers::reserve(area, edge, size, self.rtl())
-        })
+        });
+        self.above_keyboard(free, output)
     }
 
     pub(super) fn create_toplevel(&mut self, key: SurfaceKey) {
@@ -97,12 +107,7 @@ impl State {
         let limits = self.surface(key).map(|s| s.limits).unwrap_or_default();
         let (w, h) = wm::clamp_size(size.0, size.1, limits.min, limits.max, work);
         let frame = if secure && self.session.shell.phone.on {
-            // Phone: the dialog covers the work area under its trusted title bar and shows
-            // its question as a sheet from the bottom edge (docs/archiv/ui/mesh.md §2.4). The work
-            // area is drawn in by the ring's width, so the security frame is seen on all
-            // four sides (UI plan §3.3) – not cut off by the screen's edges.
-            let t = crate::decor_marks::FRAME.ceil() as i32;
-            Rect::new(work.x + t, work.y + t, work.w - 2 * t, work.h - 2 * t)
+            in_ring(work)
         } else if secure {
             let (fw, fh) = (w / 2, h / 2 + TITLEBAR);
             Rect::new(

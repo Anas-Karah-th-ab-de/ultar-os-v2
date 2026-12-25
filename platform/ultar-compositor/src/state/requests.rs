@@ -492,7 +492,7 @@ impl State {
                 // Layers can change size with every commit: damage all.
                 self.damage_logical(r);
             }
-            if matches!(self.surface(key).map(|s| s.role), Some(Role::Panel { .. })) {
+            if self.takes_room(key) {
                 // a panel that got or lost its content reserves or frees its edge
                 self.sync_work_area();
             }

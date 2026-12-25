@@ -16,7 +16,7 @@ nachahmen, bedienen oder mitlesen.
 | Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
 | Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
 | Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
-| Tastatur | `platform/ultar-ime` | Bildschirmtastatur |
+| Tastatur | `platform/ultar-ime` | Bildschirmtastatur. Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog rückt so weit hoch, dass sie nichts von ihm verdeckt (`tests/ime_keyboard.rs`) |
 | Installer | `platform/ultar-installer-ui` | grafische Installation |
 | Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland- und X11-Programme |
 | Bildschirmleser | `platform/ultar-reader` | liest Fenster, Felder und Meldungen vor, auch am Sperrbildschirm |

@@ -11,8 +11,9 @@
 //! shell to show the panel again.
 //!
 //! Whenever the work area of a display changes (a panel is hidden, shown, gets its
-//! first content or goes), maximised and snapped windows are asked to fill the new area –
-//! once per change, never per frame.
+//! first content or goes, the keyboard on the screen comes or goes), maximised and snapped
+//! windows are asked to fill the new area – once per change, never per frame. A system dialog
+//! goes above the keyboard: nobody types a PIN into a field they cannot see.
 
 use super::{ClientId, State, SurfaceKey};
 use crate::geom::Rect;
@@ -130,7 +131,13 @@ impl State {
         }
     }
 
-    /// A panel surface went.
+    /// True for the layers windows keep clear of: panels and the keyboard on the screen.
+    pub(super) fn takes_room(&self, key: SurfaceKey) -> bool {
+        let role = self.surface(key).map(|s| s.role);
+        matches!(role, Some(Role::Panel { .. } | Role::InputPanel))
+    }
+
+    /// A panel surface went, or the keyboard on the screen.
     pub(super) fn panel_gone(&mut self, key: SurfaceKey) {
         self.session.shell.hide.panels.retain(|k| *k != key);
         self.sync_work_area();
@@ -156,6 +163,7 @@ impl State {
         for i in 0..self.windows.len() {
             let w = &self.windows[i];
             if w.secure {
+                self.fit_dialog(i);
                 continue;
             }
             let (state, snap) = (w.state, w.snap);
@@ -171,6 +179,24 @@ impl State {
             if target != asked {
                 self.configure_window(i, target);
             }
+        }
+    }
+
+    /// A system dialog in a new work area: on the phone it covers it again, elsewhere it goes up
+    /// as far as the keyboard on the screen reaches over it.
+    fn fit_dialog(&mut self, i: usize) {
+        let w = &self.windows[i];
+        let asked = w.pending.map_or(w.frame, |(_, frame)| frame);
+        let Some(output) = self.window_output(asked) else {
+            return;
+        };
+        let work = self.work_area(output);
+        if self.session.shell.phone.on {
+            if super::windows::in_ring(work) != asked {
+                self.configure_window(i, super::windows::in_ring(work));
+            }
+        } else if asked.max_y() > work.max_y() {
+            self.move_frame(i, asked.x, (work.max_y() - asked.h).max(work.y));
         }
     }
 }
