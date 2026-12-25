@@ -240,6 +240,26 @@ impl AuthPort for BusPorts {
 }
 
 #[cfg(test)]
+mod starts {
+    use super::*;
+    use ultar_bus::messages::launcher::{ERROR_LIMIT, ERROR_UNKNOWN_APP};
+
+    /// "Close it and try again" is said only of an app that runs and cannot open the place;
+    /// before 25.12.2026 it was said of every start the launcher refused.
+    #[test]
+    fn only_an_app_that_runs_is_asked_to_be_closed() {
+        let of = |code| start_error(BusError::Remote(ErrorCode::Service(code)));
+        assert_eq!(of(ERROR_NO_OPEN), PortError::Refused);
+        for told_by_the_launcher in [ERROR_LIMIT, ERROR_UNKNOWN_APP] {
+            assert_eq!(of(told_by_the_launcher), PortError::NotStarted);
+        }
+        assert_eq!(start_error(BusError::Timeout), PortError::Slow);
+        let gone = BusError::Remote(ErrorCode::UnknownService);
+        assert_eq!(start_error(gone), PortError::Unavailable);
+    }
+}
+
+#[cfg(test)]
 mod launcher_ids {
     use super::{launcher_id, shell_id, shown_apps};
     use ultar_surface::proto::{OutputId, ShellWindow, WindowState};

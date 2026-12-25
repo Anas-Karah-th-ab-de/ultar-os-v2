@@ -363,9 +363,9 @@ def AppFell():
 
     def card(icon, app, title, why, again):
         name = says(title, arg0=app)
-        return banner(icon, app, now, name, says(why + '.why'), button(says(again), 'note.again', name=f'{name}: {says(again)}'))
+        return banner(icon, app, now, name, says(why + '.why'), button(says(again), 'note.again', 'primary', name=f'{name}: {says(again)}'))
     cards = card('browser', S()['browser'], 'crashed', 'crashed', 'again') + card('editor', S()['editor'], 'not_opened', 'ended', 'retry')
-    stack_ = f'<ul role="list" aria-label="{L("إشعارات جديدة", "New notifications")}" style="position: absolute; bottom: {g(18)}; inset-inline-end: {s4}; z-index: 6; display: flex; flex-direction: column; gap: {s2}">{cards}</ul>'
+    stack_ = f'<ul role="list" aria-label="{L("إشعارات جديدة", "New notifications")}" style="position: absolute; top: {s4}; inset-inline-end: {s4}; z-index: 6; display: flex; flex-direction: column; gap: {s2}">{cards}</ul>'
     done_('Ultar OS – ' + says('crashed', arg0=S()['browser']), stack_ + bottombar(running=(('files', 1),)),
           'Hülle, Mitteilungen des Starters · dunkel · Arabisch: eine App ist abgestürzt, eine andere hat sich beendet, bevor ihr Fenster erschien; der Knopf öffnet sie wieder. Höchstens eine je App und Minute, keine bei gewolltem Ende')
 
