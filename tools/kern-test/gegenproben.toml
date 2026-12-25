@@ -918,6 +918,15 @@ neu = 'with(at, |p| p.yes || p.nth != Some(u8::MAX)).unwrap_or(true)'
 rot = 'FAIL  .*outside'
 
 [[probe]]
+tor = ["PCI-HOTPLUG"]
+fehler = "a wait for a disk leaves the interrupts of core 0 off: its timer stands still, the watchdog restarts the machine"
+datei = "kernel/ultar-kern/src/irqwait.rs"
+alt = 'crate::apic::without_interrupts(|| halt_unless_off(line, done))'
+neu = """crate::arch::cli();
+    halt_unless_off(line, done)"""
+rot = 'FAIL  .*the timer of core 0 runs'
+
+[[probe]]
 tor = ["TREIBER-PROZESS"]
 fehler = "a process that dies at every start is given its time again and again, and its device stays without a driver"
 datei = "drivers/kernel/ringe/src/prozess.rs"
