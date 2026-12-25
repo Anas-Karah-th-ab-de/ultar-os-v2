@@ -181,7 +181,10 @@ mobile.dialog.auth.wrong = Wrong password.
 mobile.dialog.auth.wait = Wrong password. Try again in {seconds} s.
 mobile.dialog.keep.title = Keep these display settings?
 mobile.dialog.keep.text = The display mode changed to “{mode}”. Without an answer the previous mode returns.
-mobile.dialog.keep.timer = Reverts automatically in {seconds} seconds
+mobile.dialog.keep.timer = { $seconds ->
+    [one] Reverts automatically in one second
+   *[other] Reverts automatically in { $seconds } seconds
+}
 mobile.dialog.keep.left = Time left
 mobile.dialog.keep.keep = Keep
 mobile.dialog.keep.revert = Revert

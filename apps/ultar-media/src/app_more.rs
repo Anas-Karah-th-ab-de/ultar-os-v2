@@ -357,12 +357,9 @@ impl MediaApp {
             self.ui.set_drop_target(node, true)?;
             self.nodes.items.push((node, name.clone()));
         }
-        let count = self.listing.list.names.len().to_string();
-        self.ui.add(
-            pane,
-            Text::new(Label::key_with("media.list.count", &[("count", &count)]))
-                .color(ColorRole::TextMuted),
-        )?;
+        let count = i64::try_from(self.listing.list.names.len()).unwrap_or(i64::MAX);
+        let count = Text::new(Label::key_count("media.list.count", "count", count));
+        self.ui.add(pane, count.color(ColorRole::TextMuted))?;
         Ok(())
     }
 }

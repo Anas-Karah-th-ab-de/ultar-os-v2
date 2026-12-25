@@ -29,6 +29,7 @@ impl DisksApp {
         let body = self
             .ui
             .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?;
+        self.choices = Some(body);
         let field = TextField::new(Label::key("disks.format.name"))
             .text(&ask.name)
             .labelled();
