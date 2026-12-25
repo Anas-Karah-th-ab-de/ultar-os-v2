@@ -248,7 +248,7 @@ Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Ne
 - Die Suchmaschine wählst du in den Einstellungen des Browsers; den Verlauf löschst du dort ebenfalls.
 - Router und andere Geräte im Heimnetz öffnet er erst, wenn du „Im Heimnetz öffnen“ wählst und im Systemfenster zustimmst. Seiten aus dem Internet erreichen sie auch dann nicht.
 
-Ohne Netz zeigt der Browser eine Fehlerseite mit Grund. Kann sich eine Seite nicht ausweisen, öffnet er sie nicht und sagt, warum: Ihr Ausweis (Zertifikat) ist abgelaufen, gilt für einen anderen Namen, oder niemand bürgt dafür. Einen Weg daran vorbei gibt es mit Absicht nicht. Geht nur die Uhr des Geräts falsch, steht das da.
+Ohne Netz zeigt der Browser eine Fehlerseite mit Grund. Kann sich eine Seite nicht ausweisen, öffnet er sie nicht und sagt, warum: Der Ausweis (Zertifikat) ist abgelaufen, gilt für einen anderen Namen, oder niemand bürgt dafür. Einen Weg daran vorbei gibt es mit Absicht nicht. Geht nur die Uhr des Geräts falsch, steht das da.
 
 ## app-phone · Telefon
 <!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, vibration, vibrieren, nicht stören, imei, sim, mobilfunk, notruf -->
