@@ -93,13 +93,15 @@ static void mapped_first(void) {
     ok = ok && fd >= 0 && kid > 0 && read(there[0], &c, 1) == 1;
     if (ok) mine = mmap(NULL, SIZE, PROT_READ, MAP_PRIVATE, fd, 0);
     ok = ok && mine != MAP_FAILED && mine[SIZE / 2] == 'r' && write(go[1], "x", 1) == 1;
-    ok = ok && waitpid(kid, &st, 0) == kid && st == 0 && rmdir(KID) == 0;
+    ok = ok && waitpid(kid, &st, 0) == kid && st == 0;
+    /* (a pipe still open would keep what the kid wrote into it, and with it the group) */
+    for (int i = 0; i < 2; i++) close(there[i]), close(go[i]);
+    ok = ok && rmdir(KID) == 0;
     long now = left_over(), mem = group_mem(GN) - before;
     say("       (die Gruppe darüber zählt danach %ld Bytes; entfernte Gruppen mit Rest vorher %ld, jetzt %ld)\n", mem, rest, now);
     if (now > rest) say_line("/proc/ultar/gruppen", "reste-liste");
     check("Reste: eine Datei, die ein Programm der Gruppe zuerst abgebildet hat, hält ihren Platz auch nicht", ok && now <= rest && mem >= SIZE);
     ok = mine != MAP_FAILED && mine[SIZE - 1] == 'r' && munmap(mine, SIZE) == 0 && close(fd) == 0 && unlink(DIR "/bibliothek") == 0;
-    for (int i = 0; i < 2; i++) close(there[i]), close(go[i]);
     /* (the object goes with its last mapping, in the next pass of the scheduler) */
     long end = now_ms() + 3000;
     while (group_mem(GN) != before && now_ms() < end) nap_ms(5);

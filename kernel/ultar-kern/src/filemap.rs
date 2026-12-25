@@ -32,7 +32,8 @@ struct Entry {
     obj: Arc<MemObj>,
     /// Somebody mapped it shared: the object holds the file's bytes. Else it is a copy of them.
     shared: bool,
-    /// A mapping that could change it went away, and it was not stored since.
+    /// A mapping could change it since a store began that no such mapping lived through: set with the mapping, not
+    /// when it goes – a processor that looked between the two forgot the object, and what was written was lost.
     written: bool,
     /// A processor stores it now ([`turn`]).
     storing: bool,
@@ -56,11 +57,11 @@ fn of<'a>(l: &'a mut [Entry], node: &Arc<Node>, shared: bool) -> Option<&'a mut 
 }
 
 /// A new entry for `obj`; `false`: no memory for the table.
-fn enter(l: &mut Vec<Entry>, node: &Arc<Node>, obj: &Arc<MemObj>, shared: bool, large: Option<&Arc<OpenFile>>) -> bool {
+fn enter(l: &mut Vec<Entry>, node: &Arc<Node>, obj: &Arc<MemObj>, (shared, written): (bool, bool), large: Option<&Arc<OpenFile>>) -> bool {
     if !crate::heap::kernel(|| crate::mem::try_reserve(l, 1)) {
         return false;
     }
-    l.push(Entry { node: node.clone(), obj: obj.clone(), shared, written: false, storing: false, changed: 0, checked: Weak::new(), large: large.cloned() });
+    l.push(Entry { node: node.clone(), obj: obj.clone(), shared, written, storing: false, changed: 0, checked: Weak::new(), large: large.cloned() });
     true
 }
 
@@ -70,10 +71,11 @@ fn enter(l: &mut Vec<Entry>, node: &Arc<Node>, obj: &Arc<MemObj>, shared: bool, 
 fn shared_with(node: &Arc<Node>, (writable, off): (bool, u64), large: Option<&Arc<OpenFile>>, make: impl FnOnce() -> Option<MemObj>) -> Option<Backing> {
     let mut l = FILES.lock();
     if let Some(e) = of(&mut l, node, true) {
+        e.written |= writable;
         return Some(Backing::of(e.obj.clone(), writable, off));
     }
     let obj = Arc::new(make()?);
-    enter(&mut l, node, &obj, true, large).then(|| Backing::of(obj, writable, off))
+    enter(&mut l, node, &obj, (true, writable), large).then(|| Backing::of(obj, writable, off))
 }
 
 /// An object that holds a copy of `data`.
@@ -139,7 +141,7 @@ pub fn object_same(node: &Arc<Node>, data: &Arc<Vec<u8>>) -> Option<Arc<MemObj>>
         None => {
             let obj = Arc::new(copy_of(data)?);
             let mut l = FILES.lock();
-            if !enter(&mut l, node, &obj, false, None) {
+            if !enter(&mut l, node, &obj, (false, false), None) {
                 return None;
             }
             obj
@@ -214,7 +216,7 @@ fn turn(which: impl Fn(&Entry) -> bool) -> Turn {
         return Turn::Busy;
     }
     e.storing = true;
-    let written = core::mem::take(&mut e.written) || e.obj.writable_now();
+    let written = core::mem::replace(&mut e.written, e.obj.writable_now());
     Turn::Mine(Job { node: e.node.clone(), obj: e.obj.clone(), large: e.large.clone(), written })
 }
 
@@ -290,7 +292,7 @@ pub fn sync_node(node: &Arc<Node>) -> Option<Result<(), i64>> {
 
 /// Whether mappings may change the file `node` or its object is not stored yet: then only the object holds all of it.
 pub fn changing(node: &Arc<Node>) -> bool {
-    of(&mut FILES.lock(), node, true).is_some_and(|e| e.written || e.storing || e.obj.writable_now())
+    of(&mut FILES.lock(), node, true).is_some_and(|e| e.written || e.storing)
 }
 
 /// Write the file objects mapped in `[va, va + len)` of the caller to their files (`msync`, `munmap`).
@@ -335,21 +337,14 @@ pub fn inherit() {
 /// Set when a file object lost its last mapping: `settle` stores and forgets it.
 static ENDED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-/// A mapping of `obj` went away (`Backing` dropped), one that could change it or not. With the last mapping a written file object is
+/// A mapping of `obj` went away (`Backing` dropped). With the last mapping a written file object is
 /// stored once more and forgotten - not here: this runs under the process lock when a process ends
 /// (`proc::end_group` drops the address space), and storing may wait for a disk behind a driver
 /// process, a wait that needs that lock (proc::lend). The object stays the file's content (`live`,
 /// `read` sees it) until `settle` has stored it.
-pub fn unmapped(obj: &Arc<MemObj>, writable: bool) {
-    let last = obj.map_count() == 0;
-    if !last && !writable {
-        return;
-    }
-    if let Some(e) = FILES.lock().iter_mut().find(|e| Arc::ptr_eq(&e.obj, obj)) {
-        e.written |= writable;
-        if last {
-            ENDED.store(true, core::sync::atomic::Ordering::Release);
-        }
+pub fn unmapped(obj: &Arc<MemObj>) {
+    if obj.map_count() == 0 && !FILES.lock().is_empty() {
+        ENDED.store(true, core::sync::atomic::Ordering::Release);
     }
 }
 

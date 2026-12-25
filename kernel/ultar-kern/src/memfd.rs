@@ -518,7 +518,7 @@ impl Drop for Backing {
             Backing::Obj(o, writable, _) => {
                 o.mapped(*writable, false);
                 // the last mapping of a mapped file stores it (filemap.rs)
-                crate::filemap::unmapped(o, *writable);
+                crate::filemap::unmapped(o);
             }
             Backing::Framebuffer(idx, _) => {
                 if let Some(n) = FB_MAPPINGS.get(*idx as usize) {

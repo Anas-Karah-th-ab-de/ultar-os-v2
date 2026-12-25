@@ -58,7 +58,10 @@ static long wrong(const char *name, long size, int r) {
     return bad;
 }
 
-enum how { EXIT, CLOSED, UNMAP, LATER, TOLD };
+enum how { EXIT, CLOSED, UNMAP, LATER };
+/* status of a writer whose mapping cannot be made writable later (Ultar says so with EACCES, Linux allows it) */
+#define REFUSED 77
+static int status;
 
 /* child: writes `name` through a mapping and ends */
 static void writer(const char *name, long size, int r, enum how how) {
@@ -66,7 +69,7 @@ static void writer(const char *name, long size, int r, enum how how) {
     if (fd < 0 || ftruncate(fd, size)) _exit(10);
     unsigned char *p = mmap(NULL, size, how == LATER ? PROT_READ : PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (p == MAP_FAILED) _exit(11);
-    if (how == LATER && mprotect(p, size, PROT_READ | PROT_WRITE)) _exit(12);
+    if (how == LATER && mprotect(p, size, PROT_READ | PROT_WRITE)) _exit(errno == EACCES ? REFUSED : 12);
     if (how == CLOSED && close(fd)) _exit(13);
     fill(p, size, r);
     if (how == UNMAP && munmap(p, size)) _exit(14);
@@ -74,14 +77,15 @@ static void writer(const char *name, long size, int r, enum how how) {
 }
 
 static int ended(pid_t c) {
-    int st = 0;
-    return c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    int st = 0, own = c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st);
+    status = own ? WEXITSTATUS(st) : -1;
+    return status == 0;
 }
 
 /* `beside` children at the same time, each with a file of its own; the parent reads each when it hears of its end */
 static void written_and_ended(const char *dir, const char *what, enum how how, long size, int beside) {
     char name[4][256];
-    int r = 0, bad_at = -1, whole = 1;
+    int r = 0, bad_at = -1, whole = 1, there = 0;
     long bad = -1;
     for (int k = 0; k < beside; k++) snprintf(name[k], sizeof name[k], "%s/abbildtest-%d-%d", dir, (int)getpid(), k);
     for (; r < rounds && bad_at < 0 && whole; r++) {
@@ -90,13 +94,18 @@ static void written_and_ended(const char *dir, const char *what, enum how how, l
             if ((c[k] = fork()) == 0) writer(name[k], size, r + k, how);
         for (int k = 0; k < beside; k++) {
             whole = ended(c[k]) && whole;
+            if (status == REFUSED) {
+                unlink(name[k]);
+                printf("       (%s: %s: abgewiesen, uebergangen)\n", dir, what);
+                return;
+            }
             long w = wrong(name[k], size, r + k);
-            if (w != -1 && bad_at < 0) bad = w, bad_at = r;
+            if (w != -1 && bad_at < 0) bad = w, bad_at = r, there = w >= 0 ? seen[w * PAGE] : 0;
         }
     }
     for (int k = 0; k < beside; k++) unlink(name[k]);
     if (bad_at < 0) check(whole, "%s: %s: %d-mal %ld KiB, %d nebeneinander", dir, what, r, size / 1024, beside);
-    else check(0, "%s: %s: %ld KiB, %d nebeneinander: Runde %d falsch ab Seite %ld (dort %#x)", dir, what, size / 1024, beside, bad_at + 1, bad, bad >= 0 ? seen[bad * PAGE] : 0);
+    else check(0, "%s: %s: %ld KiB, %d nebeneinander: Runde %d falsch ab Seite %ld (dort %#x)", dir, what, size / 1024, beside, bad_at + 1, bad, there);
 }
 
 /* the writer ends, and somebody who is not its parent empties the file at that moment and writes ten bytes: they are
