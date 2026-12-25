@@ -339,10 +339,10 @@ fn an_address_of_this_device_is_known_and_never_connected_to() {
     assert!(System.is_own(Ipv6Addr::LOCALHOST.into()));
 }
 
-/// Reads one message of HTTP/1 with a length: its head, and what is behind it. Empty: the
+/// Reads one message of HTTP/1: its head, and what is behind it, so long or in chunks. Empty: the
 /// connection ended before.
 fn message(stream: &mut impl BufRead) -> String {
-    let (mut said, mut length) = (String::new(), 0);
+    let (mut said, mut length, mut chunks) = (String::new(), 0, false);
     loop {
         let from = said.len();
         if stream.read_line(&mut said).unwrap_or(0) == 0 {
@@ -352,9 +352,13 @@ fn message(stream: &mut impl BufRead) -> String {
         if let Some(value) = line.strip_prefix("content-length:") {
             length = value.trim().parse().unwrap();
         }
+        chunks |= line == "transfer-encoding: chunked";
         if line.is_empty() {
             break;
         }
+    }
+    while chunks && !said.ends_with("\r\n0\r\n\r\n") {
+        assert!(stream.read_line(&mut said).unwrap() > 0, "{said:?}");
     }
     let mut body = vec![0; length];
     stream.read_exact(&mut body).unwrap();
@@ -456,10 +460,11 @@ fn nothing_behind_a_request_gets_through() {
                     assert!(message(&mut line).ends_with("ok"));
                     let _ = line.get_mut().write_all(next.as_bytes());
                 }
-                let heard: Vec<String> = hears.iter().take_while(|s| !s.is_empty()).collect();
-                let all = heard.concat();
-                assert!(all.starts_with("POST / HTTP/1.1\r\n"), "{all:?}");
-                assert!(!all.contains("GET") && !all.contains("Cookie"), "{all:?}");
+                let heard = hears.recv_timeout(Duration::from_secs(10)).unwrap();
+                assert!(heard.starts_with("POST / HTTP/1.1\r\n"), "{heard:?}");
+                assert!(!heard.contains("GET"), "{heard:?}");
+                let behind = hears.recv_timeout(Duration::from_secs(10));
+                assert_eq!(behind.as_deref(), Ok(""), "{host}: only the end");
                 // and the engine sees the end, it does not wait for an answer
                 while matches!(line.read(&mut [0u8; 64]), Ok(1..)) {}
             }
