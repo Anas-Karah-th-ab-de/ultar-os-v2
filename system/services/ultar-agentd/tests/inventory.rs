@@ -297,8 +297,8 @@ fn services() -> Vec<&'static str> {
 /// The shipped policy, and one more identity that stands in for the services.
 fn policy() -> String {
     let names: Vec<String> = services().iter().map(|s| format!("\"{s}\"")).collect();
-    let names = names.join(", ");
-    format!("{SHIPPED}\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{names}]\n")
+    let rule = "[[rule]]\nidentity = \"system.stand_in\"\npublish = [\"mesh.state\"]";
+    format!("{SHIPPED}\n{rule}\nregister = [{}]\n", names.join(", "))
 }
 
 /// What the services were called with (`service.method`), the dialogs, and the person's answer.
@@ -393,6 +393,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     let world = World::new(tag, &policy(), &["system.agentd", "system.stand_in"]);
     let seen = Arc::new(Seen::default());
     serve(&world, &seen);
+    let _mesh = world.mesh("system.stand_in", &["phone"]);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
     let files = vec!["files".to_owned()];
