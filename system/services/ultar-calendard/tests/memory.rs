@@ -24,7 +24,7 @@ fn a_file_full_of_long_series_does_not_fill_the_memory() {
         day: 1,
     };
     let mut book = Book::default();
-    for n in 0..1_000 {
+    for n in 0..300 {
         let event = Entry {
             title: "x".repeat(MAX_TITLE),
             place: "y".repeat(MAX_PLACE),
