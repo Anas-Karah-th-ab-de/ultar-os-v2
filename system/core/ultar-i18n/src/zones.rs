@@ -211,7 +211,10 @@ mod tests {
     /// (Egypt), half an hour of summer, and the southern summer.
     #[test]
     fn the_clock_is_set_on_its_day_at_its_hour() {
-        let at = |(month, day, time)| utc(2027, month, day, time / 100) + time % 100 * 60;
+        type Moment = (i64, i64, i64);
+        let at = |(month, day, time): Moment| {
+            utc(2027, month, day, time / 100) + time % 100 * 60 // 1530: at half past three
+        };
         for (zone, there, back, between, before) in [
             ("Europe/Berlin", (3, 28, 100), (10, 31, 100), 2.0, 1.0),
             ("America/New_York", (3, 14, 700), (11, 7, 600), -4.0, -5.0),
