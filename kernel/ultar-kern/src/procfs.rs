@@ -44,16 +44,16 @@ pub fn open(path: &str) -> Option<Node> {
     let host_reader = proc::reader_in_initial_pid_ns();
     match first {
         "" => {
-            let v: Vec<DirEnt> = ["meminfo", "uptime", "cpuinfo", "version", "loadavg", "mounts", "stat", "net", "cmdline", "self", "sys", "ultar"]
+            let v: Vec<DirEnt> = ["meminfo", "uptime", "cpuinfo", "version", "loadavg", "mounts", "stat", "diskstats", "net", "cmdline", "self", "sys", "ultar"]
                 .iter()
-                .filter(|n| host_reader || **n != "ultar")
+                .filter(|n| host_reader || !matches!(**n, "ultar" | "diskstats"))
                 .map(|n| DirEnt::new(*n, if *n == "self" { Kind::Link } else { Kind::of(matches!(*n, "ultar" | "sys" | "net")) }))
                 .collect();
             numbers(v, list::pids()?.into_iter(), Kind::Dir)
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().map(|n| DirEnt::new(*n, Kind::File)).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -91,6 +91,8 @@ pub fn open(path: &str) -> Option<Node> {
             "verity" => file(crate::verity::proc_text()),
             // time the GPU's engines worked so far (ns, all queues): the desktop's GPU load
             "gpu_busy_ns" => file(format!("{}\n", crate::drivers::intel_display::gt_exec::busy_ns())),
+            // memory in the buffers of the programs that use the GPU (it has none of its own)
+            "gpu_bytes" if crate::svcdev::dri::present() => file(format!("{}\n", crate::memfd::gpu_bytes())),
             // the record of the last kernel stop, kept by the firmware (panik.rs; root 0400, perm.rs)
             "absturz" => file(crate::panik::text()),
             // energy used by the processor so far (root 0400, perm.rs)
@@ -151,9 +153,20 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "stat" => {
             // busy time as user time, idle time: the load of all cores (Linux layout)
-            let (busy, idle) = crate::apic::cpu_times();
-            file(format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\nbtime 0\nprocesses {}\n", list::count()))
+            let mut s = Text::new();
+            let _ = write!(s, "cpu  ");
+            for core in core::iter::once(None).chain((0..crate::apic::cpu_count().0).map(Some)) {
+                let (busy, idle) = core.map_or_else(crate::apic::cpu_times, |c| crate::apic::core_times(c as usize));
+                if let Some(c) = core {
+                    let _ = write!(s, "cpu{c} ");
+                }
+                let _ = writeln!(s, "{busy} 0 0 {idle} 0 0 0 0 0 0");
+            }
+            let _ = write!(s, "btime 0\nprocesses {}\n", list::count());
+            file(s.done()?)
         }
+        // what the disks did so far (the machine's: an app in its cell does not see them)
+        "diskstats" if host_reader => file(crate::diskstat::text()?),
         // traffic of the active network interface in the Linux layout
         "net" => {
             // the network cards and the routes belong to the host's network namespace: a reader
@@ -192,7 +205,7 @@ pub fn open(path: &str) -> Option<Node> {
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt::new(*n, if is_link(n) { Kind::Link } else { Kind::of(matches!(*n, "ns" | "fd")) })).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "io", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt::new(*n, if is_link(n) { Kind::Link } else { Kind::of(matches!(*n, "ns" | "fd")) })).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let room = crate::syscall::with(|q| q.g.fds.len())?;
@@ -223,6 +236,9 @@ pub fn open(path: &str) -> Option<Node> {
                 )),
                 // time on a processor (ns), time ready but waiting for one (ns), times put on one
                 "schedstat" => file(format!("{} {} {}\n", crate::acct::ns(p.acct.0.run), crate::acct::ns(p.acct.0.delay), p.acct.0.runs)),
+                // what the disks read and wrote for it (diskstat.rs); what it asked for by `read` and `write` is
+                // not counted, so those lines of Linux are left out
+                "io" => file(format!("read_bytes: {}\nwrite_bytes: {}\ncancelled_write_bytes: 0\n", p.acct.0.io[0], p.acct.0.io[1])),
                 "cmdline" => Some(Node::File(Arc::new(list::cmdline(p.global)?))),
                 // the name the program gave itself (`PR_SET_NAME` of its first thread), else the program's; the
                 // kernel's own lists and messages keep the program's name - nobody hides there

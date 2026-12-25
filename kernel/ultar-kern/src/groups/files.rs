@@ -11,6 +11,7 @@
 //! | `cpu.weight` | share of a busy machine beside the sibling groups ([`super::share`]), 100 at first | 1 to 10000 |
 //! | `cpu.max` | `<quota> <period>` in µs, processor time of all processors together (`max`: no bound) | the same; the period may be left out |
 //! | `cpu.stat` | `usage_usec`, `user_usec`, `system_usec`: processor time of the group and the groups below it, ended processes included; `nr_periods`, `nr_throttled`, `throttled_usec`: how often and how long `cpu.max` stopped it | – |
+//! | `io.stat` | `0:0 rbytes=… wbytes=…`: what the disks read and wrote for the group and the groups below it, all disks together (`diskstat.rs`); empty while there was nothing | – |
 //! | `memory.current`, `memory.peak` | bytes charged now / highest value | – |
 //! | `memory.max` | explicit limit or `max` | bytes (suffix `K`/`M`/`G`) or `max` |
 //! | `memory.high` | size from which the group is slowed down ([`super::high`]), or `max` | the same |
@@ -41,7 +42,7 @@ use core::fmt::Write;
 
 /// Where the tree is found in the host's file tree.
 pub const ROOT_PATH: &str = "/sys/fs/cgroup";
-const FILES: [&str; 21] = [
+const FILES: [&str; 22] = [
     "cgroup.controllers",
     "cgroup.events",
     "cgroup.freeze",
@@ -50,6 +51,7 @@ const FILES: [&str; 21] = [
     "cpu.max",
     "cpu.stat",
     "cpu.weight",
+    "io.stat",
     "memory.current",
     "memory.events",
     "memory.high",
@@ -146,6 +148,10 @@ fn file_text(g: u16, file: &str) -> Option<String> {
             format!("usage_usec {all}\nuser_usec {}\nsystem_usec {sys}\n{}", all - sys, share::stat_text(g))
         }
         "cpu.weight" => format!("{}\n", share::weight(g)),
+        "io.stat" => match super::disk(g) {
+            [0, 0] => String::new(),
+            [read, written] => format!("0:0 rbytes={read} wbytes={written}\n"),
+        },
         "cpu.max" => share::max_text(g),
         "memory.current" => format!("{}\n", u.mem.0),
         "memory.peak" => format!("{}\n", u.mem.1),

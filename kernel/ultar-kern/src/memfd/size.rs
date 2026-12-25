@@ -17,6 +17,7 @@ impl MemObj {
         for (start, base) in gone {
             runs.remove(&start);
             pages[start..start + RUN_PAGES].fill(HOLE);
+            self.count_gpu(RUN_PAGES, false);
             crate::mem::free_run(base, RUN_PAGES as u64);
         }
         Ok(())
@@ -55,6 +56,7 @@ impl MemObj {
         }
         while pages.len() > want {
             if let Some(p) = pages.pop().filter(|p| *p != HOLE) {
+                self.count_gpu(1, false);
                 crate::mem::free_page(p);
             }
         }

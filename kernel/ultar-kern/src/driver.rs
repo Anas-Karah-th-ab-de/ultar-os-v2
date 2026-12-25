@@ -118,7 +118,7 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
         return v.read(bl, lba, buf);
     }
     match dev.mapping() {
-        None => dev.read(lba, buf),
+        None => crate::diskstat::read(dev.as_mut(), disk, lba, buf),
         Some(m) => m.read(bl, lba, buf),
     }
 }
@@ -144,7 +144,7 @@ fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], ne
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
     match dev.mapping() {
-        None => dev.write(lba, data),
+        None => crate::diskstat::write(dev.as_mut(), disk, lba, data),
         Some(m) => m.write(bl, lba, data, new),
     }
 }
