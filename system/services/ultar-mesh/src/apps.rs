@@ -44,10 +44,7 @@ impl Node {
             return Vec::new();
         }
         self.config.apps = apps;
-        let peers = self.links.keys();
-        peers
-            .map(|peer| Effect::Send(peer.clone(), self.hello()))
-            .collect()
+        self.greet_all()
     }
 }
 
