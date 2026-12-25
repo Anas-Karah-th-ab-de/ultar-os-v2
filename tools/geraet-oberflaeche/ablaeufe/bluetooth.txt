@@ -125,11 +125,12 @@ foto rechtsklick
 esp BT K esc
 == privat Die Tastatur wechselt alle zehn Sekunden ihre Adresse und bleibt doch dasselbe Gerät
 # (so werben viele neuere Tastaturen, Mäuse und Handys; das Prüfgerät zählt mit, unter wie vielen Adressen es nacheinander verbunden war)
+# Gekoppelt wird unter fester Adresse: Wechselte sie zwischen Suchen und Klicken, ginge der Anruf ins Leere. Seinen Schlüssel nennt es dabei schon.
 anmelden
 esp BT AN
 esp BT VERGISS
 esp BT ART tastatur
-esp BT ADRESSE privat
+esp BT ADRESSE fest
 app settings settings://bluetooth
 warte Bluetooth-Adapter :: 20
 klick Nach Geräten suchen @664,8
@@ -141,13 +142,13 @@ warte Tippe :: 30
 merke zahl Tippe (\d{6}) auf
 esp BT PIN {zahl}
 warte zum Trennen klicken :: 30
-esp? verbunden=1 verschluesselt=1 .*adresse=privat .*adressen=1 :: BT STAND
+esp? verbunden=1 verschluesselt=1 .*adressen=1 :: BT STAND
 esp BT AUS
+esp BT ADRESSE privat
 warte zum Verbinden klicken :: 30
-pause 15
 esp BT AN
 warte zum Trennen klicken :: 60
-esp? verbunden=1 verschluesselt=1 .*adressen=2 :: BT STAND
+esp? verbunden=1 verschluesselt=1 .*adresse=privat .*adressen=2 :: BT STAND
 klick Ultar-Pruef-Funk @400,0
 warte zum Verbinden klicken :: 30
 pause 15
