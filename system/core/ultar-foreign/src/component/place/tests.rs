@@ -133,7 +133,7 @@ fn the_start_finds_what_a_cut_left_behind() {
         trusted: "/nonexistent/keys".into(),
         room: "/nonexistent/room".into(),
     };
-    tidy(&ctx, &[copy.clone()]);
+    tidy(&ctx, std::slice::from_ref(&copy));
     assert!(!copy.exists() && root.0.inbox().exists());
     assert_eq!(root.is(), ["1", "2", ""].map(String::from));
 }
