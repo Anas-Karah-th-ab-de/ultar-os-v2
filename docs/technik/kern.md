@@ -170,7 +170,7 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 | Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten (N-137) | OFFEN-PLAN 3.32 |
 | Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
 | Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
-| ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 
