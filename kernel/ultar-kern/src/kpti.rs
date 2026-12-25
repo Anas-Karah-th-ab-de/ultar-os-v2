@@ -7,7 +7,7 @@
 //!
 //! **Eine eigene Sicht für einzelne Programme** gibt es auch dann ([`bereit`]): Windows-Programme verlangen feste
 //! Adressen, an denen sonst die 1:1-Abbildung des Speichers liegt (`paging/sicht.rs`, OFFEN-PLAN 2.22). Für alle
-//! anderen ändert sich nichts. Umgeschaltet wird dort ohne PCID, also mit vollem Flush je Eintritt.
+//! anderen ändert sich nichts.
 //!
 //! Aufbau:
 //! * je Adressraum ein 8-KiB-Block: Kern-Sicht (volle Tabelle) und Benutzer-Sicht direkt dahinter
@@ -26,7 +26,7 @@
 //!   Die Benutzer-Kennung wird beim nächsten Rücksprung verworfen, wenn [`benutzer_tlb_veraltet`]
 //!   es verlangt (Wechsel des Adressraums, Shootdown, `invlpg` ohne INVPCID).
 
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::Relaxed};
+use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::Relaxed};
 use ultar_cpu_schutz::{kpti as logik, KptiSchalter};
 
 extern "sysv64" {
@@ -64,17 +64,18 @@ pub struct Daten {
     pub verw_an: AtomicU8,
     /// +2: Speicheroperand für `verw`: ein gültiger Selektor (Kern-Daten)
     pub verw_sel: u16,
-    _r: u32,
+    /// +4: das Bit, das in CR3 eine Benutzer-Sicht verrät ([`init`])
+    pub marke: AtomicU32,
     /// +8: NOFLUSH-Bit für CR3 beim Eintritt (mit PCID 1 << 63, sonst 0)
     pub noflush: AtomicU64,
 }
 
 const _: () = assert!(
-    core::mem::offset_of!(Daten, verw_an) == 1 && core::mem::offset_of!(Daten, verw_sel) == 2 && core::mem::offset_of!(Daten, noflush) == 8
+    core::mem::offset_of!(Daten, verw_an) == 1 && core::mem::offset_of!(Daten, verw_sel) == 2 && core::mem::offset_of!(Daten, marke) == 4 && core::mem::offset_of!(Daten, noflush) == 8
 );
 
 #[no_mangle]
-pub static ULTAR_KPTI: Eigen<Daten> = Eigen(Daten { sichten: AtomicU8::new(0), verw_an: AtomicU8::new(0), verw_sel: 0x10, _r: 0, noflush: AtomicU64::new(0) });
+pub static ULTAR_KPTI: Eigen<Daten> = Eigen(Daten { sichten: AtomicU8::new(0), verw_an: AtomicU8::new(0), verw_sel: 0x10, marke: AtomicU32::new(0), noflush: AtomicU64::new(0) });
 
 /// Größe des Eintrittsstapels je Kern. Darauf liegen kurz der `iretq`-Rahmen eines Ein- oder
 /// Rücksprungs, und im seltenen Fall einer Ausnahme im Kernmodus während des Umschaltens deren
@@ -84,6 +85,8 @@ static mut STAPEL_SPEICHER: Eigen<[[u8; STAPEL]; crate::arch::MAXCPU]> = Eigen([
 
 /// KPTI ist an: jeder Prozess hat eine eigene Benutzer-Sicht.
 static ALLE: AtomicBool = AtomicBool::new(false);
+/// Adressräume mit eigener Benutzer-Sicht seit dem Start.
+static VERGEBEN: AtomicU64 = AtomicU64::new(0);
 /// Fenster unter 2 GiB, in denen eine eigene Sicht nichts vom Kern hat ([`offen`]).
 static OFFEN: [AtomicBool; 3] = [const { AtomicBool::new(false) }; 3];
 static PCID: AtomicBool = AtomicBool::new(false);
@@ -119,6 +122,7 @@ pub fn offen() -> [bool; 3] {
 
 /// Eine eigene Sicht entsteht: ab jetzt sieht der Eintrittscode nach, ob eine geladen ist.
 pub fn sicht_entsteht() {
+    VERGEBEN.fetch_add(1, Relaxed);
     ULTAR_KPTI.0.sichten.store(1, Relaxed);
 }
 
@@ -133,13 +137,13 @@ pub fn geladen(eigen: bool) {
     }
 }
 
-/// Ob KPTI PCID nutzt.
+/// Ob eigene Benutzer-Sichten PCID nutzen: umgeschaltet wird dann, ohne dass Übersetzungen verloren gehen.
 #[inline]
 pub fn pcid() -> bool {
     PCID.load(Relaxed)
 }
 
-/// Tabelle der Vorlage (0 ohne KPTI).
+/// Tabelle der Vorlage (0: keine, es gibt keine eigenen Sichten).
 pub fn vorlage() -> u64 {
     VORLAGE.load(Relaxed)
 }
@@ -266,13 +270,17 @@ fn bit_11_bleibt() -> bool {
 /// Auf dem ersten Kern nach `mem::init`, bevor ein Prozess entsteht: entscheidet, baut die
 /// Vorlage und schaltet KPTI ein, wenn der Prozessor es braucht.
 ///
+/// Woran der Eintritt eine Benutzer-Sicht erkennt: mit KPTI an Bit 12 (sie liegt hinter ihrer Kern-Sicht auf der
+/// ungeraden Seite, und eine andere Tabelle lädt kein Programm). Sonst an Bit 11 – ein Prozess ohne eigene Sicht hat
+/// seine Tabelle auf irgendeiner Seite.
+///
 /// # Safety
 /// Einmal, im Kernmodus, bevor die weiteren Kerne starten.
 // SAFETY: (for the checker) runs once on the first core before any process; touches only own tables.
 pub unsafe fn init() {
     let e = crate::cpuschutz::entscheidung();
     ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
-    if !e.kpti && !bit_11_bleibt() {
+    if !(e.kpti || e.sicht_pcid || bit_11_bleibt()) {
         return;
     }
     // (den Grund erfährt, wer KPTI braucht; sonst gibt es nur keine eigenen Sichten)
@@ -311,22 +319,22 @@ pub unsafe fn init() {
     for (o, f) in OFFEN.iter().zip([(BIG_LOW, BIG_END), (WIN_LOW, WIN_END), (HIGH_LOW, USER_HIGH)]) {
         o.store(!liegt_in(&[f]), Relaxed);
     }
+    PCID.store(e.sicht_pcid, Relaxed);
+    INVPCID.store(e.sicht_invpcid, Relaxed);
+    ULTAR_KPTI.0.noflush.store(if e.sicht_pcid { logik::CR3_NOFLUSH } else { 0 }, Relaxed);
+    ULTAR_KPTI.0.marke.store(if e.kpti { 0x1000 } else { 0x800 }, Relaxed);
+    ALLE.store(e.kpti, Relaxed);
+    kern_an(crate::percpu::id());
     if !e.kpti {
         return;
     }
-    PCID.store(e.kpti_pcid, Relaxed);
-    INVPCID.store(e.kpti_invpcid, Relaxed);
-    ULTAR_KPTI.0.noflush.store(if e.kpti_pcid { logik::CR3_NOFLUSH } else { 0 }, Relaxed);
-    ALLE.store(true, Relaxed);
-    sicht_entsteht();
     // die übrigen Fenster sind offen, gleich was dort im Speicher liegt (`paging/sicht.rs`) – außer der Kern selbst
     let [gross, windows, _] = offen();
     set_big_window(gross);
     set_win_window(windows);
-    kern_an(crate::percpu::id());
     crate::kprintln!(
         "[schutz] KPTI an: Benutzer-Sicht mit {n} Kernseiten (Eintritt, IDT/GDT/TSS, Stapel je Kern), {}",
-        if e.kpti_pcid { if e.kpti_invpcid { "PCID + INVPCID" } else { "PCID" } } else { "ohne PCID (voller Flush je Eintritt)" }
+        if e.sicht_pcid { if e.sicht_invpcid { "PCID + INVPCID" } else { "PCID" } } else { "ohne PCID (voller Flush je Eintritt)" }
     );
 }
 
@@ -350,15 +358,14 @@ unsafe fn kern_tabelle_ausrichten() -> bool {
 /// Im Kernmodus beim Start des Kerns, CR3 mit Kennung 0.
 // SAFETY: (for the checker) CR4.PCIDE only with CPUID PCID and CR3 PCID 0, as the caller guarantees.
 pub unsafe fn kern_an(cpu: usize) {
-    if !an() {
-        return;
-    }
     if pcid() {
         let cr4: u64;
         core::arch::asm!("mov {}, cr4", out(reg) cr4);
         core::arch::asm!("mov cr4, {}", in(reg) cr4 | (1 << 17));
     }
-    crate::arch::set_rsp0(cpu, eintritt_top(cpu));
+    if an() {
+        crate::arch::set_rsp0(cpu, eintritt_top(cpu));
+    }
 }
 
 /// Die Übersetzungen der Benutzer-Kennung auf diesem Kern sind veraltet: der nächste Rücksprung
@@ -370,13 +377,13 @@ pub fn benutzer_tlb_veraltet() {
     }
 }
 
-/// `invlpg` für eine Benutzeradresse: in der Kern-Sicht sofort, in der Benutzer-Sicht (eigene
-/// PCID) gezielt mit INVPCID oder über das Verwerfen der ganzen Kennung beim Rücksprung.
+/// `invlpg` für eine Benutzeradresse des geladenen Adressraums: in der Kern-Sicht sofort, in einer eigenen
+/// Benutzer-Sicht (eigene PCID) gezielt mit INVPCID oder über das Verwerfen der ganzen Kennung beim Rücksprung.
 #[inline]
 pub fn invlpg_benutzer(va: u64) {
     // SAFETY: invalidates the translation of one address; no memory is touched.
     unsafe { core::arch::asm!("invlpg [{}]", in(reg) va, options(nostack)) };
-    if !pcid() {
+    if !pcid() || crate::percpu::me().sicht == 0 {
         return;
     }
     if INVPCID.load(Relaxed) {
@@ -443,7 +450,7 @@ pub fn text() -> alloc::string::String {
         if pcid() { "an" } else { "aus" },
         if INVPCID.load(Relaxed) { "an" } else { "aus" },
     );
-    s += &format!("eigene-sicht {}\n", if bereit() { "bereit" } else { "nicht moeglich" });
+    s += &format!("eigene-sicht {}\neigene-sichten {} seit dem Start\n", if bereit() { "bereit" } else { "nicht moeglich" }, VERGEBEN.load(Relaxed));
     let b = BEREICHE.get().copied().unwrap_or_default();
     let erlaubt: alloc::vec::Vec<(u64, u64)> = b.iter().map(|&(a, e, _)| (a & !0xfff, (e + 0xfff) & !0xfff)).collect();
     s += &format!("kern-anteil {} seiten\n", SEITEN.load(Relaxed));
