@@ -73,7 +73,7 @@ fn at_the_end(value: &Value) -> bool {
         Value::Null => true,
         Value::String(word) => {
             let word = word.trim().to_lowercase();
-            matches!(&*word, "" | "end" | "last" | "after" | "ende" | "النهاية")
+            word.is_empty() || crate::msg::AT_THE_END.contains(&word.as_str())
         }
         Value::Number(n) => n.as_i64() == Some(-1),
         _ => false,

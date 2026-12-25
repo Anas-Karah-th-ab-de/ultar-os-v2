@@ -257,5 +257,8 @@ pub const HELP_TOPICS: [(&[&str], &str); 8] = [
     ),
 ];
 
+/// What a model writes for a place in a letter when it means the end of it.
+pub const AT_THE_END: [&str; 5] = ["النهاية", "end", "last", "after", "ende"];
+
 /// The words of the handbook search.
 pub mod manual;
