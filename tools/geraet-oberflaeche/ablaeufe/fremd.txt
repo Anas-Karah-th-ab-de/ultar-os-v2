@@ -106,3 +106,53 @@ root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.lo
 root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root? GERAET-FREMD: ALLES OK :: for i in $(seq 280); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
+== 2.19h Mousepad von Hand: kleiner und größer ziehen, ein Menü, sein eigenes Kreuz
+# (die Stellen gelten für 1920x1080: ein neues Fenster ist dort 1152x630 Punkte groß und liegt bei 384,197)
+app foreign.deb-mousepad
+warte Unbenannt 1 :: 180
+ort vorher Unbenannt 1
+ziehe 0.8016 0.7676 0.7000 0.6500 900
+pause 2
+ort klein Unbenannt 1
+foto kleiner
+root? ^ja$ :: [ {kleinx} -lt {vorherx} ] && echo ja
+ziehe 0.7000 0.6500 0.8600 0.8200 900
+pause 2
+ort gross Unbenannt 1
+foto groesser
+root? ^ja$ :: [ {grossx} -gt {vorherx} ] && echo ja
+klick Datei
+warte Speichern
+foto menue
+taste esc
+weg Speichern
+tippe 0.8500 0.1995
+weg Unbenannt 1
+root? ^stopped$ :: sleep 2; ulaunch list | awk '$1 == "foreign.deb-mousepad" { print $6 }'
+== 9.6d Dateifenster des Systems: GTK 4 und Qt öffnen über „Dateien“
+root! d=/data/ultar/areas/documents; echo 'gewaehlt 4711' > $d/auswahl.txt; chown $(stat -c %u:%g $d) $d/auswahl.txt; chmod 660 $d/auswahl.txt
+app foreign.deb-gtk4editor
+pause 5
+root for i in $(seq 90); do ulog query --service app-foreign_deb-gtk4editor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
+foto gtk4
+taste strg+o
+warte darf nur sehen :: 60
+warte auswahl.txt
+foto gtk4-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto gtk4-offen
+neu
+app foreign.deb-qteditor
+pause 5
+root for i in $(seq 90); do ulog query --service app-foreign_deb-qteditor --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
+foto qt
+taste strg+o
+warte darf nur sehen :: 60
+warte auswahl.txt
+foto qt-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto qt-offen

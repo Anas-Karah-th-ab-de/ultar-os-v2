@@ -79,6 +79,7 @@ impl Compositor {
             state.pointer.y = f64::from(r.y + r.h / 2);
         }
         state.now = clock.now_ms();
+        state.note_displays();
         state.damage_all();
         Compositor {
             state,

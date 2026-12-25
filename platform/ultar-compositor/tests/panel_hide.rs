@@ -289,7 +289,7 @@ fn a_fullscreen_window_has_the_whole_display() {
     bar(&mut shell, &mut comp);
     let s = app.window(&mut comp, 1, 0xff0000);
     assert_eq!(pixel(&mut comp, 700, 20), BAR_COLOR);
-    let mut state = |app: &mut Peer, comp: &mut Compositor, state| {
+    let state = |app: &mut Peer, comp: &mut Compositor, state| {
         app.send(&Request::SetState { surface: s, state });
         app.pump(comp);
         app.draw(comp, s, 0xff0000);

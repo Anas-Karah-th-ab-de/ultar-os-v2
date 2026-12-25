@@ -142,6 +142,15 @@ impl Window {
         self.mapped && self.state != WindowState::Minimized && self.place.shown
     }
 
+    /// Where it stands and how; a minimised one, where it comes back to.
+    pub(super) fn stands(&self) -> (Rect, WindowState) {
+        let frame = self.pending.map_or(self.frame, |(_, frame)| frame);
+        match self.state {
+            WindowState::Minimized => (frame, self.back.state),
+            state => (frame, state),
+        }
+    }
+
     /// The content rectangle (logical).
     pub fn content(&self) -> Rect {
         content_of(self.frame, self.decorated())

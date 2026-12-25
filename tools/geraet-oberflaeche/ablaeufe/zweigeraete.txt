@@ -7,7 +7,7 @@
 
 == vor Namen, Dateien, Verbund an, keine alte Kopplung
 anmelden
-root! usettings set sharing.device_name Arbeitsplatz
+root! usettings set sharing.device_name arbeitsplatz
 root! d=/data/ultar/areas; rm -rf $d/documents/Zweigeraete $d/downloads/Karte*.bin $d/downloads/Plan*.txt $d/downloads/Neues*Dokument*; mkdir -p $d/documents/Zweigeraete; head -c 3000000 /dev/urandom > $d/documents/Zweigeraete/Karte.bin; chown -R $(stat -c %u:%g $d/documents) $d/documents/Zweigeraete; chmod -R g+rwX $d/documents/Zweigeraete
 app settings settings://mesh
 warte Deine eigenen Geräte finden sich :: 60
@@ -21,7 +21,7 @@ wenn Kopplung mit diesem Gerät aufheben :: klick =Kopplung aufheben #1
 foto a
 ziel b
 anmelden
-root! usettings set sharing.device_name Wohnzimmer
+root! usettings set sharing.device_name wohnzimmer
 root! d=/data/ultar/areas; rm -rf $d/documents/Reiseplan $d/downloads/Karte*.bin $d/downloads/Plan*.txt $d/downloads/Neues*Dokument*; mkdir -p $d/documents/Reiseplan; echo "Zug um 7 Uhr" > $d/documents/Reiseplan/Plan.txt; chown -R $(stat -c %u:%g $d/documents) $d/documents/Reiseplan; chmod -R g+rwX $d/documents/Reiseplan
 app settings settings://mesh
 warte Deine eigenen Geräte finden sich :: 60

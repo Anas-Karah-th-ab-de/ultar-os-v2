@@ -364,8 +364,8 @@ pub const ERROR_PROTECTED: u32 = 14;
 /// time, no system dialog): nothing was installed or removed.
 pub const ERROR_DECLINED: u32 = 16;
 
-/// The launcher's texts (`launcher.confirm.*`, the question before a Store change) for the
-/// system dialog: Arabic and English built in, others from the language pack's part.
+/// The launcher's texts (`launcher.confirm.*`, a question; `launcher.unsaved.*`, a notification):
+/// Arabic and English built in, others from the language pack's part.
 pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-launcher", "locales/launcher");
 
 /// A kind of thing a person opens, for which the settings name a default app

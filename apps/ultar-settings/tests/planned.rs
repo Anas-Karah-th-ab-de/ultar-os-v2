@@ -38,7 +38,9 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
             .into_owned();
         // Normal view: only the rows that take effect, no note anywhere (R2).
         assert!(!texts(&mut app).contains(&note), "{lang:?}");
-        for index in 0..6 {
+        // 0, the device's name: the mesh follows it
+        assert!(app.view.node(Act::PanelItem(0)).is_some(), "{lang:?}");
+        for index in 1..6 {
             assert!(
                 app.view.node(Act::PanelItem(index)).is_none(),
                 "{lang:?}: planned row {index} is shown"
@@ -58,8 +60,8 @@ fn settings_nothing_follows_are_hidden_until_the_developer_option_shows_them() {
         let mut app = wide(&world, lang, "sharing");
         let shown = texts(&mut app);
         let notes = shown.iter().filter(|t| **t == note).count();
-        assert!(notes >= 6, "{lang:?}: a note on every row, found {notes}");
-        for index in 0..6 {
+        assert!(notes >= 5, "{lang:?}: a note on every row, found {notes}");
+        for index in 1..6 {
             let control = app.view.node(Act::PanelItem(index)).expect("control");
             assert!(
                 app.ui.is_disabled(control),
