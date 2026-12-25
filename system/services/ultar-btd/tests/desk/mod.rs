@@ -133,6 +133,9 @@ impl Desk {
             let there = self.meet();
             self.ups.extend(self.host.take_up());
             if out.is_empty() && !there {
+                // (a time that has passed would keep the stack thread from sleeping, 4.2b)
+                let due = self.host.next_due();
+                assert!(due.is_none_or(|t| t > self.now), "{due:?} at {}", self.now);
                 return;
             }
         }

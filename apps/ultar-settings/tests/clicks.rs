@@ -288,7 +288,8 @@ fn compact_list_back_and_display() {
 
 #[test]
 fn network_bluetooth_and_sound_pages_show_what_the_services_report() {
-    use ultar_bus::messages::{audio::AudioState, net::NetState, net::Wired};
+    use ultar_bus::messages::audio::{AudioState, DeviceKind};
+    use ultar_bus::messages::{net::NetState, net::Wired};
     let world = board_world(1, true);
     world.borrow_mut().net = Some(NetState {
         wired: Some(Wired {
@@ -299,7 +300,7 @@ fn network_bluetooth_and_sound_pages_show_what_the_services_report() {
     world.borrow_mut().audio = Some(AudioState {
         present: true,
         volume_percent: 40,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         ..AudioState::default()
     });
     for area in ["network", "wifi", "sound"] {

@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, DeviceKind};
 use ultar_desktop::model::{Open, QuickPage};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
@@ -19,7 +19,7 @@ fn audio(volume_percent: u8) -> AudioState {
         present: true,
         volume_percent,
         muted: false,
-        output_name: "Speakers".into(),
+        output: DeviceKind::Speakers.into(),
         output_id: Some("hw0".into()),
         has_volume: true,
     }

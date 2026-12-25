@@ -132,13 +132,7 @@ impl BusPorts {
             })?),
             Call::SetMute(on) => audio_done(self.ask(&audio::SetMute { on: *on })?),
             Call::SetOutput(id) => audio_done(self.ask(&audio::SetOutput { id: id.clone() })?),
-            Call::Outputs => Answer::Outputs(
-                self.ask(&audio::Outputs {})?
-                    .outputs
-                    .into_iter()
-                    .map(|o| (o.id, o.name, o.active))
-                    .collect(),
-            ),
+            Call::Outputs => Answer::Outputs(self.ask(&audio::Outputs {})?.outputs),
             Call::WatchLevel(on) => audio_done(self.ask(&audio::WatchLevel { on: *on })?),
             Call::Account => {
                 let reply = self.ask(&ultar_bus::messages::account_local::ListUsers {})?;

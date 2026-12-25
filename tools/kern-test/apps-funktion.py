@@ -30,7 +30,8 @@ Parts:
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
-               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18)
+               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18); two cards on
+               USB go by their names, and the chosen one is known again in another socket (4.24)
    kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
@@ -2136,7 +2137,8 @@ def main():
                 m.ask(f"stop {app}")
 
         def card(wav):
-            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd"]
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd",
+                    "-audiodev", "none,id=still"]
 
         def sounds(m):
             m.must("setze region.language en")
@@ -2149,6 +2151,7 @@ def main():
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
             m.ask("stop browser")
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
+            step(m, "ton", "settings", lambda: apps_geraete.two_cards(m))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))

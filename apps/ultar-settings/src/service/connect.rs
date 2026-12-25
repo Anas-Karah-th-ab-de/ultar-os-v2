@@ -139,8 +139,10 @@ pub trait ConnectPort {
     }
     /// A change of the network service.
     fn change_net(&mut self, call: NetCall) -> PortResult<()>;
-    /// `audio.outputs` (`inputs`: `audio.inputs`).
-    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>>;
+    /// `audio.outputs`.
+    fn sound_outputs(&mut self) -> PortResult<Vec<Output>>;
+    /// `audio.inputs`.
+    fn microphones(&mut self) -> PortResult<audio::InputsReply>;
     /// A change of the sound service.
     fn change_audio(&mut self, call: AudioCall) -> PortResult<()>;
 }
@@ -356,12 +358,12 @@ impl ConnectPort for BusConnect {
         net_done(reply)
     }
 
-    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
-        if inputs {
-            Ok(call(&self.client, &audio::Inputs {}, CALL_TIMEOUT)?.inputs)
-        } else {
-            Ok(call(&self.client, &audio::Outputs {}, CALL_TIMEOUT)?.outputs)
-        }
+    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
+        Ok(call(&self.client, &audio::Outputs {}, CALL_TIMEOUT)?.outputs)
+    }
+
+    fn microphones(&mut self) -> PortResult<audio::InputsReply> {
+        call(&self.client, &audio::Inputs {}, CALL_TIMEOUT)
     }
 
     fn change_audio(&mut self, c: AudioCall) -> PortResult<()> {
@@ -467,8 +469,12 @@ impl ConnectPort for super::bus::BusStatus {
         self.connect.change_net(call)
     }
 
-    fn devices(&mut self, inputs: bool) -> PortResult<Vec<Output>> {
-        self.connect.devices(inputs)
+    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
+        self.connect.sound_outputs()
+    }
+
+    fn microphones(&mut self) -> PortResult<audio::InputsReply> {
+        self.connect.microphones()
     }
 
     fn change_audio(&mut self, call: AudioCall) -> PortResult<()> {

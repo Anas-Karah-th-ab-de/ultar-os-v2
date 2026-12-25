@@ -167,6 +167,18 @@ impl World {
         self.pump(80);
     }
 
+    /// What the helper is asked. The compositor goes on meanwhile: Enter may be on its way still.
+    fn asked(&mut self) -> String {
+        let start = Instant::now();
+        loop {
+            if let Ok(text) = self.asked.try_recv() {
+                return text;
+            }
+            assert!(start.elapsed() < LIMIT, "never asked");
+            self.pump(5);
+        }
+    }
+
     /// Where the only popup stands: the figure.
     fn popup(&self) -> Option<(f32, f32)> {
         let state = &self.comp.state;
@@ -283,7 +295,7 @@ fn an_answer_after_the_sheet_is_closed_is_a_banner() {
 fn the_sheet_makes_room_for_the_window_that_asks_the_person() {
     let mut w = typed();
     w.key(MUTE[4]);
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    assert_eq!(w.asked(), "mute");
     w.pump(300);
     assert_eq!(w.seen.lock().unwrap().0, Open::Helper, "nobody asks yet");
     let waiting = Progress::Waiting("send_file".into());
@@ -306,7 +318,7 @@ fn the_screen_glows_from_the_request_until_the_answer() {
     w.until("the glow", |w| {
         w.comp.state.glow() == Some(ColorRole::Accent)
     });
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    assert_eq!(w.asked(), "mute");
     let card = |state| Card {
         id: 5,
         state,

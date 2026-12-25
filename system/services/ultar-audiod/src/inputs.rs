@@ -6,13 +6,11 @@
 //! Without a choice the service takes a microphone-only device if one is plugged in - somebody
 //! put it there to be heard - and else the card that plays.
 
-use crate::nodecards::{BUILT_IN, DISPLAY};
-use std::path::{Path, PathBuf};
+use crate::cards::{NodeCard, Nodes};
+use crate::nodecards::BUILT_IN;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use ultar_bus::messages::audio::Output;
-
-/// Microphones listed at most.
-const MAX_INPUTS: usize = 16;
 
 /// The chosen microphone (shared by the service and the card opener).
 #[derive(Clone, Default)]
@@ -33,117 +31,51 @@ impl Choice {
     }
 }
 
-/// Node name of microphone `id` beside the default node, if the id has the form of one.
-fn node_name(id: &str) -> Option<String> {
-    let number = |n: &str| !n.is_empty() && n.len() <= 3 && n.bytes().all(|b| b.is_ascii_digit());
-    match (id.strip_prefix("usb"), id.strip_prefix("mic")) {
-        (Some(n), _) if number(n) => Some(format!("pcm-usb{n}")),
-        (_, Some(n)) if number(n) => Some(format!("mic-usb{n}")),
-        _ => None,
-    }
+/// The cards that record: the built-in one, those that play as well, then microphones.
+fn recorders(nodes: &Nodes) -> Vec<NodeCard> {
+    let cards = nodes.cards().into_iter();
+    cards.filter(|c| c.records.is_some()).collect()
 }
 
-/// Ids of the microphones beside `node` (the default card's node), sorted: the built-in card,
-/// then cards, then microphone-only devices.
-pub fn ids(node: &Path) -> Vec<String> {
-    let mut out = Vec::new();
-    if node.exists() {
-        out.push(BUILT_IN.to_owned());
-    }
-    let mut names: Vec<String> = node
-        .parent()
-        .and_then(|d| std::fs::read_dir(d).ok())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    for (prefix, kind) in [("pcm-usb", "usb"), ("mic-usb", "mic")] {
-        for n in names.iter().filter_map(|n| n.strip_prefix(prefix)) {
-            let id = format!("{kind}{n}");
-            if node_name(&id).is_some() && out.len() < MAX_INPUTS {
-                out.push(id);
-            }
-        }
-    }
-    out
-}
-
-/// The microphone in use when the card of `output` plays (`None`: the default card). A monitor's
-/// speakers have none: then the built-in one.
-pub fn active(node: &Path, choice: &Choice, output: Option<&str>) -> Option<String> {
-    let all = ids(node);
-    let playing = output.unwrap_or(BUILT_IN).to_owned();
-    choice
+/// The microphone in use when the card `output` plays (`None`: the default card). An output that
+/// has none – a monitor, a converter – leaves it to the built-in one.
+pub fn active(nodes: &Nodes, choice: &Choice, output: Option<&str>) -> Option<String> {
+    let all = recorders(nodes);
+    let named = |id: &str| all.iter().find(|c| c.id == id);
+    let card = choice
         .get()
-        .filter(|c| all.contains(c))
-        .or_else(|| all.iter().find(|i| i.starts_with("mic")).cloned())
-        .or_else(|| {
-            let same = all.iter().find(|i| **i == playing);
-            let instead = all.first().filter(|_| playing == DISPLAY);
-            same.or(instead).cloned()
-        })
+        .and_then(|id| named(&id))
+        .or_else(|| all.iter().find(|c| c.plays.is_none()))
+        .or_else(|| named(output.unwrap_or(BUILT_IN)))
+        .or(all.first());
+    card.map(|c| c.id.clone())
 }
 
 /// The node to record from when it is not the card that plays (`None`: record from that card).
-pub fn mic_node(node: &Path, choice: &Choice, output: Option<&str>) -> Option<PathBuf> {
-    let mic = active(node, choice, output)?;
-    if mic == output.unwrap_or(BUILT_IN) {
-        return None;
-    }
-    match mic.as_str() {
-        BUILT_IN => Some(node.to_owned()),
-        other => Some(node.with_file_name(node_name(other)?)),
-    }
+pub fn mic_node(nodes: &Nodes, choice: &Choice, output: Option<&str>) -> Option<PathBuf> {
+    let mic = active(nodes, choice, output)?;
+    let other = mic != output.unwrap_or(BUILT_IN);
+    other.then(|| nodes.input(&mic)).flatten()
 }
 
-/// The node of microphone `id` beside `node`, if there is one now.
-pub fn node_of(node: &Path, id: &str) -> Option<PathBuf> {
-    let path = match id {
-        BUILT_IN => node.to_owned(),
-        other => node.with_file_name(node_name(other)?),
+/// The list for the bus, and whether the service chose the one in use.
+pub fn list(nodes: &Nodes, choice: &Choice, output: Option<&str>) -> (Vec<Output>, bool) {
+    let active = active(nodes, choice, output);
+    let automatic = choice.get() != active;
+    let one = |c: NodeCard| Output {
+        active: active.as_ref() == Some(&c.id),
+        name: c.records.unwrap_or_default(),
+        id: c.id,
     };
-    path.exists().then_some(path)
-}
-
-/// The name shown for microphone `id`, in the form the output list uses for the same cards
-/// ("Audio", "USB Audio 1"): the kernel gives the cards no names of their own, and the bare ids
-/// (card0, usb1, mic0) said nothing in the settings (G1 16.12.2026).
-fn shown_name(id: &str) -> String {
-    match (id, id.strip_prefix("usb"), id.strip_prefix("mic")) {
-        (BUILT_IN, _, _) => "Audio".to_owned(),
-        (_, Some(n), _) => format!("USB Audio {n}"),
-        (_, _, Some(n)) => format!("USB Microphone {n}"),
-        _ => id.to_owned(),
-    }
-}
-
-/// The list for the bus.
-pub fn list(node: &Path, choice: &Choice, output: Option<&str>) -> Vec<Output> {
-    let active = active(node, choice, output);
-    ids(node)
-        .into_iter()
-        .map(|id| Output {
-            name: shown_name(&id),
-            active: active.as_ref() == Some(&id),
-            id,
-        })
-        .collect()
+    (recorders(nodes).into_iter().map(one).collect(), automatic)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::nodecards::DISPLAY;
 
-    #[test]
-    fn microphones_are_named_like_the_outputs_of_the_same_cards() {
-        assert_eq!(shown_name(BUILT_IN), "Audio");
-        assert_eq!(shown_name("usb1"), "USB Audio 1");
-        assert_eq!(shown_name("mic2"), "USB Microphone 2");
-    }
-
-    fn nodes(names: &[&str]) -> (PathBuf, PathBuf) {
+    fn nodes(names: &[&str]) -> (PathBuf, Nodes) {
         let dir = std::env::temp_dir().join(format!(
             "ultar-audiod-inputs-{}-{}",
             std::process::id(),
@@ -154,7 +86,8 @@ mod tests {
         for n in names {
             std::fs::write(dir.join(n), b"").unwrap();
         }
-        (dir.clone(), dir.join("pcm"))
+        let nodes = Nodes::new(&dir.join("pcm")).described_in(dir.join("ton"));
+        (dir, nodes)
     }
 
     #[test]
@@ -163,7 +96,8 @@ mod tests {
             "pcm", "pcm-mono", "pcm-usb0", "mic-usb1", "kamera", "mic-usbx",
         ]);
         let c = Choice::default();
-        assert_eq!(ids(&node), ["card0", "usb0", "mic1"]);
+        let ids = |all: &[Output]| all.iter().map(|o| o.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&list(&node, &c, None).0), ["card0", "usb0", "mic1"]);
         assert_eq!(active(&node, &c, None).as_deref(), Some("mic1"));
         assert_eq!(mic_node(&node, &c, None), Some(dir.join("mic-usb1")));
         // a choice wins; the card that plays needs no second node
@@ -171,18 +105,15 @@ mod tests {
         assert_eq!(mic_node(&node, &c, None), Some(dir.join("pcm-usb0")));
         assert_eq!(mic_node(&node, &c, Some("usb0")), None);
         c.set(Some("card0".into()));
-        assert_eq!(mic_node(&node, &c, Some("usb0")), Some(node.clone()));
+        assert_eq!(mic_node(&node, &c, Some("usb0")), Some(dir.join("pcm")));
         // a choice that left falls back
         c.set(Some("usb7".into()));
         assert_eq!(active(&node, &c, Some("usb0")).as_deref(), Some("mic1"));
-        let l = list(&node, &c, None);
-        assert_eq!(
-            l.iter()
-                .filter(|o| o.active)
-                .map(|o| o.id.as_str())
-                .collect::<Vec<_>>(),
-            ["mic1"]
-        );
+        let (all, automatic) = list(&node, &c, None);
+        let used: Vec<Output> = all.into_iter().filter(|o| o.active).collect();
+        assert_eq!((ids(&used), automatic), (vec!["mic1".to_owned()], true));
+        c.set(Some("mic1".into()));
+        assert!(!list(&node, &c, None).1, "chosen");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -196,7 +127,12 @@ mod tests {
         assert_eq!(mic_node(&node, &c, Some("usb0")), None);
         // a monitor's speakers have no microphone: the built-in one stays
         assert_eq!(active(&node, &c, Some(DISPLAY)).as_deref(), Some("card0"));
-        assert_eq!(mic_node(&node, &c, Some(DISPLAY)), Some(node.clone()));
+        assert_eq!(mic_node(&node, &c, Some(DISPLAY)), Some(dir.join("pcm")));
+        // nor has a converter on USB, by the kernel's word
+        let dac = "[pcm]\nspielt=ja\nnimmt_auf=ja\n[pcm-usb0]\nspielt=ja\nnimmt_auf=nein\n";
+        std::fs::write(dir.join("ton"), dac).unwrap();
+        assert_eq!(active(&node, &c, Some("usb0")).as_deref(), Some("card0"));
+        assert_eq!(list(&node, &c, Some("usb0")).0.len(), 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

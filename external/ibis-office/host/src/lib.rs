@@ -38,7 +38,7 @@ pub const DRIVERS: [&str; 1] = ["lvp.json"];
 /// Where the package keeps ibisOffice, its loader and its libraries below `/app` (the store's packer ships a crate's `assets`).
 pub const BUNDLE: &str = "assets";
 
-/// Why the start was refused; the number is the exit code.
+/// Why the start was refused; the number is the exit code when nobody could tell the person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
     /// An argument is not a `files://` address below the areas (exit 64).
