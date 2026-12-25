@@ -14,6 +14,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Systemaufrufe | `syscall.rs`, `sockopt.rs`, `fdcalls.rs` | Nummern wie Linux; Unbekanntes wird abgelehnt, nicht stillschweigend bestätigt |
 | Speicher | `mem.rs`, `buddy.rs`, `paging/`, `oom.rs` | Speichermangel beendet den Verursacher, nicht das System |
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
+| Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
 | Rechte und Zellen | `isolation/` | 18 Rechte-Bits, Namensräume, Systemaufruf-Filter |
 | Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal; NTFS nur lesend |
 | Verschlüsselung | `crypt.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft |
@@ -43,6 +44,19 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - Programme und Kern liegen bei jedem Start an anderen Adressen.
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
+- Unter jedem Kernstapel liegt eine Seite ohne Zugriff, auch in den Tabellen der Programme (`paging/guard.rs`): Ein Überlauf hält den
+  Kern geordnet an. Ausnahme: Der Planer des ersten Prozessors läuft auf dem Stapel der Firmware, der keine solche Seite hat.
+
+## Prozesse, Speicher und Rechenzeit
+
+- `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
+- `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
+  unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
+- `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
+- Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
+  (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
+  schreibbar (`EACCES`).
 
 ## IPv6 und VPN
 
@@ -65,6 +79,8 @@ Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 
 ```bash
 tools/kern-test/ci.sh                 # alle Kernprüfungen
+tools/kern-test/fork-kopie.sh         # fork, Dateien über Abbildungen
+tools/kern-test/panik-test.sh         # Kernstopp, Stapelschutz, Wachhund
 tools/kern-test/angriff-test.sh       # Netzangriffe
 tools/kern-test/dauerlast.sh          # Dauerlast
 tools/kern-test/ipv6-e2e.sh           # IPv6
