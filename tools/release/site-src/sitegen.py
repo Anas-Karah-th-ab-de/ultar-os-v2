@@ -27,7 +27,7 @@ SIZES = json.loads((HERE / "shots.json").read_text()) if (HERE / "shots.json").e
 SITE = "https://ultar.code-craft.tech"
 LANGS = ("ar", "en", "de")
 PREFIX = {"ar": "", "en": "/en", "de": "/de"}
-ASSET_PATHS = ("/downloads/", "/img/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
+ASSET_PATHS = ("/downloads/", "/film/", "/img/", "/media/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
 VERSION = P.ASSET_VERSION
 # The Arabic home carries the choice: "/" alone sends English and German browsers to /en/ or /de/ (app.js).
 HOME_AR = "/?lang=ar"
@@ -104,7 +104,7 @@ def a(href, label, lang, cls=None, extra=""):
 def btns(items, lang):
     out = []
     for label, href, kind in items:
-        cls = "btn primary" if kind == "primary" else "btn"
+        cls = "btn " + kind if kind else "btn"
         out.append(a(href, html.escape(tx(label, lang)), lang, cls))
     return f'<div class="cta">{"".join(out)}</div>'
 
@@ -366,6 +366,38 @@ def b_video(name, cap, kind, lang):
             f'{"<br>" + ev(kind, lang) if kind else ""}</figcaption></figure>')
 
 
+def film_files(lang):
+    """(which version, 1080p AV1, 1080p H.264, 720p H.264) of the film that a language plays."""
+    of = P.FILM["of"][lang]
+    return [of] + [f"/film/ultar-os-film-{of}-{k}.mp4?v={P.FILM['v']}" for k in ("1080p", "1080p-h264", "720p")]
+
+
+def b_film(lang):
+    """The film (P.FILM): nothing is loaded before the first click (preload="none"). Large screens get 1080p, AV1 first,
+    phones the small 720p file. app.js puts the big button over the poster and lets the chapters jump; without scripts the
+    player's own controls and the chapter links (#t=seconds) do the same."""
+    F = P.FILM
+    of, av1, big, small = film_files(lang)
+    length, _, mb = F["len"][of]
+    wide = ' media="(min-width: 900px)"'
+    tracks = "".join(f'<track kind="subtitles" srclang="{l2}" label="{name}" src="/media/ultar-os-film-{of}.{l2}.vtt?v={VERSION}"'
+                     f'{" default" if l2 == lang != of else ""}>' for l2, name in F["subs"][lang])
+    chapters = "".join(
+        f'<li><a href="{small}#t={t[of == "en"]}" data-t="{t[of == "en"]}"><bdi dir="ltr">{int(t[of == "en"]) // 60}:{int(t[of == "en"]) % 60:02d}</bdi>'
+        f'<span>{html.escape(tx(name, lang))}</span></a></li>' for name, *t in F["ch"])
+    return (
+        f'<div class="film" data-film><div class="film-box">'
+        f'<video controls playsinline preload="none" width="1920" height="1080" poster="/media/ultar-os-film-{lang}.webp?v={VERSION}" '
+        f'aria-label="{html.escape(tx(F["name"], lang))}">'
+        f'<source src="{av1}" type="video/mp4; codecs=&quot;av01.0.08M.10, mp4a.40.2&quot;"{wide}>'
+        f'<source src="{big}" type="video/mp4; codecs=&quot;avc1.640028, mp4a.40.2&quot;"{wide}>'
+        f'<source src="{small}" type="video/mp4">{tracks}</video>'
+        f'<button class="film-play" type="button" hidden><span><b>{html.escape(tx(F["play"], lang))}</b> <bdi dir="ltr">{length}</bdi></span></button></div>'
+        f'<ol class="film-ch" aria-label="{html.escape(tx(F["chapters"], lang))}">{chapters}</ol>'
+        f'<p class="film-note">{inline(tx(F["note"], lang), lang)} '
+        f'<a href="{small}" download>{html.escape(tx(F["get"], lang).format(mb=mb))}</a></p></div>')
+
+
 def b_big(value, unit, text, lang):
     return (f'<div class="big"><b>{html.escape(tx(value, lang))}</b><span>{html.escape(tx(unit, lang))}</span></div>'
             f'<p class="lead">{inline(tx(text, lang), lang)}</p>')
@@ -387,6 +419,8 @@ def render(blk, lang):
         return b_one(blk[1], blk[2], lang)
     if kind == "video":
         return b_video(blk[1], blk[2], blk[3] if len(blk) > 3 else None, lang)
+    if kind == "film":
+        return b_film(lang)
     if kind == "big":
         return b_big(blk[1], blk[2], blk[3], lang)
     if kind == "hero":
@@ -576,6 +610,12 @@ def jsonld(page, lang):
     pg = {"@type": "WebPage", "@id": url, "url": url, "name": tx(P.T["home_title"], lang) if not page["slug"] else f"{title} – Ultar OS",
           "description": desc, "inLanguage": lang, "isPartOf": {"@id": SITE + "/#site"}, "about": {"@id": SITE + "/#ultar-os"}}
     data = {"@context": "https://schema.org", "@graph": [pg, web, app, ORG]}
+    if any(("film",) in b[1].get("body", []) for b in page["blocks"] if b[0] == "sec"):
+        F, (of, _, _, small) = P.FILM, film_files(lang)
+        data["@graph"].append({
+            "@type": "VideoObject", "@id": url + "#film", "name": tx(F["name"], lang), "description": tx(F["desc"], lang),
+            "thumbnailUrl": f"{SITE}/media/ultar-os-film-{lang}.webp", "uploadDate": F["date"], "duration": F["len"][of][1],
+            "contentUrl": SITE + small, "inLanguage": of, "isFamilyFriendly": True, "publisher": {"@id": SITE + "/#org"}})
     # "</" must not end the element early
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
@@ -664,6 +704,11 @@ def build(out):
         d = out / PREFIX[lang].lstrip("/") / "security" / "test"
         (d / "prompt.txt").write_text(P.PROMPT, encoding="utf-8")
     keep_img.mkdir(exist_ok=True)
+    # /film/: the films are too big for git and lie in /opt/ultar/film, beside /opt/ultar/web (README, "The film"). The
+    # link goes along with the site, so deploy-web.sh and rollback-web.sh keep them without copying them every time.
+    link = out / "film"
+    if not link.is_symlink() and not link.exists():
+        link.symlink_to("../film")
     # the header logo at twice its shown size (130x55) as WebP – the 520 px PNG stays for schema.org and link previews;
     # written once, so the committed file does not change with the Pillow version
     small = keep_img / "logo-260.webp"

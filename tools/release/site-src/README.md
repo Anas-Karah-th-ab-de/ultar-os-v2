@@ -44,8 +44,15 @@ at `/de/`. `docs/homepage/ultar-os.{ar,en,de}.md` is an older short template; si
   `site/media/<name>-<lang>.{webm,mp4}` (1080p) and the poster `.webp` (~1.5 min per language). Block
   `("video", name, caption, ev)` or `"video"` in a split; muted, looping, with controls; `app.js` stops it for
   reduced motion.
+* The film (start page, block `("film",)`, data in `FILM` of `pages.py`): spoken in Arabic and in English; German shows
+  the English film with subtitles switched on. Nothing is loaded before the first click. Posters
+  `site/media/ultar-os-film-{ar,en,de}.webp` and subtitles `ultar-os-film-<version>.<language>.vtt` are in git, the films
+  are not (six files, about 300 MB): they lie on the VPS in `/opt/ultar/film/`, and `site/film` is a link to `../film`, so
+  every deployed and every rolled-back site finds them. Per version (`ar`, `en`): `ultar-os-film-<version>-1080p.mp4`
+  (AV1, 10 bit), `-1080p-h264.mp4` (large screens without AV1), `-720p.mp4` (phones, download). New film: copy the files,
+  raise `FILM["v"]` (caches), correct length, size and chapter starts.
 * Search engines and AI readers: every page carries schema.org JSON-LD (WebPage, WebSite, SoftwareApplication
-  `#ultar-os`, Organization `#org`); `sitemap.xml` (all pages × 3 languages with hreflang), `robots.txt` (sitemap,
+  `#ultar-os`, Organization `#org`; the start page also VideoObject `#film`); `sitemap.xml` (all pages × 3 languages with hreflang), `robots.txt` (sitemap,
   `Content-Signal: search=yes, ai-input=yes`; Cloudflare puts its managed comment block in front) and `llms.txt`
   are written by `sitegen.py`. `app.js` never redirects crawlers from `/` to `/en/` or `/de/`, so the Arabic home
   is indexed too. Bump `ASSET_VERSION` in `pages.py` when `app.js` or `style.css` change.
@@ -57,7 +64,8 @@ at `/de/`. `docs/homepage/ultar-os.{ar,en,de}.md` is an older short template; si
   and SHA-256 from `/downloads/ultar-android.json`, the list installed apps look at as well; without scripts the button
   leads to 0.3.1, which updates itself (keep that file). List and files lie only in `downloads/` on the VPS and are written
   by `tools/veroeffentlichen.py` of the repository `ultar-android-app`: a new version needs no change here.
-* Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`).
+* Deploy: unchanged – `tools/release/vps/deploy-web.sh tools/release/site` on the VPS (keeps `downloads/` and `store/`; the
+  films in `/opt/ultar/film/` are only linked).
 * Account/portal: no link to the customer portal yet.
 * Attack test (OFFEN-PLAN AT-1, `docs/integration/angriffstest.md`): `/security/test/` shows the prompt of
   `tools/angriffstest/prompt.md`; `sitegen.py` writes it as `prompt.txt` into each language's `security/test/` and

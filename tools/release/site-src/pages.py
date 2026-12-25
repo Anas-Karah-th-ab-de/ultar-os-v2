@@ -192,9 +192,44 @@ FOOTER = [
     ]},
     {"h": "KM Code Craft", "items": [
         (L("من نحن", "About", "Über uns"), "/about/"), (L("الأخبار", "News", "Neuigkeiten"), "/news/"),
+        (L("الفيلم", "The film", "Der Film"), "/#film"),
         (L("خصوصية هذا الموقع", "Privacy of this site", "Datenschutz dieser Seite"), "/privacy/"), ("code-craft.tech", "https://code-craft.tech"),
     ]},
 ]
+
+# ------------------------------------------------------------------ the film on the start page (block "film")
+# Spoken in Arabic and in English; German shows the English film with subtitles. "of" = which version a language plays,
+# "len" = length and size of the 720p file (MB), "ch" = chapters with their start in seconds (Arabic, English version).
+# The films themselves are too big for git: they lie on the server in /opt/ultar/film (README, "The film"); "v" goes
+# up when they are exchanged. Posters and subtitles: site/media/ultar-os-film-*.
+FILM = {
+    "v": "1", "date": "2026-12-25T06:00:00+00:00",
+    "of": {"ar": "ar", "en": "en", "de": "en"},
+    "len": {"ar": ("4:04", "PT4M4S", 35), "en": ("3:34", "PT3M34S", 33)},
+    "subs": {"ar": [("ar", "العربية")], "en": [("en", "English"), ("de", "Deutsch")], "de": [("de", "Deutsch"), ("en", "English")]},
+    "name": L("Ultar OS: الفيلم", "Ultar OS: the film", "Ultar OS: der Film"),
+    "desc": L("كيف يعمل Ultar OS من الداخل: الإقلاع والخلايا والتعريفات وسطح المكتب والمساعد والتحديثات والأدلة.",
+              "How Ultar OS works inside: start, cells, drivers, desktop, helper, updates and evidence.",
+              "So arbeitet Ultar OS im Inneren: Start, Zellen, Treiber, Desktop, Helfer, Updates und Nachweise. Englisch mit deutschen Untertiteln."),
+    "play": L("شاهد الفيلم", "Watch the film", "Film ansehen"),
+    "chapters": L("فصول الفيلم", "Chapters of the film", "Kapitel des Films"),
+    "ch": [
+        (L("ثقة أم تحقّق؟", "Trust or check?", "Vertrauen oder prüfen?"), 0, 0),
+        (L("النظام", "The system", "Das System"), 23.4, 18.4),
+        (L("الإقلاع", "The start", "Der Start"), 54.6, 46.6),
+        (L("الخلايا", "Cells", "Die Zellen"), 86.5, 74.1),
+        (L("التعريفات", "Drivers", "Die Treiber"), 116.7, 99.5),
+        (L("سطح المكتب", "The desktop", "Der Desktop"), 133.2, 117),
+        (L("البرامج", "Programs", "Programme"), 166.7, 147.3),
+        (L("المساعد", "The helper", "Der Helfer"), 177.7, 156.9),
+        (L("التحديثات", "Updates", "Updates"), 200.2, 176.6),
+        (L("الأدلة", "Evidence", "Nachweise"), 223.8, 197.4),
+    ],
+    "note": L("لقطات الشاشة من النظام وهو يعمل في المحاكي. المشاهد ثلاثية الأبعاد مرسومة، والصوت مولَّد بالحاسوب.",
+              "The screen recordings come from the system running in the emulator. The 3D scenes are drawn, and the voice is computer-generated.",
+              "Die Bildschirmaufnahmen stammen aus dem laufenden System im Emulator. Die 3D-Szenen sind gezeichnet, die Stimme ist computererzeugt."),
+    "get": L("نزّل الفيلم ({mb} ميغابايت)", "Download the film ({mb} MB)", "Film herunterladen ({mb} MB)"),
+}
 
 # ------------------------------------------------------------------ news (newest first)
 NEWS = [
@@ -461,8 +496,8 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True,
                   "Picture a computer that lets you get on with your day. It shows no ads, does not follow you around and never asks for an online account. No app looks into your files unless you allow it. And when you need a hand, a helper thinks along on your own device. That is Ultar OS.",
                   "Stellen Sie sich einen Rechner vor, der Sie in Ruhe arbeiten lässt. Er zeigt keine Werbung, verfolgt Sie nicht und verlangt kein Online-Konto. Keine App schaut in Ihre Dateien, wenn Sie es nicht erlauben. Und wenn Sie Hilfe brauchen, denkt ein Helfer auf Ihrem eigenen Gerät mit. Das ist Ultar OS."),
         "btns": [(L("احصل على Ultar OS", "Get Ultar OS", "Ultar OS holen"), "/download/", "primary"),
-                 (L("جرّبه دون مخاطرة", "Try it without risk", "Gefahrlos ausprobieren"), "/download/vm/", ""),
-                 (L("لماذا Ultar؟", "Why Ultar?", "Warum Ultar?"), "/why/", "")],
+                 (FILM["play"], "#film", "film"),
+                 (L("جرّبه دون مخاطرة", "Try it without risk", "Gefahrlos ausprobieren"), "/download/vm/", "")],
         "tags": [(L("دون إعلانات", "No ads", "Keine Werbung"), "/about/#promise"),
                  (L("دون حساب إجباري", "No account needed", "Kein Konto nötig"), "/account/"),
                  (L("يعمل دون إنترنت", "Works offline", "Läuft ohne Internet"), "#questions"),
@@ -471,6 +506,11 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True,
         "latest": True, "img": "apps",
         "alt": L("سطح مكتب Ultar OS وقائمة البدء مفتوحة: بحث وتطبيقات مثبّتة وآخر ما استُخدم (صورة الاختبار الآلي)", "The Ultar OS desktop with the Start menu open: search, pinned apps and recent items (automatic test image)", "Der Desktop von Ultar OS mit offenem Startmenü: Suche, angeheftete Apps und zuletzt Benutztes (automatisches Prüfbild)"),
     }),
+    ("sec", {"alt": True, "id": "film", "h": L("انظر إليه من الداخل", "Have a look inside", "Schauen Sie hinein"),
+             "lead": L("ماذا يحدث حين تشغّل الجهاز؟ وما المسموح به للتطبيق؟ وماذا يفعل النظام إذا فشل تحديث؟ أربع دقائق، والأفضل مع الصوت.",
+                       "What happens when you switch it on? What may an app do? And what does the system do when an update goes wrong? Three and a half minutes, best with sound.",
+                       "Was passiert beim Einschalten? Was darf eine App? Und was tut das System, wenn ein Update misslingt? Dreieinhalb Minuten, am besten mit Ton. Gesprochen wird Englisch, die deutschen Untertitel sind schon an."),
+             "body": [("film",)]}),
     ("sec", {"id": "messages", "h": L("ست رسائل سئم منها الجميع", "Six messages nobody wants to see again", "Sechs Meldungen, die keiner mehr sehen will"),
              "lead": L("رأيناها كلنا على شاشاتنا. وهكذا يتعامل معها Ultar OS. والعلامة الصغيرة في آخر كل نص تقول أين اختبرناه.",
                        "We have all had them on our screens. Here is what Ultar OS does instead. The small mark at the end of each text says where we tested it.",
@@ -2294,6 +2334,11 @@ def _release1(blk):
 T["st_ok"] = L("يعمل في الإصدار 1", "Works in Release 1", "Funktioniert in Release 1")
 NEWS = [n for n in NEWS if not _re.search(r"still open|Still open|Open:|not yet|/status/|items passed|of 10", n["p"]["en"] + n["h"]["en"])]
 NEWS[:0] = [
+    {"date": "2026-12-25",
+     "h": L("الفيلم هنا: Ultar OS من الداخل", "The film is here: Ultar OS from the inside", "Der Film ist da: Ultar OS von innen"),
+     "p": L("من أول تعليمة إلى آخر نقرة، في تسعة فصول قصيرة: كيف يقلع النظام، وكيف يحصل كل تطبيق على خليته، وكيف يعود الإصدار السابق وحده إذا فشل تحديث. بالعربية والإنجليزية، مع ترجمة ألمانية. [شاهد الفيلم](/#film).",
+            "From the first instruction to the last click, in nine short chapters: how the system starts, how every app gets a cell of its own, and how the previous version comes back by itself when an update fails. In Arabic and English, with German subtitles. [Watch the film](/#film).",
+            "Vom ersten Befehl bis zum letzten Klick, in neun kurzen Kapiteln: wie das System startet, wie jede App ihre eigene Zelle bekommt und wie nach einem misslungenen Update die vorige Version von selbst zurückkehrt. Auf Arabisch und Englisch, mit deutschen Untertiteln. [Film ansehen](/#film).")},
     {"date": "2026-12-24",
      "h": L("عطّلناه عمداً، فأنقذ نفسه", "Broken on purpose: Ultar OS rescues itself", "Absichtlich kaputt gemacht: Ultar OS rettet sich selbst"),
      "p": L("ثبّتنا على جهاز حقيقي تحديثاً تالفاً. فشل النظام في الإقلاع ثلاث مرات، ثم عاد السابق وحده. بعدها أتلفنا النواتين معاً: أقلع نظام الإنقاذ، وأعاد الإصلاح تجهيز النظام، وبقيت البيانات في مكانها. 64 فحصاً نجحت كلها، مع Secure Boot وبيانات مشفّرة. جرى الاختبار على Beelink GTi15 Ultra بصورة مخبرية من حالة 2026-12-24. [كيف يعمل التحديث](/update/).",
