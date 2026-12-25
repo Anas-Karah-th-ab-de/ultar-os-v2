@@ -5,8 +5,8 @@ Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die am Projekt ar
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
 
-**161 offene Punkte:** 99 brauchen nur noch den Lauf am Gerät, 20 fehlende Hardware, 20 den Inhaber, 22 sind in Arbeit.
-Dazu 7 nach 1.0 oder zurückgestellt; 45 der 211 Punkte vom 24.12.2026 sind erledigt. Stand: 25.12.2026.
+**160 offene Punkte:** 104 brauchen nur noch den Lauf am Gerät, 20 fehlende Hardware, 21 den Inhaber, 15 sind in Arbeit.
+Dazu 7 nach 1.0 oder zurückgestellt; 46 der 211 Punkte vom 24.12.2026 sind erledigt. Stand: 25.12.2026.
 
 ## In Arbeit
 
@@ -81,7 +81,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
 | 3.1 | Die Android-Laufzeit startet auf dem Ultar-Kern; eine App mit Fenster ist dort noch nicht gelaufen. Baustein aus dem Store und eine eigene Prüf-App liegen für den Gerätelauf bereit. | mittel | QEMU | Gerät |
-| 3.6 | Acht Dienste (Updates, Bildschirmaufnahme, Medien, Verbund, Bluetooth, Laufwerke, Systemdialog, Aufgaben) schlafen, wenn niemand sie braucht, und sind beim nächsten Klick wieder da. Es fehlen der volle Durchlauf auf dem Ultar-Kern (läuft gerade an) und der Speichervergleich am Gerät (`sh geraet-dienste.sh`). | mittel | Linux | Gerät |
+| 3.6 | Acht Dienste (Updates, Bildschirmaufnahme, Medien, Verbund, Bluetooth, Laufwerke, Systemdialog, Aufgaben) schlafen, wenn niemand sie braucht, und sind beim nächsten Klick wieder da. Es fehlt der Speichervergleich am Gerät (`sh geraet-dienste.sh`). | mittel | Linux | Gerät |
 | 3.7d | Kern-Tore, Installation, Apps und die Bedienung mit nachgestellten VMware-Geräten laufen in der CI. Ein Start in VMware Workstation selbst steht aus: das Programm ist auf dem PC des Inhabers nicht mehr installiert (nur ein leerer Ordner). | mittel | QEMU | Inhaber |
 | 3.9 | Große Dateien lassen sich an jeder Stelle ändern, kürzen und mit Lücken schreiben, auch auf älteren Platten (ext2, ext3); jede Prüfung des Dateisystems danach ist sauber. Am Gerät fehlt noch der Lauf ohne Bedienung (`sh geraet-platte.sh`). | mittel | QEMU | Gerät |
 | 3.16 | 32-Bit-Windows-Programme laufen. Neu: Programme starten andere sofort statt nach langem Kopieren (500 MB: 1 ms statt 327 ms), und ab 4 GB Speicher gibt es 1,2 GB Platz am Stück. Am Gerät fehlt der Lauf mit einem echten 32-Bit-Programm; mehr als 1,2 GB für ein einzelnes 32-Bit-Programm braucht einen Umbau des Kerns (Plan in kern-wine.md). | mittel | QEMU | Gerät |
@@ -92,7 +92,6 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 3.25 | Der Selbsttest über die Ferne schreibt sein Protokoll laufend mit, und ein Programm sagt danach, ob er zu Ende kam und wo er stand. Es fehlt ein Lauf am Gerät. | mittel | QEMU | Gerät |
 | 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel; dafür muss jemand das Kabel ziehen und wieder stecken. | hoch | QEMU | Gerät |
 | 3.27 | Jeder Prozess zeigt seinen wahren Besitzer, und jede Platte hat eine eigene Nummer; „df“ findet so den richtigen Ort. Am Gerät fehlen zwei Zeilen eines Skripts, das ohne Handgriff läuft (`sh geraet-kern.sh .`, Zeilen „3.27“). | mittel | QEMU | Gerät |
-| 3.29 | Der Planer des ersten Prozessors läuft noch auf dem Stapel der Firmware, der keine Schutzseite hat (N-35); die übrigen Prozessoren haben eine. Der Umzug auf einen eigenen Stapel fehlt. | niedrig | in Arbeit | – |
 
 ### 4. Treiber
 
@@ -131,18 +130,18 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
 | 5.1a | Ein kleines Modell (1,7 Mrd.) für Geräte mit wenig Speicher ist im Katalog; es fehlt der Lauf mit den 18 Prüffragen, danach wird die Vorgabe festgelegt. | niedrig | in Arbeit | – |
-| 5.1e | Ein Modell, das laut denkt, antwortet bei Helfer-Fragen sofort; das Denken kommt nie als Antwort an, auch bei gpt-oss, Mistral, Gemma 4, Cohere und anderen. Gebaut, Prüfungen laufen gerade; danach fehlt nur ein Lauf mit einem solchen Modell (eine Modelldatei, die kein Qwen ist). | niedrig | in Arbeit | – |
+| 5.1e | Ein Modell, das laut denkt, antwortet bei Helfer-Fragen sofort; das Denken kommt nie als Antwort an. Mit einem solchen Modell (Ministral 3 3B) unter Linux geprüft; am Gerät einmal fragen. | niedrig | Linux | Gerät |
 | 5.1g | Das 35B-Modell schreibt am G1 über die Grafikeinheit 23,5 Wörter-Token je Sekunde. Es fehlt noch das schnellere Einlesen langer Texte (c2, d). | niedrig | in Arbeit | – |
 | 5.2a | Der Helfer kann Fenster lesen (Knöpfe, Felder, Texte unter dem Zeiger, Ausschnitte), nur nach deiner Zustimmung; Kennwortfelder sieht er nie. Am Gerät nachsehen, dazu das Bild-Modell. | niedrig | Linux | Gerät |
-| 5.2b | Text aus einem Bild holen geht in „Bilder“. In Kamera, Dateien und PDF fehlt der Befehl noch (in Arbeit). | niedrig | in Arbeit | – |
-| 5.3a | Notizen und Aufgaben je Person gehen. Es fehlt noch die Übersicht als Ringe. | niedrig | in Arbeit | – |
+| 5.2b | Text aus einem Bild holen geht jetzt überall: „Text scannen“ in Dateien, „Text erkennen“ im PDF-Leser und in der Kamera, „Text“ in Bilder. Gescannte Seiten werden ein PDF, das sich durchsuchen lässt. Am Gerät fehlt ein Lauf mit echten Fotos. Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Linux | Gerät |
+| 5.3a | Was der Helfer weiß, steht auf vier Ringen: offene Aufgaben, kürzlich gebraucht, kürzlich gemerkt, der Rest. Am Gerät ansehen. | niedrig | Linux | Gerät |
 | 5.3b | „Merk dir die offenen Apps als Arbeit“ merkt sich auch, wo die Fenster lagen, und stellt sie wieder hin; Vorschläge aus der eigenen Gewohnheit, abschaltbar. Das Merken ging am Gerät, Fensterplätze und Vorschläge sind dort noch nachzusehen. | niedrig | Linux | Gerät |
 | 5.3c | Fragen zu eigenen Dokumenten mit Quellenstelle gehen am Gerät. Die Suche im Netz über das Tor-Netz ist dort noch nicht gelaufen. | niedrig | Gerät | Gerät |
 | 5.4 | Randleuchten, Figur auch bei ausgeblendeter Leiste, Blatt und Figur auf dem Handy sind gebaut. Am Gerät nachsehen. | niedrig | Linux | Gerät |
 | 5.5b | Der Helfer kann nach Updates und Treibern gefragt werden; die Frage am Gerät steht noch aus. | niedrig | Linux | Gerät |
 | 5.6 | Hört der Helfer eine fremde Stimme, fragt er nach der PIN im Systemdialog. Es fehlt der Lauf am Gerät mit echten Stimmen, auch arabischen. | niedrig | Linux | Gerät |
-| 5.7 | Texterkennung geht für Arabisch, Deutsch und Englisch, „Als Tabelle kopieren“ in „Bilder“. Es fehlen noch: Schwärzen, durchsuchbare PDF aus Fotos, Zahlen in arabischen Zeilen, schräge Zeilen und die Messung von Speicher und Tempo (in Arbeit). | niedrig | in Arbeit | – |
-| 5.8 | Zähler und Grenzen für das Cloud-Modell gehen, die Zeile in den Einstellungen gibt es. Die Seite am Handy wird noch geprüft; danach fehlt nur ein echter Anbieter-Schlüssel. | niedrig | in Arbeit | – |
+| 5.7 | „Schwärzen“ entfernt Text und Bildpunkte endgültig aus PDF und Bildern, „Als Tabelle kopieren“ hält Zeilen und Spalten, schräge und kopfüber liegende Seiten werden gelesen, Zahlen in arabischen Zeilen bleiben, wie sie dastehen. Am Gerät fehlt die Messung von Tempo und Speicher (`sh geraet-text.sh`). Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Linux | Gerät |
+| 5.8 | Zähler und Grenzen für das Cloud-Modell und die Seite des Helfers am Handy gehen. Es fehlt nur ein echter Anbieter-Schlüssel von dir. | niedrig | Linux | Inhaber |
 | 5.9 | Tabellen ändern über Ultar Office: der Helfer kennt jetzt die richtigen Angaben, prüft vor der Rückfrage und fragt höchstens zweimal. Am Gerät scheiterte es am 24.12. noch, seither nicht wiederholt. | niedrig | gebaut | Gerät |
 | 5.10 | Abläufe mit Auslösern (Zeit, Nachricht, Gerät, neue Datei) sind gebaut; die wirkungslose Schlaf-Einstellung ist ausgeblendet. Am Gerät steht der geplante Start noch aus. | niedrig | Linux | Gerät |
 | 5.11 | Der Helfer liest in PDF, Tabelle und Text der eigenen Apps; Lesen ging am Gerät. Schreiben mit Rückfrage dort noch nachsehen. | hoch | Gerät | Gerät |
@@ -152,7 +151,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 5.14b | Helfer einrichten in Einstellungen, Blatt und Handy ist gebaut. Einmal am Gerät mit echtem Paket durchgehen. | niedrig | Linux | Gerät |
 | 5.14c | Die Installation bietet das passende Modell vom Stick an. Am Gerät mit Paket auf dem Stick noch nicht gelaufen. | niedrig | Linux | Gerät |
 | 5.14d | Quellen festlegen, prüfen und liefern geht mit je einem Befehl. Der erste echte Lauf braucht deinen Store-Schlüssel und Platz im Release. | niedrig | Linux | Inhaber |
-| 5.16 | Eigene Webanwendungen prüfen: Einstellungen › Freigaben › Eigene Anwendung prüfen, nur bestätigte eigene Ziele, Bericht und Protokoll. Der Lauf unter dem Ultar-Kern und am Gerät steht noch aus. | niedrig | Linux | Gerät |
+| 5.16 | Eigene Webanwendungen prüfen: Einstellungen › Freigaben › Eigene Anwendung prüfen, nur bestätigte eigene Ziele, Bericht und Protokoll. Am Gerät einmal durchgehen. | niedrig | QEMU | Gerät |
 
 ### 6. Verbund
 
@@ -261,7 +260,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 11.15 | Die Wahl der SIM-Karte braucht ein Gerät mit zwei SIM-Karten; alles andere an der Handy-Hülle ist gebaut. | niedrig | Linux | Hardware |
 | 11.18 | Alle System-Apps starten und arbeiten auf dem Ultar-Kern, der Download im Browser ist mit dem echten WebKit geprüft. Es fehlt „Fernzugriff“ mit einem zweiten Gerät (in Arbeit). | hoch | in Arbeit | – |
 | 11.20 | Drucken geht aus Editor, Dokument, Tabelle, Bildern und PDF: Exemplare, Seitenauswahl, beidseitig, Farbe, verschlüsselt mit gemerktem Schlüssel. Es fehlt ein Ausdruck auf einem echten Drucker vom Gerät aus. | niedrig | Linux | Gerät |
-| 11.21 | Programmierte Apps mit dem Helfer gehen unter Linux. Wird noch geprüft: eigene Bau-Zelle ohne Zugriff auf Dokumente; danach fehlt der Lauf am Gerät. | niedrig | in Arbeit | – |
+| 11.21 | Der Helfer programmiert Apps; ihre Tests laufen in einer eigenen Zelle ohne Dateien, Netz und Rechte. Am Gerät einmal eine kleine App bauen lassen. | niedrig | QEMU | Gerät |
 | 11.22 | Die App Aufgaben zeigt jetzt auch die Last jedes Prozessorkerns, Lesen und Schreiben der Platten je Programm und Verläufe als Kurven; die Liste springt nicht mehr unter dem Zeiger. Am Gerät fehlt ein Blick auf die neuen Kurven. Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Gerät | Gerät |
 | 11.23 | Eingebaut sind Rechnen, Kennwortstärke, Druckersuche, Inhaltssuche, Rechtschreibung, Tresor, Termine als .ics mit Serien und strenge Kennwortregeln. Es fehlen (b) die verschlüsselte Datensicherung und (d) die Rechtschreibung in Dokument und Tabelle (Bereich personen). | niedrig | in Arbeit | – |
 | 11.24 | Der Helfer wartet das Laden des Modells ab, auch bei geliehenem Modell und Sprache; in Apps geöffnete Dateien kommen in „Zuletzt“; Adressfeld und Download-Größe stimmen. „Zuletzt“ blieb am Gerät leer (bei personen), Rest dort nachsehen. | hoch | Linux | Gerät |
@@ -340,6 +339,7 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 3.13 | Verweise im gemeinsamen Ordner /tmp bleiben verboten, im eigenen /tmp einer App gehen sie. | Gerät, 25.12.2026 |
 | 3.17 | Das Sprachmodell rechnet auf dem Prozessor doppelt so schnell (14 statt 7 Token je Sekunde), weil der schnelle Bau von selbst gewählt wird. | Gerät, 24./25.12.2026 |
 | 3.28 | Der Fehler beim Freigeben von Speicher auf Rechnern mit vielen Kernen ist gefunden und behoben; ein Zähler im Kern bleibt als Prüfung und stand am Gerät auf 0. | Gerät 25.12.2026 (grenztest anteile und listen: keine fehlerhafte Freigabe); QEMU/KVM 24.12.2026 (neun Läufe, 16 Kerne) |
+| 3.29 | Der Planer des ersten Prozessors hat einen eigenen Stapel mit Schutzseite, wie die übrigen (N-35). | QEMU/KVM, 25.12.2026 (Tor PANIK-TEST, 31 Prüfungen, eb0fd9d82) |
 | 4.6 | In virtuellen Maschinen meldet die Grafikkarte sich jetzt von selbst, statt ständig gefragt zu werden, und ein zweiter Bildschirm geht. Das betrifft nur virtuelle Maschinen, ein Gerätetest ist nicht nötig. | QEMU/KVM 25.12.2026 (virtio-gpu.sh ALLES OK, 10cbab7d7) |
 | 4.8d | Gestrichen: ein eigener Schreibtest der SSD bringt nichts, das Schreiben über das Dateisystem ist belegt. | Entscheidung der Sitzung, änderbar |
 | 4.11 | Netzadapter am USB-Anschluss sind für die üblichen Bauarten gebaut und am Rechner geprüft. Einen Gerätetest gibt es nicht, weil kein Adapter da ist; das hast du am 21.12.2026 so entschieden. | Entscheidung des Inhabers vom 21.12.2026; Linux 22.12.2026 (ultar-usbnetz, 28 Prüfungen) |
