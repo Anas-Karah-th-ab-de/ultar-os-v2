@@ -79,3 +79,11 @@ impl Hw for Mmio {
         crate::arch::uptime_ns() / 1000
     }
 }
+
+/// Waits until the frame counter `reg` of a running pipe moves on (a standing one: 50 ms).
+pub(super) fn next_frame(hw: &mut Mmio, reg: u32) {
+    let (was, start) = (hw.read(reg), hw.now_us());
+    while hw.read(reg) == was && hw.now_us() - start < 50_000 {
+        hw.delay_us(100);
+    }
+}

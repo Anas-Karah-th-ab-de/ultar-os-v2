@@ -25,6 +25,7 @@ fn display(i: u32, internal: bool) -> Connected {
                 m(1280, 720, 50_000),
                 m(1280, 720, 60_000),
             ],
+            ..OutputDetails::default()
         },
         id: format!("d{i}"),
     }

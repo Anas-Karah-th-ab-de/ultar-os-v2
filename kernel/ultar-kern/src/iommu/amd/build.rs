@@ -73,6 +73,7 @@ pub(in super::super) fn build(
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_unity));
     LEVELS.store(levels, Ordering::Relaxed);
+    super::super::neu::note(DOMAIN_IDS, 0);
     let ram = ram_regions(boot);
     let ranges = normalized(ram.iter().copied().chain(all_unity.iter().copied()).collect(), levels);
     Some(Built { devtab, dids, reqs, own: n, edges, ranges, ram_n: ram.len(), unity: regions.len(), top_mib: crate::mem::top(boot) >> 20 })
@@ -99,7 +100,7 @@ fn device_domains(
         );
         let slpt = build_slpt(&own, levels)?;
         let space = space_of(&own);
-        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, space, driver: None }, own));
+        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, want: [0; 4], space, driver: None }, own));
     }
     Some(out)
 }
@@ -148,7 +149,8 @@ fn device_table(shared: u64, domains: &mut [Domain], remap: bool) -> Option<u64>
         } else {
             hw::Interrupts::Pass
         };
-        write_dte(req, hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq));
+        d.want = hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq);
+        write_dte(req, d.want);
         d.ctx = devtab + req as u64 * hw::DTE_BYTES;
     }
     Some(devtab)

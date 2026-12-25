@@ -21,8 +21,12 @@ const STS_SYSTEM_ERROR: u32 = 1 << 2;
 const STS_NOT_READY: u32 = 1 << 11;
 const STS_CONTROLLER_ERROR: u32 = 1 << 12;
 
-/// Halts and resets the controller at `op`; `false`: it did not confirm.
+/// Halts and resets the controller at `op`; `false`: it did not confirm. One that was pulled out reads all ones and
+/// reaches no memory any more: that confirms, too.
 pub(super) fn reset(op: u64) -> bool {
+    if r32(op) == u32::MAX {
+        return true;
+    }
     w32(op, r32(op) & !CMD_RUN);
     wait(|| r32(op + 4) & STS_HALTED != 0, 100);
     w32(op, CMD_RESET);

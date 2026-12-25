@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-23 (the band over the lock screen with the real call service, branch `offen/prod-fremd`, QEMU/KVM) · 2026-12-13 · modem line ignores released calls until the modem drops them: branch `fix/hw9-befunde` on `main` d31cb1b54 (TELEFON on the Ultar kernel 60/60, before 39/40) · before: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-24 (cameras without MJPEG, branch `offen/w4-treiber`) · 2026-12-23 (the band over the lock screen with the real call service, branch `offen/prod-fremd`, QEMU/KVM) · 2026-12-13 · modem line ignores released calls until the modem drops them: branch `fix/hw9-befunde` on `main` d31cb1b54 (TELEFON on the Ultar kernel 60/60, before 39/40) · before: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -95,7 +95,7 @@ keeps nothing (signalling: no log line, `ULTRAOS_LOG=warn`; TURN: random user ta
 
 | Part | Where | What |
 |---|---|---|
-| Kernel | `drivers/gen_xhci/uvc.rs`, `svcdev/kamera.rs` | USB Video Class 1.1/1.5, MJPEG: at attach only the descriptors (frame 320×240, else the smallest larger one); opening `/dev/ultar/kamera` (right `camera`, bit 13, one opener) negotiates VS_PROBE/VS_COMMIT at 15 pictures a second, selects the largest alternate setting that carries the payload (falls back when the bus refuses the bandwidth), queues 192 isochronous TDs (xHCI isoch TRBs, start as soon as possible) and puts frames together (frame id, end of frame, error bit); the reader gets the newest whole JPEG per `read`. The event ring has 1024 entries. |
+| Kernel | `drivers/gen_xhci/uvc.rs`, `svcdev/kamera.rs` | USB Video Class 1.1/1.5 (rules in `drivers/kernel/uvc`, shared with the USB driver process), MJPEG, without it YUY2 or NV12: at attach only the descriptors (frame 320×240, else the smallest larger one); opening `/dev/ultar/kamera` (right `camera`, bit 13, one opener) negotiates VS_PROBE/VS_COMMIT at 15 pictures a second, selects the largest alternate setting that carries the payload (falls back when the bus refuses the bandwidth), queues 192 isochronous TDs (xHCI isoch TRBs, start as soon as possible) and puts frames together (frame id, end of frame, error bit); the reader gets the newest whole picture per `read` (a JPEG, or an uncompressed one behind a head of 16 octets, of which `ultar-camerad` makes a JPEG). The event ring has 1024 entries. |
 | Call service | `ultar-call/src/camera.rs` | `Camera` reads the node without waiting, puts in the standard Huffman tables (cameras leave them out), decodes and scales to 320×240; `CallVideo` = camera (optional) + `PictureSink` (the camera's own JPEG goes on for the own picture, nothing is encoded twice). Without a camera a video call still shows the other side. `--camera NODE` (default from `ultar-hal-system::seat_nodes::camera_node`). |
 | Bus | `call.picture` (`CallPicture{own, jpeg}`, ≤ 256 KiB, not retained) | published by `system.calld`, followed only by `app.phone` (bus policy). |
 | Phone app | `src/picture.rs`, `view/call.rs`, `bin/ultar-phone.rs` | the other side's picture (`PixelArea`, 320×240) and the own camera's (in the small own card, made smaller to fit) appear with their first picture and go when no call is active; a burst of pictures shows only the newest of each. |
@@ -196,9 +196,9 @@ page with Back (`Click::ContactClose`, not on the boards). A new contact is chos
 - Vibration: a motor behind an input device with force feedback (mainline phones) is not driven; no
   vibration pattern per contact, no vibration for messages or notifications. Not felt on a device.
 - The ringtone on a real device (speaker, loudness, the `ring` class over music) has not been heard.
-- Uncompressed (YUY2) cameras are not offered: the pictures reach the call as MJPEG only (every current USB webcam
-  offers it). A camera that streams over a bulk endpoint works since 2026-12-24 (kernel `gen_xhci/uvc_bulk.rs`, USB
-  driver process `uvc.rs` `Payload`; `kamera-e2e.sh` with the scripted camera `kamera-usb.py bulk`).
+- Cameras without MJPEG give YUY2 or NV12 up to 1280×720 (2026-12-24; other codes – UYVY, H.264, grey – are not offered). A
+  camera that streams over a bulk endpoint works, too. Both only with the scripted camera (`kamera-e2e.sh`,
+  `kamera-usb.py bulk|yuy2|nv12`), never with a real one.
 - Arabic texts were written by the agent, not reviewed by a native speaker.
 
 ## Verification

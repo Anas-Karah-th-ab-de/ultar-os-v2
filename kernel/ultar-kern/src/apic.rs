@@ -266,6 +266,7 @@ pub fn cpu_times() -> (u64, u64) {
 
 pub fn tick() {
     EPOCH.fetch_add(1, Ordering::Relaxed);
+    crate::takt::tick();
     let bit = 1u64 << (crate::percpu::id() % 64);
     let fast = FAST.load(Ordering::Relaxed) & bit != 0;
     // a fast step is 1/FAST_DIV of a normal tick

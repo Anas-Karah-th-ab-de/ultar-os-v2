@@ -27,6 +27,8 @@ pub struct Output {
     /// Fixed socket or USB-C socket (from the VBT; whether the PCH pin counts for the mode of
     /// a Type-C port).
     pub wiring: tc::Wiring,
+    /// The panel built into the device (`panel.rs`).
+    pub panel: bool,
 }
 
 /// Runtime state of one pipe.
@@ -68,6 +70,19 @@ pub struct BootFacts {
 
 /// `BootFacts::ts_khz` when the display time base does not run at all.
 pub const NO_TIME_BASE: u32 = u32::MAX;
+
+/// The page behind unused entries: allocated once and never given back – the entries keep pointing there when the driver
+/// leaves the device (`leave.rs`), and a driver that binds again takes the same page.
+fn scratch_page(pci: (u8, u8, u8)) -> Result<u64, Error> {
+    static PAGE: spin::Mutex<u64> = spin::Mutex::new(0);
+    let mut page = PAGE.lock();
+    if *page == 0 {
+        let dma = crate::iommu::DmaDev::at(pci.0, pci.1, pci.2);
+        *page = crate::iommu::dma_alloc(dma, 1).ok_or(Error::NoSpace)?;
+        super::buffer::flush(*page, 4096);
+    }
+    Ok(*page)
+}
 
 /// Measures the display time base against the CPU clock over 20 ms (0 if it does not run – it
 /// stands still while no pipe runs, seen in the VM before the mode set).
@@ -145,6 +160,7 @@ fn fallback_outputs(plat: &Platform) -> Vec<Output> {
             hdmi: false,
             ddc_pin: 0,
             wiring: tc::Wiring::Unknown,
+            panel: false,
         })
         .collect()
 }
@@ -177,6 +193,7 @@ fn outputs_of(vbt_img: Option<&[u8]>, plat: &Platform) -> (Vec<Output>, bool) {
                 hdmi: v.hdmi,
                 ddc_pin: v.ddc_pin,
                 wiring: v.wiring,
+                panel: v.panel,
             });
             (v.collect(), true)
         }
@@ -267,16 +284,7 @@ impl Device {
         // one zeroed page behind every unused entry of the window (i915 does the same: the
         // display prefetches past a surface, older parts ignore the valid bit)
         // (DMA memory of the device: the display reads it through every unused entry)
-        let dma = crate::iommu::DmaDev::at(pci.0, pci.1, pci.2);
-        let page = crate::iommu::dma_alloc(dma, 1).ok_or(Error::NoSpace)?;
-        super::buffer::flush(page, 4096);
-        let scratch = match ggtt::pte(page, pte_attrs) {
-            Ok(s) => s,
-            Err(e) => {
-                crate::iommu::dma_free(page, 1);
-                return Err(e);
-            }
-        };
+        let scratch = ggtt::pte(scratch_page(pci)?, pte_attrs)?;
         ggtt::unmap(mmio, win.start(), win.pages(), scratch);
         Ok(Taken {
             wells,
@@ -329,7 +337,7 @@ impl Device {
         }
         dev.irq_setup();
         if plat.is_xelpdp() {
-            let ports: Vec<u8> = dev.outputs.iter().map(|o| o.port).collect();
+            let ports = dev.sockets();
             hotplug::enable(&mut dev.mmio, &ports);
             let mask = hotplug::live_mask(&mut dev.mmio, &ports);
             let wired = dev.tc_ports();

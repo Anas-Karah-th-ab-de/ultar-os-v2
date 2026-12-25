@@ -171,13 +171,15 @@ impl Card for Ac97<'_> {
         let _ = self.dev.outw(self.nabm + PO_SR, SR_CLEAR);
     }
 
-    fn start(&mut self, _input: bool) {
-        self.run();
+    fn play(&mut self, on: bool) {
+        if on {
+            self.run();
+        } else {
+            self.w8(PO_CR, 0);
+        }
     }
 
-    fn stop(&mut self) {
-        self.w8(PO_CR, 0);
-    }
+    fn record(&mut self, _on: bool) {}
 
     fn out_room(&mut self) -> usize {
         // a bus master that ran out of entries (nobody looked for a whole ring) starts afresh
@@ -206,6 +208,10 @@ impl Card for Ac97<'_> {
 
     fn played(&self) -> u64 {
         self.pos.hw
+    }
+
+    fn place(&self) -> [u64; 4] {
+        ultar_tontreiber::place(self.pos, Pos::default())
     }
 
     fn in_read(&mut self, _out: &mut [u8]) -> usize {

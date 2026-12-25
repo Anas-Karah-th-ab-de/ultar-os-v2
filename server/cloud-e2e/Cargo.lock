@@ -1868,6 +1868,7 @@ dependencies = [
  "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
  "x25519-dalek",
  "zune-jpeg",
 ]
@@ -1976,12 +1977,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-service"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-sys",
+]
+
+[[package]]
 name = "ultar-slots"
 version = "0.9.10"
 
 [[package]]
 name = "ultar-sprache"
 version = "0.9.10"
+
+[[package]]
+name = "ultar-svckit"
+version = "0.9.10"
+dependencies = [
+ "crc32fast",
+ "serde",
+ "ultar-bus",
+ "ultar-service",
+]
 
 [[package]]
 name = "ultar-sys"

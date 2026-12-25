@@ -4,6 +4,7 @@ use super::{k, metrics, muted, section, spec, title, Cx};
 use crate::action::Act;
 use crate::state::display::{DisplayEntry, DisplayMode, ORIENTATIONS, SCALES};
 use crate::view::shell::compact;
+use ultar_bus::messages::display_service::PROFILE_OWN;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
@@ -617,7 +618,10 @@ pub fn orientation_choices(d: &DisplayEntry) -> Choices {
 /// Colour profiles: automatic first.
 pub fn profile_choices(d: &DisplayEntry) -> Choices {
     let mut labels = vec![k("app.settings.display.profile.auto")];
-    labels.extend(d.caps.profiles.iter().map(|p| Label::data(p)));
+    labels.extend(d.caps.profiles.iter().map(|p| match p.as_str() {
+        PROFILE_OWN => k("app.settings.display.profile.own"),
+        name => Label::data(name),
+    }));
     let selected = d
         .caps
         .profiles

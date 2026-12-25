@@ -4,7 +4,7 @@
 use super::{outcome, NetService, FIXED6, RADIOS};
 use crate::cable::{CableSide, Wire};
 use crate::sign_in::OverBus;
-use crate::{ipv6, time};
+use crate::{chip, ipv6, time};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{NetOutcome, SetIpv6, SignIn, WiredSignIn};
@@ -33,6 +33,15 @@ impl Six {
             fixed: store::load(&state.join(FIXED6)).unwrap_or_default(),
         }
     }
+}
+
+/// What follows the settings besides IPv6.
+#[derive(Default)]
+pub struct Follow {
+    /// What the clock chip keeps.
+    pub(super) chip: chip::Chip,
+    /// When the settings service may be asked again (`None`: at once).
+    ask: Option<Instant>,
 }
 
 /// The sign-in at a cable: the thread that does it, and what is kept (0600).
@@ -131,11 +140,11 @@ impl NetService {
 
     /// Asks the settings service for the settings this service follows, until it answered once.
     pub(super) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
-        let known = time::known() && self.six.side.known();
-        if known || self.ask_settings.is_some_and(|at| Instant::now() < at) {
+        let known = time::known() && self.six.side.known() && self.follow.chip.known();
+        if known || self.follow.ask.is_some_and(|at| Instant::now() < at) {
             return;
         }
-        self.ask_settings = Some(Instant::now() + ASK_EVERY);
+        self.follow.ask = Some(Instant::now() + ASK_EVERY);
         let _ = bus.later(|client| {
             let get = |key: &str| {
                 let get = Get {
@@ -144,7 +153,8 @@ impl NetService {
                 let reply = client.call(&get, Duration::from_secs(2)).ok()?;
                 Some((key.to_owned(), reply.value?))
             };
-            let values: Vec<_> = [time::KEY, ipv6::KEY].into_iter().filter_map(get).collect();
+            let keys = [chip::KEY, chip::ZONE, time::KEY, ipv6::KEY];
+            let values: Vec<_> = keys.into_iter().filter_map(get).collect();
             Box::new(move |svc: &mut NetService, bus: &Bus<'_, NetService>| {
                 for (key, value) in &values {
                     svc.on_setting(key, value, bus);
@@ -156,10 +166,20 @@ impl NetService {
     /// A setting changed, or was read at the start.
     pub(super) fn on_setting(&mut self, key: &str, value: &SettingValue, bus: &Bus<'_, Self>) {
         time::on_setting(key, value);
+        self.follow.chip.on_setting(key, value);
+        self.follow_chip(bus);
         self.six.side.on_setting(key, value);
         if key == ipv6::KEY {
             self.follow_ipv6(bus);
             self.publish(bus);
+        }
+    }
+
+    /// Puts the clock right when its chip keeps the local time.
+    pub(super) fn follow_chip(&mut self, bus: &Bus<'_, Self>) {
+        if let Some(back) = self.follow.chip.follow() {
+            let line = Record::new(Level::Info, "netd.clock_chip_local");
+            bus.log(line.count("seconds", back.unsigned_abs()));
         }
     }
 

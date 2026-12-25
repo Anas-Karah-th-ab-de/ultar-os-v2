@@ -89,7 +89,7 @@ fn said(start: u16, now: i64, change: impl FnOnce(&mut Due)) -> (String, Vec<Tex
 
 #[test]
 fn the_notification_says_when_it_is() {
-    let time = || TextArg::Verbatim("10:00".into());
+    let time = || TextArg::Key("cal.clock.600".into());
     let key = |k: &str| format!("calendar.reminder.{k}");
     let timed = |now: i64| said(600, now, |_| ());
     assert_eq!(timed(monday(590)), (key("today"), vec![time()]));

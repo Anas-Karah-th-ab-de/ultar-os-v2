@@ -208,6 +208,8 @@ pub struct QuickValues {
     pub brightness: Option<u8>,
     /// Battery percent and charging, if the device has one and reports it.
     pub battery: Option<(u8, bool)>,
+    /// The profile in effect saves (`power.state`), by choice or by itself.
+    pub saving: bool,
     /// accessibility.high_contrast: the high-contrast palette on every surface of the shell.
     pub high_contrast: bool,
     /// accessibility.large_text: text 1.25 times larger on every surface of the shell.
@@ -221,6 +223,14 @@ pub struct QuickValues {
     pub show_in_bar: bool,
     /// apps.removable_media: what a newly plugged-in drive does.
     pub removable_media: RemovableMedia,
+}
+
+impl QuickValues {
+    /// The device saves by itself at a low battery (`power.auto_saver.*`); the person chose
+    /// another mode.
+    pub fn saves_itself(&self) -> bool {
+        self.saving && self.power != PowerMode::Saver
+    }
 }
 
 /// One tile as shown.
@@ -438,6 +448,7 @@ fn setting_tile(id: TileId, presence: &Presence, v: &QuickValues) -> Tile {
         _ => true,
     };
     let detail = match (id, on) {
+        (TileId::PowerMode, _) if v.saves_itself() => "desk.power.saves_itself",
         (TileId::PowerMode, _) => match v.power {
             PowerMode::Performance => "desk.power.performance",
             PowerMode::Balanced => "desk.power.balanced",

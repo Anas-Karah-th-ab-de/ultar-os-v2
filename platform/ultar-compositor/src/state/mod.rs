@@ -26,6 +26,7 @@ mod output_config;
 mod outputs;
 pub mod panel_hide;
 pub mod phone;
+pub mod picture;
 mod picker;
 mod places;
 mod reader;

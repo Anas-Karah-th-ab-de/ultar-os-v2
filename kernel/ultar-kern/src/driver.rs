@@ -35,7 +35,8 @@ pub trait Driver: Sync {
         false
     }
     /// Quiesce the device after its class entries were detached: stop DMA and every activity of
-    /// the hardware (reset it). The device layer then turns off bus mastering and decoding.
+    /// the hardware (reset it). The device layer then turns off bus mastering and decoding. A device that was
+    /// pulled out reads all ones: that confirms as well (it reaches no memory), without waiting for the time limit.
     fn remove(&self, _d: &PciDev) -> Result<()> {
         Err(String::from("no teardown path in this driver"))
     }
@@ -184,7 +185,7 @@ pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
         return v.flush(bl);
     }
     match dev.mapping() {
-        None => dev.flush(),
+        None => crate::diskstat::flush(dev.as_mut(), disk),
         Some(m) => m.flush(bl),
     }
 }
@@ -233,6 +234,12 @@ pub trait NetDev: Send {
     }
     /// The interface got its address (a tunnel has a link from then on).
     fn set_up(&mut self) {}
+    /// Whether the card stopped working and needs a reset: it finishes no frame any more although its link is up
+    /// (`ultar_ringe::wache`), or it does not answer. The kernel then takes its driver off and binds it anew
+    /// (`devices/recover.rs`). Called about once a second at `now` (ms); it must not wait.
+    fn stuck(&mut self, _now: u64) -> bool {
+        false
+    }
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
@@ -241,12 +248,26 @@ pub static LEFT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsi
 /// Names the disks of a device had before it was unbound, in the order of their probe (`devices::bind` sets them).
 pub static OLD_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-/// The name of a disk its driver is about to register: the one it had before its device was unbound, else `new`.
+/// The name of a disk its driver is about to register: the one it had before its device was unbound, that of a disk from
+/// outside when its device was just plugged in, else `new`.
 pub fn disk_name(new: String) -> String {
     let mut old = OLD_NAMES.lock();
-    if old.is_empty() { new } else { old.remove(0) }
+    if old.is_empty() { crate::devices::hotplug::outside_name().unwrap_or(new) } else { old.remove(0) }
 }
 pub static NET: Mutex<Vec<Box<dyn NetDev>>> = Mutex::new(Vec::new());
+/// Names the network cards of a device had before it was unbound or plugged out (as [`OLD_NAMES`]).
+pub static OLD_NET: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The name of a network card its driver is about to add to `list`: the one it had before – its address and its
+/// settings hang on it –, else the next `eth` number nobody has.
+pub fn net_name(list: &[Box<dyn NetDev>]) -> String {
+    let mut old = OLD_NET.lock();
+    if !old.is_empty() {
+        return old.remove(0);
+    }
+    let name = |n: usize| alloc::format!("eth{n}");
+    (list.len()..).map(name).find(|n| list.iter().all(|d| d.name() != *n)).unwrap_or_default()
+}
 
 /// Platzhalter einer Netzkarte, deren Gerät abgezogen wurde: nichts geht mehr rein oder raus. Er
 /// hält den Listenplatz (und damit den Index der aktiven Karte und des DHCP-Zustands) stabil.
@@ -311,6 +332,21 @@ pub struct Bound {
     pub disabled: bool,
     /// Class entries the bound driver created (indices into `NET` / `BLOCK`), see `devices/`.
     pub slots: crate::devices::Slots,
+    /// It was plugged out: its place in the list stays (whoever holds an index may use it), it is shown to nobody.
+    pub gone: bool,
+}
+
+impl Bound {
+    /// `dev` as the scan or a hot-plug slot found it: no driver yet.
+    fn new(dev: PciDev) -> Bound {
+        Bound { dev, driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default(), gone: false }
+    }
+
+    /// `dev` without a driver, because `why`.
+    pub fn refused(dev: PciDev, why: &str) -> Bound {
+        crate::kprintln!("[treiber] {} GESPERRT: {why}", dev.id());
+        Bound { error: Some(String::from(why)), ..Bound::new(dev) }
+    }
 }
 
 pub static DEVICES: Mutex<Vec<Bound>> = Mutex::new(Vec::new());
@@ -353,7 +389,7 @@ fn bind_kernel(b: &mut Bound) {
 pub fn bind_late(addr: u16) -> Option<&'static str> {
     let at = |d: &PciDev| (d.bus as u16) << 8 | (d.dev as u16) << 3 | d.func as u16;
     let dev = DEVICES.lock().iter().find(|b| at(&b.dev) == addr && b.driver == Some(crate::drivers::USER_MODE_NAME))?.dev.clone();
-    let mut b = Bound { dev, driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
+    let mut b = Bound::new(dev);
     // (the probe runs without the list's lock: drivers look into it)
     bind_kernel(&mut b);
     let name = b.driver;
@@ -364,31 +400,31 @@ pub fn bind_late(addr: u16) -> Option<&'static str> {
     name
 }
 
-pub fn bind_all(devs: Vec<PciDev>) {
-    let mut out = Vec::new();
-    for d in devs {
-        let mut b = Bound { dev: d.clone(), driver: None, error: None, tried: None, disabled: false, slots: crate::devices::Slots::default() };
-        // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
-        if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
-            if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
-                crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
-            }
-            crate::iommu::quiet_locked(&d);
-            b.error = Some(String::from(why));
-            out.push(b);
-            continue;
+/// Gives `d` its driver: the kernel's, or none where a process drives it or nobody may.
+pub fn bind_one(d: PciDev) -> Bound {
+    let mut b = Bound::new(d.clone());
+    // fail-closed: with VT-d present, a device whose unit does not translate gets no driver
+    if let Some(why) = crate::iommu::dma_blocked(d.bus, d.dev, d.func) {
+        if crate::drivers::ALL.iter().any(|x| x.matches(&d)) {
+            crate::kprintln!("[treiber] {} GESPERRT: {why}", d.id());
         }
-        // its driver runs as a process: no kernel driver, bus mastering off until that process binds it
-        if crate::drivers::user_mode(&d) {
-            let cmd = d.r32(0x04) & 0xffff;
-            d.w32(0x04, cmd & !(1 << 2));
-            crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
-            b.driver = Some(crate::drivers::USER_MODE_NAME);
-            out.push(b);
-            continue;
-        }
-        bind_kernel(&mut b);
-        out.push(b);
+        crate::iommu::quiet_locked(&d);
+        b.error = Some(String::from(why));
+        return b;
     }
+    // its driver runs as a process: no kernel driver, bus mastering off until that process binds it
+    if crate::drivers::user_mode(&d) {
+        let cmd = d.r32(0x04) & 0xffff;
+        d.w32(0x04, cmd & !(1 << 2));
+        crate::kprintln!("[treiber] {} -> {} (treiberprozess, /dev/ultar/pci)", d.id(), crate::drivers::USER_MODE_NAME);
+        b.driver = Some(crate::drivers::USER_MODE_NAME);
+        return b;
+    }
+    bind_kernel(&mut b);
+    b
+}
+
+pub fn bind_all(devs: Vec<PciDev>) {
+    let out = devs.into_iter().map(bind_one).collect();
     *DEVICES.lock() = out;
 }

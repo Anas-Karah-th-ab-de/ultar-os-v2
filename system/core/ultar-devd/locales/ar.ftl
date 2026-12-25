@@ -37,6 +37,10 @@ devd.error.nothing-to-roll-back = لا يوجد تعريف سابق للجهاز
 devd.error.wrong-phase = لا يمكن تنفيذ العملية والجهاز {a} في الحالة: {b}.
 devd.error.unsupported = لا يمكن تبديل الجهاز {a} إلى التعريف {b}: النواة الحالية لا تتيح تفعيل تعريفاتها المدمجة أو إيقافها أثناء التشغيل.
 devd.error.transition = خطأ داخلي في خدمة الأجهزة.
+devd.error.external-unknown = هذا الجهاز غير موصول (بعد الآن).
+devd.error.external-in-use = ما زالت ملفات أو برامج على الجهاز مفتوحة. أغلقها أولاً ثم اسحب الإذن.
+devd.error.external-too-many = عدد الأجهزة المسموح بها كبير جداً. احذف واحداً أولاً.
+devd.error.external-not-kept = تم، لكن تعذّر حفظ الجواب: سيُسأل عنه مجدداً بعد التشغيل التالي.
 devd.error.bad-request = الطلب غير صالح.
 
 devd.notice.keys-missing = لا توجد مفاتيح موثوقة، لذلك لا يمكن التحقق من أي تعريف.
@@ -67,7 +71,7 @@ devd.capability.no-driver = العتاد موجود لكن لا يوجد تعر�
 devd.start.unknown-kernel = تعذّر تحديد النواة العاملة. استخدم ‎--kernel-abi‎.
 devd.start.hardware = تعذّرت قراءة وصف النظام: {a}
 
-devd.cli.usage = الاستخدام: udevctl [--bus مقبس] [--lang ar|en|de] list | switch <عنوان> <تعريف> <إصدار> | rollback <عنوان> | rescan [عنوان] | clear-quarantine [عنوان [تعريف إصدار]] | shutdown
+devd.cli.usage = الاستخدام: udevctl [--bus مقبس] [--lang ar|en|de] list | switch <عنوان> <تعريف> <إصدار> | rollback <عنوان> | rescan [عنوان] | clear-quarantine [عنوان [تعريف إصدار]] | external | allow <id> | forbid <id> | shutdown
 devd.cli.daemon-usage = الاستخدام: ultar-devd --depot <مجلد> --keys <مجلد> --state <مجلد> --bus <مقبس> (--policy <ملف> | --allow-all) [--token-file <ملف> | --token-fd <رقم>] [--log-socket <مقبس>] [--allow-root] [--root <مجلد>] [--kernel-abi <اسم>] [--once] [--lang ar|en|de]
 devd.cli.bus-failed = تعذّر الاتصال بخدمة الأجهزة: {a}
 devd.cli.no-devices = لا توجد أجهزة.
@@ -93,6 +97,10 @@ devd.cli.released = {count ->
 }
 devd.cli.added = ظهر: {a}
 devd.cli.removed = اختفى: {a}
+devd.cli.no-external = لا يوجد جهاز على USB4 أو Thunderbolt.
+devd.external.state.waiting = ينتظر جواباً
+devd.external.state.on = مسموح، موصول
+devd.external.state.known = مسموح، غير موصول
 devd.cli.shutdown = أُوقفت خدمة الأجهزة.
 
 devd.daemon.started = خدمة الأجهزة تعمل: {devices} جهاز، منها {active} بتعريف يعمل.
@@ -102,6 +110,7 @@ devd.daemon.policy-required = يجب تحديد ملف الصلاحيات (--pol
 devd.daemon.policy-conflict = لا يجوز الجمع بين --policy و --allow-all.
 devd.daemon.policy-rejected = ملف الصلاحيات غير صالح: {a}
 devd.daemon.token-rejected = تعذّرت قراءة الرمز السري: {a}
+devd.daemon.asking-failed = لا يمكن السؤال عن الأجهزة على USB4: {a}
 devd.daemon.root-refused = لن تعمل خدمة الأجهزة بصلاحيات الجذر دون --allow-root.
 devd.daemon.hardening-failed = تعذّر تطبيق قيود الحماية الذاتية: {a}
 

@@ -1,12 +1,12 @@
 //! The two stages of the lock screen as widget trees (boards Lock and Login).
 
-use super::{emergency, prefs, LockState, SignInError, Stage};
+use super::{emergency, LockState, SignInError, Stage};
 use crate::model::time::{self, LocalTime};
 use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_bus::messages::auth::Method;
 use ultar_bus::messages::notify::Body;
-use ultar_i18n::datefmt::ClockStyle;
+use ultar_i18n::session::clock as clock_text;
 use ultar_i18n::Translator;
 use ultar_lock_core::notes::Waiting;
 use ultar_ui::geom::Size;
@@ -126,12 +126,7 @@ fn cover(
         .ui
         .add(middle, Flex::column().cross(CrossAlign::Center))?;
     if let Some(t) = t {
-        let style = if s.prefs.look.h12 {
-            ClockStyle::H12
-        } else {
-            ClockStyle::H24
-        };
-        let time = ultar_i18n::datefmt::format_time(t.hour, t.minute, style, tr);
+        let time = clock_text(u16::from(t.hour) * 60 + u16::from(t.minute), tr);
         let big = TextSpec::new(TypeSize::S28).weight(Weight::Bold);
         let big = TextSpec {
             role: FontRole::Title,
@@ -235,7 +230,7 @@ fn note_lines(waiting: &Waiting, tr: &Translator) -> Vec<Label> {
     lines
 }
 
-fn error_label(s: &LockState, now: u64) -> Option<Label> {
+fn error_label(s: &LockState, now: u64, tr: &Translator) -> Option<Label> {
     let wait = s.wait_ms(now);
     match s.error? {
         SignInError::Wrong if wait > 0 => {
@@ -251,8 +246,8 @@ fn error_label(s: &LockState, now: u64) -> Option<Label> {
         SignInError::OutsideHours => Some(Label::key_with(
             "lock.error.outside_hours",
             &[
-                ("from", &prefs::clock_text(s.prefs.from_min)),
-                ("until", &prefs::clock_text(s.prefs.until_min)),
+                ("from", &clock_text(s.prefs.from_min, tr)),
+                ("until", &clock_text(s.prefs.until_min, tr)),
             ],
         )),
     }
@@ -333,7 +328,8 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
     view.mark(field, Target::Password);
     let busy = s.busy() || s.wait_ms(now) > 0 || s.user.is_none();
     view.ui.set_disabled(field, busy)?;
-    view.ui.set_error(field, error_label(s, now))?;
+    let error = error_label(s, now, view.ui.translator());
+    view.ui.set_error(field, error)?;
     if !busy {
         let first = view.node(&Target::AccountName).unwrap_or(field);
         view.ui.focus(first)?;

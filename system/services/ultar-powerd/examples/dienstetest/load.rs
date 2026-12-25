@@ -56,7 +56,7 @@ pub fn check(run: &Run) -> Result<(), String> {
     ask(&app)?;
     work();
     let s = ask(&app)?;
-    let ultar = std::path::Path::new("/proc/ultar/rechte").exists();
+    let ultar = ultar_hal_system::SystemSource::running().kernel_rights_table().is_some();
     if let Some(what) = wrong(&s, ultar) {
         let seen = (s.processors, &s.cores, s.cpu_permille, &s.disks);
         return Err(format!("task service: {what} {seen:?} of {}", s.processes.len()));

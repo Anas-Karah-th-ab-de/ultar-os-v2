@@ -131,6 +131,7 @@ pub(super) fn build_root(shared: u64, aw: u64, domains: &mut [Domain]) -> Option
                 let (lo, hi) = ultar_iommu::context_entry(d.slpt, d.did, aw as u8);
                 let i = (d.dev as u64 & 0x1f) << 3 | (d.func as u64 & 7);
                 d.ctx = ctx + i * 16;
+                d.want = [lo, hi, 0, 0];
                 // SAFETY: as above; i < 256.
                 unsafe {
                     core::ptr::write_volatile((ctx + i * 16) as *mut u64, lo);

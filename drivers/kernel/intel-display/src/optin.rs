@@ -217,6 +217,65 @@ pub fn take_option(units: &mut [u16]) -> (usize, Option<bool>) {
     (write, found)
 }
 
+/// File on the start partition (UEFI path) with the functions that no machine has proven yet: words of
+/// [`More::WORDS`], separated by spaces. No file: all of them stay off.
+pub const MORE_PATH: &str = "\\ultar\\intel-display-mehr";
+
+/// Functions of the driver that are switched on one by one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct More(u8);
+
+impl More {
+    /// Sound over HDMI and DisplayPort (`audio.rs`).
+    pub const SOUND: More = More(1);
+    /// The built-in panel: its power around its picture, and its light (`panel.rs`).
+    pub const LIGHT: More = More(2);
+    /// The pointer in a plane of its own (`cursor.rs`).
+    pub const POINTER: More = More(4);
+    /// Power saving while nothing changes (`dmc.rs`).
+    pub const SAVING: More = More(8);
+
+    /// Their words.
+    pub const WORDS: [(&'static str, More); 4] = [
+        ("ton", More::SOUND),
+        ("licht", More::LIGHT),
+        ("zeiger", More::POINTER),
+        ("sparen", More::SAVING),
+    ];
+
+    /// The functions named in a file; words nobody knows count for nothing.
+    pub fn read(bytes: &[u8]) -> More {
+        let words = bytes.split(|b| b.is_ascii_whitespace());
+        let known = words.filter_map(|w| More::WORDS.iter().find(|k| k.0.as_bytes() == w));
+        More(known.fold(0, |all, k| all | k.1 .0))
+    }
+
+    /// Whether all of `what` is on.
+    pub fn has(self, what: More) -> bool {
+        self.0 & what.0 == what.0
+    }
+
+    /// After `+word` or `-word`; `None`: no such word.
+    pub fn after(self, change: &str) -> Option<More> {
+        let word = change.strip_prefix(['+', '-'])?;
+        let (_, what) = More::WORDS.iter().find(|k| k.0 == word)?;
+        Some(match change.starts_with('+') {
+            true => More(self.0 | what.0),
+            false => More(self.0 & !what.0),
+        })
+    }
+
+    /// As one number, for a kernel's atomic variable, and back.
+    pub fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// See [`More::bits`]; unknown bits are dropped.
+    pub fn from_bits(bits: u8) -> More {
+        More(bits & 0xf)
+    }
+}
+
 /// GGTT addresses of kept buffers that no plane shows (or will show): these may be released.
 /// A buffer the console still draws into is passed in `shown` too.
 pub fn releasable(kept: &[u32], shown: &[u32]) -> Vec<u32> {

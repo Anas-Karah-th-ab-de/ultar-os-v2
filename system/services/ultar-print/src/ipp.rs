@@ -199,6 +199,10 @@ pub struct JobTicket<'a> {
     pub short_edge: bool,
     /// The pages the printer is to print, first and last of each part (empty: all).
     pub ranges: &'a [(u32, u32)],
+    /// The paper by its name (PWG 5101.1); what is another size is fitted to it.
+    pub media: &'a str,
+    /// `print-quality`: 3 draft, 4 normal, 5 high.
+    pub quality: i32,
 }
 
 /// The attributes of `Print-Job`; the document's data follows them.
@@ -223,6 +227,10 @@ pub fn print_job(id: u32, printer_uri: &str, job: &JobTicket<'_>) -> Vec<u8> {
     }
     let mode: &[u8] = if job.color { b"color" } else { b"monochrome" };
     r.value(tag::KEYWORD, "print-color-mode", mode);
+    // a printer that knows one of them not prints as it does by itself (no fidelity is asked)
+    r.value(tag::KEYWORD, "media", job.media.as_bytes());
+    r.value(tag::KEYWORD, "print-scaling", b"auto-fit");
+    r.value(tag::ENUM, "print-quality", &job.quality.to_be_bytes());
     r.finish()
 }
 
@@ -340,6 +348,8 @@ mod tests {
             duplex: true,
             short_edge: false,
             ranges: &[],
+            media: "iso_a5_148x210mm",
+            quality: 5,
         };
         let r = parse(&print_job(9, "ipp://h:631/ipp/print", &job)).unwrap();
         assert_eq!(r.id, 9);
@@ -357,6 +367,10 @@ mod tests {
             Some("monochrome")
         );
         assert!(r.get("page-ranges").is_none(), "all pages: nothing said");
+        let media = r.get("media").unwrap();
+        assert_eq!(media.strings().next(), Some("iso_a5_148x210mm"));
+        let quality = r.get("print-quality").unwrap();
+        assert_eq!(quality.values, [(tag::ENUM, vec![0, 0, 0, 5])]);
         let part = JobTicket {
             short_edge: true,
             ranges: &[(2, 4), (7, 7)],

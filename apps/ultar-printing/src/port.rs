@@ -5,7 +5,7 @@ use std::os::fd::AsFd;
 use std::time::Duration;
 use ultar_bus::messages::print::{
     AddOutcome, AddPrinter, Discover, Found, PrintJob, PrintOutcome, Printer, Printers,
-    RemovePrinter,
+    PrintersReply, RemovePrinter,
 };
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::Client;
@@ -17,6 +17,13 @@ pub type Feed = Box<dyn FnOnce(&mut dyn Write) -> io::Result<()> + Send>;
 pub trait PrintPort: Send + Sync {
     /// The printers the person added.
     fn printers(&self) -> Vec<Printer>;
+    /// The same with what the dialog starts with (`printers.*` of the settings).
+    fn listed(&self) -> PrintersReply {
+        PrintersReply {
+            printers: self.printers(),
+            ..PrintersReply::default()
+        }
+    }
     /// Adds the printer at `address` (the system dialog asks the person).
     fn add(&self, address: &str) -> AddOutcome;
     /// Forgets a printer; the printers left.
@@ -37,11 +44,12 @@ const JOB_WAIT: Duration = Duration::from_secs(15 * 60);
 
 impl PrintPort for BusPrinter {
     fn printers(&self) -> Vec<Printer> {
+        self.listed().printers
+    }
+
+    fn listed(&self) -> PrintersReply {
         let wait = Duration::from_secs(5);
-        self.0
-            .call(&Printers, wait)
-            .map(|r| r.printers)
-            .unwrap_or_default()
+        self.0.call(&Printers, wait).unwrap_or_default()
     }
 
     fn add(&self, address: &str) -> AddOutcome {

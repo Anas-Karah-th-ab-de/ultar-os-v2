@@ -3,6 +3,7 @@
  * an AF_NETLINK socket), probe/health results, rights. One line per check ("ok" / "FEHLER"); the last line
  * is "GERAETETEST: ALLES OK" when every check passed.
  *   geraetetest              list, register, rights; the bind cycle on an e1000 (8086:100e) if one exists
+ *   geraetetest --energie    only the cores' choice between speed and saving (on a device with HWP)
  *   geraetetest --unbind-e1000 / --state-e1000   helpers of tools/kern-test/devd-qemu.sh
  *   geraetetest --hotplug    wait for a USB device to come and go (the host adds and removes it through the
  *                            QEMU monitor after "GERAETETEST: USB BEREIT …" and types a key after "… (taste)");
@@ -29,6 +30,7 @@
 
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 #define R_LOAD_DRIVER 0x4UL
+#define R_REBOOT 0x40UL
 #define AF_NETLINK_ 16
 #define NETLINK_KOBJECT_UEVENT_ 15
 #define PCI "/sys/bus/pci"
@@ -615,12 +617,46 @@ static int teardown(const char *drv, int rounds) {
     return fails != 0;
 }
 
+/* Speed or saving (kernel takt.rs): with HWP (an Intel processor of a real machine) every word is taken and read
+ * back; without it (a virtual machine) the file says "none" and a write is refused. A word that is none of them
+ * never counts, and only the right for the machine's power may write. */
+static void energy(void) {
+    static const char F[] = "/sys/kernel/ultar/energy";
+    static const char *const words[] = {"saver", "balanced", "performance"};
+    int none = file_is(F, "none\n"), ok = 1;
+    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
+        char line[32];
+        snprintf(line, sizeof line, "%s\n", words[i]);
+        errno = 0;
+        int r = put(F, words[i]);
+        ok &= none ? r < 0 && errno == ENODEV : r == 0 && file_is(F, line);
+    }
+    check(none ? "Energie: ohne HWP keine Wahl, Schreiben abgewiesen" : "Energie: jedes Wort angenommen und zurückgelesen", ok);
+    denied("Energie: unbekanntes Wort", put(F, "turbo"), EINVAL);
+    pid_t c = fork();
+    if (c == 0) {
+        fails = 0;
+        prctl(PR_ULTAR_RIGHTS_DROP, R_REBOOT, 0, 0, 0);
+        denied("Energie: ohne REBOOT nicht zu öffnen", open(F, O_WRONLY), EACCES);
+        _exit(fails ? 1 : 0);
+    }
+    int st = -1;
+    waitpid(c, &st, 0);
+    if (!WIFEXITED(st) || WEXITSTATUS(st)) fails++;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--energie") == 0) {
+        energy();
+        say("GERAETETEST-ENERGIE: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
+        return fails != 0;
+    }
     if (argc > 3 && strcmp(argv[1], "--abbau") == 0) return teardown(argv[2], atoi(argv[3]));
     if (argc > 1 && strcmp(argv[1], "--hotplug") == 0) return hotplug();
     if (argc > 1 && strncmp(argv[1], "--", 2) == 0 && strstr(argv[1], "e1000")) return e1000_helper(argv[1]);
     say("GERAETETEST: Geräteliste, Treiberregister, Binden, ABI, Ereignisse, Gesundheit, Rechte\n");
     abi_register_list();
+    energy();
     int ev = event_socket();
     char e[64];
     struct pollfd pf = {ev, POLLIN, 0};

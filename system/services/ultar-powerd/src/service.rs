@@ -1,16 +1,18 @@
 //! The bus side: calls, the session topic, the regular battery reading.
 
+use crate::saving::{self, Saving};
 use crate::state;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::init::{Power as InitPower, PowerAction};
+use ultar_bus::messages::init::{Energy, Power as InitPower, PowerAction};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::power::{
-    ActionOutcome, ActionReply, PowerActions, PowerOff, PowerState, Restart, Suspend, Torch,
-    TorchReply, Vibrate, VibrateReply, SERVICE,
+    ActionOutcome, ActionReply, PowerActions, PowerOff, PowerProfile, PowerState, Restart,
+    Suspend, Torch, TorchReply, Vibrate, VibrateReply, SERVICE,
 };
 use ultar_bus::messages::session::SessionState;
+use ultar_bus::messages::settings::{Changed, Get, PersonValues};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Text, Topic};
 use ultar_hal::{HalError, Power};
@@ -27,6 +29,8 @@ const LOCK_WAIT: Duration = Duration::from_secs(5);
 const DIALOG_WAIT: Duration = Duration::from_secs(90);
 /// Longest wait for the service manager.
 const INIT_WAIT: Duration = Duration::from_secs(5);
+/// Longest wait for one setting.
+const SETTING_WAIT: Duration = Duration::from_secs(2);
 
 /// The power service.
 pub struct PowerService {
@@ -43,6 +47,8 @@ pub struct PowerService {
     torch: (Option<ultar_hal_system::torch::TorchNode>, bool),
     /// The vibration motor (every pulse ends by itself in the kernel).
     vibrator: Option<ultar_hal_system::vibrator::VibratorNode>,
+    /// Which profile is in effect.
+    saving: Saving,
 }
 
 /// Which action of the menu.
@@ -98,15 +104,61 @@ impl PowerService {
             state: None,
             actions,
             busy: Arc::new(AtomicBool::new(false)),
+            saving: Saving::default(),
         }
     }
 
     fn refresh(&mut self, bus: &Bus<'_, Self>) {
-        let now = state::read(&self.hal);
+        let mut now = state::read(&self.hal);
+        now.profile = self.saving.profile(&now);
         if self.state != Some(now) {
             bus.retain(&now);
             self.state = Some(now);
         }
+        self.tell_kernel(bus, now.profile);
+    }
+
+    /// Init gives the kernel the profile in effect, once the settings have said which one it is;
+    /// without an answer it is asked again at the next reading.
+    fn tell_kernel(&mut self, bus: &Bus<'_, Self>, profile: PowerProfile) {
+        let saving = &mut self.saving;
+        if !saving.known || saving.telling || saving.told == Some(profile) {
+            return;
+        }
+        saving.telling = bus.later(move |client| {
+            let told = client.call(&Energy { profile }, INIT_WAIT).is_ok();
+            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
+                s.saving.telling = false;
+                if told {
+                    s.saving.told = Some(profile);
+                    // another profile may have come into effect meanwhile
+                    s.refresh(bus);
+                }
+            });
+            done
+        });
+    }
+
+    /// Asks the settings service for the energy mode of the person in front.
+    fn read_settings(&self, bus: &Bus<'_, Self>) {
+        let _ = bus.later(|client| {
+            let get = |key: &str| {
+                let get = Get { key: key.to_owned() };
+                client.call(&get, SETTING_WAIT).ok()?.value
+            };
+            let values: Vec<_> = saving::KEYS
+                .iter()
+                .map_while(|key| Some((*key, get(key)?)))
+                .collect();
+            let done: Done<Self> = Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
+                s.saving.known |= values.len() == saving::KEYS.len();
+                for (key, value) in &values {
+                    s.saving.on_setting(key, value);
+                }
+                s.refresh(bus);
+            });
+            done
+        });
     }
 
     fn publish_actions(&mut self, bus: &Bus<'_, Self>) {
@@ -262,7 +314,7 @@ impl Service for PowerService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![SessionState::TOPIC]
+        vec![SessionState::TOPIC, Changed::TOPIC, PersonValues::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -272,6 +324,7 @@ impl Service for PowerService {
     fn start(&mut self, bus: &Bus<'_, Self>) {
         self.refresh(bus);
         self.publish_actions(bus);
+        self.read_settings(bus);
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -305,11 +358,22 @@ impl Service for PowerService {
                 self.signed_in = count;
                 self.publish_actions(bus);
             }
+        } else if let Ok(changed) = event.decode::<Changed>() {
+            if saving::KEYS.contains(&changed.key.as_str()) {
+                self.saving.on_setting(&changed.key, &changed.value);
+                self.refresh(bus);
+            }
+        } else if event.topic == PersonValues::TOPIC {
+            // another person's energy mode is in effect
+            self.read_settings(bus);
         }
     }
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         self.refresh(bus);
+        if !self.saving.known {
+            self.read_settings(bus);
+        }
     }
 }
 
@@ -342,7 +406,10 @@ mod tests {
         let keys = ["powerd.action.restart", "powerd.action.power_off"];
         let ask = ultar_bus::messages::sysdialog::PART;
         for text in [ask.ar, ask.en] {
-            assert!(ultar_svckit::msg::catalogue_gaps(&keys, text).is_empty());
+            let mut gaps = ultar_svckit::msg::catalogue_gaps(&keys, text);
+            // the account service's questions stand in the same file
+            gaps.retain(|gap| !gap.starts_with("extra: accountd."));
+            assert!(gaps.is_empty(), "{gaps:?}");
         }
     }
 }

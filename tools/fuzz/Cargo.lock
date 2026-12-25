@@ -1520,7 +1520,12 @@ dependencies = [
  "ultar-hal-pci",
  "ultar-uac",
  "ultar-usbnetz",
+ "ultar-uvc",
 ]
+
+[[package]]
+name = "ultar-uvc"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-verity"

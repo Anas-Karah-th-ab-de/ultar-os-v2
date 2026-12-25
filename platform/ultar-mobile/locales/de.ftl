@@ -13,6 +13,7 @@ mobile.app.images = Bilder
 mobile.app.media = Medien
 mobile.app.office = Büro
 mobile.app.pdf = PDF-Leser
+mobile.app.calendar = Kalender
 mobile.app.phone = Telefon
 mobile.app.remote = Fernansicht
 mobile.app.settings = Einstellungen

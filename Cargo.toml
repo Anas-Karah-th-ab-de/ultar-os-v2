@@ -110,6 +110,7 @@ members = [
     "apps/ultar-disks",
     "apps/ultar-manual",
     "apps/ultar-tasks",
+    "apps/ultar-calendar",
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
     "system/services/ultar-ocr",
@@ -179,7 +180,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz", "drivers/kernel/uvc"]
 
 [workspace.package]
 version = "0.9.10"

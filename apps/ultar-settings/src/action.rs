@@ -333,6 +333,16 @@ pub enum Act {
     SshAdd,
     /// Developer access: take back key `n` (in the order shown).
     SshRemove(usize),
+    /// Test your application: its address.
+    TestAddress,
+    /// Test your application: more ports.
+    TestPorts,
+    /// Test your application: "Test".
+    TestStart,
+    /// Test your application: "Stop".
+    TestStop,
+    /// Test your application: show or hide the decisions of the gate.
+    TestJournal,
     /// Cloud model: the most requests a day.
     CloudRequests,
     /// Cloud model: the most tokens a month.
@@ -457,11 +467,17 @@ impl Act {
     fn page_id(self) -> Option<&'static str> {
         Some(match self {
             Act::OpenPage(SubPage::Developer) => "sharing.developer",
+            Act::OpenPage(SubPage::AppTest) => "sharing.apptest",
             Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
             Act::NotifyApp(_) => "notifications.app.set",
             Act::PageBack => "settings.page.back",
             Act::SshAdd => "sharing.key.add",
             Act::SshRemove(_) => "sharing.key.remove",
+            Act::TestAddress => "sharing.apptest.address",
+            Act::TestPorts => "sharing.apptest.ports",
+            Act::TestStart => "sharing.apptest.start",
+            Act::TestStop => "sharing.apptest.stop",
+            Act::TestJournal => "sharing.apptest.journal",
             Act::CloudRequests => "assistant.cloud.requests",
             Act::CloudTokens => "assistant.cloud.tokens",
             Act::NetIpv6(_) => "network.ipv6.fixed",

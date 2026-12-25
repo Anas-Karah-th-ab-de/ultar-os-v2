@@ -51,6 +51,9 @@ impl State {
             | Request::ConfigureDwell { .. }
             | Request::ConfigureKeyHelpers { .. }
             | Request::ConfigureKeyboard { .. }) => self.output_request(client, r),
+            r @ (Request::ConfigureBrightness { .. } | Request::ConfigureColour { .. }) => {
+                self.picture_request(client, r)
+            }
             r @ (Request::ConfigureVisual { .. }
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }

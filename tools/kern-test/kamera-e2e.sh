@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Camera for video calls on the Ultar kernel: kameratest opens /dev/ultar/kamera (gen-xhci uvc,
-# USB Video Class MJPEG over isochronous transfers), reads 8 s of pictures and decodes them.
+# USB Video Class: MJPEG, or YUY2 and NV12), reads 8 s of pictures and decodes them.
 # KAMERA_USB=<vid>:<pid> passes a real USB camera of the host into the machine (QEMU usb-host;
 # the host user needs access to /dev/bus/usb; KAMERA_HOSTOPTS adds usb-host options, e.g.
 # isobufs=32,isobsize=64 for a camera behind usbip); without it first the machine has no camera and the
 # node must be absent ("KAMERA: KEINE KAMERA"), then it has the scripted one of tools/kern-test/kamera-usb.py
-# (usb-redir) once for each of KAMERA_EMU ("iso bulk"; empty: not at all) and its pictures must arrive.
+# (usb-redir) once for each of KAMERA_EMU ("iso bulk yuy2 nv12"; empty: not at all) and its pictures must arrive.
 # Verdict lines: "KAMERA: ALLES OK" (camera) / "KAMERA: KEINE KAMERA" (none), "KAMERA-E2E: ALLES OK".
 # IMG=<esp image> to use a built kernel image; KAMERA_BIN=<dir> with a static examples/kameratest.
 set -euo pipefail
@@ -44,13 +44,14 @@ run() { # $1 more QEMU arguments, $2 the wanted line, $3… commands
 }
 run "" "$WANT" "/bin/kameratest"
 if [ -z "${KAMERA_USB:-}" ]; then
-  for way in ${KAMERA_EMU-iso bulk}; do
+  for way in ${KAMERA_EMU-iso bulk yuy2 nv12}; do
     python3 tools/kern-test/kamera-usb.py "$WORK/kamera.sock" "$WORK/kamera.log" "$way" & EMU=$!
     for _ in $(seq 50); do [ -S "$WORK/kamera.sock" ] && break; sleep 0.1; done
     # the small picture of a call, then the full one, then the small one again: the stream stops and starts
     run "-chardev socket,id=cam,path=$WORK/kamera.sock -device usb-redir,chardev=cam,bus=xhci.0" "KAMERA: ALLES OK" \
       "/bin/kameratest" "/bin/kameratest /dev/ultar/kamera-voll" "/bin/kameratest"
     kill "$EMU" 2>/dev/null || true; wait "$EMU" 2>/dev/null || true; EMU=""; rm -f "$WORK/kamera.sock"
+    case "$way" in yuy2|nv12) grep -aq "\[uvc\] streaming 640x480 $way" "$LOG" || { echo "FAIL  KAMERA $way: not that format"; exit 1; } ;; esac
     echo "ok    KAMERA $way"
   done
 fi

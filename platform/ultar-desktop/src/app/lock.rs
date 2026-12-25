@@ -479,6 +479,7 @@ impl LockApp {
     /// person's choices from the first frame, and follows a change at once).
     pub(super) fn apply_look(&mut self) {
         let p = &self.state.prefs.look;
+        ultar_i18n::session::read_as(p.reading);
         if let Some(lang) = p.lang {
             self.look.lang = lang;
         }

@@ -3,6 +3,7 @@
 use crate::address;
 use crate::describe::shown;
 use crate::store::{Book, Entry};
+use crate::wishes::Wishes;
 use crate::work::Shared;
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::print::{
     AddOutcome, AddPrinter, AddPrinterReply, AskPrint, Connection, Discover, DiscoverReply, Format,
-    PrintJob, PrintJobReply, PrintOutcome, Printers, PrintersReply, RemovePrinter, MAX_ADDRESS,
-    MAX_COPIES, MAX_DOCUMENT_NAME, MAX_RANGES, SERVICE,
+    PrintDefaults, PrintJob, PrintJobReply, PrintOutcome, Printers, PrintersReply, RemovePrinter,
+    MAX_ADDRESS, MAX_COPIES, MAX_DOCUMENT_NAME, MAX_RANGES, SERVICE,
 };
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent};
 use ultar_service::log::{Level, Record};
@@ -104,7 +105,28 @@ impl PrintService {
             .lock()
             .map(|b| b.printers())
             .unwrap_or_default();
-        PrintersReply { printers }
+        let defaults = PrintDefaults::default();
+        PrintersReply { printers, defaults }
+    }
+
+    /// `print.printers`: the printers and what a dialog starts with. The settings are asked
+    /// beside the loop; without a free helper the dialog starts as it does by itself.
+    fn printers(&self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let mut reply = self.list();
+        let slot = Arc::new(Mutex::new(Some(request)));
+        let (answer, dir, plain) = (slot.clone(), self.shared.dir.clone(), reply.clone());
+        let started = bus.later(move |client| {
+            reply.defaults = Wishes::read(client).defaults(&reply.printers, &dir);
+            if let Some(request) = answer.lock().ok().and_then(|mut s| s.take()) {
+                let _ = request.reply(&reply);
+            }
+            Box::new(|_: &mut PrintService, _: &Bus<'_, PrintService>| {}) as Done<PrintService>
+        });
+        if !started {
+            if let Some(request) = slot.lock().ok().and_then(|mut s| s.take()) {
+                let _ = request.reply(&plain);
+            }
+        }
     }
 
     fn add(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -264,9 +286,7 @@ impl Service for PrintService {
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
         match request.method() {
-            m if m == Printers::METHOD => {
-                let _ = request.reply(&self.list());
-            }
+            m if m == Printers::METHOD => self.printers(request, bus),
             m if m == AddPrinter::METHOD => self.add(request, bus),
             m if m == RemovePrinter::METHOD => self.remove(request),
             m if m == Discover::METHOD => self.discover(request, bus),

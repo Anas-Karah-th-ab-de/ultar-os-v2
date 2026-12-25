@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 24.12.2026 (Abziehen eines Sticks, Zweig `offen/w3-kern`) / 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 24.12.2026 (Kameras ohne MJPEG, Zweig `offen/w4-treiber`; Abziehen eines Sticks, Zweig `offen/w3-kern`) / 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -24,7 +24,7 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
 | Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
 | Tonkarte | `drivers/kernel/uac` (Regeln ohne `unsafe`, dieselben wie im Kerntreiber: Deskriptoren, Wahl von Einstellung und Rate, Paketgrößen, Umrechnung auf 48 kHz Stereo), `src/ton.rs` | isochrone Endpunkte nur, solange ein Programm den Knoten hält; Ton über die Tonbrücke des Handles (`UPCI_SND_*`) zum Knoten `/dev/ultar/pcm-usb0` des Kerns und zurück |
-| Kamera | `src/uvc.rs` (Regeln ohne `unsafe`, wie im Kerntreiber: Deskriptoren, Bildgröße, Einstellung, Probe/Commit, Bilder aus den Nutzlasten zusammensetzen), `src/kamera.rs` | Strom nur, solange ein Programm den Knoten hält; jedes fertige Bild über die Kamerabrücke (`UPCI_CAM_*`) zum Knoten `/dev/ultar/kamera` des Kerns |
+| Kamera | `drivers/kernel/uvc` (Regeln ohne `unsafe`, dieselbe Kiste wie im Kerntreiber: Deskriptoren, Bildgröße, Einstellung, Probe/Commit, Bilder aus den Nutzlasten zusammensetzen), `src/kamera.rs` | Strom nur, solange ein Programm den Knoten hält; jedes fertige Bild über die Kamerabrücke (`UPCI_CAM_*`) zum Knoten `/dev/ultar/kamera` des Kerns |
 | Bluetooth | `src/hci.rs` (Regeln ohne `unsafe`: Schnittstelle e0/01/01 und ihre drei Endpunkte, Ereignisse und ACL-Daten aus den Übertragungen zu ganzen Paketen schneiden, Aufzeichnungen zum Gerät prüfen), `src/bluetooth.rs`, `src/funktionen.rs` (Verteilung der Übertragungen an Ton, Kamera, Bluetooth) | Ereignisse (16 Übertragungen zu je einem Paket) und ACL-Daten (4 × 1 KiB) laufen, solange der Controller steckt; Befehle als Klassenanfrage auf Endpunkt 0, ACL-Daten mit vier Puffern auf Bulk OUT; alles über die Bluetooth-Brücke (`UPCI_HCI_*`) zum Knoten `/dev/ultar/hciN` des Kerns |
 | Kern | `svcdev/pci/hci.rs` (Bluetooth-Brücke), `svcdev/hci.rs` (Knoten zur Brücke), `drivers/gen_xhci/bt.rs` (`reserve`: die Knotennummer des Prozesses nimmt der Kerntreiber nicht), `svcdev/pci/kamera.rs` (Kamerabrücke), `svcdev/kamera.rs` (Knoten zur Brücke, solange der Kerntreiber keine Kamera hat), `svcdev/pci.rs`, `svcdev/pci/ton.rs` (zweiter Platz für eine USB-Tonkarte, `UPCI_SND_DETACH`), `svcdev/pcm.rs` (`pcm-usb0` zur Brücke, solange der Kerntreiber keine Karte 0 hat), `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
@@ -67,15 +67,16 @@ wählt der Prozess Einstellung 0 und gibt Endpunkte und Seiten frei. Abgezogen: 
 (`UPCI_SND_DETACH`), der Knoten verschwindet, ein Programm daran liest `ENODEV`. Stürzt der Prozess ab, bleibt der
 Knoten ohne Treiber; der neue Prozess übernimmt ihn. Eine Karte je Controller.
 
-**Kamera (18.12.):** Eine Kamera der Video-Klasse 1.1/1.5 mit MJPEG meldet der Prozess über die Kamerabrücke an
+**Kamera (18.12.):** Eine Kamera der Video-Klasse 1.1/1.5 – MJPEG, ohne das YUY2 oder NV12 (24.12.2026) – meldet der Prozess über die Kamerabrücke an
 (`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske). Der Knoten bleibt im Kern:
 `/dev/ultar/kamera` (320×240 für Gespräche) und `kamera-voll` (bis 1280×720), Recht `camera`, ein Öffner, je
 Lesen ein ganzes Bild, nur das neueste. Erst wenn ein Programm öffnet, handelt der Prozess den Strom aus
 (15 Bilder je Sekunde), wählt die Einstellung, die die verlangte Nutzlast trägt und die der Controller gewährt,
 und hält 64 Übertragungen bereit; nur jede achte meldet sich mit einer Unterbrechung. Ein Bild entsteht aus den
 Nutzlasten bis zum Ende-Bit oder Wechsel der Bildkennung; ein verlorenes Stück, das Fehlerbit, mehr als 1 MiB oder
-kein JPEG-Anfang verwerfen es. Kameras mit Bulk- statt isochronem Endpunkt gehen seit 24.12.2026 ebenso (`uvc.rs`
-`Payload`: eine Nutzlast über mehrere Übertragungen; wie `gen_xhci/uvc_bulk.rs` im Kerntreiber). Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
+kein JPEG-Anfang – bei einem unkomprimierten Bild: nicht genau seine Länge – verwerfen es. Kameras mit Bulk- statt isochronem Endpunkt
+gehen seit 24.12.2026 ebenso (`Payload`: eine Nutzlast über mehrere Übertragungen). Unkomprimierte Bilder tragen einen Kopf
+von 16 Byte (`UROH`, Format, Breite, Höhe; `ultar_uvc::raw`); `ultar-camerad` macht daraus JPEG. Der Kern prüft nur Länge und JPEG-Anfang oder Kopf; das Bild entschlüsselt das Programm, das
 es liest. Abgezogen: abgemeldet, der Knoten verschwindet. Eine Kamera je Controller; der Kerntreiber geht vor.
 
 **Bluetooth (18.12.):** Einen Bluetooth-Controller (Klasse e0/01/01) meldet der Prozess über die Bluetooth-Brücke

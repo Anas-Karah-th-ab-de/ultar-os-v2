@@ -11,7 +11,7 @@ use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{calendar, net, notify};
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::Translator;
+use ultar_i18n::{session, Translator};
 use ultar_surface::proto::{ShellWindow, WindowState};
 use ultar_ui::icon::IconId;
 
@@ -96,7 +96,7 @@ pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
         notify::Body::Verbatim(s) => s.clone(),
     };
     let time = crate::model::time::LocalTime::at(p.timestamp_ms, offset_s)
-        .map(|t| t.clock())
+        .map(|t| t.clock(tr))
         .unwrap_or_default();
     let actions = p
         .post
@@ -156,19 +156,12 @@ pub fn apply_vpn(m: &mut Mobile, v: &VpnState) {
 }
 
 /// The next appointment of the day after `minute` (`14:00 · Dentist`).
-pub fn next_of(events: &[calendar::DayEvent], minute: u16) -> Option<String> {
+pub fn next_of(events: &[calendar::DayEvent], minute: u16, tr: &Translator) -> Option<String> {
     events
         .iter()
         .filter(|e| e.start_minute >= minute)
         .min_by_key(|e| e.start_minute)
-        .map(|e| {
-            format!(
-                "{:02}:{:02} · {}",
-                e.start_minute / 60,
-                e.start_minute % 60,
-                e.title
-            )
-        })
+        .map(|e| format!("{} · {}", session::clock(e.start_minute, tr), e.title))
 }
 
 #[cfg(test)]
@@ -326,7 +319,8 @@ mod tests {
             title: title.into(),
         };
         let events = [e(600, "A"), e(840, "B"), e(720, "C")];
-        assert_eq!(next_of(&events, 700).as_deref(), Some("12:00 · C"));
-        assert_eq!(next_of(&events, 900), None);
+        let tr = Translator::new(ultar_i18n::Lang::En);
+        assert_eq!(next_of(&events, 700, &tr).as_deref(), Some("12:00 · C"));
+        assert_eq!(next_of(&events, 900, &tr), None);
     }
 }

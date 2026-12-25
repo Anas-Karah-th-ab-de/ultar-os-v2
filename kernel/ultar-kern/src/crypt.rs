@@ -104,7 +104,7 @@ impl ultar_integritaet::Platte for Segment<'_> {
         crate::diskstat::write_many(self.dev, self.disk, self.first, stuecke).map_err(|_| ultar_integritaet::Plattenfehler)
     }
     fn sichern(&mut self) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
-        self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)
+        crate::diskstat::flush(self.dev, self.disk).map_err(|_| ultar_integritaet::Plattenfehler)
     }
 }
 
@@ -258,7 +258,8 @@ impl Mapping {
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()?;
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::flush(dev.as_mut(), self.inner)?;
         self.stand.lock().gesichert();
         Ok(())
     }
