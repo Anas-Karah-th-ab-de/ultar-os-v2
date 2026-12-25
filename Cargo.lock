@@ -9632,6 +9632,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-codes"
+version = "0.9.10"
+dependencies = [
+ "rqrr",
+]
+
+[[package]]
 name = "ultar-codewerk"
 version = "0.9.10"
 dependencies = [
