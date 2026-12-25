@@ -71,31 +71,55 @@ foto word-danach
 root? OK +11\.4 Word :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 taste alt+f4
 weg Ultar-Wordprobe
-== excel
+== 11.4x Excel
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf excel
 warte Ultar-Excelprobe.xlsx :: 60
-pause 4
+warte Miete :: 30
 foto excel
-lies
 klick 700
 text 4711
 taste enter
-pause 1
-da 4796
 taste strg+s
 pause 3
+# B4 rechnet auf 4796 um (kleine Schrift: das Bild zeigt es, die gespeicherte Datei prüft geraet-medien.sh)
 foto excel-danach
 root? OK +11\.4 Excel :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 taste alt+f4
 weg Ultar-Excelprobe
-== powerpoint
+== 11.4p PowerPoint
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf powerpoint
 warte Ultar-Powerpointprobe.pptx :: 60
-pause 4
+warte Hier steht der alte Text :: 30
 foto powerpoint
-lies
-== ablehnen
+klick Hier steht der alte Text #2
+pause 1
+foto klick
+taste strg+ende
+text  Ultar war hier
+pause 1
+taste strg+s
+pause 3
+foto powerpoint-danach
+root? OK +11\.4 PowerPoint :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+taste alt+f4
+weg Ultar-Powerpointprobe
+== 11.4a Ablehnung
 root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf ablehnen
 warte Ultar Office kann diese Datei nicht :: 20
 foto ablehnung
 root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 11.20 Drucken auf den Ersatzdrucker
+# Vorher auf einem anderen Rechner: python3 tools/druck/ersatzdrucker.py --ordner druck (in der VM: auf dem G1, von dort 10.0.2.2).
+# Der Drucker selbst schreibt je Auftrag eine Zeile; hier zählt, was das Gerät dazu sagt.
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf drucken
+warte Druckprobe Ultar OS :: 20
+klick Druckprobe Ultar OS
+taste strg+p
+warte Adresse des Druckers :: 20
+pause 6
+foto dialog
+lies
+klick Adresse des Druckers @0,30
+text 10.0.2.2:8631
+foto adresse
+lies
