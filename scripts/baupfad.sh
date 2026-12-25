@@ -6,7 +6,8 @@
 # loader) into -C metadata, i.e. into every symbol name and type id – the same sources gave another image in another
 # directory. The kernel and the loader are therefore built through one fixed path, a link to this checkout:
 # ULTAR_BAUPFAD (default /tmp/ultar-os-bau; another value builds, but not bit for bit the release image). A lock
-# keeps two builds on one computer from moving the link under each other.
+# keeps two checkouts on one computer from moving the link under each other: the builds of one checkout go side by side
+# under a shared lock (vorbau.sh builds a dozen kernels), moving the link to another checkout waits for all of them.
 #   baupfad_cargo <package directory in the repository> <cargo arguments…>
 baupfad_cargo() {
   local pkg=$1 repo link
@@ -22,11 +23,14 @@ baupfad_cargo() {
   (
     (umask 000; : >>"$link.lock") 2>/dev/null || true
     exec 9<"$link.lock" || { echo "BAUPFAD: FEHLER ($link.lock nicht lesbar)" >&2; exit 1; }
-    flock 9
-    if ! ln -sfn "$repo" "$link" 2>/dev/null || [ "$(readlink "$link")" != "$repo" ]; then
-      echo "BAUPFAD: FEHLER ($link lässt sich nicht auf $repo setzen – gehört er einem anderen Benutzer? ULTAR_BAUPFAD=<Pfad>)" >&2
-      exit 1
-    fi
+    while flock -s 9; [ "$(readlink "$link" 2>/dev/null)" != "$repo" ]; do
+      flock -u 9; flock 9
+      if ! ln -sfn "$repo" "$link" 2>/dev/null || [ "$(readlink "$link")" != "$repo" ]; then
+        echo "BAUPFAD: FEHLER ($link lässt sich nicht auf $repo setzen – gehört er einem anderen Benutzer? ULTAR_BAUPFAD=<Pfad>)" >&2
+        exit 1
+      fi
+      flock -u 9   # shared from here on; another checkout may have been first: look again
+    done
     # 9<&-: cargo and what it starts do not inherit the lock. A compiler cache server (sccache) that cargo starts
     # outlives the build; holding fd 9 it kept the lock forever and every later build on the computer waited in flock.
     cd "$link/$pkg" && cargo "$@" --manifest-path "$link/$pkg/Cargo.toml" 9<&-

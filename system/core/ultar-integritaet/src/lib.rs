@@ -32,6 +32,9 @@
 //!   Marke. Bis sie fest ist, gilt der Sektor als nie geschrieben.
 //! * Ein Sektor, dessen letztes Überschreiben noch nicht fest ist, bekommt vor dem nächsten einen Flush
 //!   (sonst stünden drei Fassungen gegen zwei Marken).
+//! * Sektoren, auf die noch nichts zeigt ([`Integritaet::schreiben_neu`]): Daten und Marken zusammen, ohne Flush und
+//!   ohne die Regel. Das Dateisystem macht die Blöcke einer neuen Datei mit seinem eigenen Flush fest, bevor sein Journal
+//!   sie einträgt; bis dahin darf jeder von ihnen unlesbar sein. Alle anderen Sektoren derselben Gruppen bleiben lesbar.
 //! * Nach dem Öffnen weiß niemand, ob ein Eintrag seine neue oder seine vorige Marke meint: die Gruppe wird
 //!   vor ihrem ersten Überschreiben gelesen, die passende Marke gilt ([`Stand`]). So übersteht ein Sektor
 //!   auch beliebig viele Abbrüche nacheinander.
@@ -46,16 +49,22 @@
 //! Partition auf einen früheren Stand (wie bei `dm-integrity` ohne Zähler), und das Leeren eines Eintrags:
 //! ein Eintrag aus Nullen heißt „nie geschrieben“, der Sektor liest sich als Nullen (kein fremder Inhalt).
 //!
-//! **Kosten:** die Marken eines größeren Zugriffs werden am Stück gelesen (mit den Daten dazwischen, ein
-//! Befehl für bis zu [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt
-//! ([`platz_lesen`], [`platz_schreiben`]). Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in
-//! zwei Durchgängen mit einem Flush dazwischen, zusammenhängende Sektoren in einem Befehl.
+//! **Kosten:** die Marken eines größeren Zugriffs werden am Stück gelesen (mit den Daten dazwischen, bis zu
+//! [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt ([`platz_lesen`], [`platz_schreiben`]).
+//! Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in zwei Durchgängen mit einem Flush dazwischen,
+//! zusammenhängende Sektoren in einem Befehl, die Stücke eines Durchgangs zusammen ([`Platte::schreiben_viele`]):
+//! ein Befehl je Markensektor nacheinander machte am G1 aus 1 MiB zwölf Millisekunden (24.12.2026, 82 MB/s). Neue
+//! Sektoren kosten einen Durchgang ohne Flush, gelesen werden nur die Gruppen am Rand.
+//!
+//! SHA-256 rechnet die Software der Kiste `sha2` oder, wer eine schnellere hat (der Kern mit den Befehlen des
+//! Prozessors), gibt sie mit [`Schluessel::mit`] mit: gleiche Marken, nur schneller.
 //!
 //! Rein: keine Ein-/Ausgabe außer über [`Platte`], keine Speicheranforderung, `no_std`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+use sha2::digest::generic_array::GenericArray;
 use sha2::{Digest, Sha256};
 
 mod schreiben;
@@ -71,8 +80,12 @@ pub const GRUPPE: u64 = JE_GRUPPE + 1;
 pub const EINTRAG: usize = 32;
 /// Länge einer Marke.
 pub const MARKE: usize = 16;
-/// Gruppen, die höchstens mit einem Befehl gelesen werden (15 · 17 Sektoren = 127,5 KiB).
-pub const GRUPPEN_AM_STUECK: u64 = 15;
+/// Gruppen, die höchstens am Stück gelesen werden (120 · 17 Sektoren = 1020 KiB). Eine Platte, die an mehreren
+/// Befehlen zugleich arbeitet, teilt das Stück unter ihnen auf (NVMe: acht zu je 128 KiB, deshalb ein Vielfaches
+/// von 15 Gruppen = 127,5 KiB).
+pub const GRUPPEN_AM_STUECK: u64 = 120;
+/// Stücke, die [`Platte::schreiben_viele`] höchstens auf einmal bekommt.
+pub const ZUGLEICH: usize = 32;
 /// Fassung des Kopfes, die [`kopf`] schreibt.
 const FASSUNG: u64 = 2;
 /// Tweak des logischen Sektors 0 (Fassung 2).
@@ -80,40 +93,95 @@ pub const VERSATZ: u64 = 1 << 62;
 /// Kennung im Kopf.
 pub const KENNUNG: [u8; 8] = *b"ULTINT01";
 
+/// Rechnet ganze Blöcke zu 64 Bytes in einen Zustand von SHA-256 ein.
+pub type Verdichter = fn(&mut [u32; 8], &[u8]);
+
+/// Zustand von SHA-256 vor dem ersten Block (FIPS 180-4).
+const ANFANG: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+/// Bytes je Block von SHA-256.
+const BLOCK: usize = 64;
+
+/// [`Verdichter`] in Software.
+fn weich(zustand: &mut [u32; 8], daten: &[u8]) {
+    for block in daten.chunks_exact(BLOCK) {
+        sha2::compress256(zustand, &[*GenericArray::from_slice(block)]);
+    }
+}
+
+/// Schließt eine Nachricht von `n` Bytes in `p` ab, der ein Block (der Schlüssel) vorausging: 1-Bit, Nullen,
+/// Länge in Bits. Die Zahl der Bytes bis zum Ende des letzten Blocks.
+fn abschliessen(p: &mut [u8], n: usize) -> usize {
+    let ende = (n + 9).next_multiple_of(BLOCK);
+    p[n] = 0x80;
+    p[ende - 8..ende].copy_from_slice(&((BLOCK + n) as u64 * 8).to_be_bytes());
+    ende
+}
+
+fn ergebnis(zustand: [u32; 8]) -> [u8; 32] {
+    let mut out = [0u8; 32];
+    for (b, w) in out.chunks_exact_mut(4).zip(zustand) {
+        b.copy_from_slice(&w.to_be_bytes());
+    }
+    out
+}
+
 /// Der Schlüssel der Marken: die beiden SHA-256-Zustände nach dem Schlüsselblock von HMAC (je Marke
 /// zwei Blöcke weniger zu rechnen; dieselben Marken).
 #[derive(Clone)]
 pub struct Schluessel {
-    innen: Sha256,
-    aussen: Sha256,
+    innen: [u32; 8],
+    aussen: [u32; 8],
+    verdichten: Verdichter,
 }
 
 impl Drop for Schluessel {
     fn drop(&mut self) {
-        self.innen = Sha256::new();
-        self.aussen = Sha256::new();
+        (self.innen, self.aussen) = ([0; 8], [0; 8]);
+        // sonst dürfte der Übersetzer die Nullen weglassen
+        core::hint::black_box((&mut self.innen, &mut self.aussen));
     }
 }
 
 impl Schluessel {
     fn neu(key: &[u8; 32]) -> Schluessel {
-        let mut k = [0u8; 64];
+        let mut k = [0u8; BLOCK];
         k[..32].copy_from_slice(key);
-        let mut innen = Sha256::new();
-        innen.update(k.map(|b| b ^ 0x36));
-        let mut aussen = Sha256::new();
-        aussen.update(k.map(|b| b ^ 0x5c));
-        Schluessel { innen, aussen }
+        let (mut innen, mut aussen) = (ANFANG, ANFANG);
+        weich(&mut innen, &k.map(|b| b ^ 0x36));
+        weich(&mut aussen, &k.map(|b| b ^ 0x5c));
+        Schluessel {
+            innen,
+            aussen,
+            verdichten: weich,
+        }
     }
 
+    /// HMAC-SHA256 über `teile`, zusammen höchstens ein Sektor und seine Nummer.
     fn hmac(&self, teile: &[&[u8]]) -> [u8; 32] {
-        let mut innen = self.innen.clone();
+        let mut p = [0u8; SEKTOR + BLOCK];
+        let mut n = 0;
         for t in teile {
-            innen.update(t);
+            p[n..n + t.len()].copy_from_slice(t);
+            n += t.len();
         }
-        let mut aussen = self.aussen.clone();
-        aussen.update(innen.finalize());
-        aussen.finalize().into()
+        let ende = abschliessen(&mut p, n);
+        let mut innen = self.innen;
+        (self.verdichten)(&mut innen, &p[..ende]);
+        let mut q = [0u8; BLOCK];
+        q[..32].copy_from_slice(&ergebnis(innen));
+        abschliessen(&mut q, 32);
+        let mut aussen = self.aussen;
+        (self.verdichten)(&mut aussen, &q);
+        ergebnis(aussen)
     }
 }
 
@@ -125,6 +193,12 @@ impl Schluessel {
     pub fn ableiten(haupt: &[u8]) -> Schluessel {
         let h: [u8; 32] = Sha256::digest(haupt).into();
         Schluessel::neu(&Schluessel::neu(&h).hmac(&[b"ultar-integritaet-v1 marken"]))
+    }
+
+    /// Derselbe Schlüssel, der von jetzt an mit `verdichten` rechnet.
+    pub fn mit(mut self, verdichten: Verdichter) -> Schluessel {
+        self.verdichten = verdichten;
+        self
     }
 
     /// Die Marke des Sektors `lba` (logische Nummer) mit dem Chiffretext `ct`.
@@ -254,6 +328,11 @@ pub trait Platte {
     fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler>;
     /// Schreibt `buf.len() / 512` Sektoren ab `sektor`.
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler>;
+    /// Schreibt mehrere Stücke (Sektor, ganze Sektoren; höchstens [`ZUGLEICH`], sie überlappen nicht). Zwischen
+    /// ihnen gilt keine Reihenfolge: eine Platte, die an mehreren Befehlen zugleich arbeitet, bekommt sie zusammen.
+    fn schreiben_viele(&mut self, stuecke: &[(u64, &[u8])]) -> Result<(), Plattenfehler> {
+        stuecke.iter().try_for_each(|(s, b)| self.schreiben(*s, b))
+    }
     /// Flush: macht alles bisher Geschriebene fest. Wer ein Segment beschreibt, das nach einem Abbruch ohnehin
     /// neu angelegt wird (Installer, Werkzeuge auf Abbilddateien), darf hier nichts tun.
     fn sichern(&mut self) -> Result<(), Plattenfehler>;

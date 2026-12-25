@@ -223,7 +223,7 @@ pub struct AppPaths {
     /// (the system's `/data/ultar/locales`, read by every program). `None`: none are taken.
     pub locales_root: Option<PathBuf>,
     /// The installation secret of `ultar-ident` (`ident_secret`; default
-    /// `/data/ultar/ident/secret`): every app gets its per-app id derived from it
+    /// `/run/ultar/ident/secret`): every app gets its per-app id derived from it
     /// ([`crate::ident`]). Read once at start; without it apps start without that id.
     pub ident_secret: PathBuf,
     /// Keys of the system image's own system apps (`image_keys`): the key a release build makes
@@ -528,7 +528,7 @@ mod tests {
     fn the_ident_secret_is_ultar_idents_and_the_launcher_is_in_its_group() {
         let shipped = Config::parse(SHIPPED).unwrap().paths.apps.ident_secret;
         assert_eq!(shipped, crate::ident::default_secret());
-        let key = "ident_secret = \"/data/ultar/ident/secret\"";
+        let key = "ident_secret = \"/run/ultar/ident/secret\"";
         assert!(SHIPPED.contains(key));
         let none = SHIPPED.replacen(key, "", 1);
         assert_eq!(

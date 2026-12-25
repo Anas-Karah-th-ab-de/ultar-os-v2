@@ -1,6 +1,6 @@
 # ultar-tasks – the task manager (app id `tasks`, "Aufgaben") and its service `ultar-taskd`
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-16 · checked against `main` 6498606 · Evidence: Linux (2026-12-16: 7 window tests with a stand-in service, 14 service tests against a made-up `/proc`, the init rule test)
+Status: 2026-12-25 (the list holds still under the pointer, branch `offen/w4-kernb`; Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-16 · checked against `main` 6498606 · Evidence: Linux (2026-12-16: 7 window tests with a stand-in service, 14 service tests against a made-up `/proc`, the init rule test)
 
 ## Purpose
 
@@ -43,6 +43,14 @@ Ultar is proprietary, so **no code** was taken – only the split into these fou
 - Owner of a process: the main pids the launcher and the service manager name, then up the parent
   chain (at most 64 steps), then the user id (an app's own user; a service's user when only that
   service has it). Otherwise "system".
+- **The list holds still while somebody aims at it** (`model::arrange`, `Hold`; found on G1, 2026-12-24: the list sorted
+  by CPU turned under the pointer, and the click chose another process). While the pointer lies over the list no row
+  moves: the values are the new ones, a process that ended keeps its row ("ended", cannot be chosen), a new one comes
+  last. While a process is chosen the others keep their order. The person asking for an order (a click on a column, the
+  search) sorts at once; the choice stays with its process (pid and name – a pid that was given again is another
+  process). Equal values stand by name, then pid. What the person did is handled before a new reading of the same turn
+  (`TasksApp::turn`): the click names a row by its place. Before "End" is carried out the process is looked up again; is
+  it gone, or belongs its pid to another program, nothing is ended.
 - **Ending**: only an app's process, and only through the launcher (`launcher.stop`, same as closing
   the app) after a question in the window. A service's process answers "is the service X" (use the
   Services tab), any other process "belongs to the system". The service never sends a signal.
@@ -65,6 +73,9 @@ Ultar is proprietary, so **no code** was taken – only the split into these fou
   names the service; search and sort; a service change goes to the service and a protected one
   offers no buttons; an app's background program stopped after the question; every button inside
   the window on a phone (ar, de) and without a service it says so; every text in every language.
+  2026-12-25: `model_tests` 5, `tests/window.rs` 10 – with real pointer and touch events: the list under the pointer,
+  a tap in the turn of a new reading, a pid given again; each of the three is red without the change (the tap chose
+  process 3 instead of 2).
   Pictures: `ULTAR_TASKS_SHOTS=<dir>`.
 - `cargo test --locked -p ultar-taskd` (14): `/proc` parsing (stat, meminfo, net/dev, status,
   schedstat), CPU share between two readings, owners through the parent chain, start kinds from the

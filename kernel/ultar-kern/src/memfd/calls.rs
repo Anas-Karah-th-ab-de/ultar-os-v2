@@ -2,7 +2,7 @@
 
 use super::{MemObj, EINVAL, ENOMEM, MFD_ALLOW_SEALING, MFD_CLOEXEC};
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::Ordering;
 
 /// `fallocate(fd, mode, off, len)` on a memory object (`None`: `fd` is none). Mode 0 grows the object
 /// to `off + len` (seals permitting) and gives the range its memory; `FALLOC_FL_KEEP_SIZE` does the
@@ -38,6 +38,6 @@ pub fn create(flags: u64) -> i64 {
     }
     let obj = Arc::new(MemObj::new(flags & MFD_ALLOW_SEALING != 0));
     obj.maker.store(crate::syscall::with(|p| p.tgid).unwrap_or(0), Ordering::Relaxed);
-    let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, Arc::new(AtomicU64::new(0))), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
+    let fd = crate::proc::Fd { kind: crate::proc::FdKind::Mem(obj, crate::ofile::MemFile::new(None, false)), cloexec: flags & MFD_CLOEXEC != 0, flags: 2 };
     crate::syscall::with(|p| p.add_fd(fd, 0)).unwrap_or(-9)
 }

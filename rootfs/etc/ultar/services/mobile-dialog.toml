@@ -16,7 +16,11 @@ syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
 after = ["compositor", "authd", "settingsd"]
-restart = "always"
+# Runs while something is asked, as sysdialog.toml (the band of a ringing call is the lock's and the
+# shell's on the phone).
+wake = ["call:sysdialog", "topic:settings.pending"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "96M"

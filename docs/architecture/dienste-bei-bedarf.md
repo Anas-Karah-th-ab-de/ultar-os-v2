@@ -1,6 +1,6 @@
 # Dienste: gebündelt und nur bei Bedarf
 
-Stand: 24.12.2026 (`updated` merkt sich seinen Zustand, Zweig `offen/w3-kern`) / 23.12.2026 (Zahl der Dienste) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
+Stand: 25.12.2026 (sieben Dienste umgestellt, Zustand „ruht“, Zweig `offen/w4-kernb`) / 23.12.2026 (Zahl der Dienste) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
 
 Vorgabe des Inhabers (02.12.2026): Das System hält nicht viele Dienste im Hintergrund bereit. Es startet, was die Person
 gerade braucht. Verwandte Dienste gehören in ein Bündel; ein **Hauptdienst** ruft seine **Unterdienste** – so geht das
@@ -38,35 +38,57 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Helfer | `agentd` (startet über `launcher.start`, Rolle `Service`) | `ultar-office-agent` (Dienst `office` in der Zelle von Ultar Office) | **gebaut 03.12.**: `restart = "never"`, geht selbst nach 120 s Ruhe; der Helfer lässt ihn bei Bedarf starten. Der Starter kennt für App-Dienste kein Wecken durch Aufruf und startet ihn deshalb zusätzlich einmal nach der Anmeldung. Mit echtem Vermittler und Ersatz-Starter geprüft, unter `ultar-launcher` ungeprüft |
 | Papier, Aufgaben | – | `docsignd`, `stampd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:timestamp"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 60, 120, 60 s (Dienstdateien, 25.12.2026) |
 
-Neun der 68 Dienstdateien haben damit ein `wake` (23.12.2026), alle mit `call:`. Die Auslöser `topic:`, `path:` und `timer:`
-sind gebaut und geprüft, aber von keinem ausgelieferten Dienst benutzt.
+17 der 68 Dienstdateien haben ein `wake` (25.12.2026): 16 nennen `call:`, sechs `topic:`, zwei `path:`, zwei `timer:`.
 
-**Warum `updated` noch kein Zeitgeber-Dienst ist (geprüft am Code, 23.12.2026):** Er hielt drei Dinge nur im Speicher, die nach
-dem Schlafen falsch wären: ob das Netz getaktet ist (`update.network`; unbekannt gilt als getaktet, die automatische
-Aktualisierung bliebe also aus), welche Datenträger er schon angeboten hat (jedes Wecken böte denselben Stick neu an) und
-dass eine Fassung bereitliegt. **Seit 24.12.2026** legt er sie ab
-(`ultar-update/src/runstate.rs`, dazu die Zahl der Anfragen ohne Rechte): in `/run/ultar/updated` (`--run-dir`), nicht auf der
-Platte – nach einem Systemstart kann das Netz ein anderes sein. Fehlt noch: der Dienst selbst muss in Ruhe gehen können
-(er benutzt den Baukasten `ultar-svckit` nicht, also `Client::release` von Hand), dann `wake =
-["call:update", "timer:1h", "topic:volumes.state"]` und Schlafen nur in der Ruhephase, nie während Laden, Schreiben oder
-Probestart. Gewinn: 4,9 MB.
+### Umgestellt am 25.12.2026 (Plan 3.6)
 
-## Dauerläufer heute (38) und Vorschlag
+Alle sieben Dienste, deren Umstellung offen war, können ruhen. Keiner musste Dauerläufer bleiben; was sie wach hält, sagen
+sie selbst (`Service::in_use`, beim Dialogdienst und bei `updated` die eigene Schleife mit `quiet::Quiet`).
+
+| Dienst | läuft, solange | geweckt von | geht nach | für den nächsten Start abgelegt |
+|---|---|---|---|---|
+| `updated` | ein Vorgang läuft, eine Fassung auf Probe ist, oder das Wartungsfenster der Person vorbeiginge, während er schläft (`ultar-update/src/rest.rs`) | Aufruf `update`, Thema `volumes.state` (Datenträger gesteckt), `timer:1h` | 60 s | Netz, angebotene Datenträger, bereitliegende Fassung in `/run/ultar/updated` |
+| `mediad` | ein Abspieler die Wiedergabe hält, Ton zu einem anderen Gerät geht oder von dort kommt, oder ein gekoppeltes Gerät hier spielen darf | Aufruf `media`, Thema `mesh.state` | 60 s | nichts; „es spielt nichts“ steht als behaltenes Thema im Vermittler |
+| `screend` | der Verbund an ist und ein gekoppeltes Gerät das Recht zum Ansehen hat, oder eine Sitzung läuft | Thema `mesh.state`; startet nicht mit dem System | 60 s | nichts |
+| `btd` | ein Bluetooth-Baustein da ist und an sein soll | Aufruf `bluetooth`, Knoten `/dev/ultar/hci*` (Linux: `/sys/class/bluetooth/hci*`) | 60 s | nichts (gekoppelte Geräte liegen ohnehin auf der Platte) |
+| `volumed` | ein abziehbarer Datenträger steckt, eingehängt oder ausgeworfen ist, oder formatiert wird | Aufruf `volumes`, Thema `session.state`, `/media/*` (Linux: `/sys/block/*`), `timer:15m` (wird die Platte voll?) | 20 s | feste Datenträger und die gegebene Warnung in `/run/ultar/volumed` |
+| `mesh` | der Verbund an ist (die anderen Geräte erreichen ihn jederzeit) oder eine Bitte an ein anderes Gerät noch ohne Antwort ist | Aufruf `mesh` (Schalter, Meldung eines Programms) | 60 s | was in den Programmen offen ist, in `/run/ultar/mesh/activities` (0600) |
+| `sysdialog`, `mobile-dialog` | etwas gefragt wird, ein Anruf klingelt oder eine Bildschirmänderung auf „behalten?“ wartet | Aufruf `sysdialog`, Themen `settings.pending` und – am Rechner – `call.state`; starten nicht mit dem System | 60 s | nichts; die Fragen, die inzwischen kamen, hält der Vermittler |
+
+Was dabei galt:
+
+- **Ein Zustand, der gilt, weckt nicht noch einmal.** Der Vermittler fragt nur bei einer Veröffentlichung, die etwas anderes sagt
+  als zuvor. Ohne das weckten sich `mesh.state` und die Dienste, die es hören, im Kreis.
+- **„Ruht“ ist ein eigener Zustand** (`init.status`: `resting`, `uinit status`, App Aufgaben „schläft“): ein Dienst mit Auslöser, der
+  gut endete oder noch nicht gebraucht wurde. Wecken zählt nicht als Neustart. Vorher standen ruhende Dienste als „beendet,
+  3-mal neu gestartet“ da, und der Helfer meldete sie als Störung.
+- **Einstellungen vor dem ersten Blick.** `volumed` und `updated` lesen ihre Einstellungen, bevor sie handeln; `volumed` hängte vorher
+  jeden Stick mit den Vorgaben ein, bis die Einstellungen kamen. Wo der Einstellungsdienst fehlt, bleibt `volumed` wach.
+- **Wer nur etwas mitteilt, wartet nicht** (`Client::tell`): Dateien, Tabelle, PDF und Dateiauswahl sagen dem Verbund, was in ihnen offen
+  ist. Der Aufruf weckt ihn jetzt; bis zu 300 ms Stillstand des Fensters wären das geworden.
+- **Folge für `updated`:** Er hört jetzt das Netz (`net.state`) selbst. Bis dahin sagte ihm niemand, ob es getaktet ist, und unbekannt gilt
+  als getaktet: die automatische Aktualisierung lief auf keinem ausgelieferten Gerät. Mit „automatisch installieren“ in den
+  Einstellungen lädt und installiert ein Gerät seitdem im Fenster 02:00–05:00 UTC.
+
+Prüfung: `tools/wake-e2e` – der echte Dienstverwalter mit den ausgelieferten Dienstdateien und Bus-Regeln, der echte Dienst, dazu der
+Gegenpart (Compositor ohne Bildschirm, ein Bus-Teilnehmer je Kennung). Je Dienst: er geht in Ruhe, jeder Auslöser weckt ihn, der
+weckende Aufruf wird beantwortet, und solange er gebraucht wird, bleibt er. Ohne den Halter des Dienstes ist jede Prüfung rot.
+
+## Dauerläufer und Vorschlag
 
 **Bleiben dauernd (Grundlage):** `bus`, `logd`, `devd`, `seat`, `authd`, `sessiond`, `settingsd`, `launcher`,
-`compositor`, `displayd`, `powerd`, `netd`/`net`, `audiod`, `notifyd`, `updated` (könnte ein Zeitgeber werden).
+`compositor`, `displayd`, `powerd`, `netd`/`net`, `audiod`, `notifyd`. Die Treiberprozesse enden von selbst, wo ihr Gerät fehlt.
 
 **Vorschlag: bei Bedarf, je unter einem Hauptdienst** (noch nicht umgesetzt – jeder Punkt ist ein eigener, zu
 prüfender Schritt):
 
 | Bündel | Hauptdienst | wird Unterdienst | Auslöser |
 |---|---|---|---|
-| Helfer | `agentd` | `llm`, `llmcloud`, `voiced` (Grenze 3 G!) | erste Frage; „Hey KM“ nur, wenn eingeschaltet |
-| Sehen | `captured` (selbst bei Bedarf) | `ocrd`, `screend` | Bildschirmfoto, Text lesen, Fernansicht |
-| Verbund | `mesh` | `screend`, `verbund` | ein gekoppeltes Gerät meldet sich |
+| Helfer | `agentd` | `llm`, `voiced` (Grenze 3 G!) | erste Frage; „Hey KM“ nur, wenn eingeschaltet |
+| Verbund | `mesh` | `verbund` | ein gekoppeltes Gerät meldet sich |
 | Telefon | `call` | `ril`, Modem | nur Geräte mit Mobilfunk; Anruf |
-| Geräte | `devd` | `btd`, `volumed`, `fingerabdruck`, `gnss`, `osk` | Bluetooth an, Datenträger gesteckt, Fingerabdruck eingerichtet, Ortung gefragt, Berührbildschirm ohne Tastatur |
-| Person | `sessiond` | `accountd`, `calendard`, `mediad`, `foreign` | Konto-Einstellungen offen, Kalender geöffnet, etwas spielt, fremdes Programm installiert |
+| Geräte | `devd` | `fingerabdruck`, `gnss`, `osk` | Fingerabdruck eingerichtet, Ortung gefragt, Berührbildschirm ohne Tastatur |
+| Person | `sessiond` | `accountd`, `foreign` | Konto-Einstellungen offen, fremdes Programm installiert |
 
 ## Befund 02.12.: wo der Speicher wirklich liegt
 
@@ -103,7 +125,9 @@ Lesart: Das System ist schon leicht. „Bei Bedarf“ bringt bei den kleinen Die
 `sysdialog` (9 MB, nur für einen Dialog nötig) und `lock` (20 MB, nur gesperrt/angemeldet-aus nötig) – zusammen bis
 etwa **70 MB**. Reihenfolge nach Ertrag und Risiko: `sysdialog` → `lock` → `calld` (kein Mobilfunk am Gerät: gar nicht
 starten) → reine Aufruf-Dienste (`accountd`, `llm-cloud`, `captured`, `screend`, `calendard`, `mediad`) → Dienste mit
-Geräte-Auslöser (`btd`, `volumed`, `mesh`, `updated`: brauchen `path:`/`topic:`/`timer:`).
+Geräte-Auslöser (`btd`, `volumed`, `mesh`, `updated`: brauchen `path:`/`topic:`/`timer:`). Seit 25.12.2026 ruhen davon
+`sysdialog`, `updated`, `mesh` (Verbund aus), `mediad`, `btd` (kein Baustein), `volumed` (kein Stick) und `screend`: nach diesen Zahlen
+27,1 MB; `llm-cloud`, `captured` und `calendard` ruhten schon (7,8 MB).
 
 ## Bewusst wach
 
@@ -128,10 +152,9 @@ vorn“). Einstellungen sind kein behaltenes Thema: ein Dienst, der sie braucht,
    Baukasten ([adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md)).
 2. **Messen** (Speicher und Aufwachen je Dienst im gestarteten System), dann nach Ertrag umstellen: zuerst reine
    Aufruf-Dienste, dabei regelmäßiges Nachsehen durch Ereignisse ersetzen. Halter (`in_use`) dort füllen, wo ein Dienst
-   etwas für jemanden hält (`mediad`, `foreign`, `netd`).
-3. **Gebaut (03.12.):** die Auslöser `topic:` (z. B. gekoppeltes Gerät meldet sich), `path:` (Gerät gesteckt), `timer:` (`updated`) –
-   [adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md) Abschnitt 1. Offen: die Dienste selbst umstellen (`btd`, `volumed`, `mesh`,
-   `updated`, `screend`, `mediad`, `sysdialog`) – je Dienst nach Messung, mit Halter (`in_use`).
+   etwas für jemanden hält (`foreign`, `netd`).
+3. **Gebaut (03.12. und 25.12.):** die Auslöser `topic:`, `path:` (auch mit `*` am Ende für Geräte ohne festen Namen), `timer:` –
+   [adr-wecken-und-ruhe.md](adr-wecken-und-ruhe.md) Abschnitt 1 – und die Dienste, die sie brauchen (Tabelle oben). Offen: am Gerät ansehen.
 4. **Leichtschlaf für Programme** (fremdes Nachrichten-Programm meldet Anruf): braucht Anhalten/Fortsetzen einer Zelle
    und „Daten angekommen“ im Kern – siehe ADR, Stufe 3.
 5. **Sichtbar machen:** `init.status` mit Bündeln; Einstellungen › System zeigt, was gerade warum läuft.

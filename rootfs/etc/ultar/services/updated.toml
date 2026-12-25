@@ -31,7 +31,14 @@ netz = "an"
 dirs = ["/data/ultar/update", "/run/ultar/updated"]
 notify = true
 after = ["bus", "settingsd", "devd"]
-restart = "always"
+# Runs only when it is needed (docs/architecture/dienste-bei-bedarf.md): it starts with the system
+# to confirm a release that is on trial, and ends after a minute in which nobody needed it - never
+# during an operation, and not when the person's window would pass while it sleeps
+# (ultar-update/src/rest.rs counts with this timer). A call, a drive that is put in and the clock
+# (is an automatic run due?) start it again.
+wake = ["call:update", "topic:volumes.state", "timer:1h"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "96M"

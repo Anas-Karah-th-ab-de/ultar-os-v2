@@ -30,7 +30,8 @@ pub const VBLANK_HZ: u64 = 60;
 
 /// What a descriptor maps.
 enum Source {
-    Obj(Arc<MemObj>),
+    /// `true`: a file below a `noexec` mount.
+    Obj(Arc<MemObj>, bool),
     /// Framebuffer `.1`; `true` when opened for writing.
     Fb(bool, u8),
     /// The GPU render node: `off` names one of the opener's buffers (svcdev/dri.rs).
@@ -44,7 +45,7 @@ enum Source {
 /// `mmap` of a memory object or the framebuffer; `None`: the descriptor is neither (or not open).
 pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
     let src = crate::syscall::with(|p| match p.fd(fd as u64).map(|d| (&d.kind, d.flags & 3)) {
-        Some((FdKind::Mem(m, _), _)) => Some(Source::Obj(m.clone())),
+        Some((FdKind::Mem(m, d), _)) => Some(Source::Obj(m.clone(), d.no_exec)),
         Some((FdKind::Fb(f), mode)) => Some(Source::Fb(mode != 0, f.1)),
         Some((FdKind::Dri(d), _)) => Some(Source::Gpu(d.clone())),
         Some((FdKind::Accel(d), _)) => Some(Source::Npu(d.clone())),
@@ -58,12 +59,13 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
     let shared = flags & MAP_TYPE == MAP_SHARED || flags & MAP_TYPE == 3;
     let write = prot & PROT_WRITE != 0;
     let what = match src {
-        Source::Obj(m) => {
+        Source::Obj(_, true) if prot & PROT_EXEC != 0 => return Some(-EPERM),
+        Source::Obj(m, no_exec) => {
             if shared && write && m.seals() & (SEAL_WRITE | SEAL_FUTURE_WRITE) != 0 {
                 return Some(-EPERM);
             }
             if !shared {
-                return Some(copy(addr, len, prot, flags, &m, off));
+                return Some(copy(addr, len, prot, flags, (&m, no_exec), off));
             }
             Backing::of(m, write, off)
         }
@@ -130,8 +132,9 @@ pub(crate) fn map(addr: u64, len: u64, flags: u64, what: Backing) -> i64 {
     .unwrap_or(-ENOMEM)
 }
 
-/// `MAP_PRIVATE` of a memory object: own pages holding a copy of its bytes.
-pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, m: &MemObj, off: u64) -> i64 {
+/// `MAP_PRIVATE` of a memory object: own pages holding a copy of its bytes. `no_exec`: of a file below a
+/// `noexec` mount, never executable afterwards either (`mprotect`).
+pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, (m, no_exec): (&MemObj, bool), off: u64) -> i64 {
     let want = len.min(m.size().saturating_sub(off)) as usize;
     // the copy is whole or the mapping fails: no zeros in place of what could not be read
     let bytes = match m.read(off, want) {
@@ -149,6 +152,9 @@ pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, m: &MemObj, off: 
         }
         if !bytes.is_empty() && !crate::proc::write_user(p.space(), va, &bytes) {
             return -ENOMEM;
+        }
+        if no_exec {
+            (va..va + bytes.len() as u64).step_by(4096).for_each(|a| p.space().mark_noexec_file(a));
         }
         va as i64
     })

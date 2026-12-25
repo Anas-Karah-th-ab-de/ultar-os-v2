@@ -15,7 +15,12 @@ syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
 after = ["compositor", "authd", "settingsd"]
-restart = "always"
+# Runs while something is asked or a call rings (docs/architecture/dienste-bei-bedarf.md). A question
+# (a call of `sysdialog`), a display change that waits for "keep?" and the state of the telephone
+# wake it; the questions that were asked meanwhile are kept for it.
+wake = ["call:sysdialog", "topic:settings.pending", "topic:call.state"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "96M"

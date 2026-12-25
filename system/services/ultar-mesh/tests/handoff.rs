@@ -328,3 +328,33 @@ fn the_app_in_front_is_offered_with_what_it_reported_itself() {
     node.set_front(Some(bare("org.ultar.files")));
     assert_eq!(node.in_front(), Some(&bare("files")));
 }
+
+/// The service ends while the mesh is off; what the apps said is there for its next run, for
+/// this user alone, and only once.
+#[test]
+fn what_the_apps_said_is_there_for_the_next_run() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut w = World::new("kept", &[PHONE, PC]);
+    let file = w.dir.join("activities");
+    let place = Activity {
+        app: "files".into(),
+        title: "Documents".into(),
+        uri: Some("files://documents/".into()),
+        file: None,
+    };
+    w.nodes[0].activities_in(&file);
+    assert_eq!(w.nodes[0].in_front(), None);
+    assert!(w.nodes[0].report("files", Some(place.clone())));
+    w.nodes[0].keep_activities();
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600);
+    // the next run has it, and takes the file away
+    let next = &mut w.nodes[1];
+    next.activities_in(&file);
+    assert_eq!(next.in_front(), Some(&place));
+    assert!(!file.exists());
+    // a file that is not one of these is nothing
+    std::fs::write(&file, b"{").unwrap();
+    next.activities_in(&file);
+    assert_eq!(next.in_front(), None);
+}

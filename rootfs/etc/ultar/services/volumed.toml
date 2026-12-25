@@ -12,10 +12,13 @@ args = [
     "--bus", "/run/ultar/bus/volumed.sock",
     "--media", "/run/ultar/media",
     "--log-socket", "/run/ultar/log/volumed.sock",
+    # what its next run must know: the drives that were always there, the warning given
+    "--run-dir", "/run/ultar/volumed",
 ]
 user = 828
 groups = [832]
 public_dirs = ["/run/ultar/media"]
+dirs = ["/run/ultar/volumed"]
 # right mount: mounting and unmounting the drives; nothing else needs it.
 rights = ["mount"]
 # System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile mount – app and the two
@@ -24,8 +27,14 @@ syscalls = "mount"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
 notify = true
-after = ["bus"]
-restart = "always"
+after = ["bus", "settingsd"]
+# Runs while a drive that can be pulled out is there (docs/architecture/dienste-bei-bedarf.md): it
+# starts with the system to look once. A call, a drive that is put in (Ultar: the kernel mounts it
+# below /media, Linux: a disk in sysfs), another person in front, and the clock (is the disk
+# running full?) wake it.
+wake = ["call:volumes", "topic:session.state", "path:/media/*", "path:/sys/block/*", "timer:15m"]
+idle_stop = 20
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "16M"

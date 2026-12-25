@@ -121,6 +121,45 @@ fn nothing_sleeps_while_a_report_is_missing_or_the_switch_is_off() {
 }
 
 #[test]
+fn who_shows_it_learns_which_app_sleeps_and_which_woke_too_often() {
+    use ultar_bus::messages::launcher::{AppRest, Rest, RestsReply};
+    let fake = FakeGroup::new("rests");
+    let launcher = open_launcher(&fake, true);
+    let said = |rest, wakes| RestsReply {
+        enabled: true,
+        apps: vec![AppRest {
+            app: CHAT.into(),
+            rest,
+            wakes,
+        }],
+    };
+    assert_eq!(launcher.rests(), said(Rest::Awake, 0));
+    put_chat_away(&launcher);
+    // the launcher of these tests allows two wake-ups a minute
+    for n in 1..=3 {
+        tick(&launcher, 31);
+        assert_eq!(launcher.rests(), said(Rest::Asleep, n - 1));
+        fake.set("ultar.wake", "1\n");
+        launcher.sleep_data("/apps/foreign.apk-chat/ui");
+        fake.set("ultar.wake", "0\n");
+        assert_eq!(fake.freeze(), "0");
+        let rest = if n < 3 { Rest::Awake } else { Rest::Throttled };
+        assert_eq!(launcher.rests(), said(rest, n));
+    }
+    tick(&launcher, 4000);
+    assert_eq!(launcher.rests(), said(Rest::Throttled, 3));
+    // the person opens it: nothing to complain about any more
+    launcher.sleep_report(Seen::Windows, &apps(&[CHAT]));
+    assert_eq!(launcher.rests(), said(Rest::Awake, 3));
+    // an app that ended is not named, and where nothing sleeps nobody is
+    let key = (AppId::new(CHAT).unwrap(), Role::Ui);
+    lock(&launcher.core).instances.get_mut(&key).unwrap().state = InstanceState::Stopped;
+    assert_eq!(launcher.rests().apps, []);
+    let launcher = open_launcher(&FakeGroup::new("rests-off"), false);
+    assert_eq!(launcher.rests(), RestsReply::default());
+}
+
+#[test]
 fn an_instance_that_is_not_simply_running_does_not_sleep() {
     let key = (AppId::new(CHAT).unwrap(), Role::Ui);
     for state in [InstanceState::Starting, InstanceState::Stopping] {

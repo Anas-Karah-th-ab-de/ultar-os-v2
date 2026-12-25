@@ -7,15 +7,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 W="$(mktemp -d)"; trap 'rm -rf "$W"' EXIT
-cargo build --release -q -p ultar-ext4grow
+# HOST_BIN=<folder> (vorbau.sh programme): programs for this computer, already built
+[ -n "${HOST_BIN:-}" ] || { cargo build --release -q -p ultar-ext4grow; HOST_BIN=target/release; }
 mkdir "$W/tree"; echo "ultar grow probe" > "$W/tree/probe.txt"
 mke2fs -q -t ext4 -N 256 -d "$W/tree" "$W/fs.img" 32M
 truncate -s 1G "$W/fs.img"
-target/release/ultar-ext4grow "$W/fs.img" | grep -q "^grown" || { echo "FAIL  ultar-ext4grow did not grow"; exit 1; }
+"$HOST_BIN/ultar-ext4grow" "$W/fs.img" | grep -q "^grown" || { echo "FAIL  ultar-ext4grow did not grow"; exit 1; }
 e2fsck -fn "$W/fs.img" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the growth"; exit 1; }
 python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/fs.img"
 QARGS="-drive file=$W/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=600 \
-  timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/growtest /data" > "$W/log" 2>&1 || true
+  timeout 900 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "/bin/growtest /data" > "$W/log" 2>&1 || true
 fail=0
 grep -aq "GROWTEST: ALLES OK" "$W/log" || { echo "FAIL  GROWTEST"; grep -a "FEHLER\|ok  " "$W/log" | tail -8; fail=1; }
 grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }

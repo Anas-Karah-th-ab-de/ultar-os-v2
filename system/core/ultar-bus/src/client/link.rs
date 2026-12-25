@@ -10,7 +10,7 @@ use crate::message::{decode, encode};
 use crate::sync::{lock, wait_timeout};
 use crate::wire::{
     read_envelope, read_preamble, write_envelope, write_preamble, Envelope, Hello, Kind, Welcome,
-    FLAG_RETAIN, PROTOCOL_VERSION,
+    FLAG_RETAIN, FLAG_WITH_SENDER, PROTOCOL_VERSION,
 };
 use std::collections::HashMap;
 use std::net::Shutdown;
@@ -396,6 +396,14 @@ impl Inner {
     }
 
     fn on_event(&self, envelope: Envelope) {
+        if envelope.flags & FLAG_WITH_SENDER != 0 {
+            for slot in lock(&self.subscriptions).iter() {
+                if slot.pattern.matches(&envelope.target) {
+                    slot.push(SubscriptionItem::Ended(envelope.target.clone()));
+                }
+            }
+            return;
+        }
         let event = RawEvent {
             topic: envelope.target,
             version: envelope.version,

@@ -27,7 +27,12 @@ rights = ["net_admin", "bluetooth", "input_inject"]
 dirs = ["/data/ultar/bluetooth"]
 notify = true
 after = ["bus"]
-restart = "always"
+# Runs while there is a controller that is wanted on (docs/architecture/dienste-bei-bedarf.md): it
+# starts with the system to look, and ends where there is none or Bluetooth is off. A call, or a
+# controller that is put in, wakes it (Ultar: the controller's node, Linux: the controller in sysfs).
+wake = ["call:bluetooth", "path:/dev/ultar/hci*", "path:/sys/class/bluetooth/hci*"]
+idle_stop = 60
+restart = "on-failure"
 
 [cgroup]
 "memory.max" = "16M"

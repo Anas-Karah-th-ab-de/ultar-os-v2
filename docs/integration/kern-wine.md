@@ -1,6 +1,6 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Status: 2026-12-24 (Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
+Status: 2026-12-24 (shared mappings by file, branch `offen/w4-kernb`; Wine on the kernel, runs in QEMU) / 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
 ## Purpose
 
@@ -24,7 +24,7 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 |---|---|---|
 | Address wishes | `mmap` takes a free hint; `MAP_FIXED_NOREPLACE` gives that address or `EEXIST` (never another one); `MAP_FIXED` replaces what lies there (pages, reservations, shared mappings); `MAP_32BIT` places below 2 GiB; 64 GiB `MAP_NORESERVE` reservations | winetest placement |
 | Partial `munmap`/`mremap` | a page out of the middle, the rest stays; `mremap` grows in place when the space behind is free (also without `MREMAP_MAYMOVE`, as Linux), else `ENOMEM`/moves; `munmap` and `MAP_FIXED` skip page-table levels without own tables (a 64 GiB range is gone in a few steps) | winetest, fenstertest K13 |
-| Second low window | `0x7c000000–0x80000000` belongs to processes (Wine's preloader at `0x7d400000`, Windows' shared user data at `0x7ffe0000`) when the firmware map holds only free memory there, the framebuffer, the firmware stack and no device memory (PCI BARs, ECAM) lie there; then the kernel never allocates from it. The boot lines say whether it is open (`[speicher] Fenster …`). A lazy page in a low window replaces the kernel's 2 MiB page of that window (the user access meets a present page without the user bit: handled like an absent one, its TLB entry flushed) | winetest, boot line |
+| Second low window | `0x7c000000–0x80000000` belongs to processes (Wine's preloader at `0x7d400000`, Windows' shared user data at `0x7ffe0000`) when the firmware map holds only free memory there, the framebuffer, the firmware stack and no device memory (PCI BARs, ECAM) lie there; then the kernel never allocates from it. The boot lines say whether it is open (`[speicher] Fenster …`). With KPTI it is always open: a program's pages there hang in its own view ("Room below 4 GiB"). A lazy page in a low window replaces the kernel's 2 MiB page of that window (the user access meets a present page without the user bit: handled like an absent one, its TLB entry flushed) | winetest, boot line |
 | Fault information | `si_addr`, `si_code` (`SEGV_MAPERR`/`SEGV_ACCERR`) and `REG_CR2` in the signal frame; a fatal exception other than a page fault logs its error code and the instruction's bytes | winetest |
 | `/proc/<pid>/maps` | the own group's ranges in the Linux layout: reservations, shared mappings, mapped pages outside them, `[stack]`, `[heap]`; glibc's `pthread_getattr_np` (ART's thread stack) finds the main stack | winetest |
 
@@ -44,7 +44,7 @@ Each part has a check in `kernel/ultar-kern/user/winetest.c` (`tools/kern-test/w
 
 | Part | Behaviour | Check |
 |---|---|---|
-| `MAP_SHARED` of files | one memory object per file while it is mapped: two mappings, `read`/`pread` and `write`/`pwrite` of that file and a forked child see each other's bytes; `msync` (and `munmap`, the last unmap) writes the file back; `EACCES` for a writable mapping of a read-only descriptor, `EPERM` for executable on `noexec`. apt's cache is no longer rebuilt on every run | winetest (`/tmp`, `/data` when writable) |
+| `MAP_SHARED` of files | one memory object per file while it is mapped: two mappings, `read`/`pread` and `write`/`pwrite` of that file and a forked child see each other's bytes; `msync` (and `munmap`, the last unmap) writes the file back – to the name it has by then, nowhere when it was removed or replaced; `fsync` stores what a mapping changed and `msync` reports `EIO` (since 2026-12-24, `kernel-ext4.md` "Ein Deskriptor steht für die Datei"); `EACCES` for a writable mapping of a read-only descriptor, `EPERM` for executable on `noexec`. apt's cache is no longer rebuilt on every run | winetest (`/tmp`, `/data` when writable) |
 | `statfs` on an ext4 | the file system's own block size, blocks, free and available blocks, inodes and free inodes (it showed the machine's memory: a program checking for room before it writes saw the wrong numbers) | ext4test |
 | `ENOSPC` on a half-empty disk | the ext4 writer stores a file as a whole and copies it (new blocks, then the old ones are freed) – a file larger than the free space could never be changed again. Without room for the copy it now writes into the file's own blocks (more only for growth, the rest freed; the inode changes last – a stop while it writes leaves a mix of old and new bytes, the file system stays consistent). A failed allocation no longer counts its blocks free twice in the superblock | ext4test (64 MiB file changed with less free space), e2fsck clean |
 
@@ -101,10 +101,45 @@ pipe and returned; now a blocking `writev` waits for room and goes on with the r
 later step hung. Since then on the kernel (QEMU/KVM, G2): `cmd`, `msiexec` 7-Zip x64, `7z.exe`, the 32-bit NSIS
 installer of Notepad++ x64 (`foreign-e2e.sh WIN_EXE=`). `wineboot -i` still ends with code 1 (0 on Linux).
 
-Still open: room below 4 GiB. The kernel maps physical memory 1:1 at its physical addresses, so below 4 GiB only
-the windows are free for processes (about 250 MiB at `0x400000`, 1 GiB at `0x10000000` on machines with 4 GiB or
-more, 64 MiB at `0x7c000000`). Small 32-bit programs such as installers fit there; large ones need the kernel's
-direct map in the upper half (OFFEN-PLAN 3.16).
+### Room below 4 GiB (OFFEN-PLAN 3.16, 2026-12-24)
+
+**What there is.** The kernel maps physical memory 1:1 at its physical addresses, so below 4 GiB only the windows are free
+for processes: `0x400000–0x10000000` always, `0x10000000–0x50000000` on machines with 4 GiB of usable memory or more,
+`0x7c000000–0x80000000` where the firmware left it free. The first two lie side by side and are one piece since
+2026-12-24: **1276 MiB in one piece** with 4 GiB or more, 252 MiB with less (`fremdtest` measures it in both sizes,
+`fremd-kern.sh`; before, 1024 MiB). Installers and ordinary 32-bit programs fit; one that wants most of the 2 GiB a
+32-bit Windows gives does not. `/proc/ultar_low_mb` is what a program should plan with: this piece, but with less than
+4 GiB of memory never more than 252, also where KPTI (below) leaves a program all of it – Android asks for 4 GiB.
+
+**The search** for a place (`MAP_32BIT`) goes once over what is mapped (`AddrSpace::gap_at`) instead of trying every
+64 KiB against every mapping: 3000 mappings in a few hundred ms instead of many seconds (`fremdtest`). Wine's own
+search still tries 64 KiB at a time from outside; each try is one short call.
+
+**How the rest is won.** Two ways were looked at. The first is not safe as one step of a release wave: it changes what every
+access of the kernel to memory rests on. The second is built.
+
+1. *The direct map in the upper half* (as Linux). Every place where a physical address is used as a pointer has to go
+   through `phys_to_virt` and back: 430 casts in 95 files, and in the drivers the pointer to a buffer **is** the address the
+   device gets. Order: (a) two functions `virt(pa)`/`phys(ptr)`, identity at first, and a check in `ultar-check` that forbids
+   other casts, file by file; (b) DMA buffers as a type that carries both addresses; (c) the map additionally at the
+   new place, `virt` points there; (d) the kernel image, its stacks and the entry code to the upper half (linker,
+   KASLR range, `wx.rs`); (e) the 1:1 map stays only for the start of the other cores and firmware calls. Until (d) nothing
+   is won for programs; after it all of the lower half is free and the windows cost no memory.
+2. *Only the program's view* – **built with KPTI, 2026-12-24.** With KPTI a process has two tables; the program's one holds
+   nothing of the kernel but the entry pages, and the kernel never touches memory at a program's own address (there is no
+   `stac` in it, every access goes through `translate`/`writable_page`). So below the upper user area the pages of a
+   program hang in **its** view alone (`paging/sicht.rs`, `AddrSpace::top`) while the kernel's view keeps the 1:1 map. The shadow
+   tables that mixed both are gone. All windows are open, from 64 KiB on, whatever the firmware keeps there and however little
+   memory there is (only with less than 1.25 GiB the kernel's image itself lies in the big one, and it stays closed) – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
+   of 256 MiB –, and they cost no memory: with 4 GiB or more 1 GiB returns to the machine (`mem.rs`).
+   Where a processor has no Meltdown, KPTI is off as before; `an` in the file `\ultar\kpti` on the start partition switches it on, at
+   the price measured for `fork` in `kernel-memory-groups.md`, Design 12.
+   *What stays closed:* `0x50000000–0x7c000000` and everything from 2 GiB on. The entry pages lie inside the kernel's image, and a
+   program that got everything else would find them by trying: the whole range the image can lie in stays closed, or KASLR
+   is lost. One piece of nearly 2 GiB would be possible with the image always between 2 and 4 GiB in this mode; its place
+   then has 19.0 bits instead of 19.4 – the owner's decision, not made here.
+
+Way 1 is what frees the rest on every processor; it waits for the DMA type in the drivers.
 
 ### Limits (as of 2026-11-28; WoW64 re-checked 2026-12-15 against `main` 3fe4984c7)
 

@@ -11,7 +11,7 @@
 //! The low windows of the user half (paging.rs: programs bound to fixed addresses 4–256 MiB, Wine's
 //! 0x7c00_0000–0x8000_0000) are never taken, and the big window under 2 GiB (Android runtime,
 //! 256 MiB–1.25 GiB) only when nothing else is free – there the window is closed anyway (it opens only
-//! with 4 GiB of memory). Entropy: one of about 700 000 places (1.25–1.94 GiB and 2–4 GiB in 4-KiB steps, about 19.4 bits;
+//! with 4 GiB of memory, and with KPTI only when the kernel does not lie there, `kpti::init`). Entropy: one of about 700 000 places (1.25–1.94 GiB and 2–4 GiB in 4-KiB steps, about 19.4 bits;
 //! Linux x86-64: 9 bits; until 14.12.2026 2-MiB steps, 10.4 bits, SA-3 N-04), on small machines about
 //! 260 000 (18 bits). Nothing in the kernel needs a coarser alignment: no static is aligned above
 //! 4 KiB, and W^X (`paging/wx.rs`) splits every 2-MiB block the image touches into 4-KiB pages.
