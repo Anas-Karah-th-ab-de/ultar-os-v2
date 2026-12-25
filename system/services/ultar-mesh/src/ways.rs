@@ -19,8 +19,9 @@ pub const OVERDUE: Duration = Duration::from_secs(8);
 const CLOSER_EVERY: Duration = Duration::from_secs(30);
 /// Devices remembered at most: anybody in the local network can announce ids.
 const MANY: usize = 256;
-/// After this long without a word the kernel asks the other end of a channel whether it is there,
-const QUIET: Duration = Duration::from_secs(15);
+/// After this long without a word the kernel asks the other end of a channel whether it is there –
+/// and this device sends a word of its own (`Runtime::tick`),
+pub const QUIET: Duration = Duration::from_secs(15);
 /// so often,
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// and gives the channel up when nothing answered for this long in all.
@@ -154,7 +155,9 @@ impl Turns {
 }
 
 /// A device whose power or network goes says no goodbye, and a connection nobody writes to would
-/// stand for ever: the kernel asks for itself and ends the connection after [`GONE`].
+/// stand for ever: the kernel asks for itself and ends the connection after [`GONE`]. Ultar's own
+/// kernel takes these wishes and does nothing (`ultar-kern/src/sockopt.rs`); there the word this
+/// device sends every [`QUIET`] stays unanswered, and the kernel gives up after some 30 s.
 pub(crate) fn notice_loss(stream: &TcpStream) {
     use rustix::net::sockopt;
     let _ = sockopt::set_socket_keepalive(stream, true);

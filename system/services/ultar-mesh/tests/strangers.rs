@@ -4,10 +4,12 @@ mod common;
 use common::net::{addr, dev, dir, pair, paired, until, Dev};
 use std::io::{ErrorKind, Read};
 use std::net::TcpStream;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::DeviceKind;
+use ultar_mesh::net::{Net, NetEvent};
 use ultar_mesh::secure::{self, Channel, Keys};
-use ultar_mesh::ways::{STRANGERS, STRANGE_FRAMES};
+use ultar_mesh::ways::{QUIET, STRANGERS, STRANGE_FRAMES};
 use ultar_mesh::wire::Frame;
 
 /// A device nobody knows, with a channel to `own`.
@@ -101,5 +103,43 @@ fn a_stranger_that_asks_without_end_is_cut_off() {
         answers += u32::from(frame == Frame::PairRefused);
     }
     assert!((1..=STRANGE_FRAMES).contains(&answers), "{answers}");
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// Ultar's own kernel asks nobody whether he is there still, whatever `notice_loss` wishes: only
+/// something that was sent and stays unanswered ends the channel of a device that went without a
+/// word. Without that a phone that left the house was not looked for at the relay.
+#[test]
+fn a_word_goes_over_a_quiet_channel() {
+    let d = dir("strangers-word");
+    let mut own = dev(&d, "own", DeviceKind::Desktop, None);
+    own.rt.tick(Instant::now());
+    let (tx, heard) = mpsc::channel();
+    let bind = "127.0.0.1:0".parse().unwrap();
+    let other = Net::start(Keys::generate().unwrap(), bind, None, tx).unwrap();
+    other.connect(addr(&own));
+    until(&mut [&mut own], "it is here", |d| strangers(d[0]) == 1);
+    let now = Instant::now();
+    let word = |time: Duration| {
+        let end = Instant::now() + time;
+        let left = || end.saturating_duration_since(Instant::now());
+        std::iter::from_fn(|| heard.recv_timeout(left()).ok()).any(|event| {
+            let frame = match event {
+                NetEvent::Frame { frame, .. } => frame,
+                _ => return false,
+            };
+            matches!(frame, Frame::JobAlive { id } if id.is_empty())
+        })
+    };
+    let (soon, late) = (Duration::from_millis(300), Duration::from_secs(5));
+    assert!(!word(soon), "nothing yet");
+    own.rt.tick(now + QUIET);
+    assert!(word(late), "no word after {QUIET:?}");
+    own.rt.tick(now + QUIET + Duration::from_secs(1));
+    assert!(!word(soon), "not all the time");
+    own.rt.tick(now + 2 * QUIET);
+    assert!(word(late), "no second word");
+    // nobody answers it, and it changes nothing here either
+    assert_eq!(strangers(&own), 1);
     std::fs::remove_dir_all(d).unwrap();
 }
