@@ -9,7 +9,7 @@ mod persons;
 mod stand_ins;
 
 use stand_ins::{auth, my_uid, services};
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
