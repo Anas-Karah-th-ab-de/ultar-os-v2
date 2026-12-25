@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::geom::Rect;
+use ultar_compositor::wm::Snap;
 use ultar_compositor::{Compositor, Config, MonotonicClock};
 use ultar_files::action::Target;
 use ultar_files::fs::Fs;
@@ -20,6 +21,7 @@ use ultar_files::window::{turn, with_app};
 use ultar_files::{App, Mode, Ports};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, PointerButton};
 use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::proto::WindowState;
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -205,11 +207,9 @@ struct Two {
     left: Files,
     right: Files,
     screen: Screen,
+    /// Where the content of each lies on the screen.
+    at: [Rect; 2],
 }
-
-/// Where the contents of the two windows begin on the screen.
-const LEFT: (i32, i32) = (40, 120);
-const RIGHT: (i32, i32) = (1240, 120);
 
 fn two(places: &Places) -> Two {
     let screen = Screen::new();
@@ -217,21 +217,34 @@ fn two(places: &Places) -> Two {
         left: Files::new(&screen, &places.0, "files://documents/"),
         right: Files::new(&screen, &places.0, "files://downloads/"),
         screen,
+        at: [Rect::default(); 2],
     };
+    // each fills half of the screen, as with Super and an arrow
     two.until("both windows are shown", |two| {
-        let sizes = two.screen.ask(|comp| {
+        let shown = two.screen.ask(|comp| {
+            let windows = comp.state.windows.iter();
+            windows.filter(|w| w.mapped).count()
+        });
+        shown == 2
+    });
+    two.screen.ask(|comp| {
+        for (i, half) in [Snap::Left, Snap::Right].into_iter().enumerate() {
+            let state = WindowState::Normal;
+            comp.state.set_window_state(i, state, Some(half));
+        }
+    });
+    two.until("each fills its half", |two| {
+        let contents = two.screen.ask(|comp| {
             let windows = comp.state.windows.iter();
             windows.map(|w| w.content()).collect::<Vec<Rect>>()
         });
-        sizes.len() == 2 && sizes.iter().all(|r| r.w > 500 && r.h > 300)
-    });
-    two.screen.ask(|comp| {
-        for (window, at) in comp.state.windows.iter_mut().zip([LEFT, RIGHT]) {
-            let content = window.content();
-            window.frame.x += at.0 - content.x;
-            window.frame.y += at.1 - content.y;
-            assert!(content.w < RIGHT.0 - LEFT.0, "{content:?}");
-        }
+        two.at.copy_from_slice(&contents);
+        let [left, right] = &two.at;
+        let drawn = |f: &mut Files| f.window.ui_mut().size().w;
+        let sizes = [drawn(&mut two.left), drawn(&mut two.right)];
+        let same = |r: &Rect, w: f32| (r.w as f32 - w).abs() < 1.0;
+        let beside = left.x + left.w <= right.x;
+        beside && same(left, sizes[0]) && same(right, sizes[1])
     });
     two
 }
@@ -253,11 +266,22 @@ impl Two {
         }
     }
 
-    /// Drags from `from` in the left window to `to` in the right one and lets go there.
-    fn drag(&mut self, from: &Target, to: (f64, f64)) {
+    /// A place in the left (0) or right (1) window, on the screen.
+    fn on_screen(&self, window: usize, place: (f64, f64)) -> (f64, f64) {
+        let at = &self.at[window];
+        (place.0 + f64::from(at.x), place.1 + f64::from(at.y))
+    }
+
+    /// The empty room below the items of a window.
+    fn room(&self, window: usize) -> (f64, f64) {
+        let at = &self.at[window];
+        self.on_screen(window, (f64::from(at.w) * 0.7, f64::from(at.h) * 0.8))
+    }
+
+    /// Drags from `from` in the left window to the place `end` of the screen and lets go there.
+    fn drag(&mut self, from: &Target, end: (f64, f64)) {
         let from = self.left.place(from).expect("the item is shown");
-        let start = (from.0 + f64::from(LEFT.0), from.1 + f64::from(LEFT.1));
-        let end = (to.0 + f64::from(RIGHT.0), to.1 + f64::from(RIGHT.1));
+        let start = self.on_screen(0, from);
         self.screen.point(start.0, start.1);
         self.turns(3);
         self.screen.press(true);
@@ -285,8 +309,8 @@ fn an_item_goes_to_the_folder_shown_in_the_other_window() {
     places.write("documents/bleibt.txt", "two");
     places.write("downloads/da.txt", "three");
     let mut two = two(&places);
-    // over the empty room right below the items
-    two.drag(&item("Bericht.txt"), (400.0, 380.0));
+    let room = two.room(1);
+    two.drag(&item("Bericht.txt"), room);
     two.until("the file is in Downloads", |_| {
         places.text("downloads/Bericht.txt").is_some()
     });
@@ -313,6 +337,7 @@ fn several_marked_items_go_into_the_folder_under_the_pointer() {
     with_app(&mut left.window, &mut left.app, |app| app.rebuild()).unwrap();
     two.turns(3);
     let folder = two.right.place(&item("Reise")).unwrap();
+    let folder = two.on_screen(1, folder);
     two.drag(&item("b.txt"), folder);
     two.until("both files are in the folder", |_| {
         let there = |n: &&str| places.text(&format!("downloads/Reise/{n}")).is_some();
@@ -327,18 +352,20 @@ fn a_drag_that_comes_back_or_ends_nowhere_changes_nothing() {
     let places = Places::new("nowhere");
     places.write("documents/Bericht.txt", "one");
     let mut two = two(&places);
-    // far below both windows
-    two.drag(&item("Bericht.txt"), (400.0, 860.0));
-    // and back over its own folder
-    let back = f64::from(LEFT.0 - RIGHT.0) + 400.0;
-    two.drag(&item("Bericht.txt"), (back, 380.0));
+    // on the title bar of the other window: outside the content of both
+    let title = f64::from(two.at[1].y) - 10.0;
+    let (x, _) = two.room(1);
+    two.drag(&item("Bericht.txt"), (x, title));
+    // and in the room of its own folder
+    let own = two.room(0);
+    two.drag(&item("Bericht.txt"), own);
     two.turns(30);
     assert_eq!(places.text("documents/Bericht.txt").unwrap(), "one");
     let downloads = std::fs::read_dir(places.0.join("downloads")).unwrap();
     assert_eq!(downloads.count(), 0);
     // the window works on: the item can still be chosen with a click
     let at = two.left.place(&item("Bericht.txt")).unwrap();
-    let (x, y) = (at.0 + f64::from(LEFT.0), at.1 + f64::from(LEFT.1));
+    let (x, y) = two.on_screen(0, at);
     two.screen.point(x, y);
     two.screen.press(true);
     two.screen.press(false);

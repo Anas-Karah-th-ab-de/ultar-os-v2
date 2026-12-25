@@ -245,7 +245,7 @@ fn a_new_tab_begins_on_the_start_page() {
     assert_eq!(app.state.sides.over.page, Page::Start);
     let said = |app: &App, i: usize| {
         let tab = node(app, &Target::Tab(i));
-        let name = app.ui.accessible_name(tab).unwrap();
+        let name = app.ui.a11y_node(tab).unwrap().name.unwrap();
         name.resolve(app.ui.translator()).into_owned()
     };
     assert_eq!((said(&app, 0).as_str(), said(&app, 1).as_str()), ("Dokumente", "Start"));
@@ -268,7 +268,7 @@ fn a_folder_that_somebody_else_changes_is_shown_as_it_is() {
     let mut app = window(&root, Lang::En, false);
     app.state.selected = vec!["b.txt".into()];
     app.rebuild().unwrap();
-    let mut until = |app: &mut App, name: &str, shown: bool| {
+    let until = |app: &mut App, name: &str, shown: bool| {
         for _ in 0..200 {
             app.poll().unwrap();
             if app.state.item(name).is_some() == shown {
