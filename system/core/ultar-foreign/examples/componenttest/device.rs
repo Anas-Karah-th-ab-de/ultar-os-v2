@@ -11,6 +11,7 @@ use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_foreign::component::{self as service, Found};
 use ultar_foreign::jobs::Ctx;
 use ultar_foreign::layout::{area_ok, field_in};
+use ultar_sys::machine::disk_flushes;
 
 /// The version of the area that is there, and of the one that takes its place.
 pub const OLD: &str = "26.04.1";
@@ -169,13 +170,6 @@ pub fn no_room(device: &Device, files: usize) {
     device.only(NEW, files);
 }
 
-/// The disk's flushes so far (`/proc/diskstats`, field 18).
-fn flushes() -> u64 {
-    let text = std::fs::read_to_string("/proc/diskstats").unwrap_or_default();
-    let field = |line: &str| line.split_whitespace().nth(18)?.parse::<u64>().ok();
-    text.lines().filter_map(field).sum()
-}
-
 /// How long an area takes: one of `files` files, or the archive of a real one on the drive already.
 pub fn time(device: &Device, files: usize, real: Option<Says>) {
     let found = match real {
@@ -186,14 +180,14 @@ pub fn time(device: &Device, files: usize, real: Option<Says>) {
         }
     };
     let steps = RefCell::new(Vec::new());
-    let (start, flushed) = (Instant::now(), flushes());
+    let (start, flushed) = (Instant::now(), disk_flushes());
     let progress = |step, percent| {
         if step == Step::Install {
             steps.borrow_mut().push((percent, start.elapsed()));
         }
     };
     let done = service::put_in_place(device.ctx, &found, device.dir, &progress);
-    let (all, flushed) = (start.elapsed(), flushes() - flushed);
+    let (all, flushed) = (start.elapsed(), disk_flushes() - flushed);
     done.or_fail("install");
     let at = |percent| match steps.borrow().iter().find(|(p, _)| *p == percent) {
         Some((_, at)) => *at,
