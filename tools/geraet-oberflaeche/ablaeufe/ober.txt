@@ -1,0 +1,75 @@
+# Oberfläche: Browser, Texteditor, Entwicklerzugang, Kamerarecht, Leiste, Sprache, Hintergrund, Zwischenablage, Termin
+# (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9, 1.5, 11.12, 11.14). Das Skript geraet-ober.sh legt vorher alles hin, sieht zu
+# und urteilt am Ende; dazu urteilt jeder Abschnitt selbst. Ganz fahren: Abschnitt „urteil“ prüft, was die anderen getan haben.
+# Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet. Am G1 ist alles schneller als in der VM: die Fristen sind nur Obergrenzen.
+
+== 2.10b Fragen der Seite, Dateien, Rechtsklick, Zeilen beim Einfügen, Schriften
+anmelden
+root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh vorher pruefer
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096
+taste enter
+# Zeile 9 (Schriften) prüft sich selbst
+warte 1 von 8 :: 180
+taste super+hoch
+pause 2
+klick =Apfel
+warte Option wählen :: 60
+klick =Birne
+warte 2 von 8 :: 60
+klick =Fragen
+warte Eine Meldung der Seite :: 60
+foto meldung
+klick =OK
+warte Weiter? :: 60
+klick =OK
+warte Bitte hallo eingeben :: 60
+text hallo
+klick =OK
+warte 3 von 8 :: 60
+# die Knöpfe der Engine selbst sind englisch
+klick Choose Files
+warte probe-eins.txt :: 120
+klick probe-eins.txt
+klick =Auswählen
+warte Weitere Datei :: 120
+klick =Weitere Datei
+warte probe-zwei.txt :: 120
+klick probe-zwei.txt
+klick =Auswählen
+warte gewählt: 2 :: 120
+klick =Fertig
+warte 4 von 8 :: 60
+rechts =Link
+klick =Linkadresse kopieren
+pause 1
+klick =Link @150,0
+taste strg+v
+warte 5 von 8 :: 60
+rechts =Link @5,57
+klick Bild speichern unter
+warte speichern als :: 120
+foto speichern
+klick =Downloads
+klick =Speichern
+warte Bild gespeichert :: 60
+klick Drei Zeilen kopieren @360,0
+taste strg+a
+taste strg+c
+pause 1
+klick und hier einfügen @360,0
+taste strg+v
+warte 6 von 8 :: 60
+klick hier auch einfügen @360,0
+taste strg+v
+warte 7 von 8 :: 60
+klick =Ausschnitt 6
+taste strg+a
+rechts =Ausschnitt 6
+klick =Ausschneiden
+warte Probe fertig: 8 von 8 :: 60
+foto fertig
+root? ok ok ok ok ok ok ok ok :: for i in 1 2 3 4 6 7 8 9; do grep -oE "/m/$i/[a-z]*" /data/ultar/ober-probe/seite.log | tail -1 | cut -d/ -f4; done | tr "\n" " "
+root? gleich :: find /data/ultar/areas/downloads -name 'probe-bild*' -exec cmp {} /data/ultar/ober-probe/www/probe-bild.png \; -exec echo gleich \;
