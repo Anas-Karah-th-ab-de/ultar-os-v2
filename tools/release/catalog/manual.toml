@@ -19,7 +19,7 @@ ar = "دليل Ultar OS للقراءة: الأقسام، البحث، اللغة
 en = "The Ultar OS handbook to read: sections, search, language, ask the assistant."
 de = "Das Handbuch von Ultar OS zum Lesen: Abschnitte, Suche, Sprache, den Assistenten fragen."
 [app.description]
-ar = "يعرض دليل النظام مقسّماً إلى مجموعات، مع البحث وتغيير اللغة؛ ما هو مخطَّط يظهر كمخطَّط. «اسأل المساعد عن هذا» يفتح المساعد وفيه السؤال، وأنت ترسله."
+ar = "يعرض دليل النظام مقسّماً إلى مجموعات، مع البحث وتغيير اللغة؛ ما هو مخطَّط يظهر كمخطَّط. «سؤال المساعد عن هذا» يفتح المساعد وفيه السؤال، وأنت ترسله."
 en = "Shows the system's handbook in groups, with search and a choice of language; what is planned shows as planned. \"Ask the assistant about this\" opens the assistant with the question in it; you send it."
 de = "Zeigt das Handbuch des Systems in Gruppen, mit Suche und Wahl der Sprache; Geplantes steht als geplant da. „Den Assistenten dazu fragen“ öffnet den Assistenten mit der Frage darin; du sendest sie."
 [[app.permissions]]
