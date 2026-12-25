@@ -56,7 +56,7 @@ mod tests {
     fn the_memory_there_is_comes_from_the_kernels_report() {
         let report = "MemTotal:         393216 kB\nMemFree:          300000 kB\n";
         assert_eq!(total(report), Some(384 << 20));
-        for other in ["", "MemFree: 1 kB\n", "MemTotal: much kB\n", "MemTotal: 7\n"] {
+        for other in ["", "MemFree: 1 kB\n", "MemTotal: x kB\n", "MemTotal: 7\n"] {
             assert_eq!(total(other), None, "{other}");
         }
         assert!(memory().is_some_and(|bytes| bytes > 1 << 20));
