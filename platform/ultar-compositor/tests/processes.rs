@@ -28,6 +28,7 @@ fn two_processes_snapshot_focus_and_keys() {
         "red drawn: {:?}",
         red.seen
     );
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 1));
     // the person starts Blue: it opens in front with the keyboard, and they click its title bar
     person_asks(&mut comp);
     let mut blue = spawn(testclient(), &[s, "solid", "3050c0", "Blue"]);
@@ -245,6 +246,7 @@ fn a_client_that_never_reads_is_dropped() {
     let s = socket.to_str().unwrap();
     let mut other = spawn(testclient(), &[s, "solid", "20a020", "Other"]);
     assert!(other.wait_line(&mut comp, "drawn", WAIT));
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 1));
     // A client that never reads is dropped once its queue is full.
     person_asks(&mut comp);
     let mut deaf = spawn(testclient(), &[s, "noread"]);
