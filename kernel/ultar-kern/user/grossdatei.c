@@ -197,6 +197,17 @@ static int as_given(const char *path) {
   return line(stat(path, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec, "the time it was given");
 }
 
+// given after a mapping changed the file: that the mapping goes is no change any more
+static int mapped_and_given(int fd, const char *path) {
+  unsigned char *m = mmap(0, MB, PROT_READ | PROT_WRITE, MAP_SHARED, fd, MB);
+  if (m == MAP_FAILED) return line(0, "a mapping to give a time after");
+  m[9] ^= 1;
+  int ok = futimens(fd, GIVEN) == 0 && munmap(m, MB) == 0;
+  ok = as_given(path) && ok;
+  gen(MB, want, 16);
+  return pwrite(fd, want, 16, MB) == 16 && ok;
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -243,6 +254,7 @@ static int do_append(const char *path) {
   ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
   ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
   ok = changes(fd, BASE, 1) && ok;
+  ok = mapped_and_given(fd, path) && ok;
   // the position is at the end now: the next bytes are appended
   ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
   ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;

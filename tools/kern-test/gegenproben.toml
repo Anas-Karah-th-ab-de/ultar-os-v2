@@ -123,6 +123,14 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "a mapped file is stored once more after its last close, whatever it has: a time it was given before is gone"
+datei = "kernel/ultar-kern/src/ofile/node.rs"
+alt = 'None => self.path().and_then(|p| crate::fs::read_all(&p)).is_some_and(|had| *had == *bytes),'
+neu = 'None => false,'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "who may write a file gives it any time, although it is somebody else's"
 datei = "kernel/ultar-kern/src/perm/times.rs"
 alt = 'let writes = !given || self.drive;'
