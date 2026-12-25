@@ -1,4 +1,5 @@
-//! How much room the names of a list need: for a sidebar that is as wide as its longest name.
+//! How much room names need: for a sidebar that is as wide as its longest name, and for a row of
+//! buttons that share what there is.
 
 use super::{NodeId, Ui, UiError};
 use crate::layout::Sizing;
@@ -29,6 +30,41 @@ impl Ui {
             widths.push((row, item.natural_width(&mut cx, control)));
         }
         Ok(widths)
+    }
+
+    /// The width the button `id` needs to show its name in full, whatever width it was given.
+    pub fn button_width(&mut self, id: NodeId) -> Result<f32, UiError> {
+        let node = self.node(id)?;
+        let Widget::Button(button) = &node.widget else {
+            return Err(UiError::WrongWidget {
+                node: id,
+                expected: "button",
+            });
+        };
+        let (button, state) = (button.clone(), (node.loading, node.error.is_some()));
+        let mut cx = MeasureCx {
+            res: self.res.get_mut(),
+            env: &self.env,
+            tr: &self.tr,
+            mode: self.mode,
+        };
+        Ok(button.measure(&mut cx, f32::MAX, state).w)
+    }
+
+    /// What of `text` the text field `id` has room for: all of it, or "…" and its end. For a name
+    /// whose end counts (of a web site: whoever owns that owns the rest), shown while nobody
+    /// types; a field cuts what it holds without a sign.
+    pub fn fitting_end(&mut self, id: NodeId, text: &str) -> Result<String, UiError> {
+        self.layout();
+        let rect = self.rect(id).unwrap_or_default();
+        let field = self.text_field(id)?.clone();
+        let mut cx = MeasureCx {
+            res: self.res.get_mut(),
+            env: &self.env,
+            tr: &self.tr,
+            mode: self.mode,
+        };
+        Ok(field.fitting_end(&mut cx, rect, text))
     }
 
     /// The width (points) the list of the select `id` needs to show its options in full.

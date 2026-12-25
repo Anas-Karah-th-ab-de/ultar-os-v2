@@ -5,12 +5,16 @@ mod common;
 
 use ultar_ui::canvas::Canvas;
 use ultar_ui::color::Color;
+use ultar_ui::event::Key;
 use ultar_ui::geom::PixelRect;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space, ThemeKind, LIGHT};
 use ultar_ui::ui::{Role, UiError};
-use ultar_ui::widgets::{BarEdge, Button, ButtonVariant, Card, IconButton, Label, PixelArea};
+use ultar_ui::widgets::{
+    BarEdge, Button, ButtonVariant, Card, IconButton, Label, PixelArea, SearchField, TextField,
+    Widget,
+};
 use ultar_ui::{Lang, Size};
 
 /// A colour from its channels (red, green, blue).
@@ -140,4 +144,93 @@ fn a_shown_tab_is_semibold() {
     let bold = ui.add(row, same).unwrap();
     ui.layout();
     assert!(ui.rect(bold).unwrap().w > ui.rect(plain).unwrap().w);
+}
+
+/// A window that shares its room among the names of its tabs asks how much each one needs.
+#[test]
+fn a_button_says_how_wide_its_name_is_whatever_width_it_was_given() {
+    for (lang, name) in [(Lang::De, "Bücherei"), (Lang::Ar, "مكتبة المدينة")] {
+        let mut ui = common::ui(lang, ThemeKind::Light, Size::new(600.0, 60.0));
+        let root = ui.root();
+        let row = ui.add(root, Flex::row()).unwrap();
+        let button = || Button::new(Label::data(name));
+        let free = ui.add(row, button()).unwrap();
+        let narrow = ui.add_sized(row, button(), Sizing::width(64.0)).unwrap();
+        ui.layout();
+        let wide = ui.button_width(free).unwrap();
+        assert_eq!(ui.rect(free).unwrap().w, wide, "{name}");
+        assert_eq!(ui.rect(narrow).unwrap().w, 64.0, "{name}");
+        assert_eq!(ui.button_width(narrow).unwrap(), wide, "{name}");
+        let not_a_button = ui.button_width(row);
+        assert!(matches!(not_a_button, Err(UiError::WrongWidget { .. })));
+    }
+}
+
+/// Of a web site that is too long its end counts: whoever owns that owns the rest.
+#[test]
+fn a_name_too_long_for_a_field_keeps_its_end_and_says_so() {
+    let label = || Label::data("Adresse");
+    let kinds: [Widget; 2] = [
+        TextField::new(label()).into(),
+        SearchField::new(label()).into(),
+    ];
+    let sites = [
+        "anmeldung.ihre-bank.beispiel.example",
+        "دخول.العملاء.مصرف.المدينة.مثال.إختبار",
+    ];
+    for site in sites {
+        for (lang, kind) in [Lang::Ar, Lang::De].into_iter().zip(kinds.clone()) {
+            let mut ui = common::ui(lang, ThemeKind::Light, Size::new(400.0, 90.0));
+            let row = ui.add(ui.root(), Flex::row()).unwrap();
+            let field = ui.add_sized(row, kind, Sizing::width(180.0)).unwrap();
+            assert_eq!(ui.fitting_end(field, "a.example").unwrap(), "a.example");
+            let shown = ui.fitting_end(field, site).unwrap();
+            let end = shown.strip_prefix('…').expect("it says so");
+            let missing = site.strip_suffix(end).expect("the end of the site");
+            assert!(!end.is_empty() && !missing.is_empty(), "{shown}");
+            // it fits, and with one more letter it would not
+            assert_eq!(ui.fitting_end(field, &shown).unwrap(), shown);
+            let letter = missing.chars().last().unwrap();
+            let longer = format!("…{letter}{end}");
+            assert_ne!(ui.fitting_end(field, &longer).unwrap(), longer);
+            ui.set_sizing(field, Sizing::width(8.0)).unwrap();
+            assert_eq!(ui.fitting_end(field, site).unwrap(), "…");
+        }
+    }
+}
+
+/// A field that holds more than it can show, and nobody types in it: what stands at the caret
+/// is in view.
+#[test]
+fn a_field_shows_the_place_the_program_says() {
+    let picture = |end: &str, caret: Option<usize>| {
+        let mut ui = common::ui(Lang::De, ThemeKind::Light, Size::new(200.0, 90.0));
+        let root = ui.root();
+        let long = format!("https://ein.example/{}{end}", "pfad/".repeat(20));
+        let field = TextField::new(Label::data("Adresse")).text(&long);
+        let field = ui.add(root, field).unwrap();
+        if let Some(caret) = caret {
+            ui.set_caret(field, caret).unwrap();
+        }
+        let canvas = ultar_ui::snapshot::render(&mut ui).unwrap();
+        canvas.data().to_vec()
+    };
+    assert_ne!(picture("eins", None), picture("zwei", None), "the end");
+    let site = "https://ein.example".len();
+    assert_eq!(picture("eins", Some(site)), picture("zwei", Some(site)));
+    assert_ne!(picture("eins", Some(site)), picture("eins", None));
+    // what is typed next goes there, and nothing that was marked is lost with it
+    let mut ui = common::ui(Lang::De, ThemeKind::Light, Size::new(200.0, 90.0));
+    let root = ui.root();
+    let field = TextField::new(Label::data("Adresse")).text("ä.example");
+    let field = ui.add(root, field).unwrap();
+    ui.focus(field).unwrap();
+    // (within a letter: before it)
+    ui.set_caret(field, 1).unwrap();
+    common::key(&mut ui, Key::Char('b'));
+    assert_eq!(ui.text(field).unwrap(), "bä.example");
+    ui.set_caret(field, usize::MAX).unwrap();
+    common::key(&mut ui, Key::Char('/'));
+    assert_eq!(ui.text(field).unwrap(), "bä.example/");
+    assert!(ui.set_caret(root, 0).is_err());
 }
