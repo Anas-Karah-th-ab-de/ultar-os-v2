@@ -101,6 +101,8 @@ es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüsse
 Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
 ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung
 „verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
+Die Liste beim Suchen ordnet nach der Funkstärke, mit der ein Gerät gefunden wurde, nicht nach der laufenden: Sonst tauschen die Zeilen mit jedem
+Funkpaket den Platz, und der Klick trifft das falsche Gerät (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar).
 Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
 zeigen, trennen, Aus- und Einschalten.
 
