@@ -133,7 +133,7 @@ const CASES: [Case; 24] = [
         "held, Value must be less than or equal to 5",
     ),
     case(
-        "<input type=number value=3.5>",
+        "<input type=number min=0 value=3.5>",
         Some((FormKind::Value, "")),
         "held, Enter a valid value",
     ),
@@ -166,8 +166,10 @@ const CASES: [Case; 24] = [
     case("<input required>", None, FILL).does("f.dispatchEvent(new Event('invalid'))"),
     // the field of an element the page made up: WebKit's own bubble
     case("<div></div>", None, "held").does(
-        "f.attachShadow({mode:'open'}).innerHTML='<form><input required></form>';\
-         f.shadowRoot.querySelector('form').requestSubmit()",
+        "const own=document.createElement('div');document.body.append(own);\
+         own.style.cssText='position:absolute;left:200px;top:60px';\
+         own.attachShadow({mode:'open'}).innerHTML='<form><input required></form>';\
+         own.shadowRoot.querySelector('form').requestSubmit()",
     ),
 ];
 
@@ -203,8 +205,12 @@ document.querySelector('button').onclick=()=>{{
 }};
 </script>"
     );
-    let coded: String = html.bytes().map(|b| format!("%{b:02X}")).collect();
-    format!("data:text/html;charset=utf-8,{coded}")
+    // (an address has at most 8 KiB on its way to the host: only what has to be is coded)
+    let coded = html.bytes().map(|b| match b {
+        b' ' | b'"' | b'#' | b'%' | b'<' | b'>' | b'\\' | b'\n' => format!("%{b:02X}"),
+        b => char::from(b).to_string(),
+    });
+    format!("data:text/html;charset=utf-8,{}", coded.collect::<String>())
 }
 
 struct Run {
