@@ -15,11 +15,11 @@ Erzeugt von `tools/doku-generieren.py` aus `apps/*/ultar-app.toml` und `tools/vm
 | `disks` | `ultar-disks` | ja | none | – | 8 |
 | `doc` | `ultar-doc` | nein | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 16 |
 | `editor` | `ultar-editor` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 15 |
-| `files` | `ultar-files` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `media:pictures:rw`, `media:music:rw`, `media:videos:rw`, `desktop:rw`, `trash:rw`, `removable:rw` | 27 |
+| `files` | `ultar-files` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `media:pictures:rw`, `media:music:rw`, `media:videos:rw`, `desktop:rw`, `trash:rw`, `removable:rw` | 28 |
 | `images` | `ultar-images` | ja | none | `home`, `documents`, `downloads`, `media:pictures`, `desktop`, `removable` | 16 |
 | `manual` | `ultar-manual` | ja | none | – | 1 |
 | `media` | `ultar-media` | ja | none | `home`, `documents`, `downloads`, `media:music`, `media:videos`, `desktop`, `removable` | 4 |
-| `pdf` | `ultar-pdf` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 17 |
+| `pdf` | `ultar-pdf` | ja | none | `home:rw`, `documents:rw`, `downloads:rw`, `desktop:rw`, `removable:rw` | 18 |
 | `phone` | `ultar-phone` | ja | none | – | 12 |
 | `remote` | `ultar-remote` | ja | none | – | 5 |
 | `settings` | `ultar-settings` | ja | none | `documents`, `home`, `downloads`, `media:pictures`, `desktop` | 177 |

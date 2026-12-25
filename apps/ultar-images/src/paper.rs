@@ -4,7 +4,6 @@
 
 use crate::change;
 use crate::decode::Picture;
-use crate::text::on_paper;
 use std::io;
 use ultar_office::pdfout::Pdf;
 use ultar_printing::text::A4;
@@ -17,6 +16,15 @@ const LARGEST: f32 = 0.75;
 const DPI: f32 = 300.0;
 /// Pictures up to this many pixels go as they are, larger ones as JPEG.
 const EXACT: u64 = 1_000_000;
+
+/// The picture at `w` × `h` on white.
+fn on_paper(picture: &Picture, w: u32, h: u32) -> image::RgbImage {
+    let small = change::smaller(picture, w, h);
+    image::RgbImage::from_fn(small.width, small.height, |x, y| {
+        let [r, g, b, a] = small.pixel(x, y).map(u32::from);
+        image::Rgb([r, g, b].map(|c| ((c * a + 255 * (255 - a)) / 255) as u8))
+    })
+}
 
 /// Where the picture stands on the page, and its page.
 fn place(size: (u32, u32)) -> ((f32, f32), [f32; 4]) {
@@ -56,6 +64,13 @@ pub fn pdf(picture: &Picture, turn: u8, title: &str) -> io::Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn transparency_becomes_paper() {
+        let clear = Picture::new(8, 8, [0u8, 0, 0, 0].repeat(64)).unwrap();
+        let rgb = on_paper(&clear, 8, 8);
+        assert!(rgb.pixels().all(|p| p.0 == [255; 3]));
+    }
     use ultar_office::pdf::PdfDoc;
 
     fn picture(w: u32, h: u32) -> Picture {

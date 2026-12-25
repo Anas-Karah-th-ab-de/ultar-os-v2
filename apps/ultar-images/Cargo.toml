@@ -18,8 +18,9 @@ path = "src/bin/ultar-images.rs"
 ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
-# The text recognition service's contract (`ocr.read`): "Text" reads the text in the picture.
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# "Text": the text in the picture, read by the service on this device (`ocr.read`).
+ultar-textscan = { path = "../ultar-textscan" }
 # The print dialog the apps share, and a picture as a page (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
 ultar-office = { path = "../ultar-office" }
