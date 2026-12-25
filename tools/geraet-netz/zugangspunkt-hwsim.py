@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hwsim import read, right, run, stage, until  # noqa: E402
@@ -61,6 +62,29 @@ def answers(first, second):
     return int(asks.stdout.read() or 0)
 
 
+# the station's side of [`everybody`]: how many of the 20 it hears
+HEAR = """import socket, time
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("", 7008)); s.settimeout(1); n, end = 0, time.time() + 6
+print("ready", flush=True)
+while n < 20 and time.time() < end:
+    try: n += len(s.recv(2000)) == 1000
+    except OSError: pass
+print(n)"""
+
+
+def everybody(first, second):
+    """How many of 20 datagrams to everybody arrive at the station: they go under the network's key for all."""
+    hears = subprocess.Popen([*second.inside, "python3", "-c", HEAR], stdout=subprocess.PIPE, text=True)
+    hears.stdout.readline()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, first.name.encode())
+        for _ in range(20):
+            s.sendto(bytes(1000), ("255.255.255.255", 7008))
+            time.sleep(0.05)
+    return int(hears.stdout.read() or 0)
+
+
 def check(cards, logs):
     first, second = cards
     log = f"{logs}/zugangspunkt.txt"
@@ -78,6 +102,8 @@ def check(cards, logs):
             right(joined, f"{tag}: wpa_supplicant joins", read(s.log)[-500:])
             back = answers(first, second) if joined else 0
             right(back >= 19, f"{tag}: data both ways, under the keys", f"{back} of 20 datagrams")
+            all_ = everybody(first, second) if joined else 0
+            right(all_ >= 19, f"{tag}: what goes to everybody arrives", f"{all_} of 20 datagrams")
             s.end()
             gone = until(log, r"guests \[\[[^\n]*\n(?:[^\n]*\n)*?[^\n]*guests \[\]", 10, start)
             right(gone, f"{tag}: it was a guest, says good-bye and is gone", read(log, start))
