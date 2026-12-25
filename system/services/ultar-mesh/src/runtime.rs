@@ -393,12 +393,11 @@ impl Runtime {
 
     /// A device whose power or network goes says no goodbye: its channel ends when something sent
     /// over it stays unanswered. So a word goes over every channel in the local network that
-    /// nobody answers and every version knows – the sign of life of a job that is none. (Where
-    /// something is being sent right now, that does it.)
+    /// nobody answers and every version knows – the sign of life of a job that is none.
     fn say_alive(&self) {
         let word = Frame::JobAlive { id: String::new() };
         for open in self.senders.values().filter(|o| !o.facts.relayed) {
-            let _ = open.sender.send_idle(&word);
+            let _ = open.sender.send(&word);
         }
     }
 
