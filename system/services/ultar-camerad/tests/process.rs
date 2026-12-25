@@ -15,6 +15,7 @@ use ultar_bus::messages::camera::{Apps, Forget, Prepare};
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::Client;
 use ultar_camerad::proto::{self, Item, Mode, Status};
 use ultar_svckit::testkit::{is_root, wait_until, Daemon, World, WAIT};
 
@@ -284,6 +285,17 @@ fn serve_launcher(world: &World, foreign: &'static [&'static str]) {
     });
 }
 
+/// `camera.prepare`, asked again while the service is not on the bus yet (it listens on its
+/// socket before; under load a first call came too early, 25.12.2026).
+fn prepared(app: &Client) -> bool {
+    let mut present = false;
+    let answered = || {
+        let reply = app.call(&Prepare {}, WAIT);
+        reply.map(|r| present = r.present).is_ok()
+    };
+    wait_until(WAIT, answered) && present
+}
+
 /// The camera service with its file of "always" answers `grants`, once its socket is there.
 fn spawn_with_grants(
     world: &World,
@@ -353,12 +365,12 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Denied);
     // the person says no: still none, nothing kept
-    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    assert!(prepared(&app));
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Denied);
     assert!(!grants.exists() || std::fs::read_to_string(&grants).unwrap().is_empty());
     // "Try again": asked again, the person says always
-    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    assert!(prepared(&app));
     let (_, status) = connect(&socket);
     assert_eq!(status, Status::Ok);
     assert_eq!(std::fs::read_to_string(&grants).unwrap(), "camera\n");
@@ -370,7 +382,7 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
         assert_eq!(asked[0].permission, Permission::Camera);
     }
     // allowed: no question any more
-    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    assert!(prepared(&app));
     assert_eq!(asked.lock().unwrap().len(), 2);
     settings_take_the_camera_back(&world, (&socket, &grants), &app);
     assert_eq!(asked.lock().unwrap().len(), 3, "asked again");
@@ -407,7 +419,7 @@ fn another_person_is_asked_anew() {
     let _service = spawn_with_grants(&world, &socket, &node, &world.dir.join("grants"));
     let app = world.client("app.camera");
     let questions = |expected: usize, whose: &str| {
-        assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+        assert!(prepared(&app));
         assert_eq!(connect(&socket).1, Status::Ok, "{whose}");
         assert_eq!(asked.load(Ordering::SeqCst), expected, "{whose}");
     };
@@ -456,7 +468,7 @@ fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &ult
     let mut rest = Vec::new();
     let _ = std::io::Read::read_to_end(&mut stream, &mut rest);
     assert!(wait_until(WAIT, || connect(socket).1 == Status::Denied));
-    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+    assert!(prepared(&app));
 }
 
 const SWITCH_POLICY: &str = r#"
@@ -554,7 +566,7 @@ fn the_camera_app_does_not_wait_for_the_service_of_other_systems() {
         std::fs::write(&grants, "camera\n").unwrap();
         let _service = spawn_with_grants(&world, &socket, &node, &grants);
         let app = world.client("app.camera");
-        assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+        assert!(prepared(&app));
         let (_, status) = connect(&socket);
         assert_eq!(status, Status::Ok, "{tag}");
     }

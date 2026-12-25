@@ -170,7 +170,9 @@ subscribe = ["update.progress", "notify.invoked", "media.command", "media.there"
 identity  = "system.calld"
 register  = ["call"]
 publish   = ["call.state", "call.picture", "call.mesh"]
-subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio"]
+subscribe = ["modem.state", "account.state", "settings.changed", "mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio",
+             # whose list of calls, blocked numbers and ringing count (OFFEN-PLAN 1.6)
+             "session.state", "account.removed"]
 # The account service proves and signs with the device key for calls (the key never leaves it)
 # and hands out the relay's credentials; only this service may ask. `settings.get` reads
 # `emergency.number` for `call.emergency` and `notifications.do_not_disturb` (a ringing call
@@ -291,7 +293,8 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # The settings about notifications of the person in front (`notifications.*`, read here only,
 # again once settings.person says they are theirs) and the sound of a new one (audio.play: the
 # class of prompts).
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person",
+             "account.removed"]
 call      = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
 # Calendar service (822): offers `calendar`, follows who is in front and that person's time zone
@@ -515,7 +518,7 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
 call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
 # session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
-subscribe = ["llm.state", "session.state"]
+subscribe = ["llm.state", "session.state", "account.removed"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]
@@ -578,7 +581,7 @@ register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 # session.state: whose notes, flows and settings count (the person in front, OFFEN-PLAN 5.3a);
 # settings.person: whose values the settings are – what the person before allowed counts for nobody else
-subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state", "account.removed",
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed", "settings.person", "session.state",
              "net.state", "bluetooth.state", "audio.state", "power.state", "power.actions"]
 call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "capture.at", "capture.region", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
              "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llm.cancel", "llmcloud.complete",
@@ -716,6 +719,11 @@ publish   = ["lock.state"]
 [[rule]]
 identity  = "system.agentd"
 subscribe = ["lock.state"]
+
+# The notes, flows and habits of a removed account are deleted.
+[[rule]]
+identity  = "system.agentd"
+subscribe = ["account.removed"]
 
 # Flows of the helper that start by themselves (OFFEN-PLAN 5.10, decision of the owner
 # 21.12.2026): a new message (`notify.posted`, only its kind is used – never its words), a

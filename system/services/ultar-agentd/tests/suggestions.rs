@@ -117,8 +117,14 @@ impl Bench {
         self.cards.recv_timeout(LOOKS).ok()
     }
 
+    /// Asked again while the helper is not on the bus yet.
     fn call<C: Call>(&self, c: &C) -> C::Reply {
-        self.shell.call(c, Duration::from_secs(30)).unwrap()
+        let mut last = None;
+        wait_until(WAIT, || {
+            last = self.shell.call(c, Duration::from_secs(30)).ok();
+            last.is_some()
+        });
+        last.unwrap()
     }
 }
 
