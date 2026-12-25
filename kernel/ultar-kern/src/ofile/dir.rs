@@ -134,7 +134,7 @@ pub fn getdents(fd: u64, buf: u64, count: u64) -> i64 {
         let from = out.len();
         out.resize(from + len, 0);
         let r = &mut out[from..];
-        r[0..8].copy_from_slice(&crate::syscall::ino(&alloc::format!("{at}/{name}")).to_le_bytes());
+        r[0..8].copy_from_slice(&crate::perm::number(&alloc::format!("{at}/{name}")).to_le_bytes());
         r[8..16].copy_from_slice(&((pos + 1) as u64).to_le_bytes());
         r[16..18].copy_from_slice(&(len as u16).to_le_bytes());
         r[18] = kind as u8;

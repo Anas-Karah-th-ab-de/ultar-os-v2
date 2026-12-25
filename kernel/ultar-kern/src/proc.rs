@@ -285,6 +285,13 @@ pub enum Wait {
     Brake(u64),
 }
 
+impl Wait {
+    /// Whether the thread makes its system call again when it goes on (else the call is done and has its result).
+    pub fn again(self) -> bool {
+        matches!(self, Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
+    }
+}
+
 /// Gemeinsam genutzter Zustand (Fäden einer Gruppe teilen ihn). Zugriff nur unter der Sperre `PROCS`.
 pub struct Shared<T>(Arc<core::cell::UnsafeCell<T>>);
 // SAFETY: a `Shared` lives only in a `Proc`, and every `Proc` lives in `PROCS`: whoever reaches the
@@ -453,6 +460,9 @@ pub struct Proc {
     /// The looks in a row of this one system call that found nothing (`recheck`), and whether the last
     /// thing that woke it was such a look; both end with the system call (`syscall_done`)
     pub looks: (u8, bool),
+    /// It stands before the system call it waited in and makes it again: first that look, then a signal
+    /// that came meanwhile (`signal::came_meanwhile`)
+    pub again: bool,
     /// When this thread became ready to run (time stamp ticks; 0: it is not waiting for a
     /// processor): the time until a processor takes it is booked as its delay (`acct`,
     /// `/proc/<pid>/schedstat` field 2)
@@ -1230,7 +1240,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pids,
         io_done: 0,
         watch: Vec::new(),
-        blocked_at: 0, looks: (0, false),
+        blocked_at: 0, looks: (0, false), again: false,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
@@ -1353,7 +1363,7 @@ fn run_one() -> Option<bool> {
         let p = &mut ps[i];
         let mut fr = (*p.frame).clone();
         // (the pages its signal frame needs are its group's)
-        match crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) {
+        match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
             Ok(_) => *p.frame = fr,
             Err(sig) => {
                 let t = p.tgid;
@@ -1722,6 +1732,11 @@ fn recheck(p: &mut Proc, now: u64) -> bool {
 /// A system call of `p` is over: the next wait is a new one. One that only such a look ended has met a
 /// change that no source reported – or one of this very moment (counted, `kernspeed`).
 pub fn syscall_done(p: &mut Proc) {
+    p.again = false;
+    // the mask of the wait ends with it (`signal::mask_for_wait`)
+    if let Some(m) = p.sus_mask.take() {
+        p.sigmask = m;
+    }
     if core::mem::take(&mut p.looks).1 {
         crate::kernspeed::woke(13);
     }
@@ -1838,6 +1853,11 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
                 // a wake call since this thread looked at the word (of another process that shares it):
                 // it may have been the one it is about to wait for
                 Some(State::Blocked(Wait::Futex(key, _, seen))) if seen != futex_wakes(key) => p.make_ready(),
+                Some(State::Blocked(w)) => {
+                    p.state = State::Blocked(w);
+                    p.again = w.again();
+                    crate::signal::came_meanwhile(p);
+                }
                 Some(s) => p.state = s,
                 None => p.make_ready(),
             }

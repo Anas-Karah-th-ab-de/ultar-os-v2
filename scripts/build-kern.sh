@@ -20,6 +20,8 @@ trap 'echo "build-kern: line $LINENO ended with $?: $BASH_COMMAND" >&2' ERR   # 
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ultar-kern.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
 cd "$(dirname "$0")/../kernel/ultar-kern"
+# every path below is the kernel's own target folder, whatever folder the caller set for the programs
+unset CARGO_TARGET_DIR
 # RUST_PAKET=0: rustup's toolchain although Ubuntu's package is there (tools/ci/reproduzierbar.sh)
 [ "${RUST_PAKET:-1}" != 0 ] && [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
