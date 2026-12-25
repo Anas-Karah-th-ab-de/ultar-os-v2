@@ -10982,6 +10982,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-textscan"
+version = "0.9.10"
+dependencies = [
+ "jpeg-encoder",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-office",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-textview"
 version = "0.9.10"
 dependencies = [

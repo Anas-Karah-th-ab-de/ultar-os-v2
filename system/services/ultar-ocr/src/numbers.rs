@@ -42,11 +42,11 @@ fn sure_letter(m: &Mark) -> bool {
     is(m, arabic_letter) && m.sure >= LETTER
 }
 
-/// How well something was read: every character counts with how sure it is, so that the longer of
-/// two readings wins and one that saw a digit less does not.
+/// How well something was read: every character counts, so that one that saw a digit less does not
+/// win, and a sure one counts much more than a guess (the Latin model guesses at Arabic digits).
 fn weight<'a>(marks: impl IntoIterator<Item = &'a Mark>) -> f32 {
     let said = marks.into_iter().filter(|m| m.text != " ");
-    said.map(|m| m.sure).sum()
+    said.map(|m| m.sure * m.sure).sum()
 }
 
 /// The number in a reading: the longest run of digits and signs with the blanks between them.
