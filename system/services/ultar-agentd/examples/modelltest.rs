@@ -18,7 +18,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, ErrorKind, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 use ultar_agentd::memory::TASKS_HEAD;
@@ -42,32 +42,82 @@ struct Http {
     wait: Duration,
 }
 
-fn body_of(reply: &str) -> Option<String> {
-    let (head, body) = reply.split_once("\r\n\r\n")?;
-    if !head
-        .to_ascii_lowercase()
-        .contains("transfer-encoding: chunked")
-    {
-        return Some(body.to_owned());
+/// What a streamed answer said so far.
+#[derive(Default)]
+struct Heard {
+    words: String,
+    /// The tokens of the prompt; known at the end.
+    prompt: u64,
+    done: bool,
+    /// What came instead of an answer (an error of the model service).
+    other: String,
+}
+
+impl Heard {
+    /// One line of the reply: `data: {…}`, the head, a chunk size or a sign of life.
+    fn line(&mut self, line: &str) {
+        let Some(data) = line.strip_prefix("data: ") else {
+            // (the head ends with an empty line)
+            match line {
+                "" => self.other.clear(),
+                _ if self.other.len() < 300 => self.other.push_str(line),
+                _ => {}
+            }
+            return;
+        };
+        self.done |= data == "[DONE]";
+        let part: serde_json::Value = serde_json::from_str(data).unwrap_or_default();
+        let words = part["choices"][0]["delta"]["content"].as_str();
+        self.words.push_str(words.unwrap_or_default());
+        self.prompt = part["usage"]["prompt_tokens"]
+            .as_u64()
+            .unwrap_or(self.prompt);
     }
-    let mut out = String::new();
-    let mut rest = body;
-    while let Some((size, tail)) = rest.split_once("\r\n") {
-        let n = usize::from_str_radix(size.trim(), 16).ok()?;
-        if n == 0 {
-            break;
+
+    /// Listens until the answer is whole or `wait` is over; whoever stops listening stops the
+    /// model, as with the model bridge.
+    fn listen(from: TcpStream, wait: Duration) -> std::io::Result<Self> {
+        let begun = Instant::now();
+        from.set_read_timeout(Some(Duration::from_secs(1)))?;
+        let (mut from, mut line) = (BufReader::new(from), Vec::new());
+        let mut heard = Self::default();
+        while !heard.done && begun.elapsed() < wait {
+            match from.read_until(b'\n', &mut line) {
+                Ok(0) => break,
+                Ok(_) => {
+                    heard.line(String::from_utf8_lossy(&line).trim_end());
+                    line.clear();
+                }
+                // (a line that is half there stays in `line`)
+                Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => {}
+                Err(e) => return Err(e),
+            }
         }
-        out.push_str(tail.get(..n)?);
-        rest = tail.get(n + 2..)?;
+        Ok(heard)
     }
-    Some(out)
+}
+
+impl Http {
+    fn ask(&self, body: &str) -> std::io::Result<Heard> {
+        let mut to = TcpStream::connect(&self.addr)?;
+        let head = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\n\
+             Content-Length: {}\r\nConnection: close\r\n\r\n",
+            self.addr,
+            body.len()
+        );
+        to.write_all(head.as_bytes())?;
+        to.write_all(body.as_bytes())?;
+        Heard::listen(to, self.wait)
+    }
 }
 
 impl Thinker for Http {
     fn think(&self, system: &str, prompt: &str) -> Option<String> {
         let mut ask = serde_json::json!({
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            "max_tokens": MAX_TOKENS, "temperature": 0, "stream": false,
+            "max_tokens": MAX_TOKENS, "temperature": 0, "stream": true,
+            "stream_options": {"include_usage": true},
         });
         if self.json {
             ask["response_format"] = serde_json::json!({"type": "json_object"});
@@ -75,39 +125,18 @@ impl Thinker for Http {
             // reads this; the system's model service switches thinking off for JSON by itself)
             ask["chat_template_kwargs"] = serde_json::json!({"enable_thinking": false});
         }
-        let ask = ask.to_string();
-        let mut s = TcpStream::connect(&self.addr).ok()?;
-        s.set_read_timeout(Some(self.wait)).ok()?;
-        let head = format!(
-            "POST /v1/chat/completions HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            self.addr,
-            ask.len()
-        );
-        s.write_all(head.as_bytes()).ok()?;
-        s.write_all(ask.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        if let Err(e) = s.read_to_end(&mut reply) {
-            self.raw.borrow_mut().push(format!("(no answer: {e})"));
-            return None;
-        }
-        let reply = String::from_utf8_lossy(&reply).into_owned();
-        let answer = body_of(&reply)
-            .and_then(|b| serde_json::from_str::<serde_json::Value>(&b).ok())
-            .unwrap_or_default();
-        let read = answer["usage"]["prompt_tokens"].as_u64().unwrap_or(0);
-        self.prompt.set(self.prompt.get().max(read));
-        let text = answer["choices"][0]["message"]["content"]
-            .as_str()
-            .map(str::to_owned);
-        // what came instead of an answer goes into the report too (an error of the model service)
-        let shown = text.clone().unwrap_or_else(|| {
-            format!(
-                "(no answer: {})",
-                reply.chars().take(300).collect::<String>()
-            )
+        let heard = self.ask(&ask.to_string()).unwrap_or_else(|e| Heard {
+            other: e.to_string(),
+            ..Heard::default()
         });
-        self.raw.borrow_mut().push(shown);
-        text
+        self.prompt.set(self.prompt.get().max(heard.prompt));
+        let whole = heard.done && !heard.words.is_empty();
+        self.raw.borrow_mut().push(match whole {
+            true => heard.words.clone(),
+            // what came instead of an answer goes into the report too
+            false => format!("(no answer: {}{})", heard.other, heard.words),
+        });
+        whole.then_some(heard.words)
     }
 }
 
