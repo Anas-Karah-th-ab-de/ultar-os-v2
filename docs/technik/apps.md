@@ -158,11 +158,12 @@ sie heißen `local.<name>` und laufen im Profil `app.standard`, ohne Netz und oh
 | Fähigkeit | Weg |
 |---|---|
 | Tabelle einlesen | die Person wählt die Datei in „Dateien“; Spalten nach Namen, Vorhandenes bleibt, vor dem Übernehmen eine Frage |
-| Tabelle oder PDF ablegen | die Person wählt den Ort; Text aus der App wird nie zur Formel |
+| Tabelle oder PDF ablegen | die Person wählt den Ort; die Datei heißt nach App und Inhalt („Mein Lager - Artikel.xlsx“), Beträge stehen in ihrer Sprache, Text aus der App wird nie zur Formel |
 | Code scannen | Kameradienst, zwei gleiche Bilder nacheinander zählen; das System fragt die Person und nennt die App „auf diesem Gerät gebaut“ |
 
 Installiert wird über `launcher.install_made`, das nur der App-Builder rufen darf: Der mitgegebene Schlüssel gilt für dieses eine Paket,
 dessen Name mit `local.` beginnen muss, und ein Verwalter bestätigt es im Systemdialog („Diese App hat dieses Gerät selbst gebaut“).
+Die Frage nennt den Namen, den die Person gewählt hat (`[form] names`, aus dem Bauplan), und dahinter die Kennung.
 Vertraut wird dem Schlüssel danach nirgends; eine neue Fassung kommt nur mit demselben. Andere Geräte nehmen das Paket nicht an.
 
 **Gleiche Namen.** Installierte Apps teilen sich alle Personen eines Geräts, jede signiert mit ihrem eigenen Schlüssel. Bauen zwei eine App „Lager“,
