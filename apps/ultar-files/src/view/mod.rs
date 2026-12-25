@@ -11,9 +11,10 @@ mod overview;
 mod packing;
 mod shared;
 mod sides;
+mod toolbar;
 mod window;
 
-pub use items::item_menu;
+pub use items::{item_menu, more_menu};
 pub(crate) use items::send_entry;
 pub use window::build;
 
@@ -22,9 +23,10 @@ use crate::fs::AreaId;
 use crate::model::{file_kind, FileKind, Item};
 use std::collections::HashMap;
 use ultar_ui::icon::IconId;
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::Label;
+use ultar_ui::widgets::{EmptyState, Label};
 
 /// Width of the sidebar (boards: 208 = 4 × 48 + 16).
 pub const SIDEBAR: f32 = 4.0 * Space::S48.points() + Space::S16.points();
@@ -101,6 +103,15 @@ impl Built {
             .find(|(_, t)| *t == target)
             .map(|(n, _)| *n)
     }
+}
+
+/// What a view with nothing in it says, in its middle.
+fn nothing(ui: &mut Ui, main: NodeId, state: EmptyState) -> Result<NodeId, UiError> {
+    let middle = Flex::column()
+        .main(MainAlign::Center)
+        .cross(CrossAlign::Stretch);
+    let middle = ui.add_sized(main, middle, Sizing::grow(1))?;
+    ui.add(middle, state)
 }
 
 /// The sidebar icon of a place.

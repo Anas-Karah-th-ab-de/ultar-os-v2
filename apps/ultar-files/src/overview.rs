@@ -53,6 +53,8 @@ pub struct Storage {
 pub struct Over {
     /// What the main part shows.
     pub page: Page,
+    /// The page a search everywhere began on: shown again when its text is gone.
+    pub from: Page,
     /// Pinned folders and recently used files.
     pub start: Start,
     /// The preview pane is shown (`files.preview`).
@@ -80,10 +82,17 @@ const MAX_SEEN: usize = 20_000;
 /// Deepest folder a search everywhere goes into.
 const MAX_DEPTH: usize = 12;
 
+/// Whether the search looks in every place: so chosen, or the page shown is no folder, which has
+/// nothing "here".
+pub fn looks_everywhere(s: &State) -> bool {
+    s.sides.over.everywhere || s.sides.over.page != Page::Folder
+}
+
 /// Shows `page` (the folder stays what back and forward know).
 pub fn show(s: &mut State, page: Page) -> Vec<Effect> {
     s.sides.over.page = page;
     s.selected.clear();
+    s.search = Default::default();
     match page {
         // the storages (on a phone the start page shows them too) and the hits are read anew
         Page::Device | Page::Found | Page::Start | Page::Shared => vec![Effect::Reload],

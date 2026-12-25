@@ -1,9 +1,9 @@
 //! "Send to ▸" (board ExplorerSendTo, B9) and the clicks of the pages besides a folder
 //! (boards ExplorerStart, ExplorerDevice, CompactExplorer; part of [`crate::update`]).
 
-use crate::action::{Effect, Target};
+use crate::action::{Command, Effect, Target};
 use crate::fs::copy::Policy;
-use crate::fs::Loc;
+use crate::fs::{Kind, Loc};
 use crate::model::{JobKind, State};
 use ultar_ui::event::ActionKind;
 
@@ -130,18 +130,67 @@ pub(crate) fn page_action(
             _ => Vec::new(),
         },
         Target::Scope => match kind {
-            ActionKind::Selected(i) => {
-                s.sides.over.everywhere = *i == 1;
-                if s.sides.over.everywhere && !s.search.query.is_empty() {
-                    s.sides.over.page = Page::Found;
-                } else if s.sides.over.page == Page::Found {
-                    s.sides.over.page = Page::Folder;
-                }
-                vec![Effect::Reload]
-            }
+            ActionKind::Selected(i) => scope(s, *i == 1),
             _ => return None,
         },
         Target::ActivateSide if activated => crate::panes::switch_side(s),
         _ => return None,
     })
+}
+
+/// Where the search looks (`files.scope`): what is typed already is looked for there.
+fn scope(s: &mut State, everywhere: bool) -> Vec<Effect> {
+    use crate::overview::Page;
+    let over = &mut s.sides.over;
+    over.everywhere = everywhere;
+    if everywhere && !s.search.query.is_empty() {
+        (over.from, over.page) = (Page::Folder, Page::Found);
+    } else if over.page == Page::Found {
+        over.page = Page::Folder;
+    }
+    vec![Effect::Reload]
+}
+
+/// Whether `cmd` would change the folder behind a page that is none, where nobody sees it.
+pub(crate) fn behind_a_page(s: &State, cmd: Command) -> bool {
+    use Command::{NewFolder, Paste, Properties, SelectAll};
+    let of_folder = matches!(cmd, NewFolder | Paste | Properties | SelectAll);
+    of_folder && s.sides.over.page != crate::overview::Page::Folder
+}
+
+/// The text of the search field changed (`files.search`).
+pub fn search(s: &mut State, text: &str) -> Vec<Effect> {
+    let text: String = text.chars().take(crate::fs::search::MAX_QUERY).collect();
+    if text == s.search.query {
+        return Vec::new();
+    }
+    s.search.query = text;
+    // the search everywhere shows its hits while there is a text, then what was there before
+    let found = crate::overview::Page::Found;
+    let everywhere = crate::overview::looks_everywhere(s);
+    let over = &mut s.sides.over;
+    let empty = s.search.query.trim().is_empty();
+    if empty && over.page == found {
+        over.page = over.from;
+    } else if everywhere && !empty && over.page != found {
+        over.from = over.page;
+        over.page = found;
+    }
+    vec![Effect::Reload]
+}
+
+/// A phone's search button: shows the field, or puts it away with its text.
+pub(crate) fn search_open(s: &mut State) -> Vec<Effect> {
+    s.search.open = !s.search.open && s.search.query.is_empty();
+    if s.search.open {
+        return vec![Effect::FocusSearch];
+    }
+    search(s, "");
+    vec![Effect::Reload]
+}
+
+/// Whether a tap on the item `name` opens it.
+pub(crate) fn tap_opens(s: &State, name: &str) -> bool {
+    let folder = |i: &crate::model::Item| i.entry.kind == Kind::Folder;
+    s.look.touch && (s.outside.pick.is_none() || s.item(name).is_some_and(folder))
 }
