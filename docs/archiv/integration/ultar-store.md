@@ -212,7 +212,10 @@ open app's history; an answer for another page is dropped). "Go back to …" ask
 `launcher.rollback` (`OpKind::Rollback`), with the removal's long timeout: the launcher asks an administrator in
 the system dialog every time the Store goes back (`launcher.confirm.rollback`) and returns only to the version it
 kept (same signer, key not revoked, manifest checked again). Afterwards the installed list and the history are
-read again. Rights: `launcher.history`, `launcher.rollback` for `app.store` in `rootfs/etc/ultar/bus-policy.toml`
+read again. **The version the person left is not offered again** (since 2026-12-25): the question says that the app is
+updated again only when a newer version comes, and before that the Store offered the left version at once and automatic
+updates installed it the next night. `AppHistory::held` reads it from the launcher's history (the last line is a way
+back), `Store::update_available` and the background service (`Desk::held`) leave out an update that is not newer. Rights: `launcher.history`, `launcher.rollback` for `app.store` in `rootfs/etc/ultar/bus-policy.toml`
 and in `ultar-app.toml`. Not on a device yet.
 
 ### Sizes of installed apps
@@ -335,8 +338,7 @@ The **download** of a package from the store server reports its percent
    by the updater service (`update.*` contract); the Store does not duplicate
    A/B handling. App update history and version rollback (§7.3 "Verlauf,
    Zurückrollen"): the launcher's side is built (2026-12-21, `launcher.history`, `launcher.rollback`, the version
-   before kept by the launcher – `ultar-launcher.md`); the Store has no page for it – no board shows it – and its
-   policy does not grant the two calls yet (OFFEN-PLAN 2.13).
+   before kept by the launcher – `ultar-launcher.md`), the Store's side is the card "Versions" (above).
 - **Bus rights of `app.store`.** The policy gives `app.store` `launcher.list`, `start`,
    `install`, `uninstall`, `free_items`, `free` and the pseudo method `launcher.store` – **not**
    `launcher.admin` (OFFEN-PLAN 2.11, 2026-12-05). The launcher asks an administrator in the system

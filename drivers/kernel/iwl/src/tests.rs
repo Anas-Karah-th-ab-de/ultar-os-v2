@@ -10,9 +10,9 @@ use crate::rx;
 use crate::Band;
 
 #[path = "trace_data.rs"]
-mod trace;
+pub(crate) mod trace;
 
-fn hex(s: &str) -> Vec<u8> {
+pub(crate) fn hex(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
@@ -24,7 +24,7 @@ fn fixed_configuration_commands_match_linux() {
     assert_eq!(cmd::bt_config(), hex(trace::BT));
     assert_eq!(cmd::soc_config(), hex(trace::SOC));
     assert_eq!(cmd::scan_config(3, 3), hex(trace::SCANCFG));
-    assert_eq!(cmd::mcc_update(*b"ZZ"), hex(trace::MCC));
+    assert_eq!(crate::regulatory::ask(crate::regulatory::WHATEVER, crate::regulatory::ASK), hex(trace::MCC));
 }
 
 #[test]

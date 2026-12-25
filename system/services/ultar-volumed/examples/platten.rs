@@ -103,11 +103,15 @@ fn wish(words: &[&str]) -> Option<(ChangeDisk, Option<Secret>)> {
     Some((ChangeDisk { disk, what }, password))
 }
 
-/// Writes `word` into a file in `folder` and reads it again.
+/// Writes `word` into a file in `folder` and reads it again. The folder has to be there: made anew, it
+/// lay in memory where a drive should be, and everything seemed well.
 fn person(folder: &str, word: &str) -> std::io::Result<String> {
     let file = Path::new(folder).join("person.txt");
     let below = Path::new(folder).join("Ordner");
-    std::fs::create_dir_all(&below)?;
+    match std::fs::create_dir(&below) {
+        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e),
+        _ => {}
+    }
     std::fs::write(below.join("innen.txt"), word)?;
     std::fs::write(&file, word)?;
     std::fs::File::open(&file)?.sync_all()?;

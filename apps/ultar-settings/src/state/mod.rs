@@ -244,6 +244,8 @@ pub struct HelperStatus {
     /// What waits for the person's answer in the system dialog: one entry (list and number), or
     /// `None` inside for every note and task.
     pub forgetting: Option<Option<(ultar_bus::messages::agent_memory::MemoryKind, u32)>>,
+    /// The ring of "What the helper knows" the person looks at (`None`: all).
+    pub ring: Option<usize>,
 }
 
 /// The whole app.

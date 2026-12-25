@@ -1,10 +1,14 @@
-//! `/dev/ultar/kamera`: the pictures of the first USB camera for the call service
-//! (drivers/gen_xhci/uvc.rs; while the kernel has none, the camera behind a USB driver process,
+//! `/dev/ultar/kamera`: the pictures of the first USB camera for the camera service
+//! (drivers/gen_xhci/uvc.rs; after the kernel's own cameras the one behind a USB driver process,
 //! `svcdev/pci/kamera.rs`): one picture per read – a JPEG (MJPEG frame, maybe without Huffman tables), or from a camera
 //! without MJPEG an uncompressed one behind a head of 16 octets (`ultar_uvc::raw`).
 //!
-//! * open: right `CAMERA` only; one descriptor at a time (`EBUSY`); no camera: `ENODEV`; the
-//!   camera refuses the stream: `EIO`. Opening starts the stream, the last close stops it;
+//! * `kamera2` … `kamera4` (each with its `-voll`): the further cameras in the order they were
+//!   plugged in. The nodes have no gap: when a camera leaves, those behind it move up; an open
+//!   descriptor stays with its camera;
+//! * open: right `CAMERA` only; one descriptor of a camera at a time (`EBUSY`); no camera:
+//!   `ENODEV`; the camera refuses the stream: `EIO`. Opening starts the stream, the last close
+//!   stops it;
 //! * `read`: the newest picture not read yet, whole (a buffer smaller than the picture: `ENOSPC`,
 //!   the picture is dropped); none yet: waits, or `EAGAIN` with `O_NONBLOCK`; the camera left:
 //!   `ENODEV`;
@@ -17,15 +21,18 @@ use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::sync::Arc;
 
-/// Name below `/dev/`.
-pub const NODE: &str = "ultar/kamera";
-/// The same camera with the full picture (up to 1280×720) for photos and scans; the two nodes
-/// share the one opener.
-pub const FULL_NODE: &str = "ultar/kamera-voll";
+/// Names below `/dev/` of each camera: the small picture of a call, and the full one (up to
+/// 1280×720) for photos and scans; the two nodes of a camera share its one opener.
+const NODES: [[&str; 2]; 4] = [
+    ["ultar/kamera", "ultar/kamera-voll"],
+    ["ultar/kamera2", "ultar/kamera2-voll"],
+    ["ultar/kamera3", "ultar/kamera3-voll"],
+    ["ultar/kamera4", "ultar/kamera4-voll"],
+];
 
-/// The open node: the camera's serial number, and whether it is the camera behind a driver
-/// process.
-pub struct KameraFd(pub u64, pub bool);
+/// The open node: the camera's serial number, whether it is the camera behind a driver process,
+/// and the name it was opened by (`fstat`).
+pub struct KameraFd(pub u64, pub bool, pub &'static str);
 
 impl Drop for KameraFd {
     fn drop(&mut self) {
@@ -37,22 +44,41 @@ impl Drop for KameraFd {
     }
 }
 
-/// Whether the node exists (a camera is there).
-pub fn present() -> bool {
-    uvc::present() || bridge::present()
+/// How many cameras have their nodes now: the kernel's own, then the one behind a driver process.
+fn count() -> usize {
+    (uvc::count() + usize::from(bridge::present())).min(NODES.len())
 }
 
-/// Opens the node (the caller holds the right); `full`: the node of the full picture.
-pub fn open(full: bool) -> Result<FdKind, i64> {
-    if !uvc::present() && bridge::present() {
+/// The camera and the picture (`true`: the full one) of node `d`, whether it is there or not.
+pub fn index(d: &str) -> Option<(usize, bool)> {
+    let of = |(i, n): (usize, &[&str; 2])| n.iter().position(|n| *n == d).map(|full| (i, full == 1));
+    NODES.iter().enumerate().find_map(of)
+}
+
+/// Node `d` if its camera is there.
+pub fn node(d: &str) -> Option<&'static str> {
+    let (which, full) = index(d)?;
+    (which < count()).then_some(NODES[which][usize::from(full)])
+}
+
+/// The names below `/dev/` of the nodes that are there.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    NODES.iter().take(count()).flatten().copied()
+}
+
+/// Opens a node of camera `which` (the caller holds the right); `full`: the full picture.
+pub fn open(which: usize, full: bool) -> Result<FdKind, i64> {
+    let own = uvc::count();
+    let name = NODES[which][usize::from(full)];
+    if which == own && bridge::present() {
         return match bridge::open(full) {
-            Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, true)))),
+            Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, true, name)))),
             Err(bridge::Refused::Gone) => Err(-ENODEV),
             Err(bridge::Refused::Busy) => Err(-EBUSY),
         };
     }
-    match uvc::open(full) {
-        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, false)))),
+    match uvc::open(which, full) {
+        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, false, name)))),
         Err(CamError::Gone) => Err(-ENODEV),
         Err(CamError::Busy) => Err(-EBUSY),
         Err(CamError::Io) => Err(-EIO),

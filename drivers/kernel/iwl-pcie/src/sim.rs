@@ -44,17 +44,23 @@ struct State {
     air: Air,
 }
 
+/// Eine Warteschlange: Nummer, Station und Klasse, Ring, Plätze, bis wohin gesendet.
+type Queue = (u16, (u32, u32), u64, usize, usize);
+
 /// Was über den Treiber hinausging: Befehle, und Rahmen je Warteschlange.
 #[derive(Default)]
 struct Air {
     commands: Vec<((u8, u8), Vec<u8>)>,
-    /// Nummer, Station und Klasse, Ring, Plätze, bis wohin gesendet.
-    queues: Vec<(u16, (u32, u32), u64, usize, usize)>,
+    queues: Vec<Queue>,
     made: u16,
     frames: Vec<(u16, Vec<u8>)>,
+    /// Ein Zugangspunkt ist da: seine Adresse, die Elemente seiner Antwort.
+    access_point: Option<([u8; 6], Vec<u8>)>,
 }
 
 static CARD: Mutex<Option<State>> = Mutex::new(None);
+/// Was die Firmware auf die Frage nach dem Land antwortet (auch nach einem Neustart).
+static COUNTRY: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 static ONE: Mutex<()> = Mutex::new(());
 
 /// Die Karte eines Tests.
@@ -97,6 +103,7 @@ pub fn card(bad: Bad) -> Card {
         air: Air::default(),
     });
     crate::set_platform(&BENCH);
+    COUNTRY.lock().unwrap_or_else(|e| e.into_inner()).clear();
     Card
 }
 
@@ -134,6 +141,10 @@ impl Card {
             frames.into_iter().map(|(q, f)| (of(s, q).unwrap_or((0, 0)), f)).collect()
         })
     }
+    /// Die Antwort auf die Frage nach dem Land von jetzt an.
+    pub fn is_in(&self, answer: Vec<u8>) {
+        *COUNTRY.lock().unwrap_or_else(|e| e.into_inner()) = answer;
+    }
     /// Offene Warteschlangen für Rahmen.
     pub fn queues(&self) -> usize {
         with(|s| s.air.queues.len())
@@ -142,30 +153,13 @@ impl Card {
     pub fn says(&self, (group, cmd): (u8, u8), payload: &[u8]) {
         with(|s| s.packet(cmd, group, 0x8000, payload));
     }
+    /// Ein Zugangspunkt, der jede offene Anmeldung annimmt; auf seinem Kanal hat die Karte Zeit.
+    pub fn near(&self, bssid: [u8; 6], elements: &[u8]) {
+        with(|s| s.air.access_point = Some((bssid, elements.to_vec())));
+    }
     /// Ein Rahmen kommt über den Funk; `pn`: mit CCMP verschlüsselt, unter dieser Paketnummer.
     pub fn hears(&self, frame: &[u8], pn: Option<u64>) {
-        let qos = frame[0] & 0x8c == 0x88;
-        let (header, body) = frame.split_at(if qos { 26 } else { 24 });
-        let mut p = vec![0u8; 64];
-        let mut status = 0x3u32;
-        let mut raw = header.to_vec();
-        if let Some(pn) = pn {
-            status |= 1 << 11 | 1 << 6 | 0x2 << 8;
-            raw[1] |= 0x40;
-            let n = pn.to_le_bytes();
-            raw.extend_from_slice(&[n[0], n[1], 0, 0x20, n[2], n[3], n[4], n[5]]);
-        }
-        if qos {
-            p[3] = 0x20; // zwei Bytes Auffüllung hinter dem Kopf
-            raw.extend_from_slice(&[0, 0]);
-        }
-        raw.extend_from_slice(body);
-        p[..2].copy_from_slice(&(raw.len() as u16).to_le_bytes());
-        p[12..16].copy_from_slice(&status.to_le_bytes());
-        p[16..20].copy_from_slice(&0x7f00_0000u32.to_le_bytes());
-        (p[40], p[41], p[42]) = (48, 50, 6);
-        p.extend_from_slice(&raw);
-        with(|s| s.packet(0xc1, 0, 0x8000, &p))
+        with(|s| s.packet(0xc1, 0, 0x8000, &by_radio(frame, pn)))
     }
     pub fn later(&self, ms: u64) {
         with(|s| s.us += ms * 1000)
@@ -180,6 +174,32 @@ impl Card {
             *s.regs.entry(CSR_MSIX_HW_CAUSE).or_default() |= 1 << 5;
         })
     }
+}
+
+/// Ein Rahmen, wie die Karte ihn abliefert: Beschreibung, Kopf, Inhalt.
+fn by_radio(frame: &[u8], pn: Option<u64>) -> Vec<u8> {
+    let qos = frame[0] & 0x8c == 0x88;
+    let (header, body) = frame.split_at(if qos { 26 } else { 24 });
+    let mut p = vec![0u8; 64];
+    let mut status = 0x3u32;
+    let mut raw = header.to_vec();
+    if let Some(pn) = pn {
+        status |= 1 << 11 | 1 << 6 | 0x2 << 8;
+        raw[1] |= 0x40;
+        let n = pn.to_le_bytes();
+        raw.extend_from_slice(&[n[0], n[1], 0, 0x20, n[2], n[3], n[4], n[5]]);
+    }
+    if qos {
+        p[3] = 0x20; // zwei Bytes Auffüllung hinter dem Kopf
+        raw.extend_from_slice(&[0, 0]);
+    }
+    raw.extend_from_slice(body);
+    p[..2].copy_from_slice(&(raw.len() as u16).to_le_bytes());
+    p[12..16].copy_from_slice(&status.to_le_bytes());
+    p[16..20].copy_from_slice(&0x7f00_0000u32.to_le_bytes());
+    (p[40], p[41], p[42]) = (48, 50, 6);
+    p.extend_from_slice(&raw);
+    p
 }
 
 /// Eine Firmware-Datei mit allem, was der Start verlangt.
@@ -274,12 +294,21 @@ impl State {
             if (c[1], c[0]) == (1, 0x6a) {
                 self.packet(0x4, 0, 0x8000, &[0; 4]); // INIT_COMPLETE
             }
+            let add = self.air.commands.last().is_some_and(|c| c.1.get(4) == Some(&1));
+            if (c[1], c[0]) == (3, 0x05) && add && self.air.access_point.is_some() {
+                // der Sitzungsschutz beginnt: Link, geklappt, Beginn, Art
+                self.packet(0xfb, 3, 0x8000, &[0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]);
+            }
         }
     }
 
-    /// Die Antwort auf einen Befehl: leer, bei einer neuen Warteschlange ihre Nummer.
-    fn answer(&mut self, id: (u8, u8), body: &[u8]) -> [u8; 32] {
-        let mut a = [0; 32];
+    /// Die Antwort auf einen Befehl: leer, bei einer neuen Warteschlange ihre Nummer, auf die Frage
+    /// nach dem Land dessen Regeln.
+    fn answer(&mut self, id: (u8, u8), body: &[u8]) -> Vec<u8> {
+        if id == (0x1, 0xc8) {
+            return COUNTRY.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        }
+        let mut a = vec![0; 32];
         let word = |o: usize| u32::from_le_bytes(body[o..o + 4].try_into().unwrap());
         if id == (0x5, 0x17) {
             let whose = (word(4), word(8) & 0xff);
@@ -317,7 +346,20 @@ impl State {
             r[44..46].copy_from_slice(&((done + 1) as u16).to_le_bytes());
             self.air.frames.push((q, f[4..].to_vec()));
             self.packet(0x1c, 0, 0x8000, &r);
+            self.heard_by_access_point(&f[32..]);
         }
+    }
+
+    /// Der Zugangspunkt hört einen Rahmen der Station und antwortet auf ihre Anmeldung.
+    fn heard_by_access_point(&mut self, f: &[u8]) {
+        let Some((bssid, elements)) = self.air.access_point.clone() else { return };
+        let (kind, body) = match f.first() {
+            Some(0xb0) => (0xb0, vec![0, 0, 2, 0, 0, 0]),
+            Some(0x00) => (0x10, [&[1, 0, 0, 0, 1, 0xc0][..], &elements].concat()),
+            _ => return,
+        };
+        let answer = [&[kind, 0, 0, 0][..], &f[10..16], &bssid, &bssid, &[0, 0], &body].concat();
+        self.packet(0xc1, 0, 0x8000, &by_radio(&answer, None));
     }
 
     fn control(&mut self, v: u32) {

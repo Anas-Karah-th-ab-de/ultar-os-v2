@@ -308,10 +308,12 @@ fn the_lock_lifts_for_the_next_person_once_their_files_are_in_place() {
 fn where_the_accounts_are_not_listed_everybody_comes_in_by_name() {
     let mut w = world("names");
     let screen = w.screen();
+    // (locked by its own service: from then on it hears what is published)
+    w.lock();
     let settingsd = Client::connect(&w.bus, ClientOptions::named("settingsd")).unwrap();
     let (key, value) = ("users.list_on_login".to_owned(), SettingValue::Flag(false));
     settingsd.publish(&Changed { key, value }).unwrap();
-    w.lock();
+    w.pump(300);
     w.answers(0, SessionOutcome::Done);
     w.keys(&[SPACE]);
     // the caret waits in the field for the name; Enter leads on to the password

@@ -62,7 +62,10 @@ fn holds(bytes: &[u8], text: &str) -> bool {
 fn box_of(bytes: &[u8], page: usize, text: &str) -> [f32; 4] {
     let doc = PdfDoc::open(bytes.to_vec()).expect("opens");
     let words = doc.page_words(page);
-    ink(words.iter().find(|w| w.text == text).expect("the word is there"))
+    ink(words
+        .iter()
+        .find(|w| w.text == text)
+        .expect("the word is there"))
 }
 
 #[test]
@@ -81,12 +84,24 @@ fn what_is_blacked_out_is_gone_from_the_file() {
     let blackout = [Blackout { page: 0, boxes }];
     let new = redact(&arc(base.clone()), &blackout).expect("written");
     let all = everything(&new);
-    for word in ["Geheimnis", "Feldwert", "kennung", "Notiz dazu", "ActualText", "/XFA", "/Prev"] {
+    for word in [
+        "Geheimnis",
+        "Feldwert",
+        "kennung",
+        "Notiz dazu",
+        "ActualText",
+        "/XFA",
+        "/Prev",
+    ] {
         assert!(!holds(&all, word), "{word} is still in the file");
     }
     let doc = PdfDoc::open(new.clone()).expect("opens");
     assert_eq!(doc.page_text(0), "Name\n\nBleibt stehen\n");
-    assert_eq!(doc.page_text(1), "Seite zwei\n", "the other page is as it was");
+    assert_eq!(
+        doc.page_text(1),
+        "Seite zwei\n",
+        "the other page is as it was"
+    );
     // the box is black, beside it the page looks as before
     let [x0, y0, x1, y1] = blackout[0].boxes[0].map(|v| v as u32);
     assert_eq!(colour(&new, 0, (x0 + x1) / 2, (y0 + y1) / 2), (0, 0, 0));
@@ -108,7 +123,10 @@ fn a_box_drawn_over_text_is_no_blackout() {
         page: 0,
         boxes: vec![[x0, y0, x1, y1]],
     }];
-    assert!(!gone(&painted, &blackout), "it looks black, the word is there");
+    assert!(
+        !gone(&painted, &blackout),
+        "it looks black, the word is there"
+    );
     // when such a page is blacked elsewhere, the covered word is not taken along
     let other = Blackout {
         page: 0,
@@ -135,7 +153,12 @@ fn a_signature_does_not_survive_and_a_wrong_page_is_refused() {
     ];
     let base = arc(classic(&objects));
     let bar = vec![[10.0, 10.0, 50.0, 50.0]];
-    let on = |page: usize| [Blackout { page, boxes: bar.clone() }];
+    let on = |page: usize| {
+        [Blackout {
+            page,
+            boxes: bar.clone(),
+        }]
+    };
     let new = redact(&base, &on(1)).expect("written");
     let all = everything(&new);
     for word in ["ByteRange", "/Perms", "SigFlags"] {

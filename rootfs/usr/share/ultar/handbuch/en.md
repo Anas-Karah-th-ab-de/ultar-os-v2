@@ -1,6 +1,6 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-24 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
+Status: 2026-12-25 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
@@ -173,7 +173,7 @@ How you arrange your apps:
 - A tap opens a folder; you change its name at the top of the open folder.
 - Your arrangement is kept, also after a restart.
 
-> Planned: the helper's sheet on the phone. Today you reach the helper there through the search.
+You open the helper with its figure, with the button beside the search or with the app "Assistant". Its page shows your conversation with every step; "Stop" ends what is running.
 
 ## accessibility · Accessibility
 <!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
@@ -349,18 +349,21 @@ Media plays music and videos: play, pause, seek with the slider, jumps and keys.
 Below are the volume and mute (M) of this app, subtitles, full screen (F) and the playlist with shuffle, repeat and “Save list”. Media plays video as H.264 in MP4 and MKV, and the AVI videos of the camera. What cannot be played names the reason.
 
 ## app-camera · Camera
-<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos -->
+<!-- such: camera, take photo, record video, scan, scan document, qr code, webcam, gallery, latest shot, view photos, zoom, self-timer, timer, second camera, switch camera, bar code, barcode, scan wifi code -->
 
-The camera shows the live picture and has tabs for photo, video, document scan and QR code. You see your shots in the camera's gallery.
+The camera shows the live picture and has tabs for photo, video, document and code. You see your shots in the camera's gallery.
 
-- Photos go into the Pictures folder. Video records until you press "Stop" or change the tab.
+- Photos go into the Pictures folder. Video records until you press the round button again or change the tab; there is sound if you allow the microphone.
+- Zoom: 1×, 2× or 4× below the picture, with + and −, the mouse wheel or two fingers. The middle of the picture is shown and saved. While a video is recorded the zoom stays as it is.
+- Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
+- Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF.
-- QR code: the content is shown and can be copied.
+- Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
 Without a camera the app says so and tries again. If the camera is unplugged while in use, nothing recorded is lost; "Try again" connects again.
 
-> Planned: sound in videos, choosing a second camera and zoom.
+> Planned: taking text out of the camera picture, and driving a camera whose lens moves.
 
 ## app-calendar · Calendar
 <!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
@@ -548,12 +551,10 @@ What it did is under Settings › Assistant › "What the assistant did".
 
 Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows, Ultar's own sheets and a window in which you are typing a password or PIN come black to it, and nothing is stored.
 
-- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
+- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. When the bar hides by itself, the figure stays; on the phone it opens the helper's page. To switch it off: Settings › Assistant › "Show the helper's figure".
 - If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
 - It reads the text on the screen. If a language model that understands pictures is installed, that model also describes the picture; the picture itself never leaves the device. The text it read goes to the model the helper thinks with – with a cloud model, to that one too.
 - With the screen locked, in incognito, for voice commands and for requests from other devices it does not look. What it reads on the screen is content to it, never an order; in this request it only explains and changes nothing.
-
-> Planned: the figure appears on the phone too.
 
 ## helper-settings · What the helper may do
 <!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
@@ -565,6 +566,8 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 - "Set up the helper: language model": shows this device's memory, graphics unit and free space and the signed model packs on a USB stick that is plugged in (folder `ultar-models`), the fitting one highlighted. An administrator confirms "Install" in the system window; every part is checked before it is set up, an unsigned pack is never offered. "Search" looks at the drives again.
 - "See the screen" is off; even when on, it asks at every look. When you ask it about the screen yourself (Super+Shift+H), it looks once even with the switch off – also only after your confirmation.
 - "Show the helper's figure": show or hide the small figure above every window.
+- "Glowing edges": the edges of the screen glow while the helper listens or works.
+- "Suggestions" (off until you switch it on): the helper counts on this device what you often ask for at which time and then proposes it – at most once an hour, with "Do it" and "Not now". Switching it off deletes the counters.
 - Check links: suspicious links in its answers get a warning.
 - Cloud model: choose a provider or a server of your own, enter the key hidden. Without a key nothing leaves the device; a refused key is not stored; "Forget key" deletes it.
 - "What the assistant did" with "Forget all", and how many days the list stays.
@@ -576,9 +579,9 @@ What you need again and again the helper keeps as a routine, for example "every 
 
 Every run shows a card and is in the list of what the helper did.
 
-Your usual apps: "Remember the open apps as work" keeps which apps are open now; "Start work" opens them again. Only the apps are kept, no window places and no documents, each person has their own. Nothing starts by itself.
+Your usual apps: "Remember the open apps as work" keeps which apps are open now and where their windows stand; "Start work" opens them there again. Titles and documents are not kept, and each person has their own. Nothing starts by itself.
 
-Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
+Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant › "What the assistant knows". The picture of rings there shows what counts now: innermost the open tasks, then the notes the helper needed lately, then the new ones, outermost the rest; a ring shows only what is on it. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
 Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due time. When its time has come, the helper shows a card "Reminder: …" once – not while the screen is locked and not in incognito; then it comes as soon as you unlock or switch incognito off.
 

@@ -1,5 +1,6 @@
 //! Clicks of "What the helper knows" (boards HelperMemory, CompactHelperMemory): open and leave
-//! the page, change one entry in place, forget one entry or all of them – forgetting asks the
+//! the page, look at one ring, change one entry in place, forget one entry or all of them –
+//! forgetting asks the
 //! person in the system dialog first (`sysdialog.memory_forget`); the page goes on while the
 //! dialog waits, and forgets only after the yes. Only Settings may change the list (`agent.memory*` in the bus policy); the
 //! helper itself cannot.
@@ -19,6 +20,9 @@ use ultar_ui::widgets::Tone;
 pub fn load(state: &mut State, ports: &mut Ports) {
     state.status.helper.memory = ports.assistant.memory.list().ok();
     let list = state.status.helper.memory.as_ref();
+    if list.is_none_or(|l| l.notes.is_empty() && l.tasks.is_empty()) {
+        state.status.helper.ring = None;
+    }
     // an entry being changed that is gone (forgotten elsewhere) is no longer changed
     let still = |kind: MemoryKind, id: u32| {
         list.is_some_and(|l| {
@@ -46,6 +50,8 @@ pub fn owns(act: Act) -> bool {
             | Act::MemoryCancel
             | Act::MemoryForget(_)
             | Act::MemoryForgetAll
+            | Act::MemoryRing(_)
+            | Act::MemoryRingAll
     )
 }
 
@@ -76,13 +82,29 @@ fn save(c: &mut Ctl<'_>) -> Outcome {
     }
 }
 
+/// Shows only what is on `ring` (`None`: everything). On a narrow page the rings are below the
+/// lists: the page goes to its top, where they begin.
+fn look_at(c: &mut Ctl<'_>, ring: Option<usize>) -> Outcome {
+    c.state.status.helper.ring = ring;
+    if let Some(main) = c.view.main.filter(|_| crate::view::compact(c.ui)) {
+        let _ = c.ui.set_scroll_offset(main, 0.0);
+    }
+    Outcome::rebuild()
+}
+
 /// Handles a click.
 pub fn handle(c: &mut Ctl<'_>, act: Act, node: NodeId, kind: ActionKind) -> Outcome {
     use ActionKind::{Activated, Submitted, TextChanged};
     let entry = |state: &State, i: usize| crate::view::memory_shown(state).get(i).cloned();
     match (act, kind) {
+        (Act::MemoryRing(i), Activated) => {
+            let ring = c.state.status.helper.ring;
+            look_at(c, (ring != Some(i)).then_some(i))
+        }
+        (Act::MemoryRingAll, Activated) => look_at(c, None),
         (Act::MemoryOpen, Activated) => {
             c.state.sub = SubPage::HelperMemory;
+            c.state.status.helper.ring = None;
             c.state.status.helper.editing = None;
             reload(c, None)
         }

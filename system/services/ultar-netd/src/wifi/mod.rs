@@ -5,8 +5,10 @@
 //! [`core::WifiCore`] is the logic (no threads, time given in ms);
 //! [`worker`] runs it on its own thread next to the kernel sockets, because
 //! the handshake must answer the access point within its timeouts, and tells
-//! the service loop when the connection changes.
+//! the service loop when the connection changes. [`care`] is what the cards do beside that: save
+//! power, keep to the rules of the country.
 
+pub mod care;
 pub mod cards;
 mod cards_host;
 pub mod choose;
@@ -15,9 +17,9 @@ pub mod driver;
 mod flags;
 mod handshake;
 pub mod host;
-pub mod roam;
 mod join;
 mod link;
+pub mod roam;
 mod sae_join;
 pub mod saved;
 mod saved_sign_in;

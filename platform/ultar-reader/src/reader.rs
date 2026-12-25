@@ -371,13 +371,11 @@ impl Reader {
     }
 
     /// The character at the right or left of the one it stands on, as the eye sees the line.
-    fn side(&mut self, right: bool) -> Vec<Out> {
-        // physical
+    fn side(&mut self, east: bool) -> Vec<Out> {
         let letters = self.letters();
         let strong = letters.iter().find(|c| c.is_alphabetic());
         let rtl = strong.is_some_and(|c| ('\u{0590}'..='\u{08FF}').contains(c));
-        let next = if right != rtl {
-            // physical
+        let next = if east != rtl {
             self.letter + 1
         } else {
             self.letter.saturating_sub(1)

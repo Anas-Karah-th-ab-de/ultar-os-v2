@@ -5,11 +5,14 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
-use ultar_pdf::app::App;
-use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_pdf::app::{App, Out};
+use ultar_ui::event::{Event, Key, Modifiers, PointerButton};
+use ultar_ui::geom::Point;
 use ultar_ui::paint::PaintEnv;
+use ultar_ui::snapshot::{render, Image};
 use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{NodeId, Role, Ui};
+use ultar_ui::widgets::Label;
 use ultar_ui::Size;
 
 /// The screens of the three layout classes (logical pixels).
@@ -211,4 +214,69 @@ pub fn pdf_of(objects: &[&str]) -> Vec<u8> {
         .as_bytes(),
     );
     out
+}
+
+/// Longest wait for a change to be written.
+pub const LIMIT: Duration = Duration::from_secs(60);
+
+/// The button called `key`.
+pub fn button_of(app: &mut App, key: &str) -> Option<NodeId> {
+    let tree = app.ui.a11y_tree().into_iter();
+    let named = Label::key(key);
+    tree.filter(|n| n.role == Role::Button)
+        .find(|n| n.name.as_ref() == Some(&named))
+        .map(|n| n.id)
+}
+
+/// Whether the button called `key` can be pressed.
+pub fn can_press(app: &mut App, key: &str) -> bool {
+    let id = button_of(app, key);
+    let mut tree = app.ui.a11y_tree().into_iter();
+    tree.any(|n| Some(n.id) == id && !n.state.disabled)
+}
+
+/// Presses the primary button at `from` and lets it go at `to`.
+pub fn drag(app: &mut App, from: Point, to: Point) {
+    let button = PointerButton::Primary;
+    send(app, Event::PointerMove { pos: from });
+    send(app, Event::PointerDown { pos: from, button });
+    send(app, Event::PointerMove { pos: to });
+    send(app, Event::PointerUp { pos: to, button });
+}
+
+/// Clicks the button called `key`.
+pub fn press_button(app: &mut App, key: &str) {
+    let id = button_of(app, key).unwrap_or_else(|| panic!("no button {key}"));
+    app.ui.layout();
+    let r = app.ui.rect(id).expect("on screen");
+    let at = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    drag(app, at, at);
+}
+
+/// Whether the window says `key` somewhere (a text without arguments).
+pub fn says(app: &mut App, key: &str) -> bool {
+    let named = Label::key(key);
+    let mut tree = app.ui.a11y_tree().into_iter();
+    tree.any(|n| n.name.as_ref() == Some(&named))
+}
+
+/// Everything the window asks for that was not taken yet, the copied texts of it.
+pub fn copied(app: &mut App) -> Vec<String> {
+    let text = |o| match o {
+        Out::Copy(text) => Some(text),
+        _ => None,
+    };
+    app.take_out().into_iter().filter_map(text).collect()
+}
+
+/// Writes a picture of the window to `$ULTAR_PDF_OUT/<name>.png`.
+pub fn picture(app: &mut App, name: &str) {
+    let Some(dir) = std::env::var_os("ULTAR_PDF_OUT") else {
+        return;
+    };
+    let _ = pump_until(app, Duration::from_secs(5), |a| !a.busy());
+    app.draw().expect("draw");
+    let img = Image::from_canvas(&render(&mut app.ui).expect("render"));
+    let png = img.encode_png().expect("png");
+    std::fs::write(Path::new(&dir).join(format!("{name}.png")), png).expect("write");
 }

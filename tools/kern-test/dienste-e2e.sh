@@ -7,10 +7,10 @@
 # for sound and sleep where QEMU has none, a killed service restarted by init, signing out behind the
 # lock screen and power off through init.power; the helper's routines page (agent.flows*) and the folder
 # watch telling a new file by the folder's id (OFFEN-PLAN 5.10); the test mode for one's own applications
-# against the practice target, its tool without right and network (OFFEN-PLAN 5.16); the task service woken
-# with the load of every processor (OFFEN-PLAN 11.22). On the Ultar kernel /proc/ultar/rechte shows no root process but
-# dienstetest and ultar-init, and every service with the user, kernel rights and system call filter of its
-# shipped file (SECURITY-AUDIT S-09, plan 5.6). Verdict line: "DIENSTE: ALLES OK".
+# against the practice target, its tool without right and network (OFFEN-PLAN 5.16); the cell the Code-Werkstatt runs tests
+# in, which may only compute (OFFEN-PLAN 11.21); the task service woken with the load of every processor (OFFEN-PLAN 11.22).
+# On the Ultar kernel /proc/ultar/rechte shows no root process but dienstetest and ultar-init, and every service with the user,
+# kernel rights and system call filter of its shipped file (SECURITY-AUDIT S-09, plan 5.6). Verdict line: "DIENSTE: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # DIENSTE_BIN=<dir> with static builds of the programs and examples/dienstetest (else they are built here).
 set -euo pipefail
@@ -27,9 +27,11 @@ clean=1
 for s in logd bus authd accountd sessiond powerd notifyd calendard audiod mediad netd btd volumed agentd folderwatch apptestd taskd; do
   grep -aqE "exit $s pid=[0-9]+ code=0 " "$LOG" || clean=0
 done
-# a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run
-if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Systemaufruf verweigert (Filter)"; fi
-if grep -aq "DIENSTE: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
+# a refused system call of a filtered service (PRE-PRODUCTION-READY P1.3) fails the run; the test cell of the Code-Werkstatt is
+# refused on purpose (dienstetest asks it what is left to it)
+refused=$(grep -a "\[filter\].*verweigert" "$LOG" | grep -av "/ultar-codewerk-zelle: " | head -5 || true)
+if [ -n "$refused" ]; then echo "$refused"; echo "Systemaufruf verweigert (Filter)"; fi
+if grep -aq "DIENSTE: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel panic|PANIK" "$LOG" && [ -z "$refused" ]; then
   echo "ok    DIENSTE: ALLES OK (system services behind the shell, every service ended with code 0)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^DIENSTE" "$LOG"; fi
 else

@@ -12,7 +12,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Bereich | Note (0–10) | Grund |
 |---|---|---|
 | Architektur | 7 | klare Trennung; Grafik im Kern |
-| Kern | 6 | viele Prüfungen; drei schwere Fehler erst am 23.12.2026 gefunden |
+| Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
 | Sicherheit | 6 | keine Prüfung von außen |
@@ -42,6 +42,9 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Installation, erster Start, Update, defektes Update, Rückfall, Rettung, Reparatur, Datenvergleich | bestanden, 64 Prüfungen in zwölf Phasen | Labor 9014/9015, Secure Boot aus, 24.12.2026 |
 | Derselbe Ablauf mit Secure Boot | bestanden, 64 Prüfungen, jede im ersten Anlauf | Labor 9015, Prüfschlüssel, 24.12.2026 |
 | Unsignierter und fremd signierter Lader | von der Firmware abgewiesen | 24.12.2026 |
+| Neuinstallation und erster Start mit dem Stand vom 25.12. | bestanden | Labor 9018 (91c1bbad3), Prüfschlüssel, 25.12.2026 |
+| Schutz vor fremdem Speicherzugriff der Geräte (IOMMU) | an, 31 Bereiche, jedes Gerät ein eigener, 0 Fehler | Labor 9018, 25.12.2026 |
+| Kernprüfungen am Gerät (Fäden, Signale, Schutz, mehrere Kerne, große Dateien) | bestanden | Labor 9018, 25.12.2026 |
 | Dauerlast 30 Minuten | bestanden, kein Speicherverlust | Labor 9016, 24.12.2026 |
 | Dauerlast 72 Stunden | **nicht erfüllt**; nach 10 h 52 min ohne Fehler abgebrochen, neu zu fahren | Labor 9016, 24.12.2026 |
 | Netzangriffe, alle TCP-Ports | nur eingeschaltetes SSH erreichbar | Labor 9014, 21.12.2026 |
@@ -56,22 +59,25 @@ Bildschirm.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
-| Desktop, Sperre, Einstellungen | Gerät | einzelne Schalter ohne Wirkung (11.12) |
+| Desktop, Sperre, Einstellungen | Gerät | Farben je Bildschirm, Hintergrundbild und Leiste auf weiteren Bildschirmen in Arbeit (11.12) |
 | Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 24.12.2026, 88 Prüfungen (mit Kamera) | am Gerät nur Start und einzelne Bedienung |
-| Browser (WPE WebKit) | Gerät, 16.12.2026 | Kennwörter speichern fehlt |
-| Store: installieren, aktualisieren, entfernen, Fremdes ablehnen | QEMU, 23.12.2026 | Zurückrollen am Gerät offen |
+| Browser (WPE WebKit) | Gerät, 24.12.2026: zwei echte Seiten | Verwaltung von Lesezeichen, Verlauf und Kennwörtern nur unter Linux geprüft (11.8) |
+| Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026 | Zurückrollen am Gerät offen; Aktualisieren und Ablehnen von Fremdem: QEMU, 23.12.2026 |
 | Kamera-App | QEMU, 24.12.2026 | am Gerät offen |
 | Fernzugriff | QEMU, nur Start und Leerzustand | zweites Gerät fehlt |
 | Telefon | QEMU | echter Anruf ungeprüft |
-| Drucken | Linux | echter Drucker ungeprüft |
-| Ultar Office | gebaut | Lauf mit echter Laufzeit offen |
-| Linux-Programme | QEMU | am Gerät nur Laufzeit angezeigt |
-| Windows-Programme | QEMU, 24.12.2026: `cmd`, 7-Zip, Installation von Notepad++ | Fenster nur unter Linux; `foreign-e2e.sh` rot, weil `wineboot -i` mit Fehler endet (7.35) |
+| Drucken | Linux, 25.12.2026: Ersatzdrucker, verschlüsselt, PDF und Raster | echter Drucker ungeprüft (11.20) |
+| Ultar Office | Linux, 25.12.2026: echte Laufzeit; am Gerät installiert | Öffnen, Ändern und Speichern am Gerät offen (11.4) |
+| Linux-Programme | QEMU, 25.12.2026: Fenster von `nedit` und `mousepad`, Text getippt | Installation aus „Dateien“ auf dem Kern in Arbeit; am Gerät nur Laufzeit angezeigt (2.20) |
+| Windows-Programme | QEMU, 25.12.2026: `cmd`, 7-Zip, Installation von Notepad++ | Fenster auf dem Ultar-Kern in Prüfung, bisher nur unter Linux; Gerät offen (2.19) |
 | Android-Programme | QEMU, nur Laufzeit | keine echte App |
-| Helfer | Gerät (antwortet) | Handlungen am Gerät offen |
+| Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät, Behebung ungeprüft (5.9) |
 | Verbund | QEMU, 24.12.2026: zwei Maschinen gekoppelt, Dateien, Neustart | nie zwischen zwei echten Geräten |
-| IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet (3.18) |
-| VPN mit WireGuard und Sperre | QEMU, 24.12.2026 | nur IPv4 im Tunnel, Gerät offen (8.5) |
+| IPv6 | QEMU, 24.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
+| VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 24.12.2026 | Gerät offen (8.5) |
+| Zugangspunkt („Internet teilen“) | Linux, 25.12.2026: gegen nl80211 von Linux und `wpa_supplicant`, WPA2 und WPA3 | ausgeliefert ausgeschaltet, Gerät offen (4.3f, 8.1) |
+| Mehrere Personen an einem Gerät | Gerät, 25.12.2026: anlegen, wechseln, abmelden, getrennte Dateien | kein App-Start vor der Anmeldung und Entfernen mit „Dateien behalten“ am Gerät offen (1.6) |
+| Kalender | Linux, 25.12.2026 | am Gerät offen (11.14) |
 | Kundenkonto | gebaut | nicht ausgerollt |
 
 Hardware im Einzelnen: [HARDWARE.md](HARDWARE.md). Sicherheit je Kriterium: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).

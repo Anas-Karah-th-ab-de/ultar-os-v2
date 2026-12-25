@@ -69,6 +69,9 @@ pub mod genl;
 /// What rtnl.rs and genl.rs take from the rest of the kernel.
 pub mod netlink;
 pub use netlink::{dhcp, drivers, ip6, isolation, net, pipe, proc, route};
+/// nl80211: saving power, the rules of the country, where a network may begin (4.3e).
+#[cfg(test)]
+mod wlan_tests;
 
 /// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
 /// bytes come from a USB device.

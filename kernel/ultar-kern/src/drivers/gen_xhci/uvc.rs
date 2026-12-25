@@ -1,5 +1,5 @@
-//! USB cameras of the xHCI driver (USB Video Class 1.1/1.5): the first
-//! camera is offered to the camera service as `/dev/ultar/kamera` (`svcdev/kamera.rs` is the node,
+//! USB cameras of the xHCI driver (USB Video Class 1.1/1.5), offered to the camera service as
+//! `/dev/ultar/kamera`, `kamera2`, … in the order they were plugged in (`svcdev/kamera.rs` is the node,
 //! this file is the transport; what the descriptors and payloads mean is `drivers/kernel/uvc`).
 //!
 //! * At attach only the descriptors are read: the video streaming interface, its MJPEG format – without one YUY2 or
@@ -185,18 +185,18 @@ pub enum CamError {
     Io,
 }
 
-/// Whether a camera is there.
-pub fn present() -> bool {
-    !CAMS.lock().is_empty()
+/// How many cameras are there.
+pub fn count() -> usize {
+    CAMS.lock().len()
 }
 
-/// Opens the first camera and starts its stream (`full`: the full picture instead of the small
-/// one of a call): returns its serial number.
-pub fn open(full: bool) -> Result<u64, CamError> {
+/// Opens camera `which` (in the order they came) and starts its stream (`full`: the full picture
+/// instead of the small one of a call): returns its serial number.
+pub fn open(which: usize, full: bool) -> Result<u64, CamError> {
     let mut g = super::HC.lock();
     let (id, hci) = {
         let mut list = CAMS.lock();
-        let c = list.first_mut().ok_or(CamError::Gone)?;
+        let c = list.get_mut(which).ok_or(CamError::Gone)?;
         if c.open {
             return Err(CamError::Busy);
         }

@@ -435,18 +435,32 @@ impl ImagesApp {
             // nothing lies outside the frame (a turn made meanwhile stays)
             return self.rebuild();
         };
+        self.take_changed(part, cut.before, "images.cut.done")
+    }
+
+    /// The picture is `new` from now on, which `said` tells; "Undo" brings back the one that was
+    /// shown, with the view it had (`before`).
+    pub(crate) fn take_changed(
+        &mut self,
+        new: Picture,
+        before: View,
+        said: &str,
+    ) -> Result<(), UiError> {
+        let Shown::Picture(picture) = &self.shown else {
+            return Ok(());
+        };
         let changes = &mut self.tools.changes;
         changes.before.push(Before {
-            picture,
-            view: cut.before,
+            picture: picture.clone(),
+            view: before,
             playing: self.playing.take(),
             number: changes.now,
         });
         changes.last += 1;
         changes.now = changes.last;
         self.serial += 1;
-        self.shown = Shown::Picture(Arc::new(part));
-        let done = Toast::new(TOAST, Tone::Success, Label::key("images.cut.done"));
+        self.shown = Shown::Picture(Arc::new(new));
+        let done = Toast::new(TOAST, Tone::Success, Label::key(said));
         self.ui.show_toast(done.action(Label::key("images.undo")))?;
         self.rebuild()
     }

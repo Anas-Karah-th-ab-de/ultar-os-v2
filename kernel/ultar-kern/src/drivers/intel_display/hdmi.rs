@@ -8,6 +8,7 @@ use ultar_intel_display::infoframe;
 use ultar_intel_display::mode::Timing;
 use ultar_intel_display::modeset_hdmi::{self, HdmiModeset};
 use ultar_intel_display::plane::PlaneConfig;
+use ultar_intel_display::regs::port::{is_c10, is_tc};
 use ultar_intel_display::{edid, Error};
 
 /// How an output is driven.
@@ -40,12 +41,26 @@ pub fn is_hdmi(o: &Output) -> bool {
 }
 
 impl Device {
+    /// Whether the picture `rt` can be lit again once it is off: the driver sends HDMI only through the PHYs of the
+    /// Type-C ports and up to 340 MHz (the firmware may have lit more).
+    pub(super) fn comes_back(&self, rt: &PipeRt) -> bool {
+        let wired = |f: fn(&Output) -> bool| self.outputs.iter().any(|o| o.port == rt.port && f(o));
+        let sent = if is_tc(rt.port) {
+            !wired(is_hdmi) || modeset_hdmi::carries(&rt.timing)
+        } else {
+            is_c10(rt.port) && !wired(|o| o.hdmi)
+        };
+        sent && rt.timing.validate().is_ok()
+    }
+
     /// The link of output `o` with a monitor on it: DP when it speaks DP and the monitor answers
     /// on AUX, HDMI/DVI when it is an HDMI connector with a monitor whose EDID can be read.
     pub fn link_of(&mut self, o: Output) -> Option<Link> {
         let pr = self.probe(o);
         if let Some(c) = pr.caps.filter(|_| o.dp) {
-            return Some(Link::Dp(c));
+            // (monitors at a socket got 8 on every machine so far and take them)
+            let six = o.panel && pr.edid.as_deref().and_then(edid::colour_bits) == Some(6);
+            return Some(Link::Dp(dpcd::Caps { bpc: if six { 6 } else { 8 }, ..c }));
         }
         if o.hdmi && pr.connected {
             let e = pr.edid?;

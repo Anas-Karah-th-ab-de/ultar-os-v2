@@ -325,6 +325,11 @@ pub fn mapped(
     h.find(color).1.unwrap()
 }
 
+/// The person asks for what opens next: it comes in front of the others, with the keyboard.
+pub fn person_asks(h: &mut Harness) {
+    h.comp.state.set_focus(None);
+}
+
 /// Alt+Tab: the compositor focuses the other window.
 pub fn alt_tab(h: &mut Harness) {
     h.key(56, true);

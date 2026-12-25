@@ -1,6 +1,6 @@
 # Dienste und Systembus
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler von Diensten
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler von Diensten
 
 ## Zweck
 
@@ -23,8 +23,31 @@ Alles, was Hardware, Netz, Konten oder Systemzustand betrifft, erledigt ein Dien
 2. Jede Datei nennt `netz = "an"` oder `"aus"`. Der Kern setzt es durch.
 3. Unbekannte Schlüssel in einer Dienstdatei führen zur Ablehnung der ganzen Datei.
 4. Am Bus ist verboten, was `bus-policy.toml` nicht erlaubt.
-5. Was selten gebraucht wird, startet durch einen Aufruf (`wake`) und endet nach Ruhe (`idle_stop`).
+5. Was selten gebraucht wird, startet durch einen Auslöser (`wake`) und endet nach Ruhe (`idle_stop`).
 6. Ein Dienst mit Netzkontakt läuft nie als root.
+7. Was ein Dienst für eine Person ablegt, liegt je Person getrennt, und er löscht es, wenn ihr Konto entfernt wird.
+
+## Schlafen und wecken
+
+Zwanzig Dienste schlafen, solange sie niemand braucht, darunter Updates, Laufwerke, Bluetooth, Verbund und Systemdialog.
+
+| Auslöser | Weckt | Beispiel |
+|---|---|---|
+| `call:<name>` | ein Aufruf am Bus | `call:print` |
+| `topic:<name>` | eine Änderung an einem Thema | `topic:account.removed` |
+| `path:<muster>` | eine Datei oder ein Gerät erscheint | `path:/media/*` |
+| `timer:<zeit>` | die Uhr | `timer:1h` |
+
+Wer ruhen will, sichert vorher, was der nächste Lauf wissen muss, und hält sich mit `in_use` wach, solange er gebraucht wird. Eine Meldung,
+die nur mit ihrem Sender gilt (`Topic::WITH_SENDER`), nimmt der Bus mit dessen Verbindung zurück.
+Beleg: Linux mit echtem `ultar-init`, 25.12.2026 (`tools/wake-e2e`).
+
+## Mehrere Personen
+
+Angemeldet ist immer nur eine Person. `ultar-sessiond` nennt sie über `session.state`, aber erst, wenn der Starter ihre Dateien
+bereitgestellt hat. Ein Dienst mit eigenen Daten je Person hält sie in `people/<Kontoname>/` unter seinem Ordner (`ultar_svckit::person`),
+folgt `session.state` und hört `account.removed`. Ein Test in `ultar-busd` (`policy_people_tests`) hält das fest.
+Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 25.12.2026 (anlegen, wechseln, getrennte Dateien).
 
 ## Einen Dienst anlegen
 
@@ -50,8 +73,10 @@ restart = "on-failure"
 
 ## Grenzen
 
-Von den Auslösern nutzt bisher kein ausgelieferter Dienst `topic:`, `path:` oder `timer:` (OFFEN-PLAN 3.6). CPU-Grenzen je Dienst
-fehlen (OFFEN-PLAN 7.7).
+- Rechenzeit teilen die Dienste nach Gewicht (`cpu.weight`). Eine Höchstzeit (`cpu.max`) oder eine Bremse (`memory.high`) ist möglich,
+  aber in keiner ausgelieferten Dienstdatei gesetzt (OFFEN-PLAN 7.7).
+- Der volle Durchlauf der schlafenden Dienste auf dem Ultar-Kern und der Speichervergleich am Gerät fehlen (OFFEN-PLAN 3.6).
+- Zwei Personen zugleich angemeldet und eine eigene Verschlüsselung je Person gibt es nicht.
 
 ## Prüfen
 
@@ -59,11 +84,14 @@ fehlen (OFFEN-PLAN 7.7).
 cargo test -p ultar-init -p ultar-bus -p ultar-busd
 tools/kern-test/init-e2e.sh           # Dienstverwalter auf dem Kern
 tools/kern-test/dienste-e2e.sh        # alle Dienste zusammen
+cargo test -p wake-e2e -p personen-e2e   # schlafen und wecken, Personenwechsel mit echten Diensten
+tools/kern-test/personen.sh           # Stromausfall mitten im Personenwechsel
 ```
 
 ## Vertiefung im Archiv
 
 [Systembus](../archiv/integration/ultar-bus.md) · [Dienstverwalter](../archiv/integration/ultar-init.md) ·
+[Dienste bei Bedarf](../archiv/architecture/dienste-bei-bedarf.md) · [Personen](../archiv/architecture/adr-personen.md) ·
 [Systemdienste](../archiv/integration/system-services.md) · [Einstellungen](../archiv/integration/ultar-settingsd.md) ·
 [Protokoll](../archiv/integration/ultar-service-logd.md) · [Tonserver](../archiv/integration/ultar-audiod.md) ·
 [SSH](../archiv/integration/ssh.md) · [Drucken](../archiv/integration/ultar-print.md)

@@ -27,17 +27,28 @@ fn call<C: Call>(client: &Client, c: &C, what: &str) -> Result<C::Reply, String>
     wait(what, || client.call(c, CALL).ok())
 }
 
-/// The tool after it gave everything up, in its own words.
-fn cell_closed(run: &Run) -> Result<(), String> {
-    let program = run.bin.join("ultar-apptest-cell");
-    let said = std::process::Command::new(program).arg("check").output();
-    let said = said.map_err(|e| format!("cell: {e}"))?;
+/// What the program of a cell says is left to it, asked with `args`.
+fn closed(run: &Run, name: &str, args: &[&str]) -> Result<(), String> {
+    let said = std::process::Command::new(run.bin.join(name))
+        .args(args)
+        .output();
+    let said = said.map_err(|e| format!("{name}: {e}"))?;
     let text = String::from_utf8_lossy(&said.stdout).replace('\n', " ");
-    println!("DIENSTE: test mode, the tool alone: {text}");
-    let closed = text.contains("apptest-cell: closed") && said.status.success();
+    println!("DIENSTE: {name} {}: {text}", args.join(" "));
+    let closed = text.contains(": closed") && said.status.success();
     closed
         .then_some(())
         .ok_or(format!("the cell is open: {text}"))
+}
+
+/// The tool of the test mode after it gave everything up, and the cell in which the
+/// Code-Werkstatt runs tests a model wrote (11.21): asked in itself, then of a program it became.
+fn cells_closed(run: &Run) -> Result<(), String> {
+    closed(run, "ultar-apptest-cell", &["check"])?;
+    let workshop = "ultar-codewerk-zelle";
+    closed(run, workshop, &["check"])?;
+    let itself = run.bin.join(workshop);
+    closed(run, workshop, &[&itself.to_string_lossy(), "look"])
 }
 
 /// The system dialog, played: says yes while `yes` is set.
@@ -98,7 +109,7 @@ fn tested(settings: &Client, shop: &Target, end: End) -> Result<Report, String> 
 /// The test mode from the wish to the report.
 pub fn all(run: &Run) -> Result<(), String> {
     if !run.fake_root {
-        cell_closed(run)?;
+        cells_closed(run)?;
     }
     let (yes, over) = (
         Arc::new(AtomicBool::new(false)),

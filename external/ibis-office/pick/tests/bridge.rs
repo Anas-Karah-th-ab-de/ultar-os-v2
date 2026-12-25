@@ -176,6 +176,7 @@ fn what_the_choice_cannot_give_stays_with_the_own_window() {
 }
 
 const POLICY: &str = "[[rule]]\nidentity = \"system.launcher\"\nregister = [\"launcher\"]\n\
+                      pass_fd = [\"launcher.pick\"]\n\
                       [[rule]]\nidentity = \"app.office-suite\"\ncall = [\"launcher.pick\"]\n";
 
 /// The program itself, as ibisOffice starts it, with a launcher on a real bus.

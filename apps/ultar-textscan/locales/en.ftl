@@ -1,4 +1,4 @@
-# Text from pictures: the card of the apps (docs/integration/texterkennung.md)
+# Text from pictures: the card of the apps (docs/technik/helfer.md)
 textscan.scan = Scan text
 textscan.reading = Reading the text…
 textscan.found = {count ->

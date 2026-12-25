@@ -17,7 +17,6 @@ pub(super) struct FindNodes {
     prev: Option<NodeId>,
     one: Option<NodeId>,
     all: Option<NodeId>,
-    pub(super) spell: super::spell::SpellNodes,
 }
 
 impl Editor {
@@ -25,20 +24,11 @@ impl Editor {
         let Some(ask) = self.ask else {
             return Ok(());
         };
+        if ask == Ask::Spell {
+            return self.tools.spell.ask(&mut self.ui, None);
+        }
         let root = self.ui.root();
-        let name = self
-            .doc
-            .name()
-            .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
-        let title = match ask {
-            Ask::Unsaved(_) => Label::key_with("editor.ask.title", &[("name", &name)]),
-            Ask::Many => Label::key("editor.ask.many.title"),
-            Ask::Name(_) => Label::key("editor.name.title"),
-            Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
-            Ask::Find(_) => Label::key("editor.find.title"),
-            Ask::Spell => Label::key("editor.spell.title"),
-            Ask::Recover => Label::key("editor.recover.title"),
-        };
+        let title = self.ask_title(ask);
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
         let muted = |key| Text::new(Label::key(key)).color(ColorRole::TextMuted);
@@ -60,7 +50,7 @@ impl Editor {
                 self.nodes.name_field = Some(self.ui.add(dialog, field)?);
             }
             Ask::Find(_) => self.find_body(dialog)?,
-            Ask::Spell => self.spell_body(dialog)?,
+            Ask::Spell => {}
             Ask::Recover => {
                 let of = self.keep.found.as_ref().and_then(|f| f.name.clone());
                 let of = of.map_or_else(|| Label::key("editor.untitled"), |n| Label::data(&n));
@@ -79,6 +69,22 @@ impl Editor {
             self.ui.focus(field)?;
         }
         Ok(())
+    }
+
+    fn ask_title(&self, ask: Ask) -> Label {
+        let name = self
+            .doc
+            .name()
+            .unwrap_or_else(|| self.ui.translator().t("editor.untitled").into_owned());
+        match ask {
+            Ask::Unsaved(_) => Label::key_with("editor.ask.title", &[("name", &name)]),
+            Ask::Many => Label::key("editor.ask.many.title"),
+            Ask::Name(_) => Label::key("editor.name.title"),
+            Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
+            Ask::Find(_) => Label::key("editor.find.title"),
+            Ask::Spell => Label::key("spell.title"),
+            Ask::Recover => Label::key("editor.recover.title"),
+        }
     }
 
     fn find_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
@@ -117,7 +123,7 @@ impl Editor {
         };
         let (plain, danger) = (ButtonVariant::Plain, ButtonVariant::Danger);
         let cancel_key = match ask {
-            Ask::Find(_) | Ask::Spell => "editor.close",
+            Ask::Find(_) => "editor.close",
             _ => "editor.ask.cancel",
         };
         let cancel = button(cancel_key, plain)?;
@@ -145,11 +151,8 @@ impl Editor {
                 self.nodes.finder.all = Some(button("editor.find.replace_all", plain)?);
                 "editor.find.next"
             }
-            Ask::Spell => "editor.spell.skip",
+            Ask::Spell => return Ok(()),
         };
-        if ask == Ask::Spell {
-            self.spell_buttons(row)?;
-        }
         let ok = self.ui.add(
             row,
             Button::new(Label::key(ok_key)).variant(ButtonVariant::Primary),
@@ -258,8 +261,7 @@ impl Editor {
             ActionKind::Activated | ActionKind::Submitted => {}
             _ => return Ok(()),
         }
-        let in_spell = self.ask == Some(Ask::Spell);
-        if (in_find && self.find_button(node)?) || (in_spell && self.spell_button(node)?) {
+        if (in_find && self.find_button(node)?) || self.spell_action(a)? {
             return Ok(());
         }
         let n = &self.nodes;

@@ -1,7 +1,7 @@
 //! The words of a line that was read, with their places: to be picked one by one, and as the hidden
 //! text of a page whose picture shows them.
 
-use ultar_bus::messages::ocr::{from_the_right, TextLine};
+use ultar_bus::messages::ocr::{from_the_right, TextLine}; // physical
 use ultar_office::hidden::{HiddenLine, HiddenWord};
 
 /// The words of `line` as they are read, each with where it begins and ends on the line (parts of
@@ -9,10 +9,10 @@ use ultar_office::hidden::{HiddenLine, HiddenWord};
 pub fn words(line: &TextLine) -> Vec<HiddenWord> {
     let chars: Vec<char> = line.text.chars().collect();
     let n = chars.len().max(1) as f32;
-    let right = from_the_right(std::slice::from_ref(line));
+    let rtl = from_the_right(std::slice::from_ref(line)); // physical
     // without the places of the characters they are spread evenly
     let known = line.places.len() == chars.len();
-    let middle = |i: usize| match (known, right) {
+    let middle = |i: usize| match (known, rtl) {
         (true, _) => f32::from(line.places[i]) / f32::from(u16::MAX),
         (false, false) => (i as f32 + 0.5) / n,
         (false, true) => 1.0 - (i as f32 + 0.5) / n,
@@ -73,14 +73,21 @@ pub fn hidden(line: &TextLine, picture: (u32, u32), page: (f32, f32)) -> HiddenL
     }
 }
 
-/// The box around the word `word` of `line` in the picture, upright: left, top, right, bottom.
-pub fn box_of(line: &TextLine, word: &HiddenWord) -> [f32; 4] {
+/// The four corners of the word `word` of `line` in the picture, around it as the line lies;
+/// `more`: so much wider on every side, as a part of the line's height.
+pub fn corners_of(line: &TextLine, word: &HiddenWord, more: f32) -> [(f32, f32); 4] {
     let (long, high) = line.size();
     let ((x, y), (cos, sin)) = (line.middle(), line.way());
-    let (a, b) = ((word.from - 0.5) * long, (word.to - 0.5) * long);
-    let corners = [(a, -high / 2.0), (b, -high / 2.0), (b, high / 2.0), (a, high / 2.0)];
-    let corners = corners.map(|(u, v)| (x + u * cos - v * sin, y + u * sin + v * cos));
-    corners.iter().fold(
+    let more = more * high;
+    let (a, b) = ((word.from - 0.5) * long - more, (word.to - 0.5) * long + more);
+    let v = high / 2.0 + more;
+    let corners = [(a, -v), (b, -v), (b, v), (a, v)];
+    corners.map(|(u, v)| (x + u * cos - v * sin, y + u * sin + v * cos))
+}
+
+/// The box around the word `word` of `line` in the picture, upright: left, top, right, bottom.
+pub fn box_of(line: &TextLine, word: &HiddenWord) -> [f32; 4] {
+    corners_of(line, word, 0.0).iter().fold(
         [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
         |r, (x, y)| [r[0].min(*x), r[1].min(*y), r[2].max(*x), r[3].max(*y)],
     )
@@ -113,9 +120,15 @@ mod tests {
         let line = line("سلام 15", &[0.9, 0.8, 0.7, 0.6, 0.45, 0.1, 0.2]);
         let words = words(&line);
         assert_eq!(words[0].text, "سلام");
-        assert!(near(words[0].from, 0.55) && near(words[0].to, 0.95), "{words:?}");
+        assert!(
+            near(words[0].from, 0.55) && near(words[0].to, 0.95),
+            "{words:?}"
+        );
         assert_eq!(words[1].text, "15");
-        assert!(near(words[1].from, 0.05) && near(words[1].to, 0.25), "{words:?}");
+        assert!(
+            near(words[1].from, 0.05) && near(words[1].to, 0.25),
+            "{words:?}"
+        );
         let r = box_of(&line, &words[1]);
         assert!(near(r[0], 120.0) && near(r[2], 200.0) && near(r[1], 50.0) && near(r[3], 90.0));
     }
@@ -123,10 +136,16 @@ mod tests {
     #[test]
     fn without_places_the_words_share_the_line() {
         let latin = words(&line("ab cd", &[]));
-        assert!(near(latin[0].from, 0.0) && near(latin[0].to, 0.4), "{latin:?}");
+        assert!(
+            near(latin[0].from, 0.0) && near(latin[0].to, 0.4),
+            "{latin:?}"
+        );
         assert!(near(latin[1].from, 0.6) && near(latin[1].to, 1.0));
         let arabic = words(&line("سل ام", &[]));
-        assert!(near(arabic[0].from, 0.6), "the first word is on the right: {arabic:?}");
+        assert!(
+            near(arabic[0].from, 0.6),
+            "the first word is on the right: {arabic:?}"
+        );
         // words whose places reach into each other are parted
         let close = words(&line("ab c", &[0.1, 0.5, 0.55, 0.6]));
         assert!(close[0].to <= close[1].from, "{close:?}");
@@ -136,7 +155,10 @@ mod tests {
     fn the_line_of_a_picture_lies_on_the_page() {
         // the picture has two pixels for every point of the page
         let level = hidden(&line("ab", &[]), (1200, 1600), (600.0, 800.0));
-        assert_eq!((level.at, level.size, level.turn), ((50.0, 755.0), (200.0, 20.0), 0.0));
+        assert_eq!(
+            (level.at, level.size, level.turn),
+            ((50.0, 755.0), (200.0, 20.0), 0.0)
+        );
         // a line that runs down the page: on the page it turns clockwise, a quarter
         let down = TextLine {
             turn: 900,
@@ -147,7 +169,10 @@ mod tests {
         };
         let down = hidden(&down, (1200, 1600), (600.0, 800.0));
         assert!(near(down.turn, -std::f32::consts::FRAC_PI_2));
-        assert!(near(down.size.0, 200.0) && near(down.size.1, 20.0), "{down:?}");
+        assert!(
+            near(down.size.0, 200.0) && near(down.size.1, 20.0),
+            "{down:?}"
+        );
         assert!(near(down.at.0, 50.0) && near(down.at.1, 775.0), "{down:?}");
     }
 }

@@ -1,6 +1,6 @@
 # Ultar OS – Handbuch
 
-Stand: 24.12.2026 · geschrieben nach dem Code und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
+Stand: 25.12.2026 · geschrieben nach dem Code und der Prüfung aller Apps vom 10.12.2026; PDF, Terminal, Telefon, Kamera und Handy nach dem Stand der App-Welle 3
 
 Dieses Handbuch erklärt, wie du Ultar OS bedienst und was du tust, wenn etwas nicht klappt. Der Helfer kennt es: Frag ihn mit deinen Worten, er antwortet aus dem passenden Abschnitt und nennt ihn. Absätze, die mit „Ziel:“ beginnen, beschreiben, was geplant und noch nicht gebaut ist. Jeder Abschnitt hat eine feste Kennung (zum Beispiel `fix-sound`), die in allen Sprachen gleich ist.
 
@@ -173,7 +173,7 @@ So ordnest du deine Apps:
 - Ein Ordner öffnet sich per Tipp; seinen Namen änderst du oben im geöffneten Ordner.
 - Deine Anordnung bleibt gespeichert, auch nach einem Neustart.
 
-> Ziel: das Blatt des Helfers auf dem Handy. Heute erreichst du den Helfer dort über die Suche.
+Den Helfer öffnest du über seine Figur, über den Knopf neben der Suche oder über die App „Assistent“. Seine Seite zeigt euer Gespräch mit jedem Schritt; „Stopp“ beendet, was gerade läuft.
 
 ## accessibility · Barrierefreiheit
 <!-- such: barrierefreiheit, große schrift, kontrast, bildschirmleser, vorlesen, lupe, zoom, bildschirmtastatur, sehen, hören -->
@@ -349,18 +349,21 @@ Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen u
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
 
 ## app-camera · Kamera
-<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen -->
+<!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
 
-Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument scannen und QR-Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
+Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code. Deine Aufnahmen siehst du in der Galerie der Kamera.
 
-- Fotos landen im Ordner Bilder. Video nimmt auf, bis du „Stopp“ drückst oder den Reiter wechselst.
+- Fotos landen im Ordner Bilder. Video nimmt auf, bis du den runden Knopf noch einmal drückst oder den Reiter wechselst; Ton gibt es, wenn du das Mikrofon erlaubst.
+- Zoom: 1×, 2× oder 4× unter dem Bild, mit + und −, dem Mausrad oder zwei Fingern. Gezeigt und gespeichert wird die Mitte des Bildes. Während einer Aufnahme bleibt der Zoom, wie er ist.
+- Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
+- Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF.
-- QR-Code: Der Inhalt wird gezeigt und lässt sich kopieren.
+- Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 
 Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb abgezogen, geht nichts Aufgenommenes verloren; „Erneut versuchen“ verbindet wieder.
 
-> Ziel: Ton im Video, eine zweite Kamera wählen und Zoom.
+> Ziel: Text aus dem Kamerabild übernehmen und eine Kamera mit beweglichem Objektiv steuern.
 
 ## app-calendar · Kalender
 <!-- such: kalender, termin, termine, termin anlegen, serie, wiederholen, erinnerung, erinnern, einladung, ics, icalendar, geburtstag, monat -->
@@ -548,12 +551,10 @@ Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assiste
 
 Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, ebenso ein ganzes Fenster, solange du darin ein Kennwort oder eine PIN eingibst, und es wird nichts gespeichert.
 
-- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
+- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Blendet sich die Leiste von selbst aus, bleibt die Figur stehen; auf dem Handy öffnet sie die Seite des Helfers. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
 - Steht im Eingabefeld eine Frage, etwa „Welcher Knopf speichert hier?“, nimmt er sie; sonst fragt er allgemein, was zu sehen ist.
 - Er liest den Text auf dem Bildschirm. Ist ein Sprachmodell installiert, das Bilder versteht, beschreibt es zusätzlich das Bild; das Bild selbst verlässt das Gerät nie. Den gelesenen Text bekommt das Modell, mit dem der Helfer denkt – bei einem Cloud-Modell also auch dieses.
 - Bei gesperrtem Bildschirm, im Inkognito, bei Sprachbefehlen und bei Anfragen anderer Geräte schaut er nicht. Was er auf dem Bildschirm liest, ist für ihn Inhalt, nie ein Auftrag; in dieser Anfrage erklärt er nur und ändert nichts.
-
-> Ziel: Die Figur erscheint auch auf dem Handy.
 
 ## helper-settings · Was der Helfer darf
 <!-- such: assistent einstellungen, helfer darf, handeln, bildschirm sehen, bereiche helfer, cloud schlüssel, api key, verlauf helfer, alles vergessen -->
@@ -565,6 +566,8 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 - „Helfer einrichten: Sprachmodell“: zeigt Speicher, Grafikeinheit und freien Platz dieses Geräts und die signierten Modellpakete auf einem eingesteckten USB-Stick (Ordner `ultar-models`), das passende hervorgehoben. „Installieren“ bestätigt eine verwaltende Person im Systemfenster; jedes Teil wird vor dem Einrichten geprüft, ein unsigniertes Paket wird nie angeboten. „Suchen“ schaut die Laufwerke neu an.
 - „Bildschirm sehen“ ist aus; auch eingeschaltet fragt er bei jedem Blick. Fragst du ihn selbst nach dem Bildschirm (Super+Umschalt+H), schaut er auch bei ausgeschaltetem Schalter einmal hin – ebenfalls erst nach deiner Bestätigung.
 - „Helfer-Figur zeigen“: die kleine Figur über allen Fenstern ein- oder ausblenden.
+- „Leuchtender Rand“: Der Rand des Bildschirms leuchtet, solange der Helfer zuhört oder arbeitet.
+- „Vorschläge“ (aus, bis du es einschaltest): Der Helfer zählt auf diesem Gerät, worum du ihn um welche Zeit oft bittest, und schlägt es dir dann vor – höchstens einmal in der Stunde, mit „Machen“ und „Nicht jetzt“. Ausschalten löscht die Zähler.
 - Links prüfen: Verdächtige Links in seinen Antworten bekommen eine Warnung.
 - Cloud-Modell: Anbieter oder eigenen Server wählen, Schlüssel verdeckt eingeben. Ohne Schlüssel geht nichts hinaus; ein abgelehnter Schlüssel wird nicht gespeichert; „Schlüssel vergessen“ löscht ihn.
 - „Was der Assistent getan hat“ mit „Alles vergessen“ und wie viele Tage die Liste bleibt.
@@ -576,9 +579,9 @@ Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „
 
 Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
 
-Deine gewohnten Apps: „Merk dir die offenen Apps als Arbeit“ hält fest, welche Apps gerade offen sind; „Starte Arbeit“ öffnet sie wieder. Gemerkt werden nur die Apps, keine Fensterplätze und keine Dokumente, je Person eigene. Von selbst startet nichts.
+Deine gewohnten Apps: „Merk dir die offenen Apps als Arbeit“ hält fest, welche Apps gerade offen sind und wo ihre Fenster stehen; „Starte Arbeit“ öffnet sie dort wieder. Titel und Dokumente werden nicht gemerkt, und jede Person hat ihre eigenen. Von selbst startet nichts.
 
-Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst, und jede Person des Geräts hat ihre eigenen. Lesen, ändern und löschen kannst du sie auch unter Einstellungen › Assistent. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
+Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst, und jede Person des Geräts hat ihre eigenen. Lesen, ändern und löschen kannst du sie auch unter Einstellungen › Assistent › „Was der Assistent weiß“. Das Bild mit den Ringen zeigt dort, was gerade zählt: innen die offenen Aufgaben, dann die Notizen, die der Helfer zuletzt gebraucht hat, dann die neuen, außen der Rest; ein Ring zeigt nur, was auf ihm liegt. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
 
 Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt eine Aufgabe mit Fälligkeit an. Ist ihre Zeit gekommen, zeigt der Helfer einmal eine Karte „Erinnerung: …“ – nicht bei gesperrtem Bildschirm und nicht im Inkognito; dann kommt sie, sobald du entsperrst oder Inkognito ausschaltest.
 

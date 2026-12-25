@@ -1,37 +1,25 @@
-//! The text in the picture (part of [`crate::app::ImagesApp`]): "Text" sends the picture to
-//! the text recognition service on its own thread; the lines found are outlined on the
-//! picture, a bar offers to copy them all (as text or as a table), and a click on a line
-//! copies that line.
+//! The text in the picture (part of [`crate::app::ImagesApp`]): "Text" has the picture read by the
+//! text recognition service, beside the window ([`ultar_textscan::Scan`]); the lines found are
+//! outlined on the picture, a bar offers to copy them all (as text or as a table), and a click on a
+//! line copies that line. What nobody else shall read is blacked out from there (`app_black`).
 
-use crate::app::{ImagesApp, Shown};
-use crate::text::{self, Reader, TextError};
-use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use crate::app::{ImagesApp, Shown, WIDE_BAR};
+use crate::app_black::Black;
 use std::sync::Arc;
-use ultar_bus::messages::ocr::{self, TextLine};
+use ultar_bus::messages::ocr;
+use ultar_textscan::{Reader, Scan, Shot};
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Label, Text, Toast, Tone};
+use ultar_ui::widgets::{Button, ButtonVariant, Label, Text};
 use ultar_ui::Point;
 
-/// Id of the "copied" toast.
-const TOAST: u32 = 1;
-/// A press that moved less than this (logical points) is a click.
-const CLICK: f32 = 4.0;
+pub use ultar_textscan::State as TextState;
 
-/// Where the reading of the text stands.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub enum TextState {
-    /// Not asked for.
-    #[default]
-    Off,
-    /// The service is reading.
-    Reading,
-    /// The lines found, places in the picture's own pixels (none: no text in it).
-    Lines(Vec<TextLine>),
-    /// Why it could not be read.
-    Failed(TextError),
-}
+/// A press that moved less than this (logical points) is a click.
+pub(crate) const CLICK: f32 = 4.0;
 
 /// A button of the text bar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,47 +28,60 @@ pub enum TextCommand {
     CopyAll,
     /// Copy the lines as a table (rows and tab-separated cells).
     CopyTable,
+    /// Mark what is to be blacked out.
+    Black,
+    /// Black out what is marked.
+    BlackOut,
+    /// Put the marks away.
+    Discard,
     /// Put the text away.
     Close,
 }
 
-type Read = (u64, Result<Vec<TextLine>, TextError>);
-
 /// What the window keeps for the text.
 #[derive(Default)]
 pub struct TextPart {
-    pub(crate) reader: Option<Arc<Reader>>,
-    pub(crate) state: TextState,
-    reading: Option<Receiver<Read>>,
-    buttons: Vec<(NodeId, TextCommand)>,
+    pub(crate) scan: Scan,
+    pub(crate) buttons: Vec<(NodeId, TextCommand)>,
     /// Text the window is asked to put on the clipboard.
     copy: Option<String>,
     pub(crate) pressed: Option<Point>,
+    /// What is marked to be blacked out, while it is.
+    pub(crate) black: Option<Black>,
 }
 
 impl TextPart {
     /// A new picture: its text is not read yet.
     pub(crate) fn reset(&mut self) {
-        self.state = TextState::Off;
-        self.reading = None;
+        self.scan.stop();
         self.pressed = None;
+        self.black = None;
     }
 
     /// The text is read or marked: it belongs to the picture shown now.
     pub(crate) fn busy(&self) -> bool {
-        self.state != TextState::Off
+        *self.scan.state() != TextState::Off
     }
 
     /// There is a service to ask and no reading under way.
     pub(crate) fn can_read(&self) -> bool {
-        self.reader.is_some() && self.state != TextState::Reading
+        self.scan.can() && !self.scan.reading()
     }
 }
 
 impl ImagesApp {
+    /// Lets the window read the text of its picture with `reader` (the bus call).
+    pub fn set_reader(&mut self, reader: Arc<Reader>) -> Result<(), UiError> {
+        if self.inline_work {
+            self.text.scan = Scan::default().at_once();
+        }
+        self.text.scan.set_reader(Some(reader));
+        self.rebuild()
+    }
+
     /// Where the reading of the text stands.
     pub fn text(&self) -> &TextState {
-        &self.text.state
+        self.text.scan.state()
     }
 
     /// The node of a button of the text bar.
@@ -94,99 +95,76 @@ impl ImagesApp {
         self.text.copy.take()
     }
 
-    /// Sends the picture to the service (on its own thread, or at once in tests).
+    /// Has the service read the picture.
     pub(crate) fn read_text(&mut self) {
-        let (Shown::Picture(picture), Some(reader)) = (&self.shown, self.text.reader.clone())
-        else {
+        let Shown::Picture(picture) = &self.shown else {
             return;
         };
-        let (picture, serial) = (picture.clone(), self.serial);
-        let work = move || {
-            let (jpeg, per) = text::prepare(&picture).ok_or(TextError::Failed)?;
-            reader(jpeg).map(|lines| text::scaled(lines, per))
-        };
-        self.text.state = TextState::Reading;
-        if self.inline_work {
-            self.text.state = match work() {
-                Ok(lines) => TextState::Lines(lines),
-                Err(e) => TextState::Failed(e),
-            };
-            return;
-        }
-        let (tx, rx) = channel();
-        std::thread::spawn(move || {
-            let _ = tx.send((serial, work()));
+        let picture = Arc::clone(picture);
+        self.text.black = None;
+        self.text.scan.start(move || {
+            let rgba: Vec<u8> = picture.rows().flatten().copied().collect();
+            Some(Shot::from_rgba(picture.width, picture.height, &rgba))
         });
-        self.text.reading = Some(rx);
     }
 
     /// Takes the answer of the service; `true` when the window changed.
     pub(crate) fn poll_text(&mut self) -> bool {
-        let Some(rx) = self.text.reading.take() else {
-            return false;
-        };
-        let state = match rx.try_recv() {
-            // the answer for a picture that is not shown any more is dropped
-            Ok((serial, _)) if serial != self.serial => return false,
-            Ok((_, Ok(lines))) => TextState::Lines(lines),
-            Ok((_, Err(e))) => TextState::Failed(e),
-            Err(TryRecvError::Empty) => {
-                self.text.reading = Some(rx);
-                return false;
-            }
-            Err(TryRecvError::Disconnected) => TextState::Failed(TextError::Failed),
-        };
-        self.text.state = state;
-        true
+        self.text.scan.poll()
     }
 
     /// The bar below the commands while the text is read or shown.
     pub(crate) fn text_bar(&mut self) -> Result<(), UiError> {
         self.text.buttons.clear();
-        let (message, lines) = match &self.text.state {
+        let lines = self.text.scan.lines().len();
+        let message = match self.text.scan.state() {
             TextState::Off => return Ok(()),
-            TextState::Reading => (Label::key("images.text.reading"), 0),
-            TextState::Failed(e) => (Label::key(e.key()), 0),
-            TextState::Lines(lines) if lines.is_empty() => (Label::key("images.text.none"), 0),
-            TextState::Lines(lines) => {
-                let count = lines.len().to_string();
-                let found = Label::key_with("images.text.found", &[("count", &count)]);
-                (found, lines.len())
-            }
+            _ if self.text.black.is_some() => Label::key("images.black.hint"),
+            TextState::Reading => Label::key("textscan.reading"),
+            TextState::Failed(e) => Label::key(e.key()),
+            TextState::Lines(_) if lines == 0 => Label::key("textscan.none"),
+            TextState::Lines(_) => Label::key_count("textscan.found", "count", lines as i64),
         };
-        let flex = Flex::row()
-            .padding(Padding::all(Space::S8))
-            .gap(Space::S8)
-            .cross(CrossAlign::Center);
         let root = self.ui.root();
-        let bar = self.ui.add_sized(root, flex, Sizing::AUTO)?;
-        let message = Text::new(message).color(ColorRole::TextMuted);
-        self.ui.add_sized(bar, message, Sizing::grow(1))?;
-        let mut commands = vec![TextCommand::Close];
-        if lines > 0 {
-            commands = vec![
-                TextCommand::CopyAll,
-                TextCommand::CopyTable,
-                TextCommand::Close,
-            ];
-        }
-        for command in commands {
-            let key = match command {
-                TextCommand::CopyAll => "images.text.copy_all",
-                TextCommand::CopyTable => "images.text.copy_table",
-                TextCommand::Close => "images.text.close",
-            };
-            // copying everything is what the text was read for: the bar's one main action
-            let variant = match command {
-                TextCommand::CopyAll => ButtonVariant::Primary,
-                TextCommand::CopyTable => ButtonVariant::Plain,
-                TextCommand::Close => ButtonVariant::Quiet,
-            };
+        let muted = Text::new(message).color(ColorRole::TextMuted);
+        // in a narrow window the buttons stand below what is said, in as many rows as they need
+        let bar = if self.ui.size().w < WIDE_BAR {
+            let both = Flex::column().padding(Padding::all(Space::S8));
+            let both = self.ui.add_sized(root, both.gap(Space::S8), Sizing::AUTO)?;
+            let wrapped = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+            self.ui.add(both, muted.spec(wrapped))?;
+            self.ui.add(both, Flex::row().wrap().gap(Space::S8))?
+        } else {
+            let row = Flex::row().padding(Padding::all(Space::S8));
+            let row = row.gap(Space::S8).cross(CrossAlign::Center);
+            let bar = self.ui.add_sized(root, row, Sizing::AUTO)?;
+            self.ui.add_sized(bar, muted, Sizing::grow(1))?;
+            bar
+        };
+        for command in self.text_commands() {
+            let (key, variant) = look(command);
             let button = Button::new(Label::key(key)).variant(variant);
             let node = self.ui.add(bar, button)?;
             self.text.buttons.push((node, command));
         }
-        Ok(())
+        self.black_buttons()
+    }
+
+    /// The buttons of the bar, in their order.
+    fn text_commands(&self) -> Vec<TextCommand> {
+        if self.text.black.is_some() {
+            return vec![TextCommand::BlackOut, TextCommand::Discard];
+        }
+        let mut commands = Vec::new();
+        if let TextState::Lines(lines) = self.text.scan.state() {
+            if !lines.is_empty() {
+                commands.extend([TextCommand::CopyAll, TextCommand::CopyTable]);
+            }
+            // (an area can be blacked out in a picture without text as well)
+            commands.push(TextCommand::Black);
+        }
+        commands.push(TextCommand::Close);
+        commands
     }
 
     /// A button of the text bar was pressed; `false`: `node` is none of them.
@@ -194,13 +172,13 @@ impl ImagesApp {
         let Some((_, command)) = self.text.buttons.iter().find(|(n, _)| *n == node).copied() else {
             return Ok(false);
         };
-        let lines = match &self.text.state {
-            TextState::Lines(lines) => lines.clone(),
-            _ => Vec::new(),
-        };
+        let lines = self.text.scan.lines();
         match command {
-            TextCommand::CopyAll => self.copy(ocr::plain(&lines))?,
-            TextCommand::CopyTable => self.copy(ocr::table(&lines))?,
+            TextCommand::CopyAll => self.copy(ocr::plain(lines))?,
+            TextCommand::CopyTable => self.copy(ocr::table(lines))?,
+            TextCommand::Black => self.start_black()?,
+            TextCommand::BlackOut => self.black_out()?,
+            TextCommand::Discard => self.discard_black()?,
             TextCommand::Close => {
                 self.text.reset();
                 self.rebuild()?;
@@ -214,8 +192,7 @@ impl ImagesApp {
             return Ok(());
         }
         self.text.copy = Some(text);
-        let toast = Toast::new(TOAST, Tone::Neutral, Label::key("images.text.copied"));
-        self.ui.show_toast(toast)
+        ultar_textscan::card::copied(&mut self.ui)
     }
 
     /// The pointer went up at `pos`: a click (no move since the press) on a line of text
@@ -227,37 +204,45 @@ impl ImagesApp {
         if (pos.x - from.x).abs() > CLICK || (pos.y - from.y).abs() > CLICK {
             return Ok(());
         }
-        let TextState::Lines(lines) = &self.text.state else {
+        let Some((x, y)) = self.picture_at(pos) else {
             return Ok(());
         };
-        let lines = lines.clone();
-        let (Some(size), Some(area), Some(rect)) = (self.size(), self.area(), self.rect()) else {
-            return Ok(());
-        };
-        let s = self.ui.env().scale;
-        let at = ((pos.x - rect.0) * s, (pos.y - rect.1) * s);
-        let (x, y) = self.view.point_at(size, area, at);
-        let hit = lines.iter().find(|l| {
-            x >= l.x as f32 && y >= l.y as f32 && x < (l.x + l.w) as f32 && y < (l.y + l.h) as f32
-        });
-        match hit {
+        let mut lines = self.text.scan.lines().iter();
+        match lines.find(|l| l.holds(x, y)) {
             Some(line) => self.copy(line.text.clone()),
             None => Ok(()),
         }
     }
 
-    /// Outlines the lines of text on the rendered picture.
+    /// The point of the picture (its own pixels, not turned) at `pos` of the window.
+    pub(crate) fn picture_at(&mut self, pos: Point) -> Option<(f32, f32)> {
+        let (size, area, rect) = (self.size()?, self.area()?, self.rect()?);
+        let s = self.ui.env().scale;
+        let at = ((pos.x - rect.0) * s, (pos.y - rect.1) * s);
+        Some(self.view.point_at(size, area, at))
+    }
+
+    /// Outlines the lines of text on the rendered picture, as they lie on it.
     pub(crate) fn outline_text(&self, data: &mut [u8], size: (u32, u32), area: (u32, u32)) {
-        let TextState::Lines(lines) = &self.text.state else {
-            return;
-        };
         let accent = self.ui.env().palette().get(ColorRole::Accent);
-        for line in lines {
-            let from = (line.x as f32, line.y as f32);
-            let to = ((line.x + line.w) as f32, (line.y + line.h) as f32);
-            let a = self.view.place(size, area, from);
-            let b = self.view.place(size, area, to);
-            crate::view::outline(data, area, a, b, [accent.r, accent.g, accent.b]);
+        let accent = [accent.r, accent.g, accent.b];
+        for line in self.text.scan.lines() {
+            let corners = line.corners().map(|p| self.view.place(size, area, p));
+            crate::view::around(data, area, corners, accent);
         }
+        self.show_black(data, size, area);
+    }
+}
+
+/// The text of a button and how it stands out: copying everything is what the text was read for,
+/// the bar's one main action – while something is blacked out, that is.
+fn look(command: TextCommand) -> (&'static str, ButtonVariant) {
+    match command {
+        TextCommand::CopyAll => ("textscan.copy_all", ButtonVariant::Primary),
+        TextCommand::CopyTable => ("textscan.copy_table", ButtonVariant::Plain),
+        TextCommand::Black => ("images.black", ButtonVariant::Plain),
+        TextCommand::BlackOut => ("images.black", ButtonVariant::Primary),
+        TextCommand::Discard => ("images.black.discard", ButtonVariant::Plain),
+        TextCommand::Close => ("textscan.close", ButtonVariant::Quiet),
     }
 }

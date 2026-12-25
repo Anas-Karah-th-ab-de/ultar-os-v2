@@ -3,7 +3,8 @@
 //! queue (0, the default: until it ends), with `MS` milliseconds between them (default 30 000).
 //! Without the device, or when the kernel keeps it (`\ultar\treiberprozess` does not name it), it
 //! ends with success: there is nothing to drive. `--dma-fehler N` is the fault injection of the recovery
-//! gate (`dma_fehler`): DMA outside the device's domain until the kernel ends the process.
+//! gate (`dma_fehler`): DMA outside the device's domain until the kernel ends the process, `--pause-ms` after it took the
+//! device (without the option: at once).
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -302,7 +303,7 @@ fn dma_fehler(c: &Registers, q: &mut Queue, n: u64) -> io::Result<()> {
     ))
 }
 
-fn run(n: u64, pause: Duration, fehler: Option<u64>) -> io::Result<()> {
+fn run(n: u64, pause: Option<Duration>, fehler: Option<u64>) -> io::Result<()> {
     let Some(at) = ultar_hal_pci::find(VENDOR, DEVICE) else {
         say("kein virtio-rng 1af4:1044 - nichts zu tun");
         return Ok(());
@@ -339,9 +340,10 @@ fn run(n: u64, pause: Duration, fehler: Option<u64>) -> io::Result<()> {
     match fehler {
         Some(f) => {
             let mut q = q;
+            std::thread::sleep(pause.unwrap_or_default());
             dma_fehler(&c, &mut q, f)
         }
-        None => rounds(&dev, &c, q, n, pause),
+        None => rounds(&dev, &c, q, n, pause.unwrap_or(Duration::from_secs(30))),
     }
 }
 
@@ -354,7 +356,7 @@ fn main() -> ExitCode {
             .and_then(|v| v.parse::<u64>().ok())
     };
     let rounds = value("--runden").unwrap_or(0);
-    let pause = Duration::from_millis(value("--pause-ms").unwrap_or(30_000));
+    let pause = value("--pause-ms").map(Duration::from_millis);
     match run(rounds, pause, value("--dma-fehler")) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

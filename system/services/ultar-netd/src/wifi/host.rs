@@ -176,14 +176,23 @@ fn low(b: &Band, near: &[Near]) -> Option<(u8, Speed)> {
 /// 80 MHz around channel 42.
 const LOWEST: [u8; 4] = [36, 40, 44, 48];
 
-/// The one of them with the fewest others on it, as wide as the card goes.
+/// The widest network the four allow together (MHz).
+fn widest(b: &Band) -> u16 {
+    let limit = |n: u8| {
+        let c = b.channels.iter().find(|c| number(c.freq_mhz) == Some(n));
+        c.filter(|c| c.free).map_or(20, |c| c.widest)
+    };
+    LOWEST.into_iter().map(limit).min().unwrap_or(20)
+}
+
+/// The one of them with the fewest others on it, as wide as the card goes and the country allows.
 fn high(b: &Band, near: &[Near]) -> Option<(u8, Speed)> {
     let open = free(b);
     let count = |c: &u8| near.iter().filter(|n| n.0 == *c).count();
     let may = LOWEST.into_iter().filter(|c| open.contains(c));
     let c = may.min_by_key(|c| (count(c), *c))?;
-    let wide = LOWEST.iter().all(|c| open.contains(c)) && b.ht.is_some_and(|h| h[0] & 2 != 0);
-    let vht = b.vht.filter(|_| wide);
+    let wide = widest(b) >= 40 && b.ht.is_some_and(|h| h[0] & 2 != 0);
+    let vht = b.vht.filter(|_| wide && widest(b) >= 80);
     let speed = Speed {
         ht: b.ht,
         vht,

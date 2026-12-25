@@ -400,6 +400,23 @@ pub fn ultar_syscall_profile(profile: ultar_sysfilter::Profil) -> Result<(), Err
     .map(|_| ())
 }
 
+/// Narrows this thread's system call filter on the Ultar kernel to the calls of `wanted` it may
+/// still make: what the filter it already has forbids stays forbidden. Never wider again; its
+/// later children and the program it becomes inherit it. Other kernels answer with an error.
+pub fn ultar_syscall_limit(wanted: &ultar_sysfilter::Filter) -> Result<(), Errno> {
+    let mut now = [0u8; ultar_sysfilter::BYTES];
+    let read = ultar_sysfilter::PR_ULTAR_SYSCALLS_GET as usize;
+    // SAFETY: the kernel writes `BYTES` bytes to the address; `now` is that long, writable, and
+    // lives until the call returns.
+    check(unsafe { raw(nr::PRCTL, [read, now.as_mut_ptr() as usize, 0, 0, 0]) })?;
+    let left = ultar_sysfilter::Filter::aus_bytes(&now).schnitt(wanted);
+    let left = left.als_bytes();
+    let limit = ultar_sysfilter::PR_ULTAR_SYSCALLS_LIMIT as usize;
+    // SAFETY: the kernel reads `BYTES` bytes from the address and keeps no pointer; `left` is
+    // that long and lives until the call returns.
+    check(unsafe { raw(nr::PRCTL, [limit, left.as_ptr() as usize, 0, 0, 0]) }).map(|_| ())
+}
+
 /// Switches on the argument rules of the profile `app` for this thread and its later children (Ultar
 /// kernel, `ultar_sysfilter::argumente`); they are never switched off. Then checks they are on: a kernel
 /// that does not know the option answers `Err(EINVAL)`-like or reads 0, both an error here.

@@ -44,6 +44,7 @@ fn serve_workshop(dir: &std::path::Path, connect: &dyn Fn(&str) -> Client) -> Cl
         areas: dir.join("areas"),
         data: dir.join("data"),
         rust: dir.join("rust"),
+        cell: env!("CARGO_BIN_EXE_ultar-codewerk-zelle").into(),
     };
     std::fs::create_dir_all(dir.join("areas/documents")).unwrap();
     std::thread::spawn(move || {

@@ -1,9 +1,9 @@
-//! Enabling and disabling the C20 PHY PLL of a Type-C port for DisplayPort and HDMI (steps 1–10 of
-//! Intel's "CX0 PLL enable" sequence, in the order of Linux' `intel_cx0pll_enable`, MIT), and the
-//! drive levels during link training.
+//! Enabling and disabling the PHY PLL of a port – C20 on a Type-C port for DisplayPort and HDMI, C10 on
+//! ports A and B for DisplayPort – (steps 1–10 of Intel's "CX0 PLL enable" sequence, in the order of
+//! Linux' `intel_cx0pll_enable`, MIT), and the drive levels during link training.
 
 use super::cx0::{self, BOTH_LANES};
-use super::{c20, c20_hdmi};
+use super::{c10, c20, c20_hdmi};
 use crate::dp::training::{level_index, Level};
 use crate::error::{Error, Result};
 use crate::hw::Hw;
@@ -82,6 +82,9 @@ fn lane_reset<H: Hw>(hw: &mut H, p: u8, owned: u8) -> Result<()> {
 
 /// Turns on the transmitters of the used lanes and off the others (no lane reversal).
 fn program_lanes<H: Hw>(hw: &mut H, p: u8, owned: u8, lane_count: u8) -> Result<()> {
+    if port::is_c10(p) {
+        c10::open(hw, p, owned)?;
+    }
     let disables: u8 = 0b1111 << lane_count;
     for i in 0..4u8 {
         let mask = if i < 2 { 1 } else { 2 };
@@ -91,7 +94,17 @@ fn program_lanes<H: Hw>(hw: &mut H, p: u8, owned: u8, lane_count: u8) -> Result<
         let set = if disables & (1 << i) != 0 { 1 << 6 } else { 0 };
         cx0::rmw(hw, p, mask, c20::tx_control2(i % 2 + 1), 1 << 6, set)?;
     }
+    if port::is_c10(p) {
+        c10::take(hw, p, owned)?;
+    }
     Ok(())
+}
+
+/// What the PLL of a port is set to.
+enum Setting<'a> {
+    /// C20 with its vendor values: the DP serdes rate and the HDMI rate.
+    C20(&'a c20::C20Pll, u8, Option<u8>),
+    C10(&'a c10::C10Pll),
 }
 
 /// `DDI_CLK_VALFREQ`: the link symbol clock (port clock / 10 × 8 / 8 for 8b/10b = port clock).
@@ -99,35 +112,31 @@ pub fn symbol_clock(rate: u32) -> u32 {
     rate
 }
 
-/// Enables the C20 PLL of Type-C port `p` for DP at `rate` on `lane_count` lanes.
+/// Enables the PLL of port `p` for DP at `rate` on `lane_count` lanes.
 pub fn enable_dp<H: Hw>(hw: &mut H, p: u8, owned: u8, rate: u32, lane_count: u8) -> Result<()> {
-    let pll = c20::dp_table(rate).ok_or(Error::Invalid("link rate"))?;
-    let serdes = c20::serdes_dp(rate).ok_or(Error::Invalid("link rate"))?;
-    enable(
-        hw,
-        p,
-        owned,
-        pll,
-        (serdes, None),
-        lane_count,
-        symbol_clock(rate),
-    )
+    let unknown = Error::Invalid("link rate");
+    let pll = if port::is_c10(p) {
+        Setting::C10(c10::table(rate).ok_or(unknown)?)
+    } else {
+        let serdes = c20::serdes_dp(rate).ok_or(unknown)?;
+        Setting::C20(c20::dp_table(rate).ok_or(unknown)?, serdes, None)
+    };
+    enable(hw, p, owned, pll, lane_count, symbol_clock(rate))
 }
 
 /// Enables the C20 PLL of Type-C port `p` for HDMI TMDS at `tmds_khz` (four lanes).
 pub fn enable_hdmi<H: Hw>(hw: &mut H, p: u8, owned: u8, tmds_khz: u32) -> Result<()> {
     let pll = c20_hdmi::pll(tmds_khz).ok_or(Error::Invalid("HDMI clock"))?;
     // TMDS: no DP serdes rate, HDMI rate 0; the DDI clock is the TMDS clock
-    enable(hw, p, owned, &pll, (0, Some(0)), 4, tmds_khz)
+    enable(hw, p, owned, Setting::C20(&pll, 0, Some(0)), 4, tmds_khz)
 }
 
-/// Steps 1–10 of the PLL enable sequence with `pll` and the vendor values `vdr`.
+/// Steps 1–10 of the PLL enable sequence with `pll`.
 fn enable<H: Hw>(
     hw: &mut H,
     p: u8,
     owned: u8,
-    pll: &c20::C20Pll,
-    vdr: (u8, Option<u8>),
+    pll: Setting,
     lane_count: u8,
     ddi_clock: u32,
 ) -> Result<()> {
@@ -147,7 +156,10 @@ fn enable<H: Hw>(
     lane_reset(hw, p, owned)?;
     powerdown_change(hw, p, BOTH_LANES, port::P2_READY)?;
     // 5. PLL registers, 6. transmitters
-    cx0::c20_program_vdr(hw, p, owned, pll, vdr.0, vdr.1)?;
+    match pll {
+        Setting::C20(pll, serdes, hdmi) => cx0::c20_program_vdr(hw, p, owned, pll, serdes, hdmi)?,
+        Setting::C10(pll) => c10::program(hw, p, pll)?,
+    }
     program_lanes(hw, p, owned, lane_count)?;
     // 8. DDI clock frequency, 9./10. PLL request on lane 0 and lock
     hw.write(ddi::clk_valfreq(p), ddi_clock);
@@ -160,12 +172,15 @@ fn enable<H: Hw>(
 
 /// PHY power state "P4PG": lanes off (C20 on display 14).
 pub const P4PG_DISABLE: u8 = 0xc;
+/// PHY power state "P2PG": lanes off (C10).
+pub const P2PG_DISABLE: u8 = 0x9;
 
 /// Turns the PLL of port `p` off again: lanes to the disable state, PLL and reference clock
 /// requests off, DDI clock frequency 0, clocks gated.
 pub fn disable<H: Hw>(hw: &mut H, p: u8) -> Result<()> {
     cx0::program_timer(hw, p);
-    powerdown_change(hw, p, BOTH_LANES, P4PG_DISABLE)?;
+    let off = if port::is_c10(p) { P2PG_DISABLE } else { P4PG_DISABLE };
+    powerdown_change(hw, p, BOTH_LANES, off)?;
     let req = port::clk_pll_request(0)
         | port::clk_pll_request(1)
         | port::clk_refclk_request(0)
@@ -203,19 +218,28 @@ pub fn read_dp_rate<H: Hw>(hw: &mut H, p: u8) -> Result<Option<u32>> {
     })
 }
 
-/// Sets the drive level of the first `lane_count` lanes (C20, DP 1.4 rates).
-pub fn set_level<H: Hw>(hw: &mut H, p: u8, owned: u8, lane_count: u8, level: Level) -> Result<()> {
-    set_levels(
-        hw,
-        p,
-        owned,
-        lane_count,
-        c20::C20_DP14_TRANS[level_index(level)],
-    )
+/// Sets the drive level of the first `lane_count` lanes (DP 1.4 rates). `strong`: a socket at one of the two highest
+/// rates (only the C10 PHY tells it apart, [`c10::boost`]).
+pub fn set_level<H: Hw>(
+    hw: &mut H,
+    p: u8,
+    owned: u8,
+    lane_count: u8,
+    level: Level,
+    strong: bool,
+) -> Result<()> {
+    let i = level_index(level);
+    if !port::is_c10(p) {
+        return set_levels(hw, p, owned, lane_count, c20::C20_DP14_TRANS[i]);
+    }
+    c10::open(hw, p, owned)?;
+    c10::boost(hw, p, owned, strong)?;
+    set_levels(hw, p, owned, lane_count, c10::DP14_TRANS[i])?;
+    c10::take(hw, p, owned)
 }
 
 /// Sets (vswing, pre-cursor, post-cursor) on the first `lane_count` lanes and turns the
-/// override on (C20).
+/// override on.
 pub fn set_levels<H: Hw>(
     hw: &mut H,
     p: u8,

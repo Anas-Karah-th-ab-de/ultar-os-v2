@@ -401,7 +401,7 @@ pub enum PcmError {
 pub fn pcm_open(dirs: Dirs) -> core::result::Result<(), PcmError> {
     let mut g = HDA.lock();
     let Some(h) = g.as_mut() else {
-        // without HDA the AC'97 output (`gen_ac97`) serves the node
+        // without HDA the AC'97 card (`gen_ac97`) serves the node
         return super::gen_ac97::pcm_open(dirs);
     };
     if !h.offen.take(dirs) {
@@ -432,12 +432,18 @@ pub fn pcm_write(data: &[u8]) -> usize {
 
 /// Reads recorded sound (same format); returns the bytes read.
 pub fn pcm_read(out: &mut [u8]) -> usize {
-    HDA.lock().as_mut().map_or(0, |h| h.pcm_read(out))
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_read(out),
+        None => super::gen_ac97::pcm_read(out),
+    }
 }
 
 /// Whether recorded sound is waiting.
 pub fn pcm_readable() -> bool {
-    HDA.lock().as_mut().is_some_and(|h| h.pcm_readable())
+    match HDA.lock().as_mut() {
+        Some(h) => h.pcm_readable(),
+        None => super::gen_ac97::pcm_readable(),
+    }
 }
 
 /// Whether the output has room.

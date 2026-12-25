@@ -240,6 +240,7 @@ files.format.quick = Format only
 files.format.full = Erase completely
 files.notice.formatting = “{name}” is being formatted. It appears again when it is done.
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
+files.text.title = Text in “{name}”
 files.contents.title = Contents of “{name}”
 files.contents.count = {count} entries
 files.contents.more = More than {count} entries; the first ones:
