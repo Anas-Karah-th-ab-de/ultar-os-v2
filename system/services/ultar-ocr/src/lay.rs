@@ -134,6 +134,17 @@ pub fn strips(areas: &[Area], w: usize) -> (Vec<Strip>, f32) {
     (areas.iter().zip(&shapes).map(lying).collect(), page)
 }
 
+/// Whether `a` and `b` touch each other in one row: pieces of one line.
+pub fn touch(a: &Strip, b: &Strip) -> bool {
+    let (sin, cos) = if a.w > b.w { a.turn } else { b.turn }.sin_cos();
+    let (x, y) = (b.x - a.x, b.y - a.y);
+    let (along, across) = (x * cos + y * sin, y * cos - x * sin);
+    // (a short piece is grown less, so it is lower)
+    let (low, high) = (a.h.min(b.h), a.h.max(b.h));
+    let alike = low * 3.0 > high && across.abs() < high / 3.0;
+    alike && along.abs() < (a.w + b.w) / 2.0
+}
+
 /// Sorts `items` as a person reads them on a page turned by `page`: row after row from the top,
 /// within a row from the left, or from the `right`. `place`: where an item lies.
 pub fn in_order<T>(items: Vec<T>, page: f32, right: bool, place: impl Fn(&T) -> Strip) -> Vec<T> {

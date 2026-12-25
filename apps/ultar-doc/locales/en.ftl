@@ -73,7 +73,11 @@ doc.find.replace = Replace
 doc.find.replace_all = Replace all
 doc.find.replaced = Replaced: {n}
 doc.find.count = Hits: {n}
-doc.status = {name} · page {page} of {pages} · {words} words · zoom {zoom}%
+doc.status = {name} · page {page} of {pages} · {words} · zoom {zoom}%
+doc.status.words = { $count ->
+    [one] One word
+   *[other] { $count } words
+}
 doc.dirty = · unsaved
 doc.saved = Saved “{name}”
 doc.saved_kept = Saved “{name}”; the original is kept as “.original.docx”
@@ -132,6 +136,13 @@ doc.lossy.floating_objects = floating objects
 doc.lossy.sections = sections
 doc.lossy.columns = columns
 doc.lossy.list_levels = list levels
+doc.lossy.math = mathematical formulas
+doc.lossy.borders = borders around text and paragraphs
+doc.lossy.raised = superscript and subscript
+doc.lossy.fonts = fonts
+doc.lossy.picture_crop = cropping of pictures (shown whole again)
+doc.lossy.symbols = characters from symbol fonts
+doc.lossy.hidden_text = hidden text (becomes visible)
 doc.agent.title = The assistant wants to change the document
 doc.agent.insert = The assistant wants to insert: “{text}”
 doc.agent.replace = The assistant wants to replace “{find}” with “{repl}” everywhere.

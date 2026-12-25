@@ -104,9 +104,22 @@ A device is reached in the local network or through the relay, by one channel at
   same answer. A channel that has stood longer gives way to a new one, because the other device opens a new one only
   when it has none. A dial to a device whose channel has stood for a second is given up in the handshake, before that
   device learns who called (`secure::open_new`): a running call or view is not cut off by a second channel.
-- **A device that went without a word** (power, Wi-Fi out of reach). The kernel asks the other end of a channel in the
-  local network after 15 s of silence and ends it after 30 s (`notice_loss`); before, a channel nobody wrote to stood for
-  ever, so a phone that left the house was not looked for at the relay.
+- **A device that went without a word** (power, Wi-Fi out of reach). Every 15 s a word goes over every channel in the
+  local network (`Runtime::say_alive`: the sign of life of a job that is none; nobody answers it, older versions ignore
+  it). When it stays unanswered, the kernel gives the connection up: Linux after 30 s, Ultar's own after nine tries, a good
+  minute (`retransmit` in `ultar-kern/src/socket.rs`). `notice_loss` also asks the kernel to look by itself, with socket
+  options: Linux acts on them, Ultar's own kernel takes them and does nothing (`sockopt.rs` there), so on the device only
+  the word counts. Before, a channel nobody wrote to stood for ever, and a phone that left the house was not looked for at
+  the relay.
+- **A device that takes nothing more** (gone in the middle of a call or a remote view). One thread sends for all devices:
+  when nothing at all of what is sent is taken for 5 s, the channel ends (`STUCK`), and the others go on.
+- **Strangers.** Anybody in the local network can connect, to be paired with. What one that is not paired gets is
+  bounded, so that it cannot take the mesh from the person's own devices: 16 channels being opened at a time and 4 with one
+  address (`net.rs`), 10 s for a whole handshake (`secure.rs`), 32 channels in all and 64 frames in 10 s
+  (`STRANGERS`, `STRANGE_FRAMES`). `mesh.state` is published twice in half a second at most, however often a device
+  changes its name.
+- **What waits for the service.** One thread serves every device and may be busy for seconds. Frames that arrived wait in
+  memory, 16 MiB of all channels together (`room.rs`); behind them nothing more is read, and the sender waits.
 - **At the relay.** The server ends a connection it hears nothing from for 90 s. The device says every 40 s that it is
   still there and signs in again when the server does not answer for 90 s, when its own way to the server starts at
   another address (it changed the network; looked at every 5 s, nothing is sent for it) and after sleeping longer than

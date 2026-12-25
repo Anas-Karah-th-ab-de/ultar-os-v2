@@ -264,6 +264,81 @@ fn popups_of_a_hidden_panel_are_hidden_and_lose_the_keyboard() {
     assert!(shell.error().is_none());
 }
 
+/// A sheet of the bar, shown at (100, 48).
+fn sheet(shell: &mut Peer, comp: &mut Compositor) -> SurfaceId {
+    let surface = SurfaceId(2);
+    let role = Role::Popup {
+        parent: BAR,
+        x: 100,
+        y: 48,
+    };
+    shell.send(&Request::CreateSurface { surface, role });
+    shell.pump(comp);
+    shell.fill(comp, surface, 0, (200, 100), SHEET_COLOR);
+    surface
+}
+
+/// Gerätelauf 25.12.2026 (9.12, 9.7a): over a film and a slide show in full screen the bar stayed
+/// and covered their lower edge. The window in front has the whole display, for the pointer too;
+/// the bar is back with the end of the full screen and beside another window.
+#[test]
+fn a_fullscreen_window_has_the_whole_display() {
+    let mut comp = compositor(config(), &[(800, 600)]);
+    let mut shell = Peer::hello_as(&mut comp, SHELL_UID);
+    let mut app = Peer::hello_as(&mut comp, APP_UID);
+    bar(&mut shell, &mut comp);
+    let s = app.window(&mut comp, 1, 0xff0000);
+    assert_eq!(pixel(&mut comp, 700, 20), BAR_COLOR);
+    let mut state = |app: &mut Peer, comp: &mut Compositor, state| {
+        app.send(&Request::SetState { surface: s, state });
+        app.pump(comp);
+        app.draw(comp, s, 0xff0000);
+    };
+    state(&mut app, &mut comp, WindowState::Fullscreen);
+    assert_eq!(pixel(&mut comp, 700, 20), 0xff0000, "the film, not the bar");
+    move_to(&mut comp, 400.0, 300.0);
+    shell.take();
+    move_to(&mut comp, 700.0, 20.0);
+    assert_eq!(enters(&mut shell, &mut comp, BAR), 0, "nor for the pointer");
+    assert_eq!(comp.state.pointer.focus.map(|f| f.key.surface), Some(s));
+    // the room of the bar is still reserved: no other window moves
+    assert_eq!(work(&comp), Rect::new(0, 40, 800, 560));
+    // another window in front of it: the bar as usual
+    let other = app.window(&mut comp, 2, 0x0000ff);
+    assert_eq!(pixel(&mut comp, 700, 20), BAR_COLOR);
+    app.send(&Request::DestroySurface { surface: other });
+    app.pump(&mut comp);
+    assert_eq!(pixel(&mut comp, 700, 20), 0xff0000);
+    state(&mut app, &mut comp, WindowState::Normal);
+    assert_eq!(pixel(&mut comp, 700, 20), BAR_COLOR);
+    assert!(shell.error().is_none() && app.error().is_none());
+}
+
+/// Over a fullscreen window a notification shows without the bar; the start sheet, which has the
+/// keyboard, brings the bar along and takes it with it again.
+#[test]
+fn over_a_fullscreen_window_a_sheet_brings_the_bar_and_a_notification_does_not() {
+    let mut comp = compositor(config(), &[(800, 600)]);
+    let mut shell = Peer::hello_as(&mut comp, SHELL_UID);
+    let mut app = Peer::hello_as(&mut comp, APP_UID);
+    bar(&mut shell, &mut comp);
+    let s = app.window(&mut comp, 1, 0xff0000);
+    let state = WindowState::Fullscreen;
+    app.send(&Request::SetState { surface: s, state });
+    app.pump(&mut comp);
+    app.draw(&mut comp, s, 0xff0000);
+    let surface = sheet(&mut shell, &mut comp);
+    assert_eq!(pixel(&mut comp, 150, 100), SHEET_COLOR);
+    assert_eq!(pixel(&mut comp, 700, 20), 0xff0000);
+    for (surface, bar) in [(surface, BAR_COLOR), (SurfaceId(0), 0xff0000)] {
+        shell.send(&Request::ShellFocus { surface });
+        shell.pump(&mut comp);
+        assert_eq!(pixel(&mut comp, 700, 20), bar);
+        assert_eq!(pixel(&mut comp, 150, 100), SHEET_COLOR);
+    }
+    assert!(shell.error().is_none() && app.error().is_none());
+}
+
 /// Only the shell, and only for a panel of its own.
 #[test]
 fn only_the_shell_hides_and_only_its_own_panel() {

@@ -4,12 +4,13 @@
 
 use crate::device;
 use crate::relay::{Halves, Login, Relay};
+use crate::room::{Room, Seat};
 use crate::secure::{self, Keys, Sender};
 use crate::ways::{notice_loss, Turns};
 use crate::wire::Frame;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
@@ -24,6 +25,10 @@ const POLL: Duration = Duration::from_millis(300);
 /// A channel that has stood this long is not the twin of a dial under way now
 /// (`Runtime::handle` keeps one of two twins).
 const SETTLED: Duration = Duration::from_secs(1);
+/// Channels being opened at a time at most, and with one address: anybody in the local network can
+/// connect and say nothing, or announce devices that are none, and each takes a thread.
+const OPENING: usize = 16;
+const OPENING_WITH_ONE: usize = 4;
 
 /// Where a device announces itself.
 #[derive(Clone, Copy, Debug)]
@@ -35,7 +40,7 @@ pub struct Announcing {
 }
 
 impl Announcing {
-    /// Announcements to everybody in the local network on `port`.
+    /// Announcements to everybody in each network this device is in, on `port`.
     pub fn broadcast(port: u16) -> Self {
         Self {
             port,
@@ -71,6 +76,8 @@ pub enum NetEvent {
         link: u64,
         /// The frame.
         frame: Frame,
+        /// Its seat among those that wait.
+        seat: Seat,
     },
     /// Channel `link` to `peer` ended.
     Down {
@@ -136,6 +143,39 @@ struct Shared {
     peers: Mutex<BTreeMap<SocketAddr, Option<String>>>,
     /// Known addresses with a dial or an open channel of this device right now.
     dialing: Mutex<BTreeSet<SocketAddr>>,
+    /// The addresses channels are being opened with ([`Place`]).
+    opening: Mutex<Vec<IpAddr>>,
+    /// Room for the frames that wait for the service.
+    room: Room,
+}
+
+/// One of the [`OPENING`] places; free again when it is dropped.
+struct Place {
+    shared: Arc<Shared>,
+    with: IpAddr,
+}
+
+impl Place {
+    fn take(shared: &Arc<Shared>, with: IpAddr) -> Option<Self> {
+        let mut opening = shared.opening.lock().ok()?;
+        let same = opening.iter().filter(|a| **a == with).count();
+        if opening.len() >= OPENING || same >= OPENING_WITH_ONE {
+            return None;
+        }
+        opening.push(with);
+        let shared = shared.clone();
+        Some(Self { shared, with })
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        if let Ok(mut opening) = self.shared.opening.lock() {
+            if let Some(at) = opening.iter().position(|a| *a == self.with) {
+                opening.swap_remove(at);
+            }
+        }
+    }
 }
 
 /// The open sockets of a device.
@@ -198,10 +238,20 @@ impl Shared {
     }
 }
 
-fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool, at: Option<SocketAddr>) {
+/// Opens a channel on `stream` (`at`: the known address it was dialed at; `place`: kept until the
+/// channel is open) and runs it.
+fn serve(
+    shared: &Arc<Shared>,
+    stream: TcpStream,
+    initiator: bool,
+    at: Option<SocketAddr>,
+    place: Option<Place>,
+) {
     notice_loss(&stream);
     let linked = |key: &[u8]| shared.stands(key, at, false);
-    if let Ok(channel) = secure::open_new(stream, &shared.keys, initiator, &linked) {
+    let opened = secure::open_new(stream, &shared.keys, initiator, &linked);
+    drop(place);
+    if let Ok(channel) = opened {
         run(shared, channel, initiator, at, false);
     }
 }
@@ -261,6 +311,7 @@ fn run(
             peer: peer.clone(),
             link,
             frame,
+            seat: shared.room.seat(receiver.size()),
         };
         open = shared.events.send(event).is_ok();
     }
@@ -279,18 +330,26 @@ fn accept(shared: Arc<Shared>, listener: TcpListener) {
         if shared.stop.load(Ordering::SeqCst) {
             break;
         }
-        if let Ok(stream) = stream {
+        let Ok(stream) = stream else {
+            continue;
+        };
+        let from = stream.peer_addr().ok();
+        // (no place: the connection ends here, and a device tries again)
+        if let Some(place) = from.and_then(|from| Place::take(&shared, from.ip())) {
             let shared = shared.clone();
-            spawn(move || serve(&shared, stream, false, None));
+            spawn(move || serve(&shared, stream, false, None, Some(place)));
         }
     }
 }
 
 fn dial(shared: &Arc<Shared>, addr: SocketAddr) {
+    let Some(place) = Place::take(shared, addr.ip()) else {
+        return;
+    };
     let shared = shared.clone();
     spawn(move || {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) {
-            serve(&shared, stream, true, None);
+            serve(&shared, stream, true, None, Some(place));
         }
     });
 }
@@ -307,7 +366,7 @@ fn dial_closer(shared: &Arc<Shared>, addr: SocketAddr, peer: String) {
         let closer = NetEvent::Closer { peer, answer };
         let asked = shared.events.send(closer).is_ok();
         if asked && may.recv_timeout(CONNECT_TIME) == Ok(true) {
-            serve(&shared, stream, true, None);
+            serve(&shared, stream, true, None, None);
         }
     });
 }
@@ -322,7 +381,7 @@ fn dial_known(shared: &Arc<Shared>, addr: SocketAddr) {
     let shared = shared.clone();
     spawn(move || {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) {
-            serve(&shared, stream, true, Some(addr));
+            serve(&shared, stream, true, Some(addr), None);
         }
         if let Ok(mut dialing) = shared.dialing.lock() {
             dialing.remove(&addr);
@@ -362,7 +421,9 @@ fn discover(shared: Arc<Shared>, socket: UdpSocket, announce_to: SocketAddr, por
     let mut waited = ANNOUNCE_EVERY;
     while !shared.stop.load(Ordering::SeqCst) {
         if waited >= ANNOUNCE_EVERY {
-            let _ = socket.send_to(&text, announce_to);
+            for to in crate::announce::targets(announce_to) {
+                let _ = socket.send_to(&text, to);
+            }
             waited = Duration::ZERO;
         }
         waited += POLL;
@@ -427,6 +488,8 @@ impl Net {
             turns: Mutex::default(),
             peers: Mutex::new(BTreeMap::new()),
             dialing: Mutex::new(BTreeSet::new()),
+            opening: Mutex::default(),
+            room: Room::default(),
         });
         let for_redial = shared.clone();
         spawn(move || redial_known(&for_redial));

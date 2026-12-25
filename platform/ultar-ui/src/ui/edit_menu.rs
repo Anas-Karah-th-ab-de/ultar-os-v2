@@ -80,7 +80,7 @@ impl Ui {
     /// is not a text field.
     pub fn edit_menu(&self, id: NodeId) -> Option<Menu> {
         let field = self.text_field(id).ok()?;
-        let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
+        let ctrl = |k: &str| Label::shortcut(&self.tr, &format!("Ctrl+{k}"));
         let mut cut = MenuItem::new(edit_item::CUT, Label::key("ui.edit.cut")).shortcut(ctrl("X"));
         let mut copy =
             MenuItem::new(edit_item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));

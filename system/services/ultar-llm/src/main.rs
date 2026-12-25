@@ -72,7 +72,7 @@ fn main() {
                 println!("{}", serde_json::to_string_pretty(&json!({"recommend": r, "catalog": ultar_llm::models::CATALOG})).unwrap());
             } else {
                 println!("Gerät: {} · {} · GPU {}", r.why, r.cpu, r.gpu.clone().unwrap_or_else(|| "–".into()));
-                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat.unwrap_or("– (feste Befehle oder ein anderes eigenes Gerät)"), r.vision.unwrap_or("– (zu wenig Speicher)"));
+                println!("Empfohlen: Gespräch/Werkzeuge = {}, Bilder = {}", r.chat.unwrap_or("- (fixed commands or another device of your own)"), r.vision.unwrap_or("– (zu wenig Speicher)"));
                 if cmd == "catalog" {
                     println!();
                     for e in ultar_llm::models::CATALOG {

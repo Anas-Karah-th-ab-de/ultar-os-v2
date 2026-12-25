@@ -1360,6 +1360,7 @@ dependencies = [
  "ultar-ntfs",
  "ultar-pkg",
  "ultar-slots",
+ "ultar-subpictures",
  "ultar-tcp",
  "ultar-uac",
  "ultar-usbnetz",
@@ -1486,6 +1487,10 @@ version = "0.9.10"
 
 [[package]]
 name = "ultar-sprache"
+version = "0.9.10"
+
+[[package]]
+name = "ultar-subpictures"
 version = "0.9.10"
 
 [[package]]

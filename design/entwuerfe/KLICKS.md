@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **122 Tafeln, 2360 klickbare Elemente**, davon 269 neue Aktionen.
+Gesamt: **137 Tafeln, 2511 klickbare Elemente**, davon 299 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -24,6 +24,19 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [PdfHeldPhone](vorschau/PdfHeldPhone.png) | 11.3 | PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [PdfSignField](vorschau/PdfSignField.png) | 11.3 | PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [MediaEmpty](vorschau/MediaEmpty.png) | 9.7a | Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesCut](vorschau/ImagesCut.png) | 9.12 | Bilder · dunkel · Arabisch: Zuschneiden mit Rahmen und Dritteln, Seitenverhältnis, Drehen, ganzes Bild; die Größe steht dabei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesCutPhone](vorschau/ImagesCutPhone.png) | 9.12 | Bilder am Handy · hell · Englisch: Zuschneiden; die Bedienung liegt unten in Reichweite des Daumens und bricht um, wo eine Zeile nicht reicht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesShow](vorschau/ImagesShow.png) | 9.12 | Bilder · dunkel · Arabisch: Diaschau über den ganzen Bildschirm; die Bedienung kommt bei jeder Bewegung und geht nach drei Sekunden (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesMore](vorschau/ImagesMore.png) | 9.12 | Bilder · dunkel · Arabisch: das Menü „Mehr“ mit Öffnen, Rückgängig, Zuschneiden, Speichern unter, Diaschau, Als Hintergrund, Drucken – nur was gerade geht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 19 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesLeaving](vorschau/ImagesLeaving.png) | 9.12 | Bilder · hell · Englisch: ein zugeschnittenes Bild wird verlassen (weiterblättern, Diaschau, Fenster schließen) – erst die Frage (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesOpening](vorschau/ImagesOpening.png) | 9.12 | Bilder · hell · Englisch: ein Bild braucht länger als eine Sekunde, zum Beispiel eine aufwendige Zeichnung – es lässt sich abbrechen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [ImagesEmpty](vorschau/ImagesEmpty.png) | 9.12 | Bilder ohne Bild · dunkel · Arabisch: „Öffnen…“ führt über die Systemauswahl weiter (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DesktopOwnPicture](vorschau/DesktopOwnPicture.png) | 9.12 | Schreibtisch · dunkel · Arabisch: eigenes Bild als Hintergrund, auf den Bildschirm zugeschnitten; jeder Name steht auf einem eigenen Grund und bleibt lesbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 3 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaPictures](vorschau/MediaPictures.png) | 9.7c | Medien · dunkel · Arabisch: Untertitel einer Blu-ray oder DVD liegen als Bild über dem Film, an der Stelle und in der Schrift der Scheibe; gewählt werden sie wie Text (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 21 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaPicturesPhone](vorschau/MediaPicturesPhone.png) | 9.7c | Medien am Handy · hell · Englisch: im Hochformat wäre die Zeile zu klein zum Lesen; sie wird größer und bleibt am unteren Rand des Films (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [MediaListPhone](vorschau/MediaListPhone.png) | 9.7c | Medien am Handy · dunkel · Arabisch: die Wiedergabeliste steht unter dem Spieler und rollt für sich; ab 640 Punkten Breite steht sie an der Seite (Tafel MediaMusic) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 21 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SheetLosses](vorschau/SheetLosses.png) | 9.14 | Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SheetLossesPhone](vorschau/SheetLossesPhone.png) | 9.14 | Tabelle am Handy · hell · Englisch: dieselbe Ansicht; was nicht hineinpasst, rollt, der Knopf bleibt stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 2 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LeaveSession](vorschau/LeaveSession.png) | 1.6 | Desktop · dunkel · Arabisch: „Abmelden“ und „Benutzer wechseln“ (Menü Ein/Aus) beenden die Apps – die Frage nennt die offenen; ohne offene App entfällt sie. „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 42 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LockedOthers](vorschau/LockedOthers.png) | 1.6 | Anmeldebildschirm · hell · Englisch: die gesperrte Sitzung gehört Anas; andere Konten werden nicht angeboten, eine Zeile sagt warum (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [LoginOpening](vorschau/LoginOpening.png) | 1.6 | Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -116,6 +129,8 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [BrowserLibrary](vorschau/BrowserLibrary.png) | 11.8 | Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 26 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserVaultSave](vorschau/BrowserVaultSave.png) | 11.8 | Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserVaultNew](vorschau/BrowserVaultNew.png) | 11.8 | Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserUnreachable](vorschau/BrowserUnreachable.png) | 2.10b | Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserRefused](vorschau/BrowserRefused.png) | 2.10b | Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [Calendar](vorschau/Calendar.png) | 11.14 | Kalender · dunkel · Arabisch: Monat (mit Hidschra-Monat und Woche nach der Region), daneben der gewählte Tag und was danach kommt; am Handy untereinander (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 47 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CalendarEvent](vorschau/CalendarEvent.png) | 11.14 | Kalender, ein Termin · hell · Englisch: wann, wie oft, Erinnerung, Ort, Notiz; ändern, löschen (mit „Rückgängig“), als Datei sichern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 51 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CalendarSeries](vorschau/CalendarSeries.png) | 11.14 | Kalender, Serie löschen · dunkel · Arabisch: nur dieser Termin oder alle; dieselbe Frage beim Ändern (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 50 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -322,6 +337,198 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 2 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesCut (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `images.cut.cancel` | Leaves the picture as it was before, a turn made meanwhile included (Escape). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | نسبة الأبعاد | `images.cut.ratio` | Free, or a fixed proportion that the frame then keeps; 4:3, 3:2 and 16:9 lie or stand as the picture does. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 3 | تدوير | `images.cut.turn` | A quarter turn clockwise; the frame stays on the same part (R). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 4 | الصورة كاملة | `images.cut.whole` | The frame around the whole picture again, or as large as the proportion allows. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 5 | اقتصاص | `images.cut.apply` | Cuts away what lies outside the frame (Enter). The file stays as it is until the picture is saved as a new one. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 6 | إطار الاقتصاص | `images.cut.frame` | Pull a corner or an edge, or the frame itself; also with the arrow keys (Shift: size, Ctrl: single points). It never leaves the picture. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 7 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 8 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 9 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesCutPhone (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `images.cut.cancel` | Leaves the picture as it was before, a turn made meanwhile included (Escape). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | Crop | `images.cut.apply` | Cuts away what lies outside the frame (Enter). The file stays as it is until the picture is saved as a new one. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 3 | Frame of the cut | `images.cut.frame` | Pull a corner or an edge, or the frame itself; also with the arrow keys (Shift: size, Ctrl: single points). It never leaves the picture. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 4 | Proportion | `images.cut.ratio` | Free, or a fixed proportion that the frame then keeps; 4:3, 3:2 and 16:9 lie or stand as the picture does. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 5 | Turn | `images.cut.turn` | A quarter turn clockwise; the frame stays on the same part (R). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 6 | Whole picture | `images.cut.whole` | The frame around the whole picture again, or as large as the proportion allows. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+
+## ImagesShow (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | السابقة | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | إيقاف مؤقت | `images.show.pause` | Holds the show at this picture, or goes on (Space). While it holds, the controls stay. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 3 | التالية | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 4 | مدة العرض | `images.show.time` | How long each picture is shown: 3, 5, 10, 30 or 60 seconds. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 5 | إنهاء العرض | `images.show.end` | Ends the show at the picture shown last (Escape, F5). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+
+## ImagesMore (19)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فتح… | `images.open` | Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | تراجع | `images.undo` | Takes the last cut back (Ctrl+Z); the message about a cut offers it too. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 3 | اقتصاص | `images.cut` | Shows the frame over the picture (C). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 4 | حفظ باسم… | `images.save` | Asks in the system picker for a new file and writes the picture as it is shown, turned and cut (Ctrl+S). The old file stays as it is. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 5 | عرض الشرائح | `images.show` | Shows the pictures of the folder one after the other on the whole screen (F5). Only with more than one picture. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 6 | كخلفية | `images.background` | The picture as it is shown becomes the background of the desktop. The way back is in Settings, Appearance. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 7 | طباعة | `images.print` | Opens the print dialog for the picture as it is shown (Ctrl+P). | NEU (11.20, Definition im Entwurf, Freigabe offen) |
+| 8 | السابقة | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 9 | التالية | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 10 | أصغر | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 11 | أكبر | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 12 | ملاءمة | `images.fit` | As large as the window allows (0). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 13 | الحجم الفعلي | `images.actual` | One point of the screen per point of the picture (1). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 14 | تدوير | `images.turn` | A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 15 | نص | `images.text` | Reads the text in the picture and shows or hides the text bar. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 16 | المزيد | `images.more` | The commands that have no button. Only what can be done now is in the menu. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 17 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 19 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesLeaving (15)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `images.leave.cancel` | Stays with the picture. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | Don't save | `images.leave.drop` | Goes on without the changes; the file is as it was. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 3 | Save as… | `images.leave.save` | Asks for the new file, saves and then goes on. Where nothing can be saved it is not offered. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 4 | Previous | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 5 | Next | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 6 | Smaller | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 7 | Larger | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 8 | Fit | `images.fit` | As large as the window allows (0). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 9 | Actual size | `images.actual` | One point of the screen per point of the picture (1). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 10 | Turn | `images.turn` | A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 11 | Text | `images.text` | Reads the text in the picture and shows or hides the text bar. | NEU (5.7, Definition im Entwurf, Freigabe offen) |
+| 12 | More | `images.more` | The commands that have no button. Only what can be done now is in the menu. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 13 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesOpening (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `images.stop` | Gives up a picture that takes longer than a second to open. A drawing that needs more than 20 seconds is given up by itself. | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 4 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## ImagesEmpty (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فتح… | `images.open` | Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O). | NEU (9.12, Definition im Entwurf, Freigabe offen) |
+| 2 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DesktopOwnPicture (3)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 2 | الصور | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 3 | سلة المحذوفات | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+
+## MediaPictures (21)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 2 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 3 | Deutsch · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 4 | film.idx · English · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 5 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | vorhanden |
+| 6 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 7 | الملف السابق | `media.prev` | Previous file of the list. | vorhanden |
+| 8 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 9 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | vorhanden |
+| 10 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 11 | الملف التالي | `media.next` | Next file of the list. | vorhanden |
+| 12 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 13 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 14 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 15 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 16 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 17 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 18 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
+| 19 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 20 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 21 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## MediaPicturesPhone (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 2 | Previous file | `media.prev` | Previous file of the list. | vorhanden |
+| 3 | Ten seconds back | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 4 | Pause | `media.play` | Plays or pauses (Space). | vorhanden |
+| 5 | Ten seconds forward | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 6 | Next file | `media.next` | Next file of the list. | vorhanden |
+| 7 | Mute media | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 8 | Media volume | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 9 | Random order | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 10 | Repeat | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 11 | Subtitles | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 12 | Play list | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 13 | Full screen | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
+
+## MediaListPhone (21)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | قائمة التشغيل | `media.list.choose` | Chooses a saved list or "This folder". | vorhanden |
+| 2 | حفظ القائمة | `media.list.save` | Saves the current list under a name (a file in Music). | vorhanden |
+| 3 | يا مال الشام.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 4 | لما بدا يتثنى.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 5 | زوروني.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 6 | البنت الشلبية.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 7 | نسم علينا الهوى.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 8 | قدك المياس.flac | `media.list.item` | Plays this entry; dragging changes the order. | vorhanden |
+| 9 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | vorhanden |
+| 10 | الملف السابق | `media.prev` | Previous file of the list. | vorhanden |
+| 11 | عشر ثوانٍ إلى الوراء | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 12 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | vorhanden |
+| 13 | عشر ثوانٍ إلى الأمام | `media.jump` | Ten seconds back or forward in the file (arrow keys; in Arabic the other way round). | NEU (9.7c, Definition im Entwurf, Freigabe offen) |
+| 14 | الملف التالي | `media.next` | Next file of the list. | vorhanden |
+| 15 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | vorhanden |
+| 16 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | vorhanden |
+| 17 | ترتيب عشوائي | `media.shuffle` | Switches random order on or off. | vorhanden |
+| 18 | التكرار | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | vorhanden |
+| 19 | الترجمة | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | vorhanden |
+| 20 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | vorhanden |
+| 21 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | vorhanden |
+
+## SheetLosses (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | ما سيضيع | `sheet.losses.show` | Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone. | NEU (9.14, Definition im Entwurf, Freigabe offen) |
+| 2 | فهمت | `sheet.losses.ok` | Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file. | NEU (9.14, Definition im Entwurf, Freigabe offen) |
+| 3 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SheetLossesPhone (2)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | What gets lost | `sheet.losses.show` | Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone. | NEU (9.14, Definition im Entwurf, Freigabe offen) |
+| 2 | Got it | `sheet.losses.ok` | Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file. | NEU (9.14, Definition im Entwurf, Freigabe offen) |
 
 ## LeaveSession (42)
 
@@ -2592,6 +2799,40 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 14 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserUnreachable (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | gibtsnicht.example | `browser.tab` | Shows this tab. | vorhanden |
+| 2 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 3 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 4 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 5 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 6 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 7 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 8 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 9 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 10 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 11 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 12 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserRefused (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | 192.168.1.1 | `browser.tab` | Shows this tab. | vorhanden |
+| 2 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 3 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 4 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 5 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 6 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 7 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 8 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 9 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 10 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 11 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 12 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## Calendar (47)
 

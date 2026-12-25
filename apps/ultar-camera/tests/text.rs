@@ -73,7 +73,10 @@ fn document(name: &str, lang: Lang, size: Size) -> (CameraApp, Lens, Desk, PathB
     let (reader, desk) = reading(receipt());
     let app = window(&cameras, Places::in_areas(&dir), lang, size);
     let mut app = app.with_text(reader);
-    assert!(find(&mut app, "camera.text").is_none(), "only for documents");
+    assert!(
+        find(&mut app, "camera.text").is_none(),
+        "only for documents"
+    );
     key_mode(&mut app);
     let lens = cameras.lens(0);
     show(&mut app, &lens, middle(640, 480));
@@ -128,9 +131,19 @@ fn the_text_of_the_sheet_is_copied() {
     assert!((300..340).contains(&sheet.w) && (220..260).contains(&sheet.h));
     let far = (sheet.w - 16, sheet.h - 16);
     let corners = [sheet.at(15, 15)[0], sheet.at(far.0, far.1)[0]];
-    assert!(corners.iter().all(|v| *v > 200), "{corners:?} of {}×{}", sheet.w, sheet.h);
+    assert!(
+        corners.iter().all(|v| *v > 200),
+        "{corners:?} of {}×{}",
+        sheet.w,
+        sheet.h
+    );
     let row = named(&mut app, &Label::data("4,20")).unwrap();
-    common::act_at(&mut app, row, ultar_ui::event::ActionKind::Activated, Instant::now());
+    common::act_at(
+        &mut app,
+        row,
+        ultar_ui::event::ActionKind::Activated,
+        Instant::now(),
+    );
     assert_eq!(app.take_wish(), Some(Wish::Copy("4,20".into())));
     press(&mut app, "textscan.copy_table");
     let table = "Tee\t3,50\nKaffee\t4,20";
@@ -192,7 +205,10 @@ fn the_words_of_the_pages_go_into_the_file() {
     assert!((word.x0 - left).abs() < 2.0, "{} is about {left}", word.x0);
     assert!((word.x1 - left - 70.0 * per).abs() < 4.0, "{word:?}");
     let below = 595.0 - 18.0 - (60.0 + 20.0) * per;
-    assert!((word.y0 - below).abs() < 0.3 * 20.0 * per, "{word:?} above {below}");
+    assert!(
+        (word.y0 - below).abs() < 0.3 * 20.0 * per,
+        "{word:?} above {below}"
+    );
 }
 
 #[test]
@@ -242,8 +258,14 @@ fn the_text_stands_in_every_form() {
             for part in ["textscan.close", "textscan.copy_table", "textscan.copy_all"] {
                 let node = find(&mut app, part).unwrap();
                 let place = app.ui.rect(node).unwrap();
-                assert!(place.x >= 0.0 && place.x + place.w <= size.w, "{part}: {place:?}");
-                assert!(place.y >= 0.0 && place.y + place.h <= size.h, "{part}: {place:?}");
+                assert!(
+                    place.x >= 0.0 && place.x + place.w <= size.w,
+                    "{part}: {place:?}"
+                );
+                assert!(
+                    place.y >= 0.0 && place.y + place.h <= size.h,
+                    "{part}: {place:?}"
+                );
             }
         }
     }

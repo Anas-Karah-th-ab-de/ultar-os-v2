@@ -8,10 +8,10 @@ use crate::action::AgentAction;
 use crate::app::App;
 use crate::commands::Cmd;
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::layout::{Flex, MainAlign};
+use ultar_ui::layout::{Flex, MainAlign, Padding};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Text, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Scroll, Text, TextField};
 
 /// What follows once the document is saved.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -257,11 +257,17 @@ impl App {
                 self.muted(dialog, Label::key("doc.recover.message"))?;
             }
             Ask::Lossy => {
+                // (a long list scrolls in a low window, its bar beside it: the button stays)
+                let beside = Padding {
+                    end: Some(Space::S12),
+                    ..Padding::NONE
+                };
+                let rows = Scroll::new().flex(Flex::column().padding(beside));
+                let rows = rows.name(Label::key("doc.lossy.title"));
+                let rows = self.ui.add(dialog, rows)?;
                 let list = self.lossy_names();
-                self.muted(
-                    dialog,
-                    Label::key_with("doc.lossy.message", &[("parts", &list)]),
-                )?;
+                let message = Label::key_with("doc.lossy.message", &[("parts", &list)]);
+                self.muted(rows, message)?;
             }
             Ask::Agent(a) => {
                 self.muted(dialog, agent_words(a))?;

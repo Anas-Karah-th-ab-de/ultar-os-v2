@@ -14,6 +14,7 @@ pub mod vault;
 pub mod vault_forms;
 
 use crate::engine::TabId;
+use crate::privacy::gate::sites::Why;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -21,7 +22,8 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, Icon, IconButton, Label, PixelArea, SearchField, Text,
+    BarEdge, Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, PixelArea,
+    SearchField, Text,
 };
 
 /// Height of the tab strip and of the toolbar: 48 plus the 1-point line under each (the
@@ -108,6 +110,8 @@ pub struct View {
     pub protection: bool,
     /// The shown tab is on the start page.
     pub start_page: bool,
+    /// The page of the shown tab was not opened, and why.
+    pub refused: Option<Why>,
     /// The engine tab shown (the page picture belongs to it).
     pub page: Option<TabId>,
 }
@@ -117,6 +121,7 @@ struct Structure {
     tabs: Vec<bool>,
     active: usize,
     start_page: bool,
+    refused: Option<Why>,
     protection: bool,
 }
 
@@ -126,6 +131,7 @@ impl Structure {
             tabs: view.tabs.iter().map(|t| t.private).collect(),
             active: view.active,
             start_page: view.start_page,
+            refused: view.refused,
             protection: view.protection,
         }
     }
@@ -187,6 +193,23 @@ fn inline(space: Space) -> Padding {
         top: Some(Space::S8),
         bottom: None,
     }
+}
+
+/// In place of a page that was not opened: that it was not, and why (board BrowserRefused).
+fn add_refused(ui: &mut Ui, why: Why) -> Result<(), UiError> {
+    let middle = Flex::column()
+        .main(MainAlign::Center)
+        .cross(CrossAlign::Center);
+    let root = ui.root();
+    let place = Card::region(ColorRole::Surface, BarEdge::Top).flex(middle);
+    let place = ui.add_sized(root, place, Sizing::grow(1))?;
+    let (icon, message) = match why {
+        Why::Local => (IconId::Block, "web.refused.local"),
+        Why::Unreachable => (IconId::Warning, "web.refused.unreachable"),
+    };
+    let says = EmptyState::new(icon, Label::key("web.reader.failed"));
+    ui.add(place, says.message(Label::key(message)))?;
+    Ok(())
 }
 
 fn close_name(label: &Label, ui: &Ui) -> Label {
@@ -325,6 +348,9 @@ impl Chrome {
 
     fn add_content(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let root = ui.root();
+        if let Some(why) = view.refused {
+            return add_refused(ui, why);
+        }
         if !view.start_page {
             self.page = Some(ui.add_sized(
                 root,

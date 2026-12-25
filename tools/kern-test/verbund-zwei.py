@@ -2,12 +2,14 @@
 """Two Ultar machines in one network find each other, pair and exchange files (OFFEN-PLAN 6.2): this script is the
 network – the frames of both QEMU cards come as UDP datagrams (`-netdev dgram`), go to the other machine, and a small
 DHCP server gives each an address. Neither machine is told the other's address; meshpaar (ultar-mesh example) runs on
-both and is explained there.
+both and is explained there. The common network is each machine's second card: the first one is its way to the internet,
+as with a cable to one network and Wi-Fi to the other (two installed devices never found each other, 25.12.2026).
 
    verbund-zwei.py <esp.img with /bin/meshpaar and /bin/ultar-mesh> [<log prefix>]
 
-Right is: both say `MESHPAAR: ALLES OK`, and no frame between them carried the files' content in the clear. Last line
-`VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
+Right is: both say `MESHPAAR: ALLES OK`, no frame between them carried the files' content in the clear, and when the
+second machine then loses its power the first one notices it (nothing ends the connection; Ultar's kernel does not look
+by itself). Last line `VERBUND-ZWEI: ALLES OK` or `VERBUND-ZWEI: FEHLER …`."""
 import os
 import re
 import socket
@@ -124,8 +126,8 @@ class Machine:
             ["qemu-system-x86_64", "-machine", "q35", *accel, "-m", "1024", "-smp", "2", "-cpu", "max", "-display", "none",
              "-no-reboot", "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive",
              f"if=pflash,format=raw,file={work}/{name}.fd", "-drive", f"file={image},if=none,id=b,format=raw,snapshot=on",
-             "-device", "virtio-blk-pci,drive=b", "-netdev", port.netdev(),
-             "-device", f"virtio-net-pci,netdev=n,mac={port.mac}", "-serial", "stdio"],
+             "-device", "virtio-blk-pci,drive=b", "-netdev", "user,id=weg,restrict=on", "-device", "virtio-net-pci,netdev=weg",
+             "-netdev", port.netdev(), "-device", f"virtio-net-pci,netdev=n,mac={port.mac}", "-serial", "stdio"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         threading.Thread(target=self.read, daemon=True).start()
 
@@ -156,10 +158,13 @@ def play(table, bag, net):
             return f"{machine.name} did not start"
         for _ in range(60):
             machine.order("cat /sys/class/net/eth0/ultar_ipv4")
-            if machine.wait(b"address=" + port.address.encode(), 2):
+            machine.order("cat /sys/class/net/eth1/ultar_ipv4")
+            # (each card's lines begin with "mode=")
+            way_out = rb"active=1(?:(?!mode=)[\s\S])*?address=10\.0\.2\."
+            if machine.wait(b"address=" + port.address.encode(), 2) and machine.wait(way_out, 2):
                 break
         else:
-            return f"{machine.name} has no address"
+            return f"{machine.name} has no address, or its first card is not the way out"
     table.order("/bin/meshpaar zeigt")
     code = table.wait(rb"MESHPAAR CODE (\d{6})", 120)
     if not code:
@@ -175,6 +180,10 @@ def play(table, bag, net):
         return f"{net.clear} frames carried the files in the clear"
     if net.broadcasts == 0 or net.between < 1000:
         return f"the network saw {net.between} frames, {net.broadcasts} broadcasts"
+    bag.p.kill()
+    gone = table.wait(rb"MESHPAAR WEG: (nach|FEHLER)", 180)
+    if not gone or gone.group(1) != b"nach":
+        return f"{table.name} still takes {bag.name} for connected, whose power went"
     return ""
 
 

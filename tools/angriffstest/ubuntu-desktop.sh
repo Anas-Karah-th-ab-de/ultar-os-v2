@@ -7,7 +7,8 @@
 # disk is kept there as well, named after the ISO and the answers.
 
 desktop_iso_pruefen() { # <iso>: DESKTOP_SUMME, checked against Canonical's signed list
-  local iso=$1 dir want ring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+  local iso=$1 dir want ring=/usr/share/keyrings/ubuntu-cdimage-keyring.gpg
+  [ -r "$ring" ] || ring=/usr/share/keyrings/ubuntu-archive-keyring.gpg   # up to 24.04 the key is among the archive's
   dir=$(dirname "$iso")
   [ -f "$dir/SHA256SUMS" ] && [ -f "$dir/SHA256SUMS.gpg" ] || fail "SHA256SUMS and SHA256SUMS.gpg of Canonical are not beside $iso"
   gpgv --keyring "$ring" "$dir/SHA256SUMS.gpg" "$dir/SHA256SUMS" 2>"$T/gpgv" || { cat "$T/gpgv"; fail "signature of $dir/SHA256SUMS ($ring)"; }

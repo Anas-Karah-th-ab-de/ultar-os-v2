@@ -1,7 +1,8 @@
-//! The text tracks of a Matroska or WebM file: their lines with their times.
+//! The subtitle tracks of a Matroska or WebM file: their lines with their times.
 
 use super::{Entry, Head, Packed, Walk};
 use crate::ebml::Ebml;
+use crate::pictures;
 use crate::source::Source;
 use crate::text::{Line, Track, MAX_BYTES, MAX_LINES, MAX_SAMPLE};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -51,65 +52,122 @@ fn is_text(codec: &str) -> bool {
     )
 }
 
-/// The text tracks of the Matroska or WebM file in `source`, in the order of the file; tracks
+/// A subtitle track of a film.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Subtitles {
+    /// Lines of text.
+    Text(Track),
+    /// Lines that are pictures (Blu-ray, DVD).
+    Pictures(pictures::Track),
+}
+
+/// The lines of a text track so far, each with whether the file says how long it is shown.
+struct Texts<'a> {
+    entry: &'a Entry,
+    lines: Vec<(Line, bool)>,
+}
+
+/// What is collected for a track of the file.
+enum Lines<'a> {
+    Text(Texts<'a>),
+    Pictures(pictures::Collect),
+}
+
+impl<'a> Lines<'a> {
+    /// For the track `t`; `None`: no subtitles this player can show.
+    fn of(source: &Source, t: &'a Entry) -> Option<Lines<'a>> {
+        if t.packed == Packed::Unknown {
+            return None;
+        }
+        if is_text(&t.codec) {
+            let lines = Vec::new();
+            return Some(Lines::Text(Texts { entry: t, lines }));
+        }
+        let coded = (t.codec.as_str(), t.private.as_slice());
+        let collect = pictures::Collect::inside(source, coded, &t.packed, &t.language);
+        collect.map(Lines::Pictures)
+    }
+
+    /// The finished track; `None`: it has no line.
+    fn finish(self) -> Option<Subtitles> {
+        match self {
+            Lines::Text(texts) => texts.finish().map(Subtitles::Text),
+            Lines::Pictures(collect) => collect.finish().map(Subtitles::Pictures),
+        }
+    }
+}
+
+impl Texts<'_> {
+    /// Takes the text of one block; `budget`: what may still be read of the file.
+    fn block(&mut self, e: &mut Ebml, (at, end): (u64, u64), budget: &mut u64, time: Shown) {
+        let size = end - at;
+        if size > u64::from(MAX_SAMPLE) || size > *budget || self.lines.len() >= MAX_LINES {
+            return;
+        }
+        *budget -= size;
+        let data = e.range(at, end, MAX_SAMPLE as usize);
+        let data = data.and_then(|d| self.entry.packed.open(d, MAX_SAMPLE as usize));
+        let Some(text) = data.and_then(|d| line_text(&self.entry.codec, &d)) else {
+            return;
+        };
+        let (from, length) = time;
+        let to = from + length.unwrap_or(DEFAULT_LINE);
+        self.lines.push((Line { from, to, text }, length.is_some()));
+    }
+
+    fn finish(self) -> Option<Track> {
+        let mut lines = self.lines;
+        lines.sort_by_key(|l| l.0.from);
+        for i in 1..lines.len() {
+            // a line without a length ends with the next one, at most after DEFAULT_LINE
+            let next = lines[i].0.from;
+            let (line, known) = &mut lines[i - 1];
+            if !*known && next > line.from {
+                line.to = line.to.min(next);
+            }
+        }
+        (!lines.is_empty()).then(|| Track {
+            language: self.entry.language.clone(),
+            lines: lines.into_iter().map(|l| l.0).collect(),
+        })
+    }
+}
+
+/// When a block is shown, and for how long when the file says.
+type Shown = (Duration, Option<Duration>);
+
+/// The subtitle tracks of the Matroska or WebM file in `source`, in the order of the file; tracks
 /// without a line are left out. Not such a file, or none: empty. Every block's head is looked
 /// at, so a long film takes a while: `stop` ends the walk (the answer is empty then).
-pub fn text_tracks(source: &Source, stop: &AtomicBool) -> Vec<Track> {
+pub fn subtitle_tracks(source: &Source, stop: &AtomicBool) -> Vec<Subtitles> {
     let mut e = Ebml::new(source);
     let Some(head) = Head::read(&mut e) else {
         return Vec::new();
     };
-    let wanted = |t: &&Entry| is_text(&t.codec) && t.packed != Packed::Unknown;
-    let entries: Vec<Entry> = head.tracks.iter().filter(wanted).cloned().collect();
-    if entries.is_empty() {
+    let mut tracks: Vec<(u64, Lines)> = Vec::new();
+    for t in &head.tracks {
+        tracks.extend(Lines::of(source, t).map(|lines| (t.number, lines)));
+    }
+    if tracks.is_empty() {
         return Vec::new();
     }
-    // a line without a length ends with the next one, at most after DEFAULT_LINE
-    let mut lines: Vec<Vec<(Line, bool)>> = vec![Vec::new(); entries.len()];
     let mut budget = MAX_BYTES;
     let mut walk = Walk::new(e, &head);
     while let Some(b) = walk.next() {
         if stop.load(Ordering::Relaxed) {
             return Vec::new();
         }
-        let Some(i) = entries.iter().position(|t| t.number == b.track) else {
+        let Some((_, lines)) = tracks.iter_mut().find(|t| t.0 == b.track) else {
             continue;
         };
-        let size = b.to - b.from;
-        if size > budget {
-            break;
-        }
-        if size > u64::from(MAX_SAMPLE) || lines[i].len() >= MAX_LINES {
-            continue;
-        }
-        budget -= size;
-        let data = walk.e.range(b.from, b.to, MAX_SAMPLE as usize);
-        let data = data.and_then(|d| entries[i].packed.open(d, MAX_SAMPLE as usize));
-        let Some(text) = data.and_then(|d| line_text(&entries[i].codec, &d)) else {
-            continue;
-        };
-        let from = head.time(b.ticks);
         let length = b.length.and_then(|l| i64::try_from(l).ok());
         let length = length.filter(|l| *l > 0).map(|l| head.time(l));
-        let to = from + length.unwrap_or(DEFAULT_LINE);
-        lines[i].push((Line { from, to, text }, length.is_some()));
+        let (time, place) = (head.time(b.ticks), (b.from, b.to));
+        match lines {
+            Lines::Text(texts) => texts.block(&mut walk.e, place, &mut budget, (time, length)),
+            Lines::Pictures(collect) => collect.block(&mut walk.e, place, time, length),
+        }
     }
-    let tracks = entries.into_iter().zip(lines);
-    tracks
-        .filter(|(_, lines)| !lines.is_empty())
-        .map(|(t, mut lines)| {
-            lines.sort_by_key(|l| l.0.from);
-            for i in 1..lines.len() {
-                let next = lines[i].0.from;
-                let (line, known) = &mut lines[i - 1];
-                if !*known && next > line.from {
-                    line.to = line.to.min(next);
-                }
-            }
-            Track {
-                language: t.language,
-                lines: lines.into_iter().map(|l| l.0).collect(),
-            }
-        })
-        .collect()
+    let tracks = tracks.into_iter().map(|t| t.1);
+    tracks.filter_map(Lines::finish).collect()
 }

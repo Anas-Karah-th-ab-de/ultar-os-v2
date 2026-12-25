@@ -195,7 +195,7 @@ pub fn login(url: &str, token: &str, name: &str, binding: Option<PathBuf>) -> Lo
         token: token.to_owned(),
         token_file: None,
         binding_file: binding,
-        name: name.to_owned(),
+        name: name.into(),
         kind: "desktop".to_owned(),
     }
 }

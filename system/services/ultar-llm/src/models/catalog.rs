@@ -2,7 +2,6 @@
 
 use crate::platform::{Kind, Profile};
 use serde::Serialize;
-use std::path::Path;
 
 /// Ein Modell im Katalog
 #[derive(Clone, Debug, Serialize)]
@@ -216,29 +215,6 @@ pub fn find(id: &str) -> Option<&'static Entry> {
     CATALOG.iter().find(|e| e.id.eq_ignore_ascii_case(id))
 }
 
-/// Grafik für Modelle: NVIDIA (CUDA) / Vulkan-fähige Karte vorhanden?
-pub fn gpu() -> Option<String> {
-    if Path::new("/dev/nvidia0").exists() {
-        return Some("nvidia".into());
-    }
-    if let Ok(rd) = std::fs::read_dir("/sys/class/drm") {
-        for e in rd.flatten() {
-            let n = e.file_name().to_string_lossy().into_owned();
-            if n.starts_with("card") && !n.contains('-') {
-                let vendor =
-                    std::fs::read_to_string(e.path().join("device/vendor")).unwrap_or_default();
-                match vendor.trim() {
-                    "0x1002" => return Some("amd".into()),
-                    "0x8086" => return Some("intel".into()),
-                    "0x10de" => return Some("nvidia".into()),
-                    _ => {}
-                }
-            }
-        }
-    }
-    None
-}
-
 /// Womit ein Gerät für den Helfer rechnet. Beides zählt: der Platz und die Zeit je Anfrage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Pace {
@@ -280,7 +256,7 @@ pub struct Recommendation {
 /// Dienstes (`gpubuild::wanted`): die Rechenschnittstelle und ein Prozessor, für den der Bau übersetzt ist.
 pub fn recommend(p: &Profile) -> Recommendation {
     let graphics = crate::cpubuild::capable() && ultar_hal_system::render_node_present();
-    advise(p, graphics, gpu())
+    advise(p, graphics, super::gpu())
 }
 
 fn pace(p: &Profile, graphics: bool) -> Pace {
@@ -410,7 +386,11 @@ mod tests {
     fn empfohlen_wird_nur_was_frei_und_gemessen_ist() {
         for (id, _) in MEASURED {
             let e = find(id).expect(id);
-            assert_eq!((e.license, e.sha256.len(), e.vision), ("Apache-2.0", 64, false), "{id}");
+            assert_eq!(
+                (e.license, e.sha256.len(), e.vision),
+                ("Apache-2.0", 64, false),
+                "{id}"
+            );
         }
         for id in VISION {
             let e = find(id).expect(id);

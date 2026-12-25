@@ -83,6 +83,9 @@ tools/geraet-lebenszyklus/            # derselbe Ablauf am Gerät
 Weitere Phasen am Gerät: `geraet` misst Kern, Schutz, Netz und Modell ohne Person am Gerät. `sitzung` öffnet für höchstens sechs Stunden SSH
 mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach wird der Zugang zurückgenommen.
 
+Handgriffe am Schreibtisch fährt `tools/geraet-oberflaeche/bedienen.py` nach einer Liste (`ablaeufe/*.txt`): Es klickt nach Text, den die
+Texterkennung des Geräts liest, tippt und urteilt je Schritt. Dieselbe Liste läuft vorher in einer VM mit dem Gerätepaket.
+
 ## Vertiefung im Archiv
 
 [A/B-Start und Formate](../archiv/integration/boot-ab.md) · [Secure Boot](../archiv/integration/secure-boot.md) ·

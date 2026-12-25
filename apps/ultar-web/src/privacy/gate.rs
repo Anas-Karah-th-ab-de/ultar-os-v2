@@ -18,7 +18,8 @@
 //!   form with `Connection: close` – one request per connection – and the proxy's own headers
 //!   are taken away.
 //! * Anything else `400`, an address off the internet `403`, a name that cannot be reached
-//!   `502`; a connection of another user is closed without an answer.
+//!   `502`, each of these two with a page that says so ([`pages::Pages`]); a connection of another
+//!   user is closed without an answer.
 //!
 //! **Through Tor** (the browser's setting `tor`, [`Gate::start_via`]): the gate checks the request
 //! the same way, but does not resolve the name itself – it asks Tor's SOCKS port to connect to the
@@ -34,6 +35,16 @@ use std::net::{
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+
+#[path = "gate_pages.rs"]
+pub mod pages;
+#[path = "gate_sites.rs"]
+pub mod sites;
+#[path = "gate_socks.rs"]
+mod socks;
+use pages::Pages;
+use sites::Sites;
+pub use socks::Socks;
 
 /// Connections at the same time at most (WebKit keeps a few per site).
 pub const MAX_CONNECTIONS: usize = 128;
@@ -52,46 +63,32 @@ const STACK: usize = 128 * 1024;
 #[derive(Debug)]
 pub struct Gate {
     addr: SocketAddrV4,
+    sites: Sites,
 }
 
-/// A SOCKS5 proxy the gate connects through (Tor's port, `socks5h://user:password@127.0.0.1:port`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Socks {
-    /// Where the proxy listens (only 127.0.0.1 is taken).
-    pub addr: SocketAddrV4,
-    /// User name for RFC 1929.
-    pub user: String,
-    /// Password for RFC 1929.
-    pub password: String,
-}
-
-impl Socks {
-    /// Reads `socks5h://user:password@127.0.0.1:port`; anything else is `None`.
-    pub fn parse(url: &str) -> Option<Socks> {
-        let rest = url.strip_prefix("socks5h://")?;
-        let (cred, at) = rest.rsplit_once('@')?;
-        let (user, password) = cred.split_once(':')?;
-        let addr: SocketAddrV4 = at.parse().ok()?;
-        if !addr.ip().is_loopback() || user.len() > 255 || password.len() > 255 {
-            return None;
-        }
-        Some(Socks {
-            addr,
-            user: user.to_string(),
-            password: password.to_string(),
-        })
-    }
+/// How the gate reaches a site, what it says when it does not, and to whom.
+struct Way {
+    socks: Option<Socks>,
+    pages: Pages,
+    sites: Sites,
 }
 
 impl Gate {
     /// Listens on a free port of 127.0.0.1 and serves in its own threads.
     pub fn start() -> io::Result<Gate> {
-        Gate::start_via(None)
+        Gate::start_via(None, Pages::default())
     }
 
-    /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name.
-    pub fn start_via(socks: Option<Socks>) -> io::Result<Gate> {
-        let socks = Arc::new(socks);
+    /// Like [`Gate::start`]; with `socks` every site is reached through that proxy by its name,
+    /// and `pages` say why nothing was opened.
+    pub fn start_via(socks: Option<Socks>, pages: Pages) -> io::Result<Gate> {
+        let sites = Sites::default();
+        let told = sites.clone();
+        let way = Arc::new(Way {
+            socks,
+            pages,
+            sites,
+        });
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let SocketAddr::V4(addr) = listener.local_addr()? else {
             return Err(io::Error::other("the gate is not on IPv4"));
@@ -111,13 +108,18 @@ impl Gate {
                         continue;
                     }
                     let slot = Arc::new(std::sync::Mutex::new(Some(client)));
-                    if !spawn_conn(slot, open.clone(), socks.clone(), addr) {
+                    if !spawn_conn(slot, open.clone(), way.clone(), addr) {
                         open.fetch_sub(1, Ordering::SeqCst);
                         let _ = writeln!(io::stderr(), "ultar-web: gate: no thread for a connection – closed unanswered");
                     }
                 }
             })?;
-        Ok(Gate { addr })
+        Ok(Gate { addr, sites: told })
+    }
+
+    /// Which sites it reached, and why not the others: for the browser's window.
+    pub fn sites(&self) -> Sites {
+        self.sites.clone()
     }
 
     /// The proxy for the engine (`http://127.0.0.1:port`).
@@ -159,11 +161,11 @@ fn wait_for_place(open: &AtomicUsize) -> bool {
 fn spawn_conn(
     slot: Arc<std::sync::Mutex<Option<TcpStream>>>,
     open: Arc<AtomicUsize>,
-    socks: Arc<Option<Socks>>,
+    way: Arc<Way>,
     addr: SocketAddrV4,
 ) -> bool {
     for _ in 0..50 {
-        let (slot, count, via) = (slot.clone(), open.clone(), socks.clone());
+        let (slot, count, way) = (slot.clone(), open.clone(), way.clone());
         let spawned = std::thread::Builder::new()
             .name("gate-conn".into())
             .stack_size(STACK)
@@ -171,7 +173,7 @@ fn spawn_conn(
                 let client = slot.lock().ok().and_then(|mut c| c.take());
                 if let Some(client) = client {
                     if own_user(&client, addr) {
-                        let _ = serve(client, via.as_ref().as_ref());
+                        let _ = serve(client, &way);
                     } else {
                         // the app's log says why a page got no answer (no address in it)
                         let _ = writeln!(
@@ -243,28 +245,29 @@ impl Refusal {
 }
 
 /// Serves one connection of the engine.
-fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
+fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     client.set_read_timeout(Some(HEAD_TIMEOUT))?;
     let (head, rest) = match read_head(&mut client) {
         Ok(read) => read,
-        Err(refusal) => return answer(&mut client, &refusal),
+        Err(refusal) => return answer(&mut client, &refusal, ""),
     };
     let ask = match parse(&head) {
         Ok(ask) => ask,
-        Err(refusal) => return answer(&mut client, &refusal),
+        Err(refusal) => return answer(&mut client, &refusal, ""),
     };
     let (host, port) = match &ask {
         Ask::Tunnel { host, port } | Ask::Plain { host, port, .. } => (host.as_str(), *port),
     };
-    let reached = match via {
+    let reached = match &way.socks {
         Some(socks) => reach_via(socks, host, port),
         None => reach(host, port),
     };
     let started = std::time::Instant::now();
     let target = format!("{host}:{port}");
-    let mut site = match reached {
-        Ok(site) => site,
+    let (mut site, _runs) = match reached {
+        Ok(site) => (site, way.sites.reached(host)),
         Err(refusal) => {
+            way.sites.note(host, &refusal);
             if tracing() {
                 let _ = writeln!(
                     io::stderr(),
@@ -272,7 +275,12 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
                     refusal.status()
                 );
             }
-            return answer(&mut client, &refusal);
+            // (a tunnel that is not made and `HEAD` have no page)
+            let page = match &ask {
+                Ask::Plain { head, .. } if !head.starts_with(b"HEAD ") => way.pages.of(&refusal),
+                _ => "",
+            };
+            return answer(&mut client, &refusal, page);
         }
     };
     client.set_read_timeout(None)?;
@@ -449,60 +457,21 @@ fn reach_via(socks: &Socks, host: &str, port: u16) -> Result<TcpStream, Refusal>
     }
     let mut s = TcpStream::connect_timeout(&SocketAddr::V4(socks.addr), CONNECT_TIMEOUT)
         .map_err(|_| Refusal::Unreachable)?;
-    socks_connect(&mut s, socks, host, port).map_err(|_| Refusal::Unreachable)?;
+    socks::connect(&mut s, socks, host, port).map_err(|_| Refusal::Unreachable)?;
     Ok(s)
 }
 
-/// The SOCKS5 handshake: user and password, then `CONNECT` to the name.
-fn socks_connect(s: &mut TcpStream, socks: &Socks, host: &str, port: u16) -> io::Result<()> {
-    // Tor answers within its own circuit time; a site may take a while
-    s.set_read_timeout(Some(Duration::from_secs(120)))?;
-    s.write_all(&[5, 1, 2])?;
-    let mut two = [0u8; 2];
-    s.read_exact(&mut two)?;
-    if two != [5, 2] {
-        return Err(io::Error::other("socks: no user/password method"));
-    }
-    let mut auth = vec![1, socks.user.len() as u8];
-    auth.extend_from_slice(socks.user.as_bytes());
-    auth.push(socks.password.len() as u8);
-    auth.extend_from_slice(socks.password.as_bytes());
-    s.write_all(&auth)?;
-    s.read_exact(&mut two)?;
-    if two[1] != 0 {
-        return Err(io::Error::other("socks: refused the password"));
-    }
-    let mut req = vec![5, 1, 0, 3, host.len() as u8];
-    req.extend_from_slice(host.as_bytes());
-    req.extend_from_slice(&port.to_be_bytes());
-    s.write_all(&req)?;
-    let mut head = [0u8; 4];
-    s.read_exact(&mut head)?;
-    if head[0] != 5 || head[1] != 0 {
-        return Err(io::Error::other("socks: connect refused"));
-    }
-    let skip = match head[3] {
-        1 => 4,
-        4 => 16,
-        3 => {
-            let mut n = [0u8; 1];
-            s.read_exact(&mut n)?;
-            n[0] as usize
-        }
-        _ => return Err(io::Error::other("socks: bad reply")),
-    };
-    let mut rest = vec![0u8; skip + 2];
-    s.read_exact(&mut rest)?;
-    s.set_read_timeout(None)?;
-    Ok(())
-}
-
-fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
+fn answer(client: &mut TcpStream, refusal: &Refusal, page: &str) -> io::Result<()> {
     let status = refusal.status();
     let _ = writeln!(io::stderr(), "ultar-web: gate: {status}");
+    let kind = match page {
+        "" => "",
+        _ => "Content-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n",
+    };
+    let len = page.len();
     write!(
         client,
-        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        "HTTP/1.1 {status}\r\n{kind}Content-Length: {len}\r\nConnection: close\r\n\r\n{page}"
     )?;
     client.flush()?;
     // A close with unread bytes waiting (a head too long, a request body) is a reset, and the reset

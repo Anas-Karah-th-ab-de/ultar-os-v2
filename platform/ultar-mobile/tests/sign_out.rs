@@ -150,10 +150,16 @@ fn the_strip_names_the_app_and_offers_both_ways() {
             assert!(size.w <= width && size.h < 160.0, "{lang:?}: {size:?}");
             ui.set_size(size).unwrap();
             let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut ui).unwrap());
-            keep(&canvas, &format!("personen-streifen-{lang:?}-{width}").to_lowercase());
+            keep(
+                &canvas,
+                &format!("personen-streifen-{lang:?}-{width}").to_lowercase(),
+            );
             let problems = audit::problems(&drawn);
             assert!(problems.is_empty(), "{lang:?} {width}: {problems:?}");
-            assert!(drawn.texts.iter().all(|t| !t.text.contains('…')), "{lang:?} {width}");
+            assert!(
+                drawn.texts.iter().all(|t| !t.text.contains('…')),
+                "{lang:?} {width}"
+            );
             for click in [Click::Stay, Click::Anyway] {
                 let node = built.node(&click).unwrap();
                 assert!(ui.rect(node).unwrap().h >= 44.0, "a finger hits it");

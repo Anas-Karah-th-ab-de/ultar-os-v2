@@ -73,7 +73,15 @@ doc.find.replace = استبدال
 doc.find.replace_all = استبدال الكل
 doc.find.replaced = تم الاستبدال: {n}
 doc.find.count = عدد النتائج: {n}
-doc.status = {name} · صفحة {page} من {pages} · {words} كلمة · تكبير {zoom}٪
+doc.status = {name} · صفحة {page} من {pages} · {words} · تكبير {zoom}٪
+doc.status.words = { $count ->
+    [zero] لا كلمات
+    [one] كلمة واحدة
+    [two] كلمتان
+    [few] { $count } كلمات
+    [many] { $count } كلمة
+   *[other] { $count } كلمة
+}
 doc.dirty = · غير محفوظ
 doc.saved = حُفظ «{name}»
 doc.saved_kept = حُفظ «{name}»، والأصل محفوظ باسم «.original.docx»
@@ -132,6 +140,13 @@ doc.lossy.floating_objects = أشياء عائمة
 doc.lossy.sections = أقسام
 doc.lossy.columns = أعمدة
 doc.lossy.list_levels = مستويات القوائم
+doc.lossy.math = صيغ رياضية
+doc.lossy.borders = حدود حول النصوص والفقرات
+doc.lossy.raised = نص مرتفع ونص منخفض
+doc.lossy.fonts = الخطوط
+doc.lossy.picture_crop = اقتصاص الصور (تظهر كاملة من جديد)
+doc.lossy.symbols = محارف من خطوط الرموز
+doc.lossy.hidden_text = نص مخفي (يصبح ظاهرًا)
 doc.agent.title = المساعد يريد تعديل المستند
 doc.agent.insert = يريد المساعد إدراج النص: «{text}»
 doc.agent.replace = يريد المساعد استبدال «{find}» بـ «{repl}» في كل المستند.

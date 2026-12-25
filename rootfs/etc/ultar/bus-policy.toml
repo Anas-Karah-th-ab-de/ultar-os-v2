@@ -522,9 +522,11 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
 # launcher.resolve: which app opens a document here that the person went on with in an app this
 # device lacks (the phone's word processor, Ultar Office on the computer).
-call      = ["launcher.list", "launcher.start", "launcher.resolve", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
+call      = ["launcher.list", "launcher.start", "launcher.resolve", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked", "settings.get"]
 # session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
-subscribe = ["llm.state", "session.state", "account.removed"]
+# mesh.viewing: the viewer app is there; when it is gone, its session ends
+# settings.get, settings.changed: the name the person gave this device (sharing.device_name); the others see it.
+subscribe = ["llm.state", "session.state", "account.removed", "mesh.viewing", "settings.changed"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]
@@ -986,6 +988,7 @@ call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "conta
 [[rule]]
 # apps/ultar-remote/ultar-app.toml
 identity  = "app.remote"
+publish   = ["mesh.viewing"]
 subscribe = ["mesh.state", "mesh.view"]
 call      = ["mesh.view_start", "mesh.view_input", "mesh.view_stop"]
 

@@ -103,6 +103,7 @@ members = [
     "apps/ultar-files",
     "platform/ultar-textview",
     "platform/ultar-codes",
+    "platform/ultar-subpictures",
     "platform/ultar-tor",
     "apps/ultar-editor",
     "apps/ultar-sheet",

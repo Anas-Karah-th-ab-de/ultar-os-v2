@@ -168,6 +168,7 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
         56 | 57 => super::visual::decode(opcode, r)?,
         super::picture::BRIGHTNESS | super::picture::COLOUR => super::picture::decode(opcode, r)?,
         super::app_look::REQUEST_OPCODE => super::app_look::decode_request(r)?,
+        super::ease::REQUEST_OPCODE => super::ease::decode_request(r)?,
         super::clip_origin::REQUEST_OPCODE => super::clip_origin::decode_request(r)?,
         super::marks::MARK_WINDOW | super::marks::SENSOR_MARKS => super::marks::decode(opcode, r)?,
         super::front_window::REQUEST_OPCODE => Request::FrontWindow,

@@ -423,9 +423,14 @@ impl Editor {
         self.after(effect)
     }
 
-    /// `true` while the text has the keyboard (keys then bypass the widgets).
+    /// `true` while the text has the keyboard.
     pub fn text_focused(&self) -> bool {
         !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+    }
+
+    /// `true` while keys go to the text and bypass the widgets: an open menu has them first.
+    pub fn takes_keys(&self) -> bool {
+        self.text_focused() && self.ui.menu_owner().is_none()
     }
 
     /// How far one turn of the wheel moves the text, in points.

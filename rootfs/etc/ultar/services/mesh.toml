@@ -69,5 +69,8 @@ restart = "on-failure"
 
 [cgroup]
 "memory.max" = "48M"
-"pids.max" = "48"
+# Threads: some 25 of its own, one for each paired device and each file on its way, two for each job
+# it lends its power to (as many as it has cores), and what others in the local network may take:
+# 32 devices it is not paired with, 16 channels being opened (src/ways.rs, src/net.rs).
+"pids.max" = "128"
 "cpu.weight" = "50"

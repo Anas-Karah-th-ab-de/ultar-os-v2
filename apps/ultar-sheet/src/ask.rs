@@ -55,7 +55,7 @@ pub enum Ask {
     Rename(usize),
     /// A copy of unsaved changes of an earlier run.
     Recover(Found),
-    /// The file holds parts a save here loses.
+    /// The file holds parts a save here loses (`crate::losses`).
     Lossy,
     /// The assistant wants to change the workbook: what it wants.
     Agent(String),
@@ -123,15 +123,13 @@ impl SheetApp {
                     message,
                 )
             }
-            Ask::Lossy => {
-                let message = Some(self.lossy_message(&name));
-                plain(Label::key("sheet.lossy.title"), "sheet.lossy.ok", message)
-            }
             Ask::Agent(what) => {
                 let message = Label::key_with("sheet.agent.message", &[("what", what)]);
                 let title = Label::key("sheet.agent.title");
                 plain(title, "sheet.agent.allow", Some(message))
             }
+            // (these two build their own view)
+            Ask::Lossy => plain(Label::key("sheet.lossy.title"), "sheet.lossy.ok", None),
             Ask::Spell => plain(Label::key("spell.title"), "spell.skip", None),
         }
     }
@@ -140,8 +138,10 @@ impl SheetApp {
         let Some(ask) = self.ask.clone() else {
             return Ok(());
         };
-        if ask == Ask::Spell {
-            return self.ask_spell();
+        match ask {
+            Ask::Spell => return self.ask_spell(),
+            Ask::Lossy => return self.show_losses(),
+            _ => {}
         }
         let parts = self.dialog_parts(&ask);
         let root = self.ui.root();
@@ -163,11 +163,8 @@ impl SheetApp {
             Ask::Agent(_) => "sheet.agent.deny",
             _ => "sheet.ask.cancel",
         };
-        // (a notice has only "OK")
-        if ask != Ask::Lossy {
-            let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
-            self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
-        }
+        let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
+        self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
         let discard = match ask {
             Ask::Unsaved(_) => Some("sheet.ask.discard"),
             Ask::Outside(_) => Some("sheet.outside.overwrite"),
@@ -185,7 +182,7 @@ impl SheetApp {
         self.ui.set_default_action(dialog, Some(ok))?;
         if !matches!(ask, Ask::Recover(_)) {
             // Escape is the neutral answer – never "discard the recovery copy"
-            let neutral = self.nodes.dialog_cancel.or(self.nodes.dialog_ok);
+            let neutral = self.nodes.dialog_cancel;
             self.ui.set_cancel_action(dialog, neutral)?;
         }
         self.ui.open_dialog(dialog)?;

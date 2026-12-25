@@ -33,7 +33,7 @@ mod fs_ntfs;
 pub mod fs_rw;
 #[path = "fs_turns.rs"]
 mod fs_turns;
-use fs_turns::Turns;
+pub(crate) use fs_turns::Turns;
 #[path = "fs_long.rs"]
 mod fs_long;
 pub(crate) use fs_long::give_way;

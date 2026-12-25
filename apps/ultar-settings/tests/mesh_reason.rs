@@ -69,6 +69,11 @@ fn refused(relay: RelayState) -> Option<RelayStatus> {
     refused_for(relay, RefusalReason::Expired, 3)
 }
 
+fn press(app: &mut App, act: Act) {
+    let id = app.view.node(act).unwrap();
+    click(app, id);
+}
+
 fn texts(app: &mut App) -> String {
     let tr = app.ui.translator().clone();
     app.ui
@@ -321,4 +326,35 @@ fn app_with(world: &Shared, lang: Lang) -> App {
         content_size(1440.0, 900.0),
         "mesh",
     )
+}
+
+/// The code is shown in two groups ("482 913"); typed that way, or in the digits of an Arabic
+/// keyboard, it pairs as well.
+#[test]
+fn a_code_is_taken_the_way_the_other_device_shows_it() {
+    let arabic = |c: char| c.to_digit(10).and_then(|d| char::from_u32(0x0660 + d));
+    let gap = format!("{} {}", &FAKE_CODE[..3], &FAKE_CODE[3..]);
+    let native: String = gap.chars().map(|c| arabic(c).unwrap_or(c)).collect();
+    for typed in [gap, native] {
+        let (world, mut app) = open(None, ThemeKind::Dark, Lang::Ar);
+        press(&mut app, Act::MeshNearPair(1));
+        let field = app.view.dialog_fields[0];
+        app.ui.set_text(field, &typed).unwrap();
+        press(&mut app, Act::DialogOk);
+        assert_eq!(last(&world), "mesh.pair_join board-id", "{typed}");
+        assert!(app.state.dialog.is_none(), "{typed}");
+    }
+}
+
+/// Where the number goes on the other device: its list of nearby devices has this one by its name.
+/// "Pair a device" over there only shows a second code (two installed devices, 2026-12-25).
+#[test]
+fn the_shown_code_says_where_the_other_device_takes_it() {
+    let (_, mut app) = open(None, ThemeKind::Dark, Lang::En);
+    press(&mut app, Act::MeshPair);
+    let t = texts(&mut app);
+    assert!(
+        t.contains("choose “ultar-pc” there under Settings › Mesh › Nearby devices"),
+        "{t}"
+    );
 }

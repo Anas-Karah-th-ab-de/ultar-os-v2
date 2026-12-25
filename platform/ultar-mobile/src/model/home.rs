@@ -395,7 +395,9 @@ pub fn adopt(dir: Option<&Path>, user: &str) -> bool {
         let file = entry.file_type().is_ok_and(|t| t.is_file());
         if file && std::fs::symlink_metadata(&to).is_err() {
             let made = std::fs::create_dir_all(&own);
-            any |= made.and_then(|()| std::fs::rename(entry.path(), &to)).is_ok();
+            any |= made
+                .and_then(|()| std::fs::rename(entry.path(), &to))
+                .is_ok();
         }
     }
     let _ = std::fs::remove_dir_all(before);

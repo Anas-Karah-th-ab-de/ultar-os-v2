@@ -10756,6 +10756,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hmac 0.13.0",
  "kodecs-opus",
+ "nix 0.29.0",
  "opus-decoder",
  "rand 0.8.8",
  "rustix 1.1.6",
@@ -11050,6 +11051,7 @@ dependencies = [
  "symphonia",
  "ultar-audio-stream",
  "ultar-mjpeg",
+ "ultar-subpictures",
  "zune-jpeg",
 ]
 
@@ -11370,6 +11372,10 @@ dependencies = [
  "ultar-ui",
  "ureq 3.5.2",
 ]
+
+[[package]]
+name = "ultar-subpictures"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-surface"

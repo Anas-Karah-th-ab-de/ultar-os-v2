@@ -73,7 +73,11 @@ doc.find.replace = Ersetzen
 doc.find.replace_all = Alle ersetzen
 doc.find.replaced = Ersetzt: {n}
 doc.find.count = Treffer: {n}
-doc.status = {name} · Seite {page} von {pages} · {words} Wörter · Zoom {zoom} %
+doc.status = {name} · Seite {page} von {pages} · {words} · Zoom {zoom} %
+doc.status.words = { $count ->
+    [one] Ein Wort
+   *[other] { $count } Wörter
+}
 doc.dirty = · ungespeichert
 doc.saved = „{name}“ gespeichert
 doc.saved_kept = „{name}“ gespeichert; das Original bleibt als „.original.docx“ erhalten
@@ -132,6 +136,13 @@ doc.lossy.floating_objects = schwebende Objekte
 doc.lossy.sections = Abschnitte
 doc.lossy.columns = Spalten
 doc.lossy.list_levels = Listenebenen
+doc.lossy.math = mathematische Formeln
+doc.lossy.borders = Rahmen um Text und Absätze
+doc.lossy.raised = hoch- und tiefgestellter Text
+doc.lossy.fonts = Schriftarten
+doc.lossy.picture_crop = Zuschnitt von Bildern (wieder ganz zu sehen)
+doc.lossy.symbols = Zeichen aus Symbolschriften
+doc.lossy.hidden_text = versteckter Text (wird sichtbar)
 doc.agent.title = Der Assistent möchte das Dokument ändern
 doc.agent.insert = Der Assistent möchte einfügen: „{text}“
 doc.agent.replace = Der Assistent möchte überall „{find}“ durch „{repl}“ ersetzen.

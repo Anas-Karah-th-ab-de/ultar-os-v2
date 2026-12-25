@@ -14,6 +14,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
+use ultar_ui::widgets::Label;
 use ultar_ui::Size;
 
 static N: AtomicU32 = AtomicU32::new(0);
@@ -50,10 +51,14 @@ impl Drop for Root {
 }
 
 fn open(root: &Root, name: &str, lang: Lang) -> MediaApp {
+    sized(root, name, lang, WIDE)
+}
+
+fn sized(root: &Root, name: &str, lang: Lang, size: Size) -> MediaApp {
     let ui = Ui::new(
         PaintEnv::new(lang, ThemeKind::Light),
         InputMode::Pointer,
-        WIDE,
+        size,
         ultar_media::i18n::translator(lang),
     )
     .unwrap();
@@ -84,6 +89,16 @@ fn act(app: &mut MediaApp, node: ultar_ui::ui::NodeId, kind: ActionKind) {
 fn press(app: &mut MediaApp, command: Command) {
     let node = app.button(command).unwrap_or_else(|| panic!("{command:?}"));
     act(app, node, ActionKind::Activated);
+}
+
+/// Keeps the window as a picture below `ULTAR_MEDIA_SHOTS`.
+fn keep(app: &mut MediaApp, name: &str) {
+    if let Ok(dir) = std::env::var("ULTAR_MEDIA_SHOTS") {
+        let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png();
+        let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+        ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+    }
 }
 
 fn name(app: &MediaApp) -> String {
@@ -246,6 +261,77 @@ fn media_list_shuffle_repeat_and_the_entries() {
         !app.enabled(Command::Next),
         "the round is over without repeat"
     );
+}
+
+/// A folder with far more songs than a window is high: the list scrolls to its last one, and the
+/// name of the song, its commands and its tools stay where they are.
+#[test]
+fn a_long_play_list_leaves_the_player_in_reach() {
+    let root = Root::new();
+    for n in 0..60 {
+        let file = root.folder().join(format!("song {n:02}.wav"));
+        std::fs::write(file, wav(8_000, 0.1)).unwrap();
+    }
+    for lang in [Lang::De, Lang::Ar] {
+        for (w, h) in [
+            (360.0, 640.0),
+            (640.0, 360.0),
+            (900.0, 600.0),
+            (1200.0, 800.0),
+        ] {
+            let mut app = sized(&root, "a.wav", lang, Size::new(w, h));
+            press(&mut app, Command::List);
+            let last = app.list_item("song 59.wav").unwrap();
+            app.ui.scroll_into_view(last).unwrap();
+            app.ui.layout();
+            keep(&mut app, &format!("media-liste-{}-{w}", lang.code()));
+            let mut nodes = vec![last, app.lists_node().unwrap()];
+            nodes.push(app.volume_node().unwrap());
+            for command in [Command::Toggle, Command::List, Command::Save] {
+                nodes.push(app.button(command).unwrap());
+            }
+            for (i, node) in nodes.into_iter().enumerate() {
+                let r = app.ui.rect(node).unwrap();
+                let inside =
+                    r.x >= 0.0 && r.x + r.w <= w + 0.5 && r.y >= 0.0 && r.y + r.h <= h + 0.5;
+                assert!(inside, "{lang:?} {w} × {h}: {i} at {r:?}");
+            }
+        }
+    }
+}
+
+/// The list stays where the person scrolled it, brings the next song into view when it begins, and
+/// in a folder of hundreds shows the part around the song that plays.
+#[test]
+fn the_play_list_stays_scrolled_and_follows_the_song() {
+    let root = Root::new();
+    for n in 0..300 {
+        let file = root.folder().join(format!("song {n:03}.wav"));
+        std::fs::write(file, wav(8_000, 0.2)).unwrap();
+    }
+    let mut app = sized(&root, "song 250.wav", Lang::En, Size::new(360.0, 640.0));
+    press(&mut app, Command::Toggle);
+    press(&mut app, Command::List);
+    let seen = |app: &mut MediaApp, name: &str| {
+        let node = app.list_item(name).unwrap_or_else(|| panic!("{name}"));
+        app.ui.layout();
+        let list = app.ui.rect(app.lists_node().unwrap()).unwrap();
+        let r = app.ui.rect(node).unwrap();
+        (r.y >= list.y + list.h && r.y + r.h <= 640.0).then_some(r.y)
+    };
+    assert!(seen(&mut app, "song 250.wav").is_some(), "it plays");
+    assert!(app.list_item("song 000.wav").is_none(), "far from it");
+    let last = app.list_item("song 299.wav").unwrap();
+    app.ui.scroll_into_view(last).unwrap();
+    let place = seen(&mut app, "song 299.wav");
+    assert!(place.is_some());
+    press(&mut app, Command::Mute);
+    assert_eq!(seen(&mut app, "song 299.wav"), place, "not moved by a tool");
+    press(&mut app, Command::Next);
+    assert_eq!(name(&app), "song 251.wav");
+    assert!(seen(&mut app, "song 251.wav").is_some(), "the next song");
+    let count = Some(Label::key_count("media.list.count", "count", 304));
+    assert!(app.ui.a11y_tree().iter().any(|n| n.name == count));
 }
 
 #[test]

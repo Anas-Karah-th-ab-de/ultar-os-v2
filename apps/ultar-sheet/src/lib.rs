@@ -37,6 +37,7 @@ pub mod frame;
 pub mod helper;
 pub mod i18n;
 pub mod input;
+mod losses;
 pub mod ops;
 pub mod paper;
 pub mod pick;

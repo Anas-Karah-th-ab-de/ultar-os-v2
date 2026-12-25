@@ -114,6 +114,8 @@ pub mod op {
     pub const LE_SET_SCAN_ENABLE: u16 = 0x200C;
     pub const LE_CREATE_CONNECTION: u16 = 0x200D;
     pub const LE_CREATE_CONNECTION_CANCEL: u16 = 0x200E;
+    pub const LE_CLEAR_ACCEPT_LIST: u16 = 0x2010;
+    pub const LE_ADD_TO_ACCEPT_LIST: u16 = 0x2011;
     pub const LE_START_ENCRYPTION: u16 = 0x2019;
     pub const LE_LTK_REPLY: u16 = 0x201A;
     pub const LE_LTK_NEG_REPLY: u16 = 0x201B;

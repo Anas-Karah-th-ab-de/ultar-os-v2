@@ -426,10 +426,49 @@ fn the_per_cent_of_a_running_format_and_in_the_background() {
     fake.borrow_mut().states.push_back(running(80));
     app.poll().unwrap();
     assert!(app.progress().is_none(), "and stays gone for this format");
+    assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.formatting"));
     // done: the drive is back, nothing is running
     fake.borrow_mut()
         .states
         .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
     app.poll().unwrap();
     assert!(app.progress().is_none() && app.drives().len() == 1);
+    assert_eq!(app.notice(), None, "the window no longer says that it runs");
+}
+
+/// The only drive is formatted and nobody can measure it meanwhile: the window shows the per
+/// cent. It said "no drives" instead, kept the list of the page before in mind and ended on it
+/// (QEMU, 25.12.2026, a stick as slow as a real one).
+#[test]
+fn the_only_drive_is_shown_while_it_is_formatted() {
+    let fake = Rc::new(RefCell::new(Fake::default()));
+    let stick = drive("sdb1", "STICK", false);
+    fake.borrow_mut()
+        .states
+        .push_back(state(vec![stick], vec![]));
+    let ui = Ui::new(
+        PaintEnv::new(Lang::En, ThemeKind::Dark),
+        InputMode::Pointer,
+        WIDE,
+        ultar_disks::i18n::translator(Lang::En),
+    )
+    .unwrap();
+    let mut app = DisksApp::new(ui, Box::new(Shared(fake.clone()))).unwrap();
+    press(&mut app, Target::Format("sdb1".into()));
+    press(&mut app, Target::Go);
+    assert!(fake.borrow().spaces.is_none(), "nobody measures it");
+    for _ in 0..2 {
+        assert_eq!(app.progress().map(|f| f.percent), Some(0));
+        assert!(app.button(&Target::Background).is_some());
+        app.refresh().unwrap();
+        app.rebuild().unwrap();
+    }
+    // pulled out meanwhile: the empty window, and the page again with the next drive
+    for drives in [vec![], vec![drive("sdc1", "KARTE", false)]] {
+        let shown = drives.len();
+        fake.borrow_mut().states.push_back(state(drives, vec![]));
+        assert!(app.poll().unwrap());
+        assert!(app.button(&Target::Background).is_none());
+        assert_eq!(app.drives().len(), shown);
+    }
 }

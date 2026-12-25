@@ -26,8 +26,8 @@ use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Event, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::NodeId;
 
 /// Application id of the phone's system dialogs.
 pub const APP_ID: &str = "org.ultar.mobile-dialog";
@@ -334,7 +334,7 @@ impl DialogProgram {
         let size = same
             .and_then(|(s, _)| self.host.view(s))
             .map_or_else(|| screen_size(self.host.client.outputs()), |ui| ui.size());
-        let mut ui = Ui::new(self.env, InputMode::Touch, size, self.tr.clone())?;
+        let mut ui = self.look.tree(self.env, size, &self.tr)?;
         ui.set_transparent_background();
         let Some(built) = dialog::build(&mut ui, &self.dialogs, now)? else {
             return Ok(());

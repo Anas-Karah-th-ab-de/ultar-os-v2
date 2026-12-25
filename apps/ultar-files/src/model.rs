@@ -343,6 +343,9 @@ pub struct Outside {
     pub offer: Offer,
     /// The selected item is scrolled into view with the next tree ("Show in folder").
     pub reveal: bool,
+    /// "Save as" just opened: the name field gets the keyboard with the first tree that has a
+    /// size, so that Enter saves under the suggested name.
+    pub naming: bool,
     /// The separated areas, "show all data" and the shares (`crate::outer`).
     pub outer: crate::outer::Outer,
 }
