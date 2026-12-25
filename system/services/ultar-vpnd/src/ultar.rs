@@ -1,4 +1,4 @@
-//! The tunnel on the Ultar kernel (`docs/integration/vpn-sperre.md`): the kernel takes no changes
+//! The tunnel on the Ultar kernel (`docs/archiv/integration/vpn-sperre.md`): the kernel takes no changes
 //! over netlink, the interface is set up through `/sys/class/net/<if>/ultar_ipv4` and `ultar_ipv6`;
 //! and it has a lock, `/sys/kernel/ultar/vpn`, that lets nothing around a full tunnel.
 //!
@@ -205,7 +205,11 @@ mod tests {
         for before in ["aus", "nur 192.0.2.9 51820", "start"] {
             std::fs::write(control(&r), before).unwrap();
             k(&r).looking().unwrap();
-            assert_eq!(std::fs::read_to_string(control(&r)).unwrap(), "aus", "{before}");
+            assert_eq!(
+                std::fs::read_to_string(control(&r)).unwrap(),
+                "aus",
+                "{before}"
+            );
         }
         let k = k(&r);
         k.server(&"198.51.100.7:51820".parse().unwrap()).unwrap();

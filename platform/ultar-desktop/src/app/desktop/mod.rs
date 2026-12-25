@@ -19,6 +19,7 @@ mod settings;
 mod signs;
 mod slow;
 mod topics;
+pub(crate) mod wallpaper;
 mod watched;
 
 use super::keyboard;
@@ -139,6 +140,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.forget_files();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
+    d.places.wallpaper = crate::model::wallpaper::Picture::load(state, user).map(Arc::new);
     d.overview.helper.figure.at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
@@ -250,7 +252,7 @@ impl DesktopApp {
             self.event(event)?;
         }
         self.link.iter_mut().for_each(Link::keep_told);
-        self.serve_places();
+        self.serve()?;
         self.poll_bus()?;
         self.scan_desk_folder()?;
         self.scan_files()?;
@@ -487,7 +489,9 @@ impl DesktopApp {
                 out
             }
             Event::Places(places) => {
-                self.link.iter_mut().for_each(|l| l.door.answer(places.clone()));
+                self.link
+                    .iter_mut()
+                    .for_each(|l| l.door.answer(places.clone()));
                 Outcome::none()
             }
             Event::Workspaces { current, count } => {

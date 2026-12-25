@@ -51,7 +51,7 @@ fn measure(tag: &str, every: Duration, run: Duration) -> (usize, usize, Vec<u64>
     std::fs::create_dir_all(&dir).unwrap();
     let socket = dir.join("camera.sock");
     let epoch = Instant::now();
-    let opener: Opener = Box::new(move |_| {
+    let opener: Opener = Box::new(move |_, _| {
         Ok::<Box<dyn Source>, Fault>(Box::new(Stand {
             every,
             next: None,

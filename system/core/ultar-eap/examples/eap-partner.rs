@@ -19,8 +19,13 @@ fn hex(b: &[u8]) -> String {
 }
 
 fn bytes(line: &str) -> Vec<u8> {
-    let digit = |i: usize| line.get(i..i + 2).and_then(|d| u8::from_str_radix(d, 16).ok());
-    (0..line.trim().len() / 2).map_while(|i| digit(2 * i)).collect()
+    let digit = |i: usize| {
+        line.get(i..i + 2)
+            .and_then(|d| u8::from_str_radix(d, 16).ok())
+    };
+    (0..line.trim().len() / 2)
+        .map_while(|i| digit(2 * i))
+        .collect()
 }
 
 fn main() {

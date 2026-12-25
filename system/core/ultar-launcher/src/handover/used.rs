@@ -40,9 +40,8 @@ impl Handover {
 
     fn is_file(&self, place: &Place) -> bool {
         let dir = self.folder_of(place).ok();
-        let stat = dir.and_then(|dir| {
-            statat(&dir, place.name.as_str(), AtFlags::SYMLINK_NOFOLLOW).ok()
-        });
+        let stat =
+            dir.and_then(|dir| statat(&dir, place.name.as_str(), AtFlags::SYMLINK_NOFOLLOW).ok());
         stat.is_some_and(|stat| is_regular(stat.st_mode))
     }
 

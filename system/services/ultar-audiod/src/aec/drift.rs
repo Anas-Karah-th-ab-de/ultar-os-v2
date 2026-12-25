@@ -4,7 +4,8 @@
 //! out next to nothing. The learned echo path itself shows it: compared with what it was a
 //! while ago, its phase has turned by the way the echo moved. The far end is then read that
 //! much slower or faster ([`Resampler::trim`]), and the path stands still. One card with one
-//! clock shows no movement and is left alone.
+//! clock shows no movement and is left alone. Cards that say where they are need none of this:
+//! their numbers show both clocks at once (`align.rs`, [`FarEnd::set_paired`]).
 
 use super::fft::{Spectrum, N};
 use super::path::EchoPath;
@@ -33,6 +34,8 @@ pub(super) struct FarEnd {
     sounding: u32,
     /// How much later the echo comes with every sample.
     rate: f64,
+    /// Whoever feeds it knows both clocks already.
+    paired: bool,
 }
 
 impl FarEnd {
@@ -43,7 +46,21 @@ impl FarEnd {
             blocks: 0,
             sounding: 0,
             rate: 0.0,
+            paired: false,
         }
+    }
+
+    /// `yes`: the far end comes at the microphone's clock already, there is nothing to find out.
+    pub(super) fn set_paired(&mut self, yes: bool) {
+        if yes && !self.paired {
+            self.rate = 0.0;
+            self.reader.trim(1.0);
+        }
+        if yes != self.paired {
+            self.before.clear();
+            (self.blocks, self.sounding) = (0, 0);
+        }
+        self.paired = yes;
     }
 
     /// How far the microphone's clock is ahead of the speaker's (parts per million).
@@ -61,7 +78,7 @@ impl FarEnd {
     /// Looks after a block whether the echo moved; `sounding`: the block had a far end.
     pub(super) fn follow(&mut self, path: &EchoPath, sounding: bool) {
         self.blocks += 1;
-        if !path.settled() || !sounding {
+        if self.paired || !path.settled() || !sounding {
             return;
         }
         self.sounding += 1;
@@ -127,7 +144,11 @@ mod tests {
         let mut x = [0.0f32; N];
         for (i, v) in x.iter_mut().enumerate().take(BLOCK) {
             let a = std::f64::consts::PI * (i as f64 - at);
-            *v = if a.abs() < 1e-9 { 1.0 } else { (a.sin() / a) as f32 };
+            *v = if a.abs() < 1e-9 {
+                1.0
+            } else {
+                (a.sin() / a) as f32
+            };
         }
         vec![Fft::new().spectrum(&x)]
     }

@@ -195,7 +195,11 @@ impl SevenZ {
 /// folder that can be opened, a file that can be read.
 fn dated(mut e: sevenz_rust2::ArchiveEntry, entry: &Entry) -> sevenz_rust2::ArchiveEntry {
     let folder = entry.kind == Kind::Folder;
-    let (kind, mode) = if folder { (0x10, 0o40_755) } else { (0x20, 0o100_644) };
+    let (kind, mode) = if folder {
+        (0x10, 0o40_755)
+    } else {
+        (0x20, 0o100_644)
+    };
     e.has_windows_attributes = true;
     e.windows_attributes = kind | 0x8000 | (mode << 16);
     if let Ok(time) = sevenz_rust2::NtTime::try_from(changed(entry)) {

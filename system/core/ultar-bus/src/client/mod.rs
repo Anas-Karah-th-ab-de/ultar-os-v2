@@ -295,12 +295,24 @@ impl Client {
     /// Publishes a typed message on its topic and waits until the broker
     /// accepted it (or refused it, e.g. `PermissionDenied`).
     pub fn publish<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        self.publish_kept(T::TOPIC, T::VERSION, Keep::of::<T>(), encode(message)?, true)
+        self.publish_kept(
+            T::TOPIC,
+            T::VERSION,
+            Keep::of::<T>(),
+            encode(message)?,
+            true,
+        )
     }
 
     /// Publishes without waiting for the broker; refusals go unnoticed.
     pub fn publish_unconfirmed<T: Topic>(&self, message: &T) -> Result<(), BusError> {
-        self.publish_kept(T::TOPIC, T::VERSION, Keep::of::<T>(), encode(message)?, false)
+        self.publish_kept(
+            T::TOPIC,
+            T::VERSION,
+            Keep::of::<T>(),
+            encode(message)?,
+            false,
+        )
     }
 
     /// Publishes pre-encoded bytes on any topic.

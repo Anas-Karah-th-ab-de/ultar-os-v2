@@ -38,7 +38,8 @@ impl State {
         if mimes.is_empty() {
             return Err(ErrorCode::Permission);
         }
-        let held = matches!(self.pointer.grab, Some(PointerGrab::Implicit(k)) if k.client == client);
+        let held =
+            matches!(self.pointer.grab, Some(PointerGrab::Implicit(k)) if k.client == client);
         if !held || !self.user_action(client, serial) {
             self.send(client, Event::Drag(DragEvent::Ended { dropped: false }));
             return Ok(());

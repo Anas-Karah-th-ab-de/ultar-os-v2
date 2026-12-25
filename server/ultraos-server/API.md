@@ -8,7 +8,7 @@ itself speaks plain HTTP on `ULTRAOS_BIND`).
 | Topic | Rule |
 |---|---|
 | Auth | `Authorization: Bearer <token>`. **Account token (AT):** from register/login, valid 30 days, ended by a password change, by its holder (`/v1/account/session/end`) and together with the device that registered with it. **Device token (DT):** from device registration / `device/session`, valid 24 hours, bound to one device key, ended at once when that device is removed or replaced or the password changes. "Bearer" below accepts either; "AT" / "DT" mean exactly that kind. "none" = no token needed; a token that is sent anyway is ignored on such endpoints. |
-| Device values | Public keys (Ed25519, 32 bytes), challenges (32 bytes), challenge ids (16 bytes) and signatures (64 bytes) are base64url without padding. Device ids are 32 characters `a-z2-7`; registrations from before device keys appear as `legacy:<old id>`. What is signed: `docs/DEVICE-IDENTITY.md` §4. |
+| Device values | Public keys (Ed25519, 32 bytes), challenges (32 bytes), challenge ids (16 bytes) and signatures (64 bytes) are base64url without padding. Device ids are 32 characters `a-z2-7`; registrations from before device keys appear as `legacy:<old id>`. What is signed: `docs/archiv/DEVICE-IDENTITY.md` §4. |
 | Errors | Every error is `{"error":"<code>"}` with the status below. Codes are stable keys, never display text. Error responses carry `Cache-Control: no-store`. |
 | Bodies | JSON, `Content-Type: application/json`, at most 16 KiB. Request target (path + query) at most 2048 bytes. |
 | Identifiers | App ids, versions, channels, architectures, editions, categories: 1–128 characters of `a-z A-Z 0-9 . _ - +`, first character a letter or digit, no `..`. Channel/arch/edition/category at most 32 characters. Anything else is `invalid_request` (query) or `not_found` (path). |
@@ -192,7 +192,7 @@ Auth: none. Body as above. `200`: `{"account_id":1,"token":"…"}`.
 Errors: `invalid_credentials`, `invalid_request`, `rate_limited`.
 
 With the portal key set (`ULTRAOS_PORTAL_PUBKEY`) both answer `portal_required`: accounts sign in
-through the company portal (`docs/PORTAL-KONTO.md`).
+through the company portal (`docs/archiv/PORTAL-KONTO.md`).
 
 ### POST `/v1/account/portal`
 Auth: none, or the Bearer token of an older account to attach. Body
@@ -249,7 +249,7 @@ call (`ULTRAOS_PORTAL_ENFORCE=0` keeps them working); `/v1/vpn/peer` needs the f
 
 ---
 
-## 3a. Devices (device identity, `docs/DEVICE-IDENTITY.md`)
+## 3a. Devices (device identity, `docs/archiv/DEVICE-IDENTITY.md`)
 
 A device is an Ed25519 key. Device id = base32(SHA-256("ultar-device-v1" ‖ public key)[0..20]).
 Every step that binds or uses a key needs a signature over a fresh challenge.
@@ -440,7 +440,7 @@ the current one of its number relays nothing. To managing devices the server sen
 Missing/invalid token on the three HTTP endpoints: `401` with an empty body (as in the first
 release).
 
-**Mesh key binding** (`docs/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
+**Mesh key binding** (`docs/archiv/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
 line `ultar-device-mesh-v2 <device key> <until> <signature>` (base64url without padding, `until` decimal
 Unix seconds, at most 180 bytes): the Ed25519 device key's signature over
 `"ultar-device-mesh-v2" ‖ 0x00 ‖ device key ‖ pk ‖ until (u64 big-endian)`. The statement holds 90 days

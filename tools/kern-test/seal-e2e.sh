@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The data key sealed in the TPM (VS-1) through the real start chain in QEMU: OVMF + swtpm + laboratory loader +
-# kernel + LUKS2 data partition (docs/integration/installer-boot.md, "Sealed data key"). Steps in seal-e2e.py:
+# kernel + LUKS2 data partition (docs/archiv/integration/installer-boot.md, "Sealed data key"). Steps in seal-e2e.py:
 # enrolment record sealed and cleared, /data opened without passphrase · PIN prompt (wrong refused, right opens) ·
 # another boot program first (other PCR 4): TPM refuses, no PIN asked · tpm2-tools as another OS: refused ·
 # Escape at the PIN: /data stays locked. Verdict: "SEAL-E2E: ALLES OK (<n> checks)" or "SEAL-E2E: FEHLER …".

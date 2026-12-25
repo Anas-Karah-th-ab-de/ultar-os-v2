@@ -182,6 +182,7 @@ fn stalled_paste(comp: &mut Compositor) -> (Peer, Peer) {
     let mut a = Peer::hello_as(comp, 5000);
     a.window(comp, 1, 0xff0000);
     let mut b = Peer::hello_as(comp, 5001);
+    person_asks(comp);
     b.window(comp, 1, 0x0000ff);
     let (ka, kb) = (comp.state.windows[0].key, comp.state.windows[1].key);
     comp.state.focus_window(ka);

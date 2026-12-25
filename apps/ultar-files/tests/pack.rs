@@ -70,8 +70,16 @@ fn made(root: &Root) -> Vec<String> {
 
 fn same(root: &Root, name: &str, below: &str) {
     let read = |rel: &str| std::fs::read(root.path(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"));
-    for file in ["Reise/عقود/a.txt", "Reise/Bild.raw", "Reise/leer.txt", "c.txt"] {
-        let (from, back) = (format!("documents/{file}"), format!("documents/{below}/{file}"));
+    for file in [
+        "Reise/عقود/a.txt",
+        "Reise/Bild.raw",
+        "Reise/leer.txt",
+        "c.txt",
+    ] {
+        let (from, back) = (
+            format!("documents/{file}"),
+            format!("documents/{below}/{file}"),
+        );
         assert!(read(&from) == read(&back), "{name}: {file}");
     }
     let folder = root.path(&format!("documents/{below}/Reise"));
@@ -190,7 +198,10 @@ fn a_password_locks_the_content_and_in_7z_the_names_too() {
         let wide = "Bild.raw".encode_utf16().flat_map(u16::to_le_bytes);
         let wide: Vec<u8> = wide.collect();
         assert_eq!(has(b"Bild.raw") || has(&wide), !hides, "{name}");
-        assert!(!has(&noise(700_000)[1000..1064]), "{name}: the content is in it as it was");
+        assert!(
+            !has(&noise(700_000)[1000..1064]),
+            "{name}: the content is in it as it was"
+        );
         let archive = loc(AreaId::Documents, &[&name]);
         let fs = root.fs();
         let shown = list(&fs, &archive).map(|l| l.entries.len());
@@ -199,7 +210,10 @@ fn a_password_locks_the_content_and_in_7z_the_names_too() {
         for wrong in [Some("falsch"), None] {
             let report = run(&root, |job, fs| extract_with(job, fs, &archive, wrong));
             assert!(!report.failed.is_empty(), "{name} {wrong:?}: {report:?}");
-            assert!(!exists(&root.path("documents/zu/c.txt")), "{name} {wrong:?}");
+            assert!(
+                !exists(&root.path("documents/zu/c.txt")),
+                "{name} {wrong:?}"
+            );
         }
     }
 }
@@ -213,7 +227,10 @@ fn a_kind_without_passwords_never_makes_an_open_archive_instead() {
         part: None,
     };
     let report = packed(&root, "offen.tar.zst", &how);
-    assert!(report.done.is_empty() && report.failed.len() == 1, "{report:?}");
+    assert!(
+        report.done.is_empty() && report.failed.len() == 1,
+        "{report:?}"
+    );
     assert_eq!(made(&root), Vec::<String>::new());
 }
 
@@ -269,7 +286,10 @@ fn a_taken_name_gets_its_number_before_the_ending() {
     let names = made(&root);
     assert!(names.contains(&"Alles.tar.zst.001".to_owned()), "{names:?}");
     assert!(names.contains(&"Alles 2.tar.zst".to_owned()), "{names:?}");
-    assert!(names.contains(&"Alles 3.tar.zst.001".to_owned()), "{names:?}");
+    assert!(
+        names.contains(&"Alles 3.tar.zst.001".to_owned()),
+        "{names:?}"
+    );
 }
 
 #[test]
@@ -287,7 +307,10 @@ fn a_missing_or_torn_part_is_a_damaged_archive_and_not_a_short_one() {
         let first = loc(AreaId::Documents, &[&format!("{name}.001")]);
         let report = run(&root, |job, fs| extract_with(job, fs, &first, None));
         let why = report.failed.first().map(|(_, e)| *e);
-        assert!(matches!(why, Some(FsError::BadRecord | FsError::Io)), "{name} {report:?}");
+        assert!(
+            matches!(why, Some(FsError::BadRecord | FsError::Io)),
+            "{name} {report:?}"
+        );
     }
 }
 
@@ -307,13 +330,21 @@ fn a_zip_says_when_a_file_was_changed_and_its_folders_can_be_opened() {
     let entry = zip.by_name("Reise/Bild.raw").unwrap();
     assert_eq!(entry.unix_mode().unwrap() & 0o777, 0o644);
     let at = entry.last_modified().unwrap();
-    let at = (at.year(), at.month(), at.day(), at.hour(), at.minute(), at.second());
+    let at = (
+        at.year(),
+        at.month(),
+        at.day(),
+        at.hour(),
+        at.minute(),
+        at.second(),
+    );
     // 1_790_000_002 s: 21.9.2026, 14:13:22 UTC (no zone was handed over)
     assert_eq!(at, (2026, 9, 21, 14, 13, 22));
 }
 
 /// How much memory and time a large folder takes; `cargo test --release --test pack -- --ignored
-/// --nocapture`. The cell of an app has 384 MB (`rootfs/etc/ultar`), the window needs some of it.
+/// --nocapture`. The cell of Files has 384 MB (`ultar-app.toml`), the window needs some of it.
+/// `ULTAR_PACK_FILMS`: how many films of 120 MB lie in the folder (1).
 #[test]
 #[ignore = "a measurement: some minutes in a debug build"]
 fn what_a_large_folder_costs() {
@@ -324,9 +355,14 @@ fn what_a_large_folder_costs() {
         kilobytes.parse::<u64>().unwrap() / 1024
     };
     let root = Root::new();
-    root.write("documents/Reise/film.raw", &noise(120_000_000));
+    let films = std::env::var("ULTAR_PACK_FILMS").ok();
+    for n in 1..=films.and_then(|n| n.parse().ok()).unwrap_or(1) {
+        let film = format!("documents/Reise/film-{n}.raw");
+        root.write(&film, &noise(120_000_000));
+    }
     let text = "Bericht über die Reise, Seite 1\n".repeat(2_000_000);
     root.write("documents/Reise/text.txt", text.as_bytes());
+    drop(text);
     root.write("documents/c.txt", b"c");
     for format in [PackFormat::Zip, PackFormat::TarZst, PackFormat::SevenZ] {
         std::fs::write("/proc/self/clear_refs", "5").unwrap();
@@ -340,7 +376,11 @@ fn what_a_large_folder_costs() {
         assert!(report.failed.is_empty(), "{report:?}");
         let (most, time) = (high(), from.elapsed().as_secs_f32());
         println!("{format:?}: {before} -> {most} MiB, {time:.1} s");
-        assert!(most - before < 160, "{format:?} takes {} MiB", most - before);
+        assert!(
+            most - before < 160,
+            "{format:?} takes {} MiB",
+            most - before
+        );
     }
 }
 
@@ -395,7 +435,10 @@ fn the_question_makes_the_archive_it_says() {
     act(&mut app, kind, ActionKind::Selected(1));
     let again = node(&app, &Target::Pack(Field::Name));
     assert_eq!(app.ui.text(again).unwrap(), "Urlaub 2026");
-    assert_eq!(app.ui.focused(), Some(node(&app, &Target::Pack(Field::Format))));
+    assert_eq!(
+        app.ui.focused(),
+        Some(node(&app, &Target::Pack(Field::Format)))
+    );
     // the passwords differ: said at the second field, nothing starts
     write(&mut app, Field::Password, WORD);
     let ok = node(&app, &Target::DialogOk);
@@ -452,7 +495,10 @@ fn fits(app: &ultar_files::App, what: &str) {
     let inside = ok.x >= 0.0 && ok.x + ok.w <= size.w && ok.y + ok.h <= size.h;
     assert!(inside, "{what}: {ok:?}");
     let sheet = app.ui.rect(app.built().sheet.unwrap()).unwrap();
-    assert!(sheet.y >= 0.0 && sheet.y + sheet.h <= ok.y, "{what}: {sheet:?} {ok:?}");
+    assert!(
+        sheet.y >= 0.0 && sheet.y + sheet.h <= ok.y,
+        "{what}: {sheet:?} {ok:?}"
+    );
     let part = rect(Target::Pack(Field::Part));
     let whole = part.y + part.h <= sheet.y + sheet.h;
     assert_eq!(whole, size.h > 500.0, "{what}: {part:?} in {sheet:?}");

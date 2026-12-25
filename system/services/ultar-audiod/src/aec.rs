@@ -11,7 +11,7 @@
 //! * [`Damper`]: what the filter leaves over (a speaker that distorts, the first seconds in a
 //!   room) is turned down while nobody talks on this side.
 //!
-//! What it does **not** cover (`docs/integration/ultar-audiod.md`): an echo later than
+//! What it does **not** cover (`docs/archiv/integration/ultar-audiod.md`): an echo later than
 //! 128 ms, and a loud echo together with a much quieter voice, which is turned down with it.
 
 use drift::FarEnd;
@@ -133,6 +133,12 @@ impl Aec {
     /// far as the echo showed it.
     pub fn drift_ppm(&self) -> f64 {
         self.far_end.ppm()
+    }
+
+    /// `yes`: `far` comes frame for frame with `near`, at one clock (the cards said their numbers);
+    /// else a difference of the clocks is looked for in the echo.
+    pub fn set_paired(&mut self, yes: bool) {
+        self.far_end.set_paired(yes);
     }
 
     /// Feeds `far` (what was played) and `near` (what the microphone heard) and appends the

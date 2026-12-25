@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use ultar_bus::messages::filepick::Purpose;
 use ultar_bus::messages::launcher::{Pick, PickReply};
-use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
+use ultar_bus::{Broker, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
 use ultar_office_pick::args::Request;
 use ultar_office_pick::bridge::{answer, copy_in, Choice, Chosen, KEEP};
 use ultar_office_pick::output::{Answer, EXIT_CANCELLED, EXIT_CHOSEN};
@@ -146,7 +146,10 @@ fn save_as_names_the_place_and_the_format_of_the_ending() {
     assert_eq!(says.asked()[1].1, "files://documents/Neu.docx");
     let says = Says::new(vec![at("Neu"), Chosen::Cancelled]);
     let cancelled = asks(&t, &words, &says).unwrap().unwrap();
-    assert_eq!((cancelled.code, cancelled.stdout.as_str()), (EXIT_CANCELLED, ""));
+    assert_eq!(
+        (cancelled.code, cancelled.stdout.as_str()),
+        (EXIT_CANCELLED, "")
+    );
     // without formats the name stays as it was typed
     let says = Says::new(vec![at("Neu")]);
     assert_eq!(asks(&t, &["save", "--name", "x"], &says), saved("Neu", "-"));
@@ -166,7 +169,10 @@ fn what_the_choice_cannot_give_stays_with_the_own_window() {
     }
     let says = Says::new(vec![Chosen::Cancelled]);
     let cancelled = asks(&t, &["open"], &says).unwrap().unwrap();
-    assert_eq!((cancelled.code, cancelled.stdout.as_str()), (EXIT_CANCELLED, ""));
+    assert_eq!(
+        (cancelled.code, cancelled.stdout.as_str()),
+        (EXIT_CANCELLED, "")
+    );
 }
 
 const POLICY: &str = "[[rule]]\nidentity = \"system.launcher\"\nregister = [\"launcher\"]\n\
@@ -192,6 +198,10 @@ fn the_program_prints_the_path_the_launcher_names() {
     let other = t.0.join("outside/secret.docx");
     std::thread::spawn(move || {
         endpoint.run(|request| {
+            if request.method() != Pick::METHOD {
+                // what the office shows now, for another device (`shown.rs`)
+                return drop(request.fail(ErrorCode::UnknownMethod));
+            }
             let call = request.decode::<Pick>().unwrap();
             assert!(call.by_path);
             let reply = |name: Option<&str>, path| PickReply {

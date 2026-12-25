@@ -1,4 +1,4 @@
-//! Files as the picker of a file or a folder (`docs/integration/file-picker.md`): started
+//! Files as the picker of a file or a folder (`docs/archiv/integration/file-picker.md`): started
 //! with a request in its URI, it hands over exactly what the person chose – once, with the
 //! requester's ticket – or "cancelled"; it never opens, installs or offers the trash.
 mod common;
@@ -326,7 +326,11 @@ fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         for (purpose, start, who) in [
             (Purpose::Edit, "files://documents/", "editor"),
-            (Purpose::Save, "files://documents/Bericht.docx", "acme.notes"),
+            (
+                Purpose::Save,
+                "files://documents/Bericht.docx",
+                "acme.notes",
+            ),
         ] {
             let uri = with_asker(&request(start, purpose), who);
             let (mut app, _) = app(&root, Mode::Window, lang, Some(&uri));

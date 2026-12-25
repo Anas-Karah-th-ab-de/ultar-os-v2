@@ -1,4 +1,4 @@
-# Ultar OS – frame budgets of the UI toolkit (docs/PLAN.md §3.6: 8 ms PC incl. 4K, 16 ms
+# Ultar OS – frame budgets of the UI toolkit (docs/archiv/PLAN.md §3.6: 8 ms PC incl. 4K, 16 ms
 # phone), enforced on every change of ultar-ui, the design tokens or this workflow.
 #
 # The budgets run on every such change (half a minute). The A/B benchmark against the old toolkit builds both twice and waits
@@ -9,7 +9,7 @@
 # Shared runners are too noisy for single frames: here the MEDIAN of every
 # measurement is asserted against the budget (ULTAR_PERF_STAT=median). The 99th percentile –
 # the figure of the plan – is asserted by the same tests without the variable, on a quiet
-# machine before a release (docs/integration/ultar-ui.md, "Frame budgets").
+# machine before a release (docs/archiv/integration/ultar-ui.md, "Frame budgets").
 name: UI frame budgets
 
 on:
@@ -72,8 +72,12 @@ jobs:
           key: ui-budgets-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: ui-budgets-${{ runner.os }}-
 
+      # red beside other work is no verdict (25.12.2026: the same frame 5, 9 and 13 ms with a load of 40 on 16 processors)
       - name: Frame budgets
-        run: cargo test --release -p ultar-ui --test r3_perf --test w4_backdrop -- --include-ignored --test-threads=1 --nocapture
+        run: |
+          perf=(-p ultar-ui --test r3_perf --test w4_backdrop)
+          cargo test --release "${perf[@]}" --no-run
+          bash tools/ci/umgebung.sh messen cargo test --release "${perf[@]}" -- --include-ignored --test-threads=1 --nocapture
 
   ab:
     # A/B benchmark against the toolkit before the backdrop rework (tools/ui-bench/ab.sh):

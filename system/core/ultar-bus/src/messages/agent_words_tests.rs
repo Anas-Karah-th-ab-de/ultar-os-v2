@@ -73,7 +73,10 @@ fn signs_around_words_go_in_every_script() {
         ("> Zitat **a**", "Zitat a"),
         ("* Punkt", "• Punkt"),
         ("  - innen", "  • innen"),
-        ("[https://a.example](https://a.example)", "https://a.example"),
+        (
+            "[https://a.example](https://a.example)",
+            "https://a.example",
+        ),
         // still being written: what begins has no end yet
         ("Das ist **wicht", "Das ist wicht"),
         ("Du hast **", "Du hast **"),
@@ -109,7 +112,10 @@ fn an_answer_keeps_its_sources_and_its_warning() {
     assert_eq!(words_of(&said), Some("**10** Euro [1]"));
     assert_eq!(plain_text(&said).args[0], words("10 Euro [1]"));
     let rest = beside(&said).unwrap();
-    assert_eq!((rest.args[0].clone(), &rest.args[1..]), (words(""), &said.args[1..]));
+    assert_eq!(
+        (rest.args[0].clone(), &rest.args[1..]),
+        (words(""), &said.args[1..])
+    );
     assert_eq!(beside(&Text::key("agent.says").with(words("a"))), None);
     // as a surface shows it: the words, then the sources
     let say = |text: &Text| {
@@ -155,8 +161,14 @@ fn a_request_is_judged_by_its_answer() {
     };
     // the first way failed, the second worked, and the question was answered
     assert_eq!(how(Some(&says), &[&failed, &done]), Some(StepOutcome::Done));
-    assert_eq!(how(Some(&says), &[&done, &failed]), Some(StepOutcome::Failed));
-    assert_eq!(how(Some(&says), &[&done, &asked]), Some(StepOutcome::NotConfirmed));
+    assert_eq!(
+        how(Some(&says), &[&done, &failed]),
+        Some(StepOutcome::Failed)
+    );
+    assert_eq!(
+        how(Some(&says), &[&done, &asked]),
+        Some(StepOutcome::NotConfirmed)
+    );
     assert_eq!(how(Some(&says), &[]), None, "it only answered");
     // the helper's own sentences say it themselves
     for (key, outcome) in [
@@ -168,6 +180,10 @@ fn a_request_is_judged_by_its_answer() {
         ("agent.act_off", Some(StepOutcome::NotAllowed)),
         ("agent.stopped", None),
     ] {
-        assert_eq!(how(Some(&Text::key(key)), &[&done, &failed, &done]), outcome, "{key}");
+        assert_eq!(
+            how(Some(&Text::key(key)), &[&done, &failed, &done]),
+            outcome,
+            "{key}"
+        );
     }
 }

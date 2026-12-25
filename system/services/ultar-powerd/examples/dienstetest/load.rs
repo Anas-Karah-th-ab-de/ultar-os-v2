@@ -32,14 +32,26 @@ fn wrong(s: &SnapshotReply, ultar: bool) -> Option<&'static str> {
     let here = std::thread::available_parallelism().map_or(0, usize::from);
     let read: u64 = s.disks.iter().map(|d| d.read_total).sum();
     let checks = [
-        ("processors", s.cores.len() == here && s.processors as usize == here),
-        ("load of a busy processor", s.cores.iter().any(|c| *c >= BUSY)),
-        ("load of all together", s.cpu_permille.is_some_and(|c| c > 0)),
+        (
+            "processors",
+            s.cores.len() == here && s.processors as usize == here,
+        ),
+        (
+            "load of a busy processor",
+            s.cores.iter().any(|c| *c >= BUSY),
+        ),
+        (
+            "load of all together",
+            s.cpu_permille.is_some_and(|c| c > 0),
+        ),
         (
             "load of the process",
             of("dienstetest").is_some_and(|p| p.cpu_permille >= BUSY),
         ),
-        ("memory", s.memory_available > 0 && s.memory_available < s.memory_total),
+        (
+            "memory",
+            s.memory_available > 0 && s.memory_available < s.memory_total,
+        ),
         // (the programs of this run were read from a disk; a container may count none)
         ("disks", read > 0 || !ultar),
         (
@@ -56,10 +68,15 @@ pub fn check(run: &Run) -> Result<(), String> {
     ask(&app)?;
     work();
     let s = ask(&app)?;
-    let ultar = std::path::Path::new("/proc/ultar/rechte").exists();
+    let ultar = ultar_hal_system::SystemSource::running()
+        .kernel_rights_table()
+        .is_some();
     if let Some(what) = wrong(&s, ultar) {
         let seen = (s.processors, &s.cores, s.cpu_permille, &s.disks);
-        return Err(format!("task service: {what} {seen:?} of {}", s.processes.len()));
+        return Err(format!(
+            "task service: {what} {seen:?} of {}",
+            s.processes.len()
+        ));
     }
     println!(
         "DIENSTE: task service woken: load of {} processors, {} disks, {} processes and whose they are",

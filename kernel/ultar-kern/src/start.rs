@@ -1,4 +1,4 @@
-//! Start helpers of the kernel (docs/architecture/kern-altlast-3.7.md, S7): what `main.rs` and `selftest.rs` need to
+//! Start helpers of the kernel (docs/archiv/architecture/kern-altlast-3.7.md, S7): what `main.rs` and `selftest.rs` need to
 //! bring the machine up - the overview lines of the log, the first address, the partitions of a disk, the session
 //! (PID 1) with its restart, the developer access - and the work of core 0 while no program runs in the foreground.
 //! No commands: the kernel console (`shell.rs`) is only in a test kernel (cargo feature `konsole`).
@@ -119,7 +119,7 @@ const LANGE_GENUG_MS: u64 = 600_000;
 
 /// Die Sitzung des installierten Systems: startet sie und, wenn sie endet (PID 1 abgestürzt), nach einer kurzen Pause
 /// neu, höchstens [`NEUSTARTS`] Mal in kurzer Folge. Kehrt zurück, wenn sie fehlt, nicht startet oder zu oft endete;
-/// dann folgt `startseite::ende` (docs/architecture/kern-altlast-3.7.md, S5).
+/// dann folgt `startseite::ende` (docs/archiv/architecture/kern-altlast-3.7.md, S5).
 pub fn sitzung() {
     let mut versuche = 0;
     loop {
@@ -232,7 +232,7 @@ pub(crate) fn geraet_adresse(text: &str) -> Option<(u8, u8, u8)> {
         return Some((u8::from_str_radix(a, 16).ok()?, u8::from_str_radix(dev, 16).ok()?, func.parse::<u8>().ok()?));
     }
     let (v, d) = (u16::from_str_radix(a, 16).ok()?, u16::from_str_radix(rest, 16).ok()?);
-    crate::driver::DEVICES.lock().iter().find(|b| b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
+    crate::driver::DEVICES.lock().iter().find(|b| !b.gone && b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
 }
 
 /// `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`: stops the DMA of a device as the kernel does after a fault

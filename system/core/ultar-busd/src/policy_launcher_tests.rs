@@ -1,5 +1,5 @@
 //! Checks the shipped bus policy around the launcher: who frees apps through it and hears their
-//! windows and streams, and handing files over (`docs/integration/file-picker.md`): who gets an
+//! windows and streams, and handing files over (`docs/archiv/integration/file-picker.md`): who gets an
 //! open file from the launcher, who makes and redeems tickets, and how an app proves its file.
 //! Split off from `policy_tests.rs`; same parser, same policy file.
 
@@ -79,8 +79,11 @@ fn only_the_session_service_says_whose_files_are_in_place() {
         // the administrator at the command line holds launcher.* (root's own tool)
         let root = who.as_str() == "system.admin";
         for (caller, calls) in [
-            ("system.sessiond", ["person_front", "person_end", "session"]),
-            ("system.accountd", ["person_remove", "people", "people"]),
+            (
+                "system.sessiond",
+                &["person_front", "person_end", "person_none", "session"][..],
+            ),
+            ("system.accountd", &["person_remove", "people"]),
         ] {
             for call in calls {
                 let may = policy.may_call(&who, "launcher", call);

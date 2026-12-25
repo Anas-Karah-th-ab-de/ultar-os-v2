@@ -73,7 +73,10 @@ impl Screen {
         let listener = UnixListener::bind(socket).unwrap();
         std::fs::set_permissions(socket, std::fs::Permissions::from_mode(0o666)).unwrap();
         let (keys, pressed) = channel();
-        let (windows, stop) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let (windows, stop) = (
+            Arc::new(AtomicUsize::new(0)),
+            Arc::new(AtomicBool::new(false)),
+        );
         let (on, ends) = (windows.clone(), stop.clone());
         let thread = std::thread::spawn(move || compose(listener, &pressed, &on, &ends));
         Screen {
@@ -103,7 +106,10 @@ fn start(others: &[&str]) -> (World, Screen) {
     let bus = world.socket("system.sysdialog");
     world.start("ultar-sysdialog", &["--compositor", &socket, "--bus", &bus]);
     std::thread::sleep(Duration::from_millis(500));
-    assert!(world.lines("start").is_empty(), "it does not start with the system");
+    assert!(
+        world.lines("start").is_empty(),
+        "it does not start with the system"
+    );
     (world, screen)
 }
 

@@ -1,5 +1,5 @@
 //! `/dev/ultar/pci`: the device handle – one PCI device driven from a process instead of from
-//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/architecture/adr-treiber-benutzermodus.md`).
+//! ring 0 (SECURITY-AUDIT V-07, ADR `docs/archiv/architecture/adr-treiber-benutzermodus.md`).
 //!
 //! The kernel keeps what a driver process must not do itself: enumeration, the IOMMU domain of the
 //! device, the interrupt vectors and their remapping entries, the configuration space and the
@@ -117,8 +117,9 @@ mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod abbau;
 mod reset;
+pub use reset::by_force;
 mod sturm;
-pub use sturm::{dma_fehler, dma_stopped, dma_sturm};
+pub use sturm::{dma_fehler, dma_stopped, dma_sturm, falsche_domaene, first_bound, holds, process, take_back};
 mod haenger;
 pub use haenger::watch;
 pub mod einspeisen;
@@ -291,7 +292,6 @@ pub fn open() -> Result<FdKind, i64> {
     Ok(FdKind::Pci(Arc::new(PciFd { bound: Mutex::new(None) })))
 }
 
-/// The node behind descriptor `fd` and whether it is non-blocking.
 /// Gives a vector of a handle back to the pool; the next owner's handler is not known to be safe
 /// during a wait.
 fn release_vector(v: u8) {
@@ -304,6 +304,7 @@ pub fn is_handle(fd: u64) -> bool {
     handle(fd).is_some()
 }
 
+/// The node behind descriptor `fd` and whether it is non-blocking.
 fn handle(fd: u64) -> Option<(Arc<PciFd>, bool)> {
     with(|p| match p.fd(fd) {
         Some(d) => match &d.kind {
@@ -329,7 +330,7 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         return -EINVAL;
     }
     let (bus, dev, func) = ((bdf >> 8) as u8, (bdf >> 3 & 0x1f) as u8, (bdf & 7) as u8);
-    let Some(d) = crate::driver::DEVICES.lock().iter().find(|b| b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func).map(|b| b.dev.clone()) else {
+    let Some(d) = crate::driver::DEVICES.lock().iter().find(|b| !b.gone && b.dev.bus == bus && b.dev.dev == dev && b.dev.func == func).map(|b| b.dev.clone()) else {
         return -ENODEV;
     };
     if !with(|p| p.g.iso.devices.is_some_and(|w| w.allows(&d))).unwrap_or(false) {
@@ -344,7 +345,9 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         crate::kprintln!("[pci-griff] {} abgelehnt: dma oder unterbrechungen nicht abgeschottet", d.id());
         return -EPERM;
     }
-    // a device the kernel stopped is not bound again (a storm stop is lifted by the last teardown's reset)
+    // a device the kernel stopped is not bound again (a storm stop is lifted by the last teardown's reset);
+    // `ready`: its entry names its own domain, restored if it did not - unconfirmed, it is stopped here
+    let _ = crate::iommu::ready(DmaDev::of(&d));
     if let Some(why) = crate::iommu::stopped(DmaDev::of(&d)) {
         crate::kprintln!("[pci-griff] {} abgelehnt: dma gestoppt ({}) - kein neues binden bis zum neustart", d.id(), why.text());
         return -EIO;
@@ -360,17 +363,11 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         if held.contains(&(bus, dev, func)) {
             return -EBUSY;
         }
-        let Some(slot) = ({
-            let mut used = SLOT_USED.lock();
-            let s = used.iter().position(|u| !u);
-            if let Some(s) = s {
-                used[s] = true;
-            }
-            s
-        }) else {
-            return -EBUSY;
-        };
-        held.push((bus, dev, func));
+        let mut used = SLOT_USED.lock();
+        let Some(slot) = used.iter().position(|u| !u) else { return -EBUSY };
+        used[slot] = true;
+        drop(used);
+        crate::heap::kernel(|| held.push((bus, dev, func)));
         PENDING[slot].store(0, Ordering::Release);
         FIRED[slot].store(0, Ordering::Relaxed);
         // bus mastering stays off until the driver asks for it
@@ -529,20 +526,17 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
     }
     haenger::sign(b.slot);
     let r = Some(match req {
-        UPCI_INFO => {
-            let v = info(&b);
-            if with(|p| proc::write_user(p.space(), arg, &v)).unwrap_or(false) {
-                0
-            } else {
-                -EFAULT
-            }
-        }
+        UPCI_INFO => match with(|p| proc::write_user(p.space(), arg, &info(&b))) {
+            Some(true) => 0,
+            _ => -EFAULT,
+        },
         UPCI_CFG_READ => cfg::read(&b, arg),
         UPCI_CFG_WRITE => cfg::write(&b, arg),
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
+        // (a card, a disk, a screen that a driver announces outlives its process, with its bounded queues: the kernel's)
+        _ => crate::heap::kernel(|| ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg))),
     });
     einspeisen::after_call(b.slot, req);
     r

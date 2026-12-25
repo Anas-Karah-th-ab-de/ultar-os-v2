@@ -32,7 +32,7 @@ pub const START_FIELD_WIDTH: f32 = 480.0;
 /// Longest tab label in characters.
 pub const MAX_TAB_LABEL: usize = 24;
 
-/// A clickable element of the window and its action of docs/ui/CLICKS.md.
+/// A clickable element of the window and its action of docs/referenz/CLICKS.md.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Act {
     /// Shows tab n (`browser.tab`).
@@ -62,7 +62,7 @@ pub enum Act {
 }
 
 impl Act {
-    /// The action name of docs/ui/CLICKS.md.
+    /// The action name of docs/referenz/CLICKS.md.
     pub fn name(self) -> &'static str {
         match self {
             Act::Tab(_) => "browser.tab",

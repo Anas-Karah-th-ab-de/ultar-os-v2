@@ -1,4 +1,4 @@
-// ip6test – IPv6 on the Ultar kernel against the network tools/kern-test/ipv6-netz.py plays (docs/integration/ipv6.md).
+// ip6test – IPv6 on the Ultar kernel against the network tools/kern-test/ipv6-netz.py plays (docs/archiv/integration/ipv6.md).
 //
 //   ip6test aus      switched off there is no socket; switches it on, waits for the address: "ADRESSE <ip>"
 //   ip6test host     sockets, both families on one socket, large transfers, path MTU, outgoing blocks

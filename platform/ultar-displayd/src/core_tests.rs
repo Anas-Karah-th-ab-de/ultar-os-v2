@@ -9,6 +9,8 @@ use ultar_surface::proto::{OutputIdentity, OutputMode, SetupRefusal};
 #[derive(Default)]
 struct FakeSettings {
     values: RefCell<BTreeMap<String, SettingValue>>,
+    /// Keys that still have the value they come with.
+    untouched: RefCell<BTreeSet<String>>,
     pending: RefCell<Vec<String>>,
     calls: RefCell<Vec<String>>,
     down: RefCell<bool>,
@@ -34,6 +36,7 @@ impl SettingsPort for FakeSettings {
             .map(|(k, v)| Item {
                 key: k.clone(),
                 value: v.clone(),
+                untouched: self.untouched.borrow().contains(k),
                 pending: pending.contains(k),
             })
             .collect())
@@ -43,6 +46,7 @@ impl SettingsPort for FakeSettings {
             return Err(PortError::Refused(3));
         }
         self.calls.borrow_mut().push(format!("set {key}"));
+        self.untouched.borrow_mut().remove(key);
         self.values.borrow_mut().insert(key.into(), value);
         Ok(())
     }
@@ -125,6 +129,7 @@ fn details(i: u32, internal: bool) -> OutputDetails {
         preferred: m,
         current: m,
         modes: vec![m],
+        ..OutputDetails::default()
     }
 }
 
@@ -418,3 +423,6 @@ fn a_setup_planned_while_the_display_list_still_arrived_is_planned_again() {
     r.settle(&mut core, 1_000);
     assert!(setup_of(&r.sent()[0]).unwrap().provisional_ms > 0);
 }
+
+#[path = "picture_tests.rs"]
+mod picture;

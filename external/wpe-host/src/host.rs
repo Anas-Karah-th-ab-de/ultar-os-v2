@@ -44,9 +44,15 @@ impl<E: Engine> Host<E> {
         }
     }
 
+    /// Says which protocol it speaks: the browser waits for that before it asks for anything, and
+    /// leaves out what an older host does not know.
+    pub(crate) fn greet(&mut self) -> Result<(), LinkError> {
+        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))
+    }
+
     /// Serves the browser until it says `Quit` (`Ok`) or goes away.
     pub fn run(&mut self) -> Result<(), LinkError> {
-        self.link.send(&HostEvent::Ready(PROTOCOL_VERSION))?;
+        self.greet()?;
         loop {
             self.engine.iterate(true);
             if self.turn()? {

@@ -1,4 +1,4 @@
-//! The choice on the sending device (board CompactMeshSend, docs/ui/mesh.md §2.5) and the
+//! The choice on the sending device (board CompactMeshSend, docs/archiv/ui/mesh.md §2.5) and the
 //! notices about an offer (board MeshStates, phone form).
 //!
 //! The choice: the page of the app with its back arrow behind a dimmed scrim, and the sheet
@@ -98,7 +98,6 @@ pub fn notice(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiErr
         .cross(CrossAlign::Center)
         .padding(Padding::all(Space::S12));
     let card = b.add(root, Card::new().floating().flex(row), Sizing::AUTO)?;
-    b.built.beside.notice = Some(card);
     let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
     let text = Text::new(Label::key(n.key))
         .spec(spec)

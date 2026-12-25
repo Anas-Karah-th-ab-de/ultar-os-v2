@@ -42,10 +42,10 @@ pdf.error.missing = The file or folder does not exist
 pdf.error.denied = Reading this file is not allowed
 pdf.error.io = The file could not be read
 pdf.error.hint = Check the name and the place, then try again.
-pdf.agent.open = The helper opened a document
-pdf.agent.go_to_page = The helper went to a page
-pdf.agent.search = The helper searched the document
-pdf.agent.copy_text = The helper copied text
+pdf.agent.open = Helper: document opened
+pdf.agent.go_to_page = Helper: page changed
+pdf.agent.search = Helper: text searched
+pdf.agent.copy_text = Helper: text copied
 
 # Editing (OFFEN-PLAN 11.3)
 pdf.edit = Edit
@@ -99,6 +99,8 @@ pdf.sign.field_signed = This field is already signed.
 pdf.sign.field_wants = Not signed: the field asks for another kind of signature.
 pdf.sign.no_service = Signing digitally is not possible right now.
 pdf.edit.undone = Undone
+pdf.edit.saving = Saving …
+pdf.edit.saving.close = Saving, closing after that …
 pdf.edit.saved = Saved
 pdf.edit.saved_copy = The file was changed meanwhile – saved as a copy next to it.
 pdf.edit.save_as = Choose where to save …

@@ -89,14 +89,14 @@ fn camera_service(socket: &Path, picture: Vec<u8>) -> std::thread::JoinHandle<Op
         let (mut s, _) = listener.accept().unwrap();
         let mut hello = [0u8; proto::HEAD];
         s.read_exact(&mut hello).unwrap();
-        s.write_all(&proto::answer(Status::Ok)).unwrap();
+        s.write_all(&proto::answer(Status::Ok, 0)).unwrap();
         s.write_all(&proto::frame_head(picture.len()).unwrap())
             .unwrap();
         s.write_all(&picture).unwrap();
         s.set_read_timeout(Some(std::time::Duration::from_secs(10)))
             .unwrap();
         assert_eq!(s.read(&mut [0u8; 1]).unwrap(), 0, "the reader went");
-        proto::parse_hello(&hello)
+        proto::parse_hello(&hello).map(|ask| ask.mode)
     })
 }
 

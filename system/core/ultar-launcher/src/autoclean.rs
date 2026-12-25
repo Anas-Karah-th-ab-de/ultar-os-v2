@@ -108,16 +108,22 @@ fn deleted_at(path: &Path) -> Option<u64> {
     if lines.next().map(str::trim) != Some("[Trash Info]") {
         return None;
     }
-    lines.find_map(|line| line.strip_prefix("DeletionDate="))?.trim().parse().ok()
+    lines
+        .find_map(|line| line.strip_prefix("DeletionDate="))?
+        .trim()
+        .parse()
+        .ok()
 }
 
 /// Deletes what `uid` put into the trash `dir` before `cutoff`; returns how many items went.
 fn clean_trash(dir: &Path, uid: u32, cutoff: u64) -> usize {
     let (files, info) = (dir.join("files"), dir.join("info"));
     // both real directories, no links
-    let (Some(items), Some(_), Ok(records)) =
-        (Root::open(&files), Root::open(&info), std::fs::read_dir(&info))
-    else {
+    let (Some(items), Some(_), Ok(records)) = (
+        Root::open(&files),
+        Root::open(&info),
+        std::fs::read_dir(&info),
+    ) else {
         return 0;
     };
     let mut removal = Removal::within(&items, MAX_REMOVED);
@@ -127,8 +133,8 @@ fn clean_trash(dir: &Path, uid: u32, cutoff: u64) -> usize {
         let Some(id) = name.to_str().and_then(|n| n.strip_suffix(SUFFIX)) else {
             continue;
         };
-        let theirs = std::fs::symlink_metadata(&path)
-            .is_ok_and(|meta| meta.is_file() && meta.uid() == uid);
+        let theirs =
+            std::fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file() && meta.uid() == uid);
         if !theirs || deleted_at(&path).is_none_or(|at| at >= cutoff) {
             continue;
         }
@@ -153,11 +159,17 @@ impl Launcher {
             let cutoff = now.saturating_sub(u64::from(core.clean.auto.days) * DAY);
             let trash = core.clean.auto.trash.take(now);
             let root = core.config.paths.areas_root.clone();
-            let trash = root.filter(|_| trash).map(|r| crate::areas::host(&r, "trash"));
+            let trash = root
+                .filter(|_| trash)
+                .map(|r| crate::areas::host(&r, "trash"));
             (trash, core.clean.auto.temp.take(now), cutoff)
         };
         let gone = trash.map_or(0, |dir| clean_trash(&dir, uid, cutoff));
-        let freed = if temp { self.free_old_caches(cutoff) } else { 0 };
+        let freed = if temp {
+            self.free_old_caches(cutoff)
+        } else {
+            0
+        };
         (gone, freed)
     }
 

@@ -1,7 +1,7 @@
 //! End to end: "Sign out" in the power menu waits for the open windows. The real compositor
-//! (headless), the real shell, a stand-in session service and two apps over real sockets: one
-//! closes its window when it is asked to, the other keeps it as an app with unsaved work does.
-//! Nobody is signed out before the second window is gone too.
+//! (headless), the real shell, a stand-in session service and two apps over real sockets. After
+//! the shell's question one closes its window when it is asked to, the other keeps it as an app
+//! with unsaved work does. Nobody is signed out before the second window is gone too.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,7 @@ const W: u32 = 1280;
 const H: u32 = 800;
 const DOWN: u16 = 108;
 const ENTER: u16 = 28;
+const TAB: u16 = 15;
 
 /// What the shell shows: open sheet, the two controls clicked here, the waiting notice.
 #[derive(Default)]
@@ -260,7 +261,10 @@ fn app(
 #[test]
 fn signing_out_waits_for_a_window_with_unsaved_work() {
     let (mut w, shell) = World::new();
-    let (yes, saved) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (yes, saved) = (
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let asked = Arc::new(AtomicU32::new(0));
     let ready = app(&w, "a.txt", yes, asked.clone());
     let unsaved = app(&w, "b.txt", saved.clone(), asked.clone());
@@ -272,12 +276,25 @@ fn signing_out_waits_for_a_window_with_unsaved_work() {
     w.until("the power menu", |s| s.open == Open::PowerMenu);
     w.key(DOWN);
     w.key(ENTER);
+    // the shell names the open apps and asks; "Cancel" has the focus, "Sign out" is next to it
+    w.until("the question", |s| matches!(s.open, Open::Leave(_)));
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        0,
+        "no window is asked before the answer"
+    );
+    w.key(TAB);
+    w.key(ENTER);
 
     // both apps were asked; the one that may closes, the other stays and nobody is signed out
     w.until("one window left", |s| s.windows == 1);
     w.until("the notice", |s| s.notice.is_some());
     assert_eq!(asked.load(Ordering::SeqCst), 2, "each window asked once");
-    assert_eq!(w.signed_out.load(Ordering::SeqCst), 0, "signed out too early");
+    assert_eq!(
+        w.signed_out.load(Ordering::SeqCst),
+        0,
+        "signed out too early"
+    );
     w.pump(leave::CLOSE_MS / 2);
     assert_eq!(w.signed_out.load(Ordering::SeqCst), 0);
 

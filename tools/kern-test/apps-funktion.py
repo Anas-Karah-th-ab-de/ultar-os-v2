@@ -134,6 +134,11 @@ class Machine(vmin.Vm):
     def boot(self, command):
         if not self.until(PROMPT, 120):
             raise Fehler("no shell prompt")
+        # one of 11.7.7.96/29: this computer (11.7.7.2) is behind the router then, and not a device of the local network
+        self.p.stdin.write(b"ipfest 11.7.7.100/29 11.7.7.99\r")
+        self.p.stdin.flush()
+        if not self.until(rb"\[netz\] fest[^\r\n]*[\r\n]", 60):
+            raise Fehler("no fixed address")
         self.p.stdin.write(command.encode() + b"\r")
         self.p.stdin.flush()
         if not self.until(rb"APPTEST: (KONSOLE|FEHLER[^\r\n]*)[\r\n]", 300) or b"APPTEST: FEHLER" in self.buf:
@@ -300,7 +305,7 @@ class Machine(vmin.Vm):
 
     def scroll(self, notches):
         """The wheel, over the middle of the screen."""
-        self.move(self.size[0] * 2 // 5, self.size[1] // 2)  # (the side bar is at the right)
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (the side bar is at the left)
         for _ in range(notches):
             for down in (True, False):
                 self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
@@ -693,7 +698,7 @@ def buttons(s, x0, x1, y0, y1):
 
 def press(m, name, which):
     """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the left: this session reads from the right)."""
+    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
     s = m.shot(name)
     green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
@@ -703,8 +708,18 @@ def press(m, name, which):
     found = buttons(s, left + 4, right - 4, low - 60, low - 8)
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[min(which, 1)]
-    m.click((x0 + x1) // 2 if which < 2 else x1 + 80, y)
+    x0, x1, y = found[-1 - min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, y)
+
+
+def press_beside(m, name, phrase):
+    """The button at the end of the row in which `phrase` stands (tesseract makes signs of the frame around it)."""
+    row = m.row_of(name, phrase)
+    found = buttons(m.shot(name), 0, m.size[0], row[1], row[3]) if row else []
+    if not found:
+        raise Fehler(f"no button beside “{phrase}” (read: {m.read(name)[:300]})")
+    x0, x1, y = found[-1]
+    m.click((x0 + x1) // 2, y)
 
 
 def save_as(m, name, file):
@@ -797,10 +812,10 @@ def pick_setting(m):
     rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
     if not rows:
         raise Fehler("the row “Model location” is not read")
-    x0, y0, _, y1 = rows[-1]
-    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(x0)]
-    card = next((x for x in range(x0 - 1, 0, -1) if line[x] != line[-1]), 0)  # the left edge of the row's card
-    found = buttons(s, card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))
+    _, y0, x1, y1 = rows[-1]
+    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(s.w)]
+    card = next((x for x in range(x1, s.w) if line[x] != line[x1]), s.w)  # the right edge of the row's card
+    found = buttons(s, x1 + 8, card - 4, y0 - 10, min(s.h, y1 + 34))
     if not found:
         raise Fehler("no button in the row “Model location”")
     m.click((found[0][0] + found[0][1]) // 2, found[0][2])
@@ -1333,7 +1348,7 @@ def shop_update(m):
     stick(m, "neu")
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
         raise Fehler("the app's data are gone after the update")
@@ -1347,7 +1362,7 @@ def shop_refused(m):
     stick(m, "falsch", page_open=True)
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["1.2.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)
     if version(m) != "1.1.0":
@@ -1709,7 +1724,7 @@ def main():
     server = http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("SITE_PORT", "0"))), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # the browser's own gate reaches only public addresses: the emulated network has one, its host is this computer
-    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.3,dhcpstart=11.7.7.15"
+    net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.99,dhcpstart=11.7.7.100"
     SITE = f"http://11.7.7.2:{server.server_address[1]}"
     bad, good = [], []
 
@@ -1754,6 +1769,7 @@ def main():
         for app, run in AUSWAHL.items() if "auswahl" in parts else []:
             step(m, "auswahl", app, lambda: run(m))
             m.ask("stop files")
+            m.ask("stop editor")  # (its window must not stand in the next part when this one failed)
             m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
         for app in ids if "zweites" in parts else []:
             if app in ZWEITES:
@@ -1842,17 +1858,18 @@ def main():
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
-    if "kamera" in parts:
-        cam = Camera(prefix, "iso")
+    # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
+    for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
+        cam = Camera(f"{prefix}-{way}", way)
 
-        def watch(m):
+        def watch(m, cam=cam, name=name):
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            step(m, "kamera", "camera", lambda: camera(m, cam))
+            step(m, name, "camera", lambda: camera(m, cam))
 
         try:
-            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+            machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
     if "rechte" in parts:

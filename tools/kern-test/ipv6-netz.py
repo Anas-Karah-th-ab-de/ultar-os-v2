@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/integration/ipv6.md): this script is the whole network of a QEMU
+"""IPv6 of the kernel (OFFEN-PLAN 3.18, docs/archiv/integration/ipv6.md): this script is the whole network of a QEMU
 machine – its card's frames come as UDP datagrams (`-netdev dgram`): router, neighbours, a piece of internet, and
 an attacker. No root, no address on the host.
 
@@ -307,6 +307,12 @@ class Guest:
         self.p.stdin.flush()
         return since
 
+    def do(self, command, seconds=30):
+        """A command that ends: what it wrote until the prompt came back."""
+        since = self.start(command)
+        self.wait(r"\n[^\n]*ultar-kern[^\n>]*> ", seconds, since)
+        return self.out[since:]
+
     def run(self, part, seconds=120):
         since = self.start(f"/bin/ip6test {part}")
         m = self.wait(rf"IP6TEST-{part}: (ALLES OK|FEHLER)", seconds, since)
@@ -409,19 +415,20 @@ def main():
                 own = m.group(1)
                 parts["host"] = guest.run("host")
                 parts["zelle"] = guest.run("zelle")
-                guest.start("ipfest 10.79.0.2/24 10.79.0.1")
-                time.sleep(1)
+                guest.do("ipfest 10.79.0.2/24 10.79.0.1")
                 parts["vier"] = guest.run("vier") and net.told4 > 0
                 since = guest.start("/bin/ip6test dienst")
                 if guest.wait("DIENST BEREIT", 30, since):
                     found = attacks(net, ip(own), ip(m.group(2)))
                 parts["dienst"] = bool(guest.wait("IP6TEST-dienst: ALLES OK", 60, since))
-                since = guest.start("cat /sys/class/net/eth0/ultar_ipv6")
-                time.sleep(1)
-                state = guest.out[since:]
+                state = guest.do("cat /sys/class/net/eth0/ultar_ipv6")
                 net.flags = 0x80
+                # (a router says it again and again: one that is lost on a busy computer does not count)
+                told = threading.Event()
+                threading.Thread(target=lambda: [net.advertise() for _ in iter(lambda: told.wait(2), True)], daemon=True).start()
                 net.advertise()
                 parts["server"] = guest.run("server")
+                told.set()
                 parts["fest"] = guest.run("fest")
                 parts["ende"] = guest.run("ende")
                 time.sleep(1)

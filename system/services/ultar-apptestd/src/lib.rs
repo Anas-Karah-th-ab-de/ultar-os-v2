@@ -1,5 +1,5 @@
 //! `ultar-apptestd` – the test mode for one's own applications (OFFEN-PLAN 5.16,
-//! `docs/integration/ultar-prueffreigabe.md`).
+//! `docs/archiv/integration/ultar-prueffreigabe.md`).
 //!
 //! A person names an application of theirs; an administrator sees its name, its addresses and
 //! ports and the limits in the system dialog and confirms with their password. Then a tool looks

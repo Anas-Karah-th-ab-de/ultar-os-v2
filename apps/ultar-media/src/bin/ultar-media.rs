@@ -68,7 +68,9 @@ fn show_full(window: &mut UiWindow, full: bool) -> Result<(), ClientError> {
         WindowState::Normal
     };
     let surface = window.window().surface();
-    window.client_mut().send(&Request::SetState { surface, state })
+    window
+        .client_mut()
+        .send(&Request::SetState { surface, state })
 }
 
 /// The window and the player in it.
@@ -123,14 +125,17 @@ fn run(o: Options) -> Result<(), String> {
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        if let Some(played) = app.take_played() {
+            eprintln!("ultar-media: {played}");
+        }
+        // a film is watched without touching anything
+        window.keep_awake(app.moving()).map_err(|e| e.to_string())?;
         // "Full screen" (board MediaVideo): the compositor decides
         if app.fullscreen() != full {
             full = app.fullscreen();
             show_full(&mut window, full).map_err(|e| e.to_string())?;
         }
         app.tell(&mut shared, started.elapsed());
-        let film = app.moving();
-        window.keep_awake(film).map_err(|e| e.to_string())?;
         window.draw().map_err(|e| e.to_string())?;
     }
 }
@@ -146,7 +151,8 @@ fn main() -> ExitCode {
         },
         None => {
             eprintln!(
-                "usage: ultar-media [--compositor PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]"
+                "usage: ultar-media [--compositor PATH] [--areas DIR] [--lang ar|en|de] \
+                 [--light] [URI]"
             );
             ExitCode::from(2)
         }

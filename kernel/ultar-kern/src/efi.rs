@@ -7,6 +7,7 @@ use core::ffi::c_void;
 mod datei;
 pub mod floor;
 pub mod idkey;
+pub mod startweg;
 mod text;
 pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
@@ -66,7 +67,7 @@ pub struct RuntimeServices {
     pub f: [usize; 14],
 }
 
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
 const BS_ALLOCATE_PAGES: usize = 2;
 const BS_GET_MEMORY_MAP: usize = 4;
 const BS_ALLOCATE_POOL: usize = 5;

@@ -1,4 +1,4 @@
-# Ultar remote view - app manifest (docs/APP-RULES.md, docs/integration/remote-view.md).
+# Ultar remote view - app manifest (docs/referenz/APP-REGELN.md, docs/archiv/integration/remote-view.md).
 id          = "remote"
 version     = "0.1.0"
 publisher   = "km-code-craft"

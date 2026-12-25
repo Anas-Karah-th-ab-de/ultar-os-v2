@@ -40,13 +40,14 @@ impl Cm {
         for r in self.routers.values() {
             let _ = writeln!(
                 s,
-                "router {} {:04x}:{:04x} usb4={}.{} upstream={} adapters={}",
+                "router {} {:04x}:{:04x} usb4={}.{} upstream={} id={:016x} adapters={}",
                 r.route,
                 r.vendor,
                 r.device,
                 r.usb4v >> 4,
                 r.usb4v & 0xf,
                 r.upstream,
+                r.uid,
                 r.adapters
                     .iter()
                     .map(|a| format!("{}:{}", a.num, kind_name(a.kind)))
@@ -68,6 +69,13 @@ impl Cm {
                 t.src.1,
                 t.dst.0,
                 t.dst.1
+            );
+        }
+        for w in self.waiting() {
+            let _ = writeln!(
+                s,
+                "pcie-waits {} {:016x} {:04x}:{:04x} {}",
+                w.route, w.uid, w.vendor, w.device, w.name
             );
         }
         for l in &self.log {

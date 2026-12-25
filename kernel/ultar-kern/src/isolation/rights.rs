@@ -46,7 +46,7 @@ impl Rights {
     /// `RAW_DEVICE` nor `FILE_ADMIN` opens that node: only this right does.
     pub const CAMERA: Rights = Rights(1 << 13);
     /// Change owner and group of entries inside the own cell – far narrower than `FILE_ADMIN`
-    /// (`docs/integration/zell-chown.md`): only for a confined view, only on an entry that lies on
+    /// (`docs/archiv/integration/zell-chown.md`): only for a confined view, only on an entry that lies on
     /// one of the view's writable mounts whose source is not the whole host tree, never in the
     /// kernel's trees, and the set-id bits are always cleared. The install cell of foreign packages
     /// needs it (`dpkg`/`apt` hand files to `_apt` and other system users).
@@ -67,10 +67,14 @@ impl Rights {
     /// process's device window (`prctl(PR_ULTAR_DEVICE_WINDOW)`); without a window it opens nothing.
     /// Far narrower than `LOAD_DRIVER` (no kernel code, no other device, no memory outside the domain).
     pub const DEVICE_HANDLE: Rights = Rights(1 << 17);
+    /// Say which devices plugged into a USB4 port may have PCIe (`/sys/kernel/ultar/usb4`, `drivers/usb4_consent.rs`): the
+    /// device service, which asks the person and remembers the answer. It names devices that are allowed or not any
+    /// more; it opens no device, and what an allowed one reaches stays its own IOMMU domain.
+    pub const DEVICE_CONSENT: Rights = Rights(1 << 18);
     /// No right at all.
     pub const NONE: Rights = Rights(0);
     /// Every right: the set of programs started by the kernel.
-    pub const ALL: Rights = Rights(0x3ffff);
+    pub const ALL: Rights = Rights(0x7ffff);
     /// The set `ultar-init` starts with as PID 1 (SECURITY-AUDIT K-11): what the shipped service files keep
     /// and what it needs itself (mount, set_id, file_admin, manage_groups for the start of a service,
     /// reboot for power off and restart) - every right but `LOAD_DRIVER`, which no service keeps. A

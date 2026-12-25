@@ -3,8 +3,7 @@
 use ultar_bus::messages::calendar::{Date, Occurrence};
 use ultar_i18n::calendar::{Date as Day, WeekStart};
 use ultar_i18n::datefmt::{
-    format_date_with_weekday, hijri_month_name, month_name, weekday_short_name,
-    MonthNames,
+    format_date_with_weekday, hijri_month_name, month_name, weekday_short_name, MonthNames,
 };
 use ultar_i18n::{Arg, Translator};
 use ultar_ical::{day_of, DAY};
@@ -68,30 +67,43 @@ impl Month {
     /// The six weeks of its grid, for weeks that begin on `start`.
     pub fn grid(self, start: WeekStart) -> Vec<Date> {
         let back = week_of(self.first(), start).unwrap_or(0) as i64;
-        (0..GRID as i64).filter_map(|i| shift(self.first(), i - back)).collect()
+        (0..GRID as i64)
+            .filter_map(|i| shift(self.first(), i - back))
+            .collect()
     }
 
     /// `Januar 2026`.
     pub fn title(self, tr: &Translator) -> String {
         let name = month_name(self.month, MonthNames::default(), tr);
         let year = self.year.to_string();
-        tr.t_args("calendar.month", &[("month", Arg::Str(&name)), ("year", Arg::Str(&year))])
+        tr.t_args(
+            "calendar.month",
+            &[("month", Arg::Str(&name)), ("year", Arg::Str(&year))],
+        )
     }
 
     /// The Hijri month around its middle.
     pub fn hijri(self, tr: &Translator) -> String {
-        let middle = Date { day: 15, ..self.first() };
+        let middle = Date {
+            day: 15,
+            ..self.first()
+        };
         let Some(Ok(h)) = day(middle).map(Day::to_hijri) else {
             return String::new();
         };
         let (name, year) = (hijri_month_name(h.month(), tr), h.year().to_string());
-        tr.t_args("calendar.hijri", &[("month", Arg::Str(&name)), ("year", Arg::Str(&year))])
+        tr.t_args(
+            "calendar.hijri",
+            &[("month", Arg::Str(&name)), ("year", Arg::Str(&year))],
+        )
     }
 }
 
 /// `Dienstag, 5. Januar 2026`.
 pub fn long(date: Date, tr: &Translator) -> String {
-    day(date).map_or(String::new(), |d| format_date_with_weekday(d, MonthNames::default(), tr))
+    day(date).map_or(String::new(), |d| {
+        format_date_with_weekday(d, MonthNames::default(), tr)
+    })
 }
 
 /// `Di, 5. Januar 2027`, where there is little room.

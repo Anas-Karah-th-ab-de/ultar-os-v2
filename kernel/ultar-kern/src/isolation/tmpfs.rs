@@ -175,14 +175,10 @@ impl Usage {
         match self.counted.get_mut(path) {
             Some(c) => *c = new,
             None => {
-                // the entry of the host tree is kept by the kernel; a tmpfs' own table is charged
-                // to whoever fills it and goes with the tree
+                // the tables' nodes belong to the kernel (they would keep the group of whoever filled
+                // them, [`inherit`]), the name to who made the entry
                 let key = path.to_string();
-                if quota_tree(path) == HOST {
-                    crate::heap::kernel(|| self.counted.insert(key, new));
-                } else {
-                    self.counted.insert(key, new);
-                }
+                crate::heap::kernel(|| self.counted.insert(key, new));
             }
         }
         self.used = self.used - old_bytes + new;
@@ -193,6 +189,22 @@ impl Usage {
         if let Some(c) = self.counted.remove(path) {
             self.used -= c;
         }
+    }
+}
+
+/// The entries that a removed group made – names, contents, targets of links – belong to its parent group from now
+/// on (`groups::settle`).
+pub fn inherit() {
+    use crate::heap::inherit::{content, name};
+    let trees = TREES.lock();
+    trees.values().flat_map(|u| u.counted.keys()).for_each(name);
+    for (at, target) in LINKS.lock().iter() {
+        name(at);
+        name(target);
+    }
+    for (at, data) in RAM.lock().iter() {
+        name(at);
+        content(data);
     }
 }
 

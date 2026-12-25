@@ -21,6 +21,22 @@ const SIDES: Padding = Padding {
     bottom: None,
 };
 
+/// Least width of the search field.
+const SEARCH_LEAST: f32 = 2.0 * Space::S48.points();
+
+/// How much of a window's toolbar is shown, by the room there is.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Room {
+    /// All of it, the search field as wide as on the board.
+    Whole,
+    /// Without the count; the search field takes the room that is left.
+    Tight,
+    /// Also without the place the path begins with (the sidebar shows and opens it).
+    Near,
+    /// Also without the path above and "Two folders" (Ctrl+Shift+D still does it).
+    Short,
+}
+
 /// A folder is shown that can be changed: "New folder" would do something.
 fn changeable(s: &State) -> bool {
     let read_only = |d: &crate::model::Drive| d.area == s.folder.area && d.read_only;
@@ -52,19 +68,70 @@ pub(super) fn build(
         .gap(Space::S8)
         .cross(CrossAlign::Center);
     let bar = ui.add_sized(main, flex, Sizing::AUTO.with_height(TOOLBAR))?;
-    let back = sign(ui, b, bar, (IconId::Back, "files.back", Target::Back))?;
-    let in_folder = s.sides.over.page == Page::Folder;
-    ui.set_disabled(back, in_folder && s.history.back.is_empty())?;
     if compact {
+        back(ui, b, bar, s)?;
         return phone(ui, b, main, bar, s);
     }
+    for room in [Room::Whole, Room::Tight, Room::Near, Room::Short] {
+        for part in ui.children(bar).to_vec() {
+            ui.remove(part)?;
+        }
+        b.targets.retain(|n, _| ui.widget(*n).is_some());
+        let title = parts(ui, b, bar, s, room)?;
+        if missing(ui, b, bar) == 0.0 {
+            break;
+        }
+        if room == Room::Short {
+            cut(ui, b, bar, title)?;
+        }
+    }
+    Ok(())
+}
+
+/// How much room the toolbar lacks for its parts and a search field that can be used.
+fn missing(ui: &mut Ui, b: &Built, bar: NodeId) -> f32 {
+    let lacks = ui.row_lacks(bar, Space::S12.points(), Space::S8.points());
+    let search = b.search.and_then(|n| ui.rect(n)).map_or(0.0, |r| r.w);
+    lacks + (SEARCH_LEAST - search).max(0.0)
+}
+
+/// A name too long even for the short toolbar is cut, so that the search field and the buttons
+/// stay inside the window.
+fn cut(ui: &mut Ui, b: &Built, bar: NodeId, title: NodeId) -> Result<(), UiError> {
+    // (the parts after a long name were squeezed too: a second look, once they have their room)
+    for _ in 0..3 {
+        let short = missing(ui, b, bar);
+        if short <= 0.0 {
+            break;
+        }
+        let width = ui.rect(title).map_or(0.0, |r| r.w);
+        let kept = (width - short).max(Space::S48.points());
+        ui.set_sizing(title, Sizing::width(kept))?;
+    }
+    Ok(())
+}
+
+/// "Back": off when there is nowhere to go back to.
+fn back(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State) -> Result<(), UiError> {
+    let back = sign(ui, b, bar, (IconId::Back, "files.back", Target::Back))?;
+    let in_folder = s.sides.over.page == Page::Folder;
+    ui.set_disabled(back, in_folder && s.history.back.is_empty())
+}
+
+/// The parts of a window's toolbar for the `room` there is; the node of the title.
+fn parts(
+    ui: &mut Ui,
+    b: &mut Built,
+    bar: NodeId,
+    s: &State,
+    room: Room,
+) -> Result<NodeId, UiError> {
+    back(ui, b, bar, s)?;
     let forward = (IconId::Forward, "files.forward", Target::Forward);
     let forward = sign(ui, b, bar, forward)?;
     ui.set_disabled(forward, s.history.forward.is_empty())?;
-    // A window too narrow for the whole toolbar: no count, the search field fills what is left.
-    let narrow = ui.size().w < super::TOOLBAR_WHOLE;
-    crumbs(ui, b, bar, s, !narrow)?;
-    if !narrow && in_folder {
+    let title = crumbs(ui, b, bar, s, room)?;
+    if room == Room::Whole && s.sides.over.page == Page::Folder {
         let count = crate::update::visible(s).len() as i64;
         let small = TextSpec::new(TypeSize::S13);
         ui.add(
@@ -74,19 +141,14 @@ pub(super) fn build(
                 .color(ColorRole::TextMuted),
         )?;
     }
-    tools(ui, b, bar, s, narrow)
+    tools(ui, b, bar, s, room)?;
+    Ok(title)
 }
 
 /// A phone's toolbar: the places, where the person is, the search (a row of its own below) and
 /// "More" with what the folder offers. All of it in one row left no room for the field, and the
 /// buttons behind it were outside the window.
-fn phone(
-    ui: &mut Ui,
-    b: &mut Built,
-    main: NodeId,
-    bar: NodeId,
-    s: &State,
-) -> Result<(), UiError> {
+fn phone(ui: &mut Ui, b: &mut Built, main: NodeId, bar: NodeId, s: &State) -> Result<(), UiError> {
     let places = (IconId::Home, "files.places", Target::PlacesMenu);
     sign(ui, b, bar, places)?;
     let title = match s.sides.over.page.title() {
@@ -131,15 +193,21 @@ fn search_field(
 }
 
 /// The address bar: the area, at most two folders above, the folder shown (a deeper path
-/// starts with "…"); each part above is a button that goes there.
-fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
+/// starts with "…"); each part above is a button that goes there. The node of the last part.
+fn crumbs(
+    ui: &mut Ui,
+    b: &mut Built,
+    bar: NodeId,
+    s: &State,
+    room: Room,
+) -> Result<NodeId, UiError> {
     let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
+    let heading = heading.overflow(Overflow::Ellipsis);
     if let Some(key) = s.sides.over.page.title() {
-        ui.add(bar, Text::new(Label::key(key)).spec(heading))?;
-        return Ok(());
+        return ui.add(bar, Text::new(Label::key(key)).spec(heading));
     }
     let depth = s.folder.parts.len();
-    if whole && depth > 0 {
+    if room < Room::Short && depth > 0 {
         let first = depth.saturating_sub(2);
         let mut part = |ui: &mut Ui, label: Label, to: usize| -> Result<(), UiError> {
             let id = ui.add(bar, Button::new(label).variant(ButtonVariant::Quiet))?;
@@ -147,11 +215,9 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
             ui.add(bar, Text::new(Label::data("/")).color(ColorRole::TextMuted))?;
             Ok(())
         };
-        part(
-            ui,
-            super::area_label(s, &s.folder.area),
-            0,
-        )?;
+        if room < Room::Near {
+            part(ui, super::area_label(s, &s.folder.area), 0)?;
+        }
         if first > 0 {
             part(ui, Label::data("…"), first)?;
         }
@@ -160,25 +226,17 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
         }
     }
     let title = Text::new(sides::folder_label(s, &s.folder));
-    ui.add(bar, title.spec(heading))?;
-    Ok(())
+    ui.add(bar, title.spec(heading))
 }
 
-/// The end of the toolbar: search, new folder (or empty trash), view. `narrow`: the search field
-/// takes the room between the title and the buttons instead of its board width.
-fn tools(
-    ui: &mut Ui,
-    b: &mut Built,
-    bar: NodeId,
-    s: &State,
-    narrow: bool,
-) -> Result<(), UiError> {
-    if !narrow {
+/// The end of the toolbar: search, new folder (or empty trash), view, two folders.
+fn tools(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, room: Room) -> Result<(), UiError> {
+    if room == Room::Whole {
         ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
     }
-    let width = match narrow {
-        true => Sizing::grow(1),
-        false => Sizing::width(SEARCH),
+    let width = match room {
+        Room::Whole => Sizing::width(SEARCH),
+        _ => Sizing::grow(1),
     };
     search_field(ui, b, bar, s, width)?;
     let in_folder = s.sides.over.page == Page::Folder;
@@ -196,9 +254,8 @@ fn tools(
     let view = (IconId::Grid, "files.view_mode", Target::ViewMode);
     let view = sign(ui, b, bar, view)?;
     ui.set_disabled(view, !in_folder)?;
-    // two folders side by side (not on a phone, not in a picker; in a narrow window only by
-    // Ctrl+Shift+D, the search field keeps its room)
-    if !narrow && s.outside.pick.is_none() {
+    // two folders side by side (not on a phone, not in a picker)
+    if room < Room::Short && s.outside.pick.is_none() {
         let key = match s.sides.other.is_some() {
             true => "files.dual.off",
             false => "files.dual.on",

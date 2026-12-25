@@ -92,7 +92,11 @@ fn query(at: SocketAddr, from: &str, name: &str) -> Vec<u8> {
     s.send_to(&ask(name), at).unwrap();
     let mut b = [0; 2000];
     let (n, who) = s.recv_from(&mut b).unwrap();
-    assert_eq!((who, &b[..2]), (at, &[0x12, 0x34][..]), "the number the client gave");
+    assert_eq!(
+        (who, &b[..2]),
+        (at, &[0x12, 0x34][..]),
+        "the number the client gave"
+    );
     b[..n].to_vec()
 }
 
@@ -105,7 +109,11 @@ const APP: &str = "127.128.78.35";
 
 #[test]
 fn each_name_is_asked_where_it_is_known() {
-    let (net, firm, vpn) = (Played::start(1, false), Played::start(2, false), Played::start(3, false));
+    let (net, firm, vpn) = (
+        Played::start(1, false),
+        Played::start(2, false),
+        Played::start(3, false),
+    );
     let plan = Plan {
         endings: vec![
             ("firma.example".into(), firm.upstream()),
@@ -126,8 +134,17 @@ fn each_name_is_asked_where_it_is_known() {
         assert_eq!(last(&query(at, from, name)), who, "{from} {name}");
     }
     assert_eq!(firm.names(), ["mail.firma.example"], "nobody else's names");
-    let ports: Vec<_> = net.asked.lock().unwrap().iter().map(|a| a.1.port()).collect();
-    assert!(ports.windows(2).all(|w| w[0] != w[1]), "a port of its own for each: {ports:?}");
+    let ports: Vec<_> = net
+        .asked
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|a| a.1.port())
+        .collect();
+    assert!(
+        ports.windows(2).all(|w| w[0] != w[1]),
+        "a port of its own for each: {ports:?}"
+    );
     // the plan changes while it runs, and it ends when it is not needed any more
     let other = Plan {
         endings: vec![("firma.example".into(), vpn.upstream())],
@@ -136,7 +153,10 @@ fn each_name_is_asked_where_it_is_known() {
     assert!(s.set(other));
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(last(&query(at, "127.0.0.1", "mail.firma.example")), 3);
-    assert!(!s.set(Plan { rest: net.upstream(), ..Plan::default() }));
+    assert!(!s.set(Plan {
+        rest: net.upstream(),
+        ..Plan::default()
+    }));
     std::thread::sleep(Duration::from_millis(200));
     assert!(UdpSocket::bind(at).is_ok(), "the address is free again");
 }
@@ -178,7 +198,10 @@ fn a_silent_server_and_none_at_all() {
         from: Some(Ipv4Addr::LOCALHOST),
     };
     let plan = Plan {
-        endings: vec![("zwei.example".into(), two), ("leer.example".into(), Upstream::default())],
+        endings: vec![
+            ("zwei.example".into(), two),
+            ("leer.example".into(), Upstream::default()),
+        ],
         rest: Upstream {
             servers: vec![silent.local_addr().unwrap()],
             from: None,
@@ -186,7 +209,11 @@ fn a_silent_server_and_none_at_all() {
         apps: vec![],
     };
     let (_s, at) = service(plan);
-    assert_eq!(last(&query(at, "127.0.0.1", "a.zwei.example")), 9, "the second one");
+    assert_eq!(
+        last(&query(at, "127.0.0.1", "a.zwei.example")),
+        9,
+        "the second one"
+    );
     assert_eq!(query(at, "127.0.0.1", "leer.example")[3] & 15, REFUSED);
     let begun = Instant::now();
     assert_eq!(query(at, "127.0.0.1", "still.example")[3] & 15, SERVFAIL);
@@ -203,10 +230,15 @@ fn what_is_no_question_gets_nothing() {
     };
     let (_s, at) = service(plan);
     let s = UdpSocket::bind("127.0.0.1:0").unwrap();
-    s.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+    s.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
     for bad in [&b"x"[..], &[0; 12], &reply(&ask("a.example"), 1)] {
         s.send_to(bad, at).unwrap();
     }
     assert!(s.recv(&mut [0; 100]).is_err());
-    assert_eq!(last(&query(at, "127.0.0.1", "a.example")), 1, "and it goes on");
+    assert_eq!(
+        last(&query(at, "127.0.0.1", "a.example")),
+        1,
+        "and it goes on"
+    );
 }

@@ -24,7 +24,10 @@ const NO_DOCUMENT: &str = "place is missing: name the document as files://<area>
 /// changing one with `office_change`.
 fn other_door(tool: &Described) -> String {
     let (does, with) = if tool.changes {
-        ("changes the document", "office_change (the person confirms it)")
+        (
+            "changes the document",
+            "office_change (the person confirms it)",
+        )
     } else {
         ("only reads", "office_read (nobody is asked)")
     };
@@ -47,7 +50,11 @@ fn against(tool: &Described, wrong: &[String], args: &Value, sheets: &[String]) 
     }
     let mut lines = Vec::new();
     if !wrong.is_empty() {
-        lines.push(format!("the arguments do not fit {}: {}", tool.name, wrong.join("; ")));
+        lines.push(format!(
+            "the arguments do not fit {}: {}",
+            tool.name,
+            wrong.join("; ")
+        ));
     }
     if let Some(sheet) = sheet {
         lines.push(format!("this workbook has no sheet \"{sheet}\""));
@@ -113,7 +120,11 @@ impl BusTools<'_> {
     /// workbook), or why it cannot be opened.
     fn opened(&self, call: &ToolCall) -> Result<Vec<String>, String> {
         let book = call.arg("tool").starts_with("xlsx_");
-        let look = if book { "xlsx_list_sheets" } else { "app_get_document_info" };
+        let look = if book {
+            "xlsx_list_sheets"
+        } else {
+            "app_get_document_info"
+        };
         let read = Read {
             tool: look.to_owned(),
             args: "{}".to_owned(),
@@ -162,7 +173,11 @@ mod tests {
             against(&tool, &schema::mistakes(&schema, &args), &args, sheets)
         };
         let first = told(json!({ "range": "D5", "values": 42 }), &sheets).unwrap();
-        for part in ["\"sheet\" is missing", "\"Daten\", \"Zweites\"", "xlsx_set_cells takes: {"] {
+        for part in [
+            "\"sheet\" is missing",
+            "\"Daten\", \"Zweites\"",
+            "xlsx_set_cells takes: {",
+        ] {
             assert!(first.contains(part), "{part}: {first}");
         }
         assert!(!first.contains("expected_revision"), "{first}");
@@ -172,7 +187,11 @@ mod tests {
             told(args.clone(), &sheets).unwrap(),
             "this workbook has no sheet \"Sheet1\". its sheets: \"Daten\", \"Zweites\""
         );
-        assert_eq!(told(args, &[]), None, "the sheets are not known: the program decides");
+        assert_eq!(
+            told(args, &[]),
+            None,
+            "the sheets are not known: the program decides"
+        );
         let right = json!({ "range": "D5", "sheet": "Daten", "values": [[42]] });
         assert_eq!(told(right, &sheets), None);
     }

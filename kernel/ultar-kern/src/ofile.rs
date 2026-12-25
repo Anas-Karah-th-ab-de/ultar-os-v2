@@ -14,6 +14,7 @@ mod dir;
 mod durable;
 mod gone;
 mod large;
+mod made;
 mod node;
 pub use again::reopen;
 pub use dir::{getdents, OpenDir};
@@ -89,13 +90,14 @@ impl Content {
     }
 
     /// The file was stored with `bytes` from a shared mapping: every description sees them, nothing is left to
-    /// store. Who wrote since the last store wrote into the mapping, too (`filemap::wrote`), perhaps after
-    /// `bytes` were taken out of it: then the file is what it holds `now`.
-    fn stored(&mut self, bytes: Arc<Vec<u8>>, now: impl FnOnce() -> Option<Arc<Vec<u8>>>) {
-        if !self.dirty && self.spool.is_none() && *self.data == *bytes {
+    /// store. Who wrote or emptied it since wrote into the mapping, too, in one go under the lock held here
+    /// (`filemap::wrote`): was that after `bytes` were taken out of it, the file is what it holds now (`news`).
+    fn stored(&mut self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) {
+        let news = news();
+        if news.is_none() && !self.dirty && self.spool.is_none() && *self.data == *bytes {
             return;
         }
-        let now = if self.dirty { now() } else { None }.unwrap_or_else(|| bytes.clone());
+        let now = news.unwrap_or_else(|| bytes.clone());
         self.spool = None;
         self.dirty = *now != *bytes;
         self.data = now;
@@ -196,6 +198,8 @@ pub struct OpenFile {
     node: Arc<Node>,
     content: Arc<Mutex<Content>>,
     pos: AtomicU64,
+    /// A file the kernel makes (made.rs); `None`: one that is stored.
+    made: Option<made::Made>,
 }
 
 /// An open description of a memory object: its position, shared by `dup` and `fork`, and the file whose
@@ -228,12 +232,16 @@ impl Drop for MemFile {
 impl OpenFile {
     fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
         let node = content.lock().node.clone();
-        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0) })
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None })
     }
 
     /// A description of `path` at position 0: the content of an open of the same file if there is
-    /// one, else `stored` (the bytes on the file system). `None`: no memory for the table.
+    /// one, else `stored` (the bytes on the file system). A file the kernel makes has the bytes of this
+    /// open. `None`: no memory for the table.
     pub fn open(path: &str, stored: Arc<Vec<u8>>) -> Option<Arc<OpenFile>> {
+        if crate::fs::is_made(path) {
+            return made::open(path, stored, true);
+        }
         node::content_at(path, |node| Content { data: stored, dirty: false, node, spool: None }).map(OpenFile::of)
     }
 
@@ -258,14 +266,17 @@ impl OpenFile {
     /// shared content becomes empty for every description of the path, and for who has it mapped.
     pub fn open_empty(path: &str) -> Option<Arc<OpenFile>> {
         let f = OpenFile::open(path, Arc::new(Vec::new()))?;
-        crate::filemap::truncated(&f.node, 0);
         {
             let mut c = f.content.lock();
+            crate::filemap::truncated(&f.node, true, 0);
             // pieces of a spooled file are given back; an existing large file keeps its blocks
             // until the caller's store of the empty file frees them
             c.spool = None;
             c.data = Arc::new(Vec::new());
             c.dirty = false;
+        }
+        if crate::filemap::of_disk(&f.node) {
+            crate::filemap::truncated(&f.node, false, 0);
         }
         Some(f)
     }
@@ -278,6 +289,12 @@ impl OpenFile {
             Some(_) => Arc::new(Vec::new()),
             None => c.data.clone(),
         }
+    }
+
+    /// `f` on the bytes now, while nobody changes them ([`OpenFile::data`]).
+    pub fn look<R>(&self, f: impl FnOnce(&[u8]) -> R) -> R {
+        let c = self.content.lock();
+        f(if c.spool.is_some() { &[] } else { &c.data })
     }
 
     /// Whether the file is written to its disk piece by piece right now.
@@ -348,9 +365,19 @@ impl OpenFile {
 
     /// Stores what was written since the last store under the name the file has now: `Some(result)`, or
     /// `None` when there is nothing to store. A removed file is stored nowhere; what could not be stored
-    /// counts as written still. A spooled file is stored by `finish_spool`, not as a whole.
+    /// counts as written still. A spooled file is stored by `finish_spool`, not as a whole. While mappings may change
+    /// the file, or what they changed is not stored yet, it is stored from their object, which holds what was written
+    /// here, too: the bytes here are older, and stored beside it they were what stayed (25.12.2026).
     pub fn store(&self) -> Option<Result<(), i64>> {
         let mut c = self.content.lock();
+        while c.dirty && c.spool.is_none() && crate::filemap::changing(&self.node) {
+            drop(c);
+            if let Some(r) = crate::filemap::sync_node(&self.node) {
+                return Some(r);
+            }
+            // (it was stored and forgotten meanwhile: what is left here is new)
+            c = self.content.lock();
+        }
         if !c.dirty || c.spool.is_some() {
             return None;
         }

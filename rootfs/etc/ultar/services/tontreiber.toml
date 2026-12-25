@@ -1,5 +1,5 @@
 # The HDA sound card driven by a process instead of by the kernel (ADR
-# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/ton-treiber.md).
+# docs/archiv/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/archiv/integration/ton-treiber.md).
 # Only where the owner names the controller in \ultar\treiberprozess and the kernel can isolate it
 # (the controller's own VT-d domain and interrupt remapping): elsewhere the kernel's driver gen-hda keeps
 # it and this process ends with success. Register pages, DMA buffers in the controller's domain and its
@@ -18,7 +18,7 @@ geraete = ["8086:fffd"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "on-failure"
+restart = "driver"
 
 [cgroup]
 "memory.max" = "8M"

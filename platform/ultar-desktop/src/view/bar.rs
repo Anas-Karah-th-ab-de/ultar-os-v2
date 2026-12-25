@@ -38,6 +38,8 @@ fn app_name(tile: &BarApp, tr: &Translator) -> Label {
     let name = tile.app.display_name(tr);
     if tile.windows.is_empty() {
         Label::data(&name)
+    } else if tile.waiting().is_some() {
+        Label::key_with("desk.bar.waiting", &[("app", &name)])
     } else {
         Label::key_with("desk.bar.running", &[("app", &name)])
     }
@@ -239,9 +241,10 @@ fn centre_group(
     Ok(group)
 }
 
-/// Adds the tile of an app (bar or dock): its icon and one dot per window; disabled with
-/// the reason while the launcher does not answer and the app has no window. `sizing`: its
-/// natural size, or the size the dock gives its tiles.
+/// Adds the tile of an app (bar or dock): its icon and one dot per window, with the mark of a
+/// window that waits behind the one in use; disabled with the reason while the launcher does not
+/// answer and the app has no window. `sizing`: its natural size, or the size the dock gives its
+/// tiles.
 pub(crate) fn app_tile(
     view: &mut View,
     (group, sizing): (NodeId, Sizing),
@@ -256,7 +259,8 @@ pub(crate) fn app_tile(
             active: tile.active(),
         },
         app_name(tile, tr),
-    );
+    )
+    .calling(tile.waiting().is_some());
     let id = view.ui.add_sized(group, brick, sizing)?;
     if !d.presence.launcher && tile.windows.is_empty() {
         view.ui.set_disabled(id, true)?;

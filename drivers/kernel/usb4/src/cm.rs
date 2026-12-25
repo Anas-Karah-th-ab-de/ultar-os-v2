@@ -2,11 +2,11 @@
 //!
 //! [`Cm::start`] configures the host router and enumerates what is already plugged in;
 //! [`Cm::poll`] handles hot plug events afterwards. For every router below the host it builds a
-//! USB3 tunnel, a PCIe tunnel when [`Policy::pcie`] allows it (PCIe gives the device DMA access,
-//! so only with the IOMMU on or by the person's choice) and a DisplayPort tunnel for every DP OUT
-//! adapter with a monitor.
+//! USB3 tunnel, a PCIe tunnel when [`Policy::pcie`] allows it (PCIe gives the device DMA access: only after
+//! a person said yes, [`crate::consent`]) and a DisplayPort tunnel for every DP OUT adapter with a monitor.
 
 use crate::chan::Cfg;
+use crate::consent::Access;
 use crate::ctl::Space;
 use crate::error::{Error, Result};
 use crate::hopid::Hops;
@@ -32,8 +32,8 @@ pub const LOG_LINES: usize = 64;
 pub struct Policy {
     /// USB3 tunnels.
     pub usb3: bool,
-    /// PCIe tunnels (DMA access for the device).
-    pub pcie: bool,
+    /// Who gets a PCIe tunnel (DMA access for the device).
+    pub pcie: Access,
     /// DisplayPort tunnels.
     pub dp: bool,
 }
@@ -46,6 +46,8 @@ pub struct Cm {
     pub tunnels: Vec<Tunnel>,
     /// Tunnel policy.
     pub policy: Policy,
+    /// Unique ids of the devices a person allowed PCIe ([`Access::Asked`]).
+    pub allowed: Vec<u64>,
     pub(crate) hops: Hops,
     /// Recent events, newest last.
     pub log: VecDeque<String>,
@@ -58,6 +60,7 @@ impl Cm {
             routers: Topo::new(),
             tunnels: Vec::new(),
             policy,
+            allowed: Vec::new(),
             hops: Hops::default(),
             log: VecDeque::new(),
         }
@@ -76,6 +79,7 @@ impl Cm {
         let mut host = Router::read_header(c, Route::HOST)?;
         configure(c, Route::HOST, false)?;
         host.read_adapters(c)?;
+        self.clear(c, &host)?;
         self.note(format!(
             "host router {:04x}:{:04x}, USB4 {}.{}, {} adapters",
             host.vendor,
@@ -86,6 +90,18 @@ impl Cm {
         ));
         self.routers.insert(Route::HOST, host);
         self.scan(c, Route::HOST);
+        Ok(())
+    }
+
+    /// Tunnels of the firmware go before this manager builds its own.
+    fn clear(&mut self, c: &mut impl Cfg, r: &Router) -> Result<()> {
+        let on = crate::leftover::clear(c, r)?;
+        if on > 0 {
+            self.note(format!(
+                "router {}: {on} adapters were on before the start, now off",
+                r.route
+            ));
+        }
         Ok(())
     }
 
@@ -132,6 +148,10 @@ impl Cm {
         let mut rt = Router::read_header(c, child)?;
         configure(c, child, true)?;
         rt.read_adapters(c)?;
+        self.clear(c, &rt)?;
+        if rt.of_kind(kind::PCIE_UP).next().is_some() {
+            rt.name = crate::drom::name(c, child).unwrap_or_default();
+        }
         let up = rt.upstream;
         let up_cap = rt.adapter(up).and_then(|a| a.usb4_cap);
         if let Some(pc) = self
@@ -222,14 +242,16 @@ impl Cm {
 
     /// USB3, PCIe and DP tunnels for a new router `child` on port `p` of `parent`.
     fn tunnels_for(&mut self, c: &mut impl Cfg, parent: Route, p: u8, child: Route) {
-        for (k, down_kind, up_kind, on) in [
-            (Kind::Usb3, kind::USB3_DOWN, kind::USB3_UP, self.policy.usb3),
-            (Kind::Pcie, kind::PCIE_DOWN, kind::PCIE_UP, self.policy.pcie),
-        ] {
-            if on {
-                self.simple_tunnel(c, k, (parent, p), child, (down_kind, up_kind));
-            }
+        if self.policy.usb3 {
+            self.simple_tunnel(
+                c,
+                Kind::Usb3,
+                (parent, p),
+                child,
+                (kind::USB3_DOWN, kind::USB3_UP),
+            );
         }
+        self.pcie_for(c, child);
         if self.policy.dp {
             self.dp_tunnels(c);
         }

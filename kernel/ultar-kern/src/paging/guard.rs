@@ -149,19 +149,30 @@ struct Shown {
     /// The entry of the process' own page directory that points to the table with the guard page now (its
     /// address; 0: none, the process uses the kernel's directory there).
     entry: AtomicU64,
+    /// What stood in that entry before: [`hide`] puts it back.
+    before: AtomicU64,
 }
 
-static SHOWN: [Shown; crate::arch::MAXCPU] = [const { Shown { top: AtomicU64::new(0), guard: AtomicU64::new(0), entry: AtomicU64::new(0) } }; crate::arch::MAXCPU];
+static SHOWN: [Shown; crate::arch::MAXCPU] = [const { Shown::none() }; crate::arch::MAXCPU];
 
 impl Shown {
+    const fn none() -> Shown {
+        Shown { top: AtomicU64::new(0), guard: AtomicU64::new(0), entry: AtomicU64::new(0), before: AtomicU64::new(0) }
+    }
+
     /// `e` (of the process' own page directory) becomes the kernel's entry `k` for the same 2 MiB if the
-    /// table there holds the guard page.
+    /// table there holds the guard page; what stood there is kept for [`hide`].
     fn put(&self, e: &mut u64, k: u64) {
         let page = (self.guard.load(Ordering::Relaxed) >> 12) as usize & 511;
-        if *e & OWN == 0 && k & P != 0 && k & HUGE == 0 && tab(k)[page] & GUARD_PAGE != 0 {
-            *e = k;
-            self.entry.store(e as *mut u64 as u64, Ordering::Relaxed);
+        if *e & OWN != 0 || k & P == 0 || k & HUGE != 0 || tab(k)[page] & GUARD_PAGE == 0 {
+            return;
         }
+        let at = e as *mut u64 as u64;
+        // (another thread of the process, on a stack beside this one, shows the table already)
+        let other = SHOWN.iter().find(|o| o.entry.load(Ordering::Relaxed) == at);
+        self.before.store(other.map_or(*e, |o| o.before.load(Ordering::Relaxed)), Ordering::Relaxed);
+        *e = k;
+        self.entry.store(at, Ordering::Relaxed);
     }
 }
 
@@ -207,6 +218,12 @@ pub(super) fn show(top: u64) {
 
 /// The thread is off this core, whose tables are the kernel's own again; before the address space's mark
 /// goes back (`mark::clear`).
+///
+/// The entry gets back what stood in it, never a 2-MiB page worked out from the table: at the edges of the
+/// kernel image, whose first and last 2 MiB hold free memory, too, and so kernel stacks, a process uses the
+/// kernel's own table ([`copy_pd`]), because its pages have different rights. Made one page with the rights of
+/// its first, the kernel's code in it could not run any more, and the next change into this process stopped the
+/// machine (25.12.2026, `weckziel` with 48 threads and 2 processors, 8 of 10 starts).
 pub fn hide() {
     let s = &SHOWN[crate::percpu::id() % SHOWN.len()];
     if s.top.load(Ordering::Relaxed) == 0 {
@@ -222,7 +239,7 @@ pub fn hide() {
     // SAFETY: an entry of a page directory of the address space this core worked in: the mark keeps that
     // alive until `mark::clear`, and whoever holds the mark is the only one to change its tables.
     let e = unsafe { &mut *(entry as *mut u64) };
-    *e = whole(tab(*e));
+    *e = s.before.load(Ordering::Relaxed);
 }
 
 /// Whether the guard page below the kernel stack in use has no access in the tables this core walks right

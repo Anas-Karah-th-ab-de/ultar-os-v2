@@ -74,17 +74,10 @@ pub(crate) fn on_paper(picture: &Picture, w: u32, h: u32) -> image::RgbImage {
 /// The lines with their places in the picture's own pixels (`per` from [`prepare`]); lines
 /// without text are dropped.
 pub fn scaled(lines: Vec<TextLine>, per: f32) -> Vec<TextLine> {
-    let up = |v: u32| (v as f32 * per).round() as u32;
     lines
         .into_iter()
         .filter(|l| !l.text.trim().is_empty())
-        .map(|l| TextLine {
-            x: up(l.x),
-            y: up(l.y),
-            w: up(l.w).max(1),
-            h: up(l.h).max(1),
-            ..l
-        })
+        .map(|l| l.scaled(per))
         .collect()
 }
 
@@ -130,6 +123,7 @@ mod tests {
             w: 100,
             h: 30,
             sure: 90,
+            ..TextLine::default()
         };
         let empty = TextLine {
             text: "  ".into(),

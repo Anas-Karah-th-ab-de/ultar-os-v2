@@ -29,7 +29,8 @@ pub enum HotspotBand {
 pub struct HotspotSettings {
     /// The card the guests are behind (`None`: the first Wi-Fi card that can be an access point).
     pub interface: Option<String>,
-    /// Name of the Wi-Fi network (1–32 bytes; empty: the device's name). A cable has none.
+    /// Name of the Wi-Fi network (1–32 bytes; empty: "Ultar" and the end of the card's address,
+    /// [`Hotspot::network`]). A cable has none.
     pub ssid: String,
     /// Its band.
     pub band: HotspotBand,
@@ -106,6 +107,9 @@ pub struct Hotspot {
     pub interface: Option<String>,
     /// This device's address there (`10.42.0.1/24`).
     pub address: Option<String>,
+    /// The name of the Wi-Fi network in the air.
+    #[serde(default)]
+    pub network: Option<String>,
     /// There is a way to the internet to share.
     pub internet: bool,
     /// The devices that use it.
@@ -141,7 +145,13 @@ pub struct HotspotPasswordReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $(impl Message for $t { const VERSION: u16 = 1; })* };
 }
-version_one!(HotspotSettings, Hotspot, SetHotspot, HotspotPassword, HotspotPasswordReply);
+version_one!(
+    HotspotSettings,
+    Hotspot,
+    SetHotspot,
+    HotspotPassword,
+    HotspotPasswordReply
+);
 
 impl Topic for Hotspot {
     const TOPIC: &'static str = "net.hotspot";
@@ -190,7 +200,10 @@ mod tests {
         };
         assert_eq!(decode::<SetHotspot>(&encode(&set).unwrap()).unwrap(), set);
         assert!(!format!("{set:?}").contains("Sesam"));
-        assert_eq!((Hotspot::TOPIC, SetHotspot::METHOD), ("net.hotspot", "set_hotspot"));
+        assert_eq!(
+            (Hotspot::TOPIC, SetHotspot::METHOD),
+            ("net.hotspot", "set_hotspot")
+        );
         assert_eq!(HotspotPassword::METHOD, "hotspot_password");
     }
 }

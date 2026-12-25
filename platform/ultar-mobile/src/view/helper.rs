@@ -41,9 +41,11 @@ fn outcome(outcome: StepOutcome) -> (&'static str, Tone, IconId) {
     match outcome {
         StepOutcome::Done => ("mobile.helper.step.done", Tone::Success, IconId::Check),
         StepOutcome::Failed => ("mobile.helper.step.failed", Tone::Danger, IconId::Error),
-        StepOutcome::NotConfirmed => {
-            ("mobile.helper.step.unconfirmed", Tone::Warning, IconId::Warning)
-        }
+        StepOutcome::NotConfirmed => (
+            "mobile.helper.step.unconfirmed",
+            Tone::Warning,
+            IconId::Warning,
+        ),
         StepOutcome::NotAllowed => ("mobile.helper.step.refused", Tone::Danger, IconId::Error),
     }
 }
@@ -107,7 +109,11 @@ fn wide() -> Sizing {
 
 /// An empty conversation: what the helper is for, and a few requests to start with.
 fn welcome(b: &mut Builder<'_>, list: NodeId) -> Result<(), UiError> {
-    b.add(list, small_wrap(Label::key("mobile.helper.empty")), Sizing::AUTO)?;
+    b.add(
+        list,
+        small_wrap(Label::key("mobile.helper.empty")),
+        Sizing::AUTO,
+    )?;
     for (i, key) in EXAMPLES.iter().enumerate() {
         let example = Button::new(Label::key(*key)).icon(IconId::Spark);
         b.click(list, example, wide(), Click::HelperExample(i))?;
@@ -231,7 +237,6 @@ pub fn notice(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiErr
         return Ok(());
     };
     let card = b.add(root, Card::new().floating().flex(bubble()), Sizing::AUTO)?;
-    b.built.beside.notice = Some(card);
     proposal(b, card, text)
 }
 
@@ -259,10 +264,18 @@ fn ask(b: &mut Builder<'_>, root: NodeId, helper: &Helper) -> Result<(), UiError
 /// What the person should know before they ask: the helper only explains, or nothing is kept.
 fn notes(b: &mut Builder<'_>, list: NodeId, helper: &Helper) -> Result<(), UiError> {
     if helper.acts != Some(true) {
-        b.add(list, small_wrap(Label::key("mobile.helper.acts_off")), Sizing::AUTO)?;
+        b.add(
+            list,
+            small_wrap(Label::key("mobile.helper.acts_off")),
+            Sizing::AUTO,
+        )?;
     }
     if helper.incognito {
-        b.add(list, small_wrap(Label::key("mobile.helper.incognito")), Sizing::AUTO)?;
+        b.add(
+            list,
+            small_wrap(Label::key("mobile.helper.incognito")),
+            Sizing::AUTO,
+        )?;
     }
     Ok(())
 }

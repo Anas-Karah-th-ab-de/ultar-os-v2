@@ -2,7 +2,8 @@
 
 use super::{
     valid_name, ConfineFile, ProfileStart, ServiceFile, SpecError, COMPUTE_SERVICES,
-    DEVICE_NODE_SERVICES, MAX_DESCRIPTION, MAX_LIST, MAX_PROFILES, MAX_TIMEOUT_MS, SYSTEM_PROFILE,
+    DEVICE_CONSENT_SERVICES, DEVICE_NODE_SERVICES, MAX_DESCRIPTION, MAX_LIST, MAX_PROFILES,
+    MAX_TIMEOUT_MS, SYSTEM_PROFILE,
 };
 use std::collections::BTreeMap;
 
@@ -61,13 +62,15 @@ pub(super) fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
 
 /// The rights only named services may keep, and `root_on_linux` only with a user of its own.
 pub(super) fn check_rights(confine: &ConfineFile, name: &str) -> Result<(), SpecError> {
-    let computes = confine.rights.iter().any(|r| r == "compute");
-    if computes && !COMPUTE_SERVICES.contains(&name) {
-        return Err(SpecError::Right("compute".to_owned()));
-    }
-    let sets_nodes = confine.rights.iter().any(|r| r == "device_nodes");
-    if sets_nodes && !DEVICE_NODE_SERVICES.contains(&name) {
-        return Err(SpecError::Right("device_nodes".to_owned()));
+    let internal: [(&str, &[&str]); 3] = [
+        ("compute", &COMPUTE_SERVICES),
+        ("device_nodes", &DEVICE_NODE_SERVICES),
+        ("device_consent", &DEVICE_CONSENT_SERVICES),
+    ];
+    for (right, holders) in internal {
+        if confine.rights.iter().any(|r| r == right) && !holders.contains(&name) {
+            return Err(SpecError::Right(right.to_owned()));
+        }
     }
     crate::spec_devices::check(&confine.rights, &confine.geraete, name)?;
     if confine.root_on_linux && confine.user.is_none() {

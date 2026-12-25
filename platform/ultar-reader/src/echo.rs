@@ -33,7 +33,10 @@ fn word_before(text: &[char], at: usize) -> String {
 /// The line `at` stands in, and its number.
 fn line_at(text: &[char], at: usize) -> (usize, String) {
     let at = at.min(text.len());
-    let start = text[..at].iter().rposition(|c| *c == '\n').map_or(0, |i| i + 1);
+    let start = text[..at]
+        .iter()
+        .rposition(|c| *c == '\n')
+        .map_or(0, |i| i + 1);
     let len = text[start..].iter().position(|c| *c == '\n');
     let end = len.map_or(text.len(), |l| start + l);
     let number = text[..at].iter().filter(|c| **c == '\n').count();
@@ -116,7 +119,10 @@ mod tests {
             echo("Hallo", at(5), "Hall", at(4)),
             Echo::Deleted("o".into())
         );
-        assert_eq!(echo("Hallo", at(5), "", at(0)), Echo::Deleted("Hallo".into()));
+        assert_eq!(
+            echo("Hallo", at(5), "", at(0)),
+            Echo::Deleted("Hallo".into())
+        );
         // one of several equal letters
         assert_eq!(echo("aaa", at(3), "aa", at(2)), Echo::Deleted("a".into()));
     }

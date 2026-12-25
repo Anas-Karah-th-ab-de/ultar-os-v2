@@ -25,7 +25,7 @@ impl App {
         self.edit.leave = to;
         let now = self.edit.steps.now;
         if self.edit.ask.is_none() && !again && self.edit.writing.saves.covers(now, ()) {
-            return Ok(());
+            return self.save_shown();
         }
         self.ask = None;
         self.edit.ask = Some(EditAsk::Leave);
@@ -120,8 +120,7 @@ impl App {
         self.view.start_page = doc.uri.as_deref().map_or(0, place::page_of);
         if doc.read_error.is_none() {
             if let Some(u) = &doc.uri {
-                self.recents
-                    .remember(&self.data, place::without_page(u));
+                self.recents.remember(&self.data, place::without_page(u));
             }
         }
         self.doc = doc;

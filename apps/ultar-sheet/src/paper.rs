@@ -1,4 +1,4 @@
-//! A sheet on paper (OFFEN-PLAN 11.20, `docs/integration/ultar-print.md`): the used part of
+//! A sheet on paper (OFFEN-PLAN 11.20, `docs/archiv/integration/ultar-print.md`): the used part of
 //! the shown sheet with its column widths, row heights, colours and number formats. It stands
 //! upright, or lies when it is wider; a little too wide it is made smaller; wider still it
 //! goes on beside itself on further pages. Frozen rows and columns come back on every page.

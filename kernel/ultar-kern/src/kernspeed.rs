@@ -129,12 +129,14 @@ pub enum Src {
     TcpTimeout,
     /// A device bound to a driver process sent an interrupt (`svcdev/pci.rs`).
     Geraet,
+    /// The kernel wrote a line into its log.
+    Log,
 }
 
 /// The names of [`Src`] in its order, as `/proc/ultar/gruppen` prints them.
-const SRC_NAMES: [&str; 20] = [
+const SRC_NAMES: [&str; 21] = [
     "rohr-hinein", "rohr-heraus", "rohr-ende", "eventfd", "timerfd", "epoll-ctl", "schliessen", "deskriptor-neu", "unix-lauscher", "unix-verbinden",
-    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff",
+    "signal", "eingabe", "eingabe-einspeisen", "bluetooth", "ton", "kamera", "udp", "tcp", "tcp-frist", "pci-griff", "protokoll",
 ];
 /// Events reported since the start, by source.
 static EVENTS: [AtomicU64; SRC_NAMES.len()] = [const { AtomicU64::new(0) }; SRC_NAMES.len()];

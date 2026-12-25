@@ -2,8 +2,12 @@
 //! network around the device.
 
 use super::NetService;
+use crate::calls::WifiSide;
+use crate::hotspot::air::Radio;
 use crate::hotspot::{share_of, Scene};
 use crate::names::Upstream;
+use crate::wifi::host::Plan;
+use crate::wifi::Command;
 use std::sync::Arc;
 use std::time::Instant;
 use ultar_bus::messages::net::{HotspotPassword, HotspotPasswordReply, NetOutcome, SetHotspot};
@@ -15,6 +19,16 @@ use ultar_svckit::Bus;
 /// Whether the devices behind `i` are guests: their card is no network this device is in.
 pub(super) fn guests(i: &Interface) -> bool {
     share_of(i) != Share::No
+}
+
+impl Radio for WifiSide {
+    fn on(&self) -> bool {
+        self.radio_on() != Some(false)
+    }
+
+    fn host(&self, number: u64, plan: Option<Plan>) {
+        self.send(Command::Host(number, plan));
+    }
 }
 
 impl NetService {
@@ -50,6 +64,7 @@ impl NetService {
         };
         let scene = Scene {
             kernel: &self.interfaces,
+            radio: &self.wifi,
             list,
             internet,
             names,

@@ -8,11 +8,13 @@ mod slow;
 
 use common::*;
 use slow::{World, SLOW};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_doc::action::Out;
 use ultar_doc::dialogs::Ask;
 use ultar_doc::state::Doc;
 use ultar_doc::App;
+use ultar_ui::widgets::Label;
 
 /// A window on a handed-over file with "alt" in it and "neu " typed before.
 fn opened(tag: &str) -> (World, App) {
@@ -96,4 +98,59 @@ fn changes_given_up_for_another_document_stay_when_none_is_chosen() {
         matches!(a.ask, Some(Ask::Unsaved { .. })),
         "and asked about"
     );
+}
+
+/// The text of `key` about the file `name` in the window's language.
+fn line(a: &App, key: &str, name: &str) -> String {
+    let label = Label::key_with(key, &[("name", name)]);
+    label.resolve(a.ui.translator()).into_owned()
+}
+
+/// Whether the screen reader finds `wanted` in the window (the status line is one text).
+fn shows(a: &mut App, wanted: &str) -> bool {
+    let nodes = a.ui.a11y_tree().into_iter().filter_map(|n| n.name);
+    let mut texts = nodes.map(|l| l.resolve(a.ui.translator()).into_owned());
+    texts.any(|t| t.contains(wanted))
+}
+
+/// The turns of the window until its status line says `wanted`.
+fn says(a: &mut App, wanted: &str) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !shows(a, wanted) {
+        assert!(Instant::now() < end, "never said {wanted}");
+        std::thread::sleep(Duration::from_millis(5));
+        a.poll_saves().unwrap();
+    }
+}
+
+/// A save that takes its time is told of in the status line; when the window waits for it, the
+/// line says so, and what became of it takes its place.
+#[test]
+fn a_save_that_takes_its_time_is_told_of() {
+    let (w, mut a) = opened("doc-tell");
+    let saving = line(&a, "doc.saving", "doc.docx");
+    w.hold.store(true, Ordering::Relaxed);
+    chord(&mut a, 's');
+    says(&mut a, &saving);
+    type_text(&mut a, "mehr ");
+    assert!(
+        shows(&mut a, &saving),
+        "typing takes the last message away, not this"
+    );
+    w.hold.store(false, Ordering::Relaxed);
+    ended(&mut a);
+    let saved = line(&a, "doc.saved", "doc.docx");
+    assert!(shows(&mut a, &saved) && !shows(&mut a, &saving));
+    chord(&mut a, 's');
+    ended(&mut a);
+    // the PDF of the document, and the window waits for it
+    w.hold.store(true, Ordering::Relaxed);
+    a.ask_name(ultar_doc::dialogs::Purpose::Pdf).unwrap();
+    a.picked_save(w.kept(), "doc.pdf").unwrap();
+    a.close_requested().unwrap();
+    let closing = line(&a, "doc.saving.close", "doc.pdf");
+    says(&mut a, &closing);
+    w.hold.store(false, Ordering::Relaxed);
+    ended(&mut a);
+    assert!(a.take_out().contains(&Out::Close));
 }

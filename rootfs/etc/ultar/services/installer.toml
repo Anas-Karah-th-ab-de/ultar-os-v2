@@ -19,7 +19,7 @@ args = [
     # the mark "writing has begun", for an installer started again after a fault
     "--state", "/run/ultar/installer",
     # remote installation: a spec ultar-fern.conf on the medium's start partition installs without a
-    # screen and restarts (docs/integration/installer-boot.md, "Remote installation")
+    # screen and restarts (docs/archiv/integration/installer-boot.md, "Remote installation")
     "--auto", "ultar-fern.conf",
 ]
 dirs = ["/run/ultar/installer"]

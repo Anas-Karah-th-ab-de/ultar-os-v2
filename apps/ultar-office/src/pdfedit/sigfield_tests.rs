@@ -44,7 +44,10 @@ fn an_empty_signature_field_is_found_and_filled_where_it_stands() {
     assert_eq!((marks.fields.len(), marks.signatures.len()), (2, 1));
     let field = &marks.signatures[0];
     assert!(field.name == "Mieter" && !field.signed);
-    assert_eq!((field.rect, field.size), ([20.0, 20.0, 80.0, 40.0], (60.0, 20.0)));
+    assert_eq!(
+        (field.rect, field.size),
+        ([20.0, 20.0, 80.0, 40.0], (60.0, 20.0))
+    );
     let out = signed(&base).expect("signed");
     assert!(out.starts_with(&base));
     let after = marks_of(&out);
@@ -52,7 +55,10 @@ fn an_empty_signature_field_is_found_and_filled_where_it_stands() {
     assert!(after.signatures[0].signed);
     assert_eq!(colour(&out, 0, 50, 30), (0, 0, 0), "the look is shown");
     let text = String::from_utf8_lossy(&out[base.len()..]).into_owned();
-    assert!(text.contains("/SigFlags 3") && text.contains("/F 132"), "{text}");
+    assert!(
+        text.contains("/SigFlags 3") && text.contains("/F 132"),
+        "{text}"
+    );
     assert!(!text.contains("/Reference"), "nothing is locked: {text}");
     // the signature covers the whole file but its own bytes
     let all = sign::signatures(&out);
@@ -103,7 +109,10 @@ fn a_signature_locks_the_fields_its_field_names() {
     let (name, city, out) = locked("/Action /Include /Fields [(address)]");
     assert!(!name && city);
     let text = String::from_utf8_lossy(&out).into_owned();
-    assert!(text.contains("/Action /Include /Fields [(address)]"), "{text}");
+    assert!(
+        text.contains("/Action /Include /Fields [(address)]"),
+        "{text}"
+    );
     let (name, city, _) = locked("/Action /Exclude /Fields [(address.city)]");
     assert!(name && !city);
     // an empty field locks nothing yet

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Binds every PASS of docs/PRE-PRODUCTION-READINESS.md to a gate (OFFEN-PLAN 7.30 a).
+"""Binds every PASS of docs/referenz/NACHWEISE.md to a gate (OFFEN-PLAN 7.30 a).
 
 A row of the readiness table that says PASS must name its proof: a test script of the repository
 (`tools/kern-test/<x>.sh`, `tools/<...>.sh|.py`, named by file name) or a test program of the kernel image
@@ -19,7 +19,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DOC = os.path.join(ROOT, "docs", "PRE-PRODUCTION-READINESS.md")
+DOC = os.path.join(ROOT, "docs", "referenz", "NACHWEISE.md")
 TOKEN = re.compile(r"`?([A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+|[A-Za-z0-9_.-]+\.(?:sh|py)|[a-z][a-z0-9_-]{3,})`?")
 VERDICT = re.compile(r'"([A-Z][A-Z0-9-]+(?: [A-Z0-9-]+)?): ALLES OK')
 

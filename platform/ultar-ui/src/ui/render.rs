@@ -182,6 +182,10 @@ impl Ui {
             }
             None => p.clear(crate::Color::TRANSPARENT),
         }
+        if let Some(picture) = self.background_picture() {
+            let surface = Rect::new(0.0, 0.0, self.size().w, self.size().h);
+            p.draw_canvas(picture, surface);
+        }
         for step in self.layers.steps.iter().take(end) {
             self.paint_step(p, cx, *step, &region);
         }

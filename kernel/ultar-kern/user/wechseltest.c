@@ -3,6 +3,8 @@
 //                             may open /dev/ultar/wechsel/<name> and when, runs the program (which gets the node as
 //                             its last argument) as the drive service's user, mounts the drive again.
 //                             Ends with "WECHSELTEST: ALLES OK <name>"
+//   wechseltest --geraet …    the same with a drive people buy (geraet-stick.sh): it may know no BLKDISCARD, and what
+//                             it reads where it let go is its own affair – what lies beside that stays all the same
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -50,11 +52,12 @@ static int discards(int fd, off_t end) {
   fine &= ioctl(fd, DISCARD, (void *)8) < 0 && errno == EFAULT;
   fine &= ioctl(fd, SECURE, half) < 0 && errno == EOPNOTSUPP;
   if (!fine) return 1;
-  if (ioctl(fd, DISCARD, half) != 0) return 2;
+  if (ioctl(fd, DISCARD, half) != 0) return errno == EOPNOTSUPP ? 6 : 2;
   if (pread(fd, b, sizeof b, at) != sizeof b) return 3;
+  if (memcmp(a + HALF, b + HALF, HALF)) return 5;
   for (int i = 1; i < HALF; i++)
     if (b[i] != b[0]) return 4;
-  return b[0] == 0xa5 ? 4 : memcmp(a + HALF, b + HALF, HALF) ? 5 : 0;
+  return b[0] == 0xa5 ? 4 : 0;
 }
 
 // The same on a node open for reading only: 0 or the error
@@ -71,6 +74,8 @@ static int discard_readonly(const char *node) {
 }
 
 int main(int argc, char **argv) {
+  int device = argc > 1 && !strcmp(argv[1], "--geraet");
+  argc -= device, argv += device;
   if (argc < 3) return printf("usage: wechseltest <name> <program> [arguments]\n"), 2;
   char at[256], node[256];
   struct stat s;
@@ -102,7 +107,7 @@ int main(int argc, char **argv) {
     _exit(0);
   }
   check(read(p[0], &c, 1) == 1 && c == 'j', "der Dienst oeffnet ihn, er endet mit der Partition");
-  check(read(p[0], &c, 1) == 1 && c == '0', "das Laufwerk gibt Bloecke frei, die daneben bleiben (BLKDISCARD)");
+  check(read(p[0], &c, 1) == 1 && (c == '0' || (device && (c == '4' || c == '6'))), "das Laufwerk gibt Bloecke frei, die daneben bleiben (BLKDISCARD)");
   if (c != '0') printf("       Schritt %c\n", c);
   check(open_as(VOLUMED, node, O_RDWR) == EBUSY, "nur einmal zugleich");
   errno = 0;

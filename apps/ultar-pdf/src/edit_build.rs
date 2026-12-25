@@ -116,7 +116,7 @@ impl App {
             true => "pdf.held.hint",
             false => "pdf.held.hint_move",
         });
-        if let Some(key) = self.edit.status.or(how) {
+        if let Some(key) = self.saving_said().or(self.edit.status).or(how) {
             self.hint(bar, key)?;
         }
         Ok(())

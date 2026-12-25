@@ -142,6 +142,14 @@ pub mod isolation {
             }
         }
     }
+
+    /// `isolation/links.rs`: whose links on a disk belong to an app.
+    pub mod links {
+        /// The user ids of apps begin at 20000 (`rootfs/etc/ultar/ids.toml`).
+        pub fn of_an_app(owner: u32) -> bool {
+            owner >= 20000
+        }
+    }
 }
 
 /// The addresses of the cards (`dhcp.rs`).
@@ -243,6 +251,7 @@ pub mod drivers {
         use ultar_iwl::frame::Bss;
         use ultar_iwl::Mac;
         pub use ultar_iwl_pcie::dev::{Event, ETH_P_PAE};
+        use ultar_iwl_pcie::host::{Order, Seen};
 
         /// The card as the fuzzer set it up.
         pub struct Card {
@@ -330,6 +339,17 @@ pub mod drivers {
         }
         pub fn try_next_event() -> Option<Event> {
             CARD.lock().events.pop_front()
+        }
+        /// As an access point (`genl/host.rs`) it takes every order and has the other end of its link as a guest.
+        pub fn host(_order: Order) -> Result<(), String> {
+            answer()
+        }
+        pub fn guests() -> Vec<Seen> {
+            let of = |(mac, _, signal_dbm)| Seen { mac, idle_ms: 1000, signal_dbm, open: true };
+            CARD.lock().link.map(of).into_iter().collect()
+        }
+        pub fn may_host(channel: u8) -> bool {
+            (1..=11).contains(&channel)
         }
 
         /// The scan results from now on (fuzzer).

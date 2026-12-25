@@ -1,5 +1,5 @@
 //! Contract of choosing a file or a folder in the Files window ("system picker",
-//! `docs/integration/file-picker.md`): no app asks the person to type a path.
+//! `docs/archiv/integration/file-picker.md`): no app asks the person to type a path.
 //!
 //! An app that needs a place starts Files with a request in the URI
 //! ([`request_uri`], `launcher.start`): Files opens as a picker – the person
@@ -253,7 +253,10 @@ mod tests {
         assert_eq!(split_places(&own), (own.as_str(), None));
         let odd = with_places(&asked, &["../x".to_owned(), "Trash".to_owned()]);
         assert_eq!(split_places(&odd), (asked.as_str(), Some(Vec::new())));
-        assert_eq!(split_places("files://home/a&in=b"), ("files://home/a&in=b", None));
+        assert_eq!(
+            split_places("files://home/a&in=b"),
+            ("files://home/a&in=b", None)
+        );
     }
 
     #[test]

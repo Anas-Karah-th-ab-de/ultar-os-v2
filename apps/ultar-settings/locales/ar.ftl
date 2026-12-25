@@ -35,6 +35,11 @@ app.settings.error.display.invalid = لا يمكن تطبيق هذا التغي�
 app.settings.error.display.settings_unavailable = لم تستجب خدمة الإعدادات.
 app.settings.error.display.not_pending = لا يوجد تغيير ينتظر التأكيد.
 app.settings.error.display.no_compositor = مدير النوافذ غير متصل بخدمة الشاشات.
+app.settings.error.display.no_profile = هذا الملف ليس ملف ألوان لشاشة، أو أنه تالف.
+app.settings.error.display.profile_kind = ملف الألوان هذا مكوَّن من جداول فقط. المدعوم هو الملفات ذات المصفوفة والمنحنيات.
+app.settings.error.display.too_many_profiles = بلغ عدد ملفات الألوان المحفوظة الحدّ الأقصى. احذف أحدها أولاً.
+app.settings.error.display.unknown_profile = لم يعد ملف الألوان هذا موجوداً.
+app.settings.error.display.storage = تعذّر حفظ ملف الألوان أو حذفه.
 app.settings.error.launcher.unknown_app = هذا التطبيق غير مثبَّت.
 app.settings.error.launcher.not_declared = لا يطلب التطبيق هذا الإذن.
 app.settings.error.launcher.not_grantable = لا يمكن منح هذا الإذن لهذا التطبيق.
@@ -226,6 +231,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = غير مدعوم على هذه الشاشة
 app.settings.display.profile = ملف الألوان
 app.settings.display.profile.auto = تلقائي (sRGB)
+app.settings.display.profile.own = بحسب بيانات الشاشة
 app.settings.display.brightness = السطوع
 app.settings.display.brightness_builtin = سطوع الشاشة المدمجة
 app.settings.display.brightness_of = سطوع {name}
@@ -485,7 +491,7 @@ app.settings.status.sound.output = المخرج
 app.settings.status.sound.volume = مستوى الصوت
 app.settings.status.sound.muted = كتم الصوت
 
-## الإعدادات › الترابط (docs/ui/mesh.md)
+## الإعدادات › الترابط (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = الترابط غير متاح
 app.settings.mesh.toggle.sub = أجهزتك تجد بعضها وتنقل العمل بينها. لا يصل شيء دون موافقتك.
 app.settings.mesh.off = الترابط متوقّف: لا منفذ مفتوح ولا يرى هذا الجهازَ أيُّ جهاز. الأجهزة المقترنة تبقى مقترنة.
@@ -597,7 +603,7 @@ app.settings.mesh.label.control = التحكّم
 app.settings.mesh.label.compute = قدرة الحساب
 app.settings.mesh.label.model = نموذج المساعد
 
-## الإعدادات › المساعد: النموذج السحابي (docs/integration/ultar-llm-cloud.md)
+## الإعدادات › المساعد: النموذج السحابي (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = النموذج السحابي، كخيار أخير
 app.settings.cloud.sub = يُستعمل فقط ما دام لا هذا الجهاز ولا جهاز مقترن يملك نموذجًا لغويًا. بمفتاحك الخاص وعلى حسابك.
 app.settings.cloud.leaves = يُرسَل طلبك وقائمة أدوات المساعد إلى المزوّد
@@ -733,7 +739,7 @@ app.settings.voice.test.missed = لم تُسمع
 app.settings.voice.test.button = اختبار
 app.settings.voice.privacy = ما يبقى على الجهاز
 app.settings.voice.privacy.sub = لا يُسجَّل شيء قبل كلمة التنبيه. يُحلَّل الكلام على هذا الجهاز ولا يُخزَّن؛ تبقى كلماتك المدرَّبة فقط.
-## الإعدادات › تطبيقات من أنظمة أخرى (docs/FREMD-APPS.md)
+## الإعدادات › تطبيقات من أنظمة أخرى (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = تطبيقات من أنظمة أخرى
 app.settings.foreign.intro = تعمل برامج لينكس هنا، كلٌّ في خلية معزولة خاصة به. لم تفحص KM Code Craft أيّاً منها.
 app.settings.foreign.unavailable = خدمة التطبيقات من الأنظمة الأخرى لا تجيب
@@ -1511,3 +1517,40 @@ app.settings.apptest.weight.medium = مهم
 app.settings.apptest.weight.low = مستحسن
 app.settings.apptest.weight.info = ملاحظة
 app.settings.apptest.unavailable = لا يوجد وضع فحص على هذا الجهاز
+app.settings.net.share = مشاركة الإنترنت
+app.settings.net.share.sub = تستخدم أجهزة أخرى اتصال هذا الجهاز.
+app.settings.net.share.switch = المشاركة
+app.settings.net.share.off = متوقفة
+app.settings.net.share.starting = لحظة: يتحقق الجهاز من أن المنفذ غير مستخدم.
+app.settings.net.share.on = تعمل. يصل الضيوف إلى الإنترنت، لا إلى شبكتك ولا إلى هذا الجهاز.
+app.settings.net.share.on.lan = تعمل. يصل الضيوف إلى الإنترنت وإلى شبكتك، لا إلى هذا الجهاز.
+app.settings.net.share.offline = تعمل، لكن هذا الجهاز نفسه غير متصل بالإنترنت الآن.
+app.settings.net.share.no_card = يحتاج هذا الجهاز لذلك إلى منفذ شبكة ثانٍ.
+app.settings.net.share.in_use = يأتي اتصالك أنت بالإنترنت عبر هذا المنفذ. اختر منفذًا آخر.
+app.settings.net.share.other_router = يوزّع موجِّه العناوين على هذا الكابل أصلًا. لا مشاركة هنا.
+app.settings.net.share.no_cable = صِل كابلًا، وتبدأ المشاركة بعدها من تلقاء نفسها.
+app.settings.net.share.radio_off = الواي فاي مُطفأ. شغِّله، وتبدأ المشاركة بعدها من تلقاء نفسها.
+app.settings.net.share.no_access_point = لا تستطيع بطاقة الواي فاي هذه تقديم شبكة خاصة بها هنا، أو ليس في هذا النطاق.
+app.settings.net.share.refused = لم ينجح ذلك. أوقف المشاركة ثم شغِّلها مجددًا.
+app.settings.net.share.port = منفذ الضيوف
+app.settings.net.share.port.sub = صِل به الجهاز الآخر، أو يتصل هو عبر الواي فاي.
+app.settings.net.share.port.cable = كابل ({ $interface })
+app.settings.net.share.port.wifi = واي فاي ({ $interface })
+app.settings.net.share.lan = افتح شبكتك أيضًا
+app.settings.net.share.lan.sub = يصل الضيوف عندئذٍ إلى الطابعة والأجهزة الأخرى لديك.
+app.settings.net.share.start = التشغيل عند بدء الجهاز
+app.settings.net.share.start.sub = وإلا تنتهي المشاركة عند إيقاف الجهاز.
+app.settings.net.share.wifi = واي فاي للضيوف
+app.settings.net.share.wifi.default = يختار هذا الجهاز الاسم وكلمة المرور.
+app.settings.net.share.wifi.show = إظهار كلمة المرور
+app.settings.net.share.wifi.hide = إخفاء كلمة المرور
+app.settings.net.share.wifi.edit = تغيير…
+app.settings.net.share.wifi.text = ما تتركه فارغًا يبقى كما هو. على الأجهزة المتصلة أن تتصل من جديد بعد ذلك.
+app.settings.net.share.wifi.password = كلمة مرور جديدة
+app.settings.net.share.wifi.error = تحتاج كلمة المرور إلى 8 حتى 63 حرفًا لاتينيًا أو رقمًا أو رمزًا.
+app.settings.net.share.band = نطاق التردد
+app.settings.net.share.band.auto = تلقائي
+app.settings.net.share.band.ghz24 = ‏2.4 غيغاهرتز
+app.settings.net.share.band.ghz5 = ‏5 غيغاهرتز
+app.settings.net.share.nobody = لم يتصل أي جهاز بعد.
+app.settings.net.share.guest = جهاز بلا اسم

@@ -8,8 +8,8 @@ use std::time::Duration;
 use ultar_bus::messages::init::{Energy, Power as InitPower, PowerAction};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::power::{
-    ActionOutcome, ActionReply, PowerActions, PowerOff, PowerProfile, PowerState, Restart,
-    Suspend, Torch, TorchReply, Vibrate, VibrateReply, SERVICE,
+    ActionOutcome, ActionReply, PowerActions, PowerOff, PowerProfile, PowerState, Restart, Suspend,
+    Torch, TorchReply, Vibrate, VibrateReply, SERVICE,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, PersonValues};
@@ -143,7 +143,9 @@ impl PowerService {
     fn read_settings(&self, bus: &Bus<'_, Self>) {
         let _ = bus.later(|client| {
             let get = |key: &str| {
-                let get = Get { key: key.to_owned() };
+                let get = Get {
+                    key: key.to_owned(),
+                };
                 client.call(&get, SETTING_WAIT).ok()?.value
             };
             let values: Vec<_> = saving::KEYS

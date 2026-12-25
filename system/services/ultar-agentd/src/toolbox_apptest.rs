@@ -134,6 +134,9 @@ mod tests {
         let line = "[urgent] http://shop.test/.env: Everyone can read /.env. Take the file out";
         assert!(said.contains(line), "{said}");
         assert!(said.contains("shop.test (10.0.0.7) :80\nThe test is complete, 12 requests"));
-        assert!(!said.contains("apptest.") && !said.contains("{arg"), "{said}");
+        assert!(
+            !said.contains("apptest.") && !said.contains("{arg"),
+            "{said}"
+        );
     }
 }

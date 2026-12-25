@@ -77,12 +77,13 @@ fn an_open_file_a_changeable_copy_or_a_bad_name_is_no_draft() {
         ("a file on the disk", File::open(&secret).unwrap().into()),
         ("not sealed", memory(b"x", SealFlags::empty())),
         ("can be written", memory(b"x", whole() - SealFlags::WRITE)),
-        ("can be shortened", memory(b"x", whole() - SealFlags::SHRINK)),
+        (
+            "can be shortened",
+            memory(b"x", whole() - SealFlags::SHRINK),
+        ),
     ];
     for (what, fd) in &bad {
-        let asked = w
-            .editor
-            .call_with_fds(&call("a.txt"), &[fd.as_fd()], WAIT);
+        let asked = w.editor.call_with_fds(&call("a.txt"), &[fd.as_fd()], WAIT);
         assert!(refused(asked, ERROR_INVALID), "{what}");
     }
     let good = memory(b"x", whole());

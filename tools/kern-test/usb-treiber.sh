@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/integration/usb-treiber.md):
+# The USB host controller driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/usb-treiber.md):
 # the switch \ultar\treiberprozess names the xHCI controller 1b36:000d, the kernel binds no driver to
 # it, and ultar-usbtreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; a
 # boot keyboard and a boot mouse reach the kernel as virtual input devices (/dev/ultar/uinput).
@@ -32,7 +32,7 @@
 #    restarted driver serves the same node, the node goes when the controller is taken away
 #    (`usbproz bt`);
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
-#    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
+#    bridge as a disk of the kernel's block layer (docs/archiv/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
 #    stick pulled (a read fails at once, its mount goes, OFFEN-PLAN 9.10d) and plugged in again as a new disk, the driver killed and restarted –
 #    with one processor (the waiting processor runs the driver itself) and with two;
@@ -153,10 +153,14 @@ QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
   "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
 for pair in "3:-> /dev/ultar/pcm-usb0 (nur ausgabe, treiberprozess, tonbruecke)" "3:PCM: ALLES OK" \
-    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK" "3:usbtreiber: tonkarte laeuft: ausgabe 48000 hz"; do
+    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.ton" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber ton: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber ton: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
+# pcmtest opens the output twice in every run (first by itself, then with the input): between the two the driver may see no
+# gap, so each of the three runs starts it once or twice
+n=$(grep -acF -- "usbtreiber: tonkarte laeuft: ausgabe 48000 hz" "$LOG.ton" || true)
+if [ "$n" -ge 3 ] && [ "$n" -le 6 ]; then echo "ok    usb-treiber ton: ausgabe gestartet (x$n)"; else echo "FAIL  usb-treiber ton: ausgabe gestartet (x$n, erwartet 3 bis 6)"; fail=1; fi
 python3 - "$SCRATCH/usb.wav" <<'PY' || fail=1
 import math, os, struct, sys
 raw = open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b""

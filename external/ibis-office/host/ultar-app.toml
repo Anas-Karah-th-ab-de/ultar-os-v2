@@ -30,7 +30,7 @@ network     = "none"
 # The bus: the service program below offers the service `office` to the local helper as
 # `app.office-suite`; who may call it is the bus policy's matter
 # (rootfs/etc/ultar/bus-policy.toml: the helper only). The file window asks the launcher for the
-# system's own choice of a file (`launcher.pick`, docs/integration/file-picker.md); it and the
+# system's own choice of a file (`launcher.pick`, docs/archiv/integration/file-picker.md); it and the
 # starter say which document is open, to go on with it on another device (`mesh.set_activity`,
 # `launcher.file_offer`) - the file goes only when the person asks for it.
 bus         = ["offers:office", "launcher.pick", "fd:launcher.file_offer", "mesh.set_activity"]

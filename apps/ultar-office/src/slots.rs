@@ -199,7 +199,11 @@ mod tests {
         drop(first);
         let found: Vec<Slot> = orphans(&d, Some(doc), "xlsx").collect();
         assert_eq!(found.len(), 1);
-        assert_eq!(orphans(&d, Some(doc), "xlsx").count(), 0, "taken by this one");
+        assert_eq!(
+            orphans(&d, Some(doc), "xlsx").count(),
+            0,
+            "taken by this one"
+        );
         assert_eq!(orphans(&d, None, "xlsx").count(), 0, "another document");
         drop(found);
         assert_eq!(orphans_of_any(&d, "xlsx").count(), 1);

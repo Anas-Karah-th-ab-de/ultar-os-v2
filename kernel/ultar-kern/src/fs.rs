@@ -18,7 +18,7 @@ use spin::Mutex;
 mod fs_exfat;
 #[path = "fs_late.rs"]
 pub mod fs_late;
-pub use fs_late::{ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
+pub use fs_late::{eject, ejected_text, mount_again, mount_late, persons_drive, poll as late_poll, seen_at_start, taken_out, unmount, FILES_GROUP};
 
 /// Files written to their disk piece by piece.
 #[path = "fs_piece.rs"]
@@ -1386,6 +1386,11 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     stored
 }
 
+/// Whether the kernel makes what is at `path` when somebody asks: nothing is ever stored there.
+pub fn is_made(path: &str) -> bool {
+    path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path)
+}
+
 /// Makes the file at `path`, or empties it (`open` with `O_CREAT` or `O_TRUNC`): not on the medium by
 /// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
 /// The kernel's control files hold nothing to empty.
@@ -1395,8 +1400,7 @@ pub fn store_empty(path: &str) -> Result<(), i64> {
         crate::ftime::touch(path);
         crate::bigfile::forget(path);
     }
-    let control = path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path);
-    if control { Ok(()) } else { stored }
+    if is_made(path) { Ok(()) } else { stored }
 }
 
 /// A same-length overwrite of a file on the installation medium's `ULTAR-INSTALL` partition
@@ -1419,7 +1423,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     const EROFS: i64 = 30;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
     // control files are written directly (syscall::control_write); nothing is ever stored there
-    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || crate::devices::sysfs::is_tree(path) {
+    if is_made(path) {
         return Err(-ENOSPC);
     }
     if tmpfs::is_private(path) {

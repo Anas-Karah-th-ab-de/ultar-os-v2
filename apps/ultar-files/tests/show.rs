@@ -48,5 +48,8 @@ fn a_file_that_is_gone_is_said_and_its_folder_shown() {
     let (app, _) = app(&root, Mode::Window, Lang::De, Some(&uri));
     assert!(app.state.folder.parts.is_empty() && app.state.selected.is_empty());
     let notice = app.state.notice.clone().unwrap();
-    assert_eq!((notice.key, notice.name.as_str()), ("files.notice.gone", "weg.pdf"));
+    assert_eq!(
+        (notice.key, notice.name.as_str()),
+        ("files.notice.gone", "weg.pdf")
+    );
 }

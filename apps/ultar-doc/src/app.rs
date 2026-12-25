@@ -336,7 +336,7 @@ impl App {
             text.push(' ');
             text.push_str(&tr.t("doc.dirty"));
         }
-        if let Some(m) = &self.message {
+        if let Some(m) = self.saving_said().as_ref().or(self.message.as_ref()) {
             text.push_str("  \u{b7}  ");
             text.push_str(&m.resolve(tr));
         }

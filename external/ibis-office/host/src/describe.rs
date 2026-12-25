@@ -47,7 +47,10 @@ pub fn page(line: &str, id: u64) -> Result<(Vec<Described>, Option<String>), Fai
 /// One tool of the list; `None` when its name is none the contract knows. A tool that does not
 /// say that it only reads counts as one that changes.
 fn described(tool: &Value) -> Option<Described> {
-    let name = tool.get("name")?.as_str().filter(|name| tool_name_ok(name))?;
+    let name = tool
+        .get("name")?
+        .as_str()
+        .filter(|name| tool_name_ok(name))?;
     let reads = tool
         .get("annotations")
         .and_then(|a| a.get("readOnlyHint"))
@@ -63,9 +66,7 @@ fn described(tool: &Value) -> Option<Described> {
         changes: reads != Some(true),
         document: required.is_some_and(|names| names.iter().any(|n| n == HANDLE)),
         about: clean(about.unwrap_or_default(), MAX_ABOUT),
-        schema: schema
-            .filter(|s| s.len() <= MAX_SCHEMA)
-            .unwrap_or_default(),
+        schema: schema.filter(|s| s.len() <= MAX_SCHEMA).unwrap_or_default(),
     })
 }
 
@@ -145,7 +146,12 @@ mod tests {
             (&asked["method"], &asked["params"]["cursor"]),
             (&json!("tools/list"), &json!("two"))
         );
-        for bad in ["", "{}", r#"{"id":1,"result":{}}"#, r#"{"id":2,"result":{"tools":[]}}"#] {
+        for bad in [
+            "",
+            "{}",
+            r#"{"id":1,"result":{}}"#,
+            r#"{"id":2,"result":{"tools":[]}}"#,
+        ] {
             assert_eq!(page(bad, 1), Err(Failure::Program), "{bad}");
         }
         let no = r#"{"id":1,"error":{"code":-32601,"message":"no method"}}"#;

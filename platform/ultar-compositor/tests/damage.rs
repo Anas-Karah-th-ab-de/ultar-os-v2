@@ -191,8 +191,9 @@ fn arabic_desktop_snapshot() {
         title: "متصفح Ultar – 2 نوافذ".into(),
     });
     web.pump(&mut comp);
+    person_asks(&mut comp);
     web.draw(&mut comp, SurfaceId(1), 0x6f4e2a);
-    // The user clicks the new window's title bar (it opened inactive).
+    // The person clicks the new window's title bar.
     let f = comp.state.windows[1].frame;
     click(&mut comp, f64::from(f.x + f.w / 2), f64::from(f.y + 10));
     web.pump(&mut comp);

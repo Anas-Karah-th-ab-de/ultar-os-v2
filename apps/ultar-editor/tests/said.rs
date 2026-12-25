@@ -25,7 +25,11 @@ fn the_visible_lines_are_read_and_the_caret_is_known() {
         .filter(|n| n.id == page.id && n.part.is_some())
         .collect();
     assert_eq!(plain(&e.ui, lines[0]), "Hallo Welt");
-    assert_eq!(plain(&e.ui, lines[1]), "سطر 1", "the blank line is left out");
+    assert_eq!(
+        plain(&e.ui, lines[1]),
+        "سطر 1",
+        "the blank line is left out"
+    );
     assert!(lines.len() > 5 && lines.len() < 100, "only what is shown");
     assert!(lines.iter().all(|n| page.rect.intersects(&n.rect)));
     assert_eq!(e.ui.a11y_caret(lines[0]), Some((0, 0)));
@@ -45,6 +49,9 @@ fn the_visible_lines_are_read_and_the_caret_is_known() {
     let tree = e.ui.a11y_tree();
     let blank = tree.iter().find(|n| n.id == page.id && n.part == Some(1));
     let blank = blank.unwrap();
-    assert_eq!((plain(&e.ui, blank), blank.state.focused), (String::new(), true));
+    assert_eq!(
+        (plain(&e.ui, blank), blank.state.focused),
+        (String::new(), true)
+    );
     let _ = std::fs::remove_dir_all(dir);
 }

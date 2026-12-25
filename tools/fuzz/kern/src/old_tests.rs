@@ -111,8 +111,9 @@ fn names(img: &Path, model: &mut Model) {
             fs.write_file(&name, &bytes(i % 40, i)).unwrap();
             model.insert(name, bytes(i % 40, i));
         }
-        fs.symlink("kurz", "ordner/datei1").unwrap();
-        fs.symlink("lang", &long).unwrap();
+        // (one of the system, one an app made: owner and group stand in the inode, past 16 bits too)
+        fs.symlink("kurz", "ordner/datei1", (0, 0)).unwrap();
+        fs.symlink("lang", &long, (70_001, 20_002)).unwrap();
     });
     step(img, model, "moved", |fs, model| {
         fs.rename_dir("viele", "ordner/bewegt").unwrap();
@@ -123,8 +124,8 @@ fn names(img: &Path, model: &mut Model) {
         }
         fs.link("ordner/datei2", "zweiter-name").unwrap();
         model.insert("zweiter-name".into(), model["ordner/datei2"].clone());
-        assert_eq!(fs.link_at("kurz").as_deref(), Some("ordner/datei1"));
-        assert_eq!(fs.link_at("lang").as_deref(), Some(long.as_str()));
+        assert_eq!(fs.link_at("kurz"), Some(("ordner/datei1".into(), 0, 0)));
+        assert_eq!(fs.link_at("lang"), Some((long.clone(), 70_001, 20_002)));
         // by name alone where there is a journal, else the kernel copies
         if let Some(done) = fs.rename_file("ordner/datei3", "ordner/datei4") {
             done.unwrap();
@@ -254,7 +255,9 @@ fn devices_and_pipes_have_no_blocks() {
         // (block 0x0801 and 0x1905 = 2049 and 6405: both of this volume, one taken, one free)
         let cmds = "mknod platte b 8 1\nmknod leitung p\nmknod zeichen c 25 5\nmknod weg b 8 1\n";
         debugfs(&img, cmds, true);
-        on_disk(&img, |fs| fs.symlink("zeiger", "irgendwohin").unwrap());
+        on_disk(&img, |fs| {
+            fs.symlink("zeiger", "irgendwohin", (0, 0)).unwrap();
+        });
         e2fsck(&img, &["-fn"]);
         let before = free_blocks(&img);
         on_disk(&img, |fs| {

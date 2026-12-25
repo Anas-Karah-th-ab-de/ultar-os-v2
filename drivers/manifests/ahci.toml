@@ -12,6 +12,6 @@ description_key = "driver.ahci.description"
 pci_class = ["010601"]
 
 [content]
-# Stage A (docs/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
+# Stage A (docs/archiv/PLAN.md §5.5): the driver is built into the Ultar kernel; the package
 # carries its activation record. Stage B replaces this by a loadable module.
 hal_config = "builtin/ahci.toml"

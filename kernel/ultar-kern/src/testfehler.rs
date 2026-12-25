@@ -17,6 +17,12 @@
 //!                         process (`svcdev/pci/einspeisen.rs`)
 //! `testfehler xhci`     – the first USB controller is told to read memory outside its domain: it gives up
 //!                         (`devices/recover.rs` sets it up again)
+//! `testfehler stumm <vvvv:dddd|bb:dd.f>` – the device forgets what its kernel driver told it, as after a reset nobody
+//!                         ordered (`devices/recover.rs`, the restart of the disk drivers)
+//! `testfehler steckplatz <n>` – slot `n` loses its power behind the kernel's back: QEMU takes the device out at once,
+//!                         as if it had been pulled without a word (`pcie/steck.rs`)
+//! `testfehler schirm`   – a monitor made of memory answers DDC/CI behind screen 0 (`intel_display/helligkeit.rs`)
+//! `testfehler in <ms> …` – one of the faults of a device above, after that time: while a program runs
 //! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
 use core::sync::atomic::Ordering::Relaxed;
@@ -44,6 +50,24 @@ pub fn ausloesen(art: &str) -> bool {
     }
 }
 
+/// A fault ordered for later: when (ms since start) and its words.
+static LATER: spin::Mutex<Option<(u64, alloc::vec::Vec<alloc::string::String>)>> = spin::Mutex::new(None);
+
+/// From the kernel's polling path: the fault ordered with `testfehler in`.
+pub fn poll() {
+    if !AN {
+        return;
+    }
+    let due = {
+        let mut l = LATER.lock();
+        if l.as_ref().is_some_and(|(at, _)| crate::arch::uptime_ms() >= *at) { l.take() } else { None }
+    };
+    let Some((_, words)) = due else { return };
+    let args: alloc::vec::Vec<&str> = words.iter().map(|w| w.as_str()).collect();
+    let done = geraet(&args);
+    crate::kprintln!("[testfehler] {}: {}", args.join(" "), if done { "ausgeloest" } else { "nicht moeglich" });
+}
+
 /// `testfehler geraet …` and `testfehler stand`; `false` as for [`ausloesen`].
 pub fn geraet(args: &[&str]) -> bool {
     match args {
@@ -60,6 +84,17 @@ pub fn geraet(args: &[&str]) -> bool {
             true
         }
         ["xhci"] => crate::drivers::gen_xhci::give_up(),
+        ["schirm"] => {
+            crate::drivers::intel_display::helligkeit::test_monitor();
+            true
+        }
+        ["stumm", id] => crate::start::geraet_adresse(id).is_some_and(crate::devices::recover::mute),
+        ["in", ms, rest @ ..] if !rest.is_empty() => {
+            let Ok(ms) = ms.parse::<u64>() else { return false };
+            *LATER.lock() = Some((crate::arch::uptime_ms() + ms, rest.iter().map(|w| alloc::string::String::from(*w)).collect()));
+            true
+        }
+        ["steckplatz", n] => n.parse().is_ok_and(crate::pcie::pull),
         ["geraet", id, art] => crate::start::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
         _ => false,
     }

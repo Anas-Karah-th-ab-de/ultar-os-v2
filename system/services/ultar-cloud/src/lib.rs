@@ -5,7 +5,7 @@
 //! update channels (if the account's access includes them), the Ultar number, VPN provisioning.
 //! **Device identity:** every device has its own Ed25519 key ([`KeyStore`]); the device id is
 //! derived from the public key, registration and every device session prove possession of the
-//! key to the server (`docs/DEVICE-IDENTITY.md`).
+//! key to the server (`docs/archiv/DEVICE-IDENTITY.md`).
 //! The session token is attached only when one is present and only to the configured server.
 //!
 //! Installation always passes the `ultar_pkg` signature check against the keys built into the

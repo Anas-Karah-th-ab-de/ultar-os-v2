@@ -314,7 +314,7 @@ pub fn dma_alloc(dev: DmaDev, n: usize) -> Option<u64> {
         crate::mem::free_run(a, n as u64);
         return None;
     }
-    crate::apic::without_interrupts(|| ALLOCS.lock().push(Alloc { addr: a, pages: n as u64, dev }));
+    crate::apic::without_interrupts(|| crate::heap::kernel(|| ALLOCS.lock().push(Alloc { addr: a, pages: n as u64, dev })));
     Some(a)
 }
 
@@ -436,7 +436,7 @@ pub fn check_quarantine() -> String {
 }
 
 /// The virtio-rng with a domain of its own (the device the checks may stop), if there is one.
-fn rng() -> Option<DmaDev> {
+pub(super) fn rng() -> Option<DmaDev> {
     crate::apic::without_interrupts(|| {
         DOMAINS
             .lock()
@@ -538,6 +538,7 @@ pub fn text() -> String {
         drop(q);
     });
     super::stopp::text(&mut s);
+    let _ = writeln!(s, "falsche domaene gefunden: {}", super::kontext::found());
     let _ = writeln!(s, "{}", super::fault::line());
     s
 }

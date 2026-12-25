@@ -79,6 +79,11 @@ impl Platform for Card {
         self.bufs.lock().ok()?.insert(addr, b);
         Some(addr)
     }
+    fn dma_reset(&self) {
+        if let Ok(mut bufs) = self.bufs.lock() {
+            bufs.clear();
+        }
+    }
     fn dma_write(&self, addr: u64, bytes: &[u8]) {
         if self.with(addr, bytes.len(), |b, off| b.write_bytes(off, bytes)) != Some(true) {
             say(&format!(
@@ -165,7 +170,7 @@ fn serve(dev: &Device) -> io::Result<()> {
             busy = true;
         }
         // frames of the kernel to the card (while its data queue has room)
-        while station::with(|w| !w.data_q.full()).unwrap_or(false) {
+        while station::with(|w| !w.busy()).unwrap_or(false) {
             let Some(n) = dev.net_fetch(&mut frame)? else {
                 break;
             };
@@ -189,9 +194,10 @@ fn serve(dev: &Device) -> io::Result<()> {
             busy = true;
         }
         let link = station::with(|w| {
-            w.ap.as_ref()
-                .filter(|a| a.authorized)
-                .map(|a| ht::mode(&a.radio).2)
+            let open = w.ap.as_ref().filter(|a| a.authorized);
+            // (as an access point the link is up as long as the network of its own runs)
+            open.map(|a| ht::mode(&a.radio).2)
+                .or(w.hosting.on().then_some(0))
         })
         .flatten();
         if link != last_link {

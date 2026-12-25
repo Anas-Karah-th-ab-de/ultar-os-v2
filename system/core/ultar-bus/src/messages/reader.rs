@@ -1,5 +1,5 @@
 //! Contract of the screen reader (`ultar-reader`, OFFEN-PLAN 1.5, 1.9;
-//! `docs/integration/ultar-reader.md`): whether it reads and whether it has a voice. It is
+//! `docs/archiv/integration/ultar-reader.md`): whether it reads and whether it has a voice. It is
 //! switched on and off by the setting [`SETTING`] and by Super+Alt+S; there is nothing to call.
 //!
 //! | Name | Kind | Retained | Owner |

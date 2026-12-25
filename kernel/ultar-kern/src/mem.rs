@@ -387,6 +387,15 @@ pub(crate) fn free_run(addr: u64, pages: u64) {
     }
 }
 
+/// The run of `pages` at `addr`, which stays alive meanwhile: if its group was removed, the heir has it now
+/// (`heap::inherit`).
+pub(crate) fn inherit_run(addr: u64, pages: u64) {
+    let moved = BUDDY.lock().inherit(addr, groups::heir);
+    if let Some((from, heir)) = moved {
+        groups::hand_over(from, heir, pages * PAGE);
+    }
+}
+
 /// A chunk for the small-object heap: `pages` pages marked with the chunk slot. Not charged (the
 /// objects inside are). `keep_reserve`: do not go below the kernel reserve.
 pub(crate) fn alloc_chunk(pages: u64, slot: u16, keep_reserve: bool) -> Option<u64> {

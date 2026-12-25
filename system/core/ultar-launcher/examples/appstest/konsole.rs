@@ -18,7 +18,7 @@
 //! Each answer is any number of lines `K<n>| <text>` and one last line `K<n>= <ok|fehler> <text>`:
 //! the number keeps answers apart from the kernel's and the services' own lines on the console.
 
-use super::{app, exit_word, output, ui, CALL, WAIT};
+use super::{app, exit_word, output, ui, CALL, RUN, WAIT};
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
@@ -27,16 +27,44 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{Role, Start, Stop};
 use ultar_bus::messages::log::Query;
 use ultar_bus::messages::settings::{Set, SettingValue};
-use ultar_bus::Client;
+use ultar_bus::{Client, ClientOptions};
+
+/// `start` with the sign of the person, for whom the driver acts – asked for as the shell, like
+/// the remote control of the developer access does (`ultar-sshd oeffne`).
+fn signed(start: Start) -> Result<Start, String> {
+    static SHELL: Mutex<Option<Client>> = Mutex::new(None);
+    let mut shell = SHELL.lock().map_err(|e| e.to_string())?;
+    let shell = match &mut *shell {
+        Some(shell) => shell,
+        none => {
+            let socket = format!("{RUN}/bus/desktop.sock");
+            let options = ClientOptions::named("appstest");
+            let client = Client::connect(Path::new(&socket), options);
+            none.insert(client.map_err(|e| format!("{socket}: {e}"))?)
+        }
+    };
+    let deadline = Instant::now() + WAIT;
+    loop {
+        // (the stand-in for the shell may still be starting)
+        let start = start.clone().signed(shell);
+        if start.activation_token.is_some() {
+            return Ok(start);
+        }
+        if Instant::now() > deadline {
+            return Err("the shell gives no sign".into());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
 
 fn start(admin: &Client, id: &str, uri: Option<&str>) -> Result<String, String> {
-    let start = Start {
+    let start = signed(Start {
         app: id.into(),
         role: Role::Ui,
         activation_token: None,
         uri: uri.map(str::to_owned),
         new_window: false,
-    };
+    })?;
     let reply = admin.call(&start, CALL).map_err(|e| e.to_string())?;
     Ok(format!("pid={}", reply.pid))
 }

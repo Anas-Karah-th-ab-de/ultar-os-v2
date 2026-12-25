@@ -38,13 +38,15 @@ bus         = [
     # reader.state: whether the screen reader has a voice for the language.
     "hears:settings.write_state", "hears:reader.state",
     # Drivers and hardware (switch and rollback are confirmed by devd), firmware updates; devices.identity, modem.imei:
-    # the device code, serial number and IMEI on the About page (docs/DEVICE-IDENTITY.md §12: only here and on *#06#
+    # the device code, serial number and IMEI on the About page (docs/archiv/DEVICE-IDENTITY.md §12: only here and on *#06#
     # of the phone – every other app sees just its own per-app id).
     "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check",
     "update.download", "update.apply", "devices.identity", "modem.imei", "hears:devices.capabilities",
     "hears:devices.driver_state", "hears:update.progress", "hears:modem.summary",
     # Displays, sound, camera and microphone (taking back an "Always", OFFEN-PLAN 7.10a), energy.
     "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
+    # a colour profile somebody measured for a display (an ICC file), and taking it away again (OFFEN-PLAN 4.15)
+    "display.add_profile", "display.remove_profile",
     "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
     "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps",
     "audio.routes", "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",

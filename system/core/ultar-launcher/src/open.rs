@@ -283,7 +283,10 @@ mod tests {
         let limit = || std::fs::read_to_string(group.join("memory.max")).unwrap_or_default();
         let (cell, _other) = UnixStream::pair().unwrap();
         let mut app = Instance::new(1, None);
-        assert!(!app.open_more(&Opening::default()), "no cell that takes any");
+        assert!(
+            !app.open_more(&Opening::default()),
+            "no cell that takes any"
+        );
         app.more = Some(Further {
             cell,
             group: Some(group.clone()),
@@ -304,7 +307,11 @@ mod tests {
         assert_eq!(limit(), "");
         let _ = std::fs::remove_dir_all(&group);
         let small = Room { each: 512, most: 1 };
-        assert_eq!((small.of(0), small.of(4)), (512, 512), "never below one's own");
+        assert_eq!(
+            (small.of(0), small.of(4)),
+            (512, 512),
+            "never below one's own"
+        );
     }
 
     fn declared() -> Vec<String> {

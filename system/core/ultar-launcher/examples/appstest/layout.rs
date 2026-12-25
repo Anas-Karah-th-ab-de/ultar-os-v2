@@ -3,7 +3,7 @@
 
 use super::{
     Run, AREAS, ASKING, BEHIND, ETC, FOREIGN, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES,
-    TRUSTED,
+    SHELL, TRUSTED,
 };
 use std::path::{Path, PathBuf};
 
@@ -103,6 +103,17 @@ impl Run {
                 text = text.replacen("args = [", &profile, 1);
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
+        }
+        if self.console {
+            let (name, text) = SHELL;
+            let shell = self
+                .service(text)
+                .replace("/ultar-desktop\"", "/huelldoppel\"");
+            if !shell.contains("/huelldoppel\"") {
+                return Err(format!("{name}.toml: another program than ultar-desktop"));
+            }
+            std::fs::write(services.join(format!("{name}.toml")), shell)
+                .map_err(|e| io(name, e))?;
         }
         let asking = ASKING.iter().filter(|_| self.asks());
         let behind = BEHIND.iter().filter(|_| self.behind);

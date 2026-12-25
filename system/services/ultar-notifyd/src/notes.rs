@@ -332,7 +332,12 @@ mod tests {
     fn buttons_go_back_to_their_sender_only() {
         let mut n = Notes::default();
         let (a, _) = n
-            .post("app.a", post(Urgency::Normal, &["open", "snooze"]), SHOWN, 1)
+            .post(
+                "app.a",
+                post(Urgency::Normal, &["open", "snooze"]),
+                SHOWN,
+                1,
+            )
             .unwrap();
         let (b, _) = n
             .post("app.b", post(Urgency::Normal, &["open"]), SHOWN, 2)
@@ -363,7 +368,10 @@ mod tests {
         };
         let ids = |n: &Notes| n.list().iter().map(|p| p.id).collect::<Vec<_>>();
         let early = add(&mut n, "system.storaged");
-        assert!(n.person(Some("amal")).is_empty(), "it waited for whoever comes");
+        assert!(
+            n.person(Some("amal")).is_empty(),
+            "it waited for whoever comes"
+        );
         let (chat, call) = (add(&mut n, "app.chat"), add(&mut n, "system.calls"));
         let (update, mail) = (add(&mut n, "system.updated"), add(&mut n, "app.mail"));
         assert_eq!(ids(&n), [early, chat, call, update, mail]);
@@ -371,7 +379,10 @@ mod tests {
         // she signs out: hers are closed for everybody else, the update is not hers
         assert_eq!(n.person(None), [early, chat, call]);
         assert_eq!(ids(&n), [update]);
-        assert!(n.take("app.mail").is_empty(), "a button of hers is not for his app");
+        assert!(
+            n.take("app.mail").is_empty(),
+            "a button of hers is not for his app"
+        );
         let later = add(&mut n, "system.storaged");
         assert!(n.person(Some("omar")).is_empty());
         assert_eq!(ids(&n), [update, later]);
@@ -395,7 +406,8 @@ mod tests {
         n.person(Some("amal"));
         for _ in 0..MAX_OPEN {
             n.rate.clear();
-            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1).unwrap();
+            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1)
+                .unwrap();
         }
         n.person(None);
         let update = post(Urgency::High, &[]);
@@ -406,7 +418,8 @@ mod tests {
         for i in 0..2 * MAX_PEOPLE {
             n.person(Some(&format!("p{i}")));
             n.rate.clear();
-            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1).unwrap();
+            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 1)
+                .unwrap();
         }
         assert_eq!(n.away.len(), MAX_PEOPLE);
     }
@@ -419,11 +432,17 @@ mod tests {
                 .unwrap();
         }
         assert_eq!(
-            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 100).err(),
+            n.post("app.a", post(Urgency::Normal, &[]), SHOWN, 100)
+                .err(),
             Some(PostError::TooMany)
         );
-        n.post("app.a", post(Urgency::Normal, &[]), SHOWN, RATE_WINDOW_MS + 1)
-            .unwrap();
+        n.post(
+            "app.a",
+            post(Urgency::Normal, &[]),
+            SHOWN,
+            RATE_WINDOW_MS + 1,
+        )
+        .unwrap();
         // Fill up with high ones from many senders: the low/normal ones go first.
         let mut dropped_total = 0;
         for i in 0..MAX_OPEN {
@@ -458,7 +477,12 @@ mod tests {
             Some(PostError::TooMany)
         );
         assert!(m
-            .post("app.new", post(Urgency::Low, &[]), SHOWN, RATE_WINDOW_MS + 5)
+            .post(
+                "app.new",
+                post(Urgency::Low, &[]),
+                SHOWN,
+                RATE_WINDOW_MS + 5
+            )
             .is_ok());
     }
 

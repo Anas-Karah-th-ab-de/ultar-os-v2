@@ -29,7 +29,10 @@ fn weekly(title: &str) -> Entry {
 fn choose(app: &mut CalendarApp, title: &str) {
     let mut i = 0;
     while !matches!(app.sheet(), Some(Sheet::Event(..))) {
-        assert!(app.node(&Target::Event(i)).is_some() || i < 40, "{title} is not there");
+        assert!(
+            app.node(&Target::Event(i)).is_some() || i < 40,
+            "{title} is not there"
+        );
         if app.node(&Target::Event(i)).is_some() {
             press(app, Target::Event(i));
             if matches!(app.sheet(), Some(Sheet::Event(o, _)) if o.title == title) {
@@ -67,8 +70,14 @@ fn a_new_event_is_typed_and_kept() {
     press(&mut app, field(Field::Keep));
     assert!(app.sheet().is_none(), "kept");
     let kept = books.borrow().events[&1].clone();
-    assert_eq!((kept.title.as_str(), kept.place.as_str()), ("Zahnarzt", "Praxis Dr. Haddad"));
-    assert_eq!((kept.date, kept.start_minute, kept.duration_minutes), (NOW.today, 990, 60));
+    assert_eq!(
+        (kept.title.as_str(), kept.place.as_str()),
+        ("Zahnarzt", "Praxis Dr. Haddad")
+    );
+    assert_eq!(
+        (kept.date, kept.start_minute, kept.duration_minutes),
+        (NOW.today, 990, 60)
+    );
     assert!(says(&mut app, "Zahnarzt") && says(&mut app, "16:30–17:30 · Praxis Dr. Haddad"));
 }
 
@@ -93,12 +102,18 @@ fn a_day_is_chosen_in_the_small_month() {
     press(&mut app, Target::New);
     type_in(&mut app, field(Field::Title), "Reise");
     act(&mut app, field(Field::AllDay), ActionKind::Toggled(true));
-    assert!(app.node(&field(Field::Time(true))).is_none(), "whole days have no times");
+    assert!(
+        app.node(&field(Field::Time(true))).is_none(),
+        "whole days have no times"
+    );
     press(&mut app, field(Field::Day(Pick::To)));
     press(&mut app, field(Field::Month(true)));
     // February 2027 begins on a Monday: the grid's first day is the 1st
     act(&mut app, field(Field::Days), ActionKind::Selected(2));
-    assert!(app.node(&field(Field::Days)).is_none(), "the small month closed");
+    assert!(
+        app.node(&field(Field::Days)).is_none(),
+        "the small month closed"
+    );
     press(&mut app, field(Field::Keep));
     let kept = books.borrow().events[&1].clone();
     assert_eq!((kept.date, kept.duration_minutes), (NOW.today, 30 * 1440));
@@ -118,7 +133,10 @@ fn a_series_asks_which_one_is_meant() {
     press(&mut app, Target::Edit);
     assert!(matches!(app.sheet(), Some(Sheet::Which(true, ..))));
     press(&mut app, Target::One);
-    assert!(app.node(&field(Field::Repeat)).is_none(), "one of a series repeats nothing");
+    assert!(
+        app.node(&field(Field::Repeat)).is_none(),
+        "one of a series repeats nothing"
+    );
     type_in(&mut app, field(Field::Time(true)), "11:00");
     press(&mut app, field(Field::Keep));
     assert_eq!(books.borrow().events[&id].skipped, [NOW.today]);
@@ -133,19 +151,32 @@ fn a_series_asks_which_one_is_meant() {
     type_in(&mut app, field(Field::Title), "Chorprobe");
     press(&mut app, field(Field::Keep));
     let series = books.borrow().events[&id].clone();
-    assert_eq!((series.title.as_str(), series.rule.as_str()), ("Chorprobe", "FREQ=WEEKLY"));
-    assert_eq!(series.skipped, [NOW.today], "the one that moved stays out of it");
+    assert_eq!(
+        (series.title.as_str(), series.rule.as_str()),
+        ("Chorprobe", "FREQ=WEEKLY")
+    );
+    assert_eq!(
+        series.skipped,
+        [NOW.today],
+        "the one that moved stays out of it"
+    );
 }
 
 #[test]
 fn what_was_removed_comes_back() {
     let books = Books::default();
-    books.borrow_mut().add(event("Friseur", on(2027, 1, 5), 900, 30));
+    books
+        .borrow_mut()
+        .add(event("Friseur", on(2027, 1, 5), 900, 30));
     let id = books.borrow_mut().add(weekly("Chor"));
     let mut app = open(Lang::De, WIDE, &books);
     choose(&mut app, "Friseur");
     press(&mut app, Target::Remove);
-    assert_eq!(books.borrow().events.len(), 1, "no question: it can be undone");
+    assert_eq!(
+        books.borrow().events.len(),
+        1,
+        "no question: it can be undone"
+    );
     assert!(says(&mut app, "Der Termin ist gelöscht."));
     undo(&mut app);
     assert!(books.borrow().events.values().any(|e| e.title == "Friseur"));
@@ -162,7 +193,12 @@ fn what_was_removed_comes_back() {
     press(&mut app, Target::Whole);
     assert!(!books.borrow().events.contains_key(&id));
     undo(&mut app);
-    let back = books.borrow().events.values().find(|e| e.title == "Chor").cloned();
+    let back = books
+        .borrow()
+        .events
+        .values()
+        .find(|e| e.title == "Chor")
+        .cloned();
     assert_eq!(back.unwrap().rule, "FREQ=WEEKLY");
 }
 
@@ -175,10 +211,14 @@ LOCATION:Raum 3\r\nORGANIZER;CN=Mona:mailto:mona@example.org\r\nEND:VEVENT\r\nEN
 fn an_invitation_is_shown_before_it_is_taken_and_called_off_again() {
     let books = Books::default();
     let mut app = open(Lang::De, WIDE, &books);
-    app.file("planung.ics", Some(INVITATION.as_bytes())).unwrap();
+    app.file("planung.ics", Some(INVITATION.as_bytes()))
+        .unwrap();
     assert!(says(&mut app, "Planung") && says(&mut app, "Von Mona"));
     assert!(says(&mut app, "Mittwoch, 6. Januar 2027, 14:00–15:00"));
-    assert!(books.borrow().events.is_empty(), "nothing before the answer");
+    assert!(
+        books.borrow().events.is_empty(),
+        "nothing before the answer"
+    );
     press(&mut app, Target::Take);
     assert!(app.sheet().is_none() && says(&mut app, "1 Termin ist übernommen."));
     assert_eq!(books.borrow().events[&1].uid, "abc@example.org");
@@ -201,7 +241,9 @@ fn an_invitation_is_shown_before_it_is_taken_and_called_off_again() {
 #[test]
 fn one_event_or_all_go_into_a_file() {
     let books = Books::default();
-    books.borrow_mut().add(event("Friseur", on(2027, 1, 5), 900, 30));
+    books
+        .borrow_mut()
+        .add(event("Friseur", on(2027, 1, 5), 900, 30));
     books.borrow_mut().add(weekly("Chor"));
     let mut app = open(Lang::De, WIDE, &books);
     choose(&mut app, "Chor");
@@ -213,21 +255,31 @@ fn one_event_or_all_go_into_a_file() {
     assert!(name.ends_with(".ics") && name.contains("Chor"), "{name}");
     assert!(text.contains("RRULE:FREQ=WEEKLY"));
     press(&mut app, Target::Cancel);
-    act(&mut app, Target::More, ActionKind::MenuChosen(ultar_calendar::view::MENU_WRITE));
+    act(
+        &mut app,
+        Target::More,
+        ActionKind::MenuChosen(ultar_calendar::view::MENU_WRITE),
+    );
     let effects = app.effects();
     let [Effect::Save(_, text)] = &effects[..] else {
         panic!("{effects:?}");
     };
     let read = ultar_ical::read::read(text.as_bytes(), berlin(), "x").unwrap();
     assert_eq!(read.events.len(), 2);
-    act(&mut app, Target::More, ActionKind::MenuChosen(ultar_calendar::view::MENU_READ));
+    act(
+        &mut app,
+        Target::More,
+        ActionKind::MenuChosen(ultar_calendar::view::MENU_READ),
+    );
     assert_eq!(app.effects(), [Effect::Choose]);
 }
 
 #[test]
 fn an_address_opens_its_event() {
     let books = Books::default();
-    let id = books.borrow_mut().add(event("Konzert", on(2027, 3, 9), 1200, 120));
+    let id = books
+        .borrow_mut()
+        .add(event("Konzert", on(2027, 3, 9), 1200, 120));
     let mut app = open(Lang::En, WIDE, &books);
     app.open(&format!("calendar://event/{id}"));
     app.poll().unwrap();
@@ -299,7 +351,9 @@ fn without_the_service_the_window_says_so_and_finds_it_again() {
     assert!(says(&mut app, "Der Kalenderdienst antwortet gerade nicht."));
     assert!(!says(&mut app, "Keine Termine"), "nobody knows");
     books.borrow_mut().down = false;
-    books.borrow_mut().add(event("Friseur", on(2027, 1, 5), 900, 30));
+    books
+        .borrow_mut()
+        .add(event("Friseur", on(2027, 1, 5), 900, 30));
     let changed = ultar_calendar::port::Answer::Changed;
     books.borrow_mut().answers.push_back(changed);
     app.poll().unwrap();

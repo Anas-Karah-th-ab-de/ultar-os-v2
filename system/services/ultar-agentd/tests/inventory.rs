@@ -1,4 +1,4 @@
-//! The inventory of the helper's tools (docs/integration/ultar-agentd.md, "Werkzeug-Inventar"):
+//! The inventory of the helper's tools (docs/archiv/integration/ultar-agentd.md, "Werkzeug-Inventar"):
 //! every tool of the list is used once, by the helper's own code, on a real broker that runs the
 //! **shipped** bus policy, against stand-ins for the services. A tool that is listed but not
 //! connected, or whose call the policy refuses, fails here – and a new tool without a line in
@@ -499,7 +499,12 @@ fn without_a_yes_no_confirmed_tool_reaches_its_service() {
                 assert_eq!(*seen.dialogs.lock().unwrap(), [tool.name]);
                 // a password only for what an administrator decides
                 let password = !seen.passwords.lock().unwrap().is_empty();
-                assert_eq!(password, ADMINISTRATIVE.contains(&tool.name), "{}", tool.name);
+                assert_eq!(
+                    password,
+                    ADMINISTRATIVE.contains(&tool.name),
+                    "{}",
+                    tool.name
+                );
                 let calls = seen.calls.lock().unwrap();
                 assert!(
                     !calls.iter().any(|c| c == wanted),
@@ -530,7 +535,13 @@ fn two_questions_are_the_only_ways_to_the_dialog() {
     let helper = Identity::new("system.agentd").unwrap();
     let may = |method: &str| shipped.may_call(&helper, Authenticate::SERVICE, method);
     assert!(may(Authenticate::METHOD) && may(AskConsent::METHOD));
-    for other in ["permission", "memory_forget", "doc_sign", "print", "handoff"] {
+    for other in [
+        "permission",
+        "memory_forget",
+        "doc_sign",
+        "print",
+        "handoff",
+    ] {
         assert!(!may(other), "{other}");
     }
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));

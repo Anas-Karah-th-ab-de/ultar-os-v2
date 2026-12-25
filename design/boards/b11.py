@@ -1,6 +1,6 @@
 # Assistant · what the helper reaches and did: AssistantReach (the switches), AssistantDid (the list, light English),
 # and the helper's own surface: HelperSheet (a finished request with its steps), HelperConfirm (waiting for the person).
-# Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_reach.rs · notes: docs/integration/ultar-agentd.md
+# Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_reach.rs · notes: docs/archiv/integration/ultar-agentd.md
 from gen import *
 from b3 import settings
 W, H = 360, 225

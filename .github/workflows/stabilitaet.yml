@@ -5,7 +5,7 @@
 # ("wackelt") turns this workflow red, even when the main run happened to be green.
 # On the owner's runners: ULTAR_STABIL_RUNNER, else the places for long jobs (ci.yml, "Two places": two hours a night must
 # not hold the runners of the short ones). Never by schedule on hosted ones: five runs take
-# about 600 minutes a night, the private repository's month has 2000 (measured 21.-23.12.2026, docs/integration/ci.md).
+# about 600 minutes a night, the private repository's month has 2000 (measured 21.-23.12.2026, docs/archiv/integration/ci.md).
 # Without an own runner the night counts as missing and the workflow is red; "Run workflow" still runs it hosted.
 name: Stabilitaet
 

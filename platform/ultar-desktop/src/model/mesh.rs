@@ -1,4 +1,4 @@
-//! The mesh as the shell sees it (docs/ui/mesh.md §2.5, §2.6): whether something can be
+//! The mesh as the shell sees it (docs/archiv/ui/mesh.md §2.5, §2.6): whether something can be
 //! continued on another device, what is in front, the choice of devices (board MeshSend)
 //! and the toasts about an offer (board MeshStates: waiting with Cancel, opened, declined,
 //! nobody answered and connection lost with Retry, a file arrived with Open).

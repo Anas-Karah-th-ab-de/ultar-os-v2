@@ -22,10 +22,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{
     Control, ControlReply, Energy, EnergyReply, Power, PowerAction, PowerReply, Status,
-    StatusReply, Switch,
-    ADMIN_METHOD, ERROR_ALREADY, ERROR_PROTECTED, ERROR_SHUTTING_DOWN, ERROR_TOO_SOON,
-    ERROR_UNKNOWN_SERVICE, MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD, TASKS_METHOD,
-    WAKE_METHOD,
+    StatusReply, Switch, ADMIN_METHOD, ERROR_ALREADY, ERROR_PROTECTED, ERROR_SHUTTING_DOWN,
+    ERROR_TOO_SOON, ERROR_UNKNOWN_SERVICE, MAX_SERVICES, SERVICE, SHUTDOWN_METHOD, SWITCH_METHOD,
+    TASKS_METHOD, WAKE_METHOD,
 };
 use ultar_bus::messages::power::PowerProfile;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -33,8 +32,6 @@ use ultar_service::{BusSession, Lifecycle, SessionOptions, StopCause};
 
 /// Pause before the bus is tried again.
 const RETRY: Duration = Duration::from_secs(1);
-/// What the cores prefer, speed or saving (Ultar kernel, `takt.rs`).
-const ENERGY_FILE: &str = "/sys/kernel/ultar/energy";
 
 /// The bus side of init, owned by the main loop.
 pub struct BusLink {
@@ -261,7 +258,10 @@ fn answer_energy(
         return None;
     }
     let _ = request.respond::<Energy>(|energy| {
-        let taken = give_energy(Path::new(ENERGY_FILE), energy.profile);
+        let taken = give_energy(
+            Path::new(ultar_hal_system::ENERGY_PREFERENCE),
+            energy.profile,
+        );
         Ok(EnergyReply { taken })
     });
     None
@@ -398,7 +398,10 @@ mod tests {
     fn the_kernel_gets_the_word_of_the_profile() {
         let file = std::env::temp_dir().join(format!("init-energy-{}", std::process::id()));
         let _ = std::fs::remove_file(&file);
-        assert!(!give_energy(&file, PowerProfile::Saver), "no such file: none is made");
+        assert!(
+            !give_energy(&file, PowerProfile::Saver),
+            "no such file: none is made"
+        );
         assert!(!file.exists());
         for (profile, word) in [
             (PowerProfile::Saver, "saver"),

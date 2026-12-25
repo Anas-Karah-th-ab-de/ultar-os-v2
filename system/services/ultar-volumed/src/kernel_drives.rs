@@ -1,5 +1,5 @@
 //! The drives the Ultar kernel mounts itself below `/media`
-//! (`docs/integration/kernel-fat-schreiben.md`): ejecting one takes the mount away (everything is
+//! (`docs/archiv/integration/kernel-fat-schreiben.md`): ejecting one takes the mount away (everything is
 //! on the medium, `Busy` while a file on it is open), `volumes.mount` brings it back while it is
 //! still put in (OFFEN-PLAN 9.9d). Only the drives the kernel writes – sticks and cards; the disks
 //! of other systems beside this one stay.

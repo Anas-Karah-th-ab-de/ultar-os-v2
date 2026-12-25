@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day} {month}
 desk.bar.overview = Overview
 desk.bar.quick = Quick settings
 desk.bar.running = {app} (running)
+desk.bar.waiting = {app} (running, a new window is waiting)
 desk.bar.search = Search
 desk.bar.more_drives = {count ->
     [one] One more drive
@@ -93,6 +94,7 @@ desk.month.bar.9 = Sep
 desk.note.app.power = Power
 desk.note.app.update = Updates
 desk.note.app.volumed = Storage
+desk.note.app.devd = Connected devices
 desk.note.app.session = Session
 desk.note.apps.available = App updates available: {arg0}
 desk.note.apps.keep-data = Your data in the apps stays.
@@ -308,6 +310,7 @@ lock.media.next = Next track
 lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
+lock.name = User name
 lock.notes = Notifications
 lock.notes_count = {count ->
     [one] 1 notification
@@ -453,7 +456,7 @@ desk.vpn.none = Not set up – tap to set up
 desk.vpn.empty = No VPN connections. Import a WireGuard file (.conf) in Settings.
 desk.vpn.settings = VPN settings
 
-## Mesh: continue on another device (docs/ui/mesh.md §2.5, §2.6)
+## Mesh: continue on another device (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = Continue on another device…
 desk.mesh.choose = Continue on
 desk.mesh.dialog.title = Continue on another device
@@ -475,7 +478,7 @@ desk.mesh.toast.received = "{ $title }" arrived from { $name }.
 desk.mesh.toast.no_target = No device can take this now. Paired devices are not connected or do not store files.
 desk.mesh.toast.no_activity = Nothing in front can be continued. Open a file or a page in an app that supports it.
 
-## The helper in the overview search (docs/integration/ultar-agentd.md)
+## The helper in the overview search (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = Helper
 desk.helper.ask = Ask the helper: { $text }
 desk.helper.title = Helper
@@ -589,6 +592,11 @@ volumed.drive.mount = Mount
 desk.mesh.list.empty = No paired devices
 desk.mesh.list.here = Connected
 desk.mesh.list.devices = Paired devices
+devd.external.title = “{arg0}” wants direct access
+devd.external.title.unnamed = A device on the USB-C port wants direct access
+devd.external.body = With it, the drives, network and cards in this device work at full speed. Allow it only if the device is yours.
+devd.external.allow = Allow
+devd.external.deny = Don’t allow
 desk.note.screend = {arg0} is looking at this screen
 desk.note.screend.body = Everything you do here is visible to that device, and it can type here.
 desk.note.screend.stop = Stop
@@ -681,7 +689,7 @@ dialog.view.screen.detail = Everything that can be seen here
 dialog.view.accept = Allow
 dialog.view.decline = Deny
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · Linux
 desk.apps.source.windows = {name} · Windows
 desk.apps.source.android = {name} · Android

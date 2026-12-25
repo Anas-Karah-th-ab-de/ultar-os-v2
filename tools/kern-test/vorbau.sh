@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/integration/ci.md "Vorbau"). Before 24.12.2026
+# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/archiv/integration/ci.md "Vorbau"). Before 24.12.2026
 # each gate built for itself: the kernel twice in every job, eleven laboratory kernels one after the other (55-97 s each on
 # one processor), the services eight times with other package lists.
 #   vorbau.sh <piece>…       builds these pieces side by side into $VORBAU/<piece>/ (default out/vorbau), one line each
@@ -116,8 +116,8 @@ bau_kern-start() {
 
 # the test programs beside the image's programs, <package>:<example>; and programs the build computer runs, <package>:<bin>
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
-  ultar-desktop:desktoptest phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
-  ultar-powerd:dienstetest ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
+  ultar-desktop:desktoptest ultar-shell-host:huelldoppel phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
+  ultar-powerd:dienstetest ultar-hal-gfx:helligkeit ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
   ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest \
   ultar-mesh:meshpaar ultar-catalog:catalog-sign"
 HOST_PROGRAMME="ultar-driverpkg:udrv ultar-ext4grow:ultar-ext4grow ultar-luks:ultar-luks ultar-modelpack:ultar-modelpack \
@@ -135,26 +135,38 @@ statisch() {
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     --message-format=json-render-diagnostics "$@" | gebaut
 }
-bau_programme() {
-  local p
-  mkdir -p "$1/bin/examples" "$1/haken" "$1/host"
-  # the image's own programs, built as make-vmware.sh builds them (its job takes them from here with BIN=)
+# the image's own programs, built as make-vmware.sh builds them (its job takes them from here with BIN=)
+programme_abbild() {
   ( export ULTAR_BAUPFAD_TARGET=${ULTAR_BAUPFAD_TARGET:-$REPO/target/abbild} LC_ALL=C.UTF-8
     source tools/vm/programme.sh
     abbild_programme ultar-desktop -q --message-format=json-render-diagnostics | gebaut ) | xargs -d '\n' cp -t "$1/bin/"
-  # not in the image: the block driver the start kernel carries, the office host of helfer-e2e.sh, the agent of ab-test.sh
+}
+# not in the image: the block driver the start kernel carries, the office host of helfer-e2e.sh, the agent of ab-test.sh; the
+# test programs; the compositor with its test hooks
+programme_proben() {
+  local p
   statisch --bins -p ultar-blocktreiber -p ultar-office-suite -p ab-agent | xargs -d '\n' cp -t "$1/bin/"
   # shellcheck disable=SC2046,SC2086 # lists of words
   statisch $(for p in $PROBEN; do echo "-p ${p%%:*} --example ${p##*:}"; done) | xargs -d '\n' cp -t "$1/bin/examples/"
-  # the same programs with the compositor's test hooks, for the gate that looks into it
-  cp -al "$1/bin/." "$1/haken/"; rm "$1/haken/ultar-compositor"
-  cp "$(statisch -p ultar-compositor --features ultar-compositor/test-hooks --bin ultar-compositor)" "$1/haken/"
+  cp "$(statisch -p ultar-compositor --features ultar-compositor/test-hooks --bin ultar-compositor)" "$1/compositor-haken"
+}
+# what the build computer itself runs
+programme_rechner() {
+  local p; export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$REPO/target}/rechner
   for p in $HOST_PROGRAMME; do
-    cargo build -q --locked --release -p "${p%%:*}" --bin "${p##*:}"; cp "${CARGO_TARGET_DIR:-target}/release/${p##*:}" "$1/host/"
+    cargo build -q --locked --release -p "${p%%:*}" --bin "${p##*:}"; cp "$CARGO_TARGET_DIR/release/${p##*:}" "$1/host/"
   done
   for p in $HOST_PROBEN; do
-    cargo build -q --locked --release -p "${p%%:*}" --example "${p##*:}"; cp "${CARGO_TARGET_DIR:-target}/release/examples/${p##*:}" "$1/host/"
+    cargo build -q --locked --release -p "${p%%:*}" --example "${p##*:}"; cp "$CARGO_TARGET_DIR/release/examples/${p##*:}" "$1/host/"
   done
+}
+bau_programme() {
+  mkdir -p "$1/bin/examples" "$1/haken" "$1/host"
+  # side by side, each in a target directory of its own (cargo runs one build per directory): one after the other they took
+  # 14 of the 24 to 37 minutes of the first QEMU job on a computer (run 51703965456, 25.12.2026)
+  nebeneinander "programme_abbild '$1'" "programme_proben '$1'" "programme_rechner '$1'"
+  # the same programs with the compositor's test hooks, for the gate that looks into it
+  cp -al "$1/bin/." "$1/haken/"; mv -f "$1/compositor-haken" "$1/haken/ultar-compositor"
 }
 
 bau_abbild() {

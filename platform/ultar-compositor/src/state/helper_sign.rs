@@ -124,7 +124,10 @@ mod tests {
     fn the_glow_fades_and_its_frames_never_overlap() {
         let all: Vec<f32> = (0..24).map(|i| strength(i, 24)).collect();
         assert!((all[0] - STRONGEST).abs() < f32::EPSILON);
-        assert!(all.windows(2).all(|w| w[0] > w[1]) && all[23] < 0.01, "{all:?}");
+        assert!(
+            all.windows(2).all(|w| w[0] > w[1]) && all[23] < 0.01,
+            "{all:?}"
+        );
         let mut drawn = [[0u8; 12]; 9];
         for i in 0..3 {
             for s in ring(Rect::new(0, 0, 12, 9), i) {

@@ -26,11 +26,15 @@ publish   = ["settings.changed", "settings.pending", "settings.pending_resolved"
 subscribe = ["devices.capabilities", "session.state", "account.removed"]
 call      = ["sysdialog.authenticate"]
 
-# Device service: offers `devices` and publishes its two topics.
+# Device service: offers `devices` and publishes its topics. It asks the person whether a device on a USB4 port may
+# have PCIe (notify.post, its own pressed buttons, withdrawn when the device is pulled); a yes counts only
+# while somebody is signed in (session.state) and the screen is unlocked (lock.state).
 [[rule]]
-identity = "system.devd"
-register = ["devices"]
-publish  = ["devices.capabilities", "devices.driver_state"]
+identity  = "system.devd"
+register  = ["devices"]
+publish   = ["devices.capabilities", "devices.driver_state", "devices.external_state"]
+subscribe = ["session.state", "lock.state", "notify.invoked"]
+call      = ["notify.post", "notify.dismiss", "notify.take_invoked"]
 
 # Update service: offers `update` and is the only one that may publish the
 # progress topic (nobody else can fake "installing" or "restart needed").
@@ -73,7 +77,7 @@ call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
 # the light sleep of apps needs. Only the launcher takes them: no app learns what another does.
 # settings.person: whose values are in effect – autostart and clean-up wait for the person's own.
 subscribe = ["settings.changed", "settings.person", "session.state", "account.users", "shell.windows", "audio.streams", "files.picked"]
-# Open files instead of paths (docs/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
+# Open files instead of paths (docs/archiv/integration/ultar-bus.md, file-picker.md, ultar-mesh.md):
 # the launcher alone reaches the person's areas. With exactly these four answers it hands
 # one open descriptor back (the fourth, launcher.save_begin, is the copy an app saves a
 # handed-over file into before the launcher moves it onto the file): the file the mesh sends (read-only; only against the ticket of
@@ -98,7 +102,7 @@ subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "powe
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
-# docs/integration/desktop-shell.md). `auth.admin` is a right, not a call:
+# docs/archiv/integration/desktop-shell.md). `auth.admin` is a right, not a call:
 # whoever may call it may set other users' secrets (the administrator).
 [[rule]]
 identity  = "system.authd"
@@ -215,7 +219,7 @@ call      = ["settings.set_displays", "settings.admin", "settings.list", "settin
 # the administrator of auth – it asks the user in the system dialog first)
 # and asks the system dialog for an administrator's password. It reads the old
 # setting `users.auto_login` once at start (`settings.get`) to take it over.
-# Commands the customer sends from the company portal (docs/PORTAL-KONTO.md): `lock.lock`
+# Commands the customer sends from the company portal (docs/archiv/PORTAL-KONTO.md): `lock.lock`
 # locks the session, `notify.post` rings (alert) or shows the customer's message - nothing else.
 # A removed account's files are deleted or handed on by the launcher (launcher.person_remove;
 # launcher.people is the right to ask for it: this service and nobody else, OFFEN-PLAN 1.6).
@@ -226,7 +230,7 @@ register = ["account"]
 publish  = ["account.users", "account.removed", "account.state", "account.features"]
 call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get", "lock.lock", "notify.post", "launcher.person_remove", "launcher.people"]
 
-# The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its seven
+# The helper and the App-Builder (docs/archiv/integration/ultar-agentd.md): exactly its seven
 # methods; check_project, app_templates and app_show only look, app_start and app_change
 # write a project below the person's documents/Apps (the plan before a change is kept),
 # build_package and install_package are dangerous tools of the helper (the person confirms
@@ -249,7 +253,7 @@ call     = ["appbuilder.check_project", "appbuilder.build_package", "appbuilder.
 identity = "system.installer"
 call     = ["account.setup", "account.user_create", "account.users_list"]
 
-# Authentication service (813, shell work: docs/integration/desktop-shell.md):
+# Authentication service (813, shell work: docs/archiv/integration/desktop-shell.md):
 # offers `auth` (hashed passwords and PINs). `auth.admin` is a right, not a
 # call: whoever may call it may set other users' secrets and manage accounts
 # (auth.update_user / auth.remove_user) – the account service.
@@ -271,16 +275,18 @@ call      = ["init.power", "init.energy", "init.shutdown", "lock.lock", "sysdial
 # switching and signing out, tells the account service who is in front.
 # It follows `users.parental*`: standard users sign in only in the time window;
 # their sessions end at its end, with a warning before (notify.post).
-# One person at a time (docs/architecture/adr-personen.md): before it names a new person it has
+# One person at a time (docs/archiv/architecture/adr-personen.md): before it names a new person it has
 # the launcher put their files and app data in place (launcher.person_front), and when somebody
-# leaves it has their apps ended (launcher.person_end). launcher.session is the right to say
-# whose files are shown (a pseudo method the launcher asks for): this service and nobody else.
+# leaves it has their apps ended (launcher.person_end). While nobody is signed in no app starts;
+# only of a device without any account it says so (launcher.person_none). launcher.session is the
+# right to say whose files are shown (a pseudo method the launcher asks for): this service and
+# nobody else.
 [[rule]]
 identity  = "system.sessiond"
 register  = ["session"]
 publish   = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
-call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.session"]
+call      = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end", "launcher.person_none", "launcher.session"]
 
 # Notification service (821): offers `notify` and publishes its topics.
 [[rule]]
@@ -307,7 +313,7 @@ publish   = ["calendar.changed"]
 call      = ["settings.get", "notify.post"]
 subscribe = ["session.state", "settings.changed", "account.removed"]
 
-# Contacts service (847, docs/integration/ultar-contactsd.md): offers `contacts`, follows who is
+# Contacts service (847, docs/archiv/integration/ultar-contactsd.md): offers `contacts`, follows who is
 # in front. Personal data: a user, a directory and an identity of its own – it calls nobody, and
 # no other service may offer `contacts` or publish `contacts.changed`. Who may read or write a
 # contact is named at the callers (app.phone; system.foreign: contacts.list only).
@@ -317,7 +323,7 @@ register  = ["contacts"]
 publish   = ["contacts.changed"]
 subscribe = ["session.state", "account.removed"]
 
-# Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# Document signing service (853, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
 # signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
 # and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
@@ -328,14 +334,14 @@ register  = ["docsign"]
 subscribe = ["session.state", "account.removed"]
 call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
 
-# Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# Time stamp service (879, docs/archiv/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
 # provider the owner has entered, and to nobody while there is none.
 [[rule]]
 identity  = "system.stampd"
 register  = ["timestamp"]
 
-# Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
+# Print service (854, docs/archiv/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
 # (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
 # app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
@@ -346,7 +352,7 @@ identity  = "system.printd"
 register  = ["print"]
 call      = ["sysdialog.print", "settings.get"]
 
-# Task service (860, docs/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
+# Task service (860, docs/archiv/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
 # task manager. It reads the process view itself; asks the launcher which apps run and ends or
 # starts one (or its background program) as closing or opening it does; asks the service manager
 # which services run and controls one only under init.tasks – the service manager refuses the
@@ -394,7 +400,7 @@ subscribe = ["session.state", "account.users"]
 # the text recognition runs only while a reading needs it: this call wakes it
 call      = ["ocr.read"]
 
-# The screen reader (878, docs/integration/ultar-reader.md): follows its settings, switches itself
+# The screen reader (878, docs/archiv/integration/ultar-reader.md): follows its settings, switches itself
 # (Super+Alt+S) and keeps its speed through the narrow right for accessibility.* only, speaks at
 # the sound server (audio.play: the class of prompts). What it reads never goes over the bus.
 [[rule]]
@@ -444,7 +450,7 @@ call      = ["audio.play"]
 identity  = "app.foreign.mic"
 call      = ["audio.capture"]
 
-# Apps from other systems (842, docs/integration/ultar-foreign.md): offers `foreign`
+# Apps from other systems (842, docs/archiv/integration/ultar-foreign.md): offers `foreign`
 # (inspect a file, install a Linux program, list, change and remove such apps). It asks the
 # system dialog for an administrator's password before any installation
 # (sysdialog.authenticate) and registers each program with the launcher through
@@ -462,7 +468,7 @@ subscribe = ["session.state", "account.removed"]
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
 
-# Camera service (846, docs/integration/ultar-foreign.md § Camera), the one holder of the
+# Camera service (846, docs/archiv/integration/ultar-foreign.md § Camera), the one holder of the
 # camera: offers `camera` (one call, camera.prepare: for the service above, the camera app and
 # the call service – it wakes the service before they connect). The pictures never travel
 # over the bus: an allowed app reads them from the service's stream socket in its cell. Who is
@@ -496,7 +502,7 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 # dialog before anything is accepted (`sysdialog.handoff`), and lets a paired device with
 # the right "model" think with this device's language model and one with the right
 # "control" ask this device's helper (`agent.ask`). Shared clipboard
-# (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
+# (docs/archiv/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
 # short notice (`notify.post`, at most one in ten seconds, only the device's name inside)
 # with the button "Ignore", which takes the entry back (it asks `notify.take_invoked` while the
 # entry lives).
@@ -554,7 +560,7 @@ subscribe = ["shell.ask_about"]
 
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
 # Settings app may set or clear the person's key, and nobody can read it.
-# The bought helper key (docs/PORTAL-KONTO.md): the cloud model service sees only the account's
+# The bought helper key (docs/archiv/PORTAL-KONTO.md): the cloud model service sees only the account's
 # paid functions (`account.features`, not its name, number or devices) and asks the account
 # service, and nobody else may, for a short-lived ticket; the account token and the provider's
 # key never reach it. The helper learns from `llmcloud.state` that the bought key runs.
@@ -567,7 +573,7 @@ subscribe = ["account.features", "session.state", "account.removed"]
 call      = ["account.helper_ticket"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
-# (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
+# (`docs/archiv/integration/ultar-agentd.md`). It reaches every part of the system that has a
 # service here, always as itself: never `settings.admin`, never an account or a user,
 # never another app's permissions. What ends work or cannot be taken back is confirmed by
 # the person first (`sysdialog.consent`: allow or deny); a change in a sensitive settings
@@ -613,7 +619,20 @@ call     = ["office.tools", "office.describe", "office.read", "office.change"]
 identity = "system.agentd"
 call     = ["shell.places", "shell.arrange"]
 
-# Voice control (842, docs/integration/ultar-voiced.md): offers `voice`, publishes its
+# The sign of the person's own wish for a window (docs/archiv/integration/ultar-compositor.md): with it the
+# window comes to the front with the keyboard, without it it opens behind the one in use. The
+# shell vouches for who acts for a person: the helper after a request at this device, and the remote
+# control of the developer access (it acts as the shell, ultar-sshd `oeffne`). An app names the call in its
+# manifest and gets a sign only right after a press on its own notification – the shell checks.
+[[rule]]
+identity = "system.agentd"
+call     = ["shell.sign"]
+
+[[rule]]
+identity = "system.shell"
+call     = ["shell.sign"]
+
+# Voice control (842, docs/archiv/integration/ultar-voiced.md): offers `voice`, publishes its
 # state. It hears the microphone only through the audio service (`audio.capture` is asked
 # only while the person has switched voice control on), speaks through `audio.play` and hands
 # the recognised words to the helper (`agent.ask_voice`; the helper knows it as a voice). After
@@ -633,7 +652,7 @@ identity  = "system.shell"
 call      = ["mesh.*", "launcher.file_offer_arm", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
 subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh", "media.there"]
 
-# Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
+# Remote view (docs/archiv/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
 # through a notification with a Stop button. mesh.state says whether any device has the right to
 # ask: without one the service sleeps. The viewer app asks, types and stops.
@@ -892,8 +911,9 @@ call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eje
 [[rule]]
 # apps/ultar-images/ultar-app.toml
 identity  = "app.images"
-call      = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-pass_fd   = ["print.print"]
+call      = ["ocr.read", "shell.wallpaper_room", "shell.wallpaper", "print.printers", "print.add",
+             "print.remove", "print.print", "print.discover"]
+pass_fd   = ["shell.wallpaper", "print.print"]
 
 [[rule]]
 # apps/ultar-appbuilder/ultar-app.toml
@@ -960,21 +980,22 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
              "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
              "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
-             "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
-             "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level",
-             "audio.mic_apps", "audio.routes", "audio.set_call_device", "audio.set_app_output",
-             "audio.forget_mic", "camera.apps", "camera.forget", "net.networks", "net.join", "net.disconnect",
-             "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi",
-             "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices",
-             "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
-             "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
-             "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
-             "net.set_app_rule", "net.rates", "net.leave", "net.set_hotspot", "net.hotspot_password",
-             "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in", "account.status", "account.sign_in",
-             "account.sign_out", "account.create", "account.set_server", "account.set_service",
-             "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove",
-             "account.users_list", "account.user_create", "account.user_rename", "account.user_picture",
-             "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove",
+             "display.add_profile", "display.remove_profile", "audio.set_volume", "audio.set_mute",
+             "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "audio.app_streams",
+             "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.routes",
+             "audio.set_call_device", "audio.set_app_output", "audio.forget_mic", "camera.apps",
+             "camera.forget", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known",
+             "vpn.import", "vpn.set", "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan",
+             "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect",
+             "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "net.join_hidden",
+             "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4",
+             "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave",
+             "net.set_hotspot", "net.hotspot_password", "net.set_ipv6", "net.join_sign_in",
+             "net.set_wired_sign_in", "account.status", "account.sign_in", "account.sign_out",
+             "account.create", "account.set_server", "account.set_service", "account.change_password",
+             "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list",
+             "account.user_create", "account.user_rename", "account.user_picture", "account.user_password",
+             "account.user_kind", "account.user_auto_login", "account.user_remove",
              "account.user_picture_get", "launcher.list", "launcher.permissions", "launcher.revoke",
              "launcher.candidates", "launcher.rests", "volumes.usage", "launcher.start",
              "launcher.take_opening", "launcher.pick_place", "foreign.list", "foreign.set_choices",
@@ -999,7 +1020,7 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 identity  = "app.store"
 register  = ["store"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
-call      = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel",
+call      = ["launcher.list", "launcher.start", "shell.sign", "launcher.install", "launcher.install_cancel",
              "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
              "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",
              "foreign.runtime_state", "foreign.runtime_update"]

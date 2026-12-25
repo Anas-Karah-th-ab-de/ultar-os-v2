@@ -102,7 +102,7 @@ pub fn karten_neu() {
     crate::socket::rules_changed();
 }
 
-#[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+#[allow(dead_code)] // nothing uses it yet; kept, see docs/archiv/OFFEN-WARNUNGEN.md
 pub fn verworfen() {
     VERWORFEN.fetch_add(1, Ordering::Relaxed);
 }

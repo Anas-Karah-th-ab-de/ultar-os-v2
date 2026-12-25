@@ -367,7 +367,7 @@ fn write(fs: &Ext4) {
     let _ = fs.write_file("new.txt", &[b'n'; 3000]);
     let _ = fs.write_file("hello.txt", b"replaced");
     let _ = fs.mkdir("made");
-    let _ = fs.symlink("made/to-hello", "../hello.txt");
+    let _ = fs.symlink("made/to-hello", "../hello.txt", (20_001, 20_001));
     let _ = fs.link("docs/note.txt", "made/note");
     let _ = fs.rename_dir("made", "docs/moved");
     let _ = fs.set_attr("new.txt", 0o600, 1000, 1000);

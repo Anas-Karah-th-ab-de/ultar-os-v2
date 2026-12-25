@@ -145,7 +145,9 @@ pub fn find(asked: &str, areas: &Path, look_for: Duration) -> Result<Told, u32> 
     let addresses = hits.iter().take(TOLD).filter_map(|(_, e)| uri_of_entry(e));
     let mut text = addresses.collect::<Vec<_>>().join("\n");
     if more > 0 {
-        text.push_str(&format!("\n(and {more} more: name more of the file or its folder)"));
+        text.push_str(&format!(
+            "\n(and {more} more: name more of the file or its folder)"
+        ));
     }
     text.push_str(rest);
     Ok(Told::done(&text))
@@ -207,14 +209,21 @@ mod tests {
             ],
         );
         let stick = "files://removable/MEIN%20STICK/dokumente/plain3.pdf";
-        assert_eq!(p.found("plain3.pdf"), ["files://documents/plain3.pdf", stick]);
+        assert_eq!(
+            p.found("plain3.pdf"),
+            ["files://documents/plain3.pdf", stick]
+        );
         assert_eq!(p.found("Plain3").len(), 2, "without its ending");
         // the folder before the name decides which one comes first
         assert_eq!(p.found("dokumente/plain3.pdf")[0], stick);
         assert_eq!(p.found("plain").len(), 3, "a part of the name");
         assert_eq!(p.found("notes rent"), ["files://home/Notes/rent.txt"]);
         let none = p.ask("tax.pdf");
-        assert!(!none.ok && none.text.contains("MEIN STICK"), "{}", none.text);
+        assert!(
+            !none.ok && none.text.contains("MEIN STICK"),
+            "{}",
+            none.text
+        );
     }
 
     #[test]
@@ -234,14 +243,20 @@ mod tests {
 
     #[test]
     fn many_files_and_a_short_time_are_said() {
-        let names: Vec<String> = (0..30).map(|n| format!("documents/r/{n:02}-rent.txt")).collect();
+        let names: Vec<String> = (0..30)
+            .map(|n| format!("documents/r/{n:02}-rent.txt"))
+            .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let p = Places::new("many", &names);
         let told = p.ask("rent").text;
         assert_eq!(told.lines().count(), TOLD + 1);
         assert!(told.ends_with("(and 10 more: name more of the file or its folder)"));
         let short = find("rent", &p.areas(), Duration::ZERO).unwrap();
-        assert!(!short.ok && short.text.contains("not every folder"), "{}", short.text);
+        assert!(
+            !short.ok && short.text.contains("not every folder"),
+            "{}",
+            short.text
+        );
     }
 
     #[test]

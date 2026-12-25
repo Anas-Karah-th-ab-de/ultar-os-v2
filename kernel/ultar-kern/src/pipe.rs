@@ -10,7 +10,7 @@
 mod left;
 mod senders;
 
-pub use left::{later, settle};
+pub use left::{any as any_left, later, settle, take as take_left};
 
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
@@ -201,6 +201,11 @@ impl Pipe {
             return Err((PushError::NoMemory, fds));
         }
         match self.push_locked(&mut b, data) {
+            // (the last reader closed after the caller looked: `reader_gone` found nothing, or finds this)
+            Ok(n) if self.readers.load(Ordering::SeqCst) == 0 => {
+                later(fds);
+                Ok(n)
+            }
             Ok(n) => {
                 r.push_back((at, fds));
                 Ok(n)
@@ -244,6 +249,16 @@ impl Pipe {
     pub fn writer(&self) -> Option<crate::uds::Peer> {
         let (pid, ids) = (self.writer[0].load(Ordering::Relaxed), self.writer[1].load(Ordering::Relaxed));
         (pid != 0).then_some(crate::uds::Peer { pid, uid: (ids >> 32) as u32, gid: ids as u32 })
+    }
+
+    /// One reading end less (the caller tells the waiters: [`Pipe::changed`]). With the last one, descriptors
+    /// still on their way to it are closed (`left.rs`), as on Linux – the writer may stay for long, and the other
+    /// ends of what it sent would wait with it. The bytes stay: nobody reads them, they go with the pipe.
+    pub fn reader_gone(&self) {
+        if self.readers.fetch_sub(1, Ordering::SeqCst) == 1 {
+            let on_the_way = core::mem::take(&mut *self.rights.lock());
+            on_the_way.into_iter().for_each(|(_, fds)| later(fds));
+        }
     }
 
     /// Shut this direction down (see `shut`).

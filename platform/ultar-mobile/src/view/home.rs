@@ -29,7 +29,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let main = b.flex(root, main, Sizing::grow(1))?;
     search(b, main, m)?;
     header(b, main, m)?;
-    cards(b, main, m)?;
+    if b.built.fit.cards {
+        cards(b, main, m)?;
+    }
     grid(b, main, m)?;
     dock(b, main, m)?;
     Ok(())
@@ -72,14 +74,9 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     Ok(())
 }
 
-/// The two cards: the next appointment and the device (processor, memory, battery). They make
-/// room for a notice where the apps would have to.
+/// The two cards: the next appointment and the device (processor, memory, battery).
 fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
-    if !b.built.fit.cards {
-        return Ok(());
-    }
     let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
-    b.built.beside.cards = Some(row);
     let inner = Flex::column()
         .padding(Padding::all(Space::S12))
         .gap(Space::S4);

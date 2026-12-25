@@ -27,6 +27,7 @@ desk.bar.date = {weekday} {day} {month}
 desk.bar.overview = نظرة عامة
 desk.bar.quick = الإعدادات السريعة
 desk.bar.running = {app} (يعمل)
+desk.bar.waiting = {app} (يعمل، وتنتظر نافذة جديدة)
 desk.bar.search = بحث
 desk.bar.more_drives = {count ->
     [zero] لا أقراص أخرى
@@ -97,6 +98,7 @@ desk.month.bar.9 = أيلول
 desk.note.app.power = الطاقة
 desk.note.app.update = التحديثات
 desk.note.app.volumed = التخزين
+desk.note.app.devd = الأجهزة الموصولة
 desk.note.app.session = الجلسة
 desk.note.apps.available = تحديثات متاحة للتطبيقات: {arg0}
 desk.note.apps.keep-data = بياناتك في التطبيقات تبقى كما هي.
@@ -316,6 +318,7 @@ lock.media.next = المقطع التالي
 lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
+lock.name = اسم المستخدم
 lock.notes = الإشعارات
 lock.notes_count = {count ->
     [zero] لا إشعارات
@@ -469,7 +472,7 @@ desk.vpn.none = غير مُعدّ – اضغط للإعداد
 desk.vpn.empty = لا توجد اتصالات VPN. استورد ملف WireGuard (.conf) من الإعدادات.
 desk.vpn.settings = إعدادات VPN
 
-## الترابط: المتابعة على جهاز آخر (docs/ui/mesh.md §2.5, §2.6)
+## الترابط: المتابعة على جهاز آخر (docs/archiv/ui/mesh.md §2.5, §2.6)
 desk.mesh.continue = المتابعة على جهاز آخر…
 desk.mesh.choose = المتابعة على
 desk.mesh.dialog.title = المتابعة على جهاز آخر
@@ -491,7 +494,7 @@ desk.mesh.toast.received = وصل «{ $title }» من { $name }.
 desk.mesh.toast.no_target = لا جهاز يستطيع الاستلام الآن. الأجهزة المقترنة غير متصلة، أو لا تحفظ ملفات.
 desk.mesh.toast.no_activity = لا شيء في الواجهة يمكن متابعته. افتح ملفاً أو صفحة في تطبيق يدعم المتابعة.
 
-## المساعد في بحث النظرة العامة (docs/integration/ultar-agentd.md)
+## المساعد في بحث النظرة العامة (docs/archiv/integration/ultar-agentd.md)
 desk.ov.group.helper = المساعد
 desk.helper.ask = اسأل المساعد: { $text }
 desk.helper.title = المساعد
@@ -605,6 +608,11 @@ volumed.drive.mount = ضمّ
 desk.mesh.list.empty = لا توجد أجهزة مقترنة
 desk.mesh.list.here = متصل
 desk.mesh.list.devices = الأجهزة المقترنة
+devd.external.title = يريد «{arg0}» وصولاً مباشراً
+devd.external.title.unnamed = يريد جهاز على منفذ USB-C وصولاً مباشراً
+devd.external.body = بذلك تعمل الأقراص والشبكة والبطاقات في هذا الجهاز بكامل سرعتها. اسمح به فقط إذا كان الجهاز لك.
+devd.external.allow = سماح
+devd.external.deny = عدم السماح
 desk.note.screend = {arg0} يشاهد هذه الشاشة
 desk.note.screend.body = كل ما تفعله هنا ظاهر لذلك الجهاز، ويمكنه الكتابة هنا.
 desk.note.screend.stop = إيقاف
@@ -697,7 +705,7 @@ dialog.view.screen.detail = كل ما يُرى هنا
 dialog.view.accept = سماح
 dialog.view.decline = رفض
 
-## Apps from other systems: where a grid cell comes from (docs/FREMD-APPS.md)
+## Apps from other systems: where a grid cell comes from (docs/archiv/FREMD-APPS.md)
 desk.apps.source.linux = {name} · لينكس
 desk.apps.source.windows = {name} · ويندوز
 desk.apps.source.android = {name} · أندرويد

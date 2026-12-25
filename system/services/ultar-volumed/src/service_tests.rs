@@ -133,7 +133,8 @@ fn the_kernels_sticks_are_removable_drives() {
     let table = "ultar / ext4 ro 0 0\nultar /media/usb0-0 vfat rw 0 0\n\
                  ultar /media/treiberprozess-3-0 exfat rw 0 0\nultar /media/nvme0-2048 vfat rw 0 0\n";
     std::fs::write(root.join("proc/mounts"), table).unwrap();
-    let disks = "platte usb0 1000 512 wechsel frei\nplatte treiberprozess-3 1000 512 wechsel frei\n\
+    let disks =
+        "platte usb0 1000 512 wechsel frei\nplatte treiberprozess-3 1000 512 wechsel frei\n\
                  platte nvme0 1000 512 fest frei\n";
     std::fs::write(root.join("sys/kernel/ultar/platten"), disks).unwrap();
     let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());

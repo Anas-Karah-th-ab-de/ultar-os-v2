@@ -1,4 +1,4 @@
-//! The rescue image's own floor (audit finding B-03; `docs/integration/boot-ab.md`).
+//! The rescue image's own floor (audit finding B-03; `docs/archiv/integration/boot-ab.md`).
 //!
 //! `\EFI\ULTAR\RESCUE.EFI` is written at installation and not renewed by the updater, so it may be older
 //! than the kernel floor; it gets a floor of its own: the UEFI variable [`NAME`] (non-volatile, boot

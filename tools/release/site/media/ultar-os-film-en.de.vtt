@@ -1,0 +1,217 @@
+WEBVTT
+
+00:00:01.600 --> 00:00:04.830
+Ihr Computer führt Software aus,
+die Sie nie gesehen haben.
+
+00:00:05.030 --> 00:00:08.410
+Sie entscheidet, welche Programme
+starten, welche Daten hinausgehen
+
+00:00:08.450 --> 00:00:10.020
+und wer hineinkommt.
+
+00:00:10.370 --> 00:00:12.550
+Die meisten Systeme verlangen Vertrauen.
+
+00:00:12.590 --> 00:00:14.560
+Dieses hier lässt Sie nachprüfen.
+
+00:00:15.310 --> 00:00:17.488
+Das ist Ultar OS.
+
+00:00:19.138 --> 00:00:21.878
+Ultar OS ist ein
+eigenständiges Betriebssystem
+
+00:00:21.918 --> 00:00:24.928
+mit eigenem Kernel, geschrieben in Rust.
+
+00:00:25.128 --> 00:00:27.018
+Es ist keine Linux-Distribution.
+
+00:00:27.228 --> 00:00:31.028
+Speicher, Prozesse,
+Dateisysteme, Netzwerk:
+
+00:00:31.068 --> 00:00:33.792
+alles von Grund auf neu gebaut.
+
+00:00:34.142 --> 00:00:36.962
+Über dem Kernel liegen
+Treiber, der Systemkern,
+
+00:00:37.002 --> 00:00:40.892
+mehr als fünfzig Dienste,
+der Desktop und die Apps.
+
+00:00:41.142 --> 00:00:45.956
+Sieben Schichten. Jede hängt nur
+von den Schichten darunter ab.
+
+00:00:47.306 --> 00:00:50.658
+Sicherheit beginnt vor dem ersten Fenster.
+
+00:00:50.908 --> 00:00:53.468
+Die Firmware nimmt nur
+signierte Loader an.
+
+00:00:53.508 --> 00:00:56.642
+Der Loader prüft den
+Kernel, bevor er läuft.
+
+00:00:56.892 --> 00:01:01.922
+Danach wird jeder Block des Systems mit
+einem signierten Fingerabdruck verglichen.
+
+00:01:02.152 --> 00:01:05.242
+Ein veränderter Block,
+und er wird abgewiesen.
+
+00:01:05.692 --> 00:01:07.232
+Ihre Daten bleiben verschlüsselt.
+
+00:01:07.272 --> 00:01:11.272
+Der Sicherheitschip gibt den Schlüssel
+nur nach einem unveränderten Start frei
+
+00:01:11.312 --> 00:01:13.402
+und nur mit Ihrer PIN.
+
+00:01:14.752 --> 00:01:17.352
+Dann bekommt jede App ihre eigene Zelle:
+
+00:01:17.392 --> 00:01:21.032
+eigene Identität, eigener
+Speicher, eigene Dateien,
+
+00:01:21.072 --> 00:01:22.615
+eigenes Netzwerk.
+
+00:01:22.965 --> 00:01:25.765
+Terminal öffnen,
+laufende Prozesse auflisten.
+
+00:01:25.805 --> 00:01:28.115
+Es sieht nur sich selbst.
+
+00:01:28.565 --> 00:01:31.265
+Braucht eine App mehr,
+fragt Sie das System,
+
+00:01:31.305 --> 00:01:35.795
+in einem Fenster, das keine App
+zeichnen und keine App anklicken kann.
+
+00:01:36.145 --> 00:01:38.895
+Sagen Sie Nein, bleibt die Kamera aus.
+
+00:01:40.245 --> 00:01:45.235
+Selbst Treiber können den Kernel
+verlassen und als eigene Prozesse laufen.
+
+00:01:45.485 --> 00:01:50.065
+Stürzt der WLAN-Treiber ab,
+läuft das System weiter.
+
+00:01:50.105 --> 00:01:53.925
+Das Gerät wird zurückgesetzt,
+der Treiber startet neu
+
+00:01:53.965 --> 00:01:56.386
+und die Verbindung kommt zurück.
+
+00:01:57.736 --> 00:02:00.646
+Und für Sie? Einfach ein Desktop.
+
+00:02:01.096 --> 00:02:03.256
+Eine Taste drücken und lostippen:
+
+00:02:03.296 --> 00:02:07.984
+Apps, Einstellungen, Dateien,
+sogar eine schnelle Rechnung.
+
+00:02:09.134 --> 00:02:13.109
+Arbeiten Sie nebeneinander,
+dunkel oder hell.
+
+00:02:13.959 --> 00:02:16.499
+Arabisch ist hier keine Übersetzung.
+
+00:02:16.539 --> 00:02:18.479
+Es ist die erste Sprache:
+
+00:02:18.519 --> 00:02:22.139
+ein Aufbau von rechts nach
+links, der Hidschri-Kalender
+
+00:02:22.179 --> 00:02:26.781
+und eine Suche, die ein Wort
+mit und ohne Zeichen findet.
+
+00:02:28.031 --> 00:02:30.511
+Auch Programme aus Ubuntu laufen.
+
+00:02:30.551 --> 00:02:33.291
+Jedes in seiner eigenen
+Zelle, ohne Systemrechte
+
+00:02:33.331 --> 00:02:36.381
+und ohne Netz, bis Sie es erlauben.
+
+00:02:37.631 --> 00:02:39.691
+Fragen Sie den Helfer in eigenen Worten.
+
+00:02:39.731 --> 00:02:42.941
+Das Sprachmodell läuft
+auf Ihrem eigenen Gerät.
+
+00:02:43.291 --> 00:02:48.322
+Er zeigt jeden Schritt und kann
+seine Rechte nicht selbst erweitern.
+
+00:02:48.572 --> 00:02:51.852
+Neustart, Löschen,
+Senden: Vor allem Ernsten
+
+00:02:51.892 --> 00:02:53.882
+fragt Sie zuerst das System.
+
+00:02:57.332 --> 00:02:59.732
+Ein Update rührt das
+laufende System nie an.
+
+00:02:59.772 --> 00:03:02.272
+Die neue Version kommt
+auf einen zweiten Platz
+
+00:03:02.312 --> 00:03:04.242
+und startet auf Probe.
+
+00:03:04.492 --> 00:03:09.466
+Scheitert sie dreimal, kehrt die
+vorige Version von selbst zurück.
+
+00:03:09.816 --> 00:03:13.016
+Installation, Update,
+Ausfall, Wiederherstellung:
+
+00:03:13.056 --> 00:03:16.726
+vierundsechzig Prüfungen,
+bestanden auf dem Referenzgerät.
+
+00:03:18.076 --> 00:03:20.096
+Jede Funktion trägt ihren Nachweis.
+
+00:03:20.136 --> 00:03:22.216
+Und der Angriffstest ist offen.
+
+00:03:22.256 --> 00:03:25.128
+Versuchen Sie ruhig, einzubrechen.
+
+00:03:25.678 --> 00:03:29.068
+Ultar OS. Ihr System,
+unter Ihrer Kontrolle.
+
+00:03:29.918 --> 00:03:32.018
+Fordern Sie eine technische Demo an.

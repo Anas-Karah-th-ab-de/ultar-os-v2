@@ -2,7 +2,7 @@
 //!
 //! virtio-net (virtio 1.2 §5.1, PCI `1af4:1041`, or `1af4:1000` with its modern interface) driven
 //! through the Ultar kernel's device handle (`ultar-hal-pci`, ADR `adr-treiber-benutzermodus`,
-//! docs/integration/pci-griff.md). The network stack stays in the kernel; the frames cross the
+//! docs/archiv/integration/pci-griff.md). The network stack stays in the kernel; the frames cross the
 //! frame bridge of the handle: what the card received goes to the kernel, what the kernel wants
 //! sent comes from it. The card's DMA reaches only the buffers of this process (own IOMMU
 //! domain), so a hostile frame that breaks the driver breaks a process without rights – the
@@ -33,6 +33,20 @@ pub fn frame_in(len: u32) -> Option<core::ops::Range<usize>> {
 /// Whether a frame from the kernel may go to the card.
 pub fn sendable(len: usize) -> bool {
     (14..=MAX_FRAME).contains(&len)
+}
+
+/// Shortest frame on the wire, without its CRC.
+const MIN_FRAME: usize = 60;
+
+/// Fills a short frame (`n` bytes in `frame`) up to the shortest length with zeros, never with what the
+/// buffer held before – that would be a piece of an earlier frame, readable for everyone on the
+/// wire; the length to send.
+pub fn padded(frame: &mut [u8], n: usize) -> usize {
+    let len = n.max(MIN_FRAME).min(frame.len());
+    if let Some(rest) = frame.get_mut(n..len) {
+        rest.fill(0);
+    }
+    len
 }
 
 /// A usable own address: not a group address, not all zero.
@@ -398,6 +412,16 @@ mod tests {
         assert_eq!(frame_in(u32::MAX), None);
         assert!(sendable(60) && sendable(MAX_FRAME));
         assert!(!sendable(13) && !sendable(MAX_FRAME + 1));
+    }
+
+    #[test]
+    fn a_short_frame_carries_nothing_of_the_one_before() {
+        let mut slot = [0xa5u8; 100];
+        assert_eq!(padded(&mut slot, 42), 60);
+        assert!(slot[..42].iter().all(|b| *b == 0xa5) && slot[42..60].iter().all(|b| *b == 0));
+        assert!(slot[60..].iter().all(|b| *b == 0xa5));
+        assert_eq!((padded(&mut slot, 60), padded(&mut slot, 99)), (60, 99));
+        assert_eq!(padded(&mut slot[..50], 42), 50);
     }
 
     #[test]

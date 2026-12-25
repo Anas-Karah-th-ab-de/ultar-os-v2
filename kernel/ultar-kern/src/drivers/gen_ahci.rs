@@ -395,6 +395,9 @@ impl Driver for Drv {
     /// over, AHCI 1.3.1 section 10.1.2), then the controller reset.
     fn remove(&self, d: &PciDev) -> Result<()> {
         let abar = d.bars[5].filter(|b| !b.io).ok_or("ABAR (BAR5) missing")?.addr;
+        if r(abar + GHC) == u32::MAX {
+            return Ok(()); // pulled out
+        }
         w(abar + GHC, r(abar + GHC) & !(1 << 1));
         let ports = r(abar + PI);
         let mut stopped = true;

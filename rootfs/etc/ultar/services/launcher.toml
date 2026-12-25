@@ -1,4 +1,4 @@
-# App launcher (ultar-launcher, docs/integration/ultar-launcher.md): every
+# App launcher (ultar-launcher, docs/archiv/integration/ultar-launcher.md): every
 # app as its own user (ids 20000-49999, ids.toml [ranges]) in its own cell
 # (mount + pid namespaces, read-only system view, private /tmp, its data
 # directory 0700 as the only writable place, memory group apps/<app>), with

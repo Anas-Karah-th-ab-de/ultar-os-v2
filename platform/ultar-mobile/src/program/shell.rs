@@ -3,11 +3,12 @@
 //! the quick settings, recent apps or search as a sheet over the home screen. Apps open as
 //! windows between the bars; the bars stay.
 
+mod starts;
 mod watched;
 
 use super::bus::Link;
-pub use super::person::run;
 use super::figure::Shape;
+pub use super::person::run;
 use super::sheet::Sheet;
 use super::shown::Shown;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
@@ -68,6 +69,8 @@ pub struct ShellProgram {
     offset: i32,
     /// Where the person's arrangement of the home screen is kept.
     pub(super) home_file: Option<std::path::PathBuf>,
+    /// The starts on their way, and the sign for windows others open for the person.
+    starts: starts::Starts,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -111,6 +114,7 @@ impl ShellProgram {
         let bg = WindowConfig::with_role(Role::Background, "", false);
         let home = host.open(&bg, blank()?, None)?;
         let mut shell = ShellProgram {
+            starts: starts::Starts::new(link.as_ref().map(|link| &link.client)),
             host,
             model,
             env,
@@ -146,7 +150,10 @@ impl ShellProgram {
 
     /// One turn: compositor events, the bus, the clock.
     pub fn turn(&mut self) -> Result<(), ProgramError> {
-        let wait = Duration::from_millis(ms_to_minute()).min(TURN);
+        let wait = self
+            .starts
+            .signs
+            .rest(Duration::from_millis(ms_to_minute()).min(TURN));
         let mut changed = false;
         for event in self.host.dispatch(Some(wait))? {
             changed |= self.event(event)?;
@@ -154,6 +161,7 @@ impl ShellProgram {
         if let Some(link) = self.link.as_mut() {
             changed |= link.poll(&mut self.model, &self.tr);
         }
+        self.serve_starts();
         self.send_signs();
         // A notice of the mesh ends by itself.
         let shown = self.model.mesh.notice_at(self.model.now_ms);
@@ -228,27 +236,29 @@ impl ShellProgram {
         before != (self.model.status.cpu, self.model.status.ram)
     }
 
+    /// A swipe over a surface: one that starts on the status bar comes from the top edge, one on
+    /// the navigation bar from the bottom edge. `true` when the model changed.
+    fn swiped(&mut self, id: SurfaceId, delta: Point) -> bool {
+        let from = if id == self.s.status {
+            Point::new(0.0, 0.0)
+        } else if id == self.s.nav {
+            Point::new(0.0, self.screen.h)
+        } else {
+            Point::new(0.0, self.screen.h / 2.0)
+        };
+        let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
+        let per = self.per_page();
+        let at = (from, self.screen.h);
+        let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
+        self.effects(&effects);
+        changed
+    }
+
     /// Handles one event; `true` when the model changed.
     fn event(&mut self, event: HostEvent) -> Result<bool, ProgramError> {
         Ok(match event {
             HostEvent::Action(id, action) => self.action(id, &action),
-            HostEvent::Swipe(id, delta) => {
-                // A swipe that starts on the status bar comes from the top edge, one on the
-                // navigation bar from the bottom edge.
-                let from = if id == self.s.status {
-                    Point::new(0.0, 0.0)
-                } else if id == self.s.nav {
-                    Point::new(0.0, self.screen.h)
-                } else {
-                    Point::new(0.0, self.screen.h / 2.0)
-                };
-                let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-                let per = self.per_page();
-                let at = (from, self.screen.h);
-                let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
-                self.effects(&effects);
-                changed
-            }
+            HostEvent::Swipe(id, delta) => self.swiped(id, delta),
             HostEvent::Resized(..) => true,
             HostEvent::Compositor(Event::WindowsChanged { windows }) => {
                 self.link.iter_mut().for_each(|l| l.show(&windows));
@@ -260,6 +270,7 @@ impl ShellProgram {
                         title: w.title,
                         minimized: w.state == WindowState::Minimized,
                         focused: w.focused,
+                        waiting: w.waiting,
                     })
                     .collect();
                 self.model.set_windows(list);
@@ -278,6 +289,7 @@ impl ShellProgram {
                 self.screen = screen_size(self.host.client.outputs());
                 true
             }
+            HostEvent::Compositor(Event::ActivationToken { token }) => self.signed(token),
             // Locked: back on the home screen after the next unlock. Or something else came in
             // front of the sheet: an app over the whole screen, the window a viewer shows.
             HostEvent::Compositor(
@@ -474,10 +486,14 @@ impl ShellProgram {
                     action,
                 };
                 let _ = self.host.client.send(&request);
+            } else if let Effect::Invoke(_, _, sender) = e {
+                self.starts.signs.pressed(sender.clone());
+            } else if starts::opens_app(e) {
+                self.start_signed(e);
             }
         }
         let Some(link) = &self.link else { return };
-        for e in effects {
+        for e in effects.iter().filter(|e| !starts::opens_app(e)) {
             match e {
                 Effect::MeshSend { app, device } => {
                     // The window's title when the app has one (a document, a page), else its name.
@@ -500,7 +516,7 @@ impl ShellProgram {
                         }
                     }
                 }
-                other => link.run(other),
+                other => link.run(other, None),
             }
         }
     }

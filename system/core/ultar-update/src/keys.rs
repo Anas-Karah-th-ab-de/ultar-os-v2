@@ -2,7 +2,7 @@
 //!
 //! The update keys are separate from the app-package keys. A rotation replaces the whole set and
 //! must be signed by a key of the set in force; its serial only grows (see
-//! `docs/SYSTEM-UPDATE.md` §2.3).
+//! `docs/archiv/SYSTEM-UPDATE.md` §2.3).
 //!
 //! **Offline root (OFFEN-PLAN 7.34 b).** An image may name the root of the start chain in the directory
 //! [`ROOT_DIR`] beside its update keys. A rotation is then also accepted from that root (own domain,
@@ -129,7 +129,7 @@ impl Rotation {
         sign::seal(&KEYS_MAGIC, KEYS_DOMAIN, &self.encode()?, secret).ok_or(Malformed::Length)
     }
 
-    /// [`Rotation::sign`] by a key the signer program holds (`ext:<name>`, docs/integration/delivery.md).
+    /// [`Rotation::sign`] by a key the signer program holds (`ext:<name>`, docs/archiv/integration/delivery.md).
     pub fn sign_with(&self, key: &ultar_signer::Ed25519Key) -> Result<Vec<u8>, UpdateError> {
         self.sealed(KEYS_DOMAIN, key)
     }

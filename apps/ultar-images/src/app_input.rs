@@ -65,9 +65,8 @@ impl ImagesApp {
 
     /// Whether `pos` lies on the picture.
     fn inside(&mut self, pos: Point) -> bool {
-        self.rect().is_some_and(|r| {
-            pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
-        })
+        self.rect()
+            .is_some_and(|r| pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3)
     }
 
     /// A dialog, the slide show or the frame of a cut takes `event`; `false`: it is meant for

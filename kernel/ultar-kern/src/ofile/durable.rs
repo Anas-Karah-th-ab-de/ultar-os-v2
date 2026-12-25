@@ -44,8 +44,8 @@ fn entry(node: &Node) -> Result<(), i64> {
 
 /// What a mapping changed is part of the file, too (before 24.12.2026 only `msync` stored it).
 fn file(of: &OpenFile) -> Result<(), i64> {
-    if crate::filemap::sync_node(of.node()) == Some(false) {
-        return Err(-EIO);
+    if let Some(Err(e)) = crate::filemap::sync_node(of.node()) {
+        return Err(e);
     }
     // a file written to its disk piece by piece: now, not only at close (OFFEN-PLAN 3.9 (b))
     match of.sync_spooled() {

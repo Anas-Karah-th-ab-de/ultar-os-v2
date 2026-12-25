@@ -28,7 +28,7 @@
 #define PR_ULTAR_RIGHTS_GET 0x554c5200
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 #define R_MANAGE_GROUPS 0x80UL
-#define R_ALL 0x3ffffUL
+#define R_ALL 0x7ffffUL
 #define CG "/sys/fs/cgroup"
 #define MB (1L << 20)
 #ifndef F_SETPIPE_SZ
@@ -100,5 +100,6 @@ void dynamic_tests(void);
 void piece_tests(void);
 void share_tests(void);
 void list_tests(void);
+void rest_tests(void);
 
 #endif

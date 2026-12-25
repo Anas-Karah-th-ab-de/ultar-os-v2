@@ -96,7 +96,10 @@ impl Desk {
 
     /// The guests with an address.
     pub fn guests(&self) -> Vec<Guest> {
-        self.guests.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.guests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -169,7 +172,9 @@ mod tests {
     #[test]
     fn a_guest_gets_an_address_over_the_socket_and_is_listed() {
         let phone = UdpSocket::bind("127.0.0.1:0").unwrap();
-        phone.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        phone
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
         let place = Place {
             address: Ipv4Addr::new(10, 42, 0, 1),
             socket: "127.0.0.1:0".parse().unwrap(),

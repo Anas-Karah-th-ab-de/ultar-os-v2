@@ -1,4 +1,4 @@
-// tuntest – the tunnel interface /dev/net/tun and the VPN lock (docs/integration/vpn-sperre.md, OFFEN-PLAN 8.5).
+// tuntest – the tunnel interface /dev/net/tun and the VPN lock (docs/archiv/integration/vpn-sperre.md, OFFEN-PLAN 8.5).
 // The program is the VPN itself: it reads what goes into the tunnel and answers as the far side. Verdict line
 // "TUNTEST: ALLES OK". `tuntest merken`, `tuntest start` and `tuntest offen` are three starts of one machine: the lock is
 // on when it goes off, holds from the first moment of the next start (finding N-3), and is gone once switched off.

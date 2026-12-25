@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The laboratory's remote test never needs a hand at the machine (kernel/ultar-kern/src/ferntest.rs,
-# docs/integration/installer-boot.md "Life cycle on a device"): builds a laboratory kernel (`ferntest`, faults on
+# docs/archiv/integration/installer-boot.md "Life cycle on a device"): builds a laboratory kernel (`ferntest`, faults on
 # order, heartbeat of 20 s instead of 10 min), then ferntest-ende.py: three times Ctrl+Alt+Del on a PS/2 and a USB
 # keyboard, also with a surface that hangs; power-off, kernel stop and a hanging kernel end in a restart. Counter-check:
 # the test image's own kernel, without the feature, with the same flag file.

@@ -205,7 +205,10 @@ fn sharing_again_gives_the_app_the_item_as_it_is_now() {
     assert!(launcher.share_remove(FILES, &id) && !copy.exists());
     // a paired device reads the item itself: one share, not two of the same
     let first = launcher.share_add(FILES, place, "mesh:dev1").unwrap();
-    assert_eq!(launcher.share_add(FILES, place, "mesh:dev1").unwrap(), first);
+    assert_eq!(
+        launcher.share_add(FILES, place, "mesh:dev1").unwrap(),
+        first
+    );
     assert_eq!(launcher.share_list().len(), 1);
 }
 

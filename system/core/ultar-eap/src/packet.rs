@@ -115,7 +115,11 @@ mod tests {
         };
         assert_eq!(Packet::parse(&p), Some(want));
         let padded = [&p[..], &[0; 30]].concat();
-        assert_eq!(Packet::parse(&padded), Some(want), "padding of a short frame");
+        assert_eq!(
+            Packet::parse(&padded),
+            Some(want),
+            "padding of a short frame"
+        );
         assert_eq!(
             Packet::parse(&end(SUCCESS, 9)).map(|p| (p.code, p.id)),
             Some((3, 9))

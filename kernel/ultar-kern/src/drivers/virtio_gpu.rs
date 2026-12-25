@@ -1,448 +1,162 @@
-//! virtio-gpu (virtio 1.2, section 5.7), 2D only: the display of virtual machines with
+//! virtio-gpu (virtio 1.2, section 5.7), 2D only: the displays of virtual machines with
 //! `-device virtio-gpu-pci` or `-device virtio-vga` (QEMU, cloud hosts).
 //!
 //! The device shows a *resource* that lives on the host. The picture memory programs draw into
 //! (`/dev/fb0`, the console) is ordinary RAM attached to that resource as its backing; nothing
 //! reaches the screen until the driver tells the device which rectangle to copy
 //! (`TRANSFER_TO_HOST_2D`) and to show (`RESOURCE_FLUSH`). The display layer (`grafik.rs`) hands
-//! out a linear frame buffer; [`tick`] compares it in bands of [`BAND_ROWS`] lines – only those a
-//! program wrote to where it says so ([`damage`]) – and sends the bands that changed.
+//! out a linear frame buffer; [`tick`] compares it in bands of lines – only those a program wrote to
+//! where it says so ([`damage`]) – and sends the bands that changed ([`screen`]). Nobody waits for the
+//! device there: its answers come with an interrupt ([`irq`], [`device`]).
 //!
-//! One buffer is allocated once, large enough for the biggest mode offered; every mode uses its
-//! first `width * height * 4` bytes (stride = width). A mode change makes a new resource of the
-//! new size, shows it and drops the old one.
+//! A second display of the host is `/dev/fb1` ([`second`]); it may come and go while the system runs.
 //!
 //! Everything the device answers is untrusted: sizes, counts and lengths are checked and
-//! clamped, an answer that does not come within [`TIMEOUT_MS`] stops the driver (the picture
-//! freezes, the kernel goes on). See `docs/integration/virtio-gpu.md`.
+//! clamped. A device that stops answering is started again, a few times; then the picture stays as it is and
+//! the kernel goes on. See `docs/archiv/integration/virtio-gpu.md`.
 
-use super::virtio::{device_type, Buf, Queue, Transport};
+use super::virtio::{device_type, Transport};
 use crate::driver::{Driver, Result};
 use crate::efi::Framebuffer;
 use crate::grafik::Anzeige;
-use crate::mem::PAGE;
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::fmt;
-use core::ptr::{read_volatile, write_volatile};
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 mod commands;
 mod damage;
+mod device;
+mod irq;
+mod screen;
+mod second;
 pub use damage::wrote;
+use device::{Answer, Device};
+use screen::{bytes_of, Screen};
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
 /// virtio device type of a GPU (PCI device id 0x1040 + 16 = 0x1050).
 const DEVICE_TYPE: u16 = 16;
-/// Feature bit: the device answers `GET_EDID`.
-const F_EDID: u64 = 1 << 1;
-const CTRL_QUEUE: u16 = 0;
-const QUEUE_LEN: u16 = 16;
-
-const CMD_GET_DISPLAY_INFO: u32 = 0x0100;
-const CMD_RESOURCE_CREATE_2D: u32 = 0x0101;
-const CMD_RESOURCE_UNREF: u32 = 0x0102;
-const CMD_SET_SCANOUT: u32 = 0x0103;
-const CMD_RESOURCE_FLUSH: u32 = 0x0104;
-const CMD_TRANSFER_TO_HOST_2D: u32 = 0x0105;
-const CMD_RESOURCE_ATTACH_BACKING: u32 = 0x0106;
-const CMD_GET_EDID: u32 = 0x010a;
-const RESP_OK_NODATA: u32 = 0x1100;
-const RESP_OK_DISPLAY_INFO: u32 = 0x1101;
-const RESP_OK_EDID: u32 = 0x1104;
-/// Memory order B, G, R, X: what the console and `/dev/fb0` write (`Framebuffer::bgr`).
-const FORMAT_B8G8R8X8: u32 = 2;
-
-/// `struct virtio_gpu_ctrl_hdr`: type, flags, fence id, context id, ring index + padding.
-const HDR: usize = 24;
-const SCANOUTS_MAX: u32 = 16;
-/// One `virtio_gpu_display_one`: rectangle (x, y, width, height), enabled, flags.
-const DISPLAY_ONE: usize = 24;
-const DISPLAY_INFO_LEN: usize = HDR + SCANOUTS_MAX as usize * DISPLAY_ONE;
-const EDID_MAX: usize = 1024;
-const EDID_BLOCK: usize = 128;
-const EDID_RESP_LEN: usize = HDR + 8 + EDID_MAX;
-
-/// Device configuration: events_read, events_clear, num_scanouts (u32 each).
-const CFG_EVENTS_READ: u64 = 0;
-const CFG_EVENTS_CLEAR: u64 = 4;
-const CFG_NUM_SCANOUTS: u64 = 8;
-const EVENT_DISPLAY: u32 = 1;
-
-/// Longest wait for the answer to one command.
-const TIMEOUT_MS: u64 = 250;
 /// Milliseconds between two looks at the picture (longer when a look takes long, see [`tick`]).
 const PERIOD_MS: u64 = 16;
 /// With several cores the first one (it reads keyboards and pointers) only does the picture
 /// when no other core did for this long.
 const LATE_MS: u64 = 75;
-/// The device's events are read at every n-th look (a register read leaves the guest).
-const EVENT_EVERY: u32 = 16;
-
-const WIDTH_MIN: u32 = 320;
-const HEIGHT_MIN: u32 = 200;
-const SIDE_MAX: u32 = 4096;
-/// Most picture memory ever asked for (3840x2160 fits), and never more than this share of RAM.
-const BACKING_MAX_BYTES: u64 = 32 << 20;
-const BACKING_RAM_SHARE: u64 = 8;
-/// Mode used when the device names none that makes sense.
-const FALLBACK_MODE: (u32, u32) = (1280, 800);
-/// Lines per band of the comparison.
-const BAND_ROWS: u32 = 16;
-const BANDS_MAX: usize = (SIDE_MAX / BAND_ROWS) as usize;
-/// More changed runs of bands than this are sent as one rectangle around all of them.
-const RUNS_MAX: usize = 8;
-
-const MODES: &[(u32, u32)] = &[
-    (640, 480),
-    (800, 600),
-    (1024, 768),
-    (1280, 720),
-    (1280, 800),
-    (1280, 1024),
-    (1366, 768),
-    (1440, 900),
-    (1600, 900),
-    (1680, 1050),
-    (1920, 1080),
-    (1920, 1200),
-    (2560, 1440),
-    (3840, 2160),
-];
-
-/// Why a command did not do what was asked.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Fault {
-    /// No answer in time, or an answer to something else: the driver stops using the device.
-    Timeout,
-    Stray,
-    /// The driver stopped earlier.
-    Stopped,
-    /// The device answered with this type instead of the expected one (0x12xx: its error codes).
-    Refused(u32),
-    /// The answer is shorter than its type needs (bytes written).
-    Short(u32),
-}
-
-impl fmt::Display for Fault {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Fault::Timeout => write!(f, "no answer within {TIMEOUT_MS} ms"),
-            Fault::Stray => write!(f, "answer to another request"),
-            Fault::Stopped => write!(f, "driver stopped after an earlier fault"),
-            Fault::Refused(kind) => write!(f, "device answered {kind:#06x}"),
-            Fault::Short(n) => write!(f, "answer of {n} bytes is too short"),
-        }
-    }
-}
-
-type Answer<T> = core::result::Result<T, Fault>;
-
-fn bytes_of(mode: (u32, u32)) -> u64 {
-    u64::from(mode.0) * u64::from(mode.1) * 4
-}
-
-fn sane(mode: (u32, u32)) -> bool {
-    (WIDTH_MIN..=SIDE_MAX).contains(&mode.0) && (HEIGHT_MIN..=SIDE_MAX).contains(&mode.1)
-}
+/// Time between two looks for a changed display where the device sends no interrupt for it.
+const EVENT_MS: u64 = 256;
+/// How often a silent device is started again, and the least time between two starts.
+const RESTARTS_MOST: u32 = 5;
+const RESTART_MS: u64 = 1000;
+/// After this time without a new silence earlier starts no longer count.
+const CALM_MS: u64 = 600_000;
 
 struct Gpu {
-    transport: Transport,
-    ctrl: Queue,
-    /// One page each for the request and for the device's answer.
-    request: u64,
-    response: u64,
-    /// Picture memory (contiguous, identity-mapped RAM) and its size.
-    backing: Backing,
-    features: u64,
-    scanouts: u32,
-    scanout: u32,
-    /// Resource shown now (0: none) and its size.
-    resource: u32,
-    mode: (u32, u32),
-    /// Size the host would like (its window), as last read.
-    preferred: (u32, u32),
-    edid: Edid,
-    /// What of the picture was sent already.
-    sent: Sent,
-    stopped: bool,
+    dev: Device,
+    /// `/dev/fb0`.
+    first: Screen,
+    /// `/dev/fb1`, while the host has a second display.
+    second: Option<Box<Screen>>,
+    /// The host's displays are to be read without its asking.
+    anew: bool,
     counts: Counts,
-}
-
-/// Picture memory of the driver: contiguous, identity-mapped RAM.
-struct Backing {
-    base: u64,
-    bytes: u64,
-}
-
-/// The display's EDID as the device reported it (`len` 0: none).
-struct Edid {
-    bytes: [u8; EDID_MAX],
-    len: usize,
-}
-
-/// Hash of every band as last sent; `fresh`: nothing was sent yet in this mode.
-struct Sent {
-    hashes: [u64; BANDS_MAX],
-    fresh: bool,
 }
 
 /// How often the driver looked at the picture and sent a frame.
 struct Counts {
     looks: u32,
-    /// Looks that compared the whole picture, and when the last one was (ms since start).
+    /// Looks that compared the whole picture.
     whole: u32,
-    whole_at: u64,
     frames: u64,
     /// Looks that ended with a refusal of the device (the first one is logged).
     refusals: u32,
+    /// Starts after the device went silent, those of them close together, and when the last one was (ms since start).
+    restarts: u32,
+    tries: u32,
+    restarted: u64,
 }
 
 static GPU: Mutex<Option<Gpu>> = Mutex::new(None);
-/// Memory that outlives a failed start or a later rebind (driver pages are never given back):
-/// the two command pages and the picture memory with its size.
-static KEPT: Mutex<(Option<u64>, Option<(u64, u64)>)> = Mutex::new((None, None));
 /// A device is driven and its picture is to be kept up to date.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
+/// The device stopped answering: [`poll`] starts it again.
+static SILENT: AtomicBool = AtomicBool::new(false);
+/// A display of the host changed (the device's interrupt, or time to ask it): [`poll`] looks.
+static CHANGED: AtomicBool = AtomicBool::new(false);
 static NEXT_LOOK_MS: AtomicU64 = AtomicU64::new(0);
+static NEXT_EVENT_MS: AtomicU64 = AtomicU64::new(0);
 /// Milliseconds the longest look took (for `/proc/ultar/anzeige`).
 static LOOK_MAX_MS: AtomicU64 = AtomicU64::new(0);
 
 impl Gpu {
-    fn fits(&self, mode: (u32, u32)) -> bool {
-        sane(mode) && bytes_of(mode) <= self.backing.bytes
-    }
-
-    /// Modes offered: the host's wish first, then the usual ones that fit the picture memory.
-    fn modes(&self) -> Vec<(u32, u32)> {
-        let mut list = Vec::new();
-        if self.fits(self.preferred) {
-            list.push(self.preferred);
+    /// One look at the pictures: what changed since the last one goes to the host. No heap use
+    /// (runs from the timer interrupt).
+    fn look(&mut self) -> Answer<()> {
+        self.dev.answers();
+        if let Some(fault) = self.dev.refused.take() {
+            // what was refused is not on the screen: everything once more
+            self.first.sent_nothing();
+            self.second.iter_mut().for_each(|s| s.sent_nothing());
+            return Err(fault);
         }
-        list.extend(MODES.iter().copied().filter(|m| self.fits(*m) && *m != self.preferred));
-        list
-    }
-
-    /// Shows a resource of size `mode`. On failure the picture shown before stays.
-    fn set_mode(&mut self, mode: (u32, u32)) -> Result<()> {
-        if !self.fits(mode) {
-            return Err(format!("{}x{} does not fit the picture memory ({} MB)", mode.0, mode.1, self.backing.bytes >> 20));
-        }
-        if self.resource != 0 && self.mode == mode {
+        if self.dev.busy()? {
+            // the last frame is still on its way: what was drawn since stays noted
             return Ok(());
         }
-        let (old, id) = (self.resource, if self.resource == 1 { 2 } else { 1 });
-        self.create(id, mode).map_err(|e| format!("create {}x{}: {e}", mode.0, mode.1))?;
-        // `fits`: at most BACKING_MAX_BYTES, far below 4 GiB
-        let bytes = bytes_of(mode) as u32;
-        if let Err(e) = self.attach(id, bytes).and_then(|()| self.show(id, mode)) {
-            let _ = self.unref(id);
-            return Err(format!("show {}x{}: {e}", mode.0, mode.1));
+        self.counts.looks = self.counts.looks.wrapping_add(1);
+        let screens = 1 + self.second.is_some() as usize;
+        let (sent, whole) = self.first.refresh(&mut self.dev, screens)?;
+        self.counts.whole = self.counts.whole.wrapping_add(whole as u32);
+        self.counts.frames += sent as u64;
+        if let Some(s) = &mut self.second {
+            self.counts.frames += s.refresh(&mut self.dev, 1)?.0 as u64;
         }
-        if old != 0 {
-            if let Err(e) = self.unref(old) {
-                crate::kprintln!("[virtio-gpu] old resource {old} not released: {e}");
-            }
-        }
-        self.resource = id;
-        self.mode = mode;
-        self.sent.fresh = true;
-        // the old picture has another line length: start black (the console redraws itself)
-        // SAFETY: `bytes` <= `backing.bytes`, the picture memory owned by this driver.
-        unsafe { core::ptr::write_bytes(self.backing.base as *mut u8, 0, bytes as usize) };
+        self.dev.kick();
         Ok(())
     }
 
-    /// Hash of the band that starts at line `y` (`rows` lines). The memory is read while
-    /// programs may draw into it: a torn read only costs one more transfer.
-    fn band_hash(&self, y: u32, rows: u32) -> u64 {
-        let width = self.mode.0 as usize;
-        let start = self.backing.base + y as u64 * width as u64 * 4;
-        let pixels = rows as usize * width;
-        let mut hash = 0xcbf2_9ce4_8422_2325u64;
-        let mut mix = |v: u64| hash = (hash ^ v).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
-        for i in 0..pixels / 2 {
-            // SAFETY: band lies inside the mode's `width * height * 4` bytes of the picture
-            // memory (`y + rows <= height`, see `refresh`); 8-byte steps from a page-aligned start.
-            mix(unsafe { read_volatile((start + i as u64 * 8) as *const u64) });
+    /// The device forgot everything or hung: reset, set up and shown the pictures it has to show.
+    fn restart(&mut self) -> Result<()> {
+        self.counts.restarts += 1;
+        self.counts.tries += 1;
+        self.counts.restarted = crate::arch::uptime_ms();
+        self.anew = true;
+        self.dev.again()?;
+        self.first.show_again(&mut self.dev)?;
+        if let Some(s) = &mut self.second {
+            s.show_again(&mut self.dev)?;
         }
-        if pixels % 2 == 1 {
-            // SAFETY: the last pixel of the band, as above.
-            mix(u64::from(unsafe { read_volatile((start + (pixels as u64 - 1) * 4) as *const u32) }));
-        }
-        hash
-    }
-
-    /// Sends bands `first..=last` and remembers their hashes.
-    fn send_bands(&mut self, first: usize, last: usize, seen: &[u64; BANDS_MAX]) -> Answer<()> {
-        let y = first as u32 * BAND_ROWS;
-        let end = ((last as u32 + 1) * BAND_ROWS).min(self.mode.1);
-        self.present(y, end - y)?;
-        self.sent.hashes[first..=last].copy_from_slice(&seen[first..=last]);
         Ok(())
     }
-
-    /// One look at the picture: what changed since the last one goes to the host. No heap use
-    /// (runs from the timer interrupt). `Ok(true)`: something was sent.
-    fn refresh(&mut self) -> Answer<bool> {
-        if self.resource == 0 {
-            return Ok(false);
-        }
-        let height = self.mode.1;
-        let bands = (height.div_ceil(BAND_ROWS) as usize).min(BANDS_MAX);
-        let now = crate::arch::uptime_ms();
-        let (look_at, whole) = damage::take(self.sent.fresh || now >= self.counts.whole_at + damage::WHOLE_EVERY_MS);
-        if whole {
-            self.counts.whole = self.counts.whole.wrapping_add(1);
-            self.counts.whole_at = now;
-        }
-        let mut seen = [0u64; BANDS_MAX];
-        let mut changed = [false; BANDS_MAX];
-        let (mut runs, mut first, mut last) = (0usize, usize::MAX, 0usize);
-        for band in (0..bands).filter(|b| look_at.has(*b)) {
-            let y = band as u32 * BAND_ROWS;
-            seen[band] = self.band_hash(y, BAND_ROWS.min(height - y));
-            changed[band] = self.sent.fresh || seen[band] != self.sent.hashes[band];
-            if changed[band] {
-                if band == 0 || !changed[band - 1] {
-                    runs += 1;
-                }
-                first = first.min(band);
-                last = band;
-            }
-        }
-        if runs == 0 {
-            return Ok(false);
-        }
-        if runs > RUNS_MAX {
-            // one rectangle around all: the bands in between are sent, too, so their hashes are needed
-            for band in (first..=last).filter(|b| !look_at.has(*b)) {
-                let y = band as u32 * BAND_ROWS;
-                seen[band] = self.band_hash(y, BAND_ROWS.min(height - y));
-            }
-            self.send_bands(first, last, &seen)?;
-        } else {
-            let mut band = first;
-            while band <= last {
-                if !changed[band] {
-                    band += 1;
-                    continue;
-                }
-                let mut end = band;
-                while end < last && changed[end + 1] {
-                    end += 1;
-                }
-                self.send_bands(band, end, &seen)?;
-                band = end + 1;
-            }
-        }
-        self.sent.fresh = false;
-        self.counts.frames += 1;
-        Ok(true)
-    }
-
-    /// The device's "display changed" event (the host's window got another size): the wish and
-    /// the EDID are read again. `Some`: the new wish.
-    fn display_event(&mut self) -> Option<(u32, u32)> {
-        if self.transport.device == 0 || self.transport.dev_r32(CFG_EVENTS_READ) & EVENT_DISPLAY == 0 {
-            return None;
-        }
-        // SAFETY: `events_clear` of the device configuration in an identity-mapped BAR.
-        unsafe { write_volatile((self.transport.device + CFG_EVENTS_CLEAR) as *mut u32, EVENT_DISPLAY) };
-        if self.read_display(false).and_then(|()| self.read_edid()).is_err() {
-            return None;
-        }
-        Some(self.preferred)
-    }
-
-    fn frame_buffer(&self) -> Framebuffer {
-        Framebuffer { base: self.backing.base, width: self.mode.0, height: self.mode.1, stride: self.mode.0, bgr: true }
-    }
-}
-
-/// The two command pages (kept across starts).
-fn command_pages(dma: crate::iommu::DmaDev) -> Option<u64> {
-    let mut kept = KEPT.lock();
-    if kept.0.is_none() {
-        kept.0 = crate::iommu::dma_alloc(dma, 2);
-    }
-    kept.0
-}
-
-/// Picture memory for `wish` bytes if it can be had, else for a smaller mode; bounded by
-/// [`BACKING_MAX_BYTES`] and a share of the RAM. Kept across starts.
-fn picture_memory(dma: crate::iommu::DmaDev, wish: u64) -> Option<(u64, u64)> {
-    let mut kept = KEPT.lock();
-    if kept.1.is_some() {
-        return kept.1;
-    }
-    let limit = BACKING_MAX_BYTES.min(crate::mem::total_bytes() / BACKING_RAM_SHARE);
-    let sizes = [wish, bytes_of((1920, 1080)), bytes_of((1280, 800)), bytes_of((1024, 768)), bytes_of((640, 480))];
-    let mut tried = u64::MAX;
-    for bytes in sizes {
-        if bytes > limit || bytes >= tried {
-            continue;
-        }
-        tried = bytes;
-        let pages = bytes.div_ceil(PAGE);
-        if let Some(base) = crate::iommu::dma_alloc(dma, pages as usize) {
-            kept.1 = Some((base, pages * PAGE));
-            return kept.1;
-        }
-    }
-    None
 }
 
 /// Negotiates, reads the display and shows a first (black) picture.
-fn start(transport: Transport) -> Result<Gpu> {
-    let features = transport.negotiate(F_EDID)?;
-    let ctrl = transport.queue(CTRL_QUEUE, QUEUE_LEN)?;
-    let request = command_pages(transport.dma).ok_or("no memory for the command pages")?;
-    let scanouts = if transport.device == 0 { 1 } else { transport.dev_r32(CFG_NUM_SCANOUTS).clamp(1, SCANOUTS_MAX) };
-    transport.ready();
-    let mut gpu = Gpu {
-        transport,
-        ctrl,
-        request,
-        response: request + PAGE,
-        backing: Backing { base: 0, bytes: 0 },
-        features,
-        scanouts,
-        scanout: 0,
-        resource: 0,
-        mode: (0, 0),
-        preferred: FALLBACK_MODE,
-        edid: Edid { bytes: [0; EDID_MAX], len: 0 },
-        sent: Sent { hashes: [0; BANDS_MAX], fresh: true },
-        stopped: false,
-        counts: Counts { looks: 0, whole: 0, whole_at: 0, frames: 0, refusals: 0 },
-    };
-    gpu.read_display(true).map_err(|e| format!("display info: {e}"))?;
-    if let Err(e) = gpu.read_edid() {
+fn start(d: &PciDev, transport: Transport) -> Result<Gpu> {
+    let mut dev = Device::start(d, transport)?;
+    let displays = dev.displays().map_err(|e| format!("display info: {e}"))?;
+    let scanout = displays.iter().position(Option::is_some).unwrap_or(0);
+    let mut first = Screen::new(0, scanout as u32, displays[scanout]);
+    if let Err(e) = first.read_edid(&mut dev) {
         crate::kprintln!("[virtio-gpu] no EDID: {e}");
-        if gpu.stopped {
+        if dev.stopped {
             return Err(format!("EDID: {e}"));
         }
     }
-    let wish = bytes_of(gpu.preferred).max(bytes_of((1920, 1080)));
-    let (backing, backing_bytes) = picture_memory(gpu.transport.dma, wish).ok_or("no memory for the picture")?;
-    gpu.backing.base = backing;
-    gpu.backing.bytes = backing_bytes;
-    let mode = gpu.modes().first().copied().ok_or("no mode fits the picture memory")?;
-    gpu.set_mode(mode)?;
-    Ok(gpu)
+    first.memory(&dev, bytes_of(first.preferred).max(bytes_of((1920, 1080))))?;
+    let mode = first.modes().first().copied().ok_or("no mode fits the picture memory")?;
+    first.set_mode(&mut dev, mode)?;
+    let counts = Counts { looks: 0, whole: 0, frames: 0, refusals: 0, restarts: 0, tries: 0, restarted: 0 };
+    Ok(Gpu { dev, first, second: None, anew: true, counts })
 }
 
-/// The display as the display layer sees it; the state is in [`GPU`].
-struct Screen;
+/// The first display as the display layer sees it; the state is in [`GPU`].
+struct First;
 
-impl Anzeige for Screen {
+impl Anzeige for First {
     fn name(&self) -> &'static str {
         "virtio-gpu"
     }
@@ -450,18 +164,16 @@ impl Anzeige for Screen {
         "hand"
     }
     fn modi(&self) -> Vec<(u32, u32)> {
-        GPU.lock().as_ref().map(Gpu::modes).unwrap_or_default()
+        GPU.lock().as_ref().map(|g| g.first.modes()).unwrap_or_default()
     }
     fn setzen(&mut self, w: u32, h: u32) -> core::result::Result<Framebuffer, String> {
         let mut guard = GPU.lock();
         let gpu = guard.as_mut().ok_or("virtio-gpu is gone")?;
-        gpu.set_mode((w, h))?;
-        Ok(gpu.frame_buffer())
+        gpu.first.set_mode(&mut gpu.dev, (w, h))?;
+        Ok(gpu.first.frame_buffer())
     }
     fn edid(&self) -> Option<Vec<u8>> {
-        let guard = GPU.lock();
-        let gpu = guard.as_ref()?;
-        (gpu.edid.len > 0).then(|| gpu.edid.bytes[..gpu.edid.len].to_vec())
+        GPU.lock().as_ref()?.first.edid()
     }
 }
 
@@ -480,25 +192,26 @@ impl Driver for Drv {
         if crate::grafik::belegt() {
             return Err("a program uses the screen; bound at the next start".into());
         }
-        let transport = Transport::new(d)?;
-        let gpu = match start(transport) {
+        let gpu = match start(d, Transport::new(d)?) {
             Ok(gpu) => gpu,
             Err(e) => {
                 // the device must not keep using the queue of a driver that gave up
                 if let Ok(t) = Transport::new(d) {
                     t.reset();
                 }
+                irq::off(d);
                 return Err(e);
             }
         };
         let had_screen = crate::console::framebuffer().is_some();
-        let (mode, scanout, scanouts) = (gpu.mode, gpu.scanout, gpu.scanouts);
-        let (memory, edid) = (gpu.backing.bytes >> 20, gpu.edid.len);
+        let (mode, scanout, scanouts, answers) = (gpu.first.mode, gpu.first.scanout, gpu.dev.scanouts, irq::word());
+        let (memory, edid) = (gpu.first.memory_mb(), gpu.first.edid_len());
         *GPU.lock() = Some(gpu);
+        SILENT.store(false, Ordering::Release);
         ACTIVE.store(true, Ordering::Release);
-        crate::kprintln!("[virtio-gpu] scanout {scanout} of {scanouts}: {}x{}, picture memory {memory} MB, EDID {edid} bytes", mode.0, mode.1);
-        let mode = crate::grafik::erste_groesse(&Screen.modi(), mode);
-        crate::grafik::anmelden(Box::new(Screen));
+        crate::kprintln!("[virtio-gpu] scanout {scanout} of {scanouts}: {}x{}, picture memory {memory} MB, EDID {edid} bytes, answers {answers}", mode.0, mode.1);
+        let mode = crate::grafik::erste_groesse(&First.modi(), mode);
+        crate::grafik::anmelden(Box::new(First));
         match crate::grafik::modus(mode.0, mode.1) {
             Ok(_) if !had_screen => {
                 // the input nodes that exist only with a screen appear with it (as for a dock's)
@@ -508,6 +221,9 @@ impl Driver for Drv {
             Ok(_) => {}
             Err(e) => crate::kprintln!("[virtio-gpu] the console stays on the old picture: {e}"),
         }
+        // a second display that is there already
+        CHANGED.store(true, Ordering::Release);
+        poll();
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -515,27 +231,32 @@ impl Driver for Drv {
     }
     /// A program draws on the screen (or has its memory mapped).
     fn in_use(&self, _d: &PciDev) -> bool {
-        crate::grafik::belegt()
+        crate::grafik::belegt() || crate::memfd::fb_mapped(1)
     }
-    /// Teardown: the picture is no longer sent, console and `/dev/fb0` go to the picture in memory, then the device is
-    /// reset (virtio 1.2 §2.1: it stops using the queue and forgets its resources with their backing). The command
-    /// pages and the picture memory stay for the next start ([`KEPT`]).
+    /// Teardown: the picture is no longer sent, console and `/dev/fb0` go to the picture in memory, `/dev/fb1` goes, then the
+    /// device is reset (virtio 1.2 §2.1: it stops using the queue and forgets its resources with their backing). The
+    /// command pages and the picture memory stay for the next start ([`device`], [`screen`]).
     fn remove(&self, d: &PciDev) -> Result<()> {
         ACTIVE.store(false, Ordering::Release);
         let gpu = GPU.lock().take().ok_or("not driven")?;
-        crate::grafik::abmelden("virtio-gpu", gpu.backing.base, d);
-        if !Transport::new(d)?.reset() {
+        crate::grafik::abmelden("virtio-gpu", gpu.first.frame_buffer().base, d);
+        if gpu.second.is_some() {
+            second::gone();
+        }
+        let quiet = Transport::new(d)?.reset();
+        irq::off(d);
+        if !quiet {
             return Err("reset not confirmed".into());
         }
-        gpu.ctrl.free();
+        gpu.dev.free();
         Ok(())
     }
 }
 
-/// From the timer interrupt of every core: one look at the picture when it is due, and now and
-/// then at the device's events. Never waits for the lock (a mode change holds it).
+/// From the timer interrupt of every core: one look at the pictures when it is due. Never waits for the lock (a mode
+/// change holds it) or for the device.
 pub fn tick() {
-    if !ACTIVE.load(Ordering::Relaxed) {
+    if !ACTIVE.load(Ordering::Relaxed) || SILENT.load(Ordering::Relaxed) {
         return;
     }
     let now = crate::arch::uptime_ms();
@@ -546,33 +267,73 @@ pub fn tick() {
     }
     let Some(mut guard) = GPU.try_lock() else { return };
     let Some(gpu) = guard.as_mut() else { return };
-    gpu.counts.looks = gpu.counts.looks.wrapping_add(1);
-    let wish = if gpu.counts.looks % EVENT_EVERY == 0 { gpu.display_event() } else { None };
-    let outcome = gpu.refresh();
+    let outcome = gpu.look();
     // a slow look (emulation without KVM) must not eat the core: at most a quarter of its time
     let spent = crate::arch::uptime_ms().saturating_sub(now);
     NEXT_LOOK_MS.store(now + PERIOD_MS.max(spent * 4), Ordering::Relaxed);
     LOOK_MAX_MS.fetch_max(spent, Ordering::Relaxed);
-    if outcome.is_err() {
-        gpu.counts.refusals = gpu.counts.refusals.saturating_add(1);
+    let Err(fault) = outcome else { return };
+    gpu.counts.refusals = gpu.counts.refusals.saturating_add(1);
+    let (stopped, first) = (gpu.dev.stopped, gpu.counts.refusals == 1);
+    drop(guard);
+    if stopped {
+        SILENT.store(true, Ordering::Release);
+    } else if first {
+        crate::kprintln!("[virtio-gpu] a part of the picture was not shown: {fault}");
     }
-    let (stopped, refusals) = (gpu.stopped, gpu.counts.refusals);
+}
+
+/// From `devices::poll`, never in an interrupt: a silent device is started again, a changed display looked at.
+pub fn poll() {
+    if !ACTIVE.load(Ordering::Relaxed) {
+        return;
+    }
+    if SILENT.load(Ordering::Acquire) {
+        return crate::heap::kernel(help);
+    }
+    if !irq::on() {
+        let now = crate::arch::uptime_ms();
+        if now >= NEXT_EVENT_MS.load(Ordering::Relaxed) {
+            NEXT_EVENT_MS.store(now + EVENT_MS, Ordering::Relaxed);
+            CHANGED.store(true, Ordering::Release);
+        }
+    }
+    if CHANGED.swap(false, Ordering::AcqRel) {
+        crate::heap::kernel(second::look);
+    }
+}
+
+/// Test kernels only (`testfehler stumm`): the device is reset behind the driver's back and forgets its queue and
+/// its pictures.
+pub fn mute(d: &PciDev) -> bool {
+    Transport::new(d).is_ok_and(|t| t.reset())
+}
+
+/// The device stopped answering.
+fn help() {
+    let Some(mut guard) = GPU.try_lock() else { return };
+    let Some(gpu) = guard.as_mut() else { return };
+    let quiet = crate::arch::uptime_ms().saturating_sub(gpu.counts.restarted);
+    if quiet < RESTART_MS && gpu.counts.tries > 0 {
+        return;
+    }
+    if quiet > CALM_MS {
+        gpu.counts.tries = 0;
+    }
+    if gpu.counts.tries >= RESTARTS_MOST {
+        ACTIVE.store(false, Ordering::Release);
+        crate::kprintln!("[virtio-gpu] the picture stops here: no answer after {RESTARTS_MOST} restarts");
+        return;
+    }
+    let outcome = gpu.restart();
     drop(guard);
     match outcome {
-        Err(e) if stopped => {
-            ACTIVE.store(false, Ordering::Release);
-            crate::kprintln!("[virtio-gpu] the picture stops here: {e}");
+        Ok(()) => {
+            crate::kprintln!("[virtio-gpu] no answer, started again");
+            SILENT.store(false, Ordering::Release);
+            CHANGED.store(true, Ordering::Release);
         }
-        Err(e) if refusals == 1 => crate::kprintln!("[virtio-gpu] a part of the picture was not shown: {e}"),
-        _ => {}
-    }
-    if let Some((w, h)) = wish {
-        crate::kprintln!("[virtio-gpu] display changed: the host wishes {w}x{h}");
-        // programs that list the modes (the display service) look again
-        crate::heap::kernel(|| {
-            let vars = [("DEVNAME", String::from("fb0")), ("MAJOR", String::from("29")), ("MINOR", String::from("0"))];
-            crate::devices::events::emit("change", "/devices/virtual/graphics/fb0", "graphics", &vars);
-        });
+        Err(e) => crate::kprintln!("[virtio-gpu] no answer, restart failed: {e}"),
     }
 }
 
@@ -580,20 +341,25 @@ pub fn tick() {
 pub fn text() -> Option<String> {
     let guard = GPU.lock();
     let g = guard.as_ref()?;
-    let state = if g.stopped { "stopped" } else { "ok" };
+    let (f, c) = (&g.first, &g.counts);
+    let state = if g.dev.stopped { "stopped" } else { "ok" };
+    let second = g.second.as_ref().map(|s| format!(", second scanout {} {}x{} (host wishes {}x{})", s.scanout, s.mode.0, s.mode.1, s.preferred.0, s.preferred.1));
     Some(format!(
-        "scanout {} of {}, {}x{} (host wishes {}x{}), picture memory {} MB, frames {}, looks {} ({} of the whole picture, longest {} ms), refused {}, {state}",
-        g.scanout,
-        g.scanouts,
-        g.mode.0,
-        g.mode.1,
-        g.preferred.0,
-        g.preferred.1,
-        g.backing.bytes >> 20,
-        g.counts.frames,
-        g.counts.looks,
-        g.counts.whole,
+        "scanout {} of {}, {}x{} (host wishes {}x{}), picture memory {} MB, frames {}, looks {} ({} of the whole picture, longest {} ms), refused {}, {state}, answers {}, restarts {}{}",
+        f.scanout,
+        g.dev.scanouts,
+        f.mode.0,
+        f.mode.1,
+        f.preferred.0,
+        f.preferred.1,
+        f.memory_mb(),
+        c.frames,
+        c.looks,
+        c.whole,
         LOOK_MAX_MS.load(Ordering::Relaxed),
-        g.counts.refusals
+        c.refusals,
+        irq::word(),
+        c.restarts,
+        second.unwrap_or_default()
     ))
 }

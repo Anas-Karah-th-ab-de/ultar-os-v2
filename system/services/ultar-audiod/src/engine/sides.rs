@@ -7,15 +7,17 @@
 
 use super::play::{Queue, Shape};
 use super::{Engine, Holder, REOPEN};
+use crate::align::Ear;
 use crate::capture::mono_of;
 use crate::conn::{Conn, Phase};
-use crate::device::Device;
+use crate::device::{Device, Listen};
 use crate::mix::Mix;
 use crate::nodecards::BUILT_IN;
 use crate::resample::Resampler;
 use std::io;
 use std::time::Instant;
 use ultar_audio_stream::{Class, CARD_RATE};
+use ultar_hal_linux::sound::node::Position;
 
 /// Outputs beside the default one at the same time at most.
 const MAX_SIDES: usize = 4;
@@ -55,6 +57,7 @@ struct CallMic {
     /// What piled up before the call is thrown away.
     fresh: bool,
     to16: Resampler,
+    far16: Resampler,
 }
 
 /// Everything between the streams and the cards.
@@ -82,13 +85,23 @@ impl Default for Outs {
                 next_open: None,
                 fresh: true,
                 to16: Resampler::new(CARD_RATE, 16_000),
+                far16: Resampler::new(CARD_RATE, 16_000),
             },
         }
     }
 }
 
-/// What a call hears of its own microphone this round: 48 kHz and 16 kHz.
-pub(super) type CallSound = (Vec<f32>, Vec<f32>);
+/// What a call hears of its own microphone this round.
+pub(super) struct CallSound {
+    pub(super) mic48: Vec<f32>,
+    pub(super) mic16: Vec<f32>,
+    /// What the speakers played meanwhile (16 kHz), and whether it comes frame for frame.
+    pub(super) far16: Vec<f32>,
+    pub(super) paired: bool,
+}
+
+/// What was read of a microphone, and where it was right after.
+type Heard = (Vec<f32>, Option<Position>);
 
 fn class_of(c: &Conn) -> Option<Class> {
     match &c.phase {
@@ -150,6 +163,31 @@ impl Outs {
         (mic.device, mic.next_open, mic.fresh) = (None, None, true);
     }
 
+    /// Adds to `far` what the outputs beside the default one played while the microphone `ear`
+    /// heard the frames just read; `false`: one of them does not say where it is.
+    pub(super) fn sides_heard(&mut self, ear: Ear, mic: &Position, far: &mut [f32]) -> bool {
+        self.sides.iter_mut().all(|s| {
+            let mut dev = s.device.iter_mut();
+            dev.all(|dev| s.queue.heard(dev.as_mut(), ear, mic, far))
+        })
+    }
+
+    pub(super) fn sides_forget(&mut self, ear: Ear) {
+        self.sides.iter_mut().for_each(|s| s.queue.forget(ear));
+    }
+
+    /// The microphone of the output `call` beside the default one runs (calls record from it), and
+    /// no other one.
+    pub(super) fn listen_sides(&mut self, call: Option<&str>) {
+        for s in &mut self.sides {
+            let own = call == Some(s.id.as_str());
+            if let Some(dev) = s.device.as_mut() {
+                // (one that does not start records nothing, and is tried again)
+                let _ = dev.listen(Listen { main: false, own });
+            }
+        }
+    }
+
     /// Whether the stream `id` plays in an output beside the default one that is there.
     pub(super) fn holds(&self, id: u64) -> bool {
         let here = |s: &Side| s.device.is_some() && s.mix.has(id);
@@ -208,7 +246,8 @@ impl Engine {
         }
         self.place();
         self.outs.sides.retain(|s| {
-            wanted.contains(&s.id) || !(s.mix.is_empty() && (s.device.is_none() || s.queue.tail == 0))
+            let still = s.device.is_none() || s.queue.tail == 0;
+            wanted.contains(&s.id) || !(s.mix.is_empty() && still)
         });
     }
 
@@ -250,7 +289,8 @@ impl Engine {
 
     pub(super) fn pass_sides(&mut self, far: &mut [f32]) {
         for s in &mut self.outs.sides {
-            s.queue.pass(far);
+            let at = s.device.as_mut().and_then(|d| d.position_own());
+            s.queue.pass(at, far);
         }
     }
 
@@ -268,7 +308,7 @@ impl Engine {
         }
     }
 
-    pub(super) fn play_sides(&mut self) {
+    pub(super) fn play_sides(&mut self, now: Instant) {
         let mut gone = Vec::new();
         for i in 0..self.outs.sides.len() {
             let gain = self.outs.gain_of(&self.outs.sides[i].id);
@@ -280,11 +320,8 @@ impl Engine {
             let Some(dev) = s.device.as_mut() else {
                 continue;
             };
-            let done = &mut self.finished;
-            if s.queue
-                .fill(dev.as_mut(), &mut s.mix, shape, done)
-                .is_err()
-            {
+            let done = (&mut self.finished, now);
+            if s.queue.fill(dev.as_mut(), &mut s.mix, shape, done).is_err() {
                 gone.push(s.id.clone());
             }
         }
@@ -293,57 +330,80 @@ impl Engine {
         }
     }
 
-    /// The microphone of calls for this round (`None`: no call records, none is chosen, or it is
-    /// not there – then calls hear the default one).
-    pub(super) fn call_sound(&mut self, now: Instant) -> Option<CallSound> {
+    /// The microphone calls record from, when they have one of their own and a call records.
+    pub(super) fn call_mic_id(&self) -> Option<String> {
         let id = self.outs.routes.call_mic.clone();
-        let Some(id) = id.filter(|_| self.conns.iter().any(is_call)) else {
+        id.filter(|_| self.conns.iter().any(is_call))
+    }
+
+    /// The microphone of calls for this round (`None`: no call records, none is chosen, or it is
+    /// not there – then calls hear the default one). `by_clock`: what the speakers played.
+    pub(super) fn call_sound(&mut self, by_clock: &[f32], now: Instant) -> Option<CallSound> {
+        let Some(id) = self.call_mic_id() else {
             self.outs.close_call_mic();
             return None;
         };
         let fresh = std::mem::take(&mut self.outs.mic.fresh);
-        let mic48 = self.read_call_mic(&id, fresh, now);
-        let mut mic16 = Vec::new();
-        match &mic48 {
-            Some(heard) => self.outs.mic.to16.process(heard, &mut mic16),
-            None => self.outs.mic.fresh = true,
+        if fresh {
+            self.forget_ear(Ear::Call);
         }
-        mic48.map(|m| (m, mic16))
+        let Some((mic48, at)) = self.read_call_mic(&id, fresh, now) else {
+            self.outs.mic.fresh = true;
+            return None;
+        };
+        let far = self.far_end(Ear::Call, at, mic48.len());
+        let (mut mic16, mut far16) = (Vec::new(), Vec::new());
+        self.outs.mic.to16.process(&mic48, &mut mic16);
+        let played = far.as_deref().unwrap_or(by_clock);
+        self.outs.mic.far16.process(played, &mut far16);
+        Some(CallSound {
+            mic48,
+            mic16,
+            far16,
+            paired: far.is_some(),
+        })
     }
 
     /// Reads the card `id`: the default output's own microphone, the one of an output that is
     /// open anyway, or a card opened only to record.
-    fn read_call_mic(&mut self, id: &str, fresh: bool, now: Instant) -> Option<Vec<f32>> {
-        if self.output.as_deref().unwrap_or(BUILT_IN) == id {
-            let dev = self.card.device.as_mut()?;
-            return heard(fresh, |buf| dev.read_own(buf));
-        }
-        if let Some(i) = self.outs.open_side(id) {
-            let dev = self.outs.sides[i].device.as_mut()?;
-            return heard(fresh, |buf| dev.read_own(buf));
+    fn read_call_mic(&mut self, id: &str, fresh: bool, now: Instant) -> Option<Heard> {
+        let main = self.output.as_deref().unwrap_or(BUILT_IN) == id;
+        let held = if main {
+            Some(self.card.device.as_mut()?)
+        } else {
+            let side = self.outs.open_side(id);
+            side.and_then(|i| self.outs.sides[i].device.as_mut())
+        };
+        if let Some(dev) = held {
+            let mic48 = heard(fresh, |buf| dev.read_own(buf))?;
+            return Some((mic48, dev.position_own()));
         }
         let mic = &mut self.outs.mic;
         let due = mic.next_open.is_none_or(|t| now >= t);
         if mic.device.is_none() && due {
             mic.next_open = Some(now + REOPEN);
             let open = mic.opener.as_mut().and_then(|open| open(id).ok());
-            mic.device = open.map(|d| (id.to_owned(), d));
+            // it runs as long as the call records: closing it ([`Outs::close_call_mic`]) ends it
+            let who = Listen {
+                main: true,
+                own: false,
+            };
+            let running = open.and_then(|mut d| d.listen(who).is_ok().then_some(d));
+            mic.device = running.map(|d| (id.to_owned(), d));
         }
         let (_, dev) = mic.device.as_mut()?;
         let mic48 = heard(fresh, |buf| dev.read(buf));
+        let at = dev.position();
         if mic48.is_none() {
             mic.device = None;
         }
-        mic48
+        mic48.map(|m| (m, at))
     }
 }
 
 /// What a microphone heard since the last look (48 kHz, mono); with `fresh` what piled up before
 /// is thrown away. `None` when the card is gone.
-fn heard(
-    fresh: bool,
-    mut read: impl FnMut(&mut [i16]) -> io::Result<usize>,
-) -> Option<Vec<f32>> {
+fn heard(fresh: bool, mut read: impl FnMut(&mut [i16]) -> io::Result<usize>) -> Option<Vec<f32>> {
     let mut buf = vec![0i16; 9600];
     if fresh {
         for _ in 0..64 {

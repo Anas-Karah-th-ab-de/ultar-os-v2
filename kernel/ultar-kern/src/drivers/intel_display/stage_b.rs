@@ -59,6 +59,11 @@ impl Device {
             bpc: 8,
             wiring: o.wiring,
         };
+        if self.keeps(o.port) || rt.active && self.keeps(rt.port) {
+            return Err(Error::NotSupported("mode set on the built-in panel without the word licht"));
+        }
+        self.sound_off(p);
+        self.panel_before(o.port)?;
         let old = self.running_mode(p, rt, o.port, caps);
         if rt.active && old.is_none() {
             // nothing known to return to: plain switch
@@ -67,6 +72,9 @@ impl Device {
         }
         let r = modeset::switch_dp(&mut self.mmio, old.as_ref(), &new);
         let out = self.note_switch(&new, r);
+        if self.pipes[p as usize].active {
+            self.panel_lit(self.pipes[p as usize].port);
+        }
         self.rearm();
         out
     }
@@ -148,7 +156,7 @@ impl Device {
             self.mmio
                 .write(regs::irq::pipe_iir(p), regs::irq::PIPE_SOURCES);
         }
-        let ports: Vec<u8> = self.outputs.iter().map(|o| o.port).collect();
+        let ports = self.sockets();
         hotplug::enable(&mut self.mmio, &ports);
     }
 
@@ -157,9 +165,11 @@ impl Device {
         let Some(rt) = self.pipes.get(p as usize).copied() else {
             return;
         };
-        if !rt.active {
+        if !rt.active || self.keeps(rt.port) {
             return;
         }
+        self.sound_off(p);
+        self.panel_dark(rt.port);
         let hdmi = self
             .outputs
             .iter()
@@ -174,6 +184,7 @@ impl Device {
                 crate::kprintln!("[intel-display] pipe {p} off: {e}");
             }
             modeset::tc_disconnect(&mut self.mmio, rt.port);
+            self.panel_off(rt.port);
         } else {
             plane::disable(&mut self.mmio, p, 0);
         }

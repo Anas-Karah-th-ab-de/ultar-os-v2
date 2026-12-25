@@ -74,7 +74,10 @@ mod tests {
             app_setting("km-code-craft.appbuilder", "banner").as_deref(),
             Some("notifications.app.km-code-craft-appbuilder.banner")
         );
-        assert_eq!(app_part("foreign.apk-Chat").as_deref(), Some("foreign-apk-chat"));
+        assert_eq!(
+            app_part("foreign.apk-Chat").as_deref(),
+            Some("foreign-apk-chat")
+        );
         assert_eq!(app_part(""), None);
         assert_eq!(app_part("..."), None);
         assert_eq!(app_part(&"x".repeat(200)).map(|p| p.len()), Some(MAX));

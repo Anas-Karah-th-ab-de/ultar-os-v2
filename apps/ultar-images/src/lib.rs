@@ -14,7 +14,8 @@
 //! * [`crop`], [`change`], [`save`], [`paper`]: a part of the picture, the picture turned or made
 //!   smaller, as the bytes of a new file, and as a page for the printer.
 //! * [`app`]: the window; its parts are the cut ([`app_cut`]), the slide show ([`app_show`]), the
-//!   text ([`app_text`]) and the question about a cut that is not saved ([`app_leave`]).
+//!   text ([`app_text`]), the desktop's background ([`app_wall`]) and the question about a cut
+//!   that is not saved ([`app_leave`]).
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -32,6 +33,7 @@ mod app_play;
 mod app_print;
 pub mod app_show;
 pub mod app_text;
+pub mod app_wall;
 pub mod change;
 pub mod command;
 pub mod crop;

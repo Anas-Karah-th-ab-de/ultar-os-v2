@@ -85,12 +85,18 @@ pub struct Nodes {
 impl Nodes {
     /// What `node` is for.
     pub fn target(&self, node: NodeId) -> Option<Target> {
-        self.marked.iter().find(|(n, _)| *n == node).map(|(_, t)| *t)
+        self.marked
+            .iter()
+            .find(|(n, _)| *n == node)
+            .map(|(_, t)| *t)
     }
 
     /// The node for `target`.
     pub fn node(&self, target: &Target) -> Option<NodeId> {
-        self.marked.iter().find(|(_, t)| t == target).map(|(n, _)| *n)
+        self.marked
+            .iter()
+            .find(|(_, t)| t == target)
+            .map(|(n, _)| *n)
     }
 
     pub(crate) fn mark(&mut self, node: NodeId, target: Target) -> NodeId {
@@ -144,7 +150,10 @@ pub(crate) fn grid(
 }
 
 fn count(n: usize, tr: &Translator) -> String {
-    tr.t_args("calendar.count", &[("count", ultar_i18n::Arg::Int(n as i64))])
+    tr.t_args(
+        "calendar.count",
+        &[("count", ultar_i18n::Arg::Int(n as i64))],
+    )
 }
 
 impl CalendarApp {
@@ -172,7 +181,8 @@ impl CalendarApp {
         self.nodes = Nodes::default();
         self.scroll = None;
         self.ui.clear();
-        self.ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
+        self.ui
+            .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let root = self.ui.root();
         if self.ui.size().w >= WIDE {
             let page = Flex::row().gap(Space::S24).cross(CrossAlign::Stretch);
@@ -189,8 +199,12 @@ impl CalendarApp {
             self.scroll = Some(scroll);
             self.agenda(scroll)?;
         } else {
-            let page = Flex::column().gap(Space::S16).padding(Padding::all(Space::S16));
-            let page = self.ui.add_sized(root, Scroll::new().flex(page), Sizing::grow(1))?;
+            let page = Flex::column()
+                .gap(Space::S16)
+                .padding(Padding::all(Space::S16));
+            let page = self
+                .ui
+                .add_sized(root, Scroll::new().flex(page), Sizing::grow(1))?;
             self.scroll = Some(page);
             self.month_part(page)?;
             self.head(page)?;
@@ -229,7 +243,13 @@ impl CalendarApp {
             self.nodes.mark(node, target);
         }
         let on = |d: Date| self.events().iter().filter(|o| days::is_on(o, d)).count();
-        let days = grid(month, (self.day, self.now.today), self.week, self.ui.translator(), on);
+        let days = grid(
+            month,
+            (self.day, self.now.today),
+            self.week,
+            self.ui.translator(),
+            on,
+        );
         let days = self.ui.add(parent, days)?;
         self.nodes.mark(days, Target::Days);
         let row = self.ui.add(parent, Flex::row().main(MainAlign::Start))?;
@@ -276,12 +296,15 @@ impl CalendarApp {
         }
         let events = self.events().to_vec();
         let on = |d: Date| -> Vec<usize> {
-            (0..events.len()).filter(|i| days::is_on(&events[*i], d)).collect()
+            (0..events.len())
+                .filter(|i| days::is_on(&events[*i], d))
+                .collect()
         };
         let own = on(self.day);
         if own.is_empty() && self.heard.reply.is_some() {
             let none = EmptyState::new(IconId::Calendar, Label::key("calendar.none"));
-            self.ui.add(parent, none.message(Label::key("calendar.none.text")))?;
+            self.ui
+                .add(parent, none.message(Label::key("calendar.none.text")))?;
         }
         self.rows(parent, self.day, &own)?;
         let end = days::shift(self.heard.from, 62).unwrap_or(self.day);
@@ -296,11 +319,13 @@ impl CalendarApp {
             }
             rows += begins.len();
             let words = days::heading(day, self.now.today, self.ui.translator());
-            self.ui.add(parent, heading(Label::data(&words), TypeSize::S15))?;
+            self.ui
+                .add(parent, heading(Label::data(&words), TypeSize::S15))?;
             self.rows(parent, day, &begins)?;
         }
         if self.heard.reply.as_ref().is_some_and(|r| r.more) || rows >= MOST {
-            self.ui.add(parent, small(Label::key("calendar.more_events")))?;
+            self.ui
+                .add(parent, small(Label::key("calendar.more_events")))?;
         }
         Ok(())
     }
@@ -321,7 +346,11 @@ impl CalendarApp {
             if !o.place.is_empty() {
                 words = format!("{words} · {}", o.place);
             }
-            let icon = if o.series { IconId::Reload } else { IconId::Clock };
+            let icon = if o.series {
+                IconId::Reload
+            } else {
+                IconId::Clock
+            };
             let item = ListItem::new(Label::data(&o.title)).sublabel(Label::data(&words));
             let item = self.ui.add(list, item.icon(icon).chevron())?;
             self.nodes.mark(item, Target::Event(*i));

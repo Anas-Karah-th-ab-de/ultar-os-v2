@@ -82,7 +82,7 @@ pub use raw::{
 };
 /// The system call filter's profiles and bitmap (`ultar-sysfilter`).
 pub use ultar_sysfilter as sysfilter;
-pub use wait::{poll_readable, wait_readable, Bell};
+pub use wait::{poll_readable, wait_changed, wait_readable, Bell};
 
 use rustix::fs::Mode;
 use rustix::process::{getrlimit, setrlimit, Rlimit};

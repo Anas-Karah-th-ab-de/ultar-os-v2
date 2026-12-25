@@ -271,14 +271,18 @@ impl State {
 
     /// Answers `RequestActivation`: a token for a recent user action of
     /// the client (token 0 = refused). The serial is used up: one user
-    /// action buys one token.
+    /// action buys one token. Without a serial (0) only the shell gets one: it
+    /// vouches for a person who asked in another way than by a press on one of its surfaces
+    /// (`shell.sign` on the bus) – nothing it could not do anyway (`WindowAction::Activate`).
     pub(super) fn request_activation(&mut self, client: ClientId, serial: u32) {
         let max_age = self.config.limits.serial_ms;
         let now = self.now;
+        let shell = self.require(client, Rights::SHELL).is_ok();
+        let vouched = serial == 0 && shell && !self.locked();
         let ok = self.clients.get_mut(&client).is_some_and(|c| {
             let fresh = c.recent_serial(serial, now, max_age);
             c.serials.retain(|&(s, _)| s != serial);
-            fresh
+            fresh || vouched
         });
         let token = if ok { self.session.new_token(now) } else { 0 };
         self.send(client, Event::ActivationToken { token });

@@ -184,7 +184,9 @@ mod tests {
             for i in 0..looks {
                 self.now += 3_000;
                 self.bytes += server.min(self.line) * 3_000 / 8;
-                let ask = self.rates.look(&self.network, self.bytes, self.timing, self.now);
+                let ask = self
+                    .rates
+                    .look(&self.network, self.bytes, self.timing, self.now);
                 if ask || i % 20 == 0 {
                     let full = server >= self.line;
                     self.timing.took = Some(Duration::from_millis(if full { 95 } else { 18 }));
@@ -230,7 +232,11 @@ mod tests {
     fn without_a_quiet_moment_before_nothing_is_said() {
         let mut l = Line::of(16_000);
         l.run(10, 90_000);
-        assert_eq!(l.rates.of(&home()), None, "busy from the beginning: how long is long?");
+        assert_eq!(
+            l.rates.of(&home()),
+            None,
+            "busy from the beginning: how long is long?"
+        );
         l.run(25, 0);
         l.run(8, 90_000);
         assert_eq!(l.rates.of(&home()), Some(16));
@@ -245,7 +251,11 @@ mod tests {
         l.line = 300_000;
         l.run(12, 0);
         l.run(8, 900_000);
-        assert_eq!(l.rates.of(&home()), Some(16), "kept while another is in use");
+        assert_eq!(
+            l.rates.of(&home()),
+            Some(16),
+            "kept while another is in use"
+        );
         assert_eq!(l.rates.of(&l.network), Some(300));
         for i in 0..MOST + 5 {
             l.rates.now = Some(NetworkId::Wifi(format!("n{i}")));

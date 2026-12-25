@@ -3,7 +3,7 @@
 //   messtest <directory on a disk> [busy]
 //  1. /proc/stat has a line per processor; they add up; processors that work show it, idle ones too.
 //  2. /proc/<pid>/io, getrusage, io.stat of the group and /proc/diskstats: 8 MiB written and stored, 8 MiB read back –
-//     by the one that did it, not by its sleeping neighbour or its parent.
+//     by the one that did it, not by its sleeping neighbour or its parent; the flushes of the disk are counted.
 // Last line: MESSTEST: ALLES OK
 #define _GNU_SOURCE
 #include <fcntl.h>
@@ -118,7 +118,7 @@ static u64 field(const char *text, const char *key) {
 }
 
 struct moved {
-    u64 read, written;
+    u64 read, written, flushes; // (flushes: only of_disks)
 };
 
 static struct moved of_process(pid_t pid) {
@@ -131,9 +131,9 @@ static struct moved of_process(pid_t pid) {
 static struct moved of_disks(void) {
     struct moved m = {0};
     for (const char *t = text_of("/proc/diskstats"); t && *t; t = strchr(t, '\n') ? strchr(t, '\n') + 1 : "") {
-        u64 r = 0, w = 0;
-        if (sscanf(t, "%*d %*d %*s %*u %*u %llu %*u %*u %*u %llu", &r, &w) == 2)
-            m.read += r * 512, m.written += w * 512;
+        u64 r = 0, w = 0, f = 0;
+        if (sscanf(t, "%*d %*d %*s %*u %*u %llu %*u %*u %*u %llu %*u %*u %*u %*u %*u %*u %*u %*u %llu", &r, &w, &f) >= 2)
+            m.read += r * 512, m.written += w * 512, m.flushes += f;
     }
     return m;
 }
@@ -196,6 +196,9 @@ static void disks(void) {
     printf("       written: this process %llu, its group %llu, the disks %llu bytes\n", mine, since(g2.written, g.written), since(all2.written, all.written));
     check(mine >= 8 * MIB && mine < 80 * MIB, "/proc/<pid>/io: written by the one that did");
     check(since(all2.written, all.written) >= 8 * MIB, "/proc/diskstats: the disk wrote it");
+    // (Linux sends none to a disk that says it has no write cache)
+    printf("       flushes of the disks for one stored file: %llu\n", since(all2.flushes, all.flushes));
+    check(all2.flushes > all.flushes || access("/proc/ultar", F_OK) != 0, "/proc/diskstats: its flushes");
     check(!group || since(g2.written, g.written) >= 8 * MIB, "io.stat: the group wrote it");
     check(getrusage(RUSAGE_SELF, &u) == 0 && u.ru_oublock >= 8 * MIB / 512, "getrusage: blocks out");
     struct moved its = of_process(sleeper);

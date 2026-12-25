@@ -112,7 +112,10 @@ fn event(e: &Entry, here: Zone, now: i64) -> Option<Part> {
         own,
     };
     let (end, end_minute) = match e.all_day {
-        true => (later(e.date, (e.duration_minutes / DAY).max(1)).and_then(day_of)?, 0),
+        true => (
+            later(e.date, (e.duration_minutes / DAY).max(1)).and_then(day_of)?,
+            0,
+        ),
         false => own.wall(own.unix(start, e.start_minute) + i64::from(e.duration_minutes) * 60),
     };
     let mut lines = vec![
@@ -189,7 +192,8 @@ fn place(d: NaiveDate, last: bool) -> (u32, i32, Weekday) {
 }
 
 fn is_last(d: NaiveDate) -> bool {
-    d.checked_add_days(chrono::Days::new(7)).is_none_or(|n| n.month() != d.month())
+    d.checked_add_days(chrono::Days::new(7))
+        .is_none_or(|n| n.month() != d.month())
 }
 
 /// The rules of `zone` from the year before `year` on.
@@ -200,13 +204,21 @@ fn time_zone(zone: Zone, year: i32) -> Part {
     for i in 0..coming[0].len() {
         // this change of the year, in this year and the following ones
         let all: Vec<Change> = coming.iter().filter_map(|c| c.get(i).copied()).collect();
-        let name = if all[0].2 > all[0].1 { "DAYLIGHT" } else { "STANDARD" };
+        let name = if all[0].2 > all[0].1 {
+            "DAYLIGHT"
+        } else {
+            "STANDARD"
+        };
         parts.push(component(name, repeated(&all, coming.len()), Vec::new()));
     }
     if parts.is_empty() {
         let day = NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default();
         let at = zone.offset(Zone::UTC.unix(NaiveDate::from_ymd_opt(year, 7, 1).unwrap_or(day), 0));
-        parts.push(component("STANDARD", observance(&(0, at, at), (day, 0)), Vec::new()));
+        parts.push(component(
+            "STANDARD",
+            observance(&(0, at, at), (day, 0)),
+            Vec::new(),
+        ));
     }
     component("VTIMEZONE", vec![line("TZID", zone.name())], parts)
 }
@@ -250,7 +262,13 @@ fn offset(seconds: i64) -> String {
 
 /// A file name for `e`: its title without what a path may not have, and the day.
 pub fn file_name(title: &str, date: Date) -> String {
-    let kept = |c: char| if c.is_alphanumeric() || " -_".contains(c) { c } else { ' ' };
+    let kept = |c: char| {
+        if c.is_alphanumeric() || " -_".contains(c) {
+            c
+        } else {
+            ' '
+        }
+    };
     let words: String = title.chars().map(kept).collect();
     let mut name = words.split_whitespace().collect::<Vec<_>>().join(" ");
     while name.len() > 80 {

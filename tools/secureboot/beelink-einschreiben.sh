@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # beelink-einschreiben.sh – schreibt in einem laufenden Linux (root, Firmware im Setup-Modus) db, dbx und KEK ein
-# (docs/integration/secure-boot.md, "Beelink G1: enrolment as done on 2026-12-19").
+# (docs/archiv/integration/secure-boot.md, "Beelink G1: enrolment as done on 2026-12-19").
 #   beelink-einschreiben.sh sichern <dir>             vorher, im User-Modus: PK/KEK/db/dbx des Herstellers als .esl,
 #                                                     jedes Zertifikat als <var>-<n>.cer, Namen auf dem Terminal
 #   beelink-einschreiben.sh schreiben <enrol-dir> <sicherung-dir>

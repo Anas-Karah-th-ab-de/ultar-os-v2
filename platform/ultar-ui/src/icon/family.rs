@@ -123,7 +123,9 @@ pub fn package_kind(app_id: &str) -> Option<&str> {
 pub fn name_of_id(app_id: &str) -> String {
     let last = app_id.rsplit('.').next().unwrap_or(app_id);
     let short = match package_kind(app_id) {
-        Some(kind) => last.strip_prefix(kind).map_or(last, |r| r.trim_start_matches('-')),
+        Some(kind) => last
+            .strip_prefix(kind)
+            .map_or(last, |r| r.trim_start_matches('-')),
         None => last,
     };
     let mut name: String = short.chars().take(1).flat_map(char::to_uppercase).collect();

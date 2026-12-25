@@ -52,7 +52,10 @@ pub fn counted(diskstats: &str) -> BTreeMap<String, Counted> {
     let kinds = ["loop", "ram", "zram", "dm-"];
     let virtual_disk = |name: &str| kinds.iter().any(|kind| name.starts_with(kind));
     // `sda1` is a part of `sda`, `nvme0n1p2` of `nvme0n1`
-    let part = |name: &str| all.keys().any(|disk| name != disk && name.starts_with(disk.as_str()));
+    let part = |name: &str| {
+        all.keys()
+            .any(|disk| name != disk && name.starts_with(disk.as_str()))
+    };
     let whole = |(name, _): &(&String, &Counted)| !virtual_disk(name) && !part(name);
     let disks = all.iter().filter(whole).take(MAX_DISKS);
     disks.map(|(name, c)| (short_name(name), *c)).collect()

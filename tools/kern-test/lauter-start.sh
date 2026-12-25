@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The loud start of an installed system (OFFEN-PLAN 1.2a, docs/integration/kernel-stopp.md): with \ultar\laut on the
+# The loud start of an installed system (OFFEN-PLAN 1.2a, docs/archiv/integration/kernel-stopp.md): with \ultar\laut on the
 # start partition the kernel's log is on the screen until the session, so a computer that stops during the start
 # shows where; without the file the quiet start picture. Two starts, pictures taken all the time through the QEMU
 # monitor; judged by the console's title bar and the log behind it. IMG=<start image>. Verdict: LAUTER-START: ALLES OK.

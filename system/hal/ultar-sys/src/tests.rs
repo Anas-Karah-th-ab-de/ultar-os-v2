@@ -15,6 +15,23 @@ fn peer_credentials_of_a_socket_pair_are_our_own() {
 }
 
 #[test]
+fn a_change_is_told_apart_from_what_can_be_read() {
+    use rustix::net::{send, SendFlags};
+    use std::net::{TcpListener, TcpStream};
+    // a byte out of band is what a socket tells with POLLPRI, as a file of the kernel its change
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ours = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (theirs, _) = listener.accept().unwrap();
+    let bell = Bell::new().unwrap();
+    send(&theirs, b"x", SendFlags::empty()).unwrap();
+    bell.ring();
+    assert_eq!(wait_changed(ours.as_fd(), bell.as_fd()), Ok((false, true)));
+    assert!(bell.quiet());
+    send(&theirs, b"!", SendFlags::OOB).unwrap();
+    assert_eq!(wait_changed(ours.as_fd(), bell.as_fd()), Ok((true, false)));
+}
+
+#[test]
 fn waiting_reports_which_descriptor_is_readable() {
     use std::io::Write;
     let (quiet_reader, _quiet_writer) = std::io::pipe().unwrap();

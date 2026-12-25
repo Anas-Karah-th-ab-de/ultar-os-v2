@@ -212,7 +212,11 @@ impl Table {
         }
         let row = row.filter(|r| *r < self.rows.len())?;
         let check = self.checks && check_room(&mut band, direction).contains(pos);
-        let part = if check { TablePart::Check } else { TablePart::Row };
+        let part = if check {
+            TablePart::Check
+        } else {
+            TablePart::Row
+        };
         Some(part(row).encode())
     }
 

@@ -19,6 +19,7 @@ use spin::Mutex;
 pub mod alarms;
 pub mod between;
 pub mod carried;
+mod grave;
 pub mod lend;
 pub mod list;
 pub mod nap;
@@ -39,6 +40,7 @@ pub const MMAP_BASE: u64 = 0x7e00_0000_0000;
 pub const PIE_BASE: u64 = 0x5555_5555_4000;
 
 pub use crate::pipe::Pipe;
+pub use grave::{bury, bury_all};
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -135,7 +137,7 @@ impl Drop for UnixState {
     fn drop(&mut self) {
         if let UnixState::Listening(_, q) = self {
             for (r, w) in q.drain(..) {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::UnixListener);
                 w.changed(crate::kernspeed::Src::UnixListener);
@@ -227,7 +229,7 @@ impl Drop for Fd {
     fn drop(&mut self) {
         match &self.kind {
             FdKind::PipeR(p) => {
-                p.readers.fetch_sub(1, Ordering::SeqCst);
+                p.reader_gone();
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::PipeW(p) => {
@@ -235,7 +237,7 @@ impl Drop for Fd {
                 p.changed(crate::kernspeed::Src::Close);
             }
             FdKind::UnixConn(r, w) | FdKind::Pty(r, w, _) => {
-                r.readers.fetch_sub(1, Ordering::SeqCst);
+                r.reader_gone();
                 w.writers.fetch_sub(1, Ordering::SeqCst);
                 r.changed(crate::kernspeed::Src::Close);
                 w.changed(crate::kernspeed::Src::Close);
@@ -266,7 +268,7 @@ impl Drop for Fd {
 pub enum Wait {
     Input,
     Child(i64),
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+    #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
     Pipe,
     Sleep(u64),
     Vfork(u64),
@@ -443,6 +445,8 @@ pub struct Proc {
     pub tune: crate::prio::Tune,
     /// Kernstapel noch in Benutzung (erst danach freigeben)
     pub on_cpu: bool,
+    /// the process ended and its files are still being closed ([`bury`]): not yet for its parent ([`Proc::ended`])
+    pub closing: bool,
     /// Frist eines wiederholten poll/select/epoll_wait: (Aufrufstelle, Frist in ms)
     pub poll_dl: Option<(u64, u64)>,
     pub g: Shared<Group>,
@@ -487,6 +491,16 @@ pub struct Proc {
 }
 
 impl Proc {
+    /// The status of a process its parent can take: it ended, has left its kernel stack, and its files are closed.
+    /// As on Linux a parent finds a lock its child held free, and a pipe it wrote to ended, once `wait` gave it the
+    /// child (until 25.12.2026 only after some core had passed its scheduler).
+    pub fn ended(&self) -> Option<i32> {
+        match self.state {
+            State::Zombie(status) if !self.on_cpu && !self.closing => Some(status),
+            _ => None,
+        }
+    }
+
     // Infallible (K-07, kept on purpose): only `end_group` takes the space, and only once no thread of
     // the group runs or stands on its kernel stack any more; the callers act for the calling thread
     // (`with`, a trap of the thread itself), whose group is therefore alive.
@@ -1056,10 +1070,10 @@ pub fn spawn_hintergrund_als(path: &str, argv: Vec<String>, envp: Vec<String>, r
 
 /// A driver process in the background, started by the kernel console (`treiberprozess`, for kernels
 /// that run without init): the one right `DEVICE_HANDLE` and the device window `window`, as init
-/// gives a service with `geraete` (docs/integration/pci-griff.md).
+/// gives a service with `geraete` (docs/archiv/integration/pci-griff.md).
 ///
 /// `input`: also `INPUT_INJECT`, for a driver whose devices are keyboards and mice (the USB
-/// controller's driver hands them over through `/dev/ultar/uinput`, docs/integration/usb-treiber.md).
+/// controller's driver hands them over through `/dev/ultar/uinput`, docs/archiv/integration/usb-treiber.md).
 pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: crate::svcdev::pci::DeviceWindow, input: bool) -> Result<u64, String> {
     let rights = if input { Rights::INPUT_DRIVER } else { Rights::DEVICE_HANDLE };
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
@@ -1163,13 +1177,23 @@ fn kill_vordergrund() {
     }
 }
 
+/// When the service manager was started (ms since the start of the kernel; 0: not yet).
+static INIT_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// See [`INIT_SINCE`].
+pub fn init_since() -> u64 {
+    INIT_SINCE.load(Ordering::Relaxed)
+}
+
 /// Programm als PID 1 starten (ultar-init), wenn sonst nichts läuft (Hintergrund-Dienste ausgenommen)
 pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
     // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
+    let pid = spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)?;
+    INIT_SINCE.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
+    Ok(pid)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console
@@ -1233,7 +1257,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         killed: None,
         quit: false,
         tune: Default::default(),
-        on_cpu: false,
+        on_cpu: false, closing: false,
         poll_dl: None,
         g: Shared::new(g),
         link: crate::isolation::pid::PidLink::new(crate::isolation::pid::PidNs::initial(), pid),
@@ -1430,7 +1454,7 @@ fn run_one() -> Option<bool> {
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
-            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
+            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
             p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
@@ -1870,24 +1894,6 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
-/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`).
-static GRAVE: Mutex<Vec<Vec<Option<Fd>>>> = Mutex::new(Vec::new());
-static GRAVE_SET: AtomicBool = AtomicBool::new(false);
-
-/// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
-/// of every core before it picks a thread, and before the machine is switched off - never under the
-/// process lock and never on a processor on loan (its owner holds locks of the file system).
-pub fn bury() {
-    if GRAVE_SET.swap(false, Ordering::AcqRel) {
-        let files = core::mem::take(&mut *GRAVE.lock());
-        drop(files);
-    }
-    // descriptors on their way to nobody (pipe/left.rs)
-    crate::pipe::settle();
-    // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
-    crate::filemap::settle();
-}
-
 /// How deep ends are nested right now ([`end_group`]; under the lock of `PROCS`).
 static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
@@ -1930,28 +1936,34 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
-        if !fds.is_empty() {
-            crate::heap::kernel(|| GRAVE.lock().push(fds));
-            GRAVE_SET.store(true, Ordering::Release);
-        }
+        let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();
         drop(space);
+        if grave::lay(tgid, fds, mapped) {
+            // (its parent hears of the end when that is over)
+            ps.iter_mut().filter(|t| t.pid == tgid).for_each(|t| t.closing = true);
+        }
     }
     ENDING.fetch_add(1, Ordering::Relaxed);
+    leave_children(ps, tgid);
+    end_pid_namespace(ps, tgid);
+    ENDING.fetch_sub(1, Ordering::Relaxed);
+    vfork_parent_gone(tgid);
+    tell_parent(ps, tgid);
+}
+
+/// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
+/// of the end.
+fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     for i in 0..ps.len() {
         if ps[i].ppid != tgid {
             continue;
         }
         ps[i].ppid = 0;
-        // PR_SET_PDEATHSIG: each child that asked for it learns that its parent ended
         let (child, thread, sig) = (ps[i].tgid, ps[i].pid, ps[i].pdeathsig);
         if sig != 0 && child != tgid {
             crate::signal::send_locked(ps, child, thread, sig as u64);
         }
     }
-    end_pid_namespace(ps, tgid);
-    ENDING.fetch_sub(1, Ordering::Relaxed);
-    vfork_parent_gone(tgid);
-    tell_parent(ps, tgid);
 }
 
 /// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
@@ -1959,9 +1971,10 @@ fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
     // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
     // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
-    // signal that never comes again – the parent is told when the stack is left (`run_one`).
-    if let Some((pp, on_cpu)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.on_cpu)) {
-        if pp != 0 && !on_cpu {
+    // signal that never comes again – the parent is told when the stack is left (`run_one`), and when
+    // the files are closed (`bury`).
+    if let Some((pp, ended)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.ended().is_some())) {
+        if pp != 0 && ended {
             crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
@@ -2380,6 +2393,7 @@ fn carry_out(f: &mut TrapFrame, allowed: bool, inject: bool) {
     crate::syscall::dispatch(f, allowed);
     if !lend::active() {
         crate::pipe::settle();
+        crate::groups::settle();
     }
     lend::note_call(u64::MAX);
     crate::percpu::me().zuteilfehler = 0;

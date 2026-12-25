@@ -1,4 +1,4 @@
-//! The clicks of the window (docs/ui/CLICKS.md, `browser.*`) and of the browser menu.
+//! The clicks of the window (docs/referenz/CLICKS.md, `browser.*`) and of the browser menu.
 
 use super::{AppError, Browser};
 use crate::chrome::library::Shelf;

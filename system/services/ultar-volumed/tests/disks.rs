@@ -46,13 +46,22 @@ fn a_change_that_cannot_be_is_refused_without_a_question() {
     assert_eq!(disk.erase, [EraseWay::Overwrite]);
     assert!(b.disk("usb0").system && b.disk("usb0").erase.is_empty());
     // the system's own disk, one that is not there, a partition without a table
-    assert_eq!(b.change("usb0", DiskChange::NewTable), ChangeOutcome::System);
-    assert_eq!(b.change("sd0", DiskChange::NewTable), ChangeOutcome::Unknown);
+    assert_eq!(
+        b.change("usb0", DiskChange::NewTable),
+        ChangeOutcome::System
+    );
+    assert_eq!(
+        b.change("sd0", DiskChange::NewTable),
+        ChangeOutcome::Unknown
+    );
     let wish = || create(MIB, 256 * MIB, "Bilder", FileSystem::Ext4);
     assert_eq!(b.change(DISK, wish()), ChangeOutcome::Unsupported);
     assert!(b.asked().is_empty());
     assert_eq!(b.done(DISK, DiskChange::NewTable), WorkState::Done);
-    assert_eq!(b.asked(), ["volumes.confirm.new_table", "SSD/HDD", "1024 MB"]);
+    assert_eq!(
+        b.asked(),
+        ["volumes.confirm.new_table", "SSD/HDD", "1024 MB"]
+    );
     assert_eq!(b.done(DISK, wish()), WorkState::Done);
     // taken room, and a partition that is none
     assert_eq!(b.change(DISK, wish()), ChangeOutcome::Invalid);
@@ -81,7 +90,10 @@ fn a_disk_is_set_up_partitioned_named_enlarged_and_erased() {
         (728, 295, PartRole::Free, Content::Unknown),
     ];
     assert_eq!(all.iter().map(shown).collect::<Vec<_>>(), want);
-    assert_eq!((all[0].name.as_str(), all[0].label.as_str()), ("Bilder", "Bilder"));
+    assert_eq!(
+        (all[0].name.as_str(), all[0].label.as_str()),
+        ("Bilder", "Bilder")
+    );
     assert_eq!((all[0].grow_to, all[2].grow_to), (599 * MIB, 0));
     b.checked(DISK, (MIB, 256 * MIB), "e2fsck", &["-fn"]);
     b.checked(DISK, (600 * MIB, 128 * MIB), "fsck.exfat", &["-n"]);
@@ -93,7 +105,10 @@ fn a_disk_is_set_up_partitioned_named_enlarged_and_erased() {
     b.checked(DISK, (start, size_bytes), "e2fsck", &["-fn"]);
     assert_eq!(b.file_system(DISK, start), Some(size_bytes));
     let name = "صور".to_owned();
-    assert_eq!(b.done(DISK, DiskChange::Rename { start, name }), WorkState::Done);
+    assert_eq!(
+        b.done(DISK, DiskChange::Rename { start, name }),
+        WorkState::Done
+    );
     let start = 600 * MIB;
     assert_eq!(b.done(DISK, DiskChange::Delete { start }), WorkState::Done);
     b.verified(DISK);
@@ -119,7 +134,12 @@ fn without_a_confirmation_for_exactly_this_nothing_is_changed() {
     assert_eq!(b.done(DISK, DiskChange::NewTable), WorkState::Done);
     let before = b.bytes(DISK);
     let wish = || create(MIB, 64 * MIB, "Bilder", FileSystem::Ext4);
-    for answer in [Answer::No, Answer::ForAnotherDisk, Answer::Old, Answer::Again] {
+    for answer in [
+        Answer::No,
+        Answer::ForAnotherDisk,
+        Answer::Old,
+        Answer::Again,
+    ] {
         b.answers(answer);
         assert_eq!(b.done(DISK, wish()), WorkState::Refused, "{answer:?}");
         assert!(b.bytes(DISK) == before, "{answer:?}");
@@ -182,7 +202,10 @@ fn an_encrypted_partition_opens_with_its_password_until_it_is_deleted() {
     assert!(!b.opens(DISK, place, "ein anderes"));
     let start = MIB;
     assert_eq!(b.done(DISK, DiskChange::Delete { start }), WorkState::Done);
-    assert!(!b.opens(DISK, place, "ein gutes Kennwort"), "its keys are gone");
+    assert!(
+        !b.opens(DISK, place, "ein gutes Kennwort"),
+        "its keys are gone"
+    );
 }
 
 /// The disk ends in the middle of a growth: at the fourth flush.

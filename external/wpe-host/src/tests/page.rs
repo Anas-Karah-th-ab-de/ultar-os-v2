@@ -93,6 +93,12 @@ fn a_pasted_text_goes_to_webkit_as_a_whole() {
     assert_eq!(b.turn(), ["insert 1 \"Zeile 1\\nسطر\""]);
     b.send_raw(&ultar_web::ipc::Command::Insert(TabId(9), "x".into()));
     assert!(b.turn().is_empty());
+    // the host of a release before (no greeting of this version) is not sent what it cannot read:
+    // the browser types the text instead
+    let (_old, browser_end) = std::os::unix::net::UnixStream::pair().unwrap();
+    let mut browser = ultar_web::engine::remote::RemoteEngine::with_socket(browser_end.into());
+    let tab = browser.create_tab(false).unwrap();
+    assert!(!browser.insert_text(tab, "x").unwrap());
 }
 
 #[test]

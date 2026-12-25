@@ -1,4 +1,4 @@
-# German – shipped as a language pack like any other language (docs/integration/sprachpakete.md).
+# German – shipped as a language pack like any other language (docs/archiv/integration/sprachpakete.md).
 # The texts (<part>.ftl) are gathered from <crate>/locales/de.ftl when the image is built
 # (scripts/locale-packs.sh).
 tag = "de"

@@ -35,6 +35,11 @@ app.settings.error.display.invalid = This change cannot be applied to the displa
 app.settings.error.display.settings_unavailable = The settings service did not answer.
 app.settings.error.display.not_pending = No change is waiting for confirmation.
 app.settings.error.display.no_compositor = The window manager is not connected to the display service.
+app.settings.error.display.no_profile = This is not a colour profile of a display, or the file is damaged.
+app.settings.error.display.profile_kind = This colour profile consists of tables only. Profiles with a matrix and curves are supported.
+app.settings.error.display.too_many_profiles = As many colour profiles as possible are stored already. Please remove one first.
+app.settings.error.display.unknown_profile = This colour profile no longer exists.
+app.settings.error.display.storage = The colour profile could not be stored or removed.
 app.settings.error.launcher.unknown_app = This app is not installed.
 app.settings.error.launcher.not_declared = The app does not ask for this permission.
 app.settings.error.launcher.not_grantable = This permission cannot be given to this app.
@@ -222,6 +227,7 @@ app.settings.display.hdr = HDR
 app.settings.display.hdr.unsupported = Not supported by this display
 app.settings.display.profile = Colour profile
 app.settings.display.profile.auto = Automatic (sRGB)
+app.settings.display.profile.own = From the display's own data
 app.settings.display.brightness = Brightness
 app.settings.display.brightness_builtin = Brightness of the built-in display
 app.settings.display.brightness_of = Brightness of {name}
@@ -481,7 +487,7 @@ app.settings.status.sound.output = Output
 app.settings.status.sound.volume = Volume
 app.settings.status.sound.muted = Muted
 
-## Settings › Mesh (docs/ui/mesh.md)
+## Settings › Mesh (docs/archiv/ui/mesh.md)
 app.settings.mesh.unavailable = The mesh is not available
 app.settings.mesh.toggle.sub = Your own devices find each other and hand work over. Nothing arrives without your yes.
 app.settings.mesh.off = Mesh is off: no port is open and no device sees this one. Paired devices stay paired.
@@ -590,7 +596,7 @@ app.settings.mesh.label.control = Control
 app.settings.mesh.label.compute = Computing power
 app.settings.mesh.label.model = Helper model
 
-## Settings › Assistant: the cloud model (docs/integration/ultar-llm-cloud.md)
+## Settings › Assistant: the cloud model (docs/archiv/integration/ultar-llm-cloud.md)
 app.settings.cloud.title = Cloud model, as the last way
 app.settings.cloud.sub = Used only while neither this device nor a paired one has a language model. With your own key, at your own cost.
 app.settings.cloud.leaves = Your request and the list of the helper's tools are sent to the provider
@@ -632,7 +638,7 @@ app.settings.cloud.order.cloud.sub = Only when both are missing and you entered 
 app.settings.cloud.order.fixed = 4 · Fixed commands and help topics
 app.settings.cloud.order.fixed.sub = Without any model
 
-## Settings › Assistant: what the helper did (docs/integration/ultar-agentd.md)
+## Settings › Assistant: what the helper did (docs/archiv/integration/ultar-agentd.md)
 app.settings.helper.did = What the assistant did
 app.settings.helper.did.sub = The last requests and what was touched for each. It is kept on this device only, for as many days as set above.
 app.settings.helper.none = Nothing yet
@@ -726,7 +732,7 @@ app.settings.voice.test.missed = Not heard
 app.settings.voice.test.button = Test
 app.settings.voice.privacy = What stays on the device
 app.settings.voice.privacy.sub = Nothing is recorded before the wake word. Speech is analysed on this device and not stored; only your trained words stay.
-## Settings › Apps from other systems (docs/FREMD-APPS.md)
+## Settings › Apps from other systems (docs/archiv/FREMD-APPS.md)
 app.settings.area.foreign = Apps from other systems
 app.settings.foreign.intro = Linux programs run here in isolated cells of their own. None of them is checked by KM Code Craft.
 app.settings.foreign.unavailable = The service for apps from other systems does not answer
@@ -1490,3 +1496,40 @@ app.settings.apptest.weight.medium = Important
 app.settings.apptest.weight.low = Advisable
 app.settings.apptest.weight.info = Note
 app.settings.apptest.unavailable = This device has no test mode
+app.settings.net.share = Share the internet
+app.settings.net.share.sub = Other devices use this device's connection.
+app.settings.net.share.switch = Sharing
+app.settings.net.share.off = Off
+app.settings.net.share.starting = One moment: the device checks whether the port is free.
+app.settings.net.share.on = On. Guests reach the internet, but not your network and not this device.
+app.settings.net.share.on.lan = On. Guests reach the internet and your network, but not this device.
+app.settings.net.share.offline = On, but this device itself is not on the internet right now.
+app.settings.net.share.no_card = This device needs a second network port for that.
+app.settings.net.share.in_use = Your own internet comes through this port. Choose another one.
+app.settings.net.share.other_router = A router already gives out the addresses at this cable. It is not shared here.
+app.settings.net.share.no_cable = Plug in a cable. It goes on by itself then.
+app.settings.net.share.radio_off = Wi-Fi is off. Turn it on, it goes on by itself then.
+app.settings.net.share.no_access_point = This Wi-Fi card cannot offer a network of its own here, or not in this frequency band.
+app.settings.net.share.refused = That did not work. Turn it off and on again.
+app.settings.net.share.port = Port for the guests
+app.settings.net.share.port.sub = Plug the other device in there, or it joins over Wi-Fi.
+app.settings.net.share.port.cable = Cable ({ $interface })
+app.settings.net.share.port.wifi = Wi-Fi ({ $interface })
+app.settings.net.share.lan = Open your network as well
+app.settings.net.share.lan.sub = Guests then reach the printer and other devices at your place.
+app.settings.net.share.start = Turn on at start
+app.settings.net.share.start.sub = Otherwise sharing ends when the device goes off.
+app.settings.net.share.wifi = Wi-Fi for guests
+app.settings.net.share.wifi.default = This device makes up the name and the password.
+app.settings.net.share.wifi.show = Show password
+app.settings.net.share.wifi.hide = Hide password
+app.settings.net.share.wifi.edit = Change…
+app.settings.net.share.wifi.text = What you leave empty stays as it is. Connected devices have to join again afterwards.
+app.settings.net.share.wifi.password = New password
+app.settings.net.share.wifi.error = The password needs 8 to 63 plain letters, digits or signs.
+app.settings.net.share.band = Frequency band
+app.settings.net.share.band.auto = Automatic
+app.settings.net.share.band.ghz24 = 2.4 GHz
+app.settings.net.share.band.ghz5 = 5 GHz
+app.settings.net.share.nobody = No device has joined yet.
+app.settings.net.share.guest = Device without a name

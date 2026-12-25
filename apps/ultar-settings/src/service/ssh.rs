@@ -188,7 +188,10 @@ mod tests {
     fn a_key_line_is_told_from_other_text() {
         let blob = "AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g";
         assert!(looks_like_key(&format!("ssh-ed25519 {blob} anna@pc")));
-        assert!(looks_like_key(&format!("  ssh-ed25519   {blob}")), "no name");
+        assert!(
+            looks_like_key(&format!("  ssh-ed25519   {blob}")),
+            "no name"
+        );
         for bad in [
             "",
             "ssh-ed25519",

@@ -81,7 +81,10 @@ fn ports_of(said: &str) -> Option<Vec<RangeInclusive<u16>>> {
     let number = |s: &str| {
         let s = s.trim();
         let digits = !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-        digits.then(|| s.parse::<u16>().ok()).flatten().filter(|p| *p != 0)
+        digits
+            .then(|| s.parse::<u16>().ok())
+            .flatten()
+            .filter(|p| *p != 0)
     };
     let parts = said.split(',').map(str::trim).filter(|p| !p.is_empty());
     let range = |part: &str| match part.split_once('-') {
@@ -140,7 +143,8 @@ fn target(wish: &Wish, addrs: &[IpAddr]) -> Result<(Target, Reach), Text> {
         if never(addr) {
             return Err(refused("never", Some(&wish.said)));
         }
-        let net = Net::parse(&addr.to_string()).ok_or_else(|| refused("never", Some(&wish.said)))?;
+        let net =
+            Net::parse(&addr.to_string()).ok_or_else(|| refused("never", Some(&wish.said)))?;
         if !nets.contains(&net) {
             nets.push(net);
         }
@@ -220,7 +224,10 @@ mod tests {
 
     #[test]
     fn what_is_confirmed_names_every_address_and_port() {
-        let wish = start(&[("https://Shop.example/login?x", "22, 8000-8002"), ("127.0.0.1:81", "")]);
+        let wish = start(&[
+            ("https://Shop.example/login?x", "22, 8000-8002"),
+            ("127.0.0.1:81", ""),
+        ]);
         let plan = plan(&wish, &["203.0.113.7", "203.0.113.7", "2001:db8::7"]).unwrap();
         assert_eq!(
             plan.grant.lines(),
@@ -230,7 +237,10 @@ mod tests {
             ]
         );
         let limits = plan.grant.draft();
-        assert_eq!((limits.rate, limits.requests, limits.minutes), (10, 2_000, 15));
+        assert_eq!(
+            (limits.rate, limits.requests, limits.minutes),
+            (10, 2_000, 15)
+        );
         let [shop, own] = plan.apps.as_slice() else {
             panic!("{:?}", plan.apps)
         };
@@ -254,8 +264,17 @@ mod tests {
         let why = |apps: &[(&str, &str)], leads: &[&str]| plan(&start(apps), leads).unwrap_err();
         assert_eq!(why(&[], &[]), "apptest.refused.none");
         assert_eq!(why(&[("  ", "")], &[]), "apptest.refused.none");
-        for bad in ["ftp://a.example", "https://a@b.example", "http://0x7f.1", "a b"] {
-            assert_eq!(why(&[(bad, "")], &["10.0.0.1"]), "apptest.refused.address", "{bad}");
+        for bad in [
+            "ftp://a.example",
+            "https://a@b.example",
+            "http://0x7f.1",
+            "a b",
+        ] {
+            assert_eq!(
+                why(&[(bad, "")], &["10.0.0.1"]),
+                "apptest.refused.address",
+                "{bad}"
+            );
         }
         for bad in ["0", "80-22", "http", "1,,x", "70000", "+80"] {
             let ports = why(&[("shop.example", bad)], &["10.0.0.1"]);
@@ -267,7 +286,10 @@ mod tests {
         assert_eq!(cloud, "apptest.refused.never");
         let many: Vec<(&str, &str)> = vec![("10.0.0.1", ""); MAX_APPS + 1];
         assert_eq!(why(&many, &[]), "apptest.refused.limits");
-        assert_eq!(why(&[("a.example", "1,2,3,4,5,6,7,8")], &["10.0.0.1"]), "apptest.refused.limits");
+        assert_eq!(
+            why(&[("a.example", "1,2,3,4,5,6,7,8")], &["10.0.0.1"]),
+            "apptest.refused.limits"
+        );
         let mut fast = start(&[("10.0.0.1", "")]);
         fast.rate = 51;
         assert_eq!(plan(&fast, &[]).unwrap_err(), "apptest.refused.limits");
@@ -276,9 +298,18 @@ mod tests {
     #[test]
     fn an_address_without_a_scheme_is_read_as_people_mean_it() {
         let place = |said: &str| place_of(said).map(|p| (p.host, p.port, p.secure));
-        assert_eq!(place(" shop.example "), Some(("shop.example".into(), 443, true)));
-        assert_eq!(place("localhost:3000"), Some(("localhost".into(), 3000, false)));
-        assert_eq!(place("192.168.1.9"), Some(("192.168.1.9".into(), 80, false)));
+        assert_eq!(
+            place(" shop.example "),
+            Some(("shop.example".into(), 443, true))
+        );
+        assert_eq!(
+            place("localhost:3000"),
+            Some(("localhost".into(), 3000, false))
+        );
+        assert_eq!(
+            place("192.168.1.9"),
+            Some(("192.168.1.9".into(), 80, false))
+        );
         assert_eq!(place("8.8.8.8"), Some(("8.8.8.8".into(), 443, true)));
         assert_eq!(reach_of("::ffff:10.1.1.1".parse().unwrap()), Reach::Private);
         assert_eq!(reach_of("100.100.1.1".parse().unwrap()), Reach::Private);

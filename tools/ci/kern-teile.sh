@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sums up the shares of the kernel gates (job `kernel` of ci.yml; docs/integration/ci.md "Tore"):
+# Sums up the shares of the kernel gates (job `kernel` of ci.yml; docs/archiv/integration/ci.md "Tore"):
 #   kern-teile.sh --holen <folder>    the artefacts kernel-logs-<n> of this run, the newest of each name: after "Re-run failed
 #                                     jobs" there are two of one share (gh, GH_TOKEN, GITHUB_REPOSITORY, GITHUB_RUN_ID)
 #   kern-teile.sh <folder with kernel-logs-1 …> <number of shares>

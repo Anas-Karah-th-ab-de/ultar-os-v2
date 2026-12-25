@@ -102,11 +102,7 @@ pub(crate) fn rows(cx: &mut Cx<'_>, card: NodeId, cloud: &CloudState) -> Result<
 }
 
 /// Above the card: a limit is reached (nothing otherwise).
-pub(crate) fn notice(
-    cx: &mut Cx<'_>,
-    content: NodeId,
-    cloud: &CloudState,
-) -> Result<(), UiError> {
+pub(crate) fn notice(cx: &mut Cx<'_>, content: NodeId, cloud: &CloudState) -> Result<(), UiError> {
     let Some(until) = reached(cloud).filter(|_| cloud.configured) else {
         return Ok(());
     };

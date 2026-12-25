@@ -149,7 +149,10 @@ fn operate(ui: &mut Ui, node: u64, part: Option<u32>, act: TreeAction) {
 fn fingerprint(nodes: &[TreeNode]) -> u64 {
     let mut h = DefaultHasher::new();
     for n in nodes {
-        (n.node, n.part, n.role, n.states, n.level, n.position, n.caret).hash(&mut h);
+        (
+            n.node, n.part, n.role, n.states, n.level, n.position, n.caret,
+        )
+            .hash(&mut h);
         n.rect.hash(&mut h);
         (&n.name, &n.value, &n.description, &n.error, &n.label).hash(&mut h);
     }
@@ -264,7 +267,10 @@ mod tests {
         let told = nodes(&mut ui);
         let find = |role| told.iter().find(|n| n.role == role).unwrap();
         let switch = find(TreeRole::Switch);
-        assert_eq!((switch.name.as_str(), switch.label.as_str()), ("bt", "Bluetooth"));
+        assert_eq!(
+            (switch.name.as_str(), switch.label.as_str()),
+            ("bt", "Bluetooth")
+        );
         assert!(switch.states.has(TreeStates::CHECKED));
         assert_eq!(find(TreeRole::PasswordField).value, "");
         assert!(told.iter().all(|n| !n.value.contains("geheim")));

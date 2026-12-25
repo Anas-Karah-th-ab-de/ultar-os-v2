@@ -198,8 +198,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let mut book = Book::load(&dir);
-        assert_eq!(book.add(printer("ipp://a:631/ipp/print"), None).unwrap().id, 1);
-        assert_eq!(book.add(printer("ipp://b:631/ipp/print"), None).unwrap().id, 2);
+        assert_eq!(
+            book.add(printer("ipp://a:631/ipp/print"), None).unwrap().id,
+            1
+        );
+        assert_eq!(
+            book.add(printer("ipp://b:631/ipp/print"), None).unwrap().id,
+            2
+        );
         let mut renamed = printer("ipp://a:631/ipp/print");
         renamed.name = "Büro".into();
         assert_eq!(

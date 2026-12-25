@@ -1,5 +1,5 @@
 //! The light sleep of apps for who shows it (part of [`super::launcher`], re-exported there;
-//! `docs/architecture/adr-wecken-und-ruhe.md`, section 5): which apps stand still, and
+//! `docs/archiv/architecture/adr-wecken-und-ruhe.md`, section 5): which apps stand still, and
 //! which woke so often that the launcher lets them run.
 
 use super::launcher::SERVICE;

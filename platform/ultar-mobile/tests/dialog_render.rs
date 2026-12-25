@@ -37,6 +37,15 @@ fn offer(app: &str) -> Question {
     })
 }
 
+/// What the other device has not saved travels as a draft.
+fn unsaved() -> Question {
+    let mut question = offer("doc");
+    if let Question::Handoff(p) = &mut question {
+        (p.title, p.draft) = ("Mietvertrag.docx".into(), true);
+    }
+    question
+}
+
 fn pairing(question: PairQuestion) -> Question {
     Question::BtPair(PairConfirm {
         device_name: "Keyboard K380".into(),
@@ -51,6 +60,7 @@ fn questions() -> Vec<(&'static str, Question)> {
     vec![
         ("handoff", offer("editor")),
         ("handoff-file", offer("")),
+        ("handoff-draft", unsaved()),
         (
             "permission",
             Question::Permission(AskPermission {
@@ -89,6 +99,7 @@ fn questions() -> Vec<(&'static str, Question)> {
     .into_iter()
     .chain(document_questions())
     .chain(helper_questions())
+    .chain(drive_questions())
     .collect()
 }
 
@@ -160,6 +171,22 @@ fn helper_questions() -> Vec<(&'static str, Question)> {
             "forget-all",
             Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
         ),
+    ]
+}
+
+/// The password of an encrypted drive: to open it, and a new one.
+fn drive_questions() -> Vec<(&'static str, Question)> {
+    use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
+    let ask = |purpose| {
+        Question::DrivePassword(AskDrivePassword {
+            drive: "صور الرحلة 2026".into(),
+            purpose,
+            ..AskDrivePassword::default()
+        })
+    };
+    vec![
+        ("drive-open", ask(DriveSecret::Again)),
+        ("drive-new", ask(DriveSecret::New)),
     ]
 }
 
@@ -259,6 +286,25 @@ fn every_question_in_both_languages_and_themes() {
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The question calls a draft a draft, in every language, and says nothing of it otherwise.
+#[test]
+fn a_draft_is_called_one_and_a_saved_file_is_not() {
+    let words = [
+        (Lang::Ar, "مسودة"),
+        (Lang::En, "Draft"),
+        (Lang::De, "Entwurf"),
+    ];
+    for (lang, word) in words {
+        for (question, count) in [(unsaved(), 1), (offer("doc"), 0)] {
+            let (mut ui, _) = built(lang, ThemeKind::Dark, &dialogs(question, false));
+            let tree = ui.a11y_tree();
+            let texts = tree.iter().map(|n| n.describe(ui.translator()));
+            let said = texts.filter(|text| text.contains(word)).count();
+            assert_eq!(said, count, "{lang:?}");
+        }
+    }
 }
 
 #[test]

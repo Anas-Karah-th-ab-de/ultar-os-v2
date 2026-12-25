@@ -45,7 +45,7 @@ jobs:
         run: |
           TAG="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            # ein Kandidat (docs/integration/release.md, „Release and recall“) trägt die Nummer der Version, die er werden soll
+            # ein Kandidat (docs/archiv/integration/release.md, „Release and recall“) trägt die Nummer der Version, die er werden soll
             [ "${GITHUB_REF_NAME%-rc[0-9]*}" = "$TAG" ] || { echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $TAG"; exit 1; }
             TAG=$GITHUB_REF_NAME
           fi

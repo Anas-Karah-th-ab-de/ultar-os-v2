@@ -88,19 +88,8 @@ pub struct Built {
     pub folder_name: Option<NodeId>,
     /// The favourites row (an app dragged onto its free part becomes a favourite).
     pub dock: Option<NodeId>,
-    /// What else takes room on the home screen.
-    pub beside: Beside,
     /// Dot-matrix pictures to paint after layout: the node and the time.
     pub clocks: Vec<(NodeId, String)>,
-}
-
-/// What stands on the home screen beside the grid and the favourites row ([`fit`]).
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Beside {
-    /// The row of the two cards.
-    pub cards: Option<NodeId>,
-    /// The lowest notice above the navigation bar.
-    pub notice: Option<NodeId>,
 }
 
 impl Built {
@@ -187,7 +176,7 @@ pub fn foreign_source(id: &str) -> Option<&'static str> {
 }
 
 /// The name of a grid cell: an app from another system says where it comes from, so it
-/// is never mistaken for an Ultar app (docs/FREMD-APPS.md, the source mark).
+/// is never mistaken for an Ultar app (docs/archiv/FREMD-APPS.md, the source mark).
 pub fn grid_label(app: &App) -> Label {
     match (foreign_source(&app.id), &app.key) {
         (Some(source), None) => Label::key_with(source, &[("name", &app.name)]),
@@ -266,7 +255,7 @@ fn build_with(ui: &mut Ui, model: &Mobile, part: Part, fit: Fit) -> Result<Built
         }
         let nav = has_nav(screen) || assistant::is_page(model);
         if matches!(part, Part::Full | Part::Nav) && nav {
-            bars::nav(b, root)?;
+            bars::nav(b, root, model)?;
         }
         if part == Part::Background {
             b.add(root, Flex::row(), Sizing::AUTO.with_height(metrics::nav()))?;

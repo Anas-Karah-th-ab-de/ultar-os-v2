@@ -1,0 +1,24 @@
+[package]
+name = "ultar-textscan"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS text from pictures for the apps: the way to the text recognition service, the words of a line with their places, the hidden text of a scanned page and the card that shows what was read (area 6, apps)"
+
+[lib]
+name = "ultar_textscan"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# The text recognition service's contract (`ocr.read`).
+ultar-bus = { path = "../../system/core/ultar-bus" }
+# Hidden text over the picture of a page (PDF).
+ultar-office = { path = "../ultar-office" }
+# The picture as the service takes it (already in the lock file).
+jpeg-encoder = "0.6"
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }

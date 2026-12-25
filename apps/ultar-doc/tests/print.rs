@@ -86,7 +86,10 @@ fn button(app: &mut App, key: &str) -> NodeId {
 fn the_document_as_it_stands_goes_to_the_printer() {
     let a = areas("print");
     let mut app = app_text(&a, "Dear neighbour");
-    assert!(app.command_node(Cmd::Print).is_none(), "no print service, no Print");
+    assert!(
+        app.command_node(Cmd::Print).is_none(),
+        "no print service, no Print"
+    );
     chord(&mut app, 'p');
     assert!(!app.printing().0);
     let s = Arc::new(Service::default());
@@ -121,7 +124,9 @@ fn this_page_is_the_one_the_caret_is_on() {
     until(&mut app, "the printers", |a| !a.printing().1);
     let name = Some(Label::key("print.pages"));
     let tree = app.ui.a11y_tree();
-    let list = tree.iter().find(|n| n.role == Role::Select && n.name == name);
+    let list = tree
+        .iter()
+        .find(|n| n.role == Role::Select && n.name == name);
     let list = list.expect("the pages").id;
     click(&mut app, list);
     press(&mut app, Key::ArrowDown);

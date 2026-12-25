@@ -202,8 +202,7 @@ fn open(
         p.pass
             .push((ui.add(row, quiet("web.vault.fill_pass"))?, *i));
         if keeps {
-            p.change
-                .push((ui.add(row, quiet("web.vault.change"))?, *i));
+            p.change.push((ui.add(row, quiet("web.vault.change"))?, *i));
         }
     }
     if keeps && host.is_some() {
