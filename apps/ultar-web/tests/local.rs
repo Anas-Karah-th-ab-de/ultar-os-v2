@@ -24,6 +24,7 @@ use ultar_web::engine::{EngineEvent, TabId};
 use ultar_web::model::tabs::Tab;
 use ultar_web::privacy::gate::home::Net;
 use ultar_web::privacy::gate::sites::{Sites, Why};
+use ultar_web::privacy::gate::Gate;
 
 const LANGS: [Lang; 3] = [Lang::Ar, Lang::De, Lang::En];
 const ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 0, 1);
@@ -195,6 +196,32 @@ fn the_card_offers_it_the_person_is_asked_and_the_page_has_a_way_of_its_own() {
         assert_eq!(b.at_home(&front(&b)), None);
         assert_eq!(b.engine().tab_count(), 1, "nothing of the device is left");
         assert_eq!(b.engine().is_visible(internet), Some(true));
+    }
+}
+
+/// The way out of the pages of the internet, as it is in the program, after a device was opened
+/// for good: it leads neither into the home network, nor to this device, nor to the other gate.
+#[test]
+fn a_page_of_the_internet_gets_in_nowhere_after_a_device_was_opened() {
+    let house = House::new();
+    let (mut b, dialog) = window(Lang::En, &house);
+    allow_router(&mut b, &dialog, SystemAnswer::Always);
+    let home = homes(&b)[0].1;
+    assert_eq!(b.home_gates(), [home]);
+    assert_eq!(through(home, "GET http://192.168.0.1/"), "200");
+    let internet = Gate::start().unwrap();
+    for way in [
+        "GET http://192.168.0.1/",
+        "CONNECT 192.168.0.1:80",
+        "CONNECT 192.168.0.1:443",
+        "GET http://127.0.0.1/",
+        "GET http://localhost/",
+        "GET http://[::1]/",
+        &format!("GET http://127.0.0.1:{home}/"),
+        &format!("CONNECT 127.0.0.1:{home}"),
+        &format!("CONNECT localhost:{home}"),
+    ] {
+        assert_eq!(through(internet.addr().port(), way), "403", "{way}");
     }
 }
 

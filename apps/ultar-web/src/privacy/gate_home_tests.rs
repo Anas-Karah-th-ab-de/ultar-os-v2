@@ -166,14 +166,14 @@ fn a_name_that_changes_its_address_is_refused_from_then_on() {
 }
 
 /// What the person allowed is a gate of its own. The one the pages of the internet go through is
-/// as closed after it as before: no request of any kind gets into the home network, to this
-/// device, or to the other gate.
+/// as closed after it as before: no request of any kind gets into the home network. (That it
+/// leads to this device and to the other gate as little: `tests/local.rs`, where the servers of
+/// the unit tests have no exception.)
 #[test]
 fn the_internets_gate_stays_closed_after_an_address_was_allowed() {
     let house = House::new();
     let internet = Gate::start().unwrap();
-    let closed = |when: &str, other: SocketAddrV4| {
-        let through = format!("GET http://{other}/");
+    let closed = |when: &str| {
         for line in [
             "GET http://192.168.0.1/",
             "POST http://192.168.0.1/reboot",
@@ -182,17 +182,14 @@ fn the_internets_gate_stays_closed_after_an_address_was_allowed() {
             // a WebSocket without TLS is a tunnel, too
             "CONNECT 192.168.0.1:80",
             "GET http://[::ffff:192.168.0.1]/",
-            "GET http://127.0.0.1/",
-            "GET http://localhost/",
-            through.as_str(),
         ] {
             assert_eq!(ask(internet.addr(), line), "403", "{when}: {line}");
         }
     };
-    closed("before", internet.addr());
+    closed("before");
     let home = house.gate(ROUTER);
     assert_eq!(ask(home.addr(), "GET http://192.168.0.1/"), "200");
-    closed("after", home.addr());
+    closed("after");
     assert_eq!(house.went(), ["192.168.0.1:80"], "only through its own");
 }
 
