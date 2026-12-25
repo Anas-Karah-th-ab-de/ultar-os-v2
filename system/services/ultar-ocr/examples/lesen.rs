@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::ocr::Coding;
 use ultar_ocr::find::Finder;
 use ultar_ocr::read::{Mark, Reader};
-use ultar_ocr::{file, numbers, Engine, Picture, FIND_MODEL, LATIN_MODEL, READ_MODEL};
+use ultar_ocr::{file, gaps, Engine, Picture, FIND_MODEL, LATIN_MODEL, READ_MODEL};
 
 type Failed = Box<dyn std::error::Error>;
 
@@ -51,7 +51,7 @@ fn marks(models: &Path, picture: &Picture) -> Result<(), Failed> {
         println!("  ar {}", named(&line));
         println!("  la {}", named(&latin.read(picture, s)?));
         // what is cut out between its letters and read alone
-        for gap in numbers::gaps(&line, picture, &s) {
+        for gap in gaps::gaps(&line, picture, &s).into_iter().flatten() {
             let part = s.part(gap.cut.0, gap.cut.1);
             println!("  cut {:.3}-{:.3}", gap.cut.0, gap.cut.1);
             println!("    ar {}", named(&arabic.read(picture, part)?));
