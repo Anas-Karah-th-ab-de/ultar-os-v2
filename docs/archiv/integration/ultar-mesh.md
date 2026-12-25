@@ -106,10 +106,11 @@ A device is reached in the local network or through the relay, by one channel at
   device learns who called (`secure::open_new`): a running call or view is not cut off by a second channel.
 - **A device that went without a word** (power, Wi-Fi out of reach). Every 15 s a word goes over every channel in the
   local network (`Runtime::say_alive`: the sign of life of a job that is none; nobody answers it, older versions ignore
-  it). When it stays unanswered, the kernel gives the connection up after some 30 s. `notice_loss` asks the kernel for the
-  same with socket options: Linux acts on them, Ultar's own kernel takes them and does nothing
-  (`ultar-kern/src/sockopt.rs`), so on the device only the word counts. Before, a channel nobody wrote to stood for ever,
-  and a phone that left the house was not looked for at the relay.
+  it). When it stays unanswered, the kernel gives the connection up: Linux after 30 s, Ultar's own after nine tries, a good
+  minute (`retransmit` in `ultar-kern/src/socket.rs`). `notice_loss` also asks the kernel to look by itself, with socket
+  options: Linux acts on them, Ultar's own kernel takes them and does nothing (`sockopt.rs` there), so on the device only
+  the word counts. Before, a channel nobody wrote to stood for ever, and a phone that left the house was not looked for at
+  the relay.
 - **Strangers.** Anybody in the local network can connect, to be paired with. What one that is not paired gets is
   bounded, so that it cannot take the mesh from the person's own devices: 16 channels being opened at a time and 4 with one
   address (`net.rs`), 10 s for a whole handshake (`secure.rs`), 32 channels in all and 64 frames in 10 s
