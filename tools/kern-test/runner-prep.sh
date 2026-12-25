@@ -100,8 +100,7 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" = self-hosted ] && [ "$have_sudo" = 1 
   done
 fi
 git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
-rm -rf out
-[ ! -e out ] || echo "prep: warning - out/ not fully removed (files of another user, e.g. $(find out ! -user "$(id -u)" -print -quit 2>/dev/null))"
+ordner_weg out || echo "prep: warning - out/ not fully removed (files of another user, e.g. $(find out ! -user "$(id -u)" -print -quit 2>/dev/null))"
 mkdir -p out/tmp
 limit_gb=${TARGET_MAX_GB:-80}
 used_gb=$(du -sk target kernel/ultar-kern/target drivers/kernel/*/target 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')
