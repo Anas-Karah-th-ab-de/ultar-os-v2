@@ -27,6 +27,9 @@ pub struct Tab {
     pub blocked: Option<u32>,
     /// The page process ended unexpectedly.
     pub crashed: bool,
+    /// The address lies on this device or in the home network: nothing was loaded, the window
+    /// says so ([`crate::privacy::guard`]).
+    pub refused: bool,
     /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
     /// engine said it; `None` when no field of the page has it.
     pub text_field: Option<u8>,
@@ -49,6 +52,7 @@ impl Tab {
             private,
             blocked: None,
             crashed: false,
+            refused: false,
             text_field: None,
             zoom: 100,
         }
@@ -57,6 +61,11 @@ impl Tab {
     /// `true` while the tab shows the start page.
     pub fn on_start_page(&self) -> bool {
         self.url.is_empty()
+    }
+
+    /// `true` while the tab shows a page (not the start page, no refused address).
+    pub fn shows_page(&self) -> bool {
+        !self.on_start_page() && !self.refused
     }
 
     /// The tab's label: the title, else the host, else `None` (the "New tab" text).

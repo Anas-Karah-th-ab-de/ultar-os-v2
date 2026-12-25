@@ -220,6 +220,7 @@ impl<E: WebEngine> Browser<E> {
             address: String::new(),
             protection: true,
             start_page: true,
+            refused: false,
             page: None,
         };
         let chrome = Chrome::build(&mut ui, &empty)?;
@@ -352,6 +353,7 @@ impl<E: WebEngine> Browser<E> {
                 self.state.settings.protects(&h)
             }),
             start_page: active.is_none_or(Tab::on_start_page),
+            refused: active.is_some_and(|t| t.refused),
             page: active.map(|t| t.engine),
         }
     }

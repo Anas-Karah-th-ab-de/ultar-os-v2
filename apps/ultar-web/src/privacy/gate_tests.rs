@@ -185,6 +185,36 @@ fn this_device_and_the_local_network_are_never_reached() {
     assert_eq!(status, "HTTP/1.1 431 Request Header Fields Too Large");
 }
 
+/// A page that is not opened says so in the person's language: it was an empty answer, and the
+/// window stayed white. A tunnel and `HEAD` get the status alone.
+#[test]
+fn a_refused_page_says_why() {
+    for lang in [ultar_i18n::Lang::Ar, ultar_i18n::Lang::De] {
+        let tr = crate::catalog::translator(lang).unwrap();
+        let gate = Gate::start_via(None, Pages::new(&tr)).unwrap();
+        let said = |head: &str| {
+            let (status, mut reader) = through(&gate, head);
+            let mut body = String::new();
+            reader.read_to_string(&mut body).unwrap();
+            (status, body)
+        };
+        let (status, body) = said("GET http://192.168.178.1/ HTTP/1.1\r\n\r\n");
+        assert_eq!(status, "HTTP/1.1 403 Forbidden");
+        assert!(body.contains(tr.t("web.refused.local").as_ref()), "{body}");
+        let code = format!("lang=\"{}\"", lang.code());
+        assert!(body.contains(&code), "{body}");
+        let (status, body) = said("GET http://gibtsnicht.invalid/ HTTP/1.1\r\n\r\n");
+        assert_eq!(status, "HTTP/1.1 502 Bad Gateway");
+        let wanted = tr.t("web.refused.unreachable");
+        assert!(body.contains(wanted.as_ref()), "{body}");
+        for bare in ["CONNECT 192.168.178.1:443", "HEAD http://192.168.178.1/"] {
+            let (status, body) = said(&format!("{bare} HTTP/1.1\r\n\r\n"));
+            assert_eq!(status, "HTTP/1.1 403 Forbidden", "{bare}");
+            assert_eq!(body, "", "{bare}");
+        }
+    }
+}
+
 #[test]
 fn a_process_of_another_user_gets_no_answer() {
     let id = std::process::Command::new("id").arg("-u").output();
@@ -288,7 +318,7 @@ fn fake_tor() -> (String, std::sync::mpsc::Receiver<(String, u16)>) {
 #[test]
 fn through_tor_the_name_goes_to_the_socks_port_unresolved() {
     let (url, asked) = fake_tor();
-    let gate = Gate::start_via(Socks::parse(&url)).unwrap();
+    let gate = Gate::start_via(Socks::parse(&url), Pages::default()).unwrap();
     let (status, mut reader) = through(&gate, "CONNECT example.org:443 HTTP/1.1\r\n\r\n");
     assert_eq!(status, "HTTP/1.1 200 Connection established");
     assert_eq!(asked.recv().unwrap(), ("example.org".to_string(), 443));
@@ -301,7 +331,7 @@ fn through_tor_the_name_goes_to_the_socks_port_unresolved() {
 #[test]
 fn through_tor_local_names_and_addresses_are_refused() {
     let (url, _asked) = fake_tor();
-    let gate = Gate::start_via(Socks::parse(&url)).unwrap();
+    let gate = Gate::start_via(Socks::parse(&url), Pages::default()).unwrap();
     for target in [
         "192.168.1.1:80",
         "printer.local:80",

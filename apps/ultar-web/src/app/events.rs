@@ -1,8 +1,10 @@
 //! What the engine reports.
 
+use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
 use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
+use crate::privacy::guard::{self, Blocked};
 use std::time::Duration;
 
 impl<E: WebEngine> Browser<E> {
@@ -100,6 +102,17 @@ impl<E: WebEngine> Browser<E> {
 
     /// Title, progress, connection state and blocked count of a tab.
     fn tab_state(&mut self, event: EngineEvent) {
+        let (EngineEvent::Title { tab, .. }
+        | EngineEvent::Progress { tab, .. }
+        | EngineEvent::Security { tab, .. }
+        | EngineEvent::Blocked { tab, .. }) = event
+        else {
+            return;
+        };
+        // (of the empty page behind a refused address)
+        if self.state.tabs.by_engine(tab).is_some_and(|t| t.refused) {
+            return;
+        }
         match event {
             EngineEvent::Title { tab, title } => {
                 if let Some(t) = self.state.tabs.by_engine(tab) {
@@ -144,44 +157,60 @@ impl<E: WebEngine> Browser<E> {
         let Some(t) = self.state.tabs.by_engine(tab) else {
             return Ok(());
         };
+        if t.refused && (url.is_empty() || url == NOTHING) {
+            (t.can_back, t.can_forward) = (can_back, can_forward);
+            return Ok(());
+        }
+        // (back to a page that was open before the refused address)
+        t.refused = false;
         // the engine gave the address up (its page process did not start or ended at once): keep
         // the address the person asked for and say why, with the engine's last line – an empty
         // address showed the start page again as if nothing had been asked (G1, 15.12.2026)
         if url.is_empty() && !t.url.is_empty() {
-            t.loading = false;
-            t.crashed = true;
-            let why = self.engine.last_words();
-            let _ = std::io::Write::write_fmt(
-                &mut std::io::stderr(),
-                format_args!(
-                    "ultar-web: the engine gave the address up: {}\n",
-                    why.as_deref().unwrap_or("-")
-                ),
-            );
-            self.toast_id = self.toast_id.wrapping_add(1);
-            let text = format!(
-                "{}{}",
-                self.ui.translator().t("web.crashed"),
-                why.map(|w| format!(" – {w}")).unwrap_or_default()
-            );
-            let toast = ultar_ui::widgets::Toast::new(
-                self.toast_id,
-                ultar_ui::widgets::Tone::Danger,
-                ultar_ui::widgets::Label::data(&text),
-            );
-            let _ = self.ui.show_toast(toast);
+            (t.loading, t.crashed) = (false, true);
+            self.given_up();
             return Ok(());
         }
         t.url = url.clone();
         t.can_back = can_back;
         t.can_forward = can_forward;
         t.blocked = None;
+        // a link of a page, or a site that sends the browser on into the home network: the gate
+        // refuses it (over TLS without a word), here stands why
+        if guard::check(&url) == Err(Blocked::Local) {
+            (t.refused, t.loading, t.secure, t.text_field) = (true, false, false, None);
+            return Ok(());
+        }
         let (private, title) = (t.private, t.title.clone());
         if !private && crate::url::host_of(&url).is_some() {
             self.state.history.visit(&url, &title);
             self.note_visit()?;
         }
         Ok(())
+    }
+
+    /// Says that the engine gave an address up, with its last line.
+    fn given_up(&mut self) {
+        let why = self.engine.last_words();
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!(
+                "ultar-web: the engine gave the address up: {}\n",
+                why.as_deref().unwrap_or("-")
+            ),
+        );
+        self.toast_id = self.toast_id.wrapping_add(1);
+        let text = format!(
+            "{}{}",
+            self.ui.translator().t("web.crashed"),
+            why.map(|w| format!(" – {w}")).unwrap_or_default()
+        );
+        let toast = ultar_ui::widgets::Toast::new(
+            self.toast_id,
+            ultar_ui::widgets::Tone::Danger,
+            ultar_ui::widgets::Label::data(&text),
+        );
+        let _ = self.ui.show_toast(toast);
     }
 
     fn permission(

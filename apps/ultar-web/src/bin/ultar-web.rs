@@ -27,6 +27,7 @@ use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
+use ultar_web::privacy::gate::{pages::Pages, Gate, Socks};
 use ultar_web::window::Addresses;
 
 /// Where the engine bundle is installed.
@@ -131,7 +132,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
             tor = Some(client);
             Ok::<_, Box<dyn std::error::Error>>(url)
         },
-        |socks| start_box_engine(&a, &paths, socks),
+        |socks| start_box_engine(&a, &paths, socks, lang),
         |route| Ok(ReaderEngine::new(lang, route)?.with_dpad(a.dpad)),
         &mut log,
     );
@@ -153,7 +154,8 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
 fn start_box_engine(
     a: &Args,
     paths: &Paths,
-    socks: Option<ultar_web::privacy::gate::Socks>,
+    socks: Option<Socks>,
+    lang: Lang,
 ) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
     let program = a
         .engine
@@ -166,7 +168,8 @@ fn start_box_engine(
     let engine_dir = paths.profile.join("engine");
     std::fs::create_dir_all(&engine_dir)?;
     // with Tor: the gate reaches every site through Tor's SOCKS port by name
-    let gate = ultar_web::privacy::gate::Gate::start_via(socks)?;
+    let pages = Pages::new(&ultar_web::catalog::translator(lang)?);
+    let gate = Gate::start_via(socks, pages)?;
     let mut agent = ultar_brand::release::Line::<160>::new();
     ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
     let config = HostConfig {

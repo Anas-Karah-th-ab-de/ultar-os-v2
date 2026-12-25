@@ -1,0 +1,145 @@
+//! An address on this device or in the home network, typed or chosen in the browser's window:
+//! nothing is loaded, and the window says why. The engine's way out refused it before, too, but
+//! without a word – a white page (found 25.12.2026 with the shipped browser).
+
+mod common;
+
+use common::*;
+use ultar_ui::event::{Action, ActionKind};
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Lang;
+use ultar_web::app::{activity, Browser};
+use ultar_web::engine::test_engine::TestEngine;
+use ultar_web::engine::EngineEvent;
+
+/// Every text of the window, in its language.
+fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
+    let tree = b.ui_mut().a11y_tree();
+    let tr = b.ui().translator();
+    let names = tree.into_iter().filter_map(|n| n.name);
+    names.map(|l| l.resolve(tr).into_owned()).collect()
+}
+
+fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {
+    let wanted = b.ui().translator().t(key).into_owned();
+    texts(b).iter().any(|t| t.contains(&wanted))
+}
+
+/// The address the engine shows in the tab in front.
+fn loaded(b: &Browser<TestEngine>) -> Option<String> {
+    let tab = b.state().tabs.active().unwrap().engine;
+    b.engine().url(tab).map(str::to_owned)
+}
+
+fn click(b: &mut Browser<TestEngine>, node: ultar_ui::ui::NodeId) {
+    let kind = ActionKind::Activated;
+    b.handle_actions(&[Action { node, kind }]).unwrap();
+    b.pump(None).unwrap();
+}
+
+#[test]
+fn an_address_in_the_home_network_is_not_loaded_and_the_window_says_why() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for address in [
+            "127.0.0.1:8096",
+            "http://192.168.1.1/",
+            "https://10.0.0.1/login",
+            "http://drucker.local/",
+            "http://[::1]:8080/",
+        ] {
+            let mut b = browser(lang, ThemeKind::Dark);
+            open(&mut b, address);
+            assert_eq!(loaded(&b).as_deref(), Some("about:blank"), "{address}");
+            assert!(says(&mut b, "web.refused.local"), "{lang:?} {address}");
+            let tab = b.state().tabs.active().unwrap();
+            assert!(tab.refused && !tab.loading && !tab.secure, "{tab:?}");
+            // the address stands there to be put right, no page is offered to another device
+            assert!(tab.url.contains("://"), "{tab:?}");
+            assert!(activity::in_front(&b.state().tabs).is_none());
+            assert!(b.chrome().page.is_none(), "no empty page");
+        }
+    }
+}
+
+#[test]
+fn a_page_of_the_internet_is_opened_after_it_and_back_shows_the_one_before() {
+    let mut b = browser(Lang::En, ThemeKind::Dark);
+    open(&mut b, "https://a.example/");
+    assert!(!says(&mut b, "web.refused.local"));
+    open(&mut b, "http://192.168.1.1/");
+    assert!(says(&mut b, "web.refused.local"));
+    // reload stays with it
+    let reload = b.chrome().reload;
+    click(&mut b, reload);
+    assert!(b.state().tabs.active().unwrap().refused);
+    let back = b.chrome().back;
+    click(&mut b, back);
+    let tab = b.state().tabs.active().unwrap().clone();
+    assert_eq!(
+        (tab.url.as_str(), tab.refused),
+        ("https://a.example/", false)
+    );
+    assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.local"));
+    open(&mut b, "http://192.168.1.1/");
+    open(&mut b, "https://b.example/");
+    assert_eq!(loaded(&b).as_deref(), Some("https://b.example/"));
+    let tab = b.state().tabs.active().unwrap();
+    assert!(!tab.refused && b.chrome().page.is_some());
+    assert!(!says(&mut b, "web.refused.local"));
+}
+
+/// A page's link, or a site that sends the browser on, reaches the engine first: the gate
+/// refuses it there, and the window says why all the same – over TLS WebKit has no words for it.
+#[test]
+fn a_page_that_leads_into_the_home_network_is_covered_and_back_leads_away() {
+    for address in ["http://192.168.1.1/", "https://10.0.0.1/login"] {
+        let mut b = browser(Lang::De, ThemeKind::Light);
+        open(&mut b, "https://a.example/");
+        let tab = b.state().tabs.active().unwrap().engine;
+        let moved = |url: &str, can_back| EngineEvent::Navigated {
+            tab,
+            url: url.into(),
+            can_back,
+            can_forward: false,
+        };
+        b.engine_event(moved(address, true)).unwrap();
+        b.pump(None).unwrap();
+        b.refresh().unwrap();
+        assert!(says(&mut b, "web.refused.local"), "{address}");
+        let shown = b.state().tabs.active().unwrap();
+        assert_eq!((shown.url.as_str(), shown.can_back), (address, true));
+        assert!(b.chrome().page.is_none(), "not what the engine makes of it");
+        // it is no page the person was on
+        assert_eq!(b.state().history.len(), 1);
+        // the engine stays where it is: back leads to the page before, not here again
+        assert_eq!(loaded(&b).as_deref(), Some("https://a.example/"));
+        b.engine_event(moved("https://a.example/", false)).unwrap();
+        b.refresh().unwrap();
+        assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.local"));
+    }
+}
+
+/// What the empty page behind it reports changes neither the address nor the name of the tab.
+#[test]
+fn the_empty_page_behind_it_stays_unseen() {
+    let mut b = browser(Lang::En, ThemeKind::Dark);
+    open(&mut b, "http://192.168.1.1/");
+    let before = b.state().tabs.active().unwrap().clone();
+    let tab = before.engine;
+    for event in [
+        EngineEvent::Title {
+            tab,
+            title: "Page".into(),
+        },
+        EngineEvent::Progress {
+            tab,
+            loading: true,
+            progress: 0.5,
+        },
+        EngineEvent::Security { tab, secure: true },
+    ] {
+        b.engine_event(event).unwrap();
+    }
+    assert_eq!(b.state().tabs.active().unwrap(), &before);
+    assert!(b.state().history.is_empty(), "nothing is kept");
+}
