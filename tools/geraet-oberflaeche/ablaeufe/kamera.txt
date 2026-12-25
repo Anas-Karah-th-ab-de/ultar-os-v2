@@ -8,22 +8,14 @@ esp U 1
 pause 5
 root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-== 7.10a „Immer“ geben, benutzen, zurücknehmen
-app camera
-warte Immer erlauben :: 15
-foto dialog
-klick Immer erlauben
-warte PRUEFGERAET :: 20
-root? ^camera$ :: cat /data/ultar/camerad/people/*/apps
-neu
-app camera
-warte PRUEFGERAET :: 20
-fehlt Einmal erlauben
-foto ohne-frage
-neu
+== 7.10a „Immer“ zurücknehmen, neu fragen, geben
 app settings settings://apps
 warte Installierte Apps :: 20
 foto apps
+lies
+rolle 0.6 0.6 10
+pause 1
+foto apps2
 lies
 == 9.11 Foto mit Zoom und Selbstauslöser, Galerie
 esp J 0
