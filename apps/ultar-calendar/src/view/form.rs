@@ -63,20 +63,12 @@ impl CalendarApp {
         self.when(body, editing)?;
         self.repeats_part(body, editing)?;
         self.remind_part(body, form)?;
-        self.text(
-            body,
-            "calendar.field.place",
-            &form.place,
-            MAX_PLACE,
-            Field::Place,
-        )?;
-        self.text(
-            body,
-            "calendar.field.note",
-            &form.note,
-            MAX_NOTE,
-            Field::Note,
-        )?;
+        for (key, value, most, field) in [
+            ("calendar.field.place", &form.place, MAX_PLACE, Field::Place),
+            ("calendar.field.note", &form.note, MAX_NOTE, Field::Note),
+        ] {
+            self.text(body, key, value, most, field)?;
+        }
         if let Some(fault) = editing.fault.filter(|f| *f != Fault::Title) {
             let bar = InfoBar::new(Tone::Danger, Label::key(fault.key()));
             self.ui.add(dialog, bar)?;

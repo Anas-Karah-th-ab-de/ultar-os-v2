@@ -255,12 +255,8 @@ fn on_the_phone_the_picker_keeps_the_trusted_bar_and_its_ring() {
     let shot = comp.frame(OutputId(0)).unwrap();
     let px = |x: i32, y: i32| shot.data()[(y as u32 * shot.width() + x as u32) as usize];
     let (mx, my) = (frame.0 + frame.2 / 2, frame.1 + frame.3 / 2);
-    for (x, y) in [
-        (frame.0 - 1, my),
-        (frame.0 + frame.2, my),
-        (mx, frame.1 - 1),
-        (mx, frame.1 + frame.3),
-    ] {
+    let (x2, y2) = (frame.0 + frame.2, frame.1 + frame.3);
+    for (x, y) in [(frame.0 - 1, my), (x2, my), (mx, frame.1 - 1), (mx, y2)] {
         assert_eq!(px(x, y) & 0xff_ffff, green, "ring at {x},{y}");
     }
     // the bar is no handle: two presses and a drag leave it where it is

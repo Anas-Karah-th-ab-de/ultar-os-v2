@@ -109,6 +109,18 @@ struct Format {
     frames: Vec<(u8, u16, u16)>,
 }
 
+/// The alternate setting `alt` by its endpoint descriptor `d` (`None`: no pictures come over it).
+fn pictures_over(d: &[u8], alt: u8) -> Option<Alt> {
+    let bulk = d[3] & 3 == 2;
+    (bulk || d[3] & 3 == 1 && alt != 0).then(|| Alt {
+        alt,
+        ep: d[2],
+        mps: u16::from_le_bytes([d[4], d[5]]),
+        interval: d[6],
+        bulk,
+    })
+}
+
 /// Reads the camera layout from a configuration descriptor (`None`: no camera there whose pictures can be used).
 pub fn layout(cd: &[u8]) -> Option<Layout> {
     let (mut vc, mut vs, mut uvc) = (None, None, 0x0100);
@@ -140,16 +152,7 @@ pub fn layout(cd: &[u8]) -> Option<Layout> {
                     && d[2] & 0x80 != 0
                     && alts.len() < ALTS_MAX =>
             {
-                let bulk = d[3] & 3 == 2;
-                if bulk || d[3] & 3 == 1 && cur.1 != 0 {
-                    alts.push(Alt {
-                        alt: cur.1,
-                        ep: d[2],
-                        mps: u16::from_le_bytes([d[4], d[5]]),
-                        interval: d[6],
-                        bulk,
-                    });
-                }
+                alts.extend(pictures_over(d, cur.1));
             }
             _ => {}
         }

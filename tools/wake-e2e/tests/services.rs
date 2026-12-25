@@ -286,12 +286,8 @@ fn the_drive_service_runs_while_a_drive_can_be_pulled_out() {
     let running = world.lines("start").len();
     std::thread::sleep(Duration::from_secs(2 * QUIET + 2));
     assert_eq!(world.lines("start").len(), running);
-    assert_eq!(
-        world.lines("exit").len(),
-        running - 1,
-        "{:#?}",
-        world.journal()
-    );
+    let ended = world.lines("exit").len();
+    assert_eq!(ended, running - 1, "{:#?}", world.journal());
     // pulled out: seen at once, and then nothing is left to watch
     mounts(&root, &[disk]);
     shows(&[("nvme0-2048", false)]);

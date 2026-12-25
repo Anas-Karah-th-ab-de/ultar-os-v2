@@ -403,32 +403,14 @@ impl Pdf {
                 None => w.object(id, &format!("<< {dict} >>")),
             }
         }
+        let of = Numbers {
+            tree,
+            fonts: font_ids,
+            images: image_ids,
+            hidden,
+        };
         for (p, id) in self.pages.iter().zip(&page_ids) {
-            let mut res_f: String = p
-                .fonts
-                .iter()
-                .map(|&i| format!("/F{i} {} 0 R ", font_ids[i]))
-                .collect();
-            if let Some(font) = hidden.filter(|_| p.hidden) {
-                let _ = write!(res_f, "/{HIDDEN} {font} 0 R ");
-            }
-            let res_i: String = p
-                .images
-                .iter()
-                .map(|&i| format!("/I{i} {} 0 R ", image_ids[i]))
-                .collect();
-            w.object(
-                *id,
-                &format!(
-                    "<< /Type /Page /Parent {tree} 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /Font << {res_f}>> /XObject << {res_i}>> >> >>",
-                    num(p.w),
-                    num(p.h),
-                    id + 1
-                ),
-            );
-            let content = p.content.as_bytes();
-            let content = p.packed.clone().unwrap_or_else(|| flate(content));
-            w.stream(id + 1, "", &content, true);
+            write_page(&mut w, p, *id, &of);
         }
         w.trailer(catalog, info)
     }
@@ -550,6 +532,44 @@ fn to_unicode(used: &BTreeMap<u16, String>) -> String {
     }
     s.push_str("endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n");
     s
+}
+
+/// The numbers of the objects the pages refer to.
+struct Numbers {
+    tree: usize,
+    fonts: Vec<usize>,
+    images: Vec<usize>,
+    hidden: Option<usize>,
+}
+
+/// Page `p` as object `id`, its content as the one after it.
+fn write_page(w: &mut Out, p: &Page, id: usize, of: &Numbers) {
+    let mut res_f: String = p
+        .fonts
+        .iter()
+        .map(|&i| format!("/F{i} {} 0 R ", of.fonts[i]))
+        .collect();
+    if let Some(font) = of.hidden.filter(|_| p.hidden) {
+        let _ = write!(res_f, "/{HIDDEN} {font} 0 R ");
+    }
+    let res_i: String = p
+        .images
+        .iter()
+        .map(|&i| format!("/I{i} {} 0 R ", of.images[i]))
+        .collect();
+    w.object(
+        id,
+        &format!(
+            "<< /Type /Page /Parent {} 0 R /MediaBox [0 0 {} {}] /Contents {} 0 R /Resources << /Font << {res_f}>> /XObject << {res_i}>> >> >>",
+            of.tree,
+            num(p.w),
+            num(p.h),
+            id + 1
+        ),
+    );
+    let content = p.content.as_bytes();
+    let content = p.packed.clone().unwrap_or_else(|| flate(content));
+    w.stream(id + 1, "", &content, true);
 }
 
 fn write_image(w: &mut Out, im: &Image, id: usize) {

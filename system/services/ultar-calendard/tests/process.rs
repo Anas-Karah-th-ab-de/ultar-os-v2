@@ -248,6 +248,36 @@ const IDS: [&str; 5] = [
     "system.notifyd",
 ];
 
+/// Others' events: a known one is changed, a wrong one counted; all read out with their ids.
+fn others_events(app: &Client, course: Entry) {
+    let own = call(app, &Get { id: 1 }).unwrap().event.unwrap();
+    assert!(own.uid.ends_with("@ultar") && own.skipped == [TODAY]);
+    let mut wrong = course.clone();
+    wrong.date.month = 13;
+    let import = Import {
+        events: vec![
+            Entry {
+                title: "Kurs 2".into(),
+                ..own
+            },
+            course,
+            wrong,
+        ],
+    };
+    let reply = call(app, &import).unwrap();
+    assert_eq!(
+        (reply.added, reply.changed, reply.refused, reply.unavailable),
+        (1, 1, 1, false)
+    );
+    let all = call(app, &All { after: 0 }).unwrap();
+    let ids: Vec<_> = all
+        .events
+        .iter()
+        .map(|(id, e)| (*id, e.title.as_str()))
+        .collect();
+    assert_eq!((ids, all.more), (vec![(1, "Kurs 2"), (2, "Kurs")], false));
+}
+
 #[test]
 fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
     let world = World::new("cal-whole", POLICY, &IDS);
@@ -298,33 +328,7 @@ fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
     let skip = Skip { id: 1, own: TODAY };
     assert_eq!(call(&app, &skip).unwrap().outcome, CalendarOutcome::Done(1));
     assert_eq!(listed().len(), 1);
-    // others' events: a known one is changed, a wrong one counted; all read out with their ids
-    let own = call(&app, &Get { id: 1 }).unwrap().event.unwrap();
-    assert!(own.uid.ends_with("@ultar") && own.skipped == [TODAY]);
-    let mut wrong = course.clone();
-    wrong.date.month = 13;
-    let import = Import {
-        events: vec![
-            Entry {
-                title: "Kurs 2".into(),
-                ..own
-            },
-            course,
-            wrong,
-        ],
-    };
-    let reply = call(&app, &import).unwrap();
-    assert_eq!(
-        (reply.added, reply.changed, reply.refused, reply.unavailable),
-        (1, 1, 1, false)
-    );
-    let all = call(&app, &All { after: 0 }).unwrap();
-    let ids: Vec<_> = all
-        .events
-        .iter()
-        .map(|(id, e)| (*id, e.title.as_str()))
-        .collect();
-    assert_eq!((ids, all.more), (vec![(1, "Kurs 2"), (2, "Kurs")], false));
+    others_events(&app, course);
 }
 
 #[test]

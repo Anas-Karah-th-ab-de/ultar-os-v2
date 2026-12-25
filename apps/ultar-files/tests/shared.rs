@@ -14,6 +14,7 @@ use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::event::{ActionKind, Key, Modifiers, PointerButton};
 use ultar_ui::snapshot::{render, write_atomic, Image};
+use ultar_ui::ui::NodeId;
 use ultar_ui::widgets::MenuItem;
 use ultar_ui::Size;
 
@@ -132,6 +133,15 @@ fn share_with_ticks_who_has_the_item_and_ends_it_there() {
     assert_eq!(later.state.sides.over.page, Page::Shared);
 }
 
+/// The nodes of `target`, the first from the start of the window first.
+fn nodes_of(app: &App, target: &Target) -> Vec<NodeId> {
+    let all = app.built().targets.iter().filter(|(_, t)| *t == target);
+    let mut nodes: Vec<_> = all.map(|(n, _)| *n).collect();
+    let x = |node: &NodeId| app.ui.rect(*node).unwrap().x;
+    nodes.sort_by(|a, b| x(a).total_cmp(&x(b)));
+    nodes
+}
+
 #[test]
 fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     let (r, places) = world();
@@ -181,21 +191,9 @@ fn the_page_says_who_has_what_copies_anew_and_ends_it() {
     // nothing left: how it is done, and the way to a folder
     assert!(app.built().node(&Target::Share(0)).is_none());
     app.state.folder = Loc::root(AreaId::Home);
-    let places_of = app
-        .state
-        .places
-        .iter()
-        .position(|a| *a == AreaId::Documents);
-    let start = Target::Place(places_of.unwrap());
-    let all = app.built().targets.iter().filter(|(_, t)| **t == start);
-    let mut nodes: Vec<_> = all.map(|(n, _)| *n).collect();
-    nodes.sort_by(|a, b| {
-        app.ui
-            .rect(*a)
-            .unwrap()
-            .x
-            .total_cmp(&app.ui.rect(*b).unwrap().x)
-    });
+    let mut listed = app.state.places.iter();
+    let start = Target::Place(listed.position(|a| *a == AreaId::Documents).unwrap());
+    let nodes = nodes_of(&app, &start);
     assert_eq!(
         nodes.len(),
         2,
