@@ -176,7 +176,7 @@ def CompactImagesBlack():
     begin_('CompactImagesBlack', 'light')
     top = bar(tx('إيصال.png') + button('نص', 'images.text', 'primary'))
     body = f'<div style="position: absolute; inset: 0; display: flex; flex-direction: column; background: {t.ground}">{top}{black_bar()}{photo(outlined(("شاي", "3.50"), ("قهوة", "4.20"), black=("4.20",)))}</div>'
-    done_('الهاتف – الصور: حجب', PW, PH, body, 'Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert als neue Datei oder über die alte')
+    done_('الهاتف – الصور: حجب', PW, PH, body, 'Bilder am Handy · hell · Arabisch: die Leiste bricht um; geschwärzt werden die Bildpunkte, gespeichert wird eine neue Datei')
 
 
 # ---------- 5.2b und 5.7: Kamera ----------

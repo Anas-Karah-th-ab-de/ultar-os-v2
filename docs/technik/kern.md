@@ -56,6 +56,10 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
 - Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
+  vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
+- Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
+  (`/proc/diskstats`, `/proc/<pid>/io`, `io.stat`). Davon lebt die Seite „Leistung“ der App Aufgaben.
 - Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
   schreibbar (`EACCES`).
 
@@ -86,6 +90,7 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 | Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
 | `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
 | ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
 | IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
 
 ## Grenzen
