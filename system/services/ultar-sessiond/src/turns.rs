@@ -6,6 +6,8 @@
 //!   the person's files and app data in place (`launcher.person_front`). Only then
 //!   `session.state` names them. While somebody's session is in front, nobody else comes
 //!   ([`SessionOutcome::Occupied`]); the person themselves just comes back.
+//! * Nobody is in front: no app starts, whoever asks the launcher. Only of a device without any
+//!   account it is told (`launcher.person_none`): there nobody could sign in.
 //! * Somebody leaves: the screen is locked first, then the launcher ends the apps
 //!   (`launcher.person_end`, every app gets its time to save), then `session.state` names nobody.
 
@@ -16,7 +18,9 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::account_local::ListUsers;
 use ultar_bus::messages::auth::Users as AuthUsers;
-use ultar_bus::messages::launcher::{PersonEnd, PersonFront, PersonOutcome, PERSON_CALL_SECONDS};
+use ultar_bus::messages::launcher::{
+    PersonEnd, PersonFront, PersonNone, PersonOutcome, PERSON_CALL_SECONDS,
+};
 use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest};
 use ultar_service::log::{Level, Record};
@@ -43,7 +47,8 @@ pub(crate) enum What {
     Switch(String),
     /// This person's session ends without them: the parental window, a removed account.
     End(String),
-    /// The launcher started again and asks who is in front.
+    /// The launcher does not know who is in front (it started again), or it was said that this
+    /// device has no account.
     Again,
 }
 
@@ -190,6 +195,7 @@ impl SessionService {
             What::Switch(to) => Self::begin_leave(Some(to.clone()), active.is_some(), bus),
             What::Again => match active {
                 Some(user) => self.begin_again(&user, bus),
+                None if self.accounts.is_none() => Self::begin_without_accounts(bus),
                 None => return Some(SessionOutcome::Done),
             },
         };
@@ -250,6 +256,24 @@ impl SessionService {
                 }
                 s.end_turn(outcome, bus);
             });
+            done
+        })
+    }
+
+    /// Nobody has an account here, as the account service said: when the credential store has
+    /// none either, the launcher starts apps without a person.
+    fn begin_without_accounts(bus: &Bus<'_, Self>) -> bool {
+        bus.later(move |client| {
+            let none = credentials(client).is_some_and(|known| known.is_empty());
+            let told = none.then(|| call_when_there(client, &PersonNone {}, WAIT));
+            let done = told.flatten().is_some_and(|r| r.outcome == PersonOutcome::Done);
+            let outcome = if done {
+                SessionOutcome::Done
+            } else {
+                SessionOutcome::Unavailable
+            };
+            let done: Done<Self> =
+                Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| s.end_turn(outcome, bus));
             done
         })
     }

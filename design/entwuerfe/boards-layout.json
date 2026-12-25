@@ -90,15 +90,22 @@
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "CompactSignOut.dc.html": {
+ "LoginByName.dc.html": {
   "x": 4560,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anmeldebildschirm · hell · Arabisch: sind die Konten nicht gelistet (Einstellung „Benutzer bei der Anmeldung zeigen“ aus), tippt man den Namen; „PIN“ steht immer da und verrät nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactSignOut.dc.html": {
+  "x": 6080,
   "y": 4280,
   "w": 360,
   "h": 800,
   "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: „Abmelden“ im Menü Ein/Aus (nur, wenn noch jemand ein Konto hat) nennt die offenen Apps und fragt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
  "CompactSignIn.dc.html": {
-  "x": 5000,
+  "x": 6520,
   "y": 4280,
   "w": 360,
   "h": 800,

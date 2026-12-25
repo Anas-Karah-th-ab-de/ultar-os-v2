@@ -1,6 +1,6 @@
 //! What a card gets to play: its mixer's sound, and silence behind the last of it.
 
-use super::{Engine, FULL, PERIOD, QUEUE, QUEUE_SEEN};
+use super::{Engine, FULL, PERIOD, QUEUE, QUEUE_SEEN, REST};
 use crate::align::{Align, Ear};
 use crate::device::Device;
 use crate::mix::Mix;
@@ -57,6 +57,8 @@ pub(super) struct Queue {
     reference: VecDeque<f32>,
     /// The same by the numbers of a card that says where it is.
     align: Align,
+    /// Since when nothing sounds.
+    silent: Option<Instant>,
 }
 
 impl Queue {
@@ -77,14 +79,20 @@ impl Queue {
 
     /// Keeps the card's queue at [`QUEUE_SEEN`], or at [`QUEUE`] by the clock where the card does
     /// not say what it holds, with the sound of `mix`; streams that are played out go to
-    /// `finished`. `Err` when the card is gone.
+    /// `finished`. A card that had nothing to play for [`REST`] stops until the next sound. `Err`
+    /// when the card is gone.
     pub(super) fn fill(
         &mut self,
         dev: &mut dyn Device,
         mix: &mut Mix,
         shape: Shape,
-        finished: &mut Vec<u64>,
+        (finished, now): (&mut Vec<u64>, Instant),
     ) -> io::Result<()> {
+        if !mix.sounding() && self.tail == 0 {
+            self.stop(dev, now);
+            return Ok(());
+        }
+        self.silent = None;
         let goal = if self.tells { QUEUE_SEEN } else { QUEUE };
         for _ in 0..PERIODS {
             let sounding = mix.sounding();
@@ -111,12 +119,22 @@ impl Queue {
         Ok(())
     }
 
+    /// Nothing sounds: after [`REST`] the card's output stops.
+    fn stop(&mut self, dev: &mut dyn Device, now: Instant) {
+        let since = *self.silent.get_or_insert(now);
+        if !dev.resting() && now.saturating_duration_since(since) >= REST {
+            dev.rest();
+            self.frames = 0;
+            self.reference.clear();
+        }
+    }
+
     /// The card took `buf` (stereo).
     fn gave(&mut self, dev: &mut dyn Device, buf: &[f32]) {
         let mono: Vec<f32> = buf.chunks_exact(2).map(|f| (f[0] + f[1]) / 2.0).collect();
         self.reference.extend(&mono);
         self.frames += mono.len() as u64;
-        if let Some(p) = Some(dev).filter(|_| self.tells).and_then(|d| d.position_own()) {
+        if let Some(p) = dev.position_own() {
             self.frames = p.written.saturating_sub(p.played);
             self.align.gave(&p, &mono);
         }
@@ -137,7 +155,8 @@ impl Queue {
         far: &mut [f32],
     ) -> bool {
         let Some(p) = dev.position_own() else {
-            return false;
+            // a card that rests plays nothing, wherever it is
+            return dev.resting();
         };
         self.align.far(ear, p.played, mic, far);
         true
@@ -150,7 +169,7 @@ impl Engine {
     pub(super) fn play(&mut self, frames: u64) -> Vec<f32> {
         let mut far = vec![0.0; usize::try_from(frames).unwrap_or(0)];
         // (nothing plays and nobody records: the card is not asked)
-        let asked = !self.idle();
+        let asked = !self.quiet();
         let dev = self.card.device.as_mut().filter(|_| asked);
         let at = dev.and_then(|d| d.position_own());
         self.card.queue.pass(at, &mut far);
@@ -160,17 +179,18 @@ impl Engine {
             mono: self.outs.mono,
             gain: self.outs.master,
         };
+        let now = self.card.last.unwrap_or_else(Instant::now);
         let lost = self.card.device.as_mut().is_some_and(|dev| {
             let queue = &mut self.card.queue;
-            let done = &mut self.finished;
+            let done = (&mut self.finished, now);
             queue
                 .fill(dev.as_mut(), &mut self.mix, shape, done)
                 .is_err()
         });
         if lost {
-            self.lose_card(self.card.last.unwrap_or_else(Instant::now));
+            self.lose_card(now);
         }
-        self.play_sides();
+        self.play_sides(now);
         far
     }
 }

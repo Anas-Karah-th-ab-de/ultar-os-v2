@@ -142,6 +142,14 @@ pub mod isolation {
             }
         }
     }
+
+    /// `isolation/links.rs`: whose links on a disk belong to an app.
+    pub mod links {
+        /// The user ids of apps begin at 20000 (`rootfs/etc/ultar/ids.toml`).
+        pub fn of_an_app(owner: u32) -> bool {
+            owner >= 20000
+        }
+    }
 }
 
 /// The addresses of the cards (`dhcp.rs`).

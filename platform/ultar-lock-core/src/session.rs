@@ -5,6 +5,7 @@
 //! in front (`session.state`).
 
 use crate::{LockEffect, LockState, SignInError, Stage};
+use ultar_bus::messages::auth::UserInfo;
 use ultar_bus::messages::session::SessionOutcome;
 
 impl LockState {
@@ -71,6 +72,32 @@ impl LockState {
     /// a locked session is its owner's, nobody else could come in.
     pub fn offers_people(&self) -> bool {
         self.owner.is_none() && self.users.len() > 1 && self.prefs.list_on_login
+    }
+
+    /// Whether the sign-in asks for a name: nobody is signed in, several people have an account,
+    /// and the accounts are not to be listed (`users.list_on_login`).
+    pub fn asks_name(&self) -> bool {
+        self.owner.is_none() && self.users.len() > 1 && !self.prefs.list_on_login
+    }
+
+    /// Whoever signs in typed `name`: their account's, or the one that is shown for it. A name
+    /// that nobody has is checked all the same, and answered like a wrong password.
+    pub fn name_typed(&mut self, name: &str) {
+        let account = name.to_lowercase();
+        let known = |u: &&UserInfo| u.name == account || u.display_name == name;
+        let user = self.users.iter().find(known).cloned();
+        self.user = Some(user.unwrap_or_else(|| UserInfo {
+            name: account.clone(),
+            display_name: name.to_owned(),
+            has_pin: false,
+            admin: false,
+        }));
+    }
+
+    /// Whether a PIN is offered beside the password. Where a name is typed it always is: the
+    /// screen does not say which account has one.
+    pub fn offers_pin(&self) -> bool {
+        self.asks_name() || self.user.as_ref().is_some_and(|u| u.has_pin)
     }
 
     /// Whether other people have an account here who wait for the person in front to sign out.
@@ -163,6 +190,39 @@ mod tests {
             assert!(!s.may_lift(Some("anas"), late), "his is still there");
             assert_eq!(s.may_lift(None, late), late, "a shell that does not come");
         }
+    }
+
+    /// `users.list_on_login` off: everybody with an account still comes in, by name, and the
+    /// screen says nothing about the accounts.
+    #[test]
+    fn where_the_accounts_are_not_listed_the_name_is_typed() {
+        let mut s = LockState {
+            users: vec![user("anas"), user("leila")],
+            ..LockState::default()
+        };
+        s.users[1].display_name = "ليلى".into();
+        assert!(!s.asks_name(), "they are listed");
+        s.prefs.list_on_login = false;
+        s.prefs.parental = true;
+        s.locked();
+        s.show_sign_in();
+        assert!(s.asks_name() && s.offers_pin() && !s.offers_people());
+        let night = 23 * 60;
+        for (typed, account) in [("Leila", "leila"), ("ليلى", "leila"), ("samer", "samer")] {
+            s.name_typed(typed);
+            let checked = s.submit(Secret::new("pw".into()), 0, night);
+            let Some(LockEffect::Verify { user, .. }) = checked else {
+                panic!("{typed}: {checked:?}");
+            };
+            assert_eq!(user, account);
+            assert_eq!(s.verified(None, 0), None);
+        }
+        // a session is its owner's, and one account needs no name
+        s.owner = Some("anas".into());
+        assert!(!s.asks_name() && !s.offers_pin());
+        s.owner = None;
+        s.users.truncate(1);
+        assert!(!s.asks_name());
     }
 
     #[test]

@@ -3,8 +3,12 @@
 (tools/kern-test/secureboot.py; docs/integration/boot-ab.md, kernel/ultar-loader/src/tpm.rs).
 
 A swtpm is started on the test's TPM state directory with a server socket; raw TPM 2.0 commands go over it
-(the same bytes the loader marshals). No tpm2-tools needed."""
-import os, socket, struct, subprocess, tempfile, time
+(the same bytes the loader marshals). No tpm2-tools needed.
+
+    tpmnv.py --geraet [least floor]   what the loader left in the TPM of this computer, read under its Linux (root,
+                                      /dev/tpmrm0): only reads. OFFEN-PLAN 7.26, last line "TPM-ANKER: ALLES OK (…)"
+    tpmnv.py --selbsttest             the same reading on a swtpm: made as the loader does it, foreign, taken away"""
+import os, socket, struct, subprocess, sys, tempfile, time
 
 COUNTER, BASE = 0x0180554C, 0x0180554D
 RH_OWNER, RS_PW = 0x40000001, 0x40000009
@@ -132,3 +136,85 @@ class Tpm:
     def remove_one(self, index):
         """Undefines `index`: the response code."""
         return self.send(_cmd(0x8002, 0x122, struct.pack(">II", RH_OWNER, index) + AUTH))[0]
+
+    def maker(self):
+        """Who made the TPM, four letters (TPM_PT_MANUFACTURER): INTC is Intel PTT, IBM a swtpm."""
+        rc, r = self.send(_cmd(0x8001, 0x17A, struct.pack(">III", 6, 0x105, 1)))
+        return r[23:27].decode("latin-1").strip("\0 ") if rc == 0 else "?"
+
+
+class Device(Tpm):
+    """The TPM of this computer through the kernel's resource manager."""
+
+    def __init__(self, path="/dev/tpmrm0"):
+        self.path = path
+
+    def __enter__(self):
+        try:
+            self.fd = os.open(self.path, os.O_RDWR)
+        except OSError as e:
+            raise TpmError(f"{self.path}: {e.strerror}") from e
+        return self
+
+    def _exit(self):
+        os.close(self.fd)
+
+    def send(self, cmd):
+        os.write(self.fd, cmd)
+        resp = os.read(self.fd, 4096)
+        return struct.unpack_from(">I", resp, 6)[0], resp
+
+
+# the attributes as the loader makes them (tpm.rs): AUTHWRITE, OWNERREAD, AUTHREAD, NO_DA; the counter grows only, the base
+# is locked for good; both written
+COMMON, WRITTEN = 1 << 2 | 1 << 17 | 1 << 18 | 1 << 25, 1 << 29
+COUNTER_ATTRS, BASE_ATTRS = COMMON | 1 << 4 | WRITTEN, COMMON | 1 << 13 | 1 << 11 | WRITTEN
+
+
+def bericht(tpm, least=1):
+    """Reads and judges the anchor; whether it is the loader's and holds at least `least`."""
+    maker, f = tpm.maker(), tpm.floor()
+    print(f"      TPM of {maker}")
+    if f is None:
+        print(f"FAIL  the loader's indices {COUNTER:#x} and {BASE:#x} are not both there (did the A/B loader ever start here?)")
+        return False
+    print(f"      counter {f['counter']} ({f['counter_attrs']:#x}), base {f['base']} ({f['base_attrs']:#x}), floor {f['floor']}")
+    gut = True
+    for was, stimmt in (("the counter is the loader's and can only grow", f["counter_attrs"] == COUNTER_ATTRS),
+                        ("the base is written and locked for good", f["base_attrs"] == BASE_ATTRS),
+                        (f"the floor is at least {least}", f["floor"] >= least)):
+        print(("ok    " if stimmt else "FAIL  ") + was)
+        gut = gut and stimmt
+    print(f"TPM-ANKER: ALLES OK ({maker}, floor {f['floor']})" if gut else "TPM-ANKER: FEHLER")
+    return gut
+
+
+def selbsttest():
+    with tempfile.TemporaryDirectory() as state:
+        with Tpm(state) as t:
+            assert not bericht(t), "an empty TPM"
+            t.provision(9018)
+            assert bericht(t, 9018) and not bericht(t, 9019), "the loader's anchor"
+            t.remove_one(BASE)
+            assert not bericht(t), "half of it"
+            t.remove_one(COUNTER)
+            for index, value in ((COUNTER, 99999), (BASE, 1)):  # somebody else's: ordinary indices anybody can write again
+                public = struct.pack(">IHIHH", index, 0x000B, COMMON, 0, 8)
+                made = t.send(_cmd(0x8002, 0x12A, struct.pack(">I", RH_OWNER) + AUTH + struct.pack(">HH", 0, len(public)) + public))[0]
+                put = t.send(_cmd(0x8002, 0x137, struct.pack(">II", index, index) + AUTH + struct.pack(">HQH", 8, value, 0)))[0]
+                assert (made, put) == (0, 0)
+            assert t.floor()["floor"] == 99998 and not bericht(t), "foreign indices with a high floor"
+    print("TPM-ANKER-SELBSTTEST: ALLES OK")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--selbsttest"]:
+        selbsttest()
+    elif sys.argv[1:2] == ["--geraet"]:
+        try:
+            with Device() as tpm:
+                sys.exit(0 if bericht(tpm, int((sys.argv + ["1"])[2])) else 1)
+        except TpmError as e:
+            sys.exit(f"FAIL  {e}")
+    else:
+        sys.exit(__doc__)

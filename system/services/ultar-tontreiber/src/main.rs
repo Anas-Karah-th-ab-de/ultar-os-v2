@@ -10,7 +10,7 @@ mod hda;
 use std::io;
 use std::process::ExitCode;
 use std::time::Instant;
-use ultar_hal_pci::{Device, MAX_SOUND_IO, SND_PENDING};
+use ultar_hal_pci::{Device, Held, MAX_SOUND_IO, SND_PENDING};
 use ultar_tontreiber::Progress;
 
 /// PCI class of an HDA controller: multimedia, audio device (interface 0).
@@ -26,9 +26,10 @@ pub trait Card {
     fn alive(&self) -> bool;
     /// Takes the cause of an interrupt from the controller.
     fn acknowledge(&self);
-    /// Starts the output, and the input when `input`.
-    fn start(&mut self, input: bool);
-    fn stop(&mut self);
+    /// Starts the output, or stops it.
+    fn play(&mut self, on: bool);
+    /// Starts the input, or stops it; nothing happens on a card that has no way in.
+    fn record(&mut self, on: bool);
     /// Output: clears what was played; how much may be queued now.
     fn out_room(&mut self) -> usize;
     /// Output: queues whole frames (at most [`Card::out_room`]).
@@ -48,11 +49,11 @@ impl Card for hda::Controller<'_> {
     fn acknowledge(&self) {
         hda::Controller::acknowledge(self)
     }
-    fn start(&mut self, input: bool) {
-        hda::Controller::start(self, input)
+    fn play(&mut self, on: bool) {
+        hda::Controller::play(self, on)
     }
-    fn stop(&mut self) {
-        hda::Controller::stop(self)
+    fn record(&mut self, on: bool) {
+        hda::Controller::record(self, on)
     }
     fn out_room(&mut self) -> usize {
         hda::Controller::out_room(self)
@@ -144,6 +145,38 @@ fn pump(dev: &Device, c: &mut dyn Card, buf: &mut [u8], moved: &mut Moved) -> io
     dev.snd_position(c.place())
 }
 
+/// The directions that run, and whether the card moves while one does.
+struct Running {
+    held: Held,
+    progress: Progress,
+}
+
+impl Running {
+    /// Runs what programs hold (`held`) and nothing else. An error: the card stands still.
+    fn follow(&mut self, c: &mut dyn Card, held: Held, moved: &mut Moved) -> io::Result<()> {
+        let was = self.held;
+        if was.any() {
+            // (also when the program let go: a card that never moved wakes nobody before that)
+            c.out_room();
+            let at = if was.plays { c.played() } else { c.place()[2] };
+            if !self.progress.look(at, Instant::now()) {
+                return Err(hda::untrusted("der strom der karte steht still"));
+            }
+        }
+        if held.plays != was.plays {
+            c.play(held.plays);
+            moved.starts += u64::from(held.plays);
+        }
+        if held.records != was.records {
+            c.record(held.records);
+        }
+        if held != was {
+            (self.held, self.progress) = (held, Progress::started(Instant::now()));
+        }
+        Ok(())
+    }
+}
+
 /// Waits for interrupts and the kernel's nudges until the device or the handle fails (`look`: the
 /// controller has no usable interrupt, it is looked at every [`LOOK`]).
 fn serve(
@@ -153,8 +186,10 @@ fn serve(
     moved: &mut Moved,
 ) -> io::Result<()> {
     let mut buf = vec![0u8; MAX_SOUND_IO.min(ultar_tontreiber::AHEAD as usize)];
-    let mut running = false;
-    let mut progress = Progress::started(Instant::now());
+    let mut running = Running {
+        held: Held::default(),
+        progress: Progress::started(Instant::now()),
+    };
     // a program may already hold the node (this process was restarted)
     let mut mask = SND_PENDING;
     loop {
@@ -164,23 +199,10 @@ fn serve(
         if mask & 1 != 0 {
             c.acknowledge();
         }
-        let open = dev.snd_open()?;
-        if open && !running {
-            c.start(input);
-            progress = Progress::started(Instant::now());
-            moved.starts += 1;
-        } else if running {
-            // (also when the program let go: a card that never moved wakes nobody before that)
-            c.out_room();
-            if !progress.look(c.played(), Instant::now()) {
-                return Err(hda::untrusted("ausgabe steht still"));
-            }
-            if !open {
-                c.stop();
-            }
-        }
-        running = open;
-        if running {
+        let mut held = dev.snd_held()?;
+        held.records &= input;
+        running.follow(c, held, moved)?;
+        if held.any() {
             pump(dev, c, &mut buf, moved)?;
         }
         if look {
@@ -215,7 +237,8 @@ fn run_ac97(dev: &Device, at: ultar_hal_pci::Address) -> io::Result<()> {
         "ende nach {} gespielten bytes, {} starts",
         moved.played, moved.starts
     ));
-    c.stop();
+    c.play(false);
+    c.record(false);
     r
 }
 
@@ -256,7 +279,8 @@ fn run() -> io::Result<()> {
         "ende nach {} gespielten und {} aufgenommenen bytes, {} starts",
         moved.played, moved.recorded, moved.starts
     ));
-    c.stop();
+    c.play(false);
+    c.record(false);
     r
 }
 

@@ -29,7 +29,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let main = b.flex(root, main, Sizing::grow(1))?;
     search(b, main, m)?;
     header(b, main, m)?;
-    cards(b, main, m)?;
+    if b.built.fit.cards {
+        cards(b, main, m)?;
+    }
     grid(b, main, m)?;
     dock(b, main, m)?;
     Ok(())

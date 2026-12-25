@@ -1,10 +1,12 @@
 //! The microphone side of the engine: who records, and one round of reading the card and
 //! handing the microphone (and the echo-cancelled copy) to every recorder.
 
-use super::{sides, Engine, Event, CHUNK};
+use super::{sides, Engine, Event, CHUNK, LINGER, REOPEN};
 use crate::align::Ear;
 use crate::capture::mono_of;
 use crate::conn::{Conn, Phase};
+use crate::device::Listen;
+use crate::nodecards::BUILT_IN;
 use crate::resample::to_i16;
 use std::time::Instant;
 use ultar_hal_linux::sound::node::Position;
@@ -38,6 +40,7 @@ impl Engine {
         let any = self.recorders().next().is_some()
             || !self.echo.bus_users.is_empty()
             || self.level_watched();
+        self.run_microphones(any, now);
         if !any {
             self.card.fresh = true;
             self.outs.close_call_mic();
@@ -85,6 +88,30 @@ impl Engine {
             }
         }
         self.bus_chunks(&m16);
+    }
+
+    /// Runs the microphones somebody hears (`any`: the default one), and no other: the others are
+    /// off, and with the person's master switch off all of them are.
+    fn run_microphones(&mut self, any: bool, now: Instant) {
+        let on = !self.echo.mic_off;
+        if any && on {
+            self.card.heard = Some(now);
+        }
+        let lingers = |t: Instant| now.saturating_duration_since(t) < LINGER;
+        self.card.heard = self.card.heard.filter(|t| on && lingers(*t));
+        let call = self.call_mic_id().filter(|_| on);
+        let main_id = self.output.as_deref().unwrap_or(BUILT_IN);
+        let who = Listen {
+            main: self.card.heard.is_some() && self.card.deaf.is_none_or(|t| now >= t),
+            own: call.as_deref() == Some(main_id),
+        };
+        if let Some(dev) = self.card.device.as_mut() {
+            let started = dev.listen(who);
+            if who.main {
+                self.card.deaf = started.err().map(|_| now + REOPEN);
+            }
+        }
+        self.outs.listen_sides(call.as_deref());
     }
 
     /// What the speakers of all outputs played while the microphone `ear` heard the `n` frames just

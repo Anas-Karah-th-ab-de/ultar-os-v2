@@ -230,7 +230,7 @@ impl LockState {
 
     /// login.method: password ↔ PIN (only with a PIN set up).
     pub fn switch_method(&mut self) {
-        if self.user.as_ref().is_some_and(|u| u.has_pin) {
+        if self.offers_pin() {
             self.method = match self.method {
                 Method::Password => Method::Pin,
                 Method::Pin => Method::Password,
@@ -253,7 +253,8 @@ impl LockState {
         if self.stage != Stage::SignIn || secret.is_empty() || self.wait_ms(now_ms) > 0 {
             return None;
         }
-        if !self.prefs.allows(local_min, user.admin) {
+        // (of a typed name this is said only after the password, by the session service)
+        if !self.asks_name() && !self.prefs.allows(local_min, user.admin) {
             self.error = Some(SignInError::OutsideHours);
             return None;
         }

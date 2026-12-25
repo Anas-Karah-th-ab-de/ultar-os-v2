@@ -2,7 +2,7 @@
 //! what to wait for (`WEXITED`; `WSTOPPED`/`WCONTINUED` are accepted – the kernel has no stopped
 //! children), `WNOHANG`, and `WNOWAIT` (the child stays a zombie). Wine and Python wait this way.
 
-use crate::proc::{Proc, State, PROCS};
+use crate::proc::{Proc, PROCS};
 use crate::syscall::{put, ready_for, with};
 
 const ECHILD: i64 = 10;
@@ -87,10 +87,7 @@ pub fn waitid(idtype: u64, id: u64, info: u64, options: u64) -> Outcome {
     if !ps.iter().any(|c| mine(&c)) {
         return Outcome::Val(-ECHILD);
     }
-    let ended = ps.iter().enumerate().find_map(|(i, c)| match c.state {
-        State::Zombie(st) if mine(&c) && !c.on_cpu => Some((i, st)),
-        _ => None,
-    });
+    let ended = ps.iter().enumerate().filter(|(_, c)| mine(c)).find_map(|(i, c)| Some((i, c.ended()?)));
     if let (Some((i, st)), true) = (ended, options & WEXITED != 0) {
         let local = ns.local(ps[i].pid).unwrap_or(0);
         let took = options & WNOWAIT == 0;

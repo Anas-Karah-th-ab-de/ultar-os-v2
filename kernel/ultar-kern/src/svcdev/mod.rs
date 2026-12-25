@@ -31,6 +31,7 @@
 //! The gate of these nodes is their right alone (default deny): `RAW_DEVICE`, `FILE_ADMIN`, the
 //! node's owner and mode open nothing here. The nodes report root-owned `0600`.
 
+use ultar_ringe::richtung::Dirs;
 use crate::isolation::rights::Rights;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -171,8 +172,9 @@ fn hci_index(d: &str) -> Option<u8> {
     HCI_NODES.iter().position(|n| *n == d).map(|i| i as u8)
 }
 
-/// Open node `d` (a name from [`node`]) for a caller holding `rights`.
-pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
+/// Open node `d` (a name from [`node`]) for a caller holding `rights`; `flags`: those of the call (its access mode
+/// names the directions of a sound card).
+pub fn open(d: &str, rights: Rights, flags: u64) -> Result<crate::proc::FdKind, i64> {
     if !opens(&alloc::format!("/dev/{d}"), rights).ok_or(-ENOENT)? {
         return Err(-EACCES);
     }
@@ -189,16 +191,16 @@ pub fn open(d: &str, rights: Rights) -> Result<crate::proc::FdKind, i64> {
         return accel::open();
     }
     if d == pcm::NODE {
-        return pcm::open();
+        return pcm::open(Dirs::of_open(flags));
     }
     if d == pcm::MONO_NODE {
         return pcm::open_mono();
     }
     if d == pcm::DISPLAY_NODE {
-        return pcm::open_display();
+        return pcm::open_display(Dirs::of_open(flags));
     }
     if let Some(i) = usb_pcm_index(d) {
-        return pcm::open_usb(i);
+        return pcm::open_usb(i, Dirs::of_open(flags));
     }
     if d == kamera::NODE {
         return kamera::open(false);
@@ -259,6 +261,7 @@ pub fn rdev(d: &str) -> Option<u64> {
 pub(crate) const ENOENT: i64 = 2;
 pub(crate) const ENOTTY: i64 = 25;
 pub(crate) const EIO: i64 = 5;
+pub(crate) const EBADF: i64 = 9;
 pub(crate) const EAGAIN: i64 = 11;
 pub(crate) const EBUSY: i64 = 16;
 pub(crate) const ENODEV: i64 = 19;

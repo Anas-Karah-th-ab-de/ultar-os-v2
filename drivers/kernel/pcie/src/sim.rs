@@ -1,5 +1,6 @@
 //! A simulated PCI Express tree for the tests: functions with their configuration space behind bridges that
 //! route by the bus numbers written into them, as real ones do.
+#![cfg(test)]
 
 use crate::{Bdf, Cfg};
 use std::collections::BTreeMap;

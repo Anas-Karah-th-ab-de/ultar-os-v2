@@ -51,7 +51,7 @@ impl Hda {
     /// clock ran does not see it and is started anew, unless a program holds it.
     fn look(&mut self) {
         let others = |h: &Hda| r16(h.m + STATESTS) & 0x7fff & !(1 << h.codec);
-        if others(self) == 0 && !self.offen && self.neustart().is_err() {
+        if others(self) == 0 && !self.offen.any() && self.neustart().is_err() {
             return;
         }
         let codecs = others(self);

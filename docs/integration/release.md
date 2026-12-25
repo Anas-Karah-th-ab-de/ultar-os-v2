@@ -281,7 +281,8 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   (`rust-kisten.txt`: every crate and every distinct text; `UEBERSICHT.txt` and `teile/`: the catalogue; `glibc/`,
   `busybox/`: from the build computer's packages). The firmware scripts put Intel's texts into `/lib/firmware`, from
   the firmware tree or the distribution's package documentation, and refuse without one (`tools/vm/test-firmware.sh`).
-  `LICENCE_TEXTS=1` (release builds) stops the build when a text is missing.
+  A text that is missing stops every image build (`tools/vm/lizenztexte.sh`, since 2026-12-25; before that only release builds,
+  the others went on with one warning line). `LICENCE_TEXTS=0` goes on, for an image nobody gets.
 * The SBOM of a delivery (`deliver.yml`) also names the single packages: of the build computer what goes into the image
   (glibc, BusyBox, firmware, compiler: `--baurechner`), every Ubuntu package of a runtime area with its source package and the
   licences of its copyright file (`--bereich <tree>`), the pinned sources of the Android runtime (`--android <SOURCES>`);
@@ -462,7 +463,11 @@ finding (`--selbsttest` in every CI run), so a changed workflow cannot slip past
 | `tag` | nothing runs; the owner's one command |
 
 Each stage writes `out/trockenlauf/<stage>.txt`, all together `ergebnis.json`; the last line says `TROCKENLAUF: ALLES OK`, `OFFEN (…)` or `FEHLER (…)`.
-@@TROCKEN@@
+
+Evidence (24/25 December 2026, Linux, build computer, throw-away keys): `nummer`, `tag`, `release` (417 s, eight files, text 98,876 of at most 125,000
+characters), `lieferung` (784 s, 15 files) and `pflichten` (1,873 s with the image; eight open duties named) passed at 5f898b68b. `signierkette` failed in its
+first run: the signing service runs as `nobody` and could not enter a scratch folder below `/root` (`sign-chain-staging.sh` now chooses one it can enter,
+6daf7dfab); the same steps passed as the job "Signing chain" of CI run 51703965456. Not run yet: `abnahme` and `tor`.
 
 ### Release and recall (OFFEN-PLAN 7.29 f)
 
@@ -557,7 +562,7 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
   Before the changes: all 75 programs of the image but `ultar-llm` and `ultar-web` were already equal; the kernel
   differed in 2.1 MB, every ext4/FAT/GPT/zip in its ids and times. The CI job `reproducible` has not run yet.
 * `tools/release/live-check.sh` checks the live store with the device's code path (catalogue signature and
-  package digests over HTTPS); last recorded run 2026-11-24.
+  package digests over HTTPS); last recorded run 2026-12-25 (18 packages, all good; `portal-publish.md`).
 * After the kernel's installer was removed (S4) these did not run: the whole `ci.sh`, `build-release.sh`,
   the start of the VMware image in VMware Workstation (OFFEN-PLAN 3.7d).
 * Staging run of the signing chain, Linux container (Ubuntu 24.04, as root, 4 CPUs), 2026-12-08:

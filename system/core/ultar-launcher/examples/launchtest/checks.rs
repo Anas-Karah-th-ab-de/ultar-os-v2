@@ -218,6 +218,7 @@ fn lifecycle(run: &Run, packages: &Packages, admin: &Client) -> Result<(), Strin
 /// Every check, in order.
 pub fn all(run: &Run, packages: &Packages, admin: &Client) -> Result<(), String> {
     wait_ready(admin)?;
+    super::people::first(run, admin)?;
     good(run, packages, admin)?;
     evil(run, packages, admin)?;
     groups(run)?;

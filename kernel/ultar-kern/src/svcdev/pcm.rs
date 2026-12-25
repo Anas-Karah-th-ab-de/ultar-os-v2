@@ -2,7 +2,9 @@
 //! the HDA driver process behind the sound bridge `svcdev/pci/ton.rs`, which goes first when there):
 //! 48 kHz, 16 bit, stereo interleaved, little endian.
 //!
-//! * open: right `SOUND` only; one descriptor at a time (`EBUSY`); no sound card: `ENODEV`;
+//! * open: right `SOUND` only; the access mode names the directions: read only records, write only plays, read and
+//!   write does both. Each direction has one descriptor at a time (`EBUSY`) and runs only while it is held – nobody
+//!   records, and the microphone is off; no sound card: `ENODEV`;
 //! * `write`: queues as much as fits (up to 200 ms ahead, whole frames), returns the bytes taken;
 //!   nothing fits: waits, or `EAGAIN` with `O_NONBLOCK`;
 //! * `read`: the recorded sound that is there (whole frames); nothing: waits, or `EAGAIN`;
@@ -12,8 +14,8 @@
 //!   the place the next frame written gets, played, recorded, read). `written - played` is the sound
 //!   still to come, `recorded - read` what waits for a `read`; `played - recorded` says which frame
 //!   the speaker played while the microphone heard a given one (echo cancellation). `EAGAIN`: a
-//!   driver process has not said it yet;
-//! * the last close stops the streams.
+//!   driver process has not said it yet. A direction the descriptor does not have counts from its last opening;
+//! * the last close stops the streams of its directions.
 //!
 //! `/dev/ultar/pcm-usb<N>`: the same for USB sound card N (drivers/gen_xhci/uac.rs: headsets,
 //! microphones, a camera's microphone). A card without an output takes what is written and
@@ -22,7 +24,7 @@
 //! `USB`) where the kernel's own USB driver has no card 0.
 //!
 //! `/dev/ultar/pcm-bild`: the same for the monitor's speakers (HDMI, DisplayPort; drivers/gen_hda/bild.rs), there while a
-//! monitor that plays sound shows a picture; it records nothing. The monitor is gone: `ENODEV`.
+//! monitor that plays sound shows a picture; it does not open to record (`ENODEV`). The monitor is gone: `ENODEV`.
 //!
 //! `/dev/ultar/pcm-mono`: the switch that sums both channels into each before they reach the
 //! card (accessibility, "mono audio"); for every writer of the streams at once.
@@ -32,12 +34,13 @@
 //! * `read`: `EINVAL`.
 
 use super::pci::ton;
-use super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV, ENOTTY};
+use super::{EAGAIN, EBADF, EBUSY, EFAULT, EINVAL, ENODEV, ENOTTY};
 use crate::drivers::gen_hda::{self, bild, PcmError, Position};
 use crate::drivers::gen_xhci::uac::{self, UacError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::sync::Arc;
+use ultar_ringe::richtung::Dirs;
 
 /// Name below `/dev/`.
 pub const NODE: &str = "ultar/pcm";
@@ -51,22 +54,22 @@ pub const PCM_POSITION: u64 = 0x5550_5001;
 const MAX_IO: usize = 64 * 1024;
 
 /// The open node: the streams, or the mono switch.
-pub struct PcmFd(Card);
+pub struct PcmFd(Card, Dirs);
 
 impl Drop for PcmFd {
     fn drop(&mut self) {
         match self.0 {
             Card::Switch => {}
-            Card::Usb(id) => uac::close(id),
-            Card::Bridge(i) => ton::close(i),
+            Card::Usb(id) => uac::close(id, self.1),
+            Card::Bridge(i) => ton::close(i, self.1),
             Card::Display => bild::close(),
-            Card::Kernel => gen_hda::pcm_close(),
+            Card::Kernel => gen_hda::pcm_close(self.1),
         }
     }
 }
 
-fn opened(card: Card) -> FdKind {
-    FdKind::Pcm(Arc::new(PcmFd(card)))
+fn opened(card: Card, dirs: Dirs) -> FdKind {
+    FdKind::Pcm(Arc::new(PcmFd(card, dirs)))
 }
 
 /// Whether the node exists (a sound card with output is there).
@@ -74,22 +77,22 @@ pub fn present() -> bool {
     ton::present(ton::HDA) || gen_hda::pcm_present()
 }
 
-/// Opens the node (the caller holds the right).
-pub fn open() -> Result<FdKind, i64> {
+/// Opens the node for `dirs` (the caller holds the right).
+pub fn open(dirs: Dirs) -> Result<FdKind, i64> {
     if ton::present(ton::HDA) {
-        return open_bridge(ton::HDA);
+        return open_bridge(ton::HDA, dirs);
     }
-    match gen_hda::pcm_open() {
-        Ok(()) => Ok(opened(Card::Kernel)),
+    match gen_hda::pcm_open(dirs) {
+        Ok(()) => Ok(opened(Card::Kernel, dirs)),
         Err(PcmError::Gone) => Err(-ENODEV),
         Err(PcmError::Busy) => Err(-EBUSY),
     }
 }
 
 /// The streams of sound bridge place `i`.
-fn open_bridge(i: usize) -> Result<FdKind, i64> {
-    match ton::open(i) {
-        Ok(()) => Ok(opened(Card::Bridge(i))),
+fn open_bridge(i: usize, dirs: Dirs) -> Result<FdKind, i64> {
+    match ton::open(i, dirs) {
+        Ok(()) => Ok(opened(Card::Bridge(i), dirs)),
         Err(ton::Refused::Gone) => Err(-ENODEV),
         Err(ton::Refused::Busy) => Err(-EBUSY),
     }
@@ -102,12 +105,12 @@ pub fn usb_bridged(index: usize) -> bool {
 }
 
 /// Opens the node of USB sound card `index` (the caller holds the right).
-pub fn open_usb(index: usize) -> Result<FdKind, i64> {
+pub fn open_usb(index: usize, dirs: Dirs) -> Result<FdKind, i64> {
     if usb_bridged(index) {
-        return open_bridge(ton::USB + index);
+        return open_bridge(ton::USB + index, dirs);
     }
-    match uac::open(index) {
-        Ok(id) => Ok(opened(Card::Usb(id))),
+    match uac::open(index, dirs) {
+        Ok(id) => Ok(opened(Card::Usb(id), dirs)),
         Err(UacError::Gone) => Err(-ENODEV),
         Err(UacError::Busy) => Err(-EBUSY),
         Err(UacError::Io) => Err(-super::EIO),
@@ -115,9 +118,12 @@ pub fn open_usb(index: usize) -> Result<FdKind, i64> {
 }
 
 /// Opens the node of the monitor's speakers (the caller holds the right).
-pub fn open_display() -> Result<FdKind, i64> {
+pub fn open_display(dirs: Dirs) -> Result<FdKind, i64> {
+    if !dirs.plays() {
+        return Err(-ENODEV);
+    }
     match bild::open() {
-        Ok(()) => Ok(opened(Card::Display)),
+        Ok(()) => Ok(opened(Card::Display, dirs)),
         Err(PcmError::Gone) => Err(-ENODEV),
         Err(PcmError::Busy) => Err(-EBUSY),
     }
@@ -128,7 +134,7 @@ pub fn open_mono() -> Result<FdKind, i64> {
     if !present() {
         return Err(-ENODEV);
     }
-    Ok(opened(Card::Switch))
+    Ok(opened(Card::Switch, Dirs::NONE))
 }
 
 /// Sums the two channels of every whole frame (16 bit little endian, left then right) into both.
@@ -164,11 +170,11 @@ enum Card {
     Kernel,
 }
 
-/// `(nonblocking, the streams)` of the descriptor, if it is one of these nodes.
-fn handle(fd: u64) -> Option<(bool, Card)> {
+/// `(nonblocking, the streams, their directions)` of the descriptor, if it is one of these nodes.
+fn handle(fd: u64) -> Option<(bool, Card, Dirs)> {
     with(|p| match p.fd(fd) {
         Some(d) => match &d.kind {
-            FdKind::Pcm(f) => Some((d.flags & 0x800 != 0, f.0)),
+            FdKind::Pcm(f) => Some((d.flags & 0x800 != 0, f.0, f.1)),
             _ => None,
         },
         None => None,
@@ -178,9 +184,12 @@ fn handle(fd: u64) -> Option<(bool, Card)> {
 
 /// `read` on the node; `None` if `fd` is not it.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
-    let (nonblock, card) = handle(fd)?;
+    let (nonblock, card, dirs) = handle(fd)?;
     if let Card::Switch = card {
         return Some(Io::Val(-EINVAL));
+    }
+    if !dirs.records() {
+        return Some(Io::Val(-EBADF));
     }
     let want = (n as usize).min(MAX_IO) & !3;
     if want == 0 {
@@ -207,9 +216,12 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 
 /// `write` on the node; `None` if `fd` is not it.
 pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
-    let (nonblock, card) = handle(fd)?;
+    let (nonblock, card, dirs) = handle(fd)?;
     if let Card::Switch = card {
         return Some(Io::Val(switch_write(buf, n)));
+    }
+    if !dirs.plays() {
+        return Some(Io::Val(-EBADF));
     }
     let want = (n as usize).min(MAX_IO) & !3;
     if want == 0 {
@@ -267,9 +279,14 @@ fn switch_write(buf: u64, n: u64) -> i64 {
     n as i64
 }
 
-/// `poll` bits of an open node: readable, writable.
+/// `poll` bits of an open node: readable, writable; a direction it does not have is never ready.
 pub fn ready(f: &PcmFd) -> (bool, bool) {
-    match f.0 {
+    let (readable, writable) = ready_of(f.0);
+    (readable && f.1.records(), writable && f.1.plays())
+}
+
+fn ready_of(card: Card) -> (bool, bool) {
+    match card {
         Card::Usb(id) => {
             uac::poll();
             uac::ready(id)
@@ -297,7 +314,7 @@ fn position(card: Card) -> Result<Position, i64> {
 
 /// `ioctl` on the node; `None` if `fd` is not it.
 pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
-    let (_, card) = handle(fd)?;
+    let (_, card, _) = handle(fd)?;
     if req != PCM_POSITION {
         return Some(-ENOTTY);
     }

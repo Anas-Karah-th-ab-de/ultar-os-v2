@@ -26,6 +26,23 @@ fn card_req(req: u64, card: u8) -> io::Result<u64> {
 /// `snd_attach_usb` argument bit: the card has no output (only a microphone).
 const NO_OUTPUT: u64 = 2;
 
+/// The directions of a card that programs hold: the driver process runs those and no other – a
+/// microphone nobody listens to is off.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Held {
+    /// A program plays.
+    pub plays: bool,
+    /// A program records.
+    pub records: bool,
+}
+
+impl Held {
+    /// There is one at all.
+    pub fn any(self) -> bool {
+        self.plays || self.records
+    }
+}
+
 /// Bit of [`Device::wait`]'s mask: a program opened, closed or wrote sound.
 pub const SND_PENDING: u64 = 1 << 62;
 /// Largest single fetch or delivery.
@@ -62,15 +79,18 @@ impl Device {
         self.ioctl(card_req(UPCI_SND_DETACH, card)?, 0).map(|_| ())
     }
 
-    /// Whether a program holds the streams now.
-    pub fn snd_open(&self) -> io::Result<bool> {
-        self.snd_open_n(0)
+    /// The directions programs hold now.
+    pub fn snd_held(&self) -> io::Result<Held> {
+        self.snd_held_n(0)
     }
 
     /// The same for the process's card number `card`.
-    pub fn snd_open_n(&self, card: u8) -> io::Result<bool> {
-        self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)
-            .map(|v| v & 1 != 0)
+    pub fn snd_held_n(&self, card: u8) -> io::Result<Held> {
+        let bits = self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)?;
+        Ok(Held {
+            plays: bits & 1 != 0,
+            records: bits & 2 != 0,
+        })
     }
 
     /// Sound to play, copied into `buf` (whole frames); `None` while none waits.

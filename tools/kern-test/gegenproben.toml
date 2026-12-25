@@ -178,10 +178,18 @@ rot = 'FAIL  VMWARE-LIKE pc-ide-rtl8139'
 [[probe]]
 tor = ["VIRTIO-GPU"]
 fehler = "the host's wish for another size is not passed on"
-datei = "kernel/ultar-kern/src/drivers/virtio_gpu.rs"
-alt = 'let wish = if gpu.counts.looks % EVENT_EVERY == 0 { gpu.display_event() } else { None };'
-neu = 'let wish = if gpu.counts.looks % EVENT_EVERY == 0 { gpu.display_event().filter(|w| w.0 == 1) } else { None };'
+datei = "kernel/ultar-kern/src/drivers/virtio_gpu/second.rs"
+alt = 'if let Some((w, h)) = news.first {'
+neu = 'if let Some((w, h)) = news.first.filter(|n| n.0 == 1) {'
 rot = 'FAIL  VIRTIO-GPU resize'
+
+[[probe]]
+tor = ["VIRTIO-GPU"]
+fehler = "a second display the host opens is not given to the programs"
+datei = "kernel/ultar-kern/src/drivers/virtio_gpu/second.rs"
+alt = 'if let Some((what, fb)) = news.second {'
+neu = 'if let Some((what, fb)) = news.second.filter(|n| n.0.is_empty()) {'
+rot = 'FAIL  VIRTIO-GPU zweiter'
 
 [[probe]]
 tor = ["OHNE-BILDSCHIRM"]
@@ -648,7 +656,7 @@ rot = 'FAIL  (CRYPTTEST|plain text on the disk|e2fsck in the volume)'
 tor = ["STROMAUSFALL"]
 fehler = "the marks of the checksums are written without waiting for the disk's cache"
 datei = "kernel/ultar-kern/src/crypt.rs"
-alt = 'self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)'
+alt = 'crate::diskstat::flush(self.dev, self.disk).map_err(|_| ultar_integritaet::Plattenfehler)'
 neu = 'Ok(())'
 rot = 'FAIL  '
 
@@ -683,6 +691,14 @@ datei = "system/services/ultar-volumed/src/format.rs"
 alt = '.total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));'
 neu = '.total_sectors(u32::try_from(size / 512 + 4096).unwrap_or(u32::MAX));'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GERAET-SKRIPTE"]
+fehler = "a stick with an MBR that is there at the start is not mounted (9.10d)"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'cands.extend(fs_late::mbr(disk).into_iter()'
+neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
+rot = 'FAIL  geraet-stick.sh'
 
 [[probe]]
 tor = ["PLATTEN"]
@@ -830,10 +846,58 @@ rot = 'loud|440|no tone'
 [[probe]]
 tor = ["KAMERA-E2E"]
 fehler = "the header of every packet of the camera is taken for picture"
-datei = "kernel/ultar-kern/src/drivers/gen_xhci/uvc.rs"
-alt = 'let data = &payload[hlen..];'
-neu = 'let data = &payload[hlen / 2..];'
+datei = "drivers/kernel/uvc/src/frames.rs"
+alt = 'self.add(&payload[hlen..]);'
+neu = 'self.add(&payload[hlen / 2..]);'
 rot = 'FAIL  KAMERA'
+
+[[probe]]
+tor = ["KAMERA-E2E"]
+fehler = "a camera without JPEG is not used"
+datei = "drivers/kernel/uvc/src/layout.rs"
+alt = '(b"YUY2", true) => Some(Kind::Yuy2),'
+neu = '(b"YUY2", false) => Some(Kind::Yuy2),'
+rot = 'FAIL  KAMERA'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the microphone runs for a program that only plays"
+datei = "kernel/ultar-kern/src/drivers/gen_hda/strom.rs"
+alt = 'if let Some(adc) = self.adc.filter(|_| dirs.records()) {'
+neu = 'if let Some(adc) = self.adc {'
+rot = 'the microphone runs'
+
+[[probe]]
+tor = ["PCI-HOTPLUG"]
+fehler = "what is plugged in at a port to the outside gets PCI Express before anybody said yes"
+datei = "kernel/ultar-kern/src/pcie/aussen.rs"
+alt = 'with(at, |p| p.yes || crate::drivers::usb4_consent::open(p.nth)).unwrap_or(true)'
+neu = 'with(at, |p| p.yes || p.nth < usize::MAX).unwrap_or(true)'
+rot = 'FAIL  .*outside'
+
+[[probe]]
+tor = ["TREIBER-PROZESS"]
+fehler = "a process that dies at every start is given its time again and again, and its device stays without a driver"
+datei = "drivers/kernel/ringe/src/prozess.rs"
+alt = 'let seit = if self.gearbeitet || self.erstmals == 0 { self.frei } else { self.erstmals };'
+neu = 'let seit = self.frei;'
+rot = 'FAIL  treiber-prozess: a process that dies every time'
+
+[[probe]]
+tor = ["TREIBER-PROZESS"]
+fehler = "whoever makes a working driver process crash brings its device into the kernel"
+datei = "drivers/kernel/ringe/src/prozess.rs"
+alt = '} else if !self.gearbeitet {'
+neu = '} else if self.frei != 0 {'
+rot = 'FAIL  treiber-prozess: (a driver that worked and is gone|and the kernel did not take)'
+
+[[probe]]
+tor = ["HELLIGKEIT-VM"]
+fehler = "the brightness a program asks for reaches the monitor halved"
+datei = "kernel/ultar-kern/src/drivers/intel_display/helligkeit.rs"
+alt = 'SCREEN.lock().as_mut().map(|s| s.0.want(value))'
+neu = 'SCREEN.lock().as_mut().map(|s| s.0.want(value / 2))'
+rot = 'FAIL  helligkeit: set, and the monitor says so'
 
 [[probe]]
 tor = ["BT"]
