@@ -77,7 +77,7 @@ fn the_first_answer_names_the_authority_that_counts_from_then_on() {
         let judged = judge(&answer, (&IMPRINT, &NONCE), trust, now);
         judged.map(|stamp| (stamp.by, stamp.authority))
     };
-    let (by, first) = judged(Fault::Nothing, None).ok().expect("a time stamp");
+    let (by, first) = judged(Fault::Nothing, None).expect("a time stamp");
     assert_eq!(by, "Prueffpartner");
     assert!(
         first.certificate() == authority(now),
@@ -89,7 +89,7 @@ fn the_first_answer_names_the_authority_that_counts_from_then_on() {
     let other = judged(Fault::OtherAuthority, Some(&first));
     assert_eq!(other.err(), Some(NoStamp::NotTrusted));
     // a provider that sends nothing but its own certificate is known by that
-    let (_, own) = judged(Fault::Alone, None).ok().expect("a time stamp");
+    let (_, own) = judged(Fault::Alone, None).expect("a time stamp");
     assert!(own.certificate() != authority(now));
     assert!(judged(Fault::Nothing, Some(&own)).is_ok());
     let renewed = judged(Fault::Renewed, Some(&own));
@@ -118,7 +118,7 @@ fn an_answer_of_openssl_is_understood() {
     let by = stamp.map(|stamp| stamp.by);
     assert_eq!(by.as_deref(), Ok("Wegwerf Zeitstempel"));
     // it sends the authority below the root: that one is known from then on
-    let first = judge(answer, (&IMPRINT, &NONCE), None, at).ok().unwrap();
+    let first = judge(answer, (&IMPRINT, &NONCE), None, at).unwrap();
     let below = cert::holder(first.authority.certificate());
     assert_eq!(below.as_deref(), Some("Wegwerf Stelle"));
     let mut other = IMPRINT;
