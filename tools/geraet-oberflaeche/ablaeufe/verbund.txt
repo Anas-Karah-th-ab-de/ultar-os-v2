@@ -8,7 +8,15 @@ app settings settings://mesh
 warte Pruefhandy :: 20
 foto seite
 lies
-klick Gerät koppeln
+klick =Gerät koppeln
 pause 2
+merke code (\d{3} \d{3})$
 foto code
+root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
+pause 2
+foto gekoppelt
+lies
+klick Pruefhandy
+pause 2
+foto geraet
 lies
