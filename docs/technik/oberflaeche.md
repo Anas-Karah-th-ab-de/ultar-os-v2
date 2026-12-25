@@ -33,6 +33,19 @@ nachahmen, bedienen oder mitlesen.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 
+## Was nur der Hülle zusteht
+
+Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht der Hülle an (seit 25.12.2026, Linux):
+
+| Anfrage | Wirkung | Prüfung |
+|---|---|---|
+| `Places` | sagt, wo Fenster stehen (App, Lage als Anteil der Arbeitsfläche, Bildschirm, Arbeitsbereich; kein Titel), und stellt sie dorthin; ein Fenster, das erst öffnet, bis zu einer Minute später gleich an seinen Platz. Bei Sperre nichts | `ultar-compositor/tests/window_places.rs` |
+| `HelperSign` | ruhiges Licht am Rand der Bildschirme, solange der Helfer zuhört oder arbeitet, nie bei Sperre oder Systemdialog; nennt das Popup, das bei ausgeblendeter Leiste stehen bleibt | `tests/helper_sign.rs` |
+| `ShellFocus` | gibt einem Blatt der Hülle die Tasten; ohne sie erreicht weder die Tastatur noch die Bildschirmtastatur ein Feld darin. Ein Druck auf die Bildschirmtastatur nimmt sie ihm nicht | `tests/ime_keyboard.rs`, `ultar-mobile/tests/helper_e2e.rs` |
+
+Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
+(`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt.
+
 ## Entwurf und Umsetzung abgleichen
 
 `design/conformance/coverage.toml` ordnet jedes Element eines Entwurfs seiner Umsetzung zu. Die Klickliste

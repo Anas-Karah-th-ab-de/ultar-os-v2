@@ -341,5 +341,103 @@
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperMemoryRings.dc.html": {
+  "x": 0,
+  "y": 18044,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Assistent › „Was der Assistent weiß“ · dunkel · Arabisch: vier Ringe, innen das Nächste; ein Punkt je Notiz oder Aufgabe, daneben Name und Zahl; ein Ring filtert die Listen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperMemoryRings.dc.html": {
+  "x": 1520,
+  "y": 18044,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: die Ringe stehen unter den Listen; ein gewählter Ring führt nach oben, dort steht, was gezeigt wird, und „Alles zeigen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperSuggestion.dc.html": {
+  "x": 0,
+  "y": 19064,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Hülle · dunkel · Arabisch: ein Vorschlag aus der eigenen Gewohnheit (gezählt nur auf dem Gerät, aus bis eingeschaltet), höchstens einmal je Stunde; geht wie jede Mitteilung nach ein paar Sekunden in die Liste (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperSuggestion.dc.html": {
+  "x": 1520,
+  "y": 19064,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Arabisch: der Vorschlag über der Navigationsleiste; auf dem Startbildschirm weichen ihm die Reihen, nichts liegt unter dem Rand (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "HelperGlow.dc.html": {
+  "x": 0,
+  "y": 20084,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: ruhiges Licht am Rand, solange der Helfer zuhört oder arbeitet (Akzentfarbe); nie bei Sperre oder Systemdialog; abschaltbar (assistant.glow) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelper.dc.html": {
+  "x": 1520,
+  "y": 20084,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: die Seite des Helfers mit dem Gespräch, jedem Schritt und dem Feld; während er arbeitet, steht „Stopp“ an der Stelle von „Senden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperEmpty.dc.html": {
+  "x": 1960,
+  "y": 20084,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: noch keine Frage; drei Beispiele, die ins Feld gehen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperFigure.dc.html": {
+  "x": 2400,
+  "y": 20084,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: die Figur über Startbildschirm und Apps; Tipp öffnet die Seite, Ziehen verschiebt sie, der Platz bleibt je Person (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysHelperConsent.dc.html": {
+  "x": 0,
+  "y": 21104,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Arabisch: ein gewöhnlicher Schritt des Helfers wird mit seinen genauen Angaben erlaubt oder abgelehnt, ohne Kennwort; „Ablehnen“ hat den Fokus. Was löscht, sendet, einrichtet oder Rechte ändert, verlangt weiter das Kennwort (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactHelperConsent.dc.html": {
+  "x": 1040,
+  "y": 21104,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · hell · Englisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SysWasItYou.dc.html": {
+  "x": 0,
+  "y": 22024,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Systemdialog · hell · Englisch: nach einer fremden Stimme fragt er die Person vorn nach ihrer PIN; den abgelehnten Wunsch zeigt er nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactWasItYou.dc.html": {
+  "x": 1040,
+  "y": 22024,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Handy · dunkel · Arabisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "SettingsAppTest.dc.html": {
+  "x": 0,
+  "y": 22944,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Einstellungen › Freigaben › „Eigene Anwendung prüfen“ · dunkel · Arabisch: Adresse und Anschlüsse, darunter der letzte Bericht nach Gewicht; geprüft wird nur, was eine verwaltende Person im Systemdialog als eigen bestätigt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactAppTest.dc.html": {
+  "x": 1520,
+  "y": 22944,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · hell · Englisch: während der Prüfung: gesendete von höchstens erlaubten Anfragen, Befunde, „Stopp“ wirkt sofort (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }

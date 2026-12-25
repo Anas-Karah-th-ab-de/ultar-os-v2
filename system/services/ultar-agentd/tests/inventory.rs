@@ -555,7 +555,8 @@ fn the_lists_of_the_model_test_name_the_tools_of_today() {
         include_str!("../examples/modelltest-cases.tsv"),
         include_str!("../examples/modelltest-schwer.tsv"),
     ];
-    for line in lists.iter().flat_map(|l| l.lines()) {
+    let lines = lists.iter().flat_map(|l| l.lines());
+    for line in lines.filter(|l| !l.is_empty()) {
         let [request, tools, _] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("three columns: {line}");
         };

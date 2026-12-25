@@ -10,8 +10,8 @@ use super::{k, muted, section, shell, spec, Cx};
 use crate::action::Act;
 use crate::state::State;
 use ultar_bus::messages::agent_memory::{MemoryKind, MemoryList, MAX_ENTRY};
-use ultar_i18n::session::moment;
-use ultar_i18n::Translator;
+use ultar_i18n::session::{date, moment};
+use ultar_i18n::{tz, Date, Translator};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::{size, Space};
@@ -75,16 +75,23 @@ pub fn entries(list: &MemoryList) -> Vec<Shown> {
 }
 
 /// "Kept on …" / "due on …": the moment as the person reads it (data).
-fn day(secs: u64, tr: &Translator) -> String {
+fn when(secs: u64, tr: &Translator) -> String {
     moment(i64::try_from(secs).unwrap_or(i64::MAX), tr)
 }
 
+/// "Last needed on …": only the day, the helper keeps no more.
+fn day(secs: u64, tr: &Translator) -> String {
+    let unix = i64::try_from(secs).unwrap_or(i64::MAX);
+    let day = Date::from_unix_seconds(unix, tz::session_offset(unix));
+    day.map_or_else(|_| String::new(), |day| date(day, tr))
+}
+
 fn meta(e: &Shown, tr: &Translator) -> Label {
-    let kept = day(e.at, tr);
+    let kept = when(e.at, tr);
     match (e.kind, e.done, e.due) {
         (MemoryKind::Task, true, _) => k("app.settings.memory.task.done"),
         (MemoryKind::Task, false, Some(due)) => {
-            Label::key_with("app.settings.memory.task.due", &[("when", &day(due, tr))])
+            Label::key_with("app.settings.memory.task.due", &[("when", &when(due, tr))])
         }
         _ => match e.used {
             Some(used) => {

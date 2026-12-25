@@ -12,7 +12,9 @@ use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::state::SubPage;
 use ultar_settings::App;
+use ultar_ui::audit;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
 use ultar_ui::Size;
 
 fn shown(app: &App) -> String {
@@ -280,10 +282,12 @@ fn listed(app: &App) -> (Vec<usize>, bool) {
 fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() {
     let world = on_every_ring(WORDS);
     let mut app = memory_page(&world, content_size(1440.0, 900.0));
-    let picture = app.ui.a11y_tree().into_iter().find(|n| {
-        n.role == ultar_ui::ui::Role::Image && n.value.as_deref().is_some_and(|v| v.contains('1'))
-    });
-    let said = picture.expect("the picture says its numbers").value.unwrap();
+    // the picture says its numbers, from the innermost ring out
+    let tr = app.ui.translator().clone();
+    let nodes = app.ui.a11y_tree();
+    let picture = nodes.iter().find(|n| n.role == Role::Image && n.value.is_some());
+    let said = picture.and_then(|n| n.value.as_ref()).expect("its value");
+    let said = said.resolve(&tr);
     let numbers: String = said.chars().filter(char::is_ascii_digit).collect();
     assert_eq!(numbers, "1112", "{said}");
     assert_eq!(listed(&app), (vec![0, 1, 2, 3, 4], false));
@@ -293,8 +297,8 @@ fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() 
         assert_eq!(listed(&app), (on_it, false), "ring {ring}");
     }
     // the numbers are those of the whole list: it is the old note that goes
-    press(&mut app, Act::MemoryForget(2));
     world.borrow_mut().system.helper.forget = Some(true);
+    press(&mut app, Act::MemoryForget(2));
     app.poll().unwrap();
     assert_eq!(last(&world), "agent.memory_forget Note Some(3)");
     assert_eq!(listed(&app), (vec![3], false), "the done task is left on this ring");
@@ -303,13 +307,11 @@ fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() 
     assert_eq!(listed(&app).0, [0, 1, 2, 3]);
     // a ring with nothing on it says so
     press(&mut app, Act::MemoryForget(0));
-    world.borrow_mut().system.helper.forget = Some(true);
     app.poll().unwrap();
     press(&mut app, Act::MemoryRing(1));
     assert_eq!(listed(&app), (vec![], true));
     // nothing is kept at all: there is no ring to look at
     press(&mut app, Act::MemoryForgetAll);
-    world.borrow_mut().system.helper.forget = Some(true);
     app.poll().unwrap();
     assert!(app.view.node(Act::MemoryRing(0)).is_none() && !listed(&app).1);
 }
@@ -327,7 +329,8 @@ fn on_the_phone_a_chosen_ring_leads_to_the_top_of_the_lists() {
     assert_eq!(listed(&app), (vec![2, 4], false));
     let line = node(&app, Act::MemoryRingAll);
     app.ui.layout();
-    let (line, first) = (app.ui.rect(line), app.ui.rect(node(&app, Act::MemoryForget(2))));
+    let first = node(&app, Act::MemoryForget(2));
+    let (line, first) = (app.ui.rect(line), app.ui.rect(first));
     assert!(line.unwrap().y < first.unwrap().y, "the line is over the lists");
     press(&mut app, Act::MemoryRingAll);
     assert_eq!(listed(&app).0.len(), 5);
@@ -337,19 +340,30 @@ fn on_the_phone_a_chosen_ring_leads_to_the_top_of_the_lists() {
 #[test]
 fn the_page_with_its_rings_builds_in_every_language_wide_and_narrow() {
     let out = std::env::var_os("ULTAR_SHOTS_DIR").map(std::path::PathBuf::from);
-    for (lang, words) in [
-        (Lang::En, WORDS),
-        (Lang::De, ["Türcode wechselt im Mai", "Mona mag Tee", "Alter Drucker: A4", "Bank anrufen", "Bericht senden"]),
-        (Lang::Ar, ["رمز الباب يتغيّر في أيار", "منى تحبّ الشاي", "الطابعة القديمة: A4", "الاتصال بالبنك", "إرسال التقرير"]),
-    ] {
+    let german = [
+        "Türcode wechselt im Mai",
+        "Mona mag Tee",
+        "Alter Drucker: A4",
+        "Bank anrufen",
+        "Bericht senden",
+    ];
+    let arabic = [
+        "رمز الباب يتغيّر في أيار",
+        "منى تحبّ الشاي",
+        "الطابعة القديمة: A4",
+        "الاتصال بالبنك",
+        "إرسال التقرير",
+    ];
+    for (lang, words) in [(Lang::En, WORDS), (Lang::De, german), (Lang::Ar, arabic)] {
         for (name, theme, size) in [
             ("", ThemeKind::Dark, content_size(1440.0, 900.0)),
             ("-handy", ThemeKind::Light, Size::new(360.0, 1180.0)),
         ] {
             let mut app = app(&on_every_ring(words), lang, theme, size, "assistant");
             press(&mut app, Act::MemoryOpen);
-            app.ui.layout();
-            assert!(app.ui.audit().is_empty(), "{lang:?}{name}: {:?}", app.ui.audit());
+            let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui));
+            let problems = audit::problems(&drawn);
+            assert!(problems.is_empty(), "{lang:?}{name}: {problems:?}");
             if let Some(out) = &out {
                 let file = format!("ayo-ringe-{}{name}.png", lang.code());
                 write_png(&out.join(file), &mut app.ui);

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fragen an den Helfer am Gerät: legt vorher die Dateien bereit und prüft nachher, was geschah (OFFEN-PLAN 5.3a, 5.3b, 5.9–5.11,
-# 5.16, 11.24 c). Die Fragen selbst stehen in docs/integration/ultar-agentd.md, „Prüfung“, „Fragen am Gerät“. Läuft in Ultar als
+# 5.16, 11.24 c). Die Fragen selbst stehen in docs/technik/helfer.md, „Fragen am Gerät“. Läuft in Ultar als
 # root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
 #   ssh root@<geraet> sh -s vorher <konto> < tools/helfer/geraet-dateien.sh
