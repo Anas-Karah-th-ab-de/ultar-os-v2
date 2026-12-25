@@ -155,7 +155,7 @@ gleich, breit und schmal, mit und ohne Vorhersage.
 **Qwen4, wo zwei Experten gleichauf liegen:** Im Prüftext trennt am 379. Token in Schicht 13 den letzten gewählten vom ersten nicht
 gewählten Experten 4,5e-7 der Wahrscheinlichkeit, weniger als die Rundung. Breite Blöcke mischen die Ströme (HC) in einem eigenen
 Schritt, runden dabei anders und wählen dort den anderen. Bis zum 378. Token sind breit und schmal auf 1,4e-6 gleich, danach liegen
-sie bis zu 16 % des größten Logits auseinander, das wahrscheinlichste Token ist in 39 von 40 Schritten dasselbe. Schmale Blöcke mit
+sie bis zu 16 % des größten Logits auseinander, das wahrscheinlichste Token ist in 54 von 56 Schritten dasselbe. Schmale Blöcke mit
 getrenntem Mischen (`ULTAR_HCMIX_OFF=1`) geben genau die Werte der breiten: Es ist die Rundung, kein Fehler der breiten Kerne.
 
 **Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
