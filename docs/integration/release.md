@@ -562,7 +562,7 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
   Before the changes: all 75 programs of the image but `ultar-llm` and `ultar-web` were already equal; the kernel
   differed in 2.1 MB, every ext4/FAT/GPT/zip in its ids and times. The CI job `reproducible` has not run yet.
 * `tools/release/live-check.sh` checks the live store with the device's code path (catalogue signature and
-  package digests over HTTPS); last recorded run 2026-11-24.
+  package digests over HTTPS); last recorded run 2026-12-25 (18 packages, all good; `portal-publish.md`).
 * After the kernel's installer was removed (S4) these did not run: the whole `ci.sh`, `build-release.sh`,
   the start of the VMware image in VMware Workstation (OFFEN-PLAN 3.7d).
 * Staging run of the signing chain, Linux container (Ubuntu 24.04, as root, 4 CPUs), 2026-12-08:
