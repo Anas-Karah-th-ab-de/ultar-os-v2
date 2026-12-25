@@ -65,9 +65,11 @@ fn weak(line: &str, head: &str) -> String {
         }
         "GET /.git/HEAD HTTP/1.1" => answer("200 OK", "", "ref: refs/heads/main\n"),
         "GET /.env HTTP/1.1" => answer("200 OK", "", "DB_PASSWORD=made-up\n"),
-        "GET /uploads/ HTTP/1.1" => {
-            answer("200 OK", HTML, "<html><title>Index of /uploads</title></html>")
-        }
+        "GET /uploads/ HTTP/1.1" => answer(
+            "200 OK",
+            HTML,
+            "<html><title>Index of /uploads</title></html>",
+        ),
         "GET /ultar-test-missing HTTP/1.1" => {
             let body = "Traceback (most recent call last):\n  File \"/srv/shop.py\", line 7";
             answer("500 Internal Server Error", HTML, body)
@@ -115,9 +117,11 @@ pub fn speak(way: &mut (impl Read + Write), kind: &Kind, asked: &Mutex<Vec<Strin
         Kind::Weak => weak(&line, &head),
         Kind::Good => good(&line),
         Kind::Leads(to) => answer("302 Found", &format!("Location: {to}\r\n"), ""),
-        Kind::Shows(code) if line.starts_with("GET /.well-known/ultar-test.txt ") => {
-            answer("200 OK", "Content-Type: text/plain\r\n", &format!("{code}\n"))
-        }
+        Kind::Shows(code) if line.starts_with("GET /.well-known/ultar-test.txt ") => answer(
+            "200 OK",
+            "Content-Type: text/plain\r\n",
+            &format!("{code}\n"),
+        ),
         Kind::Shows(_) => answer("404 Not Found", "", ""),
         Kind::Greets(_) | Kind::Mute => return,
     };

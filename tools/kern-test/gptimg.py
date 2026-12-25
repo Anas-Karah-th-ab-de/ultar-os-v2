@@ -3,7 +3,7 @@
    gptimg.py OUT.img [--size MiB] NAME:TYPE:FILE ...   TYPE: esp | linux | raw
    Partitions start at 1 MiB and are 1 MiB aligned; the file is copied to the partition start.
    With SOURCE_DATE_EPOCH set the disk and partition GUIDs follow from it and the names (reproducible images,
-   docs/integration/release.md); without it they are random."""
+   docs/archiv/integration/release.md); without it they are random."""
 import os, struct, sys, uuid, zlib
 
 TYPES = {"esp": "C12A7328-F81F-11D2-BA4B-00A0C93EC93B", "linux": "0FC63DAF-8483-4772-8E79-3D69D8477DE4",

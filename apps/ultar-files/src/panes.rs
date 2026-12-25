@@ -417,7 +417,10 @@ mod tests {
         assert_eq!(s.sides.over.page, Page::Start);
         // "Back" goes to the folder it was opened from
         crate::update::back(&mut s);
-        assert_eq!((s.sides.over.page, s.folder.area.clone()), (Page::Folder, AreaId::Home));
+        assert_eq!(
+            (s.sides.over.page, s.folder.area.clone()),
+            (Page::Folder, AreaId::Home)
+        );
         // closed and opened again it is what it was
         new_tab(&mut s, None);
         let at = current(&s);

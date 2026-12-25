@@ -2,7 +2,9 @@
 //! the AF-split master key; the digest tells the right key from a wrong one.
 
 use crate::hash::Hash;
-use crate::{af, num, Error, Key, Params, Reader, Rules, Secret, Sectors, KEY_LEN, SECTOR, STRIPES};
+use crate::{
+    af, num, Error, Key, Params, Reader, Rules, Secret, Sectors, KEY_LEN, SECTOR, STRIPES,
+};
 use argon2::{Algorithm, Argon2, Block, Version};
 use serde_json::Value;
 use zeroize::Zeroizing;

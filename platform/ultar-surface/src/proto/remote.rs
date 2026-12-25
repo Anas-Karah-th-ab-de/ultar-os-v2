@@ -1,5 +1,5 @@
 //! Showing this device to another one of the person (remote view,
-//! `docs/integration/remote-view.md`): the picture of one window, and what the viewer does
+//! `docs/archiv/integration/remote-view.md`): the picture of one window, and what the viewer does
 //! on the screen or in that window. Only the screen service of the mesh holds the right
 //! [`Rights::REMOTE_INPUT`](super::Rights::REMOTE_INPUT).
 //!

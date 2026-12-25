@@ -96,13 +96,23 @@ mod tests {
             "`documents//libreoffice.docx`",
         ] {
             let found = address(spelled);
-            assert_eq!(found.as_deref(), Some("files://documents/libreoffice.docx"), "{spelled}");
+            assert_eq!(
+                found.as_deref(),
+                Some("files://documents/libreoffice.docx"),
+                "{spelled}"
+            );
         }
         let other = |text: &str| address(text).unwrap();
         assert_eq!(other("~/a b.txt"), "files://home/a b.txt");
         assert_eq!(other("pictures/a.png"), "files://media-pictures/a.png");
-        assert_eq!(other("removable/STICK/a.pdf"), "files://removable/STICK/a.pdf");
-        assert_eq!(other("documents/50% #1?.txt"), "files://documents/50%25 %231%3F.txt");
+        assert_eq!(
+            other("removable/STICK/a.pdf"),
+            "files://removable/STICK/a.pdf"
+        );
+        assert_eq!(
+            other("documents/50% #1?.txt"),
+            "files://documents/50%25 %231%3F.txt"
+        );
         assert_eq!(other("documents/a%20b.txt"), "files://documents/a%20b.txt");
     }
 
@@ -113,7 +123,10 @@ mod tests {
             settle(&mut call);
             call
         };
-        let read = settled("file_read", &[("place", "documents/a.pdf"), ("part", "home/2")]);
+        let read = settled(
+            "file_read",
+            &[("place", "documents/a.pdf"), ("part", "home/2")],
+        );
         assert_eq!(read.arg("place"), "files://documents/a.pdf");
         assert_eq!(read.arg("part"), "home/2");
         let code = [("project", "documents/Apps/x"), ("file", "home/lib.rs")];
@@ -138,7 +151,10 @@ mod tests {
             let found = address(text);
             // (/home/<person>/… is the person's folder only by chance: it stays an address the
             // service does not find, never one outside the areas)
-            assert!(found.is_none() || found.as_deref().is_some_and(place_ok), "{text}");
+            assert!(
+                found.is_none() || found.as_deref().is_some_and(place_ok),
+                "{text}"
+            );
         }
         assert_eq!(address("report.docx"), None);
         assert_eq!(address("/etc/passwd"), None);

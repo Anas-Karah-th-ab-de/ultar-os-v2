@@ -248,15 +248,21 @@ impl Manager {
     fn introduce(&self) -> Did {
         let a = &self.atoms;
         for name in [a.WM_S0, a._NET_WM_CM_S0] {
-            self.conn.set_selection_owner(self.own, name, CURRENT_TIME)?;
+            self.conn
+                .set_selection_owner(self.own, name, CURRENT_TIME)?;
         }
         let (check, window) = (a._NET_SUPPORTING_WM_CHECK, AtomEnum::WINDOW);
         for at in [self.root, self.own] {
             self.put32(at, check, window.into(), &[self.own])?;
         }
         let name = b"Ultar";
-        self.conn
-            .change_property8(PropMode::REPLACE, self.own, a._NET_WM_NAME, a.UTF8_STRING, name)?;
+        self.conn.change_property8(
+            PropMode::REPLACE,
+            self.own,
+            a._NET_WM_NAME,
+            a.UTF8_STRING,
+            name,
+        )?;
         let known = [
             a._NET_ACTIVE_WINDOW,
             a._NET_WM_MOVERESIZE,
@@ -385,7 +391,10 @@ impl Manager {
             return Ok(());
         };
         let wish = (aux.width, aux.height);
-        let (w, h) = (wish.0.unwrap_or(about.size.0), wish.1.unwrap_or(about.size.1));
+        let (w, h) = (
+            wish.0.unwrap_or(about.size.0),
+            wish.1.unwrap_or(about.size.1),
+        );
         if about.over || (w, h) != about.size {
             return Ok(());
         }
@@ -472,7 +481,11 @@ impl Manager {
         };
         self.put32(window, a._NET_WM_STATE, AtomEnum::ATOM.into(), names)?;
         // ICCCM: 1 shown, 3 as an icon
-        let old = if state == WindowState::Minimized { 3 } else { 1 };
+        let old = if state == WindowState::Minimized {
+            3
+        } else {
+            1
+        };
         self.put32(window, a.WM_STATE, a.WM_STATE, &[old, NONE])
     }
 

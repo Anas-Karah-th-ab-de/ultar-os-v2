@@ -34,7 +34,9 @@ impl Editor {
         let (text, title) = (self.doc.buffer.text.clone(), name.clone());
         let lang = self.ui.env().lang;
         let make = Arc::new(move || text::pdf(&text, &title, lang));
-        self.tools.print.open(&mut self.ui, Paper::made(&name, make))
+        self.tools
+            .print
+            .open(&mut self.ui, Paper::made(&name, make))
     }
 
     /// The window is to close: the print dialog goes first; `true`: a job is still being handed

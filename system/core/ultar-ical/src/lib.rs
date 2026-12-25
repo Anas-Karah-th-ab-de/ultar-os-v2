@@ -50,7 +50,9 @@ pub fn day_of(date: Date) -> Option<NaiveDate> {
 
 /// The day of the calendar library as the bus writes it; `None` outside 1970–2200.
 pub fn date_of(day: NaiveDate) -> Option<Date> {
-    let year = u16::try_from(day.year()).ok().filter(|y| YEARS.contains(y))?;
+    let year = u16::try_from(day.year())
+        .ok()
+        .filter(|y| YEARS.contains(y))?;
     Some(Date {
         year,
         month: day.month() as u8,
@@ -170,8 +172,10 @@ pub fn occurrences(e: &Entry, from: Date, days: u32, here: Zone) -> Vec<When> {
     };
     // a day more on both sides: elsewhere it may be another date
     let back = Days::new(u64::from(e.duration_minutes / DAY) + 2);
-    let (Some(a), Some(b)) = (first.checked_sub_days(back), end.checked_add_days(Days::new(1)))
-    else {
+    let (Some(a), Some(b)) = (
+        first.checked_sub_days(back),
+        end.checked_add_days(Days::new(1)),
+    ) else {
         return Vec::new();
     };
     let zone = own_zone(e, here);

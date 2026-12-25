@@ -197,7 +197,10 @@ fn a_setting_is_followed_or_says_why_it_is_not() {
         assert_eq!(why(key), None, "{key} is both");
     }
     for (key, reason) in NOT_OFFERED {
-        assert!(!reason.is_empty() && !takes_effect(panel(key), key), "{key}");
+        assert!(
+            !reason.is_empty() && !takes_effect(panel(key), key),
+            "{key}"
+        );
     }
     assert!(why("backup.schedule").is_some() && why("backup").is_none());
     assert!(why("region.language").is_none());

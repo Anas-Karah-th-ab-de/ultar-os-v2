@@ -200,7 +200,10 @@ mod tests {
         let shown = Some("files://downloads/a%20b.pdf?action=show".to_owned());
         assert_eq!(show("/areas/downloads/a b.pdf", areas), shown);
         assert_eq!(show("files://downloads/a%20b.pdf", areas), shown);
-        assert_eq!(show("files://downloads/a%20b.pdf?action=trash", areas), shown);
+        assert_eq!(
+            show("files://downloads/a%20b.pdf?action=trash", areas),
+            shown
+        );
         assert_eq!(
             show("/areas/removable/STICK/x", areas).as_deref(),
             Some("files://removable/STICK/x?action=show")

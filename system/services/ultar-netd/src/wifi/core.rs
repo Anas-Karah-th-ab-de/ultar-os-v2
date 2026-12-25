@@ -116,6 +116,8 @@ pub enum Command {
     Leave(Vec<u8>, Reply<NetOutcome>),
     /// A card came or went.
     Cards,
+    /// Move on to better access points of the same network, or not ([`super::roam`]).
+    Roaming(bool),
     /// The hotspot's network on one of the cards (`None`: none any more); the number comes back
     /// with what became of it ([`crate::wifi::Hosting`]).
     Host(u64, Option<Plan>),
@@ -136,7 +138,8 @@ impl Command {
                 r(NetOutcome::NoDevice)
             }
             Command::Known(r) => r(Vec::new()),
-            Command::Radio(_) | Command::Cards | Command::Host(..) => {}
+            Command::Radio(_) | Command::Roaming(_) => {}
+            Command::Cards | Command::Host(..) => {}
         }
     }
 }
@@ -149,6 +152,26 @@ struct ScanState {
     waiting: Vec<Reply<ScanAnswer>>,
 }
 
+/// Joining the saved networks again by itself.
+pub(super) struct Again {
+    /// When.
+    pub(super) at: Option<u64>,
+    /// How long until the next try after that.
+    pause: u64,
+    /// The person left the network: not before the next join.
+    left: bool,
+}
+
+impl Default for Again {
+    fn default() -> Again {
+        Again {
+            at: Some(0),
+            pause: RECONNECT_FIRST_MS,
+            left: false,
+        }
+    }
+}
+
 /// The Wi-Fi core.
 pub struct WifiCore {
     pub(super) driver: Option<Box<dyn WifiDriver>>,
@@ -159,9 +182,8 @@ pub struct WifiCore {
     scan: ScanState,
     pub(super) join: Option<Join>,
     pub(super) link: Option<Link>,
-    reconnect_at: Option<u64>,
-    backoff: u64,
-    paused: bool,
+    pub(super) roam: super::roam::Roam,
+    pub(super) again: Again,
     /// Until then a disconnect event is the echo of this service leaving the old network for
     /// a new join, not the end of the new connection.
     pub(super) own_disconnect_until: u64,
@@ -190,9 +212,8 @@ impl WifiCore {
             scan: ScanState::default(),
             join: None,
             link: None,
-            reconnect_at: Some(0),
-            backoff: RECONNECT_FIRST_MS,
-            paused: false,
+            roam: super::roam::Roam::default(),
+            again: Again::default(),
             own_disconnect_until: 0,
             random,
             at_network: AtNetwork::default(),
@@ -251,7 +272,7 @@ impl WifiCore {
             self.link
                 .as_ref()
                 .map(|l| l.deadline(self.ip.kernel_dhcp())),
-            self.reconnect_at.filter(|_| self.may_reconnect()),
+            self.again.at.filter(|_| self.may_reconnect()),
         ]
         .into_iter()
         .flatten()
@@ -261,7 +282,7 @@ impl WifiCore {
     fn may_reconnect(&self) -> bool {
         self.iface.is_some()
             && self.radio_on
-            && !self.paused
+            && !self.again.left
             && self.join.is_none()
             && self.link.is_none()
             && self
@@ -310,6 +331,7 @@ impl WifiCore {
                 reply,
             } => self.join_with(ssid, sign_in, remember, reply, now),
             Command::Cards | Command::Host(..) => {}
+            Command::Roaming(on) => self.roam.on = on,
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {
@@ -318,7 +340,7 @@ impl WifiCore {
                     self.leave(JoinOutcome::RadioOff);
                     self.end_scan(Err(NetOutcome::SwitchOff));
                 } else {
-                    self.reconnect_at = Some(now);
+                    self.again.at = Some(now);
                 }
             }
         }
@@ -329,7 +351,7 @@ impl WifiCore {
         if self.iface.is_none() {
             return NetOutcome::NoDevice;
         }
-        self.paused = true;
+        self.again.left = true;
         self.leave(JoinOutcome::Failed);
         NetOutcome::Done
     }
@@ -344,7 +366,7 @@ impl WifiCore {
         match self.saved.set_choice(ssid, choice) {
             Ok(true) => {
                 if on {
-                    self.reconnect_at = Some(now);
+                    self.again.at = Some(now);
                 }
                 NetOutcome::Done
             }
@@ -416,6 +438,7 @@ impl WifiCore {
             Err(_) => self.end_scan(Err(NetOutcome::Failed)),
         }
         self.join_after_scan(now);
+        self.roam_after_scan(now);
     }
 
     fn end_scan(&mut self, answer: ScanAnswer) {
@@ -494,9 +517,10 @@ impl WifiCore {
             self.join_timed_out(now);
         }
         self.dhcp(now);
-        if self.may_reconnect() && self.reconnect_at.is_some_and(|t| now >= t) {
-            self.reconnect_at = Some(now + self.backoff);
-            self.backoff = (self.backoff * 2).min(RECONNECT_MAX_MS);
+        self.roam(now);
+        if self.may_reconnect() && self.again.at.is_some_and(|t| now >= t) {
+            self.again.at = Some(now + self.again.pause);
+            self.again.pause = (self.again.pause * 2).min(RECONNECT_MAX_MS);
             self.auto_join(now);
         }
     }
@@ -524,13 +548,13 @@ impl WifiCore {
 
     /// A join or the link succeeded: the pause starts small again.
     pub(super) fn reset_backoff(&mut self) {
-        self.backoff = RECONNECT_FIRST_MS;
-        self.paused = false;
+        self.again.pause = RECONNECT_FIRST_MS;
+        self.again.left = false;
     }
 
     /// After a lost link: try again soon.
     pub(super) fn reconnect_soon(&mut self, now: u64) {
-        self.reconnect_at = Some(now + 1_000);
+        self.again.at = Some(now + 1_000);
     }
 
     pub(super) fn stage_of_join(&self) -> Option<&Stage> {

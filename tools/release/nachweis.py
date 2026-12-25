@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SBOM and provenance of one delivery (OFFEN-PLAN 7.34 e; docs/integration/delivery.md "Evidence of a delivery").
+"""SBOM and provenance of one delivery (OFFEN-PLAN 7.34 e; docs/archiv/integration/delivery.md "Evidence of a delivery").
 
 GitHub's own attestations need GitHub Enterprise Cloud for a private repository, so the evidence is made here and signed
 the way the installation media are: SSHSIG of the release key `os` through ULTAR_SIGNER (deliver.sh).

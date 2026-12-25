@@ -1,4 +1,4 @@
-# Design conformance coverage: every action of docs/ui/CLICKS.md and where it is implemented.
+# Design conformance coverage: every action of docs/referenz/CLICKS.md and where it is implemented.
 # status: ok | different | missing | dead.  `test` names the automated test that proves ok/different.
 # Checked by tools/design-conformance/static_checks.py (every CLICKS action listed, no stale entry).
 
@@ -1343,7 +1343,7 @@ status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.back"]
 status = "ok"
@@ -1364,7 +1364,7 @@ status = "different"
 impl = "platform/ultar-desktop/src/dialog/handoff.rs; platform/ultar-mobile/src/program/ (the sheet)"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "CompactMeshIncoming:1, CompactMeshIncomingDraft:1, MeshIncoming:1, MeshIncomingDraft:1"
-note = "phone sheet: buttons 44 px high (board 32 px), see docs/ui/mesh.md section 4"
+note = "phone sheet: buttons 44 px high (board 32 px), see docs/archiv/ui/mesh.md section 4"
 
 [action."mesh.device"]
 status = "ok"
@@ -1448,21 +1448,21 @@ status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.cancel"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:1, MeshSend:1"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.send.target"]
 status = "different"
 impl = "platform/ultar-desktop/src/shell/handoff.rs + src/view/mesh_send.rs + src/model/mesh.rs; platform/ultar-mobile/src/view/mesh.rs + src/model/mesh.rs"
 test = "platform/ultar-desktop/tests/mesh_clicks.rs; platform/ultar-mobile/tests/clicks.rs; conformance: platform/ultar-desktop/tests/mesh_conformance.rs, platform/ultar-mobile/tests/mesh_conformance.rs"
 boards = "CompactMeshSend:2, MeshSend:3"
-note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
+note = "named deviation: toolkit radio cards 69 px high, board 61.6 px (docs/archiv/ui/mesh.md section 4); phone buttons 44 px, board 32 px"
 
 [action."mesh.toggle"]
 status = "ok"
@@ -2569,6 +2569,55 @@ boards = "CompactHomeLow:1"
 note = "Entwurf Welle 4; the navigation bar every screen has"
 
 # leistung-w4: Ende
+
+[action."network.share"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the row says how it stands or what is in the way"
+
+[action."network.share.port"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; the first port until the person has chosen one"
+
+[action."network.share.lan"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; this device itself stays out of reach either way"
+
+[action."network.share.start"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShare:1, SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; off: sharing ends with the device"
+
+[action."network.share.password"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; read from the network service only when asked for"
+
+[action."network.share.wifi"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a dialog with name and password; what is empty stays"
+
+[action."network.share.band"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/net_share.rs, apps/ultar-settings/src/update/network_share.rs"
+test = "apps/ultar-settings/tests/network_share.rs"
+boards = "SettingsNetworkShareWifi:1"
+note = "Entwurf Welle 4; a Wi-Fi card only"
 
 # verbund-w4: Anfang (Tafeln: design/entwuerfe/verbund.py; Entwurf Welle 4, Freigabe des Inhabers steht aus)
 

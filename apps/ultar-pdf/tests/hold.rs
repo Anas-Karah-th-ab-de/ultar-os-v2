@@ -28,7 +28,12 @@ fn marked() -> Vec<u8> {
     let plain = std::fs::read(fixture("plain3.pdf")).expect("fixture");
     let ink = Mark::Ink {
         strokes: vec![
-            vec![(300.0, 500.0), (320.0, 530.0), (340.0, 500.0), (360.0, 530.0)],
+            vec![
+                (300.0, 500.0),
+                (320.0, 530.0),
+                (340.0, 500.0),
+                (360.0, 530.0),
+            ],
             vec![(300.0, 495.0), (360.0, 495.0)],
         ],
         width: 2.0,
@@ -121,7 +126,8 @@ fn shifted(r: [f32; 4], x: f32, y: f32) -> [f32; 4] {
 
 /// The window point of a page point.
 fn at(app: &mut App, p: (f32, f32)) -> Point {
-    app.rect_point(0, [p.0, p.1, p.0, p.1]).expect("on the page")
+    app.rect_point(0, [p.0, p.1, p.0, p.1])
+        .expect("on the page")
 }
 
 fn drag(app: &mut App, from: (f32, f32), to: (f32, f32)) {
@@ -142,7 +148,11 @@ fn a_drawing_is_moved_with_the_pointer_and_taken_back_in_one_step() {
     let start = ink(&app);
     drag(&mut app, (330.0, 512.0), (250.0, 600.0));
     let want = shifted(start, -80.0, 88.0);
-    assert!(app.held().is_some_and(|h| near(h.1, want)), "{:?}", app.held());
+    assert!(
+        app.held().is_some_and(|h| near(h.1, want)),
+        "{:?}",
+        app.held()
+    );
     written(&mut app);
     assert!(near(ink(&app), want), "{:?} for {want:?}", ink(&app));
     dump(&mut app, "hold-picked");
@@ -232,7 +242,10 @@ fn a_note_is_moved_and_a_click_still_reads_it() {
     let mid = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
     drag(&mut app, mid, (mid.0 + 60.0, mid.1 + 90.0));
     assert!(!app.edit_asking(), "a drag is no click");
-    assert!(node(&mut app, "pdf.held.larger").is_none(), "its size is fixed");
+    assert!(
+        node(&mut app, "pdf.held.larger").is_none(),
+        "its size is fixed"
+    );
     written(&mut app);
     let now = app.doc.marks.notes[0].rect;
     assert!(near(now, shifted(r, 60.0, 90.0)), "{now:?}");
@@ -280,7 +293,10 @@ fn a_finger_scrolls_until_the_drawing_is_picked() {
     assert_eq!(app.scroll_offset(), scroll);
     written(&mut app);
     let now = ink(&app);
-    assert!(now[1] > r[1] + 20.0 && (now[0] - r[0]).abs() < 0.6, "{now:?}");
+    assert!(
+        now[1] > r[1] + 20.0 && (now[0] - r[0]).abs() < 0.6,
+        "{now:?}"
+    );
     // a touch the system takes away moves nothing
     let from = app.rect_point(0, now).expect("on the page");
     send(&mut app, Event::TouchDown { id: 4, pos: from });
@@ -298,13 +314,20 @@ fn everything_is_reached_with_the_keyboard() {
     let next = node(&mut app, "pdf.held.next").expect("next");
     app.ui.focus(next).expect("focus");
     press(&mut app, Key::Enter);
-    assert!(app.held().is_some_and(|h| near(h.1, start)), "the upper one first");
+    assert!(
+        app.held().is_some_and(|h| near(h.1, start)),
+        "the upper one first"
+    );
     let scroll = app.scroll_offset();
     for _ in 0..5 {
         press(&mut app, Key::ArrowLeft);
     }
     press(&mut app, Key::Char('+'));
-    assert_eq!(app.scroll_offset(), scroll, "the page does not scroll meanwhile");
+    assert_eq!(
+        app.scroll_offset(),
+        scroll,
+        "the page does not scroll meanwhile"
+    );
     written(&mut app);
     let now = ink(&app);
     let wide = (now[2] - now[0]) / (start[2] - start[0]);
@@ -404,7 +427,10 @@ fn a_signature_field_is_signed_and_shows_the_name() {
     let asked = signer.0.lock().expect("lock")[0];
     assert_eq!(sign::covered_digest(&bytes, found[0].0), Some(asked));
     assert!(app.doc.marks.signatures[0].signed);
-    assert!(app.doc.marks.fields[0].read_only, "the signature locks the form");
+    assert!(
+        app.doc.marks.fields[0].read_only,
+        "the signature locks the form"
+    );
     // the name stands in the field: dark points in its upper half
     let doc = PdfDoc::open(bytes.to_vec()).expect("opens");
     let img = doc.render_at(0, 1.0).expect("renders");

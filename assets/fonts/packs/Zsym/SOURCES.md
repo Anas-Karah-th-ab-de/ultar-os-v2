@@ -1,6 +1,6 @@
 # Font pack `Zsym` (symbols) – where the file comes from
 
-A font pack (`platform/ultar-ui/src/text/font_packs.rs`, `docs/integration/sprachpakete.md`) for what the
+A font pack (`platform/ultar-ui/src/text/font_packs.rs`, `docs/archiv/integration/sprachpakete.md`) for what the
 embedded Noto faces lack: arrows, dingbats, miscellaneous symbols and the older emoticons (U+1F600 …), drawn in the
 colour of the text. The toolkit looks for `Zsye` (emoji) first; no such pack is shipped, so emoji newer than this
 face show as "missing".

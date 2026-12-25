@@ -149,8 +149,13 @@ impl<E: WebEngine> Browser<E> {
         } else if let Some(row) = p.rows.iter().find(|r| r.menu == node) {
             self.ui.open_menu(row.menu, library::row_menu(p.shelf))?;
         } else if p.forget.is_some_and(|(_, button)| button == node) {
-            let span = p.forget.and_then(|(choice, _)| self.ui.selected(choice).ok());
-            let span = Span::ALL.get(span.unwrap_or(0)).copied().unwrap_or_default();
+            let span = p
+                .forget
+                .and_then(|(choice, _)| self.ui.selected(choice).ok());
+            let span = Span::ALL
+                .get(span.unwrap_or(0))
+                .copied()
+                .unwrap_or_default();
             self.state.history.forget_since(since(span, now_s()));
             self.save()?;
             self.library_list(None)?;
@@ -253,7 +258,10 @@ impl<E: WebEngine> Browser<E> {
             return None;
         };
         let at = p.rows.iter().position(|r| r.url == url)?;
-        let next = p.rows.get(at + 1).or_else(|| p.rows.get(at.checked_sub(1)?));
+        let next = p
+            .rows
+            .get(at + 1)
+            .or_else(|| p.rows.get(at.checked_sub(1)?));
         next.map(|r| r.url.clone())
     }
 

@@ -72,7 +72,11 @@ impl Cm {
             );
         }
         for w in self.waiting() {
-            let _ = writeln!(s, "pcie-waits {} {:016x} {:04x}:{:04x} {}", w.route, w.uid, w.vendor, w.device, w.name);
+            let _ = writeln!(
+                s,
+                "pcie-waits {} {:016x} {:04x}:{:04x} {}",
+                w.route, w.uid, w.vendor, w.device, w.name
+            );
         }
         for l in &self.log {
             let _ = writeln!(s, "log {l}");

@@ -14,7 +14,10 @@ pub fn shown(d: &Desktop) -> bool {
     d.overview.sources.helper
         && !d.overview.helper.figure.hidden
         && d.open != super::Open::Helper
-        && d.overview.helper.turns.thinks(d.overview.helper.brain.as_ref())
+        && d.overview
+            .helper
+            .turns
+            .thinks(d.overview.helper.brain.as_ref())
 }
 
 /// How the helper is, as the figure shows it.

@@ -64,7 +64,9 @@ fn each_person_finds_only_their_own_and_all_of_it() {
     let kept = w.text("people/1002/areas/documents/b.txt");
     assert_eq!(kept.as_deref(), Some("B"));
     // nobody but the launcher reaches what was put away
-    let mode = std::fs::metadata(w.root.join("1002")).unwrap().permissions();
+    let mode = std::fs::metadata(w.root.join("1002"))
+        .unwrap()
+        .permissions();
     assert_eq!(mode.mode() & 0o777, 0o700);
 }
 

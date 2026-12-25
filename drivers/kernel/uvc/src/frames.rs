@@ -27,7 +27,12 @@ pub struct Frames {
 impl Frames {
     /// Pictures of this kind and size from now on; the counts stay.
     pub fn begin(&mut self, kind: Kind, size: (u16, u16)) {
-        *self = Frames { kind, size, counts: self.counts, ..Frames::default() };
+        *self = Frames {
+            kind,
+            size,
+            counts: self.counts,
+            ..Frames::default()
+        };
     }
 
     /// The stream stopped: nothing of it is kept.
@@ -37,7 +42,9 @@ impl Frames {
 
     /// Octets a picture may have.
     fn most(&self) -> usize {
-        self.kind.octets(self.size.0, self.size.1).unwrap_or(JPEG_MAX)
+        self.kind
+            .octets(self.size.0, self.size.1)
+            .unwrap_or(JPEG_MAX)
     }
 
     /// One payload (`ok`: the transfer completed without error).
@@ -68,16 +75,23 @@ impl Frames {
     }
 
     fn add(&mut self, data: &[u8]) {
-        let head = if self.kind == Kind::Mjpeg { 0 } else { raw::HEAD };
+        let head = if self.kind == Kind::Mjpeg {
+            0
+        } else {
+            raw::HEAD
+        };
         if self.asm.is_empty() && head > 0 && !data.is_empty() {
             // (the whole size at once: it is known)
             if self.asm.try_reserve(head + self.most()).is_err() {
                 self.bad = true;
                 return;
             }
-            self.asm.extend_from_slice(&raw::head(self.kind, self.size.0, self.size.1));
+            self.asm
+                .extend_from_slice(&raw::head(self.kind, self.size.0, self.size.1));
         }
-        if self.asm.len() + data.len() > head + self.most() || self.asm.try_reserve(data.len()).is_err() {
+        if self.asm.len() + data.len() > head + self.most()
+            || self.asm.try_reserve(data.len()).is_err()
+        {
             self.bad = true;
         } else {
             self.asm.extend_from_slice(data);
@@ -113,7 +127,10 @@ impl Payload {
     /// Payloads of a camera that asked for `max` octets each (0: it said nothing).
     pub fn new(max: usize) -> Payload {
         let most = crate::PICTURE_MAX + 256;
-        Payload { max: if max == 0 { most } else { max.min(most) }, ..Payload::default() }
+        Payload {
+            max: if max == 0 { most } else { max.min(most) },
+            ..Payload::default()
+        }
     }
 
     /// One transfer (`short`: it brought less than asked for); a whole payload goes to `frames`.

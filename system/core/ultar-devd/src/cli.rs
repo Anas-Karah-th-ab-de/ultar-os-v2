@@ -293,7 +293,10 @@ fn print_external(out: &mut dyn Write, messages: &Messages, reply: &ExternalDevi
             ExternalState::Known => "devd.external.state.known",
         });
         let hardware = device.hardware.as_deref().unwrap_or("-");
-        line(out, &format!("{}  {hardware}  [{state}]  {}", device.id, device.name));
+        line(
+            out,
+            &format!("{}  {hardware}  [{state}]  {}", device.id, device.name),
+        );
     }
 }
 
@@ -444,7 +447,10 @@ mod tests {
         );
         assert_eq!(command_of(&["shutdown"]), Command::Shutdown);
         assert_eq!(command_of(&["external"]), Command::External);
-        let consent = |yes| Command::Consent { id: "00:07.0".into(), yes };
+        let consent = |yes| Command::Consent {
+            id: "00:07.0".into(),
+            yes,
+        };
         assert_eq!(command_of(&["allow", "00:07.0"]), consent(true));
         assert_eq!(command_of(&["forbid", "00:07.0"]), consent(false));
     }

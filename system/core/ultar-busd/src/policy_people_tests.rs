@@ -1,5 +1,5 @@
 //! The bus policy's part of "one person at a time" (OFFEN-PLAN 1.6,
-//! `docs/architecture/adr-personen.md`), checked against the shipped
+//! `docs/archiv/architecture/adr-personen.md`), checked against the shipped
 //! `rootfs/etc/ultar/bus-policy.toml` and the shipped service files.
 
 use crate::service_files_tests::etc;
@@ -11,9 +11,19 @@ const REMOVED: &str = "account.removed";
 /// Services that follow who is in front and leave nothing about a person on the disk. A service
 /// that starts to keep something per person comes off this list and handles [`REMOVED`]
 /// (`ultar_svckit::person::forget_removed`).
-const KEEPS_NOTHING: [(&str, &str); 8] = [
-    ("system.captured", "pictures lie in the person's home, which the account service deletes"),
-    ("system.launcher", "asked by the account service itself (launcher.person_remove)"),
+const KEEPS_NOTHING: [(&str, &str); 9] = [
+    (
+        "system.captured",
+        "pictures lie in the person's home, which the account service deletes",
+    ),
+    (
+        "system.devd",
+        "whether anybody is signed in; a yes to a device counts for the whole machine",
+    ),
+    (
+        "system.launcher",
+        "asked by the account service itself (launcher.person_remove)",
+    ),
     ("system.lock", "the accounts and the state of the lock"),
     ("system.mediad", "what plays now, in memory"),
     ("system.powerd", "how many people are signed in"),
@@ -53,7 +63,10 @@ fn whoever_keeps_something_of_a_person_hears_when_the_account_is_removed() {
         let only_now = KEEPS_NOTHING.iter().any(|(who, _)| *who == name);
         if hears(&name, IN_FRONT) || only_now {
             let forgets = hears(&name, REMOVED);
-            assert!(forgets != only_now, "{name}: forgets {forgets}, keeps nothing {only_now}");
+            assert!(
+                forgets != only_now,
+                "{name}: forgets {forgets}, keeps nothing {only_now}"
+            );
         }
         let says = policy.may_publish(&id(&name), REMOVED);
         assert_eq!(says, name == "system.accountd", "{name}");
@@ -79,7 +92,9 @@ fn a_removed_account_wakes_the_services_that_rest() {
         let Some(name) = socket.filter_map(|s| s.strip_suffix(".sock")).next() else {
             continue;
         };
-        let wakes = wake.iter().any(|w| w.as_str() == Some("topic:account.removed"));
+        let wakes = wake
+            .iter()
+            .any(|w| w.as_str() == Some("topic:account.removed"));
         let hears = policy.may_subscribe(&id(&format!("system.{name}")), &removed);
         assert_eq!(wakes, hears, "{}", path.display());
         woken += usize::from(wakes);

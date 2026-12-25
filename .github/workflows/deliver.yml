@@ -1,10 +1,10 @@
-# Delivery (docs/integration/delivery.md): builds ONE delivery – the store apps, a runtime component, a system update
+# Delivery (docs/archiv/integration/delivery.md): builds ONE delivery – the store apps, a runtime component, a system update
 # or the installation media –, signs it and puts it as a release into the PRIVATE repository ULTAR_RELEASE_REPO.
 # Devices and the website get everything only through the portal (codecraft-platform), which reads those releases
 # with its own token; no key and no token is ever in what is delivered.
 #
 # Test phase (the signing service with SIGN_MIN=0): one run builds and signs, no approval. Later, with the
-# owner's approval required (SIGN_MIN=1), two runs (docs/integration/delivery.md, "Signing service"):
+# owner's approval required (SIGN_MIN=1), two runs (docs/archiv/integration/delivery.md, "Signing service"):
 #   1. Actions -> "Delivery" -> "Run workflow" on main without `freigabe`: the job `build` builds (no keys) and keeps
 #      the artifact delivery-in (with ultar-build.json: what was asked for, and the commit).
 #   2. The owner checks it on his own computer and signs the approval there (tools/release/freigabe-geben.sh <run id>,
@@ -396,7 +396,7 @@ jobs:
           # what was built is what is delivered: kind, channel, edition from the approved ultar-build.json
           eval "$(python3 -c 'import json,shlex; m=json.load(open("delivery-in/ultar-build.json")); print("export " + " ".join("%s=%s" % (k.upper(), shlex.quote(m[k])) for k in ("kind","channel","edition")))')"
           for v in ULTAR_RELEASE_REPO ULTAR_RELEASE_TOKEN; do
-            [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/integration/delivery.md)"; exit 1; }
+            [ -n "${!v}" ] || { echo "::error::$v is not set in the environment ultar-release (docs/archiv/integration/delivery.md)"; exit 1; }
           done
           # checked before anything is signed: a stray character ("ultar-lieferung.") or a token that cannot see the repo
           [[ $ULTAR_RELEASE_REPO =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_-][A-Za-z0-9._-]*[A-Za-z0-9_-]$ ]] \

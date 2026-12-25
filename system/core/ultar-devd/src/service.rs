@@ -69,7 +69,9 @@ impl Daemon {
             // the bus policy alone decides who may ask (Settings and the phone)
             "identity" => request.respond::<DeviceIdentity>(|_| Ok(self.identity())),
             "external" => request.respond::<External>(|_| {
-                Ok(ExternalDevices { devices: self.external.list() })
+                Ok(ExternalDevices {
+                    devices: self.external.list(),
+                })
             }),
             "allow_external" => request.respond::<AllowExternal>(|call| {
                 let refused = self.external.allow(&call.id).err();

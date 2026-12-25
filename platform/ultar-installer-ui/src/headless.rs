@@ -29,7 +29,7 @@
 //! `require` – the disk names of the installation medium need not be known (Linux and the Ultar
 //! kernel number disks differently). No such disk or more than one: nothing is installed.
 //!
-//! **Remote installation** (`ultar-installer-ui --auto NAME`, `docs/integration/installer-boot.md`):
+//! **Remote installation** (`ultar-installer-ui --auto NAME`, `docs/archiv/integration/installer-boot.md`):
 //! a spec with this name on the medium's start partition makes the graphical installer install from
 //! it without a screen and restart – only with `require`, so that it never erases a disk that does
 //! not already carry what the spec names (e.g. the old Ultar disk beside another system).
@@ -325,7 +325,7 @@ pub fn confirm(
     }
     let mut w = Wizard::new(source, disks);
     // the headless installer builds test images and the developer machine (make-vmware.sh): plain
-    // data, as before; the graphical installer always encrypts (VS-1, docs/integration/installer-boot.md)
+    // data, as before; the graphical installer always encrypts (VS-1, docs/archiv/integration/installer-boot.md)
     w.encryption = crate::wizard::Encryption::None;
     if spec.encrypt_lab {
         let pin = std::str::from_utf8(ultar_slots::seal::LAB_PIN).unwrap_or_default();

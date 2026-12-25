@@ -123,7 +123,10 @@ impl Copies {
         {
             let folder = entry.path();
             // each copy has a folder with a number (the questions of Windows programs have none)
-            let numbered = entry.file_name().to_str().is_some_and(|n| n.parse::<u32>().is_ok());
+            let numbered = entry
+                .file_name()
+                .to_str()
+                .is_some_and(|n| n.parse::<u32>().is_ok());
             if !numbered || !entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }

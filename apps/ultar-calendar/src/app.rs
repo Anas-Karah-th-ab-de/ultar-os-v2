@@ -4,6 +4,7 @@
 
 use crate::days::{shift, Month, GRID};
 use crate::form::{Fault, Form};
+use crate::now::Now;
 use crate::port::{Answer, Ask, Port};
 use crate::sheet::{Editing, File, Sheet};
 use crate::view::{Nodes, Target};
@@ -22,29 +23,6 @@ use ultar_ui::widgets::{Label, Toast, Tone};
 
 /// The toast that says what happened.
 const SAID: u32 = 1;
-
-/// The moment, as the window counts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Now {
-    /// Today, where the person is.
-    pub today: Date,
-    /// Minutes after midnight.
-    pub minute: u16,
-    /// Seconds since 1970.
-    pub unix: i64,
-}
-
-impl Now {
-    /// `unix` seconds since 1970 for somebody in `here`.
-    pub fn at(unix: i64, here: Zone) -> Now {
-        let (day, minute) = here.wall(unix);
-        Now {
-            today: ultar_ical::date_of(day).unwrap_or_default(),
-            minute,
-            unix,
-        }
-    }
-}
 
 /// Something the program around the window does for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,7 +195,9 @@ impl CalendarApp {
 
     /// An address the person opened: an event of the shell's sheet.
     pub fn open(&mut self, uri: &str) {
-        let id = uri.strip_prefix("calendar://event/").and_then(|id| id.parse().ok());
+        let id = uri
+            .strip_prefix("calendar://event/")
+            .and_then(|id| id.parse().ok());
         if let Some(id) = id {
             self.work.wanted = Some(id);
             self.ask(Ask::Event(id));
@@ -291,7 +271,9 @@ impl CalendarApp {
                 };
                 let text = write(&events, self.here, self.now.unix);
                 let name = self.ui.translator().t("app.calendar.name").into_owned();
-                self.work.effects.push(Effect::Save(file_name(&name, self.now.today), text));
+                self.work
+                    .effects
+                    .push(Effect::Save(file_name(&name, self.now.today), text));
                 return Ok(());
             }
             Answer::Changed => {
@@ -381,7 +363,11 @@ impl CalendarApp {
 
     fn imported(&mut self, reply: ImportReply, went: u16) -> Result<(), UiError> {
         if reply.unavailable {
-            return self.say(Tone::Danger, Label::key("calendar.error.unavailable"), false);
+            return self.say(
+                Tone::Danger,
+                Label::key("calendar.error.unavailable"),
+                false,
+            );
         }
         let count = i64::from(reply.added) + i64::from(reply.changed) + i64::from(went);
         let words = Label::key_count("calendar.imported", "count", count);

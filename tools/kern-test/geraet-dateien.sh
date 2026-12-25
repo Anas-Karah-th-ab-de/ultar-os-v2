@@ -1,7 +1,7 @@
 #!/bin/sh
 # "Files", its picker and Ultar Office at the installed device (OFFEN-PLAN 9.1, 9.2a, 9.2b, 9.2d, 9.3, 9.4, 9.8a, 9.8b): lays the
 # files the hand steps need into the documents of the person who is signed in, and says afterwards whether the steps did what they
-# should. The steps themselves: docs/integration/ultar-files.md, section "Am Gerät". Run in a shell of the device (root).
+# should. The steps themselves: docs/archiv/integration/ultar-files.md, section "Am Gerät". Run in a shell of the device (root).
 #   sh geraet-dateien.sh vorbereiten <directory with gross.rar and mega.rar>
 #   sh geraet-dateien.sh pruefen       every line begins with "OK", the last one is "GERAET-DATEIEN: ALLES OK"; "--": not done yet
 #   sh geraet-dateien.sh weg           takes the folder "Geraetepruefung" away again

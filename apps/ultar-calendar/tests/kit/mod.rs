@@ -74,7 +74,10 @@ impl Book {
             }
         }
         events.sort_by_key(|o| (o.date, o.start_minute));
-        RangeReply { events, more: false }
+        RangeReply {
+            events,
+            more: false,
+        }
     }
 
     fn put(&mut self, put: Put) -> CalendarOutcome {
@@ -154,8 +157,18 @@ pub type Books = Rc<RefCell<Book>>;
 
 /// The window in `lang` on `books`, with what it asked at its start answered.
 pub fn open_on(lang: Lang, size: Size, theme: ThemeKind, books: &Books) -> CalendarApp {
-    let mode = if size.w < 600.0 { InputMode::Touch } else { InputMode::Pointer };
-    let ui = Ui::new(PaintEnv::new(lang, theme), mode, size, i18n::translator(lang)).unwrap();
+    let mode = if size.w < 600.0 {
+        InputMode::Touch
+    } else {
+        InputMode::Pointer
+    };
+    let ui = Ui::new(
+        PaintEnv::new(lang, theme),
+        mode,
+        size,
+        i18n::translator(lang),
+    )
+    .unwrap();
     let port = Box::new(Shared(books.clone()));
     let mut app = CalendarApp::new(ui, port, berlin(), NOW).unwrap();
     app.poll().unwrap();
@@ -189,7 +202,12 @@ pub fn type_in(app: &mut CalendarApp, target: Target, text: &str) {
 pub fn said(app: &mut CalendarApp) -> Vec<String> {
     app.ui.layout();
     let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui).unwrap());
-    let names: Vec<_> = app.ui.a11y_tree().into_iter().filter_map(|n| n.name).collect();
+    let names: Vec<_> = app
+        .ui
+        .a11y_tree()
+        .into_iter()
+        .filter_map(|n| n.name)
+        .collect();
     let tr = app.ui.translator();
     let names = names.iter().map(|n| n.resolve(tr).into_owned());
     let all = names.chain(drawn.texts.iter().map(|t| t.text.clone()));
@@ -214,7 +232,9 @@ pub fn look(app: &mut CalendarApp, name: &str) -> Vec<String> {
     app.ui.layout();
     let (canvas, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui).unwrap());
     if let Some(dir) = std::env::var_os("ULTAR_TAFELN") {
-        let png = ultar_ui::snapshot::Image::from_canvas(&canvas).encode_png().unwrap();
+        let png = ultar_ui::snapshot::Image::from_canvas(&canvas)
+            .encode_png()
+            .unwrap();
         let path = std::path::Path::new(&dir).join(format!("{name}.png"));
         ultar_ui::snapshot::write_atomic(&path, &png).unwrap();
     }
@@ -222,7 +242,12 @@ pub fn look(app: &mut CalendarApp, name: &str) -> Vec<String> {
     let mut wrong: Vec<String> = problems.iter().map(|p| format!("{name}: {p}")).collect();
     let keys = ["calendar.", "app.calendar", "cal.", "ui."];
     let bare = |t: &String| keys.iter().any(|k| t.starts_with(k));
-    wrong.extend(said(app).into_iter().filter(bare).map(|t| format!("{name}: {t}")));
+    wrong.extend(
+        said(app)
+            .into_iter()
+            .filter(bare)
+            .map(|t| format!("{name}: {t}")),
+    );
     wrong
 }
 

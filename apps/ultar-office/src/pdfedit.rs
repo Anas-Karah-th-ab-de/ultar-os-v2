@@ -10,9 +10,10 @@
 //! does, the values of form fields (text, check boxes, radio buttons, single choices), an
 //! annotation put elsewhere on its page or into another size ([`place`]), and a note, a
 //! drawing or a highlight taken off its page (the file keeps it in its earlier revision, as
-//! every incremental update does). A digital signature (PAdES) is its own last update
-//! ([`sign`]). Encrypted files are refused: their strings and streams would have to be
-//! encrypted as well.
+//! every incremental update does). A page that is a picture gets hidden text to be searched
+//! ([`lay_text`]). A digital signature (PAdES) is its own last update ([`sign`]). Encrypted
+//! files are refused: their strings and streams would have to be encrypted as well. Only parts
+//! blacked out for good ([`redact`](redact::redact)) give a new file: nothing may stay behind.
 //!
 //! Points come in the coordinates the reader uses for a page (PDF points, origin at the
 //! lower left of the shown page, y up – [`crate::pdf::Word`]); they are taken back into the
@@ -20,7 +21,9 @@
 
 mod annot;
 mod form;
+mod layer;
 pub mod place;
+pub mod redact;
 #[cfg(test)]
 mod place_tests;
 pub(crate) mod raw;
@@ -29,10 +32,12 @@ mod sigfield;
 mod sigfield_tests;
 pub mod sign;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub use form::{marks, FieldKind, FieldOption, FormField, NoteMark, PageMarks};
+pub use layer::lay_text;
 pub use place::{Piece, PieceKind};
+pub use redact::{redact, Blackout};
 pub use sigfield::SignatureField;
 
 use hayro::hayro_interpret::util::TransformExt;
@@ -144,9 +149,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
             Change::Check { field, on } => form::set_check(&mut sec, &pdf, *field, *on)?,
             Change::Radio { field } => form::set_radio(&mut sec, &pdf, *field)?,
             Change::Remove { page, id } => gone.entry(*page).or_default().push(*id),
-            Change::Place { page, id, to } => {
-                place::set(&mut sec, &pdf, (*page, *id), *to, stamp)?
-            }
+            Change::Place { page, id, to } => place::set(&mut sec, &pdf, (*page, *id), *to, stamp)?,
         }
     }
     let pages: BTreeSet<usize> = new_annots.keys().chain(gone.keys()).copied().collect();
@@ -155,15 +158,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
         let drop = gone.remove(&page).unwrap_or_default();
         set_annots(&mut sec, &pdf, page, &add, &drop)?;
     }
-    let mut out = Vec::with_capacity(bytes.len() + sec.out.len() + 512);
-    out.extend_from_slice(bytes);
-    if tail.stream {
-        sec.xref_stream(&tail)?;
-    } else {
-        sec.xref_table(&tail);
-    }
-    out.extend_from_slice(&sec.out);
-    Ok(out)
+    layer::finish(bytes, sec, &tail)
 }
 
 /// A page point (the reader's coordinates) in user space.

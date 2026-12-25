@@ -127,7 +127,11 @@ pub struct Authenticator {
 
 impl std::fmt::Debug for Authenticator {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Authenticator {{ out: {:?}, open: {}, .. }}", self.out, self.open)
+        write!(
+            f,
+            "Authenticator {{ out: {:?}, open: {}, .. }}",
+            self.out, self.open
+        )
     }
 }
 
@@ -149,7 +153,9 @@ fn wrapped(kek: &[u8], mut plain: Zeroizing<Vec<u8>>) -> Result<Vec<u8>, WpaErro
     }
     let mut out = vec![0; plain.len() + 8];
     let wrapping = KwAes128::new(&kek.into());
-    wrapping.wrap_key(&plain, &mut out).map_err(|_| WpaError::BadKeyData)?;
+    wrapping
+        .wrap_key(&plain, &mut out)
+        .map_err(|_| WpaError::BadKeyData)?;
     Ok(out)
 }
 
@@ -199,7 +205,12 @@ impl Authenticator {
     /// One more copy, with a counter of its own.
     fn copy(&mut self, now: u64) {
         self.counter += 1;
-        self.due = now + if self.copies.is_empty() { FIRST_WAIT } else { WAIT };
+        self.due = now
+            + if self.copies.is_empty() {
+                FIRST_WAIT
+            } else {
+                WAIT
+            };
         self.copies.push(self.counter);
     }
 
@@ -228,8 +239,13 @@ impl Authenticator {
     }
 
     fn message_1(&self) -> Vec<u8> {
-        let name = self.station.pmkid.map(|id| kde(4, &[&id])).unwrap_or_default();
-        self.frame(info::PAIRWISE, GTK_LEN as u16, self.anonce, [0; 8], name).to_bytes()
+        let name = self
+            .station
+            .pmkid
+            .map(|id| kde(4, &[&id]))
+            .unwrap_or_default();
+        self.frame(info::PAIRWISE, GTK_LEN as u16, self.anonce, [0; 8], name)
+            .to_bytes()
     }
 
     /// The keys for all as this station gets them.

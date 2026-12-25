@@ -35,16 +35,28 @@ struct Bench {
 }
 
 fn bench(tag: &str) -> Bench {
-    let names = ["system.apptestd", "system.sysdialog", "app.settings", "app.chat"];
+    let names = [
+        "system.apptestd",
+        "system.sysdialog",
+        "app.settings",
+        "app.chat",
+    ];
     let world = World::new(tag, SHIPPED, &names);
     let dialogs: Arc<Mutex<Vec<(String, Vec<String>)>>> = Arc::default();
-    let (yes, hold) = (Arc::new(AtomicBool::new(true)), Arc::new(AtomicBool::new(false)));
+    let (yes, hold) = (
+        Arc::new(AtomicBool::new(true)),
+        Arc::new(AtomicBool::new(false)),
+    );
     let (seen, says, waits) = (dialogs.clone(), yes.clone(), hold.clone());
     world.serve("system.sysdialog", "sysdialog", move |request| {
         let ask = request.decode::<Authenticate>().unwrap();
         let subject = ask.subject.clone().unwrap();
         assert_eq!(subject.tool, ACTION);
-        let words = subject.args.iter().map(|(_, value)| value.clone()).collect();
+        let words = subject
+            .args
+            .iter()
+            .map(|(_, value)| value.clone())
+            .collect();
         seen.lock().unwrap().push((ask.app_name.clone(), words));
         while waits.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(10));
@@ -113,7 +125,11 @@ impl Bench {
     }
 
     fn keys(&self) -> Vec<String> {
-        self.report().findings.into_iter().map(|f| f.what.key).collect()
+        self.report()
+            .findings
+            .into_iter()
+            .map(|f| f.what.key)
+            .collect()
     }
 }
 
@@ -137,12 +153,24 @@ fn nothing_goes_out_before_the_yes_and_the_report_names_what_was_found() {
     b.hold.store(false, Ordering::SeqCst);
     let state = b.until(Phase::Ended(End::Done));
     let report = b.report();
-    assert_eq!((report.end, report.apps.as_slice()), (Some(End::Done), [line].as_slice()));
+    assert_eq!(
+        (report.end, report.apps.as_slice()),
+        (Some(End::Done), [line].as_slice())
+    );
     assert!(report.at > 1_700_000_000 && report.sent > 10);
-    assert_eq!((state.sent, state.findings as usize), (report.sent, report.findings.len()));
+    assert_eq!(
+        (state.sent, state.findings as usize),
+        (report.sent, report.findings.len())
+    );
     let exposed = |f: &Finding| f.what.key == "apptest.found.exposed";
     assert!(report.findings.iter().any(exposed), "{report:?}");
-    assert!(report.findings.windows(2).all(|w| w[0].weight >= w[1].weight), "weightiest first");
+    assert!(
+        report
+            .findings
+            .windows(2)
+            .all(|w| w[0].weight >= w[1].weight),
+        "weightiest first"
+    );
     assert_eq!(report.journal.len(), report.sent as usize + 1);
 }
 

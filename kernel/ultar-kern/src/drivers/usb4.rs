@@ -9,7 +9,7 @@
 //! Start: probing only reads. The rings and the manager start with the console command
 //! `usb4 start`, in the self test, or by themselves when the start partition holds the file
 //! `ultar/usb4` with the word `on`. A PCIe tunnel (DMA access for the device) is built only for a device a person
-//! said yes to (`usb4_consent.rs`). Plan and state: `docs/integration/usb4.md`.
+//! said yes to (`usb4_consent.rs`). Plan and state: `docs/archiv/integration/usb4.md`.
 
 use crate::driver::{Driver, Result};
 use crate::kprintln;

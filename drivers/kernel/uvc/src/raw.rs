@@ -62,11 +62,20 @@ pub struct Picture<'a> {
 /// Reads an uncompressed picture with its head; `None`: it is none, or not whole.
 pub fn read(bytes: &[u8]) -> Option<Picture<'_>> {
     let (head, data) = (bytes.get(..HEAD)?, &bytes[HEAD..]);
-    let kind = [Kind::Yuy2, Kind::Nv12].into_iter().find(|k| head[4..8] == *k.letters())?;
+    let kind = [Kind::Yuy2, Kind::Nv12]
+        .into_iter()
+        .find(|k| head[4..8] == *k.letters())?;
     let word = |at: usize| u16::from_le_bytes([head[at], head[at + 1]]);
     let (width, height) = (word(8), word(10));
-    let whole = head[..4] == *MAGIC && head[12..] == [0; 4] && kind.octets(width, height) == Some(data.len());
-    whole.then_some(Picture { kind, width, height, data })
+    let whole = head[..4] == *MAGIC
+        && head[12..] == [0; 4]
+        && kind.octets(width, height) == Some(data.len());
+    whole.then_some(Picture {
+        kind,
+        width,
+        height,
+        data,
+    })
 }
 
 /// `v` in a range of `span` values around `middle` (there: `to`), stretched to 256 values.
@@ -85,7 +94,11 @@ impl Picture<'_> {
             }
             _ => {
                 let pair = (y * w + x / 2 * 2) * 2;
-                [self.data[pair + x % 2 * 2], self.data[pair + 1], self.data[pair + 3]]
+                [
+                    self.data[pair + x % 2 * 2],
+                    self.data[pair + 1],
+                    self.data[pair + 3],
+                ]
             }
         }
     }
@@ -93,14 +106,20 @@ impl Picture<'_> {
     /// Y, Cb, Cr of every pixel, three octets each, in the range of a JPEG.
     pub fn ycbcr(&self) -> Vec<u8> {
         // (worked out once for each of the 256 values)
-        let table = |middle: i32, span: i32, to: i32| -> [u8; 256] { core::array::from_fn(|v| wide(v as u8, middle, span, to)) };
+        let table = |middle: i32, span: i32, to: i32| -> [u8; 256] {
+            core::array::from_fn(|v| wide(v as u8, middle, span, to))
+        };
         let (light, colour) = (table(16, 219, 0), table(128, 224, 128));
         let (w, h) = (usize::from(self.width), usize::from(self.height));
         let mut out = Vec::with_capacity(w * h * 3);
         for y in 0..h {
             for x in 0..w {
                 let [l, u, v] = self.at(x, y);
-                out.extend_from_slice(&[light[usize::from(l)], colour[usize::from(u)], colour[usize::from(v)]]);
+                out.extend_from_slice(&[
+                    light[usize::from(l)],
+                    colour[usize::from(u)],
+                    colour[usize::from(v)],
+                ]);
             }
         }
         out

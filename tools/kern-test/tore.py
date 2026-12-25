@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the gates of tools/kern-test/ci.sh: the share of this computer, several side by side, each with a protocol, a
-time and a state (docs/integration/ci.md "Tore"). ci.sh holds the table - one `tor` line per gate - and calls this.
+time and a state (docs/archiv/integration/ci.md "Tore"). ci.sh holds the table - one `tor` line per gate - and calls this.
 
   tore.py TABLE [--teil N] [--teile K] [--lauf RUN] [--nur NAME…] [--neben M]    runs them; exit 1 when one is not green
   tore.py TABLE --plan [--teile K] [--neben M]    the shares with their expected minutes; runs nothing

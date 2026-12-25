@@ -66,7 +66,9 @@ fn world(offer: Offer, most: usize) -> World {
 fn said(from: Mac, control: u16, body: &[u8]) -> Vec<u8> {
     let mut f = control.to_le_bytes().to_vec();
     f.extend_from_slice(&[0, 0]);
-    [&AP[..], &from, &AP].iter().for_each(|a| f.extend_from_slice(a));
+    [&AP[..], &from, &AP]
+        .iter()
+        .for_each(|a| f.extend_from_slice(a));
     f.extend_from_slice(&[0, 0]);
     f.extend_from_slice(body);
     f
@@ -155,7 +157,13 @@ impl World {
     fn joins_sae(&mut self, from: Mac) -> Supplicant {
         let acts = self.sae(from, PASSWORD).expect("accepted");
         let associated = self.heard(&assoc(from, b"Ultar", &supplicant_element_sae()));
-        self.shakes(from, acts, supplicant_element_sae(), KeyMgmt::Sae, &associated)
+        self.shakes(
+            from,
+            acts,
+            supplicant_element_sae(),
+            KeyMgmt::Sae,
+            &associated,
+        )
     }
 
     /// The SAE exchange; the key of the station's side.
@@ -207,22 +215,41 @@ impl World {
 fn the_beacon_says_what_a_scan_reads() {
     let n = network(6, Offer::Mixed);
     let b = n.beacon();
-    assert_eq!((le(&b.head, 0), &b.head[4..10], &b.head[16..22]), (0x80, &EVERYBODY[..], &AP[..]));
+    assert_eq!(
+        (le(&b.head, 0), &b.head[4..10], &b.head[16..22]),
+        (0x80, &EVERYBODY[..], &AP[..])
+    );
     assert_eq!((le(&b.head, 32), le(&b.head, 34) & 0x11), (100, 0x11));
     let ies = [&b.head[36..], &b.tail].concat();
     assert_eq!(ie::ssid(&ies).as_deref(), Some(&b"Ultar"[..]));
     assert_eq!(ie::security(&ies, true), Security::Wpa2Wpa3Personal);
     let ids: Vec<u8> = ie::elements(&ies).map(|(i, _)| i).collect();
-    assert_eq!(ids, [0, 1, 3, 42, 50, 48, 45, 61, 221], "in the order of the standard");
+    assert_eq!(
+        ids,
+        [0, 1, 3, 42, 50, 48, 45, 61, 221],
+        "in the order of the standard"
+    );
     let total: usize = ie::elements(&ies).map(|(_, b)| b.len() + 2).sum();
     assert_eq!(total, ies.len(), "no element is cut");
     // the same to who asks, at 5 GHz with the wide channel
     let n = network(36, Offer::Wpa3);
     let f = n.probe_response(PHONE);
     let ies = &f[36..];
-    assert_eq!((&f[4..10], ie::security(ies, true)), (&PHONE[..], Security::Wpa3Personal));
-    let op = |id| ie::elements(ies).find(|(i, _)| *i == id).unwrap().1.to_vec();
-    assert_eq!((op(61)[0], op(61)[1], op(192)[..2].to_vec()), (36, 5, vec![1, 42]));
+    assert_eq!(
+        (&f[4..10], ie::security(ies, true)),
+        (&PHONE[..], Security::Wpa3Personal)
+    );
+    let op = |id| {
+        ie::elements(ies)
+            .find(|(i, _)| *i == id)
+            .unwrap()
+            .1
+            .to_vec()
+    };
+    assert_eq!(
+        (op(61)[0], op(61)[1], op(192)[..2].to_vec()),
+        (36, 5, vec![1, 42])
+    );
 }
 
 #[test]
@@ -234,7 +261,10 @@ fn a_phone_with_the_password_gets_in() {
         any[4..10].fill(0xff);
         any[16..22].fill(0xff);
         assert_eq!(w.heard(&asks), w.heard(&any));
-        assert!(w.heard(&said(PHONE, 0x0040, &[0, 1, b'x'])).is_empty(), "another network");
+        assert!(
+            w.heard(&said(PHONE, 0x0040, &[0, 1, b'x'])).is_empty(),
+            "another network"
+        );
         w.joins(PHONE);
         // …and out again: the keys for all change soon after
         assert_eq!(w.heard(&said(PHONE, 0x00c0, &[3, 0])), [Act::Gone(PHONE)]);
@@ -250,8 +280,14 @@ fn a_station_is_described_as_the_driver_needs_it() {
     let Act::Join(m) = &acts[0] else {
         panic!("room first: {acts:?}")
     };
-    assert_eq!((m.mac, m.aid, m.protects, m.wish.qos), (PHONE, 1, false, true));
-    assert_eq!((m.wish.rates.as_slice(), m.wish.listen), (&[0x82, 0x0c, 0x6c][..], 10));
+    assert_eq!(
+        (m.mac, m.aid, m.protects, m.wish.qos),
+        (PHONE, 1, false, true)
+    );
+    assert_eq!(
+        (m.wish.rates.as_slice(), m.wish.listen),
+        (&[0x82, 0x0c, 0x6c][..], 10)
+    );
     assert_eq!((m.wish.ht, m.wish.vht), (Some([7; 26]), None));
     let (f, _) = frame_of(&acts);
     assert_eq!(le(&f, 28), 0xc001, "its number");
@@ -326,7 +362,10 @@ fn a_forged_frame_throws_nobody_out_who_protects_them() {
     assert_eq!(w.poll(201).len(), 1, "asked again");
     // the station is there: nothing changes
     let answer = [8, 1, query[26], query[27]];
-    assert!(w.heard(&said(PHONE, 0x00d0, &answer)).is_empty(), "not without the key");
+    assert!(
+        w.heard(&said(PHONE, 0x00d0, &answer)).is_empty(),
+        "not without the key"
+    );
     w.heard(&said(PHONE, 0x40d0, &answer));
     assert_eq!(w.poll(2_000), []);
     assert_eq!(w.ap.open(), [PHONE]);
@@ -335,7 +374,10 @@ fn a_forged_frame_throws_nobody_out_who_protects_them() {
     w.heard(&again);
     w.now += 1_100;
     let acts = w.heard(&again);
-    assert!(matches!(&acts[..2], [Act::Gone(PHONE), Act::Join(_)]), "{acts:?}");
+    assert!(
+        matches!(&acts[..2], [Act::Gone(PHONE), Act::Join(_)]),
+        "{acts:?}"
+    );
     // its own good-bye under the key
     w.joins_sae([2, 0, 0, 0, 0, 0x12]);
     let bye = said([2, 0, 0, 0, 0, 0x12], 0x40a0, &[8, 0]);
@@ -410,15 +452,27 @@ fn what_does_not_fit_is_refused() {
     let (f, _) = frame_of(&w.heard(&assoc(PHONE, b"Ultar", &supplicant_element())));
     assert_eq!((le(&f, 0), le(&f, 24)), (0xc0, reason::UNAUTHENTICATED));
     w.heard(&auth(PHONE, [0, 1, 0], &[]));
-    assert_eq!(status_of(&w.heard(&assoc(PHONE, b"Andere", &supplicant_element()))), 1);
-    assert_eq!(status_of(&w.heard(&assoc(PHONE, b"Ultar", &[]))), refusal::ELEMENT);
+    assert_eq!(
+        status_of(&w.heard(&assoc(PHONE, b"Andere", &supplicant_element()))),
+        1
+    );
+    assert_eq!(
+        status_of(&w.heard(&assoc(PHONE, b"Ultar", &[]))),
+        refusal::ELEMENT
+    );
     let mut tkip = supplicant_element();
     tkip[7] = 2;
-    assert_eq!(status_of(&w.heard(&assoc(PHONE, b"Ultar", &tkip))), refusal::GROUP);
+    assert_eq!(
+        status_of(&w.heard(&assoc(PHONE, b"Ultar", &tkip))),
+        refusal::GROUP
+    );
     let (f, _) = frame_of(&w.heard(&auth(PHONE, [1, 1, 0], &[])));
     assert_eq!(le(&f, 28), 13, "shared key (WEP)");
     // data of somebody who is not here; a group or the access point itself as the sender
-    assert_eq!(le(&frame_of(&w.ap.stray(PHONE)).0, 24), reason::UNASSOCIATED);
+    assert_eq!(
+        le(&frame_of(&w.ap.stray(PHONE)).0, 24),
+        reason::UNASSOCIATED
+    );
     for from in [AP, EVERYBODY, [1, 0, 0x5e, 0, 0, 1]] {
         assert!(w.heard(&auth(from, [0, 1, 0], &[])).is_empty());
     }
@@ -436,7 +490,11 @@ fn broken_frames_never_panic() {
         auth(PHONE, [0, 1, 0], &[]),
         auth(PHONE, [3, 1, 0], &sta.commit(None)),
         assoc(PHONE, b"Ultar", &supplicant_element()),
-        said(PHONE, 0x0020, b"\x11\x04\x0a\x00\x02\x02\x02\x02\x02\x02\x00\x05Ultar"),
+        said(
+            PHONE,
+            0x0020,
+            b"\x11\x04\x0a\x00\x02\x02\x02\x02\x02\x02\x00\x05Ultar",
+        ),
         said(PHONE, 0x00d0, &[8, 0, 1, 2]),
     ];
     let mut seed = 0x9e37_79b9u32;

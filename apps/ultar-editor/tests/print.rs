@@ -100,7 +100,10 @@ fn the_text_as_it_stands_goes_to_the_printer() {
     assert_eq!((job.document.as_str(), job.pages), ("list.txt", 1));
     let doc = PdfDoc::open(data).unwrap();
     let text: String = doc.page_text(0).split_whitespace().collect();
-    assert!(text.contains("breadmilk"), "what is not saved yet too: {text}");
+    assert!(
+        text.contains("breadmilk"),
+        "what is not saved yet too: {text}"
+    );
     // the keyboard is back in the text
     assert!(e.text_focused());
     type_text(&mut e, "x");

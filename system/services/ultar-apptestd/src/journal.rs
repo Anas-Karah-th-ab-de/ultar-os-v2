@@ -50,7 +50,12 @@ fn word(verdict: &Verdict) -> String {
 
 impl Journal for Kept {
     fn write(&mut self, entry: &Entry) -> bool {
-        let line = format!("{}\t{}\t{}\n", entry.at_ms, entry.place, word(&entry.verdict));
+        let line = format!(
+            "{}\t{}\t{}\n",
+            entry.at_ms,
+            entry.place,
+            word(&entry.verdict)
+        );
         if self.written + line.len() > MAX_FILE || self.file.write_all(line.as_bytes()).is_err() {
             return false;
         }
@@ -94,7 +99,10 @@ mod tests {
             }));
         }
         let text = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(text, "0\tshop.test:80\tallowed 10.0.0.1:80\n7\tshop.test:80\trefused Port\n");
+        assert_eq!(
+            text,
+            "0\tshop.test:80\tallowed 10.0.0.1:80\n7\tshop.test:80\trefused Port\n"
+        );
         assert_eq!(shared.lock().unwrap().journal.len(), 2);
         let full = std::fs::OpenOptions::new().write(true).open("/dev/full");
         kept.file = full.unwrap();

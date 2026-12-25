@@ -7,7 +7,7 @@
 2. Jeder Workflow unter .github/workflows hat `permissions:` auf oberster Ebene, jedes `uses:` nennt einen Commit
    (40 Hex-Ziffern), und kein Schritt holt fremden Quelltext mit `git clone`, ohne dass derselbe Schritt einen Commit
    nennt.
-3. Auf dem kleinen Platz (docs/integration/ci.md "Kleiner Platz", OFFEN-PLAN 1.11) laufen nur die kurzen Jobs aus KURZ:
+3. Auf dem kleinen Platz (docs/archiv/integration/ci.md "Kleiner Platz", OFFEN-PLAN 1.11) laufen nur die kurzen Jobs aus KURZ:
    ein langer Bau dort haelt die Auswahl der Jobs und das Ergebnis jedes anderen Laufs auf.
 
 Aufruf: python3 tools/ci/binaerdateien.py [--schreiben | --selbsttest]   (--schreiben legt die Liste neu an)

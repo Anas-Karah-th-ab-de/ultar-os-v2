@@ -10,6 +10,8 @@
 use super::{leave, share_of, subnet, Scene, Sharing, Stage};
 use crate::wifi::host::{NoHost, Plan};
 use crate::wifi::Hosting;
+use std::net::Ipv4Addr;
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::HotspotProblem;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_hal_linux::net::{Interface, Share};
@@ -69,10 +71,33 @@ impl InTheAir {
     }
 }
 
+/// The address the card has already, when it is one for guests and no network around has it.
+fn kept(card: &Interface, s: &Scene<'_>) -> Option<Ipv4Addr> {
+    let mine = match share_of(card) {
+        Share::No => None,
+        _ => card
+            .ipv4
+            .as_ref()
+            .and_then(|v| v.address.as_deref())
+            .and_then(subnet::parse),
+    };
+    let around = s.around(&card.name);
+    let clash = |a| {
+        around
+            .iter()
+            .any(|t| subnet::clash(*t, (a, subnet::PREFIX)))
+    };
+    mine.map(|m| m.0)
+        .filter(|a| subnet::ours(*a) && !clash(*a))
+}
+
 /// The network's name when the person gave none: this device's, told apart by its card.
 fn name(card: &Interface) -> String {
     let end = card.mac.as_deref().unwrap_or_default().replace(':', "");
-    let end = end.get(end.len().saturating_sub(4)..).unwrap_or_default().to_uppercase();
+    let end = end
+        .get(end.len().saturating_sub(4)..)
+        .unwrap_or_default()
+        .to_uppercase();
     format!("Ultar {end}").trim_end().to_owned()
 }
 
@@ -105,6 +130,18 @@ impl Sharing {
         }
     }
 
+    /// The network the settings ask for.
+    fn plan(&self, card: &Interface, password: Secret) -> Plan {
+        let settings = &self.kept.settings;
+        let named = Some(settings.ssid.clone()).filter(|n| !n.is_empty());
+        Plan {
+            interface: card.name.clone(),
+            ssid: named.unwrap_or_else(|| name(card)),
+            password,
+            band: settings.band,
+        }
+    }
+
     /// The next stage with a Wi-Fi card.
     pub(super) fn wireless(&mut self, card: &Interface, before: Stage, s: &Scene<'_>) -> Stage {
         let wait = |problem| {
@@ -122,14 +159,7 @@ impl Sharing {
         let Some(password) = self.password() else {
             return wait(HotspotProblem::Refused);
         };
-        let settings = &self.kept.settings;
-        let named = Some(settings.ssid.clone()).filter(|n| !n.is_empty());
-        let plan = Plan {
-            interface: card.name.clone(),
-            ssid: named.unwrap_or_else(|| name(card)),
-            password,
-            band: settings.band,
-        };
+        let plan = self.plan(card, password);
         let same = self.air.ordered.as_ref() == Some(&plan);
         match self.air.state().filter(|_| same) {
             Some(Err(NoHost::Unable | NoHost::NoChannel)) => {
@@ -140,18 +170,8 @@ impl Sharing {
             Some(Err(NoHost::Busy | NoHost::Ended)) => self.air.ordered = None,
             _ => {}
         }
-        let mine = match share_of(card) {
-            Share::No => None,
-            _ => card.ipv4.as_ref().and_then(|v| v.address.as_deref()).and_then(subnet::parse),
-        };
-        let around = s.around(&card.name);
-        let clash = |a| around.iter().any(|t| subnet::clash(*t, (a, subnet::PREFIX)));
-        let address = match mine.map(|m| m.0).filter(|a| subnet::ours(*a) && !clash(*a)) {
-            Some(a) => a,
-            None => match self.settle(card, s) {
-                Some(a) => a,
-                None => return Stage::Waiting(HotspotProblem::Refused),
-            },
+        let Some(address) = kept(card, s).or_else(|| self.settle(card, s)) else {
+            return Stage::Waiting(HotspotProblem::Refused);
         };
         if self.air.ordered.as_ref() != Some(&plan) {
             self.air.number += 1;

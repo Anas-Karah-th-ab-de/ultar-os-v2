@@ -268,9 +268,7 @@ impl ImagesApp {
                 self.view = View::of((picture.width, picture.height));
                 let first = film.as_ref().map(|f| f.frames[0].0.clone());
                 // "less motion": an animation stands still
-                self.playing = film
-                    .filter(|_| !self.ui.reduce_motion())
-                    .map(Playing::of);
+                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(Playing::of);
                 Shown::Picture(first.unwrap_or_else(|| Arc::new(picture)))
             }
             Err(e) => Shown::Failed(e),

@@ -2,7 +2,7 @@
 //! device" hands over.
 //!
 //! An app says it once, when it changes. While the mesh is off this service ends when nobody
-//! needs it (`docs/architecture/dienste-bei-bedarf.md`); what was said before is kept in a file
+//! needs it (`docs/archiv/architecture/dienste-bei-bedarf.md`); what was said before is kept in a file
 //! of its own (mode 0600) in a folder that ends with the system, so that it can be handed over
 //! when the person switches the mesh on later.
 

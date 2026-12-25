@@ -65,7 +65,10 @@ impl AgentService {
 
     /// Counts what a request of the person did.
     pub(super) fn count_habits(&self, steps: &[Step]) {
-        let Some(habits) = self.habits().filter(|_| self.suggest.on && !self.incognito.on) else {
+        let Some(habits) = self
+            .habits()
+            .filter(|_| self.suggest.on && !self.incognito.on)
+        else {
             return;
         };
         for step in steps.iter().filter(|s| s.outcome == StepOutcome::Done) {
@@ -88,7 +91,12 @@ impl AgentService {
     /// Looks for something to propose, and takes back what has stood long enough.
     pub(super) fn suggest_due(&mut self, bus: &Bus<'_, Self>) {
         let now = super::now();
-        if self.suggest.open.as_ref().is_some_and(|open| now >= open.until) {
+        if self
+            .suggest
+            .open
+            .as_ref()
+            .is_some_and(|open| now >= open.until)
+        {
             self.take_suggestion_back(bus);
         }
         if !self.may_suggest() || self.suggest.open.is_some() || now < self.suggest.next_look {

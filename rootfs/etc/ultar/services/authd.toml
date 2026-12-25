@@ -1,4 +1,4 @@
-# Authentication service (docs/integration/desktop-shell.md): keeps the users'
+# Authentication service (docs/archiv/integration/desktop-shell.md): keeps the users'
 # passwords and PINs as Argon2id hashes (0600, its own user 813), answers
 # auth.users / auth.verify with exponential waits after wrong tries and lets
 # the administrator (auth.admin in bus-policy.toml) set secrets. No secret is

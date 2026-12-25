@@ -1,4 +1,4 @@
-# مربع حوار الطباعة في التطبيقات (docs/integration/ultar-print.md)
+# مربع حوار الطباعة في التطبيقات (docs/archiv/integration/ultar-print.md)
 print.open = طباعة
 print.title = طباعة
 print.print = اطبع

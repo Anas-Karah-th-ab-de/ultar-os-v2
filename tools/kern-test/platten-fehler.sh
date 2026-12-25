@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Disks that fail under the kernel's own NVMe and AHCI drivers (OFFEN-PLAN 7.18, docs/integration/treiber-sicherheit.md):
+# Disks that fail under the kernel's own NVMe and AHCI drivers (OFFEN-PLAN 7.18, docs/archiv/integration/treiber-sicherheit.md):
 # an unreadable sector, and a drive that does not answer in time. IMG=<start image> (out/ultar-kern-esp.img), OUT=<log>.
 # Verdict: PLATTEN-FEHLER: ALLES OK.
 set -uo pipefail

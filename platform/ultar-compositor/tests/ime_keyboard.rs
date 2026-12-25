@@ -131,9 +131,18 @@ fn typing_on_it_leaves_a_sheet_of_the_shell_its_keyboard() {
     let mut osk = Peer::hello(&mut comp);
     let mut shell = Peer::hello(&mut comp);
     let edge = Edge::Top;
-    surface(&mut shell, &mut comp, (1, Role::Panel { edge, size: 40 }), (800, 40));
+    surface(
+        &mut shell,
+        &mut comp,
+        (1, Role::Panel { edge, size: 40 }),
+        (800, 40),
+    );
     let parent = SurfaceId(1);
-    let below = Role::Popup { parent, x: 0, y: 40 };
+    let below = Role::Popup {
+        parent,
+        x: 0,
+        y: 40,
+    };
     surface(&mut shell, &mut comp, (2, below), (300, 200));
     let sheet = SurfaceId(2);
     shell.send(&Request::ShellFocus { surface: sheet });

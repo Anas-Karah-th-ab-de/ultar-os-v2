@@ -34,14 +34,23 @@ fn list(drives: &Drives) {
     for d in disks::list(drives) {
         let (mib, h) = (d.size_bytes >> 20, &d.health);
         let whose = if d.system { "system" } else { "frei" };
-        println!("PLATTE {} {:?} {mib} {whose} {:?} [{}]", d.id, d.kind, d.table, d.model);
+        println!(
+            "PLATTE {} {:?} {mib} {whose} {:?} [{}]",
+            d.id, d.kind, d.table, d.model
+        );
         println!("  loeschen {:?}", d.erase);
-        println!("  zustand {:?} {:?} {:?} Grad", h.condition, h.reasons, h.celsius);
+        println!(
+            "  zustand {:?} {:?} {:?} Grad",
+            h.condition, h.reasons, h.celsius
+        );
         for s in d.slices {
             let (start, size) = (s.start >> 20, s.size_bytes >> 20);
             let there = if s.mounted { "eingehaengt" } else { "-" };
             let to = s.grow_to >> 20;
-            print!("  teil {start} {size} {:?} {:?} {there} {to}", s.role, s.content);
+            print!(
+                "  teil {start} {size} {:?} {:?} {there} {to}",
+                s.role, s.content
+            );
             println!(" [{}] [{}]", s.name, s.label);
         }
     }
@@ -149,10 +158,7 @@ fn main() -> ExitCode {
             _ => (VOLUMED, VOLUMED),
         };
         let program = std::env::current_exe().unwrap_or_default();
-        let failed = (Command::new(program).args(&all))
-            .uid(uid)
-            .gid(gid)
-            .exec();
+        let failed = (Command::new(program).args(&all)).uid(uid).gid(gid).exec();
         println!("PLATTEN: {failed}");
         return ExitCode::FAILURE;
     }

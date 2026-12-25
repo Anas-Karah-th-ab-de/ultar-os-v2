@@ -313,7 +313,7 @@ fn an_open_twin_of_a_secured_network_is_never_joined() {
 #[test]
 fn wpa3_runs_sae_then_the_handshake_with_the_integrity_key() {
     let mut r = Rig::new("wpa3");
-    r.air.lock().unwrap().sae = true;
+    r.air.lock().unwrap().sae.can = true;
     assert_eq!(
         r.join("wpa3", Some("not the password"), true),
         JoinOutcome::WrongPassword
@@ -341,7 +341,7 @@ fn wpa3_runs_sae_then_the_handshake_with_the_integrity_key() {
 fn a_network_with_both_takes_wpa3_and_falls_back_to_wpa2() {
     // with a driver that sends authentication frames: WPA3
     let mut r = Rig::new("both3");
-    r.air.lock().unwrap().sae = true;
+    r.air.lock().unwrap().sae.can = true;
     assert_eq!(
         r.join("both", Some("both-password"), false),
         JoinOutcome::Connected
@@ -368,8 +368,8 @@ fn sae_without_an_answer_falls_back_to_wpa2_on_a_network_with_both() {
     let mut r = Rig::new("both-silent");
     {
         let mut air = r.air.lock().unwrap();
-        air.sae = true;
-        air.sae_silent = true;
+        air.sae.can = true;
+        air.sae.silent = true;
     }
     assert_eq!(
         r.join("both", Some("both-password"), true),

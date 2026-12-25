@@ -151,9 +151,7 @@ fn the_card_curves_are_read_as_table_and_as_formula() {
     assert!((card[2].at(1.0) - 50_000.0 / 65_535.0).abs() < 1e-9);
     let mut formula = b"vcgt\0\0\0\0\0\0\0\x01".to_vec();
     for _ in 0..3 {
-        [1.0, 0.0, 0.9]
-            .iter()
-            .for_each(|v| formula.extend(s15(*v)));
+        [1.0, 0.0, 0.9].iter().for_each(|v| formula.extend(s15(*v)));
     }
     let p = read(&plain().tag(b"vcgt", formula).build()).unwrap();
     assert!((p.card.unwrap()[1].at(1.0) - 0.9).abs() < 1e-4);

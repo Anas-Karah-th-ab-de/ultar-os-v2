@@ -65,7 +65,10 @@ fn camera() -> Vec<u8> {
 #[test]
 fn layout_of_a_camera() {
     let l = layout(&camera()).unwrap();
-    assert_eq!((l.vc, l.vs, l.uvc, l.kind, l.format), (0, 1, 0x0110, Kind::Mjpeg, 2));
+    assert_eq!(
+        (l.vc, l.vs, l.uvc, l.kind, l.format),
+        (0, 1, 0x0110, Kind::Mjpeg, 2)
+    );
     assert_eq!((l.frame, l.full), ((2, 320, 240), (3, 1280, 720)));
     let alts: Vec<(u8, usize)> = l.alts.iter().map(|a| (a.alt, a.payload())).collect();
     assert_eq!(alts, [(1, 192), (2, 1024), (3, 3072)]);
@@ -79,14 +82,23 @@ fn layout_of_a_camera() {
 #[test]
 fn a_camera_without_mjpeg_gives_uncompressed_pictures() {
     let mut cd = start();
-    cd.extend(uncompressed(1, b"UYVY\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71"));
+    cd.extend(uncompressed(
+        1,
+        b"UYVY\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x71",
+    ));
     cd.extend(frame(5, 1, 320, 240));
     cd.extend(uncompressed(2, NV12));
     cd.extend(frame(5, 1, 320, 240));
     let two = cd.clone();
     cd.extend(uncompressed(3, YUY2));
     // too many pixels, odd sides, none at all; then two that can be used
-    for (i, w, h) in [(1, 1920, 1080), (2, 321, 240), (3, 0, 0), (4, 640, 480), (5, 1280, 720)] {
+    for (i, w, h) in [
+        (1, 1920, 1080),
+        (2, 321, 240),
+        (3, 0, 0),
+        (4, 640, 480),
+        (5, 1280, 720),
+    ] {
         cd.extend(frame(5, i, w, h));
     }
     let of = |mut cd: Vec<u8>| {
@@ -97,7 +109,10 @@ fn a_camera_without_mjpeg_gives_uncompressed_pictures() {
     assert_eq!(of(two), Some((Kind::Nv12, 2, (1, 320, 240), (1, 320, 240))));
     // a format with the right letters and a strange tail is not that format; no format at all is no camera
     let mut strange = start();
-    strange.extend(uncompressed(1, b"YUY2\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x72"));
+    strange.extend(uncompressed(
+        1,
+        b"YUY2\x00\x00\x10\x00\x80\x00\x00\xaa\x00\x38\x9b\x72",
+    ));
     strange.extend(frame(5, 1, 320, 240));
     assert_eq!((of(strange), of(start())), (None, None));
 }
@@ -111,8 +126,14 @@ fn a_camera_with_a_bulk_endpoint_is_one_too() {
     cd.extend([7, 5, 0x82, 2, 0x00, 0x02, 0]);
     let l = layout(&cd).unwrap();
     let alt = l.alts[0];
-    assert_eq!((l.alts.len(), alt.alt, alt.ep, alt.bulk), (1, 0, 0x82, true));
-    assert_eq!((l.frame, alt_order(&l.alts, 16_384)), ((2, 320, 240), vec![alt]));
+    assert_eq!(
+        (l.alts.len(), alt.alt, alt.ep, alt.bulk),
+        (1, 0, 0x82, true)
+    );
+    assert_eq!(
+        (l.frame, alt_order(&l.alts, 16_384)),
+        ((2, 320, 240), vec![alt])
+    );
     cd.extend(rest);
     let both = layout(&cd).unwrap().alts;
     assert!(both.len() == 3 && both.iter().all(|a| !a.bulk));
@@ -122,8 +143,14 @@ fn a_camera_with_a_bulk_endpoint_is_one_too() {
 fn sizes_and_settings() {
     assert_eq!(choose(&[(1, 640, 480), (2, 800, 600)]), Some((1, 640, 480)));
     assert_eq!(choose(&[(1, 160, 120), (2, 176, 144)]), Some((2, 176, 144)));
-    assert_eq!(choose_full(&[(1, 640, 480), (2, 1920, 1080)]), Some((1, 640, 480)));
-    assert_eq!(choose_full(&[(1, 1920, 1080), (2, 2560, 1440)]), Some((1, 1920, 1080)));
+    assert_eq!(
+        choose_full(&[(1, 640, 480), (2, 1920, 1080)]),
+        Some((1, 640, 480))
+    );
+    assert_eq!(
+        choose_full(&[(1, 1920, 1080), (2, 2560, 1440)]),
+        Some((1, 1920, 1080))
+    );
     assert_eq!(choose(&[]), None);
     let p = probe(26, 2, 3);
     assert_eq!((p[0], p[2], p[3], p.len()), (1, 2, 3, 26));
@@ -132,7 +159,12 @@ fn sizes_and_settings() {
     answer[22..26].copy_from_slice(&900u32.to_le_bytes());
     assert_eq!((max_payload(&answer), max_payload(&answer[..20])), (900, 0));
     let alts = layout(&camera()).unwrap().alts;
-    let order = |n| alt_order(&alts, n).iter().map(|a| a.alt).collect::<Vec<u8>>();
+    let order = |n| {
+        alt_order(&alts, n)
+            .iter()
+            .map(|a| a.alt)
+            .collect::<Vec<u8>>()
+    };
     assert_eq!((order(900), order(5000)), (vec![3, 2], vec![3]));
 }
 
@@ -142,7 +174,10 @@ fn pictures_from_payloads() {
     // two pieces, the second ends the frame
     f.put(&[2, 0x00, 0xFF, 0xD8, 1, 2], true);
     f.put(&[2, 0x02, 3, 4, 0xFF, 0xD9], true);
-    assert_eq!(f.ready.take(), Some(vec![0xFF, 0xD8, 1, 2, 3, 4, 0xFF, 0xD9]));
+    assert_eq!(
+        f.ready.take(),
+        Some(vec![0xFF, 0xD8, 1, 2, 3, 4, 0xFF, 0xD9])
+    );
     // the frame id changes without an end bit: the earlier picture ends there
     f.put(&[2, 0x01, 0xFF, 0xD8, 9, 9, 9], true);
     f.put(&[2, 0x00, 0xFF, 0xD8, 7, 7], true);
@@ -177,8 +212,15 @@ fn uncompressed_pictures_are_whole_or_not_there() {
     f.put(&[2, 0x02, 11, 12, 13, 14, 15, 16], true);
     let pic = f.ready.take().unwrap();
     let p = raw::read(&pic).unwrap();
-    assert_eq!((p.kind, p.width, p.height, pic.len()), (Kind::Yuy2, 4, 2, raw::HEAD + 16));
-    assert!(usable(&pic) && !usable(&pic[..pic.len() - 1]) && pic[raw::HEAD..] == Vec::from_iter(1..=16));
+    assert_eq!(
+        (p.kind, p.width, p.height, pic.len()),
+        (Kind::Yuy2, 4, 2, raw::HEAD + 16)
+    );
+    assert!(
+        usable(&pic)
+            && !usable(&pic[..pic.len() - 1])
+            && pic[raw::HEAD..] == Vec::from_iter(1..=16)
+    );
     // a piece missing, a piece too many: dropped; a payload with nothing in it is no picture
     f.put(&[2, 0x01, 1, 2, 3, 4], true);
     f.put(&[2, 0x03], true);
@@ -203,7 +245,10 @@ fn bulk_payloads_are_put_together_from_transfers() {
     p.add(&[5, 6, 7, 8], false, true, &mut f);
     assert_eq!(f.counts[0], 12);
     p.add(&[2, 0x02, 9], true, true, &mut f);
-    assert_eq!(f.ready.take(), Some(vec![0xFF, 0xD8, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    assert_eq!(
+        f.ready.take(),
+        Some(vec![0xFF, 0xD8, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+    );
     // an error in the middle: this picture is dropped, the payload's rest is no header
     p.add(&[2, 0x01, 0xFF, 0xD8], false, true, &mut f);
     p.add(&[], false, false, &mut f);
@@ -231,16 +276,39 @@ fn colours_for_a_jpeg() {
     let red = [81, 90, 81, 240, 81, 90, 81, 240];
     let yuy2 = picture(Kind::Yuy2, 4, 2, &[row, red].concat());
     let out = raw::read(&yuy2).unwrap().ycbcr();
-    assert_eq!(out[..12], [0, 128, 128, 255, 128, 128, 128, 128, 128, 128, 128, 128]);
-    assert_eq!((out.len(), &out[12..15], &out[21..]), (24, &[76, 85, 255][..], &[76, 85, 255][..]));
+    assert_eq!(
+        out[..12],
+        [0, 128, 128, 255, 128, 128, 128, 128, 128, 128, 128, 128]
+    );
+    assert_eq!(
+        (out.len(), &out[12..15], &out[21..]),
+        (24, &[76, 85, 255][..], &[76, 85, 255][..])
+    );
     // NV12: brightness of every pixel, then one pair for each square of four
-    let nv12 = picture(Kind::Nv12, 4, 2, &[16, 235, 81, 81, 16, 235, 81, 81, 128, 128, 90, 240]);
+    let nv12 = picture(
+        Kind::Nv12,
+        4,
+        2,
+        &[16, 235, 81, 81, 16, 235, 81, 81, 128, 128, 90, 240],
+    );
     let out = raw::read(&nv12).unwrap().ycbcr();
     let pixel = |x: usize, y: usize| &out[(y * 4 + x) * 3..][..3];
-    assert_eq!((pixel(0, 1), pixel(1, 0)), (&[0, 128, 128][..], &[255, 128, 128][..]));
-    assert_eq!((pixel(2, 0), pixel(3, 1)), (&[76, 85, 255][..], &[76, 85, 255][..]));
+    assert_eq!(
+        (pixel(0, 1), pixel(1, 0)),
+        (&[0, 128, 128][..], &[255, 128, 128][..])
+    );
+    assert_eq!(
+        (pixel(2, 0), pixel(3, 1)),
+        (&[76, 85, 255][..], &[76, 85, 255][..])
+    );
     // what lies outside the range stays inside a byte
-    let out = raw::read(&picture(Kind::Yuy2, 2, 2, &[0, 0, 255, 255, 0, 0, 255, 255])).map(|p| p.ycbcr());
+    let out = raw::read(&picture(
+        Kind::Yuy2,
+        2,
+        2,
+        &[0, 0, 255, 255, 0, 0, 255, 255],
+    ))
+    .map(|p| p.ycbcr());
     assert_eq!(out.unwrap()[..6], [0, 0, 255, 255, 0, 255]);
     // a head that lies about its size, another magic
     let mut wrong = yuy2.clone();

@@ -1,5 +1,5 @@
 //! Copy on write: what `fork` shares and how a write takes a page out of the sharing (OFFEN-PLAN 3.16,
-//! docs/integration/kernel-memory-groups.md, "Pages shared after fork").
+//! docs/archiv/integration/kernel-memory-groups.md, "Pages shared after fork").
 //!
 //! The child of `fork` gets tables of its own over the **same pages**. A page the parent may write
 //! loses the right [`W`] in both and carries [`COW`] instead; `mem::share_page` counts who maps it. The

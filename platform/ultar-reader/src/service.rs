@@ -13,16 +13,12 @@ use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::messages::reader::{ReaderState, RATE, SERVICE, SETTING};
-use ultar_bus::messages::settings::{
-    Accessibility, Changed, Get, SetAccessibility, SettingValue,
-};
+use ultar_bus::messages::settings::{Accessibility, Changed, Get, SetAccessibility, SettingValue};
 use ultar_bus::{Client as BusClient, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_i18n::Lang;
 use ultar_service::log::{Level, Record};
 use ultar_surface::client::Client;
-use ultar_surface::proto::{
-    Event, Request, TreeAssembly, TreeEvent, TreeRequest, WholeTree,
-};
+use ultar_surface::proto::{Event, Request, TreeAssembly, TreeEvent, TreeRequest, WholeTree};
 use ultar_svckit::{Bus, Poster, Service};
 
 /// The setting of the system's language.
@@ -327,7 +323,9 @@ impl Line {
 
     fn post(&self, heard: Heard) -> bool {
         self.poster
-            .post(Box::new(move |s: &mut ReaderService, bus| s.heard(heard, bus)))
+            .post(Box::new(move |s: &mut ReaderService, bus| {
+                s.heard(heard, bus)
+            }))
     }
 
     /// Hands events over until the connection ends.

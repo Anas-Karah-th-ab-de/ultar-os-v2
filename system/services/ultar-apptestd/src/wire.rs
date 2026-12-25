@@ -318,7 +318,9 @@ impl Attribute {
 /// Writes one frame.
 pub fn write<T: Serialize>(to: &mut impl Write, message: &T) -> std::io::Result<()> {
     let body = postcard::to_allocvec(message).map_err(std::io::Error::other)?;
-    let len = u32::try_from(body.len()).ok().filter(|l| *l as usize <= MAX_FRAME);
+    let len = u32::try_from(body.len())
+        .ok()
+        .filter(|l| *l as usize <= MAX_FRAME);
     let len = len.ok_or_else(|| std::io::Error::other("frame too long"))?;
     to.write_all(&len.to_le_bytes())?;
     to.write_all(&body)?;

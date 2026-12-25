@@ -29,7 +29,7 @@ rand = "0.8"
 base64 = "0.22"
 # The kernel notices a device whose power or network went (src/ways.rs).
 rustix = { version = "1", default-features = false, features = ["std", "net"] }
-# Checks the device key's statement about the mesh key (docs/DEVICE-IDENTITY.md §4.1).
+# Checks the device key's statement about the mesh key (docs/archiv/DEVICE-IDENTITY.md §4.1).
 ed25519-dalek = "2"
 tungstenite = { version = "0.23", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 # The voice of calls between devices (src/voice.rs): Opus, coder and decoder, a port of libopus 1.6.1

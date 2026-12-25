@@ -1,6 +1,6 @@
 //! `ultar-modelpack` – signed model packs for the helper (`ultar-llm`, `ultar-infer`) and the
 //! voice control (`ultar-voiced`), installed at the first setup over the network or from a USB
-//! stick (`docs/architecture/adr-modellpakete.md`).
+//! stick (`docs/archiv/architecture/adr-modellpakete.md`).
 //!
 //! A pack is a **signed manifest** (`<id>.modelpack.toml` + detached `.sig`, domain
 //! `ultar-modelpack-v1`, the Store's trusted keys) and its files cut into **parts** (at most

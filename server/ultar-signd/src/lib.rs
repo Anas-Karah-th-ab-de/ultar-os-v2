@@ -16,7 +16,7 @@
 //! the digests, asks the socket and writes the signed `.uap`, the catalogue `.sig` and the
 //! release `.sig` (OpenSSH `SSHSIG` format, so anybody can verify a download with
 //! `ssh-keygen -Y verify`, see [`sshsig`]). With `ext:` in place of the socket the client signs through
-//! a key service instead ([`local`]; the GitHub delivery, `docs/integration/delivery.md`).
+//! a key service instead ([`local`]; the GitHub delivery, `docs/archiv/integration/delivery.md`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]

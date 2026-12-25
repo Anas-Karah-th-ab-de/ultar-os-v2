@@ -167,7 +167,11 @@ fn what_plays_goes_on_at_the_same_second_and_is_told_when_it_changed() {
     assert_eq!(first.app, "org.ultar.media");
     assert_eq!(first.title, "a b.wav");
     assert_eq!(first.file.as_deref(), Some("offer1"));
-    assert!(first.uri.as_ref().unwrap().starts_with(&format!("{address}#t=")));
+    assert!(first
+        .uri
+        .as_ref()
+        .unwrap()
+        .starts_with(&format!("{address}#t=")));
     assert!(told.len() <= 2, "{told:?}");
     let last = told.last().unwrap().clone().unwrap();
     let spot = Spot::of(last.uri.as_deref().unwrap()).unwrap();

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apps from other systems on the Ultar kernel (docs/integration/ultar-foreign.md): boots the kernel with a
+# Apps from other systems on the Ultar kernel (docs/archiv/integration/ultar-foreign.md): boots the kernel with a
 # second disk holding an ext4 named ultar-data (/data) with the Linux area of
 # tools/foreign/make-linux-runtime.sh at /data/foreign/linux and a .deb, and runs foreigntest: every kernel
 # feature the foreign cells need, one by one, then ultar-foreign's own inspection and installation cells with

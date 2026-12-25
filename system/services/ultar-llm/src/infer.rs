@@ -21,9 +21,7 @@ use ultar_infer::tokenizer::{chatml as infer_chatml, chatml_qwen4, ChatMsg, Toke
 use ultar_infer::vk::{self, Ctx, Weights};
 
 use crate::config::Config;
-use crate::engine::{
-    no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter, JSON_GBNF,
-};
+use crate::engine::{no_think, GenParams, ModelInfo, Msg, Session, Stats, StopFilter, JSON_GBNF};
 use crate::guide::Json;
 use crate::sample::{top_n, Sampler};
 

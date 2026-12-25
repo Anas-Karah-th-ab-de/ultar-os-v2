@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`).
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`).
 //!
 //! The file areas and the apps' data every service looks for are those of the **person in
 //! front**; those of the others lie in a folder of their own, `<people_root>/<uid>`, which only
@@ -383,9 +383,12 @@ impl Launcher {
         let mut guard = lock(&self.core);
         let core = &mut *guard;
         let state_dir = core.config.paths.state_dir.clone();
-        let done = core
-            .people
-            .hand_over(&mut core.store, &state_dir, (&to, owner.unwrap_or(uid)), step);
+        let done = core.people.hand_over(
+            &mut core.store,
+            &state_dir,
+            (&to, owner.unwrap_or(uid)),
+            step,
+        );
         self.person_changed(core);
         if done.is_err() {
             return PersonOutcome::Failed;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/integration/delivery.md, "Key ceremony").
+# Key ceremony of the GitHub delivery with the keys as GitHub secrets (docs/archiv/integration/delivery.md, "Key ceremony").
 # Run by the OWNER on his own computer, from the repository root. No AWS, no server of his own.
 #
 #   key-ceremony.sh keys <dir>
@@ -41,7 +41,7 @@
 #       tools/release/keys/update-rotation-<serial>.wurzel.uuk. Devices whose image does not name the root refuse
 #       it; for them the old update key signs the same serial (kms-ceremony.sh rotation) and stands first in the bundle.
 #   key-ceremony.sh geraete-wurzel <offline-dir>
-#       the KM root for device certificates (OFFEN-PLAN 7.17; docs/DEVICE-IDENTITY.md §12): a secret of its own in
+#       the KM root for device certificates (OFFEN-PLAN 7.17; docs/archiv/DEVICE-IDENTITY.md §12): a secret of its own in
 #       <offline-dir>/km-root.secret, like the start chain's root on a computer without a network and never the same key; its
 #       public half into rootfs/etc/ultar/km-roots/ultar.ed25519 (images built from then on know KM devices).
 #   key-ceremony.sh geraete-linie <offline-dir> <line's public key> <model> <from> <until> <days>

@@ -119,7 +119,12 @@ fn shrink(rgba: &[u8], width: u32, height: u32) -> (u16, u16, Vec<u8>) {
                 }
             }
             let weight = sum[3].max(1);
-            let mean = [sum[0] / weight, sum[1] / weight, sum[2] / weight, sum[3] / count];
+            let mean = [
+                sum[0] / weight,
+                sum[1] / weight,
+                sum[2] / weight,
+                sum[3] / count,
+            ];
             out.extend(mean.map(|v| v as u8));
         }
     }
@@ -163,7 +168,13 @@ mod tests {
         let icon = dir.join("foreign.exe-x.png");
         // 256 pixels a side, the left half red, the right half clear
         let row: Vec<u8> = (0..256u32)
-            .flat_map(|x| if x < 128 { [200, 0, 0, 255] } else { [9, 9, 9, 0] })
+            .flat_map(|x| {
+                if x < 128 {
+                    [200, 0, 0, 255]
+                } else {
+                    [9, 9, 9, 0]
+                }
+            })
             .collect();
         png(&icon, 256, png::ColorType::Rgba, &row.repeat(256));
         let apps = [app("foreign.exe-x", &icon)];
@@ -173,7 +184,10 @@ mod tests {
         assert_eq!((w, h), (MAX_EDGE, MAX_EDGE));
         assert_eq!(rgba[..4], [200, 0, 0, 255]);
         assert_eq!(rgba[rgba.len() - 1], 0, "clear stays clear");
-        let mode = std::fs::metadata(beside(&icon)).unwrap().permissions().mode();
+        let mode = std::fs::metadata(beside(&icon))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o777, 0o644);
         assert_eq!(refresh(&apps), 0, "made once");
         // a new version brings another picture, grey and small
@@ -193,7 +207,12 @@ mod tests {
         let damaged = dir.join("a.png");
         std::fs::write(&damaged, b"\x89PNG\r\n\x1a\nnothing").unwrap();
         let huge = dir.join("b.png");
-        png(&huge, 1025, png::ColorType::Grayscale, &vec![0; 1025 * 1025]);
+        png(
+            &huge,
+            1025,
+            png::ColorType::Grayscale,
+            &vec![0; 1025 * 1025],
+        );
         let drawn = dir.join("c.svg");
         std::fs::write(&drawn, b"<svg/>").unwrap();
         let missing = dir.join("d.png");

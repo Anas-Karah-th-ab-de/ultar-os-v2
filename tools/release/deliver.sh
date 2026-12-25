@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GitHub delivery (docs/integration/delivery.md): signs ONE build with the keys of the key service and lays out the
+# GitHub delivery (docs/archiv/integration/delivery.md): signs ONE build with the keys of the key service and lays out the
 # files of one GitHub release in <out>, described by ultar-delivery.json. Runs in .github/workflows/deliver.yml (job
 # sign, environment ultar-release, keys as its secrets or in AWS KMS) and in tools/release/test-deliver.sh (stand-in signer).
 # The same publish scripts as on the release server do the signing (tools/release/vps/publish-*.sh, sign-verity.sh,
@@ -23,7 +23,7 @@
 #                         writes them): boot-kernel.cert, boot-rescue.cert (start-image subkey certificates of the
 #                         offline root), sb-db.crt (the db certificate enrolled on the devices), ultar-allowed-signers
 #                         (the os key, as the website publishes it), optional update-rotation-*.uuk (key rotations
-#                         carried in every bundle, docs/SYSTEM-UPDATE.md §2.3)
+#                         carried in every bundle, docs/archiv/SYSTEM-UPDATE.md §2.3)
 #   ULTAR_TRUST           the device anchors the results must pass (default: this checkout's rootfs/etc/ultar):
 #                         trusted-keys/ (store catalogue), update-keys/ (update bundle); the verity and start-image
 #                         anchors are built into uverity-sign/uverity-mk
@@ -113,7 +113,7 @@ store_set() {
 }
 
 # evidence <release directory>: provenance (and SBOM) signed with the release key, entered in ultar-delivery.json; checked at
-# once with the recipient's own tool (OFFEN-PLAN 7.34 e, docs/integration/delivery.md "Evidence of a delivery")
+# once with the recipient's own tool (OFFEN-PLAN 7.34 e, docs/archiv/integration/delivery.md "Evidence of a delivery")
 evidence() {
   local out=$1 f signers=$KEYS/ultar-allowed-signers
   [ -f "$signers" ] || fail "$signers missing (the release key's public half)"

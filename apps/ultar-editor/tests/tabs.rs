@@ -109,11 +109,17 @@ fn the_buttons_of_the_strip_show_close_and_list_the_tabs() {
     };
     // no room for all: the shown one is in sight, "All tabs" has every one
     let seen = closes(&mut e);
-    assert!(seen.len() < 12 && seen.last().unwrap().1.contains("12.txt"), "{seen:?}");
+    assert!(
+        seen.len() < 12 && seen.last().unwrap().1.contains("12.txt"),
+        "{seen:?}"
+    );
     let strip = 900.0;
     for (id, name) in &seen {
         let r = e.ui.rect(*id).unwrap();
-        assert!(r.x >= 0.0 && r.x + r.w <= strip, "{name} at {r:?} of {seen:?}");
+        assert!(
+            r.x >= 0.0 && r.x + r.w <= strip,
+            "{name} at {r:?} of {seen:?}"
+        );
     }
     click(&mut e, "editor.tab.all");
     assert!(e.ui.menu_owner().is_some());
@@ -131,7 +137,10 @@ fn the_buttons_of_the_strip_show_close_and_list_the_tabs() {
     e.rebuild().unwrap();
     assert!(closes(&mut e).len() > few);
     // the close button of a tab that is not shown takes that one away
-    let (id, name) = closes(&mut e).into_iter().find(|(_, n)| !n.contains(&shown)).unwrap();
+    let (id, name) = closes(&mut e)
+        .into_iter()
+        .find(|(_, n)| !n.contains(&shown))
+        .unwrap();
     click_node(&mut e, id);
     assert_eq!(e.tabs().0, 11);
     assert_eq!(e.doc.name().unwrap(), shown);
@@ -158,11 +167,17 @@ fn closing_the_window_asks_once_for_all_and_saves_each_in_its_way() {
     assert!(names.iter().all(|n| question.contains(n)), "{question}");
     // taken back: everything stays as it was
     click(&mut e, "editor.ask.cancel");
-    assert_eq!(e.tab_names().iter().filter(|n| n.starts_with('•')).count(), 3);
+    assert_eq!(
+        e.tab_names().iter().filter(|n| n.starts_with('•')).count(),
+        3
+    );
     e.close_requested().unwrap();
     click(&mut e, "editor.ask.many.save");
     // the files are saved; the new document asks for its name
-    assert_eq!((read(&a, "a.txt").as_str(), read(&a, "b.txt").as_str()), ("xeins", "yzwei"));
+    assert_eq!(
+        (read(&a, "a.txt").as_str(), read(&a, "b.txt").as_str()),
+        ("xeins", "yzwei")
+    );
     assert!(asking(&e) && !e.take_out().contains(&Out::Close));
     type_text(&mut e, "c");
     key(&mut e, Key::Enter, false);
@@ -184,7 +199,10 @@ fn a_question_taken_back_in_the_middle_keeps_the_window_and_the_rest() {
     key(&mut e, Key::Escape, false);
     assert!(!asking(&e) && !e.take_out().contains(&Out::Close));
     assert_eq!(read(&a, "b.txt"), "zwei", "its turn did not come");
-    assert_eq!(e.tab_names().iter().filter(|n| n.starts_with('•')).count(), 2);
+    assert_eq!(
+        e.tab_names().iter().filter(|n| n.starts_with('•')).count(),
+        2
+    );
     // saving the first one later does not close anything
     key(&mut e, Key::Char('s'), true);
     type_text(&mut e, "a");
@@ -193,7 +211,11 @@ fn a_question_taken_back_in_the_middle_keeps_the_window_and_the_rest() {
     assert!(!e.take_out().contains(&Out::Close));
     // "Don't save" for the one that is left: its text goes with the window
     e.close_requested().unwrap();
-    assert_eq!(e.doc.name().as_deref(), Some("b.txt"), "it is shown with the question");
+    assert_eq!(
+        e.doc.name().as_deref(),
+        Some("b.txt"),
+        "it is shown with the question"
+    );
     click(&mut e, "editor.ask.discard");
     assert!(e.take_out().contains(&Out::Close));
     assert_eq!(read(&a, "b.txt"), "zwei");
@@ -221,9 +243,16 @@ fn the_next_start_brings_back_the_files_and_the_places_in_them() {
     drop(e);
     let mut e = start(None, &a);
     assert!(!asking(&e));
-    assert_eq!(e.tab_names(), ["lang.txt", "b.txt"], "the empty one is no file");
+    assert_eq!(
+        e.tab_names(),
+        ["lang.txt", "b.txt"],
+        "the empty one is no file"
+    );
     assert_eq!(e.tabs().1, 1);
-    assert_eq!((e.doc.buffer.text.as_str(), e.doc.line_col()), ("zwei\ndrei\n", (2, 1)));
+    assert_eq!(
+        (e.doc.buffer.text.as_str(), e.doc.line_col()),
+        ("zwei\ndrei\n", (2, 1))
+    );
     // saving goes into the same file
     type_text(&mut e, "x");
     key(&mut e, Key::Char('s'), true);
@@ -239,7 +268,10 @@ fn the_next_start_brings_back_the_files_and_the_places_in_them() {
     let mut e = start(None, &a);
     assert_eq!(e.tab_names(), ["b.txt"]);
     key(&mut e, Key::Char('w'), true);
-    assert!(e.take_out().contains(&Out::Close), "the last tab closes the window");
+    assert!(
+        e.take_out().contains(&Out::Close),
+        "the last tab closes the window"
+    );
     e.closed();
     drop(e);
     assert_eq!(start(None, &a).tab_names(), ["مستند جديد"]);
@@ -383,11 +415,22 @@ fn the_window_with_tabs_is_painted_in_every_language_and_on_a_phone() {
         ("ar", Lang::Ar, ThemeKind::Dark, wide),
         ("de", Lang::De, ThemeKind::Light, wide),
         ("en", Lang::En, ThemeKind::Dark, wide),
-        ("ar-handy", Lang::Ar, ThemeKind::Dark, Size::new(360.0, 640.0)),
+        (
+            "ar-handy",
+            Lang::Ar,
+            ThemeKind::Dark,
+            Size::new(360.0, 640.0),
+        ),
     ];
     for (name, lang, theme, size) in looks {
-        let mut e = editor_in((lang, theme), size, Some("files://documents/Einkauf.txt"), &a);
-        e.picked_open(chosen(&a, "notizen.md"), "notizen.md").unwrap();
+        let mut e = editor_in(
+            (lang, theme),
+            size,
+            Some("files://documents/Einkauf.txt"),
+            &a,
+        );
+        e.picked_open(chosen(&a, "notizen.md"), "notizen.md")
+            .unwrap();
         type_text(&mut e, "x");
         click(&mut e, "editor.tab.new");
         type_text(&mut e, "abc");
@@ -422,5 +465,8 @@ fn the_question_is_answered_with_the_keyboard_alone() {
     key_with(&mut e, Key::Tab, back);
     key(&mut e, Key::Enter, false);
     assert!(!asking(&e));
-    assert_eq!((e.tab_names().len(), e.doc.buffer.text.as_str()), (1, "eins"));
+    assert_eq!(
+        (e.tab_names().len(), e.doc.buffer.text.as_str()),
+        (1, "eins")
+    );
 }

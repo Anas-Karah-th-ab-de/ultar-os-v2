@@ -103,7 +103,13 @@ mod tests {
         assert_eq!(ask.bytes(), Some(1920 * 1080 * 3));
         let of = |width, height| Wallpaper { width, height }.bytes();
         assert_eq!(of(4096, 2304), Some(4096 * 2304 * 3));
-        for (w, h) in [(0, 1), (1, 0), (4097, 2304), (8193, 1), (u32::MAX, u32::MAX)] {
+        for (w, h) in [
+            (0, 1),
+            (1, 0),
+            (4097, 2304),
+            (8193, 1),
+            (u32::MAX, u32::MAX),
+        ] {
             assert_eq!(of(w, h), None, "{w} {h}");
         }
     }
@@ -112,7 +118,13 @@ mod tests {
     fn the_room_is_the_screen_or_a_smaller_one_in_its_proportion() {
         let of = |w, h| WallpaperRoomReply::of(w, h);
         for (w, h) in [(1920, 1080), (1080, 1920), (3840, 2160)] {
-            assert_eq!(of(w, h), WallpaperRoomReply { width: w, height: h });
+            assert_eq!(
+                of(w, h),
+                WallpaperRoomReply {
+                    width: w,
+                    height: h
+                }
+            );
         }
         for (w, h) in [(5120u32, 2880u32), (7680, 4320), (16_000, 900), (0, 0)] {
             let room = of(w, h);

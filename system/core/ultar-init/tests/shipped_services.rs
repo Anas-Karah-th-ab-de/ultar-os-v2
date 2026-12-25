@@ -53,7 +53,7 @@ const ROOT_ALLOWED: [Root; 2] = [
 
 /// Services with contact to the network (beyond the loopback address), and how: none runs as root,
 /// each runs under exactly this system call filter profile (SECURITY-AUDIT S-09, plan 5.6;
-/// `docs/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
+/// `docs/archiv/ROADMAP-SECURITY.md` S1/S4). A root service with network contact would pass round every
 /// later capability.
 const NETWORK_FACING: [(&str, &str, &str); 8] = [
     (
@@ -99,7 +99,10 @@ const NETWORK_KEPT: [(&str, &str); 6] = [
     ),
     ("foreign", "the cells of foreign programs inherit its state"),
     ("printd", "sends print jobs to printers over IPP"),
-    ("stampd", "asks the time stamp provider the owner has entered"),
+    (
+        "stampd",
+        "asks the time stamp provider the owner has entered",
+    ),
     ("voiced", "talks to its own whisper server on 127.0.0.1"),
 ];
 
@@ -230,7 +233,7 @@ fn every_kept_right_is_justified_and_no_service_keeps_every_right() {
 }
 
 /// The sound server is the only holder of the kernel's pcm node: every other program plays and
-/// records through its stream socket (docs/integration/ultar-audiod.md).
+/// records through its stream socket (docs/archiv/integration/ultar-audiod.md).
 #[test]
 fn only_the_sound_server_keeps_the_sound_right() {
     let bit = RIGHT_NAMES.iter().position(|n| *n == "sound").unwrap();
@@ -294,7 +297,7 @@ fn the_allow_list_names_only_shipped_root_services_once() {
 /// has its own user since plan 5.6, the seat its own user (on the A30's Linux kernel it stays
 /// root, `LINUX_ROOT_ALLOWED`). `firstboot`, the other entry of the allow-list, comes into the
 /// installation image only (once, before the first login) and may never come into a release
-/// image as root (docs/ROADMAP-SECURITY.md, S1).
+/// image as root (docs/archiv/ROADMAP-SECURITY.md, S1).
 const IMAGE_ROOT_ALLOWED: [&str; 1] = ["ident"];
 
 fn image_services() -> Vec<String> {

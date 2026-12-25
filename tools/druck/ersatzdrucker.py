@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Ersatzdrucker: ein IPP-Everywhere-Drucker als Programm, für den Beleg am Gerät ohne echten Drucker
-(OFFEN-PLAN 11.20, docs/integration/ultar-print.md). Nur Python 3, läuft unter Linux und Windows.
+(OFFEN-PLAN 11.20, docs/archiv/integration/ultar-print.md). Nur Python 3, läuft unter Linux und Windows.
 
     python3 ersatzdrucker.py [--port 8631] [--ordner druck] [--format beide|pdf|raster] [--name TEXT]
                              [--nur-offen] [--anderer-schluessel] [--nicht-melden] [--auftraege N]
@@ -99,10 +99,12 @@ def seiten_raster(daten):
         if len(kopf) < 1796:
             raise ValueError("Seitenkopf abgeschnitten")
         i += 1796
-        breite, hoehe, _, bits, je_zeile = struct.unpack(">5I", kopf[372:392])
+        breite, hoehe, _, _, bits, je_zeile = struct.unpack(">6I", kopf[372:396])
         if bits not in (8, 24) or not 0 < breite <= 20000 or not 0 < hoehe <= 30000:
             raise ValueError(f"Seite {breite}x{hoehe} mit {bits} Bit")
         farben, zeilen = bits // 8, bytearray()
+        if je_zeile != breite * farben:
+            raise ValueError(f"Zeile zu {je_zeile} Byte bei {breite} Punkten mit {bits} Bit")
         while len(zeilen) < hoehe * je_zeile:
             mal, i, zeile = daten[i] + 1, i + 1, bytearray()
             while len(zeile) < je_zeile:

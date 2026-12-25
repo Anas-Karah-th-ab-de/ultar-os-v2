@@ -73,7 +73,7 @@ impl App {
 
     /// The sidebar scrolls to the area that was opened from elsewhere (a link of a page, an
     /// address): its mark can be below the fold.
-    pub(super) fn marked_area_in_view(&mut self) {
+    pub fn marked_area_in_view(&mut self) {
         if let Some(item) = self.view.shell.node(Act::Area(self.state.area)) {
             let _ = self.ui.scroll_into_view(item);
         }

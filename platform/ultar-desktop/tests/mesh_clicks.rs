@@ -1,4 +1,4 @@
-//! Every `mesh.*` entry of docs/ui/CLICKS.md on the desktop: the choice dialog, the toasts'
+//! Every `mesh.*` entry of docs/referenz/CLICKS.md on the desktop: the choice dialog, the toasts'
 //! buttons, the list of the Mesh tile and the question on the receiving side.
 
 mod common;

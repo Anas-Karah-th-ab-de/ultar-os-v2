@@ -422,7 +422,11 @@ impl LockProgram {
             .map_or_else(|| screen_size(self.host.client.outputs()), |ui| ui.size());
         let mut ui = Ui::new(self.env, InputMode::Touch, size, self.tr.clone())?;
         let all = apps::system_apps();
-        let waiting = self.link.as_ref().map(LockLink::waiting).unwrap_or_default();
+        let waiting = self
+            .link
+            .as_ref()
+            .map(LockLink::waiting)
+            .unwrap_or_default();
         let cover = Cover {
             now: self.now(),
             waiting,

@@ -321,10 +321,7 @@ impl Engine {
                 continue;
             };
             let done = (&mut self.finished, now);
-            if s.queue
-                .fill(dev.as_mut(), &mut s.mix, shape, done)
-                .is_err()
-            {
+            if s.queue.fill(dev.as_mut(), &mut s.mix, shape, done).is_err() {
                 gone.push(s.id.clone());
             }
         }
@@ -406,10 +403,7 @@ impl Engine {
 
 /// What a microphone heard since the last look (48 kHz, mono); with `fresh` what piled up before
 /// is thrown away. `None` when the card is gone.
-fn heard(
-    fresh: bool,
-    mut read: impl FnMut(&mut [i16]) -> io::Result<usize>,
-) -> Option<Vec<f32>> {
+fn heard(fresh: bool, mut read: impl FnMut(&mut [i16]) -> io::Result<usize>) -> Option<Vec<f32>> {
     let mut buf = vec![0i16; 9600];
     if fresh {
         for _ in 0..64 {

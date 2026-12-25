@@ -58,7 +58,9 @@ pub(super) fn carry(old: &mut View, new: &mut View) {
     if let Some(to) = to {
         let _ = new.ui.set_text(to, secret.expose());
     }
-    let names = old.node(&Target::AccountName).zip(new.node(&Target::AccountName));
+    let names = old
+        .node(&Target::AccountName)
+        .zip(new.node(&Target::AccountName));
     if let Some((from, name)) = names {
         let typed = old.ui.text(from).unwrap_or_default().to_owned();
         let _ = new.ui.set_text(name, &typed);

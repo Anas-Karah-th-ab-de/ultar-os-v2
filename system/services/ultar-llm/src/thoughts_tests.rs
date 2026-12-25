@@ -157,10 +157,7 @@ fn what_a_model_thinks_aloud_is_no_answer() {
         ),
         ("<seed:think>", "<seed:think>Two?</seed:think>Four."),
         ("<mm:think>", "<mm:think>Two?</mm:think>Four."),
-        (
-            hunyuan,
-            "<think>\nTwo?\n</think>\n<answer>\nFour.</answer>",
-        ),
+        (hunyuan, "<think>\nTwo?\n</think>\n<answer>\nFour.</answer>"),
     ] {
         assert_eq!(answer(template, ASK, said), "Four.", "{said}");
     }

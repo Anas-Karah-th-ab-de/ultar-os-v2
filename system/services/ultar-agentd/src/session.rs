@@ -81,7 +81,7 @@ pub(crate) fn run(
 ) -> tools::Outcome {
     let tool = tools::find(&call.tool);
     let (outcome, told) = match tool {
-        None => (StepOutcome::NotAllowed, "no such tool".to_owned()),
+        None => (StepOutcome::NotAllowed, tools::unknown(&call.tool)),
         Some(tool) => match limits.closes(tool).or_else(|| not_kept(tool.name, steps)) {
             Some(why) => (StepOutcome::NotAllowed, why.to_owned()),
             None => tools::use_tool(tool, call, toolbox),

@@ -85,7 +85,10 @@ fn an_app_is_given_an_output_and_an_unplugged_one_says_so() {
     }
     let mut app = tall(&world, Lang::En, "sound", 1300.0);
     assert!(app.view.node(Act::SoundApp(0)).is_some(), "browser plays");
-    assert!(app.view.node(Act::SoundAppOutput(0)).is_none(), "one output");
+    assert!(
+        app.view.node(Act::SoundAppOutput(0)).is_none(),
+        "one output"
+    );
     assert!(app.view.node(Act::SoundAppOutput(1)).is_some());
     assert!(said(&mut app).contains("usb0 (not connected)"));
     choose(&mut app, Act::SoundAppOutput(1), 0);

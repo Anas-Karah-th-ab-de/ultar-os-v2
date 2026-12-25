@@ -1,5 +1,5 @@
 #!/bin/sh
-# Publication lock (docs/PRE-PRODUCTION-REMEDIATION-PLAN.md 2.2, finding B-08): refuses a file that must never leave
+# Publication lock (docs/archiv/PRE-PRODUCTION-REMEDIATION-PLAN.md 2.2, finding B-08): refuses a file that must never leave
 # the builder signed: a private VMware machine (*PRIVATE* in the name: laboratory loader, verity-labor kernel,
 # preset account), a laboratory loader (ULTAR-KENNUNG:LADER=LABOR, kernel/ultar-loader/src/sig.rs) and a laboratory
 # kernel (ULTAR-KENNUNG:VERITY=LABOR, kernel/ultar-kern/src/verity.rs) or test kernel (ULTAR-KENNUNG:KONSOLE=AN,

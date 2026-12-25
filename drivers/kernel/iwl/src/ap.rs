@@ -18,6 +18,8 @@ use alloc::vec::Vec;
 
 /// `BEACON_TEMPLATE_CMD`.
 pub const BEACON_TEMPLATE: Id = (0x1, 0x91);
+/// `BEACON_NOTIFICATION`: the firmware says that a beacon went out.
+pub const BEACON_SENT: Id = (0x0, 0x90);
 /// `FW_MAC_TYPE_GO`: an access point.
 const MAC_TYPE_GO: u32 = 8;
 /// `MAC_CFG_FILTER_ACCEPT_PROBE_REQ`.

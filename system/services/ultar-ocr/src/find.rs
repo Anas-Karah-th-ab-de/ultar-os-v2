@@ -66,9 +66,8 @@ fn areas(mask: &[bool], w: usize) -> Vec<lay::Area> {
 /// page lies, and which way its text runs (radians, clockwise from level).
 pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
     let mask: Vec<bool> = map.iter().map(|v| *v > TEXT).collect();
-    let likely = |area: &lay::Area| {
-        area.iter().map(|p| map[*p]).sum::<f32>() / area.len() as f32 >= LINE
-    };
+    let likely =
+        |area: &lay::Area| area.iter().map(|p| map[*p]).sum::<f32>() / area.len() as f32 >= LINE;
     let found: Vec<lay::Area> = areas(&mask, w).into_iter().filter(likely).collect();
     let (strips, page) = lay::strips(&found, w);
     let grown = strips.into_iter().filter(|s| s.w >= 4.0 && s.h >= 4.0);
@@ -215,7 +214,10 @@ mod tests {
             assert!((page - turn).abs() < 0.01, "{degrees}: {page}");
             for (i, s) in found.iter().enumerate() {
                 assert!((s.turn - turn).abs() < 0.01, "{degrees}: line {i}");
-                assert!(s.w * s.h < 1.8 * 252.0 * 26.0, "{degrees}: as large as the line");
+                assert!(
+                    s.w * s.h < 1.8 * 252.0 * 26.0,
+                    "{degrees}: as large as the line"
+                );
                 // the first one is the upper one as the page lies
                 let down = (s.y - 199.5) * turn.cos() - (s.x - 199.5) * turn.sin();
                 let row = (i as f32 - 1.5) * 30.0;

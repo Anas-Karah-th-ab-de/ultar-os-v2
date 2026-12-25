@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Unbind and bind of the kernel's drivers through sysfs (OFFEN-PLAN 3.20, docs/integration/kernel-device-interfaces.md):
+# Unbind and bind of the kernel's drivers through sysfs (OFFEN-PLAN 3.20, docs/archiv/integration/kernel-device-interfaces.md):
 # virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA and AC'97 sound, bochs-vga, the network cards virtio-net, e1000, RTL8139, vmxnet3, the display virtio-gpu, the SMBus controller and an xHCI
 # controller with keyboard, mouse, stick, hub, network adapter and sound card behind it are taken off their driver
 # and given back RUNDEN times (default 40) while the system runs from another disk. Every round the device is quiet

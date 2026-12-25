@@ -52,9 +52,16 @@ impl Speaker for Voice {
 
 /// What is said when the helper needs `takes` and the person is told after `patience`.
 fn said(tag: &str, takes: Duration, patience: Duration) -> Vec<String> {
-    let world = World::new(tag, POLICY, &["system.voiced", "system.agentd", "system.audiod"]);
+    let world = World::new(
+        tag,
+        POLICY,
+        &["system.voiced", "system.agentd", "system.audiod"],
+    );
     world.serve("system.agentd", "agent", move |request| {
-        assert_eq!(request.decode::<AskVoice>().unwrap().text, "open the settings");
+        assert_eq!(
+            request.decode::<AskVoice>().unwrap().text,
+            "open the settings"
+        );
         std::thread::sleep(takes);
         let _ = request.reply(&Answer {
             text: Text::key("agent.stopped"),

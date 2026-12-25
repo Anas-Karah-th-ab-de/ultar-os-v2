@@ -5,7 +5,7 @@
 # InstallerModelTier, InstallerModelSource (5.14c, platform/ultar-installer-ui/src/view/assistant.rs),
 # ManualReader, CompactManual (5.13, the handbook app apps/ultar-manual).
 # Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_memory.rs ·
-# code: apps/ultar-settings/src/view/memory.rs · notes: docs/integration/ultar-agentd.md
+# code: apps/ultar-settings/src/view/memory.rs · notes: docs/archiv/integration/ultar-agentd.md
 from gen import *
 from b3 import settings
 from b8 import statusbar, gesturebar, screen, apptitle, PW, PH
@@ -96,7 +96,7 @@ out('الهاتف – المساعد: النموذج', PW, PH, statusbar() + scr
 # 5.14c – installer, step 8 › Assistant: size and source of the model packs
 # =====================================================================================================
 begin('InstallerModelTier.dc.html')
-# Three tiers as in docs/architecture/adr-modellpakete.md §3 (klein, standard, gross; `extra` is never offered alone);
+# Three tiers as in docs/archiv/architecture/adr-modellpakete.md §3 (klein, standard, gross; `extra` is never offered alone);
 # the approved draft had a fourth card without a pack format – change approved by the owner on 21.12.2026.
 I_T = 'installer.model.tier'
 itiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب', a=I_T) + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★', a=I_T)

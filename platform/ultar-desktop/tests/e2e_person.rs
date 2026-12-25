@@ -1,4 +1,4 @@
-//! A new person, a new shell (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6), end to end on
+//! A new person, a new shell (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6), end to end on
 //! Linux: the real compositor (headless), the real bus and the loop the desktop program runs
 //! ([`run`]). For each person who comes in front the shell starts anew and says so once it is
 //! drawn; what an app opened is remembered for whoever was in front then, a removed account

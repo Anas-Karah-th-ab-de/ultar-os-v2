@@ -1,5 +1,5 @@
 //! Saving into a file that was handed over open: on a thread of its own, so a launcher or a
-//! storage that takes its time never freezes the window (`docs/integration/file-picker.md`).
+//! storage that takes its time never freezes the window (`docs/archiv/integration/file-picker.md`).
 //! Until the save has ended the document counts as unsaved (the dot on its tab, the recovery
 //! copy); what is typed meanwhile stays unsaved and is never lost. A save goes on when its
 //! document is no longer the one that is shown.

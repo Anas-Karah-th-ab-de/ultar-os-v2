@@ -268,7 +268,10 @@ impl<P: CallPort> PhoneWindow<P> {
         }
         if let Event::Tree(event) = event {
             // What the screen reader operates comes out of the app's next tick.
-            self.serial = self.tree.handle(event, self.app.ui()).unwrap_or(self.serial);
+            self.serial = self
+                .tree
+                .handle(event, self.app.ui())
+                .unwrap_or(self.serial);
             return Ok(None);
         }
         if let Some(ui_event) = self.contacts.translate(event) {

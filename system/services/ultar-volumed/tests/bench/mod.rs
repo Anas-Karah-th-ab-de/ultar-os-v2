@@ -77,7 +77,10 @@ struct Dialog {
 impl Dialog {
     fn reply(&mut self, ask: &Authenticate) -> AuthenticateReply {
         let subject = ask.subject.clone().unwrap();
-        assert_eq!(ask.app_name, "app.disks", "the frame names the app that wants it");
+        assert_eq!(
+            ask.app_name, "app.disks",
+            "the frame names the app that wants it"
+        );
         self.asked = vec![subject.tool.clone()];
         let values = subject.args.iter().map(|(_, value)| value);
         self.asked.extend(values.cloned());
@@ -137,7 +140,11 @@ impl Bench {
         for dir in ["proc", "sys/kernel/ultar", "dev/ultar/platte"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        for file in ["proc/mounts", "sys/kernel/ultar/laufwerke", "sys/kernel/ultar/platten"] {
+        for file in [
+            "proc/mounts",
+            "sys/kernel/ultar/laufwerke",
+            "sys/kernel/ultar/platten",
+        ] {
             std::fs::write(root.join(file), "").unwrap();
         }
         let dialog = Arc::new(Mutex::new(Dialog {
@@ -202,9 +209,8 @@ impl Bench {
 
     /// The kernel lists these disks: name, bytes, how and whose.
     pub fn list(&self, disks: &[(&str, u64, &str)]) {
-        let line = |(name, bytes, how): &(&str, u64, &str)| {
-            format!("platte {name} {bytes} 512 {how}\n")
-        };
+        let line =
+            |(name, bytes, how): &(&str, u64, &str)| format!("platte {name} {bytes} 512 {how}\n");
         let text: String = disks.iter().map(line).collect();
         std::fs::write(self.root.join("sys/kernel/ultar/platten"), text).unwrap();
     }
@@ -250,7 +256,10 @@ impl Bench {
     pub fn end(&self) -> WorkState {
         let ended = |s: &VolumesState| {
             let state = s.work.as_ref().map(|w| w.state);
-            !matches!(state, None | Some(WorkState::Asking | WorkState::Running(_)))
+            !matches!(
+                state,
+                None | Some(WorkState::Asking | WorkState::Running(_))
+            )
         };
         self.until(ended).work.unwrap().state
     }
@@ -260,7 +269,11 @@ impl Bench {
         // (what is left of the states before belongs to the last change)
         let soon = Duration::from_millis(1);
         while self.states.recv_timeout(soon).is_ok() {}
-        assert_eq!(self.change(disk, what.clone()), ChangeOutcome::Asked, "{what:?}");
+        assert_eq!(
+            self.change(disk, what.clone()),
+            ChangeOutcome::Asked,
+            "{what:?}"
+        );
         self.until(|s| {
             let work = s.work.as_ref();
             work.is_some_and(|w| w.what == what && w.state == WorkState::Asking)

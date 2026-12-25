@@ -192,7 +192,10 @@ mod tests {
         assert_eq!(p.folder, ["media-pictures", "رحلة"]);
         assert_eq!(p.name, "a b.JPG");
         assert_eq!(place_of(&p.address()), Some(p));
-        assert_eq!(uri_of(["documents", "50% /x"]), "files://documents/50%25%20%2Fx");
+        assert_eq!(
+            uri_of(["documents", "50% /x"]),
+            "files://documents/50%25%20%2Fx"
+        );
         assert_eq!(
             place_of("files://removable/USB/x.png#1").unwrap().folder,
             ["removable", "USB"]

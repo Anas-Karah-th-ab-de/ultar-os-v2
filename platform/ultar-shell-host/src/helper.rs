@@ -134,7 +134,11 @@ mod tests {
     #[test]
     fn the_edges_glow_while_the_helper_listens_or_works_and_the_compositor_hears_it_once() {
         let mut g = Glowing::default();
-        assert_eq!(g.change(false, 0), Some(Glow::Off), "said once at the start");
+        assert_eq!(
+            g.change(false, 0),
+            Some(Glow::Off),
+            "said once at the start"
+        );
         assert_eq!(g.change(false, 1), None);
         // a request of this shell, then one asked elsewhere
         assert_eq!(g.change(true, 2), Some(Glow::Works));

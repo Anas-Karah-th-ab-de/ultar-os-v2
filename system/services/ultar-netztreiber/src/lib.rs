@@ -2,7 +2,7 @@
 //!
 //! virtio-net (virtio 1.2 §5.1, PCI `1af4:1041`, or `1af4:1000` with its modern interface) driven
 //! through the Ultar kernel's device handle (`ultar-hal-pci`, ADR `adr-treiber-benutzermodus`,
-//! docs/integration/pci-griff.md). The network stack stays in the kernel; the frames cross the
+//! docs/archiv/integration/pci-griff.md). The network stack stays in the kernel; the frames cross the
 //! frame bridge of the handle: what the card received goes to the kernel, what the kernel wants
 //! sent comes from it. The card's DMA reaches only the buffers of this process (own IOMMU
 //! domain), so a hostile frame that breaks the driver breaks a process without rights – the

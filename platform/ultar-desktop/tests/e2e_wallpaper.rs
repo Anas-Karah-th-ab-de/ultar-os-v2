@@ -181,7 +181,11 @@ impl Drop for World {
 
 /// A file without a name that holds `bytes`.
 fn file(bytes: &[u8]) -> OwnedFd {
-    let name = format!("udesk-wall-{:?}-{}", std::thread::current().id(), bytes.len());
+    let name = format!(
+        "udesk-wall-{:?}-{}",
+        std::thread::current().id(),
+        bytes.len()
+    );
     let path = std::env::temp_dir().join(name);
     let made = std::fs::File::options()
         .read(true)
@@ -203,7 +207,9 @@ fn green(w: u32, h: u32) -> OwnedFd {
 fn the_persons_picture_becomes_their_background_and_stays_it() {
     let mut w = world("keep");
     let desktop = w.desktop("anas");
-    w.until("the desktop", |c| World::middle(c).is_some_and(|p| p != [0; 3]));
+    w.until("the desktop", |c| {
+        World::middle(c).is_some_and(|p| p != [0; 3])
+    });
     let system = World::middle(&w.comp).unwrap();
     assert_ne!(system, GREEN);
     // what is no whole picture is not taken: too short, and a pipe on which one could wait
@@ -227,7 +233,9 @@ fn the_persons_picture_becomes_their_background_and_stays_it() {
             value,
         };
         settings.call(&set, Duration::from_secs(5)).unwrap();
-        w.until("the kind of background", |c| World::middle(c) == Some(colour));
+        w.until("the kind of background", |c| {
+            World::middle(c) == Some(colour)
+        });
     }
     w.end(desktop);
     // somebody else's desktop shows nothing of it, though it has the same setting

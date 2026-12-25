@@ -206,6 +206,9 @@ mod tests {
         let plain = drive_post("");
         assert_eq!(plain.title.key, "volumed.drive.title_plain");
         assert!(plain.title.args.is_empty());
-        assert_eq!(format_post(" ", true).title.key, "volumed.format.done.title_plain");
+        assert_eq!(
+            format_post(" ", true).title.key,
+            "volumed.format.done.title_plain"
+        );
     }
 }

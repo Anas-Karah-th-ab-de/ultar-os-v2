@@ -29,6 +29,8 @@ pub(super) struct Own {
     failed: Option<NoHost>,
     /// The person switched the radio off.
     radio_off: bool,
+    /// The cards move on to better access points (one that comes later does, too).
+    pub(super) roaming: bool,
 }
 
 impl Own {
@@ -88,11 +90,17 @@ impl Cards {
         self.end_host(now);
         (self.own.order, self.own.failed) = (order, None);
         let Some(plan) = plan else { return };
-        let near: Vec<_> = self.cores.iter().flat_map(|c| host::near(&c.seen())).collect();
+        let near: Vec<_> = self
+            .cores
+            .iter()
+            .flat_map(|c| host::near(&c.seen()))
+            .collect();
         let card = plan.interface.clone();
         self.station(&card, false, now);
         let driver = self.own.maker.as_mut().and_then(|m| m());
-        let made = driver.ok_or(NoHost::Unable).and_then(|d| Point::begin(d, plan, &near, now));
+        let made = driver
+            .ok_or(NoHost::Unable)
+            .and_then(|d| Point::begin(d, plan, &near, now));
         match made {
             Ok(p) => self.own.point = Some(p),
             Err(why) => self.no_host(&card, why, now),
@@ -125,6 +133,12 @@ impl Cards {
                 self.on(i, |c| c.command(Command::Radio(on), now));
             }
         }
+    }
+
+    /// Whether the cards move on to better access points of their network.
+    pub(super) fn roaming(&mut self, on: bool) {
+        self.own.roaming = on;
+        self.cores.iter_mut().for_each(|c| c.roam.on = on);
     }
 
     /// The network goes on.

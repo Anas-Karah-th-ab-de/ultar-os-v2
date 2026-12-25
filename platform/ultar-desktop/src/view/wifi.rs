@@ -1,6 +1,6 @@
 //! qs.wifi.list and qs.vpn.list: the Wi-Fi networks page, the join dialog and the VPN
 //! connections page of the quick settings (desktop sheet and phone sheet; contracts of
-//! docs/integration/system-services.md §3). Network and connection names are data from the
+//! docs/archiv/integration/system-services.md §3). Network and connection names are data from the
 //! air or from a file: plain text, never interpreted. The password lives only in the
 //! toolkit's password field (wiped buffer, shown while its button is held) until the app
 //! moves it into the `net.join` call.

@@ -77,10 +77,15 @@ fn many_at_once_are_the_last_ones_only() {
 
 fn said(start: u16, now: i64, change: impl FnOnce(&mut Due)) -> (String, Vec<TextArg>) {
     let b = book(&[(start, "Arzt", 4 * DAY)]);
-    let mut due = b.reminders(monday(-10_000), monday(10_000), here()).remove(0);
+    let mut due = b
+        .reminders(monday(-10_000), monday(10_000), here())
+        .remove(0);
     change(&mut due);
     let post = post(&due, now, here());
-    assert_eq!((post.app_id.as_str(), post.actions[0].id.as_str()), (APP, OPEN_APP));
+    assert_eq!(
+        (post.app_id.as_str(), post.actions[0].id.as_str()),
+        (APP, OPEN_APP)
+    );
     match post.body {
         Body::Localized(text) => (text.key, text.args),
         other => panic!("{other:?}"),
@@ -100,7 +105,10 @@ fn the_notification_says_when_it_is() {
     assert_eq!(day, key("day"));
     let words = |k: &str| TextArg::Key(k.into());
     let five = TextArg::Verbatim("5".into());
-    assert_eq!(args, [words("cal.day.mon"), five, words("cal.month.1"), time()]);
+    assert_eq!(
+        args,
+        [words("cal.day.mon"), five, words("cal.month.1"), time()]
+    );
     let whole = |now: i64| said(0, now, |d| d.all_day = true).0;
     assert_eq!(whole(monday(540)), key("whole_today"));
     assert_eq!(whole(monday(-60)), key("whole_tomorrow"));
@@ -112,7 +120,9 @@ fn every_text_exists_in_every_language_and_the_place_stands_beside_the_title() {
     for lang in ultar_i18n::Lang::ALL {
         let mut tr = ultar_i18n::Translator::new(lang);
         tr.add_part(&ultar_bus::messages::calendar::PART).unwrap();
-        for key in ["title", "running", "now", "today", "tomorrow", "day", "open"] {
+        for key in [
+            "title", "running", "now", "today", "tomorrow", "day", "open",
+        ] {
             let key = format!("calendar.reminder.{key}");
             assert!(tr.catalog(lang).get(&key).is_some(), "{key} in {lang:?}");
         }

@@ -131,11 +131,7 @@ impl App {
 
     /// The text of the field `target` changed: the search runs, a name or a password is kept
     /// (nothing is rebuilt for it).
-    pub(super) fn typed(
-        &mut self,
-        target: &Target,
-        node: ultar_ui::ui::NodeId,
-    ) -> Vec<Effect> {
+    pub(super) fn typed(&mut self, target: &Target, node: ultar_ui::ui::NodeId) -> Vec<Effect> {
         match target {
             Target::Search => return self.searched(node),
             Target::PickName => self.pick_name(node),

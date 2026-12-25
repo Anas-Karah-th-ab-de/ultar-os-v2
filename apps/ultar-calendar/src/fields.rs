@@ -140,8 +140,11 @@ fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) {
             editing.pick = None;
         }
         (Field::Reminder, ActionKind::Selected(i)) => {
-            let offered: &[Option<u32>] =
-                if editing.form.all_day { &DAY_REMINDERS } else { &REMINDERS };
+            let offered: &[Option<u32>] = if editing.form.all_day {
+                &DAY_REMINDERS
+            } else {
+                &REMINDERS
+            };
             if let Some(reminder) = offered.get(*i) {
                 editing.form.reminder = *reminder;
             }

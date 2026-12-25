@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Staging run of the release signing chain with throw-away keys (PRE-PRODUCTION-REMEDIATION-PLAN 2.4, SECURITY-AUDIT
-# B-12; docs/integration/release.md, "Staging run of the signing chain"). Runs in the CI (job sign-chain-staging).
+# B-12; docs/archiv/integration/release.md, "Staging run of the signing chain"). Runs in the CI (job sign-chain-staging).
 #
 # The real server scripts run in a scratch tree, against keys made for this run only:
 #   * builder side: tools/release/mkverity.sh (verity area of a small ext4 system image), uupdate-sign manifest
@@ -37,7 +37,7 @@
 # SIGND=<ultar-signd> takes a built signing service (the CI passes the one of `ci-release.sh signd`); without it
 # `ci-release.sh signd` runs first.
 #
-# CHAIN=delivery runs the same chain as the GitHub delivery does it (docs/integration/delivery.md): the online keys
+# CHAIN=delivery runs the same chain as the GitHub delivery does it (docs/archiv/integration/delivery.md): the online keys
 # (update, os, start subkeys, db) behind tools/release/kms-signer.sh and a stand-in `aws` (fake-aws.sh with throw-away
 # keys of test-signer.sh), the offline root still a file; the certificates and the db certificate as
 # kms-ceremony.sh files makes them; deliver.sh update / deliver.sh os in place of the portal and publish-release.sh;

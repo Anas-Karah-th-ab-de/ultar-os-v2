@@ -84,9 +84,16 @@ fn an_account_goes_only_with_its_files() {
     *rig.launcher.1.borrow_mut() = true;
     let again = acc.perform(remove("omar", RemoveData::Keep), &rig.ports(), 0);
     assert_eq!(reason(again), Key::FilesNotRemoved.key());
-    assert!(!rig.creds.users.borrow().contains_key("omar"), "out at once");
+    assert!(
+        !rig.creds.users.borrow().contains_key("omar"),
+        "out at once"
+    );
     assert!(!signs_in(&acc, "omar") && acc.removed().is_empty());
-    assert!(!rig.homes.0.borrow().contains(&"retire omar 1003".to_owned()));
+    assert!(!rig
+        .homes
+        .0
+        .borrow()
+        .contains(&"retire omar 1003".to_owned()));
     // the next try: his files go to the administrator who asks for it, under his shown name
     *rig.launcher.1.borrow_mut() = false;
     acc.perform(remove("omar", RemoveData::Keep), &rig.ports(), 0)

@@ -7,7 +7,7 @@
 #   sh geraet-medien.sh nach            je Nummer eine Zeile „OK“, „FEHLT“ (Handgriff noch nicht getan) oder „FEHLER“
 #   sh geraet-medien.sh weg             die Prüfdateien und was aus ihnen entstand wieder entfernen
 # Letzte Zeile von `nach`: „GERAET-MEDIEN: ALLES OK“, sonst wie viele Zeilen fehlen. Die Handgriffe dazwischen stehen in
-# docs/integration/ultar-images.md, ultar-media.md und ultar-print.md („Am Gerät“).
+# docs/archiv/integration/ultar-images.md, ultar-media.md und ultar-print.md („Am Gerät“).
 A="${WURZEL:-}/data/ultar/areas"; H="${WURZEL:-}/data/ultar/desktop"; D="${WURZEL:-}/data/ultar/print"
 B=/run/ultar/bus/system.sock; Q=$(cd "$(dirname "$0")" && pwd)/proben; M=$A/documents/.ultar-medien-anfang
 sag() { echo "geraet-medien: $*"; }

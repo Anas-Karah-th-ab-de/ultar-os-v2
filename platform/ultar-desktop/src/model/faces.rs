@@ -106,7 +106,12 @@ mod tests {
 
     #[test]
     fn a_store_app_and_a_foreign_program_are_named_and_drawn_as_their_sources_say() {
-        let ids = ["acme.notes", "foreign.deb-mousepad", "foreign.exe-paint-net", "org.ultar.files"];
+        let ids = [
+            "acme.notes",
+            "foreign.deb-mousepad",
+            "foreign.exe-paint-net",
+            "org.ultar.files",
+        ];
         let ids: Vec<String> = ids.iter().map(|s| (*s).to_owned()).collect();
         let mut catalog = from_launcher(&ids);
         // before anybody answered: never the grid for what the id already tells
@@ -115,13 +120,27 @@ mod tests {
         assert_eq!(catalog[2].icon, IconId::Windows);
         assert_eq!(catalog[2].name, AppName::Data("Paint-net".into()));
         let store = ultar_catalog::Catalog::parse(STORE).unwrap();
-        let faces = [face("foreign.deb-mousepad", Some((1, 1, vec![1, 2, 3, 255])))];
+        let faces = [face(
+            "foreign.deb-mousepad",
+            Some((1, 1, vec![1, 2, 3, 255])),
+        )];
         dress(&mut catalog, Some(&store), &faces, Lang::Ar);
         assert_eq!(catalog[0].name, AppName::Data("ملاحظات".into()));
-        assert_eq!((catalog[0].icon, catalog[0].category), (IconId::Book, Some(Category::Internet)));
+        assert_eq!(
+            (catalog[0].icon, catalog[0].category),
+            (IconId::Book, Some(Category::Internet))
+        );
         assert_eq!(catalog[1].name, AppName::Data("مفكرة".into()));
-        assert!(matches!(catalog[1].icon, IconId::Own(_)), "{:?}", catalog[1].icon);
-        assert_eq!(catalog[3].icon, IconId::Folder, "the base system keeps its own");
+        assert!(
+            matches!(catalog[1].icon, IconId::Own(_)),
+            "{:?}",
+            catalog[1].icon
+        );
+        assert_eq!(
+            catalog[3].icon,
+            IconId::Folder,
+            "the base system keeps its own"
+        );
         dress(&mut catalog, Some(&store), &faces, Lang::En);
         assert_eq!(catalog[1].name, AppName::Data("Mousepad".into()));
         // a picture larger than any symbol is not taken

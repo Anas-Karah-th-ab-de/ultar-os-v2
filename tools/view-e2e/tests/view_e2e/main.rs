@@ -118,7 +118,11 @@ fn press_the_button(viewer: &Device, source: &Device, id: u32, app: &App) {
     viewer.display.click(x + w * px, y + h * py);
     let pressed = wait_until(WAIT, || app.seen().presses == before + 1);
     let hands = (viewer.display.pointer(), source.display.pointer());
-    assert!(pressed, "picture {at:?}, pointers {hands:?}, {:?}", app.seen());
+    assert!(
+        pressed,
+        "picture {at:?}, pointers {hands:?}, {:?}",
+        app.seen()
+    );
 }
 
 fn types(viewer: &Device, app: &App, codes: &[u16], text: &str) {
