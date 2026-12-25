@@ -119,7 +119,8 @@ Delete entry (`call.forget`) · `phone.accept` →
 `call.answer{others: Hold}` · `phone.decline` → `call.decline` · `phone.decline.msg` → decline,
 then dialog with three ready messages → `call.text` · `phone.mute` → `call.mute` (label becomes
 "Unmute") · `phone.output` → menu of the present outputs (current checked) → `call.output` ·
-`phone.keypad` → sheet with tones · `phone.hold` → hold / resume · `phone.video` → own camera ·
+`phone.keypad` → sheet with tones · `phone.hold` → hold / resume · `phone.video` → own camera on and off (a video
+call that another device of the person answered has it off, 2026-12-24; [mesh-calls.md](mesh-calls.md)) ·
 `phone.camera` → next camera (≥ 2 cameras) · `phone.share` → `call.share{on}`; the call service
 asks the person in the system dialog (`sysdialog.permission`, `ScreenShare`, naming who would see
 the screen, `dialog.permission.call_share`) and starts sharing only after a yes, shown in `call.state`

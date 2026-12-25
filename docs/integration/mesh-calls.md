@@ -1,6 +1,6 @@
 # Verbund: Anrufe, Ton und Hinweise zwischen Geräten (C2/C3)
 
-Stand: 21.12.2026 (gesperrter Bildschirm, 6.9: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.9: `main` 93c369e mit dem Zweig) · Beleg: Linux (Tests mit nachgestellter Leitung und nachgestelltem Klang über echte lokale Sockets; auf echten Geräten nichts gelaufen)
+Stand: 25.12.2026 (6.8: Opus, Videoanruf, Ausgabe wechseln, Echo: Zweig `offen/w4-verbund`, Linux) / 21.12.2026 (gesperrter Bildschirm, 6.9: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.9: `main` 93c369e mit dem Zweig) · Beleg: Linux (Tests mit nachgestellter Leitung und nachgestelltem Klang über echte lokale Sockets; auf echten Geräten nichts gelaufen)
 
 ## Zweck
 
@@ -22,8 +22,9 @@ Handy (Gastgeber)                                  Schreibtisch (Gast)
   empfängerseitig geprüft (ohne Recht klingelt nichts und fließt kein Ton). Für ein
   Gespräch muss es beidseitig gesetzt sein. In den Einstellungen als Schalter (Mesh-Seite,
   `apps/ultar-settings`).
-* **Frames** (`ultar-mesh/src/wire.rs`): `Call`, `CallAnswer`, `CallEnd`, `CallAudio`
-  (`id`, `seq`, `pcm`), `Note`, dazu die Medien-Frames für „dort abspielen“ (`media_link.rs`).
+* **Frames** (`ultar-mesh/src/wire.rs`): `Call` (mit `voices`: was das Gerät außer PCM versteht, und ob es ein
+  Videoanruf ist), `CallAnswer` (mit `voice`: was beide nehmen), `CallEnd`, `CallVoice` (ein Opus-Paket) oder
+  `CallAudio` (`id`, `seq`, `pcm`), `Note`, dazu die Medien-Frames für „dort abspielen“ (`media_link.rs`).
 * **Bus-Vertrag** (`ultar-bus/src/messages/`): `mesh_calls.rs` (`mesh.call_offer`,
   `call_answer`, `call_end`, `call_audio`; Topics `call_incoming`, `call_progress`,
   `call_audio`; `CallMeshMute`, `MeshCallState`), `mesh_media.rs`, `notify_mirror.rs`.
@@ -53,10 +54,14 @@ Handy (Gastgeber)                                  Schreibtisch (Gast)
 
 ### Sprache und Qualität
 
-* **PCM 16 bit, 48 kHz mono, 20 ms** = 960 Samples = 1920 Byte je Rahmen, base64
-  (ohne Padding). Kein Opus: im Arbeitsbereich gibt es nur einen Opus-Dekoder (`opus-decoder`, für die
-  Medienwiedergabe), keinen Kodierer. Auf dem LAN ist PCM billig (etwa 768 kbit/s je Richtung); für schwache
-  Funkstrecken nicht. Falsche Größen werden verworfen.
+* **Opus** (seit 24.12.2026, `ultar-mesh/src/voice.rs`): 48 kHz mono, ein Paket je 20 ms, im Mittel 32 kbit/s,
+  Stille kostet fast nichts. Kodierer und Dekoder sind `kodecs-opus` 0.3 (BSD-3-Clause), eine Übertragung von
+  libopus 1.6.1 ohne `unsafe`. Fehlt ein Paket (volle Leitung), füllt der Dekoder seine Stelle; nach mehr als fünf
+  beginnt er neu. Pakete über 600 Byte werden verworfen.
+* **Ausgehandelt je Anruf**: Das Angebot nennt in `voices`, was das Gerät kann, die Annahme in `voice`, was beide
+  nehmen. Ein Gerät älterer Fassung sagt nichts und bekommt wie bisher **PCM 16 bit, 48 kHz mono, 20 ms** (1920 Byte
+  je Rahmen, base64, etwa 768 kbit/s); `ultar-mesh --voice pcm` schaltet Opus ab. Am Bus zwischen Verbund- und
+  Anrufdienst bleibt es bei PCM.
 * **Jitter** (`mesh_jitter.rs`): Tiefe 3 Rahmen (60 ms), ordnet um, verwirft Verspätete.
 * **Verlust**: „wiederholen und halbieren“ (jeder weitere fehlende Rahmen halbiert noch
   einmal), danach Stille.
@@ -88,11 +93,18 @@ Handy (Gastgeber)                                  Schreibtisch (Gast)
 ### Schreibtisch-Oberfläche
 
 `platform/ultar-desktop` (`model/calls.rs`, `ports/bus_calls.rs`): Banner für eingehenden
-Anruf (annehmen/ablehnen), laufender Anruf mit **Stumm** und **Auflegen**, gespiegelte
+Anruf (annehmen/ablehnen), laufender Anruf mit **Stumm**, **Auflegen** und **Ausgabe wechseln**, gespiegelte
 Hinweise mit Quellgerät. Rechts-nach-links zuerst; Schlüssel `desk.*` in ar/en/de.
-Bildschirmfotos: `call-incoming`, `call-active`, `note-mirrored` (ar/en, dunkel/hell),
-im Test `tests/calls.rs`. Nicht gebaut: Lautsprecher-Umschalter (nur Stumm und Auflegen);
-Videoangebote klingeln als Sprachanruf.
+Bildschirmfotos: `call-incoming`, `call-incoming-video`, `call-active`, `call-active-output`, `note-mirrored`
+(ar/en, dunkel/hell), im Test `tests/calls.rs`. Tafeln `CallHereVideo`, `CallHereOutput`
+(`design/entwuerfe/verbund.py`; Entwurf Welle 4, Freigabe des Inhabers steht aus).
+
+* **Ausgabe wechseln** erscheint nur, wenn es hier mehr als einen Ausgang gibt; der Text nennt den, der gerade spielt
+  („… ist hier über „Jabra Evolve2 65“ zu hören“), der Knopf nimmt den nächsten (`audio.set_output`).
+* **Videoanruf**: Ein Videoangebot klingelt auch hier als Videoanruf („Videoanruf von …“) und sagt, was die Annahme an
+  diesem Gerät bedeutet: nur der Ton kommt herüber, die Kamera bleibt aus. Bis zum 24.12.2026 schaltete die Annahme am
+  anderen Gerät die Kamera des Telefons ein, das niemand in der Hand hatte. Am Telefon lässt sich die Kamera im
+  Gespräch jederzeit ein- und ausschalten.
 
 ### Dort abspielen (mediad)
 
@@ -104,12 +116,12 @@ einem laufenden Anruf und senkt die Medien dabei um 15 dB. Start mit `--there-si
 
 ### Grenzen
 
-* **Echo**: der Tonserver entfernt das Echo des eigenen Lautsprechers aus dem Mikrofon eines
-   Anrufs (linear, im Test über 40 dB bei synthetischem Echo; Grenzen in `ultar-audiod.md`).
-  Auf echter Hardware nicht gemessen; Rest-Echo, Doppelsprechen und Taktdrift sind unbelegt.
+* **Echo**: der Tonserver entfernt das Echo des eigenen Lautsprechers aus dem Mikrofon eines Anrufs; mit Sprache,
+  zwei verschiedenen Takten, gleichzeitigem Reden, verzerrendem Lautsprecher und Raumwechsel in synthetischen Räumen
+  gemessen (Werte und Grenzen: `ultar-audiod.md`, „Echo-Unterdrückung“). Auf echter Hardware nicht gemessen.
 * **SIM-Sprachpfad**: kein Modem-PCM-Pfad im System; der SIM-Tap ist nur mit nachgestellten Teilen
   getestet.
-* **Lautsprecher-Taste** und **Video** fehlen (Videoangebote klingeln als Sprachanruf).
+* Das **Bild** eines Videoanrufs bleibt am Telefon: der Verbund trägt nur die Stimme.
 * „Dort abspielen“ gegen einen laufenden Anruf: der Tonserver mischt und senkt ab; nur mit nachgestellter
   Tonkarte belegt.
 
@@ -120,10 +132,12 @@ einem laufenden Anruf und senkt die Medien dabei um 15 dB. Start mit `--there-si
   ohne Recht nichts; klingeln -> annehmen -> Ton beidseitig in Reihenfolge -> auflegen von
   jeder Seite; vertraulicher Hinweis geht nie raus).
 * `ultar-mesh/tests/calls_process.rs`: zwei **echte** Mesh-Dienste mit Bus.
+* `ultar-mesh/tests/voice.rs`: Opus zwischen zwei Knoten (die Stimme kommt an und passt, Rate, fehlende Pakete,
+  älteres Gerät bekommt PCM, zu große Pakete). `ultar-call/tests/mesh_relay.rs`: Annahme am anderen Gerät ohne Kamera.
 * **`tools/calls-e2e/tests/calls_e2e.rs`** (Tools-Bereich, weil Dienste einander nicht abhängen dürfen): zwei echte Mesh-Dienste (echte Sockets, Noise) und
   auf jedem Gerät der echte calld-`Service` mit Fake-Leitung und Fake-Klang. Klingeln,
-  Annehmen auf dem Schreibtisch, sechs Markierungs-Samples in **beide** Richtungen in
-  Reihenfolge, Auflegen vom Schreibtisch, zweiter Anruf, Auflegen vom Handy.
+  Annehmen auf dem Schreibtisch, Markierungs-Töne in **beide** Richtungen in
+  Reihenfolge (als Opus und als PCM), Auflegen vom Schreibtisch, zweiter Anruf, Auflegen vom Handy.
 * `ultar-call/tests/mesh_relay.rs` (7), `ultar-notifyd/tests/mirror.rs`,
   `ultar-mediad/tests/there.rs` (zwei echte mediad-Prozesse), `ultar-desktop/tests/calls.rs`,
   `ultar-settings/tests/mesh.rs`.
@@ -133,4 +147,4 @@ einem laufenden Anruf und senkt die Medien dabei um 15 dB. Start mit `--there-si
 
 * siehe OFFEN-PLAN 6.2 – zwei echte Geräte (koppeln, echtes Netz); daran hängt jeder Lauf dieser Funktionen.
 * siehe OFFEN-PLAN 7.4 – Anruf-Bildschirm gegen den echten Anrufdienst.
-* siehe OFFEN-PLAN 6.8 – Verbund-Anrufe: Echo, Qualität, Bedienung.
+* siehe OFFEN-PLAN 6.8 – Verbund-Anrufe mit echten Mikrofonen und Lautsprechern.

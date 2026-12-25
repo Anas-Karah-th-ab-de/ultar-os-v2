@@ -68,5 +68,68 @@
   "w": 960,
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewWatched.dc.html": {
+  "x": 0,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: Solange ein anderes Gerät diesen Bildschirm sieht, steht oben über jedem Fenster, wer es ist und was es sieht, mit „Beenden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactViewWatched.dc.html": {
+  "x": 1520,
+  "y": 4280,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht am Telefon · hell · Englisch: dieselbe Pille unter der Statusleiste (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewIncoming.dc.html": {
+  "x": 1960,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · hell · Englisch: Die Frage im Systemdialog bietet den ganzen Bildschirm oder eines der offenen Fenster an (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "ViewIncomingMany.dc.html": {
+  "x": 3480,
+  "y": 4280,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Fernansicht · dunkel · Arabisch: ab vier offenen Fenstern je Fenster eine Zeile, damit die Knöpfe auch auf niedrigen Bildschirmen zu sehen sind (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "RemoteRunning.dc.html": {
+  "x": 5000,
+  "y": 4280,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · Betrachter · dunkel · Arabisch: Leiste mit Tastenfolgen, Bildgüte, Bildschirmtastatur (nur nach einer Berührung), Vollbild und Beenden; Getipptes geht als Text hinüber, auch Arabisch (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MeshIncomingDraft.dc.html": {
+  "x": 0,
+  "y": 5300,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Weitermachen · dunkel · Arabisch: Reist Ungespeichertes mit, sagt die Frage „Entwurf“; gespeichert wird hier erst nach „Annehmen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CompactMeshIncomingDraft.dc.html": {
+  "x": 1520,
+  "y": 5300,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Weitermachen am Telefon · hell · Englisch: dieselbe Zeile im Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CallHereOutput.dc.html": {
+  "x": 0,
+  "y": 6320,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · dunkel · Arabisch: Die Mitteilung des laufenden Anrufs nennt den Lautsprecher und wechselt ihn, wenn es mehrere gibt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "CallHereVideo.dc.html": {
+  "x": 1520,
+  "y": 6320,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }
