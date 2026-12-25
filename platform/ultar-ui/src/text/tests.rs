@@ -200,7 +200,7 @@ fn a_mark_nobody_sees_is_seen_in_a_name() {
         assert!(matches!(plain_name(name), std::borrow::Cow::Borrowed(n) if n == name));
     }
     // and what stands for them is drawn with a sign of its own, in every kind of letters
-    for style in [en(), ar(), en().weight(Weight::Bold)] {
+    for style in [en(), ar(), en().with_weight(Weight::Bold)] {
         let drawn = e.layout(&plain_name("\u{202E}\u{200B}\u{7}"), &style, None);
         let signs = drawn.glyphs.iter().filter(|g| g.id != 0 && g.advance > 0.0);
         assert_eq!(signs.count(), 3);
