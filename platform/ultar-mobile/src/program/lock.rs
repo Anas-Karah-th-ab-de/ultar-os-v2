@@ -1,21 +1,22 @@
 //! `ultar-mobile-lock`: the phone's lock screen. It stays connected all session; on
 //! `SessionLocked` it shows the cover (clock, waiting notifications, unlock), a tap on
 //! unlock or a swipe up shows the sign-in, and only after `auth.verify` said yes – and the
-//! shared lock state agreed that this person may lift this lock – it sends `Unlock`.
+//! session service let the person in, their files being in place – it sends `Unlock`.
 //!
 //! The decisions are the shared lock state's (`ultar-lock-core`, the same as the desktop's
 //! lock screen); this program only wires them to the compositor, the bus and the views.
 
 use super::lock_bus::LockLink;
+use super::lock_session::Entry;
 use super::shown::Shown;
 use super::{local_now, now_ms, screen_size, zone_offset, Options, ProgramError};
 use crate::click::Click;
 use crate::model::apps;
 use crate::model::Mobile;
 use crate::view::{self, lock::Cover, Built};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::auth::{Outcome, Secret};
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::lock::LockReply;
 use ultar_bus::IncomingRequest;
 use ultar_i18n::Translator;
@@ -41,11 +42,12 @@ pub struct LockProgram {
     pub state: LockState,
     env: PaintEnv,
     tr: Translator,
-    link: Option<LockLink>,
+    pub(super) link: Option<LockLink>,
     surface: Option<SurfaceId>,
     built: Built,
     waiting: Vec<IncomingRequest>,
-    verify: Option<Receiver<Option<Outcome>>>,
+    /// Somebody is coming in: the answers this lock waits for.
+    pub(super) entry: Entry,
     /// The last frame showed a wait after a wrong try (one more frame when it ends).
     wait_shown: bool,
     /// The minute the cover shows.
@@ -111,7 +113,7 @@ impl LockProgram {
             surface: None,
             built: Built::default(),
             waiting: Vec::new(),
-            verify: None,
+            entry: Entry::default(),
             wait_shown: false,
             minute: 0,
             cover: CoverFacts::default(),
@@ -139,12 +141,7 @@ impl LockProgram {
             self.event(event)?;
         }
         self.bus()?;
-        if let Some(outcome) = self.verify.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.verify = None;
-            let effect = self.state.verified(outcome, now_ms());
-            self.effect(effect)?;
-            self.show()?;
-        }
+        self.follow_answers()?;
         let waiting = self.state.stage == Stage::SignIn && self.state.wait_ms(now_ms()) > 0;
         let minute = now_ms() / 60_000;
         let new_minute = self.state.stage == Stage::Cover && minute != self.minute;
@@ -160,6 +157,7 @@ impl LockProgram {
     }
 
     fn bus(&mut self) -> Result<(), ProgramError> {
+        self.follow_session()?;
         let Some(link) = self.link.as_mut() else {
             return Ok(());
         };
@@ -216,9 +214,10 @@ impl LockProgram {
                 if locked {
                     self.state.locked();
                     self.cover.torch = self.link.as_ref().and_then(|l| l.torch(None));
-                } else {
+                } else if self.waiting.is_empty() {
                     self.state.unlocked();
                 }
+                // (else the echo of the last unlock: somebody asked for the lock since then)
                 self.show()
             }
             HostEvent::Action(_, action) => self.action(action.node, &action.kind),
@@ -257,6 +256,10 @@ impl LockProgram {
             (None, ActionKind::Submitted) if field => return self.submit(),
             (Some(Click::Method), ActionKind::Activated) => self.state.switch_method(),
             (Some(Click::SignInBack), ActionKind::Activated) => self.state.back(),
+            (Some(Click::SignInUser(i)), ActionKind::Activated) => {
+                self.wipe_secret();
+                self.state.choose_user(i);
+            }
             _ => return Ok(()),
         }
         self.show()
@@ -283,8 +286,20 @@ impl LockProgram {
         self.host.view(self.surface?)?.rect(self.built.password?)
     }
 
+    /// Empties the password field: what was typed is not carried over to another person.
+    fn wipe_secret(&mut self) {
+        let view = self.surface.and_then(|id| self.host.view_mut(id));
+        if let (Some(ui), Some(field)) = (view, self.built.password) {
+            let _ = ui.set_text(field, "");
+        }
+    }
+
     fn sign_in(&mut self) {
         self.state.show_sign_in();
+        self.refresh_user();
+    }
+
+    pub(super) fn refresh_user(&mut self) {
         if let Some(users) = self.link.as_ref().and_then(LockLink::users) {
             let wanted = self.state.owner.clone();
             self.state.user = users
@@ -343,7 +358,7 @@ impl LockProgram {
         self.show()
     }
 
-    fn effect(&mut self, effect: Option<LockEffect>) -> Result<(), ProgramError> {
+    pub(super) fn effect(&mut self, effect: Option<LockEffect>) -> Result<(), ProgramError> {
         match effect {
             Some(LockEffect::Verify {
                 user,
@@ -356,7 +371,7 @@ impl LockProgram {
                     let outcome = check.and_then(|c| c(user, method, secret));
                     let _ = tx.send(outcome);
                 });
-                self.verify = Some(rx);
+                self.entry.verify = Some(rx);
             }
             Some(LockEffect::Unlock) => {
                 if let Some(surface) = self.surface {
@@ -364,9 +379,14 @@ impl LockProgram {
                 }
                 // Hidden at once: every frame of a lock surface locks again (COMPOSITOR.md §8a).
                 self.state.unlocked();
-                if let (Some(link), Some(user)) = (&self.link, self.state.user.as_ref()) {
-                    link.signed_in(&user.name);
-                }
+            }
+            Some(LockEffect::SignIn { user }) => {
+                let (tx, rx) = channel();
+                let open = self.link.as_ref().map(LockLink::session_opener);
+                std::thread::spawn(move || {
+                    let _ = tx.send(open.and_then(|open| open(user)));
+                });
+                self.entry.session = Some(rx);
             }
             Some(LockEffect::Layout(index)) => {
                 self.host
@@ -379,7 +399,7 @@ impl LockProgram {
     }
 
     /// Shows the current stage (or removes the surface when hidden).
-    fn show(&mut self) -> Result<(), ProgramError> {
+    pub(super) fn show(&mut self) -> Result<(), ProgramError> {
         self.state.caps_lock = self.host.caps_lock();
         if self.state.stage == Stage::Hidden {
             if let Some(id) = self.surface.take() {

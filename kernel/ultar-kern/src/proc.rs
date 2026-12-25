@@ -2518,13 +2518,15 @@ pub fn reader_mount_ns() -> Option<Arc<crate::isolation::mount::MountNs>> {
     PROCS.lock().iter().find(|p| p.pid == me).map(|p| p.g.iso.mnt.clone()).filter(|m| !m.is_initial())
 }
 
-/// Namespace of kind `kind` ("mnt" or "pid") of the group with the kernel-wide number `tgid`.
+/// Namespace of kind `kind` ("mnt", "pid" or "user") of the group with the kernel-wide number
+/// `tgid`.
 pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
     let ps = PROCS.lock();
     let p = ps.iter().find(|p| p.pid == tgid)?;
     match kind {
         "mnt" => Some(crate::isolation::NsRef::Mnt(p.g.iso.mnt.clone())),
         "pid" => Some(crate::isolation::NsRef::Pid(p.link.ns().clone())),
+        "user" => Some(crate::isolation::NsRef::User(p.g.iso.userns.clone())),
         _ => None,
     }
 }

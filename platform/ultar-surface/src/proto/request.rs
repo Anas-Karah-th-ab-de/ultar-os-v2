@@ -195,6 +195,14 @@ pub enum Request {
         /// Wanted type.
         mime: String,
     },
+    /// Whether the client would take a drop where the pointer drags data over its surface
+    /// (`proto::drag`); an answer that comes too late changes nothing.
+    AcceptDrag {
+        /// The surface the data is dragged over.
+        surface: SurfaceId,
+        /// It would.
+        accept: bool,
+    },
     /// A text field got or lost the keyboard focus (shows the on-screen
     /// keyboard).
     TextInput {
@@ -527,6 +535,13 @@ pub enum Request {
         /// The shape.
         shape: super::CursorShape,
     },
+    /// The operating tree of windows: an app's answer, the helper's look, the screen reader
+    /// (`proto::tree`).
+    Tree(super::TreeRequest),
+    /// Where the windows stand and where they go, for the shell (`proto::places`).
+    Places(super::PlacesRequest),
+    /// The helper's glow and figure over everything, for the shell (`proto::helper_sign`).
+    HelperSign(super::HelperSign),
 }
 
 impl Request {
@@ -606,6 +621,10 @@ impl Request {
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
             Request::FrontWindow => super::front_window::REQUEST_OPCODE,
+            Request::Tree(tree) => tree.opcode(),
+            Request::Places(places) => places.opcode(),
+            Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -723,6 +742,9 @@ impl Request {
             Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
             }
+            Request::AcceptDrag { surface, accept } => {
+                w.u32(surface.0).bool(*accept);
+            }
             Request::TextInput {
                 surface,
                 enabled,
@@ -731,6 +753,9 @@ impl Request {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
             Request::ConfigureAppLook(look) => look.encode(w),
+            Request::Tree(tree) => tree.encode(w),
+            Request::Places(places) => places.encode(w),
+            Request::HelperSign(sign) => super::helper_sign::encode(*sign, w),
             Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }

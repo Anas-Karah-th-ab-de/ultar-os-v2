@@ -16,6 +16,7 @@
 //! * [`rtl8139`]: Realtek RTL8139, Kopf im Empfangs-Ringpuffer – Status, Länge, Schritt zum nächsten Kopf;
 //! * [`vmxnet3`]: Abschlüsse der VMware-Netzkarte – Ringplatz, Länge, nur Unterwegs-Befindliches;
 //! * [`neustart`]: wie oft ein Gerät, das sich selbst aufgab, zurückgesetzt und neu eingerichtet wird;
+//! * [`pflege`]: die wenigen Befehle für Gesundheit und Selbstlöschung eines Laufwerks (NVMe, ATA), als reine Bitfelder;
 //! * [`prozess`]: welche Geräte der Schalter einem Treiberprozess gibt, und wann der Kern eines zurücknimmt;
 //! * [`wache`]: wann eine Netzkarte oder ein Tonstrom im Kern als stehengeblieben gilt;
 //! * [`uhr`]: Echtzeituhr – sechs Register, die nur zusammen gelten, werden nie über eine Umstellung hinweg gemischt.
@@ -30,6 +31,7 @@
 pub mod e1000;
 pub mod neustart;
 pub mod nvme;
+pub mod pflege;
 pub mod prozess;
 pub mod rtl8139;
 pub mod rtl8169;

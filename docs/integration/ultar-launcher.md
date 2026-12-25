@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-25 (one person at a time, `src/people/`; branch `offen/w4-personen`, Linux tests) · 2026-12-24 (`launcher.file_used` 11.24 c; branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (further windows of a running app, files channel of foreign cells; branch `offen/w3-fremd`, Linux tests) · 2026-12-24 (cache folders 2.6a, an address for a running app 6.13, turns in `jobs` 6.5a; branch `offen/w3-verbund`, Linux tests; 6.1a QEMU) · 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -14,7 +14,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 
 | Where | What |
 |---|---|
-| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs` (+ `handover/`: `answer.rs`, `pick.rs`, `receive.rs`, `save.rs`, `tests.rs`), `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs` |
+| `system/core/ultar-launcher` (lib + bins `ultar-launcher`, `ulaunch`; test helper `ultar-launcher-testapp`; example `launchtest`) | the launcher, in **system core** because it needs the HAL crate `ultar-sys`. Modules: `manifest.rs`, `profile.rs`, `perm.rs`, `store.rs`, `install.rs`, `programs.rs`, `plan.rs`, `spawn.rs`, `cell/`, `instances.rs`, `service.rs`, `handover.rs` (+ `handover/`: `answer.rs`, `pick.rs`, `receive.rs`, `save.rs`, `tests.rs`), `areas.rs`, `jobs.rs`, `sleep/`, `follow.rs`, `size.rs`, `space.rs`, `free.rs`, `progress.rs`, `clean.rs`, `defaults.rs`, `open.rs`, `foreign.rs`, `rightsfile.rs`, `people/` |
 | `system/hal/ultar-sys` | module `cell`: `unshare` (namespace flags only), private mounts, tmpfs, read-only/no-exec binds, proc, devtmpfs, `pivot_root`, detach, `send_signal`, `reap_any`; the device nodes a cell may see. `rustix` feature `mount` |
 | `system/core/ultar-bus` | contracts `messages::launcher` (calls below, error codes), `launcher_files.rs` (open files), `launcher_space.rs` (room on the device) |
 | `system/core/ultar-pkg` | `verify_manifest_bytes` (the **signed** manifest bytes); `permissions` may be the `[permissions]` table of the app rules (packing/signing such manifests failed before) |
@@ -73,6 +73,7 @@ user's file areas for system apps (§8).
 | `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
 | `take_opening {}` · topic `launcher.opening {app}` | app.settings | `{uri, activation_token}` – the address that waits for the calling app while it runs, once, at most 30 s old |
+| topic `launcher.file_used {app, uri, name, gone}` | system.shell alone hears it | an app got a file of the person's areas ("Files that apps opened" below) |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -94,6 +95,15 @@ URI keeps it, publishes `launcher.opening` with the app's id – never the addre
 the app fetches it with `take_opening` (its own identity decides which one), opens the page and brings its window to
 the front with the action's token. Without that line the answer stays 12 (cannot open). Tests `tests/opening.rs`,
 `ultar-settings/tests/mesh.rs`, `ultar-busd` `policy_launcher_tests.rs`.
+
+### Files that apps opened (11.24 c, 2026-12-24, `src/handover/used.rs`, `src/openings.rs` `say_used`)
+
+The launcher says on `launcher.file_used` which file an app got: it was started with it, or the person chose it in the
+picker to open, to edit or to save into. The shell's "Recent" shows it beside its own openings. The launcher knows place
+and name itself, no app reports anything. Only an app that opens files by its manifest (`[open] schemes` has `files`)
+counts, so an attachment chosen in the browser is no opened file; Files itself, a folder, a file that is not there and a
+file on a drive are not said. A new file that "save as" made and that was discarded again is said once more with
+`gone`: the shell forgets it. Tests `tests/file_used.rs`, `ultar-busd` `only_the_shell_hears_which_files_are_opened`.
 
 ### Compositor rights – a file, not a bus lookup
 
@@ -499,6 +509,32 @@ for a paired device copies nothing: that device's mesh asks with `peer_list`/`pe
 shared with exactly its id. Read-and-write shares are not offered: a copy cannot write back, and binding the
 person's folder into a running cell is what B34 rules out.
 
+### One person at a time (`src/people/`, OFFEN-PLAN 1.6, decision record `architecture/adr-personen.md`)
+
+`areas_root` and `data_root` hold the files and the app data of the **person in front**; everybody else's lie in
+`[paths] people_root` (`/data/ultar/people/<uid>/{areas,appdata,grants,shares}`, `0700` of the launcher). Without
+`people_root` nobody is told apart (tests, development).
+
+| Call (`messages/launcher_people.rs`) | Who | What |
+|---|---|---|
+| `person_front {user, uid, owner}` → `Done · AppsRun · Unknown · Failed` | `system.sessiond` (pseudo method `launcher.session`) | ends what still runs, puts this person's entries in place, then lets apps start |
+| `person_end {}` → `{ended, left}` | `system.sessiond` | every app gets `SIGTERM` and its usual time, then its cell and memory group are ended; no app starts any more |
+| `person_remove {uid, name, data, heir}` → `Done · InFront · Failed` | `system.accountd` (`launcher.people`) | deletes the person's folder, or hands the files (never the app data) to the administrator `heir`: documents, folder "Files of <name>" |
+| topic `launcher.person_wanted` | `system.sessiond` hears it | the launcher came back on the bus and asks who is in front |
+
+* **Gate.** While nobody is in front, `start` answers error 17 (`ERROR_NOBODY`) and every call that opens, lists or names
+  a file (`file_*`, `save_*`, `place_*`, `share_*`, `peer_*`, `cache_*`, `pick*`, `take_opening`) is refused the same way.
+* **Exchange** by `rename` of the entries, written down step by step in `people_root/state` (`journal.rs`: `front A` →
+  `out A B` → `in B` → `front B`). `Launcher::open` finishes or takes back an interrupted one before anything else
+  touches the folders. Files change hands only when a *different* person signs in.
+* **With the person** change: the rights of the apps (`grants`: a person who never gave a right has what an installation
+  gives), the shares, sizes, the time of the last clean-up. Forgotten when the person leaves: tickets and open files of
+  the hand-over, waiting choices, addresses, picker frames, "show all data". An administrator's answer that comes after
+  the change of persons counts for nobody (`era`).
+* **Uninstalling** an app removes its data and rights in everybody's folder (`keep_data` keeps them everywhere).
+* **Autostart and clean-up** wait until the settings in effect are the person's own (`settings.person`, said by the
+  settings service after its last `settings.changed`).
+
 ### Computing jobs of the device mesh (`src/jobs.rs`)
 
 `launcher.job_run` runs a program of the jobs folder (`[jobs] programs`) with a caller's arguments in a
@@ -681,6 +717,11 @@ Tests in the tree (not run again on 2026-12-05):
 * bus (`tests/bus.rs`): `ulaunch` as administrator and as shell; the shell cannot install/uninstall even with a
   policy line for `launcher.install` (no `launcher.admin`); a version-1 `start` is still answered; a version-2
   `start` with an undeclared URI is `11`.
+* people (`tests/people.rs`, real cells as root; `tests/people_bus.rs`; `tests/people_kill.rs`; unit tests in
+  `src/people/`): what one person's app wrote into its data and the documents is not there for the next and there again
+  for the first, over a restart too; what lay there before belongs to the first administrator; rights and shares per
+  person; removal for everybody; `SIGKILL` before each of the 14 changes on the disk and a crash at every step of the
+  repair leave one person's things whole. Linux, 2026-12-25; counter-checks in the decision record.
 * opening (`tests/opening.rs`): the URI reaches a fresh app as `ULTAR_OPEN_URI` verbatim (quotes, `$(…)` stay
   data); undeclared/upper-case scheme, line feed, ESC, NUL, DEL, C1, empty, no scheme, 2049+ bytes, for a
   service, for an app without `[open]` – all `invalid` and nothing started; exactly 2048 bytes pass; running app:

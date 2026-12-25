@@ -30,9 +30,9 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
-subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "settings.person", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "sysdialog.consent", "launcher.start",
         "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
         "appbuilder.app_start", "appbuilder.app_change"]
 
@@ -162,6 +162,7 @@ fn bench(tag: &str, there: bool) -> (Bench, Arc<Mutex<Vec<String>>>) {
         ready: true,
         model: "own".into(),
         class: ModelClass::Small,
+        loading: false,
     };
     stand_in.publish(&state).unwrap();
     let state_dir = world.subdir("agent-state");

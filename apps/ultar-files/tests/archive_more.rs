@@ -289,11 +289,8 @@ fn a_removable_drive_is_formatted_only_after_the_question() {
     let quick = node(&app, &Target::DialogAlt);
     click(&mut app, quick);
     let asked = fake.borrow().formatted.clone();
-    assert_eq!(asked.len(), 1);
-    assert!(
-        !asked[0].2,
-        "the plain button does not overwrite everything"
-    );
+    // the stick has no label: it gets none, not the name it is shown with
+    assert_eq!(asked, [("sdb1".to_owned(), String::new(), false)]);
     assert!(app.state.drives.is_empty());
     assert_eq!(
         app.state.notice.as_ref().map(|n| n.key),

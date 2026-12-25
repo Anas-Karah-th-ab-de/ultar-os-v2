@@ -13,10 +13,35 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.battery = Battery: {arg0}%
+agent.tells.battery_charging = Battery: {arg0}%, charging
+agent.tells.no_battery = This device has no battery.
+agent.tells.storage = Free space:
+    {arg0}
+agent.tells.storage_own = {arg0} of {arg1} GB are free on this device.
+agent.tells.storage_all = {arg0} of {arg1} GB are free on this device. On the drives:
+    {arg2}
+agent.tells.devices = Connected: {arg0}
+    Not connected: {arg1}
+agent.tells.devices_here = Connected: {arg0}
+agent.tells.devices_away = Not connected: {arg0}
+agent.tells.no_devices = No device is paired.
+agent.tells.notes = Your notes:
+    {arg0}
+agent.tells.notes_none = I keep nothing about this.
+agent.tells.tasks = Your tasks:
+    {arg0}
+agent.tells.tasks_none = There are no tasks.
 agent.sources = Sources:
 agent.looked = Looked at:
 agent.reminder = Reminder: {arg0}
+agent.suggest.open_app = You often open “{arg0}” around this time. Open it now?
+agent.suggest.start_usual = You often start “{arg0}” around this time. Start it now?
+agent.suggest.flow_run = You often run “{arg0}” around this time. Run it now?
+agent.suggest.mute = You often switch the sound off around this time. Switch it off now?
+agent.suggest.unmute = You often switch the sound on around this time. Switch it on now?
 agent.link_warning = Be careful: this answer contains a link that looks suspicious. Check it before you open it.
+agent.tried = That did not work. What I tried is in the list below.
 agent.too_many_steps = I stop here: the steps for this request are used up. What is already done is in the list below – tell me what to go on with.
 agent.minimal.help = There is no language model on this device and none on a paired device that lends it. For now I understand fixed commands only: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
 agent.model_silent = The language model did not answer this time – it may still be starting. Please ask again in a moment. Until then I understand fixed commands: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
@@ -28,6 +53,22 @@ agent.model.too_long = This request is too long for the language model. Ask for 
 agent.model.slow = The language model took too long, so I stopped it. Ask again, or more briefly.
 agent.model.limit = The limit for the cloud model is reached, so nothing was sent. It counts anew with the next day or month.
 agent.model.gone = The language model stopped while it was answering. It starts again by itself; ask again in a moment.
+agent.confirm.data = The helper read text from other sources in this request, so it asks before every change.
+agent.place.documents = Documents
+agent.place.downloads = Downloads
+agent.place.desktop = Desktop
+agent.place.home = Home
+agent.place.removable = Drive
+agent.place.media-pictures = Pictures
+agent.place.media-music = Music
+agent.place.media-videos = Videos
+agent.change.cells = Write into “{arg0}” on the sheet “{arg1}” and save it: {arg2}
+agent.change.cells_here = Write into “{arg0}” and save it: {arg1}
+agent.change.replace_first = Replace the first “{arg1}” with “{arg2}” in the document {arg0} and save it
+agent.change.insert = Insert this text at paragraph {arg1} of the document {arg0} and save it: “{arg2}”
+agent.change.empty = (empty)
+agent.change.more = {arg0} … and {arg1} more
+agent.change.cut = {arg0} … (shortened, {arg1} characters in all)
 agent.action.restart = Restart this device
 agent.action.power_off = Switch this device off
 agent.action.suspend = Put this device to sleep
@@ -40,6 +81,7 @@ agent.action.web_lookup = Look up in the internet: “{arg0}” – exactly thes
 agent.action.send_text = Send a message to {arg0} with exactly these words: “{arg1}”
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Show the helper once what the screen shows (system windows, the on-screen keyboard and notifications stay black; nothing is saved)
+agent.action.see_part = Show the helper once a part of the screen (system windows, the on-screen keyboard and notifications stay hidden; nothing is saved)
 agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
 agent.action.file_open = Open the document {arg0} in its app (page {arg1})
 agent.action.sheet_write = Write into the workbook {arg0} from {arg1} on: {arg2} – and save it

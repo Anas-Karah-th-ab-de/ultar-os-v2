@@ -181,6 +181,7 @@ impl Compositor {
         self.state.tick_indicator();
         self.state.tick_tags();
         self.state.tick_slow_keys();
+        self.state.tick_trees();
         self.run_output_jobs();
         self.sync_power();
         self.sync_idle();

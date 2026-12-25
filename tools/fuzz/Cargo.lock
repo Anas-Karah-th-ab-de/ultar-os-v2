@@ -1261,6 +1261,7 @@ dependencies = [
  "ultar-ntfs",
  "ultar-pkg",
  "ultar-slots",
+ "ultar-tcp",
  "ultar-uac",
  "ultar-usbnetz",
  "ultar-usbtreiber",
@@ -1399,6 +1400,10 @@ dependencies = [
 [[package]]
 name = "ultar-sysfilter"
 version = "0.9.10"
+
+[[package]]
+name = "ultar-tcp"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-uac"

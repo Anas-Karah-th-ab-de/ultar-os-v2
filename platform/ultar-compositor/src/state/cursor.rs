@@ -54,9 +54,12 @@ impl State {
 
     /// The shape the pointer has now: the one of the window whose content is under it,
     /// or that got the press the pointer still holds. Over title bars, borders, panels and
-    /// the ground, and while the compositor moves or resizes a window or data is dragged,
-    /// it is the arrow.
+    /// the ground, and while the compositor moves or resizes a window, it is the arrow; while
+    /// data is dragged it says whether the window under it takes the data.
     fn wanted_cursor_shape(&self) -> CursorShape {
+        if let Some(shape) = self.drag_cursor() {
+            return shape;
+        }
         if self.session.cursor.wanted.is_empty() {
             return CursorShape::Default;
         }

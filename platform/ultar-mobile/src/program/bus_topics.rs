@@ -1,13 +1,16 @@
 //! The topics of the phone shell beside its own: the device mesh (state, an offer's progress, a
-//! file that arrived), the helper's model packs (`model.state`, board CompactHelperModel) and the
-//! handbook's question about a section (`shell.ask_about`, board CompactManual).
+//! file that arrived), the helper's model packs (`model.state`, board CompactHelperModel), the
+//! handbook's question about a section (`shell.ask_about`, board CompactManual), and whose
+//! session this is (`session.state`, `account.users`).
 
 use crate::model::assistant::Question;
 use crate::model::{Mobile, Screen};
+use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::agent::Progress;
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::model::ModelState;
+use ultar_bus::messages::session::{self, SessionState};
 use ultar_bus::messages::shell::AskAbout;
 use ultar_bus::{Client, Topic, TypedSubscription};
 use ultar_i18n::{Arg, Translator};
@@ -20,6 +23,8 @@ pub struct Others {
     models: Option<TypedSubscription<ModelState>>,
     about: Option<TypedSubscription<AskAbout>>,
     helper: Option<TypedSubscription<Progress>>,
+    session: Option<TypedSubscription<SessionState>>,
+    accounts: Option<TypedSubscription<LocalUsers>>,
 }
 
 fn next<T: Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
@@ -36,6 +41,8 @@ impl Others {
             models: client.subscribe().ok(),
             about: client.subscribe().ok(),
             helper: client.subscribe().ok(),
+            session: client.subscribe().ok(),
+            accounts: client.subscribe().ok(),
         }
     }
 
@@ -61,6 +68,14 @@ impl Others {
         }
         while let Some(a) = next(&self.about) {
             changed |= ask_about(m, a, tr);
+        }
+        while let Some(state) = next(&self.session) {
+            m.status.session.front = Some(state.user);
+            changed = true;
+        }
+        while let Some(list) = next(&self.accounts) {
+            m.status.session.accounts = list.users.len();
+            changed = true;
         }
         while let Some(p) = next(&self.helper) {
             changed |= m.status.assistant.question.progress(p);
@@ -98,6 +113,15 @@ pub fn ask(
     std::thread::spawn(move || {
         let ask = ultar_bus::messages::agent::Ask::new(text);
         done(client.call(&ask, HELPER).ok().map(|a| a.text));
+    });
+}
+
+/// Signs the person in front out, off the loop: the answer comes when their apps have ended,
+/// and by then this shell is nobody's.
+pub fn sign_out(client: Client) {
+    std::thread::spawn(move || {
+        let wait = std::time::Duration::from_secs(session::SESSION_CALL_SECONDS);
+        let _ = client.call(&session::SignOut {}, wait);
     });
 }
 

@@ -85,6 +85,10 @@ geschrieben, weil es keine Kursivschrift gibt.
 - Touch: Tippen setzt den Cursor, Doppeltippen wählt ein Wort, Ziehen scrollt, langes Halten
   (450 ms) wählt ein Wort und beginnt eine Auswahl.
 
+- **Bildschirmleser und Helfer** (seit 24.12.2026): das Fenster sagt die sichtbaren Zeilen der Seite mit
+  Schreibmarke (`Ui::set_picture_text`, `docs/COMPOSITOR.md` §2a); Test
+  `tests/said.rs`.
+
 ### Layoutklassen
 
 `compact` (unter 480 px, Handy), `medium` (unter 800 px), `wide`. Auf `compact` zeigt die

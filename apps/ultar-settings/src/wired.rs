@@ -123,6 +123,8 @@ pub const WIRED: &[(&str, &str)] = &[
     // The clock from the network: the network service asks a time server once the internet
     // is reached and every six hours, and sets the clock when it is off.
     ("datetime.automatic", "netd"),
+    // IPv6 on or off: the network service switches the kernel (`ultar-netd` `ipv6.rs`).
+    ("network.ipv6", "netd"),
     // The power mode (quick settings), followed by displayd and the updater as well.
     ("power.mode", "shell + displayd + updated"),
     // Do not disturb: the shell shows no banners.
@@ -156,6 +158,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("assistant.see_screen", "agentd"),
     // the helper's figure over every window (HL-1)
     ("assistant.figure", "shell"),
+    ("assistant.glow", "shell"),
+    ("assistant.suggest", "agentd"),
     ("assistant.check_links", "agentd"),
     ("assistant.reach.apps", "agentd"),
     ("assistant.reach.settings", "agentd"),

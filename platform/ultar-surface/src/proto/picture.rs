@@ -6,9 +6,9 @@ use super::{OutputId, Request};
 use crate::wire::{Reader, WireError, Writer};
 
 /// Opcode of [`Request::ConfigureBrightness`].
-pub(super) const BRIGHTNESS: u16 = 72;
+pub(super) const BRIGHTNESS: u16 = 88;
 /// Opcode of [`Request::ConfigureColour`].
-pub(super) const COLOUR: u16 = 73;
+pub(super) const COLOUR: u16 = 89;
 /// Samples of each curve of a [`ColourMap`].
 pub const CURVE_SAMPLES: usize = 256;
 /// Largest entry of a [`ColourMap`]'s matrix (16.0 in 1/65536): no display is further from sRGB.

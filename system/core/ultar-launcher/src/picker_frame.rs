@@ -5,10 +5,12 @@
 //! the asking app's id from the request's address, which only the launcher completes.
 
 use crate::launcher::{lock, Launcher};
+use crate::open::Opening;
 use crate::rightsfile::bus_identity;
-use std::sync::Mutex;
-use ultar_bus::messages::filepick::{split_asker, split_request, with_asker};
-use ultar_bus::messages::launcher::Role;
+use std::sync::{Arc, Mutex};
+use ultar_bus::messages::filepick::{split_asker, split_places, split_request, with_asker};
+use ultar_bus::messages::launcher::{FileShown, Role};
+use ultar_bus::ErrorCode;
 
 /// Name of the pickers file, beside the compositor's rights file.
 pub const PICKERS_FILE: &str = "app-pickers.toml";
@@ -51,27 +53,57 @@ impl Launcher {
     /// An app from another system has no manifest of calls and no bus: it asks through the
     /// channel of its cell ([`crate::cellfiles`]) and needs the window like every other.
     pub(crate) fn may_pick(&self, caller: &str) -> bool {
-        let Some((id, _)) = self.app_of(caller) else {
-            return false;
-        };
-        let Ok(id) = crate::launcher::app_id(&id) else {
-            return false;
-        };
+        self.asks_from_window(caller, "launcher.pick").is_some()
+    }
+
+    /// The app `caller`, when its manifest declares the bus call `call` (an app from another
+    /// system needs no such line) and it has a window running.
+    fn asks_from_window(&self, caller: &str, call: &str) -> Option<crate::appid::AppId> {
+        let (id, _) = self.app_of(caller)?;
+        let id = crate::launcher::app_id(&id).ok()?;
         let core = lock(&self.core);
-        let declared = crate::foreign::is_foreign_id(&id)
-            || core
-                .manifest(&id)
-                .is_ok_and(|m| (m.bus.iter()).any(|c| c == "launcher.pick" || c == "launcher.*"));
+        let named = |m: crate::manifest::Manifest| {
+            (m.bus.iter()).any(|c| c == call || c == "launcher.*")
+        };
+        let declared = crate::foreign::is_foreign_id(&id) || core.manifest(&id).is_ok_and(named);
         let window = (core.instances.iter())
             .any(|((app, role), i)| *app == id && *role == Role::Ui && i.state.is_active());
-        declared && window
+        drop(core);
+        (declared && window).then_some(id)
+    }
+
+    /// `launcher.show_file` of the app `caller`: Files opens in the folder of its own file
+    /// `place`, the file selected (`handover/show.rs`).
+    pub(crate) fn show_file(
+        self: &Arc<Self>,
+        caller: &str,
+        place: &str,
+        files: &str,
+    ) -> Result<FileShown, ErrorCode> {
+        let Some(id) = self.asks_from_window(caller, "launcher.show_file") else {
+            self.refused(caller);
+            return Err(ErrorCode::PermissionDenied);
+        };
+        let declared = lock(&self.core).manifest(&id).map(|m| m.files);
+        let areas = crate::areas::declared(&declared.unwrap_or_default());
+        let uri = self.handover.show_address(place, &areas);
+        let opening = Opening {
+            token: None,
+            uri: Some(uri.map_err(crate::handover::Refusal::code)?),
+            new_window: true,
+        };
+        let started = self.start_opening(files, Role::Ui, &opening);
+        let started = started.map_err(crate::service::code)?;
+        Ok(FileShown {
+            shown: started.opened,
+        })
     }
 
     /// `uri` starts Files (`files`) for `caller`: a request to choose a file or folder is
     /// announced to the compositor and gets the asking app's id. Whatever id the caller wrote
     /// itself is dropped; any other address stays as it is.
     pub(crate) fn announce_picker(&self, caller: &str, files: &str, uri: &str) -> String {
-        let (uri, _) = split_asker(uri);
+        let (uri, _) = split_asker(split_places(uri).0);
         let (_, Some((_, ticket))) = split_request(uri) else {
             return uri.to_owned();
         };
@@ -102,6 +134,14 @@ impl Launcher {
         let before = all.len();
         all.retain(|s| s.ticket != ticket);
         if all.len() != before {
+            self.write_pickers(&all);
+        }
+    }
+
+    /// No choice is shown any more: the person who was asked left.
+    pub(crate) fn forget_pickers(&self) {
+        let mut all = lock(&self.frames.0);
+        if !std::mem::take(&mut *all).is_empty() {
             self.write_pickers(&all);
         }
     }

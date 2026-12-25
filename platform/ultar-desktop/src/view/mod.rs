@@ -15,6 +15,7 @@ pub mod geometry;
 pub mod helper;
 pub mod helper_model;
 pub mod helper_steps;
+pub mod leave;
 pub mod menu;
 pub mod mesh_list;
 pub mod mesh_send;
@@ -145,6 +146,8 @@ pub enum Target {
     Event(u64),
     /// Bar: a mounted drive (shell.drive), by its index in `Services::drives`.
     Drive(usize),
+    /// Bar: the drives that have no tile of their own (shell.more_drives).
+    MoreDrives,
     /// Bluetooth page: the search switch.
     BtScan,
     /// Bluetooth page: a device (pair, connect or disconnect).
@@ -195,6 +198,8 @@ pub enum Target {
     PowerCancel,
     /// Lock, dialogs: the password field.
     Password,
+    /// The repetition of a new password (the system dialog for a new encrypted drive).
+    PasswordAgain,
     /// Lock/login: a user card (index into the users).
     User(usize),
     /// Lock: password ↔ PIN.
@@ -288,6 +293,10 @@ pub enum Target {
     RenameSave,
     /// Rename dialog: cancel.
     RenameCancel,
+    /// The question before signing out or switching users: yes.
+    LeaveConfirm,
+    /// The same question: stay.
+    LeaveCancel,
 }
 
 /// A built tree and what its nodes mean.

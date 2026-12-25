@@ -1,20 +1,20 @@
 //! The network service: state from the kernel, radio switches, the bus side.
 
-use crate::internet::{self, Prober, Target};
-use crate::metric::{self, Candidate, Chooser, Mode};
-use crate::rules::Rules;
+use crate::choice::Choice;
+use crate::internet::{self, Target};
+use crate::metric::Mode;
 use crate::wired::{self, Fixed};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    Forget, Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, NetworkId,
-    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetRule, SetWifi, TryIpv4,
-    WifiRadio, Wired, SERVICE,
+    AppRules, Forget, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, Rates,
+    RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetIpv4, SetIpv6, SetRule, SetWifi, SetWiredSignIn,
+    TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
-use ultar_hal_linux::net::Interfaces;
+use ultar_hal_linux::net::{Interface, Interfaces};
 use ultar_hal_linux::rfkill::{RadioKind, Rfkill};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{store, Bus, Service};
@@ -34,7 +34,7 @@ pub const TICK: Duration = Duration::from_secs(3);
 /// The files of the state directory.
 const SAVED: &str = "net";
 const FIXED: &str = "ipv4";
-const RULES: &str = "rules";
+const FIXED6: &str = "ipv6";
 const RADIOS: [RadioKind; 3] = [RadioKind::Wlan, RadioKind::Bluetooth, RadioKind::Wwan];
 
 /// What is kept across restarts.
@@ -65,23 +65,20 @@ pub struct NetService {
     last: Option<NetState>,
     pub(crate) wifi: crate::calls::WifiSide,
     fixed: Fixed,
-    target: Target,
-    prober: Option<Prober>,
-    /// Which interface carries the internet (calm switching).
-    chooser: Chooser,
-    /// Interfaces whose router had no internet at the last check, and when that was seen.
-    no_internet: Vec<(String, Instant)>,
-    started: Instant,
+    /// Which network carries the internet.
+    choice: Choice,
     /// A configuration on trial (`net.try_ipv4`).
     trial: trial::Trials,
     /// The kernel's barrier (`net.firewall`).
     barrier: crate::firewall::Barrier,
-    /// The person's rules for networks (`net.set_rule`).
-    rules: Rules,
+    /// The person's rules for networks and apps.
+    policy: rules::Policy,
+    six: more::Six,
+    /// The sign-in at a cable (802.1X).
+    cable: more::Cables,
+    /// When the settings service may be asked again (`None`: at once).
+    ask_settings: Option<Instant>,
 }
-
-/// How long a failed internet check counts against an interface before it gets another chance.
-const NO_INTERNET_FOR: Duration = Duration::from_secs(300);
 
 fn outcome(result: Result<(), HalError>) -> NetOutcome {
     match result {
@@ -97,88 +94,33 @@ impl NetService {
         Self {
             interfaces: Interfaces::new(&root),
             barrier: crate::firewall::Barrier::new(&root),
+            six: more::Six::load(&root, &state_dir),
+            policy: rules::Policy::load(&root, &state_dir),
+            ask_settings: None,
+            cable: more::Cables::load(&state_dir),
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
                 .on_kernel(root == std::path::Path::new("/")),
             last: None,
             fixed: store::load(&state_dir.join(FIXED)).unwrap_or_default(),
-            target: Target::parse(internet::DEFAULT_TARGET).unwrap_or(Target {
-                host: "ultar.code-craft.tech".into(),
-                port: 443,
-            }),
-            prober: None,
-            chooser: Chooser::default(),
-            no_internet: Vec::new(),
-            started: Instant::now(),
+            choice: Choice::default(),
             trial: trial::Trials::default(),
-            rules: store::load(&state_dir.join(RULES)).unwrap_or_default(),
             state_dir,
         }
-    }
-
-    /// The interfaces as the choice of the default route sees them.
-    fn candidates(&self) -> Vec<Candidate> {
-        self.interfaces
-            .list()
-            .into_iter()
-            .filter_map(|i| {
-                let v = i.ipv4?;
-                let ssid = self.wifi.link.ssid.as_deref();
-                let rule = self.rules.of(&i.name, i.wireless, ssid);
-                Some(Candidate {
-                    metered: rule.is_some_and(|r| r.metered),
-                    fixed: rule.and_then(|r| r.metric),
-                    usable: i.up && v.address.is_some() && v.gateway.is_some(),
-                    no_internet: self.no_internet.iter().any(|(n, _)| n == &i.name),
-                    name: i.name,
-                    wireless: i.wireless,
-                    speed_mbit: i.speed_mbit,
-                    ..Candidate::default()
-                })
-            })
-            .collect()
-    }
-
-    /// Chooses the interface that carries the internet and gives the kernel the metrics for it
-    /// (on a kernel without them nothing happens). Returns its name.
-    fn steer(&mut self) -> Option<String> {
-        // what the check said about the interface in use
-        let result = self.prober.as_ref().map(Prober::result);
-        if let Some(name) = self.chooser.current().map(str::to_owned) {
-            match result {
-                Some(Internet::LocalOnly) if !self.no_internet.iter().any(|(n, _)| n == &name) => {
-                    self.no_internet.push((name, Instant::now()));
-                }
-                Some(Internet::Connected) => self.no_internet.retain(|(n, _)| n != &name),
-                _ => {}
-            }
-        }
-        self.no_internet
-            .retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
-        let list = self.candidates();
-        let mode = self.chooser.mode; // energy saving (`power.state`)
-        let now = self.started.elapsed().as_millis() as u64;
-        let chosen = self.chooser.choose(&list, mode, now).map(str::to_owned);
-        let kernel = self.interfaces.list();
-        for (name, m) in metric::kernel_metrics(&list, mode, chosen.as_deref()) {
-            let has = kernel
-                .iter()
-                .find(|i| i.name == name)
-                .and_then(|i| i.ipv4.as_ref())
-                .and_then(|v| v.metric);
-            if has.is_some_and(|h| h != m) {
-                let _ = self.interfaces.set_metric(&name, Some(m));
-            }
-        }
-        chosen
     }
 
     /// The address the internet check connects to (`host:port`).
     pub fn with_probe(mut self, target: Option<Target>) -> Self {
         if let Some(t) = target {
-            self.target = t;
+            self.choice.target(t);
         }
+        self
+    }
+
+    /// Where the launcher says which app is which user (`--app-ids`).
+    pub fn with_app_ids(mut self, ids: AppIds) -> Self {
+        self.policy.ids = ids;
         self
     }
 
@@ -203,59 +145,10 @@ impl NetService {
                     .is_some_and(|l| l.state != LinkState::NoCarrier && l.state != LinkState::Off)
             })
             .map(|air| {
-                let negotiated = list
-                    .iter()
-                    .find(|i| i.wireless)
+                let negotiated = (self.wifi.interface(list))
                     .and_then(|i| self.interfaces.wifi_negotiated(&i.name));
                 wired::radio(air, negotiated.as_ref())
             })
-    }
-
-    /// The internet check's answer while a link is connected (`online`); a link without
-    /// connection is offline, a check without answer yet is still checking.
-    fn internet(&self, online: bool) -> Internet {
-        match (&self.prober, online) {
-            (_, false) => Internet::Offline,
-            (Some(p), true) => match p.result() {
-                Internet::Offline => Internet::Checking,
-                r => r,
-            },
-            (None, true) => Internet::Checking,
-        }
-    }
-
-    /// Whether the network that carries the internet is metered by the person's rule: the chosen
-    /// interface, before a choice the first one that is up.
-    fn metered(&self, list: &[ultar_hal_linux::net::Interface]) -> bool {
-        let chosen = self.chooser.current();
-        list.iter()
-            .find(|i| Some(i.name.as_str()) == chosen)
-            .or_else(|| list.iter().find(|i| i.up))
-            .and_then(|i| {
-                let ssid = self.wifi.link.ssid.as_deref();
-                self.rules.of(&i.name, i.wireless, ssid)
-            })
-            .is_some_and(|r| r.metered)
-    }
-
-    /// Keeps `rule` for its network (`net.set_rule`).
-    pub fn set_rule(&mut self, rule: NetworkRule) -> NetOutcome {
-        let mut rules = self.rules.clone();
-        if !rules.set(rule) || store::save(&self.state_dir.join(RULES), &rules).is_err() {
-            return NetOutcome::Failed;
-        }
-        self.rules = rules;
-        NetOutcome::Done
-    }
-
-    /// A Wi-Fi network is forgotten: its rule too.
-    fn forget_rule(&mut self, ssid: String) {
-        let mut rules = self.rules.clone();
-        if rules.drop_of(&NetworkId::Wifi(ssid))
-            && store::save(&self.state_dir.join(RULES), &rules).is_ok()
-        {
-            self.rules = rules;
-        }
     }
 
     /// The calls that answer by themselves: the rules, and all of the Wi-Fi side.
@@ -263,9 +156,18 @@ impl NetService {
         if request.method() == ultar_bus::messages::net::Rules::METHOD {
             let _ = request.respond::<ultar_bus::messages::net::Rules>(|_| {
                 Ok(RulesReply {
-                    rules: self.rules.all(),
+                    rules: self.policy.rules.all(),
                 })
             });
+            return;
+        }
+        if request.method() == Rates::METHOD {
+            let rates = self.choice.rates();
+            let _ = request.respond::<Rates>(|_| Ok(RatesReply { rates }));
+            return;
+        }
+        if request.method() == AppRules::METHOD {
+            let _ = request.respond::<AppRules>(|_| Ok(self.app_rules()));
             return;
         }
         if request.method() == Forget::METHOD {
@@ -296,7 +198,7 @@ impl NetService {
             .map(wired::ethernet)
             .collect();
         let wifi_link = if wifi_present {
-            wired::wifi(list.iter().find(|i| i.wireless), &self.wifi.link, wifi_on)
+            wired::wifi(self.wifi.interface(&list), &self.wifi.link, wifi_on)
                 .or_else(|| wired::wifi(None, &WIFI_PRESENT, wifi_on))
         } else {
             None
@@ -306,7 +208,7 @@ impl NetService {
             .iter()
             .chain(wifi_link.iter())
             .any(|l| l.state == LinkState::Connected);
-        let internet = self.internet(online);
+        let internet = self.choice.internet(online);
         NetState {
             wifi_present,
             wifi_on,
@@ -383,18 +285,31 @@ impl NetService {
 
     pub(crate) fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.read();
+        let list = self.interfaces.list();
+        self.publish_ipv6(&list, bus);
         self.wifi.radio(now.wifi_on);
-        let chosen = self.steer();
-        if let Some(p) = &self.prober {
-            p.network(Self::in_use(&now, chosen.as_deref()));
+        self.wifi.interfaces(&list);
+        self.choice.note();
+        self.count(&list);
+        let candidates = self.candidates(&list);
+        let chosen = self.choice.steer(&self.interfaces, &candidates);
+        self.wifi.follow(chosen.clone(), bus);
+        self.choice.check(Self::in_use(&now, chosen.as_deref()));
+        // a network that is there for its own devices only names no servers for everybody
+        let own = |i: &&Interface| crate::rules::local_only(self.rule(i));
+        let local: Vec<&Interface> = list.iter().filter(own).collect();
+        let everybody = |name: &str| !local.iter().any(|i| i.name == name);
+        let wired = now.ethernet.iter().filter(|l| l.state == LinkState::Connected);
+        let four = wired.filter(|l| everybody(&l.name)).flat_map(|l| l.dns.clone());
+        let six = list.iter().filter(|i| everybody(&i.name)).flat_map(crate::ipv6::dns);
+        let wired_dns: Vec<String> = four.chain(six).collect();
+        let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
+        self.wifi.local = names.collect();
+        let (own, refused) = self.follow_rules(&list);
+        self.wifi.names(wired_dns, own, bus);
+        if refused {
+            bus.log(Record::new(Level::Warn, "netd.rule_refused"));
         }
-        let wired_dns: Vec<String> = now
-            .ethernet
-            .iter()
-            .filter(|l| l.state == LinkState::Connected)
-            .flat_map(|l| l.dns.iter().cloned())
-            .collect();
-        self.wifi.wired_dns(wired_dns, bus);
         if self.last.as_ref() != Some(&now) {
             bus.retain(&now);
             self.last = Some(now);
@@ -408,49 +323,6 @@ impl NetService {
         if store::save(&self.state_dir.join(SAVED), &self.saved).is_err() {
             bus.log(Record::new(Level::Warn, "netd.not_saved"));
         }
-    }
-
-    /// Switches the Wi-Fi radio (and leaves airplane mode when it is switched on).
-    pub fn set_wifi(&mut self, on: bool) -> NetOutcome {
-        let wlan: Vec<_> = self
-            .rfkill
-            .radios()
-            .into_iter()
-            .filter(|r| r.kind == RadioKind::Wlan)
-            .collect();
-        if wlan.is_empty() {
-            return NetOutcome::NoDevice;
-        }
-        if on && wlan.iter().any(|r| r.hard) {
-            return NetOutcome::SwitchOff;
-        }
-        let result = outcome(self.rfkill.set(RadioKind::Wlan, !on));
-        if result == NetOutcome::Done {
-            self.saved.wifi_on = on;
-            if on {
-                self.saved.airplane = false;
-            }
-        }
-        result
-    }
-
-    /// Switches airplane mode: every radio off, or back as wanted before.
-    pub fn set_airplane(&mut self, on: bool) -> NetOutcome {
-        let radios = self.rfkill.radios();
-        if radios.is_empty() {
-            return NetOutcome::NoDevice;
-        }
-        for kind in RADIOS {
-            if !radios.iter().any(|r| r.kind == kind) {
-                continue;
-            }
-            let block = on || (kind == RadioKind::Wlan && !self.saved.wifi_on);
-            if let Err(e) = self.rfkill.set(kind, block) {
-                return outcome(Err(e));
-            }
-        }
-        self.saved.airplane = on;
-        NetOutcome::Done
     }
 }
 
@@ -474,10 +346,11 @@ impl Service for NetService {
             }
         }
         self.wifi.start(bus);
+        self.start_cables(bus);
         self.keep_fixed();
         self.store_fixed(bus);
-        self.prober = Some(Prober::start(self.target.clone()));
-        crate::time::read_setting(bus);
+        self.choice.start();
+        self.read_settings(bus);
         self.publish(bus);
     }
 
@@ -492,12 +365,12 @@ impl Service for NetService {
     fn event(&mut self, event: ultar_bus::RawEvent, bus: &Bus<'_, Self>) {
         if event.topic == ultar_bus::messages::settings::Changed::TOPIC {
             if let Ok(c) = event.decode::<ultar_bus::messages::settings::Changed>() {
-                crate::time::on_setting(&c.key, &c.value);
+                self.on_setting(&c.key, &c.value, bus);
             }
             return;
         }
         if let Some(power) = crate::metric::power_of(&event) {
-            self.chooser.mode = Mode::of_power(&power); // the choice follows at the next look
+            self.choice.mode(Mode::of_power(&power)); // the choice follows at the next look
             return;
         }
         if let Ok(v) = event.decode::<ultar_bus::messages::vpn::VpnState>() {
@@ -538,6 +411,12 @@ impl Service for NetService {
                 outcome
             }),
             m if m == SetRule::METHOD => request.decode::<SetRule>().map(|c| self.set_rule(c.rule)),
+            m if m == SetAppRule::METHOD => request
+                .decode::<SetAppRule>()
+                .map(|c| self.set_app_rule(c.rule)),
+            m if m == SetIpv6::METHOD => request.decode::<SetIpv6>().map(|c| self.set_ipv6(&c)),
+            m if m == SetWiredSignIn::METHOD => (request.decode::<SetWiredSignIn>())
+                .map(|c| self.set_wired_sign_in(c.sign_in, bus)),
             _ => return self.other_request(request, bus),
         };
         match result {
@@ -555,18 +434,26 @@ impl Service for NetService {
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
-        crate::time::read_setting(bus);
+        self.read_settings(bus);
+        self.follow_ipv6(bus);
+        self.follow_cables();
         if self.trial_due(Instant::now()) {
             bus.log(Record::new(Level::Info, "netd.ipv4_taken_back"));
             self.store_fixed(bus);
         }
         self.keep_fixed();
+        self.keep_fixed6(&self.interfaces.list());
         self.publish(bus);
     }
 }
 
 #[path = "trial.rs"]
 mod trial;
+#[path = "service_more.rs"]
+mod more;
+#[path = "service_rules.rs"]
+mod rules;
+pub use rules::AppIds;
 
 #[cfg(test)]
 #[path = "service_tests.rs"]

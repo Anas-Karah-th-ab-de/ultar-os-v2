@@ -238,7 +238,7 @@ pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> 
         if matches!(part, Part::Full | Part::Body | Part::Background) {
             body(b, root, model)?;
             if model.power_menu {
-                quick::power_menu(b, root)?;
+                quick::power_menu(b, root, model)?;
             }
         }
         if matches!(part, Part::Full | Part::Nav) && has_nav(screen) {
@@ -285,9 +285,7 @@ pub fn build_lock(
             ultar_lock_core::Stage::Cover | ultar_lock_core::Stage::Hidden => {
                 lock::cover(b, root, cover)
             }
-            ultar_lock_core::Stage::SignIn | ultar_lock_core::Stage::Checking => {
-                signin::body(b, root, state, now_ms)
-            }
+            _ => signin::body(b, root, state, now_ms),
         }
     })
 }

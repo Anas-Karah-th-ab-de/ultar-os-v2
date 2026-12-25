@@ -3,9 +3,17 @@
 //! whether it lends ([`crate::messages::mesh::Right::Model`], off after pairing).
 
 use crate::message::{Call, Message};
-use crate::messages::llm::ModelClass;
+use crate::messages::llm::{self, ModelClass};
 use crate::messages::mesh::SERVICE;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// How long this device waits for the answer to a [`Think`]: the model of the other device may
+/// have to load there first ([`llm::answer_time`]), and the answer has to come here. A device
+/// that is gone meanwhile is noticed much earlier.
+pub fn answer_time(max_tokens: u32) -> Duration {
+    llm::answer_time(max_tokens) + Duration::from_secs(10)
+}
 
 /// `mesh.think` – let the model of a paired device answer one prompt.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

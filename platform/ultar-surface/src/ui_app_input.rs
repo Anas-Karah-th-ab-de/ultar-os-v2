@@ -19,11 +19,15 @@ pub(super) struct AppInput {
     pub(super) held: bool,
     /// Touch contacts (down, move, up, cancel), oldest first.
     pub(super) touch_events: Vec<UiEvent>,
+    /// What it drags, and what is dragged over it ([`super::drag`]).
+    pub(super) drags: super::drag::Drags,
     /// The app follows the person's look itself (`UiWindow::set_follow_look`).
     pub(super) own_look: bool,
     /// Another device's entry on the clipboard and when the window learnt of it
     /// (`Event::SelectionOrigin`, OFFEN-PLAN 6.10).
     pub(super) origin: Option<(crate::proto::ClipOrigin, std::time::Instant)>,
+    /// Answers for the window's operating tree (`ui_tree.rs`).
+    pub(super) tree: super::tree::TreeTeller,
 }
 
 impl UiWindow {
@@ -79,6 +83,9 @@ impl UiWindow {
     /// Asks the compositor for the clipboard text for the app itself (not for a field);
     /// it arrives with [`UiWindow::take_pasted`].
     pub fn request_paste(&mut self) -> Result<(), ClientError> {
+        if self.app.drags.reading() {
+            return Ok(());
+        }
         self.pasting = Some(Vec::new());
         self.app.paste = true;
         self.client.send(&Request::ReadSelection {

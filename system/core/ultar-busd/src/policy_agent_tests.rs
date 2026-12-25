@@ -27,10 +27,21 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
     for follower in ["system.agentd", "system.voiced"] {
         assert!(policy.may_subscribe(&id(follower), &pattern), "{follower}");
     }
-    // whose notes, flows and settings count is told by the session service alone (5.3a)
+    // whose notes, words, flows and settings count is told by the session service alone (5.3a,
+    // 1.6), whose values the settings are by the settings service
+    for (told, by) in [
+        ("session.state", "system.sessiond"),
+        ("settings.person", "system.settingsd"),
+    ] {
+        let person = Pattern::parse(told).unwrap();
+        assert!(policy.may_subscribe(&id("system.agentd"), &person), "{told}");
+        assert!(policy.may_publish(&id(by), told), "{told}");
+        for other in ["system.agentd", "system.voiced", "system.shell"] {
+            assert!(!policy.may_publish(&id(other), told), "{other} {told}");
+        }
+    }
     let person = Pattern::parse("session.state").unwrap();
-    assert!(policy.may_subscribe(&id("system.agentd"), &person));
-    assert!(!policy.may_publish(&id("system.agentd"), "session.state"));
+    assert!(policy.may_subscribe(&id("system.voiced"), &person));
     // the mesh asks the helper (as a request from outside, see ultar-agentd), never as the lock
     let mesh = id("system.mesh");
     assert!(policy.may_call(&mesh, "agent", "ask"));
@@ -378,5 +389,61 @@ fn only_the_helper_has_the_browser_look_something_up() {
         assert!(!policy.may_call(&id(other), "web", "lookup"), "{other}");
         let offers = policy.may_register(&id(other), "web");
         assert_eq!(offers, other == "app.browser", "{other}");
+    }
+}
+
+/// The question without a password (`sysdialog.consent`) is the helper's alone: whatever needs an
+/// administrator can never be asked the easier way.
+#[test]
+fn only_the_helper_asks_for_a_consent_without_a_password() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "sysdialog", "consent");
+        assert_eq!(may, who.as_str() == "system.agentd", "{who}");
+    }
+}
+
+/// "Was that you?" (`sysdialog.owner`, the PIN of the person in front) is voice control's alone,
+/// and nothing on the bus can tell voice control that the person confirmed (OFFEN-PLAN 5.6).
+#[test]
+fn only_voice_control_doubts_who_is_there_and_only_the_dialog_answers() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        let may = policy.may_call(&who, "sysdialog", "owner");
+        assert_eq!(may, who.as_str() == "system.voiced", "{who}");
+    }
+    // the dialog learns whose PIN it is
+    let person = Pattern::parse("session.state").unwrap();
+    assert!(policy.may_subscribe(&id("system.sysdialog"), &person));
+}
+
+/// "Your usual" (OFFEN-PLAN 5.3b): only the helper asks where the windows stand and has them put
+/// somewhere, and only the shell answers.
+#[test]
+fn only_the_helper_asks_where_the_windows_stand() {
+    let policy = policy();
+    for who in crate::policy_launcher_tests::everyone() {
+        for method in ["places", "arrange"] {
+            let may = policy.may_call(&who, "shell", method);
+            assert_eq!(may, who.as_str() == "system.agentd", "{who} {method}");
+        }
+        let offers = policy.may_register(&who, "shell");
+        assert_eq!(offers, who.as_str() == "system.shell", "{who}");
+    }
+}
+
+/// What the helper proposes by itself (OFFEN-PLAN 5.3b): it alone proposes, and only the shell
+/// shows it and answers "Do it" – no app and no paired device can say yes for the person.
+#[test]
+fn only_the_shell_shows_and_answers_what_the_helper_proposes() {
+    let policy = policy();
+    let topic = "agent.suggestion";
+    let pattern = Pattern::parse(topic).unwrap();
+    for who in crate::policy_launcher_tests::everyone() {
+        let (helper, shell) = (who.as_str() == "system.agentd", who.as_str() == "system.shell");
+        assert_eq!(policy.may_publish(&who, topic), helper, "{who}");
+        assert_eq!(policy.may_subscribe(&who, &pattern), shell, "{who}");
+        let answers = policy.may_call(&who, "agent", "suggestion_answer");
+        assert_eq!(answers, shell, "{who}");
     }
 }

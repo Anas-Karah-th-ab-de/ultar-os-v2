@@ -555,19 +555,30 @@ pub unsafe fn set_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, da
 /// Reads the firmware variable `name` into `buf`; the number of bytes, `None` if it is missing.
 // SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
 pub unsafe fn get_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, buf: &mut [u8]) -> Option<usize> {
-    if rt.is_null() {
-        return None;
-    }
-    let p = (*rt).f[RT_GET_VARIABLE];
+    read_variable(rt, name, guid, buf).ok()
+}
+
+/// `EFI_NOT_FOUND`: there is no such variable.
+pub const NOT_FOUND: Status = 1 << 63 | 14;
+/// `EFI_UNSUPPORTED`: the firmware keeps none.
+const UNSUPPORTED: Status = 1 << 63 | 3;
+
+/// [`get_variable`] that says why there is no answer ([`NOT_FOUND`], or the firmware failed).
+// SAFETY: (caller) with the kernel's page table and interrupts off, as for `reset`.
+pub unsafe fn read_variable(rt: *mut RuntimeServices, name: &str, guid: &Guid, buf: &mut [u8]) -> Result<usize, Status> {
+    let p = if rt.is_null() { 0 } else { (*rt).f[RT_GET_VARIABLE] };
     if p == 0 {
-        return None;
+        return Err(UNSUPPORTED);
     }
     let mut b = [0u16; 64];
     let n = u16z(name, &mut b);
     let mut attr = 0u32;
     let mut len = buf.len();
     let f: extern "efiapi" fn(*const u16, *const Guid, *mut u32, *mut usize, *mut c_void) -> Status = core::mem::transmute(p);
-    (crate::paging::wx::firmware::call(|| f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void)) == 0).then_some(len)
+    match crate::paging::wx::firmware::call(|| f(n, guid, &mut attr, &mut len, buf.as_mut_ptr() as *mut c_void)) {
+        0 => Ok(len),
+        e => Err(e),
+    }
 }
 
 pub fn _unused() -> usize {

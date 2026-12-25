@@ -248,6 +248,25 @@ pub fn dialog_answer(
     ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
 }
 
+/// What the system dialog is asked about an action of the helper: with an administrator's
+/// password, or for the person to allow (`sysdialog.consent`) – read alike, with the same
+/// subject, so a stand-in answers both with [`dialog_answer`]. Which one it was says
+/// `request.method()`.
+pub fn dialog_asked(
+    request: &IncomingRequest,
+) -> Result<ultar_bus::messages::sysdialog::Authenticate, ultar_bus::BusError> {
+    use ultar_bus::messages::sysdialog::{AskConsent, Authenticate};
+    request.decode::<Authenticate>().or_else(|_| {
+        let ask = request.decode::<AskConsent>()?;
+        Ok(Authenticate {
+            app_id: ask.app_id,
+            app_name: ask.app_name,
+            action: ask.subject.text(),
+            subject: Some(ask.subject),
+        })
+    })
+}
+
 /// What a stand-in for the model is asked, whole (`llm.complete`) or piece by piece
 /// (`llm.complete_stream`, as the helper asks this device's model): a stand-in that sends no
 /// pieces answers both alike.

@@ -30,6 +30,7 @@ mod arch;
 mod console;
 mod cred;
 mod crypt;
+mod crypt_laufwerk;
 mod devices;
 mod devnum;
 mod input;
@@ -51,6 +52,7 @@ mod bild;
 mod install;
 mod iommu;
 mod ip6;
+mod karten;
 mod isolation;
 mod itimer;
 mod power;
@@ -224,6 +226,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
     unsafe { efi::medium(image, st) };
+    // SAFETY: as above (the VPN lock of the last run, vpn.rs; after `medium`, which says what was
+    // started).
+    unsafe { vpn::firmware_phase(st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
     // SAFETY: firmware phase; `st` is what the firmware passed.
     unsafe { paging::wx::firmware::read_mat(st) };
@@ -248,6 +253,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         arch::calibrate_tsc();
         bootslot::report();
         panik::melden();
+        vpn::melden();
         let fb = boot.fb.map(|f| (f.base, f.stride as u64 * f.height as u64 * 4));
         // Prozessor-Schutz an: SMEP/SMAP/UMIP (der Kern greift auf Benutzerspeicher nur über die Seitentabelle zu)
         arch::haerten();

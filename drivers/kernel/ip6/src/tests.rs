@@ -6,8 +6,10 @@ use crate::packet::{self, Head};
 use crate::*;
 
 mod auto;
+mod given;
 mod messages;
 mod neighbours;
+mod tunnel;
 
 pub(crate) fn a(s: &str) -> V6 {
     parse_v6(s).unwrap_or_else(|| panic!("{s}"))
@@ -129,7 +131,7 @@ fn random_packets_do_no_harm() {
     let mut next = numbers(7);
     let mut iface = iface::Iface::default();
     iface.start([2, 0, 0, 0, 0, 1], 0, &mut numbers(1));
-    iface.tick(2_000);
+    iface.tick(2_000, &mut next);
     let own = iface.own();
     for round in 0..200_000u64 {
         let len = (next() % 200) as usize;
@@ -156,7 +158,7 @@ fn random_packets_do_no_harm() {
             iface.input(&h, &p[h.body..h.end], [2, 0, 0, 0, 0, 9], 2_000 + round, &mut next);
         }
         if round % 64 == 0 {
-            iface.tick(2_000 + round);
+            iface.tick(2_000 + round, &mut next);
             iface.take_out();
         }
     }

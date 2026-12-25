@@ -37,11 +37,6 @@ impl VolumeService {
     /// arrives with the answer (a refusal leaves it to be offered again).
     pub(crate) fn offer(&mut self, volume: &Volume, bus: &Bus<'_, Self>) {
         let device = volume.device.clone();
-        let name = if volume.label.is_empty() {
-            device.clone()
-        } else {
-            volume.label.clone()
-        };
         self.offered.insert(
             device.clone(),
             Offer {
@@ -49,7 +44,7 @@ impl VolumeService {
                 note: 0,
             },
         );
-        let post = jobs::drive_post(&name);
+        let post = jobs::drive_post(&volume.label);
         let dev = device.clone();
         let started = bus.later(move |client| {
             let note = client.call(&post, CALL_TIME).ok().map(|r| r.id);

@@ -164,6 +164,9 @@ impl DialogProgram {
             if matches!(question, Question::Authenticate(_)) {
                 self.dialogs.admin = self.link.as_ref().and_then(DialogLink::admin);
             }
+            if matches!(question, Question::Owner(_)) {
+                self.dialogs.owner = self.link.as_ref().and_then(DialogLink::owner);
+            }
             self.ask(question, call);
         }
         for key in incoming.resolved {
@@ -185,11 +188,15 @@ impl DialogProgram {
                     reply(call, answer);
                 }
             }
-            DialogEffect::Verify { user, secret } => {
+            DialogEffect::Verify {
+                user,
+                method,
+                secret,
+            } => {
                 let (tx, rx) = channel();
                 let check = link.map(DialogLink::verifier);
                 std::thread::spawn(move || {
-                    let _ = tx.send(check.and_then(|c| c(user, secret)));
+                    let _ = tx.send(check.and_then(|c| c(user, method, secret)));
                 });
                 self.verify = Some(rx);
             }
@@ -214,7 +221,7 @@ impl DialogProgram {
     }
 
     fn action(&mut self, node: NodeId, kind: &ActionKind) -> Vec<DialogEffect> {
-        let field = self.built.password == Some(node);
+        let field = [self.built.password, self.built.again].contains(&Some(node));
         let click = match (self.built.click(node), kind) {
             (Some(click), ActionKind::Activated) => click,
             (None, ActionKind::Submitted) if field => DialogClick::Authenticate,
@@ -240,8 +247,16 @@ impl DialogProgram {
             let _ = ui.set_text(field, "");
             return self.dialogs.submit_passkey(&text).unwrap_or_default();
         }
-        let secret = Secret::new(ui.text(field).unwrap_or_default().to_owned());
-        let _ = ui.set_text(field, "");
+        let mut take = |field: NodeId| {
+            let text = ui.text(field).unwrap_or_default().to_owned();
+            let _ = ui.set_text(field, "");
+            Secret::new(text)
+        };
+        let secret = take(field);
+        if self.dialogs.drive_password_wanted().is_some() {
+            let again = self.built.again.map(&mut take).unwrap_or_default();
+            return self.dialogs.submit_drive_password(secret, &again);
+        }
         self.dialogs.submit_password(secret, now_ms())
     }
 
@@ -263,6 +278,7 @@ impl DialogProgram {
                 .dialogs
                 .wrong_until
                 .map_or(0, |t| t.saturating_sub(now).div_ceil(1000) + 1);
+            let wrong = wrong + u64::from(self.dialogs.drive_problem.map_or(0, |p| p.1));
             (e.id, remaining, self.dialogs.checking, wrong)
         })
     }

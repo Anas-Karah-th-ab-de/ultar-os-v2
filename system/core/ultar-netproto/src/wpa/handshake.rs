@@ -173,10 +173,15 @@ impl Supplicant {
         self.mgmt = mgmt;
         self
     }
+    /// A new sign-in gave another key: the next handshake is made with it.
+    pub fn renew_pmk(&mut self, pmk: Pmk) {
+        self.pmk = pmk;
+    }
     /// Key descriptor version of the frames of this key management.
     fn version(&self) -> u16 {
         match self.mgmt {
-            KeyMgmt::Psk => info::VERSION_2,
+            KeyMgmt::Psk | KeyMgmt::Eap => info::VERSION_2,
+            KeyMgmt::EapSha256 => info::VERSION_3,
             KeyMgmt::Sae => info::VERSION_AKM,
         }
     }

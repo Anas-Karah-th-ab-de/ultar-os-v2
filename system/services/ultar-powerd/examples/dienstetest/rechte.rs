@@ -84,6 +84,20 @@ fn check_once(table: &str, services: &[(String, u32, u32)]) -> Result<(), String
     Ok(())
 }
 
+/// Checks everything that runs now, also a service that a call woke up (one just started may still be
+/// its launcher: it is looked at again).
+pub fn now(admin: &Client) -> Result<(), String> {
+    let source = ultar_hal_system::SystemSource::running();
+    let mut last = String::new();
+    let seen = crate::wait("everything as its file says", || {
+        let table = source.kernel_rights_table();
+        // (`None`: not the Ultar kernel)
+        let ok = table.map_or(Ok(()), |t| check_once(&t, &crate::running(admin)));
+        ok.map_err(|what| last = what).ok()
+    });
+    seen.map_err(|e| format!("{e}: {last}"))
+}
+
 /// Waits until every service that starts with the system has run as its file says (a service just
 /// started may still be its launcher: it is looked at again). Each is checked while it runs: one
 /// that nobody needs has gone to rest a while later (`idle_stop`).

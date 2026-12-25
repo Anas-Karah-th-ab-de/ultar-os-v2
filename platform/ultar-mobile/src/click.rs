@@ -69,6 +69,8 @@ pub enum Click {
     PowerOff,
     /// Power menu: lock the screen now.
     LockNow,
+    /// Power menu: sign out (the open apps are named first), and the answer "yes".
+    SignOut,
     /// Power menu: close it.
     PowerCancel,
     /// Sign-in: check the typed password or PIN.
@@ -77,6 +79,8 @@ pub enum Click {
     Method,
     /// Sign-in: back to the cover.
     SignInBack,
+    /// Sign-in: another person (their place in the list of accounts).
+    SignInUser(usize),
     /// Continue this app on another device (recent apps; the quick tile's arrow: the app
     /// in front).
     MeshSend(String),

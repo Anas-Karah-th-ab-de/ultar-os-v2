@@ -1,7 +1,7 @@
 //! The lock screen program: connected all session (the compositor locks only while a lock
 //! screen client is there, COMPOSITOR.md §8a); shows itself when the session locks, locks on
-//! `lock.lock`, checks the password with `auth.verify` on a worker thread and only then
-//! sends `Unlock`.
+//! `lock.lock`, checks the password with `auth.verify` on a worker thread, asks the session
+//! service to let the person in (`lock_session.rs`) and only then sends `Unlock`.
 
 use super::{AppError, Options};
 use crate::host::{Host, HostEvent};
@@ -22,7 +22,9 @@ use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerActions;
+use ultar_bus::messages::session::{SessionOutcome, SessionState};
 use ultar_bus::messages::settings::Changed;
+use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Event, Request, Role, SurfaceId};
@@ -43,7 +45,7 @@ pub struct LockApp {
     pub(super) ports: Option<BusPorts>,
     endpoint: Option<ServiceEndpoint>,
     posted: Option<TypedSubscription<Posted>>,
-    notes: Notes,
+    pub(super) notes: Notes,
     /// Open checks and questions.
     pub(super) pending: Pending,
     pub(super) clock: Arc<dyn Clock>,
@@ -64,6 +66,12 @@ pub(super) struct Pending {
     pub(super) waiting: Vec<IncomingRequest>,
     /// The running password check.
     pub(super) verify: Option<Receiver<Option<AuthOutcome>>>,
+    /// The session service lets the person in.
+    pub(super) session: Option<Receiver<Option<SessionOutcome>>>,
+    /// The person is let in; the lock lifts at this time at the latest (ms).
+    pub(super) lift: Option<u64>,
+    /// Whose desktop the shell shows.
+    pub(super) shown: Option<String>,
     /// Automatic sign-in waits for the first frame it can unlock.
     pub(super) auto: bool,
     /// Automatic sign-in was decided (the account service and the settings answered).
@@ -90,6 +98,10 @@ pub(super) struct Feeds {
     pub(super) settings_known: bool,
     /// Next try to read the settings (ms since the epoch).
     pub(super) next_settings_ms: u64,
+    /// `session.state`: whose session this is.
+    pub(super) session: Option<TypedSubscription<SessionState>>,
+    /// `shell.person`: whose desktop the shell shows.
+    pub(super) shell: Option<TypedSubscription<ShellPerson>>,
     /// `net.state` (the status icon).
     pub(super) net: Option<TypedSubscription<NetState>>,
     /// `security.state` (the line "Encrypted · start chain checked").
@@ -134,6 +146,9 @@ impl LockApp {
             pending: Pending {
                 waiting: Vec::new(),
                 verify: None,
+                session: None,
+                lift: None,
+                shown: None,
                 auto: false,
                 auto_decided: false,
                 auto_next_ms: 0,
@@ -184,7 +199,7 @@ impl LockApp {
     /// One turn.
     pub fn turn(&mut self) -> Result<(), AppError> {
         // The SOS light needs a finer clock than the usual frame pace.
-        let tick = if self.state.emergency.sos_active() {
+        let tick = if self.state.emergency.sos_active() || self.state.stage == Stage::Opening {
             100
         } else if self.state.stage == Stage::Hidden {
             500
@@ -196,15 +211,7 @@ impl LockApp {
         }
         self.bus()?;
         self.follow_settings();
-        if let Some(rx) = &self.pending.verify {
-            if let Ok(outcome) = rx.try_recv() {
-                self.pending.verify = None;
-                let now = self.clock.now_ms();
-                let effect = self.state.verified(outcome, now);
-                self.run_effect(effect)?;
-                self.show()?;
-            }
-        }
+        self.follow_answers()?;
         self.follow_emergency();
         // The countdown after a wrong password, and once more when it ends: the field and the
         // button are usable again (found on the Ultar kernel: they stayed disabled).
@@ -279,9 +286,10 @@ impl LockApp {
                 self.tell_locked(locked);
                 if locked {
                     self.state.locked();
-                } else {
+                } else if self.pending.waiting.is_empty() {
                     self.state.unlocked();
                 }
+                // (else the echo of the last unlock: somebody asked for the lock since then)
                 self.show()
             }
             HostEvent::Compositor(Event::KeyboardLayouts { names, active }) => {
@@ -422,7 +430,7 @@ impl LockApp {
         self.run_effect(effect)
     }
 
-    fn run_effect(&mut self, effect: Option<LockEffect>) -> Result<(), AppError> {
+    pub(super) fn run_effect(&mut self, effect: Option<LockEffect>) -> Result<(), AppError> {
         match effect {
             Some(LockEffect::Verify {
                 user,
@@ -446,11 +454,8 @@ impl LockApp {
                 // a frame committed after the Unlock locked the session again (found in VMware:
                 // the first right password often ended on the cover).
                 self.state.unlocked();
-                // Who signed in: the session service keeps the person in front.
-                if let Some(user) = self.state.user.as_ref().map(|u| u.name.clone()) {
-                    self.service(LockCall::SignedIn(user));
-                }
             }
+            Some(LockEffect::SignIn { user }) => self.ask_session(user),
             Some(LockEffect::Layout(index)) => {
                 self.host
                     .client

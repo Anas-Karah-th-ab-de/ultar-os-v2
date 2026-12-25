@@ -13,6 +13,8 @@ args = [
     "--bus", "/run/ultar/bus/netd.sock",
     "--state", "/data/ultar/net",
     "--run", "/run/ultar/net",
+    # which app is which user (the launcher's list): the rules per app, net.set_app_rule
+    "--app-ids", "/run/ultar/launcher/app-ids.toml", "--app-ids-owner", "805", "--app-uids", "20000-49999",
     "--log-socket", "/run/ultar/log/netd.sock",
 ]
 user = 826

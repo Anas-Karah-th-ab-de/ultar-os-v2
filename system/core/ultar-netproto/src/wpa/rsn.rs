@@ -3,7 +3,7 @@
 //! cipher of the network - CCMP, or TKIP in a WPA/WPA2 mixed network -,
 //! AKM 00-0F-AC:2, no management frame protection).
 
-use super::WpaError;
+use super::{KeyMgmt, WpaError};
 
 /// The IEEE 802.11 suite selector prefix.
 pub const OUI: [u8; 3] = [0x00, 0x0f, 0xac];
@@ -26,8 +26,10 @@ pub enum Cipher {
 /// An authentication and key management suite.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Akm {
-    /// 802.1X (enterprise; types 1, 3, 5, 11, 12, 13).
+    /// 802.1X (enterprise; type 1, and what this release does not speak: 3, 11, 12, 13).
     Ieee8021x,
+    /// 802.1X with SHA-256 (WPA3-Enterprise; 00-0F-AC:5).
+    Ieee8021xSha256,
     /// Pre-shared key (00-0F-AC:2).
     Psk,
     /// Pre-shared key with SHA-256 (00-0F-AC:6).
@@ -68,7 +70,10 @@ fn cipher(b: &[u8]) -> Cipher {
 
 fn akm(b: &[u8]) -> Akm {
     match suite(b) {
-        Some(1 | 3 | 5 | 11 | 12 | 13) => Akm::Ieee8021x,
+        Some(1) => Akm::Ieee8021x,
+        Some(5) => Akm::Ieee8021xSha256,
+        // (fast transition, Suite B: a sign-in as well, but not one this release can do)
+        Some(t @ (3 | 11 | 12 | 13)) => Akm::Other(t),
         Some(2) => Akm::Psk,
         Some(6) => Akm::PskSha256,
         Some(8) => Akm::Sae,
@@ -172,6 +177,58 @@ impl RsnInfo {
     }
 }
 
+impl RsnInfo {
+    /// The network asks for a sign-in.
+    pub fn asks_sign_in(&self) -> bool {
+        let of_8021x = |a: &Akm| {
+            matches!(
+                a,
+                Akm::Ieee8021x | Akm::Ieee8021xSha256 | Akm::Other(3 | 11 | 12 | 13)
+            )
+        };
+        self.akms.iter().any(of_8021x)
+    }
+
+    /// How this supplicant signs in here (`None`: only in ways it does not speak): with the older
+    /// key management as long as the network does not demand protected management frames, else
+    /// with the newer one and the protection.
+    pub fn enterprise(&self) -> Option<KeyMgmt> {
+        let group = matches!(self.group, Cipher::Ccmp | Cipher::Tkip);
+        if !group || !self.pairwise.contains(&Cipher::Ccmp) {
+            return None;
+        }
+        let newer = self.akms.contains(&Akm::Ieee8021xSha256)
+            && self.caps & MFPC != 0
+            && matches!(self.group_mgmt, None | Some(6));
+        if self.akms.contains(&Akm::Ieee8021x) && !self.mfp_required() {
+            Some(KeyMgmt::Eap)
+        } else {
+            newer.then_some(KeyMgmt::EapSha256)
+        }
+    }
+}
+
+/// The RSN element this supplicant sends to a network with a sign-in whose own element is `ap_rsn`:
+/// its group cipher, CCMP pairwise, the key management `mgmt` ([`RsnInfo::enterprise`]); the newer
+/// one with management frame protection required and BIP-CMAC-128.
+pub fn supplicant_element_eap(ap_rsn: &[u8], mgmt: KeyMgmt) -> Vec<u8> {
+    let mut e = supplicant_element_matching(ap_rsn);
+    // the key management suite is the last but the capabilities
+    let at = e.len() - 3;
+    if mgmt == KeyMgmt::EapSha256 {
+        e[at] = 5;
+        e.truncate(at + 1);
+        e.extend_from_slice(&(MFPC | MFPR).to_le_bytes());
+        e.extend_from_slice(&[0, 0]);
+        e.extend_from_slice(&OUI);
+        e.push(6);
+        e[1] = (e.len() - 2) as u8;
+    } else {
+        e[at] = 1;
+    }
+    e
+}
+
 /// The RSN element this supplicant sends for WPA3-Personal: CCMP group and pairwise, SAE,
 /// management frame protection capable and required, no PMKID, BIP-CMAC-128.
 pub fn supplicant_element_sae() -> Vec<u8> {
@@ -227,6 +284,45 @@ fn supplicant_element_for(group: Cipher) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A network's element: the key management `akms`, the capabilities, CCMP.
+    fn offer(akms: &[u8], caps: u16) -> Vec<u8> {
+        let mut e = vec![48, 0, 1, 0, 0, 0x0f, 0xac, 4, 1, 0, 0, 0x0f, 0xac, 4];
+        e.extend_from_slice(&[akms.len() as u8, 0]);
+        for a in akms {
+            e.extend_from_slice(&[0, 0x0f, 0xac, *a]);
+        }
+        e.extend_from_slice(&caps.to_le_bytes());
+        e[1] = (e.len() - 2) as u8;
+        e
+    }
+
+    #[test]
+    fn networks_with_a_sign_in() {
+        let how = |akms: &[u8], caps| RsnInfo::parse(&offer(akms, caps)).unwrap();
+        for (akms, caps, want) in [
+            (&[1][..], 0, Some(KeyMgmt::Eap)),
+            (&[1, 5], MFPC, Some(KeyMgmt::Eap)),
+            (&[1, 5], MFPC | MFPR, Some(KeyMgmt::EapSha256)),
+            (&[5], MFPC, Some(KeyMgmt::EapSha256)),
+            (&[5], 0, None),
+            (&[3], 0, None),
+            (&[12], MFPC | MFPR, None),
+        ] {
+            let r = how(akms, caps);
+            assert!(r.asks_sign_in());
+            assert_eq!(r.enterprise(), want, "{akms:?} {caps:x}");
+        }
+        assert!(!how(&[2], 0).asks_sign_in() && how(&[2], 0).enterprise().is_none());
+        // what is sent back reads as what was chosen
+        for mgmt in [KeyMgmt::Eap, KeyMgmt::EapSha256] {
+            let own = supplicant_element_eap(&offer(&[1, 5], MFPC), mgmt);
+            let r = RsnInfo::parse(&own).unwrap();
+            assert_eq!((r.akms.len(), r.enterprise()), (1, Some(mgmt)));
+            assert_eq!(r.mfp_required(), mgmt == KeyMgmt::EapSha256);
+            assert_eq!(r.group_mgmt, (mgmt == KeyMgmt::EapSha256).then_some(6));
+        }
+    }
 
     #[test]
     fn parses_offers_and_builds_the_own_element() {
