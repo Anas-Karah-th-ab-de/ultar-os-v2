@@ -122,6 +122,9 @@ pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i
     if !(1..32).contains(&group) {
         return Some(-22);
     }
+    if opt == 1 && is_generic(&p) && !crate::genl::may_listen() {
+        return Some(-1); // EPERM
+    }
     for s in SOCKETS.lock().iter_mut().filter(|s| core::ptr::eq(s.pipe.as_ptr(), Arc::as_ptr(&p))) {
         if opt == 1 {
             s.groups |= 1 << group;

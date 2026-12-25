@@ -186,10 +186,12 @@ pub fn run(data: &[u8]) {
     let route = rtnl::socket(SOCK_RAW_CLOEXEC, 0);
     let generic = rtnl::socket(SOCK_RAW_CLOEXEC, GENERIC);
     assert!(route >= 0 && generic >= 0, "sockets {route} {generic}");
-    // the generic socket joins the groups scan (1) and mlme (2)
+    // the generic socket joins the groups scan (1) and mlme (2); from a cell it may not
+    let joined = if flags & 1 != 0 { 0 } else { -1 };
     for group in [1u32, 2] {
         netlink::set_memory(&group.to_le_bytes());
-        assert_eq!(rtnl::setsockopt(generic as u64, 270, 1, 0x1000, 4), Some(0));
+        let answer = rtnl::setsockopt(generic as u64, 270, 1, 0x1000, 4);
+        assert_eq!(answer, Some(joined));
     }
     for (control, bytes) in pieces(data.get(1..).unwrap_or_default()) {
         if control & 0x10 != 0 {

@@ -227,6 +227,29 @@ fn only_who_manages_the_network_commands_the_card() {
 }
 
 #[test]
+fn only_who_manages_the_network_hears_the_card() {
+    use crate::isolation::calls::HOLDS;
+    use std::sync::atomic::Ordering::Relaxed;
+    let _one = world(None);
+    let join = || {
+        let fd = rtnl::socket(3 | 0x80000, 16) as u64;
+        netlink::set_memory(&genl::GRP_MLME.to_le_bytes());
+        (fd, rtnl::setsockopt(fd, 270, 1, 0x1000, 4))
+    };
+    HOLDS.store(false, Relaxed);
+    let (stranger, refused) = join();
+    HOLDS.store(true, Relaxed);
+    let (service, joined) = join();
+    assert_eq!((refused, joined), (Some(EPERM.into()), Some(0)));
+    // the end of a link is told to the one who may hear it
+    let end = wlan::Event::Disconnected { reason: 3, by_ap: true };
+    CARD.lock().events.push_back(end);
+    genl::poll();
+    let heard = |fd| netlink::queue(fd).unwrap().packets.lock().len();
+    assert_eq!((heard(stranger), heard(service)), (0, 1));
+}
+
+#[test]
 fn a_cell_sees_no_card() {
     let _one = world(None);
     netlink::isolation::net::NS.store(7, std::sync::atomic::Ordering::Relaxed);

@@ -208,18 +208,21 @@ fn wlan_index() -> Option<u32> {
     crate::driver::NET.lock().iter().position(|d| d.name() == "wlan0").map(|i| i as u32 + 2)
 }
 
-/// Ob der Aufrufer die Karte überhaupt sieht: sie gehört dem ersten Netz-Namensraum, keiner Zelle.
-fn card_here() -> bool {
+/// Ob der Aufrufer im ersten Netz-Namensraum ist: ihm gehört die Karte, keiner Zelle.
+fn at_home() -> bool {
     use crate::isolation::net::{NetView, HOST};
-    NetView::current().ns == HOST && wlan_index().is_some()
+    NetView::current().ns == HOST
 }
 
-/// Ob er diesen Befehl geben darf. Wie bei Linux steuert die Karte nur, wer das Netz verwalten darf.
-/// Auch die Netze ringsum und der Zugangspunkt der Verbindung sind nur für ihn: sie verraten den Ort.
-/// Jedem steht offen, welche WLAN-Karte es gibt.
-fn may(command: u8) -> bool {
-    use crate::isolation::{calls, rights::Rights};
-    command == cmd::GET_INTERFACE || calls::holds(Rights::NET_ADMIN)
+/// Ob er das Netz verwalten darf. Wie bei Linux steuert nur er die Karte. Auch die Netze ringsum und
+/// der Zugangspunkt der Verbindung sind nur für ihn: sie verraten den Ort.
+fn manages() -> bool {
+    crate::isolation::calls::holds(crate::isolation::rights::Rights::NET_ADMIN)
+}
+
+/// Ob er die Ereignisse der Karte hören darf (einer Gruppe beitreten): sie nennen den Zugangspunkt.
+pub fn may_listen() -> bool {
+    at_home() && manages()
 }
 
 /// Eine Anfrage an einen Generic-Netlink-Socket (`p`, Port `port`); Antworten in `out`.
@@ -236,8 +239,9 @@ pub fn request(p: &alloc::sync::Arc<Pipe>, data: &[u8], port: u32, out: &mut Vec
     let dump = flags & NLM_F_DUMP == NLM_F_DUMP;
     let r = match typ {
         GENL_ID_CTRL if command == ctrl::CMD_GETFAMILY => family(a, seq, port, out),
-        NL80211_ID if !card_here() => Err(ENODEV),
-        NL80211_ID if !may(command) => Err(EPERM),
+        NL80211_ID if !at_home() || wlan_index().is_none() => Err(ENODEV),
+        // (welche WLAN-Karte es gibt, darf jeder wissen)
+        NL80211_ID if command != cmd::GET_INTERFACE && !manages() => Err(EPERM),
         NL80211_ID => {
             end_with(OWNER.lock());
             nl80211(p, command, a, dump, seq, port, out)
@@ -268,7 +272,7 @@ fn family(a: &[u8], seq: u32, port: u32, out: &mut Vec<u8>) -> Result<Reply, i32
     let name = name.split(|b| *b == 0).next().unwrap_or(&[]);
     let (id, groups): (u16, &[(&str, u32)]) = match name {
         b"nlctrl" => (GENL_ID_CTRL, &[]),
-        b"nl80211" if card_here() => (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)]),
+        b"nl80211" if at_home() && wlan_index().is_some() => (NL80211_ID, &[("scan", GRP_SCAN), ("mlme", GRP_MLME)]),
         _ => return Err(ENOENT),
     };
     let mut list = Vec::new();
