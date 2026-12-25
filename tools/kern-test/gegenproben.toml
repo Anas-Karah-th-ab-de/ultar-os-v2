@@ -270,6 +270,14 @@ neu = 'while let Some(i) = self.devs.iter().position(|d| d.place.below(place) &&
 rot = 'FAIL  usb-treiber: geraet weg'
 
 [[probe]]
+tor = ["USB-TREIBER (ton)"]
+fehler = "the driver process sends silence to a USB sound card"
+datei = "system/services/ultar-usbtreiber/src/ton.rs"
+alt = 'conv::to_wire_as(&card, alt.channels, alt.subslot, &mut wire);'
+neu = 'conv::to_wire_as(&vec![Default::default(); card.len()], alt.channels, alt.subslot, &mut wire);'
+rot = 'FAIL  usb-treiber ton: (only|no 440 Hz)'
+
+[[probe]]
 tor = ["TON-TREIBER"]
 fehler = "the driver process plays silence"
 datei = "system/services/ultar-tontreiber/src/hda.rs"

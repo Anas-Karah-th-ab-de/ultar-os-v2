@@ -252,7 +252,8 @@ tor "NETZ-TREIBER (igb)" 22 braucht=kern,programme -- netz_karte igb
 # the HDA sound card (sound both ways over the sound bridge, 440 Hz in what the card played); the virtio-gpu screen (the
 # console on the kernel's picture memory, a mode change); a disk (the block bridge and the processor on loan, with one
 # processor and with two; virtio-blk, NVMe, AHCI). Each with the counter-check without VT-d
-tor USB-TREIBER 130 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
+tor USB-TREIBER 130 braucht=kern,programme -- env TEILE=rest bash tools/kern-test/usb-treiber.sh
+tor "USB-TREIBER (ton)" 25 allein braucht=kern,programme -- env TEILE=ton USB_TREIBER_LOG=out/usb-treiber-ton.log bash tools/kern-test/usb-treiber.sh
 tor TON-TREIBER 27 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
 tor ANZEIGE-TREIBER 34 braucht=kern,programme -- bash tools/kern-test/anzeige-treiber.sh
 tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
