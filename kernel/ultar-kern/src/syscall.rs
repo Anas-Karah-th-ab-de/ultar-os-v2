@@ -2312,12 +2312,12 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
         crate::ofile::removed(&nl.host);
     });
     let made = if tmp {
-        crate::isolation::tmpfs::symlink(&nl.host, target)
+        crate::isolation::tmpfs::symlink(&nl.host, target).then_some(()).ok_or(-EEXIST)
     } else {
         fs::disk_symlink(&nl.host, target, owner)
     };
-    if !made {
-        return -EEXIST;
+    if let Err(e) = made {
+        return e;
     }
     if tmp {
         crate::perm::moved(&ol.host, &nl.host);

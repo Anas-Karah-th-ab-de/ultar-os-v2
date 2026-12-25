@@ -549,20 +549,13 @@ pub fn sys_symlink(target: u64, dirfd: i64, linkpath: u64) -> i64 {
     if let Err(e) = crate::perm::may_create(&loc.host) {
         return e;
     }
-    let made = if disk {
-        fs::disk_symlink(&loc.host, &target, owner)
-    } else {
-        tmpfs::symlink(&loc.host, &target)
-    };
-    if made {
-        // (a link on a disk has its owner in its inode)
-        if !disk {
-            crate::perm::created(&loc.host, crate::perm::S_IFLNK, 0o777);
-        }
-        0
-    } else if disk {
-        -EROFS
-    } else {
-        -EEXIST
+    if disk {
+        // (its owner stands in its inode)
+        return fs::disk_symlink(&loc.host, &target, owner).err().unwrap_or(0);
     }
+    if !tmpfs::symlink(&loc.host, &target) {
+        return -EEXIST;
+    }
+    crate::perm::created(&loc.host, crate::perm::S_IFLNK, 0o777);
+    0
 }
