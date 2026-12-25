@@ -103,7 +103,7 @@ def stays(air, card, logs, one, two):
     strength(air, one, two)
     s = Station(card, logs, "aus", "stays")
     right(s.at(one, 60), "switch off: joins the access point that is heard better", read(s.log)[-400:])
-    heard = card.heard()
+    heard = card.heard(4)  # (a beacon every 100 ms, a look at a channel is shorter)
     dbm = [heard.get(t.card.mac, (0, 0))[0] for t in (one, two)]
     right(dbm == [-50, -82], "the station hears both as they are set", str(dbm))
     strength(air, two, one)

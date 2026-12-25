@@ -17,7 +17,7 @@ REGISTER, FRAME, SENT, NEW_RADIO = 1, 2, 3, 4  # HWSIM_CMD_REGISTER, …_FRAME, 
 RECEIVER, SENDER, BYTES, FLAGS, RATE, SIGNAL, TRIES, COOKIE = range(1, 9)  # HWSIM_ATTR_…
 REG_CUSTOM_REG, DESTROY_ON_CLOSE, FREQ = 12, 16, 19
 RECEIPT = 1 << 2  # HWSIM_TX_STAT_ACK
-GET_INTERFACE, GET_SCAN, SET_WIPHY_NETNS = 5, 32, 49  # NL80211_CMD_…
+GET_INTERFACE, GET_SCAN, SCAN, SET_WIPHY_NETNS = 5, 32, 33, 49  # NL80211_CMD_…
 WIPHY, IFINDEX, IFNAME, MAC, BSS, PID = 1, 3, 4, 6, 47, 82  # NL80211_ATTR_…
 wrong, started = [], []
 
@@ -80,10 +80,18 @@ class Genl:
         word = lambda a, kind: struct.unpack("I", a[kind])[0]  # noqa: E731
         return sorted((a[IFNAME].rstrip(b"\0").decode(), word(a, WIPHY), word(a, IFINDEX), a[MAC]) for a in found if IFNAME in a)
 
-    def heard(self):
-        """The networks a card of this namespace found last: signal (dBm), MHz and elements by access point."""
+    def heard(self, scans=0):
+        """The networks a card of this namespace found last, or in this many searches from now on: signal (dBm), MHz and
+        elements by access point."""
         (_, _, index, _), = self.cards()
-        found = self.call(self.family("nl80211"), GET_SCAN, attr(IFINDEX, struct.pack("I", index)), flags=0x301)
+        me, nl80211 = attr(IFINDEX, struct.pack("I", index)), self.family("nl80211")
+        for _ in range(scans):
+            try:
+                self.call(nl80211, SCAN, me)
+            except OSError:  # (one is under way)
+                pass
+            time.sleep(4)
+        found = self.call(nl80211, GET_SCAN, me, flags=0x301)
         all_ = [attrs(a[BSS]) for a in found if BSS in a]
         return {b[1].hex(":"): (struct.unpack("i", b[7])[0] / 100, struct.unpack("I", b[2])[0], b.get(6, b"")) for b in all_}
 
@@ -104,14 +112,14 @@ class Card:
             started.append(subprocess.Popen([*self.inside, *command], stdout=out, stderr=out))
         return started[-1]
 
-    def heard(self):
+    def heard(self, scans=0):
         """[`Genl.heard`] of this card."""
         if not self.holder:
-            return Genl().heard()
+            return Genl().heard(scans)
         with open("/proc/self/ns/net", encoding="ascii") as mine, open(f"/proc/{self.holder.pid}/ns/net", encoding="ascii") as there:
             os.setns(there.fileno(), os.CLONE_NEWNET)
             try:
-                return Genl().heard()
+                return Genl().heard(scans)
             finally:
                 os.setns(mine.fileno(), os.CLONE_NEWNET)
 
@@ -201,6 +209,10 @@ def make(count, rules):
     for c in cards:
         for name in ("lo", c.name):
             c.run("ip", "link", "set", name, "up").check_returncode()
+        # a card without an address hears the answer of a DHCP server only if Linux does not ask for a way back to it
+        # (Ubuntu's rp_filter; in these namespaces only)
+        for name in ("all", c.name):
+            c.run("sh", "-c", f"echo 0 > /proc/sys/net/ipv4/conf/{name}/rp_filter").check_returncode()
     return air, cards
 
 
