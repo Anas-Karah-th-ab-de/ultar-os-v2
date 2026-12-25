@@ -333,7 +333,7 @@ jobs:
         with:
           clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
       - name: Computer of this job (own build runner or hosted; packages)
-        run: bash tools/ci/bau-rechner.sh mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode build-essential
+        run: bash tools/ci/bau-rechner.sh mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode softhsm2 opensc libengine-pkcs11-openssl build-essential
 
       - name: Rust toolchain
         run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 rustfmt clippy
@@ -356,7 +356,7 @@ jobs:
 
       - name: Signing chain with throw-away keys (update through the portal, installation media)
         run: |
-          SIGND=out/release-ci/ultar-signd bash tools/release/sign-chain-staging.sh | tee out/sign-chain-staging.log
+          PFLICHT=1 SIGND=out/release-ci/ultar-signd bash tools/release/sign-chain-staging.sh | tee out/sign-chain-staging.log
           grep -q "^SIGN-CHAIN-STAGING: ALLES OK" out/sign-chain-staging.log
 
       - name: Portal agent (store, components, refused requests) with the stand-in signer

@@ -38,7 +38,11 @@ fn sending_paying_and_deleting_always_ask_first() {
 /// of 1.7 billion parameters, 25.12.2026: it asked for `screen_lock` and told the person it was done.
 #[test]
 fn an_unknown_tool_is_answered_with_the_names_like_it() {
-    let near = |name: &str| unknown(name).split_once("like it: ").map(|n| n.1.to_owned());
+    let near = |name: &str| {
+        unknown(name)
+            .split_once("like it: ")
+            .map(|n| n.1.to_owned())
+    };
     assert!(near("screen_lock").unwrap().starts_with("lock, "));
     assert!(near("Volume_Set").unwrap().starts_with("set_volume"));
     assert!(near("set_nothing_known").unwrap().split(", ").count() <= NEAR);

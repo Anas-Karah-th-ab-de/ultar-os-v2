@@ -24,6 +24,7 @@ fn list(book: &Book) -> MemoryList {
         id,
         at: n.at,
         text: n.text,
+        used: n.used,
     });
     let tasks = book.tasks().into_iter().map(|(id, t)| MemoryTask {
         id,

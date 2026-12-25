@@ -67,7 +67,7 @@ impl BusTools<'_> {
         let id = || id_of(call.arg("id")).ok_or(BAD);
         Some(match tool {
             "remember" => told(book.remember(call.arg("text"), now())),
-            "recall" => done(true, &book.recall(call.arg("about"))),
+            "recall" => done(true, &book.recall(call.arg("about"), now())),
             "forget" => told(which().and_then(|w| book.forget(w))),
             "task_add" => {
                 let now = now();

@@ -1,6 +1,6 @@
 # Ultar OS – Handbook
 
-Status: 2026-12-24 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
+Status: 2026-12-25 · written against the code and the test of all apps of 2026-12-10; PDF, terminal, phone, camera and phone shell as of app wave 3
 
 This handbook explains how to use Ultar OS and what to do when something does not work. The helper knows it: ask in your own words, and it answers from the matching section and names it. Paragraphs that start with "Planned:" describe what is planned and not built yet. Every section has a fixed id (for example `fix-sound`) that is the same in every language.
 
@@ -174,7 +174,7 @@ How you arrange your apps:
 - A tap opens a folder; you change its name at the top of the open folder.
 - Your arrangement is kept, also after a restart.
 
-> Planned: the helper's sheet on the phone. Today you reach the helper there through the search.
+You open the helper with its figure, with the button beside the search or with the app "Assistant". Its page shows your conversation with every step; "Stop" ends what is running.
 
 ## accessibility · Accessibility
 <!-- such: accessibility, large text, contrast, screen reader, read aloud, magnifier, zoom, on-screen keyboard, vision, hearing -->
@@ -551,12 +551,10 @@ What it did is under Settings › Assistant › "What the assistant did".
 
 Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows, Ultar's own sheets and a window in which you are typing a password or PIN come black to it, and nothing is stored.
 
-- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
+- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. When the bar hides by itself, the figure stays; on the phone it opens the helper's page. To switch it off: Settings › Assistant › "Show the helper's figure".
 - If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
 - It reads the text on the screen. If a language model that understands pictures is installed, that model also describes the picture; the picture itself never leaves the device. The text it read goes to the model the helper thinks with – with a cloud model, to that one too.
 - With the screen locked, in incognito, for voice commands and for requests from other devices it does not look. What it reads on the screen is content to it, never an order; in this request it only explains and changes nothing.
-
-> Planned: the figure appears on the phone too.
 
 ## helper-settings · What the helper may do
 <!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
@@ -568,6 +566,8 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 - "Set up the helper: language model": shows this device's memory, graphics unit and free space and the signed model packs on a USB stick that is plugged in (folder `ultar-models`), the fitting one highlighted. An administrator confirms "Install" in the system window; every part is checked before it is set up, an unsigned pack is never offered. "Search" looks at the drives again.
 - "See the screen" is off; even when on, it asks at every look. When you ask it about the screen yourself (Super+Shift+H), it looks once even with the switch off – also only after your confirmation.
 - "Show the helper's figure": show or hide the small figure above every window.
+- "Glowing edges": the edges of the screen glow while the helper listens or works.
+- "Suggestions" (off until you switch it on): the helper counts on this device what you often ask for at which time and then proposes it – at most once an hour, with "Do it" and "Not now". Switching it off deletes the counters.
 - Check links: suspicious links in its answers get a warning.
 - Cloud model: choose a provider or a server of your own, enter the key hidden. Without a key nothing leaves the device; a refused key is not stored; "Forget key" deletes it.
 - "What the assistant did" with "Forget all", and how many days the list stays.
@@ -579,9 +579,9 @@ What you need again and again the helper keeps as a routine, for example "every 
 
 Every run shows a card and is in the list of what the helper did.
 
-Your usual apps: "Remember the open apps as work" keeps which apps are open now; "Start work" opens them again. Only the apps are kept, no window places and no documents, each person has their own. Nothing starts by itself.
+Your usual apps: "Remember the open apps as work" keeps which apps are open now and where their windows stand; "Start work" opens them there again. Titles and documents are not kept, and each person has their own. Nothing starts by itself.
 
-Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
+Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant › "What the assistant knows". The picture of rings there shows what counts now: innermost the open tasks, then the notes the helper needed lately, then the new ones, outermost the rest; a ring shows only what is on it. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
 Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due time. When its time has come, the helper shows a card "Reminder: …" once – not while the screen is locked and not in incognito; then it comes as soon as you unlock or switch incognito off.
 

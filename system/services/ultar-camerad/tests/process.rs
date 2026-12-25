@@ -364,7 +364,8 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
 /// and whether the answers wait.
 fn always(world: &World) -> (Arc<AtomicUsize>, Arc<AtomicBool>) {
     let (asked, hold) = (Arc::default(), Arc::default());
-    let (count, held): (Arc<AtomicUsize>, Arc<AtomicBool>) = (Arc::clone(&asked), Arc::clone(&hold));
+    let (count, held): (Arc<AtomicUsize>, Arc<AtomicBool>) =
+        (Arc::clone(&asked), Arc::clone(&hold));
     world.serve("system.sysdialog", "sysdialog", move |request| {
         count.fetch_add(1, Ordering::SeqCst);
         while held.load(Ordering::SeqCst) {

@@ -81,10 +81,18 @@ impl FakeConnect {
     }
 
     fn set_hotspot(&self, set: SetHotspot) -> PortResult<()> {
-        let SetHotspot { on, settings, password } = set;
+        let SetHotspot {
+            on,
+            settings,
+            password,
+        } = set;
         let named = settings.clone().unwrap_or_default();
         let on_card = named.interface.unwrap_or_default();
-        let secret = if password.is_some() { " new password" } else { "" };
+        let secret = if password.is_some() {
+            " new password"
+        } else {
+            ""
+        };
         self.change(format!(
             "net.set_hotspot {on} {on_card} {:?} {:?} lan={} start={}{secret}",
             named.ssid, named.band, named.lan, named.at_start
@@ -264,7 +272,14 @@ impl ConnectPort for FakeConnect {
 
     fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
         self.change("net.hotspot_password".into())?;
-        Ok(self.0.borrow().system.connect.rules.hotspot_password.clone())
+        Ok(self
+            .0
+            .borrow()
+            .system
+            .connect
+            .rules
+            .hotspot_password
+            .clone())
     }
 
     fn sound_routes(&mut self) -> PortResult<RoutesReply> {

@@ -1,6 +1,6 @@
 # Start, Update und Secure Boot
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler, Verantwortliche für Startkette und Updates
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Entwickler, Verantwortliche für Startkette und Updates
 
 ## Zweck
 
@@ -28,7 +28,8 @@ flowchart LR
 ```
 
 - Der Lader verweigert Kerne unter der **Rückfallgrenze**. Sie steht in einer UEFI-Variable und im TPM; es gilt der höhere Wert.
-  Das TPM übernimmt eine neue Grenze sofort ganz (QEMU, 24.12.2026; mit Intel PTT am Gerät offen, OFFEN-PLAN 7.26).
+  Das TPM übernimmt eine neue Grenze sofort ganz (QEMU, 24.12.2026). Am Referenzgerät stand sie am 25.12.2026 nach der Installation
+  richtig im Sicherheitsbaustein (Intel PTT, `tools/kern-test/tpmnv.py --geraet`).
 - Der Kern hängt die Systempartition nur geprüft ein, jeder 4-KiB-Block einzeln.
 - Ein Messfehler mit vorhandenem TPM verhindert den Start.
 
@@ -47,6 +48,13 @@ flowchart LR
 4. Gegenprobe: Ein unsigniertes EFI-Programm muss abgewiesen werden.
 
 Der Ablauf für das Referenzgerät samt Firmware-Eigenheiten steht in [secure-boot.md](../archiv/integration/secure-boot.md).
+
+## Gerätekennung
+
+Jede Installation hat ein zufälliges Geheimnis. Daraus entstehen der Gerätecode (`UGK-…`) und eine eigene Kennung je App. Mit TPM liegt das
+Geheimnis verschlüsselt auf der Platte, und den Schlüssel dazu hält nur das TPM dieses Rechners: Eine Kopie der Platte öffnet es nicht. Der
+Code ist ein Name, kein Beweis. Für verkaufte Geräte stellt `tools/fertigung` eine Urkunde aus; dafür fehlt die Hersteller-Wurzel des Inhabers.
+Beleg: QEMU/KVM, 25.12.2026 (21 Prüfungen über neun Starts); Gerät offen (OFFEN-PLAN 7.17).
 
 ## Fallstricke
 
@@ -67,6 +75,7 @@ Update-Bündel tragen noch denselben Online-Schlüssel (OFFEN-PLAN 7.34).
 tools/kern-test/ab-test.sh            # Update, Rückfall, Rettung
 tools/kern-test/secureboot.sh         # Secure Boot und TPM in QEMU
 tools/kern-test/seal-e2e.sh           # Datenschlüssel im TPM
+tools/kern-test/ident-tpm.sh          # Gerätekennung im TPM
 tools/kern-test/lebenszyklus.sh       # ganzer Ablauf auf einer Platte
 tools/geraet-lebenszyklus/            # derselbe Ablauf am Gerät
 ```
@@ -78,4 +87,4 @@ mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach 
 
 [A/B-Start und Formate](../archiv/integration/boot-ab.md) · [Secure Boot](../archiv/integration/secure-boot.md) ·
 [Verity](../archiv/integration/verity-start.md) · [Installer](../archiv/integration/installer-boot.md) ·
-[Format des Update-Bündels](../archiv/SYSTEM-UPDATE.md)
+[Gerätekennung](../archiv/DEVICE-IDENTITY.md) · [Format des Update-Bündels](../archiv/SYSTEM-UPDATE.md)

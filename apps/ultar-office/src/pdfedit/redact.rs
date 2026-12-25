@@ -17,10 +17,10 @@ mod shot;
 use super::{raw, EditError, Tail};
 use crate::hidden::{self, HiddenLine, HiddenWord};
 use crate::pdf::{Line, PdfDoc, Word};
-use shot::Shot;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, Object, ObjectIdentifier, Stream};
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::Affine;
+use shot::Shot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -97,7 +97,9 @@ pub fn gone(bytes: &[u8], pages: &[Blackout]) -> bool {
     };
     let page = |b: &Blackout| {
         let words = doc.page_words(b.page);
-        let read = words.iter().any(|w| b.boxes.iter().any(|r| meet(r, &ink(w))));
+        let read = words
+            .iter()
+            .any(|w| b.boxes.iter().any(|r| meet(r, &ink(w))));
         !read && Shot::of(&doc, b.page, 72).is_some_and(|s| b.boxes.iter().all(|r| s.black(r)))
     };
     pages.iter().all(page)
@@ -240,7 +242,12 @@ impl New<'_> {
         let mut look: Vec<ObjRef> = Vec::new();
         for (key, value) in &tail.keep {
             if matches!(key.as_slice(), b"Root" | b"Info") {
-                look.extend(raw::items(value).ok_or(bad)?.into_iter().filter_map(|(_, r)| r));
+                look.extend(
+                    raw::items(value)
+                        .ok_or(bad)?
+                        .into_iter()
+                        .filter_map(|(_, r)| r),
+                );
             }
         }
         // what was put in place of the pages, with all it names

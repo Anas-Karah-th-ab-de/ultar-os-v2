@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel, Output};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    self, Hotspot, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome,
-    NetReply, NetworkInfo, SavedNetwork, WifiSecurity,
+    self, Hotspot, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome, NetReply,
+    NetworkInfo, SavedNetwork, WifiSecurity,
 };
 use ultar_bus::{Client, Text, TypedSubscription};
 

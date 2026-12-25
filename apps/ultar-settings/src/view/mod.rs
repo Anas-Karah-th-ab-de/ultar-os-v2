@@ -42,6 +42,7 @@ pub(crate) mod panel;
 pub mod security;
 pub use panel::{control_of, is_place_format, place_text, Control};
 mod memory;
+pub mod memory_rings;
 mod models;
 mod shell;
 mod sound;
@@ -70,6 +71,7 @@ use ultar_ui::widgets::{BarEdge, Card, InfoBar, Label, Text, Tone};
 pub use dialog::open as open_dialog;
 pub use display::{format_hz, inches};
 pub use memory::{entries as memory_entries, shown as memory_shown, Shown as MemoryShown};
+pub(crate) use shell::compact;
 
 /// Handles of the shown tree.
 #[derive(Debug, Default)]
