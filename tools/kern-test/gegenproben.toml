@@ -282,6 +282,20 @@ rot = 'FAIL  slow disk: keys and the network reach the other programs'
 
 [[probe]]
 tor = ["PANIK-TEST"]
+fehler = "the look for the switch of USB4 comes every 20 ms in the first minute and waits behind whoever stores a file"
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: keys and the network reach the other programs'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/usb4.rs"
+alt = 'const OPTIN_EVERY_MS: u64 = 500;'
+neu = 'const OPTIN_EVERY_MS: u64 = 20;'
+[[probe.aenderung]]
+datei = "kernel/ultar-kern/src/drivers/usb4.rs"
+alt = 'if !crate::fs::at_rest() {'
+neu = 'if false && crate::fs::at_rest() {'
+
+[[probe]]
+tor = ["PANIK-TEST"]
 fehler = "a core that waits for one that hangs counts as at work as long as any disk does"
 datei = "kernel/ultar-kern/src/wachhund.rs"
 alt = 'let done = DONE[other % DONE.len()].load(Ordering::Relaxed);'
