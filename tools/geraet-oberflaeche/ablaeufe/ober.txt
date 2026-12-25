@@ -72,9 +72,9 @@ rechts Rechtsklick: ausschneiden @265,0
 klick =Ausschneiden
 warte Probe fertig: 8 von 8 :: 60
 foto fertig
-# in einer anderen App einfügen, was die Seite ausgeschnitten hat
+# in einer anderen App einfügen, was die Seite ausgeschnitten hat (mit `app` bliebe das Fenster hinter dem Browser)
 root rm -rf /data/ultar/appdata/editor/.local
-app editor
+oeffne app:editor
 warte Neues Dokument :: 60
 taste strg+v
 warte Ausschnitt 6 :: 30
