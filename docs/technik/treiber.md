@@ -98,7 +98,8 @@ Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nac
 Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
 gibt es die Datei nicht, weil sie Seriennummern nennt. Die Wahl und die Lautstärke gehören dem Gerät, nicht der Buchse: Kennung und Seriennummer
 machen es wieder erkennbar, bei Geräten ohne Seriennummer dazu der Anschluss. Den Text setzt `ultar_i18n::sound::sound_name` in der Sprache der
-Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c).
+Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c). Beleg: QEMU/KVM, 25.12.2026
+(Tore USB-TON-E2E, TON-TREIBER, USB-TREIBER); am Gerät offen.
 
 ## WLAN (Intel BE200)
 
