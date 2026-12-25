@@ -51,8 +51,11 @@ impl MediaApp {
 
     fn begin(&mut self, place: &Place, opened: Opened) {
         let mime = files::mime_of(&place.name);
+        self.subs.track = self.subs.by_itself(opened.tracks.len());
         self.subs.cues = opened.cues;
-        self.subs.track = (!opened.tracks.is_empty()).then_some(0);
+        if self.subs.track.is_none() {
+            self.subs.cues.clear();
+        }
         self.subs.tracks = opened.tracks;
         if files::is_matroska_name(&place.name) {
             self.subs.inside = Inside::look(opened.source.clone());
@@ -129,7 +132,7 @@ impl MediaApp {
         let as_opened = subs.track == Some(0) || subs.tracks.is_empty();
         subs.tracks.splice(0..0, around.beside);
         let track = match subs.track {
-            _ if as_opened && new > 0 => Some(0),
+            _ if as_opened && new > 0 => subs.by_itself(new),
             track => track.map(|t| t + new),
         };
         self.choose_track(track)

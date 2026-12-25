@@ -7,7 +7,9 @@ use std::io;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::print::{AddOutcome, Format, PrintJob, PrintOutcome, Printer, SheetBack};
+use ultar_bus::messages::print::{
+    AddOutcome, Format, PrintDefaults, PrintJob, PrintOutcome, Printer, PrintersReply, SheetBack,
+};
 use ultar_i18n::{Lang, Translator};
 use ultar_office::pdfout::Pdf;
 use ultar_printing::{Feed, Paper, PrintPort, Printing};
@@ -26,6 +28,7 @@ const PHONE: Size = Size { w: 390.0, h: 844.0 };
 #[derive(Default)]
 struct Service {
     printers: Vec<Printer>,
+    defaults: PrintDefaults,
     answer: Mutex<Option<PrintOutcome>>,
     jobs: Mutex<Vec<(PrintJob, Vec<u8>)>>,
 }
@@ -33,6 +36,13 @@ struct Service {
 impl PrintPort for Service {
     fn printers(&self) -> Vec<Printer> {
         self.printers.clone()
+    }
+
+    fn listed(&self) -> PrintersReply {
+        PrintersReply {
+            printers: self.printers(),
+            defaults: self.defaults,
+        }
     }
 
     fn add(&self, _address: &str) -> AddOutcome {
@@ -251,6 +261,45 @@ fn every_choice_reaches_the_job() {
     assert!(data.starts_with(b"%PDF"));
     // laid out once, when the dialog opened: what was counted is what is printed
     assert_eq!(laid.load(Ordering::SeqCst), 1);
+}
+
+/// `printers.default`, `.duplex`, `.greyscale`: the dialog starts with them; what the person
+/// chose in it stays for the next document, whatever the settings say.
+#[test]
+fn the_dialog_starts_as_the_person_set_it() {
+    let hall = Printer {
+        id: 1,
+        name: "Hall".into(),
+        ..office()
+    };
+    let mut w = Window::desk(vec![hall, office()]);
+    let service = Arc::new(Service {
+        printers: w.service.printers.clone(),
+        defaults: PrintDefaults {
+            printer: Some(3),
+            duplex: true,
+            short_edge: true,
+            greyscale: true,
+        },
+        ..Service::default()
+    });
+    w.printing.set_port(Some(service.clone()));
+    let paper = || Paper {
+        pages: Some(4),
+        ..counted(4).0
+    };
+    w.open(paper());
+    w.click("print.print");
+    assert!(w.settled());
+    let first = service.jobs.lock().unwrap()[0].0.clone();
+    assert_eq!((first.printer, first.color), (3, false));
+    assert!(first.duplex && first.short_edge);
+    w.open(paper());
+    w.choose("print.color", 0);
+    w.click("print.print");
+    assert!(w.settled());
+    let second = service.jobs.lock().unwrap()[1].0.clone();
+    assert!(second.printer == 3 && second.color && second.duplex);
 }
 
 #[test]

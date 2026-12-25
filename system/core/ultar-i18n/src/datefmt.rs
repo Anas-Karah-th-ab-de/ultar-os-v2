@@ -19,28 +19,6 @@ pub enum MonthNames {
     Alternative,
 }
 
-/// Environment variable with the session's month names (`region.month_names`), set by the app
-/// launcher.
-pub const SESSION_MONTH_NAMES: &str = "ULTAR_MONTH_NAMES";
-
-impl MonthNames {
-    /// The names of a setting's word (`levantine`, `alternative`); `None` for anything else.
-    pub fn parse(word: &str) -> Option<MonthNames> {
-        match word.trim() {
-            "levantine" => Some(MonthNames::Levantine),
-            "alternative" => Some(MonthNames::Alternative),
-            _ => None,
-        }
-    }
-
-    /// The names the app launcher handed this program ([`SESSION_MONTH_NAMES`]), else the default.
-    #[cfg(feature = "std")]
-    pub fn from_env() -> MonthNames {
-        let word = std::env::var(SESSION_MONTH_NAMES).unwrap_or_default();
-        MonthNames::parse(&word).unwrap_or_default()
-    }
-}
-
 /// Clock style for [`format_time`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ClockStyle {
@@ -49,28 +27,6 @@ pub enum ClockStyle {
     H24,
     /// 12-hour clock with a period marker (`2:05 م`).
     H12,
-}
-
-/// Environment variable with the session's clock (`datetime.clock_format`), set by the app
-/// launcher.
-pub const SESSION_CLOCK: &str = "ULTAR_CLOCK";
-
-impl ClockStyle {
-    /// The style of a setting's word (`h24`, `h12`); `None` for anything else.
-    pub fn parse(word: &str) -> Option<ClockStyle> {
-        match word.trim() {
-            "h24" => Some(ClockStyle::H24),
-            "h12" => Some(ClockStyle::H12),
-            _ => None,
-        }
-    }
-
-    /// The clock the app launcher handed this program ([`SESSION_CLOCK`]), else the default.
-    #[cfg(feature = "std")]
-    pub fn from_env() -> ClockStyle {
-        let word = std::env::var(SESSION_CLOCK).unwrap_or_default();
-        ClockStyle::parse(&word).unwrap_or_default()
-    }
 }
 
 /// Name of a Gregorian month (1..=12). Returns the catalog key itself for other numbers.
@@ -113,9 +69,6 @@ pub enum DateOrder {
     Ymd,
 }
 
-/// Environment variable with the session's date order, set by the app launcher.
-pub const SESSION_DATE_ORDER: &str = "ULTAR_DATE_ORDER";
-
 impl DateOrder {
     /// All orders, as the schema lists them.
     pub const ALL: [DateOrder; 3] = [DateOrder::Dmy, DateOrder::Mdy, DateOrder::Ymd];
@@ -132,16 +85,6 @@ impl DateOrder {
     /// The order of a setting's word; `None` for anything else.
     pub fn parse(word: &str) -> Option<DateOrder> {
         DateOrder::ALL.into_iter().find(|o| o.id() == word.trim())
-    }
-
-    /// The order the app launcher handed this program ([`SESSION_DATE_ORDER`]); without it
-    /// or with an unknown word the default.
-    #[cfg(feature = "std")]
-    pub fn from_env() -> DateOrder {
-        std::env::var(SESSION_DATE_ORDER)
-            .ok()
-            .and_then(|word| DateOrder::parse(&word))
-            .unwrap_or_default()
     }
 
     /// Catalog key of the numeric pattern.

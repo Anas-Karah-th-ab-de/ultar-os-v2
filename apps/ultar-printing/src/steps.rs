@@ -11,13 +11,16 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
-use ultar_bus::messages::print::{AddOutcome, Found, PrintOutcome, Printer, MAX_COPIES};
+use ultar_bus::messages::print::{
+    AddOutcome, Found, PrintDefaults, PrintOutcome, PrintersReply, MAX_COPIES,
+};
 use ultar_office::pdf::PdfDoc;
+use ultar_office::pwg::Sides;
 use ultar_ui::ui::{Ui, UiError};
 
 /// What a step hands back.
 pub(crate) enum Done {
-    Printers(Vec<Printer>),
+    Printers(PrintersReply),
     Added(AddOutcome),
     Printed(PrintOutcome),
     Found(Vec<Found>),
@@ -87,7 +90,7 @@ impl Printing {
 
     /// Asks for the printers the person added.
     pub(crate) fn list(&mut self) {
-        self.run(|port| Done::Printers(port.printers()));
+        self.run(|port| Done::Printers(port.listed()));
     }
 
     /// Lays out a document whose pages are not known yet.
@@ -140,7 +143,12 @@ impl Printing {
         let Some(id) = self.printers.chosen.filter(|_| self.job.is_none()) else {
             return;
         };
-        self.run(move |port| Done::Printers(port.remove(id)));
+        self.run(move |port| {
+            Done::Printers(PrintersReply {
+                printers: port.remove(id),
+                ..PrintersReply::default()
+            })
+        });
     }
 
     /// One copy more or fewer.
@@ -221,11 +229,28 @@ impl Printing {
         Ok(sent)
     }
 
+    /// The dialog opens for the first time: it starts as the person set it (`printers.*`).
+    /// Later it keeps what they chose in it.
+    fn start_with(&mut self, defaults: &PrintDefaults) {
+        if self.printers.chosen.is_some() {
+            return;
+        }
+        self.printers.chosen = defaults.printer;
+        self.choice.gray = defaults.greyscale;
+        self.choice.sides = match (defaults.duplex, defaults.short_edge) {
+            (true, false) => Sides::LongEdge,
+            (true, true) => Sides::ShortEdge,
+            _ => Sides::One,
+        };
+    }
+
     /// What a step brought; `true`: the printer has the job.
     fn finished(&mut self, done: Done) -> bool {
         let p = &mut self.printers;
         match done {
-            Done::Printers(list) => {
+            Done::Printers(reply) => {
+                self.start_with(&reply.defaults);
+                let (p, list) = (&mut self.printers, reply.printers);
                 p.adding = list.is_empty();
                 if !list.iter().any(|x| Some(x.id) == p.chosen) {
                     p.chosen = list.first().map(|x| x.id);

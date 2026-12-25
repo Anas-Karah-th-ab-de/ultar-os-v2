@@ -90,6 +90,9 @@ fn run(o: Options) -> Result<(), String> {
     let mut app = MediaApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
     app.set_picker(ultar_pick::Picker::connect(o.bus.as_deref(), APP_ID))
         .map_err(|e| format!("{e:?}"))?;
+    if std::env::var("ULTAR_CAPTIONS").is_ok_and(|word| word == "off") {
+        app.hide_captions().map_err(|e| format!("{e:?}"))?;
+    }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
     let mut full = false;

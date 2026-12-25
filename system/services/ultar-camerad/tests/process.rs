@@ -554,7 +554,13 @@ fn the_camera_app_does_not_wait_for_the_service_of_other_systems() {
         std::fs::write(&grants, "camera\n").unwrap();
         let _service = spawn_with_grants(&world, &socket, &node, &grants);
         let app = world.client("app.camera");
-        assert!(app.call(&Prepare {}, WAIT).unwrap().present);
+        // right after the start the service may not be on the bus yet
+        let mut there = None;
+        wait_until(WAIT, || {
+            there = app.call(&Prepare {}, WAIT).ok();
+            there.is_some()
+        });
+        assert!(there.expect("the service came").present);
         let (_, status) = connect(&socket);
         assert_eq!(status, Status::Ok, "{tag}");
     }

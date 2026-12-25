@@ -5,6 +5,7 @@ use crate::mirror;
 use crate::notes::{Notes, PostError};
 use crate::rules::{Rules, PANEL, ZONE};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh_calls::NoteRemote;
 use ultar_bus::messages::notify::{
@@ -267,7 +268,8 @@ impl Service for NotifyService {
 
     fn subscriptions(&self) -> Vec<&'static str> {
         let of_person = [SessionState::TOPIC, Changed::TOPIC, PersonValues::TOPIC];
-        [&of_person[..], &[NoteRemote::TOPIC, LockStatus::TOPIC]].concat()
+        let others = [NoteRemote::TOPIC, LockStatus::TOPIC, RemovedAccounts::TOPIC];
+        [of_person, others].concat()
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
@@ -289,6 +291,8 @@ impl Service for NotifyService {
                     self.reading = Some(true);
                 }
             }
+        } else if let Some(names) = ultar_svckit::person::removed(&event) {
+            names.iter().for_each(|name| self.notes.removed(name));
         } else if event.topic == PersonValues::TOPIC {
             // (now they are the values of the person in front)
             self.learn(bus);

@@ -76,6 +76,8 @@ pub struct NetService {
     six: more::Six,
     /// The sign-in at a cable (802.1X).
     cable: more::Cables,
+    /// What the clock chip keeps.
+    chip: crate::chip::Chip,
     /// When the settings service may be asked again (`None`: at once).
     ask_settings: Option<Instant>,
 }
@@ -97,6 +99,7 @@ impl NetService {
             six: more::Six::load(&root, &state_dir),
             policy: rules::Policy::load(&root, &state_dir),
             ask_settings: None,
+            chip: crate::chip::Chip::default(),
             cable: more::Cables::load(&state_dir),
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
@@ -126,6 +129,7 @@ impl NetService {
 
     /// Where `resolv.conf` is written (`--run`; `None`: not written).
     pub fn with_run_dir(mut self, run: Option<PathBuf>) -> Self {
+        self.chip = crate::chip::Chip::new(run.as_deref());
         self.wifi.run_dir = run;
         self
     }
@@ -438,6 +442,7 @@ impl Service for NetService {
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
         self.read_settings(bus);
+        self.chip.note();
         self.follow_ipv6(bus);
         self.follow_cables();
         if self.trial_due(Instant::now()) {

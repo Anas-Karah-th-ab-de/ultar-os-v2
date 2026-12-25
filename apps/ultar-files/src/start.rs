@@ -23,11 +23,30 @@ pub struct Start {
     pub pins: Vec<Loc>,
     /// Files opened lately, newest first, with when.
     pub recent: Vec<(Loc, i64)>,
+    /// The person wants no such list (`privacy.file_history`): nothing goes into it.
+    pub off: bool,
 }
 
 impl Start {
-    /// Reads the list of the person (empty when there is none or no home folder).
+    /// Reads the list of the person (empty when there is none or no home folder); files are not
+    /// remembered when the app launcher said so (`privacy.file_history`).
     pub fn load(fs: &Fs) -> Start {
+        let off = std::env::var("ULTAR_FILE_HISTORY").is_ok_and(|word| word == "off");
+        Start::load_as(fs, off)
+    }
+
+    /// The same; `off`: no files are remembered, and those of before are forgotten.
+    pub fn load_as(fs: &Fs, off: bool) -> Start {
+        let mut start = Start::read(fs);
+        start.off = off;
+        if off && !start.recent.is_empty() {
+            start.recent.clear();
+            start.save(fs);
+        }
+        start
+    }
+
+    fn read(fs: &Fs) -> Start {
         let Ok(loc) = Loc::root(AreaId::Home).child(FILE) else {
             return Start::default();
         };
@@ -115,6 +134,9 @@ impl Start {
 
     /// `file` was opened at `when`: it goes to the top of "recently used".
     pub fn opened(&mut self, file: Loc, when: i64) {
+        if self.off {
+            return;
+        }
         self.recent.retain(|r| r.0 != file);
         self.recent.insert(0, (file, when));
         self.recent.truncate(MAX_RECENT);

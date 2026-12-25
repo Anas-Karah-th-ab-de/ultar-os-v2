@@ -54,12 +54,15 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
         Flex::column().cross(CrossAlign::End).gap(Space::S4),
         Sizing::grow(1),
     )?;
-    let time = now.clock();
-    let (area, width) = clock::area(&time, CLOCK_HEIGHT);
+    let tr = b.ui.translator().clone();
+    let time = now.dial();
+    let (area, width) = clock::area(&time, &now.clock(&tr), CLOCK_HEIGHT);
     let id = b.add(col, area, Sizing::width(width).with_height(CLOCK_HEIGHT))?;
     b.built.clocks.push((id, time));
-    let tr = b.ui.translator().clone();
-    let line = format!("{} · {}", now.date_line(&tr), now.hijri_line(&tr));
+    let line = match now.hijri_line(&tr) {
+        hijri if hijri.is_empty() => now.date_line(&tr),
+        hijri => format!("{} · {hijri}", now.date_line(&tr)),
+    };
     // a long date wraps instead of being cut (S29)
     let text = Text::new(Label::data(&line))
         .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))

@@ -40,13 +40,13 @@ fn small(label: Label) -> Text {
 }
 
 /// "now" or the local time of the notification.
-fn when(note: &Note, (now_ms, offset_s): (u64, i64)) -> Label {
+fn when(note: &Note, (now_ms, offset_s): (u64, i64), tr: &Translator) -> Label {
     if now_ms.saturating_sub(note.at_ms) < NOW_MS {
         return Label::key("desk.note.now");
     }
     let local = note.at_ms as i64 / 1000 + offset_s;
     let minutes = local.rem_euclid(86_400) / 60;
-    Label::data(&format!("{:02}:{:02}", minutes / 60, minutes % 60))
+    Label::data(&ultar_i18n::session::clock(minutes as u16, tr))
 }
 
 /// Adds the card of `note` to `parent`; `now` is the time and the zone offset.
@@ -79,7 +79,7 @@ pub fn card(
     let body = view
         .ui
         .add_sized(card, Flex::column().gap(Space::S4), Sizing::grow(1))?;
-    header(view, body, (name, note), now, style)?;
+    header(view, body, (name, note), when(note, now, tr), style)?;
     let title = Text::new(label_of(&note.title, tr)).spec(
         TextSpec::new(TypeSize::S15)
             .weight(Weight::Semibold)
@@ -136,7 +136,7 @@ fn header(
     view: &mut View,
     body: NodeId,
     (name, note): (Label, &Note),
-    now: (u64, i64),
+    when: Label,
     style: Style,
 ) -> Result<(), UiError> {
     let head = view.ui.add(
@@ -152,9 +152,9 @@ fn header(
     if style == Style::Compact {
         // Board CompactQuick: the sender at the start, the time at the end.
         view.ui.add(from, small(name))?;
-        view.ui.add(head, small(when(note, now)))?;
+        view.ui.add(head, small(when))?;
     } else {
-        for part in [name, Label::data("·"), when(note, now)] {
+        for part in [name, Label::data("·"), when] {
             view.ui.add(from, small(part))?;
         }
     }

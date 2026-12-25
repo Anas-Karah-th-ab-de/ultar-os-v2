@@ -144,6 +144,11 @@ impl Notes {
         gone
     }
 
+    /// Nobody signs in as `person` any more: what waited for them goes, too.
+    pub fn removed(&mut self, person: &str) {
+        self.away.remove(person);
+    }
+
     fn allow(&mut self, sender: &str, now_ms: u64) -> bool {
         if !self.rate.contains_key(sender) && self.rate.len() >= MAX_SENDERS {
             self.rate
@@ -378,6 +383,10 @@ mod tests {
         assert_eq!(n.dismiss(chat, "app.chat", false), NoteOutcome::Done);
         assert_eq!(n.person(Some("omar")), [early, call]);
         assert_eq!(ids(&n), [update, later, his]);
+        // her account is removed: nothing of hers waits any more
+        n.removed("amal");
+        assert_eq!(n.person(Some("amal")), [later, his]);
+        assert_eq!(ids(&n), [update]);
     }
 
     #[test]

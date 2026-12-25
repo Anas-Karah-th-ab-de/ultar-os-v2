@@ -4,7 +4,7 @@
 use super::{outcome, NetService, FIXED6, RADIOS};
 use crate::cable::{CableSide, Wire};
 use crate::sign_in::OverBus;
-use crate::{ipv6, time};
+use crate::{chip, ipv6, time};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{NetOutcome, SetIpv6, SignIn, WiredSignIn};
@@ -130,7 +130,7 @@ impl NetService {
 
     /// Asks the settings service for the settings this service follows, until it answered once.
     pub(super) fn read_settings(&mut self, bus: &Bus<'_, Self>) {
-        let known = time::known() && self.six.side.known();
+        let known = time::known() && self.six.side.known() && self.chip.known();
         if known || self.ask_settings.is_some_and(|at| Instant::now() < at) {
             return;
         }
@@ -143,7 +143,8 @@ impl NetService {
                 let reply = client.call(&get, Duration::from_secs(2)).ok()?;
                 Some((key.to_owned(), reply.value?))
             };
-            let values: Vec<_> = [time::KEY, ipv6::KEY].into_iter().filter_map(get).collect();
+            let keys = [chip::KEY, chip::ZONE, time::KEY, ipv6::KEY];
+            let values: Vec<_> = keys.into_iter().filter_map(get).collect();
             Box::new(move |svc: &mut NetService, bus: &Bus<'_, NetService>| {
                 for (key, value) in &values {
                     svc.on_setting(key, value, bus);
@@ -155,10 +156,20 @@ impl NetService {
     /// A setting changed, or was read at the start.
     pub(super) fn on_setting(&mut self, key: &str, value: &SettingValue, bus: &Bus<'_, Self>) {
         time::on_setting(key, value);
+        self.chip.on_setting(key, value);
+        self.follow_chip(bus);
         self.six.side.on_setting(key, value);
         if key == ipv6::KEY {
             self.follow_ipv6(bus);
             self.publish(bus);
+        }
+    }
+
+    /// Puts the clock right when its chip keeps the local time.
+    pub(super) fn follow_chip(&mut self, bus: &Bus<'_, Self>) {
+        if let Some(back) = self.chip.follow() {
+            let line = Record::new(Level::Info, "netd.clock_chip_local");
+            bus.log(line.count("seconds", back.unsigned_abs()));
         }
     }
 

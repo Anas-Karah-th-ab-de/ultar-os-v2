@@ -257,11 +257,12 @@ call     = ["account.setup", "account.user_create", "account.users_list"]
 # init (init.shutdown: the pseudo method init itself asks for), locks the
 # screen before sleep and asks the system dialog when others are signed in.
 [[rule]]
+# It follows the energy mode (power.mode, power.auto_saver.*) and has init give it to the kernel.
 identity  = "system.powerd"
 register  = ["power"]
 publish   = ["power.state", "power.actions"]
-subscribe = ["session.state"]
-call      = ["init.power", "init.shutdown", "lock.lock", "sysdialog.authenticate"]
+subscribe = ["session.state", "settings.changed", "settings.person"]
+call      = ["init.power", "init.energy", "init.shutdown", "lock.lock", "sysdialog.authenticate", "settings.get"]
 
 # Session service (820): offers `session`, publishes who is signed in,
 # checks accounts with the authentication service, locks the screen for
@@ -291,7 +292,7 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # The settings about notifications of the person in front (`notifications.*`, read here only,
 # again once settings.person says they are theirs) and the sound of a new one (audio.play: the
 # class of prompts).
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person", "account.removed"]
 call      = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
 # Calendar service (822): offers `calendar`, follows who is in front and that person's time zone
@@ -337,9 +338,10 @@ register  = ["timestamp"]
 # app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
 # reader, editor, document, spreadsheet, picture viewer – nobody else.
 [[rule]]
+# It reads what the person set for printing (printers.*).
 identity  = "system.printd"
 register  = ["print"]
-call      = ["sysdialog.print"]
+call      = ["sysdialog.print", "settings.get"]
 
 # Task service (860, docs/integration/ultar-tasks.md, OFFEN-PLAN 11.22): offers `tasks` to the
 # task manager. It reads the process view itself; asks the launcher which apps run and ends or
@@ -352,12 +354,6 @@ call      = ["sysdialog.print"]
 identity  = "system.taskd"
 register  = ["tasks"]
 call      = ["launcher.list", "launcher.stop", "launcher.start", "init.status", "init.control", "init.tasks", "sysdialog.authenticate"]
-
-# The calendar app: its owner's events.
-[[rule]]
-identity  = "app.calendar"
-call      = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove", "calendar.range", "calendar.get", "calendar.put", "calendar.skip", "calendar.import", "calendar.all"]
-subscribe = ["calendar.changed"]
 
 # Audio service (823): offers `audio`, publishes its state. `audio.level` (the microphone's
 # level while Settings or the shell watch it, `audio.watch_level`) is taken by nobody else.
@@ -821,6 +817,13 @@ identity  = "app.browser"
 register  = ["web"]
 subscribe = ["launcher.opening"]
 call      = ["sysdialog.permission", "launcher.take_opening", "launcher.show_file", "audio.play"]
+
+[[rule]]
+# apps/ultar-calendar/ultar-app.toml
+identity  = "app.calendar"
+subscribe = ["calendar.changed", "launcher.opening"]
+call      = ["calendar.range", "calendar.get", "calendar.put", "calendar.skip", "calendar.remove",
+             "calendar.import", "calendar.all", "launcher.take_opening"]
 
 [[rule]]
 # apps/ultar-camera/ultar-app.toml

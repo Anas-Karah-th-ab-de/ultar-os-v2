@@ -55,6 +55,7 @@
 //! | `power.actions` | topic | yes | power service (`ultar-powerd`) |
 //! | `power.suspend` / `restart` / `off` / `torch` / `vibrate` | calls | – | power service |
 //! | `init.power` | call | – | `ultar-init` (for the power service) |
+//! | `init.energy` | call | – | `ultar-init` (for the power service) |
 //! | `lock.lock` | call | – | `ultar-lock` (copy of the shell work's contract) |
 //! | `lock.state` | topic | yes | lock screen: the session is locked or not (see [`lock`]) |
 //! | `notify.invoke` / `dismiss` / `list` / `take_invoked` | calls | – | notification service (`ultar-notifyd`) |

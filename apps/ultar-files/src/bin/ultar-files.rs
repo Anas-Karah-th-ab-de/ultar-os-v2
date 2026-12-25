@@ -96,7 +96,7 @@ fn start_app(
     (mode, uri): (Mode, Option<&str>),
 ) -> Result<App, String> {
     let mut app = App::new(ui, fs, Some(areas), ports, mode, uri).map_err(|e| e.to_string())?;
-    app.set_date_order(ultar_i18n::datefmt::DateOrder::from_env())
+    app.set_date_order(ultar_i18n::session::reading().date)
         .map_err(|e| e.to_string())?;
     Ok(app)
 }

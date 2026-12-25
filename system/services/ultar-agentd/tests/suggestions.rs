@@ -13,7 +13,7 @@ use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SUGGEST_K
 use ultar_bus::messages::launcher::{InstanceState, List, ListReply, Start, StartReply};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
-use ultar_bus::{Call, Client, ErrorCode, TextArg, TypedSubscription};
+use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, TypedSubscription};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
@@ -114,8 +114,17 @@ impl Bench {
         self.cards.recv_timeout(LOOKS).ok()
     }
 
+    /// The answer to `c`; right after the start the service may not be on the bus yet.
     fn call<C: Call>(&self, c: &C) -> C::Reply {
-        self.shell.call(c, Duration::from_secs(30)).unwrap()
+        let mut reply = None;
+        wait_until(Duration::from_secs(30), || {
+            match self.shell.call(c, Duration::from_secs(30)) {
+                Err(BusError::Remote(ErrorCode::UnknownService)) => return false,
+                other => reply = Some(other.unwrap()),
+            }
+            true
+        });
+        reply.expect("the service came")
     }
 }
 

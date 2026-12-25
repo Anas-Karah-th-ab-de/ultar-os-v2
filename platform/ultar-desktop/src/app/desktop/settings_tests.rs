@@ -1,7 +1,8 @@
 //! Tests of the settings the shell follows (`settings.rs`).
 
 use super::*;
-use ultar_i18n::Lang;
+use ultar_i18n::datefmt::ClockStyle;
+use ultar_i18n::{Date, Lang, Translator};
 use ultar_ui::tokens::ThemeKind;
 
 #[test]
@@ -56,6 +57,55 @@ fn language_look_and_clock_reach_the_state() {
     assert!(d.prefs.autohide && FOLLOWED.contains(&"bar.autohide"));
     // every followed key is a key of the schema's shape (area.name…)
     assert!(FOLLOWED.iter().all(|k| k.contains('.')));
+}
+
+#[test]
+fn without_a_file_history_no_opened_file_is_remembered() {
+    use crate::model::history::Record;
+    let mut d = Desktop::new(Lang::En);
+    let app = Record::App("org.ultar.files".into());
+    d.overview.history.record(app.clone());
+    let file = Record::File("files://documents/a.txt".into(), "a.txt".into());
+    d.overview.history.record(file);
+    assert!(FOLLOWED.contains(&"privacy.file_history"));
+    let key = "privacy.file_history";
+    apply_setting(&mut d, key, &SettingValue::Flag(true));
+    assert_eq!(d.overview.history.entries.len(), 2);
+    apply_setting(&mut d, key, &SettingValue::Flag(false));
+    assert_eq!(d.overview.history.entries, [app]);
+    assert!(d.overview.history.take_unsaved(), "the list beside the shell follows");
+    assert!(d.overview.sources.history, "searches are still remembered");
+}
+
+#[test]
+fn dates_times_and_numbers_are_written_as_the_person_reads_them() {
+    use crate::model::{calendar, time};
+    let mut d = Desktop::new(Lang::Ar);
+    let ar = Translator::new(Lang::Ar);
+    let february = calendar::Month {
+        year: 2026,
+        month: 2,
+    };
+    let day = Date::new(2026, 2, 3).unwrap();
+    assert!(!time::hijri_line(day, &ar).is_empty());
+    for (key, word) in [
+        ("region.month_names", "alternative"),
+        ("region.calendar", "gregorian"),
+        ("region.format.numbers", "comma"),
+        ("datetime.clock_format", "h12"),
+    ] {
+        assert!(FOLLOWED.contains(&key), "{key} is read at the start");
+        apply_setting(&mut d, key, &SettingValue::Text(word.into()));
+    }
+    let title = calendar::title(february, &crate::i18n::translator_or_keys(Lang::Ar));
+    assert!(title.contains("فبراير"), "{title}");
+    assert_eq!(time::hijri_line(day, &ar), "");
+    assert_eq!(ultar_i18n::numbers::format_int(12_345, Lang::Ar), "12.345");
+    let said = session::clock(16 * 60 + 5, &Translator::new(Lang::En));
+    assert!(said.starts_with("4:05"), "{said}");
+    // a word the schema does not have changes nothing
+    apply_setting(&mut d, "datetime.clock_format", &SettingValue::Text("h25".into()));
+    assert_eq!(d.prefs.clock.style, ClockStyle::H12);
 }
 
 
