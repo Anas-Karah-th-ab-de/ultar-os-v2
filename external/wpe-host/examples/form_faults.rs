@@ -268,8 +268,8 @@ impl Run {
         }))
     }
 
-    /// The form of number `n` (from 1).
-    fn case(&mut self, n: usize, case: &Case) -> Result<(), Failure> {
+    /// The form of number `n` (from 1); `true` when what came of it is right.
+    fn case(&mut self, n: usize, case: &Case) -> Result<bool, Failure> {
         self.faults.clear();
         self.next()?;
         if !case.typed.is_empty() {
@@ -306,10 +306,12 @@ impl Run {
         let own = case.fields.starts_with("<div>");
         let right = said == wanted && bubble == own && seen.starts_with(case.seen);
         // a field that is reported has the keyboard (that of a frame inside the frame)
-        if !right || seen.ends_with("webkit") || (case.said.is_some() && !seen.contains(" in it")) {
-            return Err(format!("form {n}: wanted {wanted:?}, {:?}", case.seen).into());
+        let there = case.said.is_none() || seen.contains(" in it");
+        let right = right && there && !seen.ends_with("webkit");
+        if !right {
+            println!("WRONG form {n}: wanted {wanted:?}, {:?}", case.seen);
         }
-        Ok(())
+        Ok(right)
     }
 }
 
@@ -352,8 +354,7 @@ fn main() -> Result<(), Failure> {
     run.title("start")?;
     let mut wrong = 0;
     for (n, case) in (1..).zip(&CASES) {
-        if let Err(e) = run.case(n, case) {
-            println!("WRONG {e}");
+        if !run.case(n, case)? {
             wrong += 1;
         }
     }
