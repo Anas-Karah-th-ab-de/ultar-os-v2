@@ -106,6 +106,8 @@ fn kpti_cr3_werte() {
     assert_eq!(cr3_kern(0x1234_7800, true), k | CR3_NOFLUSH);
     assert_eq!(cr3_kern(0x1234_7800 | CR3_NOFLUSH, false), k);
     assert!(ist_benutzer_sicht(0x1234_7800) && !ist_benutzer_sicht(k));
+    // die eine Tabelle eines Programms ohne eigene Sicht, auf einer ungeraden Seite
+    assert!(!ist_benutzer_sicht(0x1234_5000));
 }
 
 #[test]

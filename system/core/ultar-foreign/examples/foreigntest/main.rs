@@ -22,6 +22,7 @@ use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 
 // ART of the component "Android apps" (check android-art)
 mod art;
+mod bound;
 mod sound;
 mod sources;
 mod wine;

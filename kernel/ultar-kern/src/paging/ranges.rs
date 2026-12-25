@@ -3,36 +3,48 @@
 
 use core::sync::atomic::Ordering;
 
-use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
+use super::{big_window, nx, tab, win_window, AddrSpace, Fault, ADDR, BIG_END, HIGH_LOW, HUGE, OWN, P, U, USER_HIGH, USER_LOW, USER_LOW_END, USER_TOP, W, WIN_END, WIN_LOW};
 
-/// Lowest address a program gets with KPTI (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
+/// Lowest address a program gets in a view of its own (as Linux' `vm.mmap_min_addr`): Windows programs map from 64 KiB on.
 const OWN_LOW: u64 = 0x1_0000;
 
-/// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
-/// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
-/// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there (only
-/// one the kernel's image lies in stays closed: with less than 1.25 GiB of memory the third): a program's pages
-/// below the upper user area hang in its own view alone (`sicht.rs`). What lies between and
-/// above them stays closed there too – a program could find the kernel's image by trying which addresses it
-/// does not get (KASLR).
-pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {
-    let first = (if crate::kpti::an() { OWN_LOW } else { USER_LOW }, if big_window() { BIG_END } else { USER_LOW_END });
-    let second = if win_window() { (WIN_LOW, WIN_END) } else { (0, 0) };
-    [first, second].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
-}
-
-/// Whether user pages may lie in `[va, va + len)`: one of the low windows or the upper user area.
-pub fn user_range(va: u64, len: u64) -> bool {
-    let Some(end) = va.checked_add(len) else { return false };
-    low_window(va, end).is_some() || (va >= USER_HIGH && end <= USER_TOP)
+/// The window below the upper user area (start, end) that holds all of `[va, end)`, if any. The first and the third lie
+/// side by side: while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
+/// In a view of its own (`own`; with KPTI everybody's, `sicht.rs`) a program has all of them, however much memory the
+/// machine has and whatever the firmware keeps there, and everything from 4 GiB on: its pages hang in that view alone.
+/// Closed is only one the kernel's image lies in (with less than 1.25 GiB of memory the third), and what lies between
+/// the windows below 4 GiB – a program could find the image by trying which addresses it does not get (KASLR).
+pub(super) fn low_window(own: bool, va: u64, end: u64) -> Option<(u64, u64)> {
+    let own = own || crate::kpti::an();
+    let [big, win, high] = if own { crate::kpti::offen() } else { [big_window(), win_window(), false] };
+    let first = (if own { OWN_LOW } else { USER_LOW }, if big { BIG_END } else { USER_LOW_END });
+    let second = if win { (WIN_LOW, WIN_END) } else { (0, 0) };
+    let third = if high { (HIGH_LOW, USER_HIGH) } else { (0, 0) };
+    [first, second, third].into_iter().find(|w| va >= w.0 && end <= w.1 && va <= end)
 }
 
 impl AddrSpace {
+    /// Whether this address space has a view of its own (`sicht.rs`).
+    pub fn own_view(&self) -> bool {
+        self.sicht.upml4 != 0
+    }
+
+    /// The window below the upper user area that holds all of `[va, end)` in this address space, if any.
+    pub fn low_window(&self, va: u64, end: u64) -> Option<(u64, u64)> {
+        low_window(self.own_view(), va, end)
+    }
+
+    /// Whether user pages may lie in `[va, va + len)`: one of the windows or the upper user area.
+    pub fn user_range(&self, va: u64, len: u64) -> bool {
+        let Some(end) = va.checked_add(len) else { return false };
+        self.low_window(va, end).is_some() || (va >= USER_HIGH && end <= USER_TOP)
+    }
+
     /// A user access at `va` in a low window met a 2-MiB kernel page of the shared tables (present,
     /// without the user bit): the window's page is not mapped yet – a reserved range there is put in
     /// place like an absent page.
     pub fn kernel_page_at(&self, va: u64) -> bool {
-        if low_window(va, va + 1).is_none() {
+        if self.low_window(va, va + 1).is_none() {
             return false;
         }
         let mut t = self.top(va);
@@ -71,7 +83,8 @@ impl AddrSpace {
         drop((lazy, shared));
         prim.sort_unstable_by_key(|r| r.0);
         let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();
-        for (lo, hi) in [(OWN_LOW, BIG_END), (WIN_LOW, WIN_END), (USER_HIGH, USER_TOP)] {
+        let high = if self.own_view() { (HIGH_LOW, USER_HIGH) } else { (0, 0) };
+        for (lo, hi) in [(OWN_LOW, BIG_END), (WIN_LOW, WIN_END), high, (USER_HIGH, USER_TOP)] {
             self.page_runs(lo, hi, &mut runs)?;
         }
         // (a run is cut at most once by each of the others)

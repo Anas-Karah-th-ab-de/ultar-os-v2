@@ -782,8 +782,21 @@ static void writev_full_pipe(void) {
           "writev of 300 KiB to a blocking pipe waits for room and writes it all");
 }
 
+// `winetest halte <MiB>`: holds that much memory, says so with a byte, and looks at it again after the answer (vorlader.c)
+static int hold(size_t mb) {
+    size_t n = mb << 20, wrong = 0;
+    unsigned long *m = map_at(NULL, n, PROT_READ | PROT_WRITE, MAP_NORESERVE);
+    char b = 'r';
+    if (m == MAP_FAILED) return 2;
+    for (size_t i = 0; i < n / sizeof *m; i += 64) m[i] = i ^ 0x5a5a5a5a5a5aUL;
+    if (write(1, &b, 1) != 1 || read(0, &b, 1) != 1) return 3;
+    for (size_t i = 0; i < n / sizeof *m; i += 64) wrong += m[i] != (i ^ 0x5a5a5a5a5a5aUL);
+    return wrong != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc > 2 && !strcmp(argv[1], "halte")) return hold(strtoul(argv[2], NULL, 10));
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
         proc_self("/bin/winetest", "/", "cell");
         return failures != 0;

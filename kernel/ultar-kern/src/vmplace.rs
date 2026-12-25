@@ -3,13 +3,14 @@
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
-//! upper area lies the kernel's identity map; nothing of a process may go there. `MAP_FIXED_NOREPLACE`
-//! there answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
+//! upper area lies the kernel's identity map; nothing of a process may go there – unless it has a view of its
+//! own (`paging/sicht.rs`): then everything from 4 GiB on is its own as well. `MAP_FIXED_NOREPLACE`
+//! in the identity map answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
 //! `EEXIST` below: Wine searches a gap in 64-KiB steps while it gets `EEXIST` and gives a gap up on any
 //! other error – from 4 GiB up to the upper area that search would take hundreds of millions of steps
 //! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
-use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
+use crate::paging::{BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
 use crate::proc::Proc;
 
 const EEXIST: i64 = 17;
@@ -37,7 +38,7 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if usable(p, addr, len) {
             return Ok(addr);
         }
-        return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EEXIST });
+        return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EEXIST });
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
@@ -69,15 +70,15 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
 
 /// Whether `[addr, addr + len)` reaches above 4 GiB and is no user range at all (the kernel's identity
 /// map below the upper user area, or beyond the user half).
-fn outside_above_4g(addr: u64, len: u64) -> bool {
-    addr.saturating_add(len) > 1 << 32 && !paging::user_range(addr, len)
+fn outside_above_4g(p: &Proc, addr: u64, len: u64) -> bool {
+    addr.saturating_add(len) > 1 << 32 && !p.space().user_range(addr, len)
 }
 
 /// `MAP_FIXED`: whatever the range held (pages, reservations, shared mappings) is removed.
 fn place_fixed(p: &mut Proc, addr: u64, len: u64) -> Result<u64, i64> {
     // outside the user areas the page-table index wraps (non-canonical addresses) or names the
     // kernel's identity map: a mapping there would replace the kernel's own pages in this address space
-    if addr & 0xfff != 0 || !paging::user_range(addr, len) {
+    if addr & 0xfff != 0 || !p.space().user_range(addr, len) {
         return Err(-EINVAL);
     }
     if !p.space().unreserve(addr, len) {
@@ -100,7 +101,7 @@ pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
     let stack = (p.g.vm.stack_top - p.g.vm.stack_room - STACK_GAP, p.g.vm.stack_top);
     let brk = (p.g.brk.start, p.g.brk.limit);
-    paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
+    p.space().user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }
 
 fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
@@ -116,7 +117,7 @@ fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
 fn low_gap(p: &Proc, len: u64) -> Result<Option<u64>, i64> {
     let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (USER_LOW, BIG_END), (WIN_LOW, WIN_END)];
     for (lo, hi) in windows {
-        if len > hi - lo || paging::low_window(lo, hi).is_none() {
+        if len > hi - lo || p.space().low_window(lo, hi).is_none() {
             continue;
         }
         let found = p.space().gap_at(lo, hi, len, GRANULE, 0, (p.g.brk.start, p.g.brk.limit))?;

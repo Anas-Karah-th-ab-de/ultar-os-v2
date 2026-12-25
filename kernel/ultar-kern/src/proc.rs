@@ -6,7 +6,7 @@
 
 use crate::fs;
 use crate::isolation::rights::Rights;
-use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
+use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
 use alloc::boxed::Box;
 use alloc::string::String;
@@ -864,7 +864,7 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         // the file's part of the segment (offset and size from the file: lies whole inside it)
         let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
         let (off, filesz) = (u64le(p, 8), file.len());
-        if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
+        if base == 0 && sp.low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
         // addresses and sizes come from the file: a relocatable program must stay in the upper user
@@ -902,8 +902,8 @@ const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
 /// How far the break of a program bound to fixed addresses may grow from `brk`: inside the window its segments
 /// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
-fn fixed_brk_limit(brk: u64) -> u64 {
-    match crate::paging::low_window(brk, brk) {
+fn fixed_brk_limit(sp: &AddrSpace, brk: u64) -> u64 {
+    match sp.low_window(brk, brk) {
         Some(w) if brk > USER_LOW_END => w.1.min(brk + (256 << 20)),
         _ => USER_LOW_END,
     }
@@ -934,7 +934,12 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         3 => lay.pie,
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
-    let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
+    // Bound to the second low window is Wine's preloader alone: it makes room for a Windows program, which may insist on
+    // an address where the memory of the machine is mapped for everybody else (OFFEN-PLAN 2.22). It and what it
+    // starts get a view of their own (`paging/sicht.rs`).
+    let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
+    let for_windows = typ == 2 && parts.any(|p| (WIN_LOW..WIN_END).contains(&u64le(p, 16)));
+    let mut sp = AddrSpace::new(for_windows).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
     let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
@@ -955,7 +960,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     }
     // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
     let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
-    let brk_limit = if base == 0 { fixed_brk_limit(brk) } else { brk + (1 << 30) };
+    let brk_limit = if base == 0 { fixed_brk_limit(&sp, brk) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
     let mut a = stack_top - 256 * 1024;
