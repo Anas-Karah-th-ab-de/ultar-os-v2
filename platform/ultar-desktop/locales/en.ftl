@@ -55,6 +55,7 @@ desk.cal.notes = Notifications
 desk.cal.prev = Previous month
 desk.cal.title = {month} {year}
 desk.cal.undo = Undo clearing
+desk.cal.unread = Appointments could not be read
 desk.cmd.display_mode = Display mode
 desk.cmd.display_mode.words = display projector mirror extend
 desk.cmd.lock = Lock the screen

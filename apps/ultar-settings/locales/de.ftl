@@ -12,6 +12,7 @@ app.settings.no_service = Dieser Bereich ist in dieser Version nicht verfügbar
 app.settings.no_service.sub = Noch kein Systemdienst bietet Einstellungen für diesen Bereich an.
 app.settings.panel.unavailable = Diese Einstellungen konnten nicht gelesen werden
 app.settings.panel.empty = Der Einstellungsdienst bietet diesen Bereich auf diesem Gerät nicht an.
+app.settings.panel.zone = {text} · {zone}
 app.settings.panel.read_only = Nur ein Administrator kann das ändern
 app.settings.time_stamp.plain = Die Verbindung zu diesem Anbieter ist nicht gesichert
 app.settings.time_stamp.plain.sub = Über http:// kann jemand unterwegs an seiner Stelle antworten. Trifft das schon die erste Antwort, gilt von da an die falsche Stelle als dein Anbieter. Nimm eine Adresse mit https://, wenn er eine hat.

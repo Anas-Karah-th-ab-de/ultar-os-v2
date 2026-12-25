@@ -14,6 +14,8 @@
  *    every thread is nothing but that. Until 25.12.2026 such a page became writable at its first use. What a runtime
  *    that makes code (Java, JavaScript, Wine) does with such memory still works: open a piece, write, make it
  *    executable.
+ * 5. What `madvise` answers is so: until 25.12.2026 it said yes to everything, and the C library took the guard page
+ *    of every thread's stack for closed.
  * Built-in counter-checks (the test would notice a missing protection): the same runs with the marker
  * page put directly below the growth area by MAP_FIXED, and with the guard page left writable – the
  * marker must then be overwritten. A test that cannot see an overwrite proves nothing.
@@ -233,6 +235,27 @@ static void never_writable(void) {
     check("Schutzseite, die die C-Bibliothek unter jeden Fadenstapel legt: schreiben -> SIGSEGV", writer(NULL) == SIGSEGV);
 }
 
+/* `madvise` with `advice` for the page at `p`: 1 done, 0 refused as unknown, -1 anything else */
+static int advised(volatile void *p, int advice) {
+    if (madvise((void *)p, PAGE, advice) == 0) return 1;
+    return errno == EINVAL ? 0 : -1;
+}
+
+/* What `madvise` says it did is so. The C library (from glibc 2.42 on) asks it for the guard page below every thread's
+ * stack, and libraries with random numbers for a page a child finds empty; refused, both take their other way. */
+static void advice(void) {
+    volatile char *p = mmap(NULL, 2 * PAGE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    check("madvise mit einem Rat, den es nicht gibt: EINVAL", advised(p, -1) == 0);
+    p[0] = p[PAGE] = 7;
+    int guard = advised(p, 102 /* MADV_GUARD_INSTALL */);
+    check("madvise MADV_GUARD_INSTALL: die Seite ist gesperrt, oder EINVAL", guard == 0 || (guard == 1 && writer(p) == SIGSEGV));
+    int wipe = advised(p + PAGE, 18 /* MADV_WIPEONFORK */), st = 0;
+    pid_t c = fork();
+    if (c == 0) _exit(p[PAGE] == 0 ? 0 : 1);
+    int empty = waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    check("madvise MADV_WIPEONFORK: das Kind findet die Seite leer, oder EINVAL", wipe == 0 || (wipe == 1 && empty));
+}
+
 /* sets the rights of two pages at `code` and calls what is there; -1: the rights were refused */
 static int call(unsigned char *code) {
     return mprotect(code, 2 * PAGE, PROT_READ | PROT_EXEC) == 0 ? ((int (*)(void))code)() : -1;
@@ -261,6 +284,7 @@ int main(void) {
     main_stack();
     thread_stack();
     never_writable();
+    advice();
     made_code();
     printf("STAPELTEST: %s\n", fails ? "FEHLER" : "ALLES OK");
     return fails ? 1 : 0;

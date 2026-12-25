@@ -207,8 +207,11 @@ pub struct GetPolicy {}
 pub struct PolicyMessage {
     /// Search, download and prepare by itself (a restart is never forced).
     pub automatic: bool,
-    /// Daily window as minutes of the day in UTC (`start`, `end`); `None` = any time.
+    /// Daily window as minutes of the day by the clock of `zone` (`start`, `end`); `None` = any
+    /// time.
     pub window: Option<(u16, u16)>,
+    /// The time zone the window goes by (`Europe/Berlin`; `UTC` when the settings never said).
+    pub zone: String,
     /// Update channel.
     pub channel: String,
     /// Automatic downloads may use a metered connection.
@@ -221,11 +224,14 @@ pub struct PolicyMessage {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Accepted {}
 
+/// Each call with its method, its reply, and the version of its layout unless that is 1.
 macro_rules! contract {
-    ($($call:ty => $method:literal, $reply:ty;)*) => {
+    (@version) => { 1 };
+    (@version $version:literal) => { $version };
+    ($($call:ty => $method:literal, $reply:ty $(, $version:literal)?;)*) => {
         $(
             impl Message for $call {
-                const VERSION: u16 = 1;
+                const VERSION: u16 = contract!(@version $($version)?);
             }
             impl Call for $call {
                 const SERVICE: &'static str = SERVICE;
@@ -249,7 +255,7 @@ contract! {
     Network => "network", Accepted;
     History => "history", HistoryReply;
     GetPolicy => "get_policy", PolicyMessage;
-    PolicyMessage => "set_policy", Accepted;
+    PolicyMessage => "set_policy", Accepted, 2;
 }
 
 impl Message for StatusReply {

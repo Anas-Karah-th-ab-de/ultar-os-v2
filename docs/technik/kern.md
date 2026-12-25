@@ -54,6 +54,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 ## Prozesse, Speicher und Rechenzeit
 
 - `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
+- Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
+  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). `madvise` nimmt nur einen Rat an, den der Kern befolgt, sonst `EINVAL`.
+  Prüfung: `stapeltest`.
 - `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
   unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
@@ -165,7 +168,6 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 | Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
 | Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
-| Jeder Zugriff auf eine Datei sucht ihren Pfad von der Wurzel an | OFFEN-PLAN 3.33 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 

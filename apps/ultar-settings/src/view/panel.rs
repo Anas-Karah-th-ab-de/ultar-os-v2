@@ -187,7 +187,7 @@ fn rows(
         // a value.
         let wired = crate::wired::takes_effect(id, &item.key);
         let sub = if wired {
-            label(&item.description, cx.tr)
+            describe(cx, item)
         } else {
             k("app.settings.panel.not_yet")
         };
@@ -210,6 +210,21 @@ fn rows(
         }
     }
     Ok(())
+}
+
+/// What a row says of its setting. The time window for updates goes by the clock of the device:
+/// its two rows name the time zone too.
+fn describe(cx: &Cx<'_>, item: &ItemInfo) -> Label {
+    let text = label(&item.description, cx.tr);
+    let zone = (item.key.starts_with("updates.window."))
+        .then(|| cx.state.time_zone())
+        .flatten();
+    let Some(zone) = zone else {
+        return text;
+    };
+    let text = text.resolve(cx.tr).into_owned();
+    let args = [("text", text.as_str()), ("zone", zone)];
+    Label::key_with("app.settings.panel.zone", &args)
 }
 
 /// What has to be said of a value that is taken as it is: a provider of time stamps without TLS.

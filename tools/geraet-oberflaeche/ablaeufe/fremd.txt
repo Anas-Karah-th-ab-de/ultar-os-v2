@@ -72,7 +72,7 @@ warte Ultar Asktest
 foto fenster
 root? GERAET-FREMD: ALLES OK :: sh /data/geraet-fremd/geraet-fremd.sh
 # was das System der App geantwortet hat (0 = erlaubt; SMS gibt es nicht: -1), Mitteilung und Aufnahme hinter sich
-root? ^end ok :: for i in $(seq 30); do f=$(find /data/ultar/appdata/{app} -name asktest.txt | head -n 1); [ -n "$f" ] && grep -q '^end ok' "$f" && break; sleep 2; done; cat "$f"
+root? \nend ok :: for i in $(seq 30); do f=$(find /data/ultar/appdata/{app} -name asktest.txt | head -n 1); [ -n "$f" ] && grep -q '^end ok' "$f" && break; sleep 2; done; cat "$f"
 # die Mitteilung der App in der Liste hinter der Uhr
 tippe 0.967 0.975
 warte Ultar test
@@ -106,8 +106,8 @@ root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GER
 root? frei :: grep 'speicher. Fenster 0x7c000000' /proc/ultar/protokoll
 == zeiten Dateizeiten bleiben: setzen, auspacken; und die Wine-Vorlage passt zum Wine des Bereichs
 # Passt sie nicht, baut sich jedes Windows-Programm beim ersten Start minutenlang einen eigenen Windows-Ordner (bis Paket f4ae4f4 so).
-root? ^SETZEN OK$ :: d=/data/geraet-fremd/zeiten; rm -rf $d; mkdir -p $d/aus; cd $d; echo a > a; touch -d '2020-01-02 03:04:05' a; tar cf t.tar a; tar -C aus -xf t.tar; stat -c '%Y %n' a aus/a; [ "$(stat -c %Y a) $(stat -c %Y aus/a)" = "1577934245 1577934245" ] && echo SETZEN OK
-root? ^VORLAGE OK$ :: cd /data/ultar/foreign/linux/usr; i=$(ls share/wine/wine/wine.inf share/wine/wine.inf 2>/dev/null | head -n 1); a=$(stat -L -c %Y $i); b=$(tr -dc 0-9 < lib/ultar/wine/prefix/.update-timestamp); echo "$i $a, Vorlage $b"; [ "$a" = "$b" ] && echo VORLAGE OK
+root? SETZEN OK :: d=/data/geraet-fremd/zeiten; rm -rf $d; mkdir -p $d/aus; cd $d; echo a > a; touch -d '2020-01-02 03:04:05' a; tar cf t.tar a; tar -C aus -xf t.tar; stat -c '%Y %n' a aus/a; [ "$(stat -c %Y a) $(stat -c %Y aus/a)" = "1577934245 1577934245" ] && echo SETZEN OK
+root? VORLAGE OK :: cd /data/ultar/foreign/linux/usr; i=$(ls share/wine/wine/wine.inf share/wine/wine.inf 2>/dev/null | head -n 1); a=$(stat -L -c %Y $i); b=$(tr -dc 0-9 < lib/ultar/wine/prefix/.update-timestamp); echo "$i $a, Vorlage $b"; [ "$a" = "$b" ] && echo VORLAGE OK
 == 2.19 Linux- und Windows-Programme einbauen (dazu 2.20, 3.21), jedes startet und hat ein Fenster
 # In QEMU sind die Windows-Programme nur dabei, wenn die Zeile oben „frei“ sagt (-machine …,max-ram-below-4g=1879048192).
 merke win (\d+) :: grep -c 'Fenster 0x7c000000.*frei' /proc/ultar/protokoll; true
