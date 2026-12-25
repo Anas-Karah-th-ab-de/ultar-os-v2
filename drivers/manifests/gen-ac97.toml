@@ -1,4 +1,4 @@
-# AC'97 output on the Intel ICH bus master and compatible controllers (ICH-ICH7, SiS 7012, nForce, AMD 8111); flow after Redox ac97d (MIT).
+# AC'97 sound, both ways, on the Intel ICH bus master and compatible controllers (ICH-ICH7, SiS 7012, nForce, AMD 8111); flow after Redox ac97d (MIT).
 id = "gen-ac97"
 version = "1.0.0"
 class = "audio"

@@ -119,7 +119,9 @@ Schritte je Klasse, jeder umkehrbar:
 
 **Empfehlung** (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar): `AB_WERK` bleibt leer, bis eine Klasse die Schritte 1 und 2 am
 Gerät hinter sich hat; zuerst `wlan` (größte Fläche: fremde Funkrahmen, kein Startbedarf), dann `ton`. `usb` erst, wenn der Prozess
-DisplayLink kann. Beleg dieses Abschnitts: Kistentests (`ringe`, 36); der Lauf von `treiber-prozess.sh` auf diesem Stand und jeder Gerätelauf stehen aus.
+DisplayLink kann. Beleg dieses Abschnitts: Kistentests (`ringe`, 38); QEMU am 25.12.2026 (`treiber-prozess.sh`, Stand db52fd16e: ALLES OK –
+Rückfall, kein Rückfall nach getaner Arbeit, Neustart, Schalter je Klasse). Startzeit dort, ohne KVM: der USB-Prozess hielt sein Gerät 0,4 s
+nach dem Start der Dienste (`ZEITEN=1`). Der Gerätelauf steht aus.
 
 ### Warum die Intel-Grafik im Kern bleibt (25.12.2026)
 

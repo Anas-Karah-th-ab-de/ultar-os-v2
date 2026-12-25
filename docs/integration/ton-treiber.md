@@ -18,7 +18,7 @@ Die Programme merken davon nichts: `/dev/ultar/pcm` bleibt der Knoten des Kerns 
 | Teil | Ort | Aufgabe |
 |---|---|---|
 | Regeln ohne `unsafe` | `system/services/ultar-tontreiber/src/lib.rs` | Befehlswort, Verbindungslisten (Bereiche aufgelöst, höchstens 64 Einträge), Rang der Ausgabe-Pins (Lautsprecher, Kopfhörer, Line-Out), Größe der Befehlsringe, Lage von Karte und Programm im Ring (`Pos`: 50 ms Stille nach Rückstand, höchstens 120 ms Vorlauf, beim Lesen geht das Älteste verloren) |
-| AC'97 (18.12.) | `src/ac97.rs`, Regeln `ac97_position`/`ac97_last` in `lib.rs` | Klasse 04/01 (Intel-ICH-Busmaster, QEMU `AC97`), nur Ausgabe 48 kHz wie `gen-ac97`: AC-Link aus dem Kaltstart, Codec auf 0 dB, Pufferliste 32 × 2 KiB über denselben Ring von 64 KiB; Register über die Portaufrufe des Handles (`UPCI_PORT_IN/OUT`), Meldung je Eintrag über die Leitungsunterbrechung (ohne sie schaut der Prozess alle 5 ms); Puffer über 4 GiB abgelehnt (der Busmaster adressiert 32 Bit) |
+| AC'97 (18.12.) | `src/ac97.rs`, Regeln `ac97_position`/`ac97_last` in `lib.rs` | Klasse 04/01 (Intel-ICH-Busmaster, QEMU `AC97`), Ausgabe und seit 25.12.2026 Aufnahme (Mikrofon) mit 48 kHz wie `gen-ac97`: AC-Link aus dem Kaltstart, Codec auf 0 dB, je Richtung eine Pufferliste 32 × 2 KiB über einen Ring von 64 KiB (`Engine`); hielt der Busmaster an, zählen die Lagen am Anfang des Rings weiter (`Pos::again`); Register über die Portaufrufe des Handles (`UPCI_PORT_IN/OUT`), Meldung je Eintrag über die Leitungsunterbrechung (ohne sie schaut der Prozess alle 5 ms); Puffer über 4 GiB abgelehnt (der Busmaster adressiert 32 Bit) |
 | Controller | `src/hda.rs` | BAR 0, Reset (CRST), CORB/RIRB in einer DMA-Seite, Befehle mit Frist 100 ms, ein Ausgabe- und ein Eingabestrom als Ring von 64 KiB mit acht Teilen (eine Meldung je 8 KiB ≈ 43 ms), Quittung der Ströme |
 | Codec | `src/codec.rs` | Audio-Funktionsblock, Weg Pin ← … ← DAC und ADC ← … ← Pin (Mikrofon vor Line-In) mit Tiefe 5 und ohne Kreise, Verstärker auf 0 dB, EAPD; dieselbe Wahl wie `gen-hda` |
 | Schleife | `src/main.rs` (gemeinsam über `Card` für HDA und AC'97) | Binden (Klasse 04/03, sonst 04/01), eine MSI, Brücke anmelden; je Weckruf: Ströme starten/stoppen nach `UPCI_SND_STATE`, Ausgabe aus der Brücke holen, Aufnahme abgeben |
@@ -31,7 +31,7 @@ Die Programme merken davon nichts: `/dev/ultar/pcm` bleibt der Knoten des Kerns 
 Abschottung, bindet `gen-hda` wie bisher – ein Rechner verliert seinen Ton nicht. Der Geräteteil `fffd` im
 Gerätefenster steht für jeden HDA-Controller (Klasse 04, Unterklasse 03) und seit 18.12. jeden AC'97-Controller
 (04/01) des Herstellers; AC'97 gibt der Kern ebenfalls nur abgeschottet ab, sonst bindet `gen-ac97`. Die Brücke
-nimmt einen AC'97-Controller nur ohne Aufnahme an (`UPCI_SND_ATTACH` mit Argument 0).
+nimmt beide Controller mit und ohne Aufnahme an (AC'97 bis 25.12.2026 nur ohne).
 
 **Tonbrücke** (`ioctl` am gebundenen Handle):
 
