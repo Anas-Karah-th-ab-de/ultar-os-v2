@@ -82,7 +82,7 @@ fn wifi(ssid: &str) -> NetworkId {
 /// server of the Wi-Fi network stood first, and the pages came over it.
 #[test]
 fn the_cable_in_use_comes_before_wifi_and_wifi_first_while_the_cable_is_out() {
-    let (root, mut n) = house("cable");
+    let (root, mut n) = house("names-cable");
     out(&root, "eth1");
     let both = ["10.1.0.3", "10.3.0.3"];
     assert_eq!(look(&root, &mut n), sees("eth0", &both));
@@ -103,7 +103,7 @@ fn the_cable_in_use_comes_before_wifi_and_wifi_first_while_the_cable_is_out() {
 /// whatever their metrics; one for its own devices only is not asked at all.
 #[test]
 fn a_strangers_server_never_comes_before_a_trusted_one() {
-    let (root, mut n) = house("trust");
+    let (root, mut n) = house("names-trust");
     let mut set = |rule| assert_eq!(n.set_rule(rule), NetOutcome::Done);
     let cable = |name: &str| NetworkRule::automatic(NetworkId::Wired(name.into()));
     set(NetworkRule {
@@ -151,7 +151,7 @@ fn a_strangers_server_never_comes_before_a_trusted_one() {
 /// of the networks asks the one of them that carries the internet, not the first in the list.
 #[test]
 fn the_own_name_service_and_the_apps_ask_in_this_order_too() {
-    let (root, mut n) = house("own");
+    let (root, mut n) = house("names-own");
     n.wifi.vpn_dns = vec!["10.9.0.1".into()];
     let two = AppNetworks::Only(vec![NetworkId::Wired("eth1".into()), wifi("haus")]);
     let rule = AppRule {
@@ -187,7 +187,7 @@ fn the_own_name_service_and_the_apps_ask_in_this_order_too() {
 /// The servers a network names over IPv6 stay with it: they do not wait behind another network's.
 #[test]
 fn servers_over_ipv6_stand_with_those_of_their_network() {
-    let (root, mut n) = house("six");
+    let (root, mut n) = house("names-six");
     out(&root, "eth1");
     let six = |name: &str, dns: &str| {
         let text = format!("state=on\nmode=auto\ndns={dns}\n");
