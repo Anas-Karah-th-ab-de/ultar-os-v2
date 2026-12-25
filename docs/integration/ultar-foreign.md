@@ -1038,7 +1038,7 @@ the barrier of stage P0).
   there 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB does. **On a machine with less than 4 GiB this stays a
   small heap – large apps will run out of memory there** – also with KPTI, where the kernel leaves a program all of that
   room (`kern-wine.md`, "Room below 4 GiB"): the number the kernel gives stays small there, for Android asks for 4 GiB.
-  `fremdtest` reserves what ART reserves (`heap_below_2g`) in all three runs of `fremd-kern.sh` (1 GiB, 6 GiB, 1 GiB with KPTI).
+  `fremdtest` reserves what ART reserves (`heap_below_2g`) in all three runs of `fremd-kern.sh` (1 GiB, 6 GiB, 2 GiB with KPTI).
 * Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
   the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
   and executable at once, never an object that came from another process, never a file, the framebuffer or

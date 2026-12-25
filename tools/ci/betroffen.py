@@ -97,11 +97,13 @@ AREAS = (
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
-# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src/lib.rs compiles by #[path].
+# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src compiles by #[path].
 FUZZ_DIR = "tools/fuzz"
 FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/", "kernel/ultar-kern/src/le.rs",
                  "kernel/ultar-kern/src/drivers/gen_xhci/hid.rs", "kernel/ultar-kern/src/rtnl.rs",
-                 "kernel/ultar-kern/src/genl.rs")
+                 "kernel/ultar-kern/src/genl.rs", "kernel/ultar-kern/src/groups/share.rs", "kernel/ultar-kern/src/devnum.rs",
+                 "kernel/ultar-kern/src/rlimit/regel.rs", "kernel/ultar-kern/src/sockopt.rs",
+                 "kernel/ultar-kern/src/isolation/userns.rs")
 
 
 # The QEMU jobs that build only a part of the workspace: the packages their script names (`-p <name>`), with the

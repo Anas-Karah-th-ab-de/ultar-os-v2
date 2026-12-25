@@ -10,8 +10,9 @@ const OWN_LOW: u64 = 0x1_0000;
 
 /// The low window (start, end) that holds all of `[va, end)`, if any. The first and the third lie side by side:
 /// while the third is open they are one, 1276 MiB in one piece (OFFEN-PLAN 3.16).
-/// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there: a
-/// program's pages below the upper user area hang in its own view alone (`sicht.rs`). What lies between and
+/// With KPTI all of them are open, however much memory the machine has and whatever the firmware keeps there (only
+/// one the kernel's image lies in stays closed: with less than 1.25 GiB of memory the third): a program's pages
+/// below the upper user area hang in its own view alone (`sicht.rs`). What lies between and
 /// above them stays closed there too – a program could find the kernel's image by trying which addresses it
 /// does not get (KASLR).
 pub fn low_window(va: u64, end: u64) -> Option<(u64, u64)> {

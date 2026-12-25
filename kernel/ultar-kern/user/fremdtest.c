@@ -228,7 +228,7 @@ static void *low_map(size_t len) {
 }
 
 // With KPTI the pages of a program below 2 GiB hang in its own view alone (kernel, paging/sicht.rs): there the whole
-// first window is open however little memory the machine has.
+// first window is open however little memory the machine has (from 1.25 GiB on: below, the kernel lies in it).
 static int own_view(void) {
     char line[16] = "";
     FILE *f = fopen("/proc/ultar/kpti", "r");

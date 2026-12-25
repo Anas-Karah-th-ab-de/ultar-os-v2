@@ -18,6 +18,7 @@
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
 //  7. SO_PASSCRED (fdtest-absender.c).
+//  8. poll and select look at every descriptor of their list (fdtest-warten.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -578,6 +579,7 @@ int main(int argc, char **argv) {
     seqpacket();
     stored_when_replaced();
     senders();
+    waits();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");
