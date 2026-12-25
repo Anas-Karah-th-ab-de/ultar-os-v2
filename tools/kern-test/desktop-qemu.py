@@ -329,8 +329,8 @@ try:
         p.stdin.write(b"/bin/ersatzbild adresse\r")
         p.stdin.flush()
         m = read_until(rb"ERSATZBILD-ADRESSE 0x([0-9a-f]+) (\d+) (\d+) (\d+)\r?\n", 30)
-        log = log[m.end():] if m else log  # only a prompt behind the answer counts
-        ready = m is not None and read_until(PROMPT, 30) is not None
+        log = log[m.end():] if m else log  # only a prompt behind the answer counts, perhaps read together with it
+        ready = m is not None and (re.search(PROMPT, log) or read_until(PROMPT, 30)) is not None
         stand_in = m and (int(m[1], 16), int(m[2]), int(m[3]), int(m[4]))
         print(f"\nno screen: stand-in {stand_in}")
     if ready:
