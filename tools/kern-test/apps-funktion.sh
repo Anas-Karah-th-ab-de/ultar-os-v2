@@ -69,6 +69,8 @@ if [ "$PARTS" != fremd ]; then
   cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
 fi
+# what may reach the machine from outside: as shipped (without the file nothing may, and the devices of the mesh stay unseen)
+install -D -m 0644 rootfs/etc/ultar/firewall "$WORK/etc/ultar/firewall"
 python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
 cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"

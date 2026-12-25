@@ -248,6 +248,8 @@ impl App {
         if let (Some(typed), Some(field)) = (update::starts_search(&event), self.view.search) {
             // Ctrl+F, or a letter typed outside a field: on into the search field
             if self.state.dialog.is_none() && self.ui.focus(field).is_ok() {
+                // it stands above the list of areas and may have been scrolled away with it
+                self.ui.scroll_into_view(field)?;
                 if typed {
                     let response = self.ui.handle(event);
                     self.actions(response.actions)?;

@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 
 struct part {
 	const char *name; // the whole path
@@ -57,6 +58,15 @@ char *__wrap_setlocale(int category, const char *name)
 {
 	(void)category;
 	return name ? NULL : "C";
+}
+
+// only the start of its noise: always the same one, so the same text always sounds the same. (A kernel without a clock page
+// for programs, as the Ultar kernel, would be asked for the time with a call the cell refuses.)
+time_t __wrap_time(time_t *t)
+{
+	if (t)
+		*t = 0;
+	return 0;
 }
 
 // where the program lies: only asked for libraries, there are none

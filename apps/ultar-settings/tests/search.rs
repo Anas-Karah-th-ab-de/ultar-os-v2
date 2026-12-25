@@ -13,6 +13,7 @@ use ultar_settings::action::Act;
 use ultar_settings::areas::{index_of, AREAS};
 use ultar_settings::App;
 use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::tokens::ThemeKind;
 
 fn search(app: &mut App, text: &str) {
     let field = app.view.search.expect("search");
@@ -138,4 +139,34 @@ fn ctrl_f_and_typing_anywhere_go_to_the_search_field() {
     type_text(&mut app, "blue");
     assert_eq!(app.ui.text(field).ok(), Some("blue"));
     assert!(found_areas(&app).contains(&"bluetooth"));
+}
+
+/// Finding in QEMU (25.12.2026): in a low window the list of areas is scrolled to the open one, and
+/// the search field above it with it. Ctrl+F gave it the keys where nobody saw it, and the screen
+/// reader had nothing to say.
+#[test]
+fn ctrl_f_brings_a_search_field_back_that_was_scrolled_away() {
+    let world = world();
+    let size = ultar_ui::Size::new(768.0, 456.0);
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "appearance");
+    app.marked_area_in_view();
+    app.ui.layout();
+    let field = app.view.search.expect("search");
+    let seen = |app: &App| {
+        let r = app.ui.rect(field).expect("the field");
+        r.y >= 0.0 && r.y + r.h <= size.h
+    };
+    assert!(!seen(&app), "the open area stands far below");
+    let ctrl = Modifiers {
+        ctrl: true,
+        ..Modifiers::NONE
+    };
+    app.key(Event::Key {
+        key: Key::Char('f'),
+        modifiers: ctrl,
+    })
+    .expect("ctrl+f");
+    app.ui.layout();
+    assert_eq!(app.ui.focused(), Some(field));
+    assert!(seen(&app));
 }

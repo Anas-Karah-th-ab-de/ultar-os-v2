@@ -1861,10 +1861,12 @@ def main():
             said = run()
             print(f"FUNKTION {part} {app}: OK ({said}; {time.time() - t:.0f} s)", flush=True)
             good.append(app)
+            return True
         except Fehler as e:
             seen = "" if part == "rechte" or "read:" in str(e) else f" (screen: {m.read(f'{part}-{app}-fehler')[:300]})"
             print(f"FUNKTION {part} {app}: FEHLER {e}{seen}{last_words(m, app)}", flush=True)
             bad.append(f"{part}/{app}")
+            return False
 
     def machine(name, work, apps, run, options="", extra=(), own=None):
         m = Machine(img, own or disk, f"{prefix}-{name}", net, extra)

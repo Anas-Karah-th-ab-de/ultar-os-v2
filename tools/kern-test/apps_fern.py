@@ -158,7 +158,8 @@ def run(af, img, disk, prefix, verdict):
         shown.start("editor", f"files://documents/{FILE}")
         for name, step in (("koppeln", pair), ("abgelehnt", declined), ("gesehen", allowed), ("bedient", operated),
                            ("beendet", ended)):
-            verdict(viewer, "fern", name, lambda step=step: step(af, shown, viewer))
+            if not verdict(viewer, "fern", name, lambda step=step: step(af, shown, viewer)):
+                break  # each step stands on the one before
     except af.Fehler as e:
         # (what failed before the first step has no verdict of its own)
         def broken(e=e):

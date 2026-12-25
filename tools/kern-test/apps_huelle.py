@@ -4,7 +4,8 @@ stand-in (`appstest --huelle`), used over keyboard and pointer:
 * the clipboard's history (OFFEN-PLAN 11.14): two texts copied one after the other, the older one pasted with Super+V;
   switched off, nothing is listed any more and nothing is taken in;
 * the window menu (11.14): Alt+Space, “Move”, the arrow keys and Enter put the window somewhere else;
-* a second display (11.12): it shows the desktop's picture, and with `bar.displays` on “all” a bar of its own.
+* a second display (11.12): plugged in while the session runs, it has the desktop's ground; the picture the person chooses
+  in Pictures ("As background") stands on it too, and with `bar.displays` on "all" a bar of its own.
 """
 import os
 import subprocess
@@ -50,6 +51,12 @@ def history(af, m):
     return "the older of two copies pasted; switched off nothing is kept and nothing taken in"
 
 
+def title_bar(m, name, y):
+    """The rows of the screen around the title of a window (nothing else there changes by itself)."""
+    s = m.shot(name)
+    return s.px[(y - 12) * s.w * 3:(y + 12) * s.w * 3]
+
+
 def window_menu(af, m):
     title = FILE.partition(".")[0]
     before = m.wait("the window's title is not on the screen", lambda: m.find("huelle-titel", title))
@@ -64,9 +71,10 @@ def window_menu(af, m):
     moved = (after[0] - before[0], after[1] - before[1])
     if abs(moved[0] + 2 * ARROW) > 6 or abs(moved[1] - ARROW) > 6:
         raise af.Fehler(f"moved by {moved}, not by {(-2 * ARROW, ARROW)}")
+    bar = title_bar(m, "huelle-verschoben", after[1])
     m.key("left")  # the keys belong to the document again
     m.pump(0.5)
-    if m.find("huelle-danach", title) != after:
+    if title_bar(m, "huelle-danach", after[1]) != bar:
         raise af.Fehler("the window still moves after Enter")
     return f"moved by {moved} with the arrow keys, then the keys are the document's again"
 
@@ -92,17 +100,32 @@ def share(picture, colour, y0, y1):
     return sum(all(abs(p[k] - colour[k]) <= 6 for k in range(3)) for p in points) / max(1, len(points))
 
 
+PICTURE, PAPER = "bild2.png", (0xff, 0xe0, 0xa0)  # what apps-funktion-daten.py draws, and the colour of its paper
+
+
+def as_background(af, m):
+    """The person's own picture: Pictures, "More", "As background"."""
+    m.must("sh sh /apptest/daten/anlegen.sh " + af.AREAS)
+    m.start("images", f"files://media-pictures/{PICTURE}")
+    m.says("huelle-bild", ["ZWEITES"], 20)
+    x, y = m.wait("no button “Text”", lambda: m.find("huelle-bild", "Text"))
+    m.click(x + 53, y)  # "More" stands behind it, a sign without a word
+    m.says("huelle-mehr", ["As background"])
+    m.click_text("huelle-mehr", "As background")
+    m.says("huelle-hintergrund", ["now the background"], 20)
+    m.stop("images")
+
+
 def displays(af, m, viewer):
     viewer()
     m.wait("the second display did not come", lambda: second(m, "huelle-zwei")[:2] == SECOND, 60)
-
-    def colours():
-        w, h, px = second(m, "huelle-zwei")
-        return len({px[(y * w + x) * 3:][:3] for y in range(0, h, 16) for x in range(0, w, 16)})
-
-    seen = m.wait("the second display shows no picture", lambda: colours() if colours() > 4 else 0, 30)
+    ground, bar = af.vmin._dark("ground")[0], af.vmin.BAR
+    m.wait("the second display does not have the desktop's ground",
+           lambda: share(second(m, "huelle-zwei"), ground, 0, SECOND[1]) > 0.99, 30)
+    as_background(af, m)
+    paper = m.wait("the person's picture is not on the second display",
+                   lambda: (n := share(second(m, "huelle-zwei"), PAPER, 0, SECOND[1])) > 0.5 and n, 20)
     edges = {"bottom": (-40, -8), "top": (8, 40)}
-    bar = af.vmin.BAR
     one = {e: share(second(m, "huelle-zwei"), bar, *rows) for e, rows in edges.items()}
     m.must("setze bar.displays all")
     m.wait("no bar on the second display",
@@ -110,7 +133,7 @@ def displays(af, m, viewer):
     m.must("setze bar.displays primary")
     m.wait("the bar stays on the second display",
            lambda: all(share(second(m, "huelle-ohne"), bar, *rows) < one[e] + 0.1 for e, rows in edges.items()), 20)
-    return f"the picture ({seen} colours) on {SECOND[0]}x{SECOND[1]}, a bar with “all”, none without"
+    return f"the person's picture ({paper:.0%} paper) on {SECOND[0]}x{SECOND[1]}, a bar with “all”, none without"
 
 
 def run(af, machine, prefix, verdict):

@@ -91,7 +91,7 @@ echo '.section .note.GNU-stack,"",%progbits' >> "$B"
 gcc "${FLAGGEN[@]}" -Wall -c tools/sprachausgabe/eingebaut.c -o "$WERK/bau/eingebaut.o"
 gcc -fPIE -c "$T" -o "$WERK/bau/tabelle.o"
 gcc -c "$B" -o "$WERK/bau/inhalt.o"
-ERSATZ=(stat fopen opendir readdir closedir setlocale _dl_get_origin __getrlimit __getrlimit64)
+ERSATZ=(stat fopen opendir readdir closedir setlocale time _dl_get_origin __getrlimit __getrlimit64)
 gcc "${BINDEN[@]}" "${ERSATZ[@]/#/-Wl,--wrap=}" -o "$WERK/espeak-ng" "$WERK"/bau/*.o -lm
 strip "$WERK/espeak-ng"
 ! readelf -d "$WERK/espeak-ng" | grep -q NEEDED || fehler "das Programm braucht eine Bibliothek"
