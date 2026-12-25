@@ -141,7 +141,10 @@ pub fn apart(me: &Path, area: &Path, dex: &str) -> Result<(), String> {
         .args(["--dex", dex])
         .output();
     match out {
-        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) if o.status.success() => {
+            print!("{}", String::from_utf8_lossy(&o.stdout));
+            Ok(())
+        }
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
         Err(e) => Err(e.to_string()),
     }
