@@ -714,7 +714,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
+        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_alive(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -3820,6 +3820,19 @@ fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64
     }))
 }
 
+/// `SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT` and `TCP_USER_TIMEOUT` of an internet
+/// socket (`socket/alive.rs`); `None`: another option or descriptor.
+fn sock_alive(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    let wish = crate::socket::alive::Wish::of(level, opt)?;
+    let id = sock_id(fd).filter(|&id| level == 1 || crate::socket::kind(id).0)?;
+    if len < 4 {
+        return Some(-EINVAL);
+    }
+    let Some(v) = get(val, 4) else { return Some(-EFAULT) };
+    let fits = crate::socket::alive::set(id, wish, i32::from_le_bytes([v[0], v[1], v[2], v[3]]));
+    Some(if fits { 0 } else { -EINVAL })
+}
+
 /// `setsockopt` with an option nothing acts on: taken when it is only a wish, else refused (sockopt.rs).
 fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
     use crate::sockopt::Family;
@@ -4389,7 +4402,7 @@ fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
         (1, 38) => if stream { 6 } else { 17 },
         // SO_ACCEPTCONN
         (1, 30) => listens as i32,
-        _ => 0,
+        _ => crate::socket::alive::Wish::of(level, opt).map_or(0, |w| crate::socket::alive::get(id, w)),
     };
     put(val, &v.to_le_bytes());
     put(lenp, &4u32.to_le_bytes());

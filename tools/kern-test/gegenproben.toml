@@ -551,6 +551,14 @@ rot = "FEHLER .*question whether anybody is there"
 
 [[probe]]
 tor = ["TCP-VERLUST"]
+fehler = "a peer that lost its power stays connected, whatever the program wishes"
+datei = "drivers/kernel/tcp/src/alive.rs"
+alt = 'if !self.on || silent <'
+neu = 'if self.on || silent <'
+rot = 'FEHLER .*peer that lost its power'
+
+[[probe]]
+tor = ["TCP-VERLUST"]
 fehler = "forged data that hits the window gets into the connection, whatever its segment acknowledges"
 datei = "drivers/kernel/tcp/src/lib.rs"
 alt = '!before(nxt, ack) && !before(ack, una.wrapping_sub(window))'

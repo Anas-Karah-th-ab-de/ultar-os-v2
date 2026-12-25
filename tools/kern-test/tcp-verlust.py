@@ -9,8 +9,8 @@ Measured per transfer: MB/s, segments lost on the way, segments sent again, paus
 Right is: SACK, timestamps and the window scale are agreed; eight holes in one window cost less than four round trips; with one
 percent loss hardly a segment is sent again that was not lost, and nothing waits for a timeout – sending and receiving. A segment
 somebody forged does not stop a connection, and its data does not get into one; a connection whose server speaks first survives
-a lost end of the handshake and Linux' question whether anybody is still there (keep-alive). URTEIL=0 only measures (an old
-kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
+a lost end of the handshake and Linux' question whether anybody is still there (keep-alive). When the other end loses its power,
+the machine's own keep-alive and TCP_USER_TIMEOUT end the connection. URTEIL=0 only measures (an old kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
 import fcntl
 import heapq
 import importlib.util
@@ -125,6 +125,26 @@ class Greeting(Way):
         gone = self.deaf and up and self.port in ports and flags == 0x10 and size == 0 and not self.lost
         self.lost += gone
         return gone
+
+
+class Silence(Way):
+    """The other end loses its power `after` seconds into the connection: nothing of it gets through any more."""
+
+    def __init__(self, after):
+        super().__init__("a peer without power", SINK, True, None)
+        self.after, self.begin, self.next, self.asked = after, None, None, 0
+
+    def drops(self, up, f):
+        ports, seq, _, flags, size = segment(f)
+        if self.port not in ports:
+            return False
+        if up:
+            # an empty one before the next byte asks whether anybody is there
+            self.asked += flags == 0x10 and size == 0 and seq + 1 & 0xffffffff == self.next
+            if size or flags & 2:
+                self.next = seq + size + (flags >> 1 & 1) & 0xffffffff
+        self.begin = self.begin or time.time()
+        return time.time() - self.begin > self.after
 
 
 def read_options(o):
@@ -321,6 +341,15 @@ def hear(machine, cable, deaf):
     return said[0] == "ok"
 
 
+def silent(machine, cable, after, limit):
+    """How long the machine waits for a peer that has no power any more (ms; 0: it did not end as it has to), and how often
+    it asked."""
+    way = cable.way = Silence(after)
+    said = machine.do(f"/bin/nettest still {dhcp.SERVER} {way.port} {limit}", 40)
+    print(f"       a peer without power, limit {limit} ms: {' '.join(said)}, asked {way.asked} times", flush=True)
+    return int(said[2]) if said[0] == "ok" else 0, way.asked
+
+
 def run(machine, cable, name, up, kib, lose, kind=Way):
     way = cable.way = kind(name, SINK if up else SOURCE, up, lose)
     said = machine.do(f"/bin/nettest {'senden' if up else 'holen'} {dhcp.SERVER} {way.port} {kib}")
@@ -370,6 +399,11 @@ def main():
             right(hear(m, cable, True), "Linux gets the end of the handshake when it asks again")
             run(m, cable, "sending, 5 % lost", True, 2048, share(50, 3))
             run(m, cable, "receiving, 5 % lost", False, 2048, share(50, 4))
+            ms, _ = silent(m, cable, 0.5, 3000)
+            right(2900 <= ms < 8000, "a byte nobody answers is given up when the program's limit says so")
+            # four questions are answered, one each second, then three are not
+            ms, asked = silent(m, cable, 4.5, 0)
+            right(7000 <= ms < 14000 and asked >= 6, "a peer that lost its power is noticed (keep-alive)")
         finally:
             m.p.kill()
     print("TCP-VERLUST: " + ("ALLES OK" if not wrong else "FEHLER " + "; ".join(wrong)))

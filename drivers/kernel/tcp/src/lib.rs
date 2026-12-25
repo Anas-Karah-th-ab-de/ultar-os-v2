@@ -17,6 +17,7 @@
 //!   (RFC 6675);
 //! * [`stamp`]: the clocks of the timestamps, old segments (PAWS), the round-trip time and the
 //!   timeout (RFC 6298);
+//! * [`alive`]: keep-alive and the user timeout;
 //! * [`checksum`]: the checksum of TCP and UDP (RFC 1071), made for what is sent and checked on what
 //!   a network card delivered.
 //!
@@ -25,6 +26,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod alive;
 pub mod checksum;
 pub mod congestion;
 pub mod loss;

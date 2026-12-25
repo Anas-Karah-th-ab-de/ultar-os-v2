@@ -1,4 +1,5 @@
 use crate::sockopt::{ignored, Family};
+use ultar_tcp::alive::Wish;
 
 const TCP: Family = Family::Inet { stream: true };
 const UDP: Family = Family::Inet { stream: false };
@@ -12,8 +13,8 @@ fn wishes_are_taken() {
             assert_eq!(ignored(f, 1, opt), Ok(()), "{f:?} {opt}");
         }
     }
-    // TCP_NODELAY, TCP_KEEPIDLE, TCP_QUICKACK, TCP_USER_TIMEOUT; IP_TOS, IP_ADD_MEMBERSHIP
-    for (level, opt) in [(6, 1), (6, 4), (6, 12), (6, 18), (0, 1), (0, 35)] {
+    // TCP_NODELAY, TCP_QUICKACK; IP_TOS, IP_ADD_MEMBERSHIP
+    for (level, opt) in [(6, 1), (6, 12), (0, 1), (0, 35)] {
         assert_eq!(ignored(TCP, level, opt), Ok(()), "{level} {opt}");
     }
 }
@@ -80,8 +81,10 @@ fn what_the_system_sets_on_internet_sockets_is_taken() {
         ("TCP_USER_TIMEOUT", 18),
         ("TCP_NOTSENT_LOWAT", 25),
     ];
+    // (acted on in `socket/alive.rs`, or taken here: one of the two)
     for (name, opt) in tcp {
-        assert_eq!(ignored(TCP, 6, opt), Ok(()), "{name}");
+        let acted_on = Wish::of(6, opt).is_some();
+        assert_eq!(ignored(TCP, 6, opt).is_ok(), !acted_on, "{name}");
     }
     // the filter of a device event socket (libudev), NETLINK_EXT_ACK, NETLINK_GET_STRICT_CHK
     for (level, opt) in [(1, 26), (270, 11), (270, 12)] {
@@ -97,6 +100,17 @@ fn a_timeout_is_never_only_taken() {
             assert_eq!(ignored(f, 1, opt), REFUSED, "{f:?} {opt}");
         }
     }
+}
+
+/// Neither are the times of keep-alive and the user timeout of a connection (TCP_KEEPIDLE, TCP_KEEPINTVL,
+/// TCP_KEEPCNT, TCP_USER_TIMEOUT).
+#[test]
+fn whether_anybody_is_there_is_never_only_taken() {
+    for opt in [4, 5, 6, 18] {
+        assert!(Wish::of(6, opt).is_some(), "{opt}");
+        assert_eq!(ignored(TCP, 6, opt), REFUSED, "{opt}");
+    }
+    assert_eq!(Wish::of(1, 9), Some(Wish::On), "SO_KEEPALIVE");
 }
 
 /// Options a program relies on for what it sends, to whom, or what it lets in.
