@@ -86,7 +86,8 @@ for k in fat exfat ext4; do
   [ "$(cat "$T/m/verschoben/tief/datei.txt" 2>/dev/null)" = tief ] && echo "ok    $k: the first boot's files are still there" || { echo "FAIL  $k: files of the first boot lost"; fail=1; }
   # a name is given when the file is whole, and a stop in the middle of that leaves the old one or the new one
   n="$(find "$T/m" -maxdepth 1 -name 'fertig-*' | wc -l)"; half="$(find "$T/m" -maxdepth 1 -name 'fertig-*' ! -size 8192 | wc -l)"
-  [ "$n" -ge 3 ] && [ "$half" = 0 ] && echo "ok    $k: $n renamed files, every one whole" || { echo "FAIL  $k: $half of $n renamed files are not whole"; ls -la "$T/m"; fail=1; }
+  least=3; [ $k = ext4 ] && least=1   # (its journal reaches the disk a little later, the last ones have their old names)
+  [ "$n" -ge $least ] && [ "$half" = 0 ] && echo "ok    $k: $n renamed files, every one whole" || { echo "FAIL  $k: $half of $n renamed files are not whole"; ls -la "$T/m"; fail=1; }
   umount "$T/m"
 done
 if cat "$LOG.1" "$LOG.2" "$LOG.3" | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  kernel panic"; fail=1; fi
