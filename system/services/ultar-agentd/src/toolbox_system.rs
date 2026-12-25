@@ -116,15 +116,10 @@ pub fn closed(panel: &str, item: &ItemInfo) -> Option<&'static str> {
 
 /// What the model reads as a drive's name: its label, without one what the drive is.
 fn named(label: String, kind: DriveKind, own: bool) -> String {
-    let what = match kind {
-        DriveKind::Usb => "USB drive",
-        DriveKind::Card => "memory card",
-        DriveKind::Disk => "built-in disk",
-    };
     if own || !label.is_empty() {
         return label;
     }
-    what.to_owned()
+    crate::plain::kind_name(kind).to_owned()
 }
 
 impl BusTools<'_> {

@@ -17,10 +17,10 @@ agent.tells.battery = Akkustand: {arg0} %
 agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
 agent.tells.no_battery = Dieses Gerät hat keinen Akku.
 agent.tells.storage = Freier Platz:
-    {arg0}
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
 agent.tells.storage_own = Auf diesem Gerät sind {arg0} von {arg1} GB frei.
 agent.tells.storage_all = Auf diesem Gerät sind {arg0} von {arg1} GB frei. Auf den Speichern:
-    {arg2}
+    {arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}{arg9}{arg10}
 agent.tells.devices = Verbunden: {arg0}
     Nicht verbunden: {arg1}
 agent.tells.devices_here = Verbunden: {arg0}
