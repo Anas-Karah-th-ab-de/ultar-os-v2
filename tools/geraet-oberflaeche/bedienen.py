@@ -114,17 +114,26 @@ def knoepfe(bild, breit=4):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift
             for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
                 if n in offen: offen.remove(n); rand.append(n)
         if breit < x1 - x0 < 200 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
-def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
+def raender(bild):   # Knöpfe mit Rand: zwei gleich lange waagerechte Linien 28 bis 40 Punkte untereinander; der Rand verdirbt tesseract die Schrift darin
+    from PIL import ImageChops
+    g = ImageChops.lighter(ImageChops.lighter(*bild.split()[:2]), bild.split()[2]).point([int(v > 80) for v in range(256)]).tobytes(); w = bild.width
+    lang = [[m.span() for m in re.finditer(rb"\x01{36,460}", g[y * w:(y + 1) * w])] for y in range(bild.height)]; fertig = []
+    for y in range(bild.height - 40):
+        for a, b in lang[y]:
+            unten = next((y + h for h in range(28, 41) for c, d in lang[y + h] if abs(a - c) < 4 and abs(b - d) < 4), 0)
+            if unten and not any(abs(a - c) < 9 and abs(b - d) < 9 for c, d in lang[y + 5]) and not any(abs(a - f[0]) < 12 and abs(y - f[1]) < 12 for f in fertig):
+                fertig.append((a, y)); yield a - 3, y + 4, b + 3, unten - 3
+def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, einzelne Knöpfe (gefüllt oder mit Rand)
     from PIL import Image
     bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
-    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6]]:
+    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6] + list(raender(bild))[:14]]:
         f = tempfile.TemporaryFile(); b.resize((b.width * 2, b.height * 2), Image.LANCZOS).save(f, "PNG", compress_level=1); f.seek(0)
         laeufe.append((x, y, subprocess.Popen(["tesseract", "-", "-", "--psm", wie, "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
                                               stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1"))))
     for dx, dy, l in laeufe:
         zl = {}
         for w in csv.DictReader(io.StringIO(l.communicate()[0].decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
-            if (w.get("text") or "").strip() and float(w["conf"]) > 20: zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
+            if (w.get("text") or "").strip() and float(w["conf"]) > (0 if dx else 20): zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
         for ws in zl.values():
             x, y = min(w[0] for w in ws), min(w[1] for w in ws); r, u = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
             z = (dx + x // 2, dy + y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws))
