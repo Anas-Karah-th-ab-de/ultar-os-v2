@@ -210,7 +210,10 @@ fn each_part_that_gets_lost_has_its_own_name() {
         (run("<w:vanish/>"), "hidden_text"),
         (run(r#"<w:bdr w:val="single"/>"#), "borders"),
         ("<w:p><w:r><w:sym/></w:r></w:p>".to_owned(), "symbols"),
-        (r#"<w:p><a:srcRect l="2500"/></w:p>"#.to_owned(), "picture_crop"),
+        (
+            r#"<w:p><a:srcRect l="2500"/></w:p>"#.to_owned(),
+            "picture_crop",
+        ),
         ("<w:sdt><w:p/></w:sdt>".to_owned(), "fields"),
     ] {
         assert_eq!(lossy_features(&foreign(&body)), [lost], "{body}");

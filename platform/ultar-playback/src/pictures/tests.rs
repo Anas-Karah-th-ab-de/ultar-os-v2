@@ -119,7 +119,10 @@ fn packets_of_other_languages_are_left_out() {
     let lines = [7, 5].map(|step| dvd(&spots(step), (0, 0), None));
     let alone = |number: u8| sub(&[(number, 0, lines[usize::from(number)].clone())]).0;
     let (first, second) = (alone(0), alone(1));
-    assert!(first.len().min(second.len()) >= 2 * 2048, "more than one packet each");
+    assert!(
+        first.len().min(second.len()) >= 2 * 2048,
+        "more than one packet each"
+    );
     let mut packs = [first.chunks(2048), second.chunks(2048)];
     let mut mixed = Vec::new();
     while mixed.len() < first.len() + second.len() {
@@ -151,7 +154,10 @@ fn an_object_stays_for_the_whole_epoch() {
     let track = sup_track(&source(file), &GO).unwrap();
     let drawn = track.draw(track.at(ms(1000)).unwrap()).unwrap();
     let patch = &drawn.patches[0];
-    assert_eq!((patch.x, patch.y, patch.width, patch.height), (50, 60, 6, 2));
+    assert_eq!(
+        (patch.x, patch.y, patch.width, patch.height),
+        (50, 60, 6, 2)
+    );
     assert_eq!((at(patch, 0, 0), at(patch, 5, 1)[3]), (WHITE, 128));
 }
 
@@ -208,7 +214,12 @@ fn a_dvds_lines_come_out_of_their_packets() {
 
 #[test]
 fn what_is_no_subtitle_file_gives_nothing() {
-    for data in [vec![], b"PG".to_vec(), vec![0; 4096], b"no subtitles".to_vec()] {
+    for data in [
+        vec![],
+        b"PG".to_vec(),
+        vec![0; 4096],
+        b"no subtitles".to_vec(),
+    ] {
         assert!(sup_track(&source(data.clone()), &GO).is_none());
         assert!(sub_track(&source(data.clone()), &GO).is_none());
         let index = idx((720, 576), &[("de", 0, &[(0, 0), (1, u64::MAX)])]);
@@ -248,7 +259,10 @@ fn damaged_files_never_crash() {
         (0, 0, dvd(&spots, (1, 2), Some(88))),
         (0, 3000, dvd(&spots, (3, 4), None)),
     ]);
-    let index = idx((720, 576), &[("de", 0, &[(0, places[0]), (3000, places[1])])]);
+    let index = idx(
+        (720, 576),
+        &[("de", 0, &[(0, places[0]), (3000, places[1])])],
+    );
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
     let mut random = move |below: usize| {
         seed ^= seed << 13;
@@ -258,13 +272,24 @@ fn damaged_files_never_crash() {
     };
     let mut drawn = 0;
     for round in 0..600 {
-        let whole = if round % 2 == 0 { blu_ray_file() } else { packets.clone() };
+        let whole = if round % 2 == 0 {
+            blu_ray_file()
+        } else {
+            packets.clone()
+        };
         let mut data = whole;
         for _ in 0..=random(4) {
             let at = random(data.len());
             data[at] = random(256) as u8;
         }
-        data.truncate(data.len() - if round % 3 == 0 { random(data.len()) } else { 0 });
+        data.truncate(
+            data.len()
+                - if round % 3 == 0 {
+                    random(data.len())
+                } else {
+                    0
+                },
+        );
         let file = source(data);
         let mut tracks = idx_tracks(&index, &file, &GO);
         tracks.extend(sup_track(&file, &GO));
@@ -280,7 +305,10 @@ fn damaged_files_never_crash() {
             }
         }
     }
-    assert!(drawn > 500, "only {drawn} pictures: the damage is too large to mean anything");
+    assert!(
+        drawn > 500,
+        "only {drawn} pictures: the damage is too large to mean anything"
+    );
 }
 
 /// `ffmpeg` packed and wrote it: the pictures of `bframes.mkv`, the same lines as a German track

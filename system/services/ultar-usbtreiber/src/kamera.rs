@@ -300,11 +300,15 @@ impl Usb<'_> {
         Err(io::Error::other("keine einstellung traegt den strom"))
     }
 
-    /// VS_PROBE (set, get) and VS_COMMIT: the payload per interval the camera needs.
+    /// VS_PROBE (set, get) and VS_COMMIT: the payload per interval the camera needs. Before that
+    /// alternate setting 0 is selected, though it is the one there is: some cameras refuse every
+    /// video request until they got a SET_INTERFACE (the XBox Live Vision Cam, everything built
+    /// with TinyUSB). Whether they take it does not matter: one with a single setting may refuse it.
     fn camera_negotiate(&mut self, d: &mut UsbDevice, l: &Layout) -> Option<usize> {
         let len = uvc::probe_len(l.uvc);
         let p = uvc::probe(len, l.format, l.frame.0);
         let (n, vs) = (len as u16, l.vs as u16);
+        self.control(d, (0x01, 11, 0, vs, 0));
         self.c.a.write(d.buf, &p);
         self.control(d, (0x21, uvc::SET_CUR, uvc::VS_PROBE << 8, vs, n))?;
         self.control(d, (0xA1, uvc::GET_CUR, uvc::VS_PROBE << 8, vs, n))?;

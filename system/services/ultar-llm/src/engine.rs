@@ -145,11 +145,14 @@ pub trait Session {
 /// Platzhalter für ein Bild im Prompt (wie llama.cpp mtmd)
 pub const MEDIA_MARKER: &str = "<__media__>";
 
-/// Grammatik für genau ein JSON-Objekt (aus llama.cpp grammars/json.gbnf).
+/// Grammatik für genau ein JSON-Objekt (aus llama.cpp grammars/json.gbnf). Anders als dort steht in einem Schlüssel
+/// keine geschweifte und keine spitze Klammer: Ein kleines Modell, das `{}` meint und `{"` schreibt, redete sonst im
+/// Schlüssel weiter, bis der Platz der Antwort voll war (Qwen3 1.7B, 25.12.2026).
 pub const JSON_GBNF: &str = r#"root   ::= object
 value  ::= object | array | string | number | ("true" | "false" | "null") ws
-object ::= "{" ws ( string ":" ws value ("," ws string ":" ws value)* )? "}" ws
+object ::= "{" ws ( key ":" ws value ("," ws key ":" ws value)* )? "}" ws
 array  ::= "[" ws ( value ("," ws value)* )? "]" ws
+key    ::= "\"" ( [^"\\\x7F\x00-\x1F{}<>] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}) )* "\"" ws
 string ::= "\"" ( [^"\\\x7F\x00-\x1F] | "\\" (["\\bfnrt] | "u" [0-9a-fA-F]{4}) )* "\"" ws
 number ::= ("-"? ([0-9] | [1-9] [0-9]{0,15})) ("." [0-9]+)? ([eE] [-+]? [0-9] [1-9]{0,15})? ws
 ws ::= | " " | "\n" [ \t]{0,20}
