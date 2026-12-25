@@ -290,7 +290,9 @@ BEDINGT = (
     ("lib/firmware/intel/ibt-*", ("lib/firmware/LICENCE.ibt_firmware",)),
     ("usr/lib/ultar/pkg/grafik-laufzeit", tuple(f"usr/share/ultar/lizenzen/grafik-laufzeit/{p}/*"
                                                 for p in ("glibc", "zlib", "libdrm", "vulkan-loader", "mesa", "llvm"))),
-    ("usr/lib/ultar/pkg/espeak-ng", ("usr/share/ultar/lizenzen/espeak-ng/*",)),
+    ("usr/lib/ultar/pkg/espeak-ng", tuple(f"usr/share/ultar/lizenzen/espeak-ng/{f}"
+                                          for f in ("COPYING", "QUELLE.txt", "baue-espeak.sh", "eingebaut.c"))),
+    ("usr/share/ultar/fonts/Zsye", ("usr/share/ultar/fonts/Zsye/OFL.txt",)),
     ("usr/share/ultar/rechtschreibung/ar.dic", ("usr/share/ultar/rechtschreibung/README_ar.txt",)),
     ("usr/share/ultar/rechtschreibung/de_DE.dic", ("usr/share/ultar/rechtschreibung/README_de_DE_frami.txt",)),
     ("usr/share/ultar/rechtschreibung/en_US.dic", ("usr/share/ultar/rechtschreibung/README_en_US.txt",)),

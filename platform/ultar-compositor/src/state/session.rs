@@ -60,6 +60,8 @@ pub struct Session {
     pub cursor: super::cursor::CursorShapes,
     /// The operating trees on their way to the helper and the screen reader.
     pub(super) trees: super::tree::Trees,
+    /// A window that is moved or resized from its menu.
+    pub(super) hold: Option<super::window_menu::Hold>,
 }
 
 /// Activation tokens.
@@ -203,6 +205,7 @@ impl State {
         self.session.locked = true;
         self.drop_shell_focus();
         self.pointer.grab = None;
+        self.session.hold = None;
         if let Some(r) = self.pointer.snap_preview.take() {
             self.damage_logical(r);
         }

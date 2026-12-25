@@ -18,6 +18,10 @@
 //! The signer is the full SHA-256 of the signing key (64 hex digits, format
 //! 3). Files of format 2 hold the 16-digit short id; such an entry keeps it
 //! until the app is next installed, which writes the full one (R2-2).
+//!
+//! Rights a launcher of the first format 3 does not know (`network.local`) stand in a file of
+//! their own, `apps.more` (`app <id> <rights>`): the release before refuses a state that names
+//! one, and after a return to it every app would be gone. It never looks at the second file.
 
 use crate::appid::AppId;
 use crate::atomic;
@@ -39,6 +43,10 @@ pub const MAX_APPS: usize = ultar_bus::messages::launcher::MAX_APPS;
 const MAX_STATE_BYTES: u64 = 1 << 20;
 /// Name of the state file in the launcher's directory.
 const STATE_FILE: &str = "apps.state";
+/// First line of the file of the rights added since format 3.
+const MORE_MAGIC: &str = "ultar-launcher-more 1";
+/// Name of that file.
+const MORE_FILE: &str = "apps.more";
 /// Directory of the stored manifests.
 const MANIFESTS: &str = "manifests";
 
@@ -236,10 +244,9 @@ impl State {
             self.range.first, self.range.last, self.next
         );
         for (id, e) in &self.apps {
-            let granted = if e.granted.is_empty() {
-                "-".to_owned()
-            } else {
-                e.granted.names()
+            let granted = match e.granted.format_3() {
+                none if none.is_empty() => "-".to_owned(),
+                some => some.names(),
             };
             text.push_str(&format!(
                 "app {id} {} {} {} {} {} {granted} {}\n",
@@ -252,6 +259,33 @@ impl State {
             ));
         }
         text
+    }
+
+    /// The rights added since format 3, a line for every app that has one.
+    fn render_more(&self) -> String {
+        let mut text = format!("{MORE_MAGIC}\n");
+        for (id, e) in self.apps.iter().filter(|(_, e)| !e.granted.later().is_empty()) {
+            text.push_str(&format!("app {id} {}\n", e.granted.later().names()));
+        }
+        text
+    }
+
+    /// Adds what [`State::render_more`] wrote. A line that cannot be read gives no right, and
+    /// none is taken from here that the state file itself decides.
+    fn read_more(&mut self, text: &str) {
+        let Some(rest) = text.strip_prefix(MORE_MAGIC) else {
+            return;
+        };
+        for line in rest.lines() {
+            let mut words = line.strip_prefix("app ").unwrap_or_default().split(' ');
+            let id = words.next().and_then(|id| AppId::new(id).ok());
+            let named = words.next().and_then(PermissionSet::parse_names);
+            let entry = id.and_then(|id| self.apps.get_mut(&id));
+            if let (Some(named), Some(entry)) = (named, entry) {
+                let more = named.later().iter();
+                entry.granted = more.fold(entry.granted, PermissionSet::with);
+            }
+        }
     }
 
     /// The user id of `id`: its own if it ever had one, else the next free
@@ -313,7 +347,7 @@ impl Store {
         crate::datadir::ensure_private_dir(&dir.join(MANIFESTS))
             .map_err(|_| StateError::Io(std::io::ErrorKind::PermissionDenied))?;
         let file = dir.join(STATE_FILE);
-        let state = match atomic::read(&file, MAX_STATE_BYTES) {
+        let mut state = match atomic::read(&file, MAX_STATE_BYTES) {
             Ok(bytes) => {
                 let text = std::str::from_utf8(&bytes).map_err(|_| StateError::Corrupt(0))?;
                 State::parse(text, range)?
@@ -321,6 +355,9 @@ impl Store {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => State::new(range),
             Err(error) => return Err(error.into()),
         };
+        // missing or unreadable: nobody has one of these rights
+        let more = atomic::read(&dir.join(MORE_FILE), MAX_STATE_BYTES).unwrap_or_default();
+        state.read_more(std::str::from_utf8(&more).unwrap_or_default());
         Ok(Self {
             dir: dir.to_owned(),
             state,
@@ -329,6 +366,10 @@ impl Store {
 
     /// Writes the state.
     pub fn save(&self) -> Result<(), StateError> {
+        let (more, text) = (self.dir.join(MORE_FILE), self.state.render_more());
+        if more.exists() || text.lines().count() > 1 {
+            atomic::write(&more, text.as_bytes(), 0o600)?;
+        }
         atomic::write(
             &self.dir.join(STATE_FILE),
             self.state.render().as_bytes(),

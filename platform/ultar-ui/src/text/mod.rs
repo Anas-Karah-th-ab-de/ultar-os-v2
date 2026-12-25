@@ -4,6 +4,9 @@
 //! All sizes here are device pixels; the painter converts from logical points.
 
 mod cache;
+mod colour;
+mod compose;
+mod emoji;
 pub mod font_packs;
 mod fonts;
 mod layout;
@@ -18,7 +21,7 @@ pub use shape::is_bidi_control;
 
 use crate::canvas::Canvas;
 use crate::color::Color;
-use crate::geom::Rect;
+use crate::geom::{PixelRect, Rect};
 use crate::tokens::typography;
 use cache::TwoGen;
 use raster::{GlyphKey, GlyphMask, SUBPIXEL_STEPS};
@@ -181,12 +184,26 @@ impl TextEngine {
     /// only in their own. Each script is looked for once per engine.
     fn ensure_fonts_for(&mut self, text: &str) {
         let mut last: &[&str] = &[];
-        for ch in text.chars() {
+        for (at, ch) in text.char_indices() {
+            let rest = text.get(at + ch.len_utf8()..).unwrap_or_default();
+            if emoji::is_coloured(ch, rest) {
+                if !self.fonts.looked_for(&[font_packs::EMOJI]) && font_packs::room_for_others() {
+                    self.ensure_script(font_packs::EMOJI);
+                }
+                if self.fonts.has_picture(ch) {
+                    continue;
+                }
+            }
             let scripts = font_packs::scripts_of(ch);
-            if scripts.is_empty() || scripts == last {
+            if scripts.is_empty() || scripts == last || self.fonts.looked_for(scripts) {
                 continue;
             }
-            last = scripts;
+            // (the pack of a script has all of it; of the symbols each has some)
+            last = if scripts.contains(&font_packs::EMOJI) {
+                &[]
+            } else {
+                scripts
+            };
             for script in scripts {
                 if self.fonts.any_glyph(ch) || !font_packs::room_for_others() {
                     break;
@@ -278,6 +295,10 @@ impl TextEngine {
                 let pen = left + g.x + g.dx;
                 let mut whole = pen.floor();
                 let mut bin = ((pen - whole) * steps).round();
+                if self.fonts.has_colours(g.font) {
+                    // a picture is painted once, on whole pixels
+                    (whole, bin) = (pen.round(), 0.0);
+                }
                 if bin >= steps {
                     bin = 0.0;
                     whole += 1.0;
@@ -291,11 +312,17 @@ impl TextEngine {
                 let fonts = &self.fonts;
                 let mask = self.glyphs.get_or_insert_with(&key, || {
                     let mask = raster::rasterise(fonts, key);
-                    let cost = mask.data.len() + std::mem::size_of::<GlyphMask>();
+                    let cost = mask.cost();
                     (Rc::new(mask), cost)
                 });
                 let x = (whole as i32).saturating_add(mask.left);
                 let y = ((baseline + g.dy).round() as i32).saturating_add(mask.top);
+                if let Some(p) = &mask.picture {
+                    let (w, h) = (mask.width as i32, mask.height as i32);
+                    let area = PixelRect::new(x, y, x.saturating_add(w), y.saturating_add(h));
+                    canvas.draw_rgba_faded(&p.rgba, p.width, p.height, area, color.a);
+                    continue;
+                }
                 // The mask length always matches its dimensions.
                 let _ = canvas.fill_mask(x, y, mask.width, mask.height, &mask.data, color);
             }

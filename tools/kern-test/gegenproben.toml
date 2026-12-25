@@ -103,6 +103,14 @@ neu = 'if !admin && cred.euid() == u32::MAX && !cell_owns(path) {'
 rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a record lock of one process does not stop another (two writers in one database)"
+datei = "kernel/ultar-kern/src/reclock/table.rs"
+alt = '.filter(|l| l.meets(ask.from, ask.to))'
+neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
 tor = ["KPTI"]
 fehler = "a data page of the user view of the kernel can be executed"
 datei = "kernel/ultar-kern/src/kpti.rs"
@@ -218,6 +226,15 @@ stuecke = ["kern-panik"]
 rot = 'FAIL  scheduler stack of the first core: the guard page catches it'
 
 [[probe]]
+tor = ["PANIK-TEST"]
+fehler = "a system call that stores a large file on a slow disk lets the watchdog run out"
+datei = "kernel/ultar-kern/src/wachhund.rs"
+alt = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {'
+neu = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) && now == 0 {'
+stuecke = ["kern-panik"]
+rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
+
+[[probe]]
 tor = ["FERNTEST-ENDE"]
 fehler = "a hanging kernel does not end the remote test"
 datei = "kernel/ultar-kern/src/ferntest.rs"
@@ -325,7 +342,7 @@ fehler = "a driver process that does not answer costs its time for every request
 datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
 alt = 's.stuck.store(true, Ordering::Release);'
 neu = 's.stuck.store(false, Ordering::Release);'
-rot = 'FAIL  platten-treiber regelbruch-smp2: Fehler'
+rot = 'FAIL  platten-treiber regelbruch-smp2: a driver that hangs costs its time'
 
 [[probe]]
 tor = ["TREIBER-RECOVERY"]
@@ -610,12 +627,28 @@ neu = 'let widens = false;'
 rot = 'einstellungen: FEHLER .*Administrator permission'
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
+datei = "system/core/ultar-foreign/src/cellrun.rs"
+alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
+neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
+rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"
 alt = 'argv = line.argv(path, argv);'
 neu = 'argv = line.argv(loc.view.clone(), argv);'
 rot = 'FOREIGN-WINDOWS: /usr/bin/wineboot -i FEHLT'
+
+[[probe]]
+tor = ["FOREIGN-FENSTER (Windows)"]
+fehler = "an app makes no links in its own data on the disk (the drive C: of a Windows program is one)"
+datei = "kernel/ultar-kern/src/isolation/links.rs"
+alt = 'own.then(|| (me, cred.egid()))'
+neu = 'own.then(|| (me, cred.egid())).filter(|_| false)'
+rot = 'FOREIGN-FENSTER: FEHLER the program ended before its window came'
 
 [[probe]]
 tor = ["USBNET"]
@@ -837,6 +870,32 @@ neu = '''
             let saved = kept.save(b"");'''
 umgebung = { PARTS = "funktion", APPS_ONLY = "editor" }
 rot = 'FUNKTION .*editor: FEHLER'
+
+[[probe]]
+tor = ["APPS-FUNKTION"]
+fehler = "the speech output swallows the last byte of what it is to say: a letter alone is silent"
+datei = "system/core/ultar-speech/src/lib.rs"
+alt = """    out.push('\\n');
+    out"""
+neu = """    out"""
+umgebung = { PARTS = "ton" }
+rot = 'FUNKTION ton leser: FEHLER the letter a: nothing to hear'
+
+[[probe]]
+tor = ["APPS-FUNKTION (huelle)"]
+fehler = "a chosen entry of the clipboard's history is not pasted"
+datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
+alt = "if self.locked() || !own || !self.user_action(client, serial) {"
+neu = "if self.locked() || own || !self.user_action(client, serial) {"
+rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
+
+[[probe]]
+tor = ["APPS-FUNKTION (fern)"]
+fehler = "no frame at the shown screen says that somebody watches"
+datei = "platform/ultar-compositor/src/viewed_frame.rs"
+alt = "if state.shown() != Some(Shown::Screen(o.id)) {"
+neu = "if state.shown() == Some(Shown::Screen(o.id)) {"
+rot = 'FUNKTION fern gesehen: FEHLER no frame says that somebody watches'
 
 [[probe]]
 tor = ["SVC"]

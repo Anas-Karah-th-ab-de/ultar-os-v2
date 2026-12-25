@@ -298,6 +298,16 @@ a call. For it the manifest asks for the right `background`. Not run against the
 `src/app/activity.rs` tells the mesh the page in front (`mesh.set_activity`: title and address) and takes it back when
 nothing or a **private** tab is in front; a private page is never named. Only http(s) pages count.
 
+### On the device (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9)
+
+`tools/geraet-oberflaeche/geraet-ober.sh vorher|aussen|nachher|weg <account>`, as root on the device, busybox only. `vorher` puts a
+test page on `127.0.0.1:8096` (list, questions, two files, link, picture, cutting, pasting three lines into a field and
+into an editable part, scripts) and files into the person's documents, and starts a watcher that notes when bookmarks,
+history, vault, the developer's keys, the camera's answers and the bar change. The clicks in between are for a person or
+the remote control; the page says itself what is right, its answers stand in the log of the test server. `nachher` judges:
+last line `OBER nachher: ALLES OK`. Tried on 2026-12-25 against a rebuilt tree with busybox alone and a headless browser
+(without the clicks 18 of 19 checks fail); the run on the device is open.
+
 ## Open
 
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.

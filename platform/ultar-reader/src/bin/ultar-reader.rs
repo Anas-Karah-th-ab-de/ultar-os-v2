@@ -5,21 +5,22 @@
 //!              [--log-socket PATH] [--token-file PATH] [--allow-root]
 //! ```
 //!
-//! `--sound` is its stream socket at the sound server, `--voice` the speech output program of
-//! the package `espeak-ng`.
+//! `--sound` is its stream socket at the sound server. `--voice` names a stand-in of the tests in
+//! place of the image's speech output, which runs in its cell (`ultar_speech`).
 #![forbid(unsafe_code)]
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 use ultar_i18n::Lang;
 use ultar_reader::voice::{Espeak, Voice};
 use ultar_reader::{Mouth, ReaderService};
+use ultar_speech::Speaker;
 use ultar_svckit::msg::Msg;
 
-/// The speech output program of the package `espeak-ng`.
-const VOICE: &str = "/pkg/espeak-ng/bin/espeak-ng";
-
 fn main() -> ExitCode {
+    // started as the cell of the speech output, not as the service
+    if let Some(code) = ultar_speech::cell::enter() {
+        return code;
+    }
     ultar_svckit::main(
         "ultar-reader",
         &["compositor", "sound", "voice", "voice-data"],
@@ -27,12 +28,12 @@ fn main() -> ExitCode {
         None,
         |args, _| {
             let bad = |_| Msg::BadArguments;
+            let data = args.path("voice-data").map_err(bad)?;
             let voice = Espeak {
-                bin: args
-                    .path("voice")
-                    .map_err(bad)?
-                    .unwrap_or_else(|| PathBuf::from(VOICE)),
-                data: args.path("voice-data").map_err(bad)?,
+                speaker: match args.path("voice").map_err(bad)? {
+                    Some(program) => Speaker::other(program, data),
+                    None => Speaker::shipped(),
+                },
                 sound: args.required_path("sound").map_err(bad)?,
             };
             let there = voice.clone();

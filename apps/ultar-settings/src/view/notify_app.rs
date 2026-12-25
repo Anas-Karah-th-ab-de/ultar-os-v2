@@ -57,7 +57,7 @@ pub(crate) fn list(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     if state.panel(PANEL).is_none() {
         return Ok(());
     }
-    if let Some(error) = &state.more.apps_error {
+    if let Some(error) = &state.more.apps_view.error {
         return more::unread(cx, content, error);
     }
     let named = state.more.apps.iter().enumerate();

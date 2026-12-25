@@ -1621,16 +1621,23 @@ fn make_dir(path: &str) -> Result<(), i64> {
 }
 
 /// A symbolic link on a writable ext4 that belongs to `owner` (user, group); the caller asked whether it may be
-/// made there (`isolation/links.rs`).
-pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> bool {
-    let made = match ext4_target(path) {
-        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target, owner)), Some(Ok(()))),
-        None => false,
-    };
-    if made {
-        crate::ftime::entry(path);
+/// made there (`isolation/links.rs`). A failure says its reason in the log and has its own number, as with [`mkdir_res`].
+pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> Result<(), i64> {
+    const EIO: i64 = 5;
+    const EROFS: i64 = 30;
+    // (no other file system of a disk holds links here)
+    let Some((i, rel)) = ext4_target(path) else { return Err(-EROFS) };
+    match with_ext4(i, |x| x.symlink(&rel, target, owner)) {
+        Some(Ok(())) => {
+            crate::ftime::entry(path);
+            Ok(())
+        }
+        Some(Err(e)) => {
+            crate::kprintln!("[fs] {path}: {e} - Verknüpfung nicht angelegt");
+            Err(ext4_errno(e))
+        }
+        None => Err(-EIO),
     }
-    made
 }
 
 /// Removes the file, link or empty directory at `path`; its folder's time is now.

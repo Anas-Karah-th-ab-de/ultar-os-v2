@@ -361,3 +361,22 @@ fn segments_too_big_for_the_way_go_out_again_without_a_smaller_window() {
     assert_eq!(c.acked(12_120, 14_600), Act::Nothing);
     assert!(!c.recovering());
 }
+
+/// Before the first acknowledgement nothing is lost and nothing went out again, whichever number the
+/// connection begins with (found by the fuzz target `tcp`: with 2^31 no byte could be sent).
+#[test]
+fn the_first_flight_counts_right_wherever_the_numbers_begin() {
+    use crate::loss::{Flight, Loss};
+    for una in [0, 1, (1 << 31) - 1, 1 << 31, (1 << 31) + 1, u32::MAX - 999, u32::MAX] {
+        for sack in [false, true] {
+            let mut loss = Loss::new(1 << 20);
+            loss.agree(sack);
+            let flight = |bytes: u32| Flight { una, end: una.wrapping_add(bytes), smss: 1448 };
+            let first = loss.room(&flight(0), 65_535);
+            assert!(first >= 1448, "{una:#x}: room for {first}");
+            assert_eq!(loss.pipe(&flight(2896)), 2896, "{una:#x}");
+            assert_eq!(loss.room(&flight(1448), 65_535), first - 1448, "{una:#x}");
+            assert_eq!(loss.next(&flight(2896)), None, "{una:#x}");
+        }
+    }
+}

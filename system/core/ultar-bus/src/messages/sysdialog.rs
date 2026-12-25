@@ -48,11 +48,19 @@ pub enum Permission {
     Phone,
     /// The person's contacts, to read (apps from other systems).
     Contacts,
+    /// Devices in the local network: a printer, a store of files, a camera of the house.
+    LocalNetwork,
+    /// What is on the screen (a right the app keeps, unlike [`Permission::ScreenShare`]).
+    Capture,
+    /// Appearing over other windows.
+    Overlay,
+    /// A window header of its own.
+    WindowHeader,
 }
 
 impl Permission {
     /// Every permission.
-    pub const ALL: [Permission; 10] = [
+    pub const ALL: [Permission; 14] = [
         Permission::Camera,
         Permission::Microphone,
         Permission::Location,
@@ -63,6 +71,10 @@ impl Permission {
         Permission::Notifications,
         Permission::Phone,
         Permission::Contacts,
+        Permission::LocalNetwork,
+        Permission::Capture,
+        Permission::Overlay,
+        Permission::WindowHeader,
     ];
 
     /// Stable lower-case word (i18n keys, settings keys).
@@ -78,6 +90,10 @@ impl Permission {
             Permission::Notifications => "notifications",
             Permission::Phone => "phone",
             Permission::Contacts => "contacts",
+            Permission::LocalNetwork => "local_network",
+            Permission::Capture => "capture",
+            Permission::Overlay => "overlay",
+            Permission::WindowHeader => "window_header",
         }
     }
 }
@@ -88,13 +104,30 @@ impl Permission {
 /// without sound" – no "this time".
 pub const REASON_VIDEO_SOUND: &str = "dialog.permission.video_sound";
 
-/// Whether the question offers only "Allow" (always) and "Don't allow" ([`REASON_VIDEO_SOUND`]).
+/// The reason of a question the person started by switching the right on in Settings › Apps.
+pub const REASON_SETTINGS: &str = "dialog.permission.settings";
+
+/// Whether the question offers only "Allow" (always) and "Don't allow": the sound of a video
+/// ([`REASON_VIDEO_SOUND`]), and the rights the launcher keeps for an app
+/// (`launcher.ask_right`) – what an app runs with is fixed when it starts, "this time" means
+/// nothing there.
 pub fn two_choices(ask: &AskPermission) -> bool {
-    ask.permission == Permission::Microphone
-        && ask
-            .reason
-            .as_ref()
-            .is_some_and(|r| r.key == REASON_VIDEO_SOUND)
+    let kept = matches!(
+        ask.permission,
+        Permission::Network
+            | Permission::Background
+            | Permission::LocalNetwork
+            | Permission::Capture
+            | Permission::Overlay
+            | Permission::WindowHeader
+    );
+    kept || video_sound(ask)
+}
+
+/// Whether it is the question for the sound of a video.
+pub fn video_sound(ask: &AskPermission) -> bool {
+    let sound = |r: &Text| r.key == REASON_VIDEO_SOUND;
+    ask.permission == Permission::Microphone && ask.reason.as_ref().is_some_and(sound)
 }
 
 /// `sysdialog.permission` – asks the user whether an app may use something.

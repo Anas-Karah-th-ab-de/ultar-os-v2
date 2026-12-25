@@ -62,6 +62,22 @@ fn a_click_joins_asks_leaves_or_does_nothing() {
     assert_eq!(click(&nets, "office"), NetworkClick::Join("office".into()));
     assert_eq!(click(&nets, "lab"), NetworkClick::Nothing);
     assert_eq!(click(&nets, "gone"), NetworkClick::Nothing);
+    // a company's network asks for a name as well: its own form (802.1X); once saved it joins
+    let mut company = net("eduroam", 60, WifiSecurity::Enterprise);
+    company.joinable = true;
+    let mut around = vec![company];
+    assert_eq!(
+        click(&around, "eduroam"),
+        NetworkClick::AskSignIn("eduroam".into())
+    );
+    let mut wifi = Wifi::default();
+    wifi.set_networks(around.clone());
+    assert!(wifi.asks_sign_in("eduroam") && !wifi.asks_sign_in("home"));
+    around[0].known = true;
+    assert_eq!(
+        click(&around, "eduroam"),
+        NetworkClick::Join("eduroam".into())
+    );
     nets[1].connected = true;
     assert_eq!(click(&nets, "home"), NetworkClick::Disconnect);
     assert_eq!(network_line(&nets[1]), NetworkLine::Connected);

@@ -25,9 +25,13 @@ pub mod mesh_cards;
 pub mod metrics;
 mod more;
 pub mod names;
+mod net_apps;
 mod net_ipv4;
 pub mod net_ipv6;
+pub mod net_rules;
 pub mod net_share;
+pub mod net_sign_in;
+pub mod net_vpn;
 mod network;
 pub mod notify_app;
 mod pages;
@@ -212,6 +216,8 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             Ok(())
         }
         (PageKind::NoService, _) => panel::no_service(cx, content),
+        (PageKind::Status(_), SubPage::NetRules) => net_rules::build(cx, content),
+        (PageKind::Status(_), SubPage::NetVpn) => net_vpn::build(cx, content),
         (PageKind::Status(kind), _) => status::build(cx, content, kind),
         (PageKind::Foreign, SubPage::ForeignApp) => foreign::app(cx, content),
         (PageKind::Foreign, _) => foreign::build(cx, content),

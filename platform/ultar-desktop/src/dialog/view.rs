@@ -127,10 +127,15 @@ fn permission(
     if ultar_bus::messages::sysdialog::two_choices(p) {
         // board CameraMic: "Don't allow: video without sound" and "Allow" (kept; taken back
         // in Settings › Apps) – no "this time"
+        let no = if ultar_bus::messages::sysdialog::video_sound(p) {
+            "dialog.deny_video_silent"
+        } else {
+            "dialog.deny"
+        };
         let deny = button(
             view,
             row,
-            "dialog.deny_video_silent",
+            no,
             ButtonVariant::Plain,
             Target::Deny,
         )?;

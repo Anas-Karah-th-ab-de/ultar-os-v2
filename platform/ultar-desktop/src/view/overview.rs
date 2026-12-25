@@ -52,7 +52,7 @@ pub fn build(d: &Desktop, look: Look, area: Size, tr: &Translator) -> Result<Vie
 /// Largest copy of a window the overview asks for, in pixels.
 pub const THUMB_MAX: (u16, u16) = (512, 384);
 /// Most workspaces shown (the compositor's limit).
-const MAX_WORKSPACES: u8 = ultar_surface::proto::MAX_WORKSPACES as u8;
+pub(crate) const MAX_WORKSPACES: u8 = ultar_surface::proto::MAX_WORKSPACES as u8;
 
 /// The windows the overview shows: those of the shown workspace (and those on all), not
 /// minimised, at most [`MAX_PREVIEWS`].

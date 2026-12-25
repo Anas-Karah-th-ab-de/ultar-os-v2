@@ -153,6 +153,9 @@ fn every_event_reads_back_as_written() {
 
 #[test]
 fn without_a_card_the_process_answers_with_an_error_not_a_crash() {
+    // the card is one for the whole program: no other test has one meanwhile
+    let _one = crate::sim::alone();
+    crate::lauf::retire();
     assert_eq!(execute(Request::Mac), Err(String::from("no wifi")));
     assert!(execute(Request::Scan).is_err());
     assert_eq!(execute(Request::ScanResults), Ok(Answer::Bss(Vec::new())));

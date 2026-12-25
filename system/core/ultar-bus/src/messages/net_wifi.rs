@@ -16,7 +16,8 @@ pub enum WifiSecurity {
     Wpa2Wpa3Personal,
     /// WPA3-Personal only: not joinable in this release (no reviewed SAE).
     Wpa3Personal,
-    /// Enterprise (802.1X): not joinable in this release.
+    /// Enterprise (802.1X): joined with a sign-in ([`super::net::JoinSignIn`]), not with a password
+    /// alone.
     Enterprise,
     /// WEP or WPA version 1: insecure, never joined.
     Legacy,
@@ -87,7 +88,8 @@ pub enum JoinOutcome {
     BadPassword,
     /// The handshake failed: most likely a wrong password.
     WrongPassword,
-    /// The security of the network is not supported (WPA3-only, enterprise, WEP).
+    /// The security of the network is not supported (WEP, ways of 802.1X this device does not
+    /// speak).
     Unsupported,
     /// The access point refused the association.
     Refused,

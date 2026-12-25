@@ -25,6 +25,8 @@ pub struct Lines {
     pub hotspot_password: Option<Secret>,
     /// `reader.state` (Accessibility page; `None`: no screen reader on this device).
     pub reader: Option<ReaderState>,
+    /// The rules per network and app, the sign-in, the VPN and sharing the internet.
+    pub more: super::net::NetMore,
 }
 
 impl Lines {
