@@ -67,13 +67,9 @@ class Tower:
     def __init__(self, card, logs):
         self.card, self.log, self.behind = card, f"{logs}/turm-{card.name}.txt", f"{logs}/dahinter-{card.name}.txt"
         card.run("ip", "address", "replace", HERE + "/24", "dev", card.name)
-        self.programs = [card.start(self.log, os.path.abspath(sys.argv[1]), card.name, "900", NAME, PASSWORD),
-                         card.start(self.behind, sys.executable, os.path.abspath(__file__), "--dahinter", card.name)]
+        card.start(self.behind, sys.executable, os.path.abspath(__file__), "--dahinter", card.name)
+        card.start(self.log, os.path.abspath(sys.argv[1]), card.name, "900", NAME, PASSWORD)
         self.channel = until(self.log, r"on: .* channel (\d+)", 60)
-
-    def end(self):
-        for p in self.programs:
-            p.kill()
 
 
 class Station:
@@ -146,17 +142,13 @@ def moves(air, card, logs, one, two):
 
 def check(cards, logs):
     towers, air = [], Air(cards)
-    try:
-        for card in cards[:2]:
-            towers.append(Tower(card, logs))
-            if not right(towers[-1].channel, f"{card.name} is an access point", read(towers[-1].log)[-300:]):
-                return
-        print("       channels " + " and ".join(t.channel[1] for t in towers), flush=True)
-        stays(air, cards[2], logs, *towers)
-        moves(air, cards[2], logs, *towers)
-    finally:
-        for t in towers:
-            t.end()
+    for card in cards[:2]:
+        towers.append(Tower(card, logs))
+        if not right(towers[-1].channel, f"{card.name} is an access point", read(towers[-1].log)[-300:]):
+            return
+    print("       channels " + " and ".join(t.channel[1] for t in towers), flush=True)
+    stays(air, cards[2], logs, *towers)
+    moves(air, cards[2], logs, *towers)
 
 
 if __name__ == "__main__":

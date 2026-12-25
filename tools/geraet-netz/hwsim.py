@@ -19,7 +19,7 @@ REG_CUSTOM_REG, DESTROY_ON_CLOSE, FREQ = 12, 16, 19
 RECEIPT = 1 << 2  # HWSIM_TX_STAT_ACK
 GET_INTERFACE, GET_SCAN, SET_WIPHY_NETNS = 5, 32, 49  # NL80211_CMD_…
 WIPHY, IFINDEX, IFNAME, MAC, BSS, PID = 1, 3, 4, 6, 47, 82  # NL80211_ATTR_…
-wrong = []
+wrong, started = [], []
 
 
 def right(ok, what, more=""):
@@ -101,7 +101,8 @@ class Card:
     def start(self, log, *command):
         """A program there; what it says goes to the file `log`."""
         with open(log, "w", encoding="utf-8") as out:
-            return subprocess.Popen([*self.inside, *command], stdout=out, stderr=out)
+            started.append(subprocess.Popen([*self.inside, *command], stdout=out, stderr=out))
+        return started[-1]
 
     def heard(self):
         """[`Genl.heard`] of this card."""
@@ -221,10 +222,10 @@ def stage(title, count, check, logs=None, rules=None):
         except Exception as e:  # noqa: BLE001
             right(False, "the run", repr(e))
         finally:
-            for c in cards:
-                if c.holder:
-                    c.holder.kill()
-                    c.holder.wait()
+            for p in started + [c.holder for c in cards if c.holder]:
+                if p.poll() is None:
+                    p.kill()
+                    p.wait()
             print(f"{title}: " + ("ALLES OK" if not wrong else "FEHLER " + "; ".join(wrong)), flush=True)
             os._exit(bool(wrong))
     _, status = os.waitpid(child, 0)
