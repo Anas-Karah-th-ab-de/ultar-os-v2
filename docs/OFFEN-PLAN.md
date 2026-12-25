@@ -265,7 +265,6 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 11.22 | Die App Aufgaben zeigt jetzt auch die Last jedes Prozessorkerns, Lesen und Schreiben der Platten je Programm und Verläufe als Kurven; die Liste springt nicht mehr unter dem Zeiger. Am Gerät fehlt ein Blick auf die neuen Kurven. Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Gerät | Gerät |
 | 11.23 | Eingebaut sind Rechnen, Kennwortstärke, Druckersuche, Inhaltssuche, Rechtschreibung, Tresor, Termine als .ics mit Serien und strenge Kennwortregeln. Es fehlen (b) die verschlüsselte Datensicherung und (d) die Rechtschreibung in Dokument und Tabelle (Bereich personen). | niedrig | in Arbeit | – |
 | 11.24 | Der Helfer wartet das Laden des Modells ab, auch bei geliehenem Modell und Sprache; in Apps geöffnete Dateien kommen in „Zuletzt“; Adressfeld und Download-Größe stimmen. „Zuletzt“ blieb am Gerät leer (bei personen), Rest dort nachsehen. | hoch | Linux | Gerät |
-| 11.25 | Browser „Im Ordner zeigen“ ruft `ultar-files --select`; Dateien kennt den Schalter nicht | niedrig | offen | – |
 
 ## Fragen und Aufgaben für den Inhaber
 
@@ -322,6 +321,7 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 |---|---|---|
 | DOKU-2 | Dokumentation neu aufgebaut, Früheres im Archiv | 24.12.2026, `tools/doku-check.py` ohne Befund |
 | WEB-12 | Webseite: Texte aller Produktseiten neu in Arabisch, Englisch und Deutsch, Film auf der Startseite | 25.12.2026, ausgerollt; geprüft in Chromium 156 (Windows), nicht in Safari, Firefox und auf einem Handy ([Archiv](archiv/STAND.md), 1.1q) |
+| 11.25 | „Im Ordner zeigen“ im Browser öffnet Dateien mit der ausgewählten Datei | Linux, 24.12.2026 (4c696cd3c, `apps/ultar-files/tests/show.rs`) |
 | 1.1b | Der Prüflauf mit kleinem USB-Bildschirm war wochenlang wacklig; Ursache war ein spät antwortender Dienst. Seit dem 23.12. in jedem Lauf grün. | QEMU, CI (Tor usb-xga), 23.–25.12.2026 |
 | 1.2a | Der Hänger bei der Geräteerkennung ist weg: über 45 Starts am G1 ohne einen einzigen. | Gerät, 20.–25.12.2026 |
 | 1.3 | Kontakte: anlegen, ändern, entfernen; nach dem Neustart noch da, je Person getrennt. | Gerät, 24.12.2026 |

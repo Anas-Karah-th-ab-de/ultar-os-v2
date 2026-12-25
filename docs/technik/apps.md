@@ -48,7 +48,7 @@ Einen unsicheren Modus gibt es nicht. Die Laufzeiten sind signierte Komponenten 
 
 ## Bekannte Lücken
 
-- „Im Ordner zeigen“ im Browser geht nicht: Er ruft `ultar-files --select`, das Dateien nicht kennt (OFFEN-PLAN 11.25).
+- „Im Ordner zeigen“ im Browser öffnet Dateien über den Starter (`ultar-files --select`), mit der ausgewählten Datei.
 - `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
 - Farbige Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
 - Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
