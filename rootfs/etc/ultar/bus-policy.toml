@@ -761,7 +761,7 @@ identity  = "system.apptestd"
 register  = ["apptest"]
 publish   = ["apptest.state"]
 call      = ["sysdialog.authenticate"]
-subscribe = ["session.state"]
+subscribe = ["session.state", "account.removed"]
 
 [[rule]]
 identity  = "system.agentd"

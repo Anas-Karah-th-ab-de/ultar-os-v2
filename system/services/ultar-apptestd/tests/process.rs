@@ -197,6 +197,11 @@ fn a_test_and_its_report_are_the_persons_in_front() {
     let after = b.report();
     assert!(after.at >= hers.at && after.end == Some(End::Stopped));
     assert_eq!(slow.asked().len(), connections, "it ended with her");
+    // an account that is removed takes its report, its journal and its secret with it
+    let kept = |name: &str| b.world.dir.join("apptest/people").join(name).exists();
+    assert!(kept("amal") && kept("omar"));
+    b.world.accounts_removed(&["omar"]);
+    assert!(wait_until(WAIT, || !kept("omar")) && kept("amal"));
 }
 
 #[test]
