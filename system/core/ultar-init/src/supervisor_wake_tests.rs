@@ -2,6 +2,13 @@
 
 use super::*;
 
+const RESTING: Option<ServiceState> = Some(ServiceState::Resting);
+
+/// How often a service was started.
+fn starts(sup: &Supervisor, name: &str) -> u32 {
+    sup.units[name].starts()
+}
+
 /// A service that sleeps until it is called, and does not stay when nobody needs it.
 const SLEEPS: &str = "restart = \"on-failure\"\nwake = [\"call:x\"]\nidle_stop = 60";
 
@@ -15,7 +22,7 @@ fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
     let other = "exec = \"/bin/sleep\"\nargs = [\"30\"]\nmanual = true";
     let mut sup = supervisor(&dir, vec![spec("reader", brief), spec("other", other)]);
     sup.tick(Instant::now());
-    assert_eq!(sup.state_of("reader"), Some(ServiceState::Stopped));
+    assert_eq!(sup.state_of("reader"), RESTING);
     // a name nobody is woken by, even the name of a service: nobody
     for name in ["llm", "other", "reader"] {
         assert_eq!(
@@ -34,13 +41,10 @@ fn a_call_wakes_the_one_service_that_names_it_and_a_leaving_one_comes_back() {
         sup.wake("ocr", "system.captured", Instant::now()),
         WakeOutcome::Coming
     );
-    assert!(drive(&mut sup, |s| s
-        .status()
-        .iter()
-        .any(|u| u.name == "reader" && u.restarts == 1)));
+    assert!(drive(&mut sup, |s| starts(s, "reader") == 2));
     // nobody called during the second run: it rests, not counted as a failure
-    assert!(drive(&mut sup, |s| s.state_of("reader")
-        == Some(ServiceState::Done)));
+    assert!(drive(&mut sup, |s| s.state_of("reader") == RESTING));
+    assert_eq!(sup.status()[1].restarts, 0);
     assert_eq!(
         sup.wake("ocr", "system.captured", Instant::now()),
         WakeOutcome::Coming
@@ -73,7 +77,7 @@ fn a_topic_wakes_its_service_once() {
     let mut sup = sleepers(&dir, &dir.join("device"));
     let now = Instant::now();
     sup.tick(now);
-    assert_eq!(sup.state_of("hears"), Some(ServiceState::Stopped));
+    assert_eq!(sup.state_of("hears"), RESTING);
     // a topic nobody is woken by; a call of that name is not the topic
     let wake = |sup: &mut Supervisor, name: &str| sup.wake(name, "system.meshd", now);
     assert_eq!(wake(&mut sup, "topic:net.state"), WakeOutcome::Nobody);
@@ -82,11 +86,7 @@ fn a_topic_wakes_its_service_once() {
     assert_eq!(sup.state_of("hears"), Some(ServiceState::Running));
     // published again while it runs: it hears that itself, nothing is started twice
     assert_eq!(wake(&mut sup, "topic:mesh.peer"), WakeOutcome::Coming);
-    let status = sup.status();
-    assert_eq!(
-        status.iter().find(|u| u.name == "hears").unwrap().restarts,
-        0
-    );
+    assert_eq!(starts(&sup, "hears"), 1);
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
@@ -107,25 +107,25 @@ fn every_new_entry_of_a_folder_wakes_its_services() {
     let start = Instant::now();
     let after = |s: u64| start + Duration::from_secs(s);
     let states = |s: &Supervisor| [s.state_of("one"), s.state_of("two")];
-    let starts = |s: &Supervisor| s.status().iter().map(|u| u.restarts).sum::<u32>();
+    let both = |s: &Supervisor| [starts(s, "one"), starts(s, "two")];
     sup.tick(start);
-    assert_eq!(states(&sup), [Some(ServiceState::Stopped); 2], "another name");
+    assert_eq!(both(&sup), [0; 2], "another name");
     std::fs::create_dir(media.join("usb0-0")).unwrap();
     sup.tick(after(3));
-    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    assert!(drive(&mut sup, |s| states(s) == [RESTING; 2]));
     // it is still there: nothing new
     sup.tick(after(600));
-    assert_eq!(starts(&sup), 0);
+    assert_eq!(both(&sup), [1; 2]);
     // a second drive, and the first one put in again
     std::fs::create_dir(media.join("usb1-0")).unwrap();
     sup.tick(after(603));
-    assert_eq!(starts(&sup), 2);
+    assert_eq!(both(&sup), [2; 2]);
     std::fs::remove_dir(media.join("usb0-0")).unwrap();
     sup.tick(after(606));
     std::fs::create_dir(media.join("usb0-0")).unwrap();
-    assert!(drive(&mut sup, |s| states(s) == [Some(ServiceState::Done); 2]));
+    assert!(drive(&mut sup, |s| states(s) == [RESTING; 2]));
     sup.tick(after(609));
-    assert_eq!(starts(&sup), 4);
+    assert_eq!(both(&sup), [3; 2]);
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
@@ -138,8 +138,8 @@ fn a_topic_in_the_last_moment_of_its_service_starts_it_again() {
     let brief = "exec = \"/bin/sh\"\nargs = [\"-c\", \"sleep 0.4\"]\nmanual = true\n\
                  restart = \"on-failure\"\nwake = [\"topic:mesh.peer\"]\nidle_stop = 60";
     let mut sup = supervisor(&dir, vec![spec("hears", brief)]);
-    let restarts = |s: &Supervisor| s.status()[0].restarts;
-    let rests = |s: &Supervisor| s.state_of("hears") == Some(ServiceState::Done);
+    let count = |s: &Supervisor| starts(s, "hears");
+    let rests = |s: &Supervisor| s.state_of("hears") == RESTING;
     let now = Instant::now();
     sup.tick(now);
     sup.wake("topic:mesh.peer", "system.meshd", now);
@@ -150,15 +150,15 @@ fn a_topic_in_the_last_moment_of_its_service_starts_it_again() {
     };
     sup.wake("topic:mesh.peer", "system.meshd", long_ago);
     assert!(drive(&mut sup, rests));
-    assert_eq!(restarts(&sup), 0);
+    assert_eq!(count(&sup), 1);
     // now it runs again, and is wanted in the moment it ends
     sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
-    assert_eq!(restarts(&sup), 1);
+    assert_eq!(count(&sup), 2);
     sup.wake("topic:mesh.peer", "system.meshd", Instant::now());
-    assert!(drive(&mut sup, |s| restarts(s) == 2));
-    // … and then rests, because nobody wanted it again
+    assert!(drive(&mut sup, |s| count(s) == 3));
+    // … and then rests, because nobody wanted it again; none of it was a restart
     assert!(drive(&mut sup, rests));
-    assert_eq!(restarts(&sup), 2);
+    assert_eq!((count(&sup), sup.status()[0].restarts), (3, 0));
     sup.begin_shutdown(Instant::now());
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
@@ -173,12 +173,12 @@ fn a_path_that_appears_and_a_timer_wake_their_services() {
     sup.tick(start);
     // the path is looked at every 2 s; it wakes when it appears
     sup.tick(after(3));
-    assert_eq!(sup.state_of("sees"), Some(ServiceState::Stopped));
+    assert_eq!(sup.state_of("sees"), RESTING);
     std::fs::write(&device, b"").unwrap();
     sup.tick(after(6));
     assert_eq!(sup.state_of("sees"), Some(ServiceState::Running));
     // the timer fires one interval after the start of the system
-    assert_eq!(sup.state_of("ticks"), Some(ServiceState::Stopped));
+    assert_eq!(sup.state_of("ticks"), RESTING);
     sup.tick(after(11));
     assert_eq!(sup.state_of("ticks"), Some(ServiceState::Running));
     sup.begin_shutdown(Instant::now());

@@ -27,9 +27,9 @@ import os, re, select, shutil, socket, subprocess, sys, tempfile, time, zipfile
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "600"))
-# the session services of the edition (EDITION=phone: the phone's own shell)
-SESSION = (["mobile-lock", "mobile-dialog", "mobile"] if os.environ.get("EDITION") == "phone"
-           else ["lock", "sysdialog", "desktop"])
+# the session services of the edition (EDITION=phone: the phone's own shell); the system's dialogs
+# (sysdialog, mobile-dialog) start with the first question, not with the system
+SESSION = ["mobile-lock", "mobile"] if os.environ.get("EDITION") == "phone" else ["lock", "desktop"]
 SERVICES = ["logd", "bus", "settingsd", "devd", "seat", "authd", "compositor", *SESSION,
             "launcher", "sessiond", "powerd", "notifyd", "audiod", "mediad", "netd", "btd",
             "volumed", "displayd", "accountd", "mesh", "agentd", "llmbus", "llmcloud"]

@@ -1,7 +1,7 @@
 //! Requests: start, stop, restart, status.
 
 use super::{ControlError, Supervisor};
-use crate::unit::UnitState;
+use crate::unit::{Unit, UnitState};
 use std::time::Instant;
 use ultar_bus::messages::init::{Action, Exit, ServiceState, ServiceStatus};
 
@@ -43,7 +43,7 @@ impl Supervisor {
         self.tick(now);
         self.units
             .get(name)
-            .map(|unit| unit.state.public())
+            .map(Unit::public)
             .ok_or(ControlError::Unknown)
     }
 
@@ -75,7 +75,7 @@ impl Supervisor {
             !live && unit.state == UnitState::Stopped
         };
         if wanted {
-            return Ok(unit.state.public());
+            return Ok(unit.public());
         }
         let recent = |at: &Instant| now.saturating_duration_since(*at) < SWITCH_PAUSE;
         if self.switched.get(name).is_some_and(recent) {
@@ -94,7 +94,7 @@ impl Supervisor {
         self.note(&format!("switch {word} {name} by={caller}"));
         self.tick(now);
         let unit = self.units.get(name).ok_or(ControlError::Unknown)?;
-        Ok(unit.state.public())
+        Ok(unit.public())
     }
 
     /// Whether this image has a service of that name (whatever its state).

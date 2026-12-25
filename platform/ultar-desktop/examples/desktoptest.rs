@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::init::{ServiceState, Status};
+use ultar_bus::messages::init::{Exit, ServiceState, ServiceStatus, Status};
 use ultar_bus::{Client, ClientOptions};
 use ultar_hal_system::seat_nodes;
 
@@ -259,6 +259,12 @@ fn seat_nodes(run: &Run) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether a service runs, or ran until nobody needed it any more (the dialogs, `idle_stop`).
+fn is_up(s: &ServiceStatus) -> bool {
+    s.state == ServiceState::Running
+        || (s.state == ServiceState::Resting && s.last_exit == Some(Exit::Code(0)))
+}
+
 /// Waits until every service of the session runs, each as its user.
 fn wait_running(admin: &Client) -> Result<(), String> {
     let deadline = Instant::now() + WAIT;
@@ -275,19 +281,21 @@ fn wait_running(admin: &Client) -> Result<(), String> {
         let missing: Vec<String> = SERVICES
             .iter()
             .filter(|(name, _, uid)| {
-                !status.services.iter().any(|s| {
-                    s.name == *name
-                        && s.state == ServiceState::Running
-                        && (*uid == 0 || s.uid == *uid)
-                })
+                !status
+                    .services
+                    .iter()
+                    .any(|s| s.name == *name && is_up(s) && (*uid == 0 || s.uid == *uid))
             })
             .map(|(name, _, _)| (*name).to_owned())
             .collect();
         if missing.is_empty() {
             for s in &status.services {
                 println!(
-                    "desktoptest: {} pid={} uid={} running",
-                    s.name, s.pid, s.uid
+                    "desktoptest: {} pid={} uid={} {}",
+                    s.name,
+                    s.pid,
+                    s.uid,
+                    s.state.word()
                 );
             }
             return Ok(());

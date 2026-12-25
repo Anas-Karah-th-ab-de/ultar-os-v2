@@ -461,7 +461,7 @@ impl Supervisor {
             .iter()
             .map(|(name, unit)| ServiceStatus {
                 name: name.clone(),
-                state: unit.state.public(),
+                state: unit.public(),
                 pid: unit.run.as_ref().map_or(0, |run| run.pid),
                 uid: unit.spec.confinement.uid.unwrap_or(own),
                 restarts: unit.restarts,
@@ -479,6 +479,6 @@ impl Supervisor {
     /// State of one service.
     #[cfg(test)]
     fn state_of(&self, name: &str) -> Option<ServiceState> {
-        self.units.get(name).map(|unit| unit.state.public())
+        self.units.get(name).map(Unit::public)
     }
 }
