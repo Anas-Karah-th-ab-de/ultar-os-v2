@@ -94,14 +94,16 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 `tore.py`). Fünf Jobs sind Läufe dieser Tabelle: `kernel-teile` (`KERN_TEIL=1..5`), `installer`, `vmware-input` (`--lauf eingabe`), `apps-kern` (`--lauf apps`),
 im Job `test` `--lauf test`. `ci.sh --tor NAME…` fährt einzelne Tore, `--liste` und `--plan` zeigen Tabelle und Aufteilung.
 
-- **Nebeneinander:** ein Job fährt mehrere Tore zugleich (drei ab zehn Prozessoren, zwei ab sechs, höchstens eins je 6 GiB freiem Speicher;
+- **Nebeneinander:** ein Job fährt mehrere Tore zugleich (fünf ab 16 Prozessoren, drei ab zehn, zwei ab sechs, höchstens eins je 6 GiB freiem Speicher;
   `KERN_NEBEN`, Variable `ULTAR_KERN_NEBEN`). Jedes hat ein eigenes Testabbild (`$IMG`), einen eigenen `$TMPDIR` und ein eigenes Protokoll; ein Tor mit
   `allein` misst Zeit und läuft zuletzt, wenn sonst nichts läuft.
 - **Fünf gleich lange Teile:** `tore.py` verteilt nach den Sekunden der Tabelle, auf jedem Rechner gleich; der Sammel-Job nennt Tore, deren Dauer von der
   Tabelle stark abweicht.
 - **Vorbau:** Kern, Lader, sieben Laborkerne, alle Programme, VMware-Abbild, Linux- und Windows-Bereich baut `vorbau.sh` je einmal, nebeneinander. Mit `ULTAR_VORBAU_LAGER`
   (eigene Runner: `~/.cache/ultar-ci-vorbau`) liegen die Stücke je Rechner unter dem Quellbaum und den Werkzeugen; der nächste Job nimmt sie nach
-  Vergleich der SHA-256-Liste, ein zweiter, der dasselbe will, wartet statt zu bauen. Vier Bäume bleiben liegen.
+  Vergleich der SHA-256-Liste, ein zweiter, der dasselbe will, wartet statt zu bauen. Vier Bäume bleiben liegen. Die Programme bauen in drei
+  Zielordnern nebeneinander (Abbild, Prüfprogramme, Programme für den Rechner selbst): nacheinander waren es 14 Minuten je Rechner. Scheitert ein
+  Stück, stehen die Fehler des Übersetzers vorn, nicht das Ende der Ausgabe.
 - **Kein stilles Überspringen:** in der CI ist rot, wem ein Werkzeug fehlt, wer einen Teil von sich überspringt (`skip`, außer mit `darf=` benannt), wer
   ohne Urteilszeile endet, und in voller Tiefe wer abgeschaltet ist. `TORE: … gelaufen, … ausgelassen, … nicht gelaufen` zählt je Job;
   `kern-teile.sh` prüft über alle Teile, dass jedes Tor genau einmal gelaufen ist, und fehlt das Protokoll eines Teils, ist es rot. Vorher sagte ein
@@ -127,6 +129,16 @@ Protokolle unter `gegenprobe/<TOR>/ausgabe.txt`. Passt eine Zeile nicht mehr zum
   `FAIL NAME: UMGEBUNG, nicht der Code: …` da. Rot ist es trotzdem. `stabilitaet.py` zählt solche Läufe in einer eigenen Spalte.
 - **Falscher Runner:** `runner-prep.sh` prüft zuerst Betriebssystem, KVM und `sudo`, `bau-rechner.sh` den Signierrechner; die Meldung „Falscher Runner für diesen
   Job“ mit Rechner und Grund steht nach Sekunden da, vor jeder Installation.
+
+### Ein roter Lauf nennt alles (seit 25.12.2026)
+
+Jede weitere Runde kostet einen Zug rund eine Stunde; darum hört ein Lauf nicht beim ersten Fehler auf.
+
+- `gate` und `test` fahren jeden Schritt, auch hinter einem roten.
+- Clippy sieht alle Kisten: `CARGO_BUILD_WARNINGS=deny` mit `--keep-going` statt `-D warnings`. Vorher endete der Lauf bei den ersten Kisten mit einem
+  Hinweis, und alles, was sie braucht, blieb ungeprüft (Lauf 51703965456: vier Stellen gezeigt, sieben gab es).
+- `testlauf.sh`: übersetzt eine Kiste nicht, startet `cargo test` keinen einzigen Test. Jetzt stehen dann alle Übersetzungsfehler da, und die Tests der
+  übrigen Kisten laufen; was die kaputte braucht, steht als `not tested, it needs …` rot dabei.
 
 ### Protokolle
 
@@ -321,8 +333,12 @@ eigener Rechner fiele nicht auf.
 
 ## Prüfung
 
-- `python3 tools/ci/betroffen.py --selbsttest` (Schritt im Job `gate`) – 22 Fälle (darunter #66, #71, #56, #49, #68) und jeder
-  Workspace-Ordner fällt in den Bereich „Crate“: `BETROFFEN-SELBSTTEST: ALLES OK` (10.12.2026).
+- `python3 tools/ci/betroffen.py --selbsttest` (Schritt im Job `gate`) – 51 Fälle (darunter #66, #71, #56, #49, #68) und jeder
+  Workspace-Ordner fällt in den Bereich „Crate“: `BETROFFEN-SELBSTTEST: ALLES OK` (Linux 25.12.2026).
+- Welle 4 (24./25.12.2026, **Linux**): Selbsttests `tore.py` (116 Tore), `gegenprobe.py --pruefen` (104 Fehler, jeder übersetzt), `test-vorbau.sh`,
+  `test-umgebung.sh`, `test-baupfad.sh`, `testlauf.sh`, `testdeckung.py`, `binaerdateien.py`: ohne Befund; je Selbsttest mindestens eine Gegenprobe rot.
+  **QEMU** (Teile 1 bis 5 auf einem Rechner mit QEMU 11.0.3, Stand 26ef44549, dazu einzelne Tore auf server1): zeigte Tore, die seit dem Umbau
+  oder durch andere Zweige rot waren; behoben sind sie in `offen/w4-kette`, Liste im Verlauf der Zweige. **Nicht gelaufen:** `gegenprobe.yml` als Ganzes.
 - `python3 tools/ci/betroffen.py --dateien <pfad>…` zeigt die Auswahl für beliebige Pfade.
 - Nachgerechnet an den Merge-Commits von #40–#69 (10.12.2026): nur `gate` bei #40, #65, #66, #69; sieben von zehn
   Jobs bei #54, #56 (Kern); fünf bei #68 (Doku + `apps-e2e.sh`); alle bei Lockdatei-Updates (#48–#63).
