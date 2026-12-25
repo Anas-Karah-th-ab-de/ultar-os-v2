@@ -1,10 +1,11 @@
 # Texts of the app launcher (ultar-launcher): the question before the Store changes what is
 # installed, and before Files shows all data of the separated areas or shares a folder with an app from
-# another system (OFFEN-PLAN 9.5). The system dialog shows them. Arabic is the reference.
-launcher.confirm.install = تثبيت «{arg0}» بالإصدار {arg1} عبر المتجر.
-launcher.confirm.update = تحديث «{arg0}» إلى الإصدار {arg1}. يطلب الإصدار الجديد أكثر مما يملكه الإصدار المثبَّت.
-launcher.confirm.uninstall = إزالة «{arg0}» مع بياناته.
-launcher.confirm.uninstall.keep = إزالة «{arg0}»؛ تبقى بياناته.
+# another system (OFFEN-PLAN 9.5). The system dialog shows them. Arabic is the reference. An app is named by
+# the name of its signed manifest and, in brackets, its id: two apps may have the same name.
+launcher.confirm.install = تثبيت «{arg0}» ({arg1}) بالإصدار {arg2} عبر المتجر.
+launcher.confirm.update = تحديث «{arg0}» ({arg1}) إلى الإصدار {arg2}. يطلب الإصدار الجديد أكثر مما يملكه الإصدار المثبَّت.
+launcher.confirm.uninstall = إزالة «{arg0}» ({arg1}) مع بياناته.
+launcher.confirm.uninstall.keep = إزالة «{arg0}» ({arg1})؛ تبقى بياناته.
 launcher.confirm.places_all = عرض كل بيانات المناطق المعزولة في «الملفات» لمدة 10 دقائق، بما فيها الإعدادات والبيانات المخفية للتطبيقات.
-launcher.confirm.share_folder = مشاركة المجلد «{arg0}» مع «{arg1}» للقراءة فقط. يحصل التطبيق على نسخة منه.
-launcher.confirm.rollback = إرجاع «{arg0}» إلى الإصدار {arg1}، الإصدار السابق لآخر تحديث.
+launcher.confirm.share_folder = مشاركة المجلد «{arg0}» مع «{arg1}» ({arg2}) للقراءة فقط. يحصل التطبيق على نسخة منه.
+launcher.confirm.rollback = إرجاع «{arg0}» ({arg1}) إلى الإصدار {arg2}، الإصدار السابق لآخر تحديث.

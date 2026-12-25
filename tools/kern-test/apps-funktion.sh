@@ -3,25 +3,35 @@
 # apps-e2e.sh shows only that each starts with a window). The same image, services, manifests and launcher as there,
 # plus the settings and the task service and a data disk of its own (ext4), so that a restart and a full partition
 # can be tried. Verdict line: "APPS-FUNKTION: ALLES OK" (one line "FUNKTION <part> <app>: OK …" per app).
+# EDITION=phone: with the phone's small office apps doc and sheet (for PARTS=zweites).
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
 # ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
+# PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
+# Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of
+# make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there), or
+# AREA_TAR=<dir> with it as linux.tar and mousepad.deb (vorbau.sh fremdbereich).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+PARTS="${PARTS:-funktion auswahl zweites kaputt voll absturz speicher neustart laden dienste ton kamera rechte}"
+part() { case " $PARTS " in *" $1 "*) return 0 ;; esac; return 1; }
 source tools/vm/system-apps.sh
-system_apps "${LANG_CODE:-en}"  # what the screen says is read with tesseract
+system_apps "${LANG_CODE:-en}" "${EDITION:-desktop}"  # what the screen says is read with tesseract
+if [ "$PARTS" = fremd ]; then SYSTEM_APPS=$(tr '|' '\n' <<<"$SYSTEM_APPS" | grep -E '^(settings|files):' | paste -sd '|'); fi
 IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
 programs=""
 for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done
 SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd \
   ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond ultar-audiod ultar-camerad"
+MORE=""; [[ "$programs" != *ultar-store* ]] || MORE="--features ultar-store/gui"
+if part fremd; then SERVICES="$SERVICES ultar-foreign ultar-wayland" MORE="$MORE -p ultar-foreign -p ultar-wayland"; fi
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 if [ -z "${APPS_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-busd -p ultar-logd -p ultar-devd -p ultar-compositor -p ultar-launcher -p ultar-settingsd \
     -p ultar-taskd -p ultar-auth -p ultar-desktop -p ultar-pkg -p ultar-volumed -p ultar-call -p ultar-sessiond \
-    -p ultar-audiod -p ultar-camerad $(for p in $programs; do printf -- '-p %s ' "$p"; done) --features ultar-store/gui --bins
+    -p ultar-audiod -p ultar-camerad $(for p in $programs; do printf -- '-p %s ' "$p"; done) $MORE --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-launcher -p ultar-catalog -p phone-e2e --example appstest --example appsprobe --example catalog-sign \
     --example modemdoppel
@@ -48,23 +58,41 @@ for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe examples/mod
 done
 strip "$WORK"/bin/* 2>/dev/null || true
 # the Store's part: sticks with signed catalogues, the publisher's key where the Store looks for it
-bash tools/kern-test/laden-sticks.sh "$APPS_BIN" "$WORK/bin/ultar-manual" "$WORK/sticks"
-mkdir -p "$WORK/apptest/laden" "$WORK/etc/ultar/trusted-keys"
-cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
-cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
+if [ "$PARTS" != fremd ]; then
+  bash tools/kern-test/laden-sticks.sh "$APPS_BIN" "$WORK/bin/ultar-manual" "$WORK/sticks"
+  mkdir -p "$WORK/apptest/laden" "$WORK/etc/ultar/trusted-keys"
+  cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
+  cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
+fi
 python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
 cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"
 python3 tools/kern-test/rar_satz.py "$WORK/apptest/daten/downloads" >/dev/null
 python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/gross.rar" 256 >/dev/null
 python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/mega.rar" 512 8 >/dev/null
+if part fremd; then
+  AREA="${AREA:-out/foreign-linux}"
+  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; }; then
+    root=(); [ "$(id -u)" = 0 ] || root=(sudo -n)
+    "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
+  fi
+  cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  cp tools/foreign/geraet-fremd.sh "$WORK/apptest/"; cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
+  export FREMD_DISK="$WORK/fremd.img"
+  bash tools/kern-test/foreign-platte.sh "$FREMD_DISK" fremd/data/foreign "$AREA"
+fi
 size=$(( $(du -sm "$WORK/bin" | cut -f1) + 256 ))
 truncate -s "${size}M" "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 mcopy -o -i "$WORK/esp.img" "$WORK"/bin/* ::/bin/
 mcopy -s -i "$WORK/esp.img" "$WORK/apptest" ::/
-mcopy -s -o -i "$WORK/esp.img" "$WORK/etc" ::/
+[ ! -d "$WORK/etc" ] || mcopy -s -o -i "$WORK/esp.img" "$WORK/etc" ::/
+if part fremd; then
+  # the bridge where the launcher's configuration has it
+  mkdir -p "$WORK/usr/lib/ultar/foreign"; mv "$WORK/bin/ultar-wayland" "$WORK/usr/lib/ultar/foreign/"
+  mcopy -s -o -i "$WORK/esp.img" "$WORK/usr" ::/
+fi
 # the data disk: empty, small enough to be filled in a moment
 truncate -s 512M "$WORK/data.ext4"
 mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 "$WORK/data.ext4"
@@ -72,8 +100,8 @@ python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.
 SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
-timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" \
-  ${PARTS:-funktion auswahl kaputt voll absturz speicher neustart laden dienste ton kamera rechte} 2>&1 | tee "$LOG" || true
+timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
+  2>&1 | tee "$LOG" || true
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1

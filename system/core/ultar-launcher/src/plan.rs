@@ -48,6 +48,25 @@ pub(crate) struct Prepared {
     pub(crate) plan: CellPlan,
     pub(crate) env: Vec<(String, String)>,
     pub(crate) restart: Option<Restart>,
+    pub(crate) room: Room,
+}
+
+/// The memory of an app in bytes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Room {
+    /// What the manifest asks for: one window, and its background service.
+    pub(crate) each: u64,
+    /// The most an app of its profile gets.
+    pub(crate) most: u64,
+}
+
+impl Room {
+    /// `memory.max` of the app's group with `windows` windows: each further one is another process
+    /// with as much of its own ([`crate::open::Further`]).
+    pub(crate) fn of(self, windows: u64) -> u64 {
+        let all = self.each.saturating_mul(windows.max(1));
+        all.min(self.most.max(self.each))
+    }
 }
 
 fn group(
@@ -268,6 +287,7 @@ fn foreign_cell(
         .filter(|b| b.join(crate::foreign::BRIDGE_PROGRAM).is_file());
     plan.view.clear();
     plan.foreign.runtime = Some(runtime);
+    let more = crate::foreign::environment(core.look.lang(), &plan.program.exec);
     plan.program = crate::foreign::bridged(&plan.program, bridge.is_some());
     plan.foreign.bridge = bridge;
     // sound: only with the bridge directory (it holds the program that plays)
@@ -291,14 +311,8 @@ fn foreign_cell(
     if let Some(app_bus) = &core.config.paths.app_bus {
         plan.shares.retain(|dir| dir != app_bus);
     }
-    let lang = core
-        .look
-        .env()
-        .into_iter()
-        .find(|(k, _)| k == "ULTAR_LANG")
-        .map_or_else(|| "ar".to_owned(), |(_, v)| v);
     env.retain(|(k, _)| k != "PATH");
-    env.extend(crate::foreign::environment(&lang));
+    env.extend(more);
     Ok(())
 }
 
@@ -374,7 +388,14 @@ pub(crate) fn prepare(
         .cell_root
         .join(format!("{id}-{}", role.word()));
     datadir::ensure_private_dir(&root).map_err(|_| LaunchError::StartFailed)?;
-    let group_dir = group(core, id, role, limits.memory_bytes, limits.pids)?;
+    let room = Room {
+        each: limits.memory_bytes,
+        most: u64::from(profile.memory_max_mb) << 20,
+    };
+    // the service of an app starts beside its windows: they keep the room they have
+    let windows = core.instances.get(&(id.clone(), Role::Ui));
+    let windows = windows.and_then(|i| i.more.as_ref()).map_or(1, |m| m.windows);
+    let group_dir = group(core, id, role, room.of(windows), limits.pids)?;
     let dev = dev_mode(cell, platform);
     let (keep, camera) = kept_rights(
         manifest.kernel_rights,
@@ -506,5 +527,10 @@ pub(crate) fn prepare(
     if foreign {
         foreign_cell(core, id, &mut plan, &mut env)?;
     }
-    Ok(Prepared { plan, env, restart })
+    Ok(Prepared {
+        plan,
+        env,
+        restart,
+        room,
+    })
 }

@@ -93,11 +93,11 @@ impl LauncherPort for BusLauncher {
             .map_err(|e| port_error(&e))
     }
 
-    fn start(&mut self, app: &str) -> Result<(), PortError> {
+    fn start(&mut self, app: &str, activation_token: Option<u64>) -> Result<(), PortError> {
         let start = contract::Start {
             app: contract::launcher_id(app).to_owned(),
             role: contract::Role::Ui,
-            activation_token: None,
+            activation_token,
             uri: None,
             new_window: false,
         };

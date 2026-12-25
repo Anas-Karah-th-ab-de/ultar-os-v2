@@ -134,6 +134,16 @@ impl Session {
 
     /// `call.answer`: accepts a ringing or waiting call.
     pub fn answer(&mut self, id: u32, others: Others) -> Result<(), CallError> {
+        self.accept(id, others, true)
+    }
+
+    /// Accepts a call for another device of the person, which takes the voice: nobody is in
+    /// front of this one, so its camera stays off until `call.video` turns it on.
+    pub fn answer_elsewhere(&mut self, id: u32) -> Result<(), CallError> {
+        self.accept(id, Others::Hold, false)
+    }
+
+    fn accept(&mut self, id: u32, others: Others, camera: bool) -> Result<(), CallError> {
         let i = self.find(id)?;
         if !self.calls[i].info.phase.is_incoming() {
             return Err(CallError::WrongPhase);
@@ -149,12 +159,19 @@ impl Session {
             }
         }
         let i = self.find(id)?;
+        let mut media = self.calls[i].info.media;
+        media.camera_on = camera && media.video_call;
+        if media.video_call && !camera {
+            // before the answer, so that not one picture leaves; a line that cannot keep the
+            // camera off does not answer
+            self.with_line(i, |l, k| l.media(k, media))?;
+        }
         self.with_line(i, |l, k| l.answer(k))?;
         let now = self.clock.now_ms();
         let info = &mut self.calls[i].info;
         info.phase = Phase::Active;
         info.active_since_ms = Some(now);
-        info.media.camera_on = info.media.video_call;
+        info.media = media;
         Ok(())
     }
 

@@ -84,7 +84,92 @@ fn ultar_ui_app_in_its_own_process() {
         click(&mut comp, f64::from(c.x + 30), f64::from(c.y + dy));
         app.wait_line(&mut comp, "activated", Duration::from_millis(300))
     });
-    assert!(hit.is_some(), "button reachable by pointer: {:?}", app.seen);
+    let hit = hit.unwrap_or_else(|| panic!("button reachable by pointer: {:?}", app.seen));
+
+    // a finger presses it too, while the pointer is somewhere else
+    move_to(&mut comp, 5.0, 5.0);
+    app.seen.clear();
+    let (x, y) = raw((f64::from(c.x + 30), f64::from(c.y + hit)), (1024.0, 640.0));
+    comp.inject(&[ev(InputEventKind::TouchDown { slot: 3, x, y })]);
+    comp.inject(&[ev(InputEventKind::TouchUp { slot: 3 })]);
+    let pressed = app.wait_line(&mut comp, "activated", WAIT);
+    assert!(pressed, "{:?}", app.seen);
+}
+
+/// A place on a screen of `size` as a touch screen reports it.
+fn raw(at: (f64, f64), size: (f64, f64)) -> (u16, u16) {
+    let part = |p: f64, of: f64| ((p + 0.5) * 65536.0 / of) as u16;
+    (part(at.0, size.0), part(at.1, size.1))
+}
+
+/// An app that draws its text itself (editor, document, table) has no field for the text the
+/// compositor types as a whole: it gets every character as a key. The Arabic key left of "ى"
+/// writes two letters that way.
+#[test]
+fn a_key_that_writes_two_letters_reaches_an_app_without_a_field() {
+    let mut comp = compositor(test_config(), &[(1024, 640)]);
+    let dir = temp_dir("typed");
+    let socket = listen(&mut comp, &dir);
+    let mut app = spawn(testclient(), &[socket.to_str().unwrap(), "typed", "Page"]);
+    assert!(app.wait_line(&mut comp, "drawn", WAIT), "{:?}", app.seen);
+    assert!(pump_until(&mut comp, WAIT, |c| c.state.focus.is_some()));
+    for code in [30, 48, 57] {
+        key(&mut comp, code, true);
+        key(&mut comp, code, false);
+    }
+    let last = app.wait_line(&mut comp, "typed Space", WAIT);
+    assert!(last, "{:?}", app.seen);
+    let typed: Vec<&str> = (app.seen.iter())
+        .filter_map(|l| l.strip_prefix("typed "))
+        .collect();
+    assert_eq!(typed, ["Char('ش')", "Char('ل')", "Char('ا')"]);
+
+    // the on-screen keyboard comes for its text as for a field, but only for a finger
+    let page = comp.state.windows[0].key;
+    let wanted = |c: &ultar_compositor::Compositor| c.state.surface(page).unwrap().field.kind;
+    assert_eq!(wanted(&comp), None);
+    let c = comp.state.windows[0].content();
+    let (x, y) = raw((f64::from(c.x + 40), f64::from(c.y + 40)), (1024.0, 640.0));
+    comp.inject(&[ev(InputEventKind::TouchDown { slot: 0, x, y })]);
+    comp.inject(&[ev(InputEventKind::TouchUp { slot: 0 })]);
+    assert!(pump_until(&mut comp, WAIT, |c| wanted(c) == Some(0)));
+}
+
+/// What the person opens from an app comes up with the keyboard: the app buys a token with the
+/// click (`UiWindow::activation_token`), the started one presents it (`ULTAR_ACTIVATION_TOKEN`, as
+/// the launcher hands it over). A click buys one token, and a window that opens by itself stays
+/// inactive.
+#[test]
+fn a_window_opened_from_an_app_gets_the_keyboard() {
+    let mut comp = compositor(test_config(), &[(1024, 640)]);
+    let dir = temp_dir("opened");
+    let socket = listen(&mut comp, &dir);
+    let s = socket.to_str().unwrap();
+    let mut app = spawn(testclient(), &[s, "ui", "Opens"]);
+    assert!(app.wait_line(&mut comp, "drawn", WAIT), "{:?}", app.seen);
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 1));
+    let c = comp.state.windows[0].content();
+    let said = (16..120).step_by(4).find_map(|dy| {
+        click(&mut comp, f64::from(c.x + 30), f64::from(c.y + dy));
+        app.line(&mut comp, "token ", Duration::from_millis(300))
+    });
+    let said = said.expect("button reachable by pointer");
+    let bought: Vec<u64> = said[6..].split(' ').map(|n| n.parse().unwrap()).collect();
+    assert_ne!(bought[0], 0, "a click buys a token");
+    assert_eq!(bought[1], 0, "one click, one token");
+    let own: &str = &format!("ULTAR_ACTIVATION_TOKEN={}", bought[0]);
+    let mut opened = spawn(
+        "/usr/bin/env",
+        &[own, testclient(), s, "solid", "20a020", "Opened"],
+    );
+    assert!(opened.wait_line(&mut comp, "drawn", WAIT));
+    assert!(opened.wait_line(&mut comp, "focus 1", WAIT));
+    let front = comp.state.focus;
+    assert_eq!(front, comp.state.windows.last().map(|w| w.key));
+    let mut other = spawn(testclient(), &[s, "solid", "2020a0", "By itself"]);
+    assert!(other.wait_line(&mut comp, "drawn", WAIT));
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 3));
+    assert_eq!(comp.state.focus, front, "nobody asked for this window");
 }
 
 #[test]

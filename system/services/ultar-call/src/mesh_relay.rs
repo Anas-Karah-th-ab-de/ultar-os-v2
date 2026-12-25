@@ -19,7 +19,7 @@ use crate::mesh_voice::Voice;
 use crate::session::Session;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::call::{Direction, Others, Phase, Way};
+use ultar_bus::messages::call::{Direction, Phase, Way};
 use ultar_bus::messages::mesh::{Done, MeshState, Right};
 use ultar_bus::messages::mesh_calls::{
     CallAudio, CallEnd, CallIncoming, CallMeshMute, CallOffer, CallPhase, CallProgress,
@@ -325,7 +325,7 @@ impl MeshRelay {
             .find(|c| c.id == call)
             .map(|c| way_side(c.way));
         let answered = match side {
-            Some(side) if self.active.is_none() && session.answer(call, Others::Hold).is_ok() => {
+            Some(side) if self.active.is_none() && session.answer_elsewhere(call).is_ok() => {
                 Some(side)
             }
             _ => None,

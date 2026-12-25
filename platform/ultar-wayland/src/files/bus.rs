@@ -249,6 +249,13 @@ impl Bus {
             .filter(|id| self.conns.get(id).is_some_and(|c| c.hello))
     }
 
+    /// Whether the program the signal `msg` is for asked for such signals.
+    pub fn hears(&self, msg: &Msg) -> bool {
+        let conn = self.connection(msg.get(field::DESTINATION));
+        conn.and_then(|id| self.conns.get(&id))
+            .is_some_and(|c| c.matches.iter().any(|rule| wants(rule, msg)))
+    }
+
     fn put(&mut self, id: u32, msg: &Msg) {
         if let Some(conn) = self.conns.get_mut(&id) {
             conn.output.extend_from_slice(&msg.bytes());

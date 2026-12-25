@@ -102,6 +102,8 @@ pub enum Click {
     MeshNoticeClose,
     /// Quick settings: "Stop" beside the `n`-th user of a sensor (its windows close).
     StopSensor(usize),
+    /// Another device sees this screen: end it (the pill, "Stop" in the quick settings).
+    ViewStop,
     /// Quick settings: the security line (Settings › Security).
     Security,
     /// Wi-Fi list: a network row (by name).

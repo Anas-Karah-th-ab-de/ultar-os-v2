@@ -50,7 +50,7 @@ Fahrplan: [`ROADMAP-SECURITY.md`](ROADMAP-SECURITY.md) · Bedrohungsmodell: [`SE
    Fehler mit root-Rechten, erreichbar von außen. Stand 04.12.2026: `net` ist mit dem alten Linux-Abbild gestrichen;
    in den Release-Abbildern macht `netd` (uid 826) DHCP und WLAN (`ROADMAP-SECURITY.md`, „Stand 7.2“). Die
    Dienstdatei `entwickler` ist ebenfalls gestrichen (den Zugang startet der Kern selbst – noch einzuordnen);
-   `verbund` läuft nur noch auf der Kern-Testplatte.
+   `verbund` lief zuletzt nur auf der Kern-Testplatte und ist seit dem 24.12.2026 entfernt.
 2. **Die Oberfläche `ui` (`ultar-shell`) ist root mit 10 Rechten** (u. a. `file_admin`, `set_id`, `load_driver`),
    weil sie Verwaltung selbst erledigt. Jede dieser Aufgaben muss hinter einen Bus-Aufruf zum zuständigen Dienst.
    Stand 04.12.2026: die Dienstdatei `ui` ist gestrichen, das Release-Abbild hat kein `ultar-shell`.

@@ -1,6 +1,6 @@
 # Store and updates without an account – server and device side (`ultraos-server`, `ultar-cloud`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests of 2026-11-23; nothing re-run for this document)
+Status: 2026-12-24 (operation: bounds per client, status, single sessions, roll-out, backups, load test; branch `offen/w4-verbund`, Linux: `ultraos-server` 358 tests, `cloud-e2e` 24, `deploy/test-betrieb.sh`, `deploy/lasttest.sh`; nothing rolled out) · the rest 2026-12-05, checked against `main` 4eee87dd (tests of 2026-11-23)
 
 ## Purpose
 
@@ -25,6 +25,8 @@ with device identity and the mesh key binding, see `API.md` §3a and §4).
 | `admin`, `cli`, `msg` | publish app/release, channel, publisher, premium switch, grant/revoke; `ultraos-server admin …`; ar/en/de texts |
 | `files`, `conditional` | content-addressed file store (atomic import), delivery with `ETag`/`Range` |
 | `guard`, `ratelimit`, `clock` | request guard (URI limit, per-client token bucket, access log), injectable clock |
+| `load`, `conntable`, `counters`, `status` | what runs for one client at a time (transfers, WebSockets, bytes per second), open connections, counters without any client, the operator's status on a loopback address (`admin status`) |
+| `sessions`, `pwguard`, `backup` | ending all sessions or one, budgets of failed passwords, backup and restore |
 | `db`, `migrate` | SQLite, in-place migration schema 0 → 1 |
 | `accounts`, `signal`, `verbund`, `auth` | endpoints of the first release (kept) |
 | `error` | `ApiError` → `{"error":"<code>"}` |
@@ -151,14 +153,26 @@ This is a developer's review, **not an audit**. No external party has tested thi
    idle timeouts, body limit, `Range`/`ETag` and WebSockets through the proxy). If a CDN sits in
    front: forward the real client address and close the origin to everything else (DEPLOY.md §4).
 2. Backups of database and file store, off-site, with a tested restore. *(2026-12-24: `admin backup`,
-   `backup-check`, `restore` built and tested, `src/backup.rs`, `tests/backup.rs`; open: the daily run, off-site.)*
-3. Monitoring and alerting: health, 5xx and 429 rates, disk space, certificate expiry.
+   `backup-check`, `restore` built and tested, `src/backup.rs`, `tests/backup.rs`; the nightly run is built,
+   `deploy/ultraos-sicherung`; open: off-site, a restore on a second machine.)*
+3. Monitoring and alerting: health, 5xx and 429 rates, disk space, certificate expiry. *(2026-12-24: built –
+   `admin status`, `deploy/ultraos-wache` with a timer; open: set up on the server, where to report to.)*
 4. An external penetration test (authentication, signalling, relay, public endpoints).
-5. Bandwidth and connection limits per client at the proxy or firewall.
+5. Bandwidth and connection limits per client at the proxy or firewall. *(2026-12-24: built in the server, so they
+   hold behind the proxy too: 16 transfers, 256 WebSockets, 50 MiB/s per client address by default, `src/load.rs`,
+   `tests/load.rs`; an answer nobody takes ends after 120 s. The numbers are a decision of the session of 2026-12-24,
+   the owner may change them.)*
 6. Per-account login throttling or lockout; a way to end sessions (password change, logout). *(Built: failed
    passwords are budgeted per account and client, `src/pwguard.rs`, `tests/password_budget.rs`; a password change and,
    since 2026-12-24, `POST /v1/account/sessions/end` and `admin sessions-end` end every token, `src/sessions.rs`,
-   `tests/sessions.rs`. Not rolled out; no button on the device or in the portal yet.)*
+   `tests/sessions.rs`. One session alone: `POST /v1/account/session/end`, which the account service calls when the
+   person signs out; every session has a token of its own (a random part since schema 7). A device that is removed or
+   replaced takes along the account token it registered with – before, that token worked for up to 30 more days on a
+   lost device. Not rolled out; no button for "all sessions" on the device or in the portal yet.)*
+7. A load test with real image sizes. *(2026-12-24: `deploy/lasttest.sh`, numbers under Verification; open: on the
+   server itself.)*
+8. Rolling out with one command, and back when it fails. *(2026-12-24: `deploy/ausrollen.sh`, `DEPLOY.md` §0, tested with
+   the real server and stand-ins for systemd and docker, `deploy/test-betrieb.sh`; open: on the server.)*
 
 ### Limits
 
@@ -183,7 +197,7 @@ This is a developer's review, **not an audit**. No external party has tested thi
   uses `ring` through rustls. Both were dependencies before.
 - **Scaling limits:** one SQLite connection behind a mutex, used from async handlers; search is
   a substring scan; rate-limit state is per process (no sharing between several instances).
-- **Timeouts:** no server-side read/write timeouts for HTTP (left to the proxy).
+- **Timeouts:** request head 10 s, request 30 s, an answer nobody takes 120 s (`server.rs`, `guard.rs`).
 - **Token comparison:** HMAC verification uses the constant-time `verify_slice`; timing was not
   measured.
 - **Texts:** Arabic and German wording written by the agent, not reviewed by a native speaker.
@@ -230,7 +244,18 @@ second layer covered by unit tests only.
 | Range, last 1 MiB of 200 MiB | 1.2 ms |
 | Binary size | 6.3 MB |
 
+#### Load test of 2026-12-24 (`deploy/lasttest.sh 3000 8`, release build, WSL on a shared PC, default bounds)
+| What | Result |
+|---|---|
+| 8 clients at once, 3000 MiB each, one interrupted and continued | all whole (SHA-256), 330 MiB/s together, 72 s |
+| Catalogue requests meanwhile | 1065, 95 % under 7 ms |
+| One client with 20 connections | 16 run, 4 refused (429); 597 MiB in 12 s (bound 50 MiB/s) |
+| Memory of the server at its peak | 17 MiB |
+| 5xx | 0 of 1095 |
+
+Counter-check (2026-12-24): without the bound on transfers and sockets, without the pacing, without the look at ended
+tokens and without the share of failed answers six tests of `tests/load.rs` and `tests/sessions.rs` went red.
+
 ## Open
 
-- No line of `docs/OFFEN-PLAN.md` covers the server's list "before production" above.
 - see OFFEN-PLAN 7.9.

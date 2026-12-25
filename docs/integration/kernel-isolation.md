@@ -99,7 +99,6 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
 | in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
 | in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
-| in, new | uid 852 (`ultar-verbund` v1, test disk only) | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on and only to that user's sockets (since 2026-12-23, `ultar_firewall::verbund_offen`; before, any program that held the port) |
 | in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
 | out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
 | out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |
@@ -120,8 +119,8 @@ unfiltered): `app`, or the service profiles `time` (`app` + `clock_settime`, `ne
 build narrows `cell` to `app` before its program runs – app cells, the mesh jobs' cells (`ultar-launcher` `jobs.rs`
 `limits`) and the installation/inspection cells of foreign packages (`ultar-foreign` `cellrun.rs` `cell_filter`;
 before SEC-7 these two ran without a filter). As root run
-only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841 and `verbund`
-as 852. `ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the nine network-facing
+only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841.
+`ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the eight network-facing
 services (none root, each with its profile); `dienste-e2e` and `init-e2e` read `/proc/ultar/rechte` in QEMU. PID 1
 itself starts with `Rights::INIT` (every right but `load_driver`, `integration/ultar-init.md`).
 
@@ -326,7 +325,7 @@ sets a bit).
 | Right | Linux capability it answers to | Checked at |
 |---|---|---|
 | `MOUNT` | `CAP_SYS_ADMIN` (21) | `mount`, `umount2`, `pivot_root`, `chroot`, `unshare`/`clone` with `CLONE_NEW*`, `setns` → `EPERM` |
-| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall`, `/proc/ultar/verbund` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
+| `NET_ADMIN` | `CAP_NET_ADMIN` (12) | opening `/proc/ultar/firewall` for writing → `EACCES` (and nothing can be renamed into `/proc` or `/dev`: `EPERM`) |
 | `LOAD_DRIVER` | `CAP_SYS_MODULE` (16) | `init_module`, `finit_module`, `delete_module` → `EPERM` (with the right: `ENOSYS` as today) |
 | `KILL_ANY` | `CAP_KILL` (5) | `kill`/`tkill`/`tgkill`: without it only the own group and descendants → `EPERM` |
 | `SET_TIME` | `CAP_SYS_TIME` (25) | `settimeofday`, `clock_settime`, `adjtimex` → `EPERM` (with the right: `ENOSYS` as today) |

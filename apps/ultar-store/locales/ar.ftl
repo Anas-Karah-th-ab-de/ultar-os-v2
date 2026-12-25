@@ -66,6 +66,7 @@ store.app.changes = التغييرات
 store.app.changes.empty = لا سجلّ تغييرات في هذا الكتالوج.
 store.note.app-page = — = الحجم والإصدار من الكتالوج عند التشغيل؛ لا قيمة لهما في المواصفة.
 store.app.free-space = مساحة حرة مطلوبة عند التشغيل
+store.progress.preparing = جارٍ التحضير…
 store.progress.percent = {percent}٪
 store.progress.loading = جارٍ التنزيل… {percent}٪
 store.progress.installing = جارٍ التثبيت… {percent}٪

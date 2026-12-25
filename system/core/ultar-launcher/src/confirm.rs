@@ -21,16 +21,17 @@
 //!
 //! The question is version 2 of `sysdialog.authenticate`: bound to the action. The
 //! [`Change`] gives the subject ([`Change::subject`]: the kind of change as the tool – one
-//! text key each, `launcher.confirm.*` – and app and version as arguments), the dialog shows
-//! the text made from exactly that subject and answers with a grant for its digest. [`ask`]
-//! counts a confirmation only with a grant for this very change, issued after the question,
-//! at most a minute old and not used before ([`ultar_bus::messages::sysdialog::grant`], the
-//! check the helper `ultar-agentd` uses as well); an answer "authorised" without such a grant
-//! changes nothing.
+//! text key each, `launcher.confirm.*` – and the app's name, its id and the version as
+//! arguments), the dialog shows the text made from exactly that subject and answers with a
+//! grant for its digest. [`ask`] counts a confirmation only with a grant for this very change,
+//! issued after the question, at most a minute old and not used before
+//! ([`ultar_bus::messages::sysdialog::grant`], the check the helper `ultar-agentd` uses as
+//! well); an answer "authorised" without such a grant changes nothing.
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
 use crate::manifest::Manifest;
+use crate::names::Named;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -46,34 +47,36 @@ pub const MAX_WAITING: usize = 2;
 /// Changes of the Store waiting now (for every launcher of the process: there is one).
 static WAITING: AtomicUsize = AtomicUsize::new(0);
 
-/// What the Store asks for, as the person is asked about it.
+/// What the Store asks for, as the person is asked about it. An app is named by its name and its
+/// id ([`Named`]): the name tells the person what it is about, the id tells apps of the same name
+/// apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Change {
     /// A new app or language pack (or one removed earlier, its data possibly kept).
     Install {
-        /// App id or language tag.
-        app: String,
+        /// The app or language.
+        app: Named,
         /// Version of the package.
         version: String,
     },
     /// An update of an installed app that wants more than the installed version.
     Widen {
-        /// App id.
-        app: String,
+        /// The app, as the new version names it.
+        app: Named,
         /// Version of the package.
         version: String,
     },
     /// Going back to the version before the last update (`launcher.rollback`): always asked.
     Rollback {
-        /// App id.
-        app: String,
+        /// The app.
+        app: Named,
         /// The version it goes back to.
         version: String,
     },
     /// Removing an app or language pack.
     Remove {
-        /// App id or language tag.
-        app: String,
+        /// The app or language.
+        app: Named,
         /// Whether its data stays.
         keep_data: bool,
     },
@@ -82,7 +85,7 @@ pub enum Change {
     /// Sharing a folder of the person with an app from another system (OFFEN-PLAN 9.5).
     ShareFolder {
         /// The app.
-        app: String,
+        app: Named,
         /// The folder's name (data).
         folder: String,
     },
@@ -90,38 +93,28 @@ pub enum Change {
 
 impl Change {
     /// The change as the subject of the question: the kind of change is the tool (its text
-    /// key, `launcher.confirm.*` in `ultar_bus::messages::launcher::PART`), app and version are
-    /// the arguments, in the order the text shows them. A grant for one change fits no other:
-    /// another app, another version or another kind (install, update, remove, remove keeping
-    /// the data) gives another digest.
+    /// key, `launcher.confirm.*` in `ultar_bus::messages::launcher::PART`), the app's name, its id
+    /// and the version are the arguments, in the order the text shows them. A grant for one change
+    /// fits no other: another app, another version or another kind (install, update, remove, remove
+    /// keeping the data) gives another digest.
     pub fn subject(&self) -> ActionSubject {
-        match self {
-            Self::Install { app, version } => ActionSubject::new(
-                "launcher.confirm.install",
-                &[("app", app), ("version", version)],
-            ),
-            Self::Widen { app, version } => ActionSubject::new(
-                "launcher.confirm.update",
-                &[("app", app), ("version", version)],
-            ),
-            Self::Rollback { app, version } => ActionSubject::new(
-                "launcher.confirm.rollback",
-                &[("app", app), ("version", version)],
-            ),
-            Self::Remove { app, keep_data } => {
-                let kind = if *keep_data {
-                    "launcher.confirm.uninstall.keep"
-                } else {
-                    "launcher.confirm.uninstall"
-                };
-                ActionSubject::new(kind, &[("app", app)])
+        let (kind, app, version) = match self {
+            Self::Install { app, version } => ("launcher.confirm.install", app, Some(version)),
+            Self::Widen { app, version } => ("launcher.confirm.update", app, Some(version)),
+            Self::Rollback { app, version } => ("launcher.confirm.rollback", app, Some(version)),
+            Self::Remove { app, keep_data } if *keep_data => {
+                ("launcher.confirm.uninstall.keep", app, None)
             }
-            Self::ShowAll => ActionSubject::new("launcher.confirm.places_all", &[]),
-            Self::ShareFolder { app, folder } => ActionSubject::new(
-                "launcher.confirm.share_folder",
-                &[("folder", folder), ("app", app)],
-            ),
-        }
+            Self::Remove { app, .. } => ("launcher.confirm.uninstall", app, None),
+            Self::ShowAll => return ActionSubject::new("launcher.confirm.places_all", &[]),
+            Self::ShareFolder { app, folder } => {
+                let args = [("folder", &**folder), ("name", &app.name), ("app", &app.id)];
+                return ActionSubject::new("launcher.confirm.share_folder", &args);
+            }
+        };
+        let mut args = vec![("name", app.name.as_str()), ("app", app.id.as_str())];
+        args.extend(version.map(|v| ("version", v.as_str())));
+        ActionSubject::new(kind, &args)
     }
 
     /// The text of the question, made from [`Self::subject`] (what the dialog shows).
@@ -138,7 +131,7 @@ pub fn widens(old: &Manifest, new: &Manifest) -> bool {
     !new.declared.within(old.declared)
         || (new.network_allowed && !old.network_allowed)
         || (new.lan && !old.lan)
-        || more(&new.bus, &old.bus)
+        || crate::busnames::more(&new.bus, &old.bus)
         || more(&new.files, &old.files)
         || new.kernel_rights & !old.kernel_rights != 0
         || (new.camera && !old.camera)
@@ -243,6 +236,14 @@ mod tests {
         Manifest::parse(text.as_bytes()).unwrap()
     }
 
+    /// An app as the questions name it.
+    fn game(id: &str) -> Named {
+        Named {
+            name: "Space Game".into(),
+            id: id.into(),
+        }
+    }
+
     #[test]
     fn only_more_rights_widen_an_app() {
         let old = manifest("[permissions]\nnetwork = \"ask\"\n");
@@ -255,26 +256,66 @@ mod tests {
         assert!(widens(&manifest(""), &old));
     }
 
+    /// The text of `change` with its values, from the catalogue `texts`.
+    fn said(change: &Change, texts: &str) -> String {
+        let text = change.text();
+        let line = |l: &str| l.strip_prefix(&format!("{} = ", text.key)).map(str::to_owned);
+        let mut said = texts.lines().find_map(line).expect("a text for every question");
+        for (at, arg) in text.args.iter().enumerate() {
+            let ultar_bus::TextArg::Verbatim(value) = arg else {
+                panic!("{arg:?}");
+            };
+            said = said.replace(&format!("{{arg{at}}}"), value);
+        }
+        assert!(!said.contains("{arg"), "{said}");
+        said
+    }
+
+    /// Finding on a device (package 9018): the questions named an app by its id alone.
     #[test]
-    fn the_question_names_the_app_and_what_happens() {
-        let install = Change::Install {
-            app: "acme.game".into(),
-            version: "2.0".into(),
+    fn every_question_names_the_app_first_and_its_id_behind_it() {
+        let (app, version) = (|| game("acme.game"), || "2.0".to_owned());
+        let (install, widen, rollback) = (
+            Change::Install {
+                app: app(),
+                version: version(),
+            },
+            Change::Widen {
+                app: app(),
+                version: version(),
+            },
+            Change::Rollback {
+                app: app(),
+                version: version(),
+            },
+        );
+        let remove = |keep_data| Change::Remove {
+            app: app(),
+            keep_data,
         };
-        let remove = Change::Remove {
-            app: "acme.game".into(),
-            keep_data: true,
+        let share = Change::ShareFolder {
+            app: app(),
+            folder: "Letters".into(),
         };
-        assert_eq!(install.text().key, "launcher.confirm.install");
-        assert_eq!(remove.text().key, "launcher.confirm.uninstall.keep");
-        let gone = Change::Remove {
-            app: "acme.game".into(),
-            keep_data: false,
-        };
-        assert_eq!(gone.text().key, "launcher.confirm.uninstall");
-        let keys = ultar_bus::messages::launcher::PART.ar;
-        for change in [install, remove, gone] {
-            assert!(keys.contains(&format!("{} = ", change.text().key)));
+        let english = ultar_bus::messages::launcher::PART.en;
+        for (change, text) in [
+            (&install, "Install “Space Game” (acme.game) in version 2.0 "),
+            (&widen, "Update “Space Game” (acme.game) to version 2.0."),
+            (&rollback, "Take “Space Game” (acme.game) back to version 2.0,"),
+            (&remove(true), "Remove “Space Game” (acme.game); its data stays."),
+            (&remove(false), "Remove “Space Game” (acme.game) together with its data."),
+            (&share, "Share the folder “Letters” with “Space Game” (acme.game),"),
+        ] {
+            let said = said(change, english);
+            assert!(said.starts_with(text), "{said}");
+        }
+        let german = include_str!("../../ultar-bus/locales/launcher/de.ftl");
+        for texts in [ultar_bus::messages::launcher::PART.ar, german] {
+            for change in [&install, &widen, &rollback, &remove(true), &remove(false), &share] {
+                let said = said(change, texts);
+                let name = said.find("Space Game").expect("the name");
+                assert!(said[name..].contains(" (acme.game)"), "{said}");
+            }
         }
     }
 
@@ -293,7 +334,7 @@ mod tests {
     #[test]
     fn the_question_carries_the_change_as_its_subject() {
         let change = Change::Widen {
-            app: "acme.game".into(),
+            app: game("acme.game"),
             version: "2.0".into(),
         };
         let ask = question("app.store", &change);
@@ -302,6 +343,7 @@ mod tests {
         assert_eq!(
             subject.args,
             vec![
+                ("name".to_owned(), "Space Game".to_owned()),
                 ("app".to_owned(), "acme.game".to_owned()),
                 ("version".to_owned(), "2.0".to_owned())
             ]
@@ -315,22 +357,22 @@ mod tests {
     fn only_a_grant_for_this_very_change_confirms_it_once() {
         let ledger = Ledger::new();
         let install = Change::Install {
-            app: "acme.game".into(),
+            app: game("acme.game"),
             version: "2.0".into(),
         };
         let reply = authorised(&install.subject(), 1, T0 + 10);
         // another version, another app, another kind of change: another digest
         for other in [
             Change::Install {
-                app: "acme.game".into(),
+                app: game("acme.game"),
                 version: "2.1".into(),
             },
             Change::Install {
-                app: "acme.other".into(),
+                app: game("acme.other"),
                 version: "2.0".into(),
             },
             Change::Widen {
-                app: "acme.game".into(),
+                app: game("acme.game"),
                 version: "2.0".into(),
             },
         ] {
@@ -347,7 +389,7 @@ mod tests {
     fn authorised_without_a_fitting_grant_changes_nothing() {
         let ledger = Ledger::new();
         let remove = Change::Remove {
-            app: "acme.game".into(),
+            app: game("acme.game"),
             keep_data: false,
         };
         // an answer of version 1 (no grant)
@@ -355,7 +397,7 @@ mod tests {
         assert!(!confirms(&ledger, &plain, &remove, T0, T0 + 20));
         // a grant for removing while keeping the data does not remove the data
         let keep = Change::Remove {
-            app: "acme.game".into(),
+            app: game("acme.game"),
             keep_data: true,
         };
         let reply = authorised(&keep.subject(), 2, T0 + 10);

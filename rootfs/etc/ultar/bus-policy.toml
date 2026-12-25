@@ -185,63 +185,6 @@ identity = "system.ril"
 register = ["modem"]
 publish  = ["modem.state", "modem.summary"]
 
-# The phone app: every call request and the call state (numbers and names: no other app);
-# launcher.start for "Phone settings" (opens the Settings app). It is also where the person
-# keeps their contacts (contacts.list/get/add/update/remove): no other app reads or writes them.
-[[rule]]
-identity  = "app.phone"
-call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
-subscribe = ["call.state", "call.picture", "contacts.changed"]
-
-# The device identity (docs/DEVICE-IDENTITY.md §12): the device code and the serial number for
-# Settings › About and the phone's *#06#, read by the device service (apps run in cells that do
-# not see /run/ultar/ident). Only these two system apps may ask; every other
-# app sees just its own per-app id (ULTAR_APP_DEVICE_ID), never the device code. The IMEI comes
-# from the modem service (`modem.imei`, only the IMEI, no other modem call).
-[[rule]]
-identity = "app.settings"
-call     = ["devices.identity", "modem.imei"]
-
-[[rule]]
-identity = "app.phone"
-call     = ["devices.identity", "modem.imei"]
-
-# The Ultar Store is the installer UI (DESKTOP-SPEC §7.3): it asks the
-# launcher to list, start, install and uninstall. The launcher
-# still verifies every package signature itself; the store never touches packages or cells
-# directly. It holds `launcher.store`, not `launcher.admin` (OFFEN-PLAN 2.11): the launcher
-# installs a new app, an update that wants more than the installed version, and removes
-# any app only after an administrator confirmed it in the system dialog
-# (sysdialog.authenticate, asked by the launcher); an update without new rights goes
-# through without a question.
-# It follows updates.auto_apps (and the shared updates.metered / updates.window.*
-# rules) to install available app updates by itself, and reads net.state to know
-# whether the connection is metered. Exactly those settings, nothing else.
-# Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
-# and posts the update notification with the rights every app has (notify.post,
-# notify.take_invoked, topic notify.invoked: rule app.* above).
-# Runtime components („Linux programs“, „Windows programs“, „Android apps“) come from the
-# Store as two downloaded files: it reads the Linux area's state (foreign.runtime_state),
-# asks the foreign service to install from those files (foreign.runtime_update – the service
-# checks them against the device's built-in keys and asks an administrator itself) and
-# follows that job (foreign.progress). Nothing else of the foreign service.
-# When an installation has no room it asks the launcher what the launcher itself can free
-# (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
-# items freed (launcher.free), likewise the cache folders of apps that do not run
-# (launcher.cache_items, launcher.cache_free); it follows the launcher's part of an installation
-# (launcher.progress).
-# The app page shows the versions the launcher installed (launcher.history) and goes back to
-# the kept version before the last update (launcher.rollback) – the launcher asks an
-# administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
-[[rule]]
-identity = "app.store"
-register = ["store"]
-call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel", "launcher.uninstall",
-            "launcher.free_items", "launcher.free", "launcher.cache_items", "launcher.cache_free",
-            "launcher.history", "launcher.rollback",
-            "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
-subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
-
 # The administrator's tools (usettings, udevctl, ulog, uupdate on the root-only
 # socket). For `update.*` the identity must also be listed as admin= in update.conf.
 # `settings.*` includes settings.admin, `devices.*` includes devices.admin,
@@ -277,106 +220,9 @@ call      = ["settings.set_displays", "settings.admin", "settings.list", "settin
 [[rule]]
 identity = "system.accountd"
 register = ["account"]
-publish  = ["account.users", "account.state", "account.features"]
+# account.removed: the names of removed accounts, whose things every service deletes (OFFEN-PLAN 1.6)
+publish  = ["account.users", "account.removed", "account.state", "account.features"]
 call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", "auth.remove_user", "auth.admin", "sysdialog.authenticate", "settings.get", "lock.lock", "notify.post", "launcher.person_remove", "launcher.people"]
-
-# The Settings app (identity app.settings: the launcher's app map names its user id). Exactly
-# the methods and topics of its pages: settings (list, set, confirm/revert a pending change -
-# never settings.admin: a key only an administrator may change waits in settingsd for an
-# administrator's password in the system dialog – sharing.ssh is confirmed by its own service,
-# access.rs CONFIRMED_BY_SERVICE),
-# displays, drivers (devices.switch/rollback are confirmed by devd as administrator actions),
-# firmware updates, the Ultar account and the users, network, Bluetooth, sound and the energy
-# state (read), update check and progress, how full the storage and the mounted drives are
-# (volumes.usage), the installed apps with
-# their permissions and taking a permission back (launcher.revoke; never launcher.grant: a
-# permission is granted only through the shell's system dialog), and the installed apps that
-# declare each kind as the choices of the default-app rows (launcher.candidates). Administrator
-# actions are confirmed by the services in the system dialog, not by this rule. The apps from
-# other systems (foreign.list/set_choices/remove, the Linux area's state and update): granting
-# such an app more is confirmed by the foreign service in the system dialog as well.
-# A setting that names a file or folder is never typed: Settings opens Files as a picker
-# through the launcher (launcher.pick_place) and alone gets the answer; what Files says (files.picked)
-# only the launcher hears (docs/integration/file-picker.md).
-[[rule]]
-identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "launcher.rests", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "launcher.take_opening", "launcher.pick_place", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.rules", "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in"]
-subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards", "audio.level", "modem.summary", "launcher.locales", "launcher.opening"]
-
-# The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
-# offered for installation (foreign.inspect, foreign.install: the service still asks for an
-# administrator's password and shows its progress, foreign.progress).
-# The Files app: opens a file with its default app – the launcher resolves the URI through
-# apps.default.* (launcher.resolve), then Files starts that app (launcher.start v2 with the
-# URI); launcher.list for the installed apps, the drives in the sidebar and their eject
-# buttons, "the drive may be removed" (notify.post, also in app.*).
-[[rule]]
-identity  = "app.files"
-call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.unlock", "foreign.inspect", "foreign.install"]
-subscribe = ["volumes.state", "foreign.progress"]
-
-# "Send to device" in Files: the paired devices (mesh.state), and the one file the person
-# chose there. Files tells the launcher the choice (launcher.file_ticket; launcher.choice
-# marks the one identity that speaks for the person's choice) and passes the ticket it
-# gets to the mesh (mesh.send_file). Files cannot redeem a ticket, the mesh cannot make one.
-[[rule]]
-identity  = "app.files"
-call      = ["launcher.file_ticket", "launcher.choice", "mesh.send_file"]
-subscribe = ["mesh.state"]
-# As a picker (started with a request in its URI) Files says once what the person chose.
-publish   = ["files.picked"]
-
-# The separated areas and the shares in Files (OFFEN-PLAN 9.5, B34): the file broker in the launcher
-# lists one folder of an app's data or hands over one of its files, open (launcher.place_*; hidden data
-# only after an administrator confirmed "show all data" in the system dialog, place_unlock); the person
-# shares an item with an app or a paired device and ends that again (launcher.share_*; share_add needs
-# launcher.choice as well, above). launcher.places marks the one identity the broker answers.
-# A paired device as a place (9.6c): what it shares, read through its mesh (mesh.peer_list) and one of
-# its files fetched into the folder for received files (mesh.peer_fetch).
-[[rule]]
-identity  = "app.files"
-call      = ["launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock", "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch"]
-
-# The terminal: Ctrl+click on a link in the output (a web address, a files:// URI, a path in
-# the person's places) asks the launcher which app opens it (launcher.resolve) and starts that
-# app with it (launcher.start v2). The terminal opens nothing itself and reads no other bus.
-[[rule]]
-identity  = "app.terminal"
-call      = ["launcher.resolve", "launcher.start"]
-
-# Drives app: the drive list and how full they are, eject, mount an ejected drive again,
-# erase and format a removable drive (volumed refuses built-in disks whoever asks, and mounts
-# again only a drive it ejected for the person in front). It alone lists the disks as a whole and
-# asks for a change of one (volumes.disk_change): volumed does it only after an administrator
-# confirmed exactly that change in the system dialog, and never to the system's own disk.
-[[rule]]
-identity  = "app.disks"
-call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format", "volumes.unlock", "volumes.disks", "volumes.disk_change"]
-subscribe = ["volumes.state"]
-
-# The picture viewer: "Text" reads the text in the open picture with the text recognition
-# service (the call wakes it; the picture stays on the device, the service keeps nothing).
-[[rule]]
-identity = "app.images"
-call     = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-# print.print: the job's data as the read end of a pipe (the service reads no file)
-pass_fd  = ["print.print"]
-
-# The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
-# testing; the launcher verifies the signature and refuses it without launcher.admin.
-# Its service program (`ultar-appbuilder-agent`, `[service]` of the manifest) offers the
-# agent actions of its manifest as the service `appbuilder` – to the helper only (below).
-[[rule]]
-identity = "app.km-code-craft.appbuilder"
-register = ["appbuilder"]
-call     = ["launcher.install"]
-
-# The Code-Werkstatt (store id km-code-craft.codewerk, WERKSTATT-PLAN W3/W5): its service
-# program (`ultar-codewerk-agent`) offers the workshop's tools as `codewerk.act` – to the helper
-# only (below). It calls nobody: packing and installing are the App-Builder's.
-[[rule]]
-identity = "app.km-code-craft.codewerk"
-register = ["codewerk"]
 
 # The helper and the App-Builder (docs/integration/ultar-agentd.md): exactly its seven
 # methods; check_project, app_templates and app_show only look, app_start and app_change
@@ -502,13 +348,6 @@ identity  = "system.taskd"
 register  = ["tasks"]
 call      = ["launcher.list", "launcher.stop", "launcher.start", "init.status", "init.control", "init.tasks", "sysdialog.authenticate"]
 
-# The task manager app: what runs and how busy the machine is, ending an app, and a service after
-# the administrator's confirmation (asked by the task service, not by the app); how full the
-# drives are.
-[[rule]]
-identity  = "app.tasks"
-call      = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "volumes.usage"]
-
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"
@@ -522,7 +361,8 @@ identity = "system.audiod"
 register = ["audio"]
 publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "audio.level"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
-subscribe = ["settings.changed"]
+# session.state: whose "always" counts for the microphone (OFFEN-PLAN 1.6)
+subscribe = ["settings.changed", "session.state"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
 # sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
 call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
@@ -539,7 +379,7 @@ publish   = ["media.state", "media.command", "media.there"]
 # Play there: the paired devices with a speaker (mesh.state) and the sound, its controls and
 # its end that the mesh carries (mesh.media_*); the sound itself goes out through
 # mesh.media_pcm, the session is opened and ended with mesh.media_open and mesh.media_ctl.
-subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress"]
+subscribe = ["mesh.state", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "session.state"]
 call      = ["mesh.media_open", "mesh.media_pcm", "mesh.media_ctl", "audio.play"]
 
 # Screenshot service (825): offers `capture`, follows who is in front.
@@ -601,6 +441,8 @@ call      = ["audio.capture"]
 identity  = "system.foreign"
 register  = ["foreign"]
 publish   = ["foreign.progress", "foreign.changed"]
+# session.state: whose answers about an Android app count (OFFEN-PLAN 1.6)
+subscribe = ["session.state"]
 # camera.prepare: an Android app the person allowed the camera is about to use it (starts the
 # camera service, which runs only while it is needed)
 call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign", "sysdialog.authenticate", "sysdialog.permission", "notify.post", "notify.dismiss", "camera.prepare", "contacts.list"]
@@ -618,7 +460,7 @@ call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign
 [[rule]]
 identity  = "system.camerad"
 register  = ["camera"]
-subscribe = ["foreign.changed", "settings.changed"]
+subscribe = ["foreign.changed", "settings.changed", "session.state"]
 call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settings.get"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
@@ -657,7 +499,8 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
 call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
-subscribe = ["llm.state"]
+# session.state: what came in from a person's apps, or for them, is not the next one's (OFFEN-PLAN 1.6)
+subscribe = ["llm.state", "session.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]
@@ -680,13 +523,6 @@ register  = ["model"]
 publish   = ["model.state"]
 call      = ["sysdialog.authenticate"]
 
-# Settings › Assistant sets up the helper: it shows the packs and asks for an installation or a
-# removal (the model-pack service asks the administrator itself).
-[[rule]]
-identity  = "app.settings"
-call      = ["model.install", "model.remove", "model.scan"]
-subscribe = ["model.state"]
-
 # The helper's sheet offers the same card (board HelperModelSheet, OFFEN-PLAN 5.14b): it shows the
 # packs and asks for an installation or a removal; the model-pack service asks the administrator
 # in the system dialog itself – the shell only asks for it, as Settings does.
@@ -694,15 +530,6 @@ subscribe = ["model.state"]
 identity  = "system.shell"
 call      = ["model.install", "model.remove"]
 subscribe = ["model.state"]
-
-# The handbook (board ManualReader, OFFEN-PLAN 5.13): "Ask the helper about this" publishes only
-# the section's id (`shell.ask_about`, at most 40 letters a–z, digits, "-"); the shell writes the
-# question in its own words into the helper's field and the person sends it – no text of an app
-# becomes a request. Only the handbook publishes it, only the shell listens (desktop and phone shell, both
-# `system.shell`; the phone shows the question in its helper sheet and sends it on the person's tap).
-[[rule]]
-identity = "app.manual"
-publish  = ["shell.ask_about"]
 
 [[rule]]
 identity  = "system.shell"
@@ -721,11 +548,6 @@ publish   = ["llmcloud.state"]
 # session.state: whose key it is – it is paid by the person who entered it, and thinks for nobody else
 subscribe = ["account.features", "session.state"]
 call      = ["account.helper_ticket"]
-
-[[rule]]
-identity  = "app.settings"
-call      = ["llmcloud.set_key", "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits"]
-subscribe = ["llmcloud.state", "agent.state"]
 
 # The helper (834): offers `agent`; its tools are exactly these calls
 # (`docs/integration/ultar-agentd.md`). It reaches every part of the system that has a
@@ -763,17 +585,6 @@ call      = ["capture.text", "capture.look", "capture.focus", "capture.tree", "c
              # the methods the helper may call stay exactly the ones listed above.
              "media.system", "power.system", "session.system", "notify.system"]
 
-# The person's documents (docs/integration/ultar-agentd.md, Nachtrag 03.12.2026). The office
-# suite (app id `office-suite`) offers the service `office` from its own cell
-# (`ultar-office-agent`); beyond that it has only what every app has. The helper, and nobody
-# else, calls exactly its four methods: `office.tools`, `office.describe` and `office.read`
-# only look, `office.change` is one of the helper's dangerous tools (the person confirms in the
-# system dialog first). `launcher.start` in the helper's rule above also starts that service when a
-# call finds nobody.
-[[rule]]
-identity = "app.office-suite"
-register = ["office"]
-
 [[rule]]
 identity = "system.agentd"
 call     = ["office.tools", "office.describe", "office.read", "office.change"]
@@ -798,29 +609,12 @@ publish   = ["voice.state"]
 subscribe = ["audio.mic"]
 call      = ["audio.capture", "audio.play", "agent.ask_voice", "sysdialog.owner"]
 
-# Settings switches voice control on and off and trains the words.
-[[rule]]
-identity  = "app.settings"
-call      = ["voice.*"]
-subscribe = ["voice.state"]
-
-# The Settings app shows what the helper reaches and did, and forgets it on request.
-[[rule]]
-identity  = "app.settings"
-call      = ["agent.clear_activity"]
-subscribe = ["agent.reach", "agent.activity"]
-
 # The shell and the Settings app drive the mesh and ask the helper (own rules, so the
 # long lists above stay as they are).
 [[rule]]
 identity  = "system.shell"
 call      = ["mesh.*", "launcher.file_offer_arm", "agent.ask", "agent.cancel", "call.mesh_mute", "media.set_output", "media.there_volume", "media.there_pause"]
 subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh", "media.there"]
-
-[[rule]]
-identity  = "app.settings"
-call      = ["mesh.*"]
-subscribe = ["mesh.state", "mesh.handoff_progress"]
 
 # Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
@@ -831,26 +625,6 @@ identity  = "system.screend"
 register  = ["screend"]
 call      = ["mesh.view_ready", "mesh.view_picture", "mesh.view_locked", "mesh.view_stop", "notify.post", "notify.dismiss", "notify.take_invoked"]
 subscribe = ["mesh.view_serve", "mesh.state", "notify.invoked", "session.state"]
-
-[[rule]]
-identity  = "app.remote"
-call      = ["mesh.view_start", "mesh.view_input", "mesh.view_stop"]
-subscribe = ["mesh.state", "mesh.view"]
-
-# The browser (app id `browser`): sound and videos of pages go to the sound server's stream
-# socket for this identity; it plays media, it never records. A site's request for the camera,
-# the microphone, the location or notifications is asked in the system dialog
-# (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
-[[rule]]
-identity  = "app.browser"
-# launcher.pick: the file of a page's file field, chosen in the Files window, handed over open
-# (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
-# launcher.save_*: "Save image as…" writes the picture into the file the person chose there,
-# whole or not at all, with the open file as the proof (as the editor below)
-# launcher.show_file: "Show in folder" of a download – the launcher opens Files at a file that lies in
-# an area the browser has itself, and nothing else (no launcher.start here: that starts any app)
-call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.show_file"]
-pass_fd   = ["launcher.save_begin"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
@@ -867,75 +641,6 @@ call     = ["mesh.set_activity"]
 identity = "app.*"
 call     = ["launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard"]
 pass_fd  = ["launcher.save_begin", "launcher.file_discard"]
-
-# The text editor asks the person for a file to open (Ctrl+O) or a place to save
-# (Ctrl+Shift+S): the launcher starts the Files window as the picker and hands the chosen
-# file over open (launcher.pick). The editor gets no path and passes no descriptor itself.
-#
-# What an app does with a file the person chose for it, it asks of the launcher with its
-# open descriptor as the proof (pass_fd for exactly these calls; no place can be named):
-# offer the file it shows for handing over to another device (launcher.file_offer – the
-# offer goes only when the shell or the helper says the person asked,
-# launcher.file_offer_arm), save into it whole or not at all (launcher.save_begin,
-# save_end), and have a new file it does not write removed again (launcher.file_discard).
-[[rule]]
-identity = "app.editor"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
-
-# The media player asks for a file to play ("Open…") and for a subtitle file ("Add a subtitle
-# file…", board MediaVideo): the picker hands it over open; the player only reads it. Its sound goes to the sound server's
-# stream socket for this identity (audio.play); it never records.
-[[rule]]
-identity = "app.media"
-call     = ["launcher.pick", "audio.play"]
-
-# The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
-# ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
-# saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, with nothing else in it but the print dialog (print.*); the
-# picture viewer has no "Open": its manifest does not declare the call.
-[[rule]]
-identity = "app.doc"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
-
-[[rule]]
-identity = "app.sheet"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
-
-# The PDF reader also asks the signing service for a digital signature (docsign.sign_pdf): it
-# sends a digest, the service asks the person in the system dialog and keeps the key.
-[[rule]]
-identity = "app.pdf"
-call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "docsign.sign_pdf", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-# print.print: the job's data as the read end of a pipe (the service reads no file)
-pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
-
-# The helper and the document apps (OFFEN-PLAN 5.11, contract `doc_actions`): each app offers the
-# actions of its manifest from its own cell (`--helper`, started on call) as the service of its
-# own name – and the helper, nobody else, calls them. `look` never writes; `change` is a dangerous
-# tool of the helper: the person sees the document and the exact change in the system dialog and
-# confirms first. The PDF reader has no `change`.
-[[rule]]
-identity = "app.pdf"
-register = ["pdf"]
-
-[[rule]]
-identity = "app.sheet"
-register = ["sheet"]
-
-[[rule]]
-identity = "app.doc"
-register = ["doc"]
-
-# Looking something up in the internet (OFFEN-PLAN 5.3c): the browser's own program offers `web`
-# from its cell, always through Tor; the helper, nobody else, calls it – a dangerous tool: the
-# person sees the exact words in the system dialog and says yes every single time.
-[[rule]]
-identity = "app.browser"
-register = ["web"]
 
 [[rule]]
 identity = "system.agentd"
@@ -1013,12 +718,6 @@ subscribe = ["notify.posted", "volumes.state", "folders.added"]
 identity = "system.mesh"
 call     = ["account.mesh_proof"]
 
-# The person's page of the routines (Settings › Assistant › Routines, `agent.flows*`): only
-# Settings lists, keeps (the helper asks the system dialog itself), switches and deletes them.
-[[rule]]
-identity = "app.settings"
-call     = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_delete"]
-
 # Sign-in to a network with 802.1X (ultar-eapd, OFFEN-PLAN 8.5): only the network service hands it
 # the server's packets (and the person's password).
 [[rule]]
@@ -1035,13 +734,9 @@ call     = ["eap.begin", "eap.packet", "eap.end"]
 identity = "system.folderwatch"
 register = ["folders"]
 publish  = ["folders.added"]
+# whose folders lie there now
+subscribe = ["session.state"]
 
-[[rule]]
-identity = "app.settings"
-call     = ["folders.watch", "folders.unwatch"]
-
-# session.state: whose voice control it is – the trained words and the switch are the person's own
-# (OFFEN-PLAN 1.6).
 [[rule]]
 identity  = "system.voiced"
 subscribe = ["lock.state", "session.state"]
@@ -1065,43 +760,12 @@ identity  = "system.shell"
 call      = ["agent.suggestion_answer"]
 subscribe = ["agent.suggestion", "voice.state"]
 
-[[rule]]
-identity  = "app.settings"
-call      = ["agent.undo"]
-
-# What the person told the helper to keep (OFFEN-PLAN 5.3a, `agent.memory*`): read, changed and
-# removed only on the person's own page in Settings ("What the helper knows"); never by a paired
-# device, voice control, the shell, an app or the helper. Before forgetting, Settings asks the person
-# in the system dialog (`sysdialog.memory_forget`, boards HelperMemory, CompactHelperMemory); the
-# dialog service also refuses this question from anyone but Settings.
-[[rule]]
-identity  = "app.settings"
-call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget"]
-
-[[rule]]
-identity  = "app.settings"
-call      = ["settings.history", "settings.undo"]
-subscribe = ["security.state"]
-
 # The change history also keeps every right granted or taken back and every app installed or
 # removed: the launcher (which does both, for the shell, the store, pkg and the service for
 # apps from other systems) reports them to settingsd (history.record). No app may report.
 [[rule]]
 identity  = "system.launcher"
 call      = ["history.record"]
-
-# The camera has one way in (S23): the camera app and a video call wake the camera service
-# before they read its pictures from its socket (camera.prepare); neither opens the camera.
-# The camera app's gallery opens a photo in Images, a video in Media (launcher.start v2).
-# audio.prepare_mic: the sound of a video (OFFEN-PLAN 4.1c, the owner's decision of 21.12.2026).
-# Before its first recording the app asks the sound server for the microphone; the sound server
-# asks the person in the system dialog. `app.camera.mic` is no program: like `app.foreign.mic` it
-# says that the camera app may record at all, and the sound server then lets it record only while
-# the person allows it ("always" kept, "this time" until its streams end). The app itself has no
-# audio.capture: it cannot turn the microphone on over the bus, and no stream records without the yes.
-[[rule]]
-identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
 
 [[rule]]
 identity  = "app.camera.mic"
@@ -1134,9 +798,171 @@ subscribe = ["settings.changed"]
 identity  = "system.init"
 subscribe = ["ssh.state"]
 
-# Settings lists the developer access's keys and asks to add or take one back; the switch asks
-# the system dialog in Settings' name before it writes.
+# >>> Rules of the apps, made from [permissions] bus of their manifests by tools/bus-regeln.py – do not edit here
+
 [[rule]]
+# apps/ultar-web/ultar-app.toml
+identity  = "app.browser"
+register  = ["web"]
+subscribe = ["launcher.opening"]
+call      = ["sysdialog.permission", "launcher.take_opening", "launcher.show_file", "audio.play"]
+
+[[rule]]
+# apps/ultar-camera/ultar-app.toml
+identity  = "app.camera"
+call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+
+[[rule]]
+# apps/ultar-disks/ultar-app.toml
+identity  = "app.disks"
+subscribe = ["volumes.state"]
+call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.unlock", "volumes.format",
+             "volumes.disks", "volumes.disk_change"]
+
+[[rule]]
+# apps/ultar-doc/ultar-app.toml
+identity  = "app.doc"
+register  = ["doc"]
+call      = ["launcher.file_offer", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "print.print"]
+
+[[rule]]
+# apps/ultar-editor/ultar-app.toml
+identity  = "app.editor"
+call      = ["launcher.file_offer", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "print.print"]
+
+[[rule]]
+# apps/ultar-files/ultar-app.toml
+identity  = "app.files"
+publish   = ["files.picked"]
+subscribe = ["volumes.state", "mesh.state", "foreign.progress"]
+call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format",
+             "volumes.unlock", "foreign.inspect", "foreign.install", "launcher.file_ticket",
+             "launcher.choice", "mesh.send_file", "launcher.places", "launcher.place_areas",
+             "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
+             "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list",
+             "mesh.peer_fetch"]
+
+[[rule]]
+# apps/ultar-images/ultar-app.toml
+identity  = "app.images"
+call      = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd   = ["print.print"]
+
+[[rule]]
+# apps/ultar-appbuilder/ultar-app.toml
+identity  = "app.km-code-craft.appbuilder"
+register  = ["appbuilder"]
+call      = ["launcher.install"]
+
+[[rule]]
+# apps/ultar-codewerk/ultar-app.toml
+identity  = "app.km-code-craft.codewerk"
+register  = ["codewerk"]
+
+[[rule]]
+# apps/ultar-manual/ultar-app.toml
+identity  = "app.manual"
+publish   = ["shell.ask_about"]
+
+[[rule]]
+# apps/ultar-media/ultar-app.toml
+identity  = "app.media"
+call      = ["audio.play"]
+
+[[rule]]
+# external/ibis-office/host/ultar-app.toml
+identity  = "app.office-suite"
+register  = ["office"]
+
+[[rule]]
+# apps/ultar-pdf/ultar-app.toml
+identity  = "app.pdf"
+register  = ["pdf"]
+call      = ["launcher.file_offer", "docsign.sign_pdf", "print.printers", "print.add", "print.remove",
+             "print.print", "print.discover"]
+pass_fd   = ["launcher.file_offer", "print.print"]
+
+[[rule]]
+# apps/ultar-phone/ultar-app.toml
+identity  = "app.phone"
+subscribe = ["call.state", "call.picture", "contacts.changed"]
+call      = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update",
+             "contacts.remove", "devices.identity", "modem.imei"]
+
+[[rule]]
+# apps/ultar-remote/ultar-app.toml
+identity  = "app.remote"
+subscribe = ["mesh.state", "mesh.view"]
+call      = ["mesh.view_start", "mesh.view_input", "mesh.view_stop"]
+
+[[rule]]
+# apps/ultar-settings/ultar-app.toml
 identity  = "app.settings"
-call      = ["ssh.keys", "ssh.add_key", "ssh.remove_key"]
-subscribe = ["ssh.state"]
+subscribe = ["security.state", "settings.changed", "settings.pending", "settings.pending_resolved",
+             "devices.capabilities", "devices.driver_state", "modem.summary", "display.outputs",
+             "audio.state", "power.state", "audio.level", "net.wifi", "net.wifi_cards", "net.ipv6",
+             "net.wired_sign_in", "vpn.state", "net.state", "bluetooth.state", "net.ipv4_trial",
+             "account.users", "account.state", "launcher.locales", "launcher.opening", "foreign.changed",
+             "foreign.progress", "agent.reach", "agent.activity", "voice.state", "llmcloud.state",
+             "agent.state", "model.state", "ssh.state", "mesh.state", "mesh.handoff_progress"]
+call      = ["settings.history", "settings.undo", "settings.list", "settings.get", "settings.set",
+             "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback",
+             "devices.rescan", "update.offline", "update.apply", "devices.identity", "modem.imei",
+             "display.identify", "display.detect", "display.apply", "display.keep", "display.revert",
+             "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs",
+             "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level",
+             "audio.mic_apps", "audio.forget_mic", "camera.apps", "camera.forget", "net.networks", "net.join",
+             "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove",
+             "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set",
+             "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan",
+             "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved",
+             "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules",
+             "net.set_rule", "net.app_rules", "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6",
+             "net.join_sign_in", "net.set_wired_sign_in", "account.status", "account.sign_in",
+             "account.sign_out", "account.create", "account.set_server", "account.set_service",
+             "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove",
+             "account.users_list", "account.user_create", "account.user_rename", "account.user_picture",
+             "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove",
+             "account.user_picture_get", "launcher.list", "launcher.permissions", "launcher.revoke",
+             "launcher.candidates", "launcher.rests", "volumes.usage", "launcher.start",
+             "launcher.take_opening", "launcher.pick_place", "foreign.list", "foreign.set_choices",
+             "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update",
+             "voice.*", "agent.memory", "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget",
+             "agent.undo", "folders.watch", "folders.unwatch", "agent.flows", "agent.flow_put",
+             "agent.flow_switch", "agent.flow_delete", "agent.clear_activity", "llmcloud.set_key",
+             "llmcloud.clear_key", "llmcloud.configure", "llmcloud.set_limits", "model.install",
+             "model.remove", "model.scan", "mesh.*", "ssh.keys", "ssh.add_key", "ssh.remove_key"]
+
+[[rule]]
+# apps/ultar-sheet/ultar-app.toml
+identity  = "app.sheet"
+register  = ["sheet"]
+call      = ["launcher.file_offer", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "print.print"]
+
+[[rule]]
+# apps/ultar-store/ultar-app.toml
+identity  = "app.store"
+register  = ["store"]
+subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
+call      = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel",
+             "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
+             "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",
+             "foreign.runtime_state", "foreign.runtime_update"]
+
+[[rule]]
+# apps/ultar-tasks/ultar-app.toml
+identity  = "app.tasks"
+call      = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "volumes.usage"]
+
+[[rule]]
+# apps/ultar-terminal/ultar-app.toml
+identity  = "app.terminal"
+call      = ["launcher.resolve", "launcher.start"]
+
+# <<< Rules of the apps

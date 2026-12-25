@@ -210,11 +210,12 @@ def geraet_pruefen(text, kern):
             pruefe(zeile[6:], zeile.startswith("ok"))
     pruefe("Schutz des Kerns abgelesen", "GERAET-ABLESEN" in r.stdout, r.stderr[-300:])
     pruefe("Kernmessung zu Ende", "GERAET-KERN: FERTIG" in text)
+    pruefe("Großes Paket: zu Ende", "geraet-paket: FERTIG" in text)
     for teil in ("lesen", "ipv6", "sperre"):
         pruefe(f"Netz: {teil} zu Ende", f"netz-geraet: FERTIG {teil}" in text)
-    for zeile in re.findall(r"^(?:\?\?|UNGEPRUEFT|OK  |   3\.|netz-geraet:).*$", text, re.M):
+    for zeile in re.findall(r"^(?:\?\?|UNGEPRUEFT|OK  |   3\.|netz-geraet:|geraet-paket:).*$", text, re.M):
         protokoll(f"note  {zeile.strip()}")
-    for zeile in re.findall(r"^FEHLER +.*$|^netz-geraet:.* FEHLER$", text, re.M):
+    for zeile in re.findall(r"^FEHLER +.*$|^(?:netz-geraet|geraet-paket):.* FEHLER$", text, re.M):
         pruefe(zeile, False)
     for name, gut in (("avxtest", "AVXTEST: ALLES OK"), ("grossdatei", "GROSSDATEI: NAMEN OK")):
         if f"SKRIPT {name}" in text:

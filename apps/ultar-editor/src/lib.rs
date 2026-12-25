@@ -27,4 +27,3 @@ pub mod keys;
 pub mod place;
 pub mod recover;
 pub mod session;
-mod slot;

@@ -23,7 +23,7 @@ optional    = []
 # documents and the Windows programs the person names there; builds in its own data area with
 # the Rust toolchain of its package (/app/rust). No network: the crates are in the package.
 # `codewerk`: the service program offers the tools to the local helper only (bus policy).
-bus         = ["codewerk"]
+bus         = ["offers:codewerk"]
 files       = ["documents:rw", "app:data:rw"]
 network     = "none"
 # Needed for the [service] program; it does not stay (it leaves after two minutes without a call).

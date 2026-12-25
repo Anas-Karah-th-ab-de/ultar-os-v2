@@ -311,24 +311,6 @@ fn toml_zahl(text: &str, key: &str) -> Option<u32> {
 }
 
 #[test]
-fn der_alte_verbund_nur_fuer_seinen_dienst() {
-    let uid = toml_zahl(include_str!("../../../../rootfs/etc/ultar/ids.toml"), "verbund");
-    assert_eq!(uid, Some(VERBUND_NUTZER), "ids.toml");
-    let datei = include_str!("../../../../rootfs/etc/ultar/services/verbund.toml");
-    assert_eq!(toml_zahl(datei, "user"), Some(VERBUND_NUTZER), "verbund.toml");
-    for (proto, port) in [(UDP, VERBUND_UDP), (TCP, VERBUND_TCP)] {
-        assert!(verbund_offen(proto, port, dienst(VERBUND_NUTZER)));
-        for ziel in [ROOT, dienst(833), Ziel::Niemand, Ziel::Antwort] {
-            assert!(!verbund_offen(proto, port, ziel), "{ziel:?}");
-        }
-    }
-    // die Ports gelten je Protokoll, sonst keiner
-    assert!(!verbund_offen(TCP, VERBUND_UDP, dienst(VERBUND_NUTZER)));
-    assert!(!verbund_offen(UDP, VERBUND_TCP, dienst(VERBUND_NUTZER)));
-    assert!(!verbund_offen(TCP, 22, dienst(VERBUND_NUTZER)));
-}
-
-#[test]
 fn die_ausgelieferte_regeldatei() {
     let mut r = Regeln::new();
     assert_eq!(
@@ -348,6 +330,10 @@ fn die_ausgelieferte_regeldatei() {
             !r.eingehend(proto, FREMD, 47810, Ziel::Niemand),
             "Verbund aus: zu"
         );
+        // die Ports des ersten Verbunds (bis 24.12.2026) öffnet niemand mehr
+        for port in [47800, 47801] {
+            assert!(!r.eingehend(proto, FREMD, port, dienst(852)));
+        }
     }
     // der Druckdienst (ultar-printd): nur UDP 5353 (mDNS-Antworten der Druckersuche) und nur f??r seinen Benutzer
     let printd = toml_zahl(

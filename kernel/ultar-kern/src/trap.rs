@@ -466,7 +466,7 @@ ultar_eintritt_ende:
 /// Run-time address of [`ultar_trap_rust`]: with it an address of the running kernel is turned into
 /// one of the built file.
 pub fn anchor() -> u64 {
-    ultar_trap_rust as usize as u64
+    ultar_trap_rust as *const () as usize as u64
 }
 
 pub fn stop_details(rip: u64, rsp: u64) {

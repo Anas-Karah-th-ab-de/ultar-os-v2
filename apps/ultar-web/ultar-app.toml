@@ -22,6 +22,9 @@ optional    = []
 # http(s) links of other apps; a page's own files://… is not opened here
 schemes      = ["http", "https"]
 multi_window = true
+# the profile (history, cookies, passwords) belongs to one process: a link, or the wish for another
+# window, comes to the one that runs and gets a tab (launcher.opening, launcher.take_opening)
+running      = true
 
 [permissions]
 files       = ["downloads:rw"]
@@ -36,7 +39,15 @@ background  = true
 # audio.play: the sound of pages
 # mesh.set_activity: the page in front, to continue it on another device (never of a private tab)
 # web: looking something up for the helper ([service] below)
-bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.show_file", "audio.play", "web", "mesh.set_activity"]
+# launcher.take_opening: the link another app opened while the browser runs
+# launcher.show_file: "Show in folder" of a download – the launcher opens Files at a file that lies in an area the
+# browser has itself, and nothing else (no launcher.start here: that starts any app)
+# The browser (app id `browser`): sound and videos of pages go to the sound server's stream
+# socket for this identity; it plays media, it never records. A site's request for the camera,
+# the microphone, the location or notifications is asked in the system dialog
+# (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
+bus         = ["sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.take_opening", "launcher.show_file", "audio.play", "offers:web", "mesh.set_activity",
+               "hears:launcher.opening", "fd:launcher.save_begin"]
 # sound and videos of pages play through the sound server's stream socket
 # (/run/ultar/audio/app.browser.sock): no kernel right, the card belongs to ultar-audiod
 kernel      = []

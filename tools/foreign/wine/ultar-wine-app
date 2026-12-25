@@ -24,8 +24,8 @@ done
 export WINESERVER
 export WINEDEBUG="${WINEDEBUG:--all}"
 # no download of Wine's .NET and HTML engines (the cell has no network unless the person
-# allowed it, and nothing is fetched behind the person's back)
-export WINEDLLOVERRIDES="mscoree,mshtml="
+# allowed it, and nothing is fetched behind the person's back); the file dialog is Ultar's (chooser)
+export WINEDLLOVERRIDES="mscoree,mshtml=;comdlg32,cdlgwine=n,b"
 state="$HOME/.ultar-wine"
 TEMPLATE=${ULTAR_WINE_TEMPLATE:-/usr/lib/ultar/wine/prefix}
 quiet=${ULTAR_WINE_QUIET:-0}
@@ -74,8 +74,8 @@ prefix() {
     fresh=0
     if [ ! -s "$state/program" ]; then rm -rf "$WINEPREFIX"; from_template && fresh=1; fi
     if [ "$fresh" = 0 ]; then
-      # what counts is the prefix, not the code: on the Ultar kernel wineboot ends with 1 after
-      # it made a whole one (docs/integration/kern-wine.md)
+      # what counts is the prefix, not the code: a program Wine starts on the way may fail and leave
+      # a whole one behind (docs/integration/kern-wine.md)
       wineboot -i >/dev/null 2>&1
       code=$?
       "$WINESERVER" -w
@@ -89,6 +89,20 @@ prefix() {
     "$WINESERVER" -w
     drives
   fi
+}
+
+# The file dialog of Windows programs is the Files window of Ultar (pick/comdlg32.c): that library in
+# the place of Wine's, Wine's own beside it for everything else, and C:\ultar, where the bridge
+# puts the chosen files. Links into the read-only area, renewed at every start: a new Wine puts its
+# own library back.
+PICK=${ULTAR_WINE_PICK:-/usr/lib/ultar/wine/pick}
+chooser() {
+  for pair in x86_64:system32 i386:syswow64; do
+    from="$PICK/${pair%%:*}" to="$WINEPREFIX/drive_c/windows/${pair##*:}"
+    [ -f "$from/comdlg32.dll" ] && [ -f "$from/cdlgwine.dll" ] && [ -d "$to" ] || continue
+    ln -sf "$from/comdlg32.dll" "$from/cdlgwine.dll" "$to/"
+  done
+  ln -sfn "$HOME/.ultar-files" "$WINEPREFIX/drive_c/ultar"
 }
 
 # The installer runs from a drive letter of its own: NSIS installers read themselves through
@@ -162,6 +176,7 @@ run() {
 }
 
 prefix || exit 1
+chooser
 if [ ! -s "$state/program" ]; then
   setup || { say "the installer did not finish"; exit 1; }
   [ -s "$state/program" ] || pick || { say "the installer brought no program"; exit 1; }

@@ -31,7 +31,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::filepick::{self, Picked, Purpose};
+use ultar_bus::messages::filepick::{self, Picked, Purpose, MAX_SEVERAL};
 use ultar_bus::messages::launcher::{
     file_name_ok, FileKeep, FileKeepReply, FileReceive, FileReceiveReply, FileSend, FileSendReply,
     FileTicket, Pick, PickPlace, PickPlaceReply, PickReply, PickTicket, PickTicketReply, Ticket,
@@ -154,6 +154,8 @@ struct Waiting {
     ticket: String,
     want: Want,
     asker: Asker,
+    /// Files of a choice of several it got already.
+    given: usize,
     until: Instant,
 }
 
@@ -431,7 +433,7 @@ impl Handover {
         let mut chosen = lock(&self.chosen);
         chosen.retain(|c| c.caller != caller || c.place != *place);
         let of_caller = |c: &Chosen| c.caller == caller;
-        if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN {
+        if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN + MAX_SEVERAL {
             if let Some(oldest) = chosen.iter().position(of_caller) {
                 chosen.remove(oldest);
             }

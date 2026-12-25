@@ -79,8 +79,9 @@ print(os.path.dirname(p["manifest_path"]))' "$crate")
   [ -n "$id" ] && [ -n "$ver" ] || fail "$man: id/version"
   stem="$id-$ver"
   exec_path="/app/$bin"
-  # Manifest: arch and exec go before the first [table] (TOML: keys after a table belong to it).
-  python3 - "$man" "$ARCH" "$exec_path" >"$OUT/$stem.manifest.toml" <<'PY'
+  # Manifest: arch and exec go before the first [table] (TOML: keys after a table belong to it); the app's names from
+  # its catalogues into [form] (the launcher names it with them when it asks before a change).
+  python3 - "$man" "$ARCH" "$exec_path" <<'PY' | python3 -I tools/release/app-names.py "$dir" >"$OUT/$stem.manifest.toml"
 import sys,re
 text=open(sys.argv[1],encoding="utf-8").read()
 arch,exe=sys.argv[2],sys.argv[3]
