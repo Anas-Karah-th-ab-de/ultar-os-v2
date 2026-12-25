@@ -9,14 +9,17 @@
 //! comes as an answer). The router's page may reach the router alone. A name that belongs to the
 //! internet first and leads to the router later (DNS rebinding) shows that no cookie goes from
 //! one session to the other. A device with a certificate of its own is opened, and stays marked
-//! as not secure; a site of the internet with one is not.
+//! as not secure; a site of the internet with one is not. Opened by a name, the device is not
+//! taken either, and the card leads to its address (OFFEN-PLAN 2.25). One that serves a single
+//! connection at a time is opened like any other (2.27).
 //!
 //! It needs a network of its own, in which the addresses below lie on `lo`, and names from a
 //! hosts file it may write; `tools/release/web-check.sh` gives it both:
 //! `home_network <ultar-web-engine> <hosts file>` – prints every step and `WPE-HOME: OK`, or ends
 //! with exit code 1 naming the step that failed. A third argument is the port of TLS servers on
 //! the router and in the internet, both with a certificate nobody vouches for and a page
-//! `/seite.html` with the title `geraet`.
+//! `/seite.html` with the title `geraet`, and on the small device, which serves one connection
+//! after the other and has a page `/teile.html` of five parts.
 
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -31,6 +34,7 @@ use ultar_ui::ui::Ui;
 use ultar_ui::Size;
 use ultar_web::app::{Asker, Browser, FilesApp, SystemAnswer};
 use ultar_web::chrome::Act;
+use ultar_web::engine::certificate::Flaw;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::PermissionKind;
 use ultar_web::model::tabs::Tab;
@@ -48,6 +52,7 @@ const PORT: u16 = 8080;
 const INTERNET: Ipv4Addr = Ipv4Addr::new(93, 184, 215, 14);
 const ROUTER: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 1);
 const SECOND: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 2);
+const SMALL: Ipv4Addr = Ipv4Addr::new(192, 168, 77, 3);
 const HERE: Ipv4Addr = Ipv4Addr::LOCALHOST;
 
 /// Every request that arrived: the server's address, the first line, `Host` and `Cookie`.
@@ -318,9 +323,14 @@ fn types(w: &mut Window, address: &str) -> Result<(), Failure> {
 
 /// Clicks on "open in home network" once the card stands there.
 fn opens(w: &mut Window, step: &str) -> Result<(), Failure> {
-    let offered = |w: &Window| w.chrome().node(Act::OpenHome).is_some();
+    press(w, step, Act::OpenHome)
+}
+
+/// Clicks on the button `act` once it stands there.
+fn press(w: &mut Window, step: &str, act: Act) -> Result<(), Failure> {
+    let offered = |w: &Window| w.chrome().node(act).is_some();
     until(w, &format!("{step}: the card"), offered)?;
-    let node = w.chrome().node(Act::OpenHome).ok_or("no button")?;
+    let node = w.chrome().node(act).ok_or("no button")?;
     let kind = ActionKind::Activated;
     let clicked = w.handle_actions(&[Action { node, kind }]);
     clicked.map_err(|e| format!("step {step}: {e:?}").into())
@@ -425,19 +435,39 @@ fn certificates(w: &mut Window, port: &str) -> Result<(), Failure> {
     if tab.secure || tab.crashed || w.at_home(&tab) != Some(ROUTER.into()) {
         return Err(format!("step {step}: {tab:?}").into());
     }
+    let why = Some(Why::Certificate(Flaw::Issuer));
+    let refused = |w: &Window| front(w).is_ok_and(|t| t.refused == why && t.title != "geraet");
     w.new_tab(false).map_err(|e| format!("{e:?}"))?;
     let step = "the same in the internet";
     types(w, &format!("https://internet.example:{port}/seite.html"))?;
+    until(w, step, refused)?;
     listen(w, step)?;
-    let end = Instant::now() + PATIENCE;
-    while front(w)?.loading && Instant::now() < end {
-        turn(w, step)?;
+    if !refused(w) || w.chrome().node(Act::OpenAddress).is_some() {
+        return Err(format!("step {step}: {:?}", front(w)?).into());
     }
-    let tab = front(w)?;
-    println!("step {step}: title {:?}, secure {}", tab.title, tab.secure);
-    if tab.secure || tab.title == "geraet" {
-        return Err(format!("step {step}: opened, {tab:?}").into());
+    let step = "the router by a name";
+    types(w, &format!("https://umgebogen.example:{port}/seite.html"))?;
+    opens(w, step)?;
+    until(w, step, |w| front(w).is_ok_and(|t| matches!(t.refused, Some(Why::Certificate(_)))))?;
+    press(w, step, Act::OpenAddress)?;
+    until(w, &format!("{step}: at its address"), shown)?;
+    let url = front(w)?.url;
+    match url == format!("https://{ROUTER}:{port}/seite.html") {
+        true => Ok(()),
+        false => Err(format!("step {step}: at {url}").into()),
     }
+}
+
+/// A device that serves one connection at a time, as small ones do: WebKit keeps one more in
+/// store than it needs, and asks for the parts of a page over several.
+fn one_at_a_time(w: &mut Window, port: &str) -> Result<(), Failure> {
+    w.new_tab(false).map_err(|e| format!("{e:?}"))?;
+    let step = "a device with one connection at a time";
+    types(w, &format!("https://{SMALL}:{port}/teile.html"))?;
+    opens(w, step)?;
+    let since = Instant::now();
+    until(w, step, |w| front(w).is_ok_and(|t| t.title == "teile 4"))?;
+    println!("  whole after {:.1} s", since.elapsed().as_secs_f32());
     Ok(())
 }
 
@@ -473,6 +503,7 @@ fn main() -> Result<(), Failure> {
     moves(w, &book, names)?;
     if let Some(port) = tls {
         certificates(w, port)?;
+        one_at_a_time(w, port)?;
     }
     if !book.at(HERE).is_empty() {
         return Err(format!("arrived at this device: {:?}", book.at(HERE)).into());

@@ -64,6 +64,8 @@ ober.NEW.update({
     'browser.settings.close': ('Closes the settings.', '2.10b'),
     'browser.local.open': ('The system dialog asks once per address; then the page opens in this tab, through a way of its own that leads to this device alone.', '2.10b'),
     'browser.local.outside': ('Opens the address in a new tab, apart from the home network.', '2.10b'),
+    'browser.refused.back': ('Back to the page before; without one, to the start page. There is no button that opens the page all the same.', '2.25'),
+    'browser.local.address': ('Opens the device in the home network at its address, where the browser takes the certificate the device made itself.', '2.25'),
     'browser.page.protection': ('Blocks ads and trackers on this site; the page loads again.', '2.10b'),
     'browser.page.close': ('Closes the sheet of the page.', '2.10b'),
     'browser.local.keep': ('Whether this address of the home network opens without a question; off: it asks again after the browser was closed.', '2.10b'),
@@ -72,9 +74,10 @@ ober.NEW.update({
 
 
 # ---------- Browser ----------
-def browser(title, address, overlay='', instead='', shield='on', lock='secure'):
+def browser(title, address, overlay='', instead='', shield='on', lock='secure', typing=True):
     """The browser's window with one tab and what lies over the page, or what stands instead of the page; shield: what the
-    button of the tracking protection says (web.shield.…); lock: the icon before the address of a page."""
+    button of the tracking protection says (web.shield.…); lock: the icon before the address of a page; typing: the address
+    has the keyboard while something stands instead of the page."""
     tab = (f'<div style="height: {tgt}; display: flex; align-items: center; border-radius: {r_ctl}; background: {t.surface}; border: {HAIR} solid {t.ctl}; box-sizing: border-box">'
            f'<button role="tab" aria-selected="true"{act("browser.tab", title)} style="height: 100%; padding: 0 {s3}; font-weight: {w6}">{tx(title)}</button>{ibtn(L("إغلاق علامة التبويب", "Close tab"), "close", "browser.tabclose")}</div>')
     tabs = f'<div role="tablist" aria-label="{L("علامات التبويب", "Tabs")}" style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s1}; padding: 0 {s2}; background: {t.raised}; border-bottom: {HAIR} solid {t.line}">{tab}{ibtn(L("علامة تبويب جديدة", "New tab"), "plus", "browser.newtab")}</div>'
@@ -83,7 +86,7 @@ def browser(title, address, overlay='', instead='', shield='on', lock='secure'):
                f'{ic("block", True)}{ic("check" if at_work else "close", True)}</button>')
     bar = (f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">'
            + ibtn(L('رجوع', 'Back'), 'back', 'browser.back') + ibtn(L('تقدّم', 'Forward'), 'forward', 'browser.forward', state='disabled') + ibtn(L('إعادة التحميل', 'Reload'), 'reload', 'browser.reload')
-           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon=lock if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead else '')
+           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon=lock if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead and typing else '')
            + protect + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
     page = instead or f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
     return appwindow('Ultar Browser', f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">{tabs}{bar}{page}</div>', overlay=overlay)
@@ -188,6 +191,36 @@ def BrowserLocalOffer():
     says = not_opened('block', 'refused.home', button(web('refused.home.open'), 'browser.local.open'))
     done_('Ultar OS – ' + web('reader.failed'), browser('192.168.0.1', 'http://192.168.0.1/', instead=says),
           'Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts')
+
+
+def not_proven(title, why, actions=''):
+    """What stands in place of a site whose certificate is not taken: why, and the way back as the first button."""
+    says = empty('warning', title, why, button(web('back'), 'browser.refused.back', 'primary', state='focus') + actions)
+    return f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center"><div style="width: {g(140)}; display: flex">{says}</div></div>'
+
+
+@board('2.25')
+def BrowserCertificate():
+    begin_('BrowserCertificate')
+    says = not_proven(web('cert.title'), web('cert.expired', until='01/12/2026', host='bank.example', today='25/12/2026'))
+    done_('Ultar OS – ' + web('cert.title'), browser('bank.example', 'https://bank.example/', instead=says, typing=False),
+          'Browser: das Zertifikat einer Seite wird nicht angenommen · dunkel · Arabisch: der Grund in Alltagssprache (abgelaufen, falscher Name, unbekannter Aussteller, zurückgezogen, fälschbar), „Zurück“ hat den Fokus; einen Weg an der Warnung vorbei gibt es nicht')
+
+
+@board('2.25')
+def BrowserCertificateClock():
+    begin_('BrowserCertificateClock', 'light', False)
+    says = not_proven(web('cert.clock.title'), web('cert.clock', today='01/01/1970', host='bank.example', **{'from': '01/12/2026'}))
+    done_('Ultar OS – ' + web('cert.clock.title'), browser('bank.example', 'https://bank.example/', instead=says, typing=False),
+          'Browser: die Uhr des Geräts steht vor dem Beginn des Zertifikats · hell · Englisch: nicht die Seite ist schuld; genannt sind beide Tage und wo man die Uhr stellt')
+
+
+@board('2.25')
+def BrowserCertificateHome():
+    begin_('BrowserCertificateHome')
+    says = not_proven(web('cert.title'), web('cert.device', address='192.168.0.1'), button(web('cert.address'), 'browser.local.address'))
+    done_('Ultar OS – ' + web('cert.title'), browser('router.lan', 'https://router.lan/', instead=says, typing=False),
+          'Browser: ein Gerät im Heimnetz, unter seinem Namen geöffnet · dunkel · Arabisch: sein selbst ausgestelltes Zertifikat gilt nur unter seiner Adresse, der zweite Knopf führt dorthin; zeigt es dort später ein anderes, steht das da und der Knopf fehlt')
 
 
 @board('2.10b')

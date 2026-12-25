@@ -1,0 +1,5 @@
+<!doctype html><html lang=de><head><meta charset=utf-8><title>Formular</title><style>
+body{margin:40px;font:24px sans-serif;background:#fff;color:#111}input,button{font:inherit;padding:8px 16px}</style></head><body><h1>Anmeldung zum Fest</h1>
+<!-- Ein Feld, das nicht leer bleiben darf: Abgeschickt wird erst, wenn etwas darin steht (OFFEN-PLAN 2.26). -->
+<form onsubmit="document.querySelector('h1').textContent='Angekommen';return false">
+<p><label>Name <input required></label></p><p><button>Abschicken</button></p></form></body></html>
