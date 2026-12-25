@@ -155,6 +155,16 @@ pub fn place_new(work: Rect, w: i32, h: i32, title: i32, index: usize) -> Rect {
     constrain(Rect::new(x, y, fw, fh), work, title)
 }
 
+/// The frame of a window with the content `(w, h)` below a title bar, around the middle of `at`
+/// and inside the work area.
+pub fn around(at: Rect, (w, h): (i32, i32), title: i32, work: Rect) -> Rect {
+    let fw = w.clamp(1, work.w.max(1));
+    let fh = (h + title).clamp(1, work.h.max(1));
+    let x = (at.x + (at.w - fw) / 2).min(work.max_x() - fw).max(work.x);
+    let y = (at.y + (at.h - fh) / 2).min(work.max_y() - fh).max(work.y);
+    Rect::new(x, y, fw, fh)
+}
+
 /// Moves a frame so that at least `title` points of its title bar stay
 /// inside the work area (it can be grabbed again).
 pub fn constrain(frame: Rect, work: Rect, title: i32) -> Rect {

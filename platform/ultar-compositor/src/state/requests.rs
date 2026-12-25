@@ -86,6 +86,7 @@ impl State {
                 let unchanged = self.surface(key).is_some_and(|s| s.limits == before);
                 if !unchanged {
                     self.place_unmapped(key);
+                    self.fit_dialog(key);
                 }
                 Ok(())
             }

@@ -9,9 +9,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::mesh::{DeviceKind, Stage};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AskPermission, Permission};
-use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
+use ultar_bus::{Broker, BusError, Call, Client, ClientOptions, ErrorCode};
+use ultar_bus::{FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_desktop::app::{lock::LockApp, sysdialog::DialogApp, Options};
@@ -131,6 +134,25 @@ fn settings(bus: &Path, stop: &Arc<AtomicBool>, values: Vec<(&'static str, &'sta
     });
 }
 
+/// Asks until the dialog service is on the bus; the answer never comes.
+fn ask_until_it_is_there<C>(bus: PathBuf, question: C) -> std::thread::JoinHandle<()>
+where
+    C: Call + Send + 'static,
+{
+    std::thread::spawn(move || {
+        let client = connect(&bus);
+        let start = Instant::now();
+        while start.elapsed() < WAIT {
+            let asked = client.call(&question, Duration::from_secs(8));
+            let missing = BusError::Remote(ErrorCode::UnknownService).to_string();
+            if asked.err().map(|e| e.to_string()) != Some(missing) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    })
+}
+
 /// The dialog speaks English because the settings say so after its start: it is read from the
 /// left, though the compositor's configure still says "right to left".
 #[test]
@@ -153,20 +175,7 @@ fn a_question_is_read_from_the_side_of_its_language() {
         permission: Permission::Camera,
         reason: None,
     };
-    let bus = w.dir.join("bus.sock");
-    let ask = std::thread::spawn(move || {
-        // asked until the dialog service is on the bus; the answer never comes
-        let client = connect(&bus);
-        let start = Instant::now();
-        while start.elapsed() < WAIT {
-            let asked = client.call(&question, Duration::from_secs(8));
-            let missing = ultar_bus::BusError::Remote(ultar_bus::ErrorCode::UnknownService);
-            if asked.map_err(|e| e.to_string()) != Err(missing.to_string()) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-    });
+    let ask = ask_until_it_is_there(w.dir.join("bus.sock"), question);
     let now = seen.clone();
     w.until("the question in Arabic", move || {
         *now.lock().unwrap() == Some((Lang::Ar, Direction::Rtl))
@@ -250,4 +259,45 @@ fn the_lock_screen_shows_the_theme_pack_in_use() {
         *now.lock().unwrap() == Some(own)
     });
     w.end(program);
+}
+
+/// Every question fits its window: below the text of the longest language are the buttons, and a
+/// person without a keyboard has only them (a file from another device could not be accepted, two
+/// installed devices, 2026-12-25).
+#[test]
+fn a_question_fits_its_window_in_every_language() {
+    let mut w = World::new("lfit", &[("region.language", "de")]);
+    let seen: Arc<Mutex<Option<(Lang, f32, f32)>>> = Arc::default();
+    let (options, stop, out) = (w.options(), w.stop.clone(), seen.clone());
+    let program = std::thread::spawn(move || {
+        let mut app = DialogApp::start(&options, Arc::new(SystemClock::default())).unwrap();
+        while !stop.load(Ordering::SeqCst) && app.turn().is_ok() {
+            *out.lock().unwrap() = app.shown_view().and_then(|v| {
+                let yes = v.ui.rect(v.node(&Target::AllowOnce)?)?;
+                Some((v.ui.env().lang, v.ui.size().h, yes.y + yes.h))
+            });
+        }
+    });
+    let ask = ask_until_it_is_there(
+        w.dir.join("bus.sock"),
+        AskHandoff {
+            from_name: "ultar-pc".into(),
+            from_kind: DeviceKind::Desktop,
+            title: "Gruss.txt".into(),
+            app: String::new(),
+            size: Some(12),
+            stage: Stage::File,
+            draft: false,
+        },
+    );
+    for (lang, name) in [(Lang::De, "de"), (Lang::Ar, "ar"), (Lang::En, "en")] {
+        w.change("region.language", name);
+        let now = seen.clone();
+        w.until("the button and the room below it in the window", move || {
+            let seen = *now.lock().unwrap();
+            seen.is_some_and(|(l, window, button)| l == lang && window >= button + 20.0)
+        });
+    }
+    w.end(program);
+    let _ = ask.join();
 }
