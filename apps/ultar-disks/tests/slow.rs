@@ -104,6 +104,7 @@ fn a_second_click_on_eject_spares_the_next_drive() {
             app.actions(actions).unwrap();
         }
     };
+    app.rows().set_settle(Duration::from_secs(3600));
     let first = place(&mut app, Target::Eject("sdb1".into()));
     assert!(first.y < place(&mut app, Target::Eject("sdd1".into())).y);
     click(&mut app, first);
@@ -116,7 +117,7 @@ fn a_second_click_on_eject_spares_the_next_drive() {
     assert_eq!(place(&mut app, Target::Eject("sdd1".into())), first);
     click(&mut app, first);
     assert_eq!(fake.borrow().ejected, ["sdb1"], "not the one that moved up");
-    std::thread::sleep(Duration::from_millis(520));
+    app.rows().set_settle(Duration::ZERO);
     click(&mut app, first);
     assert_eq!(fake.borrow().ejected, ["sdb1", "sdd1"]);
 }
