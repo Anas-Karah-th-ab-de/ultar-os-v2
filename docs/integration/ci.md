@@ -373,3 +373,6 @@ OFFEN-PLAN 1.11, 7.28.
 - 23.12.2026 (PROD-1, Zweig `offen/prod-ci`): Bau-Jobs auf eigene Runner, Bauwurzel, Zug-Ergebnis für alle Jobs auf `main`,
   `minuten.py`; Anlass: das Repository ist privat.
 - 24.12.2026 (Zweig `offen/w3-kette`): Reste eines abgebrochenen Jobs werden vor dem nächsten beendet.
+- 24./25.12.2026 (Welle 4, Zweig `offen/w4-kette`, OFFEN-PLAN 1.11, 7.28): Tore als Liste, nebeneinander, jeder Bau einmal; kurze Jobs auf
+  eigenem Platz, A/B-Vergleich nachts; Umgebung und Fehler im Code getrennt; Gegenprobe je Tor wöchentlich; kein Test ohne Lauf (Job
+  `own-crates`).
