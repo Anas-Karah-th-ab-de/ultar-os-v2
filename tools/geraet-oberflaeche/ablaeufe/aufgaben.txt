@@ -1,0 +1,23 @@
+# Aufgaben, Taste bis Bild, Helligkeit und Nachtlicht, Internet teilen (OFFEN-PLAN 11.22, 4.16, 4.15, 8.1)
+# Prüfprogramme tastebild, helligkeit und geraet-helligkeit.sh in /data/ultar/entwickler-heim/geraet.
+
+== 11.22 Aufgaben: Verlaufskurven und die ruhige Liste
+# am G1: 16 Prozessoren und eine Grafik mit eigener Kurve; in der VM 8 und keine Grafik
+anmelden
+root! usettings reset appearance.theme >/dev/null; true
+app tasks
+warte =Leistung :: 60
+klick =Leistung
+warte Prozessoren :: 60
+pause 20
+# zwölf Sekunden Last auf allen Kernen und auf der Platte: der Höchstwert muss sie zeigen
+root n=$(grep -c ^processor /proc/cpuinfo); for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 12; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300 2>/dev/null; sync; wait; rm -f /data/ultar/last.bin
+pause 4
+foto kurven
+lies
+merke most in den letzten zwei Minuten h.chstens (\d+)
+root? ^Last gesehen$ :: [ {most} -ge 60 ] && echo Last gesehen || echo "hoechstens {most} %"
+klick Prozessoren
+pause 5
+foto kerne
+lies
