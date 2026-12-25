@@ -49,6 +49,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+/// Most objects of a file (ISO 32000, Annex C). In one whose trailer counts further, changes would
+/// come under numbers that are taken, or need a table without end.
+const MOST_OBJECTS: u32 = 8_388_607;
+
 /// Why a change could not be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EditError {
@@ -270,7 +274,8 @@ impl Tail {
         if dict.contains_key(b"Encrypt") {
             return Err(EditError::Encrypted);
         }
-        let size = dict.get::<u32>(b"Size").ok_or(bad)?;
+        let size = dict.get::<u32>(b"Size").filter(|n| *n <= MOST_OBJECTS);
+        let size = size.ok_or(bad)?;
         dict.get_ref(b"Root").ok_or(bad)?;
         let keep = raw::entries(dict.data())
             .ok_or(bad)?

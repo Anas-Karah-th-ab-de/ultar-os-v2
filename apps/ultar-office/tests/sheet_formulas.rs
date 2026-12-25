@@ -220,6 +220,10 @@ fn errors_look_like_excels() {
     assert!(matches!(ev("=SUM(1,"), Value::Err(_)));
     assert!(matches!(ev("=(1"), Value::Err(_)));
     assert!(matches!(ev("=@@"), Value::Err(_)));
+    // a name in quotes that does not end, as one types it or a file brings it
+    for open in ["='", "='Blatt 1", "=1+'Blatt", "=SUM('"] {
+        assert!(matches!(ev(open), Value::Err(_)), "{open}");
+    }
 }
 
 #[test]
