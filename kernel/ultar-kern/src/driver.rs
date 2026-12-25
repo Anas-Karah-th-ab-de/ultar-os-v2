@@ -184,7 +184,7 @@ pub fn flush_dev(bl: &mut [Box<dyn BlockDev>], disk: usize) -> Result<()> {
         return v.flush(bl);
     }
     match dev.mapping() {
-        None => dev.flush(),
+        None => crate::diskstat::flush(dev.as_mut(), disk),
         Some(m) => m.flush(bl),
     }
 }
