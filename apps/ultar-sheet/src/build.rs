@@ -155,6 +155,15 @@ impl SheetApp {
             Text::new(name).color(ColorRole::TextMuted),
             Sizing::grow(1),
         )?;
+        self.losses_button(bar)
+    }
+
+    /// "What gets lost" (only while a save would lose something).
+    fn losses_button(&mut self, bar: NodeId) -> Result<(), UiError> {
+        if !self.core.book.lossy.is_empty() {
+            let quiet = ButtonVariant::Quiet;
+            self.button(bar, Cmd::Losses, "sheet.lossy.show", false, quiet)?;
+        }
         Ok(())
     }
 
@@ -223,6 +232,7 @@ impl SheetApp {
             self.plain(bar, Cmd::Open, "sheet.open", false)?;
             self.plain(bar, Cmd::SaveAs, "sheet.save_as", false)?;
             self.print_button(bar)?;
+            self.losses_button(bar)?;
         }
         self.plain(bar, Cmd::Italic, "sheet.italic", st.italic)?;
         self.plain(bar, Cmd::Wrap, "sheet.wrap", st.wrap)?;

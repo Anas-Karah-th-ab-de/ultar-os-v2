@@ -12,8 +12,8 @@ use crate::msg::{
     EINGABEGERAET, GEOEFFNET, HELFER_FEHLT, KEIN_WEG, OBERFLAECHE_FEHLT, OEFFNE, TASTATUR_HINWEIS,
 };
 use crate::steuern::{
-    bildschirm, deutsch, ev_folge, ev_rollen, ev_tasten, ev_tippen, ev_wischen, fern, koord,
-    oeffne_ueber_tuer, run_dir, shell_pid, tasten_name, zeichen_code, Mod,
+    bildschirm, deutsch, ev_folge, ev_rechtsklick, ev_rollen, ev_tasten, ev_tippen, ev_wischen,
+    fern, koord, oeffne_ueber_tuer, run_dir, shell_pid, tasten_name, zeichen_code, Mod,
 };
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ pub fn ausfuehren(w: &[&str], roh: &str) -> Option<Result<String, String>> {
     Some(match w {
         ["bildschirm"] | ["foto"] | ["screenshot"] => bildschirm(),
         ["tippen", x, y] | ["tap", x, y] => tippen(x, y),
+        ["rechtsklick", x, y] => rechtsklick(x, y),
         ["wischen", x1, y1, x2, y2, rest @ ..] | ["swipe", x1, y1, x2, y2, rest @ ..] => {
             wischen((*x1, *y1), (*x2, *y2), rest.first().copied())
         }
@@ -60,6 +61,12 @@ fn tippen(x: &str, y: &str) -> Result<String, String> {
     } else {
         ev_tippen(u, v).map(|_| format!("getippt {u:.3} {v:.3}{EINGABEGERAET}\n"))
     }
+}
+
+/// `rechtsklick X Y`: the other mouse button, for the menus of the desktop.
+fn rechtsklick(x: &str, y: &str) -> Result<String, String> {
+    let (u, v) = koord(x, y)?;
+    ev_rechtsklick(u, v).map(|_| format!("rechtsklick {u:.3} {v:.3}{EINGABEGERAET}\n"))
 }
 
 fn wischen(a: (&str, &str), b: (&str, &str), ms: Option<&str>) -> Result<String, String> {

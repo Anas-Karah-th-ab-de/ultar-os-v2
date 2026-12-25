@@ -220,7 +220,9 @@ impl ImagesApp {
             Some(kept) if ended.result.is_ok() => kept,
             // the new file stays empty: the launcher removes it again
             lost => {
-                lost.map(Kept::discard_apart);
+                if let Some(empty) = lost {
+                    empty.discard_apart();
+                }
                 self.not_saved()?;
                 return Ok(true);
             }

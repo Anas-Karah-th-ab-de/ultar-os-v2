@@ -37,6 +37,8 @@ pub enum Cmd {
     SaveAs,
     /// Print the shown sheet.
     Print,
+    /// What a save would lose of the file.
+    Losses,
     /// Undo.
     Undo,
     /// Redo.
@@ -157,6 +159,10 @@ impl SheetApp {
             Cmd::Save => self.save(Then::Nothing),
             Cmd::SaveAs => self.ask_name(Then::Nothing),
             Cmd::Print => self.open_print(),
+            Cmd::Losses => {
+                self.warn_lossy();
+                self.rebuild()
+            }
             Cmd::Tools => {
                 self.tools_open = !self.tools_open;
                 self.rebuild()

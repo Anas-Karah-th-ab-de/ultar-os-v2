@@ -1,6 +1,8 @@
 //! Small media files made in memory, for the tests here and of the crates on top (feature
 //! `fixtures`).
 
+pub use ultar_subpictures::fixtures as subtitles;
+
 use mp4::{AvcConfig, MediaConfig, Mp4Config, Mp4Sample, Mp4Writer, TrackConfig, TrackType};
 use openh264::encoder::Encoder;
 use openh264::formats::{RgbSliceU8, YUVBuffer};
@@ -260,4 +262,10 @@ pub fn camera_avi_sound(frames: u32, w: u16, h: u16, micros: u64, sound: bool) -
 /// Arabic text track (200–900 ms, 1000–1500 ms) and an English one (500–1200 ms).
 pub fn mkv_file() -> Vec<u8> {
     include_bytes!("testdata/bframes.mkv").to_vec()
+}
+
+/// The same pictures with a German track of Blu-ray subtitles and an Arabic one of DVD subtitles,
+/// both a framed box at 0.2–0.9 s and a small one from 1.1 s on.
+pub fn mkv_file_with_pictures() -> Vec<u8> {
+    include_bytes!("testdata/pictures.mkv").to_vec()
 }

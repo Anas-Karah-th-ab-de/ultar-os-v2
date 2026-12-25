@@ -81,6 +81,7 @@ Unten (oder je nach Einstellung oben) liegt die Leiste mit angehefteten Apps, de
 - Super+Tab zeigt die Übersicht aller Fenster.
 - Super+D zeigt den Schreibtisch und wieder zurück.
 - Aussehen der Leiste, Symbole auf dem Schreibtisch und Dock-Größe stellst du unter Einstellungen › Schreibtisch und Dock ein.
+- Ein eigenes Hintergrundbild setzt du in der App „Bilder“: „Mehr“ › „Als Hintergrund“.
 
 In Arabisch läuft die ganze Oberfläche von rechts nach links.
 
@@ -276,16 +277,18 @@ Ohne Modem, SIM oder Netz und im Flugmodus sagt die App, was fehlt; Notrufe blei
 
 Die Textverarbeitung schreibt und formatiert Dokumente: fett, kursiv, unterstrichen, durchgestrichen, Größe, Farbe, Überschriften, Listen, Ausrichtung und Abstand; dazu Tabellen und Bilder. Arabisch läuft je Absatz von rechts nach links.
 
-- Öffnen: .docx, .txt und .md. Eine .odt-Datei wird mit Grund abgelehnt.
-- Speichern als .docx; Export als PDF (auch Arabisch und Bilder).
+- Öffnen (Strg+O): .docx, .txt und .md. Eine .odt-Datei wird mit Grund abgelehnt.
+- Speichern als .docx (Strg+S); Export als PDF (auch Arabisch und Bilder); Drucken mit Strg+P.
 - Suchen und Ersetzen (findet Arabisch auch ohne Vokalzeichen); Rückgängig macht ein Ersetzen in einem Schritt rückgängig.
 - Rechtschreibung mit F7: geht einmal durch das ganze Dokument, auch durch Tabellen, mit Vorschlägen; „Ignorieren“ überspringt das Wort überall, die Formatierung bleibt.
 - Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“; auf einem langsamen Laufwerk schließt das Fenster erst danach.
 - Schließen oder „Neu“ mit ungespeicherten Änderungen fragt vorher. Nach einem Absturz bietet die App die automatisch gesicherte Fassung an.
 
-Bekannte Grenze: Der Austausch mit Word oder LibreOffice ist nur mit nachgebauten Dateien geprüft; komplexe Dokumente können anders aussehen. Achtung: Hat ein anderes Programm die Datei inzwischen geändert, überschreibt „Speichern“ diese Änderung ohne Rückfrage.
+- Hat ein anderes Programm die Datei inzwischen geändert, fragt „Speichern“, was gelten soll: überschreiben, als Kopie speichern oder abbrechen.
 
-> Ziel: Warnung, wenn eine Datei außerhalb geändert wurde, und ein „Öffnen“-Befehl in der App.
+Word-Dateien: Manches kann die App nicht behalten, etwa Kopf- und Fußzeilen, Kommentare, Fußnoten, Diagramme oder Schriftarten. Steckt so etwas in einer Datei, nennt die App es beim Öffnen. Solange du nicht speicherst, bleibt die Datei, wie sie ist; vor dem ersten Speichern legt die App das Original als „….original.docx“ daneben.
+
+Bekannte Grenze: Aufwendig gestaltete Dokumente können anders aussehen als in Word.
 
 ## app-sheet · Tabellenkalkulation
 <!-- such: tabellenkalkulation, excel, xlsx, csv, tabelle, formel, rechnen tabelle, sortieren, blatt, zelle -->
@@ -297,9 +300,12 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 - Rechtschreibung mit F7 über alle Blätter; Formeln und Zahlen bleiben aus.
 - Speichern läuft im Hintergrund, unten steht so lange „Wird gespeichert“.
 - Ein arabisches Blatt läuft von rechts nach links, die Pfeiltasten folgen.
-- Ungespeicherte Änderungen überstehen einen Absturz und werden wieder angeboten.
+- Formeln verstehen ganze Spalten und Zeilen (A:A, 2:4); Matrixformeln, Tabellenspalten und benannte Bereiche aus Excel rechnen weiter.
+- Ungespeicherte Änderungen überstehen einen Absturz und werden wieder angeboten. Hat ein anderes Programm die Datei inzwischen geändert, fragt „Speichern“ nach.
 
-Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
+Excel-Dateien: Enthält eine Datei Diagramme, Bilder, Kommentare, verbundene Zellen oder anderes, das die App nicht behalten kann, steht beim Öffnen da, was verloren ginge und was bleibt; „Was verloren geht“ in der Leiste zeigt es jederzeit wieder. Solange du nicht speicherst, bleibt die Datei, wie sie ist. Vor dem ersten Speichern legt die App das Original als „….original.xlsx“ daneben; aus einer .xlsm wird immer eine neue Datei.
+
+Bekannte Grenze: Nicht jede Funktion von Excel ist da; eine unbekannte zeigt #NAME?, die Formel selbst bleibt beim Speichern erhalten.
 
 ## app-pdf · PDF-Leser
 <!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel, text erkennen, gescanntes pdf, durchsuchbar, schwärzen, unkenntlich machen -->
@@ -343,20 +349,30 @@ Der Texteditor bearbeitet einfache Textdateien. Er behält Kodierung (UTF-8, UTF
 - Zu große Dateien oder Dateien außerhalb deiner Orte werden mit Grund abgelehnt.
 
 ## app-images · Bilder
-<!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, text erkennen, text scannen, ocr, schwärzen -->
+<!-- such: bilder, fotos, bildbetrachter, foto ansehen, zoomen, drehen, bild drehen, zuschneiden, bild zuschneiden, bild bearbeiten, diaschau, hintergrundbild, hintergrund ändern, schwärzen, text erkennen, text scannen, ocr -->
 
-Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter und zurück mit Pfeiltasten (in Arabisch ist der Pfeil zum Zeilenende „weiter“), zoomen mit Knöpfen, Mausrad oder Tasten, drehen und verschieben.
+Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter und zurück mit Pfeiltasten (in Arabisch ist der Pfeil zum Zeilenende „weiter“), zoomen mit Knöpfen, Mausrad oder Tasten, drehen mit „Drehen“ (R). Weitere Befehle stehen unter „Mehr“.
 
-Der Knopf „Text“ erkennt Text im Bild (Arabisch und lateinische Schrift) und umrandet ihn, auch schräg liegenden. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ übermalt Wörter, die du antippst, oder Bereiche, die du aufziehst; nach dem Speichern sind sie weg. Dateien, die sich nicht zeigen lassen, nennen den Grund.
+- Öffnen: „Öffnen …“ (Strg+O) oder ein Doppelklick in „Dateien“.
+- Zuschneiden (Taste C): den Rahmen an Ecken und Kanten ziehen oder mit den Pfeiltasten bewegen, bei Bedarf ein Seitenverhältnis wählen, dann „Zuschneiden“. Strg+Z nimmt es zurück.
+- Speichern: „Speichern unter …“ (Strg+S) schreibt das Bild so, wie du es siehst, in eine neue Datei. Das Original bleibt, wie es ist. Bevor eine ungespeicherte Änderung verloren geht, fragt Bilder.
+- Diaschau (F5): die Bilder des Ordners im ganzen Bildschirm, 3 bis 60 Sekunden je Bild. Die Leertaste hält an, Esc beendet.
+- Als Hintergrund: legt das Bild, wie es gerade gezeigt wird, auf den Schreibtisch. Zurück zum Bild des Systems geht es unter Einstellungen › Darstellung › „Art des Hintergrunds“.
+- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
+- Drucken: Strg+P.
 
-Bekannte Grenze: Die Texterkennung ist mit Testdaten geprüft, auf echter Hardware noch nicht.
+Dateien, die sich nicht zeigen lassen, nennen den Grund; HEIC und AVIF gehören dazu. Braucht eine Zeichnung (SVG) zu lange, kannst du das Öffnen abbrechen, nach 20 Sekunden hört es von selbst auf.
+
+Bekannte Grenze: Texterkennung, Zuschneiden und eigener Hintergrund sind unter Linux geprüft, auf echter Hardware noch nicht.
 
 ## app-media · Medien
-<!-- such: medien, musik, video, abspielen, player, film, untertitel, wiedergabeliste, lautstärke video, mp4 -->
+<!-- such: medien, musik, video, abspielen, player, film, untertitel, untertitel einschalten, wiedergabeliste, lautstärke video, mp4, srt, blu-ray, dvd -->
 
-Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Liegt neben einem Video eine .srt-Datei, erscheinen die Untertitel.
+Medien spielt Musik und Videos: Abspielen, Pause, Spulen mit Regler, Sprüngen und Tasten. Eine Datei öffnest du in Dateien oder mit „Öffnen…“ im leeren Fenster; Strg+O öffnet jederzeit eine andere. Die anderen Dateien des Ordners bilden die Wiedergabeliste; nach dem Ende kommt das nächste Stück von selbst. Hat ein Video Untertitel, erscheinen sie von selbst.
 
 Unten stehen Lautstärke und Stumm (M) dieser App, Untertitel, Vollbild (F) und die Wiedergabeliste mit Zufall, Wiederholen und „Liste speichern“. Video spielt Medien als H.264 in MP4 und MKV und die AVI-Videos der Kamera. Was sich nicht abspielen lässt, nennt den Grund.
+
+Untertitel nimmt Medien aus dem Film selbst (MP4, MKV) oder aus einer Datei mit demselben Namen daneben: .srt, .vtt, .ass, dazu die Untertitel von Blu-ray (.sup) und DVD (.idx und .sub zusammen). Text steht unter dem Film, die Bilder von Blu-ray und DVD liegen darüber. Der Knopf „Untertitel“ wählt die Sprache, schaltet sie aus oder nimmt eine andere Datei dazu. Sollen sie nie von selbst erscheinen, schalte in Einstellungen › Barrierefreiheit „Untertitel“ aus.
 
 ## app-camera · Kamera
 <!-- such: kamera, foto machen, video aufnehmen, scannen, dokument scannen, qr code, webcam, galerie, letzte aufnahme, fotos ansehen, text vom blatt kopieren, durchsuchbares pdf, zoom, selbstauslöser, zweite kamera, kamera wechseln, strichcode, barcode, wlan code scannen -->
@@ -777,7 +793,7 @@ Achtung: Hat ein anderes Programm die Datei geändert, während sie offen war, �
 ## fix-media · Video oder Musik spielt nicht
 <!-- such: video spielt nicht, film geht nicht, musik spielt nicht, kein bild video, kamera video abspielen, avi, format video -->
 
-Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Untertitel kommen aus einer Datei neben dem Video (.srt, .vtt, .ass), aus der Videodatei selbst oder über „Untertiteldatei hinzufügen…“.
+Medien spielt Video als H.264 in MP4 und MKV und die AVI-Videos der Kamera; andere Formate (VP9, AV1, H.265) lehnt es ab und nennt den Grund. Fehlt der Ton, prüfe den Regler der App und die Lautstärke des Systems (siehe „Kein Ton“). Fehlen Untertitel, hilft der Abschnitt „Medien“.
 
 ## fix-storage · Speicher voll
 <!-- such: speicher voll, platte voll, kein platz, festplatte voll, speicherplatz, aufräumen, platz schaffen -->

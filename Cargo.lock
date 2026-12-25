@@ -11050,6 +11050,7 @@ dependencies = [
  "symphonia",
  "ultar-audio-stream",
  "ultar-mjpeg",
+ "ultar-subpictures",
  "zune-jpeg",
 ]
 
@@ -11370,6 +11371,10 @@ dependencies = [
  "ultar-ui",
  "ureq 3.5.2",
 ]
+
+[[package]]
+name = "ultar-subpictures"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-surface"
