@@ -129,8 +129,9 @@ impl State {
 enum Scope {
     /// One endpoint (type 1).
     Device { bus: u8, dev: u8, func: u8 },
-    /// A bridge and everything behind it (type 2): the bus range it forwards.
-    Bridge { first: u8, last: u8 },
+    /// A bridge and everything behind it (type 2). The buses it forwards are read when they are asked for: a hot-plug
+    /// slot gets its buses later.
+    Bridge { bus: u8, dev: u8, func: u8 },
 }
 
 /// One remapping unit as the DMAR describes it, and whether it switched on.

@@ -201,11 +201,13 @@ pub fn position(i: usize) -> Option<Position> {
     let ns = crate::arch::uptime_ns().saturating_sub(at).min(STALE_NS);
     let since = ns * 48 / 1_000_000;
     if c.plays.load(Ordering::Relaxed) {
-        p.written += out.len() as u64 / 4;
         p.played += since;
+        // (the card goes on with silence: what is written next comes after it)
+        p.written = p.written.max(p.played) + out.len() as u64 / 4;
     }
     if c.records.load(Ordering::Relaxed) {
-        p.recorded += since;
+        // a card records in steps: what was handed over since it was asked is recorded, whatever the clock says
+        p.recorded = (p.recorded + since).max(p.read);
         p.read = p.read.saturating_sub(inn.len() as u64 / 4);
     }
     Some(p)
