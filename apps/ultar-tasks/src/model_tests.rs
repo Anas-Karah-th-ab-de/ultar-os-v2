@@ -123,6 +123,12 @@ fn rows_carry_pids_as_keys_and_shares_in_the_persons_numbers() {
     // the same pid under another name is another process
     assert_ne!(keys[0], keys[1]);
     assert_eq!(rows[1][2], Label::key("tasks.process.ended"));
+    // (found in the VM on 25 December 2026: "92.934", as if it were a quantity)
+    let mut long = row("x", false);
+    long.process.pid = 92_934;
+    let de = crate::i18n::translator(Lang::De);
+    let (rows_de, _) = process_rows(&[long], columns, &de);
+    assert_eq!(rows_de[0][4], Label::data("92934"));
     assert_eq!(rows[0].len(), columns);
     assert_eq!(rows[0][5], Label::data(&rate(125_000, &tr)));
     assert_eq!(rows[1][5], Label::data(""));
@@ -165,7 +171,7 @@ fn startup_lists_boot_services_and_app_background_programs() {
     assert_ne!(keys[0], keys[1]);
     // the same name as a service and as an app are two rows
     assert_ne!(name_key("x", false), name_key("x", true));
-    let (srows, _) = service_rows(&list.services, &crate::i18n::translator(Lang::De));
+    let (srows, _) = service_rows(&list.services);
     assert_eq!(srows[1][2], Label::key("tasks.start.demand"));
     assert_eq!(state("crashed"), Label::key("tasks.state.crashed"));
     assert_eq!(state("odd"), Label::data("odd"));

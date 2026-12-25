@@ -214,13 +214,12 @@ pub fn process_rows(rows: &[Row], columns: usize, tr: &Translator) -> (Vec<Vec<L
                 moved,
             )
         };
-        let pid = ultar_i18n::numbers::format_uint(u64::from(p.pid), tr.lang());
         let mut cells = vec![
             Label::data(&p.name),
             owner(&p.owner),
             cpu,
             memory,
-            Label::data(&pid),
+            number(p.pid),
             moved,
         ];
         cells.truncate(columns);
@@ -264,14 +263,17 @@ pub fn name_key(name: &str, app: bool) -> u64 {
     h
 }
 
+/// The number of a process as the log and every command write it (`92934`): a name, no quantity,
+/// so its digits are not grouped.
+fn number(pid: u32) -> Label {
+    Label::data(&pid.to_string())
+}
+
 /// The rows of the service table.
-pub fn service_rows(services: &[Service], tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>) {
-    let pid = |p: u32| {
-        if p == 0 {
-            Label::data("")
-        } else {
-            Label::data(&ultar_i18n::numbers::format_uint(u64::from(p), tr.lang()))
-        }
+pub fn service_rows(services: &[Service]) -> (Vec<Vec<Label>>, Vec<u64>) {
+    let pid = |p: u32| match p {
+        0 => Label::data(""),
+        p => number(p),
     };
     let rows = services
         .iter()
