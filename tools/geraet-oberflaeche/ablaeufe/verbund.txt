@@ -60,14 +60,7 @@ foto frage
 klick =Annehmen
 root? Datei an .* OK :: sleep 5; cat /tmp/gegenstelle-datei
 root? Gruß vom Prüfhandy :: find /data -name "Gruss*.txt" -not -path "/data/gegenstelle/*" | while read f; do echo "$f"; cat "$f"; done
-== 6.3c-ab Das Handy kommt ohne Bescheinigung wieder: abgewiesen, mit dem Grund
-root? ohne Bescheinigung wieder .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh abweisen
-app settings settings://mesh
-warte Abgewiesen :: 20
-da Erneut koppeln
-foto abgewiesen
-== weg Gegenstelle beenden, Kopplung aufheben, Verbund aus
-root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+== loesen Kopplung aufheben: das Handy steht danach nur noch unter den Geräten in der Nähe
 app settings settings://mesh
 klick Pruefhandy
 warte Zurück zum Verbund
@@ -77,7 +70,29 @@ warte Kopplung mit diesem Gerät aufheben
 foto frage
 # (der Knopf der Frage steht über dem der Seite)
 klick =Kopplung aufheben #1
-weg Pruefhandy
+warte Noch kein Gerät gekoppelt
+foto danach
+== 6.3c-ab Neu gekoppelt, dann kommt das Handy ohne Bescheinigung wieder: abgewiesen, mit dem Grund (ab ebf84677f)
+app settings settings://mesh
+klick =Gerät koppeln
+warte Zahl eintippen
+merke code (\d{3} \d{3})
+root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
+weg Zahl eintippen
+warte Ende-zu-Ende
+neu
+root? ohne Bescheinigung wieder .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh abweisen
+app settings settings://mesh
+warte Abgewiesen :: 20
+da Erneut koppeln
+fehlt Noch kein Gerät gekoppelt
+foto abgewiesen
+== weg Gegenstelle beenden, Verbund aus
+root? aus OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh aus
+# (ein abgewiesenes Gerät lässt sich auf der Seite nicht entfernen: hier nimmt es root weg)
+root rm -f /data/ultar/mesh/state/peers*; killall -9 ultar-mesh; sleep 3; ls /data/ultar/mesh/state
+app settings settings://mesh
+warte Noch kein Gerät gekoppelt
 klick Deine eigenen Geräte finden sich @640,-12
 warte Der Verbund ist aus
 foto aus
