@@ -88,7 +88,12 @@ impl CalendarApp {
                     choose(editing, pick, day);
                 }
             }
-            (field, kind) => chosen(editing, field, kind),
+            // (a list that opens or closes changes nothing: built anew, it would be gone again)
+            (field, kind) => {
+                if !chosen(editing, field, kind) {
+                    return Ok(());
+                }
+            }
         }
         self.rebuild()
     }
@@ -104,8 +109,8 @@ fn choose(editing: &mut Editing, pick: Pick, day: ultar_bus::messages::calendar:
     editing.pick = None;
 }
 
-/// The choices of the form.
-fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) {
+/// The choices of the form. `false`: nothing was chosen.
+fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) -> bool {
     match (field, kind) {
         (Field::AllDay, ActionKind::Toggled(on)) => {
             editing.form.whole(*on);
@@ -149,6 +154,7 @@ fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) {
                 editing.form.reminder = *reminder;
             }
         }
-        _ => {}
+        _ => return false,
     }
+    true
 }
