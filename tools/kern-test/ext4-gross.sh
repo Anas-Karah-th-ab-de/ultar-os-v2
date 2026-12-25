@@ -64,6 +64,8 @@ step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 # a descriptor, a mapping and a lock stand for the file, whatever its name is by then: on the ext4 (in memory: ci.sh)
 # (then `sync`: files removed right before the hard stop would come back and keep the single free blocks)
 step 0b "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/busybox sync'" "FDTEST: ALLES OK" "files behind descriptors, mappings and locks"
+# what stands behind a name after 300 changes, asked for outside and in a cell, half way without memory (3.34)
+step 0d "/bin/busybox sh -c '/bin/fdtest namen /data knapp; /bin/busybox sync'" "FDTEST: ALLES OK" "names in two views of a folder"
 # the numbers of the task manager: load per processor, what the disks move per disk, process and group (11.22)
 step 0c "/bin/busybox sh -c '/bin/messtest /data; /bin/busybox sync'" "MESSTEST: ALLES OK" "load per processor, bytes per disk, process and group"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
@@ -133,8 +135,8 @@ if [ -z "$SECTORS" ] || [ "$SECTORS" -gt 8192 ]; then echo "FAIL  the holes were
 truncate -s 0 "$D"; mke2fs -q -t ext3 -d "$LOGS/src" "$D" 700M
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 whole() { from_disk; e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck of the ext3 after $1"; tail -12 "$LOGS/fsck"; fail=1; }; }
-step 13 "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/grossdatei write /data'" "GROSSDATEI: GESCHRIEBEN" "write onto an ext3"
-grep -aq "FDTEST: ALLES OK" "$LOGS/13" || { echo "FAIL  GROSSDATEI (files behind descriptors, mappings and locks on an ext3)"; grep -a "FEHLER" "$LOGS/13"; fail=1; }
+step 13 "/bin/busybox sh -c '/bin/fdtest datei /data; /bin/fdtest namen /data; /bin/grossdatei write /data'" "GROSSDATEI: GESCHRIEBEN" "write onto an ext3"
+[ "$(grep -ac "FDTEST: ALLES OK" "$LOGS/13")" = 2 ] || { echo "FAIL  GROSSDATEI (files behind descriptors, mappings, locks and names on an ext3)"; grep -a "FEHLER" "$LOGS/13"; fail=1; }
 whole "the write"
 step 14 "/bin/busybox sh -c '/bin/grossdatei verify /data && /bin/grossdatei append /data'" "GROSSDATEI: ANGEHAENGT" "read back and grown on an ext3"
 whole "the appends"

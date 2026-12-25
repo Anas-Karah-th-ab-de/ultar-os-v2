@@ -572,6 +572,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
     if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), times(argv[2]), late(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "namen")) return kept_names(argv[2], argc > 3), verdict();
     if (argc > 2 && !strcmp(argv[1], "zeit")) return times(argv[2]), verdict();
     if (argc > 2 && !strncmp(argv[1], "zeit-", 5)) return times_kept(argv[2], !strcmp(argv[1], "zeit-pruefen")), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());

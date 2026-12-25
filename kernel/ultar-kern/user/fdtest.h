@@ -10,3 +10,4 @@ void made_files(void);
 void times(const char *dir);
 void times_kept(const char *dir, int look);
 void late(const char *dir);
+void kept_names(const char *dir, int pressure);

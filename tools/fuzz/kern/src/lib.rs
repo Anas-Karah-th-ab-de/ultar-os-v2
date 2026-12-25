@@ -59,6 +59,9 @@ mod find_tests;
 #[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
 #[rustfmt::skip]
 mod asked;
+/// Names in folders, kept over changes.
+#[cfg(test)]
+mod names_tests;
 /// What paths name, kept until the file system changes.
 #[cfg(test)]
 mod paths_tests;
