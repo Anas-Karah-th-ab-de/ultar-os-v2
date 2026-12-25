@@ -309,12 +309,14 @@ impl Unit {
     /// Its state as the bus reports it: one that something wakes is not done or stopped but at
     /// rest.
     pub fn public(&self) -> ServiceState {
-        match self.state {
-            UnitState::Stopped | UnitState::Done { ok: true } if !self.spec.life.wake.is_empty() => {
-                ServiceState::Resting
-            }
-            state => state.public(),
+        let ended_well = matches!(
+            self.state,
+            UnitState::Stopped | UnitState::Done { ok: true }
+        );
+        if ended_well && !self.spec.life.wake.is_empty() {
+            return ServiceState::Resting;
         }
+        self.state.public()
     }
 
     /// Counts a failed run that lasted `ran`; returns the pause before the

@@ -34,9 +34,7 @@ use crate::isolation::path::{parent, Loc, View};
 use crate::isolation::rights::Rights;
 use crate::isolation::tmpfs;
 use crate::syscall::{locate, ustr, with};
-use alloc::collections::BTreeMap;
 use alloc::string::String;
-use spin::Mutex;
 
 /// File type bits of `st_mode`.
 pub const S_IFMT: u32 = 0o170000;
@@ -81,11 +79,10 @@ pub struct Attr {
 }
 
 mod dev;
+mod table;
 use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
-
-/// Host path → attributes, for entries that do not store them on disk.
-static ATTRS: Mutex<BTreeMap<String, Attr>> = Mutex::new(BTreeMap::new());
+pub use table::number;
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {
@@ -191,7 +188,7 @@ pub fn of(path: &str) -> Option<Attr> {
     if let Some(a) = kernel_file(path) {
         return Some(a);
     }
-    if let Some(a) = ATTRS.lock().get(path).copied() {
+    if let Some(a) = table::get(path) {
         return Some(a);
     }
     if dev_node(path) {
@@ -232,17 +229,14 @@ pub fn of(path: &str) -> Option<Attr> {
 
 /// The attributes the table here keeps for `path` (an entry in memory that a process made).
 pub fn in_memory(path: &str) -> Option<Attr> {
-    ATTRS.lock().get(path).copied()
+    table::get(path)
 }
 
 /// Store the attributes of `path`: in the inode on a writable ext4, else in the table.
 pub fn store(path: &str, attr: Attr) {
-    if fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid) {
-        return;
+    if !fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid) {
+        table::put(path, attr);
     }
-    let key = String::from(path);
-    // the table is shared by everybody: it belongs to the kernel
-    crate::heap::kernel(|| ATTRS.lock().insert(key, attr));
 }
 
 /// The directories every program expects: `/tmp` (anyone may add entries, the sticky bit protects
@@ -280,12 +274,12 @@ pub fn created(path: &str, kind: u32, mode: u32) {
 
 /// The entry at `path` is gone.
 pub fn forget(path: &str) {
-    ATTRS.lock().remove(path);
+    table::forget(path);
 }
 
 /// A whole tree (a tmpfs) is gone.
 pub fn forget_tree(root: &str) {
-    ATTRS.lock().retain(|k, _| crate::isolation::mount::below(k, root).is_none());
+    table::forget_tree(root);
 }
 
 /// The entry moved (`rename`; called while the old name is still there). Mode and owner go with it
@@ -293,10 +287,10 @@ pub fn forget_tree(root: &str) {
 /// is a new inode there, root's and `0644` – a private file, written as `.name.new` with `0600` and
 /// renamed, came out readable for everybody, and its owner was refused `chmod` on it).
 pub fn moved(from: &str, to: &str) {
-    let kept = ATTRS.lock().remove(from);
-    let old = kept.or_else(|| fs::disk_attr(from).map(|(mode, uid, gid)| Attr { mode, uid, gid }));
+    let old = table::get(from).or_else(|| fs::disk_attr(from).map(|(mode, uid, gid)| Attr { mode, uid, gid }));
     match old {
-        Some(a) => store(to, a),
+        Some(a) if fs::set_disk_attr(to, a.mode & 0o7777, a.uid, a.gid) => forget(from),
+        Some(a) => table::moved(from, to, a),
         None => forget(to),
     }
 }
@@ -304,15 +298,7 @@ pub fn moved(from: &str, to: &str) {
 /// A directory moved with its contents: the entries kept in the table below it move along (on disk
 /// they are in the inodes, which stay).
 pub fn moved_tree(from: &str, to: &str) {
-    let mut t = ATTRS.lock();
-    let below = alloc::format!("{from}/");
-    let keys: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
-    for k in keys {
-        if let Some(a) = t.remove(&k) {
-            let renamed = alloc::format!("{to}{}", &k[from.len()..]);
-            crate::heap::kernel(|| t.insert(renamed, a));
-        }
-    }
+    table::moved_tree(from, to);
 }
 
 /// Whether ids `cred` have all of `want` (`R`/`W`/`X`) on an entry with `attr`.
@@ -417,7 +403,7 @@ pub fn may_open(path: &str, acc: u64, truncate: bool) -> Result<(), i64> {
 /// Gate of `open` at host path `path`: a socket node cannot be opened (`ENXIO`); an existing entry
 /// needs the permissions of the access mode, a new one write and search on its directory.
 pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(), i64> {
-    let known = ATTRS.lock().get(path).copied();
+    let known = table::get(path);
     if matches!(known, Some(a) if a.mode & S_IFMT == S_IFSOCK) {
         return Err(-6);
     }

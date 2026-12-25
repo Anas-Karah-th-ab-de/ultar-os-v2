@@ -48,7 +48,8 @@ fn the_media_service_runs_for_a_player_and_for_a_device_that_may_play_here() {
     let mut world = World::new("mediad", "system.mediad", &others);
     let bus = world.socket("system.mediad");
     let rules = format!("{}/../../rootfs/etc/ultar/bus-policy.toml", env!("CARGO_MANIFEST_DIR"));
-    world.start("ultar-mediad", &["--bus", &bus, "--policy", &rules, "--there-sink", "/nonexistent"]);
+    let args = ["--bus", &bus, "--policy", &rules, "--there-sink", "/nonexistent"];
+    world.start("ultar-mediad", &args);
     let (player, shell) = (world.client("app.files"), world.client("system.shell"));
     let mesh_service = world.client("system.mesh");
     world.memory(world.started(1));
@@ -247,7 +248,8 @@ fn the_mesh_runs_while_it_is_on() {
     let mut world = World::new("mesh", "system.mesh", &others);
     let bus = world.socket("system.mesh");
     let port = free_port().to_string();
-    let (state, inbox, said_open) = (world.at("state"), world.at("inbox"), world.at("run/activities"));
+    let (state, inbox) = (world.at("state"), world.at("inbox"));
+    let said_open = world.at("run/activities");
     #[rustfmt::skip]
     let args = ["--bus", &bus, "--state", &state, "--inbox", &inbox, "--port", &port,
         "--announce", "off", "--files", "launcher", "--activities", &said_open];
