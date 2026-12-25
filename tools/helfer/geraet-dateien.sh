@@ -6,15 +6,17 @@
 #   ssh root@<geraet> sh -s vorher <konto> < tools/helfer/geraet-dateien.sh
 #   ssh root@<geraet> sh -s nachher <konto> < tools/helfer/geraet-dateien.sh
 #   ssh root@<geraet> sh -s weg <konto> < tools/helfer/geraet-dateien.sh
+#   … gewohnheit   nur die Gewohnheit (für einen zweiten Vorschlag am selben Tag: Vorschläge aus, dieser Befehl, Vorschläge an)
+#   … bild         nur ein Bild zum Beschreiben (roter Kreis, blaues Quadrat; 5.2a mit einem Bild-Modell)
 #
 # „vorher“ legt drei Dokumente und eine Übungs-Webseite an (nur 127.0.0.1:8095) und schreibt der Person die Gewohnheit, um diese
-# Zeit „Dateien“ zu öffnen. „nachher“ liest nur. WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
-R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0
-D=$R/data/ultar/areas/documents; A=$R/data/ultar/agentd/people/$P; T=$R/data/ultar/apptest/people/$P; WEB=$R/data/ultar/uebungsziel
+# Zeit „Dateien“ zu öffnen. „nachher“ liest nur. Ohne <konto> gilt die einzige Person des Geräts. WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
+R=${WURZEL:-}; WAS=${1:-}; P=${2:-$(ls "${WURZEL:-}/data/ultar/agentd/people" 2>/dev/null | head -n 1)}; F=0
+D=$R/data/ultar/areas/documents; B=$R/data/ultar/areas/media-pictures; A=$R/data/ultar/agentd/people/$P; T=$R/data/ultar/apptest/people/$P; WEB=$R/data/ultar/uebungsziel
 ok() { echo "OK          $*"; }
 nein() { echo "FEHLER      $*"; F=$((F + 1)); }
 offen() { echo "UNGEPRUEFT  $*"; }
-[ -n "$P" ] || { echo "Aufruf: vorher|nachher|weg <konto>"; exit 2; }
+[ -n "$P" ] || { echo "Aufruf: vorher|nachher|gewohnheit|bild|weg [konto]"; exit 2; }
 
 lege() { # <name>: base64 von der Eingabe in die Dokumente der Person
   base64 -d >"$D/$1" || { nein "$1 nicht angelegt"; return; }
@@ -22,6 +24,30 @@ lege() { # <name>: base64 von der Eingabe in die Dokumente der Person
 }
 
 web_aus() { [ -s "$WEB.pid" ] && kill "$(cat "$WEB.pid")" 2>/dev/null; rm -f "$WEB.pid"; } # pkill gibt es auf dem Gerät nicht
+
+gewohnheit() { # an drei Tagen um diese Zeit „Dateien“ geöffnet (5.3b); wirkt mit dem Schalter „Vorschläge machen“
+  n=$(date +%s)
+  if [ -d "$A" ]; then
+    printf '[{"tool":"open_app","value":"files","times":[%s,%s,%s]}]' $((n - 259200)) $((n - 172800)) $((n - 86400)) >"$A/habits.json"
+    chown 834 "$A/habits.json" 2>/dev/null; chmod 600 "$A/habits.json"; ok "5.3b Gewohnheit steht in $A/habits.json"
+  else offen "5.3b $A gibt es noch nicht: zuerst den Assistenten einschalten und etwas fragen"; fi
+}
+
+bild() {
+  [ -d "$B" ] || { nein "$B fehlt: Die Person ist nicht angemeldet"; return; }
+  D=$B; lege bild-probe.png <<'E'
+iVBORw0KGgoAAAANSUhEUgAAAoAAAAHgAgMAAABIvzR3AAAACVBMVEX////WICAgSNBd+4dsAAADIUlEQVR42u3dUY6bMBRAUSyVJWQ/WQIfZpNdZStVrW
+YmBgwp9hs457sfVwaTaBr8hgEAAAAAAAAAAAAAAAAAAAAAAAAAgP/rR/0//XnMO3XzH8+ggeP8Vw4Z+Jg/CBj4qa+qsG3g+Lmv5io3DUzzV1OswPnVM1Lg
+oxA4BwpMpb7Ni9wwsLiAm0vYLrC8gJtL2C5wYQG3lrBZ4NICbi1hs8DFBdxYwlaBywu4sYStAlcWcH0JWwWu9a1+nDQKHFcDc//A1Su8eo3bBKb1vrVt0i
+Zw3AjMvQPnLc++gWkzcOobOG4G5r6Bj83AuWvg9hVeucYtAseKwNwzsOIKL1/jFoE1fYsPmgaBqSpw6hc4VgXmfoFVt+DiTdggsK5v6SY8PzBVBk69AsfK
+wNwrsPIWXLoJzw+s7Vu4CU8PTNWBU5/AsTowC3xvjyzsktMD6/vKu+TswLQjcOoROO4IzALf2yPlXXJ24J6+4i65e2DaFTi1Dxx3BWaB723i4jY+OXBfX2
+mX3Dww7QycBL61iYvb+OaBO58ypefMzQP39hWeM/cOTLsDJ4FvPWVKz5l7B+5+yhSeM/cO3N/3+pwRGDkwHQicBH6nwPFAYBb4nQIPfJC8fpQIjBx4pO/l
+o0SgwOOB6VDgJFDgfQLHQ4FZoECBYQIPfR18+UIoUKBAgQIFChTYK/BY39c/LbjEAgUKFChQoECB/vwmUOBFA/1XmECBflQhMHqgH5ddPtBPRC8f6Ifelw
+/0usb1Ax9euvLiX+dAL596Abp74MNL+A6C6BzoMBIH4nQPfEQ/88ixVpc/uczhdNc/f9ARk5c/RTT8OazxT7J1WPHlz6MOf6J3/DPRw58qH/5c/vCTDeLP
+hgg/XSP8fJLwE17iz8gJP2Uo/Jym8JOu4s8KCz9tLfy8uvgT/8LPTAw/dTL+3M7wk0/jz44NP303/Pzi+BOgw8/Qjj+FPPwc94UlnOIElpdwCBQ47PwQaR
++Ydl/gxoEv3xnyECzw6204hAv8XDgEDPxwlfMQMvDfXn4OUQN/+zEAAAAAAAAAAAAAAAAAAAAAAAAAANzNL+0csSfxZrF6AAAAAElFTkSuQmCC
+E
+}
 
 vorher() {
   [ -d "$D" ] || { nein "$D fehlt: Die Person ist nicht angemeldet"; return; }
@@ -75,12 +101,7 @@ BLAQIUAxQAAAAIAAAAmV3JTxqw7gAAAK4BAAATAAAAAAAAAAAAAACAAQAAAABbQ29udGVudF9UeXBlc1
 KgEAAAsAAAAAAAAAAAAAAIABHwEAAF9yZWxzLy5yZWxzUEsBAhQDFAAAAAgAAACZXUfku7HyAAAAdgEAABEAAAAAAAAAAAAAAIAB+wEAAHdvcmQvZG9jdW
 1lbnQueG1sUEsFBgAAAAADAAMAuQAAABwDAAAAAA==
 E
-  # Gewohnheit: an drei Tagen um diese Zeit „Dateien“ geöffnet (5.3b); wirkt mit dem Schalter „Vorschläge machen“
-  n=$(date +%s)
-  if [ -d "$A" ]; then
-    printf '[{"tool":"open_app","value":"files","times":[%s,%s,%s]}]' $((n - 259200)) $((n - 172800)) $((n - 86400)) >"$A/habits.json"
-    chown 834 "$A/habits.json" 2>/dev/null; chmod 600 "$A/habits.json"; ok "5.3b Gewohnheit steht in $A/habits.json"
-  else offen "5.3b $A gibt es noch nicht: zuerst den Assistenten einschalten und etwas fragen"; fi
+  gewohnheit
   # Übungs-Webseite mit drei Fehlern (5.16): offene .env, Kennwortfeld ohne Verschlüsselung, fehlende Schutzkopfzeilen
   mkdir -p "$WEB"; echo 'DB_PASSWORD=nur-zur-uebung' >"$WEB/.env"
   echo '<html><body><form method=post><input type=password name=p></form></body></html>' >"$WEB/index.html"
@@ -116,8 +137,9 @@ nachher() {
 case "$WAS" in
   vorher) vorher ;;
   nachher) nachher ;;
-  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx" "$A"/flows/hell.*; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
-  *) echo "Aufruf: vorher|nachher|weg <konto>"; exit 2 ;;
+  gewohnheit | bild) "$WAS" ;;
+  weg) rm -f "$D/rechnung-mai.pdf" "$D/ausgaben.xlsx" "$D/brief.docx" "$B/bild-probe.png" "$A"/flows/hell.*; rm -rf "$WEB"; web_aus; ok "weggeräumt" ;;
+  *) echo "Aufruf: vorher|nachher|gewohnheit|bild|weg [konto]"; exit 2 ;;
 esac
 echo "FEHLER GESAMT: $F"
 [ $F = 0 ] && echo "HELFER $WAS: ALLES OK"

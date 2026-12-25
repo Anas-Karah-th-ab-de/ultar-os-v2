@@ -11,7 +11,7 @@ use ultar_bus::messages::capture::{Focus, Look, LookOutcome};
 use ultar_bus::messages::capture_sight::{
     At, Kind, Node, Part, Region, SeenOutcome, Source, Window,
 };
-use ultar_bus::messages::llm::See;
+use ultar_bus::messages::llm::{answer_time, See};
 use ultar_bus::TextArg;
 
 /// How long reading the screen may take (the text recognition of a foreign window included).
@@ -307,7 +307,9 @@ impl BusTools<'_> {
             jpeg,
             max_tokens: PICTURE_TOKENS,
         };
-        let seen = self.client.call(&ask, SEE_TIME).ok()?;
+        // (the model that sees pictures is loaded for the first one, like every other)
+        let wait = answer_time(PICTURE_TOKENS);
+        let seen = self.client.call(&ask, wait).ok()?;
         (seen.ok && !seen.text.trim().is_empty()).then(|| cut(seen.text.trim(), SEE_CHARS))
     }
 }
