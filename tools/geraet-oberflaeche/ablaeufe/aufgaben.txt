@@ -15,10 +15,10 @@ pause 10
 # zwanzig Sekunden Last auf allen Kernen und auf der Platte: die Anzeige muss sie zeigen, danach steht sie in den Kurven
 root n=$(grep -c ^processor /proc/cpuinfo); (for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 20; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300; sync; rm -f /data/ultar/last.bin; wait) >/dev/null 2>&1 </dev/null &
 pause 8
-merke last Prozessor\s+(\d+)
+merke last Prozessor\D{1,30}(\d+)[,.]\d
 root? ^Last gesehen$ :: [ {last} -ge 80 ] && echo Last gesehen || echo "nur {last} %"
 pause 20
-merke ruhe Prozessor\s+(\d+)
+merke ruhe Prozessor\D{1,30}(\d+)[,.]\d
 root? ^wieder ruhig$ :: [ {ruhe} -lt {last} ] && echo wieder ruhig || echo "{last} % und danach {ruhe} %"
 foto kurven
 # die Liste steht still, solange der Zeiger darauf steht; danach rückt nach oben, was am meisten rechnet
@@ -27,7 +27,8 @@ warte Gehört zu :: 30
 rolle 0.5 0.6 0
 pause 4
 ort a ultar-sshd
-root yes >/dev/null 2>&1 </dev/null & echo $! >/tmp/last.pid
+# (ein eigener Name in der Liste: die Shell des Geräts führt ihre Befehle sonst als „sh“ aus)
+root cp /bin/busybox /tmp/yes; /tmp/yes >/dev/null 2>&1 </dev/null & echo $! >/tmp/last.pid
 pause 8
 ort b ultar-sshd
 root? ^steht still$ :: [ {ay} = {by} ] && echo steht still || echo "ultar-sshd: {ay}, dann {by}"
@@ -37,7 +38,7 @@ pause 4
 ort y =yes
 foto prozesse
 root? ^oben$ :: [ {yy} -lt {ay} ] && echo oben || echo "yes: {yy}, ultar-sshd {ay}"
-root kill $(cat /tmp/last.pid); rm -f /tmp/last.pid
+root kill $(cat /tmp/last.pid); rm -f /tmp/last.pid /tmp/yes
 
 == 4.16 Taste bis Bild
 # das Rechteck liegt um die Einfügemarke vor dem Wort „Marke“; ein Grenzwert ist nicht festgelegt, die Zahlen bitte abschreiben
@@ -66,7 +67,7 @@ pause 5
 foto nachtlicht
 # wärmer: weniger Blau im selben Grund (am G1 zusätzlich mit der Kamera ansehen)
 ort nacht =Nachtlicht
-root? ^waermer$ :: t="{tagf}"; n="{nachtf}"; echo "$t $n" >&2; [ $((0x${n#?????})) -lt $((0x${t#?????})) ] && echo waermer
+root? ^waermer$ :: t="{tagf}"; n="{nachtf}"; [ $((0x${n#?????})) -lt $((0x${t#?????})) ] && echo waermer
 klick =Nachtlicht @666,11
 pause 5
 ort wieder =Nachtlicht
@@ -84,5 +85,6 @@ taste super+hoch
 pause 2
 rolle 0.6 0.6 10
 warte Internet teilen :: 60
-foto seite
-lies
+root? ^(1|2|3)$ :: echo {karten}
+wenn Dafür braucht dieses Gerät :: da einen zweiten Netzwerkanschluss
+wenn Dafür braucht dieses Gerät :: root? ^1$ :: echo {karten}
