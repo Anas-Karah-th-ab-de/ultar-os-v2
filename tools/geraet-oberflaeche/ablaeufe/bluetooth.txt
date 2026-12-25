@@ -90,13 +90,40 @@ esp BT K ctrl+a
 esp BT T nach dem Neustart 16
 warte nach dem Neustart 16 :: 10
 foto text
-== maus Ein Gerät ohne Tasten: gekoppelt mit einer Frage statt einer Zahl
+== vergessen Das Gerät hat die Kopplung verloren: kein Verbinden im Kreis; entfernen und neu koppeln, diesmal mit einer Frage statt der Zahl
 anmelden
 esp BT AN
+esp? verbunden=1 :: BT STAND
+esp BT VERGISS
+pause 20
+esp? verbunden=0 .*kopplungen=0 :: BT STAND
+app settings settings://bluetooth
+warte zum Verbinden klicken :: 30
+klick Ultar-Pruef-Funk @690,6
+weg Ultar-Pruef-Funk :: 10
+esp BT ART einfach
+klick Nach Geräten suchen @664,8
+warte Ultar-Pruef-Funk :: 40
+klick Ultar-Pruef-Funk @400,0
+warte Mit Ultar-Pruef-Funk koppeln :: 30
+foto frage
+klick =Koppeln
+warte zum Trennen klicken :: 30
+esp? tasten=1 maus=1 :: BT STAND
+neu
+esp BT M -4000 -4000
+esp BT M 700 500
+esp BT C r
+warte Hintergrund ändern :: 10
+foto rechtsklick
+esp BT K esc
+== ende Kopplung auf beiden Seiten weg, Prüfgerät wie vorher
+anmelden
 app settings settings://bluetooth
 warte Ultar-Pruef-Funk :: 30
 klick Ultar-Pruef-Funk @690,6
-pause 2
-foto entfernt
-lies
-esp BT STAND
+weg Ultar-Pruef-Funk :: 10
+esp BT VERGISS
+esp BT ART tastatur
+esp BT AUS
+esp U 0
