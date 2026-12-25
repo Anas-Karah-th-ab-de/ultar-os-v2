@@ -17,9 +17,6 @@ use ultar_bus::{Text, TextArg};
 
 /// Steps one request starts with; what works earns more ([`crate::planner`]).
 pub const MAX_STEPS: usize = planner::START_STEPS;
-/// Longest note of what a step was used on, in bytes.
-const MAX_DETAIL: usize = 96;
-
 pub(crate) fn says(key: &str) -> Text {
     Text::key(key)
 }
@@ -31,22 +28,6 @@ pub(crate) fn outcome_key(outcome: StepOutcome) -> &'static str {
         StepOutcome::NotConfirmed => "agent.not_confirmed",
         StepOutcome::NotAllowed => "agent.not_allowed",
     }
-}
-
-/// What a call was used on, in short: its one argument, or `name=value` pairs.
-fn detail(call: &Call) -> String {
-    let mut text = match call.args.len() {
-        1 => call.args.values().next().cloned().unwrap_or_default(),
-        _ => {
-            let pairs: Vec<String> = call.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            pairs.join(", ")
-        }
-    };
-    if text.len() > MAX_DETAIL {
-        let cut = (0..=MAX_DETAIL).rev().find(|i| text.is_char_boundary(*i));
-        text.truncate(cut.unwrap_or(0));
-    }
-    text
 }
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
@@ -95,7 +76,7 @@ pub(crate) fn run(
         tool: call.tool.clone(),
         outcome,
         area: tool.map(|t| t.area).unwrap_or_default(),
-        detail: detail(call),
+        detail: crate::plain::used_on(call),
     };
     toolbox.note(&Progress::Step(step.clone()));
     steps.push(step);
@@ -294,11 +275,10 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    let words = last_words(&mut work, thinker, toolbox, limits).or(turn.as_told);
-    let text = words.map_or_else(
-        || says(turn.planner.ended()),
-        |words| sourced(words, limits, &turn.sources),
-    );
+    let text = match last_words(&mut work, thinker, toolbox, limits) {
+        Some(words) => sourced(words, limits, &turn.sources),
+        None => (turn.as_told).unwrap_or_else(|| says(turn.planner.ended())),
+    };
     Some((text, turn.steps))
 }
 
@@ -346,7 +326,7 @@ struct Turn {
     /// again.
     other_words: Option<String>,
     /// What a tool told the model, for the person when the model has no last words of its own.
-    as_told: Option<String>,
+    as_told: Option<Text>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -451,7 +431,7 @@ impl Turn {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
         if let Some((_, result)) = again {
-            return self.asked_again(&call, result, work);
+            return self.asked_again(&call, result, limits, work);
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
@@ -489,6 +469,7 @@ impl Turn {
         &mut self,
         call: &Call,
         (outcome, told): tools::Outcome,
+        limits: &Limits,
         work: &mut crate::workshop::Work,
     ) -> Option<Text> {
         if let Some(push) = self.planner.push(&call.tool) {
@@ -502,7 +483,8 @@ impl Turn {
             if text.key != "agent.says" {
                 return Some(text);
             }
-            self.as_told = Some(words);
+            let short = from_handbook(call.arg("topic")).filter(|_| call.tool == "help");
+            self.as_told = short.or_else(|| Some(sourced(words, limits, &self.sources)));
         }
         self.planner.end();
         None
@@ -540,6 +522,9 @@ pub fn answer(
 ) -> Answer {
     let thought = match brain {
         Brain::Minimal => None,
+        // (a small model looked "Merk dir: …" up in the handbook, four times – test device,
+        // 25.12.2026)
+        _ if minimal::outright(request) => Some(smallest(request, toolbox, limits)),
         Brain::Local | Brain::Mesh(_) | Brain::Cloud => {
             with_model(request, thinker, toolbox, limits)
         }

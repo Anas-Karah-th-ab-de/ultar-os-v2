@@ -11,6 +11,7 @@ use ultar_settings::areas::index_of;
 use ultar_settings::state::{DialogPurpose, SubPage};
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
 use ultar_ui::Size;
 
 #[test]
@@ -122,11 +123,6 @@ fn display_mode_and_page_rows() {
             log(&world)
         );
     }
-    choose_next(&mut app, Act::DisplayLid);
-    assert_eq!(
-        last(&world),
-        "settings.set display.lid_close_with_external=Text(\"suspend\")"
-    );
     let bar = node(&app, Act::DisplayBar);
     click(&mut app, bar);
     key(&mut app, Key::ArrowUp);
@@ -269,12 +265,10 @@ fn compact_list_back_and_display() {
     let displays = node(&app, Act::Area(index_of("displays").unwrap()));
     click(&mut app, displays);
     assert!(!app.state.compact_list);
-    let auto = node(&app, Act::DisplayAutoBrightness);
-    click(&mut app, auto);
-    assert_eq!(
-        last(&world),
-        "settings.set display.auto_brightness=Flag(false)"
-    );
+    // a device with sensors lists the automatic brightness; nothing follows it (`not_offered.rs`)
+    let tree = app.ui.a11y_tree();
+    let switches = tree.iter().filter(|n| n.role == Role::Switch).count();
+    assert_eq!(switches, 2, "night light and HDR");
     assert!(
         app.view.node(Act::DisplaySelect).is_none(),
         "no arrangement with one display"

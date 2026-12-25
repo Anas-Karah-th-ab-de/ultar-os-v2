@@ -1010,11 +1010,11 @@ test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."display.lid"]
-status = "different"
-impl = "apps/ultar-settings"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "SettingsDisplay:1, SettingsDisplayLight:1"
-note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
+note = "withheld: the kernel reports no lid and cannot put the device to sleep; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 [action."display.resolution"]
 status = "different"
 impl = "apps/ultar-settings"
@@ -1220,11 +1220,11 @@ boards = "AppGrid:1"
 note = "the Store's removal dialog (store://app/<id>?action=remove; the Store holds the uninstall right); disabled for base apps"
 
 [action."display.autobrightness"]
-status = "different"
-impl = "apps/ultar-settings + settingsd display.auto_brightness (needs sensors)"
-test = "apps/ultar-settings/tests/{clicks,design_conformance,access}.rs"
+status = "missing"
+impl = "apps/ultar-settings/src/not_offered.rs"
+test = "tools/settings-e2e/tests/every_setting.rs"
 boards = "CompactDisplay:1"
-note = "new settingsd key display.auto_brightness"
+note = "withheld: the kernel reports no light sensor; a row nothing follows is not shown (OFFEN-PLAN 11.12)"
 
 [action."mobile.app"]
 status = "different"

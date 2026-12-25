@@ -198,16 +198,11 @@ app.settings.display.single = Display that stays on
 app.settings.display.night = Night light
 app.settings.display.night.sub = Warmer colours from sunset to sunrise
 app.settings.display.night.more = Night light: schedule and warmth
-app.settings.display.auto_brightness = Automatic brightness
-app.settings.display.auto_brightness.sub = Follows the light around you
 app.settings.display.remember = Remember window positions per display
 app.settings.display.remember.sub = Windows return to their display when it is connected again
 app.settings.display.bar = Show the bar
 app.settings.display.bar.primary = On the main display
 app.settings.display.bar.all = On all displays
-app.settings.display.lid = Lid closed with an external display
-app.settings.display.lid.stay_on = Keep working on the external display
-app.settings.display.lid.suspend = Suspend
 app.settings.display.summary.internal = {res} · internal display
 app.settings.display.summary.external = {res} · external display
 app.settings.display.primary = Main display
@@ -567,6 +562,8 @@ app.settings.mesh.relay.binding_refused.sub = This device is not an active devic
 app.settings.mesh.refused = Refused
 app.settings.mesh.refused.pair = Pair again
 app.settings.mesh.refused.pair.name = Pair again with { $name }
+app.settings.mesh.refused.remove = Remove
+app.settings.mesh.refused.remove.name = Remove { $name }
 app.settings.mesh.refused.expired = { $days ->
     [0] Refused: the device's certificate expired today (it holds 90 days). Pair again with a new code.
     [one] Refused: the device's certificate expired { $days } day ago (it holds 90 days). Pair again with a new code.

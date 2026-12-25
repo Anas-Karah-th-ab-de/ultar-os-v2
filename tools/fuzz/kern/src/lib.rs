@@ -29,13 +29,18 @@ pub mod devnum;
 #[rustfmt::skip]
 pub mod script;
 
+/// How the kernel reads the loader a program names (`proc/loader.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/proc/loader.rs"]
+#[rustfmt::skip]
+pub mod loader;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
 #[rustfmt::skip]
 mod le;
 
-pub use kern::ext4::{Ext4, Inode, Spool};
+pub use kern::ext4::{Ext4, Inode, Ns, Spool, Times, SECOND};
 
 /// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
 #[cfg(test)]
@@ -64,6 +69,9 @@ mod journal_tests;
 /// Links on the data disk: the path walk follows them, never the file system (N-56).
 #[cfg(test)]
 mod plain_tests;
+/// The times of files and folders: given, noted, and as Linux' tools read them.
+#[cfg(test)]
+mod times_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.
@@ -290,11 +298,21 @@ pub mod heap {
     }
 }
 
-/// Time and random numbers: fixed, so a run can be repeated.
+/// Time and random numbers: fixed, so a run can be repeated – but for the clock, which a test sets.
 pub mod syscall {
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static CLOCK: AtomicU64 = AtomicU64::new(1_765_000_000_123_456_789);
+    /// Nanoseconds since 1970.
+    pub fn wall_ns() -> u64 {
+        CLOCK.load(Relaxed)
+    }
+    /// The clock stands at `ns` now.
+    pub fn set_wall_ns(ns: u64) {
+        CLOCK.store(ns, Relaxed);
+    }
     /// Seconds since 1970.
     pub fn epoch_secs() -> u64 {
-        1_765_000_000
+        wall_ns() / 1_000_000_000
     }
     /// A random number (fixed).
     pub fn random_u64() -> u64 {

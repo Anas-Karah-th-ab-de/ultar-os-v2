@@ -1,7 +1,8 @@
 //! The files channel of a cell without a bus (apps from other systems, OFFEN-PLAN 9.6d): one
 //! connected socket between the launcher and the bridge in the cell (`ultar-wayland`), made by the
 //! launcher for exactly this start. Over it the bridge asks for what a native app asks the launcher
-//! on the bus – `launcher.pick`, `save_begin`, `save_end` – and nothing else.
+//! on the bus – `launcher.pick`, `save_begin`, `save_end` – and says when work of the person lies
+//! in the app's own folder ([`UNSAVED`]); nothing else.
 //!
 //! Every message is one frame of [`FRAME`] bytes, a line of text filled up with zeros; a descriptor
 //! travels with the first byte of its frame. The peer in the cell is the app itself: whatever is
@@ -22,6 +23,12 @@ pub const CHANNEL_ENV: &str = "ULTAR_FILES_FD";
 pub const ARRIVES: &str = "arrives";
 /// Bytes of every message.
 pub const FRAME: usize = 384;
+/// The folder in the app's data where the bridge keeps what it could not bring back into the
+/// person's file.
+pub const UNSAVED: &str = "Ultar-unsaved";
+/// The list beside it: the name of every file that was put there, a line each, until the launcher
+/// told the person ([`Ask::Kept`], the end of the cell, the next sign-in).
+pub const UNSAVED_LIST: &str = ".ultar-unsaved";
 
 /// What the bridge asks. `id` comes back with the answer.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -50,6 +57,12 @@ pub enum Ask {
         /// Whether the copy is whole.
         keep: bool,
     },
+    /// Something an earlier run left lies in [`UNSAVED`] now: the person is told what
+    /// [`UNSAVED_LIST`] names.
+    Kept {
+        /// Number of the question.
+        id: u32,
+    },
 }
 
 /// What the launcher answers.
@@ -67,7 +80,7 @@ pub enum Answer {
         /// The save.
         ticket: u64,
     },
-    /// The save ended; whether the file has the new content.
+    /// The save ended; whether the file has the new content. (To [`Ask::Kept`]: it was heard.)
     Saved(bool),
     /// Not given.
     Refused,
@@ -77,7 +90,8 @@ impl Ask {
     /// The number of the question.
     pub fn id(&self) -> u32 {
         match self {
-            Self::Pick { id, .. } | Self::Begin { id } | Self::End { id, .. } => *id,
+            Self::Pick { id, .. } | Self::Begin { id } => *id,
+            Self::End { id, .. } | Self::Kept { id } => *id,
         }
     }
 
@@ -86,6 +100,7 @@ impl Ask {
             Self::Pick { id, purpose, name } => format!("{id} pick {} {name}", purpose.word()),
             Self::Begin { id } => format!("{id} begin"),
             Self::End { id, ticket, keep } => format!("{id} end {ticket} {}", u8::from(*keep)),
+            Self::Kept { id } => format!("{id} kept"),
         }
     }
 
@@ -104,6 +119,7 @@ impl Ask {
                 })
             }
             ("begin", None, None) => Some(Self::Begin { id }),
+            ("kept", None, None) => Some(Self::Kept { id }),
             ("end", Some(ticket), Some(keep @ ("0" | "1"))) => Some(Self::End {
                 id,
                 ticket: ticket.parse().ok()?,
@@ -300,11 +316,14 @@ mod tests {
             keep: true,
         };
         cell.ask(&end, None).unwrap();
+        let kept = Ask::Kept { id: 4 };
+        cell.ask(&kept, None).unwrap();
         let (got, fd) = launcher.next_ask().unwrap().unwrap();
         assert!(got == save && fd.is_none());
         let (got, fd) = launcher.next_ask().unwrap().unwrap();
         assert!(got.id() == 2 && fd.is_some());
         assert_eq!(launcher.next_ask().unwrap().unwrap().0, end);
+        assert_eq!(launcher.next_ask().unwrap().unwrap().0, kept);
         let mut cell = cell;
         let chosen = Answer::Chosen {
             name: "a b.txt".into(),
@@ -325,6 +344,7 @@ mod tests {
             "1 pick save .hidden",
             "1 pick edit name",
             "1 end 4 2",
+            "1 kept Brief.txt",
             "x begin",
             "1 install a",
             "",

@@ -34,10 +34,7 @@ fn flow_of(call: &Call) -> Result<Flow, Outcome> {
         ));
     };
     let Some(steps) = flows::parse_steps(call.arg("steps")) else {
-        return Err(done(
-            false,
-            "steps are written as: tool arg=value; tool arg=value",
-        ));
+        return Err(done(false, flows::STEPS_FORM));
     };
     Ok(Flow {
         name: call.arg("name").trim().to_owned(),

@@ -97,3 +97,4 @@ backup.fault.damaged = Die Sicherung ist beschädigt. Richte eine neue ein, am b
 backup.fault.stopped = Abgebrochen
 backup.fault.busy = Es wird gerade schon gesichert. Versuch es gleich noch einmal.
 backup.fault.files = Auf diesem Gerät ließ sich nichts schreiben, oder die Sicherung ist beschädigt. „Prüfen“ zeigt, ob sie heil ist.
+backup.fault.memory = Gerade ist zu wenig Arbeitsspeicher frei. Schließe einige Apps und versuch es noch einmal.

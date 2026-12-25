@@ -202,16 +202,11 @@ app.settings.display.single = الشاشة التي تبقى مضاءة
 app.settings.display.night = الضوء الليلي
 app.settings.display.night.sub = ألوان أدفأ من الغروب حتى الشروق
 app.settings.display.night.more = الضوء الليلي: الجدول ودرجة الدفء
-app.settings.display.auto_brightness = السطوع التلقائي
-app.settings.display.auto_brightness.sub = يتكيّف مع الضوء من حولك
 app.settings.display.remember = تذكّر أماكن النوافذ لكل شاشة
 app.settings.display.remember.sub = تعود النوافذ إلى شاشتها عند إعادة توصيلها
 app.settings.display.bar = إظهار الشريط
 app.settings.display.bar.primary = على الشاشة الرئيسية
 app.settings.display.bar.all = على كل الشاشات
-app.settings.display.lid = عند إغلاق الغطاء مع شاشة خارجية
-app.settings.display.lid.stay_on = متابعة العمل على الشاشة الخارجية
-app.settings.display.lid.suspend = وضع السكون
 app.settings.display.summary.internal = {res} · شاشة داخلية
 app.settings.display.summary.external = {res} · شاشة خارجية
 app.settings.display.primary = الشاشة الرئيسية
@@ -575,6 +570,8 @@ app.settings.mesh.relay.binding_refused.sub = هذا الجهاز ليس جها�
 app.settings.mesh.refused = مرفوض
 app.settings.mesh.refused.pair = إعادة الإقران
 app.settings.mesh.refused.pair.name = إعادة الإقران مع { $name }
+app.settings.mesh.refused.remove = إزالة
+app.settings.mesh.refused.remove.name = إزالة { $name }
 app.settings.mesh.refused.expired = { $days ->
     [zero] رُفض: انتهت شهادة الجهاز اليوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
     [one] رُفض: انتهت شهادة الجهاز قبل يوم واحد (تصلح 90 يوماً). أعد الإقران برمز جديد.

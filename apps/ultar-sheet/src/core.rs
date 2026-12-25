@@ -390,8 +390,8 @@ impl Core {
             'y' => {
                 self.redo();
             }
-            'c' => return Fx::Copy(self.copy()),
-            'x' => return Fx::Copy(self.cut()),
+            'c' => return self.copy().map_or(Fx::None, Fx::Copy),
+            'x' => return self.cut().map_or(Fx::None, Fx::Copy),
             'v' => return Fx::Paste,
             'a' => {
                 let ext = self.book.sheet().extent();

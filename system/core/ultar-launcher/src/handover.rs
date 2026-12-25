@@ -188,6 +188,8 @@ struct Saving {
 struct Saves {
     last: u64,
     open: Vec<Saving>,
+    /// Whose save ended a moment ago.
+    ended: Vec<(String, Instant)>,
 }
 
 /// A file the person chose to be sent: open, until its sender takes it.

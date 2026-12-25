@@ -4,12 +4,16 @@
 
 use std::path::Path;
 use ultar_office::code::{self, Enc, Eol};
-use ultar_office::sheet::{self, Workbook};
+use ultar_office::csv::{self, separator};
+use ultar_office::sheet::Workbook;
 use ultar_office::sheet_refs::{MAX_COLS, MAX_ROWS};
 use ultar_office::xlsx;
 
-/// Largest file opened (a bigger one stays closed with a message).
+/// Largest file of delimited text opened (a bigger one stays closed with a message).
 pub const MAX_BYTES: u64 = 64 * 1024 * 1024;
+/// Largest `.xlsx` opened: what is saved of the largest text fits, also when nothing of it can be
+/// packed.
+const MAX_XLSX: u64 = 2 * MAX_BYTES;
 
 /// Why a file could not be opened or saved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,27 +120,17 @@ pub struct Opened {
     pub lossy: Vec<&'static str>,
 }
 
-/// The separator of delimited text: the one that is most frequent in the first line.
-fn separator(text: &str) -> char {
-    let first = text
-        .trim_start_matches('\u{feff}')
-        .lines()
-        .next()
-        .unwrap_or("");
-    let best = [';', '\t', ',']
-        .into_iter()
-        .max_by_key(|c| first.matches(*c).count())
-        .unwrap_or(',');
-    if first.matches(best).count() == 0 {
-        ','
-    } else {
-        best
+/// The largest file called `name` that is opened.
+pub(crate) fn largest(name: &Path) -> u64 {
+    match Format::of_name(name).is_text() {
+        true => MAX_BYTES,
+        false => MAX_XLSX,
     }
 }
 
 /// Reads a workbook from bytes; `name` decides between `.xlsx` and delimited text.
 pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
-    if bytes.len() as u64 > MAX_BYTES {
+    if bytes.len() as u64 > largest(name) {
         return Err(DocError::TooBig);
     }
     if !Format::of_name(name).is_text() {
@@ -152,10 +146,7 @@ pub fn read_bytes(name: &Path, bytes: &[u8]) -> Result<Opened, DocError> {
         };
     }
     let (text, enc, eol) = code::decode(bytes);
-    let mut sh = sheet::read_csv(&text);
-    if sh.cells.len() > xlsx::MAX_CELLS {
-        return Err(DocError::TooBig);
-    }
+    let mut sh = csv::read_csv_within(&text, xlsx::MAX_CELLS).ok_or(DocError::TooBig)?;
     sh.name = name
         .file_stem()
         .map(|s| s.to_string_lossy().chars().take(31).collect::<String>())
@@ -182,16 +173,17 @@ pub fn storable(name: &str) -> bool {
 /// Reads a workbook from the open `file` called `name` (a file that was handed over by
 /// the system picker: there is no path to it).
 pub fn read_from(file: &mut impl std::io::Read, name: &str) -> Result<Opened, DocError> {
-    let bytes = ultar_pick::read_bounded(file, MAX_BYTES)
+    let name = Path::new(name);
+    let bytes = ultar_pick::read_bounded(file, largest(name))
         .map_err(|e| DocError::of(&e))?
         .ok_or(DocError::TooBig)?;
-    read_bytes(Path::new(name), &bytes)
+    read_bytes(name, &bytes)
 }
 
 /// Opens `path`.
 pub fn open(path: &Path) -> Result<Opened, DocError> {
     let size = std::fs::metadata(path).map_err(|e| DocError::of(&e))?.len();
-    if size > MAX_BYTES {
+    if size > largest(path) {
         return Err(DocError::TooBig);
     }
     // taken before reading: a write in between is asked about, never lost
@@ -229,7 +221,10 @@ pub fn write_bytes(
     match format {
         Format::Xlsx if !fits(wb) => Err(DocError::TooBig),
         Format::Xlsx => {
-            let bytes = xlsx::write(wb).map_err(|_| DocError::Io)?;
+            let bytes = xlsx::write(wb).map_err(|e| match e == xlsx::TOO_LARGE {
+                true => DocError::TooBig,
+                false => DocError::Io,
+            })?;
             Ok((
                 bytes,
                 Saved {
@@ -239,11 +234,12 @@ pub fn write_bytes(
             ))
         }
         Format::Csv { enc, sep, eol } => {
-            let text = sheet::write_csv(wb, active, sep);
+            let text = csv::write_csv(wb, active, sep).ok_or(DocError::TooBig)?;
             let mut enc_used = enc;
             let mut bytes = code::encode(&text, enc, eol);
             // a character the old encoding cannot hold must not turn into a replacement
-            let faithful = code::decode(&bytes).0.replace("\r\n", "\n") == text;
+            let old = matches!(enc, Enc::Win1252 | Enc::Win1256);
+            let faithful = !old || code::decode(&bytes).0 == text;
             let mut changed = None;
             if !faithful {
                 enc_used = Enc::Utf8Bom;
@@ -389,6 +385,12 @@ mod tests {
         assert!(write_bytes(&wb, Format::Xlsx, 0).is_ok());
         wb.sheets[0].set(MAX_ROWS, 0, "one more");
         let refused = write_bytes(&wb, Format::Xlsx, 0).unwrap_err();
+        assert_eq!(refused, DocError::TooBig);
+        // as text it keeps every row, but not a sheet with one cell in its last corner
+        let (bytes, _) = write_bytes(&wb, Format::csv(','), 0).unwrap();
+        assert!(bytes.ends_with(b"last,\r\none more,\r\n"));
+        wb.sheets[0].set(MAX_ROWS - 1, MAX_COLS - 1, "corner");
+        let refused = write_bytes(&wb, Format::csv(','), 0).unwrap_err();
         assert_eq!(refused, DocError::TooBig);
     }
 

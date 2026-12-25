@@ -58,6 +58,8 @@ pub struct OutputManagement {
     pub app_ease: Option<ultar_surface::proto::AppEase>,
     /// Brightness and colours of the displays (`picture.rs`).
     pub pictures: super::picture::Pictures,
+    /// The windows of displays that are gone (`homes.rs`).
+    pub(super) homes: super::homes::Homes,
 }
 
 impl State {

@@ -1,10 +1,12 @@
 // Befehle über die serielle Leitung (115200 Baud), je Zeile einer; Antwort „OK <zeile>“ oder „FEHLER <grund>“, nach dem Start „BEREIT“:
 //   P                             da?
 //   T <text>  K <taste>[+<taste>]  M <dx> <dy>  C [l|r]  D  W <rad>     Tastatur und Maus am USB
-//   U <0|1|2>                     neu anmelden: 0 nur Tastatur und Maus, 1 dazu Kamera mit Mikrofon (MJPEG), 2 ebenso (nur unkomprimiert)
+//   U <0-3>                       neu anmelden: 0 nur Tastatur und Maus, 1 dazu Kamera mit Mikrofon (MJPEG), 2 ebenso (nur unkomprimiert), 3 dazu Headset
 //   J <länge> <crc32>, dann base64-Zeilen    Bild vor die Linse (JPEG 640x480, tools/bios-fern/bild.py); J 0: das Testbild
 //   V                             Stand
 //   BT …                          Tastatur und Maus über Bluetooth (funk.c)
+//   TON …                         was das Headset hört, was das Mikrofon liefert (ton.c)
+//   WLAN …                        eigenes WLAN zum Prüfen oder Gast in einem fremden (wlan.c)
 #include "pruefgeraet.h"
 #include "driver/uart.h"
 #include "esp_rom_crc.h"
@@ -30,6 +32,17 @@ uint32_t merke(const char *name, uint32_t sonst) {
 void merken(const char *name, uint32_t wert) {
   if (merke(name, ~wert) == wert) return;
   nvs_set_u32(gemerkt, name, wert);
+  nvs_commit(gemerkt);
+}
+
+const char *merke_text(const char *name, const char *sonst, char *aus, size_t n) {
+  size_t l = n;
+  if (nvs_get_str(gemerkt, name, aus, &l) != ESP_OK) snprintf(aus, n, "%s", sonst);
+  return aus;
+}
+
+void merken_text(const char *name, const char *wert) {
+  nvs_set_str(gemerkt, name, wert);
   nvs_commit(gemerkt);
 }
 
@@ -78,13 +91,15 @@ static const char *bild(const char *rest) {
 static const char *ausfuehren(const char *z, char *aus, size_t n) {
   const char *rest = z[1] ? z + 2 : "";
   if (!strncmp(z, "BT ", 3)) return funk(z + 3, aus, n) ? NULL : aus;
+  if (!strncmp(z, "TON ", 4)) return ton(z + 4, aus, n) ? NULL : aus;
+  if (!strncmp(z, "WLAN ", 5)) return wlan(z + 5, aus, n) ? NULL : aus;
   if (z[1] && z[1] != ' ') return "unbekannt";
   switch (z[0]) {
   case 'P': return NULL;
   case 'T': case 'K': case 'M': case 'C': case 'D': case 'W': return eingabe(usb_senden, z[0], rest) ? NULL : "am USB nicht angenommen";
   case 'J': return bild(rest);
   case 'U':
-    if (*rest < '0' || *rest >= '0' + ARTEN) return "U 0, 1 oder 2";
+    if (*rest < '0' || *rest >= '0' + ARTEN) return "U 0 bis 3";
     merken("art", *rest - '0');
     usb_art(*rest - '0');
     return NULL;
@@ -97,7 +112,7 @@ static const char *ausfuehren(const char *z, char *aus, size_t n) {
 }
 
 void app_main(void) {
-  static char z[ZEILE_MAX], aus[256];
+  static char z[ZEILE_MAX], aus[768];
   const uart_config_t c = {.baud_rate = 115200, .data_bits = UART_DATA_8_BITS, .parity = UART_PARITY_DISABLE, .stop_bits = UART_STOP_BITS_1, .source_clk = UART_SCLK_DEFAULT};
   ESP_ERROR_CHECK(uart_driver_install(LEITUNG, EMPFANG, 0, 0, NULL, 0));
   ESP_ERROR_CHECK(uart_param_config(LEITUNG, &c));
@@ -110,6 +125,7 @@ void app_main(void) {
   ton_start();
   usb_start(merke("art", NUR_EINGABE) % ARTEN);
   funk_start();
+  wlan_start();
   sagen("BEREIT", "");
   for (;;) {
     if (!zeile(z, portMAX_DELAY) || !z[0]) continue;

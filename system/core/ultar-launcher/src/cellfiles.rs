@@ -11,7 +11,7 @@
 use crate::handover::{CellAsker, Handover};
 use crate::instances::Key;
 use crate::launcher::{lock, Launcher};
-use crate::rightsfile::bus_identity;
+use crate::rightsfile::app_identity;
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::{mpsc, Arc, Mutex};
@@ -51,17 +51,19 @@ pub(crate) fn has_channel(key: &Key) -> bool {
     key.1 == Role::Ui && crate::foreign::is_foreign_id(&key.0)
 }
 
-/// Answers the questions of one cell until it closes its end. `pick` asks the person.
+/// Answers the questions of one cell until it closes its end. `pick` asks the person; `kept`
+/// tells them what an earlier run left in the app's folder, once for this start.
 pub fn answer_cell(
     stream: UnixStream,
     caller: &str,
     handover: &Handover,
     pick: &dyn Fn(ultar_bus::messages::filepick::Purpose, String, CellAsker),
+    kept: &dyn Fn(),
 ) {
     if stream.set_nonblocking(true).is_err() {
         return;
     }
-    let mut channel = Channel::new(stream);
+    let (mut channel, mut told) = (Channel::new(stream), false);
     loop {
         match ultar_sys::poll_readable(&[channel.stream().as_fd()], None) {
             Ok(ready) if ready.first() == Some(&true) => {}
@@ -99,6 +101,12 @@ pub fn answer_cell(
                     asker.say(&Answer::Refused, None);
                 }
             },
+            Ask::Kept { .. } => {
+                asker.say(&Answer::Saved(true), None);
+                if !std::mem::replace(&mut told, true) {
+                    kept();
+                }
+            }
         }
         std::thread::sleep(PAUSE);
     }
@@ -109,14 +117,13 @@ impl Launcher {
     /// Serves the channel of the app `key` on a thread of its own, which ends with the cell.
     pub(crate) fn serve_cell(self: &Arc<Self>, key: &Key, stream: Option<UnixStream>) {
         let Some(stream) = stream else { return };
-        let launcher = Arc::clone(self);
-        let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str()).to_owned();
+        let (launcher, app) = (Arc::clone(self), key.0.clone());
         // without the thread the channel closes: the bridge says "not available"
         let _ = std::thread::Builder::new()
             .name("ultar-launcher-files".into())
             .stack_size(256 * 1024)
             .spawn(move || {
-                let caller = bus_identity(&app);
+                let caller = app_identity(&app);
                 answer_cell(
                     stream,
                     &caller,
@@ -124,6 +131,7 @@ impl Launcher {
                     &|purpose, name, asker| {
                         launcher.pick_for_cell(&caller, purpose, name, asker);
                     },
+                    &|| launcher.tell_unsaved_aside(&app),
                 );
             });
     }

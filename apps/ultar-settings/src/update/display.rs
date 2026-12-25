@@ -33,7 +33,6 @@ pub fn owns(act: Act) -> bool {
             | Act::DisplayNightlightMore
             | Act::DisplayRemember
             | Act::DisplayBar
-            | Act::DisplayLid
             | Act::DisplayMakePrimary
             | Act::DisplayResolution
             | Act::DisplayScale
@@ -42,7 +41,6 @@ pub fn owns(act: Act) -> bool {
             | Act::DisplayHdr
             | Act::DisplayProfile
             | Act::DisplayBrightness
-            | Act::DisplayAutoBrightness
             | Act::NightSchedule
             | Act::NightWarmth
             | Act::NightBack
@@ -87,7 +85,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, node: NodeId, kind: ActionKind) -> Outc
     }
 }
 
-/// The page-wide rows (night light page, remember, bar, lid, automatic brightness).
+/// The page-wide rows (night light page, remember, bar).
 fn general(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     use ActionKind::{Selected, Toggled, ValueChanged};
     match (act, kind) {
@@ -121,19 +119,6 @@ fn general(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
             c.state.display.bar_all = i == 1;
             let v = if i == 1 { "all" } else { "primary" };
             set(c, "bar.displays", SettingValue::Text(v.to_owned()))
-        }
-        (Act::DisplayLid, Selected(i)) => {
-            c.state.display.lid_stay = i == 0;
-            let v = if i == 0 { "stay_on" } else { "suspend" };
-            set(
-                c,
-                "display.lid_close_with_external",
-                SettingValue::Text(v.to_owned()),
-            )
-        }
-        (Act::DisplayAutoBrightness, Toggled(on)) => {
-            c.state.display.auto_brightness = Some(on);
-            set(c, "display.auto_brightness", SettingValue::Flag(on))
         }
         _ => Outcome::default(),
     }

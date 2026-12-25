@@ -8,6 +8,7 @@ use crate::icon::{IconId, QuarterTurns};
 use crate::paint::Painter;
 use crate::text::{TextAlign, Weight};
 use crate::tokens::{size, ColorRole, InputMode, Radius, Space};
+use ultar_i18n::Direction;
 
 /// Most options visible at once; longer lists scroll.
 pub const MAX_VISIBLE_OPTIONS: usize = 6;
@@ -56,6 +57,22 @@ impl PopupView {
             self.rect.w - 2.0 * pad,
             self.row_height,
         ))
+    }
+
+    /// Makes the list `width` wide when its field is narrower: from the field's start edge on, or,
+    /// where that would leave the surface (`room` wide), up to its end edge.
+    pub(crate) fn widen(&mut self, width: f32, room: f32, direction: Direction) {
+        let field = self.rect;
+        let width = width.min(room).max(field.w);
+        let (left, right) = (field.x, field.right() - width);
+        let sides = match direction {
+            Direction::Ltr => [left, right],
+            Direction::Rtl => [right, left],
+        };
+        let inside = |x: &f32| *x >= 0.0 && *x + width <= room;
+        let x = sides.into_iter().find(inside);
+        self.rect.x = x.unwrap_or_else(|| left.min(room - width).max(0.0));
+        self.rect.w = width;
     }
 
     /// The option under `pos`.
@@ -239,6 +256,27 @@ impl Select {
         }
     }
 
+    /// The width the list needs to show every option in full: the check mark's slot, the heavier
+    /// letters of the chosen one, a reason behind its option.
+    pub(crate) fn popup_width(&self, cx: &mut MeasureCx<'_>) -> f32 {
+        let mut widest = 0.0f32;
+        for (i, option) in self.options.iter().enumerate() {
+            let weight = if i == self.selected {
+                Weight::Semibold
+            } else {
+                Weight::Regular
+            };
+            let spec = style::CONTROL_TEXT.weight(weight);
+            let mut row = cx.text_size(option, spec, None).w;
+            if let Some(reason) = self.reason(i) {
+                row += Space::S8.points() + cx.text_size(reason, style::SMALL_TEXT, None).w;
+            }
+            widest = widest.max(row);
+        }
+        let around = 2.0 * (POPUP_PAD.points() + Space::S8.points());
+        widest + around + CHEVRON + CHEVRON_GAP.points()
+    }
+
     /// The reason an option is not available, at the end of its row (12, `text_muted`);
     /// `inner` loses that part.
     fn paint_reason(&self, p: &mut Painter<'_>, cx: &PaintCx<'_>, inner: &mut Rect, index: usize) {
@@ -354,6 +392,26 @@ mod tests {
         assert!(up.rect.y >= 0.0 && up.rect.bottom() < lower_field.y);
         let tiny = select(6).popup(top_field, Size::new(target, target), mode, 0);
         assert_eq!(tiny.count, 1, "never less than one row");
+    }
+
+    #[test]
+    fn a_wider_list_stays_on_the_surface() {
+        let mode = InputMode::Pointer;
+        let room = Size::new(300.0, 400.0);
+        let at = |x: f32, width: f32, direction: Direction| {
+            let field = Rect::new(x, 0.0, 100.0, 32.0);
+            let mut view = select(3).popup(field, room, mode, 0);
+            view.widen(width, room.w, direction);
+            (view.rect.x, view.rect.w)
+        };
+        let (ltr, rtl) = (Direction::Ltr, Direction::Rtl);
+        assert_eq!(at(20.0, 60.0, ltr), (20.0, 100.0), "as wide as its field");
+        assert_eq!(at(20.0, 180.0, ltr), (20.0, 180.0));
+        assert_eq!(at(190.0, 180.0, ltr), (110.0, 180.0), "up to the field's end");
+        assert_eq!(at(190.0, 180.0, rtl), (110.0, 180.0));
+        assert_eq!(at(20.0, 180.0, rtl), (20.0, 180.0));
+        assert_eq!(at(100.0, 250.0, ltr), (50.0, 250.0), "beside its field");
+        assert_eq!(at(100.0, 900.0, rtl), (0.0, 300.0), "never wider than it");
     }
 
     #[test]

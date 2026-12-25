@@ -175,6 +175,27 @@ fn a_strange_name_turns_nothing_round() {
     assert_eq!(isolate(&whole), format!("\u{2068}{whole}\u{2069}"));
 }
 
+/// A mark of direction turns nothing round itself, but it puts the parts of a name in another
+/// order: `exe.Bild.jpg` is a program. In a name it is seen.
+#[test]
+fn a_mark_nobody_sees_is_seen_in_a_name() {
+    let mut e = engine();
+    let mut shown = |name: &str| visual(&e.layout(&isolate(name), &en(), None));
+    for mark in ['\u{200F}', '\u{61C}'] {
+        let name = format!("{mark}Bild.jpg{mark}.exe");
+        assert_eq!(shown(&name), "exe.Bild.jpg");
+        assert_eq!(shown(&plain_name(&name)), "\u{FFFD}Bild.jpg\u{FFFD}.exe");
+    }
+    assert_eq!(plain_name("صورة\u{200E}.jpg"), "صورة\u{FFFD}.jpg");
+    assert_eq!(plain_name("a\u{202E}gpj.exe"), "a\u{FFFD}gpj.exe");
+    // the rest of the name would stand in a line of its own
+    assert_eq!(plain_name("Bild.jpg\n.exe"), "Bild.jpg\u{FFFD}.exe");
+    // a name without them is the same, with the joiners of Persian and of an emoji in it
+    for name in ["صورة 1.jpg", "می\u{200C}خواهم.txt", "👩\u{200D}💻.png", "a – b.txt"] {
+        assert!(matches!(plain_name(name), std::borrow::Cow::Borrowed(n) if n == name));
+    }
+}
+
 #[test]
 fn mixed_arabic_and_latin_runs() {
     let mut e = engine();

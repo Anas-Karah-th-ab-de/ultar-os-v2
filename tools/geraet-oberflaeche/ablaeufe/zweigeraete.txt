@@ -1,13 +1,13 @@
-# Zwei Geräte mit dem Gerätepaket im selben Netz (OFFEN-PLAN 5.12, 6.1d, 6.2, 6.3d, 6.4, 6.7, 6.10, 11.18; dazu das Dateisystem des anderen, 9.6)
-# In den VMs am G1: beide mit „sitzung 6 br“ (zweite Karte an derselben Brücke), dann  gui.ps1 vm3+vm4 zweigeraete vor 6.2 6.1d 9.6 6.10 6.4 11.18 6.7 6.3d weg
+# Zwei Geräte mit dem Gerätepaket im selben Netz (OFFEN-PLAN 5.12, 6.1d, 6.2, 6.3d, 6.4, 6.7, 6.8, 6.10, 11.18; dazu das Dateisystem des anderen, 9.6)
+# In den VMs am G1: beide mit „sitzung 6 br“ (zweite Karte an derselben Brücke), dann  gui.ps1 vm3+vm4 zweigeraete vor 6.2 6.1d 9.6 6.10 6.4 11.18 6.7 6.8 6.3d weg
 # a = erstes Gerät (heißt hier „Arbeitsplatz“), b = zweites („Wohnzimmer“); jeder Abschnitt beginnt bei a, „ziel b“ wechselt. „vor“ und „6.2“ zuerst,
-# „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „6.2n“ und „5.12“ werden einzeln aufgerufen, siehe dort.
+# „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „6.2n“, „6.8“ und „5.12“ brauchen eine Vorbereitung, siehe dort.
 # Mit echten Geräten: Kabel und WLAN mischen (ein Gerät am Kabel, eines im WLAN desselben Hauses), damit auch dieser Weg belegt ist.
-# Nicht dabei: 6.8 (ein Anruf im Verbund braucht ein Telefon mit Karte oder ein Konto) und der Weg über Relais (Konto-Server).
+# Nicht dabei: der Weg über Relais (Konto-Server).
 
 == vor Namen, Dateien, Verbund an, keine alte Kopplung
 anmelden
-root! usettings set sharing.device_name Arbeitsplatz
+root! usettings set sharing.device_name arbeitsplatz
 root! d=/data/ultar/areas; rm -rf $d/documents/Zweigeraete $d/downloads/Karte*.bin $d/downloads/Plan*.txt $d/downloads/Neues*Dokument*; mkdir -p $d/documents/Zweigeraete; head -c 3000000 /dev/urandom > $d/documents/Zweigeraete/Karte.bin; chown -R $(stat -c %u:%g $d/documents) $d/documents/Zweigeraete; chmod -R g+rwX $d/documents/Zweigeraete
 app settings settings://mesh
 warte Deine eigenen Geräte finden sich :: 60
@@ -21,7 +21,7 @@ wenn Kopplung mit diesem Gerät aufheben :: klick =Kopplung aufheben #1
 foto a
 ziel b
 anmelden
-root! usettings set sharing.device_name Wohnzimmer
+root! usettings set sharing.device_name wohnzimmer
 root! d=/data/ultar/areas; rm -rf $d/documents/Reiseplan $d/downloads/Karte*.bin $d/downloads/Plan*.txt $d/downloads/Neues*Dokument*; mkdir -p $d/documents/Reiseplan; echo "Zug um 7 Uhr" > $d/documents/Reiseplan/Plan.txt; chown -R $(stat -c %u:%g $d/documents) $d/documents/Reiseplan; chmod -R g+rwX $d/documents/Reiseplan
 app settings settings://mesh
 warte Deine eigenen Geräte finden sich :: 60
@@ -65,15 +65,15 @@ weg Oder die Zahl eintippen :: 30
 warte Ende-zu-Ende :: 40
 da Arbeitsplatz
 foto b-gekoppelt
-# (nach dem Koppeln darf das andere Gerät anbieten und senden; Zwischenablage und Steuern schaltet die Person an jedem Gerät ein)
-fehlt =Steuern
+# (nach dem Koppeln darf das andere Gerät anbieten und senden; Zwischenablage und Steuern schaltet die Person an jedem Gerät ein.
+# Die Schildchen „Verbunden“, „Ende-zu-Ende verschlüsselt“, „Dateien“ … liest die Texterkennung als eine Zeile, darum hier ohne „=“.)
+fehlt Zwischenablage
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
 klick Dieses Gerät steuern >0.9615
 klick Zurück zum Verbund
-warte =Steuern :: 20
-da =Zwischenablage
+warte Zwischenablage Steuern :: 20
 foto b-rechte
 ziel a
 klick Ende-zu-Ende @0,-40
@@ -81,8 +81,7 @@ warte Was dieses Gerät darf :: 20
 klick Kopierter Text und Bilder >0.9615
 klick Dieses Gerät steuern >0.9615
 klick Zurück zum Verbund
-warte =Steuern :: 20
-da =Zwischenablage
+warte Zwischenablage Steuern :: 20
 foto a-rechte
 
 == 6.1d Dateien in beide Richtungen, byte-gleich; „Ablehnen“ legt nichts ab
@@ -301,6 +300,70 @@ warte Zeile 1, Spalte 1 :: 40
 fehlt Persönlicher
 foto a-fenster
 
+== 6.8 Ein Anruf am Telefon klingelt hier: annehmen, Ton in beide Richtungen, Auflegen von beiden Seiten, Videoanruf, Ablehnen
+# a ist das Telefon: sein Anrufdienst macht so lange der „anrufleitung“ Platz (tools/calls-e2e: der echte Dienst mit einer Leitung, auf der jemand anruft,
+# und einer Stimme, die eine Melodie spielt). Sie steckt im Paket in proben/verbund-proben.tgz und muss auf a unter /data/ultar/entwickler-heim/leitung liegen,
+# z. B.  vmlege.ps1 vm3 /root/wk-prod/proben/g1c leitung . Echo, Freisprechen und die Verzögerung im Raum hört nur ein Mensch vor zwei echten Geräten.
+root! test -x /data/ultar/entwickler-heim/leitung/anrufleitung
+app settings settings://mesh
+warte Ende-zu-Ende :: 60
+taste super+hoch
+pause 1
+klick Ende-zu-Ende @0,-40
+warte Was dieses Gerät darf :: 20
+rolle 0.6 0.6 -20
+klick Anrufe und Ton >0.9615
+klick Zurück zum Verbund
+warte Anrufe :: 20
+ziel b
+app settings settings://mesh
+warte Ende-zu-Ende :: 60
+taste super+hoch
+pause 1
+klick Ende-zu-Ende @0,-40
+warte Was dieses Gerät darf :: 20
+rolle 0.6 0.6 -20
+klick Anrufe und Ton >0.9615
+klick Zurück zum Verbund
+warte Anrufe :: 20
+neu
+ziel a
+root! uinit stop call
+root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 60 > /tmp/anruf.log 2>&1 < /dev/null &)
+ziel b
+warte Eingehender Anruf von Samer :: 30
+da Auf Arbeitsplatz
+foto b-klingelt
+klick =Annehmen
+warte Im Gespräch mit Samer :: 20
+da Der Ton läuft über Arbeitsplatz
+pause 5
+foto b-gespraech
+klick =Auflegen
+weg Im Gespräch mit Samer :: 20
+ziel a
+# (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
+root? gehoert [1-9]\d\d :: sleep 2; cat /tmp/anruf.log
+root? aufgelegt drueben :: tail -1 /tmp/anruf.log
+root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer video 6 > /tmp/anruf.log 2>&1 < /dev/null &)
+ziel b
+warte Videoanruf von Samer :: 30
+da die Kamera bleibt aus
+foto b-video
+klick =Annehmen
+warte Im Gespräch mit Samer :: 20
+weg Im Gespräch mit Samer :: 40
+ziel a
+root? aufgelegt hier :: tail -1 /tmp/anruf.log
+root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 6 > /tmp/anruf.log 2>&1 < /dev/null &)
+ziel b
+warte Eingehender Anruf von Samer :: 30
+klick =Ablehnen
+weg Eingehender Anruf von Samer :: 15
+ziel a
+root? abgelehnt :: sleep 1; tail -1 /tmp/anruf.log
+root uinit start call
+
 == 6.2n Nach dem Neustart eines Geräts von selbst wieder verbunden
 # vorher b neu starten: in der VM  probe-vm.sh vm4 ende, dann vm4 sitzung 6 br ; am Gerät über das Startmenü. a läuft weiter.
 anmelden
@@ -309,13 +372,13 @@ anmelden
 app settings settings://mesh
 warte Ende-zu-Ende :: 120
 da Arbeitsplatz
-da =Verbunden
+da Verbunden Ende-zu-Ende
 foto b
 ziel a
 app settings settings://mesh
 warte Ende-zu-Ende :: 60
 da Wohnzimmer
-da =Verbunden
+da Verbunden Ende-zu-Ende
 foto a
 ziel b
 root rm -f /data/ultar/areas/downloads/Karte*.bin
@@ -354,7 +417,7 @@ ziel b
 warte Abgewiesen :: 40
 da auf dem anderen Gerät entfernt
 da Erneut koppeln
-fehlt =Verbunden
+fehlt Verbunden Ende-zu-Ende
 foto b-abgewiesen
 neu
 app files files://documents/

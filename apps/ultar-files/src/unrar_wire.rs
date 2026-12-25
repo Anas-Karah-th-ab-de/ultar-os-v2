@@ -8,7 +8,7 @@
 //!
 //! | Tag | Frame | Body (little-endian) |
 //! |---|---|---|
-//! | `H` | [`Frame::Entry`] | kind `u8`, size `u64`, packed size `u64`, name length `u16`, name |
+//! | `H` | [`Frame::Entry`] | kind `u8`, size `u64`, packed size `u64`, [`Written`] (kind `u8`, `i64`), name length `u16`, name |
 //! | `D` | [`Frame::Data`] | length `u32` (at most [`MAX_DATA`]), bytes |
 //! | `E` | [`Frame::End`] | – (the entry's data was complete and its checksum right) |
 //! | `X` | [`Frame::Fail`] | reason `u8` |
@@ -34,6 +34,19 @@ pub enum Kind {
     Link,
     /// A file that needs a password (shown in a look into the archive).
     Locked,
+}
+
+/// When an entry was last written, as the archive says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Written {
+    /// Not said.
+    Unknown,
+    /// Seconds since 1970.
+    At(i64),
+    /// The same by the clock of the computer it was packed on.
+    Clock(i64),
+    /// A date (upper half) and time as DOS wrote them, by that clock.
+    Dos(u32),
 }
 
 /// Why the unpacker stopped.
@@ -64,6 +77,8 @@ pub enum Frame {
         size: u64,
         /// Size in the archive (bytes), for the progress.
         packed: u64,
+        /// Its date.
+        written: Written,
         /// Its path inside the archive, as the archive says (`/`-separated).
         name: Vec<u8>,
     },
@@ -93,6 +108,27 @@ impl Kind {
             1 => Kind::Folder,
             2 => Kind::Link,
             3 => Kind::Locked,
+            _ => return None,
+        })
+    }
+}
+
+impl Written {
+    fn code(self) -> (u8, i64) {
+        match self {
+            Written::Unknown => (0, 0),
+            Written::At(seconds) => (1, seconds),
+            Written::Clock(seconds) => (2, seconds),
+            Written::Dos(stamp) => (3, i64::from(stamp)),
+        }
+    }
+
+    fn from_code(code: u8, at: i64) -> Option<Self> {
+        Some(match code {
+            0 => Written::Unknown,
+            1 => Written::At(at),
+            2 => Written::Clock(at),
+            3 => Written::Dos(u32::try_from(at).ok()?),
             _ => return None,
         })
     }
@@ -135,16 +171,20 @@ pub fn write_frame(w: &mut dyn Write, frame: &Frame) -> io::Result<()> {
             kind,
             size,
             packed,
+            written,
             name,
         } => {
             if name.len() > MAX_NAME {
                 return Err(bad("name too long"));
             }
-            let mut head = Vec::with_capacity(20 + name.len());
+            let mut head = Vec::with_capacity(29 + name.len());
             head.push(b'H');
             head.push(kind.code());
             head.extend_from_slice(&size.to_le_bytes());
             head.extend_from_slice(&packed.to_le_bytes());
+            let (code, at) = written.code();
+            head.push(code);
+            head.extend_from_slice(&at.to_le_bytes());
             head.extend_from_slice(&(name.len() as u16).to_le_bytes());
             head.extend_from_slice(name);
             w.write_all(&head)
@@ -197,6 +237,9 @@ pub fn read_frame(r: &mut dyn Read) -> io::Result<Frame> {
             let kind = Kind::from_code(byte(r)?).ok_or_else(|| bad("entry kind"))?;
             let size = u64_of(r)?;
             let packed = u64_of(r)?;
+            let code = byte(r)?;
+            let at = u64_of(r)?.cast_signed();
+            let written = Written::from_code(code, at).ok_or_else(|| bad("date"))?;
             let len = usize::from(u16_of(r)?);
             if len > MAX_NAME {
                 return Err(bad("name too long"));
@@ -207,6 +250,7 @@ pub fn read_frame(r: &mut dyn Read) -> io::Result<Frame> {
                 kind,
                 size,
                 packed,
+                written,
                 name,
             }
         }
@@ -260,6 +304,7 @@ mod tests {
                 kind: Kind::File,
                 size: 7,
                 packed: 5,
+                written: Written::At(-7),
                 name: "a/ب.txt".as_bytes().to_vec(),
             },
             Frame::Data(b"1234567".to_vec()),
@@ -268,7 +313,15 @@ mod tests {
                 kind: Kind::Link,
                 size: 0,
                 packed: 0,
+                written: Written::Dos(u32::MAX),
                 name: b"l".to_vec(),
+            },
+            Frame::Entry {
+                kind: Kind::Folder,
+                size: 0,
+                packed: 0,
+                written: Written::Unknown,
+                name: b"o".to_vec(),
             },
             Frame::Fail(Failure::BadPassword),
             Frame::Done,
@@ -292,8 +345,13 @@ mod tests {
         assert!(read_frame(&mut &b"Q"[..]).is_err());
         assert!(read_frame(&mut &[b'H', 9][..]).is_err());
         assert!(read_frame(&mut &[b'X', 99][..]).is_err());
+        let mut odd = vec![b'H', 0];
+        odd.extend_from_slice(&[0u8; 16]);
+        odd.extend_from_slice(&[4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        // (a kind of date nobody knows)
+        assert!(read_frame(&mut &odd[..]).is_err());
         let mut long = vec![b'H', 0];
-        long.extend_from_slice(&[0u8; 16]);
+        long.extend_from_slice(&[0u8; 25]);
         long.extend_from_slice(&((MAX_NAME as u16) + 1).to_le_bytes());
         assert!(read_frame(&mut &long[..]).is_err());
     }

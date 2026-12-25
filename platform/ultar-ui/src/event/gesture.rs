@@ -126,32 +126,6 @@ impl Ui {
         grab.filter(out).map(|g| g.node)
     }
 
-    /// A row or item of a multi-selection that is dragged takes all marked ones with it; one that
-    /// is not marked goes alone: it becomes the chosen one.
-    fn choose_dragged(&mut self, grab: &Grab, out: &mut Vec<Action>) {
-        let id = grab.node;
-        match self.widget(id) {
-            Some(Widget::Table(table)) => {
-                let row = grab.part.map(TablePart::decode);
-                if matches!(row, Some(TablePart::Row(r)) if !table.is_selected(r)) {
-                    self.activate_table(id, grab.part, out);
-                }
-            }
-            Some(Widget::ListItem(item)) if !item.selected => {
-                let list = self.nodes[id.index()].parent;
-                let multi =
-                    |l: &NodeId| matches!(self.widget(*l), Some(Widget::List(l)) if l.multi);
-                let Some(list) = list.filter(multi) else {
-                    return;
-                };
-                if self.set_item_selected(id, true).is_ok() {
-                    out.push(act(list, ActionKind::SelectionChanged));
-                }
-            }
-            _ => {}
-        }
-    }
-
     /// A finger went down: it may become a long press.
     pub(crate) fn watch_long_press(&mut self, touch: u64, pos: Point) {
         let since = self.now_ms;
@@ -186,7 +160,7 @@ impl Ui {
         if !grab.active {
             grab.active = true;
             self.set_press(pointer, None);
-            self.choose_dragged(&grab, out);
+            self.choose_alone(grab.node, grab.part, out);
             out.push(act(grab.node, ActionKind::DragStarted));
         }
         let size = self.size();

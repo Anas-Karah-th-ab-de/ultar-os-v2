@@ -119,6 +119,13 @@ impl MeshView {
             .filter(|s| *s != RelayState::None)
     }
 
+    /// The device the question "Unpair?" is about: the one whose page is open, or a refused one.
+    pub fn leaving(&self) -> Option<&Peer> {
+        let id = self.device.as_deref()?;
+        let peers = self.state.iter().flat_map(|s| s.peers.iter());
+        peers.into_iter().find(|p| p.id == id)
+    }
+
     /// The device whose page is open, while it is still paired.
     pub fn open(&self) -> Option<&Peer> {
         let id = self.device.as_deref()?;
