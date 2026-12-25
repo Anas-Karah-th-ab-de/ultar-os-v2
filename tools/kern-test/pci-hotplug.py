@@ -8,7 +8,7 @@ import struct
 import sys
 import time
 import uuid
-from qemu_konsole import PROMPT, Checks, Vm
+from qemu_konsole import PROMPT, Checks, Gone, Vm
 
 IMG, WORK, OUT = sys.argv[1:4]
 SECTORS = 65536
@@ -500,5 +500,8 @@ def heard(wav):
 
 PARTS = {"stecken": stecken, "prozess": prozess, "freigabe": freigabe, "fehler": fehler, "stumm": stumm, "ton": ton}
 for part in sys.argv[4:] or PARTS:
-    PARTS[part]()
+    try:
+        PARTS[part]()
+    except Gone as e:
+        check(f"{part}: QEMU runs to the end", False, str(e))
 sys.exit(1 if check.failed else 0)

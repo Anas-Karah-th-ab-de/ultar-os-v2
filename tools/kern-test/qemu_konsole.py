@@ -10,6 +10,10 @@ import time
 PROMPT = re.compile(rb"ultar-kern:[^\n>]*> $")
 
 
+class Gone(Exception):
+    """QEMU ended by itself: the guest restarted (-no-reboot: exit 0) or QEMU fell over (exit below 0: a signal)."""
+
+
 class Vm:
     """QEMU with the serial console on a pipe and the monitor on a socket."""
 
@@ -39,20 +43,36 @@ class Vm:
                 self.all += got
         return bool(until and until.search(self.all[start:]))
 
+    def gone(self):
+        """The error for a QEMU that ended by itself: how, and the last lines of its console."""
+        self.read(2)
+        try:
+            code = self.p.wait(10)
+        except subprocess.TimeoutExpired:
+            code = "none, it still runs"
+        last = "\n      ".join(self.all.decode("utf-8", "replace").replace("\r", "").strip().split("\n")[-25:])
+        return Gone(f"QEMU ended by itself (exit {code}), its last lines:\n      {last}")
+
     def run(self, cmd, seconds=30):
         """One console command; its output, or None when the prompt did not come back."""
         start = len(self.all)
-        self.p.stdin.write(cmd.encode() + b"\r")
-        self.p.stdin.flush()
+        try:
+            self.p.stdin.write(cmd.encode() + b"\r")
+            self.p.stdin.flush()
+        except BrokenPipeError:
+            raise self.gone() from None
         self.read(0.3)
         return self.all[start:].decode("utf-8", "replace") if self.read(seconds, PROMPT, start) else None
 
     def monitor(self, *cmds, answer=0.0):
         """Monitor commands; what the monitor said within `answer` seconds (0: does not wait for it)."""
-        if self.mon is None:
-            self.mon = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            self.mon.connect(self.mon_path)
-        self.mon.sendall("".join(c + "\n" for c in cmds).encode())
+        try:
+            if self.mon is None:
+                self.mon = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                self.mon.connect(self.mon_path)
+            self.mon.sendall("".join(c + "\n" for c in cmds).encode())
+        except ConnectionError:
+            raise self.gone() from None
         said, end = b"", time.time() + answer
         while select.select([self.mon], [], [], max(0.0, end - time.time()))[0]:
             got = self.mon.recv(65536)
