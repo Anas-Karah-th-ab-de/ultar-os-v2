@@ -98,6 +98,7 @@ members = [
     "apps/ultar-phone",
     "apps/ultar-files",
     "platform/ultar-textview",
+    "platform/ultar-codes",
     "platform/ultar-tor",
     "apps/ultar-editor",
     "apps/ultar-sheet",

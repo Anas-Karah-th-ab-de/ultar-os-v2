@@ -1,0 +1,15 @@
+[package]
+name = "ultar-codes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS codes in a picture: QR codes and the bar codes of goods (EAN-13, EAN-8, UPC-A, Code 128, Code 39) read from grey pixels – no camera, no window, no files (area 6)"
+
+[lib]
+name = "ultar_codes"
+path = "src/lib.rs"
+
+[dependencies]
+# QR codes (MIT/Apache-2.0, pure Rust; already used by the camera).
+rqrr = "0.11"
