@@ -1360,6 +1360,7 @@ dependencies = [
  "ultar-ntfs",
  "ultar-pkg",
  "ultar-slots",
+ "ultar-subpictures",
  "ultar-tcp",
  "ultar-uac",
  "ultar-usbnetz",
@@ -1495,6 +1496,10 @@ dependencies = [
  "rustix",
  "ultar-sysfilter",
 ]
+
+[[package]]
+name = "ultar-subpictures"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-sysfilter"

@@ -13,9 +13,30 @@ use ultar_ocr::{Engine, Line, Picture};
 use ultar_ui::tokens::ThemeKind;
 
 const ARABIC: [&str; 24] = [
-    "الفاتورة", "رقم", "بتاريخ", "المبلغ", "الهاتف", "الساعة", "في", "الغرفة", "العدد", "القائمة",
-    "الخصم", "حتى", "الغد", "الوزن", "كيلو", "الصفحة", "من", "السعر", "يورو", "الطابق", "رحلة",
-    "درجة", "الحرارة", "نسخة",
+    "الفاتورة",
+    "رقم",
+    "بتاريخ",
+    "المبلغ",
+    "الهاتف",
+    "الساعة",
+    "في",
+    "الغرفة",
+    "العدد",
+    "القائمة",
+    "الخصم",
+    "حتى",
+    "الغد",
+    "الوزن",
+    "كيلو",
+    "الصفحة",
+    "من",
+    "السعر",
+    "يورو",
+    "الطابق",
+    "رحلة",
+    "درجة",
+    "الحرارة",
+    "نسخة",
 ];
 const LATIN: [&str; 14] = [
     "Rechnung", "Nr.", "vom", "Größe", "Preis", "Seite", "von", "Raum", "Invoice", "total", "page",
@@ -86,7 +107,10 @@ fn arabic(c: char) -> char {
 
 /// `picture` shrunk to `part` of its size, with grain.
 fn poor(picture: &Picture, part: f32, dice: &mut Dice) -> Picture {
-    let (w, h) = ((picture.w as f32 * part) as usize, (picture.h as f32 * part) as usize);
+    let (w, h) = (
+        (picture.w as f32 * part) as usize,
+        (picture.h as f32 * part) as usize,
+    );
     let mut rgb = Vec::with_capacity(w * h * 3);
     for i in 0..w * h {
         let (x, y) = ((i % w) as f32 / part, (i / w) as f32 / part);

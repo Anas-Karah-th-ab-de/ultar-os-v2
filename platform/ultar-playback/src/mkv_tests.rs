@@ -15,8 +15,18 @@ fn source(data: Vec<u8>) -> Source {
     Source::from(Bytes(Arc::new(data)))
 }
 
+fn all_tracks(data: Vec<u8>, stop: bool) -> Vec<Subtitles> {
+    subtitle_tracks(&source(data), &AtomicBool::new(stop))
+}
+
+/// The text tracks alone.
 fn tracks(data: Vec<u8>) -> Vec<Track> {
-    text_tracks(&source(data), &AtomicBool::new(false))
+    let text = |t| match t {
+        Subtitles::Text(track) => Some(track),
+        Subtitles::Pictures(_) => None,
+    };
+    let all = all_tracks(data, false);
+    all.into_iter().filter_map(text).collect()
 }
 
 /// An element with a size of eight bytes.
@@ -163,7 +173,7 @@ fn lines_without_a_length_packed_text_and_live_files() {
 fn damaged_files_end_early_and_never_panic() {
     assert!(tracks(Vec::new()).is_empty());
     assert!(tracks(b"not matroska".to_vec()).is_empty());
-    let stopped = text_tracks(&source(FILE.to_vec()), &AtomicBool::new(true));
+    let stopped = all_tracks(FILE.to_vec(), true);
     assert!(stopped.is_empty(), "stopped");
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
     let mut random = || {

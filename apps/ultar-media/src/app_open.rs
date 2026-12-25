@@ -41,7 +41,8 @@ impl MediaApp {
         (self.player, self.failed) = (None, None);
         self.subs.cues.clear();
         // the searches for the file before end
-        (self.subs.inside, self.asking.search) = (None, None);
+        self.subs.searches.clear();
+        (self.subs.painting, self.asking.search) = (None, None);
         self.seen = Seen::after(self.seen.played.take());
         self.going = Going::default();
         match opened {
@@ -59,9 +60,8 @@ impl MediaApp {
             self.subs.cues.clear();
         }
         self.subs.tracks = opened.tracks;
-        if files::is_matroska_name(&place.name) {
-            self.subs.inside = Inside::look(opened.source.clone());
-        }
+        let film = files::is_matroska_name(&place.name).then(|| opened.source.clone());
+        self.subs.searches.extend(Inside::look(opened.pictures, film));
         let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
         // a saved list goes on while its files play, also those of folders below it
         let entry = self.listing.entry(place);
@@ -129,6 +129,8 @@ impl MediaApp {
         self.siblings = around.siblings;
         self.listing.saved = around.lists;
         self.follow_folder();
+        let search = Inside::look(around.pictures, None);
+        self.subs.searches.extend(search);
         // the files beside the video come first in the menu; the first one is shown unless
         // the person chose something meanwhile
         let (subs, new) = (&mut self.subs, around.beside.len());
