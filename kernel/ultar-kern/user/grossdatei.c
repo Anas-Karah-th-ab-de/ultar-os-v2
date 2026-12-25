@@ -200,6 +200,28 @@ static int as_given(const char *path) {
   return line(stat(path, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec, "the time it was given");
 }
 
+// A mapping changes a byte in each of its pages, the file is given a time, the mapping goes, and every byte is written back
+// at once. The kernel looks at the pages of the mapping once more a moment later: neither the time nor what was written goes
+// (before 25.12.2026 both did: it put all pages back as they had been)
+#define ROUNDS 12
+static int mapped_given_written(int fd) {
+  int kept = 0, whole = 0;
+  for (int r = 0; r < ROUNDS; r++) {
+    unsigned char *m = mmap(0, MB, PROT_READ | PROT_WRITE, MAP_SHARED, fd, MB);
+    if (m == MAP_FAILED) break;
+    for (int i = 9; i < MB; i += 4096) m[i] ^= 1;
+    struct stat s;
+    int ok = futimens(fd, GIVEN) == 0 && munmap(m, MB) == 0;
+    kept += ok && fstat(fd, &s) == 0 && s.st_mtim.tv_sec == GIVEN[1].tv_sec && s.st_mtim.tv_nsec == GIVEN[1].tv_nsec;
+    gen(MB, want, MB);
+    for (int i = 9; i < MB; i += 4096) ok = pwrite(fd, want + i, 1, MB + i) == 1 && ok;
+    usleep(4000);
+    whole += ok && same(fd, MB, MB, 0);
+  }
+  int ok = line(kept == ROUNDS, "the time it was given after a mapping changed it stays when that goes");
+  return line(whole == ROUNDS, "and what is written right after it is there") && ok;
+}
+
 static int do_write(const char *path) {
   int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644), ok = 1;
   if (fd < 0) return printf("GROSSDATEI: FEHLER open: %s\n", strerror(errno)), 1;
@@ -246,6 +268,7 @@ static int do_append(const char *path) {
   ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
   ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
   ok = changes(fd, BASE, 1) && ok;
+  ok = mapped_given_written(fd) && ok;
   // the position is at the end now: the next bytes are appended
   ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
   ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;

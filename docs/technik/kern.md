@@ -84,9 +84,13 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `utimensat`, `futimens`, `futimesat`, `utimes` und `utime` wie unter Linux. ext4 hält sie auf die Nanosekunde im Inode, über das Journal
   (`ext4/times.rs`), exFAT auf 10 ms, FAT auf 2 s (beide in UTC), Speicherbäume bis zum Neustart. Jede Zeit setzt der Besitzer, `file_admin`
   und eine Zelle auf ihren eigenen Einhängungen, „jetzt“ auch, wer schreiben darf; auf einem Laufwerk der Person genügt das für jede Zeit.
-  Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Prüfung: `fdtest zeit`, `tools/fuzz/kern`.
+  Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Endet eine Abbildung, schreibt der Kern nur, was die Datei
+  noch nicht hat: Eine vorher gesetzte Zeit bleibt (`ofile/node.rs`, `ofile/large.rs`). Was gleichzeitig ein `write` schreibt, geht
+  dabei nicht verloren. Prüfung: `fdtest zeit`, `abbildtest`, `grossdatei append`, `tools/fuzz/kern`.
 - Wer eine Datei oder ein Laufwerk als Ganzes schreibt, hält die Sperre der Datenträger nur für ein Stück: 1 MiB, auf Laufwerken, die man
   abziehen kann, 128 oder 256 KiB. Dazwischen kommen alle anderen dran (`fs_turns.rs`, `rawpart.rs`). Prüfung: Tor APPS-FUNKTION, „Formatieren“.
+  Was der Kern selbst in eine Datei der Startpartition schreibt (Protokoll des Selbsttests und des Ferntests), geht in Aufträgen bis
+  64 KiB hinaus, nicht Cluster für Cluster (`Fat::overwrite`). Prüfung: Tor KONSOLE-ZU, langsame Platte.
 - Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
   vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
 - Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
