@@ -4,11 +4,15 @@
 # chmod 0640, chown 1000:100, mkdir 0750 for 2000:200; as user 1000 a private file written with 0600 and
 # renamed, then chmod by its owner), stops the machine while the file is still open
 # and checks on the host that data, modes and owners are on the disk and the file system is clean.
+# Symbolic links too (rechtetest-zeiger.c): an app's own, in its data only and followed by nobody else, and one the disk
+# brings along (rt-zeiger -> rt-ziel); the owner of each stands in its inode.
 # Needs: mke2fs, debugfs, e2fsck (e2fsprogs), python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-D="$(mktemp)"; DISK="$(mktemp)"; L="$(mktemp)"; LOG="${ELOG:-$L}"; trap 'rm -f "$D" "$DISK" "$L"' EXIT
-mke2fs -q -t ext4 "$D" 16M
+D="$(mktemp)"; DISK="$(mktemp)"; L="$(mktemp)"; LOG="${ELOG:-$L}"; R="$(mktemp -d)"
+trap 'rm -rf "$D" "$DISK" "$L" "$R"' EXIT
+printf platte >"$R/rt-ziel"; ln -s rt-ziel "$R/rt-zeiger"
+mke2fs -q -t ext4 -d "$R" "$D" 16M
 # the kernel finds ultar-data by its GPT partition name: one partition at 1 MiB (sgdisk is not needed)
 python3 - "$D" "$DISK" <<'PY'
 import struct, sys, uuid, zlib
@@ -42,6 +46,10 @@ f="$(st /rt-dauer)"; s="$(st /rt-ordner)"; k="$(st /rt-eigen/schluessel)"
 [[ "$k" =~ Mode:\ +0400 && "$k" =~ User:\ +1000\  && "$k" =~ Group:\ +100\  ]] || { echo "FAIL  renamed private file on disk: ${k:0:160}"; fail=1; }
 [[ "$f" =~ Mode:\ +0640 && "$f" =~ User:\ +1000\  && "$f" =~ Group:\ +100\  && "$f" =~ Size:\ +8192 ]] || { echo "FAIL  file on disk: ${f:0:160}"; fail=1; }
 [[ "$s" =~ Type:\ directory && "$s" =~ Mode:\ +0750 && "$s" =~ User:\ +2000\  && "$s" =~ Group:\ +200\  ]] || { echo "FAIL  directory on disk: ${s:0:160}"; fail=1; }
+# an app's links: one handed to another app, one with a target too long for its inode
+z="$(st /rt-app/eigen)"; l="$(st /rt-app/lang)"
+[[ "$z" =~ Type:\ symlink && "$z" =~ User:\ +20002\  && "$z" =~ Fast\ link\ dest:\ \"ziel\" ]] || { echo "FAIL  an app's link on disk: ${z:0:200}"; fail=1; }
+[[ "$l" =~ Type:\ symlink && "$l" =~ User:\ +20001\  && "$l" =~ Size:\ +77\  ]] || { echo "FAIL  an app's long link on disk: ${l:0:200}"; fail=1; }
 debugfs -R "cat /rt-dauer" "$D" 2>/dev/null | cmp -s - <(python3 -c "import sys; sys.stdout.write(''.join(chr(65 + i % 23) for i in range(8192)))") || { echo "FAIL  file content on disk"; fail=1; }
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the hard stop"; e2fsck -fn "$D" 2>&1 | tail -8; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOG"; exit 1; }

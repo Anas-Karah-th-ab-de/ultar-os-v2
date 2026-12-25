@@ -14,7 +14,7 @@ use crate::outer::{
 use crate::service::Share;
 use ultar_bus::messages::launcher::{TARGET_APP, TARGET_DEVICE};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -35,7 +35,7 @@ const PARTS: [(&str, &str, &str); 2] = [
 pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
     let shares = &s.outside.outer.shares;
     if shares.is_empty() {
-        return nothing(ui, b, main, s);
+        return none(ui, b, main, s);
     }
     let body = page(ui, main)?;
     heading(ui, body, Label::key("files.shared"))?;
@@ -60,10 +60,10 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
 }
 
 /// Nothing is shared: how it is done, and the way to a folder to begin with.
-fn nothing(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
+fn none(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
     let empty = EmptyState::new(IconId::Sharing, Label::key("files.shared.none"))
         .message(Label::key("files.shared.none.hint"));
-    let empty = ui.add_sized(main, empty, Sizing::grow(1))?;
+    let empty = super::nothing(ui, main, empty)?;
     if let Some(i) = s.places.iter().position(|a| *a == AreaId::Documents) {
         let go = Button::new(Label::key("files.shared.start")).icon(IconId::PlaceDocuments);
         let go = ui.add(empty, go)?;

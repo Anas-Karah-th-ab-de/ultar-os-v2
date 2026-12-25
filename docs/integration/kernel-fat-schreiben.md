@@ -66,7 +66,10 @@ Schließen niemand sonst. Eine Datei, die gelöscht wird, während sie wächst, 
 solche, die inzwischen einer anderen gehörten).
 
 **Kommen und Gehen (9.10d, `fs_late.rs`).** Ein Stick, der im Betrieb eingesteckt wird, wird beim nächsten Umlauf der
-Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
+Netz- und Geräteabfrage eingehängt. Die Partitionen nennt eine GPT oder ein MBR (so verkauft der Handel Sticks und
+Karten); steckte ein Datenträger mit MBR schon beim Start, fehlte er bis 25.12.2026 (`fs::mount` las nur die GPT, `fs_late::mbr`
+gilt jetzt an beiden Stellen; das System selbst startet nie von einer solchen Partition). Erweiterte Partitionen
+eines MBR werden nicht gelesen. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
 solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder; bis dahin nennt ihn `/proc/ultar/ausgeworfen`, solange er steckt. Wird er gezogen (kerneigener
 xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an den alten Ort ist `EIO` statt einer Datei
 im Arbeitsspeicher. Hinter einem Treiberprozess (`ultar-usbtreiber`) gilt seit 24.12.2026 dasselbe: der Prozess

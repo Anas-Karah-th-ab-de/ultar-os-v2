@@ -101,7 +101,8 @@ impl NetService {
             })
         };
         let list = self.interfaces.list().into_iter();
-        let wires = list.filter(|i| !i.wireless && i.up).filter_map(wire);
+        let ours = |i: &Interface| !i.wireless && i.up && !super::hotspot::guests(i);
+        let wires = list.filter(ours).filter_map(wire);
         self.cable.side.wires(wires.collect());
     }
 

@@ -93,23 +93,27 @@ Ultar is proprietary, so **no code** was taken – only the split into these fou
   names the service; search and sort; a service change goes to the service and a protected one
   offers no buttons; an app's background program stopped after the question; every button inside
   the window on a phone (ar, de) and without a service it says so; every text in every language.
-  2026-12-25: `model_tests` 5, `tests/window.rs` 10 – with real pointer and touch events: the list under the pointer,
+  2026-12-25: 7 unit tests, `tests/window.rs` 12 – with real pointer and touch events: the list under the pointer,
   a tap in the turn of a new reading, a pid given again; each of the three is red without the change (the tap chose
-  process 3 instead of 2).
+  process 3 instead of 2). The performance tab: two minutes of readings, a gap where nobody asked, the round end of a
+  scale, a new reading leaves the page where it was scrolled.
   Pictures: `ULTAR_TASKS_SHOTS=<dir>`.
-- `cargo test --locked -p ultar-taskd` (14): `/proc` parsing (stat, meminfo, net/dev, status,
+- `cargo test --locked -p ultar-taskd` (17; 2026-12-25 also `cpuN`, `diskstats`, `<pid>/io`, `ultar/gpu_bytes`): `/proc` parsing (stat, meminfo, net/dev, status,
   schedstat), CPU share between two readings, owners through the parent chain, start kinds from the
   service files, refusals (protected, root), the grant check (only for this service, at most 60 s old, not from
   the future), two snapshots at once keep one base reading.
 - `cargo test --locked -p ultar-init`: `the_task_service_may_not_touch_protected_or_root_services`;
   `ultar-busd` service-file tests with user 860; `ultar-bus` contract names; desktop
   `base_apps` (17 apps, the bar holds 16 – pinned in turns).
-- Not run: the service against the real broker and init, on the Ultar kernel (QEMU), on a device.
+- Ultar kernel in QEMU: `kerntest` and `messtest` (what the kernel counts per processor, disk, process and group);
+  `dienste-e2e.sh` (step `load.rs`): the shipped service file, the real broker and `ultar-init` – the question of the
+  task manager wakes the service, a busy processor and the process that keeps it busy show their load, the disk the
+  programs came from has its bytes, the bus belongs to the service "bus".
+- Not run: on a device.
 - QEMU (CI run 50672914325, `main` 8dbafcb, 2026-12-20, job `apps-kern`): "APP tasks: OK (launcher pid, window after
   3 s with content, still there 15 s later)" – the app starts on the Ultar kernel through the launcher; with the real
   broker, `ultar-init` and on the device it has not run (OFFEN-PLAN 11.22).
 
 ## Open
 
-- see OFFEN-PLAN 11.22 – run on the Ultar kernel and the device, per-core load and disk throughput
-  from the kernel, history graphs.
+- see OFFEN-PLAN 11.22 – a look on the device (graphics memory and load there come from the real unit).
