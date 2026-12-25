@@ -24,6 +24,36 @@ NEW = {
     'editor.spell': ('Checks the spelling from the caret on (F7).', '11.2'),
     'editor.closing': ('The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay.', '11.2'),
     'media.open': ('Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played.', '9.7a'),
+    'images.prev': ('The picture before this one in its folder (arrow keys, Page Up).', '9.12'),
+    'images.next': ('The picture after this one in its folder (arrow keys, Page Down).', '9.12'),
+    'images.zoom': ('Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now.', '9.12'),
+    'images.fit': ('As large as the window allows (0).', '9.12'),
+    'images.actual': ('One point of the screen per point of the picture (1).', '9.12'),
+    'images.turn': ('A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file.', '9.12'),
+    'images.text': ('Reads the text in the picture on this device (T).', '5.7'),
+    'images.more': ('The commands that have no button. Only what can be done now is in the menu.', '9.12'),
+    'images.open': ('Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O).', '9.12'),
+    'images.undo': ('Takes the last cut back (Ctrl+Z); the message about a cut offers it too.', '9.12'),
+    'images.cut': ('Shows the frame over the picture (C).', '9.12'),
+    'images.save': ('Asks in the system picker for a new file and writes the picture as it is shown, turned and cut (Ctrl+S). The old file stays as it is.', '9.12'),
+    'images.show': ('Shows the pictures of the folder one after the other on the whole screen (F5). Only with more than one picture.', '9.12'),
+    'images.background': ('The picture as it is shown becomes the background of the desktop. The way back is in Settings, Appearance.', '9.12'),
+    'images.print': ('Opens the print dialog for the picture as it is shown (Ctrl+P).', '11.20'),
+    'images.cut.frame': ('Pull a corner or an edge, or the frame itself; also with the arrow keys (Shift: size, Ctrl: single points). It never leaves the picture.', '9.12'),
+    'images.cut.ratio': ('Free, or a fixed proportion that the frame then keeps; 4:3, 3:2 and 16:9 lie or stand as the picture does.', '9.12'),
+    'images.cut.turn': ('A quarter turn clockwise; the frame stays on the same part (R).', '9.12'),
+    'images.cut.whole': ('The frame around the whole picture again, or as large as the proportion allows.', '9.12'),
+    'images.cut.cancel': ('Leaves the picture as it was before, a turn made meanwhile included (Escape).', '9.12'),
+    'images.cut.apply': ('Cuts away what lies outside the frame (Enter). The file stays as it is until the picture is saved as a new one.', '9.12'),
+    'images.show.pause': ('Holds the show at this picture, or goes on (Space). While it holds, the controls stay.', '9.12'),
+    'images.show.time': ('How long each picture is shown: 3, 5, 10, 30 or 60 seconds.', '9.12'),
+    'images.show.end': ('Ends the show at the picture shown last (Escape, F5).', '9.12'),
+    'images.leave.cancel': ('Stays with the picture.', '9.12'),
+    'images.leave.drop': ('Goes on without the changes; the file is as it was.', '9.12'),
+    'images.leave.save': ('Asks for the new file, saves and then goes on. Where nothing can be saved it is not offered.', '9.12'),
+    'images.stop': ('Gives up a picture that takes longer than a second to open. A drawing that needs more than 20 seconds is given up by itself.', '9.12'),
+    'sheet.losses.show': ('Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone.', '9.14'),
+    'sheet.losses.ok': ('Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file.', '9.14'),
     'pdf.edit': ('Shows or hides the edit bar. Only while it is shown can annotations be picked and moved.', '11.3'),
     'pdf.hold': ('A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go.', '11.3'),
     'pdf.hold.corner': ('Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed.', '11.3'),
@@ -229,7 +259,173 @@ def MediaEmpty():
           'Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen')
 
 
+# ---------- 9.12 Bilder: Zuschneiden, Diaschau, „Mehr“, Verlassen, Öffnen, Hintergrund ----------
+def picture(inner=''):
+    """A picture of the person: sky, hills and water in the colours of the theme."""
+    land = f'linear-gradient(to bottom, {t.raised} 0 38%, {t.acc} 38% 46%, {t.hover} 46% 72%, {t.ctl} 72%)'
+    return f'<div style="position: relative; width: 100%; height: 100%; background: {land}">{inner}</div>'
+
+
+def stage(inner, w='62%', h='70%'):
+    return f'<div style="flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; background: {t.ground}"><div style="width: {w}; height: {h}">{inner}</div></div>'
+
+
+def cut_frame(top, start, w, h):
+    """The frame with thirds, in hundredths of the picture; what is cut away is dimmed."""
+    name = L('إطار الاقتصاص', 'Frame of the cut')
+    dim = lambda at: f'<span style="position: absolute; {at}; background: {t.scrim}"></span>'
+    away = (dim(f'inset-inline: 0; top: 0; height: {top}%') + dim(f'inset-inline: 0; top: {top + h}%; bottom: 0')
+            + dim(f'inset-inline-start: 0; width: {start}%; top: {top}%; height: {h}%') + dim(f'inset-inline-start: {start + w}%; inset-inline-end: 0; top: {top}%; height: {h}%'))
+    line = lambda at, lying: f'<span style="position: absolute; {"top" if lying else "inset-inline-start"}: {at}%; {"inset-inline: 0; height" if lying else "top: 0; bottom: 0; width"}: {HAIR}; background: {t.text}"></span>'
+    grid = ''.join(line(at, lying) for at in (33.3, 66.6) for lying in (False, True))
+    side = f'{RING} solid {t.acc}'
+    corner = lambda a, b: f'<span style="position: absolute; {a}: 0; inset-inline-{b}: 0; width: {s4}; height: {s4}; border-block-{"start" if a == "top" else "end"}: {side}; border-inline-{b}: {side}; box-sizing: border-box"></span>'
+    corners = ''.join(corner(a, b) for a in ('top', 'bottom') for b in ('start', 'end'))
+    return (away + f'<button{act("images.cut.frame", name)} aria-label="{name}" style="position: absolute; top: {top}%; inset-inline-start: {start}%; width: {w}%; height: {h}%; padding: 0; background: transparent; '
+            f'border: {HAIR} solid {t.acc}; box-sizing: border-box">{grid}{corners}</button>')
+
+
+def cut_size():
+    return f'<span style="font-weight: {w6}">{tx(L("اقتصاص", "Crop"))}</span><span style="color: {t.mute}">{ltr("1240 × 820")}</span>'
+
+
+def cut_tools():
+    ratio = select(L('حرّة', 'Free'), L('نسبة الأبعاد', 'Proportion'), 'images.cut.ratio')
+    return ratio + button(L('تدوير', 'Turn'), 'images.cut.turn', 'quiet') + button(L('الصورة كاملة', 'Whole picture'), 'images.cut.whole', 'quiet')
+
+
+@board('9.12')
+def ImagesCut():
+    begin_('ImagesCut')
+    grow = '<span style="flex: 1"></span>'
+    top = bar(button('إلغاء', 'images.cut.cancel') + cut_size() + grow + cut_tools() + button('اقتصاص', 'images.cut.apply', 'primary'))
+    done_('الصور', MW, MH, appwindow('IMG_2041.jpg – الصور', column(top, stage(picture(cut_frame(24, 30, 56, 62)), '78%', '80%'))),
+          'Bilder · dunkel · Arabisch: Zuschneiden mit Rahmen und Dritteln, Seitenverhältnis, Drehen, ganzes Bild; die Größe steht dabei')
+
+
+@board('9.12')
+def ImagesCutPhone():
+    begin_('ImagesCutPhone', 'light', False)
+    end = bar(button('Cancel', 'images.cut.cancel', grow=True) + button('Crop', 'images.cut.apply', 'primary', grow=True))
+    done_('Pictures', PW, PH, f'<div style="position: absolute; inset: 0; display: flex; flex-direction: column; background: {t.ground}">' + bar(cut_size())
+          + stage(picture(cut_frame(18, 20, 60, 64)), '86%', '32%') + bar(cut_tools()) + end + '</div>',
+          'Bilder am Handy · hell · Englisch: Zuschneiden; die Bedienung liegt unten in Reichweite des Daumens und bricht um, wo eine Zeile nicht reicht')
+
+
+@board('9.12')
+def ImagesShow():
+    begin_('ImagesShow')
+    tools = (ibtn('السابقة', 'next', 'images.prev') + ibtn('إيقاف مؤقت', 'pause', 'images.show.pause') + ibtn('التالية', 'prev', 'images.next')
+             + select('5 ثوانٍ', 'مدة العرض', 'images.show.time') + ibtn('إنهاء العرض', 'close', 'images.show.end'))
+    strip = f'<div role="toolbar" aria-label="عرض الشرائح" style="position: absolute; bottom: {s6}; inset-inline: 0; display: flex; justify-content: center"><div style="display: flex; align-items: center; gap: {s1}; padding: {s2}; border-radius: {r_card}; background: {t.surface}; border: {HAIR} solid {t.line}; box-shadow: {t.shadow}">{tools}</div></div>'
+    done_('الصور', MW, MH, f'<div style="position: absolute; inset: 0; display: flex; background: {t.ground}">{stage(picture(), "100%", "100%")}{strip}</div>',
+          'Bilder · dunkel · Arabisch: Diaschau über den ganzen Bildschirm; die Bedienung kommt bei jeder Bewegung und geht nach drei Sekunden')
+
+
+def viewer(name, inner, overlay='', more=True):
+    tools = (ibtn(L('السابقة', 'Previous'), 'back', 'images.prev') + ibtn(L('التالية', 'Next'), 'forward', 'images.next') + tx(name) + '<span style="flex: 1"></span>' + muted(L('2 من 12', '2 of 12'))
+             + button('−', 'images.zoom', 'quiet', name=L('أصغر', 'Smaller')) + f'<span style="color: {t.mute}">{ltr("64 %")}</span>' + button('+', 'images.zoom', 'quiet', name=L('أكبر', 'Larger'))
+             + button(L('ملاءمة', 'Fit'), 'images.fit', 'quiet') + button('1:1', 'images.actual', 'quiet', name=L('الحجم الفعلي', 'Actual size'))
+             + button(L('تدوير', 'Turn'), 'images.turn', 'quiet') + button(L('نص', 'Text'), 'images.text') + button(L('المزيد', 'More'), 'images.more'))
+    return appwindow(name + ' – ' + L('الصور', 'Pictures'), column(bar(tools), inner), overlay=overlay)
+
+
+@board('9.12')
+def ImagesMore():
+    begin_('ImagesMore')
+    rows = (mitem('فتح…', shortcut='Ctrl+O', a='images.open') + mitem('تراجع', shortcut='Ctrl+Z', a='images.undo') + mitem('اقتصاص', shortcut='C', a='images.cut') + mitem('حفظ باسم…', shortcut='Ctrl+S', a='images.save')
+            + mitem('عرض الشرائح', shortcut='F5', a='images.show') + mitem('كخلفية', a='images.background') + mitem('طباعة', shortcut='Ctrl+P', a='images.print'))
+    menu = f'<div style="position: absolute; top: {g(12)}; inset-inline-end: {s2}; z-index: 6">{panel(rows, "المزيد", width=56)}</div>'
+    done_('الصور', MW, MH, viewer('IMG_2041.jpg', stage(picture()), menu),
+          'Bilder · dunkel · Arabisch: das Menü „Mehr“ mit Öffnen, Rückgängig, Zuschneiden, Speichern unter, Diaschau, Als Hintergrund, Drucken – nur was gerade geht')
+
+
+@board('9.12')
+def ImagesLeaving():
+    begin_('ImagesLeaving', 'light', False)
+    ask = dialog('Save “beach.jpg”?', 'The changed picture is not saved yet and will be lost.',
+                 button('Cancel', 'images.leave.cancel') + button("Don't save", 'images.leave.drop') + button('Save as…', 'images.leave.save', 'primary'))
+    done_('Pictures', MW, MH, viewer('beach.jpg', stage(picture()), ask),
+          'Bilder · hell · Englisch: ein zugeschnittenes Bild wird verlassen (weiterblättern, Diaschau, Fenster schließen) – erst die Frage')
+
+
+@board('9.12')
+def ImagesOpening():
+    begin_('ImagesOpening', 'light', False)
+    wait = empty('ring', 'Opening the picture…', 'plan.svg', button('Cancel', 'images.stop'))
+    done_('Pictures', MW, MH, appwindow('plan.svg – Pictures', f'<div style="flex: 1; display: flex; background: {t.ground}">{wait}</div>'),
+          'Bilder · hell · Englisch: ein Bild braucht länger als eine Sekunde, zum Beispiel eine aufwendige Zeichnung – es lässt sich abbrechen')
+
+
+@board('9.12')
+def ImagesEmpty():
+    begin_('ImagesEmpty')
+    done_('الصور', MW, MH, appwindow('الصور', f'<div style="flex: 1; display: flex; background: {t.ground}">'
+          + empty('kind-image', 'لا توجد صورة مفتوحة', 'افتح صورة من هنا أو من «الملفات».', button('فتح…', 'images.open', 'primary')) + '</div>'),
+          'Bilder ohne Bild · dunkel · Arabisch: „Öffnen…“ führt über die Systemauswahl weiter')
+
+
+@board('9.12')
+def DesktopOwnPicture():
+    begin_('DesktopOwnPicture')
+    label = lambda n: f'<span style="padding: 0 {s1}; border-radius: {r_ctl}; background: {t.surface}; font-size: {f12}">{tx(n)}</span>'
+    one = lambda icon, n: f'<button{act("desk.icon", n)} aria-label="{n}" style="width: {g(22)}; display: flex; flex-direction: column; align-items: center; gap: {s1}; background: transparent"><span style="width: {s7}; height: {s7}; border-radius: {r_card}; background: {t.surface}; display: flex; align-items: center; justify-content: center">{ic(icon)}</span>{label(n)}</button>'
+    icons = f'<div style="position: absolute; top: {s4}; inset-inline-start: {s4}; display: flex; flex-direction: column; gap: {s4}">{one("home", "المجلد الرئيسي")}{one("place-pictures", "الصور")}{one("trash", "سلة المحذوفات")}</div>'
+    done_('سطح المكتب', MW, MH, f'<div style="position: absolute; inset: 0">{picture(icons)}</div>',
+          'Schreibtisch · dunkel · Arabisch: eigenes Bild als Hintergrund, auf den Bildschirm zugeschnitten; jeder Name steht auf einem eigenen Grund und bleibt lesbar')
+
+
 # ---------- Anschluss an entwuerfe.py ----------
+# ---------- 9.14 Tabelle: was beim Speichern verloren geht ----------
+LOST = (('مخططات', 'charts'), ('صور', 'pictures'), ('تعليقات', 'comments'), ('قواعد الإدخال', 'rules for entries'), ('نطاقات مسمّاة', 'named areas'))
+LOOK = (('خلايا مدمجة', 'merged cells'), ('تنسيق شرطي', 'conditional formatting'), ('أجزاء مخفية (تصبح ظاهرة)', 'hidden parts (become visible)'), ('حدود', 'borders'), ('خطوط وأحجامها', 'fonts and sizes'))
+
+
+def cells(cols, rows):
+    """The grid behind the view: letters, numbers and a few cells."""
+    edge = f'border-inline-end: {HAIR} solid {t.line}; border-bottom: {HAIR} solid {t.line}; padding: 0 {s2}; height: {tgt}; display: flex; align-items: center; box-sizing: border-box; overflow: hidden'
+    head = ''.join(f'<span style="{edge}; justify-content: center; color: {t.mute}">{ltr(c)}</span>' for c in ' ABCDEF'[:cols + 1])
+    body = ''.join(f'<span style="{edge}; justify-content: center; color: {t.mute}">{ltr(n)}</span>' + ''.join(f'<span style="{edge}">{tx(v)}</span>' for v in (tuple(r) + ('',) * cols)[:cols]) for n, r in enumerate(rows, 1))
+    return f'<div aria-hidden="true" style="flex: 1; display: grid; grid-template-columns: {g(10)} repeat({cols}, 1fr); align-content: start; background: {t.surface}; overflow: hidden">{head}{body}</div>'
+
+
+def lost(title, parts):
+    names = ''.join(badge(L(*part), 'warn') for part in parts)
+    return f'<section style="display: flex; flex-direction: column; gap: {s2}"><h3 style="font-size: {f14}; font-weight: {w6}">{tx(title)}</h3><div style="display: flex; flex-wrap: wrap; gap: {s2}">{names}</div></section>'
+
+
+def losses(scrolls=False):
+    keeps = L('النصوص والأرقام والصيغ، وتنسيقات الأرقام، والألوان، والعرض والارتفاع. الأصل يُحفظ بجانب الملف باسم «lager.original.xlsx» قبل أول حفظ.',
+              'Text, numbers and formulas, number formats, colours, widths and heights. The original is kept beside the file as “lager.original.xlsx” before the first save.')
+    stays = f'<section style="display: flex; flex-direction: column; gap: {s2}"><h3 style="font-size: {f14}; font-weight: {w6}">{tx(L("ما يبقى", "This stays"))}</h3><div style="color: {t.mute}">{tx(keeps)}</div></section>'
+    groups = lost(L('المحتوى', 'Content'), LOST) + lost(L('المظهر والترتيب', 'Look and order'), LOOK) + ('' if scrolls else stays)
+    thumb = f'<span aria-hidden="true" style="position: absolute; top: 0; inset-inline-end: 0; width: {s1}; height: 60%; border-radius: {r_round}; background: {t.ctl}"></span>' if scrolls else ''
+    inner = f'<div style="position: relative; display: flex; flex-direction: column; gap: {s4}; padding-inline-end: {s3}">{groups}{thumb}</div>'
+    return dialog(L('سيضيع شيء عند الحفظ', 'Saving loses something'),
+                  L('يحتوي «lager.xlsx» على أجزاء لا يستطيع هذا البرنامج الاحتفاظ بها. ما دمت لا تحفظ يبقى الملف كما هو.', '“lager.xlsx” holds parts this app cannot keep. As long as you do not save, the file stays as it is.'),
+                  button(L('فهمت', 'Got it'), 'sheet.losses.ok', 'primary'), width=78 if scrolls else 120, live=inner)
+
+
+STOCK = (('مخزون',), ('براغي', '10', '20'), ('صواميل', '20', '40'), ('خشب', '30', '60'))
+
+
+@board('9.14')
+def SheetLosses():
+    begin_('SheetLosses')
+    tools = bar(tx('lager.xlsx') + button('ما سيضيع', 'sheet.losses.show', 'quiet'))
+    done_('الجداول', MW, MH, appwindow('lager.xlsx – الجداول', column(tools, cells(5, STOCK)), overlay=losses()),
+          'Tabelle · dunkel · Arabisch: beim Öffnen steht da, was ein Speichern verlieren würde – Inhalte, Aussehen, und was bleibt; aus der Leiste jederzeit wieder')
+
+
+@board('9.14')
+def SheetLossesPhone():
+    begin_('SheetLossesPhone', 'light', False)
+    tools = bar(tx('lager.xlsx') + button('What gets lost', 'sheet.losses.show', 'quiet'))
+    stock = (('Stock',), ('Screws', '10', '20'), ('Nuts', '20', '40'), ('Wood', '30', '60'))
+    done_('Sheets', PW, PH, f'<div style="position: absolute; inset: 0; display: flex; flex-direction: column; background: {t.ground}">{tools}{cells(3, stock)}</div>{losses(True)}',
+          'Tabelle am Handy · hell · Englisch: dieselbe Ansicht; was nicht hineinpasst, rollt, der Knopf bleibt stehen')
+
+
 def begin_(name, theme='dark', rtl=True):
     _hook['draft'](name, theme, rtl)
 

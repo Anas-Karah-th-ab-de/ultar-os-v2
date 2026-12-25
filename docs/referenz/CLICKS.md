@@ -3028,7 +3028,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 
 <!-- medien-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
 
-Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`medien.py`), gebaut am 24.12.2026.
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`medien.py`), gebaut am 24. und 25.12.2026.
 
 ## EditorTabs (23)
 
@@ -3188,6 +3188,128 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 2 | تصغير | `win.min` | Minimises the window. | board |
 | 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
 | 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## ImagesCut (9)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | إلغاء | `images.cut.cancel` | Leaves the picture as it was before, a turn made meanwhile included (Escape). | Entwurf Welle 4 |
+| 2 | نسبة الأبعاد | `images.cut.ratio` | Free, or a fixed proportion that the frame then keeps; 4:3, 3:2 and 16:9 lie or stand as the picture does. | Entwurf Welle 4 |
+| 3 | تدوير | `images.cut.turn` | A quarter turn clockwise; the frame stays on the same part (R). | Entwurf Welle 4 |
+| 4 | الصورة كاملة | `images.cut.whole` | The frame around the whole picture again, or as large as the proportion allows. | Entwurf Welle 4 |
+| 5 | اقتصاص | `images.cut.apply` | Cuts away what lies outside the frame (Enter). The file stays as it is until the picture is saved as a new one. | Entwurf Welle 4 |
+| 6 | إطار الاقتصاص | `images.cut.frame` | Pull a corner or an edge, or the frame itself; also with the arrow keys (Shift: size, Ctrl: single points). It never leaves the picture. | Entwurf Welle 4 |
+| 7 | تصغير | `win.min` | Minimises the window. | board |
+| 8 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 9 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## ImagesCutPhone (6)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `images.cut.cancel` | Leaves the picture as it was before, a turn made meanwhile included (Escape). | Entwurf Welle 4 |
+| 2 | Crop | `images.cut.apply` | Cuts away what lies outside the frame (Enter). The file stays as it is until the picture is saved as a new one. | Entwurf Welle 4 |
+| 3 | Frame of the cut | `images.cut.frame` | Pull a corner or an edge, or the frame itself; also with the arrow keys (Shift: size, Ctrl: single points). It never leaves the picture. | Entwurf Welle 4 |
+| 4 | Proportion | `images.cut.ratio` | Free, or a fixed proportion that the frame then keeps; 4:3, 3:2 and 16:9 lie or stand as the picture does. | Entwurf Welle 4 |
+| 5 | Turn | `images.cut.turn` | A quarter turn clockwise; the frame stays on the same part (R). | Entwurf Welle 4 |
+| 6 | Whole picture | `images.cut.whole` | The frame around the whole picture again, or as large as the proportion allows. | Entwurf Welle 4 |
+
+## ImagesShow (5)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | السابقة | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | Entwurf Welle 4 |
+| 2 | إيقاف مؤقت | `images.show.pause` | Holds the show at this picture, or goes on (Space). While it holds, the controls stay. | Entwurf Welle 4 |
+| 3 | التالية | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | Entwurf Welle 4 |
+| 4 | مدة العرض | `images.show.time` | How long each picture is shown: 3, 5, 10, 30 or 60 seconds. | Entwurf Welle 4 |
+| 5 | إنهاء العرض | `images.show.end` | Ends the show at the picture shown last (Escape, F5). | Entwurf Welle 4 |
+
+## ImagesMore (19)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فتح… | `images.open` | Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O). | Entwurf Welle 4 |
+| 2 | تراجع | `images.undo` | Takes the last cut back (Ctrl+Z); the message about a cut offers it too. | Entwurf Welle 4 |
+| 3 | اقتصاص | `images.cut` | Shows the frame over the picture (C). | Entwurf Welle 4 |
+| 4 | حفظ باسم… | `images.save` | Asks in the system picker for a new file and writes the picture as it is shown, turned and cut (Ctrl+S). The old file stays as it is. | Entwurf Welle 4 |
+| 5 | عرض الشرائح | `images.show` | Shows the pictures of the folder one after the other on the whole screen (F5). Only with more than one picture. | Entwurf Welle 4 |
+| 6 | كخلفية | `images.background` | The picture as it is shown becomes the background of the desktop. The way back is in Settings, Appearance. | Entwurf Welle 4 |
+| 7 | طباعة | `images.print` | Opens the print dialog for the picture as it is shown (Ctrl+P). | Entwurf Welle 4 |
+| 8 | السابقة | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | Entwurf Welle 4 |
+| 9 | التالية | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | Entwurf Welle 4 |
+| 10 | أصغر | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | Entwurf Welle 4 |
+| 11 | أكبر | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | Entwurf Welle 4 |
+| 12 | ملاءمة | `images.fit` | As large as the window allows (0). | Entwurf Welle 4 |
+| 13 | الحجم الفعلي | `images.actual` | One point of the screen per point of the picture (1). | Entwurf Welle 4 |
+| 14 | تدوير | `images.turn` | A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file. | Entwurf Welle 4 |
+| 15 | نص | `images.text` | Reads the text in the picture on this device (T). | Entwurf Welle 4 |
+| 16 | المزيد | `images.more` | The commands that have no button. Only what can be done now is in the menu. | Entwurf Welle 4 |
+| 17 | تصغير | `win.min` | Minimises the window. | board |
+| 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 19 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## ImagesLeaving (15)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `images.leave.cancel` | Stays with the picture. | Entwurf Welle 4 |
+| 2 | Don't save | `images.leave.drop` | Goes on without the changes; the file is as it was. | Entwurf Welle 4 |
+| 3 | Save as… | `images.leave.save` | Asks for the new file, saves and then goes on. Where nothing can be saved it is not offered. | Entwurf Welle 4 |
+| 4 | Previous | `images.prev` | The picture before this one in its folder (arrow keys, Page Up). | Entwurf Welle 4 |
+| 5 | Next | `images.next` | The picture after this one in its folder (arrow keys, Page Down). | Entwurf Welle 4 |
+| 6 | Smaller | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | Entwurf Welle 4 |
+| 7 | Larger | `images.zoom` | Smaller or larger around the middle (+ and −, also Ctrl and the wheel); the number between them is the size now. | Entwurf Welle 4 |
+| 8 | Fit | `images.fit` | As large as the window allows (0). | Entwurf Welle 4 |
+| 9 | Actual size | `images.actual` | One point of the screen per point of the picture (1). | Entwurf Welle 4 |
+| 10 | Turn | `images.turn` | A quarter turn clockwise (R). Only what is shown turns; “Save as” writes it into a new file. | Entwurf Welle 4 |
+| 11 | Text | `images.text` | Reads the text in the picture on this device (T). | Entwurf Welle 4 |
+| 12 | More | `images.more` | The commands that have no button. Only what can be done now is in the menu. | Entwurf Welle 4 |
+| 13 | Minimize | `win.min` | Minimises the window. | board |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
+## ImagesOpening (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `images.stop` | Gives up a picture that takes longer than a second to open. A drawing that needs more than 20 seconds is given up by itself. | Entwurf Welle 4 |
+| 2 | Minimize | `win.min` | Minimises the window. | board |
+| 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 4 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
+## ImagesEmpty (4)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | فتح… | `images.open` | Asks for a picture in the system picker, starting in the folder of the one shown (Ctrl+O). | Entwurf Welle 4 |
+| 2 | تصغير | `win.min` | Minimises the window. | board |
+| 3 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 4 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## DesktopOwnPicture (3)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | board |
+| 2 | الصور | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | board |
+| 3 | سلة المحذوفات | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | board |
+
+## SheetLosses (5)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | ما سيضيع | `sheet.losses.show` | Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone. | Entwurf Welle 4 |
+| 2 | فهمت | `sheet.losses.ok` | Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file. | Entwurf Welle 4 |
+| 3 | تصغير | `win.min` | Minimises the window. | board |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## SheetLossesPhone (2)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | What gets lost | `sheet.losses.show` | Shows what a save would lose of this file. Only while there is something to lose: after a save into the file it is gone. | Entwurf Welle 4 |
+| 2 | Got it | `sheet.losses.ok` | Closes the view (Enter, Escape). Nothing was written; the view opened by itself with the file. | Entwurf Welle 4 |
 
 <!-- medien-w4: Ende -->
 

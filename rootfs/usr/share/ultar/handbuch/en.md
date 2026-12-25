@@ -81,6 +81,7 @@ At the bottom (or at the top, as you set it) is the bar with pinned apps, the st
 - Super+Tab shows the overview of all windows.
 - Super+D shows the desktop and back.
 - Look of the bar, icons on the desktop and dock size are under Settings › Desktop and dock.
+- You set a background picture of your own in the app "Pictures": "More" › "As background".
 
 In Arabic the whole interface runs from right to left.
 
@@ -272,14 +273,16 @@ Without modem, SIM or network and in airplane mode the app says what is missing;
 
 The word processor writes and formats documents: bold, italic, underlined, struck through, size, colour, headings, lists, alignment and spacing; plus tables and pictures. Arabic runs from right to left per paragraph.
 
-- Open: .docx, .txt and .md. An .odt file is refused with the reason.
-- Save as .docx; export as PDF (Arabic and pictures too).
+- Open (Ctrl+O): .docx, .txt and .md. An .odt file is refused with the reason.
+- Save as .docx (Ctrl+S); export as PDF (Arabic and pictures too); print with Ctrl+P; check the spelling with F7.
 - Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
 - Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
 
-Known limit: exchange with Word or LibreOffice is only tested with rebuilt files; complex documents may look different. Careful: if another program changed the file meanwhile, "Save" overwrites that change without asking.
+- If another program changed the file meanwhile, "Save" asks what should count: overwrite, save a copy, or cancel.
 
-> Planned: a warning when a file was changed outside, and an "Open" command in the app.
+Word files: some things this app cannot keep, such as headers and footers, comments, footnotes, charts or fonts. If a file holds any, the app names them when it opens. As long as you do not save, the file stays as it is; before the first save the app puts the original beside it as "….original.docx".
+
+Known limit: elaborately designed documents may look different than in Word.
 
 ## app-sheet · Spreadsheet
 <!-- such: spreadsheet, excel, xlsx, csv, table, formula, calculate table, sort, sheet, cell -->
@@ -289,9 +292,12 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 - Enter and Tab go to the next cell; copy, paste, fill, insert or delete rows and columns, sort (Arabic by the alphabet), add sheets.
 - Find and replace across all sheets.
 - An Arabic sheet runs from right to left, the arrow keys follow.
-- Unsaved changes survive a crash and are offered again.
+- Formulas know whole columns and rows (A:A, 2:4); array formulas, table columns and named areas from Excel go on calculating.
+- Unsaved changes survive a crash and are offered again. If another program changed the file meanwhile, "Save" asks first.
 
-Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
+Excel files: if a file holds charts, pictures, comments, merged cells or anything else this app cannot keep, it says when opening what would be lost and what stays; "What gets lost" in the bar shows it again at any time. As long as you do not save, the file stays as it is. Before the first save the app puts the original beside it as "….original.xlsx"; an .xlsm always becomes a new file.
+
+Known limit: not every function of Excel is there; an unknown one shows #NAME?, and the formula itself is kept on saving.
 
 ## app-pdf · PDF reader
 <!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark -->
@@ -333,13 +339,21 @@ The text editor edits plain text files. It keeps encoding (UTF-8, UTF-16, Window
 - Files that are too big or outside your places are refused with the reason.
 
 ## app-images · Pictures
-<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, recognise text, scan text, ocr -->
+<!-- such: pictures, photos, image viewer, view photo, zoom, rotate, turn picture, crop, crop picture, edit picture, slideshow, slide show, wallpaper, change background, redact, black out, recognise text, scan text, ocr -->
 
-Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, rotate and move.
+Pictures shows a photo together with the other pictures of its folder. Next and previous with the arrow keys (in Arabic the arrow towards the end of the line is "next"), zoom with buttons, mouse wheel or keys, turn it with "Turn" (R). More commands are under "More".
 
-The "Text" button recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. Files that cannot be shown name the reason.
+- Open: "Open …" (Ctrl+O) or a double click in "Files".
+- Crop (key C): pull the frame at its corners and edges or move it with the arrow keys, choose a proportion if you like, then "Crop". Ctrl+Z takes it back.
+- Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
+- Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
+- As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
+- Text (T): recognises text in the picture (Arabic and Latin script), outlines it and copies all of it with one click. "Black out" beside it makes words or areas black for good; that too goes into a new file.
+- Print: Ctrl+P.
 
-Known limit: text recognition is tested with test data, not yet on real hardware.
+Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
+
+Known limit: text recognition, cropping and your own background are tested under Linux, not yet on real hardware.
 
 ## app-media · Media
 <!-- such: media, music, video, play, player, movie, subtitles, playlist, video volume, mp4 -->

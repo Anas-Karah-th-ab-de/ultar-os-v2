@@ -127,7 +127,7 @@ fn every_app_of_the_image_has_its_section() {
 }
 
 /// Typical questions of people, in their words, and the section that answers them.
-const GERMAN: [(&str, &str); 19] = [
+const GERMAN: [(&str, &str); 21] = [
     ("Wie lege ich einen zweiten Benutzer an?", "people"),
     (
         "Kannst du mir eine App für meine Kundentermine bauen?",
@@ -150,8 +150,10 @@ const GERMAN: [(&str, &str); 19] = [
     ("Der Helfer tut nichts", "fix-helper"),
     ("Bildschirm schwarz", "fix-display"),
     ("Was ist gerade auf meinem Bildschirm?", "helper-screen"),
+    ("Wie ändere ich das Hintergrundbild?", "app-images"),
+    ("Wie kann ich ein Foto zuschneiden?", "app-images"),
 ];
-const ENGLISH: [(&str, &str); 19] = [
+const ENGLISH: [(&str, &str); 21] = [
     ("how do I switch to another user", "people"),
     (
         "Can you build me an app for my customer appointments?",
@@ -174,8 +176,10 @@ const ENGLISH: [(&str, &str); 19] = [
     ("how do I change the language to Arabic", "language"),
     ("can I print a pdf", "app-pdf"),
     ("explain what is on my screen", "helper-screen"),
+    ("how do I change the wallpaper", "app-images"),
+    ("crop a photo", "app-images"),
 ];
-const ARABIC: [(&str, &str); 19] = [
+const ARABIC: [(&str, &str); 21] = [
     ("كيف أضيف مستخدمًا آخر", "people"),
     ("هل يمكنك بناء تطبيق لمواعيد عملائي؟", "workshop-wish"),
     ("لماذا لا يوجد صوت؟", "fix-sound"),
@@ -195,6 +199,8 @@ const ARABIC: [(&str, &str); 19] = [
     ("المساعد لا يفعل شيئًا", "fix-helper"),
     ("الشاشة سوداء", "fix-display"),
     ("ماذا يوجد على شاشتي؟", "helper-screen"),
+    ("كيف أغير الخلفية", "app-images"),
+    ("كيف أقتص صورة", "app-images"),
 ];
 
 #[test]
