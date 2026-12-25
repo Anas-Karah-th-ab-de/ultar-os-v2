@@ -253,6 +253,13 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var("ULTAR_WEB_GATE_TRACE").is_ok_and(|v| v == "1"))
 }
 
+/// One line of the trace.
+fn trace(line: impl FnOnce() -> String) {
+    if tracing() {
+        let _ = writeln!(io::stderr(), "gate-trace: {}", line());
+    }
+}
+
 /// Whether the other end of `client` belongs to the user the gate runs as.
 fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
     let Ok(SocketAddr::V4(peer)) = client.peer_addr() else {
@@ -318,13 +325,7 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
         Ok(site) => (site, way.sites.reached(host)),
         Err(refusal) => {
             way.sites.note(host, &refusal);
-            if tracing() {
-                let _ = writeln!(
-                    io::stderr(),
-                    "gate-trace: {target} refused {}",
-                    refusal.status()
-                );
-            }
+            trace(|| format!("{target} refused {}", refusal.status()));
             // (a tunnel that is not made and `HEAD` have no page)
             let page = match &ask {
                 Ask::Plain { head, .. } if !head.starts_with(b"HEAD ") => way.pages.of(&refusal),
@@ -345,18 +346,10 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
         Ask::Plain { head, .. } => site.write_all(&head)?,
     }
     site.write_all(&rest)?;
-    if tracing() {
-        let ms = started.elapsed().as_millis();
-        let _ = writeln!(io::stderr(), "gate-trace: {target} open ms {ms}");
-    }
+    let ms = || started.elapsed().as_millis();
+    trace(|| format!("{target} open ms {}", ms()));
     let (up, down) = tunnel::splice(client, site, turn)?;
-    if tracing() {
-        let ms = started.elapsed().as_millis();
-        let _ = writeln!(
-            io::stderr(),
-            "gate-trace: {target} ms {ms} | up {up} | down {down}"
-        );
-    }
+    trace(|| format!("{target} ms {} | up {up} | down {down}", ms()));
     Ok(())
 }
 

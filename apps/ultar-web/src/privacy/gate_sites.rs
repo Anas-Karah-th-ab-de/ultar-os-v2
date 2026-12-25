@@ -3,6 +3,7 @@
 //! then. The window looks here when a page has finished loading, and says it itself.
 
 use super::Refusal;
+use crate::engine::certificate::Flaw;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
@@ -21,6 +22,9 @@ pub enum Why {
     Device,
     /// A page of the home network led out of it: its gate goes to that one address alone.
     Outside,
+    /// The engine does not take its certificate, for this reason. (No gate says that: what goes
+    /// through it is sealed.)
+    Certificate(Flaw),
 }
 
 /// What is known of one site.

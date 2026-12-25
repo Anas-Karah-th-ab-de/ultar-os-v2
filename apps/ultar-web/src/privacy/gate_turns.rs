@@ -13,7 +13,6 @@
 //! another one when it finds that the one it kept has ended.) What goes through a tunnel is
 //! sealed. Its records say how long they are, and that is enough to tell a request.
 
-use std::io::Write;
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -200,13 +199,8 @@ impl Turn {
         if let Some((since, first)) = over.min_by_key(|(since, _)| *since) {
             first.said().ended = true;
             let _ = first.site.shutdown(Shutdown::Both);
-            if super::tracing() {
-                let (port, ms) = (first.port, since.elapsed().as_millis());
-                let _ = writeln!(
-                    std::io::stderr(),
-                    "gate-trace: port {port}: one quiet for {ms} ms made room for the next"
-                );
-            }
+            let (port, ms) = (first.port, since.elapsed().as_millis());
+            super::trace(|| format!("port {port}: one quiet for {ms} ms made room for the next"));
         }
     }
 }
