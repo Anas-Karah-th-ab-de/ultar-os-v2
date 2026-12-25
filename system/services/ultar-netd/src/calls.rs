@@ -38,9 +38,9 @@ pub struct WifiSide {
     pub several: Several,
     radio_on: Option<bool>,
     pub(crate) vpn_dns: Vec<String>,
-    wired_dns: Vec<String>,
-    /// Programs ask the device's own name service ([`crate::names`]).
-    names: bool,
+    /// The name servers of the networks this device is in, in the order they are asked
+    /// (`NetService::choose`).
+    pub(crate) lease: Vec<String>,
     /// The name servers last written to `resolv.conf`.
     written: Option<Vec<dns::Server>>,
     /// The running kernel's nl80211 is this service's device (see [`WifiSide::on_kernel`]).
@@ -60,8 +60,7 @@ impl WifiSide {
             several: Several::default(),
             radio_on: None,
             vpn_dns: Vec::new(),
-            wired_dns: Vec::new(),
-            names: false,
+            lease: Vec::new(),
             written: None,
         }
     }
@@ -137,42 +136,27 @@ impl WifiSide {
         }
     }
 
-    /// The VPN's DNS servers changed.
-    pub fn vpn_dns(&mut self, dns: Vec<String>, bus: &Bus<'_, NetService>) {
-        self.vpn_dns = dns;
-        self.write_dns(bus);
-    }
-
-    /// The name servers of the wired interfaces with an address, and whether programs ask the
-    /// device's own name service from now on.
-    pub fn names(&mut self, wired: Vec<String>, own: bool, bus: &Bus<'_, NetService>) {
-        (self.wired_dns, self.names) = (wired, own);
-        self.write_dns(bus);
-    }
-
-    /// The name servers for everybody: the VPN's first, then the network's in use, Wi-Fi's lease
-    /// before the wired ones.
+    /// The name servers for everybody: the VPN's first, then the networks'.
     pub fn servers(&self) -> Vec<dns::Server> {
-        let mut lease = self.dns();
-        lease.extend(self.wired_dns.iter().cloned());
-        dns::servers(&self.vpn_dns, &lease)
+        dns::servers(&self.vpn_dns, &self.lease)
     }
 
-    /// `resolv.conf`, whenever something about it changed.
-    pub(crate) fn write_dns(&mut self, bus: &Bus<'_, NetService>) {
-        let Some(dir) = &self.run_dir else { return };
-        let servers = if self.names {
-            vec![dns::Server::own()]
-        } else {
-            self.servers()
+    /// `resolv.conf`, whenever something about it changed; `own`: programs ask the device's own
+    /// name service ([`crate::names`]) from now on. `false`: it could not be written.
+    pub(crate) fn write_dns(&mut self, own: bool) -> bool {
+        let Some(dir) = &self.run_dir else {
+            return true;
+        };
+        let servers = match own {
+            true => vec![dns::Server::own()],
+            false => self.servers(),
         };
         if self.written.as_ref() == Some(&servers) {
-            return;
+            return true;
         }
-        if dns::write(&dir.join("resolv.conf"), &servers).is_err() {
-            bus.log(Record::new(Level::Warn, "netd.dns_not_written"));
-        }
+        let done = dns::write(&dir.join("resolv.conf"), &servers).is_ok();
         self.written = Some(servers);
+        done
     }
 }
 
@@ -192,7 +176,6 @@ impl NetService {
         if now != phase {
             bus.log(Record::new(Level::Info, "netd.wifi").word("phase", phase_word(now)));
         }
-        self.wifi.write_dns(bus);
         self.publish(bus);
     }
 }

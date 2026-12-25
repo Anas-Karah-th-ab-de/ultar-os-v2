@@ -9,6 +9,7 @@ use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_bus::messages::settings::{ItemInfo, ItemKind, SettingValue};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{Flex, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -50,12 +51,13 @@ const AREAS_ROOT: &str = "/data/ultar/areas/";
 const DRIVES_ROOT: &str = "/run/ultar/media/";
 
 /// A stored place as the person reads it: the name of the area or drive and the folders
-/// below it ("Documents › Contracts"), not a path. A value from elsewhere is shown as it is.
+/// below it ("Documents › Contracts"), not a path, with everything in their names to be seen. A
+/// value from elsewhere is shown as it is.
 pub fn place_text(path: &str, tr: &ultar_i18n::Translator) -> String {
     let parts = |rest: &str| -> Vec<String> {
         rest.split('/')
             .filter(|p| !p.is_empty())
-            .map(str::to_owned)
+            .map(|p| plain_name(p).into_owned())
             .collect()
     };
     let named = if let Some(rest) = path.strip_prefix(AREAS_ROOT) {

@@ -308,31 +308,14 @@ impl NetService {
         self.publish_ipv6(&list, bus);
         self.wifi.radio(now.wifi_on);
         self.wifi.interfaces(&list);
-        self.choice.note();
-        self.count(&list);
-        let candidates = self.candidates(&list);
-        let chosen = self.choice.steer(&self.interfaces, &candidates);
+        let chosen = self.choose(&list);
         self.wifi.follow(chosen.clone(), bus);
         self.choice.check(Self::in_use(&now, chosen.as_deref()));
-        // a network that is there for its own devices only names no servers for everybody
-        let own = |i: &&Interface| crate::rules::local_only(self.rule(i));
-        let local: Vec<&Interface> = list.iter().filter(own).collect();
-        let everybody = |name: &str| !local.iter().any(|i| i.name == name);
-        // (the servers of the network that carries the internet first)
-        let mut wired: Vec<&NetLink> = now.ethernet.iter().filter(|l| everybody(&l.name)).collect();
-        wired.retain(|l| l.state == LinkState::Connected);
-        wired.sort_by_key(|l| Some(&l.name) != chosen.as_ref());
-        let four = wired.iter().flat_map(|l| l.dns.clone());
-        let six = list
-            .iter()
-            .filter(|i| everybody(&i.name))
-            .flat_map(crate::ipv6::dns);
-        let wired_dns: Vec<String> = four.chain(six).collect();
-        let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
-        self.wifi.several.local = names.collect();
         self.follow_hotspot(&list, chosen.as_deref(), bus);
         let (own, refused) = self.follow_rules(&list);
-        self.wifi.names(wired_dns, own, bus);
+        if !self.wifi.write_dns(own) {
+            bus.log(Record::new(Level::Warn, "netd.dns_not_written"));
+        }
         if refused {
             bus.log(Record::new(Level::Warn, "netd.rule_refused"));
         }
@@ -401,7 +384,10 @@ impl Service for NetService {
             return;
         }
         if let Ok(v) = event.decode::<ultar_bus::messages::vpn::VpnState>() {
-            self.wifi.vpn_dns(v.dns, bus);
+            if self.wifi.vpn_dns != v.dns {
+                self.wifi.vpn_dns = v.dns;
+                self.publish(bus); // the file, the own name service and a hotspot's guests at once
+            }
         }
     }
 

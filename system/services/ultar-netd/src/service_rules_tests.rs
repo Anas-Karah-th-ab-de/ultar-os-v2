@@ -6,13 +6,13 @@ use ultar_bus::messages::net::NetworkTrust;
 
 const BARRIER: &str = "proc/ultar/firewall";
 
-fn put(root: &Path, path: &str, value: &str) {
+pub fn put(root: &Path, path: &str, value: &str) {
     let p = root.join(path);
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(p, value).unwrap();
 }
 
-fn get(root: &Path, path: &str) -> String {
+pub fn get(root: &Path, path: &str) -> String {
     std::fs::read_to_string(root.join(path)).unwrap()
 }
 
@@ -37,7 +37,7 @@ fn cables(root: &Path) {
 
 /// A desk with the cable of the house (`eth0`) and the one of the company (`eth1`), and the
 /// launcher's list with one app.
-fn desk(tag: &str) -> (PathBuf, NetService) {
+pub fn desk(tag: &str) -> (PathBuf, NetService) {
     let root = std::env::temp_dir().join(format!("netd-rules-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     cables(&root);
@@ -67,8 +67,7 @@ fn company() -> NetworkId {
 /// programs ask this service.
 fn look(n: &mut NetService) -> (Option<String>, bool) {
     let list = n.interfaces.list();
-    let candidates = n.candidates(&list);
-    let chosen = n.choice.steer(&n.interfaces, &candidates);
+    let chosen = n.choose(&list);
     (chosen, n.follow_rules(&list).0)
 }
 

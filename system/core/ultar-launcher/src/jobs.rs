@@ -274,6 +274,7 @@ fn plan(
             publish: None,
             app: Some(rules.programs.clone()),
             user_db: false,
+            names: None,
         },
         groups: Vec::new(),
         dev: crate::plan::dev_mode(true, platform),
