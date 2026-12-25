@@ -71,7 +71,7 @@ Protokoll).
 | Bild einer Webseite in der Reader-Engine | Browser (`engine/reader/images.rs`) | dieses Bild |
 | Foto oder Video im Ordner der Kamera | Kamera (`gallery.rs`) | seine Vorschau |
 | Symbol eines Linux-, Windows- oder Android-Programms | Dienst `ultar-foreign` (`symbol.rs`) | das Symbol |
-| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen hintereinander bleibt er aus, bis das Gerät neu startet |
+| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen, jeder binnen zehn Sekunden nach seinem Start, bleibt er aus, bis das Gerät neu startet |
 | Filme, Musik, Bilder der angeschlossenen Kamera; Word, Excel, Kalender, Archive außer RAR (mit Fuzz-Zielen) | noch die App selbst | die App |
 
 Beleg: Linux, 25.12.2026 (`cargo test` für `ultar-apart` und die genannten Programme, je ein Leser, der am ersten Bild stirbt); auf dem Kern
