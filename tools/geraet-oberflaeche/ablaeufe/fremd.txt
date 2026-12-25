@@ -1,7 +1,7 @@
-# Programme aus anderen Systemen: 2.21a, 3.1, 2.19, 2.20, 3.21, 9.6d (Kapitel docs/technik/apps.md, Skripte tools/foreign/geraet-*.sh).
+# Programme aus anderen Systemen: 2.21a, 3.1, 2.19, 2.20, 2.22, 2.23, 3.21, 9.6d (Kapitel docs/technik/apps.md, Skripte tools/foreign/geraet-*.sh).
 # (Ein Befehl darf 600 s dauern: lange Einbauten warten in Stücken von 400 s, jede weitere Zeile endet sofort, wenn der Einbau fertig ist.)
-# Vorher das Bündel (linux.tar, *.deb, *.msi, *.exe, asktest.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
-# (vmlege.ps1 <ziel> <ordner> geraet-fremd; 2,4 GB). Reihenfolge einhalten: Ein Bereich lässt sich nur tauschen, solange kein Programm darin steckt.
+# Vorher das Bündel (linux.tar, android.tar, *.deb, *.msi, *.exe, asktest.apk, sprachprobe.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
+# (vmlege.ps1 <ziel> <ordner> geraet-fremd; 3,8 GB). Reihenfolge einhalten: Ein Bereich lässt sich nur tauschen, solange kein Programm darin steckt.
 == vor Anmelden, Bündel an seinen Platz, Skripte dieses Zweigs
 anmelden
 root! [ -d /data/geraet-fremd ] || mv /data/ultar/entwickler-heim/geraet-fremd /data/geraet-fremd; chown -R 0:0 /data/geraet-fremd; ls -la /data/geraet-fremd; df -m /data | tail -1
@@ -95,6 +95,25 @@ weg App entfernen?
 root? ^weg$ :: for i in $(seq 60); do ulaunch list | grep -q foreign.apk || break; sleep 2; done; ulaunch list | grep -q foreign.apk || echo weg
 warte Installierte Apps
 foto danach
+== 2.23 Android mit fertigem Startabbild: Bereich mit der neuen Laufzeit aus dem Bündel, Name der App in der Sprache des Geräts
+# Der Baustein im Store trägt noch die Laufzeit vom Dezember davor: Sie übersetzt bei jedem Start (24 bis 27 s) und nennt im Rahmen das Paket.
+root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/android.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
+root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
+root rm -f /data/geraet-fremd/ein.log; setsid sh /data/geraet-fremd/geraet-einbau.sh /data/geraet-fremd/sprachprobe.apk > /data/geraet-fremd/ein.log 2>&1 < /dev/null &
+root? wartet auf das Kennwort :: for i in $(seq 200); do grep -qE 'Kennwort|^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+warte Kennwort von
+kennwort
+root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
+merke app (foreign\.apk-\S+) :: ulaunch list
+app {app}
+warte Sprachprobe :: 60
+foto name
+# (die Zeile „PROGRAMM …“ nennt die Sekunden bis zum Fenster)
+root? GERAET-FREMD: ALLES OK :: ulaunch stop {app}; sleep 3; sh /data/geraet-fremd/geraet-fremd.sh {app}
+root? ^nichts übersetzt$ :: ulog query --service app-$(echo {app} | tr . _) --limit 2000 | grep -E 'dex2oat took|GenerateImage' || echo nichts übersetzt
+root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/sprachprobe.apk
 == bereich Linux-Bereich dieses Stands statt des eingebauten (2.19)
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/linux.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
@@ -102,16 +121,14 @@ root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.lo
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
 root? GERAET-EINBAU: ALLES OK .Bereich. :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done; cat /data/geraet-fremd/bereich.log
-# Windows-Programme brauchen ein Stück Speicher unter 2 GiB; steht hier nicht „frei“, die beiden Windows-Dateien weglassen.
-root? frei :: grep 'speicher. Fenster 0x7c000000' /proc/ultar/protokoll
+# Windows-Programme brauchen ein Stück Speicher unter 2 GiB. Liegt dort die Firmware, bekommen sie es in einer eigenen Sicht (2.22).
+root grep 'speicher. Fenster 0x7c000000' /proc/ultar/protokoll
 == zeiten Dateizeiten bleiben: setzen, auspacken; und die Wine-Vorlage passt zum Wine des Bereichs
 # Passt sie nicht, baut sich jedes Windows-Programm beim ersten Start minutenlang einen eigenen Windows-Ordner (bis Paket f4ae4f4 so).
 root? SETZEN OK :: d=/data/geraet-fremd/zeiten; rm -rf $d; mkdir -p $d/aus; cd $d; echo a > a; touch -d '2020-01-02 03:04:05' a; tar cf t.tar a; tar -C aus -xf t.tar; stat -c '%Y %n' a aus/a; [ "$(stat -c %Y a) $(stat -c %Y aus/a)" = "1577934245 1577934245" ] && echo SETZEN OK
 root? VORLAGE OK :: cd /data/ultar/foreign/linux/usr; i=$(ls share/wine/wine/wine.inf share/wine/wine.inf 2>/dev/null | head -n 1); a=$(stat -L -c %Y $i); b=$(tr -dc 0-9 < lib/ultar/wine/prefix/.update-timestamp); echo "$i $a, Vorlage $b"; [ "$a" = "$b" ] && echo VORLAGE OK
 == 2.19 Linux- und Windows-Programme einbauen (dazu 2.20, 3.21), jedes startet und hat ein Fenster
-# In QEMU sind die Windows-Programme nur dabei, wenn die Zeile oben „frei“ sagt (-machine …,max-ram-below-4g=1879048192).
-merke win (\d+) :: grep -c 'Fenster 0x7c000000.*frei' /proc/ultar/protokoll; true
-root cd /data/geraet-fremd; f="mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb"; [ {win} = 0 ] || f="$f 7z2409-x64.msi npp.8.7.1.Installer.x64.exe"; echo "$f"; rm -f ein.log; setsid sh geraet-einbau.sh $f > ein.log 2>&1 < /dev/null &
+root cd /data/geraet-fremd; f="mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb 7z2409-x64.msi npp.8.7.1.Installer.x64.exe"; rm -f ein.log; setsid sh geraet-einbau.sh $f > ein.log 2>&1 < /dev/null &
 root? wartet auf das Kennwort :: n=1; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
 warte Kennwort von
 foto einbau
@@ -139,6 +156,8 @@ root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.lo
 root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done
 root? GERAET-FREMD: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-FREMD' /data/geraet-fremd/fremd.log && break; sleep 2; done; cat /data/geraet-fremd/fremd.log
+# 2.22: Programme, die auf einer Adresse bestehen, die sonst vergeben ist, liefen in einer eigenen Sicht (mit KPTI hat jedes eine)
+root? (^kpti an|eigene-sichten [1-9]) :: cat /proc/ultar/kpti
 == 2.19h Mousepad von Hand: kleiner und größer ziehen, ein Menü, sein eigenes Kreuz
 # (die Stellen gelten für 1920x1080: ein neues Fenster ist dort 1152x630 Punkte groß und liegt bei 384,197)
 # (nach einem Abbruch in 2.19 liefe dessen Startskript hier dazwischen)
