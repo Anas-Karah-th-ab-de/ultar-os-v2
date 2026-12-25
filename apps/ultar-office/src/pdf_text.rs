@@ -190,10 +190,16 @@ fn rotated(p: (f64, f64), turn: f64) -> (f64, f64) {
 fn around(b: (f32, f32, f32, f32), turn: f64) -> (f32, f32, f32, f32) {
     let corners = [(b.0, b.1), (b.2, b.1), (b.2, b.3), (b.0, b.3)];
     let corners = corners.map(|(x, y)| rotated((f64::from(x), f64::from(y)), turn));
-    corners.iter().fold(
-        (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
-        |o, &(x, y)| (o.0.min(x as f32), o.1.min(y as f32), o.2.max(x as f32), o.3.max(y as f32)),
-    )
+    corners
+        .iter()
+        .fold((f32::MAX, f32::MAX, f32::MIN, f32::MIN), |o, &(x, y)| {
+            (
+                o.0.min(x as f32),
+                o.1.min(y as f32),
+                o.2.max(x as f32),
+                o.3.max(y as f32),
+            )
+        })
 }
 
 /// Glyphen zu Zeilen gruppieren und Wörter mit Rahmen bilden (y nach oben). Schräge Zeilen – eine

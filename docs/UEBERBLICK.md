@@ -1,6 +1,6 @@
 # Ultar OS – Überblick
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
 
 Auch auf [Englisch](UEBERBLICK.en.md) und [Arabisch](UEBERBLICK.ar.md). Kein Vorwissen nötig, Fachwörter erklärt das [Glossar](GLOSSAR.md).
 
@@ -36,11 +36,12 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 | Fähigkeit | Höchster Beleg |
 |---|---|
 | Installation, Update, automatischer Rückfall, Rettung und Reparatur mit erhaltenen Daten | Gerät, 24.12.2026 (Laborabbild) |
-| Start mit Secure Boot und eigenen Schlüsseln, Datenschlüssel im TPM | Gerät, 24.12.2026 (Prüfschlüssel) |
-| Desktop mit 15 System-Apps | QEMU; Start aller Apps auch am Gerät, 11.12.2026 |
+| Start mit Secure Boot und eigenen Schlüsseln, Datenschlüssel im TPM | Gerät, 25.12.2026 (Prüfschlüssel) |
+| Desktop mit 16 System-Apps | QEMU; 15 davon starteten auch am Gerät, 11.12.2026. Der Kalender ist neu und nur unter Linux geprüft |
+| Mehrere Personen an einem Gerät, jede mit eigenen Dateien | Gerät, 25.12.2026 |
 | Kabelnetz, WLAN, USB, Ton, Kamera, NVMe | Gerät |
-| Helfer mit lokalem Sprachmodell | Gerät (antwortet); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
-| Linux- und Windows-Programme in Zellen | QEMU, einzelne Programme |
+| Helfer mit lokalem Sprachmodell | Gerät, 24.12.2026 (antwortet, liest eigene Dokumente); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
+| Linux- und Windows-Programme in Zellen | QEMU, einzelne Programme, 25.12.2026; Fenster von Windows-Programmen bisher nur unter Linux |
 | Android-Programme | Laufzeit startet in QEMU; mit einer echten App nicht belegt |
 | Verbund mehrerer Geräte | QEMU mit zwei Maschinen, 24.12.2026; zwischen zwei echten Geräten nicht belegt |
 
@@ -62,8 +63,8 @@ Bis zur Freigabe fehlen vor allem:
 
 ## Was es besonders macht
 
-- **Eigener Kern.** Rund 89 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst gut eine Million Zeilen Rust.
-- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 9 000 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
+- **Eigener Kern.** Rund 105 000 Zeilen Rust im Kern, dazu eigene Treiber. Der gesamte Quelltext umfasst rund 1,25 Millionen Zeilen Rust.
+- **Prüfbarkeit.** Jede Aussage nennt ihre Belegstufe. Rund 11 000 Testfunktionen und automatische Läufe im Emulator sichern sie ab.
 - **Kleines System.** Das Installationsabbild 0.9.9 ist komprimiert 221 MB groß.
 - **Offene Grenzen.** Was nicht geht, steht in denselben Dokumenten wie das, was geht.
 

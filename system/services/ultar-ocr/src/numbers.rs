@@ -157,7 +157,10 @@ fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -> Vec<Gap> 
     }));
     places.push((last.0 + 1..marks.len(), last.1 + 1..pieces.len()));
     let gap = |(marks, inside): (Range<usize>, Range<usize>)| {
-        let (a, b) = (pieces.get(inside.start)?, pieces.get(inside.end.checked_sub(1)?)?);
+        let (a, b) = (
+            pieces.get(inside.start)?,
+            pieces.get(inside.end.checked_sub(1)?)?,
+        );
         if inside.is_empty() || b.end < a.start + SPECK {
             return None;
         }
@@ -204,7 +207,10 @@ pub fn put(line: Vec<Mark>, gap: &Gap, readings: [Vec<Mark>; 2]) -> Vec<Mark> {
     let best = best.unwrap_or_default();
     // letters there after all, or digits the line gave better
     let letters = |r: &Vec<Mark>| weight(r.iter().filter(|m| sure_letter(m)));
-    let other = readings.iter().map(letters).fold(weight(number(mine)), f32::max);
+    let other = readings
+        .iter()
+        .map(letters)
+        .fold(weight(number(mine)), f32::max);
     if best.is_empty() || weight(best) <= other {
         return line;
     }
@@ -257,7 +263,11 @@ fn decimal_signs(number: &mut [Mark]) {
         let digit = |m: &Mark| single(m).filter(|c| read::digit(*c));
         let (before, after) = (digit(&number[i - 1]), digit(&number[i + 1]));
         if let (Some(before), Some(_), COMMA) = (before, after, number[i].text.as_str()) {
-            let sign = if before.is_ascii_digit() { "," } else { DECIMALS };
+            let sign = if before.is_ascii_digit() {
+                ","
+            } else {
+                DECIMALS
+            };
             number[i].text = sign.to_owned();
         }
     }
@@ -318,7 +328,10 @@ mod tests {
         let arabic = line(&[("2", 1.0, 0.1), ("0", 0.9, 0.6)]);
         let read = put(marks.clone(), gap, [latin, arabic]);
         assert_eq!(text(&read), "ر 2.0 م");
-        assert!((read[2].from - 0.315).abs() < 0.002, "in its place: {read:?}");
+        assert!(
+            (read[2].from - 0.315).abs() < 0.002,
+            "in its place: {read:?}"
+        );
         // letters after all, or nothing sure: the line stays
         let word = line(&[("ب", 0.9, 0.2), ("ي", 0.9, 0.6)]);
         let one = line(&[("1", 0.8, 0.2)]);
@@ -332,9 +345,22 @@ mod tests {
         let ink = [0..30, 60..200, 210..215, 220..600];
         let marks = line(&[(":", 0.9, 0.345), ("غ", 0.99, 0.4)]);
         let gap = &between(&marks, &ink, 600)[0];
-        let read = line(&[("€", 1.0, 0.0), (" ", 1.0, 0.2), ("1", 1.0, 0.3), ("9", 1.0, 0.5)]);
-        let mut read = [read, line(&[("9", 1.0, 0.5), ("،", 0.9, 0.6), ("9", 1.0, 0.7)])];
-        read[0].extend(line(&[(",", 1.0, 0.6), ("9", 1.0, 0.7), ("0", 1.0, 0.8), (".", 0.5, 0.95)]));
+        let read = line(&[
+            ("€", 1.0, 0.0),
+            (" ", 1.0, 0.2),
+            ("1", 1.0, 0.3),
+            ("9", 1.0, 0.5),
+        ]);
+        let mut read = [
+            read,
+            line(&[("9", 1.0, 0.5), ("،", 0.9, 0.6), ("9", 1.0, 0.7)]),
+        ];
+        read[0].extend(line(&[
+            (",", 1.0, 0.6),
+            ("9", 1.0, 0.7),
+            ("0", 1.0, 0.8),
+            (".", 0.5, 0.95),
+        ]));
         let put_in = put(marks, gap, read);
         assert_eq!(text(&put_in), "غ: 19,90 €");
         // an Arabic comma between digits is the sign of the decimals
@@ -364,7 +390,10 @@ mod tests {
         let near = |a: usize, b: usize| a.abs_diff(b) <= 1;
         let found = pieces(&ink);
         assert_eq!(found.len(), 3, "{found:?}");
-        assert!(near(found[1].start, 192) && near(found[1].end, 264), "{found:?}");
+        assert!(
+            near(found[1].start, 192) && near(found[1].end, 264),
+            "{found:?}"
+        );
         let marks = line(&[("م", 0.9, 0.2), ("ر", 0.9, 0.7)]);
         let gap = &gaps(&marks, &picture, &strip)[0];
         assert!((gap.cut.0 - 0.3875).abs() < 0.005 && (gap.cut.1 - 0.5625).abs() < 0.005);

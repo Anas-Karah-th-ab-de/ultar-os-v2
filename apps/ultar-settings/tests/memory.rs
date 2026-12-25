@@ -12,7 +12,9 @@ use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::state::SubPage;
 use ultar_settings::App;
+use ultar_ui::audit;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Role;
 use ultar_ui::Size;
 
 fn shown(app: &App) -> String {
@@ -38,6 +40,7 @@ fn kept() -> MemoryList {
         id,
         at: 1_766_000_000,
         text: text.to_owned(),
+        used: None,
     };
     MemoryList {
         kept_nowhere: false,
@@ -95,7 +98,7 @@ fn the_page_lists_notes_and_tasks_and_back_returns_to_the_assistant() {
         "call the bank",
         "app.settings.memory.task.state.open",
         "app.settings.memory.hint.asks",
-        "app.settings.memory.hint.shared",
+        "app.settings.memory.hint.own",
     ] {
         assert!(text.contains(wanted), "{wanted}");
     }
@@ -226,13 +229,147 @@ fn the_compact_page_has_back_at_the_start_and_forget_all_below() {
     assert!(a.w > 300.0, "forget all spans the page");
     assert!(b.w >= 44.0 && b.h >= 44.0, "back is a touch target");
     // the compact page has no hints column
-    assert!(!shown(&app).contains("app.settings.memory.hint.shared"));
+    assert!(!shown(&app).contains("app.settings.memory.hint.own"));
     alt_key(&mut app, ultar_ui::event::Key::ArrowRight);
     assert_eq!(
         app.state.sub,
         SubPage::None,
         "Alt+arrow to the start goes back"
     );
+}
+
+/// Notes and tasks for every ring, by their age today: needed lately, just kept, old; one open
+/// task and one that is done.
+fn on_every_ring(words: [&str; 5]) -> ultar_settings::service::fake::Shared {
+    const DAY: u64 = 86_400;
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = since.unwrap().as_secs();
+    let note = |id, text: &str, days: u64, used: Option<u64>| MemoryNote {
+        id,
+        at: now - days * DAY,
+        text: text.to_owned(),
+        used: used.map(|days| now - days * DAY),
+    };
+    let task = |id, text: &str, done| MemoryTask {
+        id,
+        at: now - 3 * DAY,
+        text: text.to_owned(),
+        done,
+        due: None,
+    };
+    let world = board_world(1, true);
+    world.borrow_mut().system.helper.memory = Some(MemoryList {
+        kept_nowhere: false,
+        notes: vec![
+            note(1, words[0], 200, Some(2)),
+            note(2, words[1], 5, None),
+            note(3, words[2], 90, None),
+        ],
+        tasks: vec![task(7, words[3], false), task(8, words[4], true)],
+    });
+    world
+}
+
+const WORDS: [&str; 5] = ["door code", "tea for Mona", "old printer", "call the bank", "report"];
+
+/// Which entries the page lists (their numbers), and whether it says that a ring is empty.
+fn listed(app: &App) -> (Vec<usize>, bool) {
+    let there = (0..5).filter(|i| app.view.node(Act::MemoryForget(*i)).is_some());
+    (there.collect(), shown(app).contains("app.settings.memory.ring.none"))
+}
+
+#[test]
+fn the_rings_say_how_near_each_entry_is_and_one_ring_shows_only_what_is_on_it() {
+    let world = on_every_ring(WORDS);
+    let mut app = memory_page(&world, content_size(1440.0, 900.0));
+    // the picture says its numbers, from the innermost ring out
+    let tr = app.ui.translator().clone();
+    let nodes = app.ui.a11y_tree();
+    let picture = nodes.iter().find(|n| n.role == Role::Image && n.value.is_some());
+    let said = picture.and_then(|n| n.value.as_ref()).expect("its value");
+    let said = said.resolve(&tr);
+    let numbers: String = said.chars().filter(char::is_ascii_digit).collect();
+    assert_eq!(numbers, "1112", "{said}");
+    assert_eq!(listed(&app), (vec![0, 1, 2, 3, 4], false));
+    // active, core, recent, archive
+    for (ring, on_it) in [(0, vec![3]), (1, vec![0]), (2, vec![1]), (3, vec![2, 4])] {
+        press(&mut app, Act::MemoryRing(ring));
+        assert_eq!(listed(&app), (on_it, false), "ring {ring}");
+    }
+    // the numbers are those of the whole list: it is the old note that goes
+    world.borrow_mut().system.helper.forget = Some(true);
+    press(&mut app, Act::MemoryForget(2));
+    app.poll().unwrap();
+    assert_eq!(last(&world), "agent.memory_forget Note Some(3)");
+    assert_eq!(listed(&app), (vec![3], false), "the done task is left on this ring");
+    // chosen again: everything
+    press(&mut app, Act::MemoryRing(3));
+    assert_eq!(listed(&app).0, [0, 1, 2, 3]);
+    // a ring with nothing on it says so
+    press(&mut app, Act::MemoryForget(0));
+    app.poll().unwrap();
+    press(&mut app, Act::MemoryRing(1));
+    assert_eq!(listed(&app), (vec![], true));
+    // nothing is kept at all: there is no ring to look at
+    press(&mut app, Act::MemoryForgetAll);
+    app.poll().unwrap();
+    assert!(app.view.node(Act::MemoryRing(0)).is_none() && !listed(&app).1);
+}
+
+/// On the phone the rings stand below the lists: a choice leads to the top, where a line says
+/// what is shown and shows everything again.
+#[test]
+fn on_the_phone_a_chosen_ring_leads_to_the_top_of_the_lists() {
+    let world = on_every_ring(WORDS);
+    let mut app = memory_page(&world, Size::new(360.0, 712.0));
+    assert!(app.view.node(Act::MemoryRingAll).is_none());
+    let main = app.view.main.unwrap();
+    press(&mut app, Act::MemoryRing(3));
+    assert_eq!(app.ui.scroll_offset(main).unwrap(), 0.0);
+    assert_eq!(listed(&app), (vec![2, 4], false));
+    let line = node(&app, Act::MemoryRingAll);
+    app.ui.layout();
+    let first = node(&app, Act::MemoryForget(2));
+    let (line, first) = (app.ui.rect(line), app.ui.rect(first));
+    assert!(line.unwrap().y < first.unwrap().y, "the line is over the lists");
+    press(&mut app, Act::MemoryRingAll);
+    assert_eq!(listed(&app).0.len(), 5);
+}
+
+/// `ULTAR_SHOTS_DIR=dir` writes the page as it is built, for the boards.
+#[test]
+fn the_page_with_its_rings_builds_in_every_language_wide_and_narrow() {
+    let out = std::env::var_os("ULTAR_SHOTS_DIR").map(std::path::PathBuf::from);
+    let german = [
+        "Türcode wechselt im Mai",
+        "Mona mag Tee",
+        "Alter Drucker: A4",
+        "Bank anrufen",
+        "Bericht senden",
+    ];
+    let arabic = [
+        "رمز الباب يتغيّر في أيار",
+        "منى تحبّ الشاي",
+        "الطابعة القديمة: A4",
+        "الاتصال بالبنك",
+        "إرسال التقرير",
+    ];
+    for (lang, words) in [(Lang::En, WORDS), (Lang::De, german), (Lang::Ar, arabic)] {
+        for (name, theme, size) in [
+            ("", ThemeKind::Dark, content_size(1440.0, 900.0)),
+            ("-handy", ThemeKind::Light, Size::new(360.0, 1180.0)),
+        ] {
+            let mut app = app(&on_every_ring(words), lang, theme, size, "assistant");
+            press(&mut app, Act::MemoryOpen);
+            let (_, drawn) = audit::record(|| ultar_ui::snapshot::render(&mut app.ui));
+            let problems = audit::problems(&drawn);
+            assert!(problems.is_empty(), "{lang:?}{name}: {problems:?}");
+            if let Some(out) = &out {
+                let file = format!("ayo-ringe-{}{name}.png", lang.code());
+                write_png(&out.join(file), &mut app.ui);
+            }
+        }
+    }
 }
 
 #[test]

@@ -40,7 +40,14 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         (Act::NetShareLan, Toggled(on)) => set(c, None, None, |s| s.lan = on),
         (Act::NetShareStart, Toggled(on)) => set(c, None, None, |s| s.at_start = on),
         (Act::NetSharePort, Selected(i)) => {
-            let all = c.state.status.lines.hotspot.as_ref().map(ports).unwrap_or_default();
+            let all = c
+                .state
+                .status
+                .lines
+                .hotspot
+                .as_ref()
+                .map(ports)
+                .unwrap_or_default();
             match all.into_iter().nth(i) {
                 Some((name, _)) => set(c, None, None, |s| s.interface = Some(name)),
                 None => Outcome::default(),
@@ -73,12 +80,18 @@ fn password(c: &mut Ctl<'_>) -> Outcome {
 pub fn read(name: &str, password: &str) -> Result<(Option<String>, Option<Secret>), &'static str> {
     let given = |t: &str| Some(t.to_owned()).filter(|t| !t.is_empty());
     let name = given(name.trim());
-    if name.as_ref().is_some_and(|n| n.len() > 32 || n.chars().any(char::is_control)) {
+    if name
+        .as_ref()
+        .is_some_and(|n| n.len() > 32 || n.chars().any(char::is_control))
+    {
         return Err("app.settings.wifi.hidden.name_error");
     }
     let printable = |p: &String| p.bytes().all(|b| (0x20..0x7f).contains(&b));
     let password = given(password);
-    if password.as_ref().is_some_and(|p| !(8..=63).contains(&p.len()) || !printable(p)) {
+    if password
+        .as_ref()
+        .is_some_and(|p| !(8..=63).contains(&p.len()) || !printable(p))
+    {
         return Err("app.settings.net.share.wifi.error");
     }
     Ok((name, password.map(Secret::new)))
@@ -140,7 +153,10 @@ mod tests {
         assert_eq!(given.1.as_ref().map(Secret::expose), Some("lang genug"));
         assert!(read(&"ü".repeat(17), "").is_err_and(|e| e.ends_with("name_error")));
         for wrong in ["1234567", &"x".repeat(64), "mit Umläuten"] {
-            assert!(read("", wrong).is_err_and(|e| e.ends_with("wifi.error")), "{wrong}");
+            assert!(
+                read("", wrong).is_err_and(|e| e.ends_with("wifi.error")),
+                "{wrong}"
+            );
         }
     }
 }

@@ -20,7 +20,7 @@ import actions as _actions
 from icons import I as _ICONS
 # The approved board scripts write their boards when imported: send that output to a throw-away folder.
 gen.ROOT = tempfile.mkdtemp(prefix='ultar-entwurf-')
-import b1, b3, b4, b5, b6, b7, b8, b9, b11, b14
+import b1, b3, b4, b5, b6, b7, b8, b9, b11, b12h, b14
 from b2 import notif
 OUT = os.path.join(DRAFTS, 'project')
 gen.ROOT = OUT
@@ -53,8 +53,9 @@ import leistung as _leistung   # Welle 4: Aufgaben (Leistung), Startbildschirm e
 import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger, Packen, Freigaben, „Dateien“ am Handy
 import verbund as _verbund   # Welle 4: Fernansicht, Weitermachen mit einem Entwurf, Anrufe am Rechner (6.4, 6.7, 6.8)
 import netz as _netz   # Welle 4: Internet teilen (8.1)
+import ayo as _ayo   # Welle 4: Helfer – Ringe, Vorschlag, Rand, Figur, Handy, Erlauben, fremde Stimme, Prüfmodus (5.2a … 5.16)
 import kamera as _kamera   # Welle 4: Kamera – Zoom, Selbstauslöser, mehrere Kameras, Codes (9.11)
-MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _kamera)
+MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _ayo, _kamera)
 WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
 for _m in MODULES:
     assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))

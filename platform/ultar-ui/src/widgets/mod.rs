@@ -34,6 +34,7 @@ mod picture;
 mod progress;
 mod qr;
 mod radio;
+mod rings;
 mod scroll;
 mod search_field;
 mod select;
@@ -72,6 +73,7 @@ pub use picture::{PictureLine, PictureText, PixelArea};
 pub use progress::Progress;
 pub use qr::{QrCode, QrCodeError, MAX_QR_BYTES};
 pub use radio::{Pictogram, RadioGroup, RadioLayout};
+pub use rings::{Ring, Rings};
 pub use scroll::Scroll;
 pub use search_field::SearchField;
 pub use select::{Select, MAX_VISIBLE_OPTIONS};
@@ -169,6 +171,8 @@ pub enum Widget {
     Progress(Progress),
     /// What a value was over the last readings.
     Graph(Graph),
+    /// Things in rings, the nearest innermost.
+    Rings(Rings),
     /// A yes/no choice with its label.
     Checkbox(Checkbox),
     /// One of a few visible options.
@@ -230,6 +234,7 @@ widget_from!(
     Badge,
     Progress,
     Graph,
+    Rings,
     Checkbox,
     RadioGroup,
     Tabs,

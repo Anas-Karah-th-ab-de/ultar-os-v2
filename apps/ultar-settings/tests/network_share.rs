@@ -66,7 +66,14 @@ fn off() -> Hotspot {
 }
 
 fn change(world: &Shared, f: impl FnOnce(&mut Hotspot)) {
-    f(world.borrow_mut().system.connect.rules.hotspot.as_mut().unwrap());
+    f(world
+        .borrow_mut()
+        .system
+        .connect
+        .rules
+        .hotspot
+        .as_mut()
+        .unwrap());
 }
 
 #[test]
@@ -74,12 +81,21 @@ fn a_cable_is_shared_and_the_page_says_who_is_there() {
     for lang in LANGS {
         let world = world(Some(off()));
         let mut app = tall(&world, lang, "network", 1500.0);
-        assert!(app.view.node(Act::NetShareWifi).is_none(), "a cable has no name");
+        assert!(
+            app.view.node(Act::NetShareWifi).is_none(),
+            "a cable has no name"
+        );
         toggle(&mut app, Act::NetShare, true);
         // the first port until the person has chosen one
-        assert_eq!(last(&world), "net.set_hotspot true eth1 \"\" Auto lan=false start=false");
+        assert_eq!(
+            last(&world),
+            "net.set_hotspot true eth1 \"\" Auto lan=false start=false"
+        );
         toggle(&mut app, Act::NetShareLan, true);
-        assert_eq!(last(&world), "net.set_hotspot true eth1 \"\" Auto lan=true start=false");
+        assert_eq!(
+            last(&world),
+            "net.set_hotspot true eth1 \"\" Auto lan=true start=false"
+        );
         change(&world, |h| {
             h.phase = HotspotPhase::On;
             h.guests = vec![guest(Some("Laptop"), 17), guest(None, 18)];
@@ -92,7 +108,10 @@ fn a_cable_is_shared_and_the_page_says_who_is_there() {
         assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
         shot(&mut app, &format!("netz-teilen-{}", lang.code()));
         toggle(&mut app, Act::NetShare, false);
-        assert_eq!(last(&world), "net.set_hotspot false eth1 \"\" Auto lan=true start=false");
+        assert_eq!(
+            last(&world),
+            "net.set_hotspot false eth1 \"\" Auto lan=true start=false"
+        );
     }
 }
 
@@ -123,7 +142,11 @@ fn what_is_in_the_way_has_its_own_words() {
         for p in all {
             change(&world, |h| h.problem = Some(p));
             app.poll().unwrap();
-            assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?} {p:?}");
+            assert_eq!(
+                untranslated(&mut app),
+                Vec::<String>::new(),
+                "{lang:?} {p:?}"
+            );
         }
     }
 }
@@ -138,8 +161,14 @@ fn a_wifi_for_guests_has_a_name_a_password_and_a_band() {
         let world = world(Some(state.clone()));
         let mut app = tall(&world, lang, "network", 1700.0);
         choose(&mut app, Act::NetSharePort, 1);
-        assert_eq!(last(&world), "net.set_hotspot false wlan0 \"\" Auto lan=false start=false");
-        assert!(!said(&mut app).contains("k7mp"), "nobody asked for the password");
+        assert_eq!(
+            last(&world),
+            "net.set_hotspot false wlan0 \"\" Auto lan=false start=false"
+        );
+        assert!(
+            !said(&mut app).contains("k7mp"),
+            "nobody asked for the password"
+        );
         press(&mut app, Act::NetSharePassword);
         assert_eq!(last(&world), "net.hotspot_password");
         assert!(said(&mut app).contains("k7mp-9xza-qwer"));
@@ -172,14 +201,20 @@ fn name_and_password_are_checked_before_they_are_sent() {
     type_field(&mut app, 0, "Bei Anna");
     type_field(&mut app, 1, "kurz");
     press(&mut app, Act::DialogOk);
-    assert_eq!(dialog_error(&app), Some("app.settings.net.share.wifi.error".to_owned()));
+    assert_eq!(
+        dialog_error(&app),
+        Some("app.settings.net.share.wifi.error".to_owned())
+    );
     assert_eq!(log(&world).len(), calls, "nothing was sent");
     type_field(&mut app, 0, "Bei Anna");
     type_field(&mut app, 1, "lang genug");
     press(&mut app, Act::DialogOk);
     assert!(app.state.dialog.is_none());
     let sent = last(&world);
-    assert!(sent.contains("\"Bei Anna\"") && sent.ends_with("new password"), "{sent}");
+    assert!(
+        sent.contains("\"Bei Anna\"") && sent.ends_with("new password"),
+        "{sent}"
+    );
     let kept = world.borrow().system.connect.rules.hotspot_password.clone();
     assert_eq!(kept.as_ref().map(Secret::expose), Some("lang genug"));
 }

@@ -1,6 +1,6 @@
 # Server
 
-Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Betreiber und Entwickler der Serverseite
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 und PR #236 · Für: Betreiber und Entwickler der Serverseite
 
 ## Zweck
 
@@ -21,6 +21,9 @@ Der Server versorgt Geräte mit Store und Updates und vermittelt Konten, Rufnumm
 - Der Server ist kein Vertrauensanker. Er kann Pakete zurückhalten, aber nicht fälschen.
 - Ein Gerät weist sich mit seinem eigenen Schlüssel aus; Marken sind an das Gerät gebunden.
 - Das Relais sieht nur verschlüsselte Daten.
+- Ein entferntes oder ersetztes Gerät verliert seine Marken sofort.
+- Falsche Kennwörter bremsen erst und sperren dann: nach 20 in 15 Minuten von derselben Adresse, nach 200 insgesamt.
+- Je Adresse gelten Grenzen für Übertragungen, Verbindungen und Tempo.
 
 ## Betreiben
 
@@ -30,14 +33,18 @@ regelmäßige Aufgaben: [LIEFERUNG.md](../LIEFERUNG.md).
 
 ## Vor dem produktiven Betrieb
 
-Gebaut und unter Linux geprüft sind die Sicherung mit Rückspielprobe und das Beenden aller Sitzungen. Noch offen sind ihre Einrichtung
-auf dem Server, Überwachung, Verbindungsgrenzen, Lasttest und externer Sicherheitstest (OFFEN-PLAN 7.9). Das Kundenkonto ist gebaut, aber nicht ausgerollt (OFFEN-PLAN 10.2).
+Überwachung mit Meldung, Grenzen je Adresse, Sperre je Konto, Sicherung mit Rückspielprobe, Lasttest und das Ausrollen mit einem Befehl
+(`deploy/ausrollen.sh`, mit Rückweg) sind gebaut und unter Linux geprüft (24.12.2026, `deploy/test-betrieb.sh`). Die nächtliche CI
+wiederholt die Prüfung.
+**Auf dem Server läuft noch die frühere Fassung.** Es fehlen das Ausrollen durch den Inhaber und eine Prüfung von außen (OFFEN-PLAN 7.9).
+Das Kundenkonto ist gebaut, aber nicht ausgerollt (OFFEN-PLAN 10.2).
 
 ## Prüfen
 
 ```bash
 cd server/ultraos-server && cargo test
 cd server/cloud-e2e && cargo test
+server/ultraos-server/deploy/test-betrieb.sh   # Sicherung, Grenzen, Wache, Ausrollen
 ```
 
 ## Vertiefung im Archiv

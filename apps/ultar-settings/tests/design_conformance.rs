@@ -193,6 +193,7 @@ fn board_memory() -> ultar_bus::messages::agent_memory::MemoryList {
         id,
         at: 1_766_000_000,
         text: text.to_owned(),
+        used: None,
     };
     let task = |id, text: &str, done| MemoryTask {
         id,
