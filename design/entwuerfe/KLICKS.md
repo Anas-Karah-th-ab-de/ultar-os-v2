@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **49 Tafeln, 718 klickbare Elemente**, davon 99 neue Aktionen.
+Gesamt: **51 Tafeln, 750 klickbare Elemente**, davon 102 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -63,6 +63,8 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CallHereVideo](vorschau/CallHereVideo.png) | 6.8 | Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShare](vorschau/SettingsNetworkShare.png) | 8.1 | Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShareWifi](vorschau/SettingsNetworkShareWifi.png) | 8.1 | Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 43 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DesktopWaiting](vorschau/DesktopWaiting.png) | 2.19, 2.20 | Desktop · dunkel · Arabisch: der Browser hat von selbst ein Fenster geöffnet, während jemand schreibt – es liegt hinter dem Editor und nimmt ihm nichts; seine Kachel trägt den goldenen Punkt, ein Klick holt es nach vorn (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 19 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [PhoneWaiting](vorschau/PhoneWaiting.png) | 2.20 | Kompakt · dunkel · Arabisch: mit Tasten statt Gesten trägt „Zuletzt benutzt“ den Punkt; das neue Fenster steht in der Übersicht, die App davor bleibt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -1031,3 +1033,45 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 41 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 43 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DesktopWaiting (19)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 2 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 3 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 4 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 5 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 6 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 7 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 8 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 9 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 10 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 11 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 12 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 13 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 14 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+| 15 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 18 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 19 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+
+## PhoneWaiting (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | التطبيقات الأخيرة، تنتظر نافذة جديدة | `mobile.nav.recents` | Shows the recent apps. The gold point on it: an app opened a window behind the one in use; it goes as soon as somebody turns to that window or closes it. | NEU (2.20, Definition im Entwurf, Freigabe offen) |
+| 2 | الشاشة الرئيسية | `mobile.nav.home` | The home screen. | NEU (2.20, Definition im Entwurf, Freigabe offen) |
+| 3 | رجوع | `mobile.nav.back` | One step back in the app in front. | NEU (2.20, Definition im Entwurf, Freigabe offen) |
+| 4 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 5 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | vorhanden |
+| 6 | كل التطبيقات | `mobile.apps` | Opens all apps (a swipe up on the home screen does the same). | vorhanden |
+| 7 | المتصفح | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 8 | متجر Ultar | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 9 | الهاتف | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 10 | الملفات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 11 | محرر النصوص | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 12 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 13 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |

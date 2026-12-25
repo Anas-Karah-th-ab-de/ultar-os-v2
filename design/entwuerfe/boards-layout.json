@@ -341,5 +341,19 @@
   "w": 1440,
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "DesktopWaiting.dc.html": {
+  "x": 0,
+  "y": 18044,
+  "w": 1440,
+  "h": 900,
+  "title": "ENTWURF (Freigabe offen) · Desktop · dunkel · Arabisch: der Browser hat von selbst ein Fenster geöffnet, während jemand schreibt – es liegt hinter dem Editor und nimmt ihm nichts; seine Kachel trägt den goldenen Punkt, ein Klick holt es nach vorn (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PhoneWaiting.dc.html": {
+  "x": 0,
+  "y": 19064,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Kompakt · dunkel · Arabisch: mit Tasten statt Gesten trägt „Zuletzt benutzt“ den Punkt; das neue Fenster steht in der Übersicht, die App davor bleibt (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  }
 }
