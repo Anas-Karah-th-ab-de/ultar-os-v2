@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use ultar_bus::messages::filepick::Purpose;
 use ultar_bus::messages::launcher::{Pick, PickReply};
-use ultar_bus::{Broker, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
+use ultar_bus::{Broker, Call, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy};
 use ultar_office_pick::args::Request;
 use ultar_office_pick::bridge::{answer, copy_in, Choice, Chosen, KEEP};
 use ultar_office_pick::output::{Answer, EXIT_CANCELLED, EXIT_CHOSEN};
@@ -192,6 +192,10 @@ fn the_program_prints_the_path_the_launcher_names() {
     let other = t.0.join("outside/secret.docx");
     std::thread::spawn(move || {
         endpoint.run(|request| {
+            if request.method() != Pick::METHOD {
+                // what the office shows now, for another device (`shown.rs`)
+                return drop(request.fail(ErrorCode::UnknownMethod));
+            }
             let call = request.decode::<Pick>().unwrap();
             assert!(call.by_path);
             let reply = |name: Option<&str>, path| PickReply {
