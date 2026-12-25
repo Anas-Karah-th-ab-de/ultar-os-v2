@@ -30,7 +30,8 @@ pub fn is_address(text: &str) -> bool {
     let rest = text.strip_prefix("https://");
     let rest = rest.or_else(|| text.strip_prefix("http://"));
     let host = rest.and_then(|r| r.split(['/', '?', '#']).next());
-    let named = host.is_some_and(|h| h.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '['));
+    let begins = |c: char| c.is_ascii_alphanumeric() || c == '[';
+    let named = host.is_some_and(|h| h.starts_with(begins));
     // (a name before "@" could pass for the host)
     named && !text.contains('@') && plain(text)
 }
