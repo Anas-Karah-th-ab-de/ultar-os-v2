@@ -556,7 +556,8 @@ fn the_lists_of_the_model_test_name_the_tools_of_today() {
         include_str!("../examples/modelltest-schwer.tsv"),
     ];
     let lines = lists.iter().flat_map(|l| l.lines());
-    for line in lines.filter(|l| !l.is_empty()) {
+    // (a line `# ar` says which language follows)
+    for line in lines.filter(|l| !l.is_empty() && !l.starts_with("# ")) {
         let [request, tools, _] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("three columns: {line}");
         };
