@@ -21,6 +21,6 @@ impl Tree for View {
     }
     /// The same control is the node with the same meaning ([`crate::view::Target`]).
     fn same_node(&self, old: &View, id: NodeId) -> Option<NodeId> {
-        self.node(old.target(id)?)
+        self.same(old, id)
     }
 }

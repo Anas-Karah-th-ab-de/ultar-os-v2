@@ -11,9 +11,11 @@ use slow::{World, SLOW};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use ultar_doc::action::Out;
+use ultar_doc::commands::Cmd;
 use ultar_doc::dialogs::Ask;
 use ultar_doc::state::Doc;
 use ultar_doc::App;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::widgets::Label;
 
 /// A window on a handed-over file with "alt" in it and "neu " typed before.
@@ -153,4 +155,23 @@ fn a_save_that_takes_its_time_is_told_of() {
     w.hold.store(false, Ordering::Relaxed);
     ended(&mut a);
     assert!(a.take_out().contains(&Out::Close));
+}
+
+/// The save ends between the press and the release: the button does what it says.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_save() {
+    let (w, mut a) = opened("doc-held");
+    chord(&mut a, 's');
+    let undo = a.command_node(Cmd::Undo).unwrap();
+    a.ui.layout();
+    let (pos, button) = (a.ui.rect(undo).unwrap().center(), PointerButton::Primary);
+    a.ui.handle(Event::PointerDown { pos, button });
+    std::thread::sleep(SLOW * 4);
+    a.poll_saves().unwrap();
+    assert!(read(&w) == "neu alt" && a.saving(), "it ended, and that waits");
+    let actions = a.ui.handle(Event::PointerUp { pos, button }).actions;
+    a.actions(actions).unwrap();
+    assert_ne!(text(&a, 0), "neu alt");
+    ended(&mut a);
+    assert!(a.doc.dirty(), "the file has the text of before");
 }

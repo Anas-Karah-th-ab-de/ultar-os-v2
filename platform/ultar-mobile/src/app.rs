@@ -447,8 +447,9 @@ fn is_quick(click: &Click) -> bool {
 /// The quick settings' own clicks: who records, the shield, the Wi-Fi list.
 fn quick_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
     match click {
-        Click::StopSensor(i) => {
-            if let Some(user) = m.status.signs.users().get(i).filter(|u| u.app) {
+        Click::StopSensor(name) => {
+            let users = m.status.signs.users();
+            if let Some(user) = users.iter().find(|u| u.app && u.name == name) {
                 let app = crate::program::bus_map::shell_id(&user.name);
                 close_app(m, &app, effects);
             }

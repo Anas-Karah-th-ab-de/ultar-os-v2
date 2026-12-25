@@ -136,13 +136,12 @@ pub fn notes_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
             m.dismiss(id);
             effects.push(Effect::Dismiss(id));
         }
-        Click::NoteAction(id, i) => {
-            let note = m.notes.iter().find(|n| n.id == id);
-            let pressed = note.and_then(|n| {
-                let action = n.actions.get(i)?.0.clone();
-                Some((action, n.app.clone(), n.sender.clone()))
-            });
-            if let Some((action, app, sender)) = pressed {
+        Click::NoteAction(id, action) => {
+            let has = |n: &&crate::model::Note| {
+                n.id == id && n.actions.iter().any(|(a, _)| *a == action)
+            };
+            let note = m.notes.iter().find(has);
+            if let Some((app, sender)) = note.map(|n| (n.app.clone(), n.sender.clone())) {
                 m.dismiss(id);
                 let opens = action == OPEN_APP;
                 effects.push(Effect::Invoke(id, action, sender));

@@ -135,3 +135,22 @@ fn a_save_that_takes_its_time_is_told_of() {
     assert!(shows(&mut a, &saved) && !shows(&mut a, &closing));
     assert!(outs(&mut a).contains(&Out::Close));
 }
+
+/// The save ends between the press and the release: the button does what it says.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_save() {
+    let (w, mut a) = opened("sheet-held");
+    ctrl(&mut a, 's');
+    let undo = a.node_of(Cmd::Undo).unwrap();
+    a.ui.layout();
+    let pos = a.ui.rect(undo).unwrap().center();
+    a.ui.handle(ev_down(pos));
+    std::thread::sleep(SLOW * 4);
+    a.poll_save().unwrap();
+    assert!(a1(&w) == "1" && a.saving(), "it ended, and that waits");
+    let actions = a.ui.handle(ev_up(pos)).actions;
+    a.actions(actions).unwrap();
+    assert_eq!(a.core.book.wb.sheets[0].get(0, 0), "");
+    ended(&mut a);
+    assert!(a.core.book.dirty(), "the file has what was there before");
+}

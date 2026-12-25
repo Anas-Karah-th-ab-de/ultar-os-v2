@@ -7,6 +7,7 @@ mod beside;
 mod clips;
 mod desk;
 mod desk_items;
+mod follow;
 mod grid;
 mod handoff;
 mod helper;
@@ -433,7 +434,7 @@ impl Shell {
             .collect();
         crate::model::apps::closed_apps(&mut self.closed_apps, &self.d.windows, &windows);
         out.effects.extend(history::windows_opened(self, &windows));
-        self.d.windows = windows;
+        self.following(|s| s.d.windows = windows);
         if self.d.open == Open::Overview && !fresh.is_empty() {
             out.effects
                 .push(crate::view::overview::thumbnails(&self.d, &fresh));

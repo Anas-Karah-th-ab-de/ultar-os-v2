@@ -204,16 +204,15 @@ fn what_happens_while_a_button_is_held_waits_for_the_release() {
     // an open list does not keep the photo waiting, only the window
     choose(&mut app, "camera.timer", 1);
     press(&mut app, "camera.shoot");
+    let release = hold(&mut app, "camera.zoom");
+    app.ui.handle(release);
     let node = find(&mut app, "camera.zoom").unwrap();
-    app.ui.focus(node).unwrap();
-    let modifiers = Modifiers::NONE;
-    let keyed = |key| Event::Key { key, modifiers };
-    app.ui.handle(keyed(Key::Space));
     assert!(app.ui.is_open(node));
     app.poll(Instant::now() + Duration::from_secs(20)).unwrap();
     assert_eq!(photos(&dir).len(), 1);
     assert!(app.ui.is_open(node) && app.shots().is_empty());
-    app.ui.handle(keyed(Key::Escape));
+    let (key, modifiers) = (Key::Escape, Modifiers::NONE);
+    app.ui.handle(Event::Key { key, modifiers });
     app.poll(Instant::now()).unwrap();
     assert_eq!(app.shots().len(), 1);
     std::fs::remove_dir_all(dir).unwrap();

@@ -9,9 +9,11 @@ use ultar_files::fs::AreaId;
 use ultar_files::model::Drive;
 use ultar_files::overview::Page;
 use ultar_files::service::places::{Area, AreaKind};
+use ultar_files::service::Mounted;
 use ultar_files::view::{SIDEBAR, SIDEBAR_MAX};
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::Size;
 
 fn start(r: &Root, places: &Places, lang: Lang, size: Size, drives: &[(&str, bool)]) -> App {
@@ -117,4 +119,35 @@ fn more_places_than_the_window_is_high_scroll() {
     // the new tree keeps the place in the list
     let row = app.ui.rect(node(&app, &Target::SharedPage)).unwrap();
     assert!(row.y > 0.0 && row.y + row.h <= 500.0, "{row:?}");
+}
+
+/// A stick is pulled out between the press on "Eject" of another one and the release: the click
+/// means the drive it was pressed for, and then the list is the new one.
+#[test]
+fn a_held_eject_means_the_drive_it_stands_beside() {
+    let r = Root::new();
+    r.write("removable/B/x.txt", b"x");
+    let (mut app, fake) = app(&r, Mode::Window, Lang::En, Some("files://documents/"));
+    let other = Mounted {
+        id: "sdc1".into(),
+        uri: "file:///run/ultar/media/u/B".into(),
+        ..usb()
+    };
+    let mut tell = |app: &mut App, drives| {
+        fake.borrow_mut().drive_states.push_back(drives);
+        app.poll().unwrap();
+        app.ui.layout();
+    };
+    tell(&mut app, vec![usb(), other.clone()]);
+    assert_eq!(app.state.drives.len(), 2);
+    let eject = app.ui.rect(node(&app, &Target::Eject(1))).unwrap();
+    let (pos, button) = (eject.center(), PointerButton::Primary);
+    app.ui.handle(Event::PointerMove { pos });
+    app.ui.handle(Event::PointerDown { pos, button });
+    tell(&mut app, vec![other]);
+    let actions = app.ui.handle(Event::PointerUp { pos, button }).actions;
+    app.actions(actions, false).unwrap();
+    assert_eq!(fake.borrow().ejected, ["sdc1"]);
+    app.poll().unwrap();
+    assert_eq!(app.state.drives.len(), 1);
 }
