@@ -68,7 +68,41 @@ Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. 
 Antwort, und Gedachtes kommt nie als Antwort an.
 
 Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
-Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch nicht festgelegt (OFFEN-PLAN 5.1a).
+Helfer feste Befehle und antwortet aus dem Handbuch.
+
+### Welches Modell
+
+Empfohlen wird nur, was mit den Anfragen des Helfers gemessen ist und unter Apache-2.0 oder MIT steht (`ultar-llm`
+`models/catalog.rs`); jedes andere Modell kann man selbst wählen. Geladen wird genau die gemessene Datei (SHA-256 im Katalog).
+
+| Gerät | Modell |
+|---|---|
+| PC ab 40 GB, auf dem eine Grafikeinheit rechnet | Qwen3.6 35B-A3B (als Paket: Qwen4 35B-A3B) |
+| PC ab 8 GB, Handy ab 12 GB | Ministral 3 3B |
+| PC ab 5 GB, Handy ab 8 GB | Qwen3 1,7B |
+| weniger Speicher, oder ein Prozessor ohne AVX2 bzw. dotprod | keins: feste Befehle, oder das Modell eines anderen eigenen Geräts |
+
+@TABELLE@
+
+Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig heißt: das passende Werkzeug mit dem passenden Wert.
+- **Zeit:** Ohne Grafikeinheit bleibt es bei 3 Milliarden Parametern, egal wie viel Speicher da ist: Qwen2.5 7B brauchte auf dem
+  Prozessor rund 2 Minuten je Anfrage. Ohne AVX2 liest ein Prozessor vier- bis sechsmal so langsam ein, das wäre über eine Minute.
+- **Größe:** Qwen2.5 0,5B traf 9 von 18; ungemessene kleine Modelle werden deshalb nicht empfohlen.
+- **Kontext:** Die Regeln des Helfers mit allen Werkzeugen sind rund 3900 Token lang. Wo ein Modell empfohlen wird, hat der Dienst
+  mindestens 8192 Token (Handys ab 5 GB; `auto_ctx`).
+- **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
+  Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
+  Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+
+### Einlesen auf der Grafikeinheit
+
+`ultar-infer` rechnet einen Prompt in Blöcken zu 256, 128, 64 und 32 Token, den Rest bis 16. In den breiten Blöcken liest ein Kern
+(`shaders/mm_*`) jede dichte Matrix einmal für alle Spalten und jeden Experten einmal für alle Spalten, die ihn wählen
+(`mm_group`, `mm_pack`). Ein Block geht in Teilen zu 10 Schichten an die Grafik, dazwischen kann sie die Oberfläche zeichnen.
+Beim Erzeugen (eine bis fünf Spalten) bleibt es bei den Kernen je Spalte. Qwen4 rechnet weiter mit 16 Spalten; `ULTAR_WIDE=0`
+schaltet die breiten Blöcke ab.
+
+@TEMPO@
 
 ## Belegt und offen
 
@@ -77,6 +111,7 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 | Antwortet mit lokalem Modell | Gerät |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Eigener Rechenweg erzeugt 17–26 Token je Sekunde | Gerät; Ziel sind über 50 |
+| Er liest 220–245 Token je Sekunde ein (vorher 51–66) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
 | Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | Linux, 25.12.2026; am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |

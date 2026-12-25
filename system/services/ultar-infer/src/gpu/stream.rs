@@ -14,7 +14,7 @@
 use std::time::Instant;
 
 use super::model::{GpuModel, Key, Opts, Out, ADV_POS, WIDE};
-use super::spec::{Mtp, SpecStats};
+use super::spec::{Gate, Mtp, SpecStats, GATE};
 use crate::gguf::Gguf;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, VkError, VkResult, Weights};
 
@@ -175,7 +175,7 @@ impl<'a> Session<'a> {
             let mut t = Mtp::new(&m, w, so.draft.min(kmax), m.n_vocab)?;
             t.adaptive = true;
             // gemessen nur fuer Qwen3.6; bei Qwen4 bleibt es bei hoechstens einem Entwurf
-            t.gate = (g.arch() == "qwen35moe").then_some(super::spec::GATE);
+            t.gate = (g.arch() == "qwen35moe").then_some(GATE);
             Some(t)
         } else {
             None
@@ -186,6 +186,14 @@ impl<'a> Session<'a> {
             seq: Vec::new(),
             mark: None,
         })
+    }
+
+    /// Wovon die Länge der Entwürfe abhängt: von ihrer Sicherheit (so im Dienst) oder, mit `None`, davon, wie viele
+    /// zuletzt angenommen wurden. Die Ausgabe ist dieselbe.
+    pub fn set_gate(&mut self, gate: Option<Gate>) {
+        if let Some(t) = self.mtp.as_mut() {
+            t.gate = gate;
+        }
     }
 
     /// Entwurfskopf über ein Teilvokabular (schnellere Entwürfe, Ausgabe unverändert)
