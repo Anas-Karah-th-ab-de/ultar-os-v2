@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # /data on a disk that was used before. The installer copies the medium's small file system through the checksums per block
 # and grows it to the disk (ultar-ext4grow); what nobody writes keeps the bytes of its former life – random ones here –, and
-# behind the checksums such a block cannot be read. The kernel must depend on none of them: more files, folders and links than
-# the medium's four groups have inodes (32 768) are made, the machine stops hard, starts again and finds them all, no block is
+# behind the checksums such a block cannot be read. The kernel must depend on none of them: more files and folders than the
+# medium's four groups have inodes (32 768) are made, the machine stops hard, starts again and finds them all, no block is
 # refused (`manipuliert 0`: people read that line as an attack), and e2fsck has no finding. A new disk reads as zeros in these
 # places, so no other gate saw it: an installed device could make no new file on /data after 32 768 (G1, 25.12.2026).
 # KERN_ESP=<image>: another kernel (counter-check with an older one). N=41000: entries made in the first start. FRIST=900: the
@@ -50,4 +50,4 @@ grep -q "^unlesbar" "$W/reste" || { echo "FAIL  GEBRAUCHT: every block can be re
 e2fsck -y -E journal_only "$W/plain.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 e2fsck -fn "$W/plain.img" > "$W/fsck" 2>&1 || { echo "FAIL  GEBRAUCHT: e2fsck"; tail -12 "$W/fsck"; fail=1; }
 [ "$fail" = 0 ] || exit 1
-echo "GEBRAUCHT: ALLES OK ($((N + 2000)) files, folders and links on a disk that was used before, no block refused)"
+echo "GEBRAUCHT: ALLES OK ($((N + 2000)) files and folders on a disk that was used before, no block refused)"
