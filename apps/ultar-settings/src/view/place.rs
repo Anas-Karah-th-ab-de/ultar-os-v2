@@ -1,5 +1,5 @@
-//! A chosen place – a file or a folder, stored as its path – as the person reads it: the name of the
-//! area or of the drive and the folders below it ("Documents › Contracts").
+//! A chosen place – a file or a folder, stored as its path – as the person reads it: the name of
+//! the area or of the drive and the folders below it ("Documents › Contracts").
 
 use crate::service::system::Drive;
 use ultar_bus::messages::settings::{PanelInfo, SettingValue};

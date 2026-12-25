@@ -154,7 +154,7 @@ baut eine eigene:
 | allein im Fenster | `Label::name` |
 | in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
 | in einer Mitteilung über den Bus | `TextArg::name` |
-| Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen |
+| Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen; woher er kommt: [Laufwerke](laufwerke.md) |
 
 So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien, Datenträger, Einstellungen, Mitteilungen, Systemdialogen
 (Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle; der Helfer nennt Laufwerke

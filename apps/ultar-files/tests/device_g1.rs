@@ -161,8 +161,8 @@ fn a_drive_is_never_called_by_the_kernels_name() {
     assert!(app.built().node(&Target::Eject(1)).is_none());
 }
 
-/// The properties say where a file lies in the words of the window; until 25.12.2026 they showed its
-/// address, on a stick with the kernel's name in it (`files://removable/usb0-2048/Fotos`).
+/// The properties say where a file lies in the words of the window; until 25.12.2026 they showed
+/// its address, on a stick with the kernel's name in it (`files://removable/usb0-2048/Fotos`).
 #[test]
 fn the_properties_say_the_place_by_its_name() {
     let r = root();
