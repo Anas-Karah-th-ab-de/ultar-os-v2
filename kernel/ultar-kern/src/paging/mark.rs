@@ -108,7 +108,7 @@ impl Smp {
         true
     }
 
-    /// Somebody who needs the mark found it taken, or free for others.
+    /// Somebody who needs the mark found it taken.
     fn come(&self) {
         if !self.crowded.load(Ordering::Relaxed) {
             self.crowded.store(true, Ordering::Relaxed);
@@ -328,7 +328,9 @@ pub fn enter(ns: u64) -> Option<bool> {
         if waited >= ns && (waited >= last || sp.smp.taken.load(Ordering::Relaxed) < start) {
             return None;
         }
-        sp.smp.come();
+        if sp.mark_taken() {
+            sp.smp.come();
+        }
         crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));
         crate::arch::pause();
     }
