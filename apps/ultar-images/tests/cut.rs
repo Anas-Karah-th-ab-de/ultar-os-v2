@@ -308,6 +308,31 @@ fn a_save_that_fails_says_so_and_keeps_the_cut() {
     assert!(!app.may_close().unwrap() && app.asks(), "still unsaved");
 }
 
+/// The person goes on cutting while the picture is being saved: what came later is not in the
+/// file, so it is still asked about; the picture as it was saved is not.
+#[test]
+fn a_cut_made_during_the_save_is_not_taken_for_saved() {
+    let (_root, mut app) = halves(Lang::De, WIDE);
+    quarter(&mut app);
+    let w = slow::World::new("images-later");
+    w.hold.store(true, Ordering::Relaxed);
+    app.picked_save(w.kept(), "b.png");
+    key(&mut app, Key::Char('c'));
+    let (from, to) = (at(&mut app, 200.0, 100.0), at(&mut app, 100.0, 50.0));
+    drag(&mut app, from, to);
+    key(&mut app, Key::Enter);
+    assert_eq!(size_of(&app), (100, 50));
+    assert!(app.saving());
+    w.hold.store(false, Ordering::Relaxed);
+    until(&mut app, "saved", |app| !app.saving());
+    assert!(!app.may_close().unwrap() && app.asks());
+    let cancel = app.answer(LeaveCommand::Cancel).unwrap();
+    press(&mut app, cancel);
+    key_with(&mut app, Key::Char('z'), ctrl());
+    assert_eq!(size_of(&app), (200, 100));
+    assert!(app.may_close().unwrap(), "this one is in the file");
+}
+
 /// A launcher that takes its time: a hint says that the picture is being saved, the next one
 /// what became of it.
 #[test]
