@@ -2348,6 +2348,7 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
  "quick-xml",

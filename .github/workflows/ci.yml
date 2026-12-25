@@ -151,12 +151,25 @@ jobs:
       - name: Scripts of the jobs (gates side by side, builds of one computer, network or code, tests and fuzz targets side by side)
         if: ${{ !cancelled() }}
         run: |
-          python3 -I tools/kern-test/tore.py --selbsttest
+          rot=0  # every one runs, whatever the one before it says
+          python3 -I tools/kern-test/tore.py --selbsttest || rot=1
           # the fault of every gate still fits the sources (built and run by gegenprobe.yml): a warning, mended for that run
-          python3 -I tools/kern-test/gegenprobe.py --selbsttest && python3 -I tools/kern-test/gegenprobe.py --pruefen
-          bash tools/kern-test/test-vorbau.sh
-          bash tools/ci/test-baupfad.sh && bash tools/ci/test-umgebung.sh && bash tools/kern-test/runner-prep.sh --selbsttest
-          bash tools/ci/testlauf.sh --selbsttest && bash tools/fuzz/test-run.sh
+          python3 -I tools/kern-test/gegenprobe.py --selbsttest || rot=1
+          python3 -I tools/kern-test/gegenprobe.py --pruefen || rot=1
+          bash tools/kern-test/test-vorbau.sh || rot=1
+          bash tools/ci/test-baupfad.sh || rot=1
+          bash tools/ci/test-umgebung.sh || rot=1
+          bash tools/kern-test/runner-prep.sh --selbsttest || rot=1
+          bash tools/ci/testlauf.sh --selbsttest || rot=1
+          bash tools/fuzz/test-run.sh || rot=1
+          bash tools/vm/test-lizenztexte.sh || rot=1
+          exit "$rot"
+
+      # a new dependency of a shared crate changes the lock files of the workspaces outside the main one too; one that was
+      # forgotten stopped the later jobs one after the other, and left an image without licence texts (25.12.2026)
+      - name: Every lock file fits its Cargo.toml
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/test-sperrdateien.sh && bash tools/ci/sperrdateien.sh
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         if: ${{ !cancelled() }}

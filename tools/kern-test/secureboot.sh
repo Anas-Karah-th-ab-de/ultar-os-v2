@@ -89,4 +89,8 @@ bash tools/release/test-authenticode.sh "$MK" "$W/kernel.efi" "$W/loader-release
   || { cat "$W/authenticode.log"; echo "SECUREBOOT: FEHLER (release chain, test-authenticode.sh)"; exit 1; }
 cat "$W/authenticode.log"
 
+# the reader of the anchor, here and on a real computer (tpmnv.py --geraet)
+if command -v swtpm >/dev/null; then
+  python3 tools/kern-test/tpmnv.py --selbsttest >"$W/tpmnv.log" 2>&1 || { cat "$W/tpmnv.log"; echo "SECUREBOOT: FEHLER (tpmnv.py --selbsttest)"; exit 1; }
+fi
 python3 tools/kern-test/secureboot.py "$W" "$MK" "$KEYS"

@@ -19,6 +19,7 @@ echo "$(date +%s%N) an $name" >> "$ort/zeiten"
 trap 'echo "$(date +%s%N) aus $name" >> "$ort/zeiten"' EXIT
 w=$(mktemp -d); echo "konsole von $name" > "$w/konsole.log"
 case "$name" in
+  LOS?) l=$(mktemp); echo "lose von $name" > "$l"; b=$(mktemp); head -c 9000 /dev/zero > "$b"; [ "$name" = LOS1 ] || rm -f "$l" "$b"; exit 3 ;;
   GRUEN) echo "ok    GRUEN: ALLES OK (3 checks)" ;;
   "GRUEN (zweite)") echo "GRUEN: ALLES OK" ;;
   P?) sleep 0.7; echo "$name: ALLES OK" ;;
@@ -106,22 +107,26 @@ def zeiten(ort):
 def pruefe_urteile(ort):
     tafel = tabelle(("GRUEN", 1), ("GRUEN (zweite)", 1), ("CODE", 1), ("STUMM", 1), ("FRIST", 1, "frist=1"), ("TEIL", 1), ("DARF", 1, "darf=QEMU"),
                     ("NETZ1", 1), ("NETZ2", 1), ("VOLL", 1), ("BAU", 1, "braucht=kaputt"), ("WERKZEUG", 1, "werkzeug=gibt-es-nicht"),
-                    ("ABGESCHALTET", 1, "aus=SCHALTER"))
+                    ("ABGESCHALTET", 1, "aus=SCHALTER"), ("LOS1", 1), ("LOS2", 1))
     z, e, text, rc = lauf(ort, tafel, 4, CI="1", KERN_TIEFE="voll", SCHALTER="0")
     assert z == {"GRUEN": "ok", "GRUEN (zweite)": "ok", "CODE": "rot", "STUMM": "rot", "FRIST": "rot", "TEIL": "rot", "DARF": "ok", "NETZ1": "ok",
-                 "NETZ2": "umgebung", "VOLL": "rot", "BAU": "rot", "WERKZEUG": "fehlt", "ABGESCHALTET": "aus"}, z
+                 "NETZ2": "umgebung", "VOLL": "rot", "BAU": "rot", "WERKZEUG": "fehlt", "ABGESCHALTET": "aus",
+                 "LOS1": "rot", "LOS2": "rot"}, z
     assert rc == 1
     assert "ok    GRUEN: ALLES OK (3 checks) [" in text and "ok    GRUEN: ALLES OK (zweite) [" in text, text
     assert re.search(r"^FAIL  NETZ2: UMGEBUNG, nicht der Code: E: Failed to fetch", text, re.M), text
     assert re.search(r"^FAIL  WERKZEUG: es fehlt gibt-es-nicht", text, re.M) and re.search(r"^FAIL  ABGESCHALTET", text, re.M), text
     assert "\n    FAIL  etwas\n" in text, "the lines of a red gate are set in: other tools count FAIL lines"
-    assert "TORE: 4 gelaufen und grün, 6 rot, 1 an der Umgebung gescheitert, 1 ohne Werkzeug ausgelassen, 1 abgeschaltet, 0 nicht gelaufen" in text, text
+    assert "TORE: 4 gelaufen und grün, 8 rot, 1 an der Umgebung gescheitert, 1 ohne Werkzeug ausgelassen, 1 abgeschaltet, 0 nicht gelaufen" in text, text
     # the protocol a script removed is there for a red gate, and gone for a green one
     def protokoll(tor):
         d = os.path.join(ort, "tore", tor, "protokolle")
         return [open(os.path.join(b, f)).read() for b, _, fs in os.walk(d) for f in fs]
     assert protokoll("CODE") == ["konsole von CODE\n"] and protokoll("GRUEN") == [], (protokoll("CODE"), protokoll("GRUEN"))
     assert protokoll("FRIST") == ["konsole von FRIST\n"], "a gate that was stopped keeps its protocols too"
+    # a text from mktemp has no ending in its name (IPV6-E2E, run 51703965456: nothing left to read); images stay away
+    for tor in ("LOS1", "LOS2"):
+        assert sorted(protokoll(tor)) == [f"konsole von {tor}\n", f"lose von {tor}\n"], (tor, protokoll(tor))
     assert "zweiter Versuch" in open(os.path.join(ort, "tore/NETZ1/ausgabe.txt")).read()
     # away from the CI a missing tool and a switch are no failure
     z, _, text, rc = lauf(ort, [t for t in tafel if t.name in ("GRUEN", "TEIL", "WERKZEUG", "ABGESCHALTET")], SCHALTER="0")
@@ -207,6 +212,11 @@ def pruefe_liste():
             fehler.append(f"tools/kern-test/{s}: no gate in ci.sh runs it, no script calls it; add a gate, or the reason to OHNE_TOR in tore_test.py")
         if s in OHNE_TOR and f"tools/kern-test/{s}" in ci:
             fehler.append(f"{s} has a gate and stands in OHNE_TOR")
+        # root of a new user namespace is nobody to the files of others: it could not enter the runner's workspace (TCP-VERLUST
+        # and EAP-PARTNER, run 51703965456); on a computer where everything belongs to root it works
+        text = alles[f"tools/kern-test/{s}"]
+        if re.search(rf"als_root .*{re.escape(s)}", ci) and re.search(r"^[^#]*unshare\s+(-\w*U|--user)", text, re.M) and "id -u" not in text:
+            fehler.append(f"{s} runs as root and makes a user namespace: `unshare -n` alone when `id -u` is 0")
     fehler += [f"{s} stands in OHNE_TOR and does not exist" for s in OHNE_TOR if not os.path.exists(os.path.join(tore.HIER, s))]
     assert not fehler, "\n".join(fehler)
     return len(tafel)
@@ -265,22 +275,27 @@ def pruefe_zusammenfassung(ort):
 
 
 def pruefe_abbruch(ort):
-    """SIGTERM ends the gates too: a cancelled job must not leave machines running."""
-    liste = os.path.join(ort, "liste")
+    """SIGTERM ends the gates too: a cancelled job must not leave machines running, nor one that was just being started."""
+    liste, kind = os.path.join(ort, "liste"), f"sleep 77.{os.getpid()}"
     open(liste, "w").write("LANG\t1\t\n")
-    code = ("import sys; sys.path.insert(0, sys.argv[1]); import tore, signal, os\n"
-            "l = tore.Laeufer(['bash', '-c', 'echo $$ > $ORT/pid; trap \"echo auf > $ORT/auf\" EXIT; sleep 77 & wait', 'x'], [], os.environ['ORT'] + '/tore', 1, 'x', False)\n"
-            "signal.signal(signal.SIGTERM, l.abbruch)\nt = tore.lesen(sys.argv[2])\nl.laufen(t)\nsys.exit(1 if tore.schluss(l, t, None, 1, 1) else 0)")
-    p = subprocess.Popen([sys.executable, "-I", "-c", code, tore.HIER, liste], env={**os.environ, "ORT": ort}, stdout=subprocess.PIPE, text=True)
-    for _ in range(100):
-        if os.path.exists(os.path.join(ort, "pid")):
-            break
-        time.sleep(0.1)
-    p.send_signal(signal.SIGTERM)
-    text, _ = p.communicate(timeout=30)
-    assert p.returncode == 1 and "LANG: abgebrochen" in text, text
-    assert os.path.exists(os.path.join(ort, "auf")), "its trap did not run"
-    assert subprocess.run(["pgrep", "-f", "sleep 77"], capture_output=True).returncode == 1, "a child is left"
+    langsam = ("P = tore.subprocess.Popen\ndef Popen(*a, **k):\n    p = P(*a, **k)\n    time.sleep(3)\n    return p\ntore.subprocess.Popen = Popen\n")
+    for vorher in ("", langsam):
+        for f in ("pid", "auf"):
+            if os.path.exists(os.path.join(ort, f)):
+                os.remove(os.path.join(ort, f))
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import tore, signal, os, time\n" + vorher +
+                f"l = tore.Laeufer(['bash', '-c', 'trap \"echo auf > $ORT/auf\" EXIT; echo $$ > $ORT/pid; {kind} & wait', 'x'], [], os.environ['ORT'] + '/tore', 1, 'x', False)\n"
+                "signal.signal(signal.SIGTERM, l.abbruch)\nt = tore.lesen(sys.argv[2])\nl.laufen(t)\nsys.exit(1 if tore.schluss(l, t, None, 1, 1) else 0)")
+        p = subprocess.Popen([sys.executable, "-I", "-c", code, tore.HIER, liste], env={**os.environ, "ORT": ort}, stdout=subprocess.PIPE, text=True)
+        for _ in range(600):   # a busy computer takes its time
+            if os.path.exists(os.path.join(ort, "pid")):
+                break
+            time.sleep(0.1)
+        p.send_signal(signal.SIGTERM)
+        text, _ = p.communicate(timeout=60)
+        assert p.returncode == 1 and "LANG: abgebrochen" in text, text
+        assert os.path.exists(os.path.join(ort, "auf")), "its trap did not run"
+        assert subprocess.run(["pgrep", "-f", kind], capture_output=True).returncode == 1, "a child is left"
 
 
 def main():

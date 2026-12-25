@@ -396,7 +396,7 @@ pub mod fake {
         pub listened: u32,
         /// The output is stopped.
         pub rests: bool,
-        /// How often it was stopped.
+        /// How often it was.
         pub rested: u32,
     }
 
