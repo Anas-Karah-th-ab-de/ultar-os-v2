@@ -1,5 +1,6 @@
 use super::*;
-use crate::read::{read, Found, MAX_FILE};
+use crate::read::{read, read_for, Found, MAX_FILE};
+use crate::rule::LOST;
 use crate::write::{file_name, write};
 
 const HERE: &str = "Europe/Berlin";
@@ -337,13 +338,17 @@ fn repeating(rule: &str) -> String {
 fn a_file_full_of_rules_that_never_come_is_soon_put_down() {
     // the 31st of April: the library looks for it for thousands of years, each time
     let never = "FREQ=MONTHLY;BYMONTHDAY=31;BYMONTH=4";
-    let some = |n: usize| found(&(repeating(never).repeat(n) + &repeating("FREQ=WEEKLY")));
-    let few = some(3);
-    assert_eq!((few.events.len(), few.refused), (1, 3));
-    // the rest is not tried any more, and counted as refused
+    let few = found(&(repeating(never) + &repeating("FREQ=WEEKLY")));
+    assert_eq!((few.events.len(), few.refused), (1, 1));
+    // with no patience left the rest is not tried any more, and counted as refused
+    let tired = |body: &str| {
+        let file = format!("BEGIN:VCALENDAR\r\n{body}END:VCALENDAR\r\n");
+        let found = read_for(LOST, file.as_bytes(), here(), "x").unwrap();
+        (found.events.len(), found.refused)
+    };
     let begun = std::time::Instant::now();
-    let many = some(2_000);
-    assert_eq!((many.events.len(), many.refused), (0, 2_001));
+    let many = repeating(never).repeat(2_000) + &repeating("FREQ=WEEKLY");
+    assert_eq!(tired(&many), (0, 2_001));
     // also where a time zone names them, and whatever calendar of the file they are in
     let change = |name: &str| {
         format!(
@@ -356,8 +361,8 @@ fn a_file_full_of_rules_that_never_come_is_soon_put_down() {
         change("STANDARD").repeat(500)
     );
     let next = "END:VCALENDAR\r\nBEGIN:VCALENDAR\r\n";
-    let zones = found(&(format!("{zone}{next}").repeat(4) + &repeating("FREQ=DAILY")));
-    assert_eq!((zones.events.len(), zones.refused), (0, 1));
+    let zones = format!("{zone}{next}").repeat(4) + &repeating("FREQ=DAILY");
+    assert_eq!(tired(&zones), (0, 1));
     assert!(begun.elapsed().as_secs() < 60, "{:?}", begun.elapsed());
 }
 

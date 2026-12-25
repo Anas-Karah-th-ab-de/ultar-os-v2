@@ -65,6 +65,11 @@ pub struct Found {
 /// Reads the file `data` for somebody in `here`; an event without a title is called
 /// `untitled`. `None`: too large, or no calendar at all.
 pub fn read(data: &[u8], here: Zone, untitled: &str) -> Option<Found> {
+    read_for(STEPS, data, here, untitled)
+}
+
+/// [`read`] where the rules may cost `steps`.
+pub(crate) fn read_for(steps: u64, data: &[u8], here: Zone, untitled: &str) -> Option<Found> {
     if data.len() > MAX_FILE {
         return None;
     }
@@ -72,7 +77,7 @@ pub fn read(data: &[u8], here: Zone, untitled: &str) -> Option<Found> {
     let text = unfold(text.trim_start_matches('\u{feff}'));
     let calendars = components(&text)?;
     let mut found = Found::default();
-    let patience = Patience(Cell::new(STEPS));
+    let patience = Patience(Cell::new(steps));
     for calendar in &calendars {
         let off = is(calendar, "METHOD", "CANCEL");
         let zones = Zones::of(calendar, here, &patience);
