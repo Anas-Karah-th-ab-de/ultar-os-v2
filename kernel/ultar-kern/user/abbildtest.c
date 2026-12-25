@@ -179,11 +179,12 @@ static void both_ways(const char *dir) {
 static void stays(const char *dir) {
     char name[256];
     struct stat then, later;
-    int r = 0, whole = 1, moved = 0, some = rounds < 40 ? rounds : 40;
+    int r = 0, whole = 1, moved = 0, some = rounds < 80 ? rounds : 80;
     snprintf(name, sizeof name, "%s/abbildtest-%d-t", dir, (int)getpid());
     for (; r < some && whole && !moved; r++) {
         pid_t c = fork();
-        if (c == 0) writer(name, BIG, r, EXIT);
+        /* (with the file closed before, nothing but the mapping is left to be stored at the end) */
+        if (c == 0) writer(name, BIG, r, r % 2 ? CLOSED : EXIT);
         whole = ended(c) && stat(name, &then) == 0;
         usleep(20000);
         whole = whole && stat(name, &later) == 0;
