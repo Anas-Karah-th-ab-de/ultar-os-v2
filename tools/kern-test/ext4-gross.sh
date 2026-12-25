@@ -85,8 +85,9 @@ debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $SYNCED" || { echo "F
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fsync and the hard stop"; tail -12 "$LOGS/fsck"; fail=1; }
 step 9 "/bin/grossdatei verify-sync /data" "GROSSDATEI: ALLES OK" "the file fsync stored, read back after the hard stop"
 # 10: a large file removed or replaced while it is read stays what the reader opened: its blocks go to nobody
-# else before (before 23.12.2026 the reader saw what the next file had written into them)
-step 10 "/bin/busybox sh -c 'rm /data/gross; /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "read while it is removed or replaced"
+# else before (before 23.12.2026 the reader saw what the next file had written into them). And before it goes it
+# is opened with O_TRUNC, which must not read it
+step 10 "/bin/busybox sh -c '/bin/grossdatei neu /data && rm /data/gross && /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "emptied by O_TRUNC, read while it is removed or replaced"
 from_disk
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after files removed while they were read"; tail -12 "$LOGS/fsck"; fail=1; }
 # 7: many groups - the search for free blocks does not walk over the file's own full groups again

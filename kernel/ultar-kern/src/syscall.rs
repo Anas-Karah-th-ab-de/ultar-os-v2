@@ -1648,7 +1648,11 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         let kind = FdKind::Mem(obj, crate::ofile::MemFile::new(Some(file), loc.no_exec));
         return with(|p| p.add_fd(Fd { kind, cloexec, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
     }
-    let kind = match fs::open(&path) {
+    // a file that is emptied is not read before: beyond what memory holds that was refused, and nobody could write a
+    // file of more than 256 MiB anew (`ENOMEM`; G1, 25.12.2026)
+    let emptied = trunc && acc != 0 && matches!(fs::stat(&path), Some((0, _)));
+    let found = if emptied { Some(fs::Node::File(Arc::default())) } else { fs::open(&path) };
+    let kind = match found {
         Some(_) if creat && excl => return -EEXIST,
         Some(fs::Node::Dev(d)) => match d {
             fs::EIO_NODE => return -5,

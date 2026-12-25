@@ -14,6 +14,8 @@
 //                             machine is stopped hard, and the file must be what it was before
 //   grossdatei luecken <dir>  writes into the holes of <dir>/luecken (200 MiB with 1 MiB of data, made by
 //                             mke2fs -d), ends with "GROSSDATEI: LUECKEN OK"; verify-luecken: read back
+//   grossdatei neu <dir>      opens the existing file with O_TRUNC and writes a few bytes: it is not read before that
+//                             (refused with ENOMEM until 25.12.2026); ends with "GROSSDATEI: NEU OK"
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
 //                             ended or slowed down for them (OFFEN-PLAN 7.7); ends with "GROSSDATEI: KNAPP OK"
 // Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
@@ -496,8 +498,18 @@ static int do_tight(const char *path) {
   return !ok;
 }
 
+static int do_anew(const char *path) {
+  int ok = line(size_of(-1, path) > BASE, "a file larger than memory may hold is there");
+  int fd = open(path, O_WRONLY | O_TRUNC);
+  ok = line(fd >= 0 && size_of(fd, 0) == 0, "opened with O_TRUNC it is empty") && ok;
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_TRUNC: %s\n", strerror(errno)), 1;
+  ok = line(write(fd, "kurz", 4) == 4 && close(fd) == 0 && size_of(-1, path) == 4, "and holds what is written then") && ok;
+  if (ok) printf("GROSSDATEI: NEU OK\n");
+  return !ok;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync|luecken|verify-luecken|knapp|neu <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
@@ -508,6 +520,7 @@ int main(int argc, char **argv) {
   }
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "knapp") == 0) return do_tight(path);
+  if (strcmp(argv[1], "neu") == 0) return do_anew(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);
