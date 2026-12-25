@@ -1,7 +1,7 @@
 # Personen, „wird gespeichert“, Datensicherung, Rechtschreibung, gebaute App (OFFEN-PLAN 1.6, 9.15, 11.23 b und d, 11.13)
 # Das Skript geraet-personen.sh (Ordner geraet) legt Dateien hin und urteilt. Ein beschreibbarer Stick muss stecken: in der VM ULTAR-PRUEF, am G1 eine
 # Partition mit FAT32 oder exFAT und 100 MB Platz. Reihenfolge einhalten: „vorbereiten“ zuerst, „aufraeumen“ zuletzt; dazwischen geht jeder allein.
-# Das zweite Konto „zweite“ legt 1.6b an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
+# Das zweite Konto legt 1.6b selbst an und entfernt es wieder. Kennwörter und Passphrase hier sind nur Probewerte.
 
 == 1.6a Niemand angemeldet
 # am G1 besser gleich nach dem Neustart, vor der Anmeldung; hier abgemeldet statt neu gestartet
@@ -100,12 +100,13 @@ root? ^Der Kirschbbaum steht im Garten.$ :: f=/data/ultar/areas/documents/person
 == 1.6b Zwei Personen, Konto entfernen
 anmelden
 root! test -s /data/ultar/personen-probe/eins || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
-root? ^nicht da$ :: grep -q zweite /data/ultar/accounts/users && echo "das Konto zweite gibt es schon: erst entfernen" || echo nicht da
+# jedes Mal ein neuer Name: den eines entfernten Kontos gibt das Gerät nicht noch einmal her
+merke wer (\w+) :: echo zweite$(date +%H%M)
 oeffne settings://users
 warte Benutzer dieses Geräts :: 60
 klick Benutzer hinzufügen
 warte Kennwort wiederholen :: 30
-text zweite
+text {wer}
 klick =Kennwort @100,30
 text Quitte7-Regal-Moos
 klick Kennwort wiederholen @0,30
@@ -113,13 +114,13 @@ text Quitte7-Regal-Moos
 klick =Benutzer hinzufügen #-1
 warte Verwalter-Berechtigung nötig :: 60
 kennwort
-root? ^angelegt$ :: for i in $(seq 60); do grep -q zweite /data/ultar/accounts/users && echo angelegt && break; sleep 1; done
+root? ^angelegt$ :: for i in $(seq 60); do grep -q {wer} /data/ultar/accounts/users && echo angelegt && break; sleep 1; done
 neu
 # zu ihr wechseln: der Anmeldebildschirm schlägt sie vor
 taste super
 klick Pruefer @506,0
 klick =Benutzer wechseln
-warte Kennwort von zweite :: 60
+warte Kennwort von {wer} :: 60
 foto wechsel
 text Quitte7-Regal-Moos
 taste enter
@@ -131,7 +132,7 @@ warte Zuletzt :: 30
 fehlt personen-
 fehlt ober-
 foto allein
-klick =zweite @506,0
+klick ={wer} @506,0
 klick =Benutzer wechseln
 warte =Pruefer :: 60
 klick =Pruefer
@@ -147,7 +148,7 @@ foto entfernen
 klick Entfernen, Dateien behalten
 warte Verwalter-Berechtigung nötig :: 60
 kennwort
-root? ^fort$ :: for i in $(seq 90); do grep -q zweite /data/ultar/accounts/users || { echo fort; break; }; sleep 1; done
+root? ^fort$ :: for i in $(seq 90); do grep -q {wer} /data/ultar/accounts/users || { echo fort; break; }; sleep 1; done
 pause 5
 root? PERSONEN entfernt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh entfernt
 foto entfernt
