@@ -10,6 +10,7 @@
 #include <sched.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -51,9 +52,11 @@ static int app_in_its_cell(void) {
     return fails;
 }
 
-/* seconds that the folder and the link change places, and the reads that this must stand */
-#define RACE 2
+/* the reads that must find the file while the folder and the link change places, and the seconds that they do: these at
+ * least, and on a busy computer until there were as many reads (76 in 3 s in CI run 51770727057), but no longer than that */
 #define READS 200
+#define RACE 3
+#define RACE_MAX 60
 
 /* A cell that makes links like the one that installs packages (root, `CELL_CHOWN`) puts one in the place of a folder and
  * takes it away again, over and over, while it opens a file in that folder. The link names a folder at the root of the
@@ -61,22 +64,23 @@ static int app_in_its_cell(void) {
 static void link_in_place_of_a_folder(void) {
     int ok = mkdir(DATA "/w", 0755) == 0 && put_file(DATA "/w/geheim", "innen", 0644) == 0;
     ok = ok && symlink("/rt-aussen", DATA "/probe") == 0 && unlink(DATA "/probe") == 0;
-    time_t end = time(NULL) + RACE + 1;
-    pid_t c = ok ? fork() : -1;
+    volatile int *stop = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+    time_t start = time(NULL);
+    pid_t c = ok && stop != MAP_FAILED ? fork() : -1;
     if (c == 0) {
-        while (time(NULL) < end)
+        while (!*stop && time(NULL) - start < RACE_MAX + 5)
             if (rename(DATA "/w", DATA "/w.alt") || symlink("/rt-aussen", DATA "/w") || unlink(DATA "/w") || rename(DATA "/w.alt", DATA "/w")) _exit(1);
         _exit(0);
     }
     int inside = 0, outside = 0, st = -1;
-    while (c > 0 && time(NULL) < end) {
+    while (c > 0 && (time(NULL) - start < RACE || (inside < READS && time(NULL) - start < RACE_MAX))) {
         char b[8] = {0};
         int fd = open(DATA "/w/geheim", O_RDONLY);
         if (fd < 0) continue;
         if (read(fd, b, sizeof b - 1) > 0) inside += !strcmp(b, "innen"), outside += !strcmp(b, "aussen");
         close(fd);
     }
-    if (c > 0) waitpid(c, &st, 0);
+    if (c > 0) *stop = 1, waitpid(c, &st, 0);
     say("Zeiger statt Ordner: %d-mal innen gelesen, %d-mal ausserhalb der Zelle\n", inside, outside);
     check("Zeiger: anstelle eines Ordners gelegt, während jemand ihn benutzt, führt er nicht aus der Zelle",
           WIFEXITED(st) && WEXITSTATUS(st) == 0 && inside >= READS && outside == 0);
