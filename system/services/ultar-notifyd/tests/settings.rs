@@ -9,8 +9,8 @@ use ultar_bus::messages::notify::{Body, Category, List, Post, Posted, Urgency};
 use ultar_bus::messages::notify_show::{LockShow, Show};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
-    Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
-    ScopeInfo, SettingValue,
+    Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, PersonValues,
+    RiskInfo, ScopeInfo, SettingValue,
 };
 use ultar_bus::messages::voice::{AudioDone, Play};
 use ultar_bus::{Call, Client, Text, TypedSubscription};
@@ -21,13 +21,13 @@ const POLICY: &str = r#"
 identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed"]
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
 call = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
 [[rule]]
 identity = "system.stand"
 register = ["settings", "audio"]
-publish = ["settings.changed", "session.state"]
+publish = ["settings.changed", "settings.person", "session.state"]
 
 [[rule]]
 identity = "system.shell"
@@ -193,15 +193,26 @@ fn the_persons_settings_decide_what_is_shown_and_heard() {
     assert!(wait_until(WAIT, || stand.played() == before + 1));
     stand.change("notifications.do_not_disturb", Flag(true));
     assert_eq!(shown(&chat, "x", &posted), silent(false, LockShow::Text));
-    // another person is in front: their settings, not the ones of before
-    stand.values.lock().unwrap().clear();
-    let user = SessionState {
-        user: Some("layla".into()),
+    another_person(&stand, &mail, &posted);
+    assert_eq!(daemon.terminate(), Some(0));
+}
+
+/// Somebody else is in front: their settings hold, not the ones of before – also when the
+/// settings service still gave the old ones right after the change.
+fn another_person(stand: &Stand, mail: &Client, posted: &TypedSubscription<Posted>) {
+    let user = Some("layla".to_owned());
+    let state = SessionState {
+        user: user.clone(),
         ..SessionState::default()
     };
-    stand.client.publish(&user).unwrap();
-    assert!(wait_until(WAIT, || {
-        shown(&mail, "x", &posted) == silent(true, LockShow::App)
-    }));
-    assert_eq!(daemon.terminate(), Some(0));
+    stand.client.publish(&state).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(shown(mail, "x", posted), None, "the values of before were read");
+    stand.values.lock().unwrap().clear();
+    stand.client.publish(&PersonValues { user }).unwrap();
+    let theirs = Show {
+        banner: true,
+        lock: LockShow::App,
+    };
+    assert!(wait_until(WAIT, || shown(mail, "x", posted) == Some(theirs)));
 }

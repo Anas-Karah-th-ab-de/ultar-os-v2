@@ -100,9 +100,35 @@ pub struct Notes {
     open: VecDeque<Posted>,
     invoked: BTreeMap<String, VecDeque<Invoked>>,
     rate: BTreeMap<String, (u64, u32)>,
+    /// The person in front.
+    front: Option<String>,
+    /// Who was the last one in front, and up to which number the notifications are theirs.
+    theirs: Option<(String, u64)>,
 }
 
 impl Notes {
+    /// Somebody else is in front, or nobody. What came for the person before is gone as soon as
+    /// another one is in front (one person at a time, OFFEN-PLAN 1.6): the ids of those. While
+    /// nobody is, they are kept for the same person to come back, and nobody sees them; what
+    /// comes then is for whoever signs in next.
+    pub fn person(&mut self, front: Option<&str>) -> Vec<u64> {
+        if let Some(left) = self.front.take() {
+            self.theirs = Some((left, self.next_id));
+        }
+        self.front = front.map(str::to_owned);
+        let Some(now) = front else {
+            return Vec::new();
+        };
+        let Some((_, upto)) = self.theirs.take().filter(|(who, _)| who != now) else {
+            return Vec::new();
+        };
+        // (a button that was pressed is no message for the app of the next person)
+        self.invoked.clear();
+        let gone = self.open.iter().map(|p| p.id).filter(|id| *id <= upto).collect();
+        self.open.retain(|p| p.id > upto);
+        gone
+    }
+
     fn allow(&mut self, sender: &str, now_ms: u64) -> bool {
         if !self.rate.contains_key(sender) && self.rate.len() >= MAX_SENDERS {
             self.rate
@@ -171,9 +197,10 @@ impl Notes {
         Ok((posted, dropped))
     }
 
-    /// The open notifications, oldest first.
+    /// The open notifications the person in front may see, oldest first.
     pub fn list(&self) -> Vec<Posted> {
-        self.open.iter().cloned().collect()
+        let hidden = self.theirs.as_ref().map_or(0, |(_, upto)| *upto);
+        self.open.iter().filter(|p| p.id > hidden).cloned().collect()
     }
 
     /// Closes `id`. `owner_or_system`: the caller is the shell or `id`'s sender.
@@ -306,6 +333,38 @@ mod tests {
         assert_eq!(n.dismiss(b.id, "app.a", false), NoteOutcome::Refused);
         assert_eq!(n.dismiss(b.id, "app.b", false), NoteOutcome::Done);
         assert_eq!(n.dismiss(b.id, "system.shell", true), NoteOutcome::Unknown);
+    }
+
+    #[test]
+    fn the_next_person_finds_nothing_of_the_one_before() {
+        let mut n = Notes::default();
+        let add = |n: &mut Notes, app: &str| {
+            let post = post(Urgency::Normal, &["open"]);
+            n.post(app, post, SHOWN, 1).unwrap().0.id
+        };
+        let ids = |n: &Notes| n.list().iter().map(|p| p.id).collect::<Vec<_>>();
+        let system = add(&mut n, "system.updated");
+        assert!(n.person(Some("amal")).is_empty(), "it waited for whoever comes");
+        let (chat, mail) = (add(&mut n, "app.chat"), add(&mut n, "app.mail"));
+        assert_eq!(ids(&n), [system, chat, mail]);
+        n.invoke(mail, "open").unwrap();
+        // she signs out: nobody sees them, and what comes now is for the next one
+        assert!(n.person(None).is_empty());
+        assert!(n.list().is_empty());
+        let update = add(&mut n, "system.updated");
+        assert_eq!(ids(&n), [update]);
+        // she comes back: all is as it was
+        assert!(n.person(Some("amal")).is_empty());
+        assert_eq!(ids(&n), [system, chat, update]);
+        n.person(None);
+        let disk = add(&mut n, "system.storaged");
+        // another person: only what came while nobody was there
+        assert_eq!(n.person(Some("omar")), [system, chat, update]);
+        assert_eq!(ids(&n), [disk]);
+        assert!(n.take("app.mail").is_empty(), "a button of hers is not for his app");
+        // without a moment of nobody in between it is the same
+        assert_eq!(n.person(Some("amal")), [disk]);
+        assert!(n.list().is_empty());
     }
 
     #[test]

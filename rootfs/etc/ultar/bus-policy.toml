@@ -440,9 +440,10 @@ publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # what may leave this device (mesh.note_mirror; never a private one). session.state tells
 # whether the device is locked (nobody signed in), lock.state whether the signed-in
 # person's screen is locked (OFFEN-PLAN 6.9).
-# The person's settings about notifications (`notifications.*`, read here only) and the sound of
-# a new one (audio.play: the class of prompts).
-subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed"]
+# The settings about notifications of the person in front (`notifications.*`, read here only,
+# again once settings.person says they are theirs) and the sound of a new one (audio.play: the
+# class of prompts).
+subscribe = ["mesh.note", "session.state", "lock.state", "settings.changed", "settings.person"]
 call      = ["mesh.note_mirror", "settings.list", "settings.get", "audio.play"]
 
 # Calendar service (822): offers `calendar`, follows who is in front and that person's time zone

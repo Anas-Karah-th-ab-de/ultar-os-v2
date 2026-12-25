@@ -13,7 +13,7 @@ use ultar_bus::messages::notify::{
 };
 use ultar_bus::messages::notify_mirror::{PostEx, Privacy};
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::settings::{Changed, Get, ListRequest};
+use ultar_bus::messages::settings::{Changed, Get, ListRequest, PersonValues};
 use ultar_bus::messages::voice::Play;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -29,8 +29,10 @@ pub struct NotifyService {
     /// The lock screen's word (`lock.state`): the signed-in person's screen is locked.
     /// Unknown until the lock screen first says it (it says it on every lock).
     screen_locked: Option<bool>,
-    /// The person's settings about notifications.
+    /// The settings about notifications of the person in front.
     rules: Rules,
+    /// They are being read; `true`: one of them changed meanwhile.
+    reading: Option<bool>,
     /// When the last one was heard (ms).
     heard: u64,
 }
@@ -60,12 +62,19 @@ impl NotifyService {
             session: None,
             screen_locked: None,
             rules: Rules::default(),
+            reading: None,
             heard: 0,
         }
     }
 
     /// Reads the settings of the person in front, beside the loop.
-    fn learn(bus: &Bus<'_, Self>) {
+    fn learn(&mut self, bus: &Bus<'_, Self>) {
+        if self.reading.is_some() {
+            // what is on its way may be the values of before
+            self.reading = Some(true);
+            return;
+        }
+        self.reading = Some(false);
         bus.later(|client| {
             let ask = ListRequest {
                 panel: Some(PANEL.to_owned()),
@@ -82,7 +91,10 @@ impl NotifyService {
                 key: ZONE.to_owned(),
             };
             let zone = client.call(&get, SETTINGS_WAIT).ok().and_then(|r| r.value);
-            Box::new(move |s: &mut Self, _: &Bus<'_, Self>| {
+            Box::new(move |s: &mut Self, bus: &Bus<'_, Self>| {
+                if s.reading.take() == Some(true) {
+                    return s.learn(bus);
+                }
                 let Ok(reply) = panels else {
                     return;
                 };
@@ -112,6 +124,21 @@ impl NotifyService {
             let _ = client.call(&play, SOUND_WAIT);
             Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
         });
+    }
+
+    /// Who is in front changed: nothing of the person before stays, neither what came for them
+    /// nor how they want it shown (the next one's settings come with `settings.person`).
+    fn person(&mut self, state: SessionState, bus: &Bus<'_, Self>) {
+        let before = self.session.replace(state).and_then(|s| s.user);
+        let front = self.session.as_ref().and_then(|s| s.user.clone());
+        if before == front {
+            return;
+        }
+        for id in self.notes.person(front.as_deref()) {
+            bus.publish(&Dismissed { id });
+        }
+        self.rules = Rules::default();
+        self.learn(bus);
     }
 
     /// Nobody is signed in (the sign-in screen), or not known yet: a device that does not
@@ -239,12 +266,12 @@ impl Service for NotifyService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        let settings = Changed::TOPIC;
-        vec![NoteRemote::TOPIC, SessionState::TOPIC, LockStatus::TOPIC, settings]
+        let of_person = [SessionState::TOPIC, Changed::TOPIC, PersonValues::TOPIC];
+        [&of_person[..], &[NoteRemote::TOPIC, LockStatus::TOPIC]].concat()
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
-        Self::learn(bus);
+        self.learn(bus);
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
@@ -258,15 +285,15 @@ impl Service for NotifyService {
             }
         } else if event.topic == Changed::TOPIC {
             if let Ok(c) = event.decode::<Changed>() {
-                self.rules.apply(&c.key, &c.value);
+                if self.rules.apply(&c.key, &c.value) && self.reading.is_some() {
+                    self.reading = Some(true);
+                }
             }
+        } else if event.topic == PersonValues::TOPIC {
+            // (now they are the values of the person in front)
+            self.learn(bus);
         } else if let Ok(state) = event.decode::<SessionState>() {
-            let before = self.session.replace(state);
-            let person = |s: &Option<SessionState>| s.as_ref().and_then(|s| s.user.clone());
-            if person(&before) != person(&self.session) {
-                // another person has other settings
-                Self::learn(bus);
-            }
+            self.person(state, bus);
         }
     }
 
