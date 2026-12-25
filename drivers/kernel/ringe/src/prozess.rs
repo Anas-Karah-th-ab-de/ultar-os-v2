@@ -43,7 +43,16 @@ pub enum Klasse {
 
 impl Klasse {
     /// Every class, in the order of the words.
-    pub const ALLE: [Klasse; 8] = [Klasse::Netz, Klasse::Wlan, Klasse::Ton, Klasse::Usb, Klasse::Usb4, Klasse::Npu, Klasse::Anzeige, Klasse::Zufall];
+    pub const ALLE: [Klasse; 8] = [
+        Klasse::Netz,
+        Klasse::Wlan,
+        Klasse::Ton,
+        Klasse::Usb,
+        Klasse::Usb4,
+        Klasse::Npu,
+        Klasse::Anzeige,
+        Klasse::Zufall,
+    ];
 
     /// Its word in the switch.
     pub fn wort(self) -> &'static str {

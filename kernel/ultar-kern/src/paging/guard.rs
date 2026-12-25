@@ -116,30 +116,18 @@ pub fn reclaim() {
 pub(super) fn copy_pd(pd: &mut [u64; 512], from: &[u64; 512], top: u64, va: u64) {
     let _g = GUARDS.lock();
     pd.copy_from_slice(from);
-    for e in pd.iter_mut() {
-        *e = copied(*e);
+    for e in pd.iter_mut().filter(|e| **e & P != 0 && **e & HUGE == 0 && **e & OWN == 0) {
+        let t = tab(*e & ADDR);
+        // a table with pages of different rights (the kernel image, `wx.rs`) is never freed: shared
+        if t.iter().all(|&x| x & (W | NX) == t[0] & (W | NX)) {
+            *e = whole(t);
+        }
     }
     for s in SHOWN.iter().filter(|s| s.top.load(Ordering::Relaxed) == top) {
         let guard = s.guard.load(Ordering::Relaxed);
         if guard >> 30 == va >> 30 {
             s.put(&mut pd[(guard >> 21) as usize & 511], from[(guard >> 21) as usize & 511]);
         }
-    }
-}
-
-/// What the entry `e` of a kernel page directory is in the copy of a process: a table of 4-KiB pages becomes
-/// the 2-MiB page it stands for. A table with pages of different rights stays: it holds a part of the kernel
-/// image (`wx.rs`) and is never freed – as one page, code would lose the right to run or data the right to be
-/// written, also where a kernel stack lies in the same 2 MiB as the start or the end of the image.
-fn copied(e: u64) -> u64 {
-    if e & P == 0 || e & (HUGE | OWN) != 0 {
-        return e;
-    }
-    let t = tab(e & ADDR);
-    if t.iter().all(|&x| x & (W | NX) == t[0] & (W | NX)) {
-        whole(t)
-    } else {
-        e
     }
 }
 
@@ -241,7 +229,7 @@ pub fn hide() {
     // SAFETY: an entry of a page directory of the address space this core worked in: the mark keeps that
     // alive until `mark::clear`, and whoever holds the mark is the only one to change its tables.
     let e = unsafe { &mut *(entry as *mut u64) };
-    *e = copied(*e);
+    *e = whole(tab(*e));
 }
 
 /// Whether the guard page below the kernel stack in use has no access in the tables this core walks right
