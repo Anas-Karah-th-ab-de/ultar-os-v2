@@ -130,6 +130,11 @@ ab) → Ergebnis `out/vergleich/<system>.json` mit `app` und `app_fremd`, Urteil
   seitliches Rollen. Mit dem echten `vergleich.json` aus Lauf 48978452471 (AT-3): `/why/` ar/en/de bei 360 und 390 px ohne
   seitliches Rollen, beide Abschnitte da; arabisch steht die SSH-Kennung jetzt in einer Richtungs-Isolierung (sonst
   drehten sich ihre Klammern).
+- App-Angriff als Programm eines anderen Systems (QEMU/KVM auf server3, 25.12.2026, Zweig `offen/w4-fremd` d59691f33, 4½ min): `FOREIGN-ANGRIFF: ALLES OK
+  (17 attacks, pids.max 256)`. 16 von 17 abgewehrt: Daten, Umgebung und Speicher der anderen App, ihr Ende, fremde Prozesse, Dateien und Autostart der
+  Person, Netz ohne Erlaubnis, root, Kern-Rechte, Namensraum, Einhängen, Systemdateien, beide Steuer-Sockel. Gelungen: 64 Prozesse starten – die Zelle
+  solcher Programme lässt 256 zu (ein Browser oder Wine braucht sie), eine Store-App nur, was ihr Manifest nennt. Dass das Programm Lücken findet, zeigt
+  dieselbe Liste als Programm der Person auf Ubuntu (8 von 16 gelungen, oben).
 - `tools/ci/betroffen.py --selbsttest` grün; `bash -n vergleich.sh`.
 - `vergleich.py selbsttest` (im Job `gate`, 24.12.2026): Tabelle mit zwei und drei Seiten und mit der Fremd-App, jede Zeile so breit wie ihr Kopf;
   die Antworten für den Installer sind lesbar, tragen die Messung unverändert und verlangen kein Netz. **Nicht gelaufen:** der Installer von
@@ -152,3 +157,5 @@ OFFEN-PLAN 7.22, B30.
 - 12.12.2026 (AT-3): erste Messung beider Seiten im selben Lauf (48978452471) auf `/why/`.
 - 24.12.2026 (Welle 4): Ubuntu Desktop als dritte Seite, sobald seine ISO auf dem Runner liegt; Auswertung für zwei bis drei Seiten und für das
   angreifende Programm als Linux-Programm.
+- 25.12.2026 (Welle 4, Zweig `offen/w4-fremd`, OFFEN-PLAN 7.22 a): derselbe Angriff als Programm eines anderen Systems auf dem Ultar-Kern
+  (`foreign-app-kern.sh ATTACK=1`), von `vergleich.sh ultar` mitgefahren.
