@@ -124,7 +124,11 @@ fn apart(mut inside: Range<usize>, pieces: &[Range<usize>]) -> Range<usize> {
 /// The gaps between `marks`, from the pieces of ink of a line `columns` long.
 pub(crate) fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -> Vec<Gap> {
     let stands = |m: &Mark| piece_of(m, pieces, columns);
-    let sure = marks.iter().enumerate().filter(|(_, m)| sure_letter(m));
+    // (the sign of the decimals looks like a small reh: between two digits there is no letter)
+    let digit = |i: usize| marks.get(i).is_some_and(|m| is(m, read::digit));
+    let sign = |i: usize| i > 0 && digit(i - 1) && digit(i + 1);
+    let sure = marks.iter().enumerate();
+    let sure = sure.filter(|(i, m)| sure_letter(m) && !sign(*i));
     let letters: Vec<(usize, usize)> = sure.map(|(i, m)| (i, stands(m))).collect();
     let (Some(first), Some(last)) = (letters.first(), letters.last()) else {
         return Vec::new();

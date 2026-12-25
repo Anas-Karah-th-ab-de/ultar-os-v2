@@ -199,8 +199,9 @@ pub fn surer(line: &[Mark], words: Part, read: Vec<Mark>) -> Option<Part> {
 
 /// `line` with every one of `parts` in its place.
 pub fn put(mut line: Vec<Mark>, mut parts: Vec<Part>) -> Vec<Mark> {
-    // from the right: what is put in does not move the marks before it
-    parts.sort_by_key(|p| std::cmp::Reverse(p.marks.start));
+    // from the right: what is put in does not move the marks before it (a number the line gave
+    // nothing for begins where the word behind it does)
+    parts.sort_by_key(|p| std::cmp::Reverse((p.marks.start, p.marks.end)));
     for part in parts {
         line.splice(part.marks, part.read);
     }
@@ -339,6 +340,16 @@ mod tests {
         let read = put(marks, parts);
         assert_eq!(text(&read), "الخصم 7 من");
         assert!((read[5].from - 0.577).abs() < 0.001, "in its place: {read:?}");
+        // a number the line gave no mark for stands before the word behind it as well
+        let marks = line(&[("ن", 0.5, 0.05), ("م", 0.5, 0.2), ("ل", 0.5, 0.8)]);
+        let part = |marks: Range<usize>, read: &[(&str, f32, f32)]| Part {
+            marks,
+            cut: (0.0, 1.0),
+            read: line(read),
+        };
+        let number = part(2..2, &[(" ", 0.5, 0.3), ("7", 1.0, 0.4), (" ", 0.5, 0.5)]);
+        let words = part(2..3, &[("م", 0.9, 0.7), ("ك", 0.9, 0.8)]);
+        assert_eq!(text(&put(marks, vec![number, words])), "كم 7 من");
     }
 
     #[test]

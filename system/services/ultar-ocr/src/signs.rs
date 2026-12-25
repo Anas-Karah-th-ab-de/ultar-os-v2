@@ -16,6 +16,8 @@ use std::ops::Range;
 
 /// A piece lower and narrower than this part of a digit is a zero or a sign.
 const SMALL: f32 = 0.42;
+/// A piece at least this high (parts of a digit) is no zero.
+const HIGH: f32 = 0.6;
 /// A stroke leans when its upper end stands so far to the right of its lower one (parts of a
 /// digit).
 const LEAN: f32 = 0.2;
@@ -27,6 +29,8 @@ const FAR: f32 = 1.35;
 const FREE: f32 = 0.3;
 /// How sure a sign is that was told by its shape.
 const TOLD: f32 = 0.9;
+/// The signs of the percentage: as large as a digit.
+const PERCENT: &str = "%\u{66a}";
 
 /// What a piece of ink is.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -51,13 +55,13 @@ fn band<'a>(pieces: impl Iterator<Item = &'a Piece> + Clone) -> Range<usize> {
 }
 
 /// What the pieces are, and how high a digit is; `None`: one of them is nothing known here.
-fn shapes(ink: &Ink, pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
+fn shapes(pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     let all = band(pieces.iter());
     let high = all.len() as f32;
     let slash = |p: &Piece| {
-        let long = p.y.len() as f32 >= 0.6 * high && p.parts.len() == 1;
+        let long = p.y.len() as f32 >= 0.6 * high && p.parts().len() == 1;
         let begins = p.y.start as f32 - all.start as f32 <= 0.3 * high;
-        let lean = ink.lean(p, STROKE * high).filter(|_| long && begins);
+        let lean = p.lean(STROKE * high).filter(|_| long && begins);
         lean.is_some_and(|l| l >= LEAN * high)
     };
     let leaning: Vec<bool> = pieces.iter().map(slash).collect();
@@ -67,11 +71,14 @@ fn shapes(ink: &Ink, pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     let shape = |(p, leaning): (&Piece, &bool)| {
         let (w, h) = (p.x.len() as f32 / high, p.y.len() as f32 / high);
         let middle = ((p.y.start + p.y.end) as f32 / 2.0 - band.start as f32) / high;
+        let begins = (p.y.start as f32 - band.start as f32) / high;
         let below = (p.y.end as f32 - band.end as f32) / high;
-        let dots = p.parts.iter().all(|r| r.len() as f32 <= 0.35 * high);
+        let parts = p.parts();
+        let dots = parts.iter().all(|r| r.len() as f32 <= 0.35 * high);
         Some(match () {
             () if *leaning => Shape::Slash,
-            () if p.parts.len() == 2 && w < 0.4 && dots && h < 0.85 => Shape::Colon,
+            () if parts.len() == 2 && w < 0.4 && dots => Shape::Colon,
+            () if begins >= 0.35 && below >= 0.15 => Shape::Comma,
             () if w >= SMALL || h >= SMALL => Shape::Digit,
             () if middle < 0.25 => return None,
             () if middle < 0.74 => Shape::Zero,
@@ -89,13 +96,11 @@ fn one_of(m: &Mark, chars: &str) -> bool {
 }
 
 /// The digits of `marks` for the pieces that are digits, in their order; `None`: they do not come
-/// out even. A one read where a slash stands is the slash. `at`: where a piece stands on the line.
-fn dealt<'a>(
-    marks: &'a [Mark],
-    shapes: &[Shape],
-    at: impl Fn(usize) -> f32,
-) -> Option<Vec<&'a Mark>> {
-    let is = |c: char| read::digit(c) && !"\u{660}\u{6f0}".contains(c) || "/-".contains(c);
+/// out even. The sign of the percentage is as large as a digit and counts as one. A one read where
+/// a slash stands is the slash. `at`: where a piece stands on the line.
+fn dealt(marks: &[Mark], shapes: &[Shape], at: impl Fn(usize) -> f32) -> Option<Vec<Mark>> {
+    let digit = |c: char| read::digit(c) && !"\u{660}\u{6f0}".contains(c);
+    let is = |c: char| digit(c) || "/-".contains(c) || PERCENT.contains(c);
     let solid: Vec<&Mark> = (marks.iter())
         .filter(|m| m.text.chars().all(is) && !m.text.is_empty())
         .collect();
@@ -105,7 +110,7 @@ fn dealt<'a>(
     let mut dealt = Vec::with_capacity(digits);
     for (i, shape) in shapes.iter().enumerate() {
         match shape {
-            Shape::Digit => dealt.push(left.next().filter(|m| !one_of(m, "/-"))?),
+            Shape::Digit => dealt.push(left.next().filter(|m| !one_of(m, "/-"))?.clone()),
             Shape::Slash => {
                 let next = (i + 1..shapes.len()).find(|j| shapes[*j] == Shape::Digit);
                 let nearer = |m: &Mark| {
@@ -125,18 +130,44 @@ fn dealt<'a>(
     left.next().is_none().then_some(dealt)
 }
 
+/// Every digit of `marks` on a piece of its own: a five is as round as the zero, but as high as
+/// the others - whether one is, `high` says. `None`: there are more digits or fewer than pieces,
+/// or another digit than the zero stands on a dot.
+fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Option<Vec<Mark>> {
+    let zero = |m: &&Mark| one_of(m, "\u{660}\u{6f0}");
+    let digits = |m: &&Mark| m.text.chars().all(|c| read::digit(c) || PERCENT.contains(c));
+    let mut read = marks.iter().filter(digits);
+    let mut paired = Vec::with_capacity(shapes.len());
+    for (i, shape) in shapes.iter().enumerate() {
+        match shape {
+            Shape::Digit => {
+                let mut mark = read.next()?.clone();
+                if zero(&&mark) && high(i) {
+                    mark.text = "\u{665}".to_owned();
+                }
+                paired.push(mark);
+            }
+            Shape::Zero => drop(read.next().filter(zero)?),
+            _ => {}
+        }
+    }
+    read.next().is_none().then_some(paired)
+}
+
 /// The number `marks` (its digits are those of Arabic) that stands in `part` of the line in
 /// `strip`: with the signs, zeros and blanks its ink shows.
 pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)) -> Vec<Mark> {
     let ink = Ink::of(picture, strip, part);
     let pieces = ink.pieces();
     let on = |column: usize| part.0 + (part.1 - part.0) * column as f32 / ink.columns as f32;
-    let known = shapes(&ink, &pieces).filter(|_| pieces.len() > 1);
+    let known = shapes(&pieces).filter(|_| pieces.len() > 1);
     let Some((shapes, high)) = known else {
         return marks;
     };
     let middle = |i: usize| (on(pieces[i].x.start) + on(pieces[i].x.end)) / 2.0;
-    let Some(digits) = dealt(&marks, &shapes, middle) else {
+    let high_one = |i: usize| pieces[i].y.len() as f32 >= HIGH * high;
+    let digits = dealt(&marks, &shapes, middle).or_else(|| paired(&marks, &shapes, high_one));
+    let Some(digits) = digits else {
         return marks;
     };
     let blanks = blanks(&pieces, &shapes, high);
@@ -183,7 +214,7 @@ fn blanks(pieces: &[Piece], shapes: &[Shape], high: f32) -> Vec<usize> {
     let Some(usual) = usual.get(usual.len().saturating_sub(1) / 2).copied() else {
         return Vec::new();
     };
-    let free = |i: usize| (pieces[i].x.start - pieces[i - 1].x.end) as f32;
+    let free = |i: usize| pieces[i].x.start as f32 - pieces[i - 1].x.end as f32;
     let blank = |i: &usize| far(*i) >= FAR * usual && free(*i) >= FREE * high;
     pairs.into_iter().filter(blank).collect()
 }

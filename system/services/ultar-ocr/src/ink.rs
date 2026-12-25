@@ -45,40 +45,52 @@ impl Ink {
         }
     }
 
-    pub fn column(&self, x: usize) -> &[bool] {
+    fn column(&self, x: usize) -> &[bool] {
         &self.on[x * ROWS..(x + 1) * ROWS]
     }
 
-    /// The columns of `x` that have ink in the row `y`: the first and the last.
-    fn row(&self, x: &Range<usize>, y: usize) -> Option<(usize, usize)> {
-        let mut there = x.clone().filter(|x| self.column(*x)[y]);
-        let first = there.next()?;
-        Some((first, there.next_back().unwrap_or(first)))
+    /// The places that hang together with `start`, as numbers in `on`; they are marked as `seen`.
+    fn around(&self, start: usize, seen: &mut [bool]) -> Vec<usize> {
+        let mut own = vec![start];
+        seen[start] = true;
+        let mut next = 0;
+        while let Some(place) = own.get(next).copied() {
+            next += 1;
+            let (x, y) = (place / ROWS, place % ROWS);
+            let columns = x.saturating_sub(1)..(x + 2).min(self.columns);
+            let rows = y.saturating_sub(1)..(y + 2).min(ROWS);
+            for near in columns.flat_map(|x| rows.clone().map(move |y| x * ROWS + y)) {
+                if self.on[near] && !seen[near] {
+                    seen[near] = true;
+                    own.push(near);
+                }
+            }
+        }
+        own
     }
 
-    /// The pieces of ink from the left: what blank columns part.
+    /// The pieces of ink from the left: what hangs together, with what stands above or below it
+    /// (the dots of a colon; those of a percentage beside its stroke).
     pub fn pieces(&self) -> Vec<Piece> {
-        let inked = |x: &usize| self.column(*x).contains(&true);
-        let columns: Vec<bool> = (0..self.columns).map(|x| inked(&x)).collect();
-        let pieces = runs(&columns).into_iter().filter_map(|x| {
-            let rows: Vec<bool> = (0..ROWS).map(|y| self.row(&x, y).is_some()).collect();
-            let parts = runs(&rows);
-            let y = parts.first()?.start..parts.last()?.end;
-            (x.len() * y.len() >= SPECK).then_some(Piece { x, y, parts })
-        });
-        pieces.collect()
-    }
-
-    /// How far a thin stroke leans to the right at its upper end, in columns; `None`: it is none.
-    pub fn lean(&self, p: &Piece, widest: f32) -> Option<f32> {
-        let middle = |y: usize| {
-            let (a, b) = self.row(&p.x, y)?;
-            ((b - a + 1) as f32 <= widest).then_some((a + b) as f32 / 2.0)
-        };
-        let middles: Vec<f32> = p.y.clone().map(middle).collect::<Option<_>>()?;
-        let n = (middles.len() / 4).max(1);
-        let mean = |m: &[f32]| m.iter().sum::<f32>() / n as f32;
-        Some(mean(&middles[..n]) - mean(&middles[middles.len() - n..]))
+        let mut seen = vec![false; self.on.len()];
+        let mut parts: Vec<Piece> = Vec::new();
+        for start in 0..self.on.len() {
+            if self.on[start] && !seen[start] {
+                let own = self.around(start, &mut seen);
+                parts.extend((own.len() >= SPECK).then(|| Piece::of(&own)));
+            }
+        }
+        parts.sort_by_key(|p| std::cmp::Reverse(p.x.len()));
+        let mut pieces: Vec<Piece> = Vec::new();
+        for part in parts {
+            let most = pieces.iter_mut().max_by_key(|p| p.over(&part));
+            match most.filter(|p| p.over(&part) * 2 >= part.x.len()) {
+                Some(piece) => piece.take(&part),
+                None => pieces.push(part),
+            }
+        }
+        pieces.sort_by(|a, b| a.middle().total_cmp(&b.middle()));
+        pieces
     }
 
     /// The rows the writing takes: those of the most ink and of its dots; what is cut off at the
@@ -125,15 +137,129 @@ fn runs(on: &[bool]) -> Vec<Range<usize>> {
     found
 }
 
-/// A piece of ink: its columns, its rows, and the rows without a break.
+/// A piece of ink.
+#[derive(Clone, PartialEq, Debug)]
 pub struct Piece {
+    /// The columns it takes.
     pub x: Range<usize>,
+    /// The rows it takes.
     pub y: Range<usize>,
-    pub parts: Vec<Range<usize>>,
+    /// In every row of the line its first and its last column.
+    rows: Vec<Option<(usize, usize)>>,
 }
 
 impl Piece {
+    /// The piece of these places of an ink.
+    fn of(places: &[usize]) -> Piece {
+        let mut rows: Vec<Option<(usize, usize)>> = vec![None; ROWS];
+        for (x, y) in places.iter().map(|p| (p / ROWS, p % ROWS)) {
+            let (a, b) = rows[y].unwrap_or((x, x));
+            rows[y] = Some((a.min(x), b.max(x)));
+        }
+        let mut piece = Piece {
+            x: 0..0,
+            y: 0..0,
+            rows,
+        };
+        piece.measure();
+        piece
+    }
+
+    /// Its columns and rows, from what stands in every row.
+    fn measure(&mut self) {
+        let taken = self.rows.iter().flatten();
+        let (a, b) = taken.fold((usize::MAX, 0), |(a, b), r| (a.min(r.0), b.max(r.1 + 1)));
+        self.x = a.min(b)..b;
+        let parts = self.parts();
+        self.y = match (parts.first(), parts.last()) {
+            (Some(first), Some(last)) => first.start..last.end,
+            _ => 0..0,
+        };
+    }
+
+    /// `other` as a part of this one.
+    fn take(&mut self, other: &Piece) {
+        for (own, more) in self.rows.iter_mut().zip(&other.rows) {
+            *own = match (*own, *more) {
+                (Some(a), Some(b)) => Some((a.0.min(b.0), a.1.max(b.1))),
+                (a, b) => a.or(b),
+            };
+        }
+        self.measure();
+    }
+
+    /// How many columns it has in common with `other`.
+    fn over(&self, other: &Piece) -> usize {
+        let (from, to) = (self.x.start.max(other.x.start), self.x.end.min(other.x.end));
+        to.saturating_sub(from)
+    }
+
+    /// Its rows without a break, from the top.
+    pub fn parts(&self) -> Vec<Range<usize>> {
+        let on: Vec<bool> = self.rows.iter().map(Option::is_some).collect();
+        runs(&on)
+    }
+
+    /// The column in its middle.
     pub fn middle(&self) -> f32 {
         (self.x.start + self.x.end) as f32 / 2.0
+    }
+
+    /// How far a thin stroke leans to the right at its upper end, in columns; `None`: it is none.
+    pub fn lean(&self, widest: f32) -> Option<f32> {
+        let middle = |row: &Option<(usize, usize)>| {
+            let (a, b) = (*row)?;
+            ((b - a + 1) as f32 <= widest).then_some((a + b) as f32 / 2.0)
+        };
+        let middles = self.rows[self.y.clone()].iter().map(middle);
+        let middles: Vec<f32> = middles.collect::<Option<_>>()?;
+        let n = (middles.len() / 4).max(1);
+        let mean = |m: &[f32]| m.iter().sum::<f32>() / n as f32;
+        Some(mean(&middles[..n]) - mean(&middles[middles.len() - n..]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::picture::Rect;
+
+    /// A picture 400 x 48 with dark bars: columns, rows.
+    fn drawn(bars: &[(Range<usize>, Range<usize>)]) -> (Picture, Strip) {
+        let (w, h) = (400, ROWS);
+        let mut rgb = vec![245u8; w * h * 3];
+        for (x, y) in bars {
+            for y in y.clone() {
+                rgb[(y * w + x.start) * 3..(y * w + x.end) * 3].fill(20);
+            }
+        }
+        let picture = Picture::new(w, h, rgb).unwrap_or_else(|| unreachable!());
+        let whole = Rect {
+            x: 0.0,
+            y: 0.0,
+            w: w as f32,
+            h: h as f32,
+        };
+        (picture, Strip::upright(whole))
+    }
+
+    #[test]
+    fn a_strip_is_brought_close_to_its_writing() {
+        // letters, the dot below one, and what hangs down from the line above
+        let own = [(40..120, 18..32), (60..66, 35..38), (150..300, 18..32)];
+        let line = [&own[..], &[(200..230, 0..5)]].concat();
+        let (picture, strip) = drawn(&line);
+        let near = close(&picture, strip, 0.3, 100.0);
+        // rows 18 to 38, and a fifth of that above and below
+        let (top, ground) = (near.y - near.h / 2.0, near.y + near.h / 2.0);
+        assert!((top - 14.0).abs() < 0.1 && (ground - 42.0).abs() < 0.1, "{near:?}");
+        assert_eq!((near.x, near.w), (strip.x, strip.w));
+        // never closer than it is told, nor longer in proportion
+        let least = close(&picture, strip, 0.8, 100.0);
+        assert!((least.h - 0.8 * strip.h).abs() < 0.1, "{least:?}");
+        assert!((close(&picture, strip, 0.3, 10.0).h - 40.0).abs() < 0.1);
+        // a bare strip stays as it is
+        let (picture, strip) = drawn(&[]);
+        assert_eq!(close(&picture, strip, 0.3, 100.0), strip);
     }
 }

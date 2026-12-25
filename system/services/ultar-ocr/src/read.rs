@@ -356,9 +356,11 @@ mod tests {
             let line = format!("{number} {}", seen(release));
             assert_eq!(reading_order(&line), format!("{release} {number}"));
         }
-        // the sign of an Arabic percentage stands on its left, and is written after the number
-        let line = format!("٪١٥ {}", seen(word));
-        assert_eq!(reading_order(&line), format!("{word} ١٥٪"));
+        // the sign of a percentage or a degree stands on its left, and is written after the number
+        for (stands, written) in [("٪١٥", "١٥٪"), ("%15", "15%"), ("°21", "21°")] {
+            let line = format!("{stands} {}", seen(word));
+            assert_eq!(reading_order(&line), format!("{word} {written}"));
+        }
         // a comma between words is no part of a number
         let line = format!("{} ،{}", seen(word), seen(release));
         assert_eq!(reading_order(&line), format!("{release}، {word}"));
