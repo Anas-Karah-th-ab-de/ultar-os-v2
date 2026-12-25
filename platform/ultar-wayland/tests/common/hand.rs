@@ -13,6 +13,13 @@ pub const LONG: Duration = Duration::from_secs(60);
 /// Left, top, right and bottom edge on the screen.
 pub type Edges = (u32, u32, u32, u32);
 
+/// Whether two pixels differ more than the shadow of a window makes them (4 on the dark ground of
+/// the tests, its title bar 22).
+fn apart(a: u32, b: u32) -> bool {
+    let mut both = a.to_le_bytes().into_iter().zip(b.to_le_bytes());
+    both.any(|(a, b)| a.abs_diff(b) > 12)
+}
+
 impl Harness {
     /// Types a word (letters and spaces) in the English layout.
     pub fn write(&mut self, word: &str) {
@@ -33,14 +40,14 @@ impl Harness {
         modifiers.iter().rev().for_each(|m| self.key(*m, false));
     }
 
-    /// How many pixels differ from the screen `before`, and the edges around them.
+    /// How many pixels differ clearly from the screen `before`, and the edges around them.
     pub fn changed(&self, before: &[u32]) -> (usize, Edges) {
         let frame = self.frame();
         let width = frame.width();
         let mut n = 0;
         let mut edges = (u32::MAX, u32::MAX, 0, 0);
         for (i, (now, then)) in frame.data().iter().zip(before).enumerate() {
-            if now != then {
+            if apart(*now, *then) {
                 let (x, y) = (i as u32 % width, i as u32 / width);
                 n += 1;
                 edges.0 = edges.0.min(x);
