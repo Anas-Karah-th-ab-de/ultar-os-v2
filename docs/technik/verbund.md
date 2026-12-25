@@ -1,6 +1,6 @@
 # Verbund
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 

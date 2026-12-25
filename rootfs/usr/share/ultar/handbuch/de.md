@@ -216,7 +216,7 @@ Die App Dateien (Super+E) zeigt deine Orte (Dokumente, Bilder, Downloads …), L
 
 Volle Platte, fehlende Rechte und belegte Namen nennt Dateien in klaren Worten.
 
-> Ziel: mehrere Dateien oder Ordner auf einmal an ein Gerät senden, und „Im Ordner zeigen“ aus dem Browser.
+> Ziel: mehrere Dateien oder Ordner auf einmal an ein Gerät senden.
 
 ## app-store · Ultar Store
 <!-- such: store, app store, apps installieren, app herunterladen, app entfernen, app löschen, deinstallieren, app aktualisieren, katalog, offline -->
@@ -242,12 +242,13 @@ Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Ne
 
 - Privater Modus: nichts wird im Verlauf gespeichert; erteilte Rechte gelten nur bis zum Schließen.
 - Das Schild-Symbol zeigt Schutz und Rechte der Seite. Will eine Seite Kamera, Mikrofon oder Standort, fragt das System in seinem eigenen Fenster.
-- Downloads: Liste mit Fortschritt, Öffnen, Abbrechen und Leeren.
+- Downloads: Liste mit Fortschritt, Öffnen, Im Ordner zeigen, Abbrechen und Leeren.
+- Lesezeichen und Verlauf stehen in der Bibliothek (Strg+Umschalt+O, Strg+H): suchen, umbenennen, löschen.
+- Kennwörter sichert er auf Wunsch in einem Tresor (KeePass-Datei) und setzt sie nur auf verschlüsselten Seiten ein, zu denen sie gehören.
 - Die Suchmaschine wählst du in den Einstellungen des Browsers; den Verlauf löschst du dort ebenfalls.
+- Router und andere Geräte im Heimnetz öffnet er erst, wenn du „Im Heimnetz öffnen“ wählst und im Systemfenster zustimmst. Seiten aus dem Internet erreichen sie auch dann nicht.
 
-Ohne Netz zeigt der Browser eine Fehlerseite mit Grund.
-
-> Ziel: Lesezeichen, eine Verlaufsseite und gespeicherte Kennwörter. „Im Ordner zeigen“ bei einem Download funktioniert noch nicht; öffne den Ordner Downloads in Dateien.
+Ohne Netz zeigt der Browser eine Fehlerseite mit Grund. Kann sich eine Seite nicht ausweisen, öffnet er sie nicht und sagt, warum: Der Ausweis (Zertifikat) ist abgelaufen, gilt für einen anderen Namen, oder niemand bürgt dafür. Einen Weg daran vorbei gibt es mit Absicht nicht. Geht nur die Uhr des Geräts falsch, steht das da.
 
 ## app-phone · Telefon
 <!-- such: telefon, anrufen, anruf, wählen, kontakte, anrufliste, verpasst, sperren nummer, nummer freigeben, entsperren, klingelton, vibration, vibrieren, nicht stören, imei, sim, mobilfunk, notruf -->

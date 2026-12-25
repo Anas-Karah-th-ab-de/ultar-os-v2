@@ -3,18 +3,41 @@
 //! (`ultar-printing`). A printer that takes PDF gets the document's bytes, any other the
 //! pages as pictures; a document opened with a password only ever leaves as pictures.
 
+use crate::apart::Pdf;
 use crate::app::App;
-use crate::worker::{self, Source};
+use crate::worker::{self, Bytes, Source};
 use std::io;
 use std::sync::Arc;
+use ultar_printing::paper::Pages;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Label};
 
 pub use ultar_printing::{BusPrinter, Feed, Paper, PrintPort};
 
-fn load(source: Source) -> io::Result<Vec<u8>> {
-    worker::load(source).map_err(|_| io::Error::from(io::ErrorKind::InvalidData))
+/// The document as it is shown: the bytes with the changes so far, or where it came from.
+struct Shown(Option<Bytes>, Option<Source>);
+
+impl Shown {
+    fn bytes(&self) -> io::Result<Bytes> {
+        let source = match (&self.0, &self.1) {
+            (Some(bytes), _) => return Ok(Arc::clone(bytes)),
+            (None, Some(source)) => source.clone(),
+            (None, None) => return Err(io::ErrorKind::NotFound.into()),
+        };
+        worker::load(source).map_err(|_| io::ErrorKind::InvalidData.into())
+    }
+}
+
+/// A document from elsewhere is drawn in a process apart.
+impl Pages for Pdf {
+    fn sizes(&self) -> Vec<(f32, f32)> {
+        self.sizes.clone()
+    }
+
+    fn draw(&mut self, i: usize, dpi: u32, color: bool) -> Option<(u32, u32, Vec<u8>)> {
+        self.print(i, dpi, color)
+    }
 }
 
 impl App {
@@ -42,16 +65,20 @@ impl App {
             Some(origin) => origin.source(),
             None => self.doc.source().cloned(),
         };
+        let (shown, password) = (Arc::new(Shown(have, source)), self.system.password.clone());
+        let (drawn, with) = (Arc::clone(&shown), password.clone().unwrap_or_default());
+        let open = move || {
+            let doc = Pdf::open(drawn.bytes()?, &with, &|| false);
+            let doc = doc.map_err(|_| io::Error::from(io::ErrorKind::InvalidData))?;
+            Ok(Box::new(doc) as Box<dyn Pages>)
+        };
         Paper {
             name: self.title_name().unwrap_or_default(),
             pages: u32::try_from(self.doc.sizes.len()).ok(),
             current: u32::try_from(self.view.page + 1).ok(),
-            password: self.system.password.clone(),
-            pdf: Arc::new(move || match (&have, &source) {
-                (Some(bytes), _) => Ok(bytes.to_vec()),
-                (None, Some(source)) => load(source.clone()),
-                (None, None) => Err(io::Error::from(io::ErrorKind::NotFound)),
-            }),
+            password,
+            pdf: Arc::new(move || Ok(shown.bytes()?.to_vec())),
+            open: Some(Arc::new(open)),
         }
     }
 

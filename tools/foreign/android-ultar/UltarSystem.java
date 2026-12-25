@@ -3,7 +3,10 @@
 package android.atl;
 
 import android.app.Activity;
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Resources;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -59,6 +62,21 @@ public final class UltarSystem {
 	/** Whether this app runs in an Ultar cell whose lines are passed on. */
 	public static boolean enabled() {
 		return ENABLED;
+	}
+
+	/**
+	 * What a window is called that the app gave no title: the app's name as its manifest has it,
+	 * in the language of the device; its package's name when it has none.
+	 */
+	public static String title(Context context) {
+		ApplicationInfo app = context.getApplicationInfo();
+		try {
+			if (app.nonLocalizedLabel != null || app.labelRes != 0)
+				return app.loadLabel(context.getPackageManager()).toString();
+		} catch (Resources.NotFoundException e) {
+			// a name the app promises and does not have
+		}
+		return context.getPackageName();
 	}
 
 	/** Whether the person decides about this permission on Ultar OS. */

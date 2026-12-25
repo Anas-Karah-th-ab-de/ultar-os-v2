@@ -77,6 +77,8 @@ impl<E: WebEngine> Browser<E> {
             (Act::Downloads, ActionKind::Activated) => self.open_downloads()?,
             (Act::Menu, ActionKind::Activated) => self.toggle_menu()?,
             (Act::OpenHome | Act::OpenOutside, ActionKind::Activated) => self.open_refused()?,
+            (Act::OpenAddress, ActionKind::Activated) => self.open_address()?,
+            (Act::LeaveRefused, ActionKind::Activated) => self.leave_refused()?,
             _ => {}
         }
         Ok(())
@@ -100,9 +102,9 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         };
         if tab.refused.is_some() {
-            // an address that is refused as it stands stays so; a site may answer now, and so may
-            // a device in the home network
-            let again = tab.refused == Some(Why::Unreachable);
+            // an address that is refused as it stands stays so; a site may answer now or show
+            // another certificate, and so may a device in the home network
+            let again = matches!(tab.refused, Some(Why::Unreachable | Why::Certificate(_)));
             return match guard::check(&tab.url) {
                 Err(Blocked::Local) if !again => self.refresh(),
                 _ => self.load_for(&tab.url, tab.asked.by),

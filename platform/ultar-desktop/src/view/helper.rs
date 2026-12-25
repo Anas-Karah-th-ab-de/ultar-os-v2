@@ -80,7 +80,7 @@ fn brain_label(d: &Desktop, now: &Brain) -> Label {
         lender.clone()
     };
     let name: String = name.chars().take(48).collect();
-    Label::key_with(key, &[("device", &name)])
+    Label::key_seen(key, &[("device", &name)])
 }
 
 fn muted(label: Label) -> Text {

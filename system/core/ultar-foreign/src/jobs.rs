@@ -255,7 +255,7 @@ pub(crate) fn question(name: &str, source: Source, choices: &Choices, archive: b
         }
         .into(),
         args: vec![
-            TextArg::Verbatim(name.chars().take(64).collect()),
+            TextArg::name(&name.chars().take(64).collect::<String>()),
             TextArg::Key(format!("foreign.source.{}", source.word())),
             TextArg::Key(net),
             folders,
@@ -521,6 +521,9 @@ mod tests {
         assert_eq!(none.args[2], TextArg::Key("foreign.net.none".into()));
         assert_eq!(none.args[3], TextArg::Key("foreign.folders.none".into()));
         assert!(matches!(&none.args[0], TextArg::Verbatim(n) if n.len() == 64));
+        // a program that wants to be read as a picture shows how it does that
+        let strange = question("a\u{202E}gpj.exe", Source::Exe, &choices, false);
+        assert_eq!(strange.args[0], TextArg::name("a\u{FFFD}gpj.exe"));
     }
 
     #[test]

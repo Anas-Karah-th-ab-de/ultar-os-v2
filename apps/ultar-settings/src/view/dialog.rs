@@ -107,7 +107,7 @@ fn spec(state: &State, purpose: DialogPurpose, tr: &Translator) -> Spec {
         }
         DialogPurpose::RemoveDevice(n) => {
             let name = device_name(state, n);
-            let text = Label::key_with(format!("{d}remove.text"), &[("name", &name)]);
+            let text = Label::key_seen(format!("{d}remove.text"), &[("name", &name)]);
             let ok = "app.settings.account.device.remove";
             plain("app.settings.dialog.remove", text, ok, &[], true)
         }
@@ -220,7 +220,7 @@ fn foreign_remove(state: &State) -> Spec {
     };
     plain(
         "app.settings.foreign.remove.title",
-        Label::key_with(text, &[("name", name)]),
+        Label::key_seen(text, &[("name", name)]),
         "app.settings.foreign.remove",
         &[],
         true,
@@ -238,7 +238,7 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
         DialogPurpose::MeshPairShow => m.state.as_ref().map_or("", |s| s.name.as_str()),
         _ => m.leaving().map_or("", |p| p.name.as_str()),
     };
-    let text = |key: &str| Label::key_with(key, &[("name", name)]);
+    let text = |key: &str| Label::key_seen(key, &[("name", name)]);
     match purpose {
         DialogPurpose::MeshPairShow => plain(
             "app.settings.mesh.pair.show",

@@ -20,6 +20,7 @@ use std::time::Duration;
 use ultar_bus::cellfiles::{UNSAVED, UNSAVED_LIST};
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency, OPEN_APP};
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::plain_name;
 use ultar_service::log::{Level, Record};
 
 /// The app in which the person finds the folder ([`crate::places`]).
@@ -33,12 +34,12 @@ const MAX_LINE: usize = 400;
 /// How long the notification service may take.
 const WAIT: Duration = Duration::from_secs(5);
 
-/// `line` of the list as a name that can be shown.
+/// `line` of the list as a name that can be shown: everything in it is seen.
 fn shown(line: &str) -> String {
-    let name: String = line.trim().chars().filter(|c| !c.is_control()).collect();
+    let name = plain_name(line.trim());
     match name.char_indices().nth(MAX_NAME) {
         Some((at, _)) => format!("{}…", &name[..at]),
-        None => name,
+        None => name.into_owned(),
     }
 }
 

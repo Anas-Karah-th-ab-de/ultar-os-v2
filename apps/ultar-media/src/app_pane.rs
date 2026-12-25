@@ -94,7 +94,7 @@ impl MediaApp {
         let head = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
         let head = self.ui.add(pane, head)?;
         let mut options = vec![Label::key("media.list.folder")];
-        options.extend(self.listing.saved.iter().map(|n| Label::data(n)));
+        options.extend(self.listing.saved.iter().map(|n| Label::name(n)));
         let chosen = self.listing.chosen.as_ref();
         let chosen = chosen.and_then(|c| self.listing.saved.iter().position(|n| n == c));
         let select = Select::new(Label::key("media.list.choose"), options);
@@ -118,7 +118,7 @@ impl MediaApp {
         let first = at.map_or(0, |at| at.saturating_sub(MAX_SHOWN / 2).min(last));
         let (names, mut playing) = (names.clone().into_iter().enumerate(), None);
         for (i, name) in names.skip(first).take(MAX_SHOWN) {
-            let mut item = ListItem::new(Label::data(&name));
+            let mut item = ListItem::new(Label::name(&name));
             if at == Some(i) {
                 item = item.selected().icon(IconId::Play);
             }

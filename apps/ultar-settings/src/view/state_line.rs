@@ -34,7 +34,7 @@ fn wifi(state: &State) -> Label {
         net.and_then(ultar_netui::connected_name),
         net.and_then(|n| n.signal_percent),
     ) {
-        (Some(name), Some(signal)) => Label::key_with(
+        (Some(name), Some(signal)) => Label::key_seen(
             "app.settings.home.net.signal",
             &[("name", name), ("signal", &signal.min(100).to_string())],
         ),
@@ -69,11 +69,11 @@ fn sound(state: &State) -> Label {
     match &state.status.audio {
         None => k(MISSING),
         Some(a) if !a.present => k("app.settings.home.sound.none"),
-        Some(a) if a.muted => Label::key_with(
+        Some(a) if a.muted => Label::key_seen(
             "app.settings.home.sound.muted",
             &[("output", &a.output_name)],
         ),
-        Some(a) => Label::key_with(
+        Some(a) => Label::key_seen(
             "app.settings.home.sound.volume",
             &[
                 ("output", &a.output_name),

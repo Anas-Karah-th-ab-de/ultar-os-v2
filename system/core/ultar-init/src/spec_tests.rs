@@ -205,7 +205,7 @@ fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
     assert!(!seat.confinement.root_on_linux);
     assert!(ServiceSpec::parse(file, "a").is_err());
     assert_eq!(DEVICE_NODE_SERVICES, ["seat"]);
-    assert_eq!(RIGHT_NAMES.len(), 19);
+    assert_eq!(RIGHT_NAMES.len(), 20);
     assert_eq!(ALL_RIGHTS, (1 << RIGHT_NAMES.len()) - 1);
 }
 
@@ -216,6 +216,17 @@ fn the_internal_right_device_consent_is_kept_only_by_the_device_service() {
     assert_eq!(devd.confinement.rights, 1 << 18);
     assert!(ServiceSpec::parse(file, "seat").is_err());
     assert_eq!(DEVICE_CONSENT_SERVICES, ["devd"]);
+}
+
+#[test]
+fn the_internal_right_late_files_is_kept_only_by_the_service_that_unpacks() {
+    let file = "exec = \"/usr/bin/a\"\nuser = 844\nrights = [\"late_files\"]\n";
+    let foreign = ServiceSpec::parse(file, "foreign").unwrap();
+    assert_eq!(foreign.confinement.rights, 1 << 19);
+    for other in ["launcher", "volumed", "updated", "a"] {
+        assert!(ServiceSpec::parse(file, other).is_err(), "{other}");
+    }
+    assert_eq!(LATE_FILE_SERVICES, ["foreign"]);
 }
 
 #[test]

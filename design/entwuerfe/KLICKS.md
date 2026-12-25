@@ -1,10 +1,10 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**150 Tafeln, davon 150 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**153 Tafeln, davon 153 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **150 Tafeln, 2775 klickbare Elemente**, davon 316 neue Aktionen.
+Gesamt: **153 Tafeln, 2822 klickbare Elemente**, davon 318 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -138,6 +138,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [BrowserUnreachable](vorschau/BrowserUnreachable.png) | 2.10b | Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserRefused](vorschau/BrowserRefused.png) | 2.10b | Browser: eine Adresse dieses Geräts (getippt, angeklickt oder als Weiterleitung) wird nie geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserLocalOffer](vorschau/BrowserLocalOffer.png) | 2.10b | Browser: eine Adresse im Heimnetz · dunkel · Arabisch: von selbst öffnet er sie nicht, der Knopf fragt im Systemdialog; hat eine Seite oder App die Adresse genannt, steht das da, und geöffnet wird nur die Startseite des Geräts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserCertificate](vorschau/BrowserCertificate.png) | 2.25 | Browser: das Zertifikat einer Seite wird nicht angenommen · dunkel · Arabisch: der Grund in Alltagssprache (abgelaufen, falscher Name, unbekannter Aussteller, zurückgezogen, fälschbar), „Zurück“ hat den Fokus; einen Weg an der Warnung vorbei gibt es nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserCertificateClock](vorschau/BrowserCertificateClock.png) | 2.25 | Browser: die Uhr des Geräts steht vor dem Beginn des Zertifikats · hell · Englisch: nicht die Seite ist schuld; genannt sind beide Tage und wo man die Uhr stellt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BrowserCertificateHome](vorschau/BrowserCertificateHome.png) | 2.25 | Browser: ein Gerät im Heimnetz, unter seinem Namen geöffnet · dunkel · Arabisch: sein selbst ausgestelltes Zertifikat gilt nur unter seiner Adresse, der zweite Knopf führt dorthin; zeigt es dort später ein anderes, steht das da und der Knopf fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserLocalAsk](vorschau/BrowserLocalAsk.png) | 2.10b | Systemdialog · hell · Englisch: einmal je Adresse; nennt sie, sagt, wie weit die Antwort reicht und dass Seiten aus dem Internet auch danach nicht ins Heimnetz kommen; „Ablehnen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserLocalPage](vorschau/BrowserLocalPage.png) | 2.10b | Browser, Blatt einer Seite im Heimnetz · dunkel · Arabisch: „ohne Nachfrage öffnen“ lässt sich hier zurücknehmen; die Rechte der Seite wie bei jeder anderen (hier weggelassen) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BrowserLocalOutside](vorschau/BrowserLocalOutside.png) | 2.10b | Browser: eine Seite aus dem Heimnetz führt hinaus · hell · Englisch: ihr Weg endet am Gerät; die Adresse öffnet sich in einem eigenen Tab, getrennt vom Heimnetz (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -158,7 +161,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [KitScan](vorschau/KitScan.png) | 11.13 | Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BuilderNameTaken](vorschau/BuilderNameTaken.png) | 11.13 | App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk, Bereiche und Passphrase, zweimal; erst was sich abziehen lässt, das mit dem meisten Platz ist gewählt; was nicht reicht, sagt es und ist nicht wählbar; Startpartitionen und Platten anderer Systeme stehen nicht da (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupRemove](vorschau/BackupRemove.png) | 11.23 | Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -3023,6 +3026,64 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
+## BrowserCertificate (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | رجوع | `browser.refused.back` | Back to the page before; without one, to the start page. There is no button that opens the page all the same. | NEU (2.25, Definition im Entwurf, Freigabe offen) |
+| 2 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserCertificateClock (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Back | `browser.refused.back` | Back to the page before; without one, to the start page. There is no button that opens the page all the same. | NEU (2.25, Definition im Entwurf, Freigabe offen) |
+| 2 | bank.example | `browser.tab` | Shows this tab. | vorhanden |
+| 3 | Close tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 4 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 5 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 6 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 7 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 8 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 9 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 10 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 11 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BrowserCertificateHome (15)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فتح عنوان الجهاز | `browser.local.address` | Opens the device in the home network at its address, where the browser takes the certificate the device made itself. | NEU (2.25, Definition im Entwurf, Freigabe offen) |
+| 2 | رجوع | `browser.refused.back` | Back to the page before; without one, to the start page. There is no button that opens the page all the same. | NEU (2.25, Definition im Entwurf, Freigabe offen) |
+| 3 | router.lan | `browser.tab` | Shows this tab. | vorhanden |
+| 4 | إغلاق علامة التبويب | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
+| 5 | علامة تبويب جديدة | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
+| 6 | الحماية من التتبع: مفعّلة | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
+| 7 | رجوع | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
+| 8 | تقدّم | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
+| 9 | إعادة التحميل | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
+| 10 | ابحث أو اكتب عنواناً | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
+| 11 | التنزيلات | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
+| 12 | قائمة المتصفح | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
+| 13 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 14 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 15 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
 ## BrowserLocalAsk (17)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
@@ -3595,32 +3656,36 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BackupSetup (9)
+## BackupSetup (13)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | USB drive 1.0 TB | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | Back | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | Create and back up | `backup.go` | Makes the backup and its first version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Listed are the drives of the person that can be written: first the ones that can be pulled out, the one with the most room is chosen already; a built-in disk is chosen only by the person. One with too little room says so and cannot be chosen; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | USB drive 8.0 GB | `backup.place` | Chooses the drive the backup goes to. Listed are the drives of the person that can be written: first the ones that can be pulled out, the one with the most room is chosen already; a built-in disk is chosen only by the person. One with too little room says so and cannot be chosen; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | Back | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | Create and back up | `backup.go` | Makes the backup and its first version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## BackupHome (15)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 1 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 9 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 10 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
@@ -3635,14 +3700,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 |---|---|---|---|---|
 | 1 | إزالة | `backup.others.forget` | Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 2 | إبقاء | `backup.others.keep` | Nothing is removed (has the focus; Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 12 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 13 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
@@ -3655,14 +3720,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 2 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 3 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 4 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 5 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 1 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 9 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 10 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 11 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |

@@ -32,6 +32,12 @@ const NOBODY: u32 = 65534;
 const MAX_OUTPUT: usize = 256 * 1024;
 /// Exit code of a stage that failed before the program ran.
 pub const SETUP_FAILED: i32 = 120;
+/// Exit code of the unpacking cell: what is in the archive is no Linux area.
+pub const BAD_ARCHIVE: i32 = SETUP_FAILED + 3;
+/// The device has no room for what is in it.
+pub const NO_ROOM: i32 = SETUP_FAILED + 4;
+/// The disk or the kernel refused something else.
+pub const REFUSED: i32 = SETUP_FAILED + 5;
 /// Exit codes `SETUP_STEP + n`: which step of building the cell failed (`Step` below), so
 /// that a kernel without a feature says which one.
 pub const SETUP_STEP: i32 = 140;
@@ -410,6 +416,21 @@ pub fn install_caps() -> rustix::thread::CapabilitySet {
 /// cell keeps there.
 pub const CELL_CHOWN: u64 = 1 << 14;
 
+/// The Ultar kernel's right `late_files` (bit 19, `kernel/ultar-kern/src/ofile/late.rs`): `close`
+/// need not wait for the medium for the files made new in `linux.new`. Only the unpacking cell
+/// keeps it, in which nothing but this program runs; the service asks for all of them at once
+/// before the area gets its name (`component/place.rs`).
+pub const LATE_FILES: u64 = 1 << 19;
+
+/// The kernel rights the program in a cell keeps.
+const fn kept(mode: Mode) -> u64 {
+    match mode {
+        Mode::Inspect => 0,
+        Mode::Install | Mode::Clear => CELL_CHOWN,
+        Mode::Unpack => CELL_CHOWN | LATE_FILES,
+    }
+}
+
 /// Linux: cuts the bounding set (and with it what any program started here can ever
 /// get) to `keep`. The Ultar kernel has no capabilities (it answers `EINVAL`): its
 /// rights are dropped separately.
@@ -453,8 +474,7 @@ fn confine(mode: Mode) -> Result<(), SetupStep> {
         ultar_sys::switch_identity(&identity).map_err(|_| S::Identity)?;
     }
     if ultar {
-        // every right but `cell_chown` in the installation cell; none in the inspection cell
-        let keep = if mode == Mode::Inspect { 0 } else { CELL_CHOWN };
+        let keep = kept(mode);
         ultar_sys::ultar_drop_rights(!keep).map_err(|_| S::Rights)?;
         if ultar_sys::ultar_rights().map_err(|_| S::Rights)? & !keep != 0 {
             return Err(S::Rights);
@@ -524,7 +544,7 @@ pub fn stage_two(words: &[String]) -> i32 {
                 Ok(()) => 0,
                 Err(e) => {
                     println!("unpack: {:?}: {e}", e.kind());
-                    SETUP_FAILED + 3
+                    crate::component::exit_code(e.kind())
                 }
             };
         }

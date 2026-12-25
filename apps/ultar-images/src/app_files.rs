@@ -129,7 +129,7 @@ impl ImagesApp {
         };
         self.toast(
             Tone::Info,
-            Label::key_with("images.saving", &[("name", &name)]),
+            Label::key_seen("images.saving", &[("name", &name)]),
         )?;
         Ok(true)
     }
@@ -229,7 +229,7 @@ impl ImagesApp {
         };
         self.tools.files.writing = None;
         self.tools.changes.saved = ended.revision;
-        let label = Label::key_with("images.save.done", &[("name", &ended.name)]);
+        let label = Label::key_seen("images.save.done", &[("name", &ended.name)]);
         self.toast(Tone::Success, label)?;
         if ended.then == Then::Stay && ended.revision == self.tools.changes.now {
             // the picture shown is that file now

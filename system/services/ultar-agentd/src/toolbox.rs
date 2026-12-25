@@ -357,7 +357,9 @@ impl Toolbox for BusTools<'_> {
             Ok(device) => device,
             Err(refused) => return refused,
         };
-        let (call, shown) = device.as_ref().map_or((call, call), |d| (&d.call, &d.shown));
+        let (call, shown) = device
+            .as_ref()
+            .map_or((call, call), |d| (&d.call, &d.shown));
         // the badge "Helper" on the app's windows while this step works there
         let _marked = crate::toolbox_marks::Marked::begin(self.client, tool.name);
         if let Err(refused) = self.refused_before_dialog(tool, call) {

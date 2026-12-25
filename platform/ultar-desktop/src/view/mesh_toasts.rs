@@ -10,6 +10,7 @@ use crate::model::mesh::Toast as Shown;
 use crate::model::Desktop;
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{size, Space};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Toast};
@@ -21,7 +22,8 @@ const ABOVE_BAR: f32 = Space::S8.points();
 
 /// The toolkit toast of a mesh toast.
 fn toolkit(t: &Shown) -> Toast {
-    let args = [("name", t.name.as_str()), ("title", t.title.as_str())];
+    let name = plain_name(&t.name);
+    let args = [("name", name.as_ref()), ("title", t.title.as_str())];
     let toast = Toast::new(t.id, t.kind.tone(), Label::key_with(t.kind.key(), &args));
     match &t.act {
         Some(act) => toast.action(Label::key(act.key())),

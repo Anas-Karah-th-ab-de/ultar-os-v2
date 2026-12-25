@@ -1,55 +1,25 @@
 //! Reading a picture file on a thread of its own: the window stays usable meanwhile, and the
 //! reading is given up when nobody waits for it any more.
 
-use crate::decode::{self, Film, Picture};
-use crate::drawing::Painter;
 use crate::place::{self, Place, ReadError};
+use crate::reader::{Read, Reader};
 use std::fs::File;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// A picture file read: its (first) picture, and the animation if it is one.
-pub struct Read {
-    /// The picture.
-    pub picture: Picture,
-    /// Its animation.
-    pub film: Option<Film>,
-}
-
-/// Reads and decodes the picture at `place` (every name opened from its folder, no link
-/// followed).
-pub fn read(areas: &Path, place: &Place) -> Result<Read, ReadError> {
-    let never = AtomicBool::new(false);
-    read_with(areas, place, &Painter::default(), &never)
-}
-
-/// As [`read`]; `painter` paints a drawing, until `stop` is set.
-fn read_with(
-    areas: &Path,
-    place: &Place,
-    painter: &Painter,
-    stop: &AtomicBool,
-) -> Result<Read, ReadError> {
+/// Opens the picture at `place` below `areas`: every name from its folder, no link followed.
+fn open(areas: &Path, place: &Place) -> Result<File, ReadError> {
     let folder = place::open_folder(areas, &place.folder)?;
-    let file = place::open_file(&folder, &place.name)?;
-    read_open(file, painter, stop)
-}
-
-/// Reads and decodes the open `file`.
-fn read_open(file: File, painter: &Painter, stop: &AtomicBool) -> Result<Read, ReadError> {
-    let bytes = decode::read_file(file)?;
-    let picture = decode::decode_with(&bytes, &|drawing| painter.paint(drawing, stop))?;
-    let film = decode::film(&bytes);
-    Ok(Read { picture, film })
+    Ok(place::open_file(&folder, &place.name)?)
 }
 
 /// What is read.
 pub(crate) enum What {
     /// The picture at a place below the areas.
-    Place(std::path::PathBuf, Place),
+    Place(PathBuf, Place),
     /// A file the person chose.
     Open(File),
 }
@@ -67,17 +37,17 @@ pub(crate) struct Loading {
 }
 
 impl Loading {
-    /// Starts reading; `inline`: on the calling thread (tests).
-    pub fn start(what: What, painter: Painter, inline: bool) -> Loading {
+    /// `reader` reads `what`; `inline`: on the calling thread (tests).
+    pub fn start(what: What, reader: Reader, inline: bool) -> Loading {
         let (tell, answer) = channel();
         let stop = Arc::new(AtomicBool::new(false));
         let given_up = stop.clone();
         let work = move || {
-            let read = match what {
-                What::Place(areas, place) => read_with(&areas, &place, &painter, &given_up),
-                What::Open(file) => read_open(file, &painter, &given_up),
+            let file = match what {
+                What::Place(areas, place) => open(&areas, &place),
+                What::Open(file) => Ok(file),
             };
-            let _ = tell.send(read);
+            let _ = tell.send(file.and_then(|file| reader.read(file, &given_up)));
         };
         if inline {
             work();
@@ -97,7 +67,7 @@ impl Loading {
         match self.answer.try_recv() {
             Ok(read) => Some(read),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err(ReadError::Damaged)),
+            Err(TryRecvError::Disconnected) => Some(Err(ReadError::BrokeOff)),
         }
     }
 

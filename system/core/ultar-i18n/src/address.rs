@@ -110,7 +110,11 @@ mod tests {
         assert!(keys(&format!("# Anrede: Anfang eines Briefs\n{quoted}")).is_empty());
         assert_eq!(keys(quoted), ["a"]);
         assert_eq!(keys(&format!("# Anrede:\n{quoted}")), ["a"], "no reason");
-        assert_eq!(keys(&format!("# Anrede: Brief\n\n{quoted}")), ["a"], "a gap");
+        assert_eq!(
+            keys(&format!("# Anrede: Brief\n\n{quoted}")),
+            ["a"],
+            "a gap"
+        );
         let next = format!("# Anrede: Brief\n{quoted}b = Ihre Datei\n");
         assert_eq!(keys(&next), ["b"], "the reason holds for one message");
     }

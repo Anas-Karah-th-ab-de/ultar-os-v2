@@ -28,7 +28,7 @@ impl MediaApp {
         let (name, index, total) = (name.to_owned(), index.to_string(), total.to_string());
         let bar = self.bar(Flex::row(), Space::S12)?;
         self.ui
-            .add_sized(bar, Text::new(Label::data(&name)), Sizing::grow(1))?;
+            .add_sized(bar, Text::new(Label::name(&name)), Sizing::grow(1))?;
         let count = Label::key_with("media.count", &[("index", &index), ("count", &total)]);
         self.ui
             .add(bar, Text::new(count).color(ColorRole::TextMuted))?;

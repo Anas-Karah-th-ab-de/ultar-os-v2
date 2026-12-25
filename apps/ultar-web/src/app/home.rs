@@ -170,6 +170,7 @@ impl<E: WebEngine> Browser<E> {
                 }
             }
             Some(Why::Outside) => Offer::NewTab,
+            Some(Why::Certificate(_)) => self.offer_back(tab),
             _ => Offer::Nothing,
         }
     }
@@ -185,7 +186,7 @@ impl<E: WebEngine> Browser<E> {
                 self.new_tab(tab.private)?;
                 self.load_for(&tab.url, By::Page)
             }
-            Offer::Home { .. } | Offer::Nothing => Ok(()),
+            Offer::Home { .. } | Offer::Back(_) | Offer::Nothing => Ok(()),
         }
     }
 
@@ -407,7 +408,8 @@ impl<E: WebEngine> Browser<E> {
     /// not come: what the device's pages stored (that the person signed in there) stays.
     pub(super) fn stays_home(&self, url: &str) -> bool {
         let tab = self.state.tabs.active();
-        let here = |t: &&Tab| t.refused.is_none_or(|why| why == Why::Unreachable);
+        let came = |why| matches!(why, Why::Unreachable | Why::Certificate(_));
+        let here = |t: &&Tab| t.refused.is_none_or(came);
         let tab = tab.filter(here).filter(|t| self.at_home(t).is_some());
         tab.is_some_and(|t| device(&t.url).is_some() && device(&t.url) == device(url))
     }

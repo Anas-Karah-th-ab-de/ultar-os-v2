@@ -204,7 +204,7 @@ fn unsaved_changes_survive_a_crash_and_are_offered_back() {
     a.loaded(p.clone(), file::open(&p)).unwrap();
     put(&mut a, 20, 0, "never saved");
     // twenty seconds later the copy is written
-    a.tick(Instant::now() + Duration::from_secs(30));
+    copied(&mut a);
     drop(a);
     // the next start finds it
     let mut b = app(&d, Lang::En, ThemeKind::Dark, WIDE);
@@ -240,7 +240,7 @@ fn unsaved_changes_survive_a_crash_and_are_offered_back() {
     assert!(c.question().is_none());
     // "discard" in the offer removes the copy too
     put(&mut c, 21, 0, "again");
-    c.tick(Instant::now() + Duration::from_secs(30));
+    copied(&mut c);
     drop(c);
     let mut e = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     e.loaded(p.clone(), file::open(&p)).unwrap();
@@ -257,8 +257,9 @@ fn a_second_window_neither_offers_nor_removes_the_copy_of_the_first() {
     let d = dirs("two-windows");
     let mut first = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     put(&mut first, 0, 0, "only here");
-    first.tick(Instant::now() + Duration::from_secs(30));
-    // the second window: not asked about the first one's workbook, and closed in order
+    copied(&mut first);
+    // the second window: not asked about the first one's workbook, and closed in order while
+    // its copy is still being written
     let mut second = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     second.offer_recovery_new().unwrap();
     assert!(second.question().is_none(), "the first window still runs");
@@ -288,7 +289,7 @@ fn a_new_workbook_is_recovered_too() {
     let d = dirs("crash-new");
     let mut a = app(&d, Lang::Ar, ThemeKind::Dark, WIDE);
     put(&mut a, 0, 0, "غير محفوظ");
-    a.tick(Instant::now() + Duration::from_secs(30));
+    copied(&mut a);
     drop(a);
     let mut b = app(&d, Lang::Ar, ThemeKind::Dark, WIDE);
     b.offer_recovery_new().unwrap();

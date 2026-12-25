@@ -5,9 +5,11 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::filepick::{request_uri, Purpose};
+use ultar_bus::messages::mesh::DeviceKind;
 use ultar_files::action::Target;
 use ultar_files::fs::AreaId;
 use ultar_files::model::Dialog;
+use ultar_files::service::{Device, Mounted};
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
 use ultar_ui::snapshot::render;
@@ -111,4 +113,33 @@ fn the_way_to_a_folder_shows_the_marks_in_it() {
     assert!(!named.is_empty(), "{texts:?}");
     let seen = |t: &&String| t.contains("\u{FFFD}Reise\u{FFFD}");
     assert!(named.iter().all(seen), "{named:?}");
+}
+
+/// A stick that was found, a device somebody else named: their names stand in the sidebar.
+#[test]
+fn the_names_of_drives_and_devices_hide_nothing() {
+    let root = root();
+    let strange = "FOTOS\u{202E}PYEK\u{200B}\u{7}";
+    let seen = "FOTOS\u{FFFD}PYEK\u{FFFD}\u{FFFD}";
+    for (name, seen) in [(strange, seen), ("قرص أنس", "قرص أنس")] {
+        let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some("files://documents/"));
+        fake.borrow_mut().mesh.devices = vec![Device {
+            id: "pc".into(),
+            name: name.into(),
+            kind: DeviceKind::Phone,
+            reachable: true,
+        }];
+        let stick = Mounted {
+            label: name.into(),
+            ..usb()
+        };
+        fake.borrow_mut().drive_states.push_back(vec![stick]);
+        app.poll().unwrap();
+        assert_eq!(app.state.drives[0].name, seen);
+        assert_eq!(app.send_targets()[0].name, seen);
+        let texts = drawn(&mut app);
+        let hidden = |t: &&String| t.contains(['\u{202E}', '\u{200B}', '\u{7}']);
+        assert_eq!(texts.iter().find(hidden), None);
+        assert!(texts.iter().any(|t| t.contains(seen)), "{texts:?}");
+    }
 }

@@ -40,6 +40,7 @@ pub use place::{Piece, PieceKind};
 pub use redact::{redact, Blackout};
 pub use sigfield::SignatureField;
 
+use crate::pdf::Whole;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, ObjectIdentifier};
 use hayro::hayro_syntax::reader::{Reader, ReaderExt};
@@ -54,7 +55,7 @@ use std::sync::Arc;
 const MOST_OBJECTS: u32 = 8_388_607;
 
 /// Why a change could not be written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EditError {
     /// The file is encrypted.
     Encrypted,
@@ -67,14 +68,14 @@ pub enum EditError {
 }
 
 /// A form field, by the object number of its widget annotation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct FieldId {
     pub num: u32,
     pub gen: i32,
 }
 
 /// A new annotation.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Mark {
     /// Highlighted text: one box per run of words (x0, y0, x1, y1).
     Highlight(Vec<[f32; 4]>),
@@ -88,7 +89,7 @@ pub enum Mark {
 }
 
 /// One change.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Change {
     /// A new annotation on page `page` (from 0).
     Mark { page: usize, mark: Mark },
@@ -119,9 +120,10 @@ pub const MAX_STROKES: usize = 64;
 
 /// An update of `bytes` at its start: what the end of the file says, the document, and the
 /// section to be appended.
-fn begin(bytes: &Arc<Vec<u8>>) -> Result<(Tail, Pdf, Section), EditError> {
-    let tail = Tail::read(bytes)?;
+fn begin<B: Whole>(bytes: &Arc<B>) -> Result<(Tail, Pdf, Section), EditError> {
+    let tail = Tail::read((**bytes).as_ref())?;
     let pdf = Pdf::new(Arc::clone(bytes)).map_err(|_| EditError::Unreadable)?;
+    let bytes = (**bytes).as_ref();
     let sep = !matches!(bytes.last(), Some(b'\n' | b'\r'));
     let sec = Section {
         base: bytes.len() + usize::from(sep),
@@ -134,7 +136,11 @@ fn begin(bytes: &Arc<Vec<u8>>) -> Result<(Tail, Pdf, Section), EditError> {
 
 /// The document `bytes` with `changes` appended as one incremental update. `stamp` is the
 /// modification date written into new annotations (`D:YYYYMMDDHHmmSSZ`).
-pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<Vec<u8>, EditError> {
+pub fn update<B: Whole>(
+    bytes: &Arc<B>,
+    changes: &[Change],
+    stamp: &str,
+) -> Result<Vec<u8>, EditError> {
     let (tail, pdf, mut sec) = begin(bytes)?;
     let mut new_annots: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
     let mut gone: BTreeMap<usize, Vec<FieldId>> = BTreeMap::new();
@@ -162,7 +168,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
         let drop = gone.remove(&page).unwrap_or_default();
         set_annots(&mut sec, &pdf, page, &add, &drop)?;
     }
-    layer::finish(bytes, sec, &tail)
+    layer::finish((**bytes).as_ref(), sec, &tail)
 }
 
 /// A page point (the reader's coordinates) in user space.

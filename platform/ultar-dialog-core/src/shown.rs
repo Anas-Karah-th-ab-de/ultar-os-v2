@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use ultar_bus::doc_service::decoded;
 use ultar_bus::messages::sysdialog::{ActionSubject, Authenticate, ACTION_KEY_PREFIX};
 use ultar_bus::{Text, TextArg};
+use ultar_i18n::unseen::is_plain_name;
 
 /// Most characters of one argument that are shown.
 pub const MOST: usize = 900;
@@ -76,22 +77,15 @@ pub(crate) fn cut(text: &str, say: Say<'_>) -> String {
     say(&words("agent.change.cut", vec![start]).with(TextArg::Number(all)))
 }
 
-/// Characters that turn the reading direction or are not seen: a name with one of them is shown
-/// as its address, where it stands as `%XX`.
-fn odd(c: char) -> bool {
-    let code = u32::from(c);
-    let turns = matches!(code, 0x061C | 0x200B..=0x200F | 0x2028..=0x202E | 0x2060..=0x2069);
-    c.is_control() || turns || code == 0xFEFF
-}
-
 /// The way to the file at `address`: the area by its name, then the folders (`Documents ›
-/// Letters › rent.docx`); `None`: no address of an area, or a name with [`odd`] characters.
+/// Letters › rent.docx`); `None`: no address of an area, or a name with a character nobody sees
+/// (the address shows it as `%XX`).
 fn way(address: &str, say: Say<'_>) -> Option<String> {
     let mut parts = address.strip_prefix("files://")?.split('/');
     let area = parts.next().filter(|area| AREAS.contains(area))?;
     let mut out = say(&Text::key(&format!("agent.place.{area}")));
     for part in parts.filter(|part| !part.is_empty()) {
-        let name = decoded(part).filter(|name| !name.contains(odd))?;
+        let name = decoded(part).filter(|name| is_plain_name(name))?;
         out.push_str(" › ");
         out.push_str(&name);
     }

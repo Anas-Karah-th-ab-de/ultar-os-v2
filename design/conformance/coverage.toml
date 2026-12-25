@@ -3217,7 +3217,7 @@ status = "ok"
 impl = "apps/ultar-images/src/load.rs"
 test = "apps/ultar-images/tests/files.rs"
 boards = "ImagesOpening:1"
-note = "the helper process that paints drawings is ended (ultar-apart)"
+note = "the helper process that reads the file is ended (ultar-apart)"
 
 [action."images.turn"]
 status = "ok"
@@ -3515,6 +3515,20 @@ status = "ok"
 impl = "apps/ultar-web/src/chrome/refused.rs + app/home.rs (open_refused)"
 test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_stopped_and_can_go_on_apart)"
 boards = "BrowserLocalOutside:1"
+note = "Entwurf Welle 4"
+
+[action."browser.refused.back"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (leave_refused)"
+test = "apps/ultar-web/tests/certificate.rs (back_leads_to_the_page_before_and_has_the_keyboard, without_a_page_before_it_back_leads_to_the_start_page)"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1"
+note = "Entwurf Welle 4; no button opens the page all the same"
+
+[action."browser.local.address"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (open_address)"
+test = "apps/ultar-web/tests/certificate.rs (a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address)"
+boards = "BrowserCertificateHome:1"
 note = "Entwurf Welle 4"
 
 [action."browser.local.keep"]

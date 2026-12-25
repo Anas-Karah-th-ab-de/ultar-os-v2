@@ -87,7 +87,7 @@ impl App {
     }
 
     /// The document's bytes with the changes so far (`None`: nothing changed).
-    pub fn edited(&self) -> Option<std::sync::Arc<Vec<u8>>> {
+    pub fn edited(&self) -> Option<crate::worker::Bytes> {
         self.edit.bytes.clone()
     }
 

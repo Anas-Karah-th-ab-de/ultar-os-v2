@@ -77,7 +77,7 @@ impl Piece {
 /// but those from the first piece on that was refused.
 pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
     let mut done = 0;
-    pieces(0, data.len(), p.step(), |_, part| {
+    pieces(i, 0, data.len(), p.step(), |_, part| {
         let end = part.end;
         let ok = match p {
             Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_append(sp, &data[part])), Some(Ok(()))),
@@ -93,7 +93,7 @@ pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
 
 /// Reads the bytes from `pos` on (all of them inside the file).
 pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
-    pieces(pos, out.len(), p.step(), |at, part| match p {
+    pieces(i, pos, out.len(), p.step(), |at, part| match p {
         Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_read(sp, at, &mut out[part])), Some(Ok(()))),
         Piece::Fat(id) => with_rw(i, |x| x.grow_read(*id, at, &mut out[part.clone()])).flatten() == Some(part.len()),
     })
@@ -101,7 +101,7 @@ pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
 
 /// Overwrites the bytes from `pos` on (all of them inside the file).
 pub fn overwrite(i: usize, p: &mut Piece, pos: u64, data: &[u8]) -> bool {
-    pieces(pos, data.len(), p.step(), |at, part| match p {
+    pieces(i, pos, data.len(), p.step(), |at, part| match p {
         Piece::Ext4(sp) => matches!(with_ext4(i, |x| x.spool_overwrite(sp, at, &data[part])), Some(Ok(()))),
         Piece::Fat(id) => matches!(with_rw(i, |x| x.grow_over(*id, at, &data[part])), Some(Ok(()))),
     })

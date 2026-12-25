@@ -4,6 +4,7 @@
 //! `ULTAR_SHOTS_DIR=<dir>` the pictures are written there.
 
 use ultar_bus::messages::auth::Secret;
+use ultar_bus::messages::bluetooth::{DeviceKind, PairConfirm, PairQuestion};
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
 use ultar_desktop::dialog::view::{build, frame_title};
@@ -135,6 +136,31 @@ fn a_new_password_is_typed_twice_and_a_slip_is_said_at_its_field() {
         let answer = Answer::DrivePassword(Some(long("lang genug")));
         assert_eq!(effects, [DialogEffect::Reply(1, answer)]);
         assert!(d.current().is_none());
+    }
+}
+
+/// The name of a drive or of a device comes from outside: a mark of direction, a blank without a
+/// width and a control character are to be seen in the question, and an Arabic name is as it was.
+#[test]
+fn the_name_in_a_question_hides_nothing() {
+    let strange = "FOTOS\u{202E}PYEK\u{200B}\u{7}";
+    let seen = "FOTOS\u{FFFD}PYEK\u{FFFD}\u{FFFD}";
+    for (name, seen) in [(strange, seen), ("قرص أنس", "قرص أنس")] {
+        let mut pairing = Dialogs::default();
+        let device = PairConfirm {
+            device_name: name.into(),
+            address: "AA:BB:CC:DD:EE:FF".into(),
+            kind: DeviceKind::Other,
+            question: PairQuestion::Consent,
+        };
+        pairing.ask(1, Question::BtPair(device), 0);
+        for (lang, d) in LANGS.map(|l| (l, ask(DriveSecret::Open, name))) {
+            for d in [&d, &pairing] {
+                let text = said(&mut shown(d, lang, ThemeKind::Dark));
+                let hidden = text.find(['\u{202E}', '\u{200B}', '\u{7}']);
+                assert!(hidden.is_none() && text.contains(seen), "{lang}: {text:?}");
+            }
+        }
     }
 }
 

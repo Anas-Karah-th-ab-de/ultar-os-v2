@@ -15,7 +15,7 @@ use ultar_i18n::{Arg, Translator};
 use ultar_ui::geom::Size;
 use ultar_ui::layout::{Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{Overflow, Weight};
+use ultar_ui::text::{plain_name, Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
@@ -40,7 +40,7 @@ pub fn asker_name(raw: &str, tr: &Translator) -> String {
     let id = match raw.split_once('.') {
         Some(("system" | "app", rest)) => format!("org.ultar.{rest}"),
         _ if is_app_id(raw) => raw.to_owned(),
-        _ => return raw.to_owned(),
+        _ => return plain_name(raw).into_owned(),
     };
     let (_, label) = crate::model::apps::named(&[], &id);
     let name = label.resolve(tr).into_owned();
@@ -167,9 +167,9 @@ fn permission(
 
 /// `sysdialog.bt_pair` (docs/archiv/integration/system-services.md §3): consent, the number to
 /// compare (six digits), or the number to type on the device; the device's name is data from
-/// the air, shown as plain text.
+/// the air, shown as plain text with everything in it to be seen.
 fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiError> {
-    let name = p.device_name.chars().take(64).collect::<String>();
+    let name: String = plain_name(&p.device_name).chars().take(64).collect();
     if p.question == PairQuestion::Type {
         return bt_type(view, root, &name);
     }
@@ -261,8 +261,9 @@ fn doc_sign(
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let app = asker_name(&a.app_name, tr);
-    let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
-    let signer: String = a.signer.chars().take(64).collect();
+    let document = plain_name(&a.document);
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let signer: String = plain_name(&a.signer).chars().take(64).collect();
     let title = Label::key_with(
         "dialog.docsign.title",
         &[("app", &app), ("document", &document)],
@@ -329,8 +330,8 @@ fn forget(view: &mut View, root: NodeId, a: &AskForget) -> Result<NodeId, UiErro
 /// The words of `sysdialog.print`: title, text and the button that says yes.
 fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
     let app = asker_name(&a.app_name, tr);
-    let address: String = a.address.chars().take(64).collect();
-    let printer: String = a.printer.chars().take(64).collect();
+    let address: String = plain_name(&a.address).chars().take(64).collect();
+    let printer: String = plain_name(&a.printer).chars().take(64).collect();
     if a.connection == Connection::NewKey {
         return (
             Label::key_with("dialog.print.key_title", &[("printer", &printer)]),
@@ -346,6 +347,7 @@ fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
             "dialog.print.add",
         );
     };
+    let document = plain_name(document);
     let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
     let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
     let args = [

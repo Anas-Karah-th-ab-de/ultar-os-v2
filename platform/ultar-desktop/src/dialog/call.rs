@@ -9,7 +9,7 @@ use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Label, Text};
@@ -96,14 +96,15 @@ impl CallBand {
     }
 }
 
-/// A name or number as the band shows it: no control characters, bounded.
+/// A name or number as the band shows it: no control characters, what nobody sees is seen,
+/// bounded.
 fn shown_name(raw: &str) -> String {
-    raw.chars()
+    let name: String = raw
+        .chars()
         .filter(|c| !c.is_control())
         .take(MAX_NAME_LEN)
-        .collect::<String>()
-        .trim()
-        .to_owned()
+        .collect();
+    plain_name(name.trim()).into_owned()
 }
 
 /// The band's tree in `size`: caption and caller above the buttons, or all in one row when

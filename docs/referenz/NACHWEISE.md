@@ -1,6 +1,6 @@
 # Nachweise je Kriterium
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheitsprüfer, Freigabe
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsprüfer, Freigabe
 
 Jede Zeile mit `PASS` nennt ihr automatisches Tor. `tools/ci/nachweise.py` prüft in der CI, dass es das Tor gibt und dass es im Lauf
 grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
@@ -14,9 +14,9 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Kernel | Fremddaten lösen keinen Kernstopp aus | PARTIAL | `sysfuzz`, `tools/fuzz`, Durchsicht der Pfade; am 25.12.2026 fanden sich noch sechs Wege (behoben) | N-57, N-65 bis N-67, N-69, N-114 |
 | Kernel | Jede `unsafe`-Stelle begründet | PARTIAL | `ultar-check all`; keine Zweitprüfung | – |
 | Speicher | Kein Speicher im Kern schreibbar und ausführbar | PASS | `tools/kern-test/ci.sh` (Prüfung `w+x-seiten 0`) | – |
-| Speicher | Dasselbe für Programme | PASS | `schutztest` | – |
+| Speicher | Dasselbe für Programme | PARTIAL | `schutztest`; der Code von Bibliotheken unter 64 KiB bleibt noch schreibbar | N-163 |
 | Speicher | SMEP, SMAP und KPTI erzwungen | PASS | `schutztest`, auch mit KPTI | – |
-| Speicher | Stapel geschützt | PARTIAL | `panik-test.sh`, `stapeltest`: Kernstapel und Hauptstapel; die Schutzseite unter Fadenstapeln wirkte bis zum 25.12.2026 nicht, ihre Prüfung war auf `main` noch nicht grün | N-150 |
+| Speicher | Stapel geschützt | PASS | `panik-test.sh`, `stapeltest`: Kern-, Haupt- und Fadenstapel (25.12.2026); Gerät offen | – |
 | Speicher | Benutzerzeiger geprüft | PASS | `sysfuzz` | – |
 | Isolation | Prozesse, Rechte, Namensräume | PASS | `rechtetest`, `zelltest` | – |
 | Isolation | Treiber außerhalb des Kerns | PARTIAL | `pci-griff.sh`, `treiber-recovery.sh`; ab Werk nur Netzkarten | V-07 |
