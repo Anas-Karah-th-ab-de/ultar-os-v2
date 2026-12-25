@@ -495,7 +495,7 @@ mod tests {
     #[test]
     fn a_missing_model_service_means_no_model() {
         let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
-        assert_eq!(nowhere.state(), LlmState::default());
+        assert_eq!(nowhere.state(), Default::default());
         let until = Until::within(LOOK_TIME);
         let ask = Asked {
             system: "s",
