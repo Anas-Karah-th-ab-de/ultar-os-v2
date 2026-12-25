@@ -24,6 +24,8 @@ pub mod opt {
     pub const ROUTER: u8 = 3;
     /// DNS servers.
     pub const DNS: u8 = 6;
+    /// The client's name.
+    pub const NAME: u8 = 12;
     /// Requested address.
     pub const REQUESTED: u8 = 50;
     /// Lease time.

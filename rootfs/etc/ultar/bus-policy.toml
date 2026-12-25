@@ -421,7 +421,8 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards",
+             "net.hotspot"]
 subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
@@ -947,7 +948,8 @@ identity  = "app.settings"
 subscribe = ["security.state", "settings.changed", "settings.pending", "settings.pending_resolved",
              "settings.write_state", "reader.state", "devices.capabilities", "devices.driver_state",
              "modem.summary", "display.outputs", "audio.state", "power.state", "audio.level", "net.wifi",
-             "net.wifi_cards", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state", "bluetooth.state",
+             "net.wifi_cards", "net.hotspot", "net.ipv6", "net.wired_sign_in", "vpn.state", "net.state",
+             "bluetooth.state",
              "net.ipv4_trial", "account.users", "account.state", "launcher.locales", "launcher.opening",
              "foreign.changed", "foreign.progress", "agent.reach", "agent.activity", "voice.state",
              "llmcloud.state", "agent.state", "model.state", "ssh.state", "mesh.state",
@@ -965,7 +967,8 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
              "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
              "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
              "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
-             "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in",
+             "net.set_app_rule", "net.rates", "net.leave", "net.set_hotspot", "net.hotspot_password",
+             "net.set_ipv6", "net.join_sign_in",
              "net.set_wired_sign_in", "account.status", "account.sign_in", "account.sign_out",
              "account.create", "account.set_server", "account.set_service", "account.change_password",
              "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list",

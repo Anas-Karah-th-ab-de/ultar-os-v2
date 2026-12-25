@@ -209,7 +209,7 @@ impl NetService {
         !self.upstream(i).servers.is_empty()
     }
 
-    fn sockets(&self, servers: &[Server]) -> Vec<std::net::SocketAddr> {
+    pub(super) fn sockets(&self, servers: &[Server]) -> Vec<std::net::SocketAddr> {
         let index = |name: &str| self.interfaces.index(name);
         servers.iter().filter_map(|s| s.socket(index)).collect()
     }
@@ -276,7 +276,8 @@ impl NetService {
         }
         let cards = self.cards(list);
         let tunnel = self.interfaces.index(guard::TUNNEL).is_some();
-        let lines = guard::lines(&cards, tunnel, self.policy.apps.users());
+        let mut lines = guard::lines(&cards, tunnel, self.policy.apps.users());
+        lines.extend(self.hotspot.lines(rustix::process::geteuid().as_raw()));
         let refused = self.policy.guard.hold(&lines);
         let plan = self.plan(list, &cards, tunnel);
         (self.policy.names.set(plan), refused)
