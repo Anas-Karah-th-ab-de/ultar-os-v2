@@ -199,7 +199,7 @@ fn mapped(t: &Transform, (x, y): (f32, f32)) -> (f32, f32) {
 /// The way back; `None`: the map leaves nothing (a shape scaled to a line).
 fn inverse(t: &Transform) -> Option<Transform> {
     let det = t.a * t.d - t.b * t.c;
-    if !(det.abs() > f32::EPSILON) {
+    if det.is_nan() || det.abs() <= f32::EPSILON {
         return None;
     }
     let (a, b, c, d) = (t.d / det, -t.b / det, -t.c / det, t.a / det);
@@ -396,7 +396,7 @@ impl Fill {
 fn line_of(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32)) -> Option<Form> {
     let across = (p2.1 - p0.1, p0.0 - p2.0);
     let long = across.0 * across.0 + across.1 * across.1;
-    if !(long > 0.0) {
+    if long.is_nan() || long <= 0.0 {
         return None;
     }
     let k = ((p1.0 - p0.0) * across.0 + (p1.1 - p0.1) * across.1) / long;
@@ -445,7 +445,7 @@ impl Gradient {
         let span = last.0 - first.0;
         let t = match self.extend {
             GradientExtend::Pad => t,
-            _ if !(span > 0.0) => t,
+            _ if span.is_nan() || span <= 0.0 => t,
             GradientExtend::Repeat => first.0 + (t - first.0).rem_euclid(span),
             GradientExtend::Reflect => {
                 let u = (t - first.0).rem_euclid(2.0 * span);
