@@ -147,6 +147,7 @@ mod tests {
             ],
             ["ما التطبيقات المثبتة؟", APPS, broken],
             ["شغّل الواي فاي", "", "Wi-Fi is turned on."],
+            ["شغّل Bluetooth", "", "Bluetooth is on."],
             ["أطفئ البلوتوث من فضلك", "", "البلوتوث اكتم now."],
             ["Mach den Ton aus", "", "The sound has been turned off."],
             [
@@ -212,6 +213,8 @@ mod tests {
             ],
             ["ترجم هذه الجملة إلى الألمانية", "", "Das ist der Satz."],
             ["Bluetooth", "", "Bluetooth is on."],
+            // (one Arabic word makes no Arabic request)
+            ["Was heißt مرحبا?", "", "Das heißt Hallo."],
         ];
         all(&cases, Tongue::Fits);
         // a country is no language

@@ -167,17 +167,21 @@ pub(crate) fn language_name(text: &str) -> Option<&'static str> {
 }
 
 /// The language the signs of `text` show, `None` when they do not decide between German and
-/// English (as in „Passwort vergessen“ or "Bluetooth").
+/// English (as in „Passwort vergessen“ or "Bluetooth"). A name in Latin letters leaves an Arabic
+/// text one, an Arabic word a German question („Was heißt مرحبا?“).
 fn language_signs(text: &str) -> Option<&'static str> {
-    if text.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+    let lower = text.to_lowercase();
+    let words = lower.split(|c: char| !c.is_alphanumeric() && c != '\'');
+    let words: Vec<&str> = words.filter(|w| !w.is_empty()).collect();
+    let is_arabic = |w: &&&str| w.contains(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let arabic = words.iter().filter(is_arabic).count();
+    let (german, english) = german_or_english(words.iter().copied());
+    if arabic > 0 && (german + english == 0 || 2 * arabic >= words.len()) {
         return Some("ar");
     }
-    let lower = text.to_lowercase();
-    if lower.chars().any(|c| matches!(c, 'ä' | 'ö' | 'ü' | 'ß')) {
+    if lower.contains(['ä', 'ö', 'ü', 'ß']) {
         return Some("de");
     }
-    let words = lower.split(|c: char| !c.is_alphanumeric() && c != '\'');
-    let (german, english) = german_or_english(words);
     match german.cmp(&english) {
         std::cmp::Ordering::Greater => Some("de"),
         std::cmp::Ordering::Less => Some("en"),
