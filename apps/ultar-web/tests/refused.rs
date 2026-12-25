@@ -17,7 +17,7 @@ use ultar_web::privacy::gate::sites::{Sites, Why};
 fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tree = b.ui_mut().a11y_tree();
     let tr = b.ui().translator();
-    let said = tree.into_iter().flat_map(|n| [n.name, n.description]);
+    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
     let said = said.flatten().map(|l| l.resolve(tr).into_owned());
     said.collect()
 }
@@ -91,57 +91,91 @@ fn a_page_of_the_internet_is_opened_after_it_and_back_shows_the_one_before() {
     assert!(!says(&mut b, "web.refused.local"));
 }
 
+/// What the engine reports of the tab in front.
+fn moved(b: &Browser<TestEngine>, url: &str, can_back: bool) -> EngineEvent {
+    EngineEvent::Navigated {
+        tab: b.state().tabs.active().unwrap().engine,
+        url: url.into(),
+        can_back,
+        can_forward: false,
+    }
+}
+
+fn loads(b: &Browser<TestEngine>) -> EngineEvent {
+    EngineEvent::Progress {
+        tab: b.state().tabs.active().unwrap().engine,
+        loading: true,
+        progress: 0.1,
+    }
+}
+
+fn hear(b: &mut Browser<TestEngine>, events: Vec<EngineEvent>) {
+    for event in events {
+        b.engine_event(event).unwrap();
+    }
+    b.pump(None).unwrap();
+    b.refresh().unwrap();
+}
+
 /// A page's link, or a site that sends the browser on, reaches the engine first: the gate
-/// refuses it there, and the window says why all the same – over TLS WebKit has no words for it.
+/// refuses it there, and the window says why all the same – over TLS WebKit has no words for it
+/// and is back at the page before. That page ends then, and "Back" leads to it.
 #[test]
 fn a_page_that_leads_into_the_home_network_is_covered_and_back_leads_away() {
     for address in ["http://192.168.1.1/", "https://10.0.0.1/login"] {
         let mut b = browser(Lang::De, ThemeKind::Light);
         open(&mut b, "https://a.example/");
-        let tab = b.state().tabs.active().unwrap().engine;
-        let moved = |url: &str, can_back| EngineEvent::Navigated {
-            tab,
-            url: url.into(),
-            can_back,
-            can_forward: false,
-        };
-        b.engine_event(moved(address, true)).unwrap();
-        b.pump(None).unwrap();
-        b.refresh().unwrap();
+        let on_the_way = moved(&b, address, true);
+        hear(&mut b, vec![on_the_way]);
         assert!(says(&mut b, "web.refused.local"), "{address}");
         let shown = b.state().tabs.active().unwrap();
         assert_eq!((shown.url.as_str(), shown.can_back), (address, true));
         assert!(b.chrome().page.is_none(), "not what the engine makes of it");
         // it is no page the person was on
         assert_eq!(b.state().history.len(), 1);
-        // the engine stays where it is: back leads to the page before, not here again
         assert_eq!(loaded(&b).as_deref(), Some("https://a.example/"));
-        b.engine_event(moved("https://a.example/", false)).unwrap();
-        b.refresh().unwrap();
+        let given_up = moved(&b, "https://a.example/", false);
+        hear(&mut b, vec![given_up]);
+        assert!(says(&mut b, "web.refused.local"), "it does not vanish");
+        assert_eq!(loaded(&b).as_deref(), Some("about:blank"));
+        let back = b.chrome().back;
+        click(&mut b, back);
+        assert_eq!(loaded(&b).as_deref(), Some("https://a.example/"));
+        assert_eq!(b.state().tabs.active().unwrap().url, "https://a.example/");
         assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.local"));
     }
 }
 
 /// The gate did not get to the site – nobody knows its name, it does not answer, its name leads
-/// into the home network. Over TLS WebKit shows an empty page then: the window says it, and
-/// "Reload" tries again.
+/// into the home network. Over TLS WebKit shows an empty page then, or stays at the page before
+/// without a word: the window says it, and "Reload" tries again.
 #[test]
 fn a_site_that_was_not_reached_is_said_and_reload_tries_again() {
-    for (why, key) in [
-        (Why::Unreachable, "web.refused.unreachable"),
-        (Why::Local, "web.refused.local"),
+    for (why, key, before) in [
+        (Why::Unreachable, "web.refused.unreachable", ""),
+        (
+            Why::Unreachable,
+            "web.refused.unreachable",
+            "https://a.example/",
+        ),
+        (Why::Local, "web.refused.local", "https://a.example/"),
     ] {
         let sites = Sites::default();
         let mut b = browser(Lang::Ar, ThemeKind::Dark).with_sites(sites.clone());
+        if !before.is_empty() {
+            open(&mut b, before);
+        }
         let field = b.chrome().address;
         b.open_typed("https://b.example/", field).unwrap();
         sites.refused("b.example", why);
-        b.pump(None).unwrap();
-        assert!(says(&mut b, key), "{why:?}");
+        let gives_up = vec![loads(&b), moved(&b, before, false)];
+        hear(&mut b, gives_up);
+        assert!(says(&mut b, key), "{why:?} {before}");
         assert!(b.chrome().page.is_none(), "no empty page");
         let tab = b.state().tabs.active().unwrap();
-        assert_eq!((tab.refused, tab.secure), (Some(why), false));
+        assert_eq!((tab.refused, tab.crashed), (Some(why), false));
         assert_eq!(tab.url, "https://b.example/", "to be put right");
+        assert_eq!(loaded(&b).as_deref(), Some("about:blank"));
         // it answers now
         let reload = b.chrome().reload;
         click(&mut b, reload);
@@ -150,7 +184,8 @@ fn a_site_that_was_not_reached_is_said_and_reload_tries_again() {
     }
 }
 
-/// A page that came is not covered because something of it did not.
+/// A page that came is not covered because something of it did not; reloaded without an answer
+/// it is.
 #[test]
 fn a_page_that_came_stays_although_a_part_of_it_was_not_reached() {
     let sites = Sites::default();
@@ -161,9 +196,23 @@ fn a_page_that_came_stays_although_a_part_of_it_was_not_reached() {
     sites.refused("tracker.example", Why::Unreachable);
     sites.refused("a.example", Why::Unreachable);
     b.pump(None).unwrap();
-    drop(runs);
+    let reload = Action {
+        node: b.chrome().reload,
+        kind: ActionKind::Activated,
+    };
+    b.handle_actions(&[reload]).unwrap();
+    b.pump(None).unwrap();
     assert!(b.chrome().page.is_some() && !says(&mut b, "web.refused.unreachable"));
     assert_eq!(b.state().tabs.active().unwrap().refused, None);
+    drop(runs);
+    let reload = Action {
+        node: b.chrome().reload,
+        kind: ActionKind::Activated,
+    };
+    b.handle_actions(&[reload]).unwrap();
+    sites.refused("a.example", Why::Unreachable);
+    b.pump(None).unwrap();
+    assert!(b.chrome().page.is_none() && says(&mut b, "web.refused.unreachable"));
 }
 
 /// What the empty page behind it reports changes neither the address nor the name of the tab.

@@ -415,7 +415,7 @@ impl State {
         for key in keys {
             self.destroy_surface(key);
         }
-        self.transfers.client_gone(client);
+        let clipboard_lost = self.transfers.client_gone(client);
         self.trees_forget(client);
         self.forget_thumbnail_budget(client);
         let cancelled = self.transfers.take_cancelled();
@@ -423,6 +423,10 @@ impl State {
             self.send(to, Event::TransferCancelled { transfer: id });
         }
         self.clients.remove(&client);
+        if clipboard_lost {
+            // the history has it and offers it again: a copy outlives the program it came from
+            self.notify_history(client, &[], false);
+        }
         if self
             .pointer
             .grab

@@ -59,7 +59,7 @@ pub struct ShellProgram {
     pub model: Mobile,
     pub(super) env: PaintEnv,
     pub(super) tr: Translator,
-    link: Option<Link>,
+    pub(super) link: Option<Link>,
     pub(super) s: Surfaces,
     pub(super) built: BTreeMap<SurfaceId, Built>,
     pub(super) screen: Size,

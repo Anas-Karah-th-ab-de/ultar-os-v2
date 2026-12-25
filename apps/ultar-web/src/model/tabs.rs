@@ -2,7 +2,34 @@
 
 use crate::engine::TabId;
 use crate::privacy::gate::sites::Why;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// How long before the window hears of a page the engine may have set out for it.
+const SET_OUT: Duration = Duration::from_secs(2);
+
+/// When a page was asked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Asked {
+    /// Since then something of it can have come.
+    pub at: Instant,
+    /// It was reloaded: it comes from the site, not out of a store.
+    pub anew: bool,
+}
+
+impl Asked {
+    /// The window asks for it now.
+    pub fn now(anew: bool) -> Asked {
+        let at = Instant::now();
+        Asked { at, anew }
+    }
+
+    /// The engine said that it is on the way to it.
+    pub fn told() -> Asked {
+        let now = Instant::now();
+        let at = now.checked_sub(SET_OUT).unwrap_or(now);
+        Asked { at, anew: false }
+    }
+}
 
 /// One tab.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,10 +58,10 @@ pub struct Tab {
     pub crashed: bool,
     /// The page was not opened, and why: the window says so in its place. Its address lies on
     /// this device or in the home network ([`crate::privacy::guard`]), or the gate did not reach
-    /// it ([`crate::privacy::gate::sites`]).
+    /// it ([`crate::privacy::gate::sites`]). The engine shows an empty page meanwhile.
     pub refused: Option<Why>,
     /// When this page was asked for.
-    pub began: Instant,
+    pub asked: Asked,
     /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
     /// engine said it; `None` when no field of the page has it.
     pub text_field: Option<u8>,
@@ -58,7 +85,7 @@ impl Tab {
             blocked: None,
             crashed: false,
             refused: None,
-            began: Instant::now(),
+            asked: Asked::now(false),
             text_field: None,
             zoom: 100,
         }
@@ -67,6 +94,14 @@ impl Tab {
     /// `true` while the tab shows the start page.
     pub fn on_start_page(&self) -> bool {
         self.url.is_empty()
+    }
+
+    /// The page was not opened: the window says `why` in its place.
+    pub fn refuse(&mut self, why: Why) {
+        self.refused = Some(why);
+        self.asked.anew = false;
+        (self.loading, self.secure) = (false, false);
+        (self.blocked, self.text_field) = (None, None);
     }
 
     /// `true` while the tab shows a page (not the start page, no refused address).

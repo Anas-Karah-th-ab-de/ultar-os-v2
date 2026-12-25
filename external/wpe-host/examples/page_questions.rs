@@ -13,6 +13,7 @@
 //! `page_questions <ultar-web-engine>` – prints every step and `WPE-PAGE: OK`, or ends with exit
 //! code 1 naming the step that failed.
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use ultar_web::engine::page_ui::{DialogKind, EditCommand, PageAnswer, PageAsk, PageContext};
@@ -101,6 +102,8 @@ struct Run {
     engine: RemoteEngine,
     tab: TabId,
     title: String,
+    /// What the engine said and no step has looked at yet.
+    rest: VecDeque<EngineEvent>,
     folder: PathBuf,
 }
 
@@ -113,7 +116,12 @@ impl Run {
     ) -> Result<T, Failure> {
         let deadline = Instant::now() + PATIENCE;
         while Instant::now() < deadline {
-            for event in self.engine.poll(Some(Duration::from_millis(100)))? {
+            // (a step ends in the middle of what came at once: the next one goes on there)
+            if self.rest.is_empty() {
+                let wait = Some(Duration::from_millis(100));
+                self.rest.extend(self.engine.poll(wait)?);
+            }
+            while let Some(event) = self.rest.pop_front() {
                 match &event {
                     EngineEvent::Frame { .. } | EngineEvent::Progress { .. } => {}
                     EngineEvent::Title { title, .. } => {
@@ -424,6 +432,7 @@ fn start(program: &str) -> Result<Run, Failure> {
         engine,
         tab,
         title: String::new(),
+        rest: VecDeque::new(),
         folder,
     })
 }

@@ -66,6 +66,8 @@ struct Secrets {
     dh: Zeroizing<[u8; 32]>,
     ltk: Zeroizing<[u8; 16]>,
     irk: Option<Zeroizing<[u8; 16]>>,
+    /// The identity address that came before the news of the encryption.
+    identity: Option<Addr>,
 }
 
 /// Our nonce, the peer's nonce and the peer's confirm value (big-endian).
@@ -164,13 +166,24 @@ impl Smp {
                 Ok(Vec::new())
             }
             (0x0D, Phase::WaitCheck) => self.on_check(body),
+            // A USB controller brings data and events on two pipes: who the device is may be here
+            // before the news that the link is encrypted. It counts only after that news.
+            (0x08, Phase::WaitEncryption) if self.central && self.k.irk.is_none() => {
+                self.k.irk = Some(Zeroizing::new(swap(&arr16(body)?)));
+                Ok(Vec::new())
+            }
+            (0x09, Phase::WaitEncryption) if self.k.irk.is_some() && self.k.identity.is_none() => {
+                self.k.identity = Some(identity_addr(body)?);
+                Ok(Vec::new())
+            }
             (0x08, Phase::WaitIdentity) => {
                 self.k.irk = Some(Zeroizing::new(swap(&arr16(body)?)));
                 self.phase = Phase::WaitIdentityAddr;
                 Ok(Vec::new())
             }
-            (0x09, Phase::WaitIdentityAddr) => self.on_identity_addr(body),
-            (0x0B, Phase::Idle) if self.central => Ok(self.start()),
+            (0x09, Phase::WaitIdentityAddr) => Ok(self.identified(identity_addr(body)?)),
+            // most keyboards ask at once, while our request is on its way: nothing starts twice
+            (0x0B, _) if self.central => Ok(self.start()),
             (0x01, _) if !pairable => Err(reason::NOT_SUPPORTED),
             _ => Err(reason::UNSPECIFIED),
         }
@@ -492,24 +505,24 @@ impl Smp {
             return vec![Out::Failed(reason::UNSPECIFIED)];
         }
         if self.central && self.pres[6] & ID_KEY != 0 {
-            self.phase = Phase::WaitIdentity;
+            if let Some(addr) = self.k.identity.take() {
+                return self.identified(addr);
+            }
+            self.phase = match self.k.irk {
+                Some(_) => Phase::WaitIdentityAddr,
+                None => Phase::WaitIdentity,
+            };
             return Vec::new();
         }
         self.finish(None)
     }
 
-    fn on_identity_addr(&mut self, body: &[u8]) -> Result<Vec<Out>, u8> {
-        if body.len() != 7 || body[0] > 1 {
-            return Err(reason::INVALID_PARAMS);
-        }
-        let mut bytes = [0u8; 6];
-        bytes.copy_from_slice(&body[1..]);
-        let addr = Addr {
-            bytes,
-            random: body[0] == 1,
-        };
-        let irk = self.k.irk.take().ok_or(reason::UNSPECIFIED)?;
-        Ok(self.finish(Some((irk, addr))))
+    /// The device said who it is. One with a fixed address on air is that address, whatever it
+    /// says: some mice name another one, under which nobody reaches them.
+    fn identified(&mut self, addr: Addr) -> Vec<Out> {
+        let fixed = !self.peer.random || self.peer.bytes[5] >> 6 == 0b11;
+        let irk = self.k.irk.take().filter(|_| !fixed || addr == self.peer);
+        self.finish(irk.map(|irk| (irk, addr)))
     }
 
     fn finish(&mut self, identity: Option<(Zeroizing<[u8; 16]>, Addr)>) -> Vec<Out> {
@@ -552,6 +565,16 @@ impl Smp {
 
 fn crypto(_: CryptoError) -> u8 {
     reason::UNSPECIFIED
+}
+
+fn identity_addr(body: &[u8]) -> Result<Addr, u8> {
+    match body {
+        [random @ (0 | 1), addr @ ..] => Ok(Addr {
+            bytes: addr.try_into().map_err(|_| reason::INVALID_PARAMS)?,
+            random: *random == 1,
+        }),
+        _ => Err(reason::INVALID_PARAMS),
+    }
 }
 
 fn arr16(body: &[u8]) -> Result<[u8; 16], u8> {

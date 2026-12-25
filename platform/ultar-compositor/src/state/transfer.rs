@@ -153,11 +153,11 @@ impl Transfers {
         Some(ultar_surface::proto::ClipOrigin { age_s, ..origin })
     }
 
-    /// Forgets everything of a client; its transfers are cancelled.
-    pub fn client_gone(&mut self, client: ClientId) {
-        if self.selection.as_ref().is_some_and(|s| s.owner == client) {
-            self.selection = None;
-        }
+    /// Forgets everything of a client; its transfers are cancelled. `true`: what was on the
+    /// clipboard went with it, and it was no password.
+    pub fn client_gone(&mut self, client: ClientId) -> bool {
+        let went = self.selection.take_if(|s| s.owner == client);
+        let lost = went.is_some_and(|s| !s.confidential);
         self.dropped = self.dropped.take().filter(|d| d.target != client);
         if let Some(d) = self.dropped.as_mut().filter(|d| d.source == client) {
             d.spend();
@@ -175,6 +175,7 @@ impl Transfers {
                 }
             }
         }
+        lost
     }
 
     /// Transfers whose destination must be told they ended.
@@ -544,8 +545,8 @@ mod tests {
         assert_eq!(t.next_deadline(), Some(50));
         t.expire(60);
         assert_eq!(t.take_cancelled(), vec![(4, TransferId(2))]);
-        t.client_gone(1);
-        assert!(t.selection_mimes().is_empty());
+        assert!(t.client_gone(1), "the clipboard was its own");
+        assert!(!t.client_gone(1) && t.selection_mimes().is_empty());
         assert_eq!(t.take_cancelled(), vec![(2, a)]);
         assert_eq!(t.next_deadline(), None);
     }
