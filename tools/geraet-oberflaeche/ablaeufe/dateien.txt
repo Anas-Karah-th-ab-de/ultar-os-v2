@@ -47,12 +47,17 @@ klick auswahl.txt
 klick =Auswählen #-1
 warte gewaehlt 4711 :: 30
 taste strg+ende
-text  neu
+text neu
 taste strg+s
-root? ^gewaehlt 4711 neu$ :: f=/data/ultar/areas/documents/Dateiprobe/1-Auswahl/auswahl.txt; for i in $(seq 20); do grep -q neu $f && break; sleep 1; done; cat $f
-text  kopie
+root? ^gewaehlt 4711neu$ :: f=/data/ultar/areas/documents/Dateiprobe/1-Auswahl/auswahl.txt; for i in $(seq 20); do grep -q neu $f && break; sleep 1; done; cat $f
+text kopie
 taste strg+umschalt+s
 warte schreibt nur in diese eine Datei :: 30
+# (das Fenster beginnt immer in „Dokumente“, denn die App nennt den Ordner nicht)
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte In „1-Auswahl“ speichern als :: 30
 foto speichern-unter
 klick schreibt nur in diese eine Datei @0,34
 taste strg+a
@@ -81,10 +86,14 @@ warte Hier steht der alte Text :: 90
 foto dokument
 klick Hier steht der alte Text
 taste strg+ende
-text  Ultar war hier
+text Ultar war hier
 klick =Datei
 klick Speichern unter
 warte schreibt nur in diese eine Datei :: 60
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte In „1-Auswahl“ speichern als :: 30
 foto speichern-unter
 klick schreibt nur in diese eine Datei @0,34
 taste strg+a

@@ -48,7 +48,7 @@ p91() {
 p92a() {
   case "$(inhalt $D/1-Auswahl/auswahl.txt)" in
     'gewaehlt 4711') fehlt "9.2a der Editor hat auswahl.txt nicht geaendert" ;;
-    'gewaehlt 4711 neu'*) ok "9.2a der Editor hat genau die gewaehlte Datei geaendert" ;;
+    'gewaehlt 4711neu'*) ok "9.2a der Editor hat genau die gewaehlte Datei geaendert" ;;
     *) nein "9.2a auswahl.txt: $(head -c 60 $D/1-Auswahl/auswahl.txt)" ;; esac
   [ "$(inhalt $D/1-Auswahl/andere.txt)" = nicht ] || nein "9.2a die andere Datei hat sich geaendert"
   case "$(inhalt $D/1-Auswahl/auswahl-zwei.txt)" in
