@@ -685,6 +685,14 @@ neu = '.total_sectors(u32::try_from(size / 512 + 4096).unwrap_or(u32::MAX));'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["GERAET-SKRIPTE"]
+fehler = "a stick with an MBR that is there at the start is not mounted (9.10d)"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'cands.extend(fs_late::mbr(disk).into_iter()'
+neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
+rot = 'FAIL  geraet-stick.sh'
+
+[[probe]]
 tor = ["PLATTEN"]
 fehler = "a disk with an open file is changed all the same"
 datei = "system/services/ultar-volumed/src/disk_job.rs"
