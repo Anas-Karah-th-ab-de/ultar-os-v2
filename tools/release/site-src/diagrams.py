@@ -69,7 +69,7 @@ class Canvas:
 # ------------------------------------------------------------------ 1. seven areas
 LAYERS = [
     (L("تطبيقات من أنظمة أخرى", "Apps from other systems", "Fremd-Apps"),
-     L("برامج من Ubuntu ‏(.deb) وWindows وAndroid – كلٌّ في خليته", "Programs from Ubuntu (.deb), Windows and Android – each in its own cell", "Programme aus Ubuntu (.deb), Windows und Android – jedes in eigener Zelle")),
+     L("برامج من Ubuntu ‏(‎.deb) وWindows وAndroid – كلٌّ في خليته", "Programs from Ubuntu (.deb), Windows and Android – each in its own cell", "Programme aus Ubuntu (.deb), Windows und Android – jedes in eigener Zelle")),
     (L("تطبيقات النظام", "System apps", "System-Apps"),
      L("الإعدادات، الملفات، المتجر، المتصفح، المكتب، الهاتف", "Settings, Files, Store, Browser, Office, Phone", "Einstellungen, Dateien, Store, Browser, Büro, Telefon")),
     (L("المنصّة", "Platform", "Plattform"),
@@ -106,7 +106,7 @@ def d_layers(lang):
         c.text(bx + 54, y + 42, what, "s", "start")
     y = top + n * (bh + gap)
     c.box(bx, y, bw, bh, "mu", r=12)
-    c.text(bx + bw / 2, y + 31, L("العتاد: x86_64 مع UEFI ‏(ARM64 قيد العمل)", "Hardware: x86_64 with UEFI (ARM64 in progress)", "Hardware: x86_64 mit UEFI (ARM64 in Arbeit)"), "s")
+    c.text(bx + bw / 2, y + 31, L("العتاد: ‏x86_64 مع UEFI", "Hardware: x86_64 with UEFI", "Hardware: x86_64 mit UEFI"), "s")
     ax = bx + bw + 60
     c.line(ax, top + 8, ax, top + n * (bh + gap) - 14, "ln gold")
     c.text(ax + 70, top + 150, L("الاعتماد\nنحو الأسفل فقط", "Depends only\ndownwards", "Abhängig nur\nnach unten"), "t g")
@@ -155,9 +155,9 @@ def d_chain(lang):
     c.text(ax + 3 * aw / 4, ty + 24, L("النسخة B", "Copy B", "Kopie B"), "t")
     c.text(ax + 3 * aw / 4, ty + 44, L("التحديث + إقلاع تجريبي", "update + trial start", "Update + Probestart"), "s")
     c.text(ax + aw / 2, ty + 82, L("إن فشل الإقلاع التجريبي ← عودة تلقائية إلى A", "trial start fails → back to A by itself", "Probestart scheitert → von selbst zurück zu A"), "s g")
-    c.text(W / 2, H - 22, L("مثبَت في المحاكي (CI، ‏2026-12-09): Secure Boot ‏45 فحصاً · صورة الإقلاع 21 · تحديث A/B ‏58 · على الجهاز: Secure Boot بمفاتيحنا (2026-12-19)",
-                           "Proven in the emulator (CI, 2026-12-09): Secure Boot 45 checks · boot image 21 · A/B update 58 · on the device: Secure Boot with our keys (2026-12-19)",
-                           "In QEMU-CI belegt (09.12.2026): Secure Boot 45 Prüfungen · Startabbild 21 · A/B-Update 58 · am Gerät: Secure Boot mit eigenen Schlüsseln (19.12.2026)"), "s")
+    c.text(W / 2, H - 22, L("مثبَت في المحاكي (CI): ‏Secure Boot ‏45 فحصاً · صورة الإقلاع 21 · تحديث A/B ‏63 · على الجهاز: Secure Boot ‏(2026-12-19) وتحديث مع عودة تلقائية ‏(2026-12-24)",
+                           "Proven in the emulator (CI): Secure Boot 45 checks · boot image 21 · A/B update 63 · on the device: Secure Boot (2026-12-19), update with fallback (2026-12-24)",
+                           "Im Emulator (CI) belegt: Secure Boot 45 Prüfungen · Startabbild 21 · A/B-Update 63 · am Gerät: Secure Boot (19.12.2026), Update mit Rückfall (24.12.2026)"), "s")
     return c.svg()
 
 

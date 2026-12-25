@@ -1,0 +1,275 @@
+WEBVTT
+
+1
+00:00:01.600 --> 00:00:04.830
+Your computer runs software
+you have never seen.
+
+2
+00:00:05.030 --> 00:00:08.410
+It decides which programs
+start, which data leaves,
+
+3
+00:00:08.450 --> 00:00:10.020
+and who gets in.
+
+4
+00:00:10.370 --> 00:00:12.550
+Most systems ask you to trust them.
+
+5
+00:00:12.590 --> 00:00:14.560
+This one lets you check.
+
+6
+00:00:15.310 --> 00:00:17.488
+This is Ultar OS.
+
+7
+00:00:19.138 --> 00:00:21.878
+Ultar OS is an independent
+operating system,
+
+8
+00:00:21.918 --> 00:00:24.928
+with its own kernel, written in Rust.
+
+9
+00:00:25.128 --> 00:00:27.018
+It is not a Linux distribution.
+
+10
+00:00:27.228 --> 00:00:31.028
+Memory, processes,
+file systems, networking:
+
+11
+00:00:31.068 --> 00:00:33.792
+all of it was built from the ground up.
+
+12
+00:00:34.142 --> 00:00:36.962
+Above the kernel come
+drivers, the system core,
+
+13
+00:00:37.002 --> 00:00:40.892
+more than fifty services,
+the desktop, and the apps.
+
+14
+00:00:41.142 --> 00:00:45.956
+Seven layers. And each one depends
+only on the layers below it.
+
+15
+00:00:47.306 --> 00:00:50.658
+Security begins before
+the first window opens.
+
+16
+00:00:50.908 --> 00:00:53.468
+The firmware only accepts a signed loader.
+
+17
+00:00:53.508 --> 00:00:56.642
+The loader checks the
+kernel before it runs.
+
+18
+00:00:56.892 --> 00:01:01.922
+From then on, every block of the system
+is compared with a signed fingerprint.
+
+19
+00:01:02.152 --> 00:01:05.242
+One changed block, and it is refused.
+
+20
+00:01:05.692 --> 00:01:07.232
+Your data stays encrypted.
+
+21
+00:01:07.272 --> 00:01:11.272
+The security chip releases the key
+only after an unmodified start,
+
+22
+00:01:11.312 --> 00:01:13.402
+and only with your PIN.
+
+23
+00:01:14.752 --> 00:01:17.352
+Then every app gets a cell of its own:
+
+24
+00:01:17.392 --> 00:01:21.032
+its own identity, its own
+memory, its own files,
+
+25
+00:01:21.072 --> 00:01:22.615
+its own network.
+
+26
+00:01:22.965 --> 00:01:25.765
+Open the terminal,
+and list the running processes.
+
+27
+00:01:25.805 --> 00:01:28.115
+It sees only itself.
+
+28
+00:01:28.565 --> 00:01:31.265
+When an app needs more,
+the system asks you,
+
+29
+00:01:31.305 --> 00:01:35.795
+in a window that no app can
+draw, and no app can click.
+
+30
+00:01:36.145 --> 00:01:38.895
+Say no, and the camera stays off.
+
+31
+00:01:40.245 --> 00:01:45.235
+Even drivers can leave the kernel,
+and run as separate processes.
+
+32
+00:01:45.485 --> 00:01:50.065
+If the Wi-Fi driver crashes,
+the system keeps running.
+
+33
+00:01:50.105 --> 00:01:53.925
+The device is reset,
+the driver starts again,
+
+34
+00:01:53.965 --> 00:01:56.386
+and the connection returns.
+
+35
+00:01:57.736 --> 00:02:00.646
+And for you? It is simply a desktop.
+
+36
+00:02:01.096 --> 00:02:03.256
+Press one key and start typing:
+
+37
+00:02:03.296 --> 00:02:07.984
+apps, settings, files,
+even a quick calculation.
+
+38
+00:02:09.134 --> 00:02:13.109
+Work side by side, in dark or in light.
+
+39
+00:02:13.959 --> 00:02:16.499
+Arabic is not a translation here.
+
+40
+00:02:16.539 --> 00:02:18.479
+It is the first language:
+
+41
+00:02:18.519 --> 00:02:22.139
+a layout from right to left,
+the Hijri calendar,
+
+42
+00:02:22.179 --> 00:02:26.781
+and a search that finds a word
+with or without its marks.
+
+43
+00:02:28.031 --> 00:02:30.511
+Programs from Ubuntu run as well.
+
+44
+00:02:30.551 --> 00:02:33.291
+Each in its own cell,
+without system rights,
+
+45
+00:02:33.331 --> 00:02:36.381
+and with the network
+off until you allow it.
+
+46
+00:02:37.631 --> 00:02:39.691
+Ask the helper in your own words.
+
+47
+00:02:39.731 --> 00:02:42.941
+The language model runs
+on your own device.
+
+48
+00:02:43.291 --> 00:02:48.322
+It shows every step, and it
+cannot extend its own rights.
+
+49
+00:02:48.572 --> 00:02:51.852
+Restart, delete, send:
+before anything serious,
+
+50
+00:02:51.892 --> 00:02:53.882
+the system asks you first.
+
+51
+00:02:57.332 --> 00:02:59.732
+An update never touches
+the running system.
+
+52
+00:02:59.772 --> 00:03:02.272
+The new version is
+written to a second slot,
+
+53
+00:03:02.312 --> 00:03:04.242
+and starts on trial.
+
+54
+00:03:04.492 --> 00:03:09.466
+If it fails three times, the previous
+version comes back on its own.
+
+55
+00:03:09.816 --> 00:03:13.016
+Installation, update, failure, recovery:
+
+56
+00:03:13.056 --> 00:03:16.726
+sixty-four checks, passed
+on the reference device.
+
+57
+00:03:18.076 --> 00:03:20.096
+Every function carries its evidence.
+
+58
+00:03:20.136 --> 00:03:22.216
+And the attack test is open.
+
+59
+00:03:22.256 --> 00:03:25.128
+You are invited to try to break in.
+
+60
+00:03:25.678 --> 00:03:29.068
+Ultar OS. Your system, under your control.
+
+61
+00:03:29.918 --> 00:03:32.018
+Request a technical demo.
