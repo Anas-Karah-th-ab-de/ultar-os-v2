@@ -59,7 +59,11 @@ impl Disk for Part {
                 return false;
             };
             // the part of this run that lies inside the wanted bytes
-            let from = if sector * 512 < offset { (offset - sector * 512) as usize } else { 0 };
+            let from = if sector * 512 < offset {
+                (offset - sector * 512) as usize
+            } else {
+                0
+            };
             let take = (block.len() - from).min(buf.len() - done);
             buf[done..done + take].copy_from_slice(&block[from..from + take]);
             done += take;
@@ -89,7 +93,12 @@ impl Exfat {
         let mut part = Part { disk, start };
         let fs = ExFat::open(&mut part).ok()?;
         let label = fs.list(&mut part, &fs.root()).ok()?.1.unwrap_or_default();
-        Some(Exfat { fs, disk, start, label })
+        Some(Exfat {
+            fs,
+            disk,
+            start,
+            label,
+        })
     }
 
     /// The disk it lies on.
@@ -98,7 +107,10 @@ impl Exfat {
     }
 
     fn part(&self) -> Part {
-        Part { disk: self.disk, start: self.start }
+        Part {
+            disk: self.disk,
+            start: self.start,
+        }
     }
 
     /// Folder or file at `rel`: whether it is a folder, and its size.
@@ -115,7 +127,12 @@ impl Exfat {
     pub fn list(&self, rel: &str) -> Option<Vec<(String, bool, u64)>> {
         let dir = self.node(rel).filter(|n| n.dir)?;
         let (nodes, _) = self.fs.list(&mut self.part(), &dir).ok()?;
-        Some(nodes.into_iter().map(|n| (n.name, n.dir, if n.dir { 0 } else { n.size })).collect())
+        Some(
+            nodes
+                .into_iter()
+                .map(|n| (n.name, n.dir, if n.dir { 0 } else { n.size }))
+                .collect(),
+        )
     }
 
     /// Reads the file at `rel` from byte `at` on; the bytes read.

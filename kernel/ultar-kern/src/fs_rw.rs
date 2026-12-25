@@ -33,8 +33,12 @@ impl Dev for Part {
         let mut done = 0usize;
         while done < buf.len() {
             let n = ((buf.len() - done) as u64 / 512).min(RUN);
-            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else { return false };
-            let Some(b) = rd(self.disk, lba, n as usize) else { return false };
+            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else {
+                return false;
+            };
+            let Some(b) = rd(self.disk, lba, n as usize) else {
+                return false;
+            };
             buf[done..done + b.len()].copy_from_slice(&b);
             done += b.len();
         }
@@ -45,8 +49,17 @@ impl Dev for Part {
         let mut done = 0usize;
         while done < data.len() {
             let n = ((data.len() - done) / 512).min(RUN as usize);
-            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else { return false };
-            if crate::driver::write_dev(&mut BLOCK.lock(), self.disk, lba, &data[done..done + n * 512]).is_err() {
+            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else {
+                return false;
+            };
+            if crate::driver::write_dev(
+                &mut BLOCK.lock(),
+                self.disk,
+                lba,
+                &data[done..done + n * 512],
+            )
+            .is_err()
+            {
                 return false;
             }
             done += n * 512;
@@ -81,13 +94,20 @@ const SEEN_MAX: usize = 10_000;
 /// dock): by the names the kernel gives them (`usb<n>`, `sd<n>`, `ext<n>`; as `ultar-hal-linux`
 /// `Medium::of_kernel_mount`), or a driver process's disk behind a USB or SD host controller.
 pub fn removable(disk: usize) -> bool {
-    let (name, view) = BLOCK.lock().get(disk).map(|d| (d.name(), d.laufwerk())).unwrap_or_default();
+    let (name, view) = BLOCK
+        .lock()
+        .get(disk)
+        .map(|d| (d.name(), d.laufwerk()))
+        .unwrap_or_default();
     // an opened encrypted drive: as the disk it lies on
     if let Some(v) = view {
         return v.writable();
     }
     let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    ["usb", "sd", "ext"].iter().any(|k| name.strip_prefix(k).is_some_and(numeric)) || crate::svcdev::pci::block::removable(disk)
+    ["usb", "sd", "ext"]
+        .iter()
+        .any(|k| name.strip_prefix(k).is_some_and(numeric))
+        || crate::svcdev::pci::block::removable(disk)
 }
 
 /// Whether the file system at sector `start` of `disk` is written: on a removable disk, or in a partition this system
@@ -98,7 +118,12 @@ pub fn writable(disk: usize, start: u64) -> bool {
 
 impl Rw {
     fn new(vol: Vol, disk: usize, start: u64) -> Rw {
-        Rw { vol, disk, start, seen: Mutex::new(None) }
+        Rw {
+            vol,
+            disk,
+            start,
+            seen: Mutex::new(None),
+        }
     }
 
     /// The block device this one lies on.
@@ -120,7 +145,10 @@ impl Rw {
     }
 
     fn part(&self) -> Part {
-        Part { disk: self.disk, start: self.start }
+        Part {
+            disk: self.disk,
+            start: self.start,
+        }
     }
 
     /// The file system type for the mount table.
@@ -163,7 +191,10 @@ impl Rw {
         let rel = rel.trim_matches('/');
         let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
         let entries = self.list(parent)?;
-        let e = entries.iter().find(|e| e.name == name).or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)))?;
+        let e = entries
+            .iter()
+            .find(|e| e.name == name)
+            .or_else(|| entries.iter().find(|e| e.name.eq_ignore_ascii_case(name)))?;
         Some(of(e))
     }
 
@@ -181,7 +212,12 @@ impl Rw {
     }
 
     /// Sets those times of the folder or file at `rel` that are given.
-    pub fn set_times(&mut self, rel: &str, accessed: Option<Ns>, modified: Option<Ns>) -> Result<(), i64> {
+    pub fn set_times(
+        &mut self,
+        rel: &str,
+        accessed: Option<Ns>,
+        modified: Option<Ns>,
+    ) -> Result<(), i64> {
         self.run(|v, p| match v {
             Vol::Fat(f) => f.set_times(p, rel, accessed, modified),
             Vol::Exfat(x) => x.set_times(p, rel, accessed, modified),
@@ -194,7 +230,9 @@ impl Rw {
         let (dir, size) = self.lookup(rel)?;
         if dir {
             let list = self.list(rel.trim_matches('/'))?;
-            return Some(Ok(super::folder(list.iter().map(|e| (e.name.clone(), e.dir, e.size)))));
+            return Some(Ok(super::folder(
+                list.iter().map(|e| (e.name.clone(), e.dir, e.size)),
+            )));
         }
         if size > MAX_FILE {
             return Some(Ok(Node::Dev(super::EIO_NODE)));
@@ -207,7 +245,9 @@ impl Rw {
             Vol::Fat(f) => f.read_file(&mut p, rel),
             Vol::Exfat(x) => x.read_file(&mut p, rel),
         };
-        Some(Ok(data.map_or(Node::Dev(super::EIO_NODE), |d| Node::File(Arc::new(d)))))
+        Some(Ok(data.map_or(Node::Dev(super::EIO_NODE), |d| {
+            Node::File(Arc::new(d))
+        })))
     }
 
     /// Reads the file at `rel` from byte `at` on; the bytes read.
@@ -237,7 +277,10 @@ impl Rw {
         }
     }
 
-    fn run<T>(&mut self, f: impl FnOnce(&mut Vol, &mut Part) -> Result<T, Error>) -> Result<T, i64> {
+    fn run<T>(
+        &mut self,
+        f: impl FnOnce(&mut Vol, &mut Part) -> Result<T, Error>,
+    ) -> Result<T, i64> {
         *self.seen.get_mut() = None;
         let mut p = self.part();
         f(&mut self.vol, &mut p).map_err(errno)

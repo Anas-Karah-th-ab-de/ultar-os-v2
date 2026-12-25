@@ -38,21 +38,37 @@ impl Made {
         });
         // (what the open read of the log ends nobody knows where: the first read makes it again)
         let log = (path == LOG).then(|| AtomicU64::new(klog::stand()));
-        Made { path: own.unwrap_or_else(|| String::from(path)), unread: AtomicBool::new(unread && log.is_none()), log }
+        Made {
+            path: own.unwrap_or_else(|| String::from(path)),
+            unread: AtomicBool::new(unread && log.is_none()),
+            log,
+        }
     }
 }
 
 /// A description of the file at `path` with the bytes the kernel made for this open; `None`: no memory.
 pub(super) fn open(path: &str, bytes: Arc<Vec<u8>>, unread: bool) -> Option<Arc<OpenFile>> {
     let node = super::node_at(path)?;
-    let content = Arc::new(Mutex::new(Content { data: bytes, dirty: false, node: node.clone(), spool: None }));
-    Some(Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: Some(Made::new(path, unread)) }))
+    let content = Arc::new(Mutex::new(Content {
+        data: bytes,
+        dirty: false,
+        node: node.clone(),
+        spool: None,
+    }));
+    Some(Arc::new(OpenFile {
+        node,
+        content,
+        pos: AtomicU64::new(0),
+        made: Some(Made::new(path, unread)),
+    }))
 }
 
 impl OpenFile {
     /// Whether a read at `at` (`None`: the position) starts anew in a file whose bytes were read before.
     pub(super) fn starts_over(&self, at: Option<u64>) -> bool {
-        self.made.as_ref().is_some_and(|m| at.unwrap_or_else(|| self.pos()) == 0 && !m.unread.swap(false, Ordering::SeqCst))
+        self.made.as_ref().is_some_and(|m| {
+            at.unwrap_or_else(|| self.pos()) == 0 && !m.unread.swap(false, Ordering::SeqCst)
+        })
     }
 
     /// Makes the bytes anew. Not under the lock of the processes: some files ask for it.
@@ -75,6 +91,9 @@ impl OpenFile {
 
     /// Whether the kernel wrote a line since these bytes of its log were made.
     pub fn log_grew(&self) -> bool {
-        self.made.as_ref().and_then(|m| m.log.as_ref()).is_some_and(|at| klog::stand() > at.load(Ordering::SeqCst))
+        self.made
+            .as_ref()
+            .and_then(|m| m.log.as_ref())
+            .is_some_and(|at| klog::stand() > at.load(Ordering::SeqCst))
     }
 }

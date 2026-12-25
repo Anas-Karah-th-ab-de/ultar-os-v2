@@ -27,7 +27,11 @@ pub fn seen_at_start() {
 fn starts(disk: usize) -> Vec<(u64, u64)> {
     let mut out = vec![(0, 0)];
     match gpt(disk) {
-        Some(parts) => out.extend(parts.into_iter().map(|(first, sectors, _)| (first, sectors))),
+        Some(parts) => out.extend(
+            parts
+                .into_iter()
+                .map(|(first, sectors, _)| (first, sectors)),
+        ),
         None => out.extend(mbr(disk)),
     }
     out
@@ -36,13 +40,31 @@ fn starts(disk: usize) -> Vec<(u64, u64)> {
 /// The partitions of a GPT: first sector, sectors, attributes. `None`: `disk` has none.
 fn gpt(disk: usize) -> Option<Vec<(u64, u64, u64)>> {
     let h = rd(disk, 1, 1).filter(|h| &h[0..8] == b"EFI PART")?;
-    let (lba, cnt, esz) = (le32(&h, 72) | le32(&h, 76) << 32, le32(&h, 80).min(128) as usize, le32(&h, 84) as usize);
-    let table = Some(esz).filter(|e| gpt_entry_size_ok(*e)).and_then(|e| rd(disk, lba, (cnt * e).div_ceil(512)));
-    let Some(table) = table else { return Some(Vec::new()) };
-    let used = table.chunks_exact(esz).take(cnt).filter(|e| e[..16].iter().any(|&x| x != 0));
+    let (lba, cnt, esz) = (
+        le32(&h, 72) | le32(&h, 76) << 32,
+        le32(&h, 80).min(128) as usize,
+        le32(&h, 84) as usize,
+    );
+    let table = Some(esz)
+        .filter(|e| gpt_entry_size_ok(*e))
+        .and_then(|e| rd(disk, lba, (cnt * e).div_ceil(512)));
+    let Some(table) = table else {
+        return Some(Vec::new());
+    };
+    let used = table
+        .chunks_exact(esz)
+        .take(cnt)
+        .filter(|e| e[..16].iter().any(|&x| x != 0));
     let part = |e: &[u8]| {
-        let (first, last) = (le32(e, 32) | le32(e, 36) << 32, le32(e, 40) | le32(e, 44) << 32);
-        (first, (last + 1).saturating_sub(first), le32(e, 48) | le32(e, 52) << 32)
+        let (first, last) = (
+            le32(e, 32) | le32(e, 36) << 32,
+            le32(e, 40) | le32(e, 44) << 32,
+        );
+        (
+            first,
+            (last + 1).saturating_sub(first),
+            le32(e, 48) | le32(e, 52) << 32,
+        )
     };
     Some(used.map(part).collect())
 }
@@ -53,13 +75,19 @@ const OWN: u64 = 1 << 50;
 /// Whether this system made the partition that begins at sector `p` of `disk`: its file system is written on a
 /// built-in disk too, where those of other systems are only read.
 pub fn own(disk: usize, p: u64) -> bool {
-    gpt(disk).is_some_and(|all| all.iter().any(|(first, _, how)| *first == p && how & OWN != 0))
+    gpt(disk).is_some_and(|all| {
+        all.iter()
+            .any(|(first, _, how)| *first == p && how & OWN != 0)
+    })
 }
 
 /// The primary partitions of an MBR in sector 0 (`0x55aa`), without empty, protective (`0xee`) and
 /// extended (`0x05`, `0x0f`, `0x85`) entries.
 pub fn mbr(disk: usize) -> Vec<(u64, u64)> {
-    let Some(s) = rd(disk, 0, 1).filter(|s| s.len() >= 512 && s[510] == 0x55 && s[511] == 0xaa) else { return Vec::new() };
+    let Some(s) = rd(disk, 0, 1).filter(|s| s.len() >= 512 && s[510] == 0x55 && s[511] == 0xaa)
+    else {
+        return Vec::new();
+    };
     mbr_entries(&s[446..510])
 }
 
@@ -93,10 +121,22 @@ pub fn poll() {
 fn probe(disk: usize, p: u64, sectors: u64) -> Option<(Mnt, &'static str, &'static str)> {
     if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
         let rw = super::fs_rw::writable(disk, p) && x.open_rw();
-        return Some((Mnt::Ext4(x, rw), "ext4", if rw { "writable" } else { "nur lesen" }));
+        return Some((
+            Mnt::Ext4(x, rw),
+            "ext4",
+            if rw { "writable" } else { "nur lesen" },
+        ));
     }
     if let Some((x, kind, repaired)) = super::fs_rw::Rw::probe(disk, p) {
-        return Some((Mnt::Rw(x), kind, if repaired { "writable, repaired" } else { "writable" }));
+        return Some((
+            Mnt::Rw(x),
+            kind,
+            if repaired {
+                "writable, repaired"
+            } else {
+                "writable"
+            },
+        ));
     }
     if let Some(f) = try_fat(disk, p) {
         return Some((Mnt::Fat(f), "FAT", "nur lesen"));
@@ -146,7 +186,13 @@ fn lost(at: &str) {
 
 /// Whether `path` lies on a drive that was taken out ([`LOST`]).
 pub fn taken_out(path: &str) -> bool {
-    path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
+    path.starts_with("/media/")
+        && LOST.lock().iter().any(|p| {
+            path == p
+                || path
+                    .strip_prefix(p.as_str())
+                    .is_some_and(|r| r.starts_with('/'))
+        })
 }
 
 /// Whether `path` lies on a drive below `/media` that is only read (another system's on a built-in disk, NTFS): nothing
@@ -164,8 +210,15 @@ pub const FILES_GROUP: u32 = 836;
 /// it belongs to root and the files group, which writes there (`perm::of`). Before 23.12.2026 only root
 /// did, and no app of the person could store anything on a stick.
 pub fn persons_drive(path: &str) -> bool {
-    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
-    path.starts_with("/media/") && MOUNTS.lock().iter().any(|(p, m)| matches!(m, Mnt::Rw(_)) && below(p))
+    let below = |p: &str| {
+        path.strip_prefix(p)
+            .is_some_and(|r| r.is_empty() || r.starts_with('/'))
+    };
+    path.starts_with("/media/")
+        && MOUNTS
+            .lock()
+            .iter()
+            .any(|(p, m)| matches!(m, Mnt::Rw(_)) && below(p))
 }
 
 /// Mounts `m` at `at`.
@@ -210,8 +263,15 @@ pub fn unmount(at: &str) -> Result<(), i64> {
 /// that has to stay (a file is open there, or it belongs to the system).
 pub fn eject(disk: usize) -> Result<(), String> {
     let mine = |(p, m): &&(String, Mnt)| disk_of(m) == Some(disk) && p != NOWHERE;
-    let places: Vec<String> = MOUNTS.lock().iter().filter(mine).map(|(p, _)| p.clone()).collect();
-    places.into_iter().try_for_each(|at| unmount(&at).map_err(|_| at))
+    let places: Vec<String> = MOUNTS
+        .lock()
+        .iter()
+        .filter(mine)
+        .map(|(p, _)| p.clone())
+        .collect();
+    places
+        .into_iter()
+        .try_for_each(|at| unmount(&at).map_err(|_| at))
 }
 
 /// The partition behind the place `/media/<name>` (`<disk>-<sector>`): disk, first sector, sectors (0: the
@@ -229,21 +289,27 @@ pub fn place(name: &str) -> Option<(usize, u64, u64)> {
 
 /// Whether device `d` is `disk` or lies on it (an opened encrypted volume, a logical volume in it).
 fn on(bl: &[Box<dyn BlockDev>], d: usize, disk: usize) -> bool {
-    core::iter::successors(Some(d), |&d| bl.get(d)?.beneath()).take(4).any(|d| d == disk)
+    core::iter::successors(Some(d), |&d| bl.get(d)?.beneath())
+        .take(4)
+        .any(|d| d == disk)
 }
 
 /// Whether a file system of `disk` is mounted, also in an encrypted volume on it.
 pub fn mounted_on(disk: usize) -> bool {
     let m = MOUNTS.lock();
     let bl = BLOCK.lock();
-    m.iter().filter_map(|(_, m)| disk_of(m)).any(|d| on(&bl, d, disk))
+    m.iter()
+        .filter_map(|(_, m)| disk_of(m))
+        .any(|d| on(&bl, d, disk))
 }
 
 /// Where something of `disk` is mounted below `/media`.
 pub fn places_on(disk: usize) -> Vec<String> {
     let m = MOUNTS.lock();
     let bl = BLOCK.lock();
-    let there = m.iter().filter(|(p, m)| p.starts_with("/media/") && disk_of(m).is_some_and(|d| on(&bl, d, disk)));
+    let there = m
+        .iter()
+        .filter(|(p, m)| p.starts_with("/media/") && disk_of(m).is_some_and(|d| on(&bl, d, disk)));
     there.map(|(p, _)| p.clone()).collect()
 }
 
@@ -251,7 +317,10 @@ pub fn places_on(disk: usize) -> Vec<String> {
 pub fn system_on(disk: usize) -> bool {
     let m = MOUNTS.lock();
     let bl = BLOCK.lock();
-    m.iter().filter(|(p, _)| !p.starts_with("/media/")).filter_map(|(_, m)| disk_of(m)).any(|d| on(&bl, d, disk))
+    m.iter()
+        .filter(|(p, _)| !p.starts_with("/media/"))
+        .filter_map(|(_, m)| disk_of(m))
+        .any(|d| on(&bl, d, disk))
 }
 
 /// The places below `/media` where something is mounted, each with the name of the disk it lies on (also in a logical
@@ -259,10 +328,17 @@ pub fn system_on(disk: usize) -> bool {
 pub fn places() -> Vec<(String, String)> {
     let m = MOUNTS.lock();
     let bl = BLOCK.lock();
-    let below = |d: usize| core::iter::successors(Some(d), |&d| bl.get(d)?.beneath()).take(4).last();
+    let below = |d: usize| {
+        core::iter::successors(Some(d), |&d| bl.get(d)?.beneath())
+            .take(4)
+            .last()
+    };
     let of = |(p, m): &(String, Mnt)| {
         let disk = below(disk_of(m)?)?;
-        Some((String::from(p.strip_prefix("/media/")?), plain(&bl.get(disk)?.name())))
+        Some((
+            String::from(p.strip_prefix("/media/")?),
+            plain(&bl.get(disk)?.name()),
+        ))
     };
     m.iter().filter_map(of).collect()
 }
@@ -289,7 +365,10 @@ pub fn mount_view(name: &str, index: usize, sectors: u64) -> usize {
 pub fn drop_view(index: usize) {
     let mut m = MOUNTS.lock();
     let bl = BLOCK.lock();
-    for (p, mnt) in m.iter_mut().filter(|e| disk_of(&e.1).is_some_and(|d| on(&bl, d, index))) {
+    for (p, mnt) in m
+        .iter_mut()
+        .filter(|e| disk_of(&e.1).is_some_and(|d| on(&bl, d, index)))
+    {
         *mnt = Mnt::Gone;
         lost(p);
         *p = String::from(NOWHERE);
@@ -316,7 +395,11 @@ pub fn mount_again(at: &str) -> Result<(), i64> {
         if let Some(line) = crate::crypt_laufwerk::found(disk, p, sectors) {
             crate::kprintln!("{line}");
         }
-        return Err(if crate::crypt_laufwerk::locked(name) { -ENOKEY } else { -ENODEV });
+        return Err(if crate::crypt_laufwerk::locked(name) {
+            -ENOKEY
+        } else {
+            -ENODEV
+        });
     };
     crate::crypt_laufwerk::forget(name);
     put(String::from(at), m);
@@ -330,8 +413,12 @@ pub fn ejected_text() -> String {
     let lost: Vec<String> = LOST.lock().clone();
     // (a partition that was deleted meanwhile is no longer one of the disk's; a file system on the whole disk is
     // none any more once the disk has a table)
-    let there = |n: &&str| place(n).is_some_and(|(disk, first, _)| first != 0 || starts(disk).len() == 1);
-    let names = lost.iter().filter_map(|at| at.strip_prefix("/media/")).filter(there);
+    let there =
+        |n: &&str| place(n).is_some_and(|(disk, first, _)| first != 0 || starts(disk).len() == 1);
+    let names = lost
+        .iter()
+        .filter_map(|at| at.strip_prefix("/media/"))
+        .filter(there);
     names.fold(String::new(), |all, n| all + n + "\n")
 }
 
@@ -344,7 +431,9 @@ fn drop_pulled() {
     if left == PULLED.load(Ordering::Relaxed) {
         return;
     }
-    let (Some(mut m), Some(mut bl)) = (MOUNTS.try_lock(), BLOCK.try_lock()) else { return };
+    let (Some(mut m), Some(mut bl)) = (MOUNTS.try_lock(), BLOCK.try_lock()) else {
+        return;
+    };
     if !crate::crypt_laufwerk::mark_pulled(&bl) {
         return;
     }
@@ -354,7 +443,9 @@ fn drop_pulled() {
     let mut gone = Vec::new();
     for (p, mnt) in m.iter_mut() {
         if disk_of(mnt).is_some_and(|d| dead.iter().any(|&g| on(&bl, d, g))) {
-            said.push(alloc::format!("[fs] {p}: datentraeger abgezogen - ausgehaengt"));
+            said.push(alloc::format!(
+                "[fs] {p}: datentraeger abgezogen - ausgehaengt"
+            ));
             gone.push(core::mem::replace(mnt, Mnt::Gone));
             lost(p);
             *p = String::from(NOWHERE);
@@ -403,7 +494,9 @@ fn mount_disk(disk: usize, dname: &str, said: &mut Vec<String>) -> usize {
             said.extend(locked);
             continue;
         };
-        said.push(alloc::format!("[fs] {kind} auf {dname}:{p} als {at} ({how}, nachtraeglich)"));
+        said.push(alloc::format!(
+            "[fs] {kind} auf {dname}:{p} als {at} ({how}, nachtraeglich)"
+        ));
         put(at, m);
         found += 1;
     }
@@ -419,12 +512,19 @@ pub fn look_again(disk: usize) -> Vec<String> {
     }
     crate::crypt_laufwerk::forget_disk(disk);
     let mut said = Vec::new();
-    let Some(dname) = place_name(disk) else { return said };
+    let Some(dname) = place_name(disk) else {
+        return said;
+    };
     mount_disk(disk, &dname, &mut said);
-    let volumes = starts(disk).into_iter().filter(|s| s.0 != 0).flat_map(|s| crate::lvm::ext4_volumes(disk, s.0));
+    let volumes = starts(disk)
+        .into_iter()
+        .filter(|s| s.0 != 0)
+        .flat_map(|s| crate::lvm::ext4_volumes(disk, s.0));
     for (at, x) in volumes.collect::<Vec<_>>() {
         if !MOUNTS.lock().iter().any(|(there, _)| *there == at) {
-            said.push(alloc::format!("[fs] ext4 in a logical volume as {at} (read only)"));
+            said.push(alloc::format!(
+                "[fs] ext4 in a logical volume as {at} (read only)"
+            ));
             put(at, Mnt::Ext4(x, false));
         }
     }

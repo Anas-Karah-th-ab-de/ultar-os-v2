@@ -13,7 +13,9 @@ pub(super) fn sys_sigtimedwait(set: u64, info: u64, limit: u64, size: u64) -> Re
     if size != 8 {
         return Res::Val(-EINVAL);
     }
-    let Some(set) = get(set, 8).and_then(|b| crate::le::u64_at(&b, 0)) else { return Res::Val(-EFAULT) };
+    let Some(set) = get(set, 8).and_then(|b| crate::le::u64_at(&b, 0)) else {
+        return Res::Val(-EFAULT);
+    };
     let ms = match time(limit) {
         Ok(ms) => ms,
         Err(e) => return Res::Val(e),
@@ -46,7 +48,10 @@ fn time(at: u64) -> Result<i64, i64> {
         return Ok(-1);
     }
     let b = get(at, 16).ok_or(-EFAULT)?;
-    let (sec, ns) = (crate::le::u64_at(&b, 0).unwrap_or(0), crate::le::u64_at(&b, 8).unwrap_or(0));
+    let (sec, ns) = (
+        crate::le::u64_at(&b, 0).unwrap_or(0),
+        crate::le::u64_at(&b, 8).unwrap_or(0),
+    );
     if sec > i64::MAX as u64 || ns > 999_999_999 {
         return Err(-EINVAL);
     }

@@ -39,7 +39,11 @@ pub fn fsync(fd: u64) -> i64 {
 }
 
 fn entry(node: &Node) -> Result<(), i64> {
-    if crate::fs::sync_path(&node.last()) { Ok(()) } else { Err(-EIO) }
+    if crate::fs::sync_path(&node.last()) {
+        Ok(())
+    } else {
+        Err(-EIO)
+    }
 }
 
 /// What a mapping changed is part of the file, too (before 24.12.2026 only `msync` stored it).
@@ -59,11 +63,15 @@ fn file(of: &OpenFile) -> Result<(), i64> {
 /// What was written into the file at `path` and is not stored yet is stored, if somebody has it open or mapped: the
 /// times that are set next would be lost with a later store, which notes its own (`perm/times.rs`).
 pub fn settle(path: &str) -> Result<(), i64> {
-    let Some(node) = super::node::known(path) else { return Ok(()) };
+    let Some(node) = super::node::known(path) else {
+        return Ok(());
+    };
     if let Some(Err(e)) = crate::filemap::sync_node(&node) {
         return Err(e);
     }
-    let Some(of) = node.content().map(OpenFile::of) else { return Ok(()) };
+    let Some(of) = node.content().map(OpenFile::of) else {
+        return Ok(());
+    };
     match of.sync_spooled() {
         Some(true) => Ok(()),
         Some(false) => Err(-EIO),
@@ -79,7 +87,9 @@ pub fn close(mut f: Fd) -> i64 {
         return 0;
     }
     // (stored here, not again when the descriptor is dropped)
-    let FdKind::File { of, write, .. } = core::mem::replace(&mut f.kind, FdKind::Null) else { return 0 };
+    let FdKind::File { of, write, .. } = core::mem::replace(&mut f.kind, FdKind::Null) else {
+        return 0;
+    };
     drop(f);
     let last = of.last();
     // a file written piece by piece becomes the file now

@@ -23,7 +23,12 @@ pub(crate) fn give_way() {
 
 /// Gives `each` the bytes from `at` on in pieces that end on whole pieces of the file, others going first in between;
 /// `false` as soon as `each` says so.
-pub(crate) fn pieces(at: u64, len: usize, piece: usize, mut each: impl FnMut(u64, core::ops::Range<usize>) -> bool) -> bool {
+pub(crate) fn pieces(
+    at: u64,
+    len: usize,
+    piece: usize,
+    mut each: impl FnMut(u64, core::ops::Range<usize>) -> bool,
+) -> bool {
     let mut done = 0;
     while done < len {
         if done > 0 {
@@ -52,11 +57,17 @@ impl Long {
     /// The file `rel` of mount `i`, read whole; an I/O error when a part of it cannot be read or memory is refused.
     pub(super) fn read(self, i: usize, rel: &str) -> Node {
         let data = match self {
-            Long::Ext4(l) => crate::bigfile::read(i, (&l.runs, l.block), 0, l.size.div_ceil(4096) as usize).map(|mut d| {
-                d.truncate(l.size as usize);
-                d
-            }),
-            Long::Rw(size) => with_rw(i, |x| x.read_open(rel)).flatten().and_then(|r| slow(size, |at, buf| held_read(i, &r, at, buf))),
+            Long::Ext4(l) => {
+                crate::bigfile::read(i, (&l.runs, l.block), 0, l.size.div_ceil(4096) as usize).map(
+                    |mut d| {
+                        d.truncate(l.size as usize);
+                        d
+                    },
+                )
+            }
+            Long::Rw(size) => with_rw(i, |x| x.read_open(rel))
+                .flatten()
+                .and_then(|r| slow(size, |at, buf| held_read(i, &r, at, buf))),
             Long::Foreign(size) => slow(size, |at, buf| foreign_read(i, rel, at, buf)),
         };
         data.map_or(Node::Dev(EIO_NODE), |d| Node::File(Arc::new(d)))
@@ -67,13 +78,21 @@ impl Long {
 fn slow(size: u64, mut read: impl FnMut(u64, &mut [u8]) -> Option<usize>) -> Option<Vec<u8>> {
     let mut out = crate::mem::try_vec(usize::try_from(size).ok()?)?;
     let len = out.len();
-    pieces(0, len, SLOW_PIECE, |at, part| read(at, &mut out[part.clone()]) == Some(part.len())).then_some(out)
+    pieces(0, len, SLOW_PIECE, |at, part| {
+        read(at, &mut out[part.clone()]) == Some(part.len())
+    })
+    .then_some(out)
 }
 
 /// Stores `data` as the file `rel` of the ext4 mount `i`, which keeps its old content until all of it is there;
 /// with `durable`, whether it is on the medium. `None`: not done here – it is short, somebody took the
 /// name away meanwhile, or there is no room beside the old content ([`crate::ext4::Ext4::write_file`] does these).
-pub(super) fn store_ext4(i: usize, rel: &str, data: &[u8], durable: bool) -> Option<Result<bool, &'static str>> {
+pub(super) fn store_ext4(
+    i: usize,
+    rel: &str,
+    data: &[u8],
+    durable: bool,
+) -> Option<Result<bool, &'static str>> {
     if data.len() <= 2 * PIECE {
         return None;
     }
@@ -82,11 +101,13 @@ pub(super) fn store_ext4(i: usize, rel: &str, data: &[u8], durable: bool) -> Opt
         Err(e) => return Some(Err(e)),
     };
     let mut refused = None;
-    let all = pieces(0, data.len(), PIECE, |_, part| match with_ext4(i, |x| x.spool_append(&mut sp, &data[part])) {
-        Some(Ok(())) => true,
-        other => {
-            refused = other.and_then(Result::err);
-            false
+    let all = pieces(0, data.len(), PIECE, |_, part| {
+        match with_ext4(i, |x| x.spool_append(&mut sp, &data[part])) {
+            Some(Ok(())) => true,
+            other => {
+                refused = other.and_then(Result::err);
+                false
+            }
         }
     });
     give_way();
@@ -95,7 +116,10 @@ pub(super) fn store_ext4(i: usize, rel: &str, data: &[u8], durable: bool) -> Opt
             x.spool_abort(sp);
             return refused.filter(|e| *e != NO_SPACE).map(Err);
         }
-        Some(x.spool_finish(sp, data.len() as u64).map(|()| !durable || x.sync()))
+        Some(
+            x.spool_finish(sp, data.len() as u64)
+                .map(|()| !durable || x.sync()),
+        )
     })?
 }
 
@@ -118,7 +142,11 @@ pub(super) fn store_rw(i: usize, rel: &str, data: &[u8]) -> Option<Result<(), i6
     if done.is_err() {
         let _ = with_rw(i, |x| x.grow_drop(id));
     }
-    if done == Err(-ENOSPC) { None } else { Some(done) }
+    if done == Err(-ENOSPC) {
+        None
+    } else {
+        Some(done)
+    }
 }
 
 /// Whether a file of `size` bytes is read piece by piece, `piece` bytes at a time.

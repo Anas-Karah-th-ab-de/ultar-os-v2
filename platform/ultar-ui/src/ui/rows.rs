@@ -9,8 +9,11 @@ pub const SETTLE: Duration = Duration::from_millis(500);
 
 /// The rows of such a list, named by what they stand for. They keep their order
 /// ([`Rows::arrange`]), and the button asks [`Rows::stand`] before it does anything.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Rows(Vec<Row>);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rows {
+    rows: Vec<Row>,
+    settle: Duration,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Row {
@@ -19,10 +22,24 @@ struct Row {
     moved: Option<Instant>,
 }
 
+impl Default for Rows {
+    fn default() -> Rows {
+        Rows {
+            rows: Vec::new(),
+            settle: SETTLE,
+        }
+    }
+}
+
 impl Rows {
+    /// Another time than [`SETTLE`]: a test does not depend on how fast its machine clicks.
+    pub fn set_settle(&mut self, settle: Duration) {
+        self.settle = settle;
+    }
+
     /// The rows shown from `now` on, top to bottom.
     pub fn show(&mut self, rows: Vec<String>, now: Instant) {
-        let mut before = std::mem::take(&mut self.0).into_iter();
+        let mut before = std::mem::take(&mut self.rows).into_iter();
         let row = |id: String| match before.next() {
             Some(row) if row.id == id => row,
             other => Row {
@@ -30,13 +47,13 @@ impl Rows {
                 moved: other.map(|_| now),
             },
         };
-        self.0 = rows.into_iter().map(row).collect();
+        self.rows = rows.into_iter().map(row).collect();
     }
 
     /// `rows` in the order to show them from `now` on: what was there keeps its place among the
     /// others, what is new comes below.
     pub fn arrange(&mut self, rows: Vec<String>, now: Instant) -> Vec<String> {
-        let shown = self.0.iter().map(|row| &row.id);
+        let shown = self.rows.iter().map(|row| &row.id);
         let mut order: Vec<String> = shown.filter(|id| rows.contains(id)).cloned().collect();
         for id in rows {
             if !order.contains(&id) {
@@ -50,8 +67,9 @@ impl Rows {
     /// Whether a click at `now` on a button of the row `id` was made for that row: it has not
     /// just moved to where another one stood.
     pub fn stand(&self, id: &str, now: Instant) -> bool {
-        let moved = self.0.iter().find(|row| row.id == id).and_then(|r| r.moved);
-        moved.is_none_or(|at| now.saturating_duration_since(at) >= SETTLE)
+        let row = self.rows.iter().find(|row| row.id == id);
+        let moved = row.and_then(|row| row.moved);
+        moved.is_none_or(|at| now.saturating_duration_since(at) >= self.settle)
     }
 }
 

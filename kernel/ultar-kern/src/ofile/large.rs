@@ -35,10 +35,14 @@ impl Content {
         if pos >= end {
             return Some(Ok(Vec::new()));
         }
-        let Some(mut out) = crate::mem::try_vec((end - pos) as usize) else { return Some(Err(-ENOMEM)) };
+        let Some(mut out) = crate::mem::try_vec((end - pos) as usize) else {
+            return Some(Err(-ENOMEM));
+        };
         let on_disk = (sp.base.min(end).saturating_sub(pos)) as usize;
         if on_disk > 0 {
-            let Some(disk) = sp.disk.as_ref() else { return Some(Err(-EIO)) };
+            let Some(disk) = sp.disk.as_ref() else {
+                return Some(Err(-EIO));
+            };
             if !piece::read(sp.mount, disk, pos, &mut out[..on_disk]) {
                 return Some(Err(-EIO));
             }
@@ -69,7 +73,11 @@ fn existing(path: &str, limit: u64) -> Option<Result<(Spooled, Vec<u8>), i64>> {
         return None;
     }
     let (mount, rel) = piece::target(path)?;
-    let on_ext4 = crate::fs::with_ext4(mount, |x| x.lookup(&rel).filter(|(_, i)| i.mode & 0xF000 == 0x8000).map(|(_, i)| i.size));
+    let on_ext4 = crate::fs::with_ext4(mount, |x| {
+        x.lookup(&rel)
+            .filter(|(_, i)| i.mode & 0xF000 == 0x8000)
+            .map(|(_, i)| i.size)
+    });
     let size = match on_ext4 {
         Some(size) => size?,
         None => crate::fs::foreign_file(path)?.2,
@@ -83,7 +91,17 @@ fn existing(path: &str, limit: u64) -> Option<Result<(Spooled, Vec<u8>), i64>> {
 /// The file `rel` on the mount `mount` opened to grow at its end: its spool and the bytes of
 /// its partly filled last block (`Err`: `EIO` unreadable, `EFBIG` it cannot grow piece by piece).
 fn grow(mount: usize, rel: &str) -> Option<Result<(Spooled, Vec<u8>), i64>> {
-    Some(piece::open(mount, rel)?.map(|o| (Spooled { mount, disk: Some(o.piece), base: o.base, block: o.block }, o.tail)))
+    Some(piece::open(mount, rel)?.map(|o| {
+        (
+            Spooled {
+                mount,
+                disk: Some(o.piece),
+                base: o.base,
+                block: o.block,
+            },
+            o.tail,
+        )
+    }))
 }
 
 impl Content {
@@ -103,7 +121,9 @@ impl Content {
             return Some(false);
         }
         let _name = node.hold_name();
-        let Some((_, rel)) = node.path().and_then(|p| piece::target(&p)) else { return Some(false) };
+        let Some((_, rel)) = node.path().and_then(|p| piece::target(&p)) else {
+            return Some(false);
+        };
         match grow(mount, &rel) {
             Some(Ok((spool, tail))) => {
                 self.spool = Some(spool);
@@ -139,7 +159,9 @@ impl Content {
         if !rest.is_empty() {
             let from = (pos.max(base) - base) as usize;
             let tail = self.tail(0)?;
-            tail.get_mut(from..from + rest.len()).ok_or(-EIO)?.copy_from_slice(rest);
+            tail.get_mut(from..from + rest.len())
+                .ok_or(-EIO)?
+                .copy_from_slice(rest);
         }
         self.dirty = true;
         Ok(())
@@ -183,8 +205,11 @@ impl Content {
         self.spool = None;
         let _name = node.hold_name();
         let path = node.path().ok_or(-EINVAL)?;
-        let (at, rel) = crate::fs::ext4_target(&path).filter(|t| t.0 == mount).ok_or(-EIO)?;
-        let done = crate::fs::with_ext4(at, |x| x.truncate(&rel, len).is_ok() && x.sync()).unwrap_or(false);
+        let (at, rel) = crate::fs::ext4_target(&path)
+            .filter(|t| t.0 == mount)
+            .ok_or(-EIO)?;
+        let done = crate::fs::with_ext4(at, |x| x.truncate(&rel, len).is_ok() && x.sync())
+            .unwrap_or(false);
         crate::bigfile::forget(&path);
         // opened again also when the cut failed: the file goes on as it is
         match grow(mount, &rel) {
@@ -194,7 +219,11 @@ impl Content {
             }
             _ => return Err(-EIO),
         }
-        if done { Ok(()) } else { Err(-EIO) }
+        if done {
+            Ok(())
+        } else {
+            Err(-EIO)
+        }
     }
 }
 
@@ -212,11 +241,22 @@ impl OpenFile {
             if len <= limit {
                 return None;
             }
-            let Some((mount, disk, block)) = c.node.path().as_deref().and_then(piece::begin) else { return Some(Err(-EFBIG)) };
-            c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
+            let Some((mount, disk, block)) = c.node.path().as_deref().and_then(piece::begin) else {
+                return Some(Err(-EFBIG));
+            };
+            c.spool = Some(Spooled {
+                mount,
+                disk: Some(disk),
+                base: 0,
+                block,
+            });
         }
         let now = c.size();
-        Some(if len < now { c.cut(len) } else { c.append_zeros(len - now) })
+        Some(if len < now {
+            c.cut(len)
+        } else {
+            c.append_zeros(len - now)
+        })
     }
 
     /// `n` file pages from page `first` on for a mapping, zeros behind the end (`None`: not read).
@@ -255,10 +295,19 @@ impl OpenFile {
         };
         let mut mine = Some((spool, Arc::new(tail)));
         let content = node::content_at(path, |node| {
-            let (spool, data) = mine.take().map_or((None, Arc::default()), |(s, d)| (Some(s), d));
-            Content { data, dirty: false, node, spool }
+            let (spool, data) = mine
+                .take()
+                .map_or((None, Arc::default()), |(s, d)| (Some(s), d));
+            Content {
+                data,
+                dirty: false,
+                node,
+                spool,
+            }
         });
-        let Some(content) = content else { return Some(Err(-ENOMEM)) };
+        let Some(content) = content else {
+            return Some(Err(-ENOMEM));
+        };
         // (another open of the path that came first: its content counts)
         let spooled = content.lock().spool.is_some();
         spooled.then(|| Ok(OpenFile::of(content)))
@@ -274,7 +323,9 @@ impl OpenFile {
 /// whether it is open for writing and whether it lies on a `noexec` mount.
 pub fn spooled_of(fd: u64) -> Option<(Arc<OpenFile>, bool, bool)> {
     crate::syscall::with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { of, write, no_exec, .. }) if of.spooled() => Some((of.clone(), *write, *no_exec)),
+        Some(FdKind::File {
+            of, write, no_exec, ..
+        }) if of.spooled() => Some((of.clone(), *write, *no_exec)),
         _ => None,
     })
     .flatten()
@@ -293,8 +344,14 @@ fn read_source(fd: u64, at: Option<u64>) -> Result<Option<Source>, i64> {
     // one look at the descriptor (the process table is taken once per read)
     crate::syscall::with(|p| match p.fd(fd) {
         Some(d) if super::write_only(d) => Err(-EBADF),
-        Some(crate::proc::Fd { kind: FdKind::File { of, .. }, .. }) if of.starts_over(at) => Ok(Some((of.clone(), None))),
-        Some(crate::proc::Fd { kind: FdKind::File { of, .. }, .. }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(of.node())))),
+        Some(crate::proc::Fd {
+            kind: FdKind::File { of, .. },
+            ..
+        }) if of.starts_over(at) => Ok(Some((of.clone(), None))),
+        Some(crate::proc::Fd {
+            kind: FdKind::File { of, .. },
+            ..
+        }) if of.spooled() => Ok(Some((of.clone(), crate::filemap::live(of.node())))),
         _ => Ok(None),
     })
     .unwrap_or(Ok(None))
@@ -316,12 +373,17 @@ pub fn read_fd(fd: u64, buf: u64, n: usize, at: Option<u64>) -> Option<i64> {
     let mut done = 0usize;
     while done < n {
         let (pos, n) = (start + done as u64, (n - done).min(STEP));
-        let bytes = match mapped.as_ref().map_or_else(|| of.read_large(pos, n), |obj| Some(obj.read(pos, n))) {
+        let bytes = match mapped
+            .as_ref()
+            .map_or_else(|| of.read_large(pos, n), |obj| Some(obj.read(pos, n)))
+        {
             Some(Ok(b)) if !b.is_empty() => b,
             Some(Err(e)) if done == 0 => return Some(e),
             _ => break,
         };
-        let copied = crate::syscall::with(|p| crate::proc::write_user(p.space(), buf + done as u64, &bytes)).unwrap_or(false);
+        let copied =
+            crate::syscall::with(|p| crate::proc::write_user(p.space(), buf + done as u64, &bytes))
+                .unwrap_or(false);
         if !copied {
             return Some(-EFAULT);
         }

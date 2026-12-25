@@ -95,7 +95,11 @@ impl Node {
 
     /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or its
     /// `news`, [`Content::stored`]). Without a name only those: there is nowhere to store it, as on Linux.
-    pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> Result<(), i64> {
+    pub fn store_mapped(
+        &self,
+        bytes: Arc<Vec<u8>>,
+        news: impl FnOnce() -> Option<Arc<Vec<u8>>>,
+    ) -> Result<(), i64> {
         // A mapping that changed nothing writes nothing: a store gives the file the time of now. After the last close
         // the file itself says what it has. (Until 25.12.2026 that was not asked, and a time given with `futimens`
         // before `munmap` and `close` was lost: the scheduler stores once more when the last mapping has gone, and
@@ -107,7 +111,11 @@ impl Node {
         let stored = {
             let _name = self.hold_name();
             let path = self.path();
-            let same = open.unwrap_or_else(|| path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes));
+            let same = open.unwrap_or_else(|| {
+                path.as_deref()
+                    .and_then(crate::fs::read_all)
+                    .is_some_and(|had| *had == *bytes)
+            });
             match path {
                 // (and who has it open keeps what they have: they may have emptied and written it since that look)
                 Some(p) if same => return crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
@@ -137,7 +145,11 @@ impl Node {
 type Table = Vec<(String, Weak<Node>)>;
 
 fn find(nodes: &Table, path: &str, dir: bool) -> Option<Arc<Node>> {
-    nodes.iter().filter(|(p, _)| p == path).filter_map(|(_, n)| n.upgrade()).find(|n| n.dir == dir)
+    nodes
+        .iter()
+        .filter(|(p, _)| p == path)
+        .filter_map(|(_, n)| n.upgrade())
+        .find(|n| n.dir == dir)
 }
 
 /// The file (`dir`: the directory) at `path`: the node of whoever has it open or mapped, or a new one.
@@ -159,7 +171,11 @@ fn at_locked(nodes: &mut Table, path: &str, dir: bool) -> Option<Arc<Node>> {
             return None;
         }
         let node = Arc::new(Node {
-            place: Mutex::new(Place { path: String::from(path), named: true, left: None }),
+            place: Mutex::new(Place {
+                path: String::from(path),
+                named: true,
+                left: None,
+            }),
             content: Mutex::new(Weak::new()),
             storing: Mutex::new(()),
             bytes: Mutex::new(()),
@@ -172,7 +188,10 @@ fn at_locked(nodes: &mut Table, path: &str, dir: bool) -> Option<Arc<Node>> {
 
 /// Runs `make` for the file at `path` with its node when nothing is open of it, else gives what is open.
 /// `None`: no memory.
-pub(super) fn content_at(path: &str, make: impl FnOnce(Arc<Node>) -> Content) -> Option<Arc<Mutex<Content>>> {
+pub(super) fn content_at(
+    path: &str,
+    make: impl FnOnce(Arc<Node>) -> Content,
+) -> Option<Arc<Mutex<Content>>> {
     let mut nodes = NODES.lock();
     let node = at_locked(&mut nodes, path, false)?;
     if let Some(c) = node.content() {
@@ -200,7 +219,8 @@ pub fn is_open(path: &str) -> bool {
 
 /// Whether `path` is `at` or lies below it.
 fn within(path: &str, at: &str) -> bool {
-    path.strip_prefix(at).is_some_and(|r| r.is_empty() || r.starts_with('/'))
+    path.strip_prefix(at)
+        .is_some_and(|r| r.is_empty() || r.starts_with('/'))
 }
 
 /// Runs `change`, which renames, replaces or removes what is at `paths` (a directory with all that is
@@ -208,7 +228,11 @@ fn within(path: &str, at: &str) -> bool {
 pub fn still<R>(paths: [&str; 2], change: impl FnOnce() -> R) -> R {
     let mut held: Vec<Arc<Node>> = {
         let nodes = NODES.lock();
-        nodes.iter().filter(|(p, _)| paths.iter().any(|at| within(p, at))).filter_map(|(_, n)| n.upgrade()).collect()
+        nodes
+            .iter()
+            .filter(|(p, _)| paths.iter().any(|at| within(p, at)))
+            .filter_map(|(_, n)| n.upgrade())
+            .collect()
     };
     // two renames in opposite directions take them in the same order
     held.sort_by_key(Arc::as_ptr);
@@ -272,5 +296,8 @@ fn moved(old: &str, new: &str, tree: bool) {
 /// Whether a file below the directory `at` is open or mapped.
 pub fn open_below(at: &str) -> bool {
     let below = alloc::format!("{at}/");
-    NODES.lock().iter().any(|(p, n)| p.starts_with(&below) && n.upgrade().is_some_and(|n| !n.dir))
+    NODES
+        .lock()
+        .iter()
+        .any(|(p, n)| p.starts_with(&below) && n.upgrade().is_some_and(|n| !n.dir))
 }

@@ -24,7 +24,9 @@ const O_CLOEXEC: u64 = 0x80000;
 
 /// See the module. `n`: the descriptor of the calling process, `flags`: those of `open`.
 pub fn reopen(n: u64, flags: u64) -> i64 {
-    let Some(mut held) = with(|p| p.fd(n).map(|d| d.dup())).flatten() else { return -ENOENT };
+    let Some(mut held) = with(|p| p.fd(n).map(|d| d.dup())).flatten() else {
+        return -ENOENT;
+    };
     let (acc, trunc) = (flags & O_ACCMODE, flags & O_TRUNC != 0);
     // which file it is, and whether the descriptor itself may write it
     let (file, writes) = match &held.kind {
@@ -53,7 +55,17 @@ pub fn reopen(n: u64, flags: u64) -> i64 {
         Ok(k) => k,
         Err(e) => return e,
     };
-    let fd = with(|p| p.add_fd(Fd { kind, cloexec: flags & O_CLOEXEC != 0, flags: flags as u32 }, 0)).unwrap_or(-EBADF);
+    let fd = with(|p| {
+        p.add_fd(
+            Fd {
+                kind,
+                cloexec: flags & O_CLOEXEC != 0,
+                flags: flags as u32,
+            },
+            0,
+        )
+    })
+    .unwrap_or(-EBADF);
     if fd >= 0 && trunc && acc != 0 {
         let cut = crate::syscall::sys_ftruncate(fd as u64, 0);
         if cut < 0 {
@@ -73,7 +85,10 @@ fn gate(file: &Node, acc: u64, trunc: bool, writes: bool) -> Result<(), i64> {
     let at = file.last();
     if file.path().is_some() {
         perm::open_gate(&at, acc, trunc, false)?;
-    } else if !file.left().is_none_or(|a| perm::may_reopen(&a, &at, acc, trunc)) {
+    } else if !file
+        .left()
+        .is_none_or(|a| perm::may_reopen(&a, &at, acc, trunc))
+    {
         return Err(-EACCES);
     }
     if write && !writes && perm::fd_writable(&at).is_err() {
@@ -86,14 +101,27 @@ fn gate(file: &Node, acc: u64, trunc: bool, writes: bool) -> Result<(), i64> {
 fn described(held: &FdKind, file: &Arc<Node>, flags: u64) -> Result<FdKind, i64> {
     let (write, append) = (flags & O_ACCMODE != 0, flags & O_APPEND != 0);
     Ok(match held {
-        FdKind::File { of, no_exec, .. } => FdKind::File { of: of.again(), append, write, no_exec: *no_exec },
+        FdKind::File { of, no_exec, .. } => FdKind::File {
+            of: of.again(),
+            append,
+            write,
+            no_exec: *no_exec,
+        },
         FdKind::Dir(d) => FdKind::Dir(d.again()),
-        FdKind::Mem(obj, d) if !write => FdKind::Mem(obj.clone(), MemFile::new(d.file.clone(), d.no_exec)),
+        FdKind::Mem(obj, d) if !write => {
+            FdKind::Mem(obj.clone(), MemFile::new(d.file.clone(), d.no_exec))
+        }
         // a large file that was only read until now: written on its disk (large.rs)
         FdKind::Mem(_, d) => {
             let path = file.path().ok_or(-ENOENT)?;
-            let of = OpenFile::open_large(&path, true, crate::bigfile::MIN_BYTES - 1).unwrap_or(Err(-ENOENT))?;
-            FdKind::File { of, append, write, no_exec: d.no_exec }
+            let of = OpenFile::open_large(&path, true, crate::bigfile::MIN_BYTES - 1)
+                .unwrap_or(Err(-ENOENT))?;
+            FdKind::File {
+                of,
+                append,
+                write,
+                no_exec: d.no_exec,
+            }
         }
         _ => return Err(-ENOENT),
     })

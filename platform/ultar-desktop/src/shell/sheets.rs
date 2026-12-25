@@ -70,7 +70,8 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Out
 /// the pointer, and the second click of a double click would forget that too.
 pub(super) fn forgets(s: &mut Shell) -> bool {
     let now = std::time::Instant::now();
-    let counts = s.forgot.is_none_or(|at| now - at >= ultar_ui::ui::SETTLE);
+    let since = |at| now.saturating_duration_since(at);
+    let counts = s.forgot.is_none_or(|at| since(at) >= ultar_ui::ui::SETTLE);
     if counts {
         s.forgot = Some(now);
     }
