@@ -168,7 +168,8 @@ fn media_subtitles_lists_the_tracks_and_media_subtitle_track_chooses_one() {
 fn without_captions_a_video_starts_without_subtitles() {
     let root = Root::new();
     let film = mp4_file_with_text(50, &[(0, 900, "inside")]);
-    for name in ["a.mp4", "b.mp4"] {
+    // (the second one comes before the music of the folder, `a.wav`)
+    for name in ["a.mp4", "a.next.mp4"] {
         std::fs::write(root.folder().join(name), &film).unwrap();
     }
     let mut app = open(&root, "a.mp4", Lang::De);
