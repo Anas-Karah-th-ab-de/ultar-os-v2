@@ -102,6 +102,7 @@ pub fn display(hal: u32, internal: bool) -> BackendOutput {
             name: String::new(),
         },
         modes: vec![mode(1280, 800), mode(1024, 768)],
+        ..BackendOutput::default()
     }
 }
 

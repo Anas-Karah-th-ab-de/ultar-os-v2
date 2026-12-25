@@ -121,6 +121,7 @@ mod tests {
                 m(1920, 1080, 60_000),
                 m(1920, 1080, 75_000),
             ],
+            ..OutputDetails::default()
         }
     }
 

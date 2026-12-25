@@ -161,7 +161,7 @@ impl State {
         Ok(())
     }
 
-    fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
+    pub(super) fn require_output_config(&self, client: ClientId) -> Result<(), ErrorCode> {
         match self.clients.get(&client) {
             Some(c) if c.rights.contains(Rights::OUTPUT_CONFIG) => Ok(()),
             Some(_) => Err(ErrorCode::Permission),

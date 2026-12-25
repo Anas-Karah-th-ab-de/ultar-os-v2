@@ -125,6 +125,7 @@ fn details(i: u32, internal: bool) -> OutputDetails {
         preferred: m,
         current: m,
         modes: vec![m],
+        ..OutputDetails::default()
     }
 }
 
