@@ -424,7 +424,8 @@ const SYSTEM_SENDERS: [(&str, &str, IconId); 6] = [
 /// system; anything else reads the neutral "App" – the id itself is never shown. An app of the
 /// system may be named as the launcher lists it (`office-suite`, as it signs its notifications).
 pub fn named(catalog: &[AppInfo], id: &str) -> (IconId, Label) {
-    let id = &shell_id(id);
+    let id = shell_id(id);
+    let id = id.as_str();
     if let Some(a) = catalog.iter().find(|a| a.id == id) {
         return (a.icon, a.label());
     }
