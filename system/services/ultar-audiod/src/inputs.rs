@@ -6,7 +6,7 @@
 //! Without a choice the service takes a microphone-only device if one is plugged in - somebody
 //! put it there to be heard - and else the card that plays.
 
-use crate::nodecards::BUILT_IN;
+use crate::nodecards::{BUILT_IN, DISPLAY};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use ultar_bus::messages::audio::Output;
@@ -70,7 +70,8 @@ pub fn ids(node: &Path) -> Vec<String> {
     out
 }
 
-/// The microphone in use when the card of `output` plays (`None`: the default card).
+/// The microphone in use when the card of `output` plays (`None`: the default card). A monitor's
+/// speakers have none: then the built-in one.
 pub fn active(node: &Path, choice: &Choice, output: Option<&str>) -> Option<String> {
     let all = ids(node);
     let playing = output.unwrap_or(BUILT_IN).to_owned();
@@ -78,7 +79,11 @@ pub fn active(node: &Path, choice: &Choice, output: Option<&str>) -> Option<Stri
         .get()
         .filter(|c| all.contains(c))
         .or_else(|| all.iter().find(|i| i.starts_with("mic")).cloned())
-        .or_else(|| all.contains(&playing).then_some(playing))
+        .or_else(|| {
+            let same = all.iter().find(|i| **i == playing);
+            let instead = all.first().filter(|_| playing == DISPLAY);
+            same.or(instead).cloned()
+        })
 }
 
 /// The node to record from when it is not the card that plays (`None`: record from that card).
@@ -180,6 +185,9 @@ mod tests {
         assert_eq!(mic_node(&node, &c, None), None);
         assert_eq!(active(&node, &c, Some("usb0")).as_deref(), Some("usb0"));
         assert_eq!(mic_node(&node, &c, Some("usb0")), None);
+        // a monitor's speakers have no microphone: the built-in one stays
+        assert_eq!(active(&node, &c, Some(DISPLAY)).as_deref(), Some("card0"));
+        assert_eq!(mic_node(&node, &c, Some(DISPLAY)), Some(node.clone()));
         let _ = std::fs::remove_dir_all(dir);
     }
 }
