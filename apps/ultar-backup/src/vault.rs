@@ -8,13 +8,14 @@
 //! the ones there are as they were.
 //!
 //! The device keeps the key ([`crate::store`]), so that a run needs no passphrase; on another
-//! device the passphrase opens the backup.
+//! device the passphrase opens the backup. Each device adds its versions and lets only its own old
+//! ones go: a new device does not push out the files of a lost one ([`Vault::of`]).
 
 use crate::back::{self, Trouble};
 use crate::drive::{Drive, Meter};
 use crate::secret::Secret;
 use bytesize::ByteSize;
-use rustic_core::repofile::{MasterKey, SnapshotFile};
+use rustic_core::repofile::{MasterKey, SnapshotFile, SnapshotId};
 use rustic_core::{
     BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LimitOption, OpenStatus,
     PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository, RepositoryOptions,
@@ -30,7 +31,8 @@ use zeroize::Zeroizing;
 pub const FOLDER: &str = "Ultar-Backup";
 /// Shortest passphrase of a new backup, in characters.
 pub const LEAST: usize = 10;
-/// What stands for this device and person in the backup's unencrypted key file: no name.
+/// What stands for this device and person in the backup's unencrypted key file: no name. Also
+/// whose a version is when the device has none for itself.
 const NOBODY: &str = "ultar";
 /// Files of the drive hold so many bytes of pieces; a drive with FAT takes them, and memory holds a
 /// few at a time.
@@ -104,6 +106,8 @@ pub struct Done {
 pub struct Vault {
     drive: Drive,
     repo: Repository<OpenStatus>,
+    /// Whose versions it adds.
+    device: String,
 }
 
 /// Tells the library's progress to the [`Meter`].
@@ -185,6 +189,24 @@ pub fn found(root: &Path) -> Vec<PathBuf> {
 }
 
 impl Vault {
+    fn with(drive: Drive, repo: Repository<OpenStatus>) -> Vault {
+        let device = NOBODY.to_owned();
+        Vault {
+            drive,
+            repo,
+            device,
+        }
+    }
+
+    /// The same for the device `name` ([`crate::store::Kept::device`]): the versions it adds are
+    /// that one's. The name stands in them, encrypted like the rest.
+    pub fn of(mut self, name: &str) -> Vault {
+        if !name.is_empty() {
+            self.device = name.to_owned();
+        }
+        self
+    }
+
     /// Makes a new backup in `dir`, which holds none yet; `passphrase` opens it anywhere.
     pub fn create(dir: &Path, passphrase: &str, meter: Arc<Meter>) -> Result<Vault, Fault> {
         let config = ConfigOptions::default()
@@ -198,7 +220,7 @@ impl Vault {
         let made = Repository::new_with_progress(&options(), &drive.backends(), bars)
             .and_then(|r| r.init(&Credentials::password(passphrase), &key, &config));
         match made {
-            Ok(repo) => Ok(Vault { drive, repo }),
+            Ok(repo) => Ok(Vault::with(drive, repo)),
             Err(e) => Err(fault(&drive, &e)),
         }
     }
@@ -212,7 +234,7 @@ impl Vault {
         let opened = Repository::new_with_progress(&options(), &drive.backends(), bars)
             .and_then(|r| r.open(by));
         match opened {
-            Ok(repo) => Ok(Vault { drive, repo }),
+            Ok(repo) => Ok(Vault::with(drive, repo)),
             Err(e) => Err(fault(&drive, &e)),
         }
     }
@@ -238,20 +260,29 @@ impl Vault {
         result.map_err(|e| fault(&self.drive, &e))
     }
 
-    /// The versions, the newest first.
-    pub fn versions(&self) -> Result<Vec<Version>, Fault> {
-        let snaps = self.told(self.repo.get_all_snapshots())?;
-        let mut versions: Vec<Version> = snaps.iter().map(Version::of).collect();
-        versions.sort_by(|a, b| (b.time, &b.id).cmp(&(a.time, &a.id)));
-        Ok(versions)
+    /// The versions `which` names, the newest first.
+    fn snaps(&self, which: impl Fn(&SnapshotFile) -> bool) -> Result<Vec<SnapshotFile>, Fault> {
+        let mut snaps = self.told(self.repo.get_matching_snapshots(which))?;
+        snaps.sort_by(|a, b| b.time.cmp(&a.time).then(b.id.cmp(&a.id)));
+        Ok(snaps)
     }
 
-    /// Adds a version with everything in `folders` and keeps the newest `keep` versions.
+    /// The versions of every device, the newest first.
+    pub fn versions(&self) -> Result<Vec<Version>, Fault> {
+        Ok(self.snaps(|_| true)?.iter().map(Version::of).collect())
+    }
+
+    /// Adds a version with everything in `folders` and keeps the newest `keep` versions of this
+    /// device.
     pub fn run(self, folders: &[PathBuf], keep: usize) -> Result<Done, Fault> {
-        let Vault { drive, repo } = self;
+        let Vault {
+            drive,
+            repo,
+            device,
+        } = self;
         let told = |e: Box<RusticError>| fault(&drive, &e);
         let source: PathList = folders.iter().collect();
-        let snap = SnapshotOptions::default().host(NOBODY.to_owned());
+        let snap = SnapshotOptions::default().host(device.clone());
         let snap = snap.to_snapshot().map_err(told)?;
         let repo = repo.to_indexed_ids().map_err(told)?;
         let made = repo.backup(&BackupOptions::default(), &source, snap);
@@ -266,22 +297,23 @@ impl Vault {
         let kept = Vault {
             drive: drive.clone(),
             repo: repo.drop_index(),
+            device,
         };
         // the new version is there: what fails from here on waits for the next run
-        let _ = kept.tidy(keep);
+        let _ = kept.tidy(keep, made.id);
         Ok(done)
     }
 
-    /// Lets the versions beyond the newest `keep` go and clears away what no version needs. Pieces
-    /// are first marked and leave the drive a day later: a run that breaks off loses none.
-    fn tidy(&self, keep: usize) -> Result<(), Fault> {
-        let old: Vec<Version> = self.versions()?.into_iter().skip(keep.max(1)).collect();
-        if old.is_empty() {
+    /// Lets the versions of this device beyond the newest `keep` go and clears away what no version
+    /// needs. Pieces are first marked and leave the drive a day later: a run that breaks off loses
+    /// none. The version just `made` stays also where the clock says it is the oldest.
+    fn tidy(&self, keep: usize, made: SnapshotId) -> Result<(), Fault> {
+        let own = self.snaps(|s| s.hostname == self.device)?;
+        let old = own.iter().skip(keep.max(1)).map(|s| s.id);
+        let ids: Vec<SnapshotId> = old.filter(|id| *id != made).collect();
+        if ids.is_empty() {
             return Ok(());
         }
-        let ids: Vec<&str> = old.iter().map(|v| v.id.as_str()).collect();
-        let snaps = self.told(self.repo.get_snapshots(&ids))?;
-        let ids: Vec<_> = snaps.iter().map(|s| s.id).collect();
         self.told(self.repo.delete_snapshots(&ids))?;
         let opts = PruneOptions::default().max_repack(LimitOption::Size(ByteSize::b(REPACK)));
         let plan = self.told(self.repo.prune_plan(&opts))?;
@@ -291,7 +323,7 @@ impl Vault {
     /// Writes `folder` of version `id` (as [`Version::folders`] names it) into the new folder `to`.
     /// When it breaks off, nothing of it stays.
     pub fn restore(self, id: &str, folder: &Path, to: &Path) -> Result<(), Fault> {
-        let Vault { drive, repo } = self;
+        let Vault { drive, repo, .. } = self;
         std::fs::create_dir(to).map_err(|_| Fault::Files)?;
         let written = (|| {
             let repo = repo.to_indexed()?;

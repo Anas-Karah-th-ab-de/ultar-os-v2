@@ -56,7 +56,7 @@ impl<'a> Drawn<'a> {
     pub fn page(&mut self, page: &Dict<'_>) {
         let own = resources(self.pdf, page).unwrap_or_default();
         self.content(&operators(page), &own, 0);
-        for notes in page.get::<Array<'_>>(b"Annots") {
+        if let Some(notes) = page.get::<Array<'_>>(b"Annots") {
             self.value(notes.data(), &own, 0);
         }
     }
