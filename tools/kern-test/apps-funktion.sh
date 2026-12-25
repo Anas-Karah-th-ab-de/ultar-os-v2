@@ -35,6 +35,8 @@ if [ -z "${APPS_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-launcher -p ultar-catalog -p phone-e2e -p ultar-shell-host --example appstest --example appsprobe \
     --example catalog-sign --example modemdoppel --example huelldoppel
+  part fremd && RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release \
+    --target x86_64-unknown-linux-gnu -p ultar-foreign --example foreigninstall
   APPS_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
@@ -78,7 +80,8 @@ if part fremd; then
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
   cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
-  cp tools/foreign/geraet-fremd.sh "$WORK/apptest/"; cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
+  cp tools/foreign/geraet-fremd.sh tools/foreign/geraet-einbau.sh "$APPS_BIN/examples/foreigninstall" "$WORK/apptest/"
+  cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
   export FREMD_DISK="$WORK/fremd.img"
   bash tools/kern-test/foreign-platte.sh "$FREMD_DISK" fremd/data/foreign "$AREA"
 fi

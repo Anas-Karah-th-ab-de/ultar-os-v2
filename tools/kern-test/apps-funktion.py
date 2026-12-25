@@ -1488,7 +1488,30 @@ def foreign_device(m):
     return " / ".join(said)
 
 
-FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings}
+def foreign_script(m):
+    """The way onto a device without Files' window (tools/foreign/geraet-einbau.sh), for the package just removed."""
+    m.must("sh cp /data/ultar/areas/downloads/mousepad.deb /tmp/mousepad.deb")
+    m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/mousepad.deb > /tmp/einbau.txt 2>&1 &")
+    m.says("fremd-skript", ["Administrator permission", "comes from another system"], 90)
+    m.type(PASSWORD)
+    m.key("ret")
+    said = lambda: m.sh("cat /tmp/einbau.txt")
+    m.wait("the script did not end", lambda: any(x.startswith("GERAET-EINBAU:") for x in said()), 900)
+    if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, PAD):
+        raise Fehler(f"the script: {' / '.join(said()[-3:])}")
+    return " / ".join(x.strip() for x in said())
+
+
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script}
+
+
+def foreign(m, run):
+    """`run(m)`; when it fails, with what the service said last in the log (the window shows only a general reason)."""
+    try:
+        return run(m)
+    except Fehler as e:
+        said = m.sh("ulog query --service foreign --limit 6", 30)
+        raise Fehler(f"{e} (service: {' / '.join(x.strip()[:200] for x in said[-6:])})") from e
 
 
 # ---- dienste -----------------------------------------------------------------------------------------------------
@@ -1831,7 +1854,7 @@ def main():
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
             for name, run in FOREIGN.items():
-                verdict(m, "fremd", name, lambda: run(m))
+                verdict(m, "fremd", name, lambda: foreign(m, run))
                 for app in ("files", "settings", PAD):
                     m.ask(f"stop {app}")
 
