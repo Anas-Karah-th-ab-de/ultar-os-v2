@@ -157,7 +157,9 @@ and a revoke stops the app (a connected client keeps the rights of its `Hello`).
    program directory. Every native app gets the compositor's socket as `ULTAR_COMPOSITOR`
    (`[paths] compositor_socket`).
 3. Shell: `launcher.start{app, Ui, activation_token}` with the compositor token of the click; `list` for the
-   app list; permission dialogs → `grant`/`revoke`.
+   app list; permission dialogs → `grant`/`revoke`. Whoever starts something for a person without such a click
+   (the helper, the remote control) takes `Start::signed`: the shell gives the token. Without one the app's
+   window opens behind the one in use ([ultar-compositor.md](ultar-compositor.md)).
 4. Running as user 805 needs the Ultar kernel's rights; on Linux (development) run it as root with
    `--allow-root` (launchtest does that) – the rights list is not enforced on Linux.
 

@@ -136,7 +136,8 @@ impl State {
     }
 
     /// Whether the picker `key` may take the focus as it appears: the person works with the
-    /// app that asked, or with nothing.
+    /// app that asked, or with nothing – or a part of the system asked (uid 0), which does so
+    /// only for a person's request (the helper sends a file they name to nobody else).
     pub(super) fn picker_may_focus(&self, key: SurfaceKey) -> bool {
         let Some(asker) = self
             .window_index(key)
@@ -145,7 +146,7 @@ impl State {
         else {
             return false;
         };
-        self.focus
-            .is_none_or(|f| self.uid_of(f.client) == Some(asker))
+        let works_with = |f: SurfaceKey| self.uid_of(f.client) == Some(asker);
+        asker == 0 || self.focus.is_none_or(works_with)
     }
 }

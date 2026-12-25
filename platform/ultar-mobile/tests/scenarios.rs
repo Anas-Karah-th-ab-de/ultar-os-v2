@@ -250,7 +250,7 @@ fn s23_who_records_is_named_with_stop_and_the_marks_keep_their_place() {
 /// the navigation bar carries the mark and says it, until the person turned to it.
 #[test]
 fn a_window_that_waits_marks_the_recent_apps() {
-    let window = |id, app: &str, waiting| Window {
+    let window = |id, app: &str, waiting: bool| Window {
         id,
         app: app.into(),
         title: "x".into(),

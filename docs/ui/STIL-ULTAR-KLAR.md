@@ -75,7 +75,7 @@ Neue App = eine Zeile in `[apps]`.
 | Liste/Zeile | Auswahl = Fläche + Goldstrich (4 × 16) an der Anfangskante + kräftigere Schrift |
 | Seitenleiste | offene Seite = `hover`-Fläche + Goldstrich an der **Anfangskante** (vorher Ende) |
 | Kopfleiste | `bar`, Linie unten |
-| Leisten-Kachel | ruhig bis Hover; App-Symbol; Fenster = gedämpfte Punkte; aktive App = kurzer Goldstrich |
+| Leisten-Kachel | ruhig bis Hover; App-Symbol; Fenster = gedämpfte Punkte; aktive App = kurzer Goldstrich; ein Fenster, das hinter dem benutzten aufging und wartet = Goldpunkt an der oberen Ecke des Symbols am Ende (am Handy am Knopf „Zuletzt verwendet“). Entwurf Welle 4, Freigabe des Inhabers steht aus |
 | Kachel geteilt | `SplitTile` (Schalter + Pfeil, zwei Ziele, ein Aussehen) – Hülle nutzt ihn in den Schnelleinstellungen |
 | Dialog, Blatt, Menü, Tooltip | `raised` + Linie + Schattenstufe „schwebend“ |
 | Hinweisleiste, Fortschritt, Leerzustand, Abzeichen | Tonfarben `info/success/warning/danger`, Fortschritt in `accent_text` |

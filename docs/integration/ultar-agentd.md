@@ -315,6 +315,15 @@ Die Handlungen, die PDF-Leser, Tabelle und Textverarbeitung im Manifest unter `[
 | Quelle | `src/sources.rs` zählt, was in dieser Anfrage gelesen wurde. Die Liste unter der Antwort (`agent.says_sources`, mit Dokument und Seite, Blatt oder Adresse) schreibt der Helfer, nicht das Modell – eine erfundene Quelle kann dort nicht stehen. Dass der Satz davor stimmt, sagt sie nicht |
 | `web_lookup words` | gefährliches Werkzeug: **jedes Mal** fragt der Systemdialog mit den genauen Worten, die das Gerät verlassen; ohne Ja geht nichts hinaus. Der Browser (`ultar-web --helper`, Dienst `web`, Start auf Anfrage) sucht immer über Tor, nur https, nie an lokale Adressen; das Ergebnis ist Daten von außen |
 
+### Fenster, die der Helfer öffnet (seit 25.12.2026)
+
+`open_app`, `store_show`, `file_open` und `start_usual` öffnen über einen Weg (`BusTools::show`). Hat die Person es an
+diesem Gerät verlangt (getippt, gesprochen, „Machen“), lässt sich der Helfer von der Hülle das Zeichen geben
+(`shell.sign`): Das Fenster kommt nach vorn und hat die Tastatur. Was ein Ablauf oder ein anderes Gerät anstößt
+(`Limits::from_outside`), bekommt keines und öffnet hinter dem Fenster, in dem hier jemand arbeitet; die Leiste
+kennzeichnet es ([ultar-compositor.md](ultar-compositor.md), „Windows without the person's sign“). Ohne Hülle startet die App
+wie bisher. Test `tests/usual.rs`.
+
 ### „Gewohnt“ (`src/usual.rs`, seit 24.12.2026, OFFEN-PLAN 5.3b)
 
 `usual_save name` hält fest, welche Apps gerade ein Fenster offen haben (`launcher.list`, nur Ids, höchstens 20 je Name und
