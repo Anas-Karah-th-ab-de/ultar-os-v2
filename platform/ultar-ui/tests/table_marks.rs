@@ -1,14 +1,15 @@
 //! Marking rows of a table by checkbox and dragging what is marked (OFFEN-PLAN 9.4): what a click
 //! on a box does, what the header's box says, what goes along with a dragged row or tile, and when
-//! a drag has left the window.
+//! a drag has left the window. And what the menu of a row or tile is about.
 
 mod common;
 
 use common::{press, release};
-use ultar_ui::event::{ActionKind, Event, Response};
+use ultar_ui::event::{ActionKind, Event, Key, Modifiers, PointerButton, Response};
+use ultar_ui::layout::Flex;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui};
-use ultar_ui::widgets::{Label, List, ListItem, Table};
+use ultar_ui::widgets::{Label, List, ListItem, Menu, MenuItem, Table};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(640.0, 480.0);
@@ -173,4 +174,114 @@ fn a_dragged_tile_goes_along_with_the_marked_ones_or_alone() {
         modifiers: Default::default(),
     });
     assert_eq!(drag(&mut ui, b), [1, 2]);
+}
+
+fn menu(entries: &[&str]) -> Option<Menu> {
+    let items = entries.iter().zip(1..);
+    let items = items.map(|(name, id)| MenuItem::new(id, Label::data(name)));
+    Some(Menu::new(items.collect()))
+}
+
+/// The secondary button at `pos`, without a menu open before.
+fn right_click(ui: &mut Ui, pos: Point) -> Vec<ActionKind> {
+    ui.close_menu();
+    move_to(ui, pos);
+    let button = PointerButton::Secondary;
+    let actions = of(&ui.handle(Event::PointerDown { pos, button }));
+    ui.handle(Event::PointerUp { pos, button });
+    actions
+}
+
+fn menu_key(ui: &mut Ui) -> Vec<ActionKind> {
+    ui.close_menu();
+    let modifiers = Modifiers::default();
+    let key = Key::Menu;
+    of(&ui.handle(Event::Key { key, modifiers }))
+}
+
+/// The menu of a table is about the row it opens at: with the marked ones when that one is
+/// marked, else it alone; beside the rows about none.
+#[test]
+fn a_menu_chooses_the_row_it_opens_at() {
+    use ActionKind::{Opened, Selected, SelectionChanged};
+    let (mut ui, table) = files(Lang::En);
+    ui.set_context_menu(table, menu(&["Open"])).unwrap();
+    let row = |ui: &mut Ui, name| place(ui, table, Role::TableRow, &Label::data(name));
+    let [b, d] = ["b", "d"].map(|name| row(&mut ui, name));
+    ui.set_selected_rows(table, &[0, 1]).unwrap();
+    assert_eq!(right_click(&mut ui, b), [Opened]);
+    assert_eq!(ui.selected_rows(table).unwrap(), [0, 1]);
+    assert_eq!(right_click(&mut ui, d), [Selected(3), Opened]);
+    assert_eq!(ui.selected_rows(table).unwrap(), [3]);
+    // its checkbox is a part of the row
+    let a = place(&mut ui, table, Role::Checkbox, &Label::data("a"));
+    assert_eq!(right_click(&mut ui, a), [Selected(0), Opened]);
+    let name = place(&mut ui, table, Role::ColumnHeader, &Label::data("Name"));
+    assert_eq!(right_click(&mut ui, name), [SelectionChanged, Opened]);
+    assert!(ui.selected_rows(table).unwrap().is_empty());
+    // from the keyboard the row the keys are at, though it is not marked any more
+    ui.close_menu();
+    ui.focus(table).unwrap();
+    ui.set_selected_rows(table, &[4]).unwrap();
+    assert_eq!(menu_key(&mut ui), [SelectionChanged, Opened]);
+    assert_eq!(ui.selected_rows(table).unwrap(), [0]);
+}
+
+/// The same for the tiles of a list; and the menu that opened shows what the application says
+/// about the tile just chosen.
+#[test]
+fn a_menu_chooses_the_tile_it_opens_at() {
+    use ActionKind::{Opened, SelectionChanged};
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = ui.root();
+    let mut list = List::new().multi().name(Label::key("demo.files"));
+    list.flex = Flex::row();
+    let list = ui.add(root, list).unwrap();
+    ui.set_context_menu(list, menu(&["New folder"])).unwrap();
+    let [a, b, c] = ["a", "b", "c"].map(|name| {
+        let id = ui.add(list, ListItem::new(Label::data(name)).tile());
+        let id = id.unwrap();
+        ui.set_context_menu(id, menu(&["Open"])).unwrap();
+        id
+    });
+    ui.layout();
+    let [at_b, at_c] = [b, c].map(|id| ui.rect(id).unwrap().center());
+    ui.set_item_selected(a, true).unwrap();
+    let modifiers = Modifiers {
+        ctrl: true,
+        ..Modifiers::default()
+    };
+    ui.handle(Event::Modifiers { modifiers });
+    tap(&mut ui, at_b);
+    let modifiers = Modifiers::default();
+    ui.handle(Event::Modifiers { modifiers });
+    assert_eq!(right_click(&mut ui, at_b), [Opened]);
+    assert_eq!(ui.selected_rows(list).unwrap(), [0, 1]);
+    assert_eq!(right_click(&mut ui, at_c), [SelectionChanged, Opened]);
+    assert_eq!(ui.selected_rows(list).unwrap(), [2]);
+    assert_eq!(ui.menu_owner(), Some(c));
+    let small = ui.menu_rect(0).unwrap();
+    ui.set_context_menu(c, menu(&["Open", "Rename", "Move to trash"]))
+        .unwrap();
+    ui.refresh_context_menu(c).unwrap();
+    let full = ui.menu_rect(0).unwrap();
+    assert_eq!((full.x, full.y), (small.x, small.y));
+    assert!(full.h > small.h, "{full:?} {small:?}");
+    // another node's menu stays as it is
+    ui.set_context_menu(b, menu(&["Open", "Rename"])).unwrap();
+    ui.refresh_context_menu(b).unwrap();
+    assert_eq!(ui.menu_rect(0), Some(full));
+
+    // the key is about the tile with the focus
+    ui.close_menu();
+    ui.focus(a).unwrap();
+    assert_eq!(menu_key(&mut ui), [SelectionChanged, Opened]);
+    assert_eq!(ui.selected_rows(list).unwrap(), [0]);
+    // beside the tiles the menu is the list's, and nothing stays marked
+    let r = ui.rect(list).unwrap();
+    let beside = Point::new(r.x + r.w - 4.0, at_c.y);
+    assert_eq!(ui.node_at(beside), Some(list));
+    assert_eq!(right_click(&mut ui, beside), [SelectionChanged, Opened]);
+    assert!(ui.selected_rows(list).unwrap().is_empty());
+    assert_eq!(ui.menu_owner(), Some(list));
 }

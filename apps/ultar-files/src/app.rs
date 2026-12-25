@@ -431,6 +431,7 @@ impl App {
                 {
                     self.read_selection()
                 }
+                (None, ActionKind::Opened) if Some(a.node) == self.built.scroll => self.unselect(),
                 (Some(t), ActionKind::TextChanged) => effects.extend(self.typed(t, a.node)),
                 (Some(Target::RenameField), ActionKind::Submitted)
                 | (Some(Target::DialogOk), ActionKind::Activated)
