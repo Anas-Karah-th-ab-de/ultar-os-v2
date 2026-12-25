@@ -9,7 +9,8 @@ use super::device::Device;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use ultar_intel_display::ggtt;
+use core::sync::atomic::{AtomicU64, Ordering};
+use ultar_intel_display::{ggtt, Hw};
 use ultar_intel_gt::ctb::Shared;
 
 /// "Device memory" in a GGTT entry (graphics 12.70 and later, as in Linux `XE_GGTT_PTE_DM`): the
@@ -22,6 +23,34 @@ const PTE_DEVICE_MEMORY: u64 = 1 << 1;
 /// word 0x1 instead of 0x6, "production key check failed").
 fn ram_attrs(pte_attrs: u64) -> u64 {
     pte_attrs & !PTE_DEVICE_MEMORY
+}
+
+/// GGTT entries written, those that read back wrong at first, and the last of them (OFFEN-PLAN 4.13: 2 of 17 runs, never
+/// understood).
+static ENTRIES: AtomicU64 = AtomicU64::new(0);
+static MISREAD: AtomicU64 = AtomicU64::new(0);
+static LAST: spin::Mutex<String> = spin::Mutex::new(String::new());
+/// Looks at such an entry before it counts as not written.
+const LOOKS: u32 = 1000;
+
+/// An entry read back wrong: is it right a moment later (the read was early) or not at all (the write was lost)?
+fn misread(dev: &mut Device, w: &ggtt::Wrong) -> String {
+    let start = dev.mmio.now_us();
+    let after = ggtt::look_again(&mut dev.mmio, w, LOOKS);
+    let us = dev.mmio.now_us().saturating_sub(start);
+    let what = match after {
+        Some(n) => format!("right at look {n}, {us} us later"),
+        None => format!("still wrong after {LOOKS} looks, {us} us"),
+    };
+    let text = format!("entry at {:#x}: wrote {:#x}, read {:#x}, {what}", w.gtt, w.wrote, w.read);
+    MISREAD.fetch_add(1, Ordering::Relaxed);
+    *LAST.lock() = text.clone();
+    text
+}
+
+/// For `/proc/ultar/anzeige`: `<entries written> <read back wrong at first> <the last of them>`.
+pub fn text() -> String {
+    format!("{} {} {}", ENTRIES.load(Ordering::Relaxed), MISREAD.load(Ordering::Relaxed), LAST.lock())
 }
 
 /// Kernel pages mapped into the GGTT for the GuC.
@@ -50,8 +79,14 @@ impl GgttBuf {
         // the GT does not look into the CPU's caches: write the zeroes out, and drop the lines so
         // what the GuC writes later is read from memory
         flush(phys, pages * 4096);
-        if let Err(e) = ggtt::map(&mut dev.mmio, gtt, &list, attrs) {
-            // An entry did not read back as written. Seen in 2 of 16 runs on the Beelink while
+        let mapped = ggtt::map_told(&mut dev.mmio, gtt, &list, attrs);
+        ENTRIES.fetch_add(pages, Ordering::Relaxed);
+        if let Some(e) = match mapped {
+            Ok(None) => None,
+            Ok(Some(w)) => Some(misread(dev, &w)),
+            Err(e) => Some(format!("{e}")),
+        } {
+            // An entry did not read back as written. Seen in 2 of 17 runs on the Beelink while
             // the GuC was running, and both times every entry was right on a second look: the
             // read was wrong, not the table. Map once more (write, read back, flush).
             let bad = Self::first_bad(dev, gtt, &list);
