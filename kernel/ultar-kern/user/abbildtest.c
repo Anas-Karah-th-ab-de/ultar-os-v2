@@ -174,6 +174,25 @@ static void both_ways(const char *dir) {
     else check(0, "%s: die eine Haelfte ueber eine Abbildung, die andere mit write: Runde %d falsch ab Seite %ld", dir, bad_at + 1, bad);
 }
 
+/* Who hears of the writer's end finds the file as it stays: its time of change does not move afterwards. (`make` compares
+ * it with the time of what it makes from the file: stored a little later, that would be out of date at once.) */
+static void stays(const char *dir) {
+    char name[256];
+    struct stat then, later;
+    int r = 0, whole = 1, moved = 0, some = rounds < 40 ? rounds : 40;
+    snprintf(name, sizeof name, "%s/abbildtest-%d-t", dir, (int)getpid());
+    for (; r < some && whole && !moved; r++) {
+        pid_t c = fork();
+        if (c == 0) writer(name, BIG / 4, r, EXIT);
+        whole = ended(c) && stat(name, &then) == 0;
+        usleep(20000);
+        whole = whole && stat(name, &later) == 0;
+        moved = then.st_mtim.tv_sec != later.st_mtim.tv_sec || then.st_mtim.tv_nsec != later.st_mtim.tv_nsec;
+    }
+    unlink(name);
+    check(whole && !moved, "%s: nach dem Ende des Schreibers bleibt die Aenderungszeit stehen: %d-mal", dir, r);
+}
+
 /* a program written through a mapping runs right after its writer ended */
 static void run_at_once(const char *dir) {
     char name[256];
@@ -227,6 +246,7 @@ int main(int argc, char **argv) {
         written_and_ended(dir[k], "nur lesend abgebildet, Schreiben mit mprotect erlaubt", LATER, BIG / 4, 1);
         both_ways(dir[k]);
         emptied_beside(dir[k]);
+        stays(dir[k]);
         run_at_once(dir[k]);
     }
     printf("ABBILDTEST: %d Fehler\n", fails);
