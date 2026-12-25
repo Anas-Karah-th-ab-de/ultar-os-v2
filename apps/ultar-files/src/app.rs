@@ -402,17 +402,7 @@ impl App {
     /// The notice of the state as a toast.
     fn show_notice(&mut self) -> Result<(), UiError> {
         if let Some(n) = &self.state.notice {
-            let label = Label::key_with(n.key, &[("name", &n.name)]);
-            let label = match label {
-                Label::Key { key, mut args } => {
-                    args.push((
-                        "count".to_owned(),
-                        ultar_ui::widgets::LabelArg::Int(n.count),
-                    ));
-                    Label::Key { key, args }
-                }
-                other => other,
-            };
+            let label = Label::key_with(n.key, &[("name", &n.name)]).count("count", n.count);
             let mut toast = Toast::new(TOAST, Tone::Neutral, label);
             if n.undo {
                 toast = toast.action(Label::key("files.cmd.undo"));

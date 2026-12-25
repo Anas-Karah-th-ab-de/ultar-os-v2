@@ -129,8 +129,8 @@ weg Ultar fragt
 warte Exemplare :: 20
 root? ipps:// :: cat /data/ultar/print/printers2.state
 klick Exemplare @156,0
-klick =Seiten @120,0
-klick =Auswahl
+klick Seiten #-1 @120,0
+klick Auswahl
 klick Seiten, zum Beispiel @0,30
 text 1-2
 klick Beidseitig @200,0
@@ -139,7 +139,7 @@ klick =Farbe @150,0
 klick Schwarzwei
 pause 1
 foto eingestellt
-klick =Drucken #-1
+klick Abbrechen #-1 @114,0
 warte Ultar fragt :: 20
 da Ultar-Druckprobe.txt
 da Exemplare: 2
@@ -155,7 +155,7 @@ klick Rechnung Nr
 taste strg+p
 warte Exemplare :: 30
 foto bild
-klick =Drucken #-1
+klick Abbrechen #-1 @114,0
 warte Ultar fragt :: 20
 klick =Drucken #-1
 weg Ultar fragt
@@ -168,7 +168,7 @@ warte Ultar-Druckprobe.txt :: 20
 klick Neu @60,60
 taste strg+p
 warte Exemplare :: 30
-klick =Drucken #-1
+klick Abbrechen #-1 @114,0
 warte weist sich anders aus als bisher :: 30
 foto anderer-schluessel
 klick Abbrechen #-1

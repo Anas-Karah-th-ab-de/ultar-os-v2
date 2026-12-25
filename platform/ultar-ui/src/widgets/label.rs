@@ -56,6 +56,15 @@ impl Label {
         }
     }
 
+    /// The same label with a whole number as one more argument (it drives the plural form; as
+    /// a text argument "1" would read "1 pages").
+    pub fn count(mut self, name: &str, count: i64) -> Label {
+        if let Label::Key { args, .. } = &mut self {
+            args.push((name.to_string(), LabelArg::Int(count)));
+        }
+        self
+    }
+
     /// A label showing a data value such as `3840 × 2160` or a device name.
     pub fn data(value: &str) -> Label {
         Label::Data(if value.is_empty() {

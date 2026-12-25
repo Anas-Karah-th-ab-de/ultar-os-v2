@@ -75,19 +75,19 @@ def foto(name):
         with open(os.path.join(AUS, name + ".png"), "wb") as f: f.write(d)
     return d
 LESER = [os.environ.get("GUI_LESEN", "geraet"), 0]   # wer liest; wie oft das Gerät hintereinander nicht antwortete
+def geraet():
+    for v in range(40):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt; auf einem ausgelasteten Rechner läuft die Frist ab
+        rc, o = roh("lesen")
+        if not re.search("Busy|timed out", o): break
+        time.sleep(0.5)
+    if rc or o.startswith("fehler:"):
+        LESER[1] += 1; sag("   (Texterkennung des Geräts:", o.strip()[:80] + ")"); return None
+    LESER[1] = 0; tt = [l.split(None, 5) for l in o.splitlines()]
+    return [(int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]) for t in tt if len(t) == 6]
 def zeilen():
-    if LESER[0] != "tesseract":
-        for v in range(40):   # liest das Gerät gerade für eine App, ist seine Texterkennung kurz belegt
-            rc, o = roh("lesen"); out = []
-            if "Busy" not in o: break
-            time.sleep(0.5)
-        if not rc and not o.startswith("fehler:"):
-            for l in o.splitlines():
-                t = l.split(None, 5)
-                if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
-            LESER[1] = 0; return out
-        LESER[1] += 1; sag("   (Texterkennung des Geräts:", o.strip()[:80], "- tesseract)")
-        if LESER[1] == 3: LESER[0] = "tesseract"
+    if LESER[0] != "tesseract" and LESER[1] < 3:
+        z = geraet()
+        if z is not None: return z
     return tesseract_zeilen(foto(None))
 def tesseract_zeilen(png):   # zwei Blicke nebeneinander: der eine liest gefüllte Knöpfe, der andere graue Schrift
     from PIL import Image
@@ -107,13 +107,13 @@ def tesseract_zeilen(png):   # zwei Blicke nebeneinander: der eine liest gefüll
     return sorted(out, key=lambda z: (z[1] // 12, z[0]))
 def norm(s): return "".join(c for c in s.lower().translate(UMLAUT) if c.isalnum())
 UMLAUT = str.maketrans("äöüß", "aous")   # so liest sie tesseract
-def funde(phrase, zl=None):
-    ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.75 if norm(phrase) != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
-    for x, y, b, h, t in zl if zl is not None else zeilen():
+def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
+    ganz = phrase.startswith("="); p, out = norm(phrase), []; genug = 0.75 if p != "".join(c for c in phrase.lower() if c.isalnum()) else 0.84
+    for x, y, b, h, t in zl:
         idx = [i for i, c in enumerate(t) if c.isalnum()]; n = "".join(norm(t[i]) for i in idx)
-        if ganz and abs(len(n) - len(p)) > len(p) // 6: continue
+        if ganz and (abs(len(n) - len(p)) > len(p) // 6 if grob else n != p): continue
         a = n.find(p) if p else -1
-        if a < 0 and len(p) >= 4:   # ein, zwei Zeichen falsch gelesen
+        if grob and a < 0 and len(p) >= 4:
             beste = max(((difflib.SequenceMatcher(None, p, n[i:i + len(p)]).ratio(), i) for i in range(max(1, len(n) - len(p) + 1))), default=(0, 0))
             a = beste[1] if beste[0] >= genug and len(n) >= len(p) - 1 else -1
         if a >= 0:
@@ -121,6 +121,10 @@ def funde(phrase, zl=None):
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
+def funde(phrase, zl=None):
+    a = zeilen() if zl is None else zl; f = suche(phrase, a)
+    b = geraet() if not f and zl is None and LESER[0] == "tesseract" else None   # was tesseract nicht findet, liest das Gerät noch einmal
+    return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
 def warte(phrase, s=15, weg=False):
     t = time.time()
     while True:
