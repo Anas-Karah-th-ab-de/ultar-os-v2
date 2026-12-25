@@ -168,11 +168,8 @@ impl Nat {
         if answer {
             return Err(Error::Odd); // nobody outside was let in to ask
         }
-        let remote = match parts.proto {
-            ICMP => (parts.target.0, 0),
-            _ => parts.target,
-        };
-        let key = (parts.proto, parts.source, remote);
+        let key = flow_of(&parts);
+        let remote = key.2;
         if !self.flows.contains_key(&key) && !self.room(parts.source.0, now) {
             return Err(Error::Full);
         }
@@ -199,14 +196,19 @@ impl Nat {
         Ok(())
     }
 
-    /// The address flow `p` of a device inside leaves with, if it began before: it stays on its card.
+    /// The address the flow of packet `p` of a device inside leaves with, if it began before: it
+    /// stays on its card.
     pub fn leaves_with(&self, p: &[u8]) -> Option<V4> {
-        let parts = Parts::read(p, false)?;
-        let remote = match parts.proto {
-            ICMP => (parts.target.0, 0),
-            _ => parts.target,
-        };
-        self.flows.get(&(parts.proto, parts.source, remote)).map(|f| f.out)
+        let key = flow_of(&Parts::read(p, false)?);
+        self.flows.get(&key).map(|f| f.out)
+    }
+
+    /// Ends the flow of packet `p` of a device inside: its card has no way there any more. What is
+    /// sent next begins a new one, and the other side says at once that it knows nothing of it.
+    pub fn forget(&mut self, p: &[u8]) {
+        if let Some(parts) = Parts::read(p, false) {
+            self.remove(&flow_of(&parts));
+        }
     }
 
     /// A device inside says that a packet it got could not be delivered.
@@ -276,6 +278,15 @@ impl Nat {
         sum_message(p);
         Ok(Some(key.1 .0))
     }
+}
+
+/// The flow a packet of a device inside belongs to (an echo's: by its number and the other side).
+fn flow_of(parts: &Parts) -> Inside {
+    let remote = match parts.proto {
+        ICMP => (parts.target.0, 0),
+        _ => parts.target,
+    };
+    (parts.proto, parts.source, remote)
 }
 
 /// The state after a segment with `flags` of `side` (1 inside, 2 outside).

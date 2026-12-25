@@ -147,7 +147,9 @@ pub fn forget(n: usize) {
 /// One received frame of type [`ETHERTYPE`]; `nic`: the card it came from (`None`: the loopback of
 /// namespace `ns`, its addresses carry their zone already).
 pub fn input(ns: u64, nic: Option<usize>, f: &[u8]) {
-    let Some(p) = f.get(14..).filter(|_| on()) else { return };
+    // (the guests of a hotspot have IPv4: none of them is a router to this device)
+    let guest = nic.is_some_and(crate::karten::guests);
+    let Some(p) = f.get(14..).filter(|_| on() && !guest) else { return };
     let Some(h) = packet::parse(p) else { return };
     let body = &p[h.body..h.end];
     let Some(n) = nic else { return deliver(ns, None, &h, body) };
