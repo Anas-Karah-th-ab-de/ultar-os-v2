@@ -126,16 +126,14 @@ esp BT K esc
 == privat Die Tastatur wechselt alle zehn Sekunden ihre Adresse und bleibt doch dasselbe Gerät
 # (so werben viele neuere Tastaturen, Mäuse und Handys; das Prüfgerät zählt mit, unter wie vielen Adressen es nacheinander verbunden war)
 anmelden
-esp BT AN
+esp BT AUS
 esp BT VERGISS
 esp BT ART tastatur
 esp BT ADRESSE privat
 app settings settings://bluetooth
 warte Bluetooth-Adapter :: 20
 klick Nach Geräten suchen @664,8
-warte Ultar-Pruef-Funk :: 40
-klick Nach Geräten suchen @664,8
-pause 2
+esp BT AN
 klick Ultar-Pruef-Funk @400,0
 warte Tippe :: 30
 merke zahl Tippe (\d{6}) auf
