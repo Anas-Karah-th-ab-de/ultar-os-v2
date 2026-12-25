@@ -5,12 +5,12 @@ use crate::subtitles::{self, Cue};
 use std::fs::File;
 use std::os::fd as rustix_fd;
 use std::path::Path;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use ultar_place::{has_ending, names_in, open_file, open_folder, OpenError, Place};
 use ultar_playback::mkv::{self, Subtitles};
 use ultar_playback::pictures;
 use ultar_playback::source::Source;
+use ultar_playback::Effort;
 
 /// Most files of one folder the player steps through.
 pub const MAX_SIBLINGS: usize = 5000;
@@ -139,13 +139,13 @@ impl PictureFile {
         alone("sup").into_iter().chain(dvd).collect()
     }
 
-    /// Its tracks, one for each language: a walk through the whole file (`stop` ends it), so
-    /// never on the window's thread.
-    pub fn tracks(&self, stop: &AtomicBool) -> Vec<SubTrack> {
+    /// Its tracks, one for each language: a walk through the whole file (as far as `effort`
+    /// lasts), so never on the window's thread.
+    pub fn tracks(&self, effort: &Effort) -> Vec<SubTrack> {
         let found = match &self.form {
-            PictureForm::Sup(file) => Vec::from_iter(pictures::sup_track(file, stop)),
-            PictureForm::Sub(None, file) => Vec::from_iter(pictures::sub_track(file, stop)),
-            PictureForm::Sub(Some(index), file) => pictures::idx_tracks(index, file, stop),
+            PictureForm::Sup(file) => Vec::from_iter(pictures::sup_track(file, effort)),
+            PictureForm::Sub(None, file) => Vec::from_iter(pictures::sub_track(file, effort)),
+            PictureForm::Sub(Some(index), file) => pictures::idx_tracks(index, file, effort),
         };
         let own = |track: pictures::Track| SubTrack {
             language: Some(track.language.clone()).filter(|l| !l.is_empty()),
@@ -259,9 +259,9 @@ fn sub_track(track: Subtitles) -> Option<SubTrack> {
 }
 
 /// The subtitle tracks inside the Matroska or WebM file `source`: a walk through the whole file
-/// (`stop` ends it), so never on the window's thread.
-pub fn inside(source: &Source, stop: &AtomicBool) -> Vec<SubTrack> {
-    let tracks = mkv::subtitle_tracks(source, stop);
+/// (as far as `effort` lasts), so never on the window's thread.
+pub fn inside(source: &Source, effort: &Effort) -> Vec<SubTrack> {
+    let tracks = mkv::subtitle_tracks(source, effort);
     tracks.into_iter().filter_map(sub_track).collect()
 }
 
