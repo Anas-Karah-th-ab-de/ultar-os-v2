@@ -22,7 +22,7 @@ fehlt Einmal erlauben
 foto ohne-frage
 neu
 app settings settings://apps
-pause 3
+warte Installierte Apps :: 20
 foto apps
 lies
 == 9.11 Foto mit Zoom und Selbstauslöser, Galerie
@@ -49,4 +49,19 @@ foto laeuft
 warte Gespeichert :: 12
 foto gespeichert
 root? ffd8ff :: f=$(ls -t /data/ultar/areas/media-pictures/Kamera/* | head -1); ls -la $f; head -c 3 $f | od -An -tx1 | tr -d ' '
+klick Galerie
+warte Zurück zur Kamera :: 10
+foto galerie
+lies
+== 4.1c Video mit Ton
+lege geraet-oberflaeche/avi-ton.sh geraet
+esp J 0
+app camera
+warte selbst gebaut :: 20
+klick =Video
+pause 1
+foto bereit
+klick Galerie @495,0
+pause 2
+foto frage
 lies
