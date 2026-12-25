@@ -8,6 +8,10 @@ use super::launcher::{InstallReply, SERVICE};
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
+/// Error code: somebody else has an app of this id here – another person's App-Builder made it, or
+/// one with another key, also when it was removed and its data kept. The app needs another name.
+pub const ERROR_NAME_TAKEN: u32 = 18;
+
 /// `launcher.install_made` – installs a package this device made. Only the App-Builder may call
 /// it (bus policy).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

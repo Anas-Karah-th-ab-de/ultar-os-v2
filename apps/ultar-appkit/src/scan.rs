@@ -195,3 +195,19 @@ fn watch(stream: &Stream, tell: &SyncSender<Seen>, over: &AtomicBool) -> Option<
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_code_counts_only_when_the_next_picture_shows_the_same() {
+        let mut twice = Twice::default();
+        let code = |text: &str| Some(text.to_owned());
+        assert_eq!(twice.sure(code("4006381333931")), None, "one picture");
+        assert_eq!(twice.sure(code("4006381333937")), None, "another code");
+        assert_eq!(twice.sure(None), None);
+        assert_eq!(twice.sure(code("4006381333931")), None, "not in a row");
+        assert_eq!(twice.sure(code("4006381333931")), code("4006381333931"));
+    }
+}

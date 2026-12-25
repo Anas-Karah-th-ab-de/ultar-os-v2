@@ -122,6 +122,14 @@ neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
 rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "in the cell of a foreign program one user's program signals another user's"
+datei = "kernel/ultar-kern/src/isolation/signals.rs"
+alt = 'user == t.g.iso.cred.uid && user.iter()'
+neu = 'user.iter()'
+rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
 tor = ["KPTI"]
 fehler = "a data page of the user view of the kernel can be executed"
 datei = "kernel/ultar-kern/src/kpti.rs"

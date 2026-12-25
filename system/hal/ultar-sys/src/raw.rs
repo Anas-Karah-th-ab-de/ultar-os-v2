@@ -293,6 +293,17 @@ pub fn ultar_drop_rights(mask: u64) -> Result<(), Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_RIGHTS_DROP, mask as usize, 0, 0, 0]) }).map(|_| ())
 }
 
+/// `prctl` option of the Ultar kernel: programs of one user in a cell may signal each other.
+const PR_ULTAR_CELL_SIGNALS: usize = 0x554c_5213;
+
+/// Lets programs of one user in the caller's cell signal each other, as on Linux. Only inside a
+/// cell and while the caller holds `kill_any`; the programs get no right by it. Other kernels
+/// answer with an error.
+pub fn ultar_cell_signals() -> Result<(), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_CELL_SIGNALS, 0, 0, 0, 0]) }).map(|_| ())
+}
+
 /// `prctl` option of the Ultar kernel: narrow the id window (`lo | hi << 32`).
 const PR_ULTAR_ID_WINDOW: usize = 0x554c_5208;
 /// `prctl` option of the Ultar kernel: the id window, `ENODATA` without one.

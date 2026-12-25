@@ -117,7 +117,7 @@ mobile.power.off = إيقاف التشغيل
 mobile.power.lock = قفل الشاشة
 mobile.power.sign_out = تسجيل الخروج
 mobile.power.sign_out.title = تسجيل الخروج؟
-mobile.power.sign_out.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
+mobile.power.sign_out.text = ستُغلق هذه التطبيقات. التطبيق الذي فيه عمل غير محفوظ يسأل أولاً.
 mobile.power.sign_out.more = {count ->
     [zero] ولا تطبيقات أخرى
     [one] وتطبيق واحد آخر
@@ -127,6 +127,11 @@ mobile.power.sign_out.more = {count ->
    *[other] و{count} تطبيق آخر
 }
 mobile.power.cancel = إلغاء
+mobile.leaving.open = ما زال «{name}» مفتوحاً
+mobile.leaving.stay = البقاء
+mobile.leaving.sign_out = تسجيل الخروج على أي حال
+mobile.leaving.restart = إعادة التشغيل على أي حال
+mobile.leaving.off = إيقاف التشغيل على أي حال
 mobile.mesh.choose = المتابعة على جهاز آخر
 mobile.mesh.choose.hint = اضغط مطوّلاً على تطبيق في التطبيقات الأخيرة ثم اسحب للأعلى لفتح هذه القائمة. يُسأل صاحب الجهاز هناك قبل الفتح.
 mobile.mesh.target.state = يُفتح في الموضع نفسه

@@ -38,6 +38,9 @@ nichts: Der Vorrang beim Dateizugriff ist ein eigenes Recht (`file_admin`).
 | `load_driver` | Kerncode laden; bekommt auch der erste Prozess nicht |
 
 Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich auf einen Nummernbereich.
+Ohne `kill_any` erreicht ein Signal nur den eigenen Prozess und seine Kinder. In der Zelle eines Linux-, Windows- oder Android-Programms erreicht es
+auch dessen übrige Prozesse derselben Kennung, nicht aber den ersten Prozess der Zelle. Das schaltet nur ein, wer die Zelle baut, solange er dort allein
+ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entscheidung E-12).
 
 ## Schutz des Kerns
 

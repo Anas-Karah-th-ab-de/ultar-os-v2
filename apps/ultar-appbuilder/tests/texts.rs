@@ -8,6 +8,13 @@ use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
 use ultar_ui::Size;
 
+fn taken() -> AppError {
+    AppError::NameTaken {
+        name: "Lager".into(),
+        offer: "Lager 2".into(),
+    }
+}
+
 fn all_keys() -> Vec<&'static str> {
     let mut keys = vec![
         "app.appbuilder.name",
@@ -16,6 +23,8 @@ fn all_keys() -> Vec<&'static str> {
         "appbuilder.check",
         "appbuilder.build",
         "appbuilder.install",
+        "appbuilder.rename",
+        "appbuilder.error.name-taken.id",
         "appbuilder.state.idle",
         "appbuilder.state.busy",
         "appbuilder.state.checked",
@@ -35,6 +44,8 @@ fn all_keys() -> Vec<&'static str> {
         AppError::NotChecked,
         AppError::NoLauncher,
         AppError::Refused,
+        AppError::Declined,
+        taken(),
     ] {
         keys.push(e.message_key());
     }
@@ -81,6 +92,7 @@ fn every_phase_builds_in_arabic_and_english() {
         },
         Phase::Installed("acme.notes".into()),
         Phase::Failed(AppError::Refused),
+        Phase::Failed(taken()),
     ];
     for lang in [Lang::Ar, Lang::En] {
         for phase in phases.clone() {
@@ -99,7 +111,8 @@ fn every_phase_builds_in_arabic_and_english() {
             s.issues = vec![Issue::MissingSection("limits"), Issue::BadId];
             s.phase = phase;
             let built = view::build(&mut ui, &s).unwrap();
-            assert_eq!(built.targets.len(), 4);
+            let offers = usize::from(s.offer().is_some());
+            assert_eq!(built.targets.len(), 4 + offers);
         }
     }
 }

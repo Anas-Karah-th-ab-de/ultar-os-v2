@@ -11,9 +11,9 @@ use ultar_appbuilder::agent::{self, Place};
 use ultar_appbuilder::{devkey, package};
 use ultar_bus::messages::appbuilder::{
     AppTemplates, BuildPackage, ChangeApp, CheckProject, InstallPackage, ShowApp, StartApp,
-    ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_TEMPLATE,
+    ERROR_NAME_TAKEN, ERROR_PLACE, ERROR_PLAN, ERROR_REFUSED, ERROR_TEMPLATE,
 };
-use ultar_bus::messages::launcher::{InstallMade, InstallReply};
+use ultar_bus::messages::launcher::{self, InstallMade, InstallReply};
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
 };
@@ -104,9 +104,13 @@ fn serve_launcher(launcher: &Client, asked: Arc<Mutex<Vec<String>>>, refuse: boo
                 std::fs::write(trust.path().join("any.ed25519"), &install.key).unwrap();
                 let package = Path::new(&install.package);
                 assert!(ultar_pkg::verify(package, trust.path()).is_ok());
-                asked.lock().unwrap().push(install.package);
+                asked.lock().unwrap().push(install.package.clone());
                 if refuse {
                     return Err(ErrorCode::Service(7));
+                }
+                // somebody else on the device built an app `local.lager`
+                if install.package.contains("/local.lager-1.") {
+                    return Err(ErrorCode::Service(launcher::ERROR_NAME_TAKEN));
                 }
                 Ok(InstallReply {
                     app: "acme.notes".into(),
@@ -466,6 +470,42 @@ fn the_helper_makes_an_app_from_a_template_and_extends_it() {
         installed.app, "acme.notes",
         "the stand-in launcher's answer"
     );
+}
+
+/// Somebody else on this device built an app of the same name: that is told apart from every other
+/// refusal, and the next name brings an id of its own – any other time a new name changes no id.
+#[test]
+fn an_app_whose_name_is_somebody_elses_gets_another() {
+    let b = bench(false);
+    let start = StartApp {
+        template: "stock".into(),
+        name: "Lager".into(),
+        ..StartApp::default()
+    };
+    let project = b.helper.call(&start, WAIT).unwrap().project;
+    let call = |name: &str| {
+        let change = ChangeApp {
+            project: project.clone(),
+            steps: format!(r#"[{{"op":"rename","name":"{name}"}}]"#),
+            undo: false,
+        };
+        assert!(b.helper.call(&change, WAIT).unwrap().refused.is_empty());
+        let project = project.clone();
+        b.helper.call(&CheckProject { project }, WAIT).unwrap().id
+    };
+    let install = || {
+        let project = project.clone();
+        let built = b.helper.call(&BuildPackage { project }, WAIT).unwrap();
+        let package = built.package;
+        b.helper.call(&InstallPackage { package }, WAIT)
+    };
+    assert_eq!(call("Mein Lager"), "local.lager", "a name alone");
+    assert_eq!(call("Lager"), "local.lager");
+    let refused = install().unwrap_err();
+    assert_eq!(service_error(&refused), Some(ERROR_NAME_TAKEN));
+    assert_eq!(call("Lager 2"), "local.lager-2");
+    assert!(install().is_ok(), "from the same project folder");
+    assert_eq!(call("Lager 3"), "local.lager-2", "it is installed under it");
 }
 
 /// An app from a sheet of the documents: its table and rows; a missing template, a sheet

@@ -22,6 +22,7 @@
 pub mod app;
 pub mod app_helper;
 pub mod app_home;
+pub mod app_leave;
 pub mod app_mesh;
 pub mod click;
 pub mod dialog;
