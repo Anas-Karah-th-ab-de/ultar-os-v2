@@ -143,8 +143,43 @@ warte Lesezeichen entfernt. :: 30
 pause 3
 root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name bookmarks.tsv) && echo noch da || echo weg
 klick =Verlauf
-warte Zeitraum zum Löschen :: 30
+warte Letzte Stunde :: 60
 foto verlauf
+root? 203.0.113.96 :: cat $(find /data/ultar/appdata/browser -name history.tsv)
+klick =Löschen
+pause 3
+root? ^weg$ :: grep -q 203.0.113.96 $(find /data/ultar/appdata/browser -name history.tsv) && echo noch da || echo weg
+klick =Schließen
+# der Tresor nimmt nur Anmeldungen für Seiten mit https; die Seite braucht das Internet
+taste strg+l
+text https://example.com
+taste enter
+warte Example Domain :: 180
+taste f10
+klick =Kennwörter
+klick Neuen Tresor anlegen
+warte Hauptkennwort wiederholen :: 60
+text Probe-Tresor-2026
+klick Hauptkennwort wiederholen @0,28
+text Probe-Tresor-2026
+foto tresor-neu
+klick =Anlegen
+klick Anmeldung für diese Seite sichern
+warte =Benutzername :: 60
+text probe
+klick Kennwort erzeugen
+warte 20 Zeichen :: 60
+klick =Sichern
+warte Die Anmeldung ist im Tresor :: 90
+foto gesichert
+klick =Sperren
+warte =Entsperren :: 60
+text Probe-Tresor-2026
+klick =Entsperren
+warte Benutzernamen einfügen :: 90
+da =probe
+foto entsperrt
+root? ^03d9a29a67fb4bb5 :: od -An -tx1 -N 8 $(find /data/ultar/appdata/browser -name '*.kdbx' | head -1) | tr -d ' \n'
 
 == 7.6a Entwicklerzugang: Schlüssel erlauben und zurücknehmen
 anmelden
