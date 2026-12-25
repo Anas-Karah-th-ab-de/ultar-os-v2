@@ -136,7 +136,12 @@ fn card(name: &str, said: &[Described]) -> Option<NodeCard> {
 
 /// The number of each of `names` among those before it that read the same (0: the first of them).
 pub fn numbers(names: &[DeviceName]) -> Vec<u8> {
-    let before = |i: usize| names[..i].iter().filter(|n| n.reads_like(&names[i])).count();
+    let before = |i: usize| {
+        names[..i]
+            .iter()
+            .filter(|n| n.reads_like(&names[i]))
+            .count()
+    };
     let number = |i| match before(i) {
         0 => 0,
         n => u8::try_from(n + 1).unwrap_or(u8::MAX),

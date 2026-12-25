@@ -252,7 +252,9 @@ impl DesktopApp {
             Ok(Answer::Done | Answer::WifiSaved(_) | Answer::Account(_)) => {}
             Ok(Answer::Outputs(outputs)) => {
                 let tr = &self.shell.tr;
-                let named = outputs.into_iter().map(|o| (o.id, o.name.text(tr), o.active));
+                let named = outputs
+                    .into_iter()
+                    .map(|o| (o.id, o.name.text(tr), o.active));
                 d.svc.set_outputs(named.collect());
                 crate::model::calls::outputs_known(d, now);
             }

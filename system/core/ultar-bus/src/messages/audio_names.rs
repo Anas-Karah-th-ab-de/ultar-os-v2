@@ -141,6 +141,9 @@ mod tests {
         assert!(!of(headset, "", "A").reads_like(&of(headset, "", "B")));
         assert!(!of(headset, "", "A").reads_like(&of(mic, "", "A")));
         let tv = |kind| of(kind, "LG TV", "");
-        assert!(!tv(DeviceKind::Hdmi).reads_like(&tv(headset)), "one says HDMI");
+        assert!(
+            !tv(DeviceKind::Hdmi).reads_like(&tv(headset)),
+            "one says HDMI"
+        );
     }
 }

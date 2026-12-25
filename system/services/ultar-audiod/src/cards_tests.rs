@@ -43,8 +43,7 @@ fn usb(node: &str, (plays, records): (bool, bool), place: &str, more: &str) -> S
 }
 
 const BOTH: (bool, bool) = (true, true);
-const LAPTOP: &str =
-    "[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=lautsprecher\neingang=mikrofon\n";
+const LAPTOP: &str = "[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=lautsprecher\neingang=mikrofon\n";
 
 fn read(names: impl Iterator<Item = Option<DeviceName>>) -> Vec<String> {
     let german = Translator::new(Lang::De);
@@ -63,11 +62,21 @@ fn inputs(cards: &[NodeCard]) -> Vec<String> {
 fn every_device_is_called_by_its_name() {
     let b = Bench::new("names");
     let tv = "[pcm-bild]\nspielt=ja\nnimmt_auf=nein\nausgang=hdmi\nname=LG TV\n";
-    let headset = usb("pcm-usb0", BOTH, "1-2", "hersteller=Logitech\nname=Logi H340\n");
+    let headset = usb(
+        "pcm-usb0",
+        BOTH,
+        "1-2",
+        "hersteller=Logitech\nname=Logi H340\n",
+    );
     let camera = usb("mic-usb1", (false, true), "1-3", "hersteller=Logitech\n");
     let dac = usb("pcm-usb2", (true, false), "1-4", "");
     let cards = b.cards(&[LAPTOP, tv, &headset, &camera, &dac].concat());
-    let play = ["Lautsprecher", "HDMI: LG TV", "Logi H340", "Lautsprecher (USB)"];
+    let play = [
+        "Lautsprecher",
+        "HDMI: LG TV",
+        "Logi H340",
+        "Lautsprecher (USB)",
+    ];
     assert_eq!(outputs(&cards), play);
     // a converter without a microphone is none
     let hear = ["Eingebautes Mikrofon", "Logi H340", "Logitech USB-Mikrofon"];
@@ -98,7 +107,10 @@ fn the_id_stays_with_the_device_and_keeps_its_serial_number() {
     let b = Bench::new("id");
     let one = |node, place, serial| b.cards(&usb(node, BOTH, place, &format!("serie={serial}\n")));
     let at = one("pcm-usb0", "1-2", "S-0815");
-    assert_eq!(at[0].id, format!("usb-046d-0a8f-{:08x}@1-2", short("S-0815")));
+    assert_eq!(
+        at[0].id,
+        format!("usb-046d-0a8f-{:08x}@1-2", short("S-0815"))
+    );
     assert_eq!(short("S-0815"), 0x7c2f_e183, "the same in every version");
     // another number of the node, the same id
     assert_eq!(one("pcm-usb3", "1-2", "S-0815")[0].id, at[0].id);
@@ -106,7 +118,11 @@ fn the_id_stays_with_the_device_and_keeps_its_serial_number() {
     let moved = one("pcm-usb0", "2-1.4", "S-0815");
     assert_ne!(moved[0].id, at[0].id);
     assert_eq!(again(&at[0].id, &moved), Some(&moved[0]));
-    assert_eq!(again(&at[0].id, &one("pcm-usb0", "1-2", "S-4711")), None, "another one");
+    assert_eq!(
+        again(&at[0].id, &one("pcm-usb0", "1-2", "S-4711")),
+        None,
+        "another one"
+    );
     // saved before there was a report: the number of the node
     assert_eq!(again("usb0", &moved), Some(&moved[0]));
     assert_eq!(again("usb1", &moved), None);

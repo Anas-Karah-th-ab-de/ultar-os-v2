@@ -81,8 +81,14 @@ mod tests {
         }
         // a stranger's name: nothing in it is hidden, and one of nothing else is none
         let odd = "Kopf\u{202E}tesd\u{200B}";
-        assert_eq!(name(Lang::De, "usb_headset", odd, "", 0), "Kopf\u{FFFD}tesd\u{FFFD}");
-        assert_eq!(name(Lang::De, "usb_microphone", "\u{200B} \u{7}", "", 0), "USB-Mikrofon");
+        assert_eq!(
+            name(Lang::De, "usb_headset", odd, "", 0),
+            "Kopf\u{FFFD}tesd\u{FFFD}"
+        );
+        assert_eq!(
+            name(Lang::De, "usb_microphone", "\u{200B} \u{7}", "", 0),
+            "USB-Mikrofon"
+        );
     }
 
     #[test]
@@ -92,9 +98,15 @@ mod tests {
         assert_eq!(headset(Lang::En, "Logitech"), "Logitech USB headset");
         assert_eq!(headset(Lang::Ar, "Logitech"), "سماعة رأس USB من Logitech");
         assert_eq!(headset(Lang::De, ""), "USB-Headset");
-        assert_eq!(name(Lang::De, "usb_speakers", "", "", 2), "Lautsprecher (USB) 2");
+        assert_eq!(
+            name(Lang::De, "usb_speakers", "", "", 2),
+            "Lautsprecher (USB) 2"
+        );
         assert_eq!(name(Lang::De, "speakers", "", "", 0), "Lautsprecher");
-        assert_eq!(name(Lang::De, "headphones", "", "", 0), "Kopfhöreranschluss");
+        assert_eq!(
+            name(Lang::De, "headphones", "", "", 0),
+            "Kopfhöreranschluss"
+        );
     }
 
     #[test]
@@ -105,7 +117,10 @@ mod tests {
         for lang in [Lang::Ar, Lang::En, Lang::De] {
             let mut all: Vec<String> = kinds.split(' ').map(|k| name(lang, k, "", "", 0)).collect();
             let n = all.len();
-            assert!(all.iter().all(|t| !t.is_empty() && !t.contains("sound.")), "{all:?}");
+            assert!(
+                all.iter().all(|t| !t.is_empty() && !t.contains("sound.")),
+                "{all:?}"
+            );
             all.sort();
             all.dedup();
             assert_eq!(all.len(), n, "{all:?}");

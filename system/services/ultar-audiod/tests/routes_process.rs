@@ -121,7 +121,8 @@ impl Bench {
         let mut said = "[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=lautsprecher\n".to_owned();
         let mut nodes = vec!["pcm"];
         for [node, socket, name, serial] in usb {
-            said += &format!("[{node}]\nspielt=ja\nnimmt_auf=ja\nkennung=0b0e:0301\nort={socket}\n");
+            said +=
+                &format!("[{node}]\nspielt=ja\nnimmt_auf=ja\nkennung=0b0e:0301\nort={socket}\n");
             said += &format!("name={name}\nserie={serial}\n");
             nodes.push(*node);
         }
@@ -336,7 +337,10 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     };
     run(&mut b, &[jabra("pcm-usb0", "1-2")]);
     let id = b.ask(&Outputs {}).outputs[1].id.clone();
-    assert!(!id.contains("S-1"), "a serial number is nobody's business: {id}");
+    assert!(
+        !id.contains("S-1"),
+        "a serial number is nobody's business: {id}"
+    );
     let done = |outcome| assert_eq!(outcome, AudioOutcome::Done);
     done(b.ask(&SetOutput { id: id.clone() }).outcome);
     done(b.ask(&SetVolume { percent: 35 }).outcome);
@@ -345,7 +349,10 @@ fn the_chosen_headset_is_known_again_in_another_socket() {
     b.headsets(&[]);
     now(&b, &|o| o.id == "card0");
     let absent = b.ask(&Routes {}).absent;
-    assert_eq!((absent.len(), absent[0].name.own.as_str()), (1, "Jabra Link 380"));
+    assert_eq!(
+        (absent.len(), absent[0].name.own.as_str()),
+        (1, "Jabra Link 380")
+    );
 
     // another one of the same kind in its socket, with the number its node had
     b.headsets(&[other, jabra("pcm-usb1", "2-1.4")]);

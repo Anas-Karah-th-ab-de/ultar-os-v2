@@ -14,7 +14,15 @@ pub const MAX_CHARS: usize = 64;
 /// Longest report taken from a driver process (bytes).
 pub const MAX_REPORT: usize = 2048;
 /// What a report may say; any other line is left out.
-const KEYS: [&str; 7] = ["kennung", "ort", "hersteller", "name", "serie", "ausgang", "eingang"];
+const KEYS: [&str; 7] = [
+    "kennung",
+    "ort",
+    "hersteller",
+    "name",
+    "serie",
+    "ausgang",
+    "eingang",
+];
 /// English (United States), the language almost every device has its strings in.
 const ENGLISH: u16 = 0x0409;
 /// Descriptor type of a string.
@@ -25,7 +33,13 @@ pub type Request = (u8, u8, u16, u16, u16);
 
 /// The request for string `index` in `language` (`0, 0`: which languages there are).
 fn string_request(index: u8, language: u16) -> Request {
-    (0x80, 6, u16::from(STRING) << 8 | u16::from(index), language, 255)
+    (
+        0x80,
+        6,
+        u16::from(STRING) << 8 | u16::from(index),
+        language,
+        255,
+    )
 }
 
 /// The UTF-16 units of a string descriptor; none when it is not one.
@@ -34,7 +48,10 @@ fn units(d: &[u8]) -> Vec<u16> {
     if len < 4 || d[1] != STRING {
         return Vec::new();
     }
-    d[2..len].chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect()
+    d[2..len]
+        .chunks_exact(2)
+        .map(|b| u16::from_le_bytes([b[0], b[1]]))
+        .collect()
 }
 
 /// The language to ask in, from string descriptor 0: English where the device has it, else its first.
@@ -46,7 +63,13 @@ fn language(d: &[u8]) -> Option<u16> {
 
 /// `text` as it may stand in one line of the report.
 fn line(text: impl Iterator<Item = char>) -> String {
-    let seen = text.map(|c| if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') { '\u{FFFD}' } else { c });
+    let seen = text.map(|c| {
+        if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+            '\u{FFFD}'
+        } else {
+            c
+        }
+    });
     let cut: String = seen.take(MAX_CHARS).collect();
     String::from(cut.trim())
 }
@@ -65,7 +88,9 @@ pub fn strings(dd: &[u8], mut get: impl FnMut(Request) -> Option<Vec<u8>>) -> [S
     if named == [0; 3] {
         return out;
     }
-    let Some(language) = get(string_request(0, 0)).and_then(|d| language(&d)) else { return out };
+    let Some(language) = get(string_request(0, 0)).and_then(|d| language(&d)) else {
+        return out;
+    };
     for (to, index) in out.iter_mut().zip(named).filter(|(_, index)| *index != 0) {
         if let Some(d) = get(string_request(index, language)) {
             *to = text(&d);
@@ -76,7 +101,10 @@ pub fn strings(dd: &[u8], mut get: impl FnMut(Request) -> Option<Vec<u8>>) -> [S
 
 /// The lines about the device with descriptor `dd` that is plugged in at `place`, with its [`strings`].
 pub fn report(dd: &[u8], place: &str, [maker, name, serial]: &[String; 3]) -> String {
-    let id = |at: usize| dd.get(at..at + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]));
+    let id = |at: usize| {
+        dd.get(at..at + 2)
+            .map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+    };
     let mut out = format!("kennung={:04x}:{:04x}\nort={place}\n", id(8), id(10));
     for (key, value) in [("hersteller", maker), ("name", name), ("serie", serial)] {
         if !value.is_empty() {
@@ -93,7 +121,11 @@ pub fn checked(report: &str, at: &str) -> String {
     for (key, value) in report.lines().filter_map(|l| l.split_once('=')) {
         if KEYS.contains(&key) {
             let value = line(value.chars());
-            out += &if key == "ort" { format!("ort={at}-{value}\n") } else { format!("{key}={value}\n") };
+            out += &if key == "ort" {
+                format!("ort={at}-{value}\n")
+            } else {
+                format!("{key}={value}\n")
+            };
         }
     }
     out
@@ -155,20 +187,31 @@ mod tests {
         let (got, asked) = ask(&device([0, 0, 0]), &[]);
         assert_eq!((got, asked.len()), (Default::default(), 0));
         let (got, asked) = ask(&device([1, 2, 3]), &[None]);
-        assert_eq!((got, asked.len()), (Default::default(), 1), "no answer to the first");
+        assert_eq!(
+            (got, asked.len()),
+            (Default::default(), 1),
+            "no answer to the first"
+        );
         // it has only a name, and that in its own language
         let all = [Some(string(&[0x0407])), None, Some(utf16("Mikrofon"))];
         let (got, asked) = ask(&device([0, 2, 0]), &all);
         assert_eq!(got, ["", "Mikrofon", ""]);
         assert_eq!(asked[1], (0x80, 6, 0x0302, 0x0407, 255));
-        assert_eq!(report(&device([0, 2, 0]), "2", &got), "kennung=046d:0a8f\nort=2\nname=Mikrofon\n");
+        assert_eq!(
+            report(&device([0, 2, 0]), "2", &got),
+            "kennung=046d:0a8f\nort=2\nname=Mikrofon\n"
+        );
     }
 
     #[test]
     fn a_strangers_text_ends_no_line_and_is_cut() {
         let languages = Some(string(&[0x0409]));
-        let ask_name = |d: Vec<u8>| ask(&device([0, 2, 0]), &[languages.clone(), None, Some(d)]).0[1].clone();
-        assert_eq!(ask_name(utf16("A\nserie=1\u{2028}\u{7}B")), "A\u{FFFD}serie=1\u{FFFD}\u{FFFD}B");
+        let ask_name =
+            |d: Vec<u8>| ask(&device([0, 2, 0]), &[languages.clone(), None, Some(d)]).0[1].clone();
+        assert_eq!(
+            ask_name(utf16("A\nserie=1\u{2028}\u{7}B")),
+            "A\u{FFFD}serie=1\u{FFFD}\u{FFFD}B"
+        );
         assert_eq!(ask_name(utf16(&"x".repeat(100))).len(), MAX_CHARS);
         assert_eq!(ask_name(utf16("DAC\0\0junk")), "DAC");
         // half a pair, a length that lies, another descriptor, nothing at all
@@ -181,10 +224,19 @@ mod tests {
     #[test]
     fn of_a_process_only_the_lines_of_a_report_are_taken() {
         let said = "[pcm]\nkennung=1:2\nname=A\u{7}B\nspielt=nein\nausgang=lautsprecher\nserie\n";
-        assert_eq!(checked(said, "0"), "kennung=1:2\nname=A\u{FFFD}B\nausgang=lautsprecher\n");
-        assert_eq!(checked(&format!("name={}", "x".repeat(500)), "0").len(), 5 + MAX_CHARS + 1);
+        assert_eq!(
+            checked(said, "0"),
+            "kennung=1:2\nname=A\u{FFFD}B\nausgang=lautsprecher\n"
+        );
+        assert_eq!(
+            checked(&format!("name={}", "x".repeat(500)), "0").len(),
+            5 + MAX_CHARS + 1
+        );
         let strings = ["L".into(), "H".into(), String::new()];
         let own = report(&device([1, 2, 3]), "2.1", &strings);
-        assert_eq!(checked(&own, "00:14.0"), report(&device([1, 2, 3]), "00:14.0-2.1", &strings));
+        assert_eq!(
+            checked(&own, "00:14.0"),
+            report(&device([1, 2, 3]), "00:14.0-2.1", &strings)
+        );
     }
 }

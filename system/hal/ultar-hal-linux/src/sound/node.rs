@@ -131,12 +131,18 @@ mod tests {
         let nodes: Vec<&str> = all.iter().map(|d| d.node.as_str()).collect();
         assert_eq!(nodes, ["pcm", "pcm-bild", "mic-usb1"]);
         assert_eq!((all[0].plays, all[0].records), (true, true));
-        assert_eq!((&*all[0].plays_to, &*all[0].hears), ("lautsprecher", "mikrofon"));
+        assert_eq!(
+            (&*all[0].plays_to, &*all[0].hears),
+            ("lautsprecher", "mikrofon")
+        );
         assert_eq!((all[1].plays, all[1].records), (true, false));
         assert_eq!((&*all[1].plays_to, &*all[1].name), ("hdmi", "LG TV"));
         let mic = &all[2];
         assert_eq!((mic.plays, mic.records), (false, true));
-        assert_eq!((&*mic.model, &*mic.place, &*mic.serial), ("046d:0a8f", "1-2.1", "01"));
+        assert_eq!(
+            (&*mic.model, &*mic.place, &*mic.serial),
+            ("046d:0a8f", "1-2.1", "01")
+        );
         assert_eq!((&*mic.maker, &*mic.name), ("Logitech", "A=B [pcm]"));
         assert!(described(Path::new("/nonexistent/ton")).is_empty());
         assert_eq!(sections(&"[pcm]\n".repeat(100)).len(), MAX_NODES);
