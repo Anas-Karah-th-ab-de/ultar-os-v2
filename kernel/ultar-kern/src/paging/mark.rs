@@ -16,9 +16,9 @@
 //! waits for ever: who makes one long call after the other would always be back before the scheduler came with the thread
 //! that waits. So a mark that somebody wanted for [`PATIENCE_NS`] stays free for the scheduler for a moment when it is
 //! given back, and one that a thread waited for stays free for it on its way to its call ([`first`]). And who made a long
-//! call while others wanted in lets them go first with all they have ([`GAP_NS`]): a program that touches its pages one
-//! after the other would come forward by one page with each long call of its sibling. All of these are only times: if
-//! nobody comes, everybody may have the mark again, and nothing hangs.
+//! call while others wanted in lets them go first with all they have, for an eighth of the time it took ([`SHARE`]): a
+//! program that touches its pages one after the other would come forward by one page with each long call of its sibling.
+//! All of these are only times: if nobody comes, everybody may have the mark again, and nothing hangs.
 //!
 //! What the mark does not cover is the other cores' cached translations. A page that leaves an
 //! address space shared by threads is therefore not freed at once: it waits until every core in user
@@ -43,8 +43,11 @@ const PATIENCE_NS: u64 = 2_000_000;
 const TURN_NS: u64 = 500_000;
 /// The mark stays free for a thread that waited for it: from the way out to its code until it is back with its call.
 const WAY_NS: u64 = 50_000;
-/// Who held the mark for longer than [`SPIN_NS`] while others wanted it takes it again only when it was free for so long
-/// (short calls that follow each other leave smaller gaps), or by way of the scheduler, after [`SPIN_NS`].
+/// Who held the mark for longer than [`SPIN_NS`] while others wanted it leaves it to them for this part of that time …
+const SHARE: u64 = 8;
+/// … at most for this long …
+const SHARE_MAX_NS: u64 = 2_000_000;
+/// … and as long as they need it: calls that follow each other leave smaller gaps than this.
 const GAP_NS: u64 = 10_000;
 /// The scheduler of any core, in [`Smp::guest`].
 const ANY: usize = usize::MAX;
@@ -125,8 +128,9 @@ impl Smp {
     fn next_goes(&self, s: &Slot, user: bool, first: bool) {
         let (now, since) = (crate::arch::uptime_ns(), self.since.load(Ordering::Relaxed));
         self.freed.store(now, Ordering::Relaxed);
-        if now.saturating_sub(self.taken.load(Ordering::Relaxed)) > SPIN_NS && self.crowded.swap(false, Ordering::Relaxed) {
-            s.last.store(true, Ordering::Relaxed);
+        let held = now.saturating_sub(self.taken.load(Ordering::Relaxed));
+        if held > SPIN_NS && self.crowded.swap(false, Ordering::Relaxed) {
+            s.last.store((held / SHARE).min(SHARE_MAX_NS), Ordering::Relaxed);
         }
         if user && first {
             self.keep_for(crate::percpu::id(), now + WAY_NS);
@@ -240,8 +244,8 @@ struct Slot {
     held: AtomicBool,
     /// the thread waited for the mark and is on its way to its call ([`first`])
     first: AtomicBool,
-    /// it made a long call while others wanted in: they go first now
-    last: AtomicBool,
+    /// it made a long call while others wanted in: they go first now, for so long (ns)
+    last: AtomicU64,
 }
 
 // SAFETY: a slot is only touched by its own core, with interrupts off or from the scheduler loop,
@@ -252,7 +256,7 @@ static SLOTS: [Slot; crate::arch::MAXCPU] = [const { Slot::empty() }; crate::arc
 
 impl Slot {
     const fn empty() -> Slot {
-        Slot { space: UnsafeCell::new(None), held: AtomicBool::new(false), first: AtomicBool::new(false), last: AtomicBool::new(false) }
+        Slot { space: UnsafeCell::new(None), held: AtomicBool::new(false), first: AtomicBool::new(false), last: AtomicU64::new(0) }
     }
 }
 
@@ -285,7 +289,7 @@ fn put(sp: &Arc<AddrSpace>, held: bool) {
     // SAFETY: this core's own slot (see `Slot`); the scheduler put nothing there since `clear`.
     unsafe { *s.space.get() = Some(sp.clone()) };
     s.first.store(false, Ordering::Relaxed);
-    s.last.store(false, Ordering::Relaxed);
+    s.last.store(0, Ordering::Relaxed);
     s.held.store(held, Ordering::Relaxed);
 }
 
@@ -300,17 +304,18 @@ pub fn held() -> bool {
 }
 
 /// Entry into the kernel from user code: waits until no other thread of the address space is in
-/// the kernel, for `ns` at most. `Some(true)`: threads of this address space were told to end
-/// (`proc::quit_if_asked`); `None`: another core still has the mark.
+/// the kernel, for `ns` at most (with [`SPIN_NS`] also for what the thread leaves to the others, [`SHARE`]).
+/// `Some(true)`: threads of this address space were told to end (`proc::quit_if_asked`); `None`: another core still
+/// has the mark.
 pub fn enter(ns: u64) -> Option<bool> {
     let (s, me) = (slot(), crate::percpu::id());
     // SAFETY: this core's own slot (see `Slot`).
     let Some(sp) = (unsafe { (*s.space.get()).as_ref() }) else { return Some(false) };
-    // (only a call or a missing page that can step aside goes last: it waits for [`SPIN_NS`] at most)
-    let last = ns == SPIN_NS && s.last.swap(false, Ordering::Relaxed);
-    let mut start = 0;
+    // (only a call or a missing page, which can step aside, goes last)
+    let last = if ns == SPIN_NS { s.last.swap(0, Ordering::Relaxed) } else { 0 };
+    let (mut start, mut waited) = (0, 0);
     loop {
-        if sp.smp.take(me, last) {
+        if sp.smp.take(me, waited < last) {
             s.held.store(true, Ordering::Relaxed);
             return Some(sp.smp.gone.load(Ordering::Relaxed));
         }
@@ -318,7 +323,9 @@ pub fn enter(ns: u64) -> Option<bool> {
         if start == 0 {
             start = now;
         }
-        if now - start >= ns {
+        waited = now - start;
+        // (if nobody came for the mark, this core may be the one that has to run who waits for it)
+        if waited >= ns && (waited >= last || sp.smp.taken.load(Ordering::Relaxed) < start) {
             return None;
         }
         sp.smp.come();

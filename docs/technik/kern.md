@@ -121,8 +121,8 @@ herunter zu 64 KiB (`fs_long.rs`).
 Von den Fäden eines Programms arbeitet im Kern immer nur einer (`paging/mark.rs`). Schreibt einer lange an einer Datei, wartet ein
 zweiter mit seinem Systemaufruf oder dem Zugriff auf eine fehlende Seite 0,3 ms auf seinem Prozessor und gibt ihn dann her: Er steht wie
 jeder bereite Faden vor dem Aufruf, bis er an der Reihe ist. Wer 2 ms gewartet hat, geht einem Faden vor, der einen langen Aufruf nach
-dem anderen macht. Ein Faden, der nur rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durch null) wartet
-auf der Stelle.
+dem anderen macht, und dieser überlässt den anderen nach jedem davon ein Achtel der Zeit, solange sie etwas vorhaben. Ein Faden, der nur
+rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durch null) wartet auf der Stelle.
 
 ## Belegt und offen
 
