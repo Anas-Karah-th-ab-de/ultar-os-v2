@@ -11,8 +11,8 @@
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
-/// Windows of the same document that each have a copy of their own.
-const SLOTS: u32 = 16;
+/// Copies beside each other: windows of the same document, and tabs without a file.
+const SLOTS: u32 = 64;
 /// The id of documents without a path (new, or handed over open by the picker).
 const UNTITLED: &str = "untitled";
 /// The ending of the lock file beside a copy.
@@ -24,6 +24,8 @@ pub struct Slot {
     base: PathBuf,
     /// Held as long as the window lives (closing the file gives the lock back).
     _lock: File,
+    /// The file system knows locks: nobody else holds the slot.
+    alone: bool,
 }
 
 impl Slot {
@@ -31,14 +33,30 @@ impl Slot {
     pub fn take(base: PathBuf) -> Option<Slot> {
         let path = base.with_extension(LOCK);
         let lock = File::create(&path).ok()?;
-        match lock.try_lock() {
+        let alone = match lock.try_lock() {
             Err(TryLockError::WouldBlock) => return None,
             // a file system without locks: the copy is worth more than the exclusion
-            Ok(()) | Err(TryLockError::Error(_)) => {}
-        }
+            Err(TryLockError::Error(_)) => false,
+            Ok(()) => true,
+        };
         // the window before may have removed the file between the opening and the lock: this
         // lock then keeps nobody away from the slot
-        same_file(&lock, &path).then_some(Slot { base, _lock: lock })
+        (!alone || same_file(&lock, &path)).then_some(Slot {
+            base,
+            _lock: lock,
+            alone,
+        })
+    }
+
+    /// Like [`Slot::take`], but only where a lock really keeps others away.
+    pub fn take_alone(base: PathBuf) -> Option<Slot> {
+        Slot::take(base).filter(|slot| slot.alone)
+    }
+
+    /// The slot's name in its folder ([`named`] finds it again).
+    pub fn name(&self) -> Option<String> {
+        let name = self.base.file_name()?;
+        Some(name.to_string_lossy().into_owned())
     }
 
     /// The slot's file with the ending `ext`.
@@ -119,6 +137,15 @@ fn of_bases<'a>(bases: Vec<PathBuf>, ext: &'a str) -> impl Iterator<Item = Slot>
     bases.into_iter().filter(with_copy).filter_map(Slot::take)
 }
 
+/// The slot called `name` ([`Slot::name`]): `None` when it has no copy (`<slot>.<ext>`) or a
+/// running window owns it.
+pub fn named(dir: &Path, name: &str, ext: &str) -> Option<Slot> {
+    let plain = !name.is_empty() && !name.contains(['/', '.']);
+    let base = plain.then(|| dir.join(name))?;
+    let there = base.with_extension(ext).is_file();
+    there.then_some(base).and_then(Slot::take)
+}
+
 /// A slot without a copy for the document `path`, owned by this window from now on.
 pub fn free(dir: &Path, path: Option<&Path>, ext: &str) -> Option<Slot> {
     std::fs::create_dir_all(dir).ok()?;
@@ -127,16 +154,20 @@ pub fn free(dir: &Path, path: Option<&Path>, ext: &str) -> Option<Slot> {
     bases.find_map(Slot::take)
 }
 
-/// The folder of `app`'s copies: the app's own data (`$XDG_DATA_HOME`, else `~/.local/share`);
-/// `None` when the app has none.
+/// The folder of `app`'s copies, in its [`data_dir`].
 pub fn default_dir(app: &str) -> Option<PathBuf> {
+    Some(data_dir(app)?.join("recover"))
+}
+
+/// The own data of `app` (`$XDG_DATA_HOME`, else `~/.local/share`); `None` when it has none.
+pub fn data_dir(app: &str) -> Option<PathBuf> {
     let var = |k| {
         std::env::var_os(k)
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
     };
     let base = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))?;
-    Some(base.join(app).join("recover"))
+    Some(base.join(app))
 }
 
 #[cfg(test)]
@@ -186,6 +217,26 @@ mod tests {
         std::fs::write(base.with_extension(LOCK), b"").unwrap();
         assert!(!same_file(&open, &base.with_extension(LOCK)), "a new one");
         assert!(Slot::take(base).is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_slot_is_found_again_by_its_name() {
+        let d = dir("named");
+        let one = free(&d, None, "txt").unwrap();
+        assert_eq!(one.name().as_deref(), Some("untitled-0"));
+        assert!(Slot::take_alone(d.join("untitled-0")).is_none(), "held");
+        std::fs::write(one.file("txt"), "x").unwrap();
+        assert!(named(&d, "untitled-0", "txt").is_none(), "held");
+        drop(one);
+        // the window is gone (a crash): the next one finds what it left
+        for not_a_name in ["", "untitled-1", "../named/untitled-0", "untitled-0.txt"] {
+            assert!(named(&d, not_a_name, "txt").is_none(), "{not_a_name:?}");
+        }
+        let two = named(&d, "untitled-0", "txt").unwrap();
+        assert_eq!(std::fs::read_to_string(two.file("txt")).unwrap(), "x");
+        two.remove(&["txt"]);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
         let _ = std::fs::remove_dir_all(&d);
     }
 

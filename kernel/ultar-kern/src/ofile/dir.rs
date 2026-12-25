@@ -103,6 +103,17 @@ impl Drop for OpenDir {
     }
 }
 
+/// The number (`d_ino`) of the entry `name` in the directory at `at`: what `stat` says of it. `listed`: what
+/// the listing brought along (0: nothing).
+fn number(at: &str, name: &str, listed: u64) -> u64 {
+    match name {
+        "." => crate::fs::number(at),
+        ".." => crate::fs::number(&crate::isolation::path::parent(at)),
+        _ if listed != 0 => listed,
+        _ => crate::perm::number(&alloc::format!("{}/{name}", at.trim_end_matches('/'))),
+    }
+}
+
 /// `getdents64`.
 pub fn getdents(fd: u64, buf: u64, count: u64) -> i64 {
     let dir = with(|p| match p.fd(fd).map(|d| &d.kind) {
@@ -122,10 +133,10 @@ pub fn getdents(fd: u64, buf: u64, count: u64) -> i64 {
     let total = list.len() + 2;
     let mut pos = dir.pos.load(Ordering::SeqCst);
     while pos < total {
-        let (name, kind) = match pos {
-            0 => (".", Kind::Dir),
-            1 => ("..", Kind::Dir),
-            i => (list[i - 2].name.as_str(), list[i - 2].kind),
+        let (name, kind, ino) = match pos {
+            0 => (".", Kind::Dir, 0),
+            1 => ("..", Kind::Dir, 0),
+            i => (list[i - 2].name.as_str(), list[i - 2].kind, list[i - 2].ino),
         };
         let len = (19 + name.len() + 1 + 7) & !7;
         if out.len() + len > count {
@@ -134,7 +145,7 @@ pub fn getdents(fd: u64, buf: u64, count: u64) -> i64 {
         let from = out.len();
         out.resize(from + len, 0);
         let r = &mut out[from..];
-        r[0..8].copy_from_slice(&crate::syscall::ino(&alloc::format!("{at}/{name}")).to_le_bytes());
+        r[0..8].copy_from_slice(&number(&at, name, ino).to_le_bytes());
         r[8..16].copy_from_slice(&((pos + 1) as u64).to_le_bytes());
         r[16..18].copy_from_slice(&(len as u16).to_le_bytes());
         r[18] = kind as u8;

@@ -89,8 +89,10 @@ pub trait BlockDev: Send {
     fn gone(&self) -> bool {
         false
     }
-    /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
-    /// `None` where the driver does not know one (`/proc/ultar/ident`).
+    /// Serial number of a disk built into this machine, as it reported it at its start (NVMe
+    /// Identify Controller, ATA IDENTIFY), for `/proc/ultar/ident`. `None` on purpose for USB and
+    /// SD, which move from one machine to another, and for virtio-blk, whose number the host makes
+    /// up: none of them says which machine this is.
     fn serial(&self) -> Option<String> {
         None
     }
@@ -118,7 +120,7 @@ pub fn read_dev(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, buf: &mut [
         return v.read(bl, lba, buf);
     }
     match dev.mapping() {
-        None => dev.read(lba, buf),
+        None => crate::diskstat::read(dev.as_mut(), disk, lba, buf),
         Some(m) => m.read(bl, lba, buf),
     }
 }
@@ -144,7 +146,7 @@ fn write_as(bl: &mut [Box<dyn BlockDev>], disk: usize, lba: u64, data: &[u8], ne
     // reader cannot put the old content back in between, `ext4::CACHE`)
     crate::ext4::disk_written(disk, lba, data.len(), dev.sector_size());
     match dev.mapping() {
-        None => dev.write(lba, data),
+        None => crate::diskstat::write(dev.as_mut(), disk, lba, data),
         Some(m) => m.write(bl, lba, data, new),
     }
 }

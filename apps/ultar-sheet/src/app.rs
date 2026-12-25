@@ -98,6 +98,8 @@ pub struct SheetApp {
     pub(crate) pointer: Pointer,
     pub(crate) upkeep: Upkeep,
     pub(crate) waiting: Waiting,
+    /// The print dialog (`crate::print`).
+    pub(crate) print: ultar_printing::Printing,
 }
 
 /// The mouse and the modifier keys.
@@ -173,6 +175,7 @@ impl SheetApp {
                 title_version: 0,
             },
             waiting: Waiting::default(),
+            print: ultar_printing::Printing::default(),
         };
         app.rebuild().map_err(|e| format!("{e:?}"))?;
         let title = app.title();
@@ -362,6 +365,7 @@ impl SheetApp {
                 _ => self.focus_grid(),
             }
         }
+        self.print.rebuilt(&mut self.ui)?;
         self.toggles = self.toggle_signature();
         self.refresh()
     }
@@ -409,7 +413,7 @@ impl SheetApp {
         if self.state != State::Ready {
             return Ok(());
         }
-        if self.toggle_signature() != self.toggles && self.ask.is_none() {
+        if self.toggle_signature() != self.toggles && !self.asking() {
             return self.rebuild();
         }
         self.sync_bars()?;
@@ -478,6 +482,9 @@ impl SheetApp {
 impl SheetApp {
     /// The window asked to close: `Out::Close` now, or after the answer to "save changes?".
     pub fn close_requested(&mut self) -> Result<(), UiError> {
+        if self.leave_print()? {
+            return Ok(());
+        }
         if !self.core.book.dirty() {
             // a copy that was offered and not answered waits for the next start
             match self.ask {

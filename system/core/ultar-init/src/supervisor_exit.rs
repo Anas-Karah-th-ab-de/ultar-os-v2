@@ -35,11 +35,10 @@ fn after_failure(restart: Restart, pause: Option<Duration>, now: Instant) -> Uni
 /// service that nobody needs is at rest until something wakes it.
 fn end_mark(unit: &Unit, exit: Exit) -> String {
     let life = &unit.spec.life;
-    let by_itself = unit.state == UnitState::Running && exit == Exit::Code(0);
     match &life.description {
         Some(what) if life.oneshot => format!(" one-time step done: {what}"),
         None if life.oneshot => " one-time step done".to_owned(),
-        _ if by_itself && life.idle_stop.is_some() => " at rest".to_owned(),
+        _ if unit.goes_to_rest(exit) => " at rest".to_owned(),
         _ => String::new(),
     }
 }
@@ -130,7 +129,7 @@ impl Supervisor {
         let Some(unit) = self.units.get_mut(name) else {
             return;
         };
-        unit.last_exit = Some(exit);
+        unit.note_end(exit);
         let ok = exit == Exit::Code(0);
         let failing = std::mem::take(&mut unit.failing);
         let requested = matches!(unit.state, UnitState::Stopping { .. }) && !failing;

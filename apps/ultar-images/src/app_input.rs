@@ -10,6 +10,9 @@ use ultar_ui::Point;
 impl ImagesApp {
     /// A touch on the picture: one finger moves it, two zoom it around the point between them.
     pub fn touch(&mut self, event: Event) -> Result<(), UiError> {
+        if self.print.is_open() {
+            return Ok(());
+        }
         if let Event::TouchDown { pos, .. } = event {
             let r = self.rect();
             let inside = r.is_some_and(|r| {
@@ -20,8 +23,8 @@ impl ImagesApp {
             }
             self.text.pressed = Some(pos);
         }
-        let single = self.pinch.is_none();
-        let Some(gesture) = self.touches.handle(&event) else {
+        let single = self.hands.pinch.is_none();
+        let Some(gesture) = self.hands.touches.handle(&event) else {
             return match event {
                 // a tap on a line of text copies it, as a click does
                 Event::TouchUp { pos, .. } if single => self.text_click(pos),
@@ -39,15 +42,15 @@ impl ImagesApp {
             }
             Gesture::PinchStart => {
                 // the finger that moved the picture is part of the pinch now
-                (self.drag, self.text.pressed) = (None, None);
-                let at = self.touches.middle().unwrap_or_default();
+                (self.hands.drag, self.text.pressed) = (None, None);
+                let at = self.hands.touches.middle().unwrap_or_default();
                 let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
                 let point = self.view.under(size, area, at);
-                self.pinch = Some((self.view.scale(size, area), point));
+                self.hands.pinch = Some((self.view.scale(size, area), point));
                 Ok(())
             }
             Gesture::PinchMove { start, dist } => {
-                let (Some((zoom, point)), Some(at)) = (self.pinch, self.touches.middle()) else {
+                let (Some((zoom, point)), Some(at)) = (self.hands.pinch, self.hands.touches.middle()) else {
                     return Ok(());
                 };
                 let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
@@ -56,7 +59,7 @@ impl ImagesApp {
                 self.redraw()
             }
             Gesture::PinchEnd => {
-                self.pinch = None;
+                self.hands.pinch = None;
                 // the bar names the zoom
                 self.rebuild()
             }
@@ -68,6 +71,12 @@ impl ImagesApp {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
+        if self.print.is_open() {
+            return Ok(());
+        }
+        if modifiers.ctrl && matches!(key, Key::Char('p' | 'P')) {
+            return self.command(Command::Print);
+        }
         if modifiers.ctrl || modifiers.alt {
             return Ok(());
         }
@@ -91,6 +100,9 @@ impl ImagesApp {
 
     /// Pointer input: dragging moves a picture larger than the window, the wheel zooms.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
+        if self.print.is_open() {
+            return Ok(());
+        }
         let inside = |app: &mut ImagesApp, pos: Point| {
             app.rect().is_some_and(|r| {
                 pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
@@ -101,26 +113,26 @@ impl ImagesApp {
                 pos,
                 button: PointerButton::Primary,
             } if inside(self, pos) => {
-                self.drag = Some(pos);
+                self.hands.drag = Some(pos);
                 self.text.pressed = Some(pos);
             }
             Event::PointerMove { pos } => {
-                let (Some(from), Some(size), Some(area)) = (self.drag, self.size(), self.area())
+                let (Some(from), Some(size), Some(area)) = (self.hands.drag, self.size(), self.area())
                 else {
                     return Ok(());
                 };
                 let s = self.ui.env().scale;
                 self.view
                     .move_by((pos.x - from.x) * s, (pos.y - from.y) * s, size, area);
-                self.drag = Some(pos);
+                self.hands.drag = Some(pos);
                 return self.redraw();
             }
             Event::PointerUp { pos, .. } => {
-                self.drag = None;
+                self.hands.drag = None;
                 // a press that did not move is a click: on a line of text it copies the line
                 return self.text_click(pos);
             }
-            Event::PointerLeave => self.drag = None,
+            Event::PointerLeave => self.hands.drag = None,
             Event::Scroll { pos, lines } if inside(self, pos) && lines != 0.0 => {
                 let command = if lines < 0.0 {
                     Command::ZoomIn

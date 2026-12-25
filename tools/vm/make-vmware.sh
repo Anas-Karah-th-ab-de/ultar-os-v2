@@ -39,6 +39,8 @@
 # TREE_ONLY=1 stops after the system tree (out/vmware/<name>-tree, no kernel, no medium, no account), with
 # BIN=<programs of another target> and TOOL_BIN=<host programs> (upkg-keygen, upkg-sign run here); it served the
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
+# KERN_LAB=<efi>, LOADER_LABOR=<efi>, UVERITY_MK=<program> (tools/kern-test/vorbau.sh): the laboratory kernel, loader and signing
+# program of the private VMware image already built. Never taken for an installation image.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # LICENCE_TEXTS (1: a missing licence text of a part of others stops the build),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
@@ -102,7 +104,9 @@ trap cleanup EXIT
 
 # 1) Programs
 echo "== 1/5 build"
-if [ -z "$TREE_ONLY" ]; then
+VORGEBAUT=""
+if [ -z "${TREE_ONLY}${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ] && [ -n "${KERN_LAB:-}" ] && [ -n "${LOADER_LABOR:-}" ]; then VORGEBAUT=1; fi
+if [ -z "$TREE_ONLY" ] && [ -z "$VORGEBAUT" ]; then
   # verified start (OFFEN-PLAN 7.3a): the installation image and the update get the release kernel (a slot needs a
   # verity area signed on the release server); the private VMware image of step 3 is signed here with the open
   # development key and gets the laboratory kernel that trusts it (feature verity-labor, never published)
@@ -115,6 +119,7 @@ if [ -z "$TREE_ONLY" ]; then
   LOADER_FEATURES=$LOADER_FEATURES env -u CARGO_TARGET_DIR bash scripts/build-loader.sh >"$W/build-loader.log" 2>&1 || { tail -20 "$W/build-loader.log"; fail "loader build"; }
 fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+[ -z "$VORGEBAUT" ] || KERNEL=$KERN_LAB
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
 # ... and never the kernel of the test image with its console (feature konsole, OFFEN-PLAN 3.7c)
@@ -125,6 +130,7 @@ if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ];
   DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh "$KERNEL" || fail "kernel built with displaylink (GPL)"
 fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
+[ -z "$VORGEBAUT" ] || LOADER=$LOADER_LABOR
 if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   LADER_LABOR=0 bash tools/release/check-loader.sh "$LOADER" || fail "loader built with labor"
 fi
@@ -139,7 +145,7 @@ else
 fi
 PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
 # the services the shell talks to (wave 8) and the app launcher
-PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch"
+PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-stampd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch"
 # apps from other systems (docs/FREMD-APPS.md): the service; its Wayland bridge goes to its own directory below
 # and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
@@ -166,7 +172,7 @@ PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
-SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch agentd voiced llmbus modeld llmcloud llm foreign camerad"
+SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd stampd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch agentd voiced llmbus modeld llmcloud llm foreign camerad"
 # drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
@@ -211,20 +217,10 @@ source tools/vm/system-apps.sh
 system_apps "" "$EDITION"   # no language: the launcher gives each app the person's
 APPS=$SYSTEM_APPS
 if [ -z "${BIN:-}" ]; then
-  # ULTAR_BAUPFAD_TARGET=<dir>: these programs in a target directory of their own. On a runner that keeps target/
-  # the kernel tests build the same crates with other RUSTFLAGS (-C target-feature=+crt-static alone); in one
-  # directory each build undid the other and everything was compiled again. Unset: as before (release, reproducible).
-  TD=(); [ -n "${ULTAR_BAUPFAD_TARGET:-}" ] && TD=(env CARGO_TARGET_DIR="$ULTAR_BAUPFAD_TARGET")
-  # SOURCE_DATE_EPOCH, also outside a release: without it llama.cpp's cmake takes AVX2, FMA and F16C for granted, and
-  # the image's ultar-llm ends with SIGILL on a processor without them (OFFEN-PLAN 3.17)
-  RUSTFLAGS=$BAUPFAD_RUSTFLAGS SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)} "${TD[@]}" \
-    cargo build --locked --release --target x86_64-unknown-linux-gnu \
-    -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
-    -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-docsign -p ultar-print -p ultar-audiod -p ultar-mediad \
-    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber -p ultar-taskd -p ultar-folderwatch \
-    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-manual -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
-    >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
-  BIN="${ULTAR_BAUPFAD_TARGET:-${CARGO_TARGET_DIR:-target}}/x86_64-unknown-linux-gnu/release"
+  # one list and one build with the gates of the kernel chain (tools/kern-test/vorbau.sh), tools/vm/programme.sh
+  source tools/vm/programme.sh
+  abbild_programme "$SESSION_CRATE" >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
+  BIN=$ABBILD_BIN
 fi
 TOOL_BIN=${TOOL_BIN:-$BIN}
 for p in $PROGRAMS; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
@@ -684,7 +680,7 @@ mcopy -i "$W/install.fat" "$W/marker" ::/ultar-installer
 # more room for the certificate table
 cp "$KERNEL" "$W/kernel-slot.efi"; cp "$KERNEL" "$W/rescue.efi"
 if [ -z "$INSTALLER_IMG" ] || [ "${LABOR:-0}" = 1 ]; then
-  VMK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
+  VMK=${UVERITY_MK:-${CARGO_TARGET_DIR:-target}/release/uverity-mk}
   "$VMK" kern-sign --image "$W/kernel-slot.efi" --role kernel --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "kernel signature (laboratory)"
   "$VMK" kern-sign --image "$W/rescue.efi" --role rescue --version "$ROLLBACK_INDEX" --key system/core/ultar-secure/keys/verity-dev.secret >/dev/null || fail "RESCUE.EFI signature (laboratory)"
 else

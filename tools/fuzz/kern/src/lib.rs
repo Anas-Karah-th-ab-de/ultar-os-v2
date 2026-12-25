@@ -78,6 +78,12 @@ pub mod hid;
 #[cfg(test)]
 mod hid_tests;
 
+/// Device modules of the kernel with tests of their own.
+#[cfg(test)]
+mod devices;
+#[cfg(test)]
+pub use devices::{iommu, pci};
+
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
 
@@ -102,6 +108,15 @@ pub mod driver {
         fn name(&self) -> String;
         fn mac(&self) -> [u8; 6];
         fn link(&self) -> Option<bool>;
+    }
+
+    /// A driver of the kernel (`driver.rs` `Driver`, the part the modules in devices.rs use).
+    #[cfg(test)]
+    pub trait Driver: Sync {
+        fn name(&self) -> &'static str;
+        fn origin(&self) -> &'static str;
+        fn matches(&self, d: &crate::pci::PciDev) -> bool;
+        fn probe(&self, d: &crate::pci::PciDev) -> Result<()>;
     }
 
     /// The network cards (index + 2 = interface index).
@@ -190,11 +205,37 @@ pub mod driver {
     }
 }
 
-/// The clock and the slot of the kernel: a system that is not on trial, time stands still.
+/// The clock and the slot of the kernel: a system that is not on trial, time stands still – but for the time
+/// stamp counter, which a test sets.
 pub mod arch {
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static TSC: AtomicU64 = AtomicU64::new(1);
     /// Milliseconds since the start.
     pub fn uptime_ms() -> u64 {
         0
+    }
+    /// The time stamp counter runs at 1 GHz.
+    pub fn tsc_khz() -> u64 {
+        1_000_000
+    }
+    /// See [`set_rdtsc`].
+    pub fn rdtsc() -> u64 {
+        TSC.load(Relaxed)
+    }
+    /// The time stamp counter stands at `t` now.
+    pub fn set_rdtsc(t: u64) {
+        TSC.store(t, Relaxed);
+    }
+
+    /// Waits: nothing to wait for here.
+    #[cfg(test)]
+    pub fn sleep_us(_us: u64) {}
+}
+/// Bookkeeping of processor time (`acct.rs`).
+pub mod acct {
+    /// Time stamp ticks in nanoseconds.
+    pub fn ns(ticks: u64) -> u64 {
+        ticks
     }
 }
 /// See [`arch`].
@@ -207,6 +248,10 @@ pub mod bootslot {
 
 /// Memory the kernel may refuse.
 pub mod mem {
+    /// Bytes of a page.
+    #[cfg(test)]
+    pub const PAGE: u64 = 4096;
+
     /// `n` zero bytes, or `None` above [`crate::MEMORY_LIMIT`].
     pub fn try_vec(n: usize) -> Option<alloc::vec::Vec<u8>> {
         (n <= crate::MEMORY_LIMIT).then(|| alloc::vec![0u8; n])
@@ -328,3 +373,10 @@ pub mod userns;
 
 #[cfg(test)]
 mod userns_tests;
+
+/// How processor time is divided among groups (`kernel/ultar-kern/src/groups/share.rs`), unchanged, with a small
+/// tree around it; tested under a model of the scheduler (`share_tests.rs`).
+#[cfg(test)]
+mod groups;
+#[cfg(test)]
+mod share_tests;

@@ -103,13 +103,12 @@ fn the_open_and_find_buttons_work_without_a_keyboard() {
     let mut e = editor(None, &a);
     click(&mut e, "editor.open");
     assert!(e.take_out().contains(&Out::PickOpen), "the picker is asked");
-    // with unsaved changes "Open" asks about them first, as Ctrl+O does
+    // with unsaved changes too, as Ctrl+O does: they stay in their tab
     type_text(&mut e, "نص");
     click(&mut e, "editor.open");
-    assert!(asking(&e));
-    assert!(!e.take_out().contains(&Out::PickOpen));
-    click(&mut e, "editor.ask.discard");
+    assert!(!asking(&e));
     assert!(e.take_out().contains(&Out::PickOpen));
+    assert_eq!(e.doc.buffer.text, "نص");
     // "Find" opens find and replace
     click(&mut e, "editor.find");
     assert!(asking(&e));

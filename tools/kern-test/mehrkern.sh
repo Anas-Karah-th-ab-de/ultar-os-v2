@@ -12,7 +12,7 @@ L="$(mktemp)"; trap 'rm -f "$L"' EXIT
 # as many threads as the host has processors, at most 4, at least 2: on a hosted runner with 2 processors (from
 # 12.12.2026) 4 virtual cores share 2 real ones and the gain stops at x1.9 – that measures the host, not the kernel
 N=$(nproc); N=$(( N > 4 ? 4 : N < 2 ? 2 : N ))
-SMP=$N MEM=1024 WAIT="${WAIT:-300}" timeout 600 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/mehrkern $N" "/bin/fadentest 50" "/bin/schlaftest" "/bin/schlaftest wecker" "cat /proc/ultar/gruppen" > "$L" 2>&1 || true
+SMP=$N MEM=1024 WAIT="${WAIT:-300}" timeout 600 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "/bin/mehrkern $N" "/bin/fadentest 50" "/bin/schlaftest" "/bin/schlaftest wecker" "cat /proc/ultar/gruppen" > "$L" 2>&1 || true
 fail=0
 grep -aq "MEHRKERN: ALLES OK" "$L" || { echo "FAIL  MEHRKERN"; grep -a "MEHRKERN\|\[proc\]\|\[smp\]" "$L" | tail -12; fail=1; }
 grep -aq "faeden: .* kB verloren" "$L" || { echo "FAIL  fadentest after mehrkern"; fail=1; }

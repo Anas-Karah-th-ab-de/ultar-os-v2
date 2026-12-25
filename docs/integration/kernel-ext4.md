@@ -21,6 +21,7 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 | `kernel/ultar-kern/src/ext4/journal.rs` | jede Änderung als Transaktion im Journal, Nachholen beim Einhängen, Leeren nach Ruhe (7.35 (a)) |
 | `kernel/ultar-kern/src/ofile/node.rs`, `ofile/again.rs`, `ofile/dir.rs`, `filemap.rs`, `flock.rs` | Deskriptoren, Abbildungen und Sperren stehen für die Datei, nicht für ihren Pfad |
 | `kernel/ultar-kern/src/fs_sync.rs` | `sync`, `fsync` eines Verzeichnisses, Leeren der Journale nach Ruhe und vor dem Ausschalten |
+| `kernel/ultar-kern/src/fs_turns.rs`, `fs_long.rs`, `proc/between.rs` | die Sperre aller Dateisysteme mit Vortritt, große Zugriffe in Stücken, was zwischen zwei Stücken fällig ist (3.12, 7.35) |
 | `kernel/ultar-kern/src/ext4/dx.rs` | neue Namen in indizierten (HTree-)Verzeichnissen: Weg durch den Index, Blatt teilen, Indexblöcke, Index entfernen (3.15) |
 | `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `blockmap` (Blocknummern bis drei Ebenen tief lesen und schreiben), `inline` (Inhalt im Inode finden und herausnehmen), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`), `journal` (Aufbau des Journals, JBD2: Transaktion schreiben, nachholen) |
 | `tools/fuzz/kern` (`writer_tests.rs`, `old_tests.rs`, `inline_tests.rs`, `sparse_tests.rs`, `journal_tests.rs`, `hold_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
@@ -68,6 +69,24 @@ Grenzen: ein Dateisystem ohne Journal (`^has_journal`, unter 512 Journalblöcken
 geschrieben; eine Änderung über mehr als ein Viertel des Journals (eine Datei über Tausende Blockgruppen) geht in mehreren
 Transaktionen, ein Stromausfall dazwischen lässt belegte Blöcke ohne Besitzer; was vor dem 23.12.2026 an solchen Resten
 entstand, räumt nur `e2fsck -fy` auf. Schreibfehler im Journal: das Dateisystem ist ab da nur lesbar (`EIO`).
+
+**Neue Blöcke in einem Durchgang (`journal.rs` `put_new`).** Daten einer neuen oder gewachsenen Datei gehen in Blöcke, die
+noch niemand nennt, und der Commit flusht, bevor ein Name auf sie zeigt. Auf einer Datenpartition mit Prüfsummen brauchen
+sie darum die Reihenfolge Marke – Flush – Daten nicht (`driver::write_new`, `ultar_integritaet::schreiben_neu`;
+`installer-boot.md`, „Checksum per block“): Daten und Marken gehen zusammen hinaus. Nach einem Stromausfall vor dem Commit
+sind höchstens Blöcke unlesbar, die frei sind. Ohne Journal, und für alles, was an seinem Ort überschrieben wird, bleibt der
+geordnete Weg. Beleg: `tools/fuzz/kern` `journal_tests.rs` füllt nach jedem Abbruch die „neuen“ Sektoren mit Rauschen
+(63 Tests, 25.12.2026, Linux).
+
+**Wer zuerst darf (`fs_turns.rs`, 25.12.2026).** Eine Sperre (`MOUNTS`) deckt alle eingehängten Dateisysteme; wer liest oder
+schreibt, hält sie, solange die Platte arbeitet. Als einfache Drehsperre gewann, wer sie zurückgab und sofort wieder nahm: am
+G1 antwortete „Dateien“ während eines großen Schreibvorgangs erst nach 19,3 s, 300 `stat`-Prozesse brauchten 21,9 statt 2,0 s
+(24./25.12.2026). Jetzt hält ein großer Zugriff sie höchstens für 1 MiB (Wechselplatten 256 KiB) und tritt dazwischen zurück
+(`give_way`): vor denen, die warten, und vor denen, die binnen 300 µs nachkommen, höchstens 5 ms je Stück. Das gilt fürs
+Lesen großer Dateien (`bigfile.rs`), das Speichern beim Schließen (`fs_long.rs` `store_ext4`, `store_rw`), das Überschreiben und
+Anhängen (`fs_piece.rs`) und das stückweise Schreiben (`spool.rs`, Stücke zu 4 statt 32 MiB). Zwischen zwei Stücken holt
+`proc/between.rs` nach, was der Systemaufruf mit gesperrten Unterbrechungen aufhielt: wartende Unterbrechungen, auf Kern 0
+Tastatur, Zeiger und Netz.
 
 **Umbenennen (`rename_file`).** Mit Journal wandert nur der Name, in einer Transaktion: eine Datei jeder Größe sofort, nach
 einem Stromausfall der alte oder der neue Stand. Vorher wurde die Datei ganz gelesen und neu geschrieben (über 2 GiB

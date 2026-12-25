@@ -9,7 +9,8 @@
 # ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
 # PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
 # Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of
-# make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there).
+# make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when it is not there), or
+# AREA_TAR=<dir> with it as linux.tar and mousepad.deb (vorbau.sh fremdbereich).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 PARTS="${PARTS:-funktion auswahl zweites kaputt voll absturz speicher neustart laden dienste ton kamera rechte}"
@@ -69,11 +70,11 @@ cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.r
 python3 tools/kern-test/rar_satz.py "$WORK/apptest/daten/downloads" >/dev/null
 if part fremd; then
   AREA="${AREA:-out/foreign-linux}"
-  if [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; then
+  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; }; then
     root=(); [ "$(id -u)" = 0 ] || root=(sudo -n)
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
-  cp "$AREA/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
   cp tools/foreign/geraet-fremd.sh "$WORK/apptest/"; cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
   export FREMD_DISK="$WORK/fremd.img"
   bash tools/kern-test/foreign-platte.sh "$FREMD_DISK" fremd/data/foreign "$AREA"

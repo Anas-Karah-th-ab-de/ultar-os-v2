@@ -174,6 +174,10 @@ def index_store(set_dir, out, commit, tool, previous):
         e.setdefault("release", prev["tag"])
         files[n] = e
         print("GH-DELIVER: %s stays in %s" % (n, e["release"]))
+        if n.endswith(".uap"):   # its SBOM and provenance stay with it (nachweis.py)
+            for k, own in prev["files"].items():
+                if k.startswith("nachweise/%s." % n[:-4]):
+                    files[k] = {"release": prev["tag"], **own}
     tag = "store-" + now().strftime("%Y%m%d-%H%M%S")
     write_index(out, {"kind": "store", "tag": tag, "commit": commit, "files": files})
 

@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 24.12.2026 (Verluste nennen und Original behalten, gemeinsame Formeln, Farben des Designs, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) / 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Drucken; Zweig `offen/w4-medien`, Linux) / 24.12.2026 (Verluste nennen und Original behalten, gemeinsame Formeln, Farben des Designs, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) / 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -146,6 +146,9 @@ hält seine Wiederherstellungskopie unter eigener Sperre; vorher überschrieb ei
    `make_rich.py`). Keine wurde von Excel selbst gespeichert.
 - Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
 - Jede Arbeitsmappe wird in einem eigenen Faden gelesen, auch die aus der Systemauswahl (`take_picked`).
+- **Drucken** (Strg+P, „Drucken“; am Handy unter „Werkzeuge“): der benutzte Teil des gezeigten Blatts, auch ungespeichert und mit
+  der laufenden Eingabe (`paper.rs`, `print.rs`). Zu breit: quer, dann verkleinert bis 60 %, dann auf weiteren Seiten; fixierte
+  Zeilen und Spalten auf jeder Seite; eine Zahl, die nicht passt, als `###`. Dialog und Grenzen: `ultar-print.md`.
 - `HEUTE()` und `JETZT()` rechnen in der Zeitzone der Person (`ULTAR_ZONE` vom Starter), gelesen beim Start.
 
 ## Prüfung

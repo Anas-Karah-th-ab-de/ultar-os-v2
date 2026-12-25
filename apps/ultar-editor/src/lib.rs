@@ -11,10 +11,12 @@
 //! | [`place`] | where a URI or a new document lives in the cell's areas |
 //! | [`keys`] | what a key does to the document |
 //! | [`find`] | find and replace, forgiving for Arabic |
+//! | [`recover`], [`session`] | copies of unsaved text, the tabs the next start brings back |
 //! | [`app`] | the window: tool bar, text, status line, dialogs |
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
 mod colors;
@@ -24,3 +26,4 @@ pub mod i18n;
 pub mod keys;
 pub mod place;
 pub mod recover;
+pub mod session;

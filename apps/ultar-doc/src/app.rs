@@ -62,6 +62,8 @@ pub(crate) struct Io {
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
     pub(crate) rich: Option<(String, Vec<Block>)>,
+    /// The print dialog (`crate::print`).
+    pub(crate) print: ultar_printing::Printing,
 }
 
 /// The state of the pointer and of vertical caret movement.
@@ -218,7 +220,7 @@ impl App {
 
     /// The text has the keyboard (the window routes keys to it only then).
     pub fn text_focused(&self) -> bool {
-        self.ask.is_none() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
+        !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
     }
 
     // ---- the tree ----------------------------------------------------------
@@ -244,7 +246,7 @@ impl App {
                 .cross(CrossAlign::Center)
                 .wrap(),
         )?;
-        for cmd in commands::shown(class) {
+        for cmd in self.offered(commands::shown(class)) {
             let on = self.doc.is_on(cmd);
             let mut b = Button::new(Label::key(commands::key(cmd))).toggled(on);
             if cmd == Cmd::Save {
@@ -275,11 +277,18 @@ impl App {
         if self.ask.is_none() {
             let _ = self.ui.focus(text);
         }
+        self.io.print.rebuilt(&mut self.ui)?;
         self.memo.fmt_key = self.doc.format_key();
         self.buttons()?;
         self.memo.lay_key = None;
         self.status()?;
         self.draw()
+    }
+
+    /// The commands of `list` this window can do ("Print" needs the print service).
+    pub(crate) fn offered(&self, mut list: Vec<Cmd>) -> Vec<Cmd> {
+        list.retain(|c| *c != Cmd::Print || self.io.print.offered());
+        list
     }
 
     fn buttons(&mut self) -> Result<(), UiError> {
@@ -552,6 +561,9 @@ impl App {
 
     /// The window was asked to close.
     pub fn close_requested(&mut self) -> Result<(), UiError> {
+        if self.leave_print()? {
+            return Ok(());
+        }
         if !self.doc.dirty() {
             // a copy that was offered and not answered waits for the next start
             match self.ask {
@@ -581,6 +593,10 @@ impl App {
     /// The actions of the widget tree.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for a in actions {
+            // (it lies above a question that came up meanwhile)
+            if self.print_action(&a)? {
+                continue;
+            }
             if self.ask.is_some() {
                 self.dialog_action(&a)?;
                 continue;

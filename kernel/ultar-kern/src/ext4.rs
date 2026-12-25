@@ -499,23 +499,25 @@ impl Ext4 {
         String::from_utf8_lossy(&d).into_owned()
     }
 
-    /// Target of the symbolic link at `path` (relative to this file system's root) without following
-    /// it; `None` if the last component is not a link.
-    pub fn link_at(&self, path: &str) -> Option<String> {
+    /// The entry at `path` (relative to this file system's root) itself: a link in its last component is not
+    /// followed.
+    fn entry(&self, path: &str) -> Option<(u64, Inode)> {
         let path = path.trim_matches('/');
-        let (dir, name) = match path.rfind('/') {
-            Some(i) => (&path[..i], &path[i + 1..]),
-            None => ("", path),
-        };
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
         if name.is_empty() {
-            return None;
+            return self.lookup("");
         }
         let (_, parent) = self.lookup(dir)?;
         if !parent.is_dir() {
             return None;
         }
-        let entry = self.list(&parent).into_iter().find(|e| e.0 == name)?;
-        let node = self.inode(entry.1)?;
+        let (_, ino, _) = self.list(&parent).into_iter().find(|e| e.0 == name)?;
+        Some((ino, self.inode(ino)?))
+    }
+
+    /// Target of the symbolic link at `path`; `None` if its last component is not a link.
+    pub fn link_at(&self, path: &str) -> Option<String> {
+        let (_, node) = self.entry(path)?;
         node.is_link().then(|| self.link_target(&node))
     }
 
@@ -1718,9 +1720,9 @@ impl Ext4 {
         self.put_inode(ino, &mut raw)
     }
 
-    /// Inode number and link count of the entry at `path`.
+    /// Inode number and link count of the entry at `path` (of a link itself, not of what it names).
     pub fn ino_links(&self, path: &str) -> Option<(u64, u64)> {
-        let (ino, _) = self.lookup(path)?;
+        let (ino, _) = self.entry(path)?;
         let raw = self.get_raw(ino).ok()?;
         Some((ino, le16(&raw, 0x1A)))
     }

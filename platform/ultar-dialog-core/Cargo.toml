@@ -4,7 +4,7 @@ version = "0.9.10"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
-description = "State of the system dialogs shared by every device of Ultar OS (platform, area 5): queue, deadlines, safe answers – no view"
+description = "State of the system dialogs shared by every device of Ultar OS (platform, area 5): queue, deadlines, safe answers, the name on the bus – no view"
 
 [lib]
 name = "ultar_dialog_core"
@@ -12,5 +12,7 @@ path = "src/lib.rs"
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# the quiet that ends a dialog program, and leaving without losing a question
+ultar-svckit = { path = "../../system/core/ultar-svckit" }
 # The one-use number of a grant (128 bits from the system's random source, `getrandom(2)`).
 getrandom = "0.2"

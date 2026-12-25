@@ -73,6 +73,7 @@
 //! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
+//! | `timestamp.stamp` | call | – | time stamp service (`ultar-stampd`, see [`timestamp`]), asked by the document signing service |
 //! | `shell.ask_about` | topic | no | the handbook app (`ultar-manual`); the shell opens the helper with a question about the section ([`shell`]) |
 //! | `sysdialog.memory_forget` | call | – | `ultar-sysdialog`, asked by Settings before it forgets what the helper keeps ([`agent_memory`]) |
 //! | `print.printers` / `add` / `remove` / `print` | calls | – | print service (`ultar-printd`, see [`print`]) |
@@ -221,6 +222,7 @@ pub mod ssh;
 pub mod store;
 pub mod sysdialog;
 pub mod tasks;
+pub mod timestamp;
 pub mod update;
 pub mod voice;
 pub mod volumes;
@@ -380,6 +382,7 @@ mod tests {
         check_call::<super::doc_actions::DocChange>();
         check_call::<super::docsign::SignPdf>();
         check_call::<super::docsign::AskDocSign>();
+        check_call::<super::timestamp::Stamp>();
         check_call::<super::print::Printers>();
         check_call::<super::print::AddPrinter>();
         check_call::<super::print::RemovePrinter>();

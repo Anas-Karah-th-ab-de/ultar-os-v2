@@ -23,6 +23,7 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/edit/remove for `app.calendar` (`calendar.edit` keeps the id; no such app is shipped yet) | – |
 | contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
 | document signing | `system/services/ultar-docsign` (`ultar-docsignd`) | 853 | `docsign` | each person's signing key (ECDSA P-256, made at their first yes), PAdES signature over a hash from `app.pdf` only after `sysdialog.doc_sign`; `docs/integration/ultar-docsign.md` | – |
+| time stamps | `system/services/ultar-docsign` (`ultar-stampd`) | 879 | `timestamp` | the way of a time stamp request (RFC 3161) from `docsignd` to the provider entered in `timestamp.toml` (delivered empty: never started); judges nothing, holds nothing; `docs/integration/ultar-docsign.md` | – (network to the provider) |
 | printing | `system/services/ultar-print` (`ultar-printd`) | 854 | `print` | printers the person added (IPP Everywhere, home network only), jobs from `app.pdf` as a pipe, each after `sysdialog.print`; `docs/integration/ultar-print.md` | – (network to the home network) |
 | developer access switch | `system/services/ultar-sshd` (`ultar-sshd schalter`) | 850 | `ssh` | follows `sharing.ssh`; switching on and every change of the key list only after `sysdialog.authenticate` V2 with a checked grant, switching off without a question; `ssh.state` → `security.state` → lock screen; `docs/integration/ssh.md` (OFFEN-PLAN 7.6) | – |
 | audio | `system/services/ultar-audiod` | 823 | `audio` | the sound server (mixer, streams, microphone, outputs): `docs/integration/ultar-audiod.md` | `sound`, group 830 |
@@ -35,7 +36,7 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
 
-Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`; `printd` with `idle_stop = 120`; the others run all the time.
+Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`, `stampd`; `printd` with `idle_stop = 120`; the others run all the time.
 
 Accessibility: settings keys `accessibility.*` (20 keys in the schema, among them `large_text`, `high_contrast`,
 `screen_reader`, `on_screen_keyboard`, `mono_audio`, `reduce_motion`, `zoom`) – read/written with `settings.*`,

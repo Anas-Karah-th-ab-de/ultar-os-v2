@@ -1,25 +1,28 @@
 //! A digital signature as the last incremental update (PAdES baseline B-B, ETSI EN 319 142-1;
-//! PDF 32000-1 §12.8): an invisible signature field on a page, its signature dictionary
+//! PDF 32000-1 §12.8): an invisible signature field on a page – or an empty field the document
+//! brings along, with a look the page shows –, its signature dictionary
 //! (`/SubFilter /ETSI.CAdES.detached`) with room for the CMS signature in `/Contents`, and the
 //! field named in the catalog's `/AcroForm` (`/SigFlags 3`). The signature covers the whole
 //! new file except the hex string of `/Contents` (`/ByteRange`).
 //!
-//! Signing is two steps, so that the key stays with the signing service: [`prepare`] writes
-//! the update with a zeroed `/Contents` and gives the SHA-256 of the covered bytes
-//! ([`Prepared::digest`]); [`Prepared::finish`] puts the CMS signature made over that digest
-//! into the room left for it. Nothing else of the file changes after the digest is taken.
+//! Signing is two steps, so that the key stays with the signing service: [`prepare`] and
+//! [`prepare_field`] write the update with a zeroed `/Contents` and give the SHA-256 of the
+//! covered bytes ([`Prepared::digest`]); [`Prepared::finish`] puts the CMS signature made over
+//! that digest into the room left for it. Nothing else of the file changes after the digest
+//! is taken.
 
 use super::raw;
-use super::{EditError, Section, Tail};
+use super::sigfield;
+use super::{EditError, FieldId, Section, Tail};
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef};
 use hayro::hayro_syntax::Pdf;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Bytes kept for the CMS signature (twice as many hex digits stand in the file). A signature
-/// with one certificate of the person needs about 900.
-pub const SIG_SPACE: usize = 4096;
+/// with one certificate of the person needs about 900, a time stamp with the certificates of
+/// its provider 3000 to 8000 more.
+pub const SIG_SPACE: usize = 16 * 1024;
 /// The `/ByteRange` placeholder: four numbers of fixed width, filled in once the file is laid
 /// out.
 const RANGE_HOLDER: &[u8] = b"[0 0000000000 0000000000 0000000000]";
@@ -41,25 +44,18 @@ pub struct Signing<'a> {
     pub stamp: &'a str,
 }
 
-/// Writes the signature update of `bytes` with the invisible field on page `page` (from 0).
+/// Writes the signature update of `bytes` with an invisible field of its own on page `page`
+/// (from 0).
 pub fn prepare(
     bytes: &Arc<Vec<u8>>,
     page: usize,
     who: &Signing<'_>,
 ) -> Result<Prepared, EditError> {
-    let tail = Tail::read(bytes)?;
-    let pdf = Pdf::new(Arc::clone(bytes)).map_err(|_| EditError::Unreadable)?;
-    let sep = !matches!(bytes.last(), Some(b'\n' | b'\r'));
-    let mut sec = Section {
-        base: bytes.len() + usize::from(sep),
-        out: if sep { b"\n".to_vec() } else { Vec::new() },
-        next: tail.size,
-        written: BTreeMap::new(),
-    };
+    let (tail, pdf, mut sec) = super::begin(bytes)?;
     let p = pdf.pages().get(page).ok_or(EditError::Missing)?;
     let pid: ObjRef = p.raw().obj_id().ok_or(EditError::Unreadable)?.into();
     let (sig, field) = (sec.alloc(), sec.alloc());
-    sec.object(ObjRef::new(sig, 0), &signature_dict(who));
+    sec.object(ObjRef::new(sig, 0), &signature_dict(who, b""));
     let body = format!(
         "<< /Type /Annot /Subtype /Widget /FT /Sig /F 132 /Rect [0 0 0 0] /P {} {} R /T {} /V {sig} 0 R >>",
         pid.obj_number,
@@ -68,13 +64,36 @@ pub fn prepare(
     );
     sec.object(ObjRef::new(field, 0), body.as_bytes());
     super::set_annots(&mut sec, &pdf, page, &[field], &[])?;
-    acro_form(&mut sec, &pdf, &tail, field)?;
+    acro_form(&mut sec, &pdf, &tail, Some(field))?;
+    close(bytes, &tail, sec)
+}
+
+/// Writes the signature update of `bytes` into the document's empty signature field `field`.
+/// `look` is what the page shows there: content stream operators in the field's box (origin
+/// at its lower left, in points; see [`super::SignatureField::size`]).
+pub fn prepare_field(
+    bytes: &Arc<Vec<u8>>,
+    field: FieldId,
+    who: &Signing<'_>,
+    look: &[u8],
+) -> Result<Prepared, EditError> {
+    let (tail, pdf, mut sec) = super::begin(bytes)?;
+    let more = sigfield::wants(&pdf, field, root(&tail)?)?;
+    let sig = sec.alloc();
+    sec.object(ObjRef::new(sig, 0), &signature_dict(who, &more));
+    sigfield::fill(&mut sec, &pdf, field, sig, look)?;
+    acro_form(&mut sec, &pdf, &tail, None)?;
+    close(bytes, &tail, sec)
+}
+
+/// The new file: `bytes`, the section, its cross-reference, and the numbers of `/ByteRange`.
+fn close(bytes: &[u8], tail: &Tail, mut sec: Section) -> Result<Prepared, EditError> {
     let mut out = Vec::with_capacity(bytes.len() + sec.out.len() + 2 * SIG_SPACE + 512);
     out.extend_from_slice(bytes);
     if tail.stream {
-        sec.xref_stream(&tail)?;
+        sec.xref_stream(tail)?;
     } else {
-        sec.xref_table(&tail);
+        sec.xref_table(tail);
     }
     let start = out.len();
     out.extend_from_slice(&sec.out);
@@ -94,8 +113,8 @@ pub fn prepare(
     })
 }
 
-/// The signature dictionary with the room for the signature.
-fn signature_dict(who: &Signing<'_>) -> Vec<u8> {
+/// The signature dictionary with the entries `more` and the room for the signature.
+fn signature_dict(who: &Signing<'_>, more: &[u8]) -> Vec<u8> {
     let mut d =
         b"<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached\n/ByteRange "
             .to_vec();
@@ -106,24 +125,34 @@ fn signature_dict(who: &Signing<'_>) -> Vec<u8> {
         d.extend_from_slice(b"\n/Name ");
         d.extend_from_slice(&raw::text(who.name));
     }
+    d.extend_from_slice(more);
     d.extend_from_slice(b"\n/Contents <");
     d.resize(d.len() + 2 * SIG_SPACE, b'0');
     d.extend_from_slice(b"> >>");
     d
 }
 
-/// The catalog's `/AcroForm` with `field` in its `/Fields` and `/SigFlags 3` (signed, append
-/// only): the form object rewritten when the catalog names one, else the catalog.
-fn acro_form(sec: &mut Section, pdf: &Pdf, tail: &Tail, field: u32) -> Result<(), EditError> {
-    let bad = EditError::Unreadable;
-    let root = tail
-        .keep
-        .iter()
-        .find(|(k, _)| k == b"Root")
+/// The document's catalog.
+fn root(tail: &Tail) -> Result<ObjRef, EditError> {
+    let entry = tail.keep.iter().find(|(k, _)| k == b"Root");
+    entry
         .and_then(|(_, v)| reference(v))
-        .ok_or(bad)?;
+        .ok_or(EditError::Unreadable)
+}
+
+/// The catalog's `/AcroForm` with `/SigFlags 3` (signed, append only) and the new `field`, if
+/// there is one, in its `/Fields`: the form object rewritten when the catalog names one, else
+/// the catalog.
+fn acro_form(
+    sec: &mut Section,
+    pdf: &Pdf,
+    tail: &Tail,
+    field: Option<u32>,
+) -> Result<(), EditError> {
+    let bad = EditError::Unreadable;
+    let root = root(tail)?;
     let catalog = pdf.xref().get::<Dict<'_>>(root.into()).ok_or(bad)?;
-    let entry = format!(" {field} 0 R");
+    let entry = field.map(|n| format!(" {n} 0 R")).unwrap_or_default();
     if let Some(r) = catalog.get_ref(b"AcroForm") {
         let form = pdf.xref().get::<Dict<'_>>(r.into()).ok_or(bad)?;
         let body = with_field(sec, pdf, form.data(), &entry)?;
@@ -139,8 +168,8 @@ fn acro_form(sec: &mut Section, pdf: &Pdf, tail: &Tail, field: u32) -> Result<()
     Ok(())
 }
 
-/// The form dictionary `raw` with `entry` added to `/Fields` (the array object rewritten when
-/// it is one of its own) and `/SigFlags 3`.
+/// The form dictionary `raw` with `entry` (nothing: no new field) added to `/Fields` (the
+/// array object rewritten when it is one of its own) and `/SigFlags 3`.
 fn with_field(
     sec: &mut Section,
     pdf: &Pdf,
@@ -148,6 +177,9 @@ fn with_field(
     entry: &str,
 ) -> Result<Vec<u8>, EditError> {
     let bad = EditError::Unreadable;
+    if entry.is_empty() {
+        return raw::rewrite(form, &[(b"SigFlags", b"3")], &[]).ok_or(bad);
+    }
     let fields = match raw::value(form, b"Fields") {
         Some(v) if reference(v).is_some() => {
             let r = reference(v).ok_or(bad)?;

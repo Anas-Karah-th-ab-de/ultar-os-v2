@@ -62,7 +62,9 @@ case $PHASE in
     G=/boot/efi/ultar/geraet; summe
     # was der Kern über sich sagt (geraet-ablesen.sh --datei wertet es aus)
     sag "ABLESEN"; uname -a >> $E
-    for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot; do sag "=== $f"; cat /proc/ultar/$f >> $E 2>&1; done
+    for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot sicherheit; do sag "=== $f"; cat /proc/ultar/$f >> $E 2>&1; done
+    # the device identity (7.17): names and modes, how long the TPM's key is, never what is inside
+    sag "=== ident"; ls -ln /data/ultar/ident /run/ultar/ident >> $E 2>&1; sag "schluessel $(wc -c < /proc/ultar/ident_key 2>/dev/null)"
     sag "=== ende"
     for f in geraet iommu protokoll; do sag "--- $f"; tail -c 6000 /proc/ultar/$f >> $E 2>&1; sag; done
     # in Ruhe messen: der Anlauf der Dienste zählt nicht

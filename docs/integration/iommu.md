@@ -346,7 +346,7 @@ grep DHCP  log   # Adresse geholt -> RX/TX-DMA läuft durch die IOMMU
   IOMMU: ALLES OK. Am Gerät nicht belegt: Warteschlange (Beelink), Quellprüfung, Sperre des alten Formats.
   (Der frühere Start mit `-device amd-iommu` „nicht unterstützt, gesperrt“ ist seit 17.12.2026 durch
   `tools/kern-test/amd-vi.sh` ersetzt.)
-* `sicherheit` in der Kern-Konsole zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
+* `/proc/ultar/sicherheit` (im Testkern auch der Befehl `sicherheit`) zeigt `dma-schutz (vt-d) an` (und „DMA-Fehler gemeldet“, sobald `iommu/fault.rs`
   einen Fehler gezählt hat),
   sonst `teilweise - geraete abgeschalteter einheiten gesperrt`, `fehlgeschlagen - dma-geraete gesperrt`,
   eine der drei Zeilen „keine (…)“ ohne VT-d (s. oben) oder `aus (ferntest noiommu)`.

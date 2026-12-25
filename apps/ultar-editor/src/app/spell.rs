@@ -23,7 +23,7 @@ pub(super) struct Spelling {
     /// What the dictionaries suggest for it.
     suggestions: Vec<String>,
     /// Words the person let stand in this document.
-    skip: Vec<String>,
+    pub(super) skip: Vec<String>,
 }
 
 /// The parts of the spelling question.
@@ -39,17 +39,17 @@ pub(super) struct SpellNodes {
 impl Editor {
     /// Uses these dictionaries instead of the system's (tests, other places).
     pub fn set_speller(&mut self, speller: Speller) {
-        self.spell.speller = Some(Arc::new(speller));
-        self.spell.tried = true;
+        self.tools.spell.speller = Some(Arc::new(speller));
+        self.tools.spell.tried = true;
     }
 
     /// F7: the next unknown word from the caret on.
     pub(super) fn open_spell(&mut self) -> Result<(), UiError> {
-        if !self.spell.tried {
-            self.spell.tried = true;
-            self.spell.speller = Speller::system().map(Arc::new);
+        if !self.tools.spell.tried {
+            self.tools.spell.tried = true;
+            self.tools.spell.speller = Speller::system().map(Arc::new);
         }
-        if self.spell.speller.is_none() {
+        if self.tools.spell.speller.is_none() {
             self.message = Some(Label::key("editor.spell.missing"));
             return self.status();
         }
@@ -60,20 +60,20 @@ impl Editor {
 
     /// Asks about the next unknown word from byte `from` on, or says that none is left.
     fn spell_from(&mut self, from: usize) -> Result<(), UiError> {
-        let Some(speller) = self.spell.speller.clone() else {
+        let Some(speller) = self.tools.spell.speller.clone() else {
             return Ok(());
         };
         let text = &self.doc.buffer.text;
-        match speller.next_unknown(text, from, &self.spell.skip) {
+        match speller.next_unknown(text, from, &self.tools.spell.skip) {
             Some((start, end)) => {
-                self.spell.suggestions = speller.suggest(&text[start..end], MOST);
-                self.spell.word = Some((start, end));
+                self.tools.spell.suggestions = speller.suggest(&text[start..end], MOST);
+                self.tools.spell.word = Some((start, end));
                 self.doc.buffer.anchor = Some(start);
                 self.doc.buffer.cur = end;
                 self.ask = Some(Ask::Spell);
             }
             None => {
-                self.spell.word = None;
+                self.tools.spell.word = None;
                 self.ask = None;
                 self.message = Some(Label::key("editor.spell.done"));
             }
@@ -87,6 +87,7 @@ impl Editor {
     /// The word, and one button per suggestion.
     pub(super) fn spell_body(&mut self, dialog: NodeId) -> Result<(), UiError> {
         let word = self
+            .tools
             .spell
             .word
             .and_then(|(s, e)| self.doc.buffer.text.get(s..e))
@@ -94,14 +95,14 @@ impl Editor {
             .to_owned();
         let said = Label::key_with("editor.spell.unknown", &[("word", &word)]);
         self.ui.add(dialog, Text::new(said))?;
-        if self.spell.suggestions.is_empty() {
+        if self.tools.spell.suggestions.is_empty() {
             let none =
                 Text::new(Label::key("editor.spell.no_suggestion")).color(ColorRole::TextMuted);
             self.ui.add(dialog, none)?;
             return Ok(());
         }
         let row = self.ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
-        for suggestion in self.spell.suggestions.clone() {
+        for suggestion in self.tools.spell.suggestions.clone() {
             let button = Button::new(Label::data(&suggestion)).variant(ButtonVariant::Plain);
             let id = self.ui.add(row, button)?;
             self.nodes.finder.spell.words.push((id, suggestion));
@@ -118,7 +119,7 @@ impl Editor {
 
     /// A suggestion, "Ignore" or "Skip" of the spelling question; `false` for any other button.
     pub(super) fn spell_button(&mut self, node: Option<NodeId>) -> Result<bool, UiError> {
-        let Some((start, end)) = self.spell.word else {
+        let Some((start, end)) = self.tools.spell.word else {
             return Ok(false);
         };
         let n = &self.nodes.finder.spell;
@@ -129,13 +130,12 @@ impl Editor {
             self.doc.buffer.cur = end;
             self.doc.buffer.insert(&word);
             self.doc.reindex();
-            let title = self.title();
-            self.out.push(Out::Title(title));
+            self.titled()?;
             return self.spell_from(start + word.len()).map(|()| true);
         }
         if node == n.ignore {
             let word = self.doc.buffer.text[start..end].to_owned();
-            self.spell.skip.push(word);
+            self.tools.spell.skip.push(word);
             return self.spell_from(end).map(|()| true);
         }
         if node == self.nodes.ask_save {

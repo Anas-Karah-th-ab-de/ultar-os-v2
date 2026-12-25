@@ -34,9 +34,7 @@ use crate::isolation::path::{parent, Loc, View};
 use crate::isolation::rights::Rights;
 use crate::isolation::tmpfs;
 use crate::syscall::{locate, ustr, with};
-use alloc::collections::BTreeMap;
 use alloc::string::String;
-use spin::Mutex;
 
 /// File type bits of `st_mode`.
 pub const S_IFMT: u32 = 0o170000;
@@ -84,8 +82,8 @@ mod dev;
 use dev::{dev_gate, node_admin, node_change, raw_device};
 pub use dev::{dev_node, rdev};
 
-/// Host path → attributes, for entries that do not store them on disk.
-static ATTRS: Mutex<BTreeMap<String, Attr>> = Mutex::new(BTreeMap::new());
+mod kept;
+pub use kept::{forget, forget_tree, in_memory, moved, moved_tree, number, store};
 
 /// Who asks: ids, whether every check passes (`FILE_ADMIN`; the kernel console counts as that), umask.
 fn subject() -> (Cred, bool, u32) {
@@ -175,10 +173,16 @@ fn exempt(path: &str) -> bool {
 }
 
 /// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
-/// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`, and so is the record
-/// of the last kernel stop (`panik.rs`).
+/// (`ident.rs`) and the key of this machine's TPM (`efi/idkey.rs`) are root's `0400`, like Linux'
+/// `/sys/class/dmi/id/product_serial`, and so is the record of the last kernel stop (`panik.rs`).
 fn kernel_file(path: &str) -> Option<Attr> {
-    [crate::ident::PFAD, crate::panik::PFAD, crate::kernspeed::ENERGY_PATH].contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+    let closed = [
+        crate::ident::PFAD,
+        crate::efi::idkey::PFAD,
+        crate::panik::PFAD,
+        crate::kernspeed::ENERGY_PATH,
+    ];
+    closed.contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.
@@ -191,7 +195,7 @@ pub fn of(path: &str) -> Option<Attr> {
     if let Some(a) = kernel_file(path) {
         return Some(a);
     }
-    if let Some(a) = ATTRS.lock().get(path).copied() {
+    if let Some(a) = in_memory(path) {
         return Some(a);
     }
     if dev_node(path) {
@@ -230,21 +234,6 @@ pub fn of(path: &str) -> Option<Attr> {
     Some(Attr { mode, uid, gid })
 }
 
-/// The attributes the table here keeps for `path` (an entry in memory that a process made).
-pub fn in_memory(path: &str) -> Option<Attr> {
-    ATTRS.lock().get(path).copied()
-}
-
-/// Store the attributes of `path`: in the inode on a writable ext4, else in the table.
-pub fn store(path: &str, attr: Attr) {
-    if fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid) {
-        return;
-    }
-    let key = String::from(path);
-    // the table is shared by everybody: it belongs to the kernel
-    crate::heap::kernel(|| ATTRS.lock().insert(key, attr));
-}
-
 /// The directories every program expects: `/tmp` (anyone may add entries, the sticky bit protects
 /// them from others) and `/run` (root only). Their entries always live in memory (`fs::ext4_target`
 /// never writes below them), so their mode is the kernel's even where the disk has the directory:
@@ -275,44 +264,7 @@ pub fn created(path: &str, kind: u32, mode: u32) {
         Some(dir) if dir.mode & SET_GID != 0 => (dir.gid, if kind == S_IFDIR { SET_GID } else { 0 }),
         _ => (cred.egid(), 0),
     };
-    store(path, Attr { mode: kind | perm | carried, uid: cred.euid(), gid });
-}
-
-/// The entry at `path` is gone.
-pub fn forget(path: &str) {
-    ATTRS.lock().remove(path);
-}
-
-/// A whole tree (a tmpfs) is gone.
-pub fn forget_tree(root: &str) {
-    ATTRS.lock().retain(|k, _| crate::isolation::mount::below(k, root).is_none());
-}
-
-/// The entry moved (`rename`; called while the old name is still there). Mode and owner go with it
-/// wherever they are kept: in the table, or in the old name's inode on a writable ext4 (the new name
-/// is a new inode there, root's and `0644` – a private file, written as `.name.new` with `0600` and
-/// renamed, came out readable for everybody, and its owner was refused `chmod` on it).
-pub fn moved(from: &str, to: &str) {
-    let kept = ATTRS.lock().remove(from);
-    let old = kept.or_else(|| fs::disk_attr(from).map(|(mode, uid, gid)| Attr { mode, uid, gid }));
-    match old {
-        Some(a) => store(to, a),
-        None => forget(to),
-    }
-}
-
-/// A directory moved with its contents: the entries kept in the table below it move along (on disk
-/// they are in the inodes, which stay).
-pub fn moved_tree(from: &str, to: &str) {
-    let mut t = ATTRS.lock();
-    let below = alloc::format!("{from}/");
-    let keys: alloc::vec::Vec<String> = t.keys().filter(|k| k.as_str() == from || k.starts_with(&below)).cloned().collect();
-    for k in keys {
-        if let Some(a) = t.remove(&k) {
-            let renamed = alloc::format!("{to}{}", &k[from.len()..]);
-            crate::heap::kernel(|| t.insert(renamed, a));
-        }
-    }
+    kept::made(path, Attr { mode: kind | perm | carried, uid: cred.euid(), gid });
 }
 
 /// Whether ids `cred` have all of `want` (`R`/`W`/`X`) on an entry with `attr`.
@@ -417,7 +369,7 @@ pub fn may_open(path: &str, acc: u64, truncate: bool) -> Result<(), i64> {
 /// Gate of `open` at host path `path`: a socket node cannot be opened (`ENXIO`); an existing entry
 /// needs the permissions of the access mode, a new one write and search on its directory.
 pub fn open_gate(path: &str, acc: u64, truncate: bool, create: bool) -> Result<(), i64> {
-    let known = ATTRS.lock().get(path).copied();
+    let known = in_memory(path);
     if matches!(known, Some(a) if a.mode & S_IFMT == S_IFSOCK) {
         return Err(-6);
     }

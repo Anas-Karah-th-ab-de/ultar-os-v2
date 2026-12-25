@@ -133,7 +133,7 @@ subscribe = ["settings.changed", "devices.capabilities"]
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
-call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "call.answer", "call.decline"]
+call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
 subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state"]
 
 
@@ -298,18 +298,27 @@ subscribe = ["session.state"]
 
 # Document signing service (853, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
 # `docsign`, follows who is in front, asks that person in the system dialog before every
-# signature (sysdialog.doc_sign) and reads their shown name (session.users) for a new
-# certificate. Nothing else: no files of others, no network. Only the PDF reader may ask it.
+# signature (sysdialog.doc_sign), reads their shown name (session.users) for a new certificate
+# and asks for a time stamp (timestamp.stamp). Nothing else: no files of others, no network.
+# Only the PDF reader may ask it.
 [[rule]]
 identity  = "system.docsignd"
 register  = ["docsign"]
 subscribe = ["session.state"]
-call      = ["sysdialog.doc_sign", "session.users"]
+call      = ["sysdialog.doc_sign", "session.users", "timestamp.stamp"]
+
+# Time stamp service (879, docs/integration/ultar-docsign.md, OFFEN-PLAN 11.3): offers
+# `timestamp` to the signing service alone and asks nobody on the bus; its way out goes to the
+# provider the owner has entered, and to nobody while there is none.
+[[rule]]
+identity  = "system.stampd"
+register  = ["timestamp"]
 
 # Print service (854, docs/integration/ultar-print.md, OFFEN-PLAN 11.20): offers `print`, asks
 # the person in the system dialog before a printer is added and before each job
 # (sysdialog.print). Nothing else on the bus: it reads no document and no file of anyone; the
-# app hands the job's data over through a pipe. Only the PDF reader may print.
+# app hands the job's data over through a pipe. The apps with a print dialog may print: PDF
+# reader, editor, document, spreadsheet, picture viewer – nobody else.
 [[rule]]
 identity  = "system.printd"
 register  = ["print"]
@@ -579,12 +588,13 @@ subscribe = ["mesh.*", "agent.state", "agent.progress", "agent.card", "call.mesh
 
 # Remote view (docs/integration/remote-view.md). The screen service of the viewed device (843)
 # follows the session the mesh serves, sends the picture pieces, and shows who is watching
-# through a notification with a Stop button. The viewer app asks, types and stops.
+# through a notification with a Stop button. mesh.state says whether any device has the right to
+# ask: without one the service sleeps. The viewer app asks, types and stops.
 [[rule]]
 identity  = "system.screend"
 register  = ["screend"]
 call      = ["mesh.view_ready", "mesh.view_picture", "mesh.view_locked", "mesh.view_stop", "notify.post", "notify.dismiss", "notify.take_invoked"]
-subscribe = ["mesh.view_serve", "notify.invoked", "session.state"]
+subscribe = ["mesh.view_serve", "mesh.state", "notify.invoked", "session.state"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
@@ -750,15 +760,17 @@ call      = ["volumes.usage", "volumes.eject", "volumes.mount", "volumes.format"
 identity  = "app.doc"
 register  = ["doc"]
 call      = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin",
-             "launcher.save_end"]
-pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+             "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 [[rule]]
 # apps/ultar-editor/ultar-app.toml
 identity  = "app.editor"
 call      = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin",
-             "launcher.save_end"]
-pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+             "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 [[rule]]
 # apps/ultar-files/ultar-app.toml
@@ -774,7 +786,8 @@ call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eje
 [[rule]]
 # apps/ultar-images/ultar-app.toml
 identity  = "app.images"
-call      = ["ocr.read"]
+call      = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+pass_fd   = ["print.print"]
 
 [[rule]]
 # apps/ultar-appbuilder/ultar-app.toml
@@ -866,8 +879,9 @@ call      = ["settings.history", "settings.undo", "settings.list", "settings.get
 identity  = "app.sheet"
 register  = ["sheet"]
 call      = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin",
-             "launcher.save_end"]
-pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
+             "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print",
+             "print.discover"]
+pass_fd   = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
 [[rule]]
 # apps/ultar-store/ultar-app.toml

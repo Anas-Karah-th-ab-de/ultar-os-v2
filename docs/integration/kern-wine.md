@@ -130,8 +130,8 @@ access of the kernel to memory rests on. The second is built.
    nothing of the kernel but the entry pages, and the kernel never touches memory at a program's own address (there is no
    `stac` in it, every access goes through `translate`/`writable_page`). So below the upper user area the pages of a
    program hang in **its** view alone (`paging/sicht.rs`, `AddrSpace::top`) while the kernel's view keeps the 1:1 map. The shadow
-   tables that mixed both are gone. All windows are open on every machine, from 64 KiB on, whatever the firmware keeps
-   there and however little memory there is – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
+   tables that mixed both are gone. All windows are open, from 64 KiB on, whatever the firmware keeps there and however little
+   memory there is (only with less than 1.25 GiB the kernel's image itself lies in the big one, and it stays closed) – Wine gets `0x7c000000–0x80000000` where it could not start before, Android its heap
    of 256 MiB –, and they cost no memory: with 4 GiB or more 1 GiB returns to the machine (`mem.rs`).
    Where a processor has no Meltdown, KPTI is off as before; `an` in the file `\ultar\kpti` on the start partition switches it on, at
    the price measured for `fork` in `kernel-memory-groups.md`, Design 12.

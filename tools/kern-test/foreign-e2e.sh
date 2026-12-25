@@ -6,7 +6,7 @@
 # the area's Ubuntu programs (dpkg-deb, dpkg, apt-get). Verdict line: "FOREIGN: ALLES OK"; otherwise the list
 # "FOREIGN: FEHLENDE KERN-FUNKTIONEN: …".
 # AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux, built when
-# missing); IMG=<esp image> (else scripts/build-kern.sh builds one); FOREIGN_BIN=<dir> with static
+# missing), or AREA_TAR=<dir> with it as linux.tar (vorbau.sh fremdwindows, fremdbereich); IMG=<esp image> (else scripts/build-kern.sh builds one); FOREIGN_BIN=<dir> with static
 # ultar-foreign and examples/foreigntest (else built here). Without KVM QEMU emulates: WAIT defaults to 1500 s.
 # DEB=<package> (default AREA/mousepad.deb; DEB= without one). An area with the component "windows"
 # (make-linux-runtime.sh COMPONENTS=windows) also runs Wine; the kernel's "noch nicht umgesetzt" lines
@@ -26,8 +26,8 @@ cd "$(dirname "$0")/../.."
 AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-DEB="${DEB-$AREA/mousepad.deb}"
-if [ ! -f "$AREA/linux/etc/ultar-runtime" ] || { [ -n "$DEB" ] && [ ! -f "$DEB" ]; }; then
+DEB="${DEB-${AREA_TAR:-$AREA}/mousepad.deb}"
+if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || { [ -n "$DEB" ] && [ ! -f "$DEB" ]; }; }; then
   "${AS_ROOT[@]}" env COMPONENTS="${COMPONENTS:-}" TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 fi
 IMG="${IMG:-}"
@@ -47,7 +47,9 @@ for b in ultar-foreign examples/foreigntest; do
 done
 # the data disk: the area (owners and modes kept) and the package
 mkdir -p "$WORK/data/foreign"
-"${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
+if [ -n "${AREA_TAR:-}" ]; then "${AS_ROOT[@]}" tar -C "$WORK/data/foreign" --numeric-owner -xpf "$AREA_TAR/linux.tar"
+else "${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"; fi
+WINDOWS=0; if grep -q '^components=.*windows' "$WORK/data/foreign/linux/etc/ultar-runtime"; then WINDOWS=1; fi
 into() { "${AS_ROOT[@]}" install -D -m 0644 "$1" "$WORK/data/foreign/linux/opt/ultar-test/$2"; }
 # WIN_MSI=<file>: a Windows program (7-Zip's MSI) that foreigntest installs and starts with Wine
 if [ -n "${WIN_MSI:-}" ]; then into "$WIN_MSI" program.msi; fi
@@ -85,7 +87,6 @@ size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 128 ))
 python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
 rm -f "$WORK/data.ext4"
 LOG="${LOG:-$WORK/foreign-e2e.log}"
-WINDOWS=0; if grep -q '^components=.*windows' "$AREA/linux/etc/ultar-runtime"; then WINDOWS=1; fi
 # Emulated (TCG), QEMU reads the stack of a far return as a kernel access (wine-kern.sh): with SMAP every Windows
 # program dies at its first `iretq`. Real processors and KVM do not. Without KVM the guest of a run with Wine has
 # no SMAP; which way it ran is said, because a verdict on Wine is worth more with KVM.

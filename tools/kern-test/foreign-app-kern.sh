@@ -5,8 +5,9 @@
 # the app grid (app.foreign: own user, the Linux area read-only, behind ultar-wayland, its own title bar),
 # a screenshot is taken, the stop ends the cell and removal leaves nothing behind. Before it, componenttest
 # installs a small signed component „Linux-Programme“ as the service does (unpacking cell, owners, swap).
-# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux); IMG=<esp
-# image>; SHOT=<png> (default out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
+# AREA=<out dir of make-linux-runtime.sh with TEST_PACKAGE=mousepad> (default out/foreign-linux), or AREA_TAR=<dir>
+# with the same as linux.tar and mousepad.deb (vorbau.sh fremdbereich); IMG=<esp image>; SHOT=<png> (default
+# out/foreign-app-kern.png); APP_BIN=<dir> with the static binaries (else built).
 # Last line: "FOREIGN-APP-KERN: ALLES OK" (and the screenshot to look at) or "FAIL  FOREIGN-APP-KERN".
 # HAND=1: the app is used at the screen as a person uses it (foreign-fenster.py: typed into, a menu, made larger,
 # closed by its own button), FILE=<.deb | .msi | .exe> (default mousepad.deb of the area; Windows programs need an
@@ -26,8 +27,8 @@ cd "$(dirname "$0")/../.."
 AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
-FILE="${FILE:-$AREA/mousepad.deb}"
-[ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}" != 00 ]; } \
+FILE="${FILE:-${AREA_TAR:-$AREA}/mousepad.deb}"
+[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}" != 00 ]; }; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -54,7 +55,7 @@ packed() {
   FILE="$WORK/$1.deb"; dpkg-deb --root-owner-group --build "$P" "$FILE" >/dev/null; rm -rf "$P"
 }
 if [ "${X11:-0}" = 1 ]; then
-  [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
+  [ -n "${AREA_TAR:-}" ] || [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
   packed x11editor /usr/bin/nedit
 fi
 if [ "${ATTACK:-0}" = 1 ]; then

@@ -41,6 +41,7 @@ pub struct Recovery {
     last: Option<Duration>,
 }
 
+/// What the copy in `slot` holds.
 fn read(slot: &Slot) -> Option<Found> {
     let text = std::fs::read_to_string(slot.file(TEXT)).ok()?;
     let about = std::fs::read_to_string(slot.file(ABOUT)).unwrap_or_default();
@@ -75,6 +76,24 @@ impl Recovery {
         let (slot, found) = left.find_map(|slot| read(&slot).map(|found| (slot, found)))?;
         self.slot = Some(slot);
         Some(found)
+    }
+
+    /// The copy called `name` that a tab of the last session left ([`Recovery::name`]): this
+    /// document owns it from now on. `false`: there is none, or a running window has it.
+    pub fn adopt(&mut self, name: &str) -> bool {
+        let dir = self.dir.as_deref();
+        self.slot = dir.and_then(|d| slots::named(d, name, TEXT));
+        self.slot.is_some()
+    }
+
+    /// What the copy this document owns holds.
+    pub fn read(&self) -> Option<Found> {
+        self.slot.as_ref().and_then(read)
+    }
+
+    /// The name of the copy this document owns (what the session remembers).
+    pub fn name(&self) -> Option<String> {
+        self.slot.as_ref().and_then(Slot::name)
     }
 
     /// Time passes (`now` from any steady clock): writes the copy when `doc` has unsaved
@@ -137,7 +156,8 @@ impl Recovery {
     }
 }
 
-/// The folder of the copies ([`slots::default_dir`]).
-pub fn default_dir() -> Option<PathBuf> {
-    slots::default_dir("ultar-editor")
+/// The app's own data ([`slots::data_dir`]): the copies are in `recover`, the sessions in
+/// `session` below it. `None` when the app has none.
+pub fn data_dir() -> Option<PathBuf> {
+    slots::data_dir("ultar-editor")
 }

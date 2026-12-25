@@ -98,6 +98,9 @@ pub fn usage(a: &crate::acct::Acct, rss: u64) -> [u8; 144] {
     b[16..32].copy_from_slice(&timeval(sys));
     // ru_maxrss in KiB
     b[32..40].copy_from_slice(&rss.max(a.maxrss).to_le_bytes());
+    // ru_inblock, ru_oublock: what the disks moved for it, in 512 bytes
+    b[88..96].copy_from_slice(&(a.io[0] / 512).to_le_bytes());
+    b[96..104].copy_from_slice(&(a.io[1] / 512).to_le_bytes());
     // ru_nvcsw, ru_nivcsw: gave the processor up to wait / was taken off it
     b[128..136].copy_from_slice(&a.waits.to_le_bytes());
     b[136..144].copy_from_slice(&a.runs.saturating_sub(a.waits).to_le_bytes());

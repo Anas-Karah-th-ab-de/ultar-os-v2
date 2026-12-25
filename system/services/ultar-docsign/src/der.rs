@@ -1,4 +1,4 @@
-//! The few DER encodings a certificate and a CMS signature need (ITU-T X.690).
+//! The few DER encodings a certificate, a CMS signature and a time stamp need (ITU-T X.690).
 
 /// `SEQUENCE`.
 pub const SEQUENCE: u8 = 0x30;
@@ -20,6 +20,8 @@ pub const UTC_TIME: u8 = 0x17;
 pub const GENERALIZED_TIME: u8 = 0x18;
 /// `BOOLEAN`.
 pub const BOOLEAN: u8 = 0x01;
+/// `NULL`.
+pub const NULL: u8 = 0x05;
 
 /// One element: tag, length (definite, shortest form), content.
 pub fn tlv(tag: u8, content: &[u8]) -> Vec<u8> {
@@ -96,9 +98,67 @@ pub fn whole(input: &[u8]) -> Option<(&[u8], &[u8])> {
     Some((&input[..input.len() - rest.len()], rest))
 }
 
+/// Elements read one after the other, each with the tag it has to have.
+#[derive(Clone, Copy)]
+pub struct Fields<'a>(&'a [u8]);
+
+impl<'a> Fields<'a> {
+    /// The elements inside `element`, which has the tag `tag` and nothing after it.
+    pub fn of(element: &'a [u8], tag: u8) -> Option<Self> {
+        let (found, content, rest) = read(element)?;
+        (found == tag && rest.is_empty()).then_some(Self(content))
+    }
+
+    /// The next element, whole.
+    pub fn whole(&mut self, tag: u8) -> Option<&'a [u8]> {
+        if self.0.first() != Some(&tag) {
+            return None;
+        }
+        let (element, rest) = whole(self.0)?;
+        self.0 = rest;
+        Some(element)
+    }
+
+    /// The content of the next element.
+    pub fn next(&mut self, tag: u8) -> Option<&'a [u8]> {
+        let (_, content, _) = read(self.whole(tag)?)?;
+        Some(content)
+    }
+
+    /// The elements inside the next element.
+    pub fn inside(&mut self, tag: u8) -> Option<Self> {
+        self.next(tag).map(Self)
+    }
+
+    /// Goes past the next element, whatever it is.
+    pub fn skip(&mut self) -> Option<()> {
+        self.0 = whole(self.0)?.1;
+        Some(())
+    }
+
+    /// Nothing is left.
+    pub fn end(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fields_are_read_in_order_with_their_tags() {
+        let one = seq(&[unsigned(&[5]), tlv(OCTET_STRING, &[7, 8])]);
+        let mut f = Fields::of(&one, SEQUENCE).unwrap();
+        assert!(f.next(OID).is_none(), "another tag: nothing is taken");
+        assert_eq!(f.next(INTEGER), Some(&[5u8][..]));
+        assert_eq!(f.whole(OCTET_STRING), Some(&[4u8, 2, 7, 8][..]));
+        assert!(f.end() && f.next(INTEGER).is_none() && f.skip().is_none());
+        assert!(Fields::of(&one, SET).is_none());
+        let longer = [&one[..], &[0]].concat();
+        assert!(Fields::of(&longer, SEQUENCE).is_none(), "something after it");
+        assert!(read(&[0x30, 0x80, 0, 0]).is_none(), "no definite length");
+    }
 
     #[test]
     fn lengths_and_integers_are_shortest_form() {

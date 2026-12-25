@@ -100,7 +100,7 @@ fn services() -> ServicesReply {
         services: vec![
             service("bus", "running", Start::Boot, true),
             service("calendard", "running", Start::OnDemand, false),
-            service("printd", "stopped", Start::OnDemand, false),
+            service("printd", "resting", Start::OnDemand, false),
         ],
         app_services: vec![AppService {
             app: "mail".into(),

@@ -6,7 +6,7 @@
 # close_range, sync_file_range, msync, fchdir; pseudo-terminals: /dev/ptmx and /dev/pts/N with the line
 # discipline (canonical lines, echo, ICRNL, ONLCR, raw mode), TIOCGPTPEER, only the owner opens the slave.
 # The room below 2 GiB (OFFEN-PLAN 3.16, 3.22) in three machines: a small one (252 MiB in one piece, a heap of 64 MiB
-# for the Android runtime), one with 6 GiB (1276 MiB, 256 MiB) and a small one with KPTI forced, where a program has
+# for the Android runtime), one with 6 GiB (1276 MiB, 256 MiB) and one with 2 GiB and KPTI forced, where a program has
 # its pages there in its own view (1276 MiB; the heap stays small, for Android asks for 4 GiB of memory).
 # IMG=<esp image> (else scripts/build-kern.sh builds one). Verdict line: "FREMD-KERN: ALLES OK".
 set -euo pipefail
@@ -32,7 +32,7 @@ run "$S/large" "$IMG" 6144 "2 x 256 MiB" "piece below 2 GiB: 1276 MiB of 1276 Mi
 cp "$IMG" "$S/kpti.img"; echo an > "$S/an"
 mmd -i "$S/kpti.img" ::/ultar 2>/dev/null || true
 mcopy -o -i "$S/kpti.img" "$S/an" ::/ultar/kpti
-run "$S/kpti" "$S/kpti.img" 1024 "2 x 64 MiB" "piece below 2 GiB: 1276 MiB of 252 MiB room, own view"
+run "$S/kpti" "$S/kpti.img" 2048 "2 x 64 MiB" "piece below 2 GiB: 1276 MiB of 252 MiB room, own view"
 grep -haE "^ok +(heap of|largest piece|[0-9]+ mappings)" "$S/large" "$S/kpti" || true
 if [ "$bad" = 0 ]; then
   echo "FREMD-KERN: ALLES OK"

@@ -75,6 +75,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | Datei | Inhalt |
 |---|---|
 | `EINFUEHRUNG.md`, `EINFUEHRUNG.en.md`, `EINFUEHRUNG.ar.md` | Einführung in das ganze System, je eine vollständige Fassung auf Deutsch, Englisch und Arabisch: Aufbau, Startkette, Installation, Bedienung mit beschrifteten Bildern in der Sprache der Fassung (`einfuehrung/<de|en|ar>/`, erzeugt von `tools/doku-bilder/einfuehrung.py`), Apps, Sicherheit, Update, wichtige Pfade, Einstieg für Entwickler |
+| `RELEASE-ANLEITUNG.md` | Eine Version herausbringen, auf einer Seite für den Inhaber: Trockenlauf, Nummer, Marke, Lieferung, Prüfen, Zurückziehen |
 
 ## Stand und Planung
 

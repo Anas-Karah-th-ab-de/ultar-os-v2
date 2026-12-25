@@ -491,9 +491,11 @@ static int do_tight(const char *path) {
   ok = line(number_in(GROUP "/memory.events", "oom_kill ") == 0, "nobody was ended") && ok;
   ok = line(put_in("memory.max", "max") && put_in("memory.high", "96M") && in_group(path, 40, 80), "they go before it is slowed down at memory.high") && ok;
   ok = line(put_in("memory.high", "max") && in_group(path, 200, 0), "they go when the whole machine is short") && ok;
-  long back = number_in("/proc/ultar/gruppen", "zurueckgeholt ") - before;
-  printf("GROSSDATEI: (%ld MiB taken back)\n", back / MB);
-  ok = line(back >= 60 * (long)MB && number_in(GROUP "/memory.current", "") == 0 && rmdir(GROUP) == 0, "counted, and nothing stays charged") && ok;
+  long back = number_in("/proc/ultar/gruppen", "zurueckgeholt ") - before, left = 0;
+  // (the files of a process that ended are closed right after its parent has heard of it)
+  for (long end = ms_now() + 2000; (left = number_in(GROUP "/memory.current", "")) != 0 && ms_now() < end;) usleep(5000);
+  printf("GROSSDATEI: (%ld MiB taken back, %ld bytes still charged)\n", back / MB, left);
+  ok = line(back >= 60 * (long)MB && left == 0 && rmdir(GROUP) == 0, "counted, and nothing stays charged") && ok;
   if (ok) printf("GROSSDATEI: KNAPP OK\n");
   return !ok;
 }
