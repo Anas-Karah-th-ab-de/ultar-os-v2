@@ -1,0 +1,8 @@
+# Verbund am Schreibtisch mit einem zweiten Gerät auf demselben Rechner („Pruefhandy“): 6.3c, 6.10 (docs/technik/verbund.md, tools/kern-test/geraet-gegenstelle.sh)
+== vor Anmelden, Verbund einschalten, Gegenstelle starten
+anmelden
+root? sieht :: G=/boot/efi/ultar/geraet; usettings set mesh.enabled true; sleep 3; sh $G/geraet-gegenstelle.sh an $G
+app settings settings://mesh
+pause 4
+foto seite
+lies

@@ -10,8 +10,8 @@
 //! the lock screen and everything else above panels), so the usual `PointerEnter` tells the
 //! shell to show the panel again.
 //!
-//! Under a window that fills its display the panel is not drawn either ([`State::under_fullscreen`]):
-//! a film or a slide show has the whole display, its controls at the lower edge included.
+//! Under a window that fills its display the panel is not drawn either: a film or a slide show
+//! has the whole display, its controls at the lower edge included.
 //!
 //! Whenever the work area of a display changes (a panel is hidden, shown, gets its
 //! first content or goes), maximised and snapped windows are asked to fill the new area –

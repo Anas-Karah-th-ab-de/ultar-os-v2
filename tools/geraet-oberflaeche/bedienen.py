@@ -80,8 +80,9 @@ def geraet():
         rc, o = roh("lesen")
         if not re.search("Busy|timed out", o): break
         time.sleep(0.5)
-    if rc or o.startswith("fehler:"):
-        LESER[1] += 1; sag("   (Texterkennung des Geräts:", o.strip()[:80] + ")"); return None
+    if rc or o.startswith("fehler:"):   # „Failed“: Sperrbildschirm und Systemdialoge gibt es ihr nicht
+        if "Failed" not in o: LESER[1] += 1; sag("   (Texterkennung des Geräts:", o.strip()[:80] + ")")
+        return None
     LESER[1] = 0; tt = [l.split(None, 5) for l in o.splitlines()]
     return [(int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]) for t in tt if len(t) == 6]
 def zeilen():
@@ -89,20 +90,30 @@ def zeilen():
         z = geraet()
         if z is not None: return z
     return tesseract_zeilen(foto(None))
-def tesseract_zeilen(png):   # zwei Blicke nebeneinander: der eine liest gefüllte Knöpfe, der andere graue Schrift
+def knoepfe(bild):   # gefüllte (goldene) Knöpfe: ihre dunkle Schrift übersieht tesseract im ganzen Bild; hier ihre Kästen
+    k = bild.resize((bild.width // 8, bild.height // 8), 4); p = k.load()   # 4 = BOX, der Mittelwert
+    offen = {(x, y) for x in range(k.width) for y in range(k.height) if p[x, y][0] > 125 and p[x, y][1] > 95 and p[x, y][0] - p[x, y][2] > 85}
+    while offen:
+        rand = [offen.pop()]; x0, y0 = x1, y1 = rand[0]
+        while rand:
+            x, y = rand.pop(); x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in offen: offen.remove(n); rand.append(n)
+        if 4 < x1 - x0 < 60 and 1 < y1 - y0 < 9: yield x0 * 8, y0 * 8, (x1 + 1) * 8, (y1 + 1) * 8
+def tesseract_zeilen(png):   # drei Blicke nebeneinander: normale Schrift, graue Schrift, gefüllte Knöpfe
     from PIL import Image
-    bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []
-    for b, art in ((bild.getchannel("R"), "0"), (bild.convert("L"), "1")):
+    bild, laeufe, out = Image.open(io.BytesIO(png)).convert("RGB"), [], []; rot = bild.getchannel("R")
+    for b, art, wie, x, y in [(rot, "0", "11", 0, 0), (bild.convert("L"), "1", "11", 0, 0)] + [(rot.crop(k), "0", "7", k[0], k[1]) for k in list(knoepfe(bild))[:6]]:
         f = tempfile.TemporaryFile(); b.resize((b.width * 2, b.height * 2), Image.LANCZOS).save(f, "PNG", compress_level=1); f.seek(0)
-        laeufe.append(subprocess.Popen(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
-                                       stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1")))
-    for l in laeufe:
+        laeufe.append((x, y, subprocess.Popen(["tesseract", "-", "-", "--psm", wie, "-l", os.environ.get("GUI_SPRACHE", "eng"), "-c", "thresholding_method=" + art, "tsv"],
+                                              stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=dict(os.environ, OMP_THREAD_LIMIT="1"))))
+    for dx, dy, l in laeufe:
         zl = {}
         for w in csv.DictReader(io.StringIO(l.communicate()[0].decode("utf-8", "replace")), delimiter="\t", quoting=csv.QUOTE_NONE):
             if (w.get("text") or "").strip() and float(w["conf"]) > 20: zl.setdefault((w["block_num"], w["par_num"], w["line_num"]), []).append((int(w["left"]), int(w["top"]), int(w["width"]), int(w["height"]), w["text"].strip()))
         for ws in zl.values():
             x, y = min(w[0] for w in ws), min(w[1] for w in ws); r, u = max(w[0] + w[2] for w in ws), max(w[1] + w[3] for w in ws)
-            z = (x // 2, y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws))
+            z = (dx + x // 2, dy + y // 2, (r - x) // 2, (u - y) // 2, " ".join(w[4] for w in ws))
             if not any(abs(z[0] - o[0]) < 9 and abs(z[1] - o[1]) < 9 and norm(z[4]) == norm(o[4]) for o in out): out.append(z)
     return sorted(out, key=lambda z: (z[1] // 12, z[0]))
 def norm(s): return "".join(c for c in s.lower().translate(UMLAUT) if c.isalnum())

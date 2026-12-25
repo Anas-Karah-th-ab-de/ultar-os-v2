@@ -37,7 +37,7 @@ warte Datei speichern
 foto speichern
 # (die Eingabetaste reicht erst ab 8a871943f)
 klick =Speichern
-weg Ultar fragt
+weg Datei speichern
 root? OK +9\.12 Zuschnitt als neue Datei :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 klick Ultar-Textprobe
 taste f5
@@ -125,7 +125,7 @@ taste enter
 warte möchte den Drucker :: 20
 foto drucker-hinzufuegen
 klick =Hinzufügen
-weg Ultar fragt
+weg möchte den Drucker
 warte Exemplare :: 20
 root? ipps:// :: cat /data/ultar/print/printers2.state
 klick Exemplare @156,0
@@ -139,13 +139,12 @@ klick =Farbe @150,0
 klick Schwarzwei
 pause 1
 foto eingestellt
-klick Abbrechen #-1 @114,0
-warte Ultar fragt :: 20
-da Ultar-Druckprobe.txt
-da Exemplare: 2
+klick =Drucken #-1
+warte Texteditor möchte :: 30
+da Seiten: 2, Exemplare: 2
 foto systemdialog
 klick =Drucken #-1
-weg Ultar fragt
+weg Texteditor möchte
 warte An den Drucker gesendet :: 30
 foto gesendet
 == 11.20b Zweiter Auftrag: ein Bild aus „Bilder“
@@ -155,10 +154,10 @@ klick Rechnung Nr
 taste strg+p
 warte Exemplare :: 30
 foto bild
-klick Abbrechen #-1 @114,0
-warte Ultar fragt :: 20
 klick =Drucken #-1
-weg Ultar fragt
+warte Bilder möchte :: 30
+klick =Drucken #-1
+weg Bilder möchte
 warte An den Drucker gesendet :: 30
 foto bild-gesendet
 == 11.20k Der Drucker weist sich anders aus als beim Hinzufügen
@@ -168,7 +167,7 @@ warte Ultar-Druckprobe.txt :: 20
 klick Neu @60,60
 taste strg+p
 warte Exemplare :: 30
-klick Abbrechen #-1 @114,0
+klick =Drucken #-1
 warte weist sich anders aus als bisher :: 30
 foto anderer-schluessel
 klick Abbrechen #-1
