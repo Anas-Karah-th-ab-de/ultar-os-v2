@@ -33,6 +33,7 @@ pub mod gt_userptr;
 pub mod gt_vm;
 pub mod guard;
 pub mod hdmi;
+pub mod helligkeit;
 mod leave;
 pub mod mmio;
 pub mod opregion;

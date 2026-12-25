@@ -19,6 +19,7 @@
 //!                         ordered (`devices/recover.rs`, the restart of the disk drivers)
 //! `testfehler steckplatz <n>` – slot `n` loses its power behind the kernel's back: QEMU takes the device out at once,
 //!                         as if it had been pulled without a word (`pcie/steck.rs`)
+//! `testfehler schirm`   – a monitor made of memory answers DDC/CI behind screen 0 (`intel_display/helligkeit.rs`)
 //! `testfehler in <ms> …` – one of the faults of a device above, after that time: while a program runs
 //! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
@@ -78,6 +79,10 @@ pub fn geraet(args: &[&str]) -> bool {
             true
         }
         ["xhci"] => crate::drivers::gen_xhci::give_up(),
+        ["schirm"] => {
+            crate::drivers::intel_display::helligkeit::test_monitor();
+            true
+        }
         ["stumm", id] => crate::start::geraet_adresse(id).is_some_and(crate::devices::recover::mute),
         ["in", ms, rest @ ..] if !rest.is_empty() => {
             let Ok(ms) = ms.parse::<u64>() else { return false };

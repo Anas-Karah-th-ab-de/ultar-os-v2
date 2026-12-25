@@ -343,6 +343,22 @@ pub fn fb_blank(idx: u8, level: u64) -> Option<Vec<u8>> {
     }
 }
 
+/// Brightness of screen `idx`, `(now, most)`, where its monitor lets it be set.
+pub fn helligkeit(idx: u8) -> Option<(u16, u16)> {
+    crate::drivers::intel_display::helligkeit::value(idx)
+}
+
+/// The brightness of screen `idx` shall be `value` (at most its `most`); `false`: it cannot be set.
+pub fn helligkeit_setzen(idx: u8, value: u64) -> bool {
+    crate::drivers::intel_display::helligkeit::want(idx, value.min(0xffff) as u16)
+}
+
+/// Something about the monitor of screen `idx` is known now: the compositor looks again.
+pub fn bildschirm_ereignis(idx: u8) {
+    let vars = [("DEVNAME", format!("fb{idx}")), ("MINOR", format!("{idx}"))];
+    crate::devices::events::emit("change", &format!("/devices/virtual/graphics/fb{idx}"), "graphics", &vars);
+}
+
 /// `FBIOPUT_VSCREENINFO` on screen `idx`: the mode of `xres`/`yres` (words 0/1); Ultar extension:
 /// the refresh rate in mHz in `reserved[0]` (word 36, 0 = the preferred one). Answers the new
 /// `fb_var_screeninfo`; `None` refuses (the program keeps the mode it has).
@@ -425,6 +441,9 @@ pub fn text() -> String {
     if aktiv() == Some("intel-display") {
         let st = crate::drivers::intel_display::sleep::state;
         s += &format!("bildschirm-an=0:{},1:{}\n", st(0), st(1));
+    }
+    for (idx, (now, most)) in (0..2).filter_map(|i| Some((i, helligkeit(i)?))) {
+        s += &format!("helligkeit{idx}={now}/{most}\n");
     }
     if let Some(a) = ANZEIGEN.lock().last() {
         s += &format!("modi={}\n", modi_zeile(&a.modi_hz()));
