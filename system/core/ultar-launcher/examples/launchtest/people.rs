@@ -120,7 +120,7 @@ impl Notes<'_> {
     }
 
     /// `who` opens it, writes `note` and must see `sees`, in both places.
-    fn expect(&mut self, who: &str, note: &str, sees: &str) -> Result<(), String> {
+    fn must_see(&mut self, who: &str, note: &str, sees: &str) -> Result<(), String> {
         let said = self.look(note)?;
         if said == format!("NOTES data=[{sees}] documents=[{sees}]") {
             return Ok(());
@@ -132,10 +132,11 @@ impl Notes<'_> {
 /// The process of the launcher of this run (its cells have other arguments).
 fn launcher_pid(run: &Run) -> Result<u32, String> {
     let config = run.at("etc/launcher.toml").display().to_string();
-    let entries = std::fs::read_dir("/proc").map_err(text)?.flatten();
+    let processes = std::path::Path::new("/proc");
+    let entries = std::fs::read_dir(processes).map_err(text)?.flatten();
     let pids = entries.filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok());
     let is = |pid: &u32| {
-        let line = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+        let line = std::fs::read(processes.join(pid.to_string()).join("cmdline")).unwrap_or_default();
         let line = String::from_utf8_lossy(&line).into_owned();
         let mut words = line.split('\0');
         let program = words.next().unwrap_or_default();
@@ -165,7 +166,7 @@ fn killed(run: &Run, sessiond: &Client, notes: &mut Notes) -> Result<(), String>
             other => return Err(format!("people: nobody in front, and an app: {other:?}")),
         }
         front(sessiond, who)?;
-        notes.expect(who.0, "", sees)?;
+        notes.must_see(who.0, "", sees)?;
     }
     Ok(())
 }
@@ -210,7 +211,7 @@ pub fn checked(run: &Run, packages: &Packages, admin: &Client) -> Result<(), Str
         (anas, "", "note-a"),
     ] {
         front(&sessiond, who)?;
-        notes.expect(who.0, note, sees)?;
+        notes.must_see(who.0, note, sees)?;
     }
     println!("LAUNCHER: people: each sees only their own notes, in the data and the documents");
     killed(run, &sessiond, &mut notes)
