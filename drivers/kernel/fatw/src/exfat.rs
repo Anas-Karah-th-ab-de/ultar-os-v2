@@ -1,8 +1,7 @@
 //! exFAT: the volume, its allocation bitmap and dirty flag, and the changes a person makes.
 
 use crate::common::{
-    filled, flush, le16, le32, le64, pieces, read_bytes, read_chain, room, split, write_bytes,
-    write_chain, Dev, Error, R,
+    flush, le16, le32, le64, read_bytes, room, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::exfat_dir::{entry_set, set_stream, Stream, XEnt, XListing, BITMAP, MAX_SLOTS, UPCASE};
 use crate::grow::Growing;
@@ -293,15 +292,15 @@ impl ExFat {
 
     pub(crate) fn listing(&self, dev: &mut impl Dev, p: XPlace) -> R<XListing> {
         let (mut raw, mut at) = (Vec::new(), Vec::new());
-        let chain = self.clusters_of(p.first, p.bytes, p.contiguous)?;
-        for (off, len) in pieces(&chain, self.g.cluster, |c| self.offset(c))? {
+        for c in self.clusters_of(p.first, p.bytes, p.contiguous)? {
             if at.len() >= MAX_SLOTS {
                 break;
             }
-            let slots = read_bytes(dev, off, len as usize)?;
+            let off = self.offset(c);
+            let slots = read_bytes(dev, off, self.g.cluster as usize)?;
             raw.try_reserve(slots.len()).map_err(|_| Error::NoMemory)?;
             raw.extend(slots);
-            let more = len / 32;
+            let more = self.g.cluster / 32;
             at.try_reserve(more as usize).map_err(|_| Error::NoMemory)?;
             at.extend((0..more).map(|i| off + i * 32));
         }
@@ -371,11 +370,12 @@ impl ExFat {
         if e.dir() {
             return Err(Error::WrongKind);
         }
-        let chain = self.clusters_of(e.first, e.size, e.contiguous)?;
-        let mut out = filled(0u8, e.size as usize)?;
-        let valid = e.valid.min(e.size) as usize; // (zeroes behind it)
-        let whole = (&chain[..], self.g.cluster);
-        read_chain(dev, whole, |c| self.offset(c), 0, &mut out[..valid])?;
+        let mut out = Vec::new();
+        for c in self.clusters_of(e.first, e.size, e.contiguous)? {
+            let take = (e.valid.saturating_sub(out.len() as u64)).min(self.g.cluster);
+            out.extend(read_bytes(dev, self.offset(c), take as usize)?);
+        }
+        out.resize(e.size as usize, 0);
         Ok(out)
     }
 

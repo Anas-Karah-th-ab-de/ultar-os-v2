@@ -138,27 +138,6 @@ pub(crate) fn read_chain(
     Ok(())
 }
 
-/// Most bytes of a folder read with one request.
-const FOLDER_PIECE: u64 = 128 << 10;
-
-/// Where the clusters `chain` of a folder (of `cluster` bytes, at `place`) lie: `(byte, length)` to be read one after the other,
-/// neighbours together. Every name that is looked up reads its folder; cluster by cluster a folder of a thousand
-/// photos on a stick took a request for each, and the kernel lets nobody else at a file meanwhile.
-pub(crate) fn pieces(chain: &[u32], cluster: u64, place: impl Fn(u32) -> u64) -> R<Vec<(u64, u64)>> {
-    let mut out: Vec<(u64, u64)> = Vec::new();
-    for c in chain {
-        let at = place(*c);
-        match out.last_mut() {
-            Some((from, len)) if *from + *len == at && *len + cluster <= FOLDER_PIECE => *len += cluster,
-            _ => {
-                out.try_reserve(1).map_err(|_| Error::NoMemory)?;
-                out.push((at, cluster));
-            }
-        }
-    }
-    Ok(out)
-}
-
 /// Writes `data` into the clusters `chain` (of `cluster` bytes, at `place`), the tail of the last one zero;
 /// neighbours in one request.
 pub(crate) fn write_chain(
