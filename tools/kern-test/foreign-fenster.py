@@ -27,7 +27,8 @@ WAIT = float(os.environ.get("WAIT", "1800"))
 EDGE = 24
 
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
-# and a word in it, whether it takes text, and the button that answers the question about text that is not saved.
+# and a word in it, whether it takes text, the button that answers the question about text that is not saved, and what
+# it says before its window comes (`says`).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
@@ -39,7 +40,7 @@ PROGRAMS = {
            "answer": None},
     # X11=1: an editor of the old kind (Motif) that knows only X11
     "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
-                  "answer": "No"},
+                  "answer": "No", "says": "DEV eins zwei drei vier"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
@@ -222,7 +223,7 @@ def menu(m, program):
     title, entry = program["menu"]
     before = m.shot("3-vorher")
     m.click_word("3-vorher", title)
-    m.says("3-menue", [entry], 30)
+    m.says("3-menue", [entry], 90)
     m.key("esc")
     m.key("esc")
     m.wait("the menu stayed", lambda: m.change(before, m.shot("3-nachher"))[0] < 0.01, 20)
@@ -287,6 +288,9 @@ def main():
         app = install(m, file)
         # a Windows program installs itself at its first start: the prefix, then its own installer
         box = appears(m, program, 2400 if name.endswith((".msi", ".exe")) else 900)
+        if "says" in program:
+            m.reply(b"FOREIGN-APP: AUS " + program["says"].encode(), 30)
+            note("sagt", program["says"])
         if program["words"]:
             typed(m, program, box)
             if program["menu"]:

@@ -50,7 +50,7 @@ PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/f
 packed() {
   local P="$WORK/paket"
   mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
-  if [ -n "${3:-}" ]; then cp "$3" "$P/usr/bin/$1"; strip "$P/usr/bin/$1"; fi
+  if [ -n "${3:-}" ]; then install -m 755 "$3" "$P/usr/bin/$1"; strip "$P/usr/bin/$1" 2>/dev/null || true; fi
   printf 'Package: %s\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: test\n' "$1" \
     >"$P/DEBIAN/control"
   printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$1" "$2" >"$P/usr/share/applications/$1.desktop"
@@ -58,7 +58,15 @@ packed() {
 }
 if [ "${X11:-0}" = 1 ]; then
   [ -n "${AREA_TAR:-}" ] || [ -x "$AREA/linux/usr/bin/nedit" ] || { echo "FAIL  the area has no nedit (TEST_EXTRA)"; exit 1; }
-  packed x11editor /usr/bin/nedit
+  # before it starts it says what programs of Linux find in /dev beside the nodes (foreign-fenster.py reads it)
+  cat >"$WORK/x11editor.sh" <<'EOS'
+#!/bin/sh
+said="$(echo eins | cat /dev/stdin) $(echo zwei | tail -n 1) $(sh -c 'echo drei >/dev/stdout')"
+echo x >/dev/shm/probe && [ -s /tmp/probe ] && said="$said vier"
+echo "DEV $said"
+exec /usr/bin/nedit "$@"
+EOS
+  packed x11editor /usr/bin/x11editor "$WORK/x11editor.sh"
 fi
 if [ "${WINDOWS:-0}" = 1 ]; then
   exe=usr/lib/x86_64-linux-gnu/wine/x86_64-windows/notepad.exe FILE="$WORK/notepad.exe"
