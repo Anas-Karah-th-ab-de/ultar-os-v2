@@ -6,6 +6,7 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
+use ultar_sys::memory::Room;
 
 /// How long one wait on the socket lasts at most: so often `stop` is asked.
 const TICK: Duration = Duration::from_millis(100);
@@ -24,6 +25,7 @@ pub enum Lost {
 }
 
 /// The helper process. Dropping it ends it.
+#[derive(Debug)]
 pub struct Helper {
     child: Child,
     socket: UnixStream,
@@ -95,6 +97,21 @@ impl Helper {
     /// Starts `program` with the one argument `flag`, by which it knows that it is the helper
     /// (its `main` calls [`crate::serve`]).
     pub fn start(program: &Path, flag: &str) -> Result<Helper, Lost> {
+        Helper::sharing(program, flag, None, None)
+    }
+
+    /// As [`Helper::start`]; the helper gets memory it shares with the app: one room to read a
+    /// question from (its standard error), one to write an answer into (its standard output).
+    pub(crate) fn sharing(
+        program: &Path,
+        flag: &str,
+        question: Option<&Room>,
+        answer: Option<&Room>,
+    ) -> Result<Helper, Lost> {
+        let handed = |room: Option<&Room>| match room {
+            Some(room) => room.file().try_clone().map(Stdio::from),
+            None => Ok(Stdio::null()),
+        };
         let start = || {
             let (socket, theirs) = UnixStream::pair()?;
             socket.set_read_timeout(Some(TICK))?;
@@ -104,8 +121,8 @@ impl Helper {
                 .env_clear()
                 .current_dir("/")
                 .stdin(Stdio::from(OwnedFd::from(theirs)))
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stdout(handed(answer)?)
+                .stderr(handed(question)?)
                 .spawn()?;
             Ok::<_, io::Error>(Helper {
                 child,

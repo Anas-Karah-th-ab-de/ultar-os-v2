@@ -10348,6 +10348,7 @@ dependencies = [
  "sevenz-rust2",
  "sha2 0.10.9",
  "tar",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-surface",

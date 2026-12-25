@@ -13,6 +13,7 @@ mod area;
 pub mod copy;
 mod dates;
 mod name;
+pub mod pictures;
 pub mod rar;
 pub mod rar_set;
 mod safe;

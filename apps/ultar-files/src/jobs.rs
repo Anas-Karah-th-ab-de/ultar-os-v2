@@ -2,7 +2,8 @@
 //! stays usable (APP-RULES §8); results come back over channels.
 
 use crate::fs::copy::{Cancel, Job, Progress, Report};
-use crate::fs::thumb::{self, Picture};
+use crate::fs::pictures::Pictures;
+use crate::fs::thumb::{Picture, THUMB_EDGE};
 use crate::fs::undo::{self, Undo};
 use crate::fs::{trash, Fs, Loc};
 use crate::model::JobKind;
@@ -101,11 +102,12 @@ pub type ThumbMsg = (Loc, String, Picture);
 pub fn thumbnails(fs: Arc<Fs>, folder: Loc, names: Vec<String>) -> Receiver<ThumbMsg> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
+        let mut pictures = Pictures::default();
         for name in names {
             let Ok(loc) = folder.child(&name) else {
                 continue;
             };
-            if let Ok(p) = thumb::thumbnail(&fs, &loc) {
+            if let Ok(p) = pictures.at(&fs, &loc, THUMB_EDGE) {
                 if tx.send((folder.clone(), name, p)).is_err() {
                     return;
                 }

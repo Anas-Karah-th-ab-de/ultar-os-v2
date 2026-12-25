@@ -106,12 +106,16 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
 | Teil | Umsetzung |
 |---|---|
-| Zeichnung (SVG) | malt ein zweiter Prozess derselben App ohne Rechte (`apps/ultar-apart`): kein Programm, keine Datei, 1 GiB Adressraum, höchstens 20 s. Er endet sofort, wenn die Person weitergeht |
+| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `apps/ultar-apart`): kein Programm, keine Datei, 1,5 GiB Adressraum, höchstens 20 s. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter |
+| Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
+| Vorschaubilder in „Dateien“ | ebenso (`ultar-files`, `fs/pictures.rs`), auch Schnellansicht und „Text lesen“. Dort liest ein Prozess die Bilder eines Ordners nacheinander; ein Bild, das ihn beendet, bleibt ohne Vorschau, die nächsten haben ihre |
+| Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst; „Bilder“ schreibt das ins Protokoll |
 | Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
 | Diaschau | ganzer Bildschirm, hält ihn wach, überspringt Unlesbares |
 | Als Hintergrund | Die App rechnet das Bild auf die Größe des Bildschirms (`shell.wallpaper_room`) und gibt der Hülle nur Bildpunkte in einem Speicher-Deskriptor (`shell.wallpaper`, höchstens 4096 × 2304). Die Hülle liest keine Bilddatei. Sie behält die Punkte je Person (`/data/ultar/desktop/<person>/wallpaper.rgb`) und stellt `appearance.wallpaper.mode` um |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen (OFFEN-PLAN 9.12).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen
+(OFFEN-PLAN 9.12).
 
 ### Medien
 

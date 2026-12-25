@@ -1,8 +1,11 @@
-//! The helper of `tests/apart.rs`: does what the first byte of a question says.
+//! The helper of `tests/apart.rs` and `tests/once.rs`: does what the first byte of a question (or
+//! of the file) says.
 
+use std::fs::File;
+use std::io::Write;
 use std::process::ExitCode;
 use std::time::Duration;
-use ultar_apart::{serve, Limits};
+use ultar_apart::{serve, serve_once, Limits};
 
 /// The address space the helper allows itself.
 const SPACE: usize = 1 << 30;
@@ -46,9 +49,45 @@ fn answer(question: &[u8]) -> Vec<u8> {
     }
 }
 
+/// Takes memory until there is no more, as a decoder does that believes a file's sizes.
+fn take_all() -> Vec<u8> {
+    let mut all = Vec::new();
+    loop {
+        all.push(std::hint::black_box(vec![1u8; 16 << 20]));
+    }
+}
+
+/// The helper for one file.
+fn read(file: &[u8], out: &mut File) -> Vec<u8> {
+    match file.split_first() {
+        // the file backwards, and how long it is
+        Some((b'b', rest)) => {
+            let back: Vec<u8> = rest.iter().rev().copied().collect();
+            let written = out.write_all(&back).is_ok();
+            let long = if written { rest.len() as u64 } else { 0 };
+            long.to_le_bytes().to_vec()
+        }
+        // half an answer, then it breaks off
+        Some((b'x', rest)) => {
+            let _ = out.write_all(&rest[..rest.len() / 2]);
+            std::process::abort()
+        }
+        Some((b'o', _)) => take_all(),
+        // far more than there is room for
+        Some((b'm', _)) => {
+            let mut wrote = 0u64;
+            while out.write_all(&[7; 4096]).is_ok() {
+                wrote += 4096;
+            }
+            wrote.to_le_bytes().to_vec()
+        }
+        _ => answer(file),
+    }
+}
+
 fn main() -> ExitCode {
     let time = match std::env::args().nth(1).as_deref() {
-        Some("--helper") => Duration::from_secs(600),
+        Some("--helper" | "--once") => Duration::from_secs(600),
         Some("--short") => Duration::from_millis(700),
         _ => return ExitCode::from(64),
     };
@@ -57,5 +96,8 @@ fn main() -> ExitCode {
         space: SPACE as u64,
         time,
     };
+    if std::env::args().nth(1).as_deref() == Some("--once") {
+        return serve_once(&limits, read);
+    }
     serve(&limits, answer)
 }

@@ -11,12 +11,15 @@
 use crate::Errno;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
+#[path = "raw_memory.rs"]
+mod memory;
 #[path = "raw_netguard.rs"]
 mod netguard;
 #[path = "raw_nr.rs"]
 mod nr;
 #[path = "raw_ucred.rs"]
 mod ucred;
+pub(crate) use memory::Mapped;
 pub use netguard::*;
 use ucred::parse_ucred;
 pub use ucred::Ucred;

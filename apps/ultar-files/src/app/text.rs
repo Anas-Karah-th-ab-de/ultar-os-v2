@@ -4,7 +4,7 @@
 
 use super::App;
 use crate::action::Target;
-use crate::fs::thumb::picture_at;
+use crate::fs::pictures::Pictures;
 use crate::fs::Loc;
 use crate::model::Dialog;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ impl App {
     pub(crate) fn scan_text(&mut self, loc: Loc) {
         let (fs, from) = (Arc::clone(&self.fs), loc.clone());
         self.between.text.card.start(move || {
-            let p = picture_at(&fs, &from, EDGE).ok()?;
+            let p = Pictures::default().at(&fs, &from, EDGE).ok()?;
             let shot = Shot::from_rgba(p.width, p.height, &p.rgba);
             Some(shot.of_file(from.name().unwrap_or_default()))
         });

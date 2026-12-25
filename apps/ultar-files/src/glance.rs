@@ -5,6 +5,7 @@
 //! only listed (nothing is unpacked; a RAR is read by the helper without rights).
 
 use crate::fs::archive_more::Listing;
+use crate::fs::pictures::Pictures;
 use crate::fs::{thumb, Fs, Kind, Loc};
 use crate::model::{file_kind, FileKind};
 use std::io::Read;
@@ -82,7 +83,7 @@ pub fn of(fs: &Fs, loc: &Loc) -> Glance {
         return Glance::Facts;
     }
     if thumb::is_picture_name(&entry.name) {
-        if let Ok(p) = thumb::picture_at(fs, loc, PICTURE_EDGE) {
+        if let Ok(p) = Pictures::default().at(fs, loc, PICTURE_EDGE) {
             return Glance::Picture(Shot {
                 width: p.width,
                 height: p.height,

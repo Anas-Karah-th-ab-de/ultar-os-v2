@@ -6,9 +6,9 @@ use crate::app_leave::Then;
 use crate::app_play::Playing;
 pub use crate::command::Command;
 use crate::decode::Picture;
-use crate::drawing::Painter;
-use crate::load::{Loading, Read, What};
+use crate::load::{Loading, What};
 use crate::place::{self, Place, ReadError};
+use crate::reader::{Read, Reader};
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -58,8 +58,8 @@ pub(crate) struct Folder {
 /// What goes beyond looking at the picture.
 #[derive(Default)]
 pub(crate) struct Tools {
-    /// Who paints the drawings (`drawing`).
-    pub painter: Painter,
+    /// Who reads the picture files (`reader`).
+    pub reader: Reader,
     /// The pictures the person opens and saves (`app_files`).
     pub files: crate::app_files::Files,
     /// The cuts of the open picture, and the frame while one is made (`app_cut`).
@@ -103,32 +103,32 @@ pub struct ImagesApp {
 }
 
 impl ImagesApp {
-    /// A window on the picture `uri` names (`files://…`), or an empty one; `painter` paints the
-    /// drawings it opens.
+    /// A window on the picture `uri` names (`files://…`), or an empty one; `reader` reads the
+    /// files it opens.
     pub fn new(
         ui: Ui,
         areas: PathBuf,
         uri: Option<&str>,
-        painter: Painter,
+        reader: Reader,
     ) -> Result<ImagesApp, UiError> {
-        ImagesApp::start_on(ui, areas, uri, painter, false)
+        ImagesApp::start_on(ui, areas, uri, reader, false)
     }
 
-    /// As [`ImagesApp::new`]; `inline_work` reads on the calling thread, drawings too (tests).
+    /// As [`ImagesApp::new`]; `inline_work` reads on the calling thread (tests).
     pub fn with(
         ui: Ui,
         areas: PathBuf,
         uri: Option<&str>,
         inline_work: bool,
     ) -> Result<ImagesApp, UiError> {
-        ImagesApp::start_on(ui, areas, uri, Painter::default(), inline_work)
+        ImagesApp::start_on(ui, areas, uri, Reader::default(), inline_work)
     }
 
     fn start_on(
         ui: Ui,
         areas: PathBuf,
         uri: Option<&str>,
-        painter: Painter,
+        reader: Reader,
         inline_work: bool,
     ) -> Result<ImagesApp, UiError> {
         let mut app = ImagesApp {
@@ -150,7 +150,7 @@ impl ImagesApp {
             text: crate::app_text::TextPart::default(),
             print: ultar_printing::Printing::default(),
             tools: Tools {
-                painter,
+                reader,
                 ..Tools::default()
             },
             inline_work,
@@ -237,8 +237,8 @@ impl ImagesApp {
         self.tools.files.search = None;
         self.shown = Shown::Loading;
         self.folder.place = Some(place);
-        let painter = self.tools.painter.clone();
-        self.load = Some(Loading::start(what, painter, self.inline_work));
+        let reader = self.tools.reader.clone();
+        self.load = Some(Loading::start(what, reader, self.inline_work));
         if self.inline_work {
             self.take_loaded();
         }
