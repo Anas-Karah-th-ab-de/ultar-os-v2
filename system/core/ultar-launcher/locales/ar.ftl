@@ -14,7 +14,17 @@ ulaunch.start_failed = تعذّر تشغيل التطبيق.
 ulaunch.busy = التطبيق مشغول بالإيقاف أو الإزالة؛ أعد المحاولة لاحقًا.
 ulaunch.no_open = التطبيق يعمل ولا يستطيع بعدُ فتح عنوان جديد.
 ulaunch.no_space = لا توجد مساحة كافية على الجهاز؛ لم يُثبَّت شيء.
+ulaunch.nobody = لا أحد مسجَّل الدخول؛ لا يعمل أي تطبيق بلا شخص.
 ulaunch.refused = رُفض الطلب:
 ulaunch.done = تم:
 ulaunch.list_header = التطبيق	المستخدم	الملف الشخصي	الإصدار	الدور	الحالة	المعرّف	إعادات التشغيل	آخر نهاية
 ulaunch.daemon_failed = تعذّر بدء مشغّل التطبيقات:
+# المجلد الذي يحوي ملفات حساب محذوف لدى المسؤول: «ملفات <الاسم>» وأسماء المجلدات داخله
+launcher.people.files_of = ملفات
+launcher.people.home = المجلد الشخصي
+launcher.people.documents = المستندات
+launcher.people.downloads = التنزيلات
+launcher.people.pictures = الصور
+launcher.people.music = الموسيقى
+launcher.people.videos = الفيديو
+launcher.people.desktop = سطح المكتب

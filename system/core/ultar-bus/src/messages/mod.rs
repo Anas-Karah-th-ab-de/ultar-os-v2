@@ -13,11 +13,13 @@
 //! | `settings.reset` / `list` / `confirm` / `revert` / `set_displays` / `shutdown` | calls | – | `settingsd` |
 //! | `settings.pending` / `settings.pending_resolved` | topics | no | `settingsd` |
 //! | `settings.store_report` | topic | yes | `settingsd` |
+//! | `settings.person` | topic | yes | `settingsd` (whose own values are in effect now) |
 //! | `settings.write_state` | topic | yes | `settingsd` (a write failed after the answer, or works again) |
 //! | `settings.set_accessibility` / `settings.accessibility` | calls (only `accessibility.*`) | – | `settingsd` |
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |
 //! | `shell.windows` | topic | yes | shell; only the launcher takes it (light sleep of apps) |
+//! | `shell.person` | topic | yes | shell: whose desktop it shows; only the lock screen takes it |
 //! | `log.query` / `log.stats` | calls | – | log service |
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
@@ -29,6 +31,9 @@
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
+//! | `launcher.person_front` / `person_end` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place (`docs/architecture/adr-personen.md`) |
+//! | `launcher.person_remove` | call (the account service only) | – | `ultar-launcher`: a removed account's files |
+//! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `launcher.file_used` | topic | no | `ultar-launcher` (an app opened or saved a file; only the shell hears it) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
@@ -189,6 +194,7 @@ mod launcher_history;
 mod launcher_jobs;
 mod launcher_opening;
 mod launcher_own;
+mod launcher_people;
 mod launcher_places;
 mod launcher_sleep;
 mod launcher_space;
@@ -539,6 +545,7 @@ mod tests {
             retained::<super::voice::VoiceState>(),
             retained::<super::voice::MicChunk>(),
             retained::<super::shell::ShellWindows>(),
+            retained::<super::shell::ShellPerson>(),
             retained::<super::audio::AudioStreams>(),
         ];
         let expected = [
@@ -553,6 +560,8 @@ mod tests {
             ("audio.mic", false),
             // whole sets for the launcher: it must hear them when it starts later
             ("shell.windows", true),
+            // the lock screen may start after the shell
+            ("shell.person", true),
             ("audio.streams", true),
         ];
         assert_eq!(table, expected);

@@ -7,6 +7,7 @@ pub mod drag;
 pub mod home;
 pub mod mesh;
 pub mod quick;
+pub mod session;
 pub mod signs;
 pub mod time;
 
@@ -71,6 +72,8 @@ pub struct Status {
     pub net: Option<ultar_bus::messages::net::NetState>,
     /// The next appointment (`14:00 · Dentist`), if any today.
     pub next: Option<String>,
+    /// Whose session this is, and the question before signing out.
+    pub session: session::Session,
 }
 
 /// A notification.

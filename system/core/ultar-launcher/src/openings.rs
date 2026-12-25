@@ -25,6 +25,11 @@ pub const LIFE: Duration = Duration::from_secs(30);
 pub(crate) struct Waiting(Mutex<BTreeMap<AppId, (TakeOpeningReply, Instant)>>);
 
 impl Waiting {
+    /// Forgets every address: the person who asked for them left.
+    pub(crate) fn clear(&self) {
+        lock(&self.0).clear();
+    }
+
     fn put(&self, id: AppId, opening: TakeOpeningReply, now: Instant) {
         lock(&self.0).insert(id, (opening, now));
     }

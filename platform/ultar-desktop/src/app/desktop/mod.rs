@@ -11,6 +11,7 @@ pub mod link;
 mod locales;
 mod mesh_toasts;
 mod panels;
+mod person;
 mod places;
 mod relaunch;
 mod signs;
@@ -20,12 +21,13 @@ mod topics;
 use super::keyboard;
 use super::{primary, AppError, Options};
 use crate::host::{Host, HostEvent};
-use crate::model::time::{Clock, SystemClock};
+use crate::model::time::Clock;
 use crate::model::{Desktop, Open, Shape};
 use crate::ports::LauncherPort;
 use crate::shell::{build_bar, Outcome, Shell};
 use crate::view::{Look, Target};
 use link::Link;
+pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_surface::proto::{Event, Request, SurfaceId};
@@ -246,7 +248,7 @@ impl DesktopApp {
     pub fn turn(&mut self) -> Result<(), AppError> {
         let seconds = self.shell.d.prefs.clock.seconds;
         let wait = time_to_tick(self.shell.clock.as_ref(), seconds);
-        let wait = self.wait_for_autohide(wait.min(BUS_POLL));
+        let wait = self.wait_for_autohide(wait.min(self.bus_poll()));
         let events = self.host.dispatch(Some(wait))?;
         for event in events {
             self.event(event)?;
@@ -583,10 +585,4 @@ fn time_to_tick(clock: &dyn Clock, seconds: bool) -> Duration {
     } else {
         Duration::from_millis(crate::model::time::LocalTime::ms_to_next_minute(now))
     }
-}
-
-/// Starts the shell on the system clock.
-pub fn run(options: &Options, user: &str, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
-    let mut app = DesktopApp::start(options, user, Arc::new(SystemClock::default()))?;
-    app.run(stop)
 }

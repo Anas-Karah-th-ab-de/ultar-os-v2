@@ -6,9 +6,8 @@ use super::lock::LockApp;
 use super::AppError;
 use crate::lock::prefs;
 use crate::model::time::LocalTime;
-use crate::ports::{AuthPort, LockCall, SettingsPort};
+use crate::ports::{AuthPort, SettingsPort};
 use std::sync::mpsc::channel;
-use ultar_surface::proto::Request;
 
 /// How often the settings are read again until the service answers (ms).
 const SETTINGS_RETRY_MS: u64 = 2000;
@@ -140,36 +139,23 @@ impl LockApp {
         }
         self.state.user = Some(info);
         self.state.users = users;
-        self.state.owner = Some(name.clone());
-        self.user = Some(name);
         self.pending.auto = true;
         self.state.locked();
         self.state.show_sign_in();
     }
 
-    /// The first frame of the automatic sign-in is there: tell the session service and
-    /// lift the lock. When it refuses, the normal sign-in shows instead.
+    /// The first frame of the automatic sign-in is there: the session service is asked like
+    /// after a checked password. When it refuses, the normal sign-in shows with the reason.
     pub(super) fn finish_auto_login(&mut self) -> Result<(), AppError> {
         if !self.pending.auto || !self.drawn() {
             return Ok(());
         }
         self.pending.auto = false;
-        let Some(name) = self.state.owner.clone() else {
+        let Some(name) = self.state.user.as_ref().map(|u| u.name.clone()) else {
             return Ok(());
         };
-        let signed_in = self
-            .ports
-            .as_ref()
-            .is_some_and(|p| p.lock_call(&LockCall::SignedIn(name)) == Ok(true));
-        if signed_in {
-            if let Some(surface) = self.surface {
-                self.host.client.send(&Request::Unlock { surface })?;
-            }
-            self.state.unlocked();
-        } else {
-            self.state.owner = None;
-            self.user = None;
-        }
+        let effect = self.state.opens(name);
+        self.run_effect(Some(effect))?;
         self.show()
     }
 

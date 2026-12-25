@@ -69,6 +69,31 @@ fn only_the_shell_hears_which_files_are_opened() {
     }
 }
 
+/// OFFEN-PLAN 1.6: whose files and app data are in place. A program that could say so would
+/// open one person's files to another.
+#[test]
+fn only_the_session_service_says_whose_files_are_in_place() {
+    let policy = policy();
+    let wanted = Pattern::parse("launcher.person_wanted").unwrap();
+    for who in everyone() {
+        // the administrator at the command line holds launcher.* (root's own tool)
+        let root = who.as_str() == "system.admin";
+        for (caller, calls) in [
+            ("system.sessiond", ["person_front", "person_end", "session"]),
+            ("system.accountd", ["person_remove", "people", "people"]),
+        ] {
+            for call in calls {
+                let may = policy.may_call(&who, "launcher", call);
+                assert_eq!(may, root || who.as_str() == caller, "{who} {call}");
+            }
+        }
+        let launcher = who.as_str() == "system.launcher";
+        assert_eq!(policy.may_publish(&who, "launcher.person_wanted"), launcher);
+        let hears = policy.may_subscribe(&who, &wanted);
+        assert_eq!(hears, who.as_str() == "system.sessiond", "{who}");
+    }
+}
+
 /// OFFEN-PLAN 6.13 (b): only Settings takes an address while it runs; only the launcher says
 /// that one waits.
 #[test]
