@@ -101,7 +101,11 @@ fn it_starts_at_the_active_cell_and_a_cell_being_typed_is_kept() {
     app.core.sel.select(2, 0);
     type_text(&mut app, "hello xtwo");
     plain(&mut app, Key::F(7));
-    assert_eq!(asked(&app), Some(("xtwo", (0, 2, 0))), "what was typed is in");
+    assert_eq!(
+        asked(&app),
+        Some(("xtwo", (0, 2, 0))),
+        "what was typed is in"
+    );
     answer(&mut app, &Answer::Ignore);
     assert_eq!(asked(&app), Some(("xqz", (0, 2, 1))));
     answer(&mut app, &Answer::Skip);
@@ -128,6 +132,9 @@ fn a_phone_has_it_among_its_tools() {
     for button in [Answer::Close, Answer::Ignore, Answer::Skip] {
         let node = app.spelling().node(&button).unwrap();
         let r = app.ui.rect(node).unwrap();
-        assert!(r.x >= 0.0 && r.x + r.w <= COMPACT.0, "{button:?} is outside");
+        assert!(
+            r.x >= 0.0 && r.x + r.w <= COMPACT.0,
+            "{button:?} is outside"
+        );
     }
 }

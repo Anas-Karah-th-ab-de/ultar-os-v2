@@ -39,6 +39,8 @@
 #  - counter-check without the IOMMU: the kernel does not hand the controller over, its own driver
 #    gen-xhci keeps it and the process ends with nothing to do; the sound card plays through the
 #    kernel's own class driver behind /dev/ultar/pcm-usb0.
+# TEILE=ton: only what measures the pace of sound (the sound card behind the process and, without the IOMMU, behind the
+# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others. Without it: everything.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
 # Log: $USB_TREIBER_LOG (default out/usb-treiber.log).
 set -u
@@ -84,9 +86,13 @@ mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1b36:000d\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
 START="treiberprozess /bin/ultar-usbtreiber 1b36:000d +eingabe"
+KARTE_TON="usb-audio,bus=xhci.0,audiodev=snd,id=ton"
+PCM_USB="/bin/pcmtest /dev/ultar/pcm-usb0 --output-only"
+fail=0
+# keyboard, mouse, hub, network adapter, tablet
+eingabe_und_netz() {
 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START" "/bin/usbproz pruefe voll" "/bin/usbproz absturz" "$START" "/bin/usbproz pruefe" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
-fail=0
 count() { grep -acF -- "$1" "$LOG" || true; }
 want() { # <count> <text>
   local n; n=$(count "$2")
@@ -145,9 +151,9 @@ TABLETT=1 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$S
 for expect in "anschluss 7: tablett" "USBPROZ-TABLETT: ALLES OK" "anschluss 7: geraet weg"; do
   if grep -aqF -- "$expect" "$LOG.tablett"; then echo "ok    usb-treiber tablett: $expect"; else echo "FAIL  usb-treiber tablett: $expect"; fail=1; fi
 done
+}
 # a USB sound card: the sound of /dev/ultar/pcm-usb0 crosses the sound bridge and the driver process
-KARTE_TON="usb-audio,bus=xhci.0,audiodev=snd,id=ton"
-PCM_USB="/bin/pcmtest /dev/ultar/pcm-usb0 --output-only"
+ton() {
 QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP:-2}" timeout 1200 \
   python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?tonkarte pcm-usb0" "$PCM_USB" \
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
@@ -183,7 +189,9 @@ if power(440) < 50 * power(300):
     sys.exit("FAIL  usb-treiber ton: no 440 Hz in what the card played")
 print("ok    usb-treiber ton: 440 Hz in what the card played (%d loud frames)" % len(loud))
 PY
+}
 # the camera bridge with a made-up driver: the kernel's side of a camera behind the driver process
+bruecken_und_stick() {
 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "treiberprozess /bin/usbproz 1b36:000d -- geber" "?USBPROZ-GEBER: BEREIT" "/bin/usbproz kamera" "?USBPROZ-GEBER: FERTIG" > "$LOG.kamera" 2>&1 || true
 for expect in "-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kamerabruecke)" "USBPROZ-KAMERA: ALLES OK" \
@@ -235,15 +243,24 @@ for CORES in 1 2; do
   # the stick holds what it held: the probes put their sector back, nothing else writes
   if cmp -s "$SCRATCH/stick.img" "$SCRATCH/stick-$CORES.img"; then echo "ok    usb-treiber speicher smp$CORES: stick unchanged"; else echo "FAIL  usb-treiber speicher smp$CORES: stick changed"; fail=1; fi
 done
+}
 # counter-check: without VT-d the kernel cannot isolate the controller, so the switch hands nothing
 # over; the kernel's driver keeps it and the process finds nothing to take – the USB sound card then
 # plays through the kernel's own class driver behind the same node
+ohne_iommu() {
 IOMMU=0 QARGS="-audiodev none,id=snd -device $KARTE_TON" SMP="${SMP:-2}" timeout 600 python3 tools/kern-test/usb-treiber.py \
   "$SCRATCH/esp.img" "$START" "?nichts zu tun" "geraete" "$PCM_USB" > "$LOG.ohne" 2>&1 || true
 for expect in "behaelt der kern) - nichts zu tun" "gen-xhci" "PCM: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.kamera" "$LOG.bt" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
-grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
+}
+rm -f "$LOG" "$LOG".*
+case "${TEILE:-}" in
+  ton) ton; ohne_iommu ;;
+  rest) eingabe_und_netz; bruecken_und_stick ;;
+  *) eingabe_und_netz; ton; bruecken_und_stick; ohne_iommu ;;
+esac
+if cat "$LOG" "$LOG".* 2>/dev/null | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+grep -ahE "^(FEHLER |PCM: (FEHLER|places|written))" "$LOG" "$LOG".* 2>/dev/null | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

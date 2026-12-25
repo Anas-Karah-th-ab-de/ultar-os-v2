@@ -1,6 +1,7 @@
 use super::*;
 use crate::host::Asked;
 use alloc::vec;
+use ultar_iwl::regulatory::Channel;
 
 fn requests() -> Vec<Request> {
     vec![
@@ -18,6 +19,9 @@ fn requests() -> Vec<Request> {
         Request::Link,
         Request::Text,
         Request::Guests,
+        Request::Wish(Wish { save_power: true, country: false }),
+        Request::Wish(Wish { save_power: false, country: true }),
+        Request::Rules,
     ]
     .into_iter()
     .chain(orders().into_iter().map(Request::Host))
@@ -67,10 +71,18 @@ fn a_request_with_bytes_left_over_or_cut_short_is_refused() {
         assert_eq!(decode_request(&b), None, "{r:?} a byte short");
     }
     assert_eq!(decode_request(&[0, 0, 0, 0, 99]), None);
+    assert_eq!(decode_request(&[0, 0, 0, 0, 15, 4]), None, "a wish nobody knows");
 }
 
 fn bss(n: u8) -> Bss {
     Bss { bssid: [n; 6], channel: 36, capability: 0x1411, beacon_interval: 100, ies: vec![0, 4, b'n', b'e', b't', b'z'], signal_dbm: -57 }
+}
+
+fn country() -> Rules {
+    let one = Channel { number: 1, speaks: true, ..Channel::default() };
+    let all = Channel { number: 52, speaks: true, radar: true, indoor: true, wide: true, wider: true };
+    let bits = [(1, false, false), (2, true, false), (3, false, true)].map(|(number, indoor, wide)| Channel { number, indoor, wide, ..one });
+    Rules { country: *b"DE", source: 5, channels: [&bits[..], &[one, all]].concat() }
 }
 
 #[test]
@@ -87,6 +99,8 @@ fn every_answer_reads_back_as_written() {
             Seen { mac: [2; 6], idle_ms: 70_000, signal_dbm: -48, open: true },
             Seen { mac: [4; 6], idle_ms: 0, signal_dbm: 0, open: false },
         ])),
+        Ok(Answer::Rules(None)),
+        Ok(Answer::Rules(Some(country()))),
         Err(String::from("scan busy")),
     ];
     for (i, a) in answers.into_iter().enumerate() {
@@ -105,6 +119,13 @@ fn a_damaged_answer_is_no_answer() {
     let mut c = b.clone();
     c[6] = 3;
     assert_eq!(decode_answer(&c), None);
+    // the rules of a country, cut short, with a bit nobody knows
+    let mut r = encode_answer(1, &Ok(Answer::Rules(Some(country()))));
+    for cut in 0..r.len() {
+        assert_eq!(decode_answer(&r[..cut]), None, "cut at {cut}");
+    }
+    *r.last_mut().unwrap() |= 1 << 5;
+    assert_eq!(decode_answer(&r), None);
     // a flag that is neither 0 nor 1
     let mut d = encode_answer(1, &Ok(Answer::Link(None)));
     d[6] = 2;
@@ -132,6 +153,9 @@ fn every_event_reads_back_as_written() {
 
 #[test]
 fn without_a_card_the_process_answers_with_an_error_not_a_crash() {
+    // the card is one for the whole program: no other test has one meanwhile
+    let _one = crate::sim::alone();
+    crate::lauf::retire();
     assert_eq!(execute(Request::Mac), Err(String::from("no wifi")));
     assert!(execute(Request::Scan).is_err());
     assert_eq!(execute(Request::ScanResults), Ok(Answer::Bss(Vec::new())));

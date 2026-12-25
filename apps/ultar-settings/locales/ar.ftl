@@ -863,6 +863,8 @@ app.settings.wifi.sec.other = نوع آخر
 app.settings.wifi.error.switch_off = مفتاح في الجهاز يُطفئ الواي فاي.
 app.settings.wifi.join.title = الاتصال بشبكة
 app.settings.wifi.join.text = أدخل كلمة مرور الشبكة «{name}».
+app.settings.wifi.join.code = يذكر الرمز الشبكة «{name}» وكلمة مرورها. هل تريد الاتصال بها؟
+app.settings.wifi.join.open = «{name}» شبكة مفتوحة بلا كلمة مرور، ويمكن لمن هو قريب قراءة ما يُرسل دون تشفير. هل تريد الاتصال بها؟
 app.settings.wifi.join.password = كلمة المرور
 app.settings.wifi.join.remember = احفظ الشبكة واتصل بها تلقائيًا
 app.settings.wifi.join.remember.sub = يتصل الجهاز بها من تلقاء نفسه كلما كانت في النطاق.
@@ -1298,6 +1300,20 @@ app.settings.memory.tasks = المهامّ والتذكيرات
 app.settings.memory.tasks.sub = التذكير يظهر مرة واحدة، لا والشاشة مقفلة ولا في وضع التخفّي
 app.settings.memory.tasks.none = لا توجد مهامّ.
 app.settings.memory.kept = حُفظت { $when }
+app.settings.memory.kept_used = حُفظت { $when } · احتاجها المساعد آخر مرة { $used }
+app.settings.memory.rings = لمحة سريعة
+app.settings.memory.rings.sub = كلما اقتربت من الوسط كانت أقرب. اختر حلقة لترى ما عليها فقط.
+app.settings.memory.rings.value = { $active } نشطة، { $core } أساسية، { $recent } حديثة، { $archive } في الأرشيف
+app.settings.memory.rings.all = إظهار الكل
+app.settings.memory.ring.active = نشط
+app.settings.memory.ring.active.sub = المهامّ المفتوحة
+app.settings.memory.ring.core = أساسي
+app.settings.memory.ring.core.sub = احتاجها المساعد في آخر 30 يوماً
+app.settings.memory.ring.recent = حديث
+app.settings.memory.ring.recent.sub = حُفظت في آخر 30 يوماً
+app.settings.memory.ring.archive = الأرشيف
+app.settings.memory.ring.archive.sub = ملاحظات أقدم ومهامّ منجزة
+app.settings.memory.ring.none = لا شيء على هذه الحلقة.
 app.settings.memory.task.due = مستحقّة { $when } · سيُذكّرك المساعد
 app.settings.memory.task.done = أُنجزت
 app.settings.memory.task.state.open = مفتوحة
@@ -1316,8 +1332,8 @@ app.settings.memory.forget_all.text = تُحذف كل الملاحظات وال�
 app.settings.memory.forgotten = تم النسيان.
 app.settings.memory.hint.asks = النسيان يسأل في نافذة النظام
 app.settings.memory.hint.asks.sub = لا يستطيع المساعد نفسه أن يغيّر هذه القائمة أو يحذفها دون طلبك.
-app.settings.memory.hint.shared = القائمة مشتركة على هذا الجهاز
-app.settings.memory.hint.shared.sub = لا يفرّق المساعد بعد بين الأشخاص الذين يستعملون الجهاز.
+app.settings.memory.hint.own = أنت وحدك ترى هذه القائمة
+app.settings.memory.hint.own.sub = لكل من يستعمل هذا الجهاز ملاحظاته ومهامّه الخاصة.
 app.settings.memory.unavailable = المساعد غير متاح
 app.settings.memory.unavailable.sub = لا يمكن قراءة الملاحظات والمهامّ الآن.
 app.settings.memory.nowhere = لا يحفظ المساعد شيئاً على هذا الجهاز.
@@ -1335,10 +1351,12 @@ app.settings.developer.access = الوصول
 app.settings.developer.state.off = متوقف
 app.settings.developer.state.no_key = مفعّل لكنه مغلق: لا يوجد مفتاح مسموح به
 app.settings.developer.state.on = { $count ->
+    [zero] مفعّل · لا يوجد مفتاح مسموح به
     [one] مفعّل · مفتاح واحد مسموح به
     [two] مفعّل · مفتاحان مسموح بهما
     [few] مفعّل · { $count } مفاتيح مسموح بها
-   *[other] مفعّل · { $count } مفتاحاً مسموحاً به
+    [many] مفعّل · { $count } مفتاحاً مسموحاً به
+   *[other] مفعّل · { $count } مفتاح مسموح به
 }
 app.settings.developer.keys = المفاتيح المسموح بها
 app.settings.developer.keys.sub = لا تسجيل دخول بكلمة مرور. قارن البصمة بالجهاز الآخر قبل السماح.

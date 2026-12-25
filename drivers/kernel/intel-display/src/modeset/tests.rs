@@ -13,9 +13,17 @@ pub(crate) const TC4: u8 = 6;
 
 /// A Meteor Lake display engine with a DP monitor on TC4 (legacy connector).
 pub(crate) fn engine() -> (Sim, alloc::rc::Rc<core::cell::RefCell<FakeSink>>) {
+    let (s, sink, _phy) = engine_at(TC4);
+    (s, sink)
+}
+
+pub(super) type Shared<T> = alloc::rc::Rc<core::cell::RefCell<T>>;
+
+/// The same engine with its sink on port `at`, and that port's PHY.
+pub(super) fn engine_at(at: u8) -> (Sim, Shared<FakeSink>, Shared<sim_phy::Phy>) {
     let mut s = Sim::new();
-    let _phy = sim_phy::attach(&mut s, TC4);
-    let sink = FakeSink::attach(&mut s, TC4);
+    let phy = sim_phy::attach(&mut s, at);
+    let sink = FakeSink::attach(&mut s, at);
     {
         // trained at once: all lanes CR/EQ/locked, aligned
         let mut k = sink.borrow_mut();
@@ -23,7 +31,9 @@ pub(crate) fn engine() -> (Sim, alloc::rc::Rc<core::cell::RefCell<FakeSink>>) {
     }
     s.set(cdclk::DE_PLL_ENABLE, cdclk::DE_PLL_ON | cdclk::DE_PLL_LOCK);
     s.set(cdclk::CDCLK_CTL, 382);
-    s.set(port::tcss_ddi_status(TC4), port::TCSS_READY);
+    if port::is_tc(at) {
+        s.set(port::tcss_ddi_status(at), port::TCSS_READY);
+    }
     for r in power::DBUF_CTL {
         s.set(r, power::DBUF_POWER_STATE);
     }
@@ -44,17 +54,17 @@ pub(crate) fn engine() -> (Sim, alloc::rc::Rc<core::cell::RefCell<FakeSink>>) {
             regs.insert(reg, v | (v & 0xaaaa_aaaa) >> 1);
         }),
     );
-    port_hooks(&mut s);
-    (s, sink)
+    port_hooks(&mut s, at);
+    (s, sink, phy)
 }
 
 /// Port, buffer, transport and transcoder registers that follow their enables like the hardware.
-fn port_hooks(s: &mut Sim) {
-    // BUF_CTL1 of TC4: SoC ready always; TCSS power state follows the request; D2D state follows enable;
+fn port_hooks(s: &mut Sim, at: u8) {
+    // BUF_CTL1: SoC ready always; TCSS power state follows the request; D2D state follows enable;
     // the PHY is idle unless the DDI buffer is on
     s.on_write(
-        port::buf_ctl1(TC4),
-        Box::new(|regs, reg, v| {
+        port::buf_ctl1(at),
+        Box::new(move |regs, reg, v| {
             let mut n = v | port::BUF1_SOC_PHY_READY;
             n = if v & port::BUF1_TCSS_POWER_REQUEST != 0 {
                 n | port::BUF1_TCSS_POWER_STATE
@@ -66,7 +76,7 @@ fn port_hooks(s: &mut Sim) {
             } else {
                 n & !port::BUF1_D2D_STATE
             };
-            let ddi_on = regs.get(&ddi::buf_ctl(TC4)).copied().unwrap_or(0) & ddi::BUF_ENABLE != 0;
+            let ddi_on = regs.get(&ddi::buf_ctl(at)).copied().unwrap_or(0) & ddi::BUF_ENABLE != 0;
             n = if ddi_on {
                 n & !port::BUF1_PHY_IDLE
             } else {
@@ -76,13 +86,13 @@ fn port_hooks(s: &mut Sim) {
         }),
     );
     s.set(
-        port::buf_ctl1(TC4),
+        port::buf_ctl1(at),
         port::BUF1_SOC_PHY_READY | port::BUF1_PHY_IDLE,
     );
     s.on_write(
-        ddi::buf_ctl(TC4),
-        Box::new(|regs, _, v| {
-            let r = port::buf_ctl1(TC4);
+        ddi::buf_ctl(at),
+        Box::new(move |regs, _, v| {
+            let r = port::buf_ctl1(at);
             let b = regs.get(&r).copied().unwrap_or(0);
             regs.insert(
                 r,
@@ -139,6 +149,7 @@ pub(crate) fn request(caps: dpcd::Caps) -> DpModeset {
         caps,
         bpc: 8,
         wiring: Wiring::Legacy,
+        panel: false,
     }
 }
 
@@ -223,11 +234,8 @@ fn refusals() {
     let (mut s, _sink) = engine();
     let caps = read_caps(&mut s, TC4, 14).unwrap();
     let mut a = request(caps);
-    a.port = 1;
-    assert_eq!(
-        enable_dp(&mut s, &a),
-        Err(Error::NotSupported("mode set on ports A/B (C10 PHY)"))
-    );
+    a.port = 2;
+    assert_eq!(enable_dp(&mut s, &a), Err(Error::Invalid("port")));
     let mut fast = request(caps);
     fast.timing = Timing {
         clock: 594_000,

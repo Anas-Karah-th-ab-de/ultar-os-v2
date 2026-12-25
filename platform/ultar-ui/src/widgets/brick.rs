@@ -104,6 +104,8 @@ pub enum BrickKind {
     },
     /// A round picture of a person (lock and login screens).
     Avatar,
+    /// The camera's round button: take a picture, start or stop a film.
+    Shutter(super::ShutterLook),
     /// The helper's figure above every window: how it is ([`super::FigureMood`]); opens the
     /// helper, can be dragged.
     Figure(super::FigureMood),
@@ -365,6 +367,7 @@ impl Brick {
                 p.fill(rect, None, line);
             }
             BrickKind::Art(picture) => brick_art::paint_picture(p, *picture, rect, size::ICON),
+            BrickKind::Shutter(look) => super::brick_shutter::paint(p, rect, v, *look),
             // the overview's cards and the pictures (avatar, brand mark, company logo)
             _ => brick_overview::paint_kind(p, cx, rect, v, self),
         }
@@ -373,7 +376,7 @@ impl Brick {
                 BrickKind::QuickTile { .. }
                 | BrickKind::ModeCard { .. }
                 | BrickKind::UserCard { .. } => Radius::Card,
-                BrickKind::Avatar | BrickKind::Figure(_) => Radius::Round,
+                BrickKind::Avatar | BrickKind::Figure(_) | BrickKind::Shutter(_) => Radius::Round,
                 _ => Radius::Control,
             };
             style::focus_ring(p, rect, ring);

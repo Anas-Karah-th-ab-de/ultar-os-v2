@@ -69,34 +69,6 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
     Some(o)
 }
 
-/// How long the text recognition may take (its models are loaded at the first request).
-const READ_TIMEOUT: Duration = Duration::from_secs(55);
-
-/// Reads the text of a picture through the text recognition service (`ocr.read`). Each
-/// reading opens its own connection: it runs on the reading's thread and is rare.
-fn bus_reader(bus: PathBuf) -> std::sync::Arc<ultar_images::text::Reader> {
-    use ultar_bus::messages::ocr::{Coding, Read, ReadOutcome};
-    use ultar_images::text::TextError;
-    std::sync::Arc::new(move |data: Vec<u8>| {
-        let options = ultar_bus::ClientOptions::named(APP_ID);
-        let client = ultar_bus::Client::connect(&bus, options).map_err(|_| TextError::NoService)?;
-        let ask = Read {
-            coding: Coding::Jpeg,
-            data,
-        };
-        let reply = client.call(&ask, READ_TIMEOUT).map_err(|e| match e {
-            ultar_bus::BusError::Remote(_) => TextError::NoService,
-            _ => TextError::Failed,
-        })?;
-        match reply.outcome {
-            ReadOutcome::Lines(lines) => Ok(lines),
-            ReadOutcome::NoModels => Err(TextError::NoModels),
-            ReadOutcome::Busy => Err(TextError::Busy),
-            ReadOutcome::BadPicture | ReadOutcome::TooLarge => Err(TextError::Failed),
-        }
-    })
-}
-
 /// The desktop shell (`shell.wallpaper`): the pixels go over as a file in memory.
 struct BusDesktop(ultar_bus::Client);
 
@@ -137,7 +109,7 @@ fn services(app: &mut ImagesApp, bus: PathBuf) -> Result<(), ultar_ui::ui::UiErr
     let printer = ultar_bus::Client::connect(&bus, options).ok();
     let desktop = printer.clone();
     app.set_desktop(desktop.map(|b| Arc::new(BusDesktop(b)) as Arc<dyn WallPort>));
-    app.set_reader(bus_reader(bus))?;
+    app.set_reader(ultar_textscan::bus_reader(bus, APP_ID))?;
     app.set_printer(printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>))
 }
 

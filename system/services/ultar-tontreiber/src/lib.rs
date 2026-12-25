@@ -109,6 +109,17 @@ impl Pos {
         (from, passed)
     }
 
+    /// The card stopped and begins at the start of its silent ring again: the places count on, a program never sees
+    /// them go back. What was queued is lost, what was not recorded is read as silence.
+    pub fn again(self) -> Pos {
+        let hw = self.hw.max(self.sw).next_multiple_of(RING as u64);
+        Pos {
+            last: 0,
+            hw,
+            sw: self.sw,
+        }
+    }
+
     /// Output: the program fell behind the card – where [`LEAD`] bytes of silence go before its
     /// sound continues.
     pub fn behind(&mut self) -> Option<usize> {

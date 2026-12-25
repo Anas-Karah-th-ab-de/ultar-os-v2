@@ -397,6 +397,7 @@ fn what_a_file_did_is_said_when_it_ended() {
     );
     assert_eq!(app.take_played(), None, "said once");
     until(&mut app, |a| a.status() == Some(Status::Ended));
+    app.poll().unwrap();
     let film = app.take_played().expect("the film ended");
     assert!(
         film.pictures > 0 && film.heard == Duration::ZERO,

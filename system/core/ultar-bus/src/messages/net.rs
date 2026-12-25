@@ -313,6 +313,10 @@ call!(SetIpv4, "set_ipv4", NetReply);
 mod wifi;
 pub use wifi::*;
 
+#[path = "net_code.rs"]
+mod code;
+pub use code::NetCode;
+
 #[path = "net_more.rs"]
 mod more;
 pub use more::*;

@@ -35,6 +35,11 @@ pub(super) fn sharing() -> Vec<SettingDef> {
         // Developer option: a Wi-Fi connection moves on to a better access point of the same
         // network (`ultar-netd` `wifi/roam.rs`); off until that is proven with two of them.
         SettingDef::flag("developer.wifi_roaming", P, false).risk(Risk::AdminOnly),
+        // Developer options (`ultar-netd` `wifi/care.rs`), off until they are proven with a real
+        // card: the station dozes between the beacons; search, width and a network of its own
+        // follow the rules of the country the card's firmware names.
+        SettingDef::flag("developer.wifi_power_save", P, false).risk(Risk::AdminOnly),
+        SettingDef::flag("developer.wifi_country", P, false).risk(Risk::AdminOnly),
     ])
 }
 

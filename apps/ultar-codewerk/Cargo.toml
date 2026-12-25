@@ -22,12 +22,19 @@ name = "agent"
 path = "tests/agent.rs"
 required-features = ["bus"]
 
+# The cell a test program of a project runs in (`code_test`), shipped beside the agent.
+[[bin]]
+name = "ultar-codewerk-zelle"
+path = "src/bin/ultar-codewerk-zelle.rs"
+
 [features]
 default = []
 bus = ["dep:ultar-bus"]
 
 [dependencies]
 ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
+# the cell of a test gives up its rights and narrows its system calls, without unsafe in the app
+ultar-sys = { path = "../../system/hal/ultar-sys" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.8"

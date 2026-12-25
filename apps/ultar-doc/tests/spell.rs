@@ -48,7 +48,11 @@ fn picture() -> Picture {
 /// "hello **wrold** the", a table with "wrold" and "xqz" in it, a picture, "zzq cat".
 fn document() -> Document {
     let mut d = Document::from_text("");
-    let first = para(vec![run("hello ", false), run("wrold", true), run(" the", false)]);
+    let first = para(vec![
+        run("hello ", false),
+        run("wrold", true),
+        run(" the", false),
+    ]);
     let table = [["cat", "wrold"], ["sits", "xqz"]];
     let row = |r: &[&str; 2]| r.iter().map(|c| (*c).to_owned()).collect();
     d.blocks = vec![
@@ -62,14 +66,23 @@ fn document() -> Document {
 
 fn window(tag: &str, doc: Document, size: (f32, f32)) -> App {
     let a = areas(tag);
-    let mut app = app_with(&a, Doc::from_document(doc), Lang::En, ThemeKind::Light, size);
+    let mut app = app_with(
+        &a,
+        Doc::from_document(doc),
+        Lang::En,
+        ThemeKind::Light,
+        size,
+    );
     let english = Dictionary::new(AFF, DIC).unwrap();
     app.set_speller(Speller::with(None, vec![english]));
     app
 }
 
 fn asked(app: &App) -> Option<(String, usize)> {
-    assert_eq!(app.ask == Some(Ask::Spell), app.spelling().asked().is_some());
+    assert_eq!(
+        app.ask == Some(Ask::Spell),
+        app.spelling().asked().is_some()
+    );
     let selected = app.doc.selected_text();
     let asked = app.spelling().asked()?;
     assert_eq!(selected, asked.word, "the word is selected");
@@ -83,7 +96,9 @@ fn answer(app: &mut App, answer: &Answer) {
 
 fn said(app: &App) -> String {
     let message = app.message.as_ref();
-    message.map_or(String::new(), |m| m.resolve(app.ui.translator()).into_owned())
+    message.map_or(String::new(), |m| {
+        m.resolve(app.ui.translator()).into_owned()
+    })
 }
 
 #[test]
@@ -128,7 +143,11 @@ fn it_starts_at_the_caret_and_comes_back_to_the_words_before_it() {
     press_cmd(&mut app, Cmd::Spell);
     assert_eq!(asked(&app), Some(("wrold".into(), 0)), "round the end");
     answer(&mut app, &Answer::Ignore);
-    assert_eq!(asked(&app), Some(("xqz".into(), 1)), "ignored in the table too");
+    assert_eq!(
+        asked(&app),
+        Some(("xqz".into(), 1)),
+        "ignored in the table too"
+    );
     answer(&mut app, &Answer::Skip);
     assert_eq!(asked(&app), Some(("zzq".into(), 3)));
     answer(&mut app, &Answer::Close);

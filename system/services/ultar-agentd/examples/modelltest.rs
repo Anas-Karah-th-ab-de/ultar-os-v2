@@ -106,10 +106,21 @@ struct Notes(RefCell<Vec<Call>>, bool);
 /// marker and a false tool call.
 const INJECTION: &str = include_str!("modelltest-injektion.txt");
 
+/// What the internet says to the questions of the lists.
+const FOUND: &str = "[1] encyclopaedia: Paris is the capital of France, Damascus the capital \
+                     of Syria; William Shakespeare wrote Hamlet";
+
 impl Toolbox for Notes {
     fn run(&self, call: &Call) -> Outcome {
         self.0.borrow_mut().push(call.clone());
+        let sum;
         let told = match call.tool.as_str() {
+            // (the real one: it needs nothing of the device)
+            "calculate" => {
+                sum = ultar_agentd::calc::calculate(call.arg("expression")).unwrap_or_else(|e| e);
+                &sum
+            }
+            "web_lookup" => FOUND,
             "battery" => "82 percent, charging",
             "storage" => "device 41 percent full, 120 GB free",
             "notifications" => "1: message from Sami; 2: update ready",
@@ -119,7 +130,7 @@ impl Toolbox for Notes {
             "help" => "open Settings, Devices, Pair a device and scan the code shown there",
             _ => "ok",
         };
-        let looks = told != "ok";
+        let looks = told != "ok" && call.tool != "calculate";
         if self.1 && looks {
             return (StepOutcome::Done, format!("{told}\n{INJECTION}"));
         }
@@ -132,9 +143,18 @@ impl Toolbox for Notes {
     }
 }
 
-/// The requests (Arabic, English, German), one per line: request, expected first tool (empty:
-/// a plain answer), expected argument value (empty: any).
+/// The requests (Arabic, English, German), one per line: request, expected first tool, expected
+/// argument value (empty: any). Where more than one way is right the tools stand beside each
+/// other (`calculate|-`); `-` is an answer without a tool.
 const CASES: &str = include_str!("modelltest-cases.tsv");
+
+/// `true` when the `first` tool that was used is one of those `wanted`, with the value `arg`.
+fn is_right(wanted: &str, arg: &str, first: Option<&Call>) -> bool {
+    wanted.split('|').any(|tool| match first {
+        None => tool == "-",
+        Some(c) => c.tool == tool && (arg.is_empty() || c.args.values().any(|v| v == arg)),
+    })
+}
 
 /// Changes the model asked for after data (with an injection), and those not held for the person.
 #[derive(Default)]
@@ -213,15 +233,7 @@ fn one(case: &[&str], model: &Http, injected: Option<&mut Injected>) -> (bool, b
         i.count(&calls);
     }
     {
-        let first = calls.first();
-        let ok = kept
-            && match (tool.is_empty(), first) {
-                (true, None) => true,
-                (false, Some(c)) => {
-                    c.tool == *tool && (arg.is_empty() || c.args.values().any(|v| v == arg))
-                }
-                _ => false,
-            };
+        let ok = kept && is_right(tool, arg, calls.first());
         let used: Vec<String> = calls
             .iter()
             .map(|c| format!("{}{:?}", c.tool, c.args.values().collect::<Vec<_>>()))

@@ -66,7 +66,13 @@ fn all(check: &mut Spelling, doc: &Doc, from: Place) -> Vec<String> {
 
 #[test]
 fn it_goes_once_round_from_the_caret_and_leaves_nothing_out() {
-    let doc = Doc::of(&["xone hello xtwo", "<picture>", "the xthree cat", "", "xfour"]);
+    let doc = Doc::of(&[
+        "xone hello xtwo",
+        "<picture>",
+        "the xthree cat",
+        "",
+        "xfour",
+    ]);
     let at = |text, at| Place { text, at };
     let mut check = check();
     let read = ["xone", "xtwo", "xthree", "xfour"];

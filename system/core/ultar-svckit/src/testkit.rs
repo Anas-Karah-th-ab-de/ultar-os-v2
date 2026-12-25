@@ -28,6 +28,35 @@ pub fn wait_until(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
     f()
 }
 
+/// The program that makes a link where only a cell may (`ultar-launcher`, example `zellverweis`).
+pub const LINK_PROGRAM: &str = "ULTAR_TEST_LINK";
+
+/// Makes the link `at` → `target` for a test that checks links are refused.
+///
+/// On the Ultar kernel nobody outside a cell makes a link on a disk: `symlink` says `EPERM`
+/// there, on the data disk as well. The program named by [`LINK_PROGRAM`] then makes it in a cell
+/// of its own. Where there is no link afterwards the test does not pass silently: it stops with
+/// „NICHT GEPRÜFT“.
+pub fn link(target: &Path, at: &Path) {
+    let Err(refused) = std::os::unix::fs::symlink(target, at) else {
+        return;
+    };
+    let how = match std::env::var_os(LINK_PROGRAM) {
+        Some(program) => match Command::new(program).args([target, at]).output() {
+            Ok(out) => String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+            Err(e) => e.to_string(),
+        },
+        None => format!("{LINK_PROGRAM} nennt kein Programm dafür"),
+    };
+    assert_eq!(
+        std::fs::read_link(at).ok().as_deref(),
+        Some(target),
+        "NICHT GEPRÜFT: kein Verweis {} ({refused}; {how}) – dass Verweise abgelehnt werden, ist \
+         so nicht belegt",
+        at.display()
+    );
+}
+
 /// A TCP and UDP port that is free now and that the system does not hand out by itself,
 /// for a service that a test starts with `--port`.
 ///

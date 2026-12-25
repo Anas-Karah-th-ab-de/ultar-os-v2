@@ -100,6 +100,8 @@ pub struct Channel {
     pub freq_mhz: u32,
     /// The card may begin to send there: an access point is allowed.
     pub free: bool,
+    /// The widest network a channel may be part of (MHz: 20, 40 or 80).
+    pub widest: u16,
 }
 
 /// One band of a card.
@@ -285,13 +287,26 @@ fn band_part(band: &mut Band, b: &[u8]) {
     const HT_AMPDU_DENSITY: u16 = 6;
     const VHT_MCS_SET: u16 = 7;
     const VHT_CAPA: u16 = 8;
-    /// Of a frequency: its number, and why nobody may begin there.
+    /// Of a frequency: its number, why nobody may begin there, how wide a network may not be: no
+    /// second half below nor above, no 80 MHz.
     const FREQ: u16 = 1;
     const CLOSED: [u16; 3] = [2, 3, 5];
+    const ALONE: [u16; 2] = [9, 10];
+    const NO_80MHZ: u16 = 11;
     for (_, f) in attrs(find(b, FREQS).unwrap_or(&[])) {
+        let says = |what: &u16| find(f, *what).is_some();
         if let Some(freq_mhz) = get_u32(f, FREQ) {
-            let free = CLOSED.iter().all(|why| find(f, *why).is_none());
-            band.channels.push(Channel { freq_mhz, free });
+            let free = !CLOSED.iter().any(says);
+            let widest = match (ALONE.iter().all(says), says(&NO_80MHZ)) {
+                (true, _) => 20,
+                (false, true) => 40,
+                (false, false) => 80,
+            };
+            band.channels.push(Channel {
+                freq_mhz,
+                free,
+                widest,
+            });
         }
     }
     let byte = |kind| find(b, kind).and_then(|v| v.first().copied()).unwrap_or(0);
@@ -355,6 +370,7 @@ mod tests {
         let [low, high] = &found.bands;
         let free: Vec<_> = low.channels.iter().map(|c| (c.freq_mhz, c.free)).collect();
         assert_eq!(free, [(2412, true), (2437, true), (2467, false)]);
+        assert_eq!(low.channels[0].widest, 80, "nobody says otherwise");
         let ht = low.ht.unwrap();
         assert_eq!(
             (&ht[..5], ht[18], ht[19]),
@@ -371,6 +387,38 @@ mod tests {
             &wiphy(|b| b.nest(own::WIPHY_BANDS, |b| b.nest(9, |b| b))),
         );
         assert_eq!(found, before);
+    }
+
+    #[test]
+    fn a_channel_says_how_wide_a_network_may_be() {
+        let mut found = Abilities::default();
+        let none: [&[u16]; 6] = [&[], &[9], &[10], &[9, 11], &[9, 10], &[3, 9, 10, 11]];
+        abilities_part(
+            &mut found,
+            &wiphy(|b| {
+                b.nest(own::WIPHY_BANDS, |b| {
+                    b.nest(1, |b| {
+                        b.nest(1, |b| {
+                            none.iter().enumerate().fold(b, |b, (i, flags)| {
+                                b.nest(i as u16, |b| {
+                                    flags.iter().fold(b.u32(1, 5180), |b, f| b.flag(*f))
+                                })
+                            })
+                        })
+                    })
+                })
+            }),
+        );
+        let widest = found.bands[1].channels.iter().map(|c| (c.widest, c.free));
+        let want = [
+            (80, true),
+            (80, true),
+            (80, true),
+            (40, true),
+            (20, true),
+            (20, false),
+        ];
+        assert_eq!(widest.collect::<Vec<_>>(), want);
     }
 
     #[test]

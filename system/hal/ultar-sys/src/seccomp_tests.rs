@@ -410,3 +410,55 @@ fn without_no_new_privileges_the_kernel_refuses_the_filter() {
     let answer = std::thread::spawn(refuse_dangerous_calls).join();
     assert_eq!(answer.ok(), Some(Err(Errno(13))));
 }
+
+/// What only computes: the calls of the list go on, every other number and every other table
+/// is refused – judged by the program, then asked of the kernel.
+#[cfg(target_arch = "x86_64")]
+#[test]
+fn who_only_computes_opens_nothing_and_starts_nothing() {
+    let wanted = ultar_sysfilter::NUR_RECHNEN;
+    let program = only(&wanted).expect("it fits");
+    for number in (0..1024).chain([0x4000_0000, 0x4000_0001, u32::MAX]) {
+        let verdict = match wanted.erlaubt(u64::from(number)) {
+            true => ALLOW,
+            false => refuse(EPERM),
+        };
+        let data = data(calls::ARCHITECTURE, number, [0; 3]);
+        assert_eq!(run(&program, &data).map(|r| r.0), Some(verdict), "{number}");
+    }
+    let foreign = data(0x4000_0003, 1, [0; 3]);
+    assert_eq!(run(&program, &foreign).map(|r| r.0), Some(refuse(ENOSYS)));
+
+    let _only_one = crate::CHILDREN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let file = std::env::temp_dir().join(format!("ultar-sys-only-{}", std::process::id()));
+    let made = file.clone();
+    let seen = std::thread::spawn(move || {
+        crate::set_no_new_privileges().expect("no new privileges");
+        if allow_only(&ultar_sysfilter::NUR_RECHNEN).is_err() {
+            return None;
+        }
+        let sum = std::thread::spawn(|| (1..=10u64).sum::<u64>());
+        Some((
+            std::fs::read("/proc/self/status")
+                .map_err(|e| e.kind())
+                .err(),
+            std::fs::write(&made, "x").map_err(|e| e.kind()).err(),
+            std::net::UdpSocket::bind("127.0.0.1:0")
+                .map_err(|e| e.kind())
+                .err(),
+            std::process::Command::new("true")
+                .status()
+                .map_err(|e| e.kind())
+                .err(),
+            sum.join().ok(),
+        ))
+    });
+    let no = Some(std::io::ErrorKind::PermissionDenied);
+    match seen.join().expect("the narrowed thread ended") {
+        Some(seen) => assert_eq!(seen, (no, no, no, no, Some(55))),
+        None => assert!(!available()),
+    }
+    assert!(!file.exists());
+}

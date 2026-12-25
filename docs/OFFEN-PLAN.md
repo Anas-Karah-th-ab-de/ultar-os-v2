@@ -5,7 +5,8 @@ Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: alle, die am Projekt ar
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
 
-**170 offene Punkte, dazu 42 außerhalb des vorgeschlagenen Umfangs.** Stand und Vorrang stammen aus dem Abgleich vom 24.12.2026.
+**161 offene Punkte:** 99 brauchen nur noch den Lauf am Gerät, 20 fehlende Hardware, 20 den Inhaber, 22 sind in Arbeit.
+Dazu 7 nach 1.0 oder zurückgestellt; 45 der 211 Punkte vom 24.12.2026 sind erledigt. Stand: 25.12.2026.
 
 ## In Arbeit
 
@@ -46,233 +47,224 @@ Vor jeder Arbeit hier eintragen, beim Zusammenführen entfernen. Was hier steht,
 
 ## Offene Punkte nach Bereich
 
-**Stand:** offen, in Arbeit, gebaut (kein Lauf), Linux oder QEMU (höchster Beleg), wartet auf Inhaber. **Braucht: Gerät** heißt, der
-nächste Schritt ist ein Lauf am Referenzgerät.
+**Stand:** gebaut (kein Lauf), Linux, CI, QEMU oder Gerät (höchster Beleg), in Arbeit. **Braucht: Gerät** heißt, der nächste Schritt ist
+ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand hat; **Inhaber**, dass nur er es tun kann.
 
 ### 1. Grundlage
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 1.1b | Eingabetest `usb-xga` war unstet, zuletzt 15 CI-Läufe grün; `REPEAT=5` fahren | niedrig | offen | – |
-| 1.2a | Hänger bei der Geräteerkennung; mehrere Kaltstarts am Gerät mit Schalter `\ultar\laut` (zeigt das Protokoll) | mittel | QEMU | Gerät |
-| 1.2b | Sammelprüfung: Dienste wecken, Kamera, Texterkennung, zwei Netze, Ton | niedrig | gebaut | Gerät |
-| 1.3 | Kontaktdienst einmal am Gerät laufen lassen | niedrig | Linux | Gerät |
-| 1.5 | Farbige Emoji-Schrift und Anschluss für Bildschirmleser im Baukasten | niedrig | offen | – |
-| 1.6 | Einstellungen je Person am Gerät prüfen | mittel | QEMU | Gerät |
-| 1.8 | Kontakte in der Telefon-App am Gerät prüfen | niedrig | QEMU | Gerät |
-| 1.9 | Desktop-Hülle mit gemerkten Leisten-Apps, großer Schrift und hohem Kontrast am Gerät prüfen | niedrig | offen | Gerät |
-| 1.11 | CI prüft bei einem Pull Request nur betroffene Crates; Dauer messen | niedrig | gebaut | – |
+| 1.2b | Dienste schlafen und wachen auf, Helfer-Blatt, Themen und Ton gehen. Es fehlen zwei Netze zugleich und die Kamera-App mit einer echten Kamera (am G1 steckt keine). | niedrig | Gerät | Gerät |
+| 1.5 | Der Bildschirmleser liest Fenster, Felder und Listen vor und wird am Sperrbildschirm, in der Einrichtung und in den Einstellungen geschaltet. Es fehlen noch die Sprachausgabe im Abbild (espeak-ng als eigenes Programm, entschieden am 25.12.2026) und die farbige Emoji-Schrift (in Arbeit). | niedrig | in Arbeit | – |
+| 1.6 | Mehrere Personen an einem Gerät: jede hat eigene Dateien, App-Daten, Einstellungen, Mitteilungen und Kontakte; Wechseln, Abmelden und eine zweite Person anlegen gehen. Noch am Gerät zu prüfen: vor der Anmeldung startet keine App mehr, und ein Konto entfernen mit „Dateien behalten“. | mittel | Gerät | Gerät |
+| 1.9 | Angeheftete Apps, Anordnung am Handy, große Schrift, hoher Kontrast und der Bildschirmleser sind gebaut. Es fehlt der Lauf am Gerät. | niedrig | Linux | Gerät |
 
 ### 2. Store und Programme anderer Systeme
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 2.1a | Paketsatz vom 04.12.: Veröffentlichung belegen oder streichen | niedrig | wartet auf Inhaber | – |
-| 2.1b | Aufräumen hochgeladener Dateien auf dem Server einspielen | niedrig | wartet auf Inhaber | – |
-| 2.4 | Installation großer Pakete am Gerät | niedrig | Linux | Gerät |
-| 2.5c | Browser WPE: Lauf und Speicherbedarf am Gerät | mittel | QEMU | Gerät |
-| 2.6a | Cache-Ordner je App, im Store freigebbar; am Gerät mit 2.6b prüfen | niedrig | Linux | Gerät |
-| 2.6b | Laden, Abbrechen und volles Gerät am Gerät prüfen | mittel | gebaut | Gerät |
-| 2.7 | Schlüsselwechsel eines Herausgebers; Datei in laufender App öffnen für Tabelle, Browser, Einstellungen, PDF, Dokument, Bilder | niedrig | QEMU | – |
-| 2.10b | Dialoge, Dateifelder und Einfügen im Browser am Gerät; Zeilenumbrüche beim Einfügen | niedrig | Linux | Gerät |
-| 2.13 | App aktualisieren und zurückrollen am Gerät | niedrig | Linux | Gerät |
-| 2.14 | Kleine Reste des Stores am Gerät | niedrig | QEMU | Gerät |
-| 2.15 | Update-Schlüssel liegt nicht im Dienst `ultar-signd`; entfällt mit 2.21 | niedrig | wartet auf Inhaber | – |
-| 2.16 | App oder Laufzeit über das Portal entfernen: Knopf im Portal, echte Lieferung | niedrig | wartet auf Inhaber | – |
-| 2.19 | Windows-Programme: Fenster auf dem Ultar-Kern, Gerät | niedrig | QEMU | Gerät |
-| 2.20 | Programme anderer Systeme im lokalen Netz: Oberflächen auf dem Ultar-Kern | niedrig | Linux | – |
-| 2.21 | Umstellung auf die Lieferung über GitHub abschließen, alten Weg abbauen | niedrig | wartet auf Inhaber | – |
-| 2.21a | Laufzeiten für Linux, Windows und Android am Gerät installieren | niedrig | gebaut | Gerät |
+| 2.1b | Hochgeladene ZIP-Dateien räumt der Server künftig selbst weg; dafür muss das Skript dort einmal eingespielt werden. | niedrig | Linux | Inhaber |
+| 2.6a | Jede App hat einen Ordner für Zwischenablagen, den der Store freigeben kann, und „Abbrechen“ wirkt bis in den Starter. Am Gerät fehlt noch der Druck auf „Freigeben“. | niedrig | Linux | Gerät |
+| 2.6b | Laden mit Prozent, Abbrechen und die Größenangaben sind am Gerät gesehen. Es fehlt noch das volle Gerät: die Ansicht „Kein Platz“ und „Platz freigeben“. | mittel | Gerät | Gerät |
+| 2.10b | Einfügen in Webseiten behält die Zeilen, auch in bearbeitbaren Seitenteilen; Kopieren geht. Es fehlt die Probeseite am Gerät (Auswahl, Dialoge, zwei Dateien, Rechtsklick). | niedrig | Linux | Gerät |
+| 2.13 | Der Store zeigt die Fassungen einer App, geht nach Rückfrage auf die vorige zurück und bietet die, von der man zurückging, nicht gleich wieder an. Am Gerät ist die Karte „Versionen“ gesehen; es fehlt dort das Zurückgehen selbst. | niedrig | Linux | Gerät |
+| 2.14 | Die kleinen Reste des Stores sind gebaut (Platz vor dem Laden geprüft, Knöpfe in der Update-Mitteilung auch am Handy). Am Gerät hat sie noch niemand benutzt. | niedrig | Linux | Gerät |
+| 2.15 | Der Schlüssel für System-Updates liegt mit der Lieferung über GitHub geschützt; das gilt, sobald du die Lieferung umstellst (2.21). | niedrig | Linux | Inhaber |
+| 2.16 | Eine App oder einen Baustein aus dem Store nehmen geht mit einer Lieferung. Den Knopf im Portal gibt es erst nach dem Umstellen (2.21). | niedrig | Linux | Inhaber |
+| 2.19 | Windows-Programme lassen sich auf dem Ultar-Kern installieren und starten (7-Zip, Notepad++, Befehlszeile). Dass ihr Fenster dort aufgeht, sich bedienen und schließen lässt, wird gerade geprüft; danach fehlt nur der Gerätetest. | niedrig | in Arbeit | – |
+| 2.20 | Linux-Programme zeigen auf dem Ultar-Kern ihr Fenster und lassen sich bedienen. Neu gefunden und behoben: Am Gerät ließ sich keine .deb einbauen („kann nicht gelesen werden“), weil der Dienst dort nicht als root läuft; der Lauf, der die Behebung belegt, läuft. | niedrig | in Arbeit | – |
+| 2.21 | Die neue Lieferung über GitHub ist fertig gebaut. Der erste echte Lauf braucht deine Schlüssel, dein Portal und deine Freigabe. | niedrig | Linux | Inhaber |
+| 2.21a | Der Store bietet am Gerät die Bausteine für Linux- (253 MiB), Windows- (659 MiB) und Android-Programme (887 MiB) an. Einen Baustein dort wirklich einbauen fehlt noch (`sh geraet-bausteine.sh foreign.linux-programs`). | niedrig | Gerät | Gerät |
 
 ### 3. Kern
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 3.1 | Test mit einer echten Android-App | mittel | offen | Gerät |
-| 3.2 | Leichtschlaf für Apps, ausgeliefert aus; Rest (c) bis (f), Messung, Einschalten | mittel | QEMU | Gerät |
-| 3.6 | Auslöser `topic:`, `path:`, `timer:` nutzt noch kein Dienst; `updated` ist vorbereitet | mittel | offen | – |
-| 3.7b | 37 Prüfskripte von der Konsole des Testkerns lösen; Vorschlag: schließen, der ausgelieferte Kern hat keine | mittel | wartet auf Inhaber | – |
-| 3.7d | Start des Abbilds in VMware Workstation selbst | mittel | offen | – |
-| 3.8 | Rechenfäden auf mehreren Kernen am Gerät nachmessen | mittel | QEMU | Gerät |
-| 3.9 | Große Dateien mit Lücken am Gerät; Dateien ohne Extents | mittel | QEMU | Gerät |
-| 3.10 | Weckungen in Ruhe am Gerät nachmessen (`geraet-kern.sh`); zuletzt 210 je Sekunde, danach wurde die Nachschau verlängert | mittel | QEMU | Gerät |
-| 3.11 | Rate der Weckunterbrechungen am Gerät messen | mittel | QEMU | Gerät |
-| 3.12 | Zwischenspeicher von ext4 am Gerät messen | mittel | QEMU | Gerät |
-| 3.13 | `symlink()` in `/tmp` am Gerät bestätigen | mittel | offen | Gerät |
-| 3.16 | 32-Bit-Windows-Programme: `fork` ohne sofortige Kopie, Platz unter 4 GiB, Gerät | mittel | QEMU | Gerät |
-| 3.17 | AVX2-Bau für `ultar-llm` und `whisper` am Gerät messen; `avxtest` | mittel | Linux | Gerät |
-| 3.18 | IPv6 am Gerät prüfen und über das Einschalten entscheiden; DHCPv6; Schalter für das lokale Netz; weitere Kennungen in Namensräumen | mittel | QEMU | Gerät |
-| 3.20 | Abbau der Treiber für Intel-Grafik, NPU, `ixgbe`, WLAN; Hotplug; ACPI-Aufzählung | mittel | QEMU | – |
-| 3.25 | Prüfkern schreibt am Gerät kein Selbsttest-Protokoll | mittel | offen | – |
-| 3.26 | Start ohne Bildschirm und Anstecken im Betrieb am Gerät | hoch | in Arbeit | Gerät |
-| 3.27 | Besitzer in `/proc` und Gerätenummern am Gerät bestätigen | mittel | offen | Gerät |
-| 3.28 | Abgewiesene Speicherfreigabe mit 16 Kernen: nicht mehr nachstellbar; Vorschlag: schließen, der Zähler bleibt als Tor | mittel | wartet auf Inhaber | – |
+| 3.1 | Die Android-Laufzeit startet auf dem Ultar-Kern; eine App mit Fenster ist dort noch nicht gelaufen. Baustein aus dem Store und eine eigene Prüf-App liegen für den Gerätelauf bereit. | mittel | QEMU | Gerät |
+| 3.6 | Acht Dienste (Updates, Bildschirmaufnahme, Medien, Verbund, Bluetooth, Laufwerke, Systemdialog, Aufgaben) schlafen, wenn niemand sie braucht, und sind beim nächsten Klick wieder da. Es fehlen der volle Durchlauf auf dem Ultar-Kern (läuft gerade an) und der Speichervergleich am Gerät (`sh geraet-dienste.sh`). | mittel | Linux | Gerät |
+| 3.7d | Kern-Tore, Installation, Apps und die Bedienung mit nachgestellten VMware-Geräten laufen in der CI. Ein Start in VMware Workstation selbst steht aus: das Programm ist auf dem PC des Inhabers nicht mehr installiert (nur ein leerer Ordner). | mittel | QEMU | Inhaber |
+| 3.9 | Große Dateien lassen sich an jeder Stelle ändern, kürzen und mit Lücken schreiben, auch auf älteren Platten (ext2, ext3); jede Prüfung des Dateisystems danach ist sauber. Am Gerät fehlt noch der Lauf ohne Bedienung (`sh geraet-platte.sh`). | mittel | QEMU | Gerät |
+| 3.16 | 32-Bit-Windows-Programme laufen. Neu: Programme starten andere sofort statt nach langem Kopieren (500 MB: 1 ms statt 327 ms), und ab 4 GB Speicher gibt es 1,2 GB Platz am Stück. Am Gerät fehlt der Lauf mit einem echten 32-Bit-Programm; mehr als 1,2 GB für ein einzelnes 32-Bit-Programm braucht einen Umbau des Kerns (Plan in kern-wine.md). | mittel | QEMU | Gerät |
+| 3.18 | IPv6 ist fertig (Adressen vom Router und vom Server, feste Adressen, Schalter in den Einstellungen, eigene Netze der Zellen) und bleibt ab Werk aus. Es fehlt der Gerätelauf (`netz-geraet.sh ipv6`), danach kann der Schalter ab Werk an sein. | mittel | QEMU | Gerät |
+| 3.20 | Treiber lassen sich im laufenden Betrieb abmelden und wieder anmelden, auch für Grafik, KI-Einheit, Netzwerk, WLAN und USB4; Steckkarten dürfen im Betrieb kommen und gehen. Am Gerät fehlt der Lauf mit den Treibern, für die es keine Nachbildung gibt (geraet-abmelden.sh). | mittel | QEMU | Gerät |
+| 3.21 | Auch ältere Linux-Programme (X11) bekommen ein Fenster, Inhalte lassen sich zwischen Fenstern ziehen, und die Zwischenablage kann Text, HTML und Bilder. Der Lauf auf dem Kern wird mit dem jetzigen Stand wiederholt. | niedrig | in Arbeit | – |
+| 3.22 | Android-Apps bekommen auf Rechnern ab 4 GB einen großen Speicher (256 MB); auf kleineren sagt Ultar vorher und nach einem Speicherende, woran es liegt. Es fehlt eine echte Android-App am Gerät. | niedrig | QEMU | Gerät |
+| 3.25 | Der Selbsttest über die Ferne schreibt sein Protokoll laufend mit, und ein Programm sagt danach, ob er zu Ende kam und wo er stand. Es fehlt ein Lauf am Gerät. | mittel | QEMU | Gerät |
+| 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel; dafür muss jemand das Kabel ziehen und wieder stecken. | hoch | QEMU | Gerät |
+| 3.27 | Jeder Prozess zeigt seinen wahren Besitzer, und jede Platte hat eine eigene Nummer; „df“ findet so den richtigen Ort. Am Gerät fehlen zwei Zeilen eines Skripts, das ohne Handgriff läuft (`sh geraet-kern.sh .`, Zeilen „3.27“). | mittel | QEMU | Gerät |
+| 3.29 | Der Planer des ersten Prozessors läuft noch auf dem Stapel der Firmware, der keine Schutzseite hat (N-35); die übrigen Prozessoren haben eine. Der Umzug auf einen eigenen Stapel fehlt. | niedrig | in Arbeit | – |
 
 ### 4. Treiber
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 4.1a | Mikrofon getrennt wählen: Aufnahme am Gerät bestätigen | niedrig | Linux | Gerät |
-| 4.1c | Ton im Kameravideo am Gerät | niedrig | Linux | Gerät |
-| 4.2a | Bluetooth-Tastatur und -Maus koppeln und benutzen | niedrig | QEMU | Gerät |
-| 4.2b | Bluetooth-Dienst weckt im Leerlauf noch zu oft | niedrig | Linux | Gerät |
-| 4.3b | Fehlgeschlagene WLAN-Anmeldungen nachmessen | niedrig | gebaut | Gerät |
-| 4.3c | WLAN-Tempo mit 80 MHz messen | niedrig | gebaut | Gerät |
-| 4.3d | Gebündelte WLAN-Rahmen vervollständigen | niedrig | offen | Gerät |
-| 4.3l | Eingehende Verbindungen über WLAN | niedrig | QEMU | Gerät |
-| 4.3m | Kabel und WLAN gleichzeitig ohne Störung | mittel | QEMU | Gerät |
-| 4.5a | Grafikkopie für den Compositor messen | niedrig | gebaut | Gerät |
-| 4.5b | Grafikeinheit im Modelldienst belegen | niedrig | gebaut | Gerät |
-| 4.5c | NPU mit ganzem Dienst und geliefertem Modellpaket | niedrig | gebaut | Gerät |
-| 4.6 | virtio-gpu: Unterbrechungen, zweiter Bildschirm | niedrig | QEMU | – |
-| 4.7b | USB-Controller mit Unterbrechung (`xhci-irq`, ab Werk aus): Lauf am Gerät, dann einschalten | mittel | QEMU | Gerät |
-| 4.7d | HDA-Unterbrechung bei Wiedergabe belegen | niedrig | Linux | Gerät |
-| 4.8d | NVMe-Schreibtest auf eigener Partition | niedrig | gebaut | Gerät |
-| 4.12 | Intel-Anzeige: zweiter Bildschirm, HDMI am Gerät, HDMI-Ton, 4K60, eDP | hoch | in Arbeit | Gerät |
-| 4.13 | Intel-Grafik: Lesefehler in 2 von 17 Läufen klären | niedrig | offen | Gerät |
-| 4.16 | Compositor: Zeit von Eingabe bis Bild am Gerät messen (QEMU: im Mittel 23,4 ms) | niedrig | QEMU | Gerät |
-| 4.19 | Kamera im Anruf: Rohbild (YUY2), echte Kamera mit Bulk-Endpunkt | niedrig | QEMU | – |
-| 4.21 | Firmware im Release-Abbild vollständig belegen | mittel | offen | – |
-| 4.22 | Treiber für weitere Geräte an echten Karten prüfen; Realtek 2,5 GbE | niedrig | offen | – |
+| 4.1a | Das Mikrofon lässt sich getrennt vom Lautsprecher wählen. Neu: ein Mikrofon ist nur an, solange jemand aufnimmt (bisher lief es am G1 ständig). Am Gerät fehlt, dass die Aufnahme etwas hört und das Mikrofon in Ruhe wirklich aus ist (geraet-treiber.sh). | niedrig | QEMU | Gerät |
+| 4.1c | Videos der Kamera-App bekommen Ton, wenn du im Systemdialog Ja sagst. Für den Nachweis fehlt eine USB-Kamera am Testrechner. | niedrig | Linux | Hardware |
+| 4.2a | Bluetooth-Tastaturen und -Mäuse lassen sich koppeln und kommen nach einem Neustart von selbst wieder. Für den Nachweis fehlt eine Bluetooth-Tastatur oder -Maus am Testrechner. | niedrig | Linux | Hardware |
+| 4.2b | Der Bluetooth-Dienst wacht in Ruhe viel seltener auf: gemessen 23-mal je Sekunde statt 125-mal, die gefundene Ursache dafür ist seitdem behoben. Es fehlt die Messung danach (Ziel: höchstens einmal je Sekunde). | niedrig | Gerät | Gerät |
+| 4.3b | Der Beitritt zum WLAN sucht seit Dezember ein zweites Mal, wenn das Netz beim ersten Mal nicht zu sehen war. Es fehlt die Nachmessung am Gerät: 48 Beitritte hintereinander. | niedrig | Linux | Gerät |
+| 4.3c | 5 GHz wird bevorzugt, 802.11ac mit 80 MHz ist gebaut. Es fehlt ein Gerätelauf, der Kanal, Breite und Tempo belegt (`netz-geraet.sh lesen`, `tempo`). | niedrig | Linux | Gerät |
+| 4.3d | Eine schwache WLAN-Verbindung sucht nebenbei und wechselt zum besseren Zugangspunkt desselben Netzes, die Adresse bleibt; ab Werk aus. Unter Linux mit zwei Zugangspunkten belegt (Wechsel nach 16 s, Daten gehen weiter). Es fehlt der Lauf mit zwei echten Zugangspunkten. | niedrig | Linux | Gerät |
+| 4.3e | Zwei Schalter, beide ab Werk aus: Stromsparen fürs WLAN (die Karte schläft zwischen den Baken) und die Regeln des Landes (Suche, Kanalbreite und eigenes WLAN folgen dem Land, das die Karte erkennt). Dazu nennt das System, was ein Zugangspunkt mit 802.11ax böte. Es fehlt der Lauf an der echten Karte: `netz-geraet.sh land` geht ohne Kennwort, `netz-geraet.sh sparen` braucht eine Verbindung. | niedrig | Linux | Gerät |
+| 4.3f | Die WLAN-Karte kann ein eigenes Netz anbieten: Anmeldung mit WPA2 und WPA3, Gäste getrennt voneinander; ab Werk aus. Der Dienst ist gegen Linux und eine fremde Gegenstelle belegt, der Treiber an der nachgebildeten Karte. Es fehlt der erste Lauf an der echten Karte (`netz-geraet.sh hotspot`). | niedrig | Linux | Gerät |
+| 4.3l | Eingehende Verbindungen über WLAN kamen am 12.12. am Gerät an. Zum Schließen fehlt ein zweiter Lauf auf dem heutigen Stand. | niedrig | Gerät | Gerät |
+| 4.3m | Kabel und WLAN zugleich: Ursache gefunden und behoben (WLAN galt kurz als getrennt), Wege je Netz geprüft. Es fehlt der Lauf am Gerät mit beidem zugleich (`netz-geraet.sh lesen`). | mittel | QEMU | Gerät |
+| 4.4 | Bildschirme an einem USB-C-Dock (Thunderbolt) sind gebaut. Für jeden Nachweis fehlt ein Dock mit Bildschirm. | niedrig | Gerät | Hardware |
+| 4.5a | Der Bildaufbau kann das Kopieren der Grafikeinheit überlassen. Es fehlt die Messung am Gerät, wie viel schneller das ist und ob das Bild stimmt (geraet-treiber.sh 4.5a). | niedrig | Gerät | Gerät |
+| 4.5b | Der KI-Dienst rechnet auf der Grafikeinheit. Es fehlt der Beleg am Gerät, dass eine Frage im Helfer sie wirklich benutzt; bisher ist nur das Messprogramm gemessen. | niedrig | Gerät | Gerät |
+| 4.5c | Die KI-Einheit (NPU) versteht Sprache, liest Text und erkennt Gesichter, so schnell wie unter Linux. Damit sie beim Kunden läuft, müssen das Laufzeitpaket und das Sprachmodell mit deinem Schlüssel unterschrieben und in den Store gelegt werden; danach ein Lauf des ganzen Dienstes am Gerät. | niedrig | Gerät | Inhaber |
+| 4.7b | USB-Tastatur und -Maus melden sich selbst, statt abgefragt zu werden: 40 Minuten am Gerät ohne Einfrieren. Es fehlt ein zweiter Lauf mit der berichtigten Zählung; bleibt „verpasst“ bei 0, kann der Schalter an. | mittel | Gerät | Gerät |
+| 4.7c | SATA-Platten melden sich selbst, statt abgefragt zu werden. Für den Gerätenachweis fehlt ein Rechner mit SATA-Platte. | niedrig | QEMU | Hardware |
+| 4.7d | Die eingebaute Tonkarte meldet sich selbst, statt abgefragt zu werden. Es fehlt, dass die Zahl der Meldungen am Gerät beim Abspielen steigt (geraet-treiber.sh 4.7d). | niedrig | Gerät | Gerät |
+| 4.8b | SD-Karten lesen und beschreiben ist gebaut. Für den Nachweis fehlt eine SD-Karte im Testrechner. | niedrig | QEMU | Hardware |
+| 4.10 | Geräte hinter einem USB4-Dock kommen erst an den Rechner, wenn du im Systemdialog Ja sagst, und zwar nur genau dieses Gerät. Für den Nachweis fehlt ein USB4-Dock oder -Laufwerk. | niedrig | QEMU | Hardware |
+| 4.12 | Neu gebaut: Ton über HDMI und DisplayPort, eingebaute Notebook-Bildschirme und Bildschirme im Betrieb ganz abschalten. Alles ist aus, bis es am Gerät geprüft ist; am G1 geht das für den Ton (geraet-ton-bild.sh), für den Notebook-Bildschirm fehlt ein passendes Notebook. Nach 1.0 kommen der Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020 und 4K mit 60 Hz über HDMI (über DisplayPort geht es). | hoch | Linux | Gerät |
+| 4.13 | Die Grafikeinheit kann mit den von Intel empfohlenen Grundeinstellungen starten, und ein seltener Lesefehler in ihrer Tabelle wird jetzt gezählt und gemessen. Beides ist am Gerät noch nicht gelaufen; die Grundeinstellungen bleiben bis dahin aus. Videos über die Grafikeinheit zu dekodieren kommt nach 1.0 (Plan, Abschnitt C). | niedrig | Linux | Gerät |
+| 4.15 | Helligkeit externer Bildschirme, Nachtlicht und Farbprofile wirken jetzt wirklich; vorher taten die Regler nichts. Es fehlt der Lauf an einem echten Monitor (geraet-helligkeit.sh). | niedrig | Linux | Gerät |
+| 4.16 | Von der Taste bis zum Bild vergehen in der virtuellen Maschine im Mittel 23 ms, und stürzt die Sperre ab, ist nie der Schreibtisch zu sehen. Es fehlt die Messung am Gerät (tastebild). | niedrig | QEMU | Gerät |
+| 4.19 | Kameras, die nur unkomprimierte Bilder liefern, gehen jetzt auch im Anruf. Für den Nachweis fehlt eine solche USB-Kamera am Testrechner. | niedrig | QEMU | Hardware |
+| 4.21 | Das Abbild bringt die Firmware für Grafik, WLAN und KI-Einheit mit. Es fehlt eine letzte Ablesung am Gerät mit dem Auslieferungsabbild (geraet-treiber.sh 4.21). | mittel | Gerät | Gerät |
+| 4.22 | Netzkarten und Platten vieler anderer Rechner sind gebaut (Realtek 1 Gbit, IDE, älterer Ton samt Mikrofon). Für den Nachweis fehlt eine Realtek-Karte RTL8168. Karten mit 2,5 und 5 Gbit und schnelleres IDE kommen nach 1.0. | niedrig | QEMU | Hardware |
 
 ### 5. Helfer
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 5.1a | Standardmodell festlegen | niedrig | offen | Gerät |
-| 5.1b | Antwort Stück für Stück am Gerät | niedrig | offen | – |
-| 5.1c | Modelldienst im Abbild am Gerät | niedrig | gebaut | Gerät |
-| 5.1d | Bau für die Grafikeinheit am Gerät; die nötige Laufzeit liegt erst seit 24.12.2026 im Abbild | niedrig | gebaut | Gerät |
-| 5.1e | Nachdenken abschalten: Lauf mit einem Nicht-Qwen-Modell, das eine Denkphase hat | niedrig | Linux | Gerät |
-| 5.1f | Paketordner beim Start am Gerät belegen | niedrig | gebaut | Gerät |
-| 5.1g | Eigener Rechenweg: Ziel über 50 Token je Sekunde am Gerät | niedrig | Linux | Gerät |
-| 5.2a | Sicht auf den Bildschirm: `sight.tree`, `at`, `region`; Bild-Modell am Gerät | niedrig | Linux | Gerät |
-| 5.2b | „Text scannen“ in Kamera, Dateien und PDF | niedrig | offen | Gerät |
-| 5.3a | Gedächtnis mit echtem Modell am Gerät | niedrig | offen | Gerät |
-| 5.5a | Darf der Helfer selbst installieren? Die Suche im Store-Katalog ist gebaut | niedrig | wartet auf Inhaber | – |
-| 5.5b | Fragen zu Updates und Treibern am Gerät | niedrig | gebaut | Gerät |
-| 5.6 | Sprachsteuerung: Bestätigung der Person, Gerät | niedrig | Linux | Gerät |
-| 5.8 | Cloud-Modell gegen einen echten Anbieter; Grenzen bestätigen (500 Anfragen am Tag, 5 Mio. Token im Monat); Anzeige in den Einstellungen | niedrig | wartet auf Inhaber | – |
-| 5.9 | Lauf mit echtem Ultar Office | niedrig | QEMU | Gerät |
-| 5.10 | Abläufe am Gerät; Wachhalten während eines Ablaufs | niedrig | QEMU | Gerät |
-| 5.11 | Handlungen in PDF, Tabelle und Dokument am Gerät | hoch | in Arbeit | – |
-| 5.12 | Datei senden mit echtem Fenster „Dateien“ und am Gerät | niedrig | QEMU | Gerät |
-| 5.13 | Handbuch-Antworten mit echtem Modell prüfen | niedrig | Linux | Gerät |
-| 5.14 | Modellpakete bei der Ersteinrichtung (gesamt) | niedrig | offen | – |
-| 5.14a | Modellpakete aus dem Netz: Portal, Freigabe des Netzrechts, Gerät; ausgeliefert ohne Netz | niedrig | Linux | Gerät |
-| 5.14b | Tafel „Helfer einrichten“ am Gerät | niedrig | Linux | Gerät |
-| 5.14c | Modellwahl im Installer am Gerät | niedrig | QEMU | Gerät |
-| 5.14d | Modellpakete liefern: Quellen festlegen, erster echter Lauf | niedrig | Linux | – |
-| 5.15 | Anbindung über MCP, Browser bedienen, Dienst neu starten, Protokollauszug (Recht `log.troubles`) | niedrig | wartet auf Inhaber | – |
-| 5.16 | Prüfmodus für eigene Anwendungen: Dienst, Systemdialog, Werkzeuge, Übungsziel; das Tor `ultar-prueffreigabe` ist gebaut | niedrig | wartet auf Inhaber | – |
+| 5.1a | Ein kleines Modell (1,7 Mrd.) für Geräte mit wenig Speicher ist im Katalog; es fehlt der Lauf mit den 18 Prüffragen, danach wird die Vorgabe festgelegt. | niedrig | in Arbeit | – |
+| 5.1e | Ein Modell, das laut denkt, antwortet bei Helfer-Fragen sofort; das Denken kommt nie als Antwort an, auch bei gpt-oss, Mistral, Gemma 4, Cohere und anderen. Gebaut, Prüfungen laufen gerade; danach fehlt nur ein Lauf mit einem solchen Modell (eine Modelldatei, die kein Qwen ist). | niedrig | in Arbeit | – |
+| 5.1g | Das 35B-Modell schreibt am G1 über die Grafikeinheit 23,5 Wörter-Token je Sekunde. Es fehlt noch das schnellere Einlesen langer Texte (c2, d). | niedrig | in Arbeit | – |
+| 5.2a | Der Helfer kann Fenster lesen (Knöpfe, Felder, Texte unter dem Zeiger, Ausschnitte), nur nach deiner Zustimmung; Kennwortfelder sieht er nie. Am Gerät nachsehen, dazu das Bild-Modell. | niedrig | Linux | Gerät |
+| 5.2b | Text aus einem Bild holen geht in „Bilder“. In Kamera, Dateien und PDF fehlt der Befehl noch (in Arbeit). | niedrig | in Arbeit | – |
+| 5.3a | Notizen und Aufgaben je Person gehen. Es fehlt noch die Übersicht als Ringe. | niedrig | in Arbeit | – |
+| 5.3b | „Merk dir die offenen Apps als Arbeit“ merkt sich auch, wo die Fenster lagen, und stellt sie wieder hin; Vorschläge aus der eigenen Gewohnheit, abschaltbar. Das Merken ging am Gerät, Fensterplätze und Vorschläge sind dort noch nachzusehen. | niedrig | Linux | Gerät |
+| 5.3c | Fragen zu eigenen Dokumenten mit Quellenstelle gehen am Gerät. Die Suche im Netz über das Tor-Netz ist dort noch nicht gelaufen. | niedrig | Gerät | Gerät |
+| 5.4 | Randleuchten, Figur auch bei ausgeblendeter Leiste, Blatt und Figur auf dem Handy sind gebaut. Am Gerät nachsehen. | niedrig | Linux | Gerät |
+| 5.5b | Der Helfer kann nach Updates und Treibern gefragt werden; die Frage am Gerät steht noch aus. | niedrig | Linux | Gerät |
+| 5.6 | Hört der Helfer eine fremde Stimme, fragt er nach der PIN im Systemdialog. Es fehlt der Lauf am Gerät mit echten Stimmen, auch arabischen. | niedrig | Linux | Gerät |
+| 5.7 | Texterkennung geht für Arabisch, Deutsch und Englisch, „Als Tabelle kopieren“ in „Bilder“. Es fehlen noch: Schwärzen, durchsuchbare PDF aus Fotos, Zahlen in arabischen Zeilen, schräge Zeilen und die Messung von Speicher und Tempo (in Arbeit). | niedrig | in Arbeit | – |
+| 5.8 | Zähler und Grenzen für das Cloud-Modell gehen, die Zeile in den Einstellungen gibt es. Die Seite am Handy wird noch geprüft; danach fehlt nur ein echter Anbieter-Schlüssel. | niedrig | in Arbeit | – |
+| 5.9 | Tabellen ändern über Ultar Office: der Helfer kennt jetzt die richtigen Angaben, prüft vor der Rückfrage und fragt höchstens zweimal. Am Gerät scheiterte es am 24.12. noch, seither nicht wiederholt. | niedrig | gebaut | Gerät |
+| 5.10 | Abläufe mit Auslösern (Zeit, Nachricht, Gerät, neue Datei) sind gebaut; die wirkungslose Schlaf-Einstellung ist ausgeblendet. Am Gerät steht der geplante Start noch aus. | niedrig | Linux | Gerät |
+| 5.11 | Der Helfer liest in PDF, Tabelle und Text der eigenen Apps; Lesen ging am Gerät. Schreiben mit Rückfrage dort noch nachsehen. | hoch | Gerät | Gerät |
+| 5.12 | „Schick diese Datei an …“ geht über das Auswahlfenster. Mit dem echten Fenster „Dateien“ am Gerät noch nicht gelaufen. | niedrig | QEMU | Gerät |
+| 5.14 | Modellpakete von Stick oder Server sind fertig gebaut. Offen ist der erste echte Lieferlauf durch dich (siehe 5.14a, 5.14d) und der Gerätelauf (5.14b, 5.14c). | niedrig | Linux | Inhaber |
+| 5.14a | Der Dienst holt signierte Pakete vom Server, ein Befehl prüft den Server und schaltet ihn ein (`modelle.py an <Adresse>`). Es fehlen dein Portal und deine Freigabe des Netzrechts. | niedrig | Linux | Inhaber |
+| 5.14b | Helfer einrichten in Einstellungen, Blatt und Handy ist gebaut. Einmal am Gerät mit echtem Paket durchgehen. | niedrig | Linux | Gerät |
+| 5.14c | Die Installation bietet das passende Modell vom Stick an. Am Gerät mit Paket auf dem Stick noch nicht gelaufen. | niedrig | Linux | Gerät |
+| 5.14d | Quellen festlegen, prüfen und liefern geht mit je einem Befehl. Der erste echte Lauf braucht deinen Store-Schlüssel und Platz im Release. | niedrig | Linux | Inhaber |
+| 5.16 | Eigene Webanwendungen prüfen: Einstellungen › Freigaben › Eigene Anwendung prüfen, nur bestätigte eigene Ziele, Bericht und Protokoll. Der Lauf unter dem Ultar-Kern und am Gerät steht noch aus. | niedrig | Linux | Gerät |
 
 ### 6. Verbund
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 6.1a | Speichern über den Starter am Gerät; Ursache im Kern behoben | niedrig | QEMU | Gerät |
-| 6.1b | Prüfungen gegen Verweise am Gerät | niedrig | Linux | Gerät |
-| 6.1c | Starter und Verbund zusammen auf zwei echten Geräten | niedrig | Linux | zwei Geräte |
-| 6.1d | „Senden an“ mit zwei Geräten | niedrig | offen | – |
-| 6.2 | Zwei echte Geräte koppeln und im echten Netz betreiben; WLAN, Konto-Server | mittel | QEMU | zwei Geräte |
-| 6.3a | Beglaubigung auf dem Server ausrollen; erst Geräte, dann Server | niedrig | wartet auf Inhaber | – |
-| 6.3b | Ablauf nach 90 Tagen im Betrieb | niedrig | offen | Gerät |
-| 6.3c | Anzeige des Relais-Zustands mit zwei Geräten | niedrig | QEMU | Gerät |
-| 6.3d | Bindung am Gerätepaar belegen | niedrig | Linux | zwei Geräte |
-| 6.4 | „Dort weitermachen“ für ungespeicherte Änderungen und Ultar Office | niedrig | Linux | – |
-| 6.5a | Rechenaufträge parallel am Gerät wiederholen; Ursache waren die Tests selbst | niedrig | QEMU | Gerät |
-| 6.5b | Rechenaufgaben mit echten Diensten | niedrig | Linux | zwei Geräte |
-| 6.5c | Entscheiden, ob Rechenleistung verliehen wird | niedrig | wartet auf Inhaber | – |
-| 6.6 | Abbild ohne Verbund bauen (`OHNE_VERBUND=1`) | niedrig | Linux | – |
-| 6.10 | Zwischenablage: Rücknahme und Rechte am Gerät | niedrig | Linux | Gerät |
-| 6.13 | Kopplung über QR-Code am Gerät | niedrig | Linux | Gerät |
+| 6.1a | Mehrfaches Speichern über den Starter geht wieder: der Fehler lag im Kern und ist behoben. Das Prüfskript ist auf dem Ultar-Kern grün; es fehlt sein Lauf am Gerät. | niedrig | QEMU | Gerät |
+| 6.1b | Die Prüfungen mit Verweisen auf Dateien sind auf dem Ultar-Kern und seiner Datenplatte grün. Verweise legt dort nur eine abgeschottete App an, das ist eine gewollte Schutzregel. Es fehlt der Lauf am Gerät. | niedrig | QEMU | Gerät |
+| 6.1c | Starter und Verbund arbeiten als echte Dienste zusammen, auch wenn einer dazwischen abstürzt, unter Linux und auf dem Ultar-Kern. Es fehlt der Lauf am Gerät (ein Skript ohne Handgriff). | niedrig | QEMU | Gerät |
+| 6.1d | „Senden an“ geht aus Dateien und vom Schreibtisch, an Laufwerke und an gekoppelte Geräte. Für den Beleg am echten Gerät fehlt ein zweites Gerät. | niedrig | Linux | Hardware |
+| 6.2 | Zwei Ultar-Maschinen koppeln sich, schicken Dateien und finden sich nach einem Neustart wieder – bisher nur im Emulator. Es fehlt ein zweites echtes Gerät (und dann WLAN und der echte Konto-Server). | mittel | QEMU | Hardware |
+| 6.3a | Die Beglaubigung der Geräte ist gebaut und geprüft; sie wirkt erst, wenn der Konto-Server auf dieser Fassung läuft. Das Ausrollen ist ein Befehl und Sache des Inhabers. | niedrig | Linux | Inhaber |
+| 6.3b | Beglaubigungen laufen nach 90 Tagen ab und erneuern sich von selbst; eine Kopie auf einem fremden Rechner wird abgewiesen. Zwei schwere Fehler dabei sind behoben: 14 von 15 Unterschriften galten nicht, und wer gleich nach dem Eintreffen der Beglaubigung koppelte, zeigte sie nicht vor. Es fehlt der ausgerollte Server. | niedrig | Linux | Inhaber |
+| 6.3c | Die Einstellungen sagen, ob der Weg über das Internet steht und warum ein Gerät abgewiesen wurde. Der Grund kommt auch auf dem Ultar-Kern an; am Gerät ist die Seite noch nicht angesehen. | niedrig | Linux | Gerät |
+| 6.3d | Die Bindung an den Geräteschlüssel ist mit nachgestellten Geräten belegt; für den Beleg am echten Paar fehlt ein zweites Gerät. | niedrig | Linux | Hardware |
+| 6.4 | „Dort weitermachen“ nimmt jetzt die Stelle und auch Ungespeichertes mit; das andere Gerät fragt und nennt es Entwurf. Ultar Office meldet seine Dokumente. Es fehlt der Beleg mit zwei echten Geräten. | niedrig | Linux | Hardware |
+| 6.5a | Zwei Rechenaufgaben zugleich gehen; damals störten sich nur die Tests. Auf dem Ultar-Kern laufen die elf Prüfungen nebeneinander; es fehlt der Lauf am Gerät. | niedrig | QEMU | Gerät |
+| 6.5b | Eine Rechenaufgabe eines gekoppelten Geräts läuft in einer echten, abgeschotteten Zelle, auch auf dem Ultar-Kern. Es fehlt der Lauf am Gerät (ein Skript ohne Handgriff). | niedrig | QEMU | Gerät |
+| 6.7 | Wer zusieht, steht jetzt immer oben im Bild, mit „Beenden“; man kann ein einzelnes Fenster zeigen, und Tippen geht in jeder Schrift. Es fehlen zwei echte Geräte und die Freigabe der Tafeln. | niedrig | Linux | Hardware |
+| 6.8 | Anrufe im Verbund brauchen nur noch ein Zwanzigstel der Leitung (Opus), Videoanrufe klingeln als solche, die Ausgabe lässt sich wechseln, und das Echo wird auch bei Sprache unterdrückt. Es fehlt der Beleg in einem echten Raum mit zwei Geräten. | niedrig | Linux | Hardware |
+| 6.10 | Kopiertes erscheint auf dem anderen Gerät, nennt seine Herkunft und verschwindet nach zwei Minuten, unter Linux und auf dem Ultar-Kern. Es fehlt der Lauf am Gerät. | niedrig | Linux | Gerät |
+| 6.13 | Koppeln über den QR-Code geht von der Kamera bis zur Frage in den Einstellungen, auch wenn sie schon offen sind. Es fehlen eine echte Kamera und ein zweites Gerät. | niedrig | Linux | Hardware |
 
 ### 7. Sicherheit und Freigabe
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 7.1a | Sperre der Konsole: nur im Testkern vorhanden; Vorschlag: schließen | mittel | wartet auf Inhaber | – |
-| 7.3a | Geprüfter Start: Bestätigung des Inhabers | mittel | wartet auf Inhaber | Gerät |
-| 7.4 | Anruf über dem Sperrbildschirm mit echtem Modem | mittel | offen | Gerät |
-| 7.6a | Seite für SSH-Schlüssel in den Einstellungen; Gerät | mittel | offen | – |
-| 7.7 | CPU-Gewicht und -Grenze je Gruppe, `memory.high`, Zurückholen von Speicher | mittel | QEMU | – |
-| 7.9 | Server: Sicherung und Überwachung einrichten, Grenzen, Lasttest, Prüfung von außen | mittel | wartet auf Inhaber | – |
-| 7.10a | Kamera-Freigabe zurücknehmen am Gerät | mittel | offen | – |
-| 7.10b | Kamerabilder ohne Kopie je Leser; Vorschlag: zurückstellen | mittel | offen | – |
-| 7.12 | Speicherdomäne je Gerät: Fehlerfälle am Gerät | mittel | QEMU | Gerät |
-| 7.13 | Systemaufruf-Filter am Gerät | mittel | QEMU | Gerät |
-| 7.14 | KPTI am Gerät ablesen; auf zwei Intel-Prozessoren unter KVM belegt | mittel | QEMU | Gerät |
-| 7.15 | Grenzen je Prozess am Gerät | mittel | QEMU | Gerät |
-| 7.16 | Schutz gegen Spekulation am Gerät ablesen; AMD | mittel | QEMU | Gerät |
-| 7.17 | Gerätekennung im TPM; Herstellernummer | mittel | offen | Gerät |
-| 7.18 | Neustart nach Zeitablauf für HDA und Netz, PCIe-Fehlermeldungen (AER), Gerät | mittel | QEMU | – |
-| 7.20 | Tor-Browser am Gerät; die Paketgröße im Netzweg ist behoben | mittel | QEMU | Gerät |
-| 7.22 | Angriffsvergleich: Lauf mit laufenden Diensten, Fremd-App, Ubuntu Desktop | mittel | offen | – |
-| 7.23 | Durchsicht durch eine zweite Person (R-07); V-06, V-14, V-15 am Gerät | mittel | QEMU | – |
-| 7.24 | USB, Ton, WLAN, Startplatte und Grafik aus dem Kern | hoch | in Arbeit | – |
-| 7.26 | Schlüsselwechsel in der Firmware; Rückfallgrenze mit Intel PTT am Gerät | hoch | in Arbeit | Gerät |
-| 7.27 | Fehlerfälle: „falsche Domäne“ | hoch | in Arbeit | – |
-| 7.28 | 20 grüne Läufe und 14 Nächte in Folge | hoch | in Arbeit | – |
-| 7.29 | Release-Kandidat setzen und Abnahme darauf wiederholen | hoch | in Arbeit | – |
-| 7.30 | Unabhängige Prüfung vorbereiten und beauftragen | hoch | in Arbeit | – |
-| 7.31 | Treiber-Neustart: Grafik, fehlerhafte Antworten echter Geräte | hoch | QEMU | Gerät |
-| 7.32 | Geräteprüfung: Lieferschlüssel, TPM-Verweigerung, 72 Stunden | hoch | QEMU | Gerät |
-| 7.33 | WebKit-Bündel mit den neuen `prctl`-Antworten laufen lassen | hoch | in Arbeit | – |
-| 7.34 | Eigener Verity-Schlüssel; erste Lieferung mit Stückliste; Umstieg alter Prüfsummen | hoch | in Arbeit | – |
-| 7.35 | `wineboot` endet mit Fehler; `nettest` hängt am Namensdienst; Messungen am Gerät | mittel | offen | – |
+| 7.4 | Klingeln, Annehmen und Ablehnen über dem Sperrbildschirm gehen im Emulator. Für den echten Anruf fehlt ein Gerät mit Modem. | mittel | QEMU | Hardware |
+| 7.6a | Freigaben › Entwicklerzugang zeigt die Schlüssel, fügt sie hinzu und entfernt sie, je mit Verwalterfrage. Es fehlt der Lauf am Gerät. | mittel | Linux | Gerät |
+| 7.7 | Ein Programm kann dem Rechner weder Speicher noch Rechenzeit wegnehmen: Anteile, Höchstzeit und eine Bremse vor dem Speicherende wirken, der Kern holt sich Zwischenspeicher zurück. Am Gerät lief der größte Teil; zwei Prüfungen waren dort rot (eine Behebung, eine Prüfung, die neben einer laufenden Sitzung falsch rechnete) und müssen noch einmal laufen (`grenztest anteile`, `listen`). | mittel | QEMU | Gerät |
+| 7.9 | Der Konto-Server hat Überwachung, Grenzen je Nutzer, Sperre bei falschen Kennwörtern, Sicherung mit Rückspielprobe, einen Lasttest und ein Ausrollen mit einem Befehl. Es fehlen das Ausrollen selbst und eine Prüfung von außen. | mittel | Linux | Inhaber |
+| 7.10a | „Immer erlauben“ für die Kamera lässt sich in den Einstellungen zurücknehmen; am Gerät noch nicht angesehen. | mittel | Linux | Gerät |
+| 7.13 | Jeder Dienst und jede App darf nur die Systemaufrufe benutzen, die sie braucht; verbotene werden gezählt. Es fehlt das Ablesen am Gerät (`tools/kern-test/geraet-ablesen.sh <gerät>`, zehn Sekunden, nur lesend). | mittel | QEMU | Gerät |
+| 7.14 | Der Schutz gegen Meltdown schaltet sich je Prozessor selbst ein und prüft sich. Es fehlt das Ablesen am Gerät (dasselbe Skript wie 7.13; am Beelink muss „nicht nötig“ stehen). | mittel | QEMU | Gerät |
+| 7.16 | Der Schutz gegen Spectre und verwandte Lücken ist je Prozessor gewählt; die Kernprüfung dazu lief am Beelink fehlerfrei. Es fehlen das Ablesen der einzelnen Maßnahmen am Gerät (Skript wie 7.13) und ein Rechner mit AMD-Prozessor. | mittel | Gerät | Gerät |
+| 7.17 | Die Kennung eines Geräts ist an seinen TPM-Baustein gebunden, die Fertigung kann Geräten eine Urkunde ausstellen. Es fehlen das Ablesen am Gerät (Skript wie 7.13) und, für verkaufte Geräte, die echte Hersteller-Wurzel des Inhabers. | mittel | QEMU | Gerät |
+| 7.18 | Platten, USB, Ton und Netzkarten starten nach einem Hänger von selbst neu, und gemeldete Fehler der Steckkarten führen zu Neustart oder Loslassen. Es fehlt der Lauf am Gerät. | mittel | QEMU | Gerät |
+| 7.20 | Der Netzweg, an dem Tor hängen blieb, ist behoben. Es fehlt der Lauf mit dem Browser am Gerät; das Skript dafür stellt Tor ein, wartet auf die Verbindung und stellt zurück (`tor-geraet.sh`). | mittel | QEMU | Gerät |
+| 7.22 | Der Angriffsvergleich mit Ubuntu misst in einem Lauf das installierte System mit seinen 28 laufenden Diensten, eine Store-App und ein Linux-Programm in seiner Zelle: von 17 Angriffen kommt keiner durch, bei Ubuntu Server gelingen neun. Für die Spalte „Ubuntu Desktop“ muss nur die kostenlose Abbilddatei (6 GB) auf den Prüfrechner gelegt werden. | mittel | QEMU | Inhaber |
+| 7.23 | Alle Befunde der Sicherheitsprüfung sind behoben, jede heikle Stelle im Kern steht mit Begründung in einem Verzeichnis. Es fehlt eine zweite Person, die diese 1023 Stellen liest und unterschreibt. | mittel | Linux | Inhaber |
+| 7.24 | Die meisten Treiber laufen auf Wunsch als eigenes Programm ohne Kernrechte, mit Rückfall und Neustart nach einem Absturz. Der Weg, das ab Werk einzuschalten, ist gebaut und beschrieben; es fehlt je Treiber der Lauf am Gerät (geraet-treiberprozess.sh, zuerst WLAN und Ton). Die Intel-Grafik bleibt im Kern, die Gründe stehen im Fachdokument. | hoch | QEMU | Gerät |
+| 7.29 | Der ganze Weg einer Veröffentlichung läuft mit Wegwerfschlüsseln bis kurz vor den Tag; die Anleitung für den Inhaber ist eine Seite (docs/archiv/RELEASE-ANLEITUNG.md). Es fehlt der Tag v0.9.10-rc1 des Inhabers und danach die Abnahme am Gerät. | hoch | Linux | Inhaber |
+| 7.30 | Nachweise, Bedrohungsmodell und Prüfpaket sind vollständig. Es fehlt eine Prüfung durch jemanden von außen. | hoch | CI | Inhaber |
+| 7.31 | Treiber erholen sich nach Absturz und Speicherfehlern, am Gerät für USB, Ton, WLAN und LAN belegt. Es fehlen der Lauf aller Treiberprozesse über 24 Stunden und unter gleichzeitiger Last von Grafik, KI-Einheit und WLAN. | hoch | Gerät | Gerät |
+| 7.32 | Volle Geräteprüfung: Installation, Updates, Rückfall, Angriff von außen und Sicherheitsschalter bestanden. Es fehlt der 72-Stunden-Lauf auf dem endgültigen Stand. | hoch | Gerät | Gerät |
+| 7.34 | Jedes gelieferte Paket trägt Stückliste, Herkunft und Lizenztexte, und vor jeder Lieferung nennt ein Programm die offenen Lizenzpflichten. Es fehlen die Entscheidung des Inhabers zu acht genannten Pflichten, sein Unterschlüssel und die erste echte Lieferung. | hoch | Linux | Inhaber |
+| 7.35 | Alle Befunde der Sitzung vom 23.12. sind behoben, zuletzt die Favoritenzeile am Handy, die bei vielen Apps unter der Leiste lag. Am Gerät nachzumessen: Schreibtempo und Dauerlast (`sh geraet-platte.sh . 30`). | mittel | QEMU | Gerät |
 
 ### 8. Netz und Ton
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 8.2a | Getaktete Netze erkennen und einstellen | niedrig | offen | Gerät |
-| 8.3 | TCP-Durchsatz über WLAN und 10 Gbit/s messen | niedrig | QEMU | Gerät |
-| 8.4 | Füllstand-Abfrage für Ton; Echo-Unterdrückung im echten Raum | niedrig | QEMU | Gerät |
+| 8.1 | Internet teilen geht über ein zweites Kabel: Adressen, Namen, Brandmauer, Seite „Internet teilen“ in den Einstellungen (Tafel wartet auf deine Freigabe). Über WLAN ist es gebaut und ab Werk aus, bis der Zugangspunkt am Gerät belegt ist. | niedrig | QEMU | Gerät |
+| 8.2a | Der Dienst misst, wie schnell jedes Netz wirklich ist, und führt mehrere WLAN-Karten. Es fehlt der Gerätelauf mit Kabel und WLAN zugleich. | niedrig | QEMU | Gerät |
+| 8.2b | Rolle, Kosten, Vertrauen und Namen je Netz und die Netze je App wirken in Kern und Dienst (Oberfläche: Bereich ober). Es fehlt der Gerätelauf mit zwei Netzen. | niedrig | QEMU | Gerät |
+| 8.2c | Gerät je App und Kommunikationsgerät sind gebaut (Bereich ober). Die nie beschriebenen Stufen T3 bis T6 sind gestrichen (Entscheidung der Sitzung, änderbar). Es fehlt der Gerätelauf mit zwei Tongeräten. | niedrig | Linux | Gerät |
+| 8.3 | Verlorene Pakete werden einzeln nachgeschickt (SACK, Zeitstempel): bei 1 % Verlust keine Aussetzer mehr. Es fehlt die Messung am Gerät über WLAN und schnelles Kabel (`netz-geraet.sh tempo`). | niedrig | QEMU | Gerät |
+| 8.4 | Klingeln, Musik und Gespräche laufen über einen Tondienst, der das Echo jetzt nach der wirklichen Lage des Tons herausrechnet, auch in Sprechpausen. Es fehlt das Echo in einem echten Raum mit Lautsprecher und Mikrofon. | niedrig | Linux | Gerät |
+| 8.5 | Anmeldung am Kabel (802.1X mit PEAP, TTLS, Zertifikat), IPv6 im Tunnel und die Sperre am VPN vorbei sind gebaut; mit vollem Tunnel gibt es keinen Schalter „ohne Sperre“ (Entscheidung der Sitzung, änderbar). Es fehlt ein Lauf am Gerät mit Tunnel; einen Anschluss mit 802.1X gibt es hier nicht. | niedrig | QEMU | Gerät |
 
 ### 9. Dateien
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 9.1 | Ordnerauswahl der Einstellungen am Gerät | mittel | offen | Gerät |
-| 9.2a | Dateiauswahl für Apps am Gerät | mittel | offen | Gerät |
-| 9.2b | Sicherheitsrahmen der Auswahl am Handy | mittel | offen | – |
-| 9.2d | Auswahl für Store-Apps und Ultar Office | niedrig | offen | – |
-| 9.3 | Eigene Entwürfe für „Freigegebene Ordner“ und „Freigeben für“ | niedrig | offen | – |
-| 9.4 | Ankreuzfelder; Ziehen zwischen Fenstern | niedrig | Linux | Gerät |
-| 9.6a | Verschlüsselte Partitionen, SD-Karte | niedrig | offen | Gerät |
-| 9.6d | Dateiauswahl aus Windows- und Android-Programmen; Linux ist gebaut | niedrig | Linux | – |
-| 9.7a | Bilder und Medien am Gerät starten | niedrig | Linux | Gerät |
-| 9.8a | RAR: großes Wörterbuch gegen die Speichergrenze | niedrig | QEMU | Gerät |
-| 9.8b | Packen in weiteren Formaten außer zip | niedrig | offen | – |
-| 9.9c | Partitionieren und Zustand von Laufwerken | niedrig | offen | – |
-| 9.9d | Formatieren aus dem Fenster und am Gerät | niedrig | QEMU | Gerät |
-| 9.10d | Einhängen und Abziehen hinter Treiberprozessen am Gerät | niedrig | QEMU | Gerät |
-| 9.10e | Prüfung fremder Platten läuft in der CI; nach einem grünen Lauf auf `main` schließen | niedrig | QEMU | – |
-| 9.13 | Formatieren am Gerät; Partitionieren | niedrig | offen | – |
-| 9.14 | Büro-Apps mit einer von Excel und einer von Word gespeicherten Datei prüfen | niedrig | Linux | Gerät |
-| 9.15 | Anzeige „wird gespeichert“; gespeichert wird im Hintergrund | niedrig | Linux | – |
+| 9.1 | Die Einstellungen öffnen „Dateien“ als Auswahlfenster; am Gerät noch nicht angesehen. | mittel | QEMU | Gerät |
+| 9.2a | Apps bekommen nur die Dateien, die die Person im Auswahlfenster wählt; am Gerät noch nicht angesehen. | mittel | QEMU | Gerät |
+| 9.2b | Die Frage „Welche Datei?“ geht jetzt auch am Handy: Der Rahmen nennt die App, Suche, Orte und „Neuer Ordner“ sind erreichbar, „Abbrechen“ und „Auswählen“ stehen unten. Am Gerät fehlt der Lauf im Handy-Modus; die Tafel CompactPicker wartet auf deine Freigabe. | mittel | Linux | Gerät |
+| 9.2d | Jede App, die es anmeldet und ein Fenster zeigt, darf nach einer Datei fragen und bekommt nur die gewählte. Ultar Office benutzt dafür das Dateifenster des Systems. Am Gerät fehlt: in Ultar Office „Öffnen“ und „Speichern unter“ drücken. | niedrig | Linux | Gerät |
+| 9.3 | „Freigegebene Ordner“ zeigt getrennt, was Apps und was deine Geräte haben, seit wann, mit „Beenden“ und „Neu kopieren“; „Freigeben für“ hakt an, wer etwas schon hat. Es fehlen der Blick am Gerät und deine Freigabe der Tafeln. | niedrig | Linux | Gerät |
+| 9.4 | Ankreuzfelder in der Liste, Ziehen zwischen zwei Fenstern von „Dateien“ (gleiches Laufwerk verschiebt, anderes kopiert), neue Registerkarten beginnen mit „Start“, und ein offener Ordner zeigt, was andere darin ändern. Am Gerät fehlt der Lauf mit der Maus. | niedrig | Linux | Gerät |
+| 9.6a | Verschlüsselte Partitionen eines anderen Systems auf eingebauten Platten lassen sich mit ihrem Kennwort öffnen, nur lesend. Am Gerät fehlt der Lauf mit so einer Partition; eine SD-Karte braucht einen Leser. | niedrig | QEMU | Gerät |
+| 9.6d | Linux-, Windows- und Android-Programme fragen über das Dateifenster des Systems, auch mehrere Dateien und jede Größe; sie sehen nur, was die Person wählt. Es fehlt der Durchgang am Gerät. | niedrig | Linux | Gerät |
+| 9.7a | Bilder und Medien laufen am Gerät: eine MP3 spielt, bei einem nicht unterstützten Film (VP9) steht der Grund da, und das leere Medien-Fenster hat jetzt „Öffnen…“. Am Gerät noch zu prüfen: ein Bild öffnen und seinen Text lesen, ein MP4 mit Ton. | niedrig | Gerät | Gerät |
+| 9.7c | Untertitel als Text gehen (Datei daneben, Spuren in MP4, MKV und WebM). Es fehlen Untertitel, die als Bilder im Film liegen (PGS von Blu-ray, VobSub von DVD); das ist als Nächstes dran. | niedrig | in Arbeit | – |
+| 9.8a | RAR-Archive mit sehr großem Wörterbuch gehen auf, solange der Speicher der App reicht; sonst heißt es „braucht mehr Speicher“ statt „beschädigt“. Am Gerät fehlt ein Entpacken mit so einem Archiv. | niedrig | QEMU | Gerät |
+| 9.8b | „Packen…“ macht ZIP, 7z und tar.zst, auf Wunsch mit Kennwort und in Teilen; andere Programme lesen die Archive. Ein großer Ordner bleibt beim Packen im Speicher der App: bei 10 und bei 25 Filmen zu 120 MB gleich viel, als 7z 100 MB, als tar.zst 25 MB, als ZIP 5 MB (Grenze 384 MB); 7z braucht für 3 GB aber 35 Minuten, ZIP gut eine. Es fehlt ein Blick am Gerät. | niedrig | Linux | Gerät |
+| 9.9a | „Sicher löschen“ für ganze Platten: Die Platte löscht sich selbst, vernichtet ihren Schlüssel oder wird überschrieben; nie die Startplatte oder eine mit deinen Daten. Zwei der Wege (NVMe Sanitize, ATA Secure Erase) lassen sich nur an einer echten Platte prüfen, die dabei leer wird. | niedrig | QEMU | Hardware |
+| 9.9b | Ein Stick lässt sich mit Kennwort verschlüsseln, fragt beim Einstecken danach und geht auch unter Linux auf; beim Formatieren wird der alte Schlüssel vernichtet. Am Gerät fehlt ein Stick, der dafür leer werden darf. | niedrig | QEMU | Gerät |
+| 9.9c | „Datenträger“ zeigt eingebaute Platten mit Zustand und Partitionen; ein Verwalter kann sie nach Kennwort ändern, die Startplatte und die mit deinen Daten nicht. Am Gerät fehlt der Blick auf Zustand und Partitionen. | niedrig | QEMU | Gerät |
+| 9.9d | Ein Stick oder eine Karte lässt sich im Fenster „Datenträger“ auswerfen und neu formatieren (FAT32, exFAT, ext4), auf Wunsch vollständig gelöscht. Auswerfen ist am Gerät gesehen; Formatieren dort fehlt noch (`sh geraet-stick.sh`, braucht einen Stick mit der Datei ultar-probestick). | niedrig | Gerät | Gerät |
+| 9.10d | Sticks und Karten werden im Betrieb ein- und ausgehängt, auch solche, die schon beim Einschalten steckten (die mit einfacher Einteilung blieben bisher unsichtbar). Am Gerät fehlt das Abziehen im Betrieb (`sh geraet-stick.sh . ziehen`). | niedrig | Gerät | Gerät |
+| 9.11 | Die Kamera-App ist fertig gebaut: Adressen öffnen nach einer Rückfrage mit dem Namen der Seite, WLAN-Codes führen in die Einstellungen, dazu Strichcodes, Zoom, Selbstauslöser, Kamera wechseln und ein eigenes Layout fürs Handy. Im Emulator liefen zwei Kameras zugleich. Es fehlen eine echte Kamera am Gerät und die Freigabe der Tafeln. | niedrig | Linux | Hardware |
+| 9.12 | Bilder öffnen, zuschneiden, gedreht oder zugeschnitten als neue Datei speichern, drucken, Diaschau und „Als Hintergrund“ sind gebaut; eine zu aufwendige Zeichnung lässt sich abbrechen. Es fehlen noch die Gegenproben, die Tafeln und die Beschreibung im Handbuch. | niedrig | in Arbeit | – |
+| 9.13 | Partitionen anlegen, vergrößern (mit den Dateien darauf), umbenennen und löschen, auch verschlüsselt. Am Gerät fehlt eine zweite Platte oder ein Stick, der dafür leer werden darf. | niedrig | QEMU | Gerät |
+| 9.14 | Excel-Dateien verlieren nichts mehr still, das Original bleibt daneben. Es fehlen eine eigene Ansicht für die Meldung dazu, je eine echte mit Excel und mit Word gespeicherte Prüfdatei (vom Inhaber) und die Zeitmessung am Gerät. | niedrig | in Arbeit | – |
+| 9.15 | Speichern läuft im Hintergrund, Getipptes bleibt erhalten. Es fehlt die Anzeige „wird gespeichert“ (in Arbeit). | niedrig | in Arbeit | – |
 
 ### 10. Konto
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 10.1 | Anmeldung mit Kundenkonto: gebaut, Lauf im Betrieb | niedrig | gebaut | – |
-| 10.2 | Server und Portal einspielen | niedrig | wartet auf Inhaber | – |
-| 10.3 | Preise festlegen | niedrig | wartet auf Inhaber | – |
+| 10.2 | Portal und Konto-Server müssen in der neuen Fassung ausgerollt werden (Skript konto-portal.sh liegt bereit). | niedrig | gebaut | Inhaber |
+| 10.3 | Preise für VPN, Anrufe und Helfer-Schlüssel legst du fest. | niedrig | gebaut | Inhaber |
 
 ### 11. Apps
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 11.1 | Änderung einer Datei von außen am Gerät | niedrig | Linux | Gerät |
-| 11.4 | Ultar Office mit echter Laufzeit im Abbild | niedrig | offen | – |
-| 11.11 | Vibration beim Klingeln am Gerät | niedrig | Linux | Gerät |
-| 11.12 | Schalter `privacy.sensors` ohne Wirkung: Es fehlt ein Dienst, der Sensoren herausgibt | mittel | offen | – |
-| 11.14 | Kalender-App zum Anlegen und Ändern von Terminen | niedrig | offen | – |
-| 11.18 | Fernzugriff mit zweitem Gerät und Download mit WPE in der Funktionsprüfung | hoch | in Arbeit | – |
-| 11.22 | Aufgaben-App am Gerät | niedrig | QEMU | Gerät |
-| 11.24 | Erste Frage nach dem Einschalten des Modells am Gerät | hoch | Linux | Gerät |
-| 11.25 | Browser „Im Ordner zeigen“ ruft `ultar-files --select`; Dateien kennt den Schalter nicht | niedrig | offen | – |
+| 11.1 | Text, Tabelle und Dokument bemerken fremde Änderungen, überschreiben nichts Schreibgeschütztes und speichern über den echten Starter. Es fehlt der Lauf am Gerät. | niedrig | Linux | Gerät |
+| 11.3 | PDF: Anmerkungen verschieben und in der Größe ändern, Unterschriftsfelder ausfüllen und signieren geht; der Zeitstempel ist eingebaut und gegen einen Prüfpartner getestet. Es fehlt der Name eines Zeitstempel-Anbieters vom Inhaber. | niedrig | Linux | Inhaber |
+| 11.4 | Ultar Office steckt im Desktop-Abbild, das Paket lässt sich am Gerät einbauen und die App startet. Dass dort eine Word-, eine Excel- und eine PowerPoint-Datei aufgeht, sich ändern und speichern lässt und eine Ablehnung als Mitteilung erscheint, ist noch nicht belegt. | niedrig | Gerät | Gerät |
+| 11.8 | Lesezeichen, Verlauf und Kennwörter haben eine eigene Verwaltungsseite; Kennwörter werden im Tresor gespeichert; die Wahl der Engine ist geprüft. Es fehlt der Lauf am Gerät. | niedrig | Linux | Gerät |
+| 11.11 | Vibration beim Klingeln ist gebaut; es fehlt ein Gerät mit Motor. | niedrig | Linux | Hardware |
+| 11.12 | Jede Einstellung wirkt oder wird nicht mehr angeboten. Es fehlen noch: Farben je Bildschirm, Hintergrundbild, Leiste auf anderen Bildschirmen (in Arbeit); einen Dienst für Sensoren gibt es ohne Sensor-Hardware nicht. | mittel | in Arbeit | – |
+| 11.13 | Apps nach Wunsch aus Vorlagen gehen (Bauen, Erweitern, Installieren). Es fehlen in der laufenden App: eine Tabelle einlesen und mit der Kamera scannen. | niedrig | in Arbeit | – |
+| 11.14 | Die Kalender-App legt Termine und Serien an, ändert und löscht sie und liest Einladungen. Es fehlen noch der Verlauf der Zwischenablage (Super+V) und das Fenstermenü (in Arbeit). | niedrig | in Arbeit | – |
+| 11.15 | Die Wahl der SIM-Karte braucht ein Gerät mit zwei SIM-Karten; alles andere an der Handy-Hülle ist gebaut. | niedrig | Linux | Hardware |
+| 11.18 | Alle System-Apps starten und arbeiten auf dem Ultar-Kern, der Download im Browser ist mit dem echten WebKit geprüft. Es fehlt „Fernzugriff“ mit einem zweiten Gerät (in Arbeit). | hoch | in Arbeit | – |
+| 11.20 | Drucken geht aus Editor, Dokument, Tabelle, Bildern und PDF: Exemplare, Seitenauswahl, beidseitig, Farbe, verschlüsselt mit gemerktem Schlüssel. Es fehlt ein Ausdruck auf einem echten Drucker vom Gerät aus. | niedrig | Linux | Gerät |
+| 11.21 | Programmierte Apps mit dem Helfer gehen unter Linux. Wird noch geprüft: eigene Bau-Zelle ohne Zugriff auf Dokumente; danach fehlt der Lauf am Gerät. | niedrig | in Arbeit | – |
+| 11.22 | Die App Aufgaben zeigt jetzt auch die Last jedes Prozessorkerns, Lesen und Schreiben der Platten je Programm und Verläufe als Kurven; die Liste springt nicht mehr unter dem Zeiger. Am Gerät fehlt ein Blick auf die neuen Kurven. Entwurf Welle 4, Freigabe des Inhabers steht aus. | niedrig | Gerät | Gerät |
+| 11.23 | Eingebaut sind Rechnen, Kennwortstärke, Druckersuche, Inhaltssuche, Rechtschreibung, Tresor, Termine als .ics mit Serien und strenge Kennwortregeln. Es fehlen (b) die verschlüsselte Datensicherung und (d) die Rechtschreibung in Dokument und Tabelle (Bereich personen). | niedrig | in Arbeit | – |
+| 11.24 | Der Helfer wartet das Laden des Modells ab, auch bei geliehenem Modell und Sprache; in Apps geöffnete Dateien kommen in „Zuletzt“; Adressfeld und Download-Größe stimmen. „Zuletzt“ blieb am Gerät leer (bei personen), Rest dort nachsehen. | hoch | Linux | Gerät |
 
 ## Fragen und Aufgaben für den Inhaber
 
@@ -297,56 +289,24 @@ nächste Schritt ist ein Lauf am Referenzgerät.
 | B32 | Aufgabe | Zweite Person, `enforce_admins`, Pflicht-Review, Dependabot-Warnungen, Beleg für den Schutz der Signierumgebung, keine Prüfläufe auf dem Signierrechner |
 | B33 | Aufgabe | Unabhängige Prüfung beauftragen |
 | B35 | Aufgabe | Die nächste Ausgabe aus `main` ausliefern und dem Helfer ein Modellpaket für Kunden beilegen: Drei Aussagen der Webseite stimmen erst damit |
-| B36 | Frage | Den Umfang unten bestätigen. Android (3.22), Verbund-Anrufe (6.8) und Übergabe (6.12) stehen dort, obwohl Release 1 laut P-01 Verbund und Fremd-Apps umfasst |
+| B36 | Frage | Welche der seit dem 24.12.2026 gebauten Zusatzfunktionen sagt Release 1 zu (Android 3.22, Zugangspunkt 8.1, Verbund-Anrufe 6.8, Übergabe 6.12 und weitere)? |
 
-## Außerhalb des vorgeschlagenen Umfangs
+## Umfang von Release 1
 
-Diese Punkte sagt das Produkt nicht zu, bis der Inhaber anders entscheidet (B36).
+Die 42 Punkte, die am 24.12.2026 als „außerhalb des vorgeschlagenen Umfangs“ galten, sind gebaut oder in der Tabelle „Nach 1.0“.
+Was Release 1 davon zusagt, entscheidet der Inhaber (B36).
+
+### Nach 1.0 oder zurückgestellt
 
 | Nr | Was |
 |---|---|
-| 3.21 | Wayland-Brücke, Zusatzfunktionen |
-| 3.22 | Android, Zusatzfunktionen im Kern |
-| 4.2c | Ton über Bluetooth |
-| 4.3e | WLAN 802.11ax/be |
-| 4.3f | WLAN als Zugangspunkt |
-| 4.4 | Thunderbolt-Anzeige |
-| 4.7c | AHCI mit Unterbrechung |
-| 4.8b | SD-Karte schreiben |
-| 4.10 | USB4-Hotplug |
-| 4.11 | USB-Netz an echtem Adapter |
-| 4.15 | HDR, Helligkeit über DDC, Farbprofile |
-| 4.18 | Telefonmodem |
-| 5.3b | Vorschläge aus Gewohnheiten; „Gewohnt“ ohne Fensterplätze ist gebaut |
-| 5.3c | Dateiindex und Websuche |
-| 5.4 | Figur und Karten am Handy |
-| 5.7 | Texterkennung als Tabelle, Schwärzen |
-| 6.3e | alter Verbunddienst |
-| 6.7 | Fernansicht |
-| 6.8 | Verbund-Anrufe |
-| 6.12 | Übergabe, Maße der Karten |
-| 7.3d | Versionszähler ohne Lader; Vorschlag: schließen (abgedeckt durch 7.26) |
-| 8.1 | Hotspot |
-| 8.2b | Regeln je Netz |
-| 8.2c | Mehrere Tonausgaben |
-| 8.5 | 802.1X; WireGuard am Gerät, IPv6 im Tunnel |
-| 9.6b | Netzlaufwerke |
-| 9.7b | VP9, AV1, H.265 |
-| 9.7c | Bild-Untertitel |
-| 9.7d | Wiedergabelisten, Rest |
-| 9.9a | Sicheres Löschen durch das Laufwerk |
-| 9.9b | Löschen durch Schlüsselvernichtung |
-| 9.11 | Kamera-App, Zusatzfunktionen |
-| 9.12 | Bildbetrachter, Bearbeiten |
-| 11.2 | Editor, Reiter |
-| 11.3 | PDF, Anmerkungen verschieben |
-| 11.8 | Browser, Kennwörter speichern |
-| 11.13 | Werkstatt am Gerät |
-| 11.15 | Handy-Hülle |
-| 11.16 | Rechenleistung leihen |
-| 11.20 | Drucken, Zusatzfunktionen |
-| 11.21 | Code-Werkstatt am Gerät |
-| 11.23 | Bausteine von GitHub |
+| 1.11 | Die Prüfungen eines Zugs laufen jetzt nebeneinander, jeder Bau entsteht einmal je Rechner, kurze Jobs haben einen eigenen Platz, und ein roter Lauf nennt gleich alle Fehler. Der erste Lauf dieser Art dauerte auf leeren, stark belasteten Rechnern 79 Minuten (vorher 77 bis 90); es fehlt die Messung an einem gewöhnlichen Zug (erwartet rund 44 Minuten). |
+| 4.2c | Musik und Gespräche über Bluetooth-Kopfhörer kommen nach 1.0; Ultar zeigt solange „kein Ton“ an. |
+| 4.3n | Senden mit 802.11ax (80 und 160 MHz) und A-MSDU im A-MPDU (bisher Teil von 4.3e) kommen nach 1.0: Die Karte braucht dafür Befehle, die mit ihr noch niemand aufgezeichnet hat, und geratene lassen ihre Firmware abstürzen. Weg: am G1 unter Ubuntu eine Verbindung mit 802.11ax mitschreiben, dann bauen. |
+| 4.18 | Telefonieren über das Samsung-Modem (A30) ist eingefroren; geprüft ist es nur mit einem nachgebildeten Modem. |
+| 7.10b | Zurückgestellt: der Bildstrom der Kamera reicht so für 30 Bilder je Sekunde ohne Verlust. |
+| 7.28 | Kein Test bleibt mehr ohne Lauf, und zu jedem Tor gibt es einen eingebauten Fehler, der es rot machen muss. Es fehlen 20 grüne Läufe hintereinander, 14 grüne Nächte und der erste Wochenlauf der eingebauten Fehler. |
+| 9.6b | Netzlaufwerke kommen nach Version 1.0. Den Anfang macht SFTP (Ordner auf einem Server), weil der Teil dafür im System schon da ist; Windows-Freigaben und Nextcloud folgen. |
 
 ## Große Vorhaben nach Release 1
 
@@ -362,3 +322,49 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 |---|---|---|
 | DOKU-2 | Dokumentation neu aufgebaut, Früheres im Archiv | 24.12.2026, `tools/doku-check.py` ohne Befund |
 | WEB-12 | Webseite: Texte aller Produktseiten neu in Arabisch, Englisch und Deutsch, Film auf der Startseite | 25.12.2026, ausgerollt; geprüft in Chromium 156 (Windows), nicht in Safari, Firefox und auf einem Handy ([Archiv](archiv/STAND.md), 1.1q) |
+| 11.25 | „Im Ordner zeigen“ im Browser öffnet Dateien mit der ausgewählten Datei | Linux, 24.12.2026 (4c696cd3c, `apps/ultar-files/tests/show.rs`) |
+| 1.1b | Der Prüflauf mit kleinem USB-Bildschirm war wochenlang wacklig; Ursache war ein spät antwortender Dienst. Seit dem 23.12. in jedem Lauf grün. | QEMU, CI (Tor usb-xga), 23.–25.12.2026 |
+| 1.2a | Der Hänger bei der Geräteerkennung ist weg: über 45 Starts am G1 ohne einen einzigen. | Gerät, 20.–25.12.2026 |
+| 1.3 | Kontakte: anlegen, ändern, entfernen; nach dem Neustart noch da, je Person getrennt. | Gerät, 24.12.2026 |
+| 1.8 | Kontakte in der Telefon-App am echten Bildschirm: Liste, Karte, Ändern, Entfernen. | Gerät, 24.12.2026 |
+| 2.1a | Der App-Satz ist veröffentlicht: 18 Apps liegen im öffentlichen Store, Unterschrift und Prüfsummen stimmen, alle ließen sich laden. | Linux gegen den echten Store-Server, 25.12.2026 (tools/release/live-check.sh) |
+| 2.4 | Auch sehr große Pakete lassen sich einbauen: der Starter liest sie stückweise und braucht dabei höchstens 47 von 64 MiB, gleich wie groß das Paket ist. | Gerät, 25.12.2026 (geraet-paket.sh: Ultar Office 98 MiB, FERTIG); QEMU 80 und 160 MiB (Tor LAUNCHER) |
+| 2.5c | Der Browser zeigt normale Webseiten mit Text und Bildern (WebKit), auch unsere eigene Seite. | Gerät, 24.12.2026 |
+| 2.7 | Ist eine App schon offen, geht die nächste Datei trotzdem auf: PDF, Bilder, Dokument, Tabelle, Dateien, Editor, Terminal und Medien öffnen ein weiteres Fenster, Browser und Einstellungen nehmen die Adresse in das offene. Ein neuer Schlüssel eines Herausgebers gilt nur, wenn der alte ihn übergibt. | QEMU/KVM 25.12.2026, Tor APPS-FUNKTION Teil zweites „ALLES OK (5)“, f9b6e2554; Schlüsselwechsel Linux 24.12.2026, „Entscheidung der Sitzung, änderbar“ (E-09) |
+| 3.2 | Apps ohne Fenster können schlafen, bis jemand sie öffnet, eine Nachricht kommt oder ihr Wecker klingelt; „Einstellungen › Apps“ nennt Apps, die zu oft aufwachen. Ab Werk bleibt das aus, weil es am G1 nur 0,1 von 16 Watt spart; für Geräte mit Akku steht der Schalter bereit. | Gerät 25.12.2026 (geraet-schlaf.sh: FERTIG, 16 089 mW wach, 15 981 mW im Schlaf); Entscheidung der Sitzung vom 25.12.2026, änderbar |
+| 3.7b | Die ausgelieferte Fassung hat keine Kern-Konsole; geprüft wird mit einem eigenen Testkern, der eine hat. | QEMU, CI (Tor KONSOLE-ZU) |
+| 3.8 | Rechenarbeit verteilt sich auf mehrere Prozessorkerne: die KI schreibt mit 8 Fäden 3,3-mal so schnell wie mit einem, und der Dienst wählt die Zahl selbst. | Gerät 25.12.2026 (geraet-faeden.sh: FERTIG, 2,0 bis 6,7 Token/s; mehrkern ALLES OK) |
+| 3.10 | Im Ruhezustand wecken sich die Dienste nur noch 138-mal je Sekunde (Ziel 150). | Gerät, 25.12.2026 |
+| 3.11 | Die Prozessorkerne wecken sich im Ruhezustand 161-mal je Sekunde statt 12 000- bis 16 000-mal. | Gerät, 24.12.2026 |
+| 3.12 | Zwanzig Abfragen einer Datei brauchen keinen Plattenzugriff mehr (vorher 33 je Abfrage). | Gerät, 24.12.2026 |
+| 3.13 | Verweise im gemeinsamen Ordner /tmp bleiben verboten, im eigenen /tmp einer App gehen sie. | Gerät, 25.12.2026 |
+| 3.17 | Das Sprachmodell rechnet auf dem Prozessor doppelt so schnell (14 statt 7 Token je Sekunde), weil der schnelle Bau von selbst gewählt wird. | Gerät, 24./25.12.2026 |
+| 3.28 | Der Fehler beim Freigeben von Speicher auf Rechnern mit vielen Kernen ist gefunden und behoben; ein Zähler im Kern bleibt als Prüfung und stand am Gerät auf 0. | Gerät 25.12.2026 (grenztest anteile und listen: keine fehlerhafte Freigabe); QEMU/KVM 24.12.2026 (neun Läufe, 16 Kerne) |
+| 4.6 | In virtuellen Maschinen meldet die Grafikkarte sich jetzt von selbst, statt ständig gefragt zu werden, und ein zweiter Bildschirm geht. Das betrifft nur virtuelle Maschinen, ein Gerätetest ist nicht nötig. | QEMU/KVM 25.12.2026 (virtio-gpu.sh ALLES OK, 10cbab7d7) |
+| 4.8d | Gestrichen: ein eigener Schreibtest der SSD bringt nichts, das Schreiben über das Dateisystem ist belegt. | Entscheidung der Sitzung, änderbar |
+| 4.11 | Netzadapter am USB-Anschluss sind für die üblichen Bauarten gebaut und am Rechner geprüft. Einen Gerätetest gibt es nicht, weil kein Adapter da ist; das hast du am 21.12.2026 so entschieden. | Entscheidung des Inhabers vom 21.12.2026; Linux 22.12.2026 (ultar-usbnetz, 28 Prüfungen) |
+| 5.1b | Die Antwort des Helfers erscheint Stück für Stück, die ersten Worte nach 1,8 Sekunden. | Gerät, 24.12.2026 |
+| 5.1c | Der Modell-Dienst ist im System und läuft. | Gerät, 24.12.2026 |
+| 5.1d | Das große Modell rechnet auf der Grafikeinheit mit 23,5 Token je Sekunde. | Gerät, 24.12.2026 |
+| 5.1f | Die Zusatzpakete stehen nach dem Start bereit, das Modellpaket wird gefunden. | Gerät, 24.12.2026 |
+| 5.5a | Der Helfer sucht im Store und öffnet die Seite einer App; installieren tut immer die Person. | Entscheidung der Sitzung, änderbar; Linux |
+| 5.13 | „Den Assistenten dazu fragen“ im Handbuch öffnet den Helfer mit der Frage, die Antwort kommt aus dem Handbuch. | Gerät, 24.12.2026 |
+| 5.15 | Für die erste Fassung bekommt der Helfer keine weiteren Rechte. | Entscheidung der Sitzung, änderbar |
+| 6.3e | Der alte erste Verbund ist vollständig entfernt: Dienst, Kernteil, Ports und Oberfläche. | Linux/QEMU, 24.12.2026 (9abbb1357) |
+| 6.5c | Rechenleistung an andere Geräte verleihen bleibt ab Werk aus. | Entscheidung der Sitzung, änderbar |
+| 6.6 | Ein Abbild ganz ohne Verbund lässt sich bauen, startet und wird jede Nacht geprüft. | QEMU, 25.12.2026 (Tor ABBILD-OHNE-VERBUND, 315277ac2) |
+| 6.12 | Die Tafeln der Übergabe zeigen genau das, was gebaut ist. | Linux, 24.12.2026 (Konformanztests 4 + 3; Entscheidung der Sitzung, änderbar) |
+| 7.1a | Der ausgelieferte Kern enthält keine Konsole; der Bau bricht ab, wenn doch. | QEMU, CI |
+| 7.3a | Das System startet nur mit geprüfter, unterschriebener Systempartition. | Gerät, 24./25.12.2026; Entscheidung, änderbar |
+| 7.3d | Ältere Fassungen starten nicht mehr: die Untergrenze steht im Sicherheitschip. | Gerät, 24.12.2026 |
+| 7.12 | Jedes Gerät im Rechner kommt nur an seinen eigenen Speicher: 31 getrennte Bereiche, kein einziger Verstoß. | Gerät, 25.12.2026 |
+| 7.15 | Grenzen je Programm (offene Dateien, Speicher, Stapel, Dateigröße, Rechenzeit, Vorrang) gelten; was der Kern nicht kennt, ist im Fachdokument genannt. | Gerät 25.12.2026 (schutztest ALLES OK, 91c1bbad3); QEMU/KVM 21.12.2026 (mehrkern.sh) |
+| 7.26 | Eine ältere, abgelöste Systemversion lässt sich nicht mehr starten: die Untergrenze steht im Sicherheitsbaustein des Beelink (Intel PTT) und wurde dort nach der Installation richtig gelesen (Version 9018). | Gerät 25.12.2026 (tpmnv.py --geraet: ALLES OK, INTC, 9018); QEMU 24.12.2026 (22 Abbrüche) |
+| 7.27 | Stürzt ein Treiber ab, hängt er oder greift er auf fremden Speicher zu, wird er beendet und neu gestartet; das ist für zwölf Treiberarten durchgespielt, auch mit falsch zugeteiltem Speicherbereich. | QEMU/KVM 25.12.2026 (treiber-recovery.sh ALLES OK, 10cbab7d7); QEMU/KVM Nacht 24./25.12.2026 (zwölf Klassen, Gegenprobe rot; 62c7caf97) |
+| 7.33 | Jeder Dienst hat seine Netzsperre, eingehende Prüfsummen werden geprüft, der Browser läuft mit den neuen Antworten des Kerns am Gerät (Seiten, Bilder). | Gerät 24.12.2026 (Browser lädt zwei Seiten); QEMU/KVM 23.12.2026 |
+| 9.7b | VP9, H.265 und HEIC kommen nicht, AV1 und AVIF nach 1.0; ein nicht unterstützter Film sagt den Grund. | Gerät, 24.12.2026; Entscheidung, änderbar |
+| 9.7d | Wiedergabelisten bleiben in ihrem Ordner. | Linux; Entscheidung der Sitzung, änderbar |
+| 9.10e | Fremde Platten mit NTFS und exFAT werden bei jedem Zug mitgeprüft. | QEMU/KVM 25.12.2026 (CI-Lauf 51703965456, Tor FREMD-PLATTEN grün) |
+| 10.1 | Anmeldung mit dem KM-Kundenkonto über Code oder QR. | Linux, 05.12.2026 |
+| 11.2 | Der Editor hat Reiter je Datei und merkt sich die Sitzung: offene Dateien, Stelle und ungespeicherter Text sind beim nächsten Start wieder da. Aussehen nach eigenem Entwurf, Freigabe des Inhabers steht aus. | Linux (WSL) 25.12.2026, 1a03c2c5d; Lauf auf 1dabb5d09 grün, 11 Gegenproben rot |
+| 11.16 | Der Verbund übersteht Abstürze, gezogene Kabel, gestörte Leitungen, das Verlassen des Hauses und lange Stille, geprüft mit fünf Geräten und dem echten Konto-Server. | Linux als root, 25.12.2026 (chaos.sh 20 von 20, G1, 5bf4253ea; Gegenprobe rot) |

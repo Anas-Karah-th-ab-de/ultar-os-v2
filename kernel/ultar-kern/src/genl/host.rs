@@ -9,6 +9,7 @@ use crate::drivers::wlan as card;
 use crate::pipe::Pipe;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use ultar_iwl::regulatory::Rules;
 use ultar_iwl_pcie::host::{Asked, Order};
 
 /// Commands.
@@ -115,6 +116,9 @@ fn become_kind(a: &[u8]) -> Result<Reply, i32> {
 fn start(p: &alloc::sync::Arc<Pipe>, a: &[u8]) -> Result<Reply, i32> {
     let word = |t| find(a, t).and_then(le_u32);
     let channel = word(attr::WIPHY_FREQ).and_then(ultar_iwl::channel_of).ok_or(EINVAL)?;
+    if !may_begin(card::rules().as_ref(), channel) {
+        return Err(EINVAL);
+    }
     let interval = word(attr::BEACON_INTERVAL).filter(|i| (15..=1000).contains(i)).ok_or(EINVAL)?;
     let dtim = word(attr::DTIM_PERIOD).filter(|d| (1..=10).contains(d)).ok_or(EINVAL)?;
     let part = |t| find(a, t).map(|b| b.to_vec()).ok_or(EINVAL);
@@ -170,6 +174,12 @@ fn guests(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
     Ok(Reply::Done)
 }
 
+/// Whether a network may begin on a channel: where the country allows it, and while nobody asks
+/// for its rules on 1 to 11, which are free everywhere in the world.
+fn may_begin(rules: Option<&Rules>, channel: u8) -> bool {
+    rules.map_or((1..=11).contains(&channel), |r| r.may_start(channel))
+}
+
 /// `GET_WIPHY`: a station or an access point, and per band the channels and what goes beside the
 /// plain rates.
 fn abilities(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
@@ -178,9 +188,10 @@ fn abilities(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
     for kind in [IFTYPE_STATION, IFTYPE_AP] {
         put_attr(&mut kinds, kind as u16, &[]);
     }
+    let rules = card::rules();
     let mut bands = Vec::new();
     for (number, low) in [(0u16, true), (1, false)] {
-        put_attr(&mut bands, number, &band(low));
+        put_attr(&mut bands, number, &band(low, rules.as_ref()));
     }
     Msg::genl(NL80211_ID, cmd::NEW_WIPHY, NLM_F_MULTI, at.seq, at.port)
         .u32(attr::WIPHY, 0)
@@ -191,8 +202,35 @@ fn abilities(at: Answer, out: &mut Vec<u8>) -> Result<Reply, i32> {
     Ok(Reply::Done)
 }
 
-/// One band: its channels (where the card only listens says so), 802.11n and 802.11ac.
-fn band(low: bool) -> Vec<u8> {
+/// A channel: where nobody may begin, where weather radar is, how wide it may not be.
+fn channel(c: u8, rules: Option<&Rules>) -> Vec<u8> {
+    const FREQ: u16 = 1;
+    const NO_IR: u16 = 3;
+    const RADAR: u16 = 5;
+    const NO_HT40_MINUS: u16 = 9;
+    const NO_HT40_PLUS: u16 = 10;
+    const NO_80MHZ: u16 = 11;
+    const INDOOR_ONLY: u16 = 14;
+    let here = rules.and_then(|r| r.on(c));
+    let mut one = Vec::new();
+    put_attr(&mut one, FREQ, &ultar_iwl::freq_mhz(c).to_le_bytes());
+    let limits = [
+        (NO_IR, !may_begin(rules, c)),
+        (RADAR, here.map_or(ultar_iwl::dfs(c), |h| h.radar)),
+        (NO_HT40_MINUS, rules.is_some_and(|r| !r.wide(c, -1))),
+        (NO_HT40_PLUS, rules.is_some_and(|r| !r.wide(c, 1))),
+        (NO_80MHZ, rules.is_some_and(|r| r.widest(c) < 80)),
+        (INDOOR_ONLY, here.is_some_and(|h| h.indoor)),
+    ];
+    for (kind, _) in limits.iter().filter(|l| l.1) {
+        put_attr(&mut one, *kind, &[]);
+    }
+    one
+}
+
+/// One band: its channels (those the country allows, once somebody asks for its rules), 802.11n
+/// and 802.11ac.
+fn band(low: bool, rules: Option<&Rules>) -> Vec<u8> {
     const FREQS: u16 = 1;
     const HT_MCS_SET: u16 = 3;
     const HT_CAPA: u16 = 4;
@@ -200,21 +238,11 @@ fn band(low: bool) -> Vec<u8> {
     const HT_AMPDU_DENSITY: u16 = 6;
     const VHT_MCS_SET: u16 = 7;
     const VHT_CAPA: u16 = 8;
-    const FREQ: u16 = 1;
-    const NO_IR: u16 = 3;
-    const RADAR: u16 = 5;
     let mut freqs = Vec::new();
     let of_band = ultar_iwl::SCAN_CHANNELS.iter().filter(|c| (**c <= 14) == low);
-    for (i, &c) in of_band.enumerate() {
-        let mut one = Vec::new();
-        put_attr(&mut one, FREQ, &ultar_iwl::freq_mhz(c).to_le_bytes());
-        if !card::may_host(c) {
-            put_attr(&mut one, NO_IR, &[]);
-        }
-        if ultar_iwl::dfs(c) {
-            put_attr(&mut one, RADAR, &[]);
-        }
-        put_attr(&mut freqs, i as u16, &one);
+    let allowed = of_band.filter(|c| rules.is_none_or(|r| r.on(**c).is_some()));
+    for (i, &c) in allowed.enumerate() {
+        put_attr(&mut freqs, i as u16, &channel(c, rules));
     }
     let mut b = Vec::new();
     put_attr(&mut b, FREQS, &freqs);

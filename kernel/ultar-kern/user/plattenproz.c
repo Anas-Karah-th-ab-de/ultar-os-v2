@@ -318,7 +318,7 @@ static int bad_driver(const char *how) {
         /* haengt: computes past the request's time (10 s) without a word, then goes on. (Not for
            ever: with one processor a program that only computes keeps the kernel console waiting.) */
         if (!strcmp(how, "haengt"))
-            for (double start = now(); now() - start < 13.0;) {
+            for (double start = now(); now() - start < 16.0;) {
             }
         syscall(SYS_getppid); /* frech: not made on loan */
         memset(buf, 0xa5, sizeof buf);

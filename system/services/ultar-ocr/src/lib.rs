@@ -27,6 +27,7 @@ pub mod numbers;
 pub mod picture;
 pub mod read;
 pub mod service;
+pub mod signs;
 
 pub use picture::{Picture, Rect, Strip};
 pub use service::OcrService;
@@ -119,8 +120,11 @@ impl Engine {
         for gap in numbers::gaps(&marks, picture, &strip).iter().rev() {
             let part = strip.part(gap.cut.0, gap.cut.1);
             let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
-            marks = numbers::put(marks, gap, read);
+            // between Arabic digits the ink says more than the model
+            let signs = |number| signs::told(number, picture, &strip, gap.ink());
+            marks = numbers::put(marks, gap, read, signs);
         }
+        numbers::one_alphabet(&mut marks);
         Ok(marks)
     }
 

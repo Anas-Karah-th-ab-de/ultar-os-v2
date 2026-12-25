@@ -244,9 +244,14 @@ fn a_document_an_app_saved_in_its_own_area_goes_into_recent() {
     for app in ["app.viewer", "app.writer"] {
         let file = std::fs::File::open(&path).unwrap();
         let fd = std::os::fd::AsFd::as_fd(&file);
-        client(&world, app).call_with_fds(&offer, &[fd], common::WAIT).unwrap();
+        client(&world, app)
+            .call_with_fds(&offer, &[fd], common::WAIT)
+            .unwrap();
     }
-    assert_eq!(desk.used.recv_timeout(common::WAIT).unwrap(), report("writer"));
+    assert_eq!(
+        desk.used.recv_timeout(common::WAIT).unwrap(),
+        report("writer")
+    );
     assert!(desk.used.recv_timeout(Duration::from_millis(300)).is_err());
     desk.close();
 }

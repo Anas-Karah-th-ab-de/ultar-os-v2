@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **60 Tafeln, 820 klickbare Elemente**, davon 130 neue Aktionen.
+Gesamt: **83 Tafeln, 1212 klickbare Elemente**, davon 162 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -63,6 +63,29 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CallHereVideo](vorschau/CallHereVideo.png) | 6.8 | Anruf am Rechner · hell · Englisch: Ein Videoanruf klingelt als solcher; hier wird nur gesprochen, die Kamera des Telefons bleibt aus (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShare](vorschau/SettingsNetworkShare.png) | 8.1 | Desktop · dunkel · Arabisch: ein zweites Kabel ist geteilt, zwei Geräte sind verbunden; was im Weg steht, sagt die Zeile des Schalters (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SettingsNetworkShareWifi](vorschau/SettingsNetworkShareWifi.png) | 8.1 | Desktop · hell · Englisch: dieselbe Karte mit WLAN – Name, Kennwort auf Wunsch, Frequenzband; nur wo die Karte Zugangspunkt sein darf (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 43 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [HelperMemoryRings](vorschau/HelperMemoryRings.png) | 5.3a | Einstellungen › Assistent › „Was der Assistent weiß“ · dunkel · Arabisch: vier Ringe, innen das Nächste; ein Punkt je Notiz oder Aufgabe, daneben Name und Zahl; ein Ring filtert die Listen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 52 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelperMemoryRings](vorschau/CompactHelperMemoryRings.png) | 5.3a | Kompakt · hell · Englisch: die Ringe stehen unter den Listen; ein gewählter Ring führt nach oben, dort steht, was gezeigt wird, und „Alles zeigen“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 10 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [HelperSuggestion](vorschau/HelperSuggestion.png) | 5.3b | Hülle · dunkel · Arabisch: ein Vorschlag aus der eigenen Gewohnheit (gezählt nur auf dem Gerät, aus bis eingeschaltet), höchstens einmal je Stunde; geht wie jede Mitteilung nach ein paar Sekunden in die Liste (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 22 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelperSuggestion](vorschau/CompactHelperSuggestion.png) | 5.3b | Kompakt · hell · Arabisch: der Vorschlag über der Navigationsleiste; auf dem Startbildschirm weichen ihm die Reihen, nichts liegt unter dem Rand (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [HelperGlow](vorschau/HelperGlow.png) | 5.4 | Desktop · dunkel · Arabisch: ruhiges Licht am Rand, solange der Helfer zuhört oder arbeitet (Akzentfarbe); nie bei Sperre oder Systemdialog; abschaltbar (assistant.glow) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelper](vorschau/CompactHelper.png) | 5.4 | Kompakt · dunkel · Arabisch: die Seite des Helfers mit dem Gespräch, jedem Schritt und dem Feld; während er arbeitet, steht „Stopp“ an der Stelle von „Senden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelperEmpty](vorschau/CompactHelperEmpty.png) | 5.4 | Kompakt · hell · Englisch: noch keine Frage; drei Beispiele, die ins Feld gehen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelperFigure](vorschau/CompactHelperFigure.png) | 5.4 | Kompakt · dunkel · Arabisch: die Figur über Startbildschirm und Apps; Tipp öffnet die Seite, Ziehen verschiebt sie, der Platz bleibt je Person (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SysHelperConsent](vorschau/SysHelperConsent.png) | 5.2a, 5.9 | Systemdialog · dunkel · Arabisch: ein gewöhnlicher Schritt des Helfers wird mit seinen genauen Angaben erlaubt oder abgelehnt, ohne Kennwort; „Ablehnen“ hat den Fokus. Was löscht, sendet, einrichtet oder Rechte ändert, verlangt weiter das Kennwort (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 2 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactHelperConsent](vorschau/CompactHelperConsent.png) | 5.2a, 5.9 | Handy · hell · Englisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SysWasItYou](vorschau/SysWasItYou.png) | 5.6 | Systemdialog · hell · Englisch: nach einer fremden Stimme fragt er die Person vorn nach ihrer PIN; den abgelehnten Wunsch zeigt er nicht (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 3 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactWasItYou](vorschau/CompactWasItYou.png) | 5.6 | Handy · dunkel · Arabisch: dieselbe Frage als Blatt von unten (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsAppTest](vorschau/SettingsAppTest.png) | 5.16 | Einstellungen › Freigaben › „Eigene Anwendung prüfen“ · dunkel · Arabisch: Adresse und Anschlüsse, darunter der letzte Bericht nach Gewicht; geprüft wird nur, was eine verwaltende Person im Systemdialog als eigen bestätigt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 41 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactAppTest](vorschau/CompactAppTest.png) | 5.16 | Kompakt · hell · Englisch: während der Prüfung: gesendete von höchstens erlaubten Anfragen, Befunde, „Stopp“ wirkt sofort (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraPhoto](vorschau/CameraPhoto.png) | 9.11 | Kamera · hell · Englisch: Zoom und Selbstauslöser neben dem runden Knopf, davor das letzte Bild, dahinter die nächste Kamera (nur bei mehreren) (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraPhoto](vorschau/CompactCameraPhoto.png) | 9.11 | Kamera am Telefon · dunkel · Arabisch: Zoom und Selbstauslöser haben eine eigene Zeile; zwei Finger ändern den Zoom (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraTimer](vorschau/CameraTimer.png) | 9.11 | Kamera · dunkel · Arabisch: Die Sekunden stehen groß im Bild (gebaut: 40 % der Bildhöhe); der Knopf und Esc halten an (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeWeb](vorschau/CameraCodeWeb.png) | 9.11 | Kamera, Code · hell · Englisch: Vor dem Öffnen steht der Name der Seite groß und die ganze Adresse darunter; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactCameraCodeWeb](vorschau/CompactCameraCodeWeb.png) | 9.11 | Kamera am Telefon, Code · dunkel · Arabisch: dieselbe Frage im Blatt von unten, mit Warnung bei einer unverschlüsselten Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeNet](vorschau/CameraCodeNet.png) | 9.11 | Kamera, Code · dunkel · Arabisch: Ein WLAN-Code nennt das Netz, nie das Kennwort; „Verbinden …“ öffnet die Einstellungen (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CameraCodeBar](vorschau/CameraCodeBar.png) | 9.11 | Kamera, Code · hell · Englisch: Ein Strichcode nennt seine Art und seine Nummer; sie lässt sich kopieren (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 11 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsWifiCode](vorschau/SettingsWifiCode.png) | 9.11 | Einstellungen, WLAN · hell · Englisch: Das Netz aus einem gescannten Code; verbunden wird erst nach „Verbinden“ (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 40 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SettingsWifiOpen](vorschau/SettingsWifiOpen.png) | 9.11 | Einstellungen, WLAN · dunkel · Arabisch: Ein offenes Netz aus einem Code ist eine Frage ohne Eingabe; „Abbrechen“ hat die Tastatur (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 39 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [EditorSaving](vorschau/EditorSaving.png) | 9.15 | Texteditor · dunkel · Arabisch: Speichern läuft im Hintergrund, die Statuszeile sagt es; getippt werden kann weiter. Wer dabei schließt, liest „danach wird geschlossen“. Dokument und Tabelle zeigen dieselbe Zeile (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [DocSpell](vorschau/DocSpell.png) | 11.23 | Dokument · dunkel · Arabisch: F7 geht einmal um das ganze Dokument, ab der Schreibmarke, durch Absätze und Tabellen; ein Vorschlag behält das Format (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [SheetSpell](vorschau/SheetSpell.png) | 11.23 | Tabelle · hell · Englisch: dieselbe Frage nennt Blatt und Zelle; Formeln und Zahlen werden nicht geprüft (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
@@ -1042,6 +1065,513 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 41 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 42 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 43 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## HelperMemoryRings (52)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 3 | تعديل: منى تحبّ الشاي | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 4 | نسيان: منى تحبّ الشاي | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 5 | تعديل: مقاس ورق الطابعة القديمة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 6 | نسيان: مقاس ورق الطابعة القديمة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 7 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 8 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 9 | تعديل: إرسال تقرير الربع الثالث | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 10 | نسيان: إرسال تقرير الربع الثالث | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 11 | نشط | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 12 | أساسي | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 13 | حديث | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 14 | الأرشيف | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 15 | نسيان الكل | `assistant.memory.clear` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | vorhanden |
+| 16 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | vorhanden |
+| 17 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 18 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 40 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 41 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 42 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 43 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 44 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 45 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 46 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 47 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 48 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 49 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 50 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 51 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 52 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactHelperMemoryRings (10)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Show everything | `assistant.memory.ring.all` | The phone, over the lists: shows every note and task again. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 2 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | vorhanden |
+| 3 | Edit: Old printer: A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | vorhanden |
+| 4 | Forget: Old printer: A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | vorhanden |
+| 5 | Active | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 6 | Core | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 7 | Recent | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 8 | Archive | `assistant.memory.ring` | Shows in the lists only what is on this ring: open tasks, notes needed in the last 30 days, notes kept in the last 30 days, the rest. Again: everything. | NEU (5.3a, Definition im Entwurf, Freigabe offen) |
+| 9 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 10 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## HelperSuggestion (22)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | نفّذ | `helper.suggestion.yes` | The assistant does the one thing it proposed; no second question. | NEU (5.3b, Definition im Entwurf, Freigabe offen) |
+| 2 | ليس الآن | `helper.suggestion.no` | The proposal goes; it rests for a week, the second time for a month, then for good. | NEU (5.3b, Definition im Entwurf, Freigabe offen) |
+| 3 | إخفاء الإشعار: اقتراح | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
+| 4 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 5 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 6 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 7 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 8 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 9 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 10 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 11 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 12 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 13 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 14 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 15 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 16 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 17 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 18 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 19 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 20 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 21 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 22 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## CompactHelperSuggestion (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 2 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | vorhanden |
+| 3 | كل التطبيقات | `mobile.apps` | Opens all apps (a swipe up on the home screen does the same). | vorhanden |
+| 4 | المتصفح | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 5 | متجر Ultar | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 6 | الهاتف | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 7 | الملفات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 8 | محرر النصوص | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 9 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 10 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 11 | نفّذ | `helper.suggestion.yes` | The assistant does the one thing it proposed; no second question. | NEU (5.3b, Definition im Entwurf, Freigabe offen) |
+| 12 | ليس الآن | `helper.suggestion.no` | The proposal goes; it rests for a week, the second time for a month, then for good. | NEU (5.3b, Definition im Entwurf, Freigabe offen) |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## HelperGlow (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | ما يصل إليه المساعد | `helper.settings` | Opens Settings › Assistant: what the helper reaches and what it did. | vorhanden |
+| 2 | إيقاف | `helper.stop` | Stops waiting for the answer; a step already done stays done and stays in the list. | vorhanden |
+| 3 | اسأل المساعد | `helper.ask.field` | The request in the person's words, at most 4096 bytes. | vorhanden |
+| 4 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
+| 5 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
+| 6 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
+| 7 | الصور | `files.place` | Opens the place in this window. | vorhanden |
+| 8 | الموسيقى | `files.place` | Opens the place in this window. | vorhanden |
+| 9 | إخراج ذاكرة USB | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
+| 10 | ذاكرة USB | `files.drive` | Opens the mounted drive in this window. | vorhanden |
+| 11 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
+| 12 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
+| 13 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | vorhanden |
+| 14 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 15 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 16 | فواتير | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 17 | تقرير.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 18 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 19 | مخطط.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
+| 20 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
+| 21 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
+| 22 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 23 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 24 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 25 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 26 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
+| 27 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 28 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 29 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 30 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 31 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 32 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 33 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 34 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 35 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 36 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 37 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 38 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 39 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 40 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
+## CompactHelper (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إعدادات المساعد | `mobile.helper.settings` | Opens Settings › Assistant. | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 2 | رجوع | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 3 | اسأل بكلماتك | `helper.ask.field` | The request in the person's words, at most 4096 bytes. | vorhanden |
+| 4 | إرسال | `helper.ask.send` | Sends the request (agent.ask); the steps appear one by one with their area and outcome, then the answer. | vorhanden |
+| 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactHelperEmpty (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Assistant settings | `mobile.helper.settings` | Opens Settings › Assistant. | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 2 | رجوع | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 3 | Open the settings | `mobile.helper.example` | Puts the example into the field; the person sends it. | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 4 | How full is the battery? | `mobile.helper.example` | Puts the example into the field; the person sends it. | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 5 | Switch to the dark design | `mobile.helper.example` | Puts the example into the field; the person sends it. | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 6 | Ask in your own words | `helper.ask.field` | The request in the person's words, at most 4096 bytes. | vorhanden |
+| 7 | Send | `helper.ask.send` | Sends the request (agent.ask); the steps appear one by one with their area and outcome, then the answer. | vorhanden |
+| 8 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 9 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactHelperFigure (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 2 | ابحث في الهاتف | `mobile.search` | Opens the search of the phone (apps, settings, files, Store) with the keyboard up; same sources as the Overview search. | vorhanden |
+| 3 | كل التطبيقات | `mobile.apps` | Opens all apps (a swipe up on the home screen does the same). | vorhanden |
+| 4 | المتصفح | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 5 | متجر Ultar | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 6 | الهاتف | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 7 | الملفات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 8 | محرر النصوص | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 9 | الإعدادات | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 10 | المساعد | `mobile.app` | Starts the app full screen. Long press: the app menu (as apps.app); drag: move on the home screen or into the favourites row. | vorhanden |
+| 11 | المساعد | `mobile.helper` | Opens the page of the assistant (the figure, the button beside the search). | NEU (5.4, Definition im Entwurf, Freigabe offen) |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SysHelperConsent (2)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | رفض | `consent.deny` | Nothing is done (has the focus; Escape and no answer do the same). | NEU (5.9, Definition im Entwurf, Freigabe offen) |
+| 2 | سماح | `consent.allow` | Allows exactly the step named here, once. No password: what deletes, sends, sets up or changes rights asks for one. | NEU (5.9, Definition im Entwurf, Freigabe offen) |
+
+## CompactHelperConsent (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Allow | `consent.allow` | Allows exactly the step named here, once. No password: what deletes, sends, sets up or changes rights asks for one. | NEU (5.9, Definition im Entwurf, Freigabe offen) |
+| 2 | Deny | `consent.deny` | Nothing is done (has the focus; Escape and no answer do the same). | NEU (5.9, Definition im Entwurf, Freigabe offen) |
+| 3 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 4 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SysWasItYou (3)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `owner.cancel` | Closes the question; the voice stays refused. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+| 2 | Confirm | `owner.confirm` | Checks the PIN; then the next request counts once without the voice check, for two minutes at most. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+| 3 | PIN of Layla | `owner.pin` | The PIN of the person who is signed in; without a PIN their password. The voice service never sees it. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+
+## CompactWasItYou (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الرمز PIN لـ ليلى | `owner.pin` | The PIN of the person who is signed in; without a PIN their password. The voice service never sees it. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+| 2 | تأكيد | `owner.confirm` | Checks the PIN; then the next request counts once without the voice check, for two minutes at most. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+| 3 | إلغاء | `owner.cancel` | Closes the question; the voice stays refused. | NEU (5.6, Definition im Entwurf, Freigabe offen) |
+| 4 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 5 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SettingsAppTest (41)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | عنوان التطبيق | `sharing.apptest.address` | The address of the application to test. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 2 | منافذ أخرى (اختياري) | `sharing.apptest.ports` | More ports to look at, with commas; empty: only the one of the address. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 3 | فحص | `sharing.apptest.start` | Asks an administrator in the system dialog, which names the names, addresses, ports and limits; only then the test begins. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 4 | السجل | `sharing.apptest.journal` | Shows or hides every request of the test and every one that was refused. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 5 | رجوع إلى المشاركة | `sharing.back` | Back to Settings › Sharing. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 6 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 7 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 39 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 40 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 41 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactAppTest (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Stop | `sharing.apptest.stop` | Ends the test at once; what was found stays in the report. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 2 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 3 | رجوع | `sharing.back` | Back to Settings › Sharing. | NEU (5.16, Definition im Entwurf, Freigabe offen) |
+| 4 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraPhoto (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Gallery | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | Take photo | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | Self-timer | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | Other camera | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraPhoto (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | التقاط صورة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraTimer (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | NEU (11.7, Definition im Entwurf, Freigabe offen) |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | إيقاف المؤقّت | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeWeb (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Open address | `camera.open` | Asks whether the web address of the code shall be opened. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 7 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | Cancel | `camera.open.no` | Opens nothing (has the focus). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | Open | `camera.open.yes` | Opens the address in the browser. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraCodeWeb (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 6 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | نسخ النص | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | فتح العنوان | `camera.open` | Asks whether the web address of the code shall be opened. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 10 | فتح | `camera.open.yes` | Opens the address in the browser. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 11 | إلغاء | `camera.open.no` | Opens nothing (has the focus). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraCodeNet (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | اتصال… | `camera.net.join` | Opens Settings at the question about this Wi-Fi network; nothing is joined before the yes there. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 10 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeBar (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 9 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 10 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiCode (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Save this network and connect automatically | `net.code.remember` | Saves the network and connects by itself from now on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | Password | `net.code.password` | The password of the network. It comes with the code; without it the person types it. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | Cancel | `net.code.cancel` | Joins nothing (has the focus for an open network). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | Connect | `net.code.connect` | Joins the network the code names. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 5 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 39 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiOpen (39)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | حفظ الشبكة والاتصال تلقائياً | `net.code.remember` | Saves the network and connects by itself from now on. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 2 | إلغاء | `net.code.cancel` | Joins nothing (has the focus for an open network). | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 3 | اتصال | `net.code.connect` | Joins the network the code names. | NEU (9.11, Definition im Entwurf, Freigabe offen) |
+| 4 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 5 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 38 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## EditorSaving (16)
 

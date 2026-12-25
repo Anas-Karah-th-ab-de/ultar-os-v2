@@ -202,8 +202,8 @@ fn empty_ui(env: PaintEnv, lang: Lang) -> Result<Ui, String> {
 
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
-    let bus = Bus::connect(&o.bus.ok_or("bus")?, ClientOptions::named(APP_ID))
-        .map_err(|e| e.to_string())?;
+    let bus_socket = o.bus.ok_or("bus")?;
+    let bus = Bus::connect(&bus_socket, ClientOptions::named(APP_ID)).map_err(|e| e.to_string())?;
     let theme = if o.light {
         ThemeKind::Light
     } else {
@@ -227,6 +227,7 @@ fn run(o: Options) -> Result<(), String> {
     let fs = Fs::open(&o.areas);
     let mut app = start_app(ui, fs, o.areas, ports, (mode, o.uri.as_deref()))?;
     std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
+    app.set_text_reader(Some(ultar_textscan::bus_reader(bus_socket, APP_ID)));
     let mut reported = None;
     loop {
         if !o.desktop {

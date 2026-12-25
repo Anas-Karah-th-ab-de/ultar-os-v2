@@ -1,5 +1,6 @@
 //! Hardware watchdog: the TCO timer of the Intel chipset. Once armed it restarts the computer unless the
-//! kernel reloads it in time; core 0 reloads it from its timer interrupt about once a second. A kernel
+//! kernel reloads it in time; core 0 reloads it from its timer interrupt about once a second, and while a
+//! system call works on a disk there without one ([`works`]). A kernel
 //! that hangs with interrupts off, deadlocks core 0 or stops after a fault gives the machine back
 //! instead of staying down until someone presses the power button.
 //!
@@ -139,6 +140,19 @@ pub fn kick() {
     if base != 0 {
         // SAFETY: the reload register of the armed timer; writing it has no other effect.
         unsafe { outw(base + RLD, 1) };
+    }
+}
+
+/// A disk finished a request: the kernel works. A system call keeps the interrupts of its core off, and one that
+/// stores a large file on a slow disk takes minutes; on core 0 the timer interrupt that reloads the watchdog waited
+/// all that time, and the watchdog restarted the machine in the middle of the file (until 25.12.2026). This hides
+/// no kernel that hangs: a disk that does not answer fails its requests after seconds.
+pub fn works() {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let now = crate::arch::uptime_ms();
+    if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {
+        NEXT.store(now + 1000, Ordering::Relaxed);
+        kick();
     }
 }
 

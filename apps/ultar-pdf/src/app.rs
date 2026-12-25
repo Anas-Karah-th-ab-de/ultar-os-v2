@@ -118,6 +118,7 @@ pub(crate) struct Nodes {
     pub finder: FinderNodes,
     pub dialogs: DialogNodes,
     pub edit: crate::edit_build::EditNodes,
+    pub text: crate::app_text::TextNodes,
     /// "Print" in the tool bar.
     pub print: Option<NodeId>,
     pub page: Option<NodeId>,
@@ -156,6 +157,8 @@ pub(crate) struct Pick {
     pub copy_page: Option<usize>,
     pub touches: Touches,
     pub pinch_from: u16,
+    /// The text bar (`app_text.rs`).
+    pub text: crate::app_text::TextPart,
 }
 
 /// What the system offers the window.
@@ -169,6 +172,8 @@ pub(crate) struct System {
     pub password: Option<String>,
     /// The signing service (`edit_sign.rs`).
     pub signer: Option<std::sync::Arc<dyn crate::edit_sign::SignPort>>,
+    /// The text recognition (`app_text.rs`).
+    pub reader: Option<std::sync::Arc<ultar_textscan::Reader>>,
 }
 
 /// The reader: its tree, its document and its view state.
@@ -248,6 +253,7 @@ impl App {
                 copy_page: None,
                 touches: Touches::default(),
                 pinch_from: 100,
+                text: crate::app_text::TextPart::default(),
             },
             ask: None,
             system: System::default(),
@@ -531,7 +537,7 @@ impl App {
             self.hold_drawn();
             self.draw()?;
         }
-        Ok(())
+        self.sync_text()
     }
 
     fn text_arrived(&mut self, page: usize) {

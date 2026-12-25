@@ -52,7 +52,10 @@ fn click(ui: &mut Ui, check: &Spelling, wanted: Answer) {
     let r = ui.rect(check.node(&wanted).unwrap()).unwrap();
     let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
     let button = PointerButton::Primary;
-    let events = [Event::PointerDown { pos, button }, Event::PointerUp { pos, button }];
+    let events = [
+        Event::PointerDown { pos, button },
+        Event::PointerUp { pos, button },
+    ];
     assert_eq!(answer(ui, check, &events), Some(wanted));
 }
 

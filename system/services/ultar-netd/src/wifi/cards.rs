@@ -75,10 +75,12 @@ impl Cards {
             }
             if let Some(free) = self.cores.iter_mut().find(|c| !c.present()) {
                 free.hold(Some(card));
+                free.care(self.own.care);
             } else if self.cores.len() < MOST {
                 if let Some(mut core) = self.maker.as_mut().and_then(|m| m()) {
                     core.hold(Some(card));
                     core.roam.on = self.own.roaming;
+                    core.care(self.own.care);
                     self.cores.push(core);
                 }
             }
@@ -173,7 +175,9 @@ impl Cards {
             Command::Leave(..) | Command::Scan(_) | Command::Disconnect(_) => {
                 return self.for_several(command, now)
             }
-            Command::Radio(_) | Command::Roaming(_) => return self.for_several(command, now),
+            Command::Radio(_) | Command::Roaming(_) | Command::Care(_) => {
+                return self.for_several(command, now)
+            }
         };
         self.on(i, |c| c.command(command, now));
     }
@@ -211,6 +215,10 @@ impl Cards {
             }
             Command::Radio(on) => self.radio(on, now),
             Command::Roaming(on) => self.roaming(on),
+            Command::Care(care) => {
+                self.own.care = care;
+                self.cores.iter_mut().for_each(|c| c.care(care));
+            }
             Command::Host(order, plan) => self.host(order, plan, now),
             other => self.on(0, |c| c.command(other, now)),
         }

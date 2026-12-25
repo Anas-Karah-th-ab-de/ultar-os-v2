@@ -333,6 +333,10 @@ impl App {
         if clicked && (node == n.bar.open || node == n.dialogs.empty_open) {
             return self.ask_open();
         }
+        if clicked && self.text_click(a.node)? {
+            return Ok(());
+        }
+        let n = &self.nodes;
         if clicked && node == n.bar.find {
             return self.open_search();
         }

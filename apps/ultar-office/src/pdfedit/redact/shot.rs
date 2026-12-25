@@ -88,9 +88,16 @@ impl Shot {
     /// The picture as an image object: the entries of its dictionary and its data.
     pub fn packed(self) -> Option<(String, Vec<u8>)> {
         let (w, h) = (self.w, self.h);
-        let grey = self.rgb.chunks_exact(3).all(|p| p[0] == p[1] && p[1] == p[2]);
+        let grey = self
+            .rgb
+            .chunks_exact(3)
+            .all(|p| p[0] == p[1] && p[1] == p[2]);
         let (pixels, colours, space) = match grey {
-            true => (self.rgb.iter().copied().step_by(3).collect(), 1, "DeviceGray"),
+            true => (
+                self.rgb.iter().copied().step_by(3).collect(),
+                1,
+                "DeviceGray",
+            ),
             false => (self.rgb, 3, "DeviceRGB"),
         };
         let dict = format!(

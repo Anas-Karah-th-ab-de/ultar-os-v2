@@ -84,13 +84,13 @@ pub const TOOLS: [Tool; 93] = [
     tool("bluetooth", Network, Changes, &["on"], "switches Bluetooth on (true) or off (false)"),
     tool("airplane", Network, Changes, &["on"], "switches airplane mode on (true) or off (false)"),
     tool("sound_status", Sound, Reads, &[], "says the volume, whether sound is muted and which output is used"),
-    tool("set_volume", Sound, Changes, &["percent"], "sets the sound volume, 0 to 100"),
-    tool("mute", Sound, Changes, &["on"], "mutes (true) or unmutes (false) the sound"),
+    tool("set_volume", Sound, Changes, &["percent"], "sets how loud the sound is, 0 to 100: louder, quieter and every number"),
+    tool("mute", Sound, Changes, &["on"], "switches the sound off (on = true: muted) or on again (on = false); for how loud it is use set_volume"),
     tool("media", Sound, Changes, &["button"], "presses a media button: play_pause, next or previous"),
     tool("screenshot", Screen, Changes, &[], "takes a screenshot and says where it was saved"),
     tool("see_screen", Screen, Reads, &[], "asks the person in the system dialog, then returns what the windows on the screen show, window by window: texts as they stand, controls as [button], [text field], [cell, of column] with their states, then the window in front and what is under the mouse pointer, and what a model that sees pictures says when there is one (system dialogs, passwords, the on-screen keyboard and notifications are never shown; nothing is saved); only when the person allowed the helper to see the screen"),
     tool("see_part", Screen, Reads, &["where"], "like see_screen, for one part of the screen: where is pointer (the text or control under the mouse pointer) or left, top, width and height in percent of the screen, like 50 0 50 100 for the right half"),
-    tool("lock", Screen, Changes, &[], "locks the screen"),
+    tool("lock", Screen, Changes, &[], "locks the screen; the person's password or PIN opens it again"),
     tool("notifications", Notifications, Reads, &[], "lists the open notifications with their ids"),
     tool("dismiss_notification", Notifications, Changes, &["id"], "removes the notification with this id"),
     tool("storage", Storage, Reads, &[], "says how full the device and each connected drive is"),
@@ -112,7 +112,7 @@ pub const TOOLS: [Tool; 93] = [
     tool("sheet_add", Documents, Dangerous, &["place", "name"], "adds an empty sheet of this name to a workbook (.xlsx) and saves it; the person confirms it first"),
     tool("doc_insert", Documents, Dangerous, &["place", "text"], "adds text as new paragraphs at the end of a .docx document and saves it; the person confirms it first"),
     tool("doc_replace", Documents, Dangerous, &["place", "find", "with"], "replaces the exact words find everywhere in a .docx document with the words with and saves it; the person confirms it first"),
-    tool("devices", Devices, Reads, &[], "lists the person's paired devices and whether they are connected"),
+    tool("devices", Devices, Reads, &[], "lists the person's paired devices and whether they are connected (how to pair one: help)"),
     tool("continue_on", Devices, Changes, &["device"], "offers what is open here to another paired device (device id, or empty for the only one); that device asks its person"),
     tool("send_file", Devices, Changes, &["device"], "opens the Files window for the person to choose a file and offers the chosen file to a paired device; that device asks its person"),
     tool("ask_device", Devices, Changes, &["device", "request"], "asks the helper of a paired device (device id) to do the request there; works only when that device allows control"),
@@ -121,7 +121,7 @@ pub const TOOLS: [Tool; 93] = [
     tool("sign_out", Power, Dangerous, &[], "ends the session of the person; open apps are closed"),
     tool("restart", Power, Dangerous, &[], "restarts this device"),
     tool("power_off", Power, Dangerous, &[], "switches this device off"),
-    tool("help", Help, Reads, &["topic"], "explains how to use this system and how to solve its problems, from its handbook: topic = the person's question in their words (or a section id); returns the section to answer from"),
+    tool("help", Help, Reads, &["topic"], "explains how to do something on this system (how do I ..., where is ...) and how to solve its problems, from its handbook: topic = the person's question in their words (or a section id); returns the section to answer from"),
     tool("calculate", Help, Reads, &["expression"], "calculates exactly: arithmetic, percent, fractions, units (5 km to mi, 100 °C to °F, 3 GiB to MB), number systems (0xff to decimal); expression in the usual notation; returns the result - use it for every number you would otherwise work out yourself"),
     tool("what_can_you_do", Help, Reads, &[], "lists the areas of the system the person lets you reach and those switched off"),
     tool("what_did_you_do", Help, Reads, &[], "lists what you did lately for the person"),
@@ -334,7 +334,11 @@ const NEAR: usize = 4;
 /// a small model otherwise tells the person that it was.
 pub fn unknown(name: &str) -> String {
     let asked: Vec<String> = name.split('_').map(str::to_lowercase).collect();
-    let shared = |tool: &str| tool.split('_').filter(|w| asked.iter().any(|a| a == w)).count();
+    let shared = |tool: &str| {
+        tool.split('_')
+            .filter(|w| asked.iter().any(|a| a == w))
+            .count()
+    };
     let mut near: Vec<&str> = TOOLS.iter().map(|t| t.name).collect();
     near.retain(|tool| shared(tool) > 0);
     // the ones that share the most first, then the shortest name

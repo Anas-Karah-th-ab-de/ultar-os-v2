@@ -3,7 +3,7 @@
 
 use crate::app::App;
 use crate::edit::{
-    error_key, now, ChangeWork, Changed, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN,
+    error_key, now, ChangeWork, Changed, Drawn, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN,
 };
 use ultar_office::pdf::PdfDoc;
 use ultar_office::pdfedit::{self, Change, EditError, FieldId, Mark, NoteMark};
@@ -83,7 +83,7 @@ impl App {
     /// Sign mode: the pointer or a finger draws on the page.
     pub(crate) fn sign_tool(&mut self) -> Result<(), UiError> {
         self.edit.tool = Tool::Sign;
-        self.edit.ink.clear();
+        self.edit.drawn.ink.clear();
         self.pick.selection = None;
         self.rebuild()
     }
@@ -91,7 +91,7 @@ impl App {
     /// The signature is done: its strokes become ink on their pages.
     pub(crate) fn sign_done(&mut self) -> Result<(), UiError> {
         let mut by_page: Vec<(usize, Strokes)> = Vec::new();
-        for (page, stroke) in std::mem::take(&mut self.edit.ink) {
+        for (page, stroke) in std::mem::take(&mut self.edit.drawn.ink) {
             match by_page.iter_mut().find(|(p, _)| *p == page) {
                 Some((_, list)) => list.push(stroke),
                 None => by_page.push((page, vec![stroke])),
@@ -116,25 +116,24 @@ impl App {
     /// Leaves the note or sign mode without a change.
     pub(crate) fn cancel_tool(&mut self) -> Result<(), UiError> {
         self.edit.tool = Tool::Select;
-        self.edit.ink.clear();
-        self.edit.drawing = false;
+        self.edit.drawn = Drawn::default();
         self.rebuild()
     }
 
     /// A stroke starts at a page point.
     pub(crate) fn stroke_start(&mut self, page: usize, p: (f32, f32)) {
-        if self.edit.ink.len() < pdfedit::MAX_STROKES {
-            self.edit.ink.push((page, vec![p]));
-            self.edit.drawing = true;
+        if self.edit.drawn.ink.len() < pdfedit::MAX_STROKES {
+            self.edit.drawn.ink.push((page, vec![p]));
+            self.edit.drawn.busy = true;
         }
     }
 
     /// The stroke goes on to a page point (on the page it started on).
     pub(crate) fn stroke_to(&mut self, p: (f32, f32)) {
-        if !self.edit.drawing {
+        if !self.edit.drawn.busy {
             return;
         }
-        if let Some((_, pts)) = self.edit.ink.last_mut() {
+        if let Some((_, pts)) = self.edit.drawn.ink.last_mut() {
             let far = pts
                 .last()
                 .is_none_or(|l| (l.0 - p.0).hypot(l.1 - p.1) >= MIN_STEP);

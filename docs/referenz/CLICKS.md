@@ -3897,3 +3897,223 @@ Further additions that are not a single click:
 88. [§8] Row "Main display": the main display shows a badge; every other display shows a button "Make this the main display". There is no "off".
 89. [§3/§10] Units inside Arabic text are written in Latin (GB, MB, Hz, Gbit/s) as a left-to-right island; technical words are transliterated (واي فاي, بلوتوث), acronyms stay Latin (VPN, USB, HDR, PDF, SIM, QR, TPM, PIN).
 90. [§3/§5.5] Compact class (phone, 360 wide): status bar 32 high (time at the start, state icons at the end = quick settings), gesture bar = touch target high at the lower edge, app grids in 4 columns, settings and Store as list → page with a Back button at the start, the Store areas as tabs plus a menu, Store rows open the app page (boards Compact*).
+
+<!-- kamera-w4: Anfang (erzeugt aus design/entwuerfe/KLICKS.md) -->
+
+Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` (`kamera.py`), gebaut am 25.12.2026.
+
+## CameraPhoto (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Gallery | `camera.gallery` | Opens what the camera took, newest first. | Entwurf Welle 4 |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 5 | Take photo | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
+| 6 | Self-timer | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | Entwurf Welle 4 |
+| 7 | Other camera | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | Entwurf Welle 4 |
+| 8 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraPhoto (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | Entwurf Welle 4 |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 9 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | Entwurf Welle 4 |
+| 10 | التقاط صورة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
+| 11 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | Entwurf Welle 4 |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraTimer (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المعرض | `camera.gallery` | Opens what the camera took, newest first. | Entwurf Welle 4 |
+| 2 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 3 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 4 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 5 | إيقاف المؤقّت | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | Entwurf Welle 4 |
+| 6 | المؤقّت الذاتي | `camera.timer` | The photo is taken at once, after 3 or after 10 seconds. | Entwurf Welle 4 |
+| 7 | الكاميرا الأخرى | `camera.next` | Turns to the next camera. Shown only with more than one; where the other gives no picture, this one goes on. | Entwurf Welle 4 |
+| 8 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 9 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 10 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 11 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 12 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 13 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeWeb (14)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | Entwurf Welle 4 |
+| 2 | Open address | `camera.open` | Asks whether the web address of the code shall be opened. | Entwurf Welle 4 |
+| 3 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 7 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 10 | Cancel | `camera.open.no` | Opens nothing (has the focus). | Entwurf Welle 4 |
+| 11 | Open | `camera.open.yes` | Opens the address in the browser. | Entwurf Welle 4 |
+| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactCameraCodeWeb (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 6 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 7 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | نسخ النص | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | Entwurf Welle 4 |
+| 9 | فتح العنوان | `camera.open` | Asks whether the web address of the code shall be opened. | Entwurf Welle 4 |
+| 10 | فتح | `camera.open.yes` | Opens the address in the browser. | Entwurf Welle 4 |
+| 11 | إلغاء | `camera.open.no` | Opens nothing (has the focus). | Entwurf Welle 4 |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraCodeNet (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | اتصال… | `camera.net.join` | Opens Settings at the question about this Wi-Fi network; nothing is joined before the yes there. | Entwurf Welle 4 |
+| 2 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | رمز | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 9 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 10 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CameraCodeBar (11)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Copy text | `camera.copy` | Copies what the code says. Not offered where a password or a pairing stands in it. | Entwurf Welle 4 |
+| 2 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 3 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 4 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 5 | Code | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
+| 6 | 1× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 7 | 2× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 8 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | Entwurf Welle 4 |
+| 9 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 10 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 11 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiCode (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Save this network and connect automatically | `net.code.remember` | Saves the network and connects by itself from now on. | Entwurf Welle 4 |
+| 2 | Password | `net.code.password` | The password of the network. It comes with the code; without it the person types it. | Entwurf Welle 4 |
+| 3 | Cancel | `net.code.cancel` | Joins nothing (has the focus for an open network). | Entwurf Welle 4 |
+| 4 | Connect | `net.code.connect` | Joins the network the code names. | Entwurf Welle 4 |
+| 5 | Search settings | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | Wi-Fi | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | Network | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | Bluetooth | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | Displays | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | Sound | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | Power | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | Desktop and dock | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | Windows and workspaces | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | Appearance | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | Notifications | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | Search | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | Apps | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | Mouse and touchpad | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | Keyboard | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | Printers and scanners | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | Colour | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | Accessibility | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | Privacy and security | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | Sharing | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | Accounts | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | Users | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | Region and language | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | Date and time | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | Storage | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | Drivers and hardware | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | Updates | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | Backup | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | Mesh | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | Assistant | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | Cells and containers | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | Emergency | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | About | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 39 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SettingsWifiOpen (39)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | حفظ الشبكة والاتصال تلقائياً | `net.code.remember` | Saves the network and connects by itself from now on. | Entwurf Welle 4 |
+| 2 | إلغاء | `net.code.cancel` | Joins nothing (has the focus for an open network). | Entwurf Welle 4 |
+| 3 | اتصال | `net.code.connect` | Joins the network the code names. | Entwurf Welle 4 |
+| 4 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 5 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 6 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 38 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 39 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+<!-- kamera-w4: Ende -->

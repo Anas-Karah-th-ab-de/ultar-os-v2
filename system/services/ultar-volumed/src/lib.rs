@@ -20,12 +20,12 @@
 //! dialog, at once when it is put in or with `volumes.unlock`; an encrypted partition of
 //! another system only with `volumes.unlock`, read-only. `volumes.format` encrypts a drive when
 //! it is asked to, and destroys the keys of one that was encrypted (OFFEN-PLAN 9.9b, 9.6a;
-//! docs/integration/volumes-crypt.md).
+//! docs/technik/laufwerke.md).
 //!
 //! `volumes.disks` lists the disks as a whole – partitions, state, ways to erase them – and
 //! `volumes.disk_change` changes one: only after an administrator confirmed exactly that change in
 //! the system dialog, and never the disk the system lies on (OFFEN-PLAN 9.9a, 9.9c, 9.13;
-//! docs/integration/volumes-disks.md).
+//! docs/technik/laufwerke.md).
 //!
 //! It runs only while it is needed ([`rest`]): a drive that can be pulled out is there, or
 //! somebody just called, signed in or put a drive in.

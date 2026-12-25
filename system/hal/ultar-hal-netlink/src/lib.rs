@@ -29,6 +29,10 @@ mod sys;
 pub mod tun;
 pub mod udp;
 
+/// What the Wi-Fi driver of the Ultar kernel says about itself, a line for each thing: the card, its
+/// state, its access point. Not there on Linux.
+pub const WLAN_TEXT: &str = "/sys/kernel/ultar/wlan";
+
 /// Why a kernel network call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NetError {

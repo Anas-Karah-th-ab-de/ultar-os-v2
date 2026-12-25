@@ -11,17 +11,15 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::HotspotBand;
 use ultar_hal_netlink::nl80211::{Bss, Nl80211, WifiEvent};
+use ultar_hal_netlink::WLAN_TEXT;
 use ultar_netd::wifi::host::{HostDriver, NoHost, Plan, Point};
-
-/// What the driver says about itself.
-const TEXT: &str = "/sys/kernel/ultar/wlan";
 
 fn say(what: &str) {
     println!("ZUGANGSPUNKT: {what}");
 }
 
 fn text(line: &str) -> Option<String> {
-    let all = std::fs::read_to_string(TEXT).ok()?;
+    let all = std::fs::read_to_string(WLAN_TEXT).ok()?;
     all.lines().find(|l| l.starts_with(line)).map(str::to_owned)
 }
 
@@ -32,7 +30,10 @@ fn place(b: &Bss) -> (u8, i8) {
         f @ 2412..=2472 => (f - 2407) / 5,
         f => f.saturating_sub(5000) / 5,
     };
-    (u8::try_from(channel).unwrap_or(0), i8::try_from(b.signal_mbm / 100).unwrap_or(i8::MIN))
+    (
+        u8::try_from(channel).unwrap_or(0),
+        i8::try_from(b.signal_mbm / 100).unwrap_or(i8::MIN),
+    )
 }
 
 /// Networks around, from a search of this card as a station.
@@ -46,7 +47,9 @@ fn search(card: &str) -> Result<Vec<(u8, i8)>, String> {
         asked |= !asked && radio.trigger_scan(wlan.index).is_ok();
         while let Ok(Some(e)) = radio.next_event(None) {
             if matches!(e, WifiEvent::ScanDone(i) if i == wlan.index) {
-                let seen = radio.scan_results(wlan.index).map_err(|e| format!("{e:?}"))?;
+                let seen = radio
+                    .scan_results(wlan.index)
+                    .map_err(|e| format!("{e:?}"))?;
                 return Ok(seen.iter().map(place).collect());
             }
         }
@@ -74,12 +77,20 @@ fn run(card: &str, seconds: u64, plan: &Plan) -> Result<(), String> {
     let now = move || start.elapsed().as_millis() as u64;
     let mut point = begin(plan, &around, &now)?;
     let name = &plan.ssid;
-    say(&format!("on: \"{name}\", channel {}, password {}", point.channel(), plan.password.expose()));
+    say(&format!(
+        "on: \"{name}\", channel {}, password {}",
+        point.channel(),
+        plan.password.expose()
+    ));
     let mut guests = Vec::new();
     while now() < seconds * 1000 {
         point.tick(now());
         if point.over() {
-            return Err(format!("the network ended after {} s: {:?}", now() / 1000, text("state")));
+            return Err(format!(
+                "the network ended after {} s: {:?}",
+                now() / 1000,
+                text("state")
+            ));
         }
         let open = point.open();
         if open != guests {
@@ -89,7 +100,7 @@ fn run(card: &str, seconds: u64, plan: &Plan) -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(20));
     }
     // (on Linux there is no such file: tools/geraet-netz/zugangspunkt-hwsim.py)
-    if std::path::Path::new(TEXT).exists() {
+    if std::path::Path::new(WLAN_TEXT).exists() {
         let state = text("state access point").ok_or("the driver knows of no access point")?;
         say(&state);
         text("guest data").iter().for_each(|l| say(l));

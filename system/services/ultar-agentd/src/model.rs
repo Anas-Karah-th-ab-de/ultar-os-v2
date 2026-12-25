@@ -108,7 +108,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          Plain text, no Markdown, no emoji.\n",
     );
     text.push_str(&crate::offer::told(limits));
-    text.push_str(EXAMPLES);
+    text.push_str(&examples(|name| find(name).is_some_and(|t| open(&t))));
     if workshop {
         text.push_str(WORKSHOP_RULES);
     }
@@ -116,8 +116,19 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
     text
 }
 
-/// Examples of the answer form, in English and Arabic (data, not text shown to anyone).
+/// Examples of the answer form (data, not text shown to anyone), one a line: the tool it is about
+/// (none: an answer without one) and what the person says with what the model writes.
 const EXAMPLES: &str = include_str!("prompt_examples.txt");
+
+/// The examples without those about a tool the person has closed or this device does not have.
+fn examples(open: impl Fn(&str) -> bool) -> String {
+    let lines = EXAMPLES.lines().filter_map(|l| l.split_once('\t'));
+    let told: Vec<&str> = lines
+        .filter(|(tool, _)| tool.is_empty() || open(tool))
+        .map(|(_, example)| example)
+        .collect();
+    format!("Examples: {}\n", told.join(" ; "))
+}
 
 /// How the model works in the workshop (WERKSTATT-PLAN §4: the judge is a program).
 const WORKSHOP_RULES: &str =

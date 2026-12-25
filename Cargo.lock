@@ -7258,6 +7258,7 @@ dependencies = [
  "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
+ "ultar-svckit",
  "ultar-ui",
  "ultar-update",
  "ultar-volumed",
@@ -9965,6 +9966,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
@@ -10073,6 +10075,7 @@ dependencies = [
  "ultar-appkit",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-sys",
 ]
 
 [[package]]
@@ -10343,6 +10346,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-surface",
  "ultar-sys",
+ "ultar-textscan",
  "ultar-ui",
  "zip",
  "zune-jpeg",
@@ -10503,6 +10507,7 @@ dependencies = [
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 
@@ -10978,6 +10983,7 @@ dependencies = [
  "ultar-pick",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 

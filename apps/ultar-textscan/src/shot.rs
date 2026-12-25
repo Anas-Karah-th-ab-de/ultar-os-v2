@@ -163,7 +163,10 @@ mod tests {
         };
         assert_eq!(lines.len(), 1, "a line without text is none");
         assert_eq!((lines[0].x, lines[0].h), (20, 60));
-        assert_eq!(picture.read(&|_| Err(TextError::Busy)), Err(TextError::Busy));
+        assert_eq!(
+            picture.read(&|_| Err(TextError::Busy)),
+            Err(TextError::Busy)
+        );
     }
 
     #[test]

@@ -90,8 +90,10 @@ tor STARTBILD 8 aus=STARTBILD frist=1200 braucht=kern,lader -- bash tools/kern-t
 # Secure Boot with own keys, the loader's rollback floor and its TPM measurement (P3.1/P3.3): db-signed loader starts,
 # unsigned/changed loader refused by the firmware, kernel needs Authenticode + start-image signature, older signed kernel
 # refused once a newer one was confirmed, PCR 9 of the started image, the floor anchored in TPM NV indices, fail-closed
-# measurement (B-09), the release loader and the installation medium as the release chain signs them (B-07)
-tor SECUREBOOT 500 aus=SECUREBOOT frist=2700 werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
+# measurement (B-09), the release loader and the installation medium as the release chain signs them (B-07); the db key
+# on a token needs OpenSSL 3: where there is a newer one, the job "Signing chain" is the one that checks it
+tor SECUREBOOT 500 aus=SECUREBOOT frist=2700 darf="PKCS#11 token .this openssl has no engines" \
+  werkzeug=swtpm,openssl,sbsign,virt-fw-vars braucht=kern,lader,kern-verity \
   -- bash tools/kern-test/secureboot.sh
 # the data key sealed in the TPM (VS-1, V-05): enrolment, PIN (wrong refused, right opens /data), a foreign boot program first
 # → start chain changed, no PIN asked; tpm2-tools as another OS refused; Escape keeps /data locked. Then the same with a CRB
@@ -220,7 +222,7 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 260 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 330 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
 tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
@@ -250,7 +252,8 @@ tor "NETZ-TREIBER (igb)" 22 braucht=kern,programme -- netz_karte igb
 # the HDA sound card (sound both ways over the sound bridge, 440 Hz in what the card played); the virtio-gpu screen (the
 # console on the kernel's picture memory, a mode change); a disk (the block bridge and the processor on loan, with one
 # processor and with two; virtio-blk, NVMe, AHCI). Each with the counter-check without VT-d
-tor USB-TREIBER 130 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
+tor USB-TREIBER 130 braucht=kern,programme -- env TEILE=rest bash tools/kern-test/usb-treiber.sh
+tor "USB-TREIBER (ton)" 25 allein braucht=kern,programme -- env TEILE=ton USB_TREIBER_LOG=out/usb-treiber-ton.log bash tools/kern-test/usb-treiber.sh
 tor TON-TREIBER 27 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
 tor ANZEIGE-TREIBER 34 braucht=kern,programme -- bash tools/kern-test/anzeige-treiber.sh
 tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
@@ -263,14 +266,14 @@ tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
 # one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
-tor PCI-HOTPLUG 400 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
-tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
+tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
-tor START-PLATTE 150 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
+tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
 # USB hot-plug events (a keyboard added and removed through the QEMU monitor gets its own event node); ultar-devd reads the
 # device tree and binds a driver package through it
 usb_hotplug() {
@@ -416,7 +419,7 @@ tor DIENSTE 18 braucht=kern,programme -- bash tools/kern-test/dienste-e2e.sh
 tor TELEFON 10 braucht=kern,programme -- bash tools/kern-test/telefon-e2e.sh
 tor PCM-E2E 44 allein braucht=kern,programme -- bash tools/kern-test/pcm-e2e.sh
 tor USB-TON-E2E 6 allein braucht=kern,programme -- bash tools/kern-test/usb-ton-e2e.sh
-tor KAMERA-E2E 45 braucht=kern,programme -- bash tools/kern-test/kamera-e2e.sh
+tor KAMERA-E2E 60 braucht=kern,programme -- bash tools/kern-test/kamera-e2e.sh
 tor BT 6 braucht=kern,programme -- bash tools/kern-test/bt-e2e.sh
 
 # ---- installation (job "installer") and the VMware disk (job "eingabe") ----

@@ -163,17 +163,16 @@ fn link_fallback_reaches_every_narrower_link_that_fits() {
     for clock in (25_000..=1_300_000).step_by(2_500) {
         for bpp in [18u32, 24, 30] {
             for sink in RATES {
-                let Ok(first) = link::choose(clock, bpp, sink, 4) else {
+                let within = |max_lanes| link::Limits { max_rate: sink, max_lanes };
+                let Ok(first) = link::choose(clock, bpp, within(4), &RATES) else {
                     continue;
                 };
                 // walk the whole fallback chain; every step trains fewer lanes or a lower rate
-                let mut lim = link::Limits {
-                    max_rate: sink,
-                    max_lanes: 4,
-                };
+                let mut lim = within(4);
+                let mode = (clock, bpp);
                 let mut seen_two = first.lanes <= 2;
                 let mut cur = first;
-                while let Some(n) = link::next_after_failure(cur, &mut lim, sink, clock, bpp) {
+                while let Some(n) = link::next_after_failure(cur, &mut lim, sink, mode, &RATES) {
                     assert!(
                         n.lanes < cur.lanes || n.rate < cur.rate,
                         "no progress: {cur:?} -> {n:?}"
@@ -182,7 +181,7 @@ fn link_fallback_reaches_every_narrower_link_that_fits() {
                     seen_two |= n.lanes == 2;
                     cur = n;
                 }
-                let two_fits = link::choose(clock, bpp, sink, 2).is_ok();
+                let two_fits = link::choose(clock, bpp, within(2), &RATES).is_ok();
                 assert_eq!(seen_two, two_fits, "clock {clock} bpp {bpp} sink {sink}");
                 checked += 1;
             }
@@ -190,7 +189,11 @@ fn link_fallback_reaches_every_narrower_link_that_fits() {
     }
     assert!(checked > 1000);
     // the example of the review: 1080p60 on a HBR2 x4 sink trains RBR x4 first, then HBR x2
-    let cfg = link::choose(148_500, 24, 540_000, 4).unwrap();
+    let mut lim = link::Limits {
+        max_rate: 540_000,
+        max_lanes: 4,
+    };
+    let cfg = link::choose(148_500, 24, lim, &RATES).unwrap();
     assert_eq!(
         cfg,
         LinkConfig {
@@ -198,12 +201,8 @@ fn link_fallback_reaches_every_narrower_link_that_fits() {
             lanes: 4
         }
     );
-    let mut lim = link::Limits {
-        max_rate: 540_000,
-        max_lanes: 4,
-    };
     assert_eq!(
-        link::next_after_failure(cfg, &mut lim, 540_000, 148_500, 24),
+        link::next_after_failure(cfg, &mut lim, 540_000, (148_500, 24), &RATES),
         Some(LinkConfig {
             rate: 270_000,
             lanes: 2

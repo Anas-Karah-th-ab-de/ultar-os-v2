@@ -18,6 +18,8 @@ pub(crate) struct Between {
     /// Where the items of another window were let go, until they are read.
     landing: Option<Target>,
     watch: Watch,
+    /// The text of a picture, read by the service for that.
+    pub(crate) text: super::text::PictureText,
 }
 
 /// How often the folder shown is looked at.

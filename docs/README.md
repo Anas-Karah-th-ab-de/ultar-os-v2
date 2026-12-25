@@ -36,6 +36,7 @@ Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau ein
 | [`technik/kern.md`](technik/kern.md) | Ultar-Kern |
 | [`technik/start-und-update.md`](technik/start-und-update.md) | Startkette, Slots, Secure Boot |
 | [`technik/treiber.md`](technik/treiber.md) | Treiber und Geräte-Handle |
+| [`technik/laufwerke.md`](technik/laufwerke.md) | Sticks, Platten, Verschlüsselung |
 | [`technik/dienste-und-bus.md`](technik/dienste-und-bus.md) | Dienste und Systembus |
 | [`technik/oberflaeche.md`](technik/oberflaeche.md) | Compositor, Desktop, Baukasten |
 | [`technik/apps.md`](technik/apps.md) | Apps und Programme anderer Systeme |
@@ -70,7 +71,7 @@ Verbindlich für Menschen und KI-Agenten.
    gültiger Teil beim nächsten Anfassen des Themas in das Kapitel übernommen.
 6. **Belegt statt behauptet.** „Läuft“ nur mit Belegstufe und Datum. Widerspricht ein Dokument dem Code, gilt der Code.
 7. **Nichts Geheimes.** Keine Schlüssel, Kennwörter oder internen Adressen in den gepflegten Dokumenten.
-8. **Das Archiv bleibt, wie es ist.**
+8. **Das Archiv bleibt, wie es ist.** Ausnahme: das Schwachstellenregister (`archiv/security/VULNERABILITY-REGISTER.md`) wird weitergeführt.
 
 ## Wann welches Dokument ändern
 
