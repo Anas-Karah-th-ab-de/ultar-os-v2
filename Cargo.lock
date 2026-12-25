@@ -9547,7 +9547,9 @@ dependencies = [
  "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
+ "ultar-office",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
  "zune-jpeg",
 ]

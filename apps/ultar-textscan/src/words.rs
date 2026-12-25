@@ -87,10 +87,11 @@ pub fn corners_of(line: &TextLine, word: &HiddenWord, more: f32) -> [(f32, f32);
 
 /// The box around the word `word` of `line` in the picture, upright: left, top, right, bottom.
 pub fn box_of(line: &TextLine, word: &HiddenWord) -> [f32; 4] {
-    corners_of(line, word, 0.0).iter().fold(
-        [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
-        |r, (x, y)| [r[0].min(*x), r[1].min(*y), r[2].max(*x), r[3].max(*y)],
-    )
+    corners_of(line, word, 0.0)
+        .iter()
+        .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |r, (x, y)| {
+            [r[0].min(*x), r[1].min(*y), r[2].max(*x), r[3].max(*y)]
+        })
 }
 
 #[cfg(test)]

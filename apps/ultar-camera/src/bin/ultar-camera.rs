@@ -7,7 +7,8 @@
 //! `$ULTAR_CAMERA` (the launcher names it there), `--bus` to `$ULTAR_BUS_SOCKET`. With a bus the
 //! app asks the camera service to be there (`camera.prepare`) before it connects, the gallery
 //! opens a shot in Images or Media (`launcher.start`), and a web address of a code opens in the
-//! person's browser (`launcher.resolve`, then `launcher.start`).
+//! person's browser (`launcher.resolve`, then `launcher.start`); the text on paper is read by the
+//! text recognition service (`ocr.read`).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -228,6 +229,9 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
     if let Some(ask) = mic_ask(o.bus.clone()) {
         app = app.with_mic(ask);
     }
+    if let Some(bus) = o.bus.clone() {
+        app = app.with_text(ultar_textscan::bus_reader(bus, APP_ID));
+    }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     Ok((window, app))
 }
@@ -240,8 +244,9 @@ fn run(o: Options) -> Result<(), String> {
         let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         if window.window().close_requested() {
-            // a running recording is completed; leaving closes the node, the camera is free
-            let _ = app.stop_recording(Instant::now());
+            // a running recording is completed, a document that was to be saved is written;
+            // leaving closes the node, the camera is free
+            let _ = app.leave(Instant::now());
             return Ok(());
         }
         let keys = window.take_unhandled_keys();

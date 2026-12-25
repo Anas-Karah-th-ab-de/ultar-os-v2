@@ -3,7 +3,7 @@
 
 use crate::app::{CameraApp, Mode, Notice, Recording, MAX_PAGES};
 use crate::frame::Frame;
-use crate::pdf::{self, Page};
+use crate::pdf::Page;
 use crate::scan::{self, Tone};
 use crate::source::Fault;
 use crate::timer::{self, Figures, Timer};
@@ -32,6 +32,7 @@ impl CameraApp {
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
         self.mic_answered(now)?;
         self.hear();
+        self.text_came()?;
         self.count_cameras()?;
         if self.source.is_none() {
             return Ok(());
@@ -245,7 +246,7 @@ impl CameraApp {
     }
 
     /// Saves and names the outcome for the notice line.
-    fn keep(dir: Option<&Path>, stem: &str, ext: &str, data: &[u8]) -> Notice {
+    pub(crate) fn keep(dir: Option<&Path>, stem: &str, ext: &str, data: &[u8]) -> Notice {
         let Some(dir) = dir else {
             return Notice::NoPlace;
         };
@@ -375,7 +376,7 @@ impl CameraApp {
         let Some(frame) = self.live.frame.as_ref() else {
             return Notice::Ready;
         };
-        if self.pages.len() >= MAX_PAGES {
+        if self.doc.pages.len() >= MAX_PAGES {
             return Notice::Full;
         }
         let page = scan::page(frame, self.live.quad, self.set.tone);
@@ -383,13 +384,14 @@ impl CameraApp {
         let Some(jpeg) = page.to_jpeg(PAGE_QUALITY, gray) else {
             return Notice::Failed;
         };
-        self.pages.push(Page {
+        self.doc.pages.push(Page {
             w: page.w,
             h: page.h,
             jpeg,
             gray,
+            text: None,
         });
-        Notice::Page(self.pages.len())
+        Notice::Page(self.doc.pages.len())
     }
 
     /// Stores what the camera shows now: its own picture, or the part of it that is shown.
@@ -409,7 +411,7 @@ impl CameraApp {
     /// or stop of a recording, or one more page. `wall`: seconds since 1970 (for the file's
     /// name).
     pub fn shoot(&mut self, wall: u64, now: Instant) -> Result<(), UiError> {
-        if self.live.frame.is_none() {
+        if self.live.frame.is_none() || self.waits() {
             return Ok(());
         }
         let notice = match self.mode {
@@ -427,19 +429,6 @@ impl CameraApp {
             Mode::Document => self.scan_page(),
             Mode::Code => return Ok(()),
         };
-        self.say(notice)
-    }
-
-    /// Writes the scanned pages into one PDF; the document starts empty again when it is saved.
-    pub fn finish(&mut self, wall: u64) -> Result<(), UiError> {
-        let Some(file) = pdf::write(&self.pages) else {
-            return Ok(());
-        };
-        let stem = format!("Scan_{}", store::stamp(store::local(wall)));
-        let notice = Self::keep(self.places.scans.as_deref(), &stem, "pdf", &file);
-        if matches!(notice, Notice::Saved(_)) {
-            self.pages.clear();
-        }
         self.say(notice)
     }
 
@@ -463,7 +452,7 @@ impl CameraApp {
 
     /// Another part of the picture is shown (a film keeps the one it began with).
     pub(crate) fn set_zoom(&mut self, zoom: Zoom) -> Result<(), UiError> {
-        if zoom == self.set.zoom || self.rec.is_some() || self.shots.open || self.live.ask {
+        if zoom == self.set.zoom || self.rec.is_some() || self.shots.open || self.asks() {
             return Ok(());
         }
         self.set.zoom = zoom;

@@ -7,7 +7,8 @@
 //! * Video: the button writes the camera's pictures into a video file until it is pressed again.
 //! * Document: the sheet found in the picture is outlined, its corners can be dragged; the
 //!   button straightens and cleans the page and adds it to the document, "Save as PDF" writes
-//!   all pages into one file.
+//!   all pages into one file, with their words as text nobody sees. "Read text" offers what
+//!   stands on the sheet to be copied (`app_text.rs`).
 //! * Code: a QR or bar code held into the picture is read (`app_code.rs`): a web address opens
 //!   after a question, a Wi-Fi network and a pairing go to Settings, a text can be copied.
 //! * With more than one camera a button turns to the next.
@@ -87,6 +88,8 @@ pub enum Notice {
     NoPlace,
     /// The document is full.
     Full,
+    /// The document is written as soon as the text of its pages is read.
+    Reading,
     /// A recording runs since so many seconds.
     Recording(u64),
     /// The code's text is on the clipboard.
@@ -130,6 +133,7 @@ pub(crate) struct Nodes {
     pub(crate) discard: Option<NodeId>,
     pub(crate) retry: Option<NodeId>,
     pub(crate) auto: Option<NodeId>,
+    pub(crate) text: Option<NodeId>,
     pub(crate) note: Option<NodeId>,
     /// How the picture is taken: the look of pages, the zoom, the self-timer, the next camera.
     pub(crate) set: SetNodes,
@@ -165,7 +169,7 @@ pub(crate) struct CodeNodes {
 impl Nodes {
     /// The controls that can hold the keyboard, always in this order: the window is built anew
     /// after most actions, and the same control has the keyboard again.
-    pub(crate) fn controls(&self) -> [Option<NodeId>; 18] {
+    pub(crate) fn controls(&self) -> [Option<NodeId>; 19] {
         let (s, c) = (&self.set, &self.code);
         [
             self.mode,
@@ -174,6 +178,7 @@ impl Nodes {
             self.discard,
             self.retry,
             self.auto,
+            self.text,
             self.gallery,
             self.back,
             s.tone,
@@ -247,7 +252,7 @@ pub struct CameraApp {
     pub(crate) mode: Mode,
     pub(crate) set: Setup,
     pub(crate) live: Live,
-    pub(crate) pages: Vec<Page>,
+    pub(crate) doc: crate::app_text::Document,
     pub(crate) notice: Notice,
     pub(crate) nodes: Nodes,
     pub(crate) rec: Option<Recording>,
@@ -294,7 +299,7 @@ impl CameraApp {
             mode: Mode::Photo,
             set: Setup::default(),
             live: Live::default(),
-            pages: Vec::new(),
+            doc: crate::app_text::Document::default(),
             notice: Notice::Ready,
             nodes: Nodes::default(),
             rec: None,
@@ -336,7 +341,7 @@ impl CameraApp {
 
     /// The pages scanned so far.
     pub fn pages(&self) -> &[Page] {
-        &self.pages
+        &self.doc.pages
     }
 
     /// The sheet's outline in the newest picture (found, or set by hand).
@@ -427,6 +432,7 @@ impl CameraApp {
             Notice::Failed => Label::key("camera.failed"),
             Notice::NoPlace => Label::key("camera.no_place"),
             Notice::Full => Label::key("camera.full"),
+            Notice::Reading => Label::key("camera.finish.reading"),
         }
     }
 

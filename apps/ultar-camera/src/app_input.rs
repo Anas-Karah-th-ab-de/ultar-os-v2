@@ -27,7 +27,7 @@ impl CameraApp {
         now: Instant,
     ) -> Result<(), UiError> {
         for a in actions {
-            if self.gallery_action(&a)? || self.code_action(&a)? {
+            if self.gallery_action(&a)? || self.code_action(&a)? || self.sheet_action(&a)? {
                 continue;
             }
             match a.kind {
@@ -65,8 +65,10 @@ impl CameraApp {
         } else if at == self.nodes.finish {
             self.finish(wall)
         } else if at == self.nodes.discard {
-            self.pages.clear();
+            self.doc.clear();
             self.say(Notice::Ready)
+        } else if at == self.nodes.text {
+            self.read_sheet()
         } else if at == self.nodes.auto {
             // the next picture is searched at once
             self.forget();
@@ -76,6 +78,12 @@ impl CameraApp {
         } else {
             Ok(())
         }
+    }
+
+    /// Whether a dialog lies over the window: the question about a web address, the text of a
+    /// sheet.
+    pub(crate) fn asks(&self) -> bool {
+        self.live.ask || self.doc.sheet.open
     }
 
     /// Keys the tree did not take: Space and Enter are the round button, + and - the zoom,
@@ -92,8 +100,8 @@ impl CameraApp {
             };
         }
         match key {
-            // the question about a web address keeps the keys to itself
-            _ if self.live.ask => Ok(()),
+            // a dialog keeps the keys to itself
+            _ if self.asks() => Ok(()),
             Key::Space | Key::Enter => self.shoot(wall, now),
             Key::Char('+' | '=') => self.set_zoom(self.set.zoom.step(true)),
             Key::Char('-') => self.set_zoom(self.set.zoom.step(false)),
@@ -149,7 +157,7 @@ impl CameraApp {
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         let button = PointerButton::Primary;
         match event {
-            _ if self.live.ask => Ok(()),
+            _ if self.asks() => Ok(()),
             Event::Scroll { pos, lines } => self.wheel(pos, lines),
             Event::PointerDown { pos, button: b } if b == button => self.grab(pos),
             Event::PointerMove { pos } => self.drag(pos),

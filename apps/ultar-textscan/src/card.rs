@@ -10,7 +10,7 @@ use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
-use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, SizeClass, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Label, List, ListItem, Progress, Scroll, Text, Toast, Tone,
@@ -139,18 +139,13 @@ impl Card {
         Ok(())
     }
 
+    /// The buttons at the end of the card; the one that is meant by Enter.
     fn build_buttons(
         &mut self,
         ui: &mut Ui,
         parent: NodeId,
         found: bool,
     ) -> Result<NodeId, UiError> {
-        let row = Flex::row()
-            .wrap()
-            .gap(Space::S8)
-            .main(MainAlign::End)
-            .cross(CrossAlign::Center);
-        let row = ui.add(parent, row)?;
         let again = matches!(
             self.scan.state(),
             State::Failed(TextError::Busy | TextError::Failed)
@@ -164,12 +159,22 @@ impl Card {
             // copying everything is what the picture was read for
             buttons.push((Press::All, "textscan.copy_all", ButtonVariant::Primary));
         }
-        let mut last = parent;
+        let meant = buttons.last().map(|(press, ..)| *press);
+        // on a phone below one another over the whole width, the one that is meant on top
+        // (board CompactCameraMic)
+        let side = if ui.size_class() == SizeClass::Compact {
+            buttons.reverse();
+            Flex::column()
+        } else {
+            let row = Flex::row().wrap().main(MainAlign::End);
+            row.cross(CrossAlign::Center)
+        };
+        let side = ui.add(parent, side.gap(Space::S8))?;
         for (press, key, variant) in buttons {
-            last = ui.add(row, Button::new(Label::key(key)).variant(variant))?;
-            self.nodes.push((last, press));
+            let node = ui.add(side, Button::new(Label::key(key)).variant(variant))?;
+            self.nodes.push((node, press));
         }
-        Ok(last)
+        Ok(meant.and_then(|m| self.node(m)).unwrap_or(parent))
     }
 
     /// What `action` asks for; `None`: it is not about the card. Copying is said in a toast.

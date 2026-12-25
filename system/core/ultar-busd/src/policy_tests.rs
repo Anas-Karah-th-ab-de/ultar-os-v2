@@ -147,7 +147,7 @@ fn each_app_gets_what_its_pages_need() {
     assert!(!policy.may_call(&stranger, "launcher", "pick_place"));
     assert!(!policy.may_call(&files, "launcher", "pick_place"));
     // the apps that show pictures and documents have the text in them read
-    for app in ["app.images", "app.pdf", "app.files"] {
+    for app in ["app.images", "app.pdf", "app.files", "app.camera"] {
         assert!(policy.may_call(&id(app), "ocr", "read"), "{app}");
     }
     // the drives app may format and mount an ejected drive again; an app that only looks at
