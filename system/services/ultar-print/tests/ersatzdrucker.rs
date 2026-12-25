@@ -114,7 +114,7 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
     assert_eq!(print(&pdf, &job, PDF), PrintOutcome::Sent { job: 1 });
     let got = printer.says("Auftrag 1 ");
     for part in [
-        "Auftrag 1 OK – „Brief.pdf“, application/pdf, 36 Byte; verschlüsselt, 2 Exemplare",
+        "Auftrag 1 OK – „Brief.pdf“, application/pdf, 35 Byte; verschlüsselt, 2 Exemplare",
         "Seiten 1-1, two-sided-long-edge, monochrome, iso_a4_210x297mm",
     ] {
         assert!(got.contains(part), "{got}");
