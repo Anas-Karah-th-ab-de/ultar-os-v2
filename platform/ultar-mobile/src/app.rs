@@ -135,6 +135,8 @@ pub struct MobileApp {
     pub model: Mobile,
     pub(crate) ui: Ui,
     pub(crate) built: Built,
+    /// The rows of the home screen's grid, also while another screen is shown.
+    fit: view::Fit,
 }
 
 impl MobileApp {
@@ -145,7 +147,18 @@ impl MobileApp {
         let tr = crate::i18n::translator_or_keys(look.lang);
         let mut ui = Ui::new(env, look.mode, size, tr)?;
         let built = view::build(&mut ui, &model, view::Part::Full)?;
-        Ok(MobileApp { model, ui, built })
+        let fit = built.fit;
+        Ok(MobileApp {
+            model,
+            ui,
+            built,
+            fit,
+        })
+    }
+
+    /// Apps on a page of the home screen's grid.
+    pub fn per_page(&self) -> usize {
+        self.fit.per_page()
     }
 
     /// The tree (painting, tests).
@@ -161,6 +174,9 @@ impl MobileApp {
     /// Builds the tree again after the model changed.
     pub fn rebuild(&mut self) -> Result<(), AppError> {
         self.built = view::build(&mut self.ui, &self.model, view::Part::Full)?;
+        if self.built.dock.is_some() {
+            self.fit = self.built.fit;
+        }
         if self.model.screen == Screen::Search {
             if let Some(id) = self.built.search {
                 self.ui.focus(id)?;
@@ -207,7 +223,7 @@ impl MobileApp {
     pub fn swipe(&mut self, from: Point, delta: Point) -> Result<Vec<Effect>, AppError> {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
         let size = self.ui.size();
-        let per = view::per_page(size.h);
+        let per = self.per_page();
         let (changed, effects) = apply_swipe(&mut self.model, (from, size.h), delta, rtl, per);
         if changed {
             self.rebuild()?;
@@ -286,7 +302,7 @@ impl MobileApp {
     /// (an app swiped up) is that click.
     fn drag_ended(&mut self, drag: (NodeId, Point, Option<NodeId>), fx: &mut Vec<Effect>) -> bool {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let per = view::per_page(self.ui.size().h);
+        let per = self.per_page();
         home::drop(&mut self.model, &self.built, drag, rtl, per).unwrap_or_else(|| {
             drag_click(self.built.click(drag.0), drag.1).is_some_and(|c| self.click(c, fx))
         })
@@ -308,7 +324,7 @@ impl MobileApp {
         if let Click::HelperExample(i) = click {
             return crate::app_helper::example(&mut self.model, i, self.ui.translator());
         }
-        let per = view::per_page(self.ui.size().h);
+        let per = self.per_page();
         apply_click(&mut self.model, click, per, effects)
     }
 }

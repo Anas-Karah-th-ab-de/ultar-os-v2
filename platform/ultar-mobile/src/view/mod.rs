@@ -6,6 +6,7 @@ pub mod all;
 pub mod assistant;
 pub mod bars;
 pub mod clock;
+mod fit;
 pub mod helper;
 pub mod home;
 pub mod lock;
@@ -17,6 +18,8 @@ pub mod signin;
 pub mod signs;
 pub mod watched;
 pub mod wifi;
+
+pub use fit::Fit;
 
 use crate::click::Click;
 use crate::model::apps::App;
@@ -50,21 +53,10 @@ pub mod metrics {
     pub fn cell() -> f32 {
         grid(24.0)
     }
-}
-
-/// Rows of the app grid on a screen `height` points high (the old phone: three rows on a
-/// 760 point screen, four from 820).
-pub fn grid_rows(height: f32) -> usize {
-    if height >= metrics::grid(205.0) {
-        4
-    } else {
-        3
+    /// The same on a low phone ([`super::Fit`]).
+    pub fn close_cell() -> f32 {
+        grid(20.0)
     }
-}
-
-/// Apps on one page of the grid.
-pub fn per_page(height: f32) -> usize {
-    grid_rows(height) * metrics::COLUMNS
 }
 
 /// Handles of one built tree.
@@ -86,6 +78,8 @@ pub struct Built {
     pub ask: Option<NodeId>,
     /// The app grid (swipes turn its pages).
     pub grid: Option<NodeId>,
+    /// Its rows.
+    pub fit: Fit,
     /// The password or PIN field (sign-in).
     pub password: Option<NodeId>,
     /// The password field of the Wi-Fi password step.
@@ -231,9 +225,20 @@ pub fn has_nav(screen: Screen) -> bool {
     !matches!(screen, Screen::Lock | Screen::Mesh | Screen::Helper)
 }
 
-/// Builds `part` of `model`'s screen into `ui` (cleared first) and paints its clocks.
+/// Builds `part` of `model`'s screen into `ui` (cleared first) and paints its clocks. The home
+/// screen gets the rows of apps that stand on it: built with a guess, measured, and built once
+/// more when the guess was wrong.
 pub fn build(ui: &mut Ui, model: &Mobile, part: Part) -> Result<Built, UiError> {
-    start(ui, |b, root| {
+    let guess = Fit::guess(ui.size().h);
+    let built = build_with(ui, model, part, guess)?;
+    match Fit::measured(ui, &built) {
+        Some(fit) if fit != guess => build_with(ui, model, part, fit),
+        _ => Ok(built),
+    }
+}
+
+fn build_with(ui: &mut Ui, model: &Mobile, part: Part, fit: Fit) -> Result<Built, UiError> {
+    start(ui, fit, |b, root| {
         let screen = model.screen;
         if matches!(part, Part::Full | Part::Status) {
             bars::status(b, root, model, status_time(screen))?;
@@ -291,7 +296,7 @@ pub fn build_lock(
     status: &Mobile,
     now_ms: u64,
 ) -> Result<Built, UiError> {
-    start(ui, |b, root| {
+    start(ui, Fit::default(), |b, root| {
         bars::status(b, root, status, false)?;
         match state.stage {
             ultar_lock_core::Stage::Cover | ultar_lock_core::Stage::Hidden => {
@@ -304,6 +309,7 @@ pub fn build_lock(
 
 fn start(
     ui: &mut Ui,
+    fit: Fit,
     fill: impl FnOnce(&mut Builder<'_>, NodeId) -> Result<(), UiError>,
 ) -> Result<Built, UiError> {
     ui.clear();
@@ -311,7 +317,10 @@ fn start(
     let root = ui.root();
     let mut b = Builder {
         ui,
-        built: Built::default(),
+        built: Built {
+            fit,
+            ..Built::default()
+        },
     };
     fill(&mut b, root)?;
     let built = b.built;
