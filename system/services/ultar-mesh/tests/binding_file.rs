@@ -134,7 +134,9 @@ fn a_change_seen_by_a_new_channel_ends_the_others() {
     link(&mut phone, &mut other);
     assert!(!linked(&phone, &pc), "the PC checks the phone anew");
     assert!(linked(&phone, &other), "the new channel stays");
-    talk(&mut [&mut pc], "closed at the PC", |d| !linked(d[0], &phone));
+    talk(&mut [&mut pc], "closed at the PC", |d| {
+        !linked(d[0], &phone)
+    });
     std::fs::remove_dir_all(d).unwrap();
 }
 

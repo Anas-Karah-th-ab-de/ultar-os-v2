@@ -161,7 +161,8 @@ echo "== 13 Ein Gerät verlässt das Haus und kommt zurück"
 # einfach tot, und die Verbindung zum Relais auch
 zweiter_weg 3 && dienst_stop 3 && dienst_start 3 $UEBERALL:8080 && im_netz || aufbau "geraet3 mit zwei Anschlüssen"
 seit() { echo "$(($(date +%s) - $1)) s"; }
-von=$(date +%s); ip link set k3 down
+getrennt() { grep -c verbund_disconnected "$T/srv/log"; }
+vorher=$(getrennt); von=$(date +%s); ip link set k3 down
 a=$(warte 90 sieht 1 3 gekoppelt relais && warte 30 sieht 3 1 gekoppelt relais && seit $von)
 von=$(date +%s); ip link set k3 up
 b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt && seit $von)
@@ -169,8 +170,10 @@ b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt &
   || ergebnis unterwegs FEHLER "unterwegs: ${a:-nicht erreicht}, daheim: ${b:-nicht direkt}; $(sag 1 geraete; echo "von 3 aus:"; sag 3 geraete)"
 
 echo "== 14 Hundert Sekunden Stille"
-# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais
-getrennt() { grep -c verbund_disconnected "$T/srv/log"; }
+# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais. Vorher muss er
+# die Verbindung aufgegeben haben, die in Schritt 13 mit dem Anschluss starb: sonst zählt die Stille deren Ende mit
+aufgegeben() { [ "$(getrennt)" -gt "$vorher" ]; }
+warte 100 aufgegeben || echo "       die tote Verbindung aus Schritt 13 steht noch"
 v=$(getrennt); sleep 100; n=$(getrennt)
 [ "$n" = "$v" ] && wieder_da && ergebnis stille OK "kein Gerät verlor das Relais, alle sind gekoppelt" || ergebnis stille FEHLER "$((n - v)) Verbindungen zum Relais endeten"
 
