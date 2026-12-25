@@ -257,8 +257,8 @@ rot = 'FAIL  scheduler stack of another core: 40 KiB of it stay what they were'
 tor = ["PANIK-TEST"]
 fehler = "a system call that stores a large file on a slow disk lets the watchdog run out"
 datei = "kernel/ultar-kern/src/wachhund.rs"
-alt = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE.load(Ordering::Relaxed)) < REQUEST_MS {'
-neu = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE.load(Ordering::Relaxed)) < REQUEST_MS && now == 0 {'
+alt = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE[me].load(Ordering::Relaxed)) < REQUEST_MS {'
+neu = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE[me].load(Ordering::Relaxed)) < REQUEST_MS && now == 0 {'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
 
@@ -266,10 +266,19 @@ rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
 tor = ["PANIK-TEST"]
 fehler = "the first processor waits for another one that stores a large file, and the watchdog runs out"
 datei = "kernel/ultar-kern/src/paging/mark.rs"
-alt = 'crate::wachhund::waits();'
+alt = 'crate::wachhund::waits(sp.smp.core.load(Ordering::Relaxed));'
 neu = ''
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: the machine was not restarted for it'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "a core that waits for one that hangs counts as at work as long as any disk does"
+datei = "kernel/ultar-kern/src/wachhund.rs"
+alt = 'let done = DONE[other % DONE.len()].load(Ordering::Relaxed);'
+neu = 'let done = DONE.iter().map(|d| d.load(Ordering::Relaxed)).max().unwrap_or(other as u64);'
+stuecke = ["kern-panik"]
+rot = 'FAIL  watchdog: the first core waits for one that hangs'
 
 [[probe]]
 tor = ["FERNTEST-ENDE"]

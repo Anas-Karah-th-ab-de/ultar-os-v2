@@ -11,7 +11,7 @@
 //! [`PAUSE_NS`] per piece, so it goes on at a tenth of its speed at worst and loses nothing while nobody else
 //! wants a file.
 
-use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use spin::{Mutex, MutexGuard};
 
 /// Bytes read or written under one hold of the lock.
@@ -24,6 +24,8 @@ const PAUSE_NS: u64 = 5_000_000;
 /// A spin lock whose long holders give way.
 pub struct Turns<T> {
     inner: Mutex<T>,
+    /// The core that has it, or had it last.
+    holder: AtomicUsize,
     /// Cores that wait for it now.
     waiting: AtomicU32,
     /// Long accesses that pause now.
@@ -35,12 +37,12 @@ pub struct Turns<T> {
 impl<T> Turns<T> {
     /// A free lock around `t`.
     pub const fn new(t: T) -> Turns<T> {
-        Turns { inner: Mutex::new(t), waiting: AtomicU32::new(0), pausing: AtomicU32::new(0), last: AtomicU64::new(0) }
+        Turns { inner: Mutex::new(t), holder: AtomicUsize::new(0), waiting: AtomicU32::new(0), pausing: AtomicU32::new(0), last: AtomicU64::new(0) }
     }
 
     /// Takes the lock; waits for it.
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        if let Some(g) = self.inner.try_lock() {
+        if let Some(g) = self.try_lock() {
             if self.pausing.load(Ordering::Relaxed) != 0 {
                 self.last.store(crate::arch::uptime_ns(), Ordering::Relaxed);
             }
@@ -48,11 +50,11 @@ impl<T> Turns<T> {
         }
         self.waiting.fetch_add(1, Ordering::SeqCst);
         let g = loop {
-            if let Some(g) = self.inner.try_lock() {
+            if let Some(g) = self.try_lock() {
                 break g;
             }
             while self.inner.is_locked() {
-                crate::wachhund::waits();
+                crate::wachhund::waits(self.holder.load(Ordering::Relaxed));
                 crate::arch::pause();
             }
         };
@@ -63,7 +65,7 @@ impl<T> Turns<T> {
 
     /// Takes the lock if it is free.
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
-        self.inner.try_lock()
+        self.inner.try_lock().inspect(|_| self.holder.store(crate::percpu::id(), Ordering::Relaxed))
     }
 
     /// Between two pieces of a long access: lets the others in (module text), and does what this core owes the

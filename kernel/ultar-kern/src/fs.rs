@@ -124,6 +124,11 @@ enum Mnt {
 
 /// Einhängepunkte: (Pfad, Dateisystem) – längster passender Pfad gewinnt
 static MOUNTS: Turns<Vec<(String, Mnt)>> = Turns::new(Vec::new());
+
+/// This core takes the file systems and never gives them back (test kernels only, `testfehler warten`).
+pub fn hold() {
+    core::mem::forget(MOUNTS.lock());
+}
 /// Programme, die `busybox` mitbringt (für /bin/<name> ohne eigene Datei)
 static APPLETS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// RAM-Schicht: Pfad → Inhalt; Verzeichnisse als Schlüssel mit abschließendem '/'

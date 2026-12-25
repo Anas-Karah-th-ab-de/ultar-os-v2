@@ -11,8 +11,9 @@
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
 #      record kept, machine restarts; the same in a system call of a program, in its address space, and with the
 #      stack the scheduler loop of the first core stays on; nobody writes into the one of another core,
-#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
-#      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it,
+#   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine, also when core 0 only waits for another one
+#      that hangs while a disk works for a third; counter-check: with the watchdog's action switched off in QEMU
+#      (-action watchdog=none) the same hang is never ended – the restart came from it,
 #   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on, also
 #      when core 0 only waits for the core that stores.
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
@@ -108,6 +109,10 @@ check "watchdog: the machine was restarted ($((t1 - t0)) s for start + hang)" "$
 # counter-check: the same, but QEMU ignores what the watchdog does (-action watchdog=none) – the hang then stays
 # for a minute: the restart above came from the watchdog
 QARGS="-global ICH9-LPC.noreboot=false -action watchdog=none" SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
+# it is only as alive as the one it waits for: a core that hangs with the file systems in its hands, while a third one's disk works
+QARGS="-global ICH9-LPC.noreboot=false" SMP=4 WAIT=120 q "$W/test.img" "testfehler warten" > "$W/wdt-wartet.log" 2>&1
+check "watchdog: the first core waits for one that hangs, the disks work on: the machine was restarted" \
+  "$(grep -aq "wartet auf einen, der haengt (Wachhund aktiv)" "$W/wdt-wartet.log" && grep -aq "QEMU-ENDE: selbst" "$W/wdt-wartet.log" && ! grep -aq "\[panik\]" "$W/wdt-wartet.log"; echo $?)"
 check "watchdog counter-check: without its restart the hang is never ended (it was the watchdog)" "$(grep -aq "haengt mit gesperrten Unterbrechungen" "$W/wdt-aus.log" && grep -aq "QEMU-ENDE: lief noch" "$W/wdt-aus.log"; echo $?)"
 
 # --- 5. no hang: one system call stores 48 MiB on a slow disk (1.5 MB/s), and on the only core no timer interrupt reloads the

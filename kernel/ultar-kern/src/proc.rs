@@ -1594,7 +1594,7 @@ fn idle() {
 /// Planer der weiteren Kerne
 pub fn ap_loop() -> ! {
     loop {
-        crate::testfehler::tief();
+        crate::testfehler::reihum();
         match run_one() {
             Some(true) => {}
             _ => idle(),

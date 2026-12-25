@@ -16,6 +16,8 @@
 //!                         what they were
 //! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
 //!                         machine (`wachhund.rs`)
+//! `testfehler warten`   – this core waits, its interrupts off, for another one that hangs with the file systems in
+//!                         its hands, while a third one's disk goes on finishing requests: the watchdog restarts the machine
 //! `testfehler schleife` – this core turns in the kernel for ever, its interrupts on (`ferntest.rs`, heartbeat)
 //! `testfehler geraet <vvvv:dddd|bb:dd.f> <kind>` – a fault of a device held by a driver process, or of that
 //!                         process (`svcdev/pci/einspeisen.rs`)
@@ -29,7 +31,7 @@
 //! `testfehler in <ms> …` – one of the faults of a device above, after that time: while a program runs
 //! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
-use core::sync::atomic::Ordering::Relaxed;
+use core::sync::atomic::Ordering::{Relaxed, SeqCst};
 
 /// Whether this kernel is a test kernel with the commands above.
 pub const AN: bool = option_env!("ULTAR_TEST_FEHLER").is_some();
@@ -51,6 +53,7 @@ pub fn ausloesen(art: &str) -> bool {
         "planer" => planer(),
         "planer-tief" => !TIEF.swap(true, Relaxed),
         "wachhund" => wachhund(),
+        "warten" => warten(),
         "schleife" => schleife(),
         _ => false,
     }
@@ -141,13 +144,49 @@ pub fn im_aufruf() {
 /// Whether the next core that comes by its scheduler loop goes deep.
 static TIEF: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
-/// `proc::ap_loop`: what was ordered with `testfehler planer-tief`.
+/// `proc::ap_loop`: what was ordered with `testfehler planer-tief` or `testfehler warten`.
 #[inline(always)]
-pub fn tief() {
+pub fn reihum() {
     if AN && TIEF.swap(false, Relaxed) {
         let heil = steigen(40);
         crate::kprintln!("[test] Stapel des Planers auf Kern {}, 40 KiB tief: {}", crate::percpu::id(), if heil { "heil" } else { "VERAENDERT" });
     }
+    if AN && GESUCHT.load(Relaxed) != NIEMAND {
+        rolle();
+    }
+}
+
+/// Whom `testfehler warten` looks for: a core that hangs, then one with a disk at work; [`NIEMAND`]: nobody (any more).
+static GESUCHT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(NIEMAND);
+const NIEMAND: u8 = 0;
+const HAENGER: u8 = 1;
+const PLATTE: u8 = 2;
+
+/// Another core takes the part that is looked for and never comes back from it.
+fn rolle() {
+    let nimmt = |was| GESUCHT.compare_exchange(was, u8::MAX, SeqCst, Relaxed).is_ok();
+    if nimmt(HAENGER) {
+        crate::fs::hold();
+        GESUCHT.store(PLATTE, SeqCst);
+        crate::arch::halt_forever()
+    } else if nimmt(PLATTE) {
+        GESUCHT.store(NIEMAND, SeqCst);
+        loop {
+            crate::wachhund::works();
+            crate::arch::pause();
+        }
+    }
+}
+
+fn warten() -> ! {
+    GESUCHT.store(HAENGER, SeqCst);
+    crate::apic::wake_waiters();
+    while GESUCHT.load(SeqCst) != NIEMAND {
+        crate::arch::pause();
+    }
+    crate::kprintln!("[test] Kern {} wartet auf einen, der haengt (Wachhund {})", crate::percpu::id(), if crate::wachhund::armed() { "aktiv" } else { "nicht vorhanden" });
+    crate::apic::without_interrupts(crate::fs::hold);
+    crate::arch::halt_forever()
 }
 
 /// Uses `kib` KiB of the stack, stays there for two seconds, and looks on the way up whether they are as they were.
