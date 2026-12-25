@@ -33,7 +33,7 @@ const BEFORE_PROOF: u32 = 3;
 /// Most findings of a test.
 const MAX_FOUND: usize = 200;
 /// The cell says something at least this often, or it hangs.
-const SAYS: Duration = Duration::from_secs(60);
+pub const PATIENCE: Duration = Duration::from_secs(60);
 /// How often a wait looks whether the test was stopped.
 const LOOK: Duration = Duration::from_millis(100);
 
@@ -58,6 +58,8 @@ pub struct Order {
     pub cell: PathBuf,
     /// Where the journal goes.
     pub journal: PathBuf,
+    /// How long the cell may say nothing ([`PATIENCE`]).
+    pub patience: Duration,
 }
 
 /// The addresses a name leads to now.
@@ -341,7 +343,7 @@ fn start_cell(program: &Path) -> std::io::Result<(Child, UnixStream)> {
 }
 
 /// The talk with the cell until one of them ends it.
-fn talk(run: &mut Run<'_>, cell: &UnixStream, stop: &Stop) -> End {
+fn talk(run: &mut Run<'_>, cell: &UnixStream, stop: &Stop, patience: Duration) -> End {
     let job: Vec<App> = run.apps.iter().map(|k| k.app.clone()).collect();
     let mut to = cell;
     if wire::write(&mut to, &Reply::Job(job)).is_err() {
@@ -351,7 +353,7 @@ fn talk(run: &mut Run<'_>, cell: &UnixStream, stop: &Stop) -> End {
         let mut from = Patient {
             socket: cell,
             stop,
-            until: Instant::now() + SAYS,
+            until: Instant::now() + patience,
         };
         let ask = match wire::read::<Ask>(&mut from) {
             Ok(Ask::Done) => return run.end.unwrap_or(End::Done),
@@ -399,7 +401,7 @@ pub fn conduct(
     let Ok((mut child, cell)) = start_cell(&order.cell) else {
         return End::Failed;
     };
-    let end = talk(&mut run, &cell, &stop);
+    let end = talk(&mut run, &cell, &stop, order.patience);
     let _ = child.kill();
     let _ = child.wait();
     let now = run.now_ms();

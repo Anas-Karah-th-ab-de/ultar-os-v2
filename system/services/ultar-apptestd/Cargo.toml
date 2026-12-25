@@ -37,4 +37,6 @@ webpki-roots = "1"
 
 [dev-dependencies]
 ultar-i18n = { path = "../../core/ultar-i18n" }
+# a certificate of the practice target's own making
+rcgen = "0.13"
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
