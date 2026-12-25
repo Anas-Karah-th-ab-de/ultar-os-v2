@@ -75,7 +75,7 @@ Person. Es ersetzt den Lauf am Gerät nicht.
 | Telefon | QEMU | echter Anruf ungeprüft (7.4) |
 | Drucken | Gerätepaket mit einem Ersatzdrucker als Programm | echter Drucker ungeprüft (11.20) |
 | Ultar Office | Linux, 25.12.2026: echte Laufzeit; am Gerät installiert | Öffnen, Ändern und Speichern am Gerät offen (11.4) |
-| Linux-Programme | QEMU, 25.12.2026: aus „Dateien“ einbauen, bedienen, entfernen; auch ältere mit X11 | Programme mit Qt 6 blieben stehen (N-144), der Lauf der Behebung steht aus; Gerät offen (2.20, 3.21) |
+| Linux-Programme | QEMU, 25.12.2026: aus „Dateien“ einbauen, bedienen, entfernen; auch ältere mit X11 | Programme mit Qt 6 blieben stehen; der Kern ist berichtigt (N-144), der Lauf damit steht aus; Gerät offen (2.20, 3.21) |
 | Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | Gerät offen (2.19) |
 | Android-Programme | QEMU, 25.12.2026: Einbau, Start und Bedienung mit einem Ersatz für die Laufzeit; die Laufzeit startet für sich | mit echter Laufzeit fand der Lauf zwei Kernfehler, behoben (N-119, N-120); Wiederholung offen (3.1) |
 | Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; Behebung unter Linux geprüft (5.9) |
