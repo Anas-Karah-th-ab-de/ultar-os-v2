@@ -56,6 +56,12 @@ done too.";
 pub const STORE: &str = "You cannot install an app. Do not offer it: offer to open the app's \
      page in the Store (store_show with its id), where the person installs it.\n";
 
+/// Said beside the second section of the handbook in one request: asked when a code changes, which
+/// the person had told the helper, a small model looked into the handbook six times (test device,
+/// 25.12.2026).
+pub const HANDBOOK: &str = "The handbook is only about this system. What the person told you to \
+keep is in recall, what stands in their papers in find_documents. Use one of these now, or answer.\n";
+
 /// Sent once when the model asks for the same list of tools again instead of using one.
 pub const HAVE_IT: &str = "You already have this list. Do now what the person asked for, with one \
 of its tools and the right arguments, or tell the person with {\"say\":\"text\"}.";
@@ -160,6 +166,9 @@ impl Planner {
     ) -> String {
         let mut text = match (outcome, tools::find(&call.tool)) {
             (StepOutcome::Done, _) if call.tool == STORE_SEARCH => STORE.to_owned(),
+            (StepOutcome::Done, _) if call.tool == "help" && self.uses("help") > 1 => {
+                HANDBOOK.to_owned()
+            }
             (StepOutcome::Done, _) => String::new(),
             (StepOutcome::NotConfirmed, _) => "The person did not agree to this step. Leave it: \
                 do not ask for it again and do not reach the same by another tool.\n"
@@ -216,6 +225,11 @@ impl Planner {
             ));
         }
         None
+    }
+
+    /// How often `tool` was used.
+    fn uses(&self, tool: &str) -> usize {
+        self.tried.iter().filter(|(c, _)| c.tool == tool).count()
     }
 
     /// Different calls that worked.

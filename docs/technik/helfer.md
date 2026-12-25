@@ -107,6 +107,8 @@ haben ihre eigene Grenze, zusammen 300 Sekunden: Ohne Grafikeinheit braucht alle
 
 Kleine Modelle drehen sich manchmal im Kreis. Fragen sie zweimal dasselbe, ist das Ergebnis die Antwort – außer nach einem
 gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt das Modell, wie weit es kam (`planner.rs`).
+Was ein Werkzeug nur dem Modell sagt, steht nie in der Antwort; aus dem Handbuch bleibt dann die kurze Antwort (`plain.rs`). „Merk dir: …“
+notiert der Helfer ohne das Modell, Wort für Wort (`minimal.rs`). „Kein Update“ sagt er nur, wenn vorher jemand nachgesehen hat.
 
 ### Welches Modell
 

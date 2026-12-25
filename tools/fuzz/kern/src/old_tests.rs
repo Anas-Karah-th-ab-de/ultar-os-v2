@@ -263,6 +263,9 @@ fn devices_and_pipes_have_no_blocks() {
         debugfs(&img, cmds, true);
         on_disk(&img, |fs| {
             fs.symlink("zeiger", "irgendwohin", (0, 0)).unwrap();
+            // (`stat` gave every link the time the system had started, VM 25.12.2026)
+            let made = fs.times("zeiger").unwrap().modified / crate::SECOND;
+            assert_eq!(made as u64, crate::syscall::epoch_secs());
         });
         e2fsck(&img, &["-fn"]);
         let before = free_blocks(&img);
