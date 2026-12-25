@@ -59,9 +59,9 @@ static void ereignis(void *egal, esp_event_base_t wer, int32_t was, void *d) {
   case WIFI_EVENT_AP_STACONNECTED: angemeldet++; break;
   case WIFI_EVENT_AP_STADISCONNECTED: abgemeldet++, letzter_grund = ((wifi_event_ap_stadisconnected_t *)d)->reason; break;
   case WIFI_EVENT_AP_WRONG_PASSWORD: falsch++; break;
-  case WIFI_EVENT_STA_DISCONNECTED: adresse_da = false, letzter_grund = ((wifi_event_sta_disconnected_t *)d)->reason;  // fällt durch: noch einmal
-  case WIFI_EVENT_STA_START: if (jetzt == GAST) esp_wifi_connect();
+  case WIFI_EVENT_STA_DISCONNECTED: adresse_da = false, letzter_grund = ((wifi_event_sta_disconnected_t *)d)->reason; break;
   }
+  if (jetzt == GAST && (was == WIFI_EVENT_STA_START || was == WIFI_EVENT_STA_DISCONNECTED)) esp_wifi_connect();
 }
 
 // ---- was es im eigenen Netz gibt ----
@@ -126,7 +126,9 @@ static void auskunft(void *egal) {
   const int namen = offen(SOCK_DGRAM, 53), tuer = offen(SOCK_STREAM, 443);
   for (;;) {
     fd_set s;
-    FD_ZERO(&s), FD_SET(namen, &s), FD_SET(tuer, &s);
+    FD_ZERO(&s);
+    FD_SET(namen, &s);
+    FD_SET(tuer, &s);
     if (select((namen > tuer ? namen : tuer) + 1, &s, NULL, NULL, NULL) <= 0) continue;
     if (FD_ISSET(tuer, &s)) {
       const int c = accept(tuer, NULL, NULL);
@@ -240,7 +242,8 @@ static int verbinden(const char *wirt, const char *port, int frist) {
     socklen_t l = sizeof fehler;
     fcntl(s, F_SETFL, O_NONBLOCK);
     connect(s, wohin->ai_addr, wohin->ai_addrlen);
-    FD_ZERO(&f), FD_SET(s, &f);
+    FD_ZERO(&f);
+    FD_SET(s, &f);
     if (select(s + 1, NULL, &f, NULL, (struct timeval *)&t) <= 0) fehler = ETIMEDOUT;
     else getsockopt(s, SOL_SOCKET, SO_ERROR, &fehler, &l);
     fcntl(s, F_SETFL, 0);
