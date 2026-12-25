@@ -66,7 +66,7 @@ fn a_drive_is_unlocked_from_files_and_from_drives() {
 fn who_names_a_drive_only_listens() {
     let policy = policy();
     let state = Pattern::parse("volumes.state").unwrap();
-    let naming = ["system.sysdialog", "app.store"];
+    let naming = ["system.sysdialog", "app.store", "app.office-suite"];
     for name in naming {
         assert!(policy.may_subscribe(&id(name), &state), "{name}");
         for method in [

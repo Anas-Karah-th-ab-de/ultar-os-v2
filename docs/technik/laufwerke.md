@@ -34,6 +34,8 @@ Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`,
   geschrieben. Die Zustimmung gilt der Adresse, nicht dem Namen.
 - **Store, Offline-Quellen:** Er liest `volumes.state`, wenn er Quellen findet, und wartet höchstens eine Sekunde. Partitionen, von denen ein
   Rechner nur startet, bietet er nicht an.
+- **Rechte:** Nur zum Hören von `volumes.state` kamen dafür `system.sysdialog`, `app.store` und `app.office-suite` dazu (dessen eigenes
+  Dateifenster für mehrere Dateien und Ordner). Rufen dürfen sie beim Laufwerksdienst nichts (`policy_drives_tests.rs`).
 - Wer einen Ordner unter `removable` oder `/media` anzeigt, nimmt eine dieser Stellen, nie den Ordnernamen.
 
 ## Verschlüsselte Laufwerke

@@ -972,6 +972,7 @@ pass_fd   = ["launcher.file_offer"]
 # external/ibis-office/host/ultar-app.toml
 identity  = "app.office-suite"
 register  = ["office"]
+subscribe = ["volumes.state"]
 call      = ["launcher.file_offer"]
 pass_fd   = ["launcher.file_offer"]
 

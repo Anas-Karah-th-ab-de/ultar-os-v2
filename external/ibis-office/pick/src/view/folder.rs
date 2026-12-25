@@ -4,8 +4,9 @@
 use super::{place_label, places, Built};
 use crate::action::Target;
 use crate::kind::{kind_key, COLUMNS};
-use crate::place::MAX_ENTRIES;
+use crate::place::{Entry, MAX_ENTRIES};
 use crate::state::State;
+use ultar_bus::messages::volumes_names::called;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -63,9 +64,18 @@ pub fn header(
     }
     for (i, part) in folder.parts.iter().enumerate().skip(first) {
         between(ui, row)?;
-        crumb(ui, b, row, Label::data(part), i + 1, i + 1 == depth)?;
+        let label = match i {
+            0 if s.on_drives() => drive_label(ui, s, part),
+            _ => Label::data(part),
+        };
+        crumb(ui, b, row, label, i + 1, i + 1 == depth)?;
     }
     Ok(())
+}
+
+/// The drive in the folder `name`, as the person knows it.
+fn drive_label(ui: &Ui, s: &State, name: &str) -> Label {
+    Label::data(&called(s.drives.at(name), ui.translator()))
 }
 
 fn between(ui: &mut Ui, row: NodeId) -> Result<(), UiError> {
@@ -127,12 +137,13 @@ pub fn body(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), U
 /// rows in view are painted.
 fn table(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
     let columns = COLUMNS.iter().map(|(key, _)| Label::key(*key)).collect();
-    let rows = s
-        .shown
-        .entries
-        .iter()
-        .map(|e| vec![Label::data(&e.name), Label::key(kind_key(e))])
-        .collect();
+    let name = |e: &Entry| match s.lists_drives() {
+        true => drive_label(ui, s, &e.name),
+        false => Label::data(&e.name),
+    };
+    let rows = s.shown.entries.iter();
+    let rows = rows.map(|e| vec![name(e), Label::key(kind_key(e))]);
+    let rows = rows.collect();
     let mut t = Table::new(Label::key("office-pick.items"), columns).rows(rows);
     t.sort = COLUMNS
         .iter()

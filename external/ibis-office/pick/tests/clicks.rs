@@ -4,11 +4,15 @@
 mod common;
 
 use common::gui::*;
+use ultar_bus::messages::volumes::{Mounted, VolumesState};
 use ultar_i18n::Lang;
 use ultar_office_pick::action::Target;
 use ultar_office_pick::name::NameError;
 use ultar_office_pick::output::EXIT_CANCELLED;
+use ultar_office_pick::App;
 use ultar_ui::event::{Event, Key, Modifiers};
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::Ui;
 
 #[test]
 fn a_double_click_enters_a_folder_and_takes_a_file() {
@@ -64,6 +68,54 @@ fn a_double_click_enters_a_folder_and_takes_a_file() {
         stdout(&app),
         format!("{}\n", t.path("documents/ميزانية.xlsx").display())
     );
+}
+
+/// The folders of the drives have the kernel's names (`usb0-2048`). The window says what every
+/// other app says, in the list and on the way back, and leaves out the partitions a computer only
+/// starts from; what is handed over is the real path.
+#[test]
+fn a_drive_has_the_name_the_person_knows() {
+    let t = sample();
+    for folder in ["usb0-2048", "sd0-8192", "nvme0n1-2048"] {
+        t.write(&format!("removable/{folder}/a.docx"));
+    }
+    let drive = |folder: &str, label: &str| Mounted {
+        uri: format!("file:///media/{folder}"),
+        label: label.into(),
+        ..Mounted::default()
+    };
+    let told = VolumesState {
+        mounted: vec![drive("usb0-2048", "URLAUB")],
+        boot: vec![drive("nvme0n1-2048", "ULTAR-EFI")],
+        ..VolumesState::default()
+    };
+    let mut ui = ui(Lang::En, ThemeKind::Dark, WINDOW);
+    let mut app = App::with_drives(&mut ui, t.roots(), request(&["open"]), told).unwrap();
+    ui.layout();
+    let place = app.state.places.iter().position(|p| p == "removable");
+    let place = node(&app, &Target::Place(place.unwrap()));
+    click(&mut app, &mut ui, place);
+    assert_eq!(app.built().rows, ["sd0-8192", "usb0-2048"]);
+    let said = |ui: &mut Ui| {
+        let tree = ui.a11y_tree();
+        let words = tree.iter().map(|n| n.describe(ui.translator()));
+        words.collect::<Vec<_>>().join("\n")
+    };
+    let kernels = |said: &str| ["usb0", "sd0", "nvme"].iter().any(|k| said.contains(k));
+    let list = said(&mut ui);
+    // (the card came after the window: it is just a drive)
+    for name in ["URLAUB", "USB drive"] {
+        assert!(list.contains(name), "{name}: {list}");
+    }
+    assert!(!kernels(&list) && !list.contains("ULTAR-EFI"), "{list}");
+    let stick = item(&app, "usb0-2048");
+    double_click(&mut app, &mut ui, stick);
+    let inside = said(&mut ui);
+    assert!(inside.contains("URLAUB") && !kernels(&inside), "{inside}");
+    let file = item(&app, "a.docx");
+    double_click(&mut app, &mut ui, file);
+    let path = t.path("removable/usb0-2048/a.docx");
+    assert_eq!(stdout(&app), format!("{}\n", path.display()));
 }
 
 #[test]
