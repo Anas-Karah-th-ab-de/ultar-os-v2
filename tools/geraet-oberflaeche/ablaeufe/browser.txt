@@ -171,14 +171,17 @@ root? ^weg$ :: for i in $(seq 20); do cat $(find /data/ultar/appdata/browser -na
 anmelden
 root usettings reset privacy.time_stamp
 oeffne settings://privacy
-warte Zeitstempel für digitale Signaturen :: 60
+warte Sicherheitszustand :: 60
+# die Zeile steht unten auf der Seite, ihr Feld rechts, etwas tiefer als die Beschriftung
+rolle 0.58 0.6 40
+warte Zeitstempel für digitale Signaturen :: 30
 fehlt Verbindung zu diesem Anbieter
-klick Zeitstempel für digitale Signaturen >0.85
+klick Zeitstempel für digitale Signaturen @513,26
 text http://stempel.example/tsr
 taste enter
+root? http://stempel.example/tsr :: sleep 2; usettings get privacy.time_stamp
 warte Verbindung zu diesem Anbieter ist nicht gesichert :: 20
 foto hinweis
-root? http://stempel.example/tsr :: usettings get privacy.time_stamp
 taste strg+a
 text https://stempel.example/tsr
 taste enter
