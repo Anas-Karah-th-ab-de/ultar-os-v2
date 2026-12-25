@@ -367,7 +367,7 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         let Some(slot) = used.iter().position(|u| !u) else { return -EBUSY };
         used[slot] = true;
         drop(used);
-        held.push((bus, dev, func));
+        crate::heap::kernel(|| held.push((bus, dev, func)));
         PENDING[slot].store(0, Ordering::Release);
         FIRED[slot].store(0, Ordering::Relaxed);
         // bus mastering stays off until the driver asks for it
@@ -535,7 +535,8 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
+        // (a card, a disk, a screen that a driver announces outlives its process, with its bounded queues: the kernel's)
+        _ => crate::heap::kernel(|| ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg))),
     });
     einspeisen::after_call(b.slot, req);
     r

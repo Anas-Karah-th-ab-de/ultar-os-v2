@@ -173,6 +173,10 @@ before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (a
 - A vfork child shares the parent's memory map bookkeeping only through the address space; `brk`/`mmap` calls of
   the child before `execve` (not done by posix_spawn) are not reflected in the parent's counters.
 - `ultar-devd` still wakes once a second when the kernel refuses its event socket (counter file fallback).
+- The parent hears of the end of a process (`SIGCHLD`, `wait4`, `waitid`) when its written files, its locks and the
+  descriptors it had on their way are closed (`Proc::ended`, `proc::bury`; since 2026-12-25): a lock file is free, a file
+  complete when `waitpid` returns. Before, a scheduler closed them some time after: with 16 cores the next program found
+  the lock of the dead one now and then (`spawntest`, 2000 rounds).
 - The time a thread waits for a processor is booked from the moment it becomes ready (woken, preempted, created;
   `Proc::make_ready` sets `ready_at`) until the scheduler takes it (`Acct::delay`, `/proc/<pid>/schedstat` field 2);
   `wait4` gives the taken child's `rusage` (times, `ru_maxrss` – the most resident memory seen when a thread left a

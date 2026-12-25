@@ -314,7 +314,7 @@ pub fn dma_alloc(dev: DmaDev, n: usize) -> Option<u64> {
         crate::mem::free_run(a, n as u64);
         return None;
     }
-    crate::apic::without_interrupts(|| ALLOCS.lock().push(Alloc { addr: a, pages: n as u64, dev }));
+    crate::apic::without_interrupts(|| crate::heap::kernel(|| ALLOCS.lock().push(Alloc { addr: a, pages: n as u64, dev })));
     Some(a)
 }
 

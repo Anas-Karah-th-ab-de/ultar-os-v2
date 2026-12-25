@@ -20,6 +20,7 @@ faster (numbers: Design, 9).
 | `src/mem.rs`, `src/buddy.rs` (rewritten, English) | page allocator: buddy with merge, two zones (DMA below 4 GiB), single-page cache, per-page owner; kernel reserve; `alloc_page` with policy |
 | `src/slab.rs`, `src/heap.rs`, `src/trybuf.rs` | kernel heap on the page allocator: slabs (≤ 2 KiB), chunks (< 64 KiB), page runs; emergency heap; owner header; charge context, `scope`, `kernel`, `fallible`; `mem::try_vec`/`try_with_capacity`/`try_reserve`/`try_copy` |
 | `src/groups/` (`mod`, `tree`, `pids`, `stats`, `policy`, `files`) | group tree, counters, explicit limits, dynamic rules, choice of the victim, the `cgroup2`-style file tree |
+| `src/heap/inherit.rs`, `groups/tree.rs` (`settle`, `heir`, `hand_over`) | what a removed group left in shared tables goes to its parent group (Design 5, 2026-12-25) |
 | `src/groups/share.rs`, `src/prio.rs` | `cpu.weight`, `cpu.max`: whose thread the scheduler takes next, who stands still (Design 10) |
 | `src/syscall/pollset.rs` | `poll` and `select` without a bound of their own, their lists refusable |
 | `src/groups/high.rs`, `src/groups/reclaim.rs`, `src/memfd/clean.rs` | `memory.high`; taking back clean file pages and the ext4 cache before anybody is slowed down, refused or ended (Design 11) |
@@ -243,9 +244,21 @@ another group (at most 6 levels, 1024 groups).
   others; programs started by the kernel hold it, a cell is expected to drop every right (`~0`).
 * Moving a process counts its threads in the new group at once; memory already charged stays where it is until
   freed (as under Linux). No process can be placed directly in the root, `apps` or `cells`.
-* A removed group that still has memory charged (objects that outlived its processes, e.g. a file a
-  non-confined process left in the host's RAM layer) keeps its slot until that memory is freed; the ancestors
-  keep counting it. `/proc/ultar/gruppen` shows such groups (`reste`).
+* **A removed group gives its slot back at once** (2026-12-25), also when it left something. What lies in tables that
+  everybody shares – files in memory (a tmpfs, the host's RAM layer), their names, targets of links – goes to the
+  parent group (`groups::settle`, `heap/inherit.rs`): the owner in the header of each object, or in the page record of
+  a large one, is rewritten in place, nothing is copied. The ancestors counted it all the time, so no sum changes. It
+  happens at the end of the `rmdir`, and for a cell's group in the next pass of the scheduler. Only what other
+  processes still hold (an open file, a page they map) keeps the slot, until they let go: `/proc/ultar/gruppen` shows
+  such groups (`reste`, `reste-liste`). Before, a thousand services or cells that each left one small file in `/tmp`
+  used up the table, and nothing that needs a group could start.
+* What the kernel keeps for everybody never belonged to the reader: the checked blocks of a verified system partition
+  (`verity.rs`, at most 32 MiB and 2 MiB of its hash tree), group descriptors of an ext4, what a driver process
+  announces (`svcdev/pci.rs`) are the kernel's. On the G1 the removed groups of 14 services held 13 MiB, each the
+  blocks of its own program – a constant amount (21 such groups before and 20 after 20 app starts), but it hid real
+  remains.
+* `apps` and `cells` cannot take the last 128 free slots (`FOR_SERVICES`): whoever may start cells cannot keep a
+  service from getting its group.
 
 **Explicit limits** are exact for everything with policy: `memory.current` never exceeds `memory.max` through
 pages or buffers. Small forced objects are charged too; a process whose system call leaves its group above
@@ -472,8 +485,8 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
 * Memory is **not moved** with a process between groups (charged where it was allocated, like Linux).
   `unshare()` of namespaces does not create a group – only `clone` does.
 * `memory.max` cannot be set below the current use (`EBUSY`); there is no swap. At an explicit limit the kernel ends the process that faults, not "the largest of the group".
-* A file written by a process that is **not confined** into the host's RAM layer stays charged to the writer's
-  group after that group is removed (shown as `reste` in `/proc/ultar/gruppen`); a confined cell cannot do that.
+* A file in memory is charged to its writer's group, after that group is removed to the parent group: a program that
+  leaves files in `/tmp` uses up its branch, not its own share, once it ended. The quota of the tree bounds it.
 * The quota of the host's RAM layer is `T/4` for all hosts' writers together; no per-directory quota.
 * Sockets: the per-group share is fixed at 512; socket buffers follow the group's memory rules but have no own
   file in the tree. `SO_SNDBUF`/`SO_RCVBUF` unchanged (ignored).
@@ -483,8 +496,8 @@ QEMU `CI-KERN: ALLES OK` (175) and `APPS: ALLES OK` on `offen/2.5d-labor-autolog
   workloads; they are constants in `groups/policy.rs` / `mem.rs`.
 * Not tested in the gate: more than 4 processors; memory above 4 GiB beyond one
   boot with 6 GiB; nested cells (group below the starter's group – code path only); `cgroup2` mounted inside a
-  cell; threads (`CLONE_VM`) against `pids.max` (only processes); TCP under memory refusal; a group tree with
-  all 1024 slots in use; ext4 as writable root together with the quota. TCP under memory refusal is covered by
+  cell; threads (`CLONE_VM`) against `pids.max` (only processes); TCP under memory refusal; ext4 as writable root
+  together with the quota. TCP under memory refusal is covered by
   `zuteilfehler.sh` since 2026-12-06 (a segment the receiver had no memory for comes again after the sender's
   retransmission timeout – one segment per timeout, no fast retransmit).
 * `selftest::run` on real hardware runs `grenztest`, which fills memory on purpose (minutes on machines
@@ -503,7 +516,7 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
 
 ## Verification
 
-### What the tests cover (`grenztest`, sections `positiv | stuecke | grenzen | anteile | listen | angriffe | dynamik`)
+### What the tests cover (`grenztest`, sections `positiv | stuecke | grenzen | anteile | listen | reste | angriffe | dynamik`)
 
 * **Normal work is not disturbed**: 40 % of free memory (≤ 512 MiB) allocated, checked, freed, and free again;
   200 processes in sequence, 3 × 40 at once; pipe rules (64 KiB, `EAGAIN`, atomic ≤ 4096, short counts,
@@ -527,6 +540,10 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   10000 still runs; `cpu.max` 20 % of a core with more processes than cores, `cpu.stat`, a bound on the group above, a
   stopped group ends at once; `memory.high` 16 MiB slows a program down that takes 40, nobody is refused or ended, a
   slowed call has its result although signals come; nonsense is `EINVAL`; a new group inherits nothing from its slot.
+* **Remains** (`reste`, 2026-12-25): a program in a group of its own leaves files of every size (block, chunk and page
+  run of the heap), a renamed folder and a link in a tmpfs that outlives it; the group is removed, its slot free at once,
+  the parent group counts the files, their content is right, and after deleting them it holds nothing; 1200 groups one
+  after the other, each leaving a file; `cells` takes groups until `ENOSPC`, and a service still gets one.
 * **Lists** (`listen`): in a group filled up to 64 KiB, beside 24 programs with 100 KB of command line, a process with
   20000 epoll entries makes twelve calls that gather something (`fork`, `epoll_wait`, `poll`, `F_DUPFD`, `/proc` …): each works
   or answers `ENOMEM`, the program goes on, the group stays below its limit, and with room again all of them work. (The 64

@@ -24,6 +24,8 @@ use core::ptr::NonNull;
 use core::sync::atomic::{AtomicU64, Ordering};
 use linked_list_allocator::Heap;
 
+pub mod inherit;
+
 /// Requests of at least this size (with header) are page runs.
 pub const LARGE: usize = 64 * 1024;
 const HEADER: usize = 16;
