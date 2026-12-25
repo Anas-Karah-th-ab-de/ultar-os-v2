@@ -42,7 +42,7 @@ pub const SERVICES: [(&str, &str); 18] = [
 pub const ASLEEP: [&str; 3] = ["eapd", "apptestd", "taskd"];
 /// Services that go to rest in the run, and how long they wait for that here (seconds; the
 /// shipped files say a minute). Long enough to be seen running before (`rechte.rs`).
-pub const RESTING: [&str; 3] = ["btd", "mediad", "taskd"];
+pub const RESTING: [&str; 4] = ["btd", "mediad", "taskd", "volumed"];
 const PATIENCE: u32 = 10;
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");

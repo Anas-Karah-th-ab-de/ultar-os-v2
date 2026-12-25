@@ -4,28 +4,10 @@
 
 mod common;
 
-use common::page;
+use common::{distance, page};
 use std::time::Instant;
 use ultar_ocr::{Engine, Picture};
 use ultar_ui::tokens::ThemeKind;
-
-/// How many characters must be changed, added or removed to turn `a` into `b`.
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut row: Vec<usize> = (0..=b.len()).collect();
-    for (i, ca) in a.iter().enumerate() {
-        let mut last = row[0];
-        row[0] = i + 1;
-        for (j, cb) in b.iter().enumerate() {
-            let next = (last + usize::from(ca != cb))
-                .min(row[j] + 1)
-                .min(row[j + 1] + 1);
-            last = row[j + 1];
-            row[j + 1] = next;
-        }
-    }
-    row[b.len()]
-}
 
 #[test]
 fn a_page_with_latin_and_arabic_lines_is_read() {

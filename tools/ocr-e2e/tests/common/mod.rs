@@ -1,4 +1,5 @@
-//! Pages drawn with the system's own text renderer.
+//! Pages drawn with the system's own text renderer, and what was read of them.
+#![allow(dead_code)]
 
 use ultar_i18n::Lang;
 use ultar_ocr::Picture;
@@ -39,4 +40,22 @@ pub fn page(lines: &[&str], theme: ThemeKind) -> Picture {
         .flat_map(|p| [p[0], p[1], p[2]])
         .collect();
     Picture::new(image.width as usize, image.height as usize, rgb).unwrap()
+}
+
+/// How many characters must be changed, added or removed to turn `a` into `b`.
+pub fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut last = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let next = (last + usize::from(ca != cb))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            last = row[j + 1];
+            row[j + 1] = next;
+        }
+    }
+    row[b.len()]
 }

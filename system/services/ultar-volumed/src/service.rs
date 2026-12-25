@@ -60,8 +60,9 @@ pub struct VolumeService {
     /// What the next run must still know.
     pub(crate) memory: Memory,
     pub(crate) settings: StorageSettings,
-    /// The settings service answered (until then the schema defaults are used).
-    pub(crate) settings_known: bool,
+    /// How often the settings service was asked in vain; `None`: it answered (until then the
+    /// schema defaults are used).
+    pub(crate) unanswered: Option<u32>,
     /// What is being done with a drive or a disk (one thing at a time).
     pub(crate) doing: Doing,
 }
@@ -123,7 +124,7 @@ impl VolumeService {
             last: None,
             memory: Memory::default(),
             settings: StorageSettings::default(),
-            settings_known: false,
+            unanswered: Some(0),
             doing: Doing::default(),
         }
     }
