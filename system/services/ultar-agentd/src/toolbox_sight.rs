@@ -71,7 +71,11 @@ fn line(node: &Node) -> String {
     let mut words = one_line(&node.name);
     for more in [&node.value, &node.note] {
         let more = one_line(more);
-        if !more.is_empty() && more != words {
+        // (a note often starts with the name: "Start", "Start: pinned and recent apps")
+        let rest = more.strip_prefix(words.as_str());
+        if rest.is_some_and(|rest| !rest.starts_with(char::is_alphanumeric)) {
+            words = more;
+        } else if !more.is_empty() {
             let join = if words.is_empty() { "" } else { ": " };
             words = format!("{words}{join}{more}");
         }
@@ -350,6 +354,8 @@ mod tests {
         save.states = vec!["disabled".into()];
         let mut name = node("text_field", "Name");
         name.value = "Amal\nBeispiel".into();
+        let mut start = node("button", "Start");
+        start.note = "Start: angeheftete Apps".into();
         let mut size = node("cell", "12 KB");
         size.label = "Größe".into();
         let nodes = vec![
@@ -358,6 +364,7 @@ mod tests {
             name,
             node("password_field", "Kennwort"),
             save,
+            start,
             node("table_row", "a.txt"),
             size,
         ];
@@ -366,11 +373,13 @@ mod tests {
         assert_eq!(
             text,
             "== Formular\nNeue Rechnung\n[text] [button] falsch\n[text field] Name: Amal Beispiel\n\
-             [password field] Kennwort\n[button, disabled] Sichern\n[cell, of Größe] 12 KB"
+             [password field] Kennwort\n[button, disabled] Sichern\n\
+             [button] Start: angeheftete Apps\n[cell, of Größe] 12 KB"
         );
         assert_eq!(
             in_words(&text, "de"),
-            "Formular\nNeue Rechnung\n[button] falsch\nName: Amal Beispiel\nKennwort\nSichern\n12 KB"
+            "Formular\nNeue Rechnung\n[button] falsch\nName: Amal Beispiel\nKennwort\nSichern\n\
+             Start: angeheftete Apps\n12 KB"
         );
         // without a window the bar and the desktop are what there is
         assert_eq!(told(&[bar]), "== the bar\n[button] Start");
