@@ -1609,10 +1609,11 @@ fn make_dir(path: &str) -> Result<(), i64> {
     }
 }
 
-/// A symbolic link on a writable ext4 (the caller checked the view: only cells make them there).
-pub fn disk_symlink(path: &str, target: &str) -> bool {
+/// A symbolic link on a writable ext4 that belongs to `owner` (user, group); the caller asked whether it may be
+/// made there (`isolation/links.rs`).
+pub fn disk_symlink(path: &str, target: &str, owner: (u32, u32)) -> bool {
     let made = match ext4_target(path) {
-        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target)), Some(Ok(()))),
+        Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target, owner)), Some(Ok(()))),
         None => false,
     };
     if made {
@@ -1781,13 +1782,23 @@ pub fn read_all(path: &str) -> Option<Arc<Vec<u8>>> {
     }
 }
 
-/// Target of the symbolic link at `path` on a disk file system, without following it (`None` if the
-/// path is not a link). Parent directories must already be free of links (the path walker ensures that).
-pub fn disk_link(path: &str) -> Option<String> {
+/// Hands the symbolic link at `path` on a writable ext4 to `uid` and `gid` – the link, not what it leads to.
+pub fn set_link_owner(path: &str, uid: u32, gid: u32) -> bool {
+    let Some((i, rel)) = ext4_target(path) else { return false };
+    matches!(with_ext4(i, |x| x.set_link_owner(&rel, uid, gid)), Some(Ok(())))
+}
+
+/// Target, owner and group of the symbolic link at `path` on a disk file system, without following it (`None` if
+/// the path is not a link). Parent directories must already be free of links (the path walker ensures that).
+pub fn disk_link(path: &str) -> Option<(String, u32, u32)> {
     let m = MOUNTS.lock();
     let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match &best.1 {
-        Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
+        Mnt::Ext4(x, _) => {
+            let (target, uid, gid) = x.link_at(&path[best.0.len().min(path.len())..])?;
+            // (a drive of the person's: whose it was on another computer says nothing here, `disk_attr`)
+            Some(if best.0.starts_with("/media/") { (target, 0, 0) } else { (target, uid, gid) })
+        }
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) | Mnt::Gone => None,
     }
 }
