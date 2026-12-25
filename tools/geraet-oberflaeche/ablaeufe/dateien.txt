@@ -146,7 +146,7 @@ warte braucht zum Entpacken mehr Speicher :: 60
 foto zu-gross
 root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
 
-== 9.8b Packen als ZIP, als 7z mit Kennwort in Teilen und als tar.zst, danach entpacken und vergleichen (120 MB)
+== 9.8b Packen als ZIP, als 7z mit Kennwort in Teilen und als tar.zst, danach entpacken und vergleichen (108 MB)
 root cd /data/ultar/areas/documents/Dateiprobe/4-Packen && rm -rf reise-*
 oeffne files://documents/Dateiprobe/4-Packen
 warte Reise :: 30
@@ -180,7 +180,8 @@ klick 100,0 MB
 warte Die Teile heißen :: 10
 foto sieben
 klick =Packen #-1
-warte Das Archiv wurde erstellt :: 120
+# (7z schafft von Filmen etwas über 1 MB in der Sekunde)
+warte Das Archiv wurde erstellt :: 300
 weg Das Archiv wurde erstellt :: 30
 rechts Reise #1
 klick =Packen
