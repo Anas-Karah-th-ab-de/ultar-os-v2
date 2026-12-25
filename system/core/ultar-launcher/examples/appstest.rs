@@ -28,7 +28,7 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]
+//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--fremd]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
@@ -39,7 +39,8 @@
 //! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
 //! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
 //! dialogs run too, with one administrator (`appstest/asking.rs`). `--dienste`: those two and the services behind
-//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]).
+//! the apps for drives, phone, sound and camera, with a stand-in modem ([`BEHIND`]). `--fremd`: those two and the
+//! service for apps from other systems, with the Linux area at `<work>/data/foreign/linux`.
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -142,6 +143,11 @@ const BEHIND: [(&str, &str); 4] = [
         include_str!("../../../../rootfs/etc/ultar/services/camerad.toml"),
     ),
 ];
+/// The service for apps from other systems (`--fremd`).
+const FOREIGN: (&str, &str) = (
+    "foreign",
+    include_str!("../../../../rootfs/etc/ultar/services/foreign.toml"),
+);
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -189,6 +195,8 @@ struct Run {
     publisher: Option<PathBuf>,
     /// The part of the apps with their services.
     behind: bool,
+    /// The part of the apps from other systems.
+    foreign: bool,
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -518,7 +526,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste] [--fremd]"
         );
         return;
     };
@@ -535,6 +543,7 @@ fn main() {
         again: words.iter().any(|w| w == "--wieder"),
         publisher: value("--laden").map(PathBuf::from),
         behind: words.iter().any(|w| w == "--dienste"),
+        foreign: words.iter().any(|w| w == "--fremd"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),

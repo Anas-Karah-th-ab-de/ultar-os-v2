@@ -643,6 +643,8 @@ else
   else
     echo "FAIL  FOREIGN-APP-KERN"; tail -40 "$ALOG.out" || true; gate_failed
   fi
+  # and through the surfaces a person uses: Files, the system dialog, Settings (OFFEN-PLAN 2.20); with KVM, emulated it takes hours
+  [ ! -w /dev/kvm ] || IMG=out/ultar-kern-esp.img AREA=out/foreign-linux PARTS=fremd MEM=4096 bash tools/kern-test/apps-funktion.sh | brief || gate_failed
 fi
 # USB network (usb-net-e2e.sh): bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM is
 # skipped in QEMU (the driver, like Linux, picks the device's RNDIS configuration first).

@@ -19,7 +19,8 @@
 # "ok    FOREIGN-ANGRIFF: ALLES OK (…)" or "FAIL  FOREIGN-ANGRIFF".
 # OVERLAY=<dir>: files laid over the copy of the area (android-kern.sh STELLVERTRETER=1).
 # The area's files belong to root (make-linux-runtime.sh builds it with mmdebstrap as root): building it and
-# copying it onto the data disk with its owners runs through `sudo -n` when this script is not root (CI runner).
+# copying it onto the data disk with its owners (foreign-platte.sh) runs through `sudo -n` when this script is not
+# root (CI runner).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 AS_ROOT=()
@@ -67,21 +68,8 @@ for b in $PROGRAMS; do
   mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
 done
 # the data disk: the area as built (mousepad not installed; the service installs it) and the package
-mkdir -p "$WORK/data/foreign"
-"${AS_ROOT[@]}" cp -a "$AREA/linux" "$WORK/data/foreign/linux"
-[ -z "${OVERLAY:-}" ] || "${AS_ROOT[@]}" cp -a --no-preserve=ownership "$OVERLAY/." "$WORK/data/foreign/linux/"
 name=$(basename "$FILE")
-cp "$FILE" "$WORK/data/$name"
-# as on a device, the service's area and the package belong to root: the service runs as root without
-# FILE_ADMIN (no DAC override), so a directory owned by the runner's user would refuse its inbox (EACCES)
-"${AS_ROOT[@]}" chown 0:0 "$WORK/data/foreign" "$WORK/data/$name"
-size=$(( $("${AS_ROOT[@]}" du -sm "$WORK/data" | cut -f1) * 3 / 2 + 512 ))
-# every block group initialised (no uninit_bg/metadata_csum): the kernel's allocator takes free blocks
-# from initialised groups only, and `-d` fills the first ones
-"${AS_ROOT[@]}" mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 -d "$WORK/data" "$WORK/data.ext4" "${size}M"
-"${AS_ROOT[@]}" rm -rf "$WORK/data"
-python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
-rm -f "$WORK/data.ext4"
+OVERLAY="${OVERLAY:-}" bash tools/kern-test/foreign-platte.sh "$WORK/disk.img" foreign "$AREA" "$FILE"
 LOG="${LOG:-$WORK/foreign-app-kern.log}"
 if [ "${HAND:-0}" = 1 ]; then
   SHOT="${SHOT:-out/foreign-fenster/${name%%[-.]*}}"; mkdir -p "$(dirname "$SHOT")"
