@@ -113,12 +113,11 @@ fn a_flood_does_not_wait_in_memory() {
     let d = dir("strangers-flood");
     let own = dev(&d, "own", DeviceKind::Desktop, None);
     let loud = stranger(&own);
-    let text = "x".repeat(60_000);
+    let text = "x".repeat(50_000);
     let most = ROOM / text.len() + 1;
-    let sends = std::thread::spawn(move || {
-        let clip = Frame::Clip { seq: 1, text };
-        (0..2 * most).all(|_| loud.sender.send(&clip))
-    });
+    let clip = Frame::Clip { seq: 1, text };
+    assert!(loud.sender.send(&clip), "it fits a frame");
+    let sends = std::thread::spawn(move || (0..2 * most).all(|_| loud.sender.send(&clip)));
     let mut held = Vec::new();
     while let Ok(event) = own.rx.recv_timeout(Duration::from_secs(1)) {
         held.push(event);
