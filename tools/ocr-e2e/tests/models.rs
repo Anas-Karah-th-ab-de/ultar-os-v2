@@ -91,7 +91,7 @@ fn a_page_with_latin_and_arabic_lines_is_read() {
         for l in &lines {
             eprintln!(
                 "  {:.2} [{:.0},{:.0} {:.0}x{:.0}] {}",
-                l.sure, l.rect.x, l.rect.y, l.rect.w, l.rect.h, l.text
+                l.sure, l.strip.x, l.strip.y, l.strip.w, l.strip.h, l.text
             );
         }
         let read: Vec<&str> = lines.iter().map(|l| l.text.trim()).collect();

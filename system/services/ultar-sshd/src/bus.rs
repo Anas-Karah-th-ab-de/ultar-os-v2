@@ -265,6 +265,7 @@ mod tests {
                         w: 300,
                         h: 24,
                         sure: 93,
+                        ..TextLine::default()
                     };
                     Ok(TextReply {
                         outcome: TextOutcome::Lines(vec![l]),
