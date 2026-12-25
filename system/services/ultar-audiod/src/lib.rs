@@ -14,8 +14,10 @@
 pub mod aec;
 pub mod align;
 pub mod capture;
+pub mod cards;
 pub mod conn;
 pub mod device;
+mod devices;
 pub mod engine;
 pub mod inputs;
 pub mod mic_apps;

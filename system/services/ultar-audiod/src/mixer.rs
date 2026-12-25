@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use ultar_bus::messages::audio::{AudioOutcome, AudioState, Output};
+use ultar_bus::messages::audio::{AudioOutcome, AudioState, DeviceName, Output};
 use ultar_hal::HalError;
 use ultar_hal_linux::{Card, CardControls};
 
@@ -115,20 +115,20 @@ impl Mixer {
             present: true,
             volume_percent: self.hal.volume(card).unwrap_or(0),
             muted: self.hal.muted(card).unwrap_or(false),
-            output_name: card.name.clone(),
+            output: DeviceName::called(&card.name),
             output_id: Some(card.id.clone()),
             has_volume: card.playback.volume.is_some(),
         }
     }
 
-    /// The outputs.
+    /// The outputs, called as the driver calls them.
     pub fn outputs(&self) -> Vec<Output> {
         let active = self.active().map(|c| c.id.clone());
         self.cards
             .iter()
             .map(|c| Output {
                 id: c.id.clone(),
-                name: c.name.clone(),
+                name: DeviceName::called(&c.name),
                 active: active.as_ref() == Some(&c.id),
             })
             .collect()
@@ -196,6 +196,18 @@ impl Mixer {
     /// Keeps the chosen microphone (`None`: the service chooses); the service checks the id.
     pub fn set_input(&mut self, id: Option<String>) {
         self.saved.input = id;
+    }
+
+    /// The device kept as `old` is `new` now: the choice and its volume stay with it.
+    pub fn rename(&mut self, old: &str, new: &str) {
+        for chosen in [&mut self.saved.output, &mut self.saved.input] {
+            if chosen.as_deref() == Some(old) {
+                *chosen = Some(new.to_owned());
+            }
+        }
+        if let Some(level) = self.saved.levels.remove(old) {
+            self.saved.levels.insert(new.to_owned(), level);
+        }
     }
 }
 
