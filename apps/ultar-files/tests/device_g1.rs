@@ -7,6 +7,7 @@ use common::*;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_files::action::{Command, Target};
 use ultar_files::fs::{AreaId, Loc};
+use ultar_files::model::Dialog;
 use ultar_files::overview::Page;
 use ultar_files::service::{Closed, Mounted};
 use ultar_files::{App, Mode};
@@ -158,6 +159,41 @@ fn a_drive_is_never_called_by_the_kernels_name() {
     // the built-in disk has no "Eject"
     assert!(app.built().node(&Target::Eject(0)).is_some());
     assert!(app.built().node(&Target::Eject(1)).is_none());
+}
+
+/// The properties say where a file lies in the words of the window; until 25.12.2026 they showed its
+/// address, on a stick with the kernel's name in it (`files://removable/usb0-2048/Fotos`).
+#[test]
+fn the_properties_say_the_place_by_its_name() {
+    let r = root();
+    r.write("removable/usb0-2048/Fotos/a.txt", b"x");
+    let (mut app, fake) = app(&r, Mode::Window, Lang::De, Some("files://documents/"));
+    let drive = Mounted {
+        id: "kern:usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        kind: DriveKind::Usb,
+        label: "URLAUB".into(),
+        ..Mounted::default()
+    };
+    fake.borrow_mut().drive_states.push_back(vec![drive]);
+    app.poll().unwrap();
+    let on = |area, parts: &[&str]| {
+        let top = Loc::root(area);
+        parts.iter().fold(top, |l, part| l.child(part).unwrap())
+    };
+    let stick = on(AreaId::Drive("usb0-2048".into()), &["Fotos", "a.txt"]);
+    for (loc, place) in [
+        (stick, "URLAUB › Fotos"),
+        (on(AreaId::Documents, &["a b.pdf"]), "Dokumente"),
+    ] {
+        app.state.dialog = Some(Dialog::Properties(loc));
+        app.rebuild().unwrap();
+        let all = texts(&mut app);
+        assert!(all.iter().any(|t| t == place), "{place}: {all:?}");
+        let address = |t: &&String| t.contains("files://") || t.contains("usb0");
+        let seen: Vec<_> = all.iter().filter(address).collect();
+        assert!(seen.is_empty(), "{seen:?}");
+    }
 }
 
 /// OFFEN-PLAN 9.9b, 9.6a: an encrypted drive that is closed stands in the sidebar and on "This

@@ -32,6 +32,8 @@ pub fn bare(told: &str) -> String {
         Some((number, address, place)) if address.starts_with("files://") => {
             format!("[{number}] {} · {place}", file_name(address))
         }
+        // (a file found by its name; on a drive its address has the kernel's name of the drive)
+        _ if line.starts_with("files://") => file_name(line),
         _ => line.to_owned(),
     };
     let lines = told.lines().filter(|line| !to_the_model(line));
@@ -56,14 +58,14 @@ const USED_ON: usize = 96;
 
 /// What a step was used on, in short and for the person: the values of the call in the order
 /// its tool names them, a document by its name; of the rows of a table and the arguments of an
-/// office tool what stands in them. Names of fields, brackets and the office tool's own name
-/// are for the model.
+/// office tool what stands in them. Names of fields, brackets, the office tool's own name and the
+/// id of a drive (`kern:usb0-2048`) are for the model.
 pub fn used_on(call: &Call) -> String {
     let order = tools::find(&call.tool).map_or(&[][..], |tool| tool.args);
     let others = call.args.keys().filter(|name| !order.contains(&&***name));
     let mut words = Vec::new();
     for name in order.iter().copied().chain(others.map(String::as_str)) {
-        if name != "tool" {
+        if !["tool", "drive"].contains(&name) {
             values(call.arg(name), &mut words);
         }
     }
@@ -311,6 +313,9 @@ mod tests {
         assert_eq!(bare(found), "[1] Mein Brief.docx · ¶1\n    Frau Weber,");
         let page = "(source [1]: files://documents/a.pdf · 2)\npage 2 of 2:\nSumme: 129,50 EUR\n";
         assert_eq!(bare(page), "Summe: 129,50 EUR");
+        // files found by their names
+        let files = "files://removable/usb0-2048/Fotos/a%20b.pdf\nfiles://documents/c.pdf";
+        assert_eq!(bare(files), "a b.pdf\nc.pdf");
         let kept = "page two of it:\n[1] https://example.org/a · Titel\n3 passages: none";
         assert_eq!(bare(kept), kept);
     }
@@ -322,6 +327,7 @@ mod tests {
         let on = |tool: &str, args: &[(&str, &str)]| used_on(&Call::new(tool, args));
         let place = ("place", "files://documents/Mein%20Geld/ausgaben.xlsx");
         assert_eq!(on("open_app", &[("app", "files")]), "files");
+        assert_eq!(on("eject", &[("drive", "kern:usb0-2048")]), "");
         assert_eq!(
             on(
                 "sheet_write",

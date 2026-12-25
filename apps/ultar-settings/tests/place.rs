@@ -10,10 +10,12 @@ use ultar_bus::messages::filepick::{Choice, Picked, Purpose};
 use ultar_bus::messages::settings::{
     ItemInfo, ItemKind, PanelInfo, RiskInfo, ScopeInfo, SettingValue,
 };
+use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::Text;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
+use ultar_settings::service::system::Drive;
 use ultar_settings::view::{control_of, place_text, Control};
 use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
@@ -238,6 +240,54 @@ fn places_read_as_names() {
         ("/run/ultar/media/amal/STICK", "STICK"),
         ("/srv/models", "/srv/models"),
     ] {
-        assert_eq!(place_text(path, &tr), shown, "{path}");
+        assert_eq!(place_text(path, &[], &tr), shown, "{path}");
     }
+}
+
+/// The Ultar kernel mounts a drive below `/media` under a name of its own; the person reads the
+/// drive's label, or what it is and how big.
+#[test]
+fn a_place_on_a_drive_reads_as_the_drives_name() {
+    let tr = translator(Lang::De);
+    let drive = |folder: &str, name: &str, kind| Drive {
+        folder: folder.into(),
+        name: name.into(),
+        kind,
+        total_bytes: 32 << 30,
+        ..Drive::default()
+    };
+    let drives = [
+        drive("usb0-2048", "FOTOS", DriveKind::Usb),
+        drive("nvme0n1-2048", "", DriveKind::Disk),
+    ];
+    for (path, shown) in [
+        ("/media/usb0-2048/2026/Mai", "FOTOS › 2026 › Mai"),
+        ("/media/usb0-2048", "FOTOS"),
+        ("/media/nvme0n1-2048/llm", "Festplatte 32,0 GB › llm"),
+        // pulled out
+        ("/media/usb1-2048/llm", "USB-Speicher › llm"),
+    ] {
+        assert_eq!(place_text(path, &drives, &tr), shown, "{path}");
+    }
+}
+
+/// The row of a place asks what the drive is called when the place lies on one – and only then.
+#[test]
+fn the_row_of_a_place_on_a_drive_says_its_name() {
+    let world = world("/media/usb0-2048/Modelle");
+    world.borrow_mut().system.drives = Some(vec![Drive {
+        folder: "usb0-2048".into(),
+        name: "FOTOS".into(),
+        kind: DriveKind::Usb,
+        ..Drive::default()
+    }]);
+    let mut app = open(&world, Lang::De);
+    let texts = |app: &mut App| {
+        let all = app.ui.a11y_tree().into_iter();
+        let tr = app.ui.translator().clone();
+        all.map(|n| n.describe(&tr)).collect::<Vec<_>>()
+    };
+    let all = texts(&mut app);
+    assert!(all.iter().any(|t| t.contains("FOTOS › Modelle")), "{all:?}");
+    assert!(!all.iter().any(|t| t.contains("usb0")), "{all:?}");
 }
