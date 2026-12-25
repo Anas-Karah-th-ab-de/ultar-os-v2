@@ -15,10 +15,10 @@ pause 10
 # zwanzig Sekunden Last auf allen Kernen und auf der Platte: die Anzeige muss sie zeigen, danach steht sie in den Kurven
 root n=$(grep -c ^processor /proc/cpuinfo); (for i in $(seq $n); do (yes >/dev/null & p=$!; sleep 20; kill $p) & done; dd if=/dev/zero of=/data/ultar/last.bin bs=1M count=300; sync; rm -f /data/ultar/last.bin; wait) >/dev/null 2>&1 </dev/null &
 pause 8
-merke last Prozessor\s+(\d+)
+merke last Prozessor\D{1,30}(\d+)[,.]\d
 root? ^Last gesehen$ :: [ {last} -ge 80 ] && echo Last gesehen || echo "nur {last} %"
 pause 20
-merke ruhe Prozessor\s+(\d+)
+merke ruhe Prozessor\D{1,30}(\d+)[,.]\d
 root? ^wieder ruhig$ :: [ {ruhe} -lt {last} ] && echo wieder ruhig || echo "{last} % und danach {ruhe} %"
 foto kurven
 # die Liste steht still, solange der Zeiger darauf steht; danach rückt nach oben, was am meisten rechnet
