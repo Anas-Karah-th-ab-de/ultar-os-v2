@@ -253,7 +253,7 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
         DialogPurpose::MeshPairJoin => joined.map_or("", |p| p.name.as_str()),
         // the other device lists this one by its name: that is where the number goes
         DialogPurpose::MeshPairShow => m.state.as_ref().map_or("", |s| s.name.as_str()),
-        _ => m.open().map_or("", |p| p.name.as_str()),
+        _ => m.leaving().map_or("", |p| p.name.as_str()),
     };
     let text = |key: &str| Label::key_with(key, &[("name", name)]);
     match purpose {

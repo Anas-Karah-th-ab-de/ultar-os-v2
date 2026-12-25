@@ -85,6 +85,8 @@ seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Lin
   ist er weg. Nur ein angehefteter Text (höchstens 10) übersteht einen Neustart. Ein vertraulich kopierter Text (Kennwortfeld,
   Tresor) kommt nie hinein, bei Sperre wird nichts gelesen oder eingefügt. Das Recht dazu heißt `ui.clipboard-history`; die Hülle
   schickt den gewählten Eintrag mit `ClipboardPaste` an das Fenster, das die Tasten hat. Aus: `privacy.clipboard_history`.
+- **Die App ist zu, das Kopierte bleibt:** endet das Programm, aus dem zuletzt kopiert wurde, bietet die Hülle ihren Eintrag weiter an.
+  Ein vertraulich kopierter Text geht mit seinem Programm; ist der Verlauf aus, geht alles mit ihm.
 - **Fenstermenü (Alt+Leertaste, Rechtsklick auf die Titelleiste):** verschieben und Größe ändern mit den Pfeiltasten, immer oben,
   anordnen, anderer Arbeitsbereich oder Bildschirm, schließen.
 - **Andocken an eine Hälfte (Super+Pfeil, an den Rand ziehen):** ist die andere Hälfte frei, stehen in ihrer Mitte die übrigen Fenster
@@ -127,6 +129,9 @@ Die volle Browser-Engine hat ihre eigenen Schriften und findet Noto Color Emoji 
 
 Fremde Namen (Dateien, Titel, Geräte) stehen in jedem Text für sich (`text::isolate`). Zeichen, die die Schreibrichtung umkehren, fallen
 dabei weg: `Bild…gpj.exe` liest sich sonst wie `Bildexe.jpg`, in der Liste wie in jeder Rückfrage.
+Unsichtbare Marken (U+200E, U+200F, U+061C) bleiben in übersetzten Texten, vertauschen in einem Dateinamen aber dessen Teile
+(`exe.Bild.jpg` ist ein Programm). Darum zeigen „Dateien“, seine Rückfragen, die Dateiauswahl, die Arbeitsfläche, die Frage nach einer
+Datei von einem anderen Gerät und die Downloads des Browsers sie als � (`Label::name`, `text::plain_name`), ebenso Zeilenenden.
 
 ## Bekannte Lücken
 

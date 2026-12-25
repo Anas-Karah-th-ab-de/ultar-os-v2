@@ -11,7 +11,7 @@ use ultar_office::sheet_refs::{relocate, Axis, MAX_COLS, MAX_ROWS};
 use ultar_office::style::{Align, CellStyle};
 use ultar_ui::widgets::Label;
 
-/// Largest block pasted (more is cut off with a message).
+/// Largest block pasted (more is cut off with a message), and copied or filled in one go.
 const MAX_PASTE_CELLS: usize = 1_000_000;
 
 /// What the last copy took: the shown text (to recognise our own paste) and the cells with
@@ -120,9 +120,22 @@ impl Core {
 
     // ---------------------------------------------------------------- clipboard
 
-    /// Copies the selection; returns the text for the clipboard.
-    pub fn copy(&mut self) -> String {
+    /// The selection cut to the used area, if it is not too much for one go (then the status line
+    /// says so): one cell in the last corner of a sheet makes the used area as large as the sheet.
+    fn block(&mut self) -> Option<(u32, u32, u32, u32)> {
         let rect = self.used_rect();
+        let (r0, c0, r1, c1) = rect;
+        let cells = (u64::from(r1 - r0) + 1) * (u64::from(c1 - c0) + 1);
+        if cells > MAX_PASTE_CELLS as u64 {
+            self.say("sheet.too_many");
+            return None;
+        }
+        Some(rect)
+    }
+
+    /// Copies the selection; returns the text for the clipboard (`None`: it is too much).
+    pub fn copy(&mut self) -> Option<String> {
+        let rect = self.block()?;
         let (r0, c0, r1, c1) = rect;
         let sh = self.book.sheet();
         let cells = (r0..=r1)
@@ -139,15 +152,15 @@ impl Core {
             cells,
         });
         self.say("sheet.copied");
-        text
+        Some(text)
     }
 
-    /// Copies the selection and clears it.
-    pub fn cut(&mut self) -> String {
-        let text = self.copy();
+    /// Copies the selection and clears it (what could not be copied stays).
+    pub fn cut(&mut self) -> Option<String> {
+        let text = self.copy()?;
         self.clear_selection();
         self.say("sheet.cut");
-        text
+        Some(text)
     }
 
     /// Pastes text from the clipboard at the active cell: our own copy with formulas and
@@ -225,7 +238,9 @@ impl Core {
 
     /// Fills the first row (or column) of the selection into the rest.
     pub fn fill(&mut self, down: bool) {
-        let (r0, c0, r1, c1) = self.used_rect();
+        let Some((r0, c0, r1, c1)) = self.block() else {
+            return;
+        };
         let sh = self.book.sheet();
         let mut cells = Vec::new();
         if down {

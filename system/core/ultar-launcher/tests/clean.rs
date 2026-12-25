@@ -98,6 +98,12 @@ fn sign_in(stand_in: &Client) {
         .unwrap();
 }
 
+/// The clock of the launcher in this test: the files that come today are looked at in 60 days.
+fn in_sixty_days() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.unwrap().as_secs() + 60 * 86_400
+}
+
 /// The downloads area with an old and a fresh file of the person; their paths.
 fn downloads(world: &World) -> (PathBuf, PathBuf) {
     let dir = world.path("areas/downloads");
@@ -105,12 +111,13 @@ fn downloads(world: &World) -> (PathBuf, PathBuf) {
     let (old, fresh) = (dir.join("old.bin"), dir.join("fresh.bin"));
     std::fs::write(&old, b"old").unwrap();
     std::fs::write(&fresh, b"fresh").unwrap();
-    let long_ago = std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000 - 40 * 86_400);
+    // (the fresh one was written yesterday, by that clock)
+    let lately = std::time::UNIX_EPOCH + Duration::from_secs(in_sixty_days() - 86_400);
     std::fs::File::options()
         .write(true)
-        .open(&old)
+        .open(&fresh)
         .unwrap()
-        .set_modified(long_ago)
+        .set_modified(lately)
         .unwrap();
     (old, fresh)
 }
@@ -131,7 +138,7 @@ fn the_launcher_cleans_the_persons_downloads_when_switched_on() {
     let serving = {
         let (launcher, life) = (Arc::clone(&launcher), life.clone());
         let socket = world.path("launcher.sock");
-        std::thread::spawn(move || follow::serve(socket, launcher, life))
+        std::thread::spawn(move || follow::serve_by(in_sixty_days, socket, launcher, life))
     };
     sign_in(&stand_in);
     let (old, fresh) = downloads(&world);

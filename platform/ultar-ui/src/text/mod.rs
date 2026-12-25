@@ -160,6 +160,21 @@ fn unturned(text: &str) -> std::borrow::Cow<'_, str> {
     text.char_indices().filter(kept).map(|(_, c)| c).collect()
 }
 
+/// The name of a file as it stands in a list or a question. What nobody sees in a name but makes it
+/// read as another one shows as `\u{FFFD}`: a mark of direction (`\u{200F}Bild.jpg\u{200F}.exe` reads
+/// `exe.Bild.jpg`), the end of a line, a control character. Only for names: a translated text, and
+/// one that was put together, needs its marks.
+pub fn plain_name(name: &str) -> std::borrow::Cow<'_, str> {
+    let unseen = |c: char| {
+        let ends_line = matches!(c, '\u{2028}' | '\u{2029}');
+        c.is_control() || ends_line || shape::is_bidi_control(c)
+    };
+    match name.contains(unseen) {
+        true => name.replace(unseen, "\u{FFFD}").into(),
+        false => name.into(),
+    }
+}
+
 struct CachedLayout {
     text: Box<str>,
     style: TextStyle,

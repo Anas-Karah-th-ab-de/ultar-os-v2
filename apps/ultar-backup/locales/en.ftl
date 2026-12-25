@@ -97,3 +97,4 @@ backup.fault.damaged = The backup is damaged. Set up a new one, best on another 
 backup.fault.stopped = Cancelled
 backup.fault.busy = A backup is running already. Try again in a moment.
 backup.fault.files = Nothing could be written on this device, or the backup is damaged. “Check” shows whether it is whole.
+backup.fault.memory = There is too little free memory right now. Close some apps and try again.

@@ -31,6 +31,8 @@ pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
 pub mod fs_rw;
+#[path = "fs_times.rs"]
+pub mod times;
 #[path = "fs_turns.rs"]
 mod fs_turns;
 pub(crate) use fs_turns::Turns;
@@ -1276,19 +1278,21 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let m = MOUNTS.lock();
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
-        // a drive of the person's: whose a file was on another computer says nothing here – the files group has the
-        // owner's rights, as on FAT (`persons_drive`); before, nobody could store anything on a stick with ext4
-        Mnt::Ext4(x, true) if p.starts_with("/media/") => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| {
-            let mode = i.mode as u32;
-            (mode | mode >> 3 & 0o070, i.uid, FILES_GROUP)
-        }),
-        Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
+        Mnt::Ext4(x, rw) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| attr_of(&i, *rw && p.starts_with("/media/"))),
         // the installation medium's files (`Fat::overwrite`): root's and the installer's group, nobody
         // else's – the installer (uid 840) blackens the password of the remote installation's spec, and
         // on the installed system a stick left in does not show the spec to local users (N-16)
         Mnt::Fat(f) if f.overwrite => f.lookup(&path[p.len().min(path.len())..]).filter(|e| !e.0).map(|_| (0o100660, 0, crate::rawpart::INSTALLER_ID)),
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) | Mnt::Gone => None,
     }
+}
+
+/// Mode, owner and group of an inode; `drive`: of a drive of the person's that is written. Whose a file was on another
+/// computer says nothing here – the files group has the owner's rights, as on FAT (`persons_drive`); before, nobody
+/// could store anything on a stick with ext4.
+fn attr_of(i: &crate::ext4::Inode, drive: bool) -> (u32, u32, u32) {
+    let mode = i.mode as u32;
+    if drive { (mode | mode >> 3 & 0o070, i.uid, FILES_GROUP) } else { (mode, i.uid, i.gid) }
 }
 
 /// Store permission bits, owner and group on disk if `path` is a file or directory of a writable
@@ -1577,7 +1581,10 @@ pub fn mkdir(path: &str) -> bool {
 /// an error (`ENOSPC` without room, else `EIO`) – never a directory in memory instead: files in it
 /// would seem stored and were not.
 pub fn mkdir_res(path: &str) -> Result<(), i64> {
-    make_dir(path).inspect(|()| crate::ftime::entry(path))
+    make_dir(path).inspect(|()| {
+        crate::ftime::touch(path);
+        crate::ftime::entry(path);
+    })
 }
 
 /// The making itself ([`mkdir_res`]).
@@ -1670,6 +1677,7 @@ fn remove(path: &str) -> bool {
         return crate::groups::files::rmdir(path);
     }
     if tmpfs::discard(path) || tmpfs::discard(&alloc::format!("{path}/")) {
+        crate::ftime::beside(path);
         return true;
     }
     if let Some((i, rel)) = rw_target(path) {
@@ -1731,26 +1739,48 @@ fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     }
 }
 
-/// Moves a file within one writable ext4 file system by its name alone (`rename`): `None` when that is
-/// not possible there – another file system, no journal, the memory layer holds it – the caller copies.
+/// Moves a file within one writable file system by its name alone (`rename`): `None` when that is not
+/// possible there – another file system, no journal, the memory layer holds it, a FAT where somebody has the
+/// new name – the caller copies.
 pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
-    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
-    if i != j || RAM.lock().contains_key(old) {
+    if RAM.lock().contains_key(old) {
         return None;
     }
-    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
-    if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
-        crate::kprintln!("[fs] {old} -> {new}: {e}");
-    }
+    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;
     if done.is_ok() {
-        crate::ftime::renamed(old, new);
+        crate::ftime::forget(old);
+        crate::ftime::forget(new);
         crate::ftime::entry(old);
         crate::ftime::entry(new);
         tmpfs::discard(new);
         crate::bigfile::forget(old);
         crate::bigfile::forget(new);
     }
+    Some(done)
+}
+
+fn rename_on_ext4(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
+    if i != j {
+        return None;
+    }
+    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
+        crate::kprintln!("[fs] {old} -> {new}: {e}");
+    }
     Some(done.map_err(ext4_errno))
+}
+
+/// On a FAT or exFAT. (Until 25.12.2026 every file was copied: a film took minutes or did not fit in the memory, a
+/// backup was written twice.)
+fn rename_on_fat(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (rw_target(old)?, rw_target(new)?);
+    if i != j {
+        return None;
+    }
+    // (EEXIST: a file that has the new name cannot be replaced in one step, the copy leaves it whole until its
+    // successor is)
+    with_rw(i, |x| x.rename(&rel_old, &rel_new)).filter(|done| *done != Err(-17))
 }
 
 /// A hard link on one writable ext4 file system (`link`): `None` when not possible there (another
@@ -1788,15 +1818,6 @@ pub fn disk_ino_links(path: &str) -> Option<(u64, u64)> {
 /// The number (`st_ino`) of the entry at `path`: its inode's on ext4, else what the kernel keeps.
 pub fn number(path: &str) -> u64 {
     disk_ino_links(path).map_or_else(|| crate::perm::number(path), |(ino, _)| ino)
-}
-
-/// Modification time (seconds) an ext4 keeps for the file at `path`; `None` off ext4.
-pub fn disk_mtime(path: &str) -> Option<u64> {
-    if RAM.lock().contains_key(path) {
-        return None;
-    }
-    let (i, rel) = ext4_at(path)?;
-    with_ext4(i, |x| x.lookup(&rel).map(|(_, inode)| u64::from(inode.mtime)))?
 }
 
 /// ganzen Inhalt einer Datei lesen

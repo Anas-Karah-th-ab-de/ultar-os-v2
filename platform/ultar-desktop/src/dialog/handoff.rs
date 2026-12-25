@@ -71,7 +71,7 @@ fn offered(view: &mut View, root: NodeId, p: &AskHandoff, tr: &Translator) -> Re
     let column = view.ui.add(card, Flex::column())?;
     let strong = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     view.ui
-        .add(column, Text::new(Label::data(&what)).spec(strong))?;
+        .add(column, Text::new(Label::name(&what)).spec(strong))?;
     let line = Text::new(Label::data(&detail(p, tr))).spec(SMALL);
     view.ui.add(column, line.color(ColorRole::TextMuted))?;
     if p.draft {

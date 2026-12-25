@@ -110,13 +110,10 @@ fn sign_in(launcher: &Arc<Launcher>, state: &SessionState) {
 /// The daily clean-ups for the person in front (their id from `account.users`): only their
 /// regular files in the downloads area, what has been in their trash for long and old files in
 /// the caches of the apps, each once a day while it is switched on.
-fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>) {
+fn clean(launcher: &Launcher, user: &str, uids: &BTreeMap<String, u32>, now: u64) {
     let Some(uid) = uids.get(user).copied() else {
         return;
     };
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs());
     let removed = launcher.clean_downloads_due(uid, now);
     if removed > 0 {
         launcher
@@ -152,7 +149,7 @@ impl Front {
         self.due = state.user.is_some().then_some(state);
     }
 
-    fn work(&mut self, launcher: &Arc<Launcher>, uids: &BTreeMap<String, u32>) {
+    fn work(&mut self, launcher: &Arc<Launcher>, uids: &BTreeMap<String, u32>, clock: Clock) {
         let Some(user) = self.user.as_deref() else {
             return;
         };
@@ -162,7 +159,7 @@ impl Front {
         if let Some(state) = self.due.take() {
             sign_in(launcher, &state);
         }
-        clean(launcher, user, uids);
+        clean(launcher, user, uids, clock());
     }
 }
 
@@ -181,9 +178,23 @@ fn drain<T: ultar_bus::Topic>(sub: &Option<TypedSubscription<T>>, mut take: impl
     }
 }
 
+/// Seconds since 1970, as the clean-ups see them.
+pub type Clock = fn() -> u64;
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
 /// Keeps the launcher following the settings and the session at `socket` (again whenever
 /// the broker comes back) until `lifecycle` stops.
 pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
+    serve_by(now, socket, launcher, lifecycle);
+}
+
+/// [`serve`] by another clock: a test cannot have a file that came long ago.
+pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
     let mut front = Front::default();
     while !lifecycle.is_stopping() {
         let mut options = SessionOptions::named("ultar-launcher");
@@ -217,7 +228,7 @@ pub fn serve(socket: PathBuf, launcher: Arc<Launcher>, lifecycle: Lifecycle) {
                 break;
             }
             if read {
-                front.work(&launcher, &uids);
+                front.work(&launcher, &uids, clock);
             }
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }

@@ -47,7 +47,8 @@ impl App {
         let (fs, from) = (Arc::clone(&self.fs), loc.clone());
         self.between.text.card.start(move || {
             let p = picture_at(&fs, &from, EDGE).ok()?;
-            Some(Shot::from_rgba(p.width, p.height, &p.rgba))
+            let shot = Shot::from_rgba(p.width, p.height, &p.rgba);
+            Some(shot.of_file(from.name().unwrap_or_default()))
         });
         self.state.dialog = Some(Dialog::Text(loc));
     }

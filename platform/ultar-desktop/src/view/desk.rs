@@ -65,7 +65,7 @@ pub fn look_of(d: &Desktop, item: DeskItem, tr: &Translator) -> Option<(IconId, 
         }
         DeskItem::File(i) => {
             let file = d.places.files.get(i)?;
-            (desk_files::icon(file), Label::data(&file.name))
+            (desk_files::icon(file), Label::name(&file.name))
         }
     })
 }

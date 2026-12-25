@@ -30,6 +30,9 @@ pub struct Read {
     pub coding: Coding,
     /// The picture file.
     pub data: Vec<u8>,
+    /// A picture of a screen (a screenshot, what is on this device's own now): its text stands
+    /// level and never upside down.
+    pub screen: bool,
 }
 
 /// One line of text and where it is in the picture (pixels): the upright rectangle around it, and
@@ -199,7 +202,7 @@ pub fn table(lines: &[TextLine]) -> String {
 }
 
 impl Message for Read {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 impl Message for ReadReply {
     const VERSION: u16 = 1;
@@ -236,6 +239,7 @@ mod tests {
         let c = Read {
             coding: Coding::Png,
             data: vec![1, 2, 3],
+            screen: true,
         };
         assert_eq!(decode::<Read>(&encode(&c).unwrap()).unwrap(), c);
     }

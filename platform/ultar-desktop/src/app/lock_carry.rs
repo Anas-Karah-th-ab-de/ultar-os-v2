@@ -18,7 +18,7 @@ impl LockApp {
     }
 
     /// The name is typed: the password is next.
-    pub(super) fn to_secret(&mut self) {
+    pub(super) fn focus_secret(&mut self) {
         let view = self.surface.and_then(|id| self.host.view_mut(id));
         if let Some(view) = view {
             if let Some(field) = view.node(&Target::Password) {

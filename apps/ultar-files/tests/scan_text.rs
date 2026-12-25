@@ -6,6 +6,7 @@ mod common;
 
 use common::*;
 use std::sync::{Arc, Mutex};
+use ultar_bus::messages::ocr::Read;
 use ultar_files::action::{Command, Target};
 use ultar_files::model::Dialog;
 use ultar_files::{App, Mode};
@@ -56,8 +57,9 @@ fn shown(root: &Root, lang: Lang, answers: Vec<Result<Vec<TextLine>, TextError>>
     let uri = Some("files://documents");
     let (mut app, _) = app(root, Mode::Window, lang, uri);
     let answers = Mutex::new(answers.into_iter());
-    let reader: Arc<Reader> = Arc::new(move |picture: Vec<u8>| {
-        assert!(picture.len() > 100, "the picture goes with the question");
+    let reader: Arc<Reader> = Arc::new(move |asked: Read| {
+        let there = asked.data.len() > 100 && !asked.screen;
+        assert!(there, "the picture goes with the question, no screenshot");
         let next = answers.lock().expect("answers").next();
         next.unwrap_or(Err(TextError::Failed))
     });

@@ -361,7 +361,7 @@ fn the_person_switches_an_area_off_and_reads_and_forgets_what_the_helper_did() {
         (step.tool.as_str(), step.area),
         ("setting_set", Area::Settings)
     );
-    assert_eq!(step.detail, "key=appearance.dark, value=true");
+    assert_eq!(step.detail, "appearance.dark · true");
     assert_eq!(done.entries[1].steps[0].outcome, StepOutcome::NotAllowed);
 
     // only the Settings app forgets it

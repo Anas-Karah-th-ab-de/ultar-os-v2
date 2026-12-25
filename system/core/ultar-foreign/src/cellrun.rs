@@ -358,9 +358,9 @@ fn protect_proc(proc: &Path) -> Result<(), ()> {
 
 /// The options of a tmpfs of `size` bytes that belongs to the cell's root and in which the service, too,
 /// may make entries, through its group: until [`confine`] it is the service's own user that puts the
-/// nodes, the inbox and the old root there. On the Ultar kernel a tmpfs that names no owner is
-/// root's alone – no file of the person could be read or installed where the service runs as itself
-/// (a device; every test had it run as root).
+/// nodes, the inbox and the old root there. A tmpfs that names no owner belongs to who mounts it,
+/// on the Ultar kernel until 25.12.2026 to root alone – no file of the person could be read or
+/// installed where the service runs as itself (a device; every test had it run as root).
 fn shared(size: &str) -> String {
     format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())
 }

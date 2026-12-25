@@ -407,9 +407,75 @@ fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
     };
     let a = ask(&[read, read, r#"{"say":"129,50 EUR, on page 2 [1]."}"#]);
     assert_eq!(a.text.key, "agent.says_sources");
-    assert_eq!((words(&a).as_str(), a.steps.len()), ("129,50 EUR, on page 2 [1].", 1));
+    assert_eq!(
+        (words(&a).as_str(), a.steps.len()),
+        ("129,50 EUR, on page 2 [1].", 1)
+    );
     // a model without words even then: what was read, without what is for the model
     let b = ask(&[read; 4]);
     assert_eq!(b.text.key, "agent.says_sources");
     assert_eq!(words(&b), "page 2 of 2:\nTotal: 129,50 EUR");
+}
+
+/// The same with a section of the handbook: its title and short answer, not the whole of it
+/// with what is said to the model.
+#[test]
+fn a_model_that_only_looks_into_the_handbook_leaves_its_short_answer() {
+    struct Handbook;
+    impl Toolbox for Handbook {
+        fn run(&self, call: &Call) -> tools::Outcome {
+            crate::toolbox::BusTools::help(call.arg("topic"))
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    let help = r#"{"tool":"help","args":{"topic":"Warum habe ich keinen Ton?"}}"#;
+    let request = "Warum habe ich keinen Ton?";
+    let a = answer(
+        request,
+        Brain::Local,
+        &script(&[help; 4]),
+        &Handbook,
+        &open(),
+    );
+    assert_eq!(a.text.key, "agent.manual");
+    assert_eq!(a.text.args[0], TextArg::Verbatim("Kein Ton".to_owned()));
+}
+
+/// "Merk dir: …" says word for word what to keep: no model is asked. Everything else that
+/// begins like it is the model's to understand.
+#[test]
+fn a_note_said_outright_is_kept_without_a_model() {
+    let handbook = r#"{"tool":"help","args":{"topic":"door code"}}"#;
+    let ask = |request: &str| {
+        let (notes, model) = (Notes::default(), script(&[handbook, r#"{"say":"ok"}"#]));
+        let a = answer(request, Brain::Local, &model, &notes, &open());
+        let first = notes.0.borrow()[0].clone();
+        let asked = 2 - model.0.borrow().len();
+        (first, asked, a)
+    };
+    for (request, note) in [
+        (
+            "Merk dir: Der Code wechselt im Mai.",
+            "Der Code wechselt im Mai.",
+        ),
+        ("Remember: the rent is due", "the rent is due"),
+        ("تذكّر: الموعد يوم الأحد", "الموعد يوم الأحد"),
+    ] {
+        let (first, asked, a) = ask(request);
+        assert_eq!((first.tool.as_str(), first.arg("text")), ("remember", note));
+        assert_eq!(
+            (asked, a.brain, a.text.key.as_str()),
+            (0, Brain::Local, "agent.done")
+        );
+    }
+    for request in [
+        "Merk dir die offenen Apps als Arbeit.",
+        "Merk dir, dass der Code 4711 ist, und schick ihn an Mona",
+        "Merk dir:",
+    ] {
+        let (first, asked, _) = ask(request);
+        assert_eq!((first.tool.as_str(), asked), ("help", 2), "{request}");
+    }
 }

@@ -114,9 +114,14 @@ fn strip(area: &[usize], w: usize, s: &Shape, turn: f32) -> Strip {
 }
 
 /// The strips of `areas` (of a map `w` wide), each in the direction it runs, and the direction
-/// most of them have.
-pub fn strips(areas: &[Area], w: usize) -> (Vec<Strip>, f32) {
+/// most of them have. `level`: a picture of a screen, all of them stand level whatever they look
+/// like (a clock alone on it, the icons of a bar below each other).
+pub fn strips(areas: &[Area], w: usize, level: bool) -> (Vec<Strip>, f32) {
     let shapes: Vec<Shape> = areas.iter().map(|a| shape(a, w)).collect();
+    if level {
+        let upright = |(area, s): (&Area, &Shape)| strip(area, w, s, 0.0);
+        return (areas.iter().zip(&shapes).map(upright).collect(), 0.0);
+    }
     let page = common(&shapes);
     let lying = |(area, s): (&Area, &Shape)| {
         // (an axis has two ends: all lines of a page are read from the same side)

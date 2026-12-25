@@ -50,6 +50,8 @@ const PER_APP: &str = "notifications.app.";
 
 /// Settings of those panels with an effect: who follows them.
 pub const WIRED: &[(&str, &str)] = &[
+    // what the person's other devices call this one: the mesh follows it and tells them at once
+    ("sharing.device_name", "ultar-mesh"),
     // the developer access (ultar-sshd) refuses its screen, pointer and key commands without it
     ("sharing.remote_control", "ultar-sshd"),
     // the developer access itself: `ultar-sshd schalter` (rootfs services/sshd.toml) follows it

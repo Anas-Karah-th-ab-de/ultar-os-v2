@@ -10,7 +10,6 @@
 use crate::launcher::{lock, Launcher};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
 use ultar_bus::messages::settings::SettingValue;
 
 /// Setting: clean up the downloads folder daily.
@@ -26,6 +25,13 @@ const DAY: u64 = 86_400;
 /// 1 January 2020: an earlier time was written while the clock was not set and says nothing about
 /// the age of a file, which therefore stays.
 pub(crate) const CLOCK_SET: u64 = 1_577_836_800;
+
+/// Since when a file is as it is here (seconds since 1970): it was last written, or came, whichever
+/// is later. One that was unpacked, copied or moved here has the date it had elsewhere (`modified`)
+/// – and came today all the same (`changed`, which nobody can set).
+pub(crate) fn here_since(modified: i64, changed: i64) -> u64 {
+    u64::try_from(modified.max(changed)).unwrap_or(0)
+}
 
 /// Whose files a clean-up may take.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,9 +132,9 @@ fn is_vault(path: &Path) -> bool {
     name.is_some_and(|n| n.ends_with(".kdbx") || n.ends_with(".kdbx.bak"))
 }
 
-/// Removes the regular files in `dir` that are older than `days` days and belong to `owner`;
-/// returns how many were removed. `now` is seconds since 1970. The folder itself must be a
-/// real directory (a link planted there is refused); entries that are links, directories
+/// Removes the regular files in `dir` that are here for more than `days` days ([`here_since`]) and
+/// belong to `owner`; returns how many were removed. `now` is seconds since 1970. The folder itself
+/// must be a real directory (a link planted there is refused); entries that are links, directories
 /// or owned by someone else are left alone, and a file whose age is not known is kept.
 pub fn clean_downloads(dir: &Path, owner: Owner, days: u16, now: u64) -> usize {
     let Ok(meta) = std::fs::symlink_metadata(dir) else {
@@ -150,12 +156,8 @@ pub fn clean_downloads(dir: &Path, owner: Owner, days: u16, now: u64) -> usize {
         if !meta.is_file() || !owner.has(meta.uid()) || is_vault(&path) {
             continue;
         }
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(now, |d| d.as_secs());
-        if modified >= cutoff || modified < CLOCK_SET {
+        let since = here_since(meta.mtime(), meta.ctime());
+        if since >= cutoff || since < CLOCK_SET {
             continue;
         }
         if std::fs::remove_file(&path).is_ok() {
@@ -196,9 +198,14 @@ impl Launcher {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
-    use std::time::Duration;
+    use std::time::{Duration, UNIX_EPOCH};
 
-    const NOW: u64 = 1_700_000_000;
+    /// Long after the files of these tests were made: they came long ago, and their age is that of
+    /// their last change.
+    static NOW: std::sync::LazyLock<u64> = std::sync::LazyLock::new(|| {
+        let since = std::time::SystemTime::now().duration_since(UNIX_EPOCH);
+        since.unwrap().as_secs() + 1000 * DAY
+    });
 
     /// A fresh folder below the system temp directory (never a real path).
     fn folder(tag: &str) -> std::path::PathBuf {
@@ -212,7 +219,7 @@ mod tests {
     fn file(dir: &Path, name: &str, age_days: u64) -> std::path::PathBuf {
         let path = dir.join(name);
         std::fs::write(&path, b"data").unwrap();
-        let when = UNIX_EPOCH + Duration::from_secs(NOW - age_days * DAY);
+        let when = UNIX_EPOCH + Duration::from_secs(*NOW - age_days * DAY);
         std::fs::File::options()
             .write(true)
             .open(&path)
@@ -237,7 +244,7 @@ mod tests {
         let old = file(&dir, "old.bin", 40);
         let edge = file(&dir, "edge.bin", 30); // exactly 30 days: not older, kept
         let fresh = file(&dir, "fresh.bin", 2);
-        let gone = clean_downloads(&dir, mine(), 30, NOW);
+        let gone = clean_downloads(&dir, mine(), 30, *NOW);
         assert_eq!(gone, 1);
         assert!(!old.exists() && edge.exists() && fresh.exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -250,7 +257,7 @@ mod tests {
         let dir = folder("vault");
         let kept = ["Tresor.kdbx", "ALT.KDBX", "Tresor.kdbx.bak"].map(|n| file(&dir, n, 400));
         let old = file(&dir, "kdbx.zip", 400);
-        assert_eq!(clean_downloads(&dir, mine(), 30, NOW), 1);
+        assert_eq!(clean_downloads(&dir, mine(), 30, *NOW), 1);
         assert!(kept.iter().all(|p| p.exists()) && !old.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -270,7 +277,7 @@ mod tests {
         if root {
             std::os::unix::fs::chown(&other, Some(me() + 1), None).unwrap();
         }
-        let gone = clean_downloads(&dir, mine(), 30, NOW);
+        let gone = clean_downloads(&dir, mine(), 30, *NOW);
         // The old target goes; the link, the folder, its content and (as root) the other
         // owner's file stay. Without root the other file is ours and goes too.
         assert_eq!(gone, if root { 1 } else { 2 });
@@ -280,7 +287,7 @@ mod tests {
         assert!(!target.exists());
         // where the folder is one person's, what an app wrote as its own user is theirs too
         assert_eq!(
-            clean_downloads(&dir, Owner::InPlace, 30, NOW),
+            clean_downloads(&dir, Owner::InPlace, 30, *NOW),
             usize::from(root)
         );
         assert!(!other.exists() && sub.exists() && inside.exists());
@@ -295,10 +302,10 @@ mod tests {
         let old = file(&real, "old.bin", 40);
         let link = dir.join("downloads");
         symlink(&real, &link).unwrap();
-        assert_eq!(clean_downloads(&link, mine(), 30, NOW), 0);
+        assert_eq!(clean_downloads(&link, mine(), 30, *NOW), 0);
         assert!(old.exists(), "never through the link");
         // A missing folder is quiet too.
-        assert_eq!(clean_downloads(&dir.join("absent"), mine(), 30, NOW), 0);
+        assert_eq!(clean_downloads(&dir.join("absent"), mine(), 30, *NOW), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -311,20 +318,34 @@ mod tests {
             .write(true)
             .open(&path)
             .unwrap()
-            .set_modified(UNIX_EPOCH + Duration::from_secs(NOW + 10 * DAY))
+            .set_modified(UNIX_EPOCH + Duration::from_secs(*NOW + 10 * DAY))
             .unwrap();
-        assert_eq!(clean_downloads(&dir, mine(), 1, NOW), 0);
+        assert_eq!(clean_downloads(&dir, mine(), 1, *NOW), 0);
         assert!(path.exists());
         // With a larger window the same file is still not older than the cutoff.
         let old = file(&dir, "old.bin", 40);
-        assert_eq!(clean_downloads(&dir, mine(), 365, NOW), 0);
+        assert_eq!(clean_downloads(&dir, mine(), 365, *NOW), 0);
         assert!(old.exists());
-        assert_eq!(clean_downloads(&dir, mine(), 30, NOW), 1);
+        assert_eq!(clean_downloads(&dir, mine(), 30, *NOW), 1);
         assert!(!old.exists());
-        // written while the clock was not set: nobody knows how old it is
-        let undated = file(&dir, "undated.bin", NOW / DAY - 1);
-        assert_eq!(clean_downloads(&dir, Owner::InPlace, 30, NOW), 0);
-        assert!(undated.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Since the kernel keeps the dates of unpacked and copied files (25.12.2026) the date alone
+    /// says nothing about a download.
+    #[test]
+    fn a_file_of_an_old_date_that_came_today_stays() {
+        let dir = folder("came");
+        let photo = file(&dir, "photo.jpg", 3000);
+        let today = *NOW - 1000 * DAY;
+        assert_eq!(clean_downloads(&dir, mine(), 1, today + DAY / 2), 0);
+        assert!(photo.exists());
+        assert_eq!(clean_downloads(&dir, mine(), 30, today + 31 * DAY), 1);
+        assert!(!photo.exists());
+        assert_eq!(here_since(5, 7), 7);
+        assert_eq!(here_since(9, 7), 9);
+        // written and come while the clock was not set: nobody knows how long it is here
+        assert!(here_since(-3, 40 * DAY as i64) < CLOCK_SET && here_since(-3, -3) < CLOCK_SET);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

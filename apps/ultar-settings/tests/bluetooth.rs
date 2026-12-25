@@ -69,11 +69,12 @@ fn the_list_follows_a_search_and_pairs_a_found_device() {
     assert!(text.contains("app.settings.bt.searching"));
     assert!(app.view.node(Act::BtScan).is_some(), "the search switch");
 
-    // the service found devices: the next poll shows them, nearer and named first
+    // the service found devices: the next poll shows them, named first, else in its order, also
+    // when another one is louder just now
     world.borrow_mut().bt_devices = Some(vec![
         found("C0:BB:AA:00:00:D4/r", "", -50),
-        found("11:22:33:44:55:B2", "BT-Tastatur", -70),
         found("C0:BB:AA:00:00:C3/r", "BT-Maus", -60),
+        found("11:22:33:44:55:B2", "BT-Tastatur", -40),
     ]);
     world.borrow_mut().bluetooth = Some(state(true, 2, 3));
     app.poll().unwrap();

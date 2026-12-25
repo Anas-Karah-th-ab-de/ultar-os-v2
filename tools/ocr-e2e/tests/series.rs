@@ -181,7 +181,7 @@ fn read_series(mut dice: Dice) -> Option<Count> {
             let part = 0.5 + dice.below(40) as f32 / 100.0;
             picture = poor(&picture, part, &mut dice);
         }
-        let read = engine.recognize(&picture).unwrap();
+        let read = engine.recognize(&picture, false).unwrap();
         let read = in_rows(&read, picture.h, wanted.len());
         let lines = read.iter().zip(&wanted);
         lines.for_each(|(read, wanted)| count.add(read, wanted));
