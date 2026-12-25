@@ -93,6 +93,14 @@ pub struct SaeSide {
     pub running: Option<(Sae, Vec<u8>)>,
 }
 
+/// The scans the station asked for.
+#[derive(Default)]
+pub struct Scans {
+    pub count: usize,
+    /// The names the last one probed for.
+    pub probed: Vec<Vec<u8>>,
+}
+
 #[derive(Default)]
 pub struct Air {
     pub aps: Vec<Ap>,
@@ -109,13 +117,11 @@ pub struct Air {
     pub rsn_sent: Vec<Vec<u8>>,
     /// The server behind an access point with a sign-in.
     pub server: super::enterprise_tests::Server,
-    /// The names the last scan probed for.
-    pub probed: Vec<Vec<u8>>,
     /// The kernel has no station (its driver started again and lost the link silently).
     pub station_gone: bool,
     /// How the station hears its access point (`None`: -45 dBm).
     pub dbm: Option<i8>,
-    pub scans: usize,
+    pub scans: Scans,
     /// What the card was told to do beside connecting.
     pub told: Vec<(&'static str, bool)>,
 }
@@ -126,7 +132,7 @@ impl Air {
     /// What a scan reports of `ap`: a hidden one without its name unless it was probed for.
     pub fn seen_as(&self, ap: &Ap) -> Bss {
         let name = ultar_netproto::ie::ssid(&ap.bss.ies).unwrap_or_default();
-        if !ap.hidden || self.probed.contains(&name) {
+        if !ap.hidden || self.scans.probed.contains(&name) {
             return ap.bss.clone();
         }
         let mut bss = ap.bss.clone();
@@ -304,8 +310,8 @@ impl WifiDriver for FakeAir {
     }
     fn trigger_scan_for(&mut self, i: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        air.probed = ssids.to_vec();
-        air.scans += 1;
+        air.scans.probed = ssids.to_vec();
+        air.scans.count += 1;
         air.events.push_back(WifiEvent::ScanDone(i));
         Ok(())
     }
