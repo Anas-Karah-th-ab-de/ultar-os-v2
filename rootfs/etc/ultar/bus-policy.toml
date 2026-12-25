@@ -418,7 +418,7 @@ register  = ["ocr"]
 [[rule]]
 identity  = "system.netd"
 register  = ["net", "vpn"]
-publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in"]
+publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial", "net.ipv6", "net.wired_sign_in", "net.wifi_cards"]
 subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
