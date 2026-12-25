@@ -71,9 +71,9 @@ FILTER_LISTS="easylist.txt easyprivacy.txt" tools/release/web-pc.sh <Buildroot-A
 - `tools/release/web-check.sh <Bündel>` prüft das fertige Bündel mit seiner eigenen Engine: Karte statt leerer Seite, Zertifikate, Fragen und
   Formulare einer Seite, Tracking-Schutz, Heimnetz. Es läuft in einem eigenen Netz ohne Verbindung nach außen (als root oder mit
   Benutzer-Namensräumen) und endet mit `WEB-CHECK: OK`.
-- Das Bündel und der Browser im Abbild dürfen verschieden alt sein. Der Browser nimmt jeden Wirt ab Protokoll 3 (`ipc/messages.rs`) und verlangt
-  von einem älteren nichts, was der nicht kann. Ohne neues Bündel fehlt nur das Neue: Karten für Zertifikate und Meldungen zu Formularen
-  brauchen Protokoll 7.
+- Das Bündel darf älter sein als der Browser im Abbild, aber nicht neuer. Der Browser nimmt jeden Wirt ab Protokoll 3 (`ipc/messages.rs`) und
+  verlangt von einem älteren nichts, was der nicht kann; ein neueres Protokoll als sein eigenes lehnt er ab und zeigt dann keine Seite. Mit einem
+  alten Bündel fehlt nur das Neue: Karten für Zertifikate und Meldungen zu Formularen brauchen Protokoll 7.
 
 ## Ablauf: etwas zurückrufen
 
