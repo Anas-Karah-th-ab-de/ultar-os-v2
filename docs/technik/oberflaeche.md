@@ -157,9 +157,9 @@ baut eine eigene:
 | Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen |
 
 So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien, Datenträger, Einstellungen, Mitteilungen, Systemdialogen
-(Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle. Unverändert bleiben Namen in
-jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren Zeichen und übersetzte Texte: Die dürfen Marken
-tragen, darum geht nie ein ganzer Satz durch die Funktion.
+(Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle; der Helfer nennt Laufwerke
+und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren
+Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
 
 ## Bekannte Lücken
 
