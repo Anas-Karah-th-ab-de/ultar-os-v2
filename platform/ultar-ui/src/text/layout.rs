@@ -10,6 +10,9 @@ use unicode_linebreak::{linebreaks, BreakOpportunity};
 
 /// The character that marks cut-off text.
 pub const ELLIPSIS: char = '…';
+/// A line may be so much wider than its box (pixels): the same widths added up in another order,
+/// as when the box was measured, give a sum that is a hair smaller.
+const HAIR: f32 = 1.0 / 64.0;
 
 /// One glyph placed on its line.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -293,7 +296,7 @@ fn break_lines(
             continue;
         }
         let end = i + ch.len_utf8();
-        while shaped.width(start..end) > max && i > start {
+        while shaped.width(start..end) > max + HAIR && i > start {
             let emergency = shaped.cluster_start.get(i).copied().unwrap_or(false);
             let at = match last_break.filter(|b| *b > start) {
                 Some(b) => b,

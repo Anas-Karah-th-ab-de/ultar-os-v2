@@ -58,6 +58,10 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Höchstens 1024 Bereiche je Benutzer. Prüfung: `fdtest`.
+- Dateien, die der Kern macht (`/proc`, `/sys`, Gruppen), gehören dem, der sie öffnet: eigene Bytes je `open`, neu gemacht beim Lesen von
+  vorn (`ofile/made.rs`). Kein Programm sieht darin, was ein anderes gefragt hat, auch nicht über Zellen hinweg.
+- Gezählt werden die Last je Prozessor (`/proc/stat`) und Lesen, Schreiben und Zeit je Datenträger, Prozess und Gruppe
+  (`/proc/diskstats`, `/proc/<pid>/io`, `io.stat`). Davon lebt die Seite „Leistung“ der App Aufgaben.
 - Anders als Linux: `epoll` in `epoll` meldet nichts, und `mprotect` macht eine nur lesend geteilte Dateiabbildung nicht nachträglich
   schreibbar (`EACCES`).
 
@@ -91,6 +95,7 @@ der Zeitgeber und jede fertige Anfrage an eine Platte: Eine große Datei auf ein
 | Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
 | `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
 | ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
 | IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
 
 ## Grenzen

@@ -8,6 +8,7 @@
 //! only, calendar events of the person in front, the honest "no device" of the audio
 //! service and of sleep where the machine has none, a killed service restarted by init,
 //! the task service woken by the task manager's question with the load of every processor,
+//! services that go to rest and come back with the next call,
 //! signing out, and power off through `init.power` (every service ends with code 0). On the
 //! Ultar kernel also: no root process beyond the test and init, and every service with the user,
 //! rights and system call filter of its file (`/proc/ultar/rechte`).
@@ -36,6 +37,8 @@ mod load;
 mod nets;
 #[path = "rechte.rs"]
 mod rechte;
+#[path = "rest.rs"]
+mod rest;
 #[path = "setup.rs"]
 mod setup;
 #[path = "steps.rs"]

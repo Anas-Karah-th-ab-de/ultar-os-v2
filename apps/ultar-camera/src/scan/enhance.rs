@@ -39,9 +39,13 @@ fn levels(frame: &Frame, gray: bool) -> Frame {
         hist[usize::from(luma(p))] += 1;
     }
     let total = frame.w * frame.h;
-    let lo = f32::from(level(&hist, total, 0.02));
     // paper is the bulk of a page: what is brighter than most of it becomes white
-    let hi = f32::from(level(&hist, total, 0.70)).max(lo + 16.0);
+    let paper = f32::from(level(&hist, total, 0.70));
+    // writing is clearly darker, a page full of it or two words; without any the paper stays white
+    let dark = [0.02, 0.001].map(|share| f32::from(level(&hist, total, share)));
+    let writing = dark.into_iter().find(|v| *v < 0.8 * paper);
+    let lo = writing.unwrap_or(0.5 * paper);
+    let hi = paper.max(lo + 16.0);
     let stretch = |v: u8| (((f32::from(v) - lo) / (hi - lo)).clamp(0.0, 1.0) * 255.0) as u8;
     let mut rgb = Vec::with_capacity(frame.rgb.len());
     for p in frame.rgb.chunks_exact(3) {
@@ -146,5 +150,28 @@ mod tests {
         let p = gray.at(60, 80);
         assert!(p[0] == p[1] && p[1] == p[2]);
         assert_eq!(Tone::ALL.len(), 3);
+    }
+
+    /// A page with a word or none at all became black: the darkest fiftieth of it is paper.
+    #[test]
+    fn a_page_with_little_writing_stays_white() {
+        for word in [0, 20] {
+            // paper as a camera sees it, a little noise in it
+            let at = |i: u32| {
+                let (x, y) = (i % 200, i / 200);
+                let writing = (40..43).contains(&y) && (20..20 + word).contains(&x);
+                let v = if writing { 60 } else { 222 + (i * 7 % 9) as u8 };
+                [v; 3]
+            };
+            let rgb = (0..200 * 100).flat_map(at).collect();
+            let page = Frame::new(200, 100, rgb).unwrap();
+            for tone in Tone::ALL {
+                let page = enhance(&page, tone);
+                let paper = (0..200).map(|x| page.at(x, 80)[0]).min().unwrap();
+                assert!(paper > 225, "{tone:?} with {word}: paper is {paper}");
+                let ink = page.at(25, 41)[0];
+                assert_eq!(ink < 60, word > 0, "{tone:?}: {ink}");
+            }
+        }
     }
 }
