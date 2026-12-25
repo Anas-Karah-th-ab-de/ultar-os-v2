@@ -23,10 +23,10 @@ cp "$PCM_BIN/examples/pcmtest" "$WORK/pcmtest"; strip "$WORK/pcmtest" 2>/dev/nul
 mcopy -o -i "$WORK/esp.img" "$WORK/pcmtest" ::/bin/
 LOG="${LOG:-$WORK/usb-ton-e2e.log}"
 QARGS="-audiodev wav,id=snd,path=$WORK/out.wav -audiodev none,id=leer -device qemu-xhci,id=ton
-  -device usb-audio,audiodev=snd,bus=ton.0,port=1 -device usb-audio,audiodev=leer,bus=ton.0,port=2" \
+  -device usb-audio,audiodev=snd,serial=S-1,bus=ton.0,port=1 -device usb-audio,audiodev=leer,serial=S-2,bus=ton.0,port=2" \
   SMP="${SMP:-2}" MEM="${MEM:-512}" WAIT="${WAIT:-120}" timeout 300 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
   "/bin/pcmtest /dev/ultar/pcm-usb0 --output-only" \
-  "/bin/tonproz liste pcm-usb1 spielt=ja nimmt_auf=nein kennung=46f4:0002 hersteller=QEMU serie=1" \
+  "/bin/tonproz liste pcm-usb1 spielt=ja nimmt_auf=nein kennung=46f4:0002 hersteller=QEMU serie=S-2" \
   "zeige /proc/ultar/ton" > "$LOG" 2>&1 || true
 if ! grep -q "PCM: ALLES OK" "$LOG" || grep -qiE "kernel panic|PANIK" "$LOG"; then
   echo "FAIL  USB-TON"; grep -aE "PCM|uac|Tonkarte|xhci|FEHLER" "$LOG" | tail -25; exit 1
