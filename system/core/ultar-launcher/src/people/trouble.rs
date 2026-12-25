@@ -29,7 +29,7 @@ impl Trouble {
     pub(super) fn tell(&self, record: Record) -> Record {
         let mut record = record.word("step", self.step);
         if let Some((folder, name)) = &self.why.entry {
-            record = record.word("folder", *folder).id_or_invalid("entry", name);
+            record = record.word("folder", folder).id_or_invalid("entry", name);
         }
         record.count("errno", u64::from(number(&self.why.error)))
     }
