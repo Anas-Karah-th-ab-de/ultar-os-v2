@@ -17,6 +17,9 @@ pub const HEIGHT: usize = 48;
 /// The widths the model is prepared for; a line takes the narrowest that holds it.
 pub const WIDTHS: [usize; 4] = [160, 320, 640, 1280];
 
+/// So much of a strip's height is always read: whether an "o" is a capital its room says.
+const CLOSEST: f32 = 0.7;
+
 type Model = std::sync::Arc<TypedRunnableModel>;
 
 /// The model that reads lines, and its characters.
@@ -108,6 +111,8 @@ const JOINTS: &str = ":*./+-@_&=#~?%'";
 const COMMAS: &str = ",\u{66b}\u{66c}\u{60c}";
 /// Signs that belong to the number they touch: percent, dollar, euro, pound, degree.
 const UNITS: &str = "%$\u{20ac}\u{a3}\u{b0}";
+/// ... and those of them that are written after it: in an Arabic line they stand on its left.
+const AFTER: &str = "%\u{b0}";
 
 /// Which characters of an Arabic line, as it is seen from the left, keep their direction: Latin
 /// words and numbers (of either script) with what joins them and one space between two of them
@@ -127,7 +132,8 @@ fn upright(chars: &[char]) -> Vec<bool> {
     }
     for i in words.into_iter().filter(|i| chars[*i].is_ascii_digit()) {
         if let Some(l) = i.checked_sub(1).filter(|l| !up[*l]) {
-            up[l] = "+-".contains(chars[l]) || UNITS.contains(chars[l]);
+            let c = chars[l];
+            up[l] = "+-".contains(c) || UNITS.contains(c) && !AFTER.contains(c);
         }
         if let Some(c) = chars.get(i + 1).filter(|_| !up[i + 1]) {
             up[i + 1] = UNITS.contains(*c);
@@ -254,6 +260,8 @@ impl Reader {
 
     /// Reads the line in `strip` of `picture`: its characters as seen from the left.
     pub fn read(&mut self, picture: &Picture, strip: Strip) -> TractResult<Vec<Mark>> {
+        let longest = WIDTHS[3] as f32 / HEIGHT as f32;
+        let strip = crate::ink::close(picture, strip, CLOSEST, longest);
         let wide = (strip.w * HEIGHT as f32 / strip.h.max(1.0)).ceil() as usize;
         let width = WIDTHS
             .iter()

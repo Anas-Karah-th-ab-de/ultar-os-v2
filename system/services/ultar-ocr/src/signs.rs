@@ -9,14 +9,11 @@
 //! it stays as it was read. (Tried on 135 drawn numbers, blurred and shrunk like photos: 67 right
 //! as the model read them, 115 this way.)
 
+use crate::ink::{Ink, Piece, ROWS};
 use crate::picture::{Picture, Strip};
 use crate::read::{self, Mark};
 use std::ops::Range;
 
-/// Rows the line is looked at in.
-const ROWS: usize = 48;
-/// A piece with less ink than this (fields) is a speck.
-const SPECK: usize = 4;
 /// A piece lower and narrower than this part of a digit is a zero or a sign.
 const SMALL: f32 = 0.42;
 /// A stroke leans when its upper end stands so far to the right of its lower one (parts of a
@@ -30,98 +27,6 @@ const FAR: f32 = 1.35;
 const FREE: f32 = 0.3;
 /// How sure a sign is that was told by its shape.
 const TOLD: f32 = 0.9;
-
-/// The ink of a part of a line.
-struct Ink {
-    columns: usize,
-    /// Column after column, each from the top.
-    on: Vec<bool>,
-}
-
-impl Ink {
-    /// The ink of `part` (from, to: parts of the line's length) of the line in `strip`.
-    fn of(picture: &Picture, strip: &Strip, part: (f32, f32)) -> Ink {
-        let step = strip.h / ROWS as f32;
-        let columns = ((part.1 - part.0) * strip.w / step).ceil().max(1.0) as usize;
-        let light = |i: usize| {
-            let along = part.0 * strip.w + ((i / ROWS) as f32 + 0.5) * step;
-            picture.light(strip.at(along, ((i % ROWS) as f32 + 0.5) * step))
-        };
-        let all: Vec<f32> = (0..columns * ROWS).map(light).collect();
-        let mut sorted = all.clone();
-        sorted.sort_by(f32::total_cmp);
-        let at = |part: f32| sorted[((sorted.len() - 1) as f32 * part) as usize];
-        // most of it is ground: the ink is on the other side
-        let (low, ground, high) = (at(0.02), at(0.5), at(0.98));
-        let dark = high - ground < ground - low;
-        let half = (low + high) / 2.0;
-        Ink {
-            columns,
-            on: all.iter().map(|v| (*v < half) == dark).collect(),
-        }
-    }
-
-    fn column(&self, x: usize) -> &[bool] {
-        &self.on[x * ROWS..(x + 1) * ROWS]
-    }
-
-    /// The columns of `x` that have ink in the row `y`: the first and the last.
-    fn row(&self, x: &Range<usize>, y: usize) -> Option<(usize, usize)> {
-        let mut there = x.clone().filter(|x| self.column(*x)[y]);
-        let first = there.next()?;
-        Some((first, there.next_back().unwrap_or(first)))
-    }
-
-    /// The pieces of ink from the left: what blank columns part.
-    fn pieces(&self) -> Vec<Piece> {
-        let inked = |x: &usize| self.column(*x).contains(&true);
-        let columns: Vec<bool> = (0..self.columns).map(|x| inked(&x)).collect();
-        let pieces = runs(&columns).into_iter().filter_map(|x| {
-            let rows: Vec<bool> = (0..ROWS).map(|y| self.row(&x, y).is_some()).collect();
-            let parts = runs(&rows);
-            let y = parts.first()?.start..parts.last()?.end;
-            (x.len() * y.len() >= SPECK).then_some(Piece { x, y, parts })
-        });
-        pieces.collect()
-    }
-
-    /// How far a thin stroke leans to the right at its upper end, in columns; `None`: it is none.
-    fn lean(&self, p: &Piece, widest: f32) -> Option<f32> {
-        let middle = |y: usize| {
-            let (a, b) = self.row(&p.x, y)?;
-            ((b - a + 1) as f32 <= widest).then_some((a + b) as f32 / 2.0)
-        };
-        let middles: Vec<f32> = p.y.clone().map(middle).collect::<Option<_>>()?;
-        let n = (middles.len() / 4).max(1);
-        let mean = |m: &[f32]| m.iter().sum::<f32>() / n as f32;
-        Some(mean(&middles[..n]) - mean(&middles[middles.len() - n..]))
-    }
-}
-
-/// Where `on` is on without a break.
-fn runs(on: &[bool]) -> Vec<Range<usize>> {
-    let mut found: Vec<Range<usize>> = Vec::new();
-    for (i, _) in on.iter().enumerate().filter(|(_, on)| **on) {
-        match found.last_mut().filter(|r| r.end == i) {
-            Some(run) => run.end = i + 1,
-            None => found.push(i..i + 1),
-        }
-    }
-    found
-}
-
-/// A piece of ink: its columns, its rows, and the rows without a break.
-struct Piece {
-    x: Range<usize>,
-    y: Range<usize>,
-    parts: Vec<Range<usize>>,
-}
-
-impl Piece {
-    fn middle(&self) -> f32 {
-        (self.x.start + self.x.end) as f32 / 2.0
-    }
-}
 
 /// What a piece of ink is.
 #[derive(Clone, Copy, PartialEq, Debug)]

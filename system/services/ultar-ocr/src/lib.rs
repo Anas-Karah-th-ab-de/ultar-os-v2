@@ -21,6 +21,8 @@
 
 pub mod file;
 pub mod find;
+pub mod gaps;
+pub mod ink;
 pub mod lay;
 pub mod npu;
 pub mod numbers;
@@ -67,6 +69,9 @@ pub const MIN_SURE: f32 = 0.5;
 
 /// The Latin model's reading is taken unless it is this much less sure than the other's.
 const LATIN_BONUS: f32 = 0.05;
+/// So much of a strip's height is always read of a number: a digit is no small letter, it may fill
+/// the height.
+const DIGITS: f32 = 0.35;
 /// So many of the longest lines say whether the page is upside down.
 const ASKED: usize = 3;
 /// They are read from the other end as well when they are less sure than this ...
@@ -106,24 +111,32 @@ impl Engine {
         self.finder.on_npu()
     }
 
-    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone.
+    /// The Arabic line `marks` in `strip` with its numbers as they are read cut out alone, and the
+    /// words beside them as they are read without them.
     fn with_numbers(
         &mut self,
         picture: &Picture,
         strip: Strip,
-        mut marks: Vec<read::Mark>,
+        marks: Vec<read::Mark>,
     ) -> TractResult<Vec<read::Mark>> {
         let Some(latin) = self.latin.as_mut() else {
             return Ok(marks);
         };
-        // from the right: what is put in does not move the marks of the places before it
-        for gap in numbers::gaps(&marks, picture, &strip).iter().rev() {
+        let mut parts = Vec::new();
+        for gap in gaps::gaps(&marks, picture, &strip) {
             let part = strip.part(gap.cut.0, gap.cut.1);
+            let part = ink::close(picture, part, DIGITS, f32::INFINITY);
             let read = [latin.read(picture, part)?, self.reader.read(picture, part)?];
             // between Arabic digits the ink says more than the model
-            let signs = |number| signs::told(number, picture, &strip, gap.ink());
-            marks = numbers::put(marks, gap, read, signs);
+            let signs = |number| signs::told(number, picture, &strip, gap.ink);
+            parts.extend(numbers::found(&marks, &gap, read, signs));
         }
+        for words in numbers::beside(&marks, &parts) {
+            let part = strip.part(words.cut.0, words.cut.1);
+            let read = self.reader.read(picture, part)?;
+            parts.extend(numbers::surer(&marks, words, read));
+        }
+        let mut marks = numbers::put(marks, parts);
         numbers::one_alphabet(&mut marks);
         Ok(marks)
     }
