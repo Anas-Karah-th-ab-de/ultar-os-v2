@@ -133,7 +133,8 @@ fn an_old_series_has_the_same_days_from_wherever_it_is_looked_at() {
         let known = Rule::parse(rule, first).unwrap();
         let (begin, end) = (day(first), day(date(2031, 1, 1)));
         let all = known.days(begin, end);
-        assert!(all.len() > 5, "{rule}");
+        // (every third year has a 29th of February only every twelfth)
+        assert!(all.len() > 3, "{rule}");
         for from in [date(2001, 6, 6), date(2015, 3, 1), date(2024, 2, 29)] {
             let from = day(from);
             let later: Vec<_> = all.iter().filter(|d| **d >= from).copied().collect();
