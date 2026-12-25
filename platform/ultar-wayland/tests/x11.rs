@@ -28,7 +28,9 @@ fn text(path: &Path) -> String {
 
 /// The names of the X displays of this machine in the name space without files.
 fn displays() -> BTreeSet<String> {
-    let sockets = std::fs::read_to_string("/proc/net/unix").unwrap_or_default();
+    // (other programs give their sockets names that are no text)
+    let sockets = std::fs::read("/proc/net/unix").unwrap_or_default();
+    let sockets = String::from_utf8_lossy(&sockets).into_owned();
     let names = sockets.lines().filter_map(|l| l.split_once(" @/tmp/.X11-unix/"));
     names.map(|(_, n)| format!("/tmp/.X11-unix/{n}")).collect()
 }

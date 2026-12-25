@@ -29,6 +29,9 @@ mount -t tmpfs none "$area/dev"
 for n in null zero full random urandom; do
   : >"$area/dev/$n"; mount --bind /dev/$n "$area/dev/$n"
 done
+mkdir "$area/dev/pts"
+mount -t devpts -o newinstance,ptmxmode=0666,mode=620 none "$area/dev/pts"
+ln -s pts/ptmx "$area/dev/ptmx"
 mount -t proc proc "$area/proc"
 { cat "$area/etc/passwd"; echo app:x:20000:20000:app:/run/home:/bin/sh; } >"$run/passwd"
 { cat "$area/etc/group"; echo app:x:20000:; } >"$run/group"

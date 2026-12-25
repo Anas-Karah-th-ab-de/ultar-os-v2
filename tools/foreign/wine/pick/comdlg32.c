@@ -521,9 +521,17 @@ static HRESULT WINAPI d_Unadvise(IFileOpenDialog *i, DWORD cookie)
     return IFileDialog_Unadvise(d->own, cookie);
 }
 
+/* An item is made of a file that is there, and a new one to save into is not: it is there for that moment. */
 static HRESULT item_of(const struct dialog *d, IShellItem **item)
 {
-    return SHCreateItemFromParsingName(d->answer.paths, NULL, &IID_IShellItem, (void **)item);
+    const WCHAR *path = d->answer.paths;
+    HANDLE made = d->save ? CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, 0, NULL) : INVALID_HANDLE_VALUE;
+    HRESULT hr = SHCreateItemFromParsingName(path, NULL, &IID_IShellItem, (void **)item);
+    if (made != INVALID_HANDLE_VALUE) {
+        CloseHandle(made);
+        DeleteFileW(path);
+    }
+    return hr;
 }
 
 static HRESULT WINAPI d_GetResult(IFileOpenDialog *i, IShellItem **item)
