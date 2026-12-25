@@ -80,7 +80,7 @@ fn snapshot() -> SnapshotReply {
             tx_total: 1 << 20,
         }],
         disks: vec![Disk {
-            name: "nvme0".into(),
+            name: "nvme0n1".into(),
             read_per_s: 48_000_000,
             written_per_s: 6_300_000,
             read_total: 1 << 34,
@@ -535,10 +535,12 @@ fn the_performance_tab_shows_two_minutes_and_stays_where_it_was_scrolled() {
         let has = |what: &str| said.iter().any(|t| t.contains(what));
         if lang == Lang::En {
             assert!(has("at most 70.3% in the last two minutes"), "{said:#?}");
-            assert!(has("Received") && has("Disk nvme0") && has("8: "));
+            assert!(has("Received") && has("8: "));
+            assert!(said.iter().any(|t| t == "Disk"), "{said:#?}");
             assert!(has("in the graphics buffers of the programs"));
         }
         assert!(!said.iter().any(|t| t.contains("tasks.")), "{said:#?}");
+        assert!(!has("nvme"), "the kernel's word: {said:#?}");
         // nothing is wider than the window
         let nodes = app.ui.a11y_tree();
         assert!(nodes.iter().all(|n| n.rect.x >= -0.5));
@@ -568,12 +570,14 @@ fn a_new_reading_keeps_the_page_where_it_was_scrolled() {
     assert_eq!(top(&mut app), before);
     // a disk was put in: another card, the tab is built anew
     let mut stick = next.disks[0].clone();
-    stick.name = "usb0-0".into();
+    stick.name = "usb0".into();
     next.disks.push(stick);
     next.uptime_ms += 2000;
     fake.borrow_mut().snapshots = [next].into();
     app.refresh().unwrap();
-    assert!(read_out(&mut app).iter().any(|t| t == "Disk usb0-0"));
+    let said = read_out(&mut app);
+    assert!(said.iter().any(|t| t == "USB drive"), "{said:#?}");
+    assert!(!said.iter().any(|t| t.contains("usb0")), "{said:#?}");
 }
 
 #[test]

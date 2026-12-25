@@ -89,7 +89,7 @@ def meters(width):
         meter(L('الذاكرة', 'Memory'), pc('43.7'), L('7.0 غيغابايت مستخدمة من 16.0 غيغابايت', '7.0 GB of 16.0 GB in use'), graph(now('43.7', '57.0'), width, MEM)),
         meter(L('الرسوميات', 'Graphics'), pc('2.3'), L('312.0 ميغابايت في مخازن الرسوميات للبرامج', '312.0 MB in the graphics buffers of the programs'), graph(now('2.3', '42.0'), width, GPU)),
         meter(L('الشبكة eth0', 'Network eth0'), '', net, graph(net, width, IN, OUT, L('2.0 ميغابايت/ث', '2.0 MB/s'))),
-        meter(L('القرص nvme0', 'Disk nvme0'), L('مشغول بنسبة ', '') + pc('12.2') + L('', ' busy'), disk, graph(disk, width, READ, WROTE, L('500.0 ميغابايت/ث', '500.0 MB/s'))),
+        meter(L('قرص', 'Disk'), L('مشغول بنسبة ', '') + pc('12.2') + L('', ' busy'), disk, graph(disk, width, READ, WROTE, L('500.0 ميغابايت/ث', '500.0 MB/s'))),
         meter(L('مساحة التخزين: هذا الجهاز', 'Storage: This device'), '', L('300.0 غيغابايت متاحة من 512.0 غيغابايت', '300.0 GB free of 512.0 GB'), progress(L('مساحة التخزين', 'Storage'), 41)),
     ]
 
