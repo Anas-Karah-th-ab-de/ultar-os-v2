@@ -43,6 +43,8 @@
 set -eu
 
 fail() { echo "make-android-runtime: $*" >&2; exit 1; }
+# A TMPDIR of the caller is no folder inside the trees: configure stops there ("cannot guess build type"), package scripts, too
+chroot() { env -u TMPDIR chroot "$@"; }
 [ "$(id -u)" = 0 ] || fail "run as root"
 [ "$(uname -s)" = Linux ] || fail "Linux only"
 case " $(hostname -I 2>/dev/null) " in *" 194.62.29.64 "*) fail "not on the VPS" ;; esac
@@ -153,8 +155,7 @@ cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 set -eux
 # The caller's JAVA_HOME (sudo -E on a GitHub runner: temurin, not in this tree) made meson's jni
 # dependency point at missing headers: "jni.h: No such file or directory" in libandroid (DEMO-1, 20.12.2026).
-# Its TMPDIR is no folder of this tree either ("cannot guess build type")
-unset JAVA_HOME JDK_HOME TMPDIR
+unset JAVA_HOME JDK_HOME
 J=$1
 LIB=lib/$2   # the machine's library directory (x86_64-linux-gnu, aarch64-linux-gnu)
 touch /.stamp
