@@ -58,7 +58,16 @@ vorher() {
     # FAT und exFAT kennen keine Besitzer, der Kern merkt sie sich bis zum Abziehen: was root anlegt, wäre sonst schreibgeschützt
     [ "$(wc -c <"${m}personen-gross.txt")" = "$GROSS" ] && { eigen "${m}personen-gross.txt"; echo "$m" >"$W/stick"; break; }
   done 2>/dev/null
-  if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
+  if [ -s "$W/stick" ]; then ok "Stick: $(cat "$W/stick")"; umbenannt "$(cat "$W/stick")personen-gross.txt"
+  else nein "kein beschreibbarer Stick unter /media (für 9.15 und 11.23)"; fi
+}
+
+geschrieben() { awk '{ s += $10 } END { print int(s / 2) }' /proc/diskstats; } # KB, alle Datenträger seit dem Start
+umbenannt() { # bis 25.12.2026 schrieb der Kern auf FAT und exFAT die ganze Datei noch einmal
+  [ -z "$R" ] || return 0
+  sync; v=$(geschrieben); mv "$1" "$1.neu" && mv "$1.neu" "$1"; sync; n=$(($(geschrieben) - v))
+  if [ -f "$1" ] && [ "$n" -lt $((GROSS / 2048)) ]; then ok "zweimal umbenannt, $n KB geschrieben"
+  else nein "umbenannt, aber $n KB geschrieben (die Datei hat $((GROSS / 1024)) KB)"; fi
 }
 
 gespeichert() {
