@@ -96,6 +96,7 @@ Handy-Abbild; der Desktop hat dafür Ultar Office.
 |---|---|
 | Was verloren ginge | `docx::lossy_features` und `xlsx::lossy_features` nennen beim Öffnen jeden Teil, den das Modell nicht trägt. Die Tabelle zeigt ihn in einer eigenen Ansicht (Inhalte, Aussehen, was bleibt), aus der Leiste jederzeit wieder; das Dokument in einer Meldung |
 | Original | vor dem ersten Speichern als „….original.xlsx“ oder „….original.docx“ daneben. Ist dort kein Platz (einzeln übergebene Datei, `.xlsm`), fragt „Speichern“ nach einer neuen Datei |
+| Sehr lange Listen | ein Blatt zeigt höchstens 1 048 576 Zeilen und 16 384 Spalten. Eine CSV mit mehr wird ganz geöffnet und ganz als Text gespeichert, auch die Wiederherstellungskopie hält jede Zelle an ihrem Platz; als `.xlsx` (dort nennen sie andere Programme beschädigt) und zum Drucken ist sie „zu groß“ |
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0) |
 | Zeit am Gerät | `tools/kern-test/buero-zeit.sh proben` baut die Zeitprüfungen als Programme ohne Bibliotheken; am Gerät misst `sh geraet-medien.sh zeit` Öffnen, Rollen, Tippen und Speichern gegen die Vorgaben |

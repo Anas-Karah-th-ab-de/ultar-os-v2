@@ -3,18 +3,21 @@
 use super::*;
 use ultar_office::pdf::PdfDoc;
 
-fn printed(fill: impl FnOnce(&mut Sheet)) -> PdfDoc {
+fn job(fill: impl FnOnce(&mut Sheet)) -> Printed {
     let mut wb = Workbook::new();
     wb.sheets[0].name = "Plan".into();
     fill(&mut wb.sheets[0]);
-    let job = Printed {
+    Printed {
         wb,
         active: 0,
         names: Names::default(),
         title: "Costs".into(),
         lang: Lang::En,
-    };
-    PdfDoc::open(pdf(&job).expect("a PDF")).expect("readable")
+    }
+}
+
+fn printed(fill: impl FnOnce(&mut Sheet)) -> PdfDoc {
+    PdfDoc::open(pdf(&job(fill)).expect("a PDF")).expect("readable")
 }
 
 /// The words of a page without the spaces a viewer puts between glyphs.
@@ -144,6 +147,14 @@ fn pages_are_filled_in_order_and_nothing_is_lost() {
     // frozen ones that would fill the page are printed once, in their place
     assert_eq!(split(&[8.0, 4.0], 1, 10.0), [vec![0], vec![1]]);
     assert_eq!(split(&[25.0, 1.0], 0, 10.0), [vec![0], vec![1]]);
+    // more frozen rows than the sheet has (a file may name any number): no page of empty ones
+    assert_eq!(split(&[2.0, 4.0], 5, 100.0), [vec![0, 1]]);
     let empty = printed(|_| {});
     assert_eq!(empty.pages(), 1);
+}
+
+#[test]
+fn a_cell_behind_the_last_row_is_refused_before_anything_is_laid_out() {
+    let far = pdf(&job(|s| s.set(u32::MAX - 2, 0, "x"))).unwrap_err();
+    assert_eq!(far.kind(), io::ErrorKind::FileTooLarge);
 }
