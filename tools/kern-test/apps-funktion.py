@@ -1248,6 +1248,44 @@ def rings(m, wav):
     return f"{ended - before:.1f} s of ringtone at the sound card, silent after the call"
 
 
+def reader(m, wav):
+    """The screen reader with its real speech output (eSpeak NG in its cell, OFFEN-PLAN 1.5) at the card: it says that
+    it is on, then a single letter as it is typed (the program drops the last byte of its input: a letter alone would be
+    nothing), and is silent again when it is switched off."""
+    total = lambda: apps_geraete.heard(wav, None)  # noqa: E731
+
+    def silent(what):
+        for _ in range(20):
+            before = total()
+            m.pump(2)
+            if total() == before:
+                return before
+        raise Fehler(f"{what}: it does not stop speaking")
+
+    def said(what, do, least):
+        before = silent("before " + what)
+        do()
+        m.wait(f"{what}: nothing to hear at the sound card", lambda: total() >= before + least, 20)
+        return silent(what) - before
+
+    m.start("settings", "settings://appearance")
+    m.pump(2)
+    on = said("switched on", lambda: m.must("setze accessibility.screen_reader true"), 0.5)
+    field = said("the search field", lambda: m.key("ctrl+f"), 0.5)
+    letter = said("the letter a", lambda: m.key("a"), 0.1)
+    rest = m.sh("pidof espeak-ng")
+    m.must("setze accessibility.screen_reader false")
+    before = silent("switched off")
+    m.key("b")
+    m.pump(3)
+    if total() != before:
+        raise Fehler("it speaks although it is off")
+    m.stop("settings")
+    if rest:
+        raise Fehler(f"the speech output stays behind: {rest}")
+    return f"heard: that it is on {on:.1f} s, the search field {field:.1f} s, the letter a {letter:.1f} s; silent when off"
+
+
 def browser_sound(m):
     m.start("browser")
     m.key("ctrl+l")
@@ -1928,6 +1966,8 @@ def main():
                 "media", "files://media-music/ton.wav")))
             step(m, "ton", "phone", lambda: rings(m, prefix + "-ton.wav"))
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
+            m.ask("stop browser")
+            step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))

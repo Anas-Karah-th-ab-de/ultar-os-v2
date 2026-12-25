@@ -3,9 +3,11 @@
 // The sounds, dictionaries and voices of eSpeak NG inside the program itself (tools/sprachausgabe/baue-espeak.sh): linked
 // with `--wrap`, these functions take the place of the few calls the unmodified sources read files with. Only the names of
 // the table exist, read-only; nothing on the disk is opened. So the program speaks in a cell that has no file at all
-// (system/core/ultar-speech).
+// (system/core/ultar-speech). What the C library would look for on the disk or ask the kernel at its start, and does without
+// when there is no answer, is answered here too: a call the cell refuses would stand in the kernel's log at every line.
 #include <dirent.h>
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -48,6 +50,33 @@ FILE *__wrap_fopen(const char *name, const char *mode)
 	}
 	// (opened for reading only: the bytes are never written)
 	return fmemopen((void *)p->begin, p->end - p->begin, "r");
+}
+
+// no locale files: the plain locale stays, the texts are read as UTF-8 by eSpeak NG itself
+char *__wrap_setlocale(int category, const char *name)
+{
+	(void)category;
+	return name ? NULL : "C";
+}
+
+// where the program lies: only asked for libraries, there are none
+const char *__wrap__dl_get_origin(void)
+{
+	return (const char *)-1;
+}
+
+// the size of the stack for new threads: the program starts none
+int __wrap___getrlimit(int resource, void *limit)
+{
+	(void)resource;
+	(void)limit;
+	errno = ENOSYS;
+	return -1;
+}
+
+int __wrap___getrlimit64(int resource, void *limit)
+{
+	return __wrap___getrlimit(resource, limit);
 }
 
 struct folder {

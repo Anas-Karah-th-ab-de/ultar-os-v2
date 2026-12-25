@@ -2,7 +2,7 @@
 //!
 //! The screen reader and voice control speak with eSpeak NG (package `espeak-ng`, GPL: a program of
 //! its own, only its command line and the sound it writes are used,
-//! `docs/archiv/integration/ultar-reader.md`). This crate starts it for both:
+//! `docs/technik/oberflaeche.md`). This crate starts it for both:
 //!
 //! * which of its voices speaks a language, how fast, and signs by their names ([`Words`]);
 //! * the text goes in on standard input with a line end after it – the program takes the last byte

@@ -227,6 +227,15 @@ quelle = "https://busybox.net"
 textweg = "tools/vm/make-vmware.sh (usr/share/ultar/lizenzen/busybox)"
 
 [[teil]]
+name = "eSpeak NG (Sprachausgabe, eigenes Programm)"
+version = "1.52.0"
+art = "programm"
+ort = "abbild"
+lizenz = "GPL-3.0-or-later"
+quelle = "https://github.com/espeak-ng/espeak-ng/archive/refs/tags/1.52.0.tar.gz"
+textweg = "tools/sprachausgabe/baue-espeak.sh (usr/share/ultar/lizenzen/espeak-ng)"
+
+[[teil]]
 name = "GNU C Library (statisch in den Programmen, vom Baurechner)"
 art = "bibliothek"
 ort = "abbild"

@@ -133,8 +133,8 @@ const ASKING: [(&str, &str); 3] = [
     ),
 ];
 /// The services behind the apps that show nothing without them (`--dienste`): the drives, the phone
-/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server and the camera.
-const BEHIND: [(&str, &str); 4] = [
+/// (its modem is `modemdoppel`, tools/phone-e2e), the sound server, the camera and the screen reader.
+const BEHIND: [(&str, &str); 5] = [
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -150,6 +150,10 @@ const BEHIND: [(&str, &str); 4] = [
     (
         "camerad",
         include_str!("../../../../rootfs/etc/ultar/services/camerad.toml"),
+    ),
+    (
+        "reader",
+        include_str!("../../../../rootfs/etc/ultar/services/reader.toml"),
     ),
 ];
 /// The service for apps from other systems (`--fremd`).

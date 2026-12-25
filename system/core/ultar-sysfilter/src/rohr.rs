@@ -27,7 +27,9 @@ pub const ROHR: &[u16] = &[
     202, // futex
     218, // set_tid_address
     231, // exit_group
+    273, // set_robust_list
     318, // getrandom
+    334, // rseq
 ];
 
 #[cfg(test)]

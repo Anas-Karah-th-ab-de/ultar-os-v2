@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Baut die Sprachausgabe des Abbilds (OFFEN-PLAN 1.5) aus der unveränderten Quelle von eSpeak NG: ein festes Release, geprüft
-# mit SHA-256, statisch gebunden, mit den Stimmen für Arabisch, Deutsch und Englisch.
+# mit SHA-256, statisch gebunden (an wechselnder Adresse), mit den Stimmen für Arabisch, Deutsch und Englisch.
 #   Aufruf: tools/sprachausgabe/baue-espeak.sh [ZIEL]      Vorgabe: out/sprachausgabe
 #   ZIEL/bin/espeak-ng                das Programm: braucht keine Bibliothek und keine Datei, Laute und Wörterbücher sind darin
 #   ZIEL/lizenzen/espeak-ng/          Lizenztexte, QUELLE.txt, dieses Skript und eingebaut.c
 # eSpeak NG steht unter der GPL 3 oder neuer. Es läuft als eigenes Programm: Bildschirmleser und Sprachsteuerung geben ihm Text
-# und bekommen Ton, nichts davon ist in ein Programm von Ultar gebunden (docs/archiv/integration/ultar-reader.md).
+# und bekommen Ton, nichts davon ist in ein Programm von Ultar gebunden (docs/technik/oberflaeche.md).
 # Ohne MBROLA, libsonic, PulseAudio und Fäden: der Ton geht über den Tondienst. Braucht gcc, tar und curl; die Quelle wird in
 # ESPEAK_LAGER aufgehoben (Vorgabe: out/lager), ein zweiter Bau braucht kein Netz.
 set -euo pipefail
@@ -50,14 +50,14 @@ ENDE
 TEILE=(common mnemonics error ieee80 compiledata compiledict dictionary encoding intonation langopts numbers phoneme phonemelist
   readclause setlengths soundicon spect ssml synthdata synthesize tr_languages translate translateword voices wavegen speech
   espeak_api klatt)
-FLAGGEN=(-O2 -fno-exceptions -fwrapv -fstack-protector-strong -D_FORTIFY_SOURCE=2 "-ffile-prefix-map=$WERK=."
+FLAGGEN=(-O2 -fPIE -fno-exceptions -fwrapv -fstack-protector-strong -D_FORTIFY_SOURCE=2 "-ffile-prefix-map=$WERK=."
   -DLIBESPEAK_NG_EXPORT=1 "-DPATH_ESPEAK_DATA=\"$DATEN\"" -I"$WERK/config" -I"$Q/src/include" -I"$Q/src/include/compat"
   -I"$Q/src/ucd-tools/src/include" -I"$Q/src/libespeak-ng")
 uebersetze() { gcc "${FLAGGEN[@]}" -w -c "$1" -o "$WERK/bau/$2.o"; }
 for t in "${TEILE[@]}"; do uebersetze "$Q/src/libespeak-ng/$t.c" "$t"; done
 for t in "$Q"/src/ucd-tools/src/*.c; do uebersetze "$t" "ucd-$(basename "$t" .c)"; done
 uebersetze "$Q/src/espeak-ng.c" haupt
-BINDEN=(-static -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--build-id=none)
+BINDEN=(-static-pie -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--build-id=none)
 gcc "${BINDEN[@]}" -o "$WERK/werkzeug" "$WERK"/bau/*.o -lm  # liest seine Daten von der Platte: nur hier, um sie zu übersetzen
 
 # ---- die Daten: Laute und Betonung aller Sprachen (ein Satz), Wörterbücher und Stimmen nur der drei -------------------------
@@ -89,10 +89,10 @@ done < <(cd "$D" && find . -mindepth 1 -printf '%P\n' | LC_ALL=C sort)
 printf 'const struct part parts[] = {\n%s\n{0, 0, 0}};\n' "$reihen" >> "$T"
 echo '.section .note.GNU-stack,"",%progbits' >> "$B"
 gcc "${FLAGGEN[@]}" -Wall -c tools/sprachausgabe/eingebaut.c -o "$WERK/bau/eingebaut.o"
-gcc -c "$T" -o "$WERK/bau/tabelle.o"
+gcc -fPIE -c "$T" -o "$WERK/bau/tabelle.o"
 gcc -c "$B" -o "$WERK/bau/inhalt.o"
-gcc "${BINDEN[@]}" -Wl,--wrap=stat,--wrap=fopen,--wrap=opendir,--wrap=readdir,--wrap=closedir \
-  -o "$WERK/espeak-ng" "$WERK"/bau/*.o -lm
+ERSATZ=(stat fopen opendir readdir closedir setlocale _dl_get_origin __getrlimit __getrlimit64)
+gcc "${BINDEN[@]}" "${ERSATZ[@]/#/-Wl,--wrap=}" -o "$WERK/espeak-ng" "$WERK"/bau/*.o -lm
 strip "$WERK/espeak-ng"
 ! readelf -d "$WERK/espeak-ng" | grep -q NEEDED || fehler "das Programm braucht eine Bibliothek"
 
