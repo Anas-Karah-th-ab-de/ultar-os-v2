@@ -5,6 +5,7 @@ use super::{load_panels, set, Ctl, Outcome};
 use crate::service::Ports;
 use crate::state::{PendingPick, State};
 use crate::view::panel::{is_place_format, LIST_SEPARATOR};
+use ultar_bus::messages::agent::ACT_KEY;
 use ultar_bus::messages::filepick::{Picked, Purpose};
 use ultar_bus::messages::settings::{ItemKind, SettingValue};
 use ultar_ui::event::ActionKind;
@@ -91,7 +92,9 @@ fn item(c: &mut Ctl<'_>, index: usize, node: NodeId, kind: ActionKind) -> Outcom
 }
 
 /// After a row was stored: the panels read again; the developer option "show planned
-/// settings" shows or hides the planned rows at once.
+/// settings" shows or hides the planned rows at once. A switch changes in place; the page is
+/// built again only where it says the same a second time: "what the helper may do" above the
+/// rows of Assistant.
 fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
     if out.toast.is_some() {
         return out;
@@ -104,7 +107,10 @@ fn stored(c: &mut Ctl<'_>, key: &str, out: Outcome) -> Outcome {
             ..out
         };
     }
-    out
+    Outcome {
+        rebuild: out.rebuild || key == ACT_KEY,
+        ..out
+    }
 }
 
 /// What a place row asks of the picker: a file or a folder, and whether the setting is a

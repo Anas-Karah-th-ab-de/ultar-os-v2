@@ -85,6 +85,7 @@ pub fn see_body(model: &str, system: &str, prompt: &str, jpeg: &[u8], max_tokens
         ],
         "max_tokens": max_tokens,
         "stream": false,
+        "chat_template_kwargs": {"enable_thinking": false},
     })
 }
 
@@ -366,8 +367,8 @@ impl Backend {
             body["response_format"] = json!({"type": "json_object"});
             body["temperature"] = json!(0);
         }
-        // `llama-server` in place of the system's model service reads this (that one switches
-        // thinking off for JSON by itself)
+        // a model that thinks aloud answers at once: what it thinks is part of no answer here,
+        // and would only use up the time and the words of the answer (OFFEN-PLAN 5.1e)
         body["chat_template_kwargs"] = json!({"enable_thinking": false});
         let path = "/v1/chat/completions";
         let mut reply = self.send("POST", path, &body.to_string(), until)?;

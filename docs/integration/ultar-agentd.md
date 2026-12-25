@@ -538,10 +538,21 @@ in einer Anfrage aus, bleiben die getanen Schritte in der Antwort, und die klein
 obendrauf (vorher konnte derselbe Befehl zweimal laufen und die Schritte fehlten in der Antwort). „Stopp“ beendet mit
 `llm.cancel` auch die Rechnung im Modell-Dienst.
 
-**Nachdenken abschalten:** `ultar-llm` erkennt ein laut denkendes Modell an seiner Chat-Vorlage statt am Namen `qwen3`
-(`engine::without_thinking`: leerer `<think>`-Block, auch bei DeepSeek-R1-Abkömmlingen und SmolLM3; ein schon offener
-Block wird nur geschlossen; gpt-oss: Antwortkanal). Was trotzdem vor `</think>` steht, zählt nicht als Antwort und löst
-kein Werkzeug aus (`model::read`).
+**Laut denkende Modelle (`ultar-llm` `thoughts.rs`, 25.12.2026):** Ob und mit welchen Marken ein Modell laut denkt, steht in
+seiner Chat-Vorlage, nicht in seinem Namen: `<think>` (Qwen, DeepSeek, GLM, SmolLM3, Kimi K2, Hunyuan …), `[THINK]`
+(Mistral), Kanäle (gpt-oss), `<|channel>thought` (Gemma 4), `<|START_THINKING|>` (Cohere), Solar Open, Seed-OSS, MiniMax M3 –
+die Marken, an denen das mitgelieferte llama.cpp sie erkennt. Zwei Stufen:
+
+- *Gar nicht denken:* bei JSON, `/no_think` und `"chat_template_kwargs": {"enable_thinking": false}` (schickt `ultar-llm-bus`
+  immer) steht die Denkphase schon leer im Prompt, in der Form der eigenen Vorlage; eine offene wird nur geschlossen.
+- *Trotzdem gedacht:* Was vor der Antwort zwischen den Marken steht, kommt weder in der ganzen Antwort noch im Strom an
+  (`Thoughts`); mitten in der Antwort bleibt `<think>` stehen, wenn jemand danach fragt. Geht der Fragende währenddessen,
+  hört die Rechnung auf. Ein fertiger Prompt (`/v1/completions`) bekommt den Text, wie das Modell ihn schreibt.
+
+Als zweite Sperre zählt für den Helfer nichts, was vor `</think>` steht, und löst kein Werkzeug aus (`model::read`).
+Geprüft: `ultar-llm` `thoughts_tests.rs` (Ausgaben in der Form, die die Parser von llama.cpp lesen – nicht aufgezeichnet) und
+`tests/faults.rs` am echten Dienst mit der Testmaschine `mock:think`. **Offen:** ein Lauf mit einer Modelldatei, die laut
+denkt und kein Qwen ist; Gemma 4 bekommt den Verlauf in der ChatML-Form, weil llama.cpp ohne Jinja seine Vorlage nicht kennt.
 
 ### Stopp, Gefahrenklasse, Inkognito
 

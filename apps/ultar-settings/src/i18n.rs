@@ -308,8 +308,10 @@ mod tests {
         match label(&text, &tr) {
             Label::Key { key, args } => {
                 assert_eq!(key, "devd.x");
-                let names: Vec<&str> = args.iter().map(|(name, _)| name.as_ref()).collect();
+                // every value under both names: `{a}` of these pages, `{arg0}` of the services
+                let names: Vec<&str> = args.iter().map(|(name, _)| name.as_str()).collect();
                 assert_eq!(names, ["a", "arg0", "b", "arg1", "c", "arg2"]);
+                assert!(args.chunks(2).all(|same| same[0].1 == same[1].1));
             }
             Label::Data(_) => panic!("expected key"),
         }
