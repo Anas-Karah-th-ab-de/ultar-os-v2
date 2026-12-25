@@ -1008,7 +1008,7 @@ after anything that changes the area.
 | readers, service, launcher | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus` | `test result: ok` |
 | Windows end to end (root, real cells) | `tools/foreign/windows-e2e.sh [OUT]` | `FOREIGN-WINDOWS-E2E: ALLES OK` |
 | the installation from the area's sources behind the barrier (QEMU) | part of `foreign-e2e.sh` (`foreign-quelle.sh` makes a small archive, `foreigntest --sources`; `QUELLEN=0` skips) | `FOREIGN: sources-… ok` |
-| Wine on the Ultar kernel (QEMU) | `AREA=OUT DEB= tools/kern-test/foreign-e2e.sh` | `FOREIGN: windows-programs ok` (today: `FEHLT`, see below) |
+| Wine on the Ultar kernel (QEMU) | `AREA=OUT DEB= MEM=2700 tools/kern-test/foreign-e2e.sh` | `FOREIGN: windows-programs ok`, `FOREIGN: ALLES OK` (since 2026-12-24, `docs/integration/kern-wine.md`) |
 
 The end to end builds the area with `COMPONENTS=windows` and, for the test only, `TEST_EXTRA="xvfb
 x11-apps"` (an X server inside the cell for a screenshot – the real display is the bridge), downloads

@@ -74,8 +74,8 @@ prefix() {
     fresh=0
     if [ ! -s "$state/program" ]; then rm -rf "$WINEPREFIX"; from_template && fresh=1; fi
     if [ "$fresh" = 0 ]; then
-      # what counts is the prefix, not the code: on the Ultar kernel wineboot ends with 1 after
-      # it made a whole one (docs/integration/kern-wine.md)
+      # what counts is the prefix, not the code: a program Wine starts on the way may fail and leave
+      # a whole one behind (docs/integration/kern-wine.md)
       wineboot -i >/dev/null 2>&1
       code=$?
       "$WINESERVER" -w
