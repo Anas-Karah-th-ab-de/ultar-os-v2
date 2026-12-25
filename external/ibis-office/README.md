@@ -110,7 +110,8 @@ offered. In the other direction a document of the phone's `doc` or `sheet` opens
   (`IBIS_DIST_MIRROR`, `patches/forks/gpui-pre`: menus, toolbars, panels, status bar; a document's own view, the
   rulers, the sheet's tabs, the zoom slider and text fields keep their direction). Checked on pictures of the windows and
   menus, the settings dialog and the side panes (`pruefung/tour.sh`); dragging (splitters) was not tried.
-  German words (`i18n/de`) the same way, laid out from the left.
+  German words (`i18n/de`) the same way, laid out from the left. They follow the system's rules for texts
+  (`docs/ENTWICKLUNG.md`: „du“, „Verwalter“), checked by `pick/tests/texts.rs`.
 - Links in a document are not opened (the app has no network and starts no other app): the address is put on the
   clipboard and a notification says so.
 - On the Ultar kernel it runs in QEMU (`tools/kern-test/office-kern.sh`: the program answers, the window with a

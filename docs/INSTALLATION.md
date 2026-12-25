@@ -1,6 +1,6 @@
 # Installation, Update und Wiederherstellung
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Anwender, Administratoren, Support
+Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Anwender, Verwalter, Support
 
 > **Vor der Installation Daten sichern.** Bei der Wahl „ganzer Datenträger“ wird die Zielplatte vollständig überschrieben.
 > Bewahre den 48-stelligen Wiederherstellungsschlüssel getrennt vom Gerät auf. Ohne PIN oder Passphrase und ohne diesen Schlüssel

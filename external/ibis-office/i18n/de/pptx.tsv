@@ -288,7 +288,7 @@ pptx.chrome.end-arrow	Pfeilende
 pptx.chrome.dashed	· Gestrichelt
 pptx.chrome.fill-line	Füllung und Linie
 pptx.chrome.slide-size	Foliengröße
-pptx.crop-panel.enter-finite-numbers-left-right	Geben Sie endliche Zahlen ein; die Summen von links und rechts sowie von oben und unten müssen jeweils unter 100 % liegen.
+pptx.crop-panel.enter-finite-numbers-left-right	Gib endliche Zahlen ein; die Summen von links und rechts sowie von oben und unten müssen jeweils unter 100 % liegen.
 pptx.crop-panel.keeps-picture-frame-negative	Behält den Bildrahmen bei. Negative Werte fügen Ränder hinzu.
 pptx.crop-panel.left-percent	Links
 pptx.crop-panel.top-percent	Oben
@@ -312,8 +312,8 @@ pptx.frame-panel.rotation-degrees	Drehung
 pptx.frame-panel.horizontal-position-cm-top-left	Horizontale Position
 pptx.frame-panel.vertical-position-cm-top-left	Vertikale Position
 pptx.frame-panel.size-position	Größe und Position
-pptx.glow-panel.target-shape-has-changed-reopen	Die Zielform wurde geändert. Öffnen Sie die Einstellungen erneut.
-pptx.glow-panel.enter-radius-0-169093-20055118	Geben Sie einen Radius von 0-169093.20055118 pt, eine 6-stellige RGB-Farbe und eine Intensität von 0-100 % ein.
+pptx.glow-panel.target-shape-has-changed-reopen	Die Zielform wurde geändert. Öffne die Einstellungen erneut.
+pptx.glow-panel.enter-radius-0-169093-20055118	Gib einen Radius von 0-169093.20055118 pt, eine 6-stellige RGB-Farbe und eine Intensität von 0-100 % ein.
 pptx.glow-panel.glow-cannot-saved-selected-shape	Dieses Leuchten kann für die ausgewählte Form nicht gespeichert werden.
 pptx.glow-panel.radius-pt	Radius
 pptx.gradient-panel.color-rgb-rrggbb	Farbe
@@ -359,10 +359,10 @@ pptx.gradient-panel.divot	Kuhle
 pptx.gradient-panel.shingle	Schindel
 pptx.gradient-panel.trellis	Spalier
 pptx.gradient-panel.zig-zag	Zickzack
-pptx.gradient-panel.target-has-changed-reopen-settings	Das Ziel hat sich geändert. Öffnen Sie die Einstellungen erneut.
-pptx.gradient-panel.enter-6-digit-rgb-color	Geben Sie eine 6-stellige RGB-Farbe und eine Deckkraft von 0-100 % ein.
-pptx.gradient-panel.enter-position-intensity-0-100	Geben Sie Position und Intensität von 0-100 %, eine 6-stellige RGB-Farbe und einen Fokus von -2147483.648 bis 2147483.647 % ein.
-pptx.gradient-panel.enter-angle-0-more-less	Geben Sie einen Winkel von 0 bis unter 360 Grad, Position und Deckkraft von 0-100 % und eine 6-stellige RGB-Farbe ein.
+pptx.gradient-panel.target-has-changed-reopen-settings	Das Ziel hat sich geändert. Öffne die Einstellungen erneut.
+pptx.gradient-panel.enter-6-digit-rgb-color	Gib eine 6-stellige RGB-Farbe und eine Deckkraft von 0-100 % ein.
+pptx.gradient-panel.enter-position-intensity-0-100	Gib Position und Intensität von 0-100 %, eine 6-stellige RGB-Farbe und einen Fokus von -2147483.648 bis 2147483.647 % ein.
+pptx.gradient-panel.enter-angle-0-more-less	Gib einen Winkel von 0 bis unter 360 Grad, Position und Deckkraft von 0-100 % und eine 6-stellige RGB-Farbe ein.
 pptx.gradient-panel.fill-cannot-saved-selected-target	Diese Füllung kann für das ausgewählte Ziel nicht gespeichert werden.
 pptx.gradient-panel.path-gradient	Pfadverlauf
 pptx.gradient-panel.linear-gradient	Linearer Verlauf
@@ -375,9 +375,9 @@ pptx.gradient-panel.angle-degrees	Winkel
 pptx.gradient-panel.foreground	Vordergrund
 pptx.gradient-panel.position-percent	Position
 pptx.gradient-panel.select-type	Typ
-pptx.insets-panel.enter-finite-number-0-more	Geben Sie für die Ränder eine endliche Zahl von 0 oder mehr ein.
-pptx.paragraph-panel.target-text-has-changed-confirm	Der Zieltext hat sich geändert. Bestätigen Sie Ihre Eingabe und öffnen Sie den Bereich erneut.
-pptx.insets-panel.enter-text-scale-1-100	Geben Sie eine Textskalierung von 1-100 % ein oder lassen Sie das Feld leer, um den aktuellen Wert beizubehalten.
+pptx.insets-panel.enter-finite-number-0-more	Gib für die Ränder eine endliche Zahl von 0 oder mehr ein.
+pptx.paragraph-panel.target-text-has-changed-confirm	Der Zieltext hat sich geändert. Bestätige deine Eingabe und öffne den Bereich erneut.
+pptx.insets-panel.enter-text-scale-1-100	Gib eine Textskalierung von 1-100 % ein oder lass das Feld leer, um den aktuellen Wert beizubehalten.
 pptx.insets-panel.text-scale-cannot-changed-target	Die Textskalierung kann für dieses Ziel nicht geändert werden. Die Einstellungen wurden nicht angewendet.
 pptx.insets-panel.left-cm	Links
 pptx.insets-panel.top-cm	Oben
@@ -387,10 +387,10 @@ pptx.insets-panel.text-zoom-percent-blank-keep	Textskalierung
 pptx.insets-panel.internal-margins-text-zoom	Innenränder und Textzoom
 pptx.insets-panel.columns	Spalten
 pptx.insets-panel.column-spacing-cm	Spaltenabstand
-pptx.insets-panel.enter-columns-1-16	Geben Sie für die Spaltenanzahl 1 bis 16 und für den Abstand 0 oder mehr ein.
+pptx.insets-panel.enter-columns-1-16	Gib für die Spaltenanzahl 1 bis 16 und für den Abstand 0 oder mehr ein.
 pptx.mod.fit-slide-window	Folie an Fenster anpassen
 pptx.notes.click-add-notes	Klicken, um Notizen hinzuzufügen
-pptx.misc.enter-line-spacing-multiple	Geben Sie ein Zeilenabstandsvielfaches größer als 0 (bis 10) oder in pt und einen Abstand davor/danach von 0-4000 pt ein.
+pptx.misc.enter-line-spacing-multiple	Gib ein Zeilenabstandsvielfaches größer als 0 (bis 10) oder in pt und einen Abstand davor/danach von 0-4000 pt ein.
 pptx.paragraph-panel.default-line-spacing	Standardzeilenabstand
 pptx.paragraph-panel.exactly-pt	Genau
 pptx.paragraph-panel.alignment-mixed-font-sizes-keep	Gemischte Schriftausrichtung
@@ -401,25 +401,25 @@ pptx.paragraph-panel.start-at	Beginnen bei Nummer
 pptx.paragraph-panel.invalid-start-at	Die Startnummer muss eine ganze Zahl zwischen 1 und 32767 sein
 pptx.misc.line-paragraph-spacing	Zeilen- und Absatzabstand
 pptx.section-panel.new-section	Neuer Abschnitt
-pptx.section-panel.slide-structure-has-changed	Die Folienstruktur hat sich geändert. Bestätigen Sie Ihre Eingabe und öffnen Sie den Bereich erneut.
+pptx.section-panel.slide-structure-has-changed	Die Folienstruktur hat sich geändert. Bestätige deine Eingabe und öffne den Bereich erneut.
 pptx.section-panel.enter-name	Namen eingeben
 pptx.section-panel.default-section	Standardabschnitt
 pptx.section-panel.cannot-apply-because-original	Kann nicht angewendet werden, da das Original beim Speichern nicht erhalten werden kann
-pptx.shadow-panel.enter-blur-distance-0-169093	Geben Sie Unschärfe und Abstand von 0-169093.20055118 pt, einen Winkel von 0 bis unter 360 Grad, eine 6-stellige RGB-Farbe und eine Intensität von 0-100 % ein.
+pptx.shadow-panel.enter-blur-distance-0-169093	Gib Unschärfe und Abstand von 0-169093.20055118 pt, einen Winkel von 0 bis unter 360 Grad, eine 6-stellige RGB-Farbe und eine Intensität von 0-100 % ein.
 pptx.shadow-panel.outer-shadow-cannot-saved-selected	Dieser äußere Schatten kann für die ausgewählte Form nicht gespeichert werden.
 pptx.shadow-panel.blur-pt	Unschärfe
 pptx.shadow-panel.distance-pt	Abstand
 pptx.size-panel.width-cm	Breite cm
 pptx.size-panel.height-cm	Höhe cm
-pptx.size-panel.enter-width-height-between-2	Geben Sie eine Breite und Höhe zwischen 2.54 und 142.24 cm ein.
+pptx.size-panel.enter-width-height-between-2	Gib eine Breite und Höhe zwischen 2.54 und 142.24 cm ein.
 pptx.size-panel.keeps-position-size-shapes	Behält Position und Größe der Formen bei
 pptx.size-panel.custom-slide-size	Benutzerdefinierte Foliengröße
 pptx.slideshow.end-slide-show-click-exit	Ende der Bildschirmpräsentation. Klicken zum Beenden.
 pptx.links.next-slide	Nächste Folie
 pptx.slideshow.last-slide	(Letzte Folie)
 pptx.slideshow.no-notes	(Keine Notizen)
-pptx.timing-panel.enter-finite-numbers-duration-0	Geben Sie endliche Zahlen ein: Dauer 0-4294967.295 s, automatischer Vorlauf 0-2147483.647 s.
-pptx.timing-panel.target-slide-transition-settings	Die Zielfolie oder die Übergangseinstellungen haben sich geändert. Öffnen Sie den Bereich erneut.
+pptx.timing-panel.enter-finite-numbers-duration-0	Gib endliche Zahlen ein: Dauer 0-4294967.295 s, automatischer Vorlauf 0-2147483.647 s.
+pptx.timing-panel.target-slide-transition-settings	Die Zielfolie oder die Übergangseinstellungen haben sich geändert. Öffne den Bereich erneut.
 pptx.timing-panel.timing-deleted-slide	Zeitsteuerung der gelöschten Folie
 pptx.timing-panel.transition-duration-s	Übergangsdauer
 pptx.timing-panel.mouse-click	✓ Bei Mausklick
@@ -612,7 +612,7 @@ pptx.chrome.error-bars	Fehlerindikatoren
 pptx.chrome.axis	Achse
 pptx.chrome.format-axis	Achse formatieren
 pptx.chart-panel.values-must-numeric-blank-auto	Werte müssen numerisch sein (leer für automatisch)
-pptx.misc.enter-number-value-leave-blank	Geben Sie eine Zahl für den Wert ein (leer lassen für keinen Wert)
+pptx.misc.enter-number-value-leave-blank	Gib eine Zahl für den Wert ein (leer lassen für keinen Wert)
 pptx.pivot.category	Kategorie
 pptx.chart-panel.series-names-categories-values	Datenreihennamen, Kategorien und Werte (leer lassen für keinen Wert)
 pptx.chart-data.chart-data	Diagrammdaten
@@ -1025,7 +1025,7 @@ pptx.theme.effects.glossy	Glänzend
 pptx.theme.effects.bubbles	Blasen
 pptx.theme.effects.shadow	Schatten
 pptx.theme-panel.file-has-no-theme-colors	Diese Datei hat keine Designfarben
-pptx.theme-panel.enter-colors-rrggbb	Geben Sie Farben als #RRGGBB ein
+pptx.theme-panel.enter-colors-rrggbb	Gib Farben als #RRGGBB ein
 pptx.theme-panel.text-background-dark-1	Text/Hintergrund - Dunkel 1
 pptx.theme-panel.text-background-light-1	Text/Hintergrund - Hell 1
 pptx.theme-panel.text-background-dark-2	Text/Hintergrund - Dunkel 2
@@ -1065,7 +1065,7 @@ pptx.chrome.bubble-size-scale	Blasengröße (Skalierung)
 pptx.chrome.smooth-lines	Linien glätten
 pptx.clips.cannot-played-here	Dies kann hier nicht wiedergegeben werden
 pptx.clips.file-cannot-inserted	Diese Datei kann nicht eingefügt werden
-pptx.clips.web-format-unsupported	Dieses Dateiformat wird nicht unterstützt. Bitte verwenden Sie die Desktopversion von ibisOffice.
+pptx.clips.web-format-unsupported	Dieses Dateiformat wird nicht unterstützt. Bitte verwende die Desktopversion von ibisOffice.
 pptx.clips.web-playback-failed	Der Browser konnte es nicht wiedergeben ({reason})
 pptx.misc.play	Wiedergeben
 pptx.slideshow.swap-displays	Bildschirme tauschen
@@ -1104,7 +1104,7 @@ pptx.chrome.bullet-symbol	Aufzählungssymbol
 pptx.chrome.numbering	Nummerierung
 pptx.chrome.numbering-style	Nummerierungsformat
 pptx.size-panel.first-slide-number	Erste Foliennummer
-pptx.size-panel.enter-whole-number-0-9999	Geben Sie eine ganze Zahl von 0 bis 9999 für die erste Foliennummer ein
+pptx.size-panel.enter-whole-number-0-9999	Gib eine ganze Zahl von 0 bis 9999 für die erste Foliennummer ein
 pptx.action-buttons	Aktionsschaltflächen
 pptx.action.previous	Zurück oder Vorherige
 pptx.action.next	Weiter oder Nächste
@@ -1194,7 +1194,7 @@ pptx.show-panel.show-without-narration	☑ Ohne Kommentar
 pptx.show-panel.show-without-narration-2	Ohne Kommentar wiedergeben
 pptx.show-panel.use-timings	☑ Zeitsteuerung verwenden
 pptx.show-panel.use-timings-2	Zeitsteuerung verwenden
-pptx.show-panel.please-enter-valid-slide-number	Geben Sie eine gültige Foliennummer ein (1 oder größer)
+pptx.show-panel.please-enter-valid-slide-number	Gib eine gültige Foliennummer ein (1 oder größer)
 pptx.misc.pause	Pause
 pptx.slideshow.reset	Zurücksetzen
 pptx.animation.options	Effektoptionen
@@ -1226,7 +1226,7 @@ pptx.animation.opt.path-up	Nach oben
 pptx.alt-text	Alternativtext…
 pptx.alt-text.title	Titel
 pptx.alt-text.description	Beschreibung
-pptx.alt-text.hint	Geben Sie eine Beschreibung des Bilds oder der Form ein, die von Screenreadern vorgelesen wird.
+pptx.alt-text.hint	Gib eine Beschreibung des Bilds oder der Form ein, die von Screenreadern vorgelesen wird.
 pptx.alt-text.decorative	Als dekorativ markieren
 pptx.alt-text.decorative.hint	Dekorative Objekte benötigen keine Beschreibung und werden von Screenreadern ignoriert.
 pptx.alt-text.apply	Übernehmen
@@ -1253,10 +1253,10 @@ pptx.infobar.final.title	Als abgeschlossen gekennzeichnet
 pptx.infobar.final.message	Ein Autor hat diese Präsentation als abgeschlossen gekennzeichnet, um Änderungen zu vermeiden.
 pptx.infobar.final.edit-anyway	Trotzdem bearbeiten
 pptx.infobar.legacy.title	[Kompatibilitätsmodus] (PowerPoint 97-2003)
-pptx.infobar.legacy.message	Diese Präsentation wurde im alten Format (Kompatibilitätsmodus) geöffnet. Konvertieren Sie sie in das aktuelle Format, um alle neuen Funktionen zu nutzen.
+pptx.infobar.legacy.message	Diese Präsentation wurde im alten Format (Kompatibilitätsmodus) geöffnet. Konvertiere sie in das aktuelle Format, um alle neuen Funktionen zu nutzen.
 pptx.infobar.legacy.convert	In neuestes Format konvertieren
 pptx.infobar.readonly.title	Schreibschutz empfohlen
-pptx.infobar.readonly.message	Der Autor möchte, dass Sie diese Präsentation schreibgeschützt öffnen, sofern Sie keine Änderungen vornehmen müssen.
+pptx.infobar.readonly.message	Der Autor möchte, dass du diese Präsentation schreibgeschützt öffnest, sofern du keine Änderungen vornehmen musst.
 pptx.infobar.readonly.enable-editing	Bearbeitung aktivieren
 pptx.properties-panel.presentation-properties	Präsentationseigenschaften
 pptx.properties-panel.slides	Folien
@@ -1272,7 +1272,7 @@ pptx.properties-panel.fonts-section	Schriftarten
 pptx.properties-panel.embed-fonts	Schriftarten in der Datei einbetten
 pptx.inspect-document	Präsentation prüfen…
 pptx.inspect-panel.inspect-presentation	Präsentation prüfen
-pptx.inspect-panel.inspect-presentation-personal	Prüfen Sie die Präsentation auf persönliche Informationen und ausgeblendete Inhalte und entfernen Sie diese.
+pptx.inspect-panel.inspect-presentation-personal	Prüfe die Präsentation auf persönliche Informationen und ausgeblendete Inhalte und entferne diese.
 pptx.inspect-panel.document-properties-personal	Dokumenteigenschaften und persönliche Informationen
 pptx.inspect-panel.removed-document-properties	Dokumenteigenschaften und persönliche Informationen wurden entfernt.
 pptx.inspect-panel.no-document-properties-personal	Es wurden keine Dokumenteigenschaften oder persönlichen Informationen gefunden.
@@ -1291,7 +1291,7 @@ pptx.inspect.remove-all	Alle entfernen
 pptx.inspect-panel.reinspect	Erneut prüfen
 pptx.inspect-panel.reinspection-complete	Erneute Prüfung abgeschlossen.
 pptx.accessibility-panel.accessibility	Barrierefreiheit
-pptx.accessibility-panel.check-presentation-accessibility	Prüfen Sie die Präsentation auf Probleme mit der Barrierefreiheit, damit sie für alle leicht lesbar ist.
+pptx.accessibility-panel.check-presentation-accessibility	Prüfe die Präsentation auf Probleme mit der Barrierefreiheit, damit sie für alle leicht lesbar ist.
 pptx.accessibility-panel.no-accessibility-issues-found	Keine Probleme mit der Barrierefreiheit gefunden.
 pptx.accessibility-panel.all-images-have-alternative-text	Alle Bilder haben Alternativtext, Tabellen haben Kopfzeilen und Folien haben Titel.
 pptx.slide.add-hidden-title	Ausgeblendeten Folientitel hinzufügen
@@ -1309,7 +1309,7 @@ pptx.reading-order-pane.automatically-orders-reading-order	Ordnet die Lesereihen
 pptx.reading-order-pane.selection-pane	Auswahlbereich…
 pptx.reading-order-pane.open-selection-pane-manage-z	Auswahlbereich öffnen, um Z-Reihenfolge und Sichtbarkeit zu verwalten.
 pptx.accessibility-panel.check-reading-order	Lesereihenfolge prüfen
-pptx.accessibility-panel.check-reading-order-pane-ensure	Prüfen Sie den Bereich „Lesereihenfolge“, damit Objekte für Screenreader in einer logischen Reihenfolge dargestellt werden.
+pptx.accessibility-panel.check-reading-order-pane-ensure	Prüfe den Bereich „Lesereihenfolge“, damit Objekte für Screenreader in einer logischen Reihenfolge dargestellt werden.
 pptx.proofing-language	Korrektursprache
 pptx.proofing-lang.ja-JP	Japanisch
 pptx.proofing-lang.en-US	Englisch (USA)
@@ -1487,18 +1487,18 @@ pptx.icon.lock	Sperren
 pptx.icon.sparkle	Funkeln
 pptx.icon.badge	Abzeichen
 slideshow.ink.title	Freihandanmerkungen
-slideshow.ink.prompt	Möchten Sie Ihre Freihandanmerkungen beibehalten?
+slideshow.ink.prompt	Möchtest du deine Freihandanmerkungen beibehalten?
 slideshow.ink.keep	Beibehalten
 slideshow.ink.discard	Verwerfen
 pptx.insert.zoom	Zoom
 pptx.insert.slide-zoom	Folienzoom…
 pptx.insert.section-zoom	Abschnittszoom…
 pptx.zoom.dialog.title	Folienzoom einfügen
-pptx.zoom.dialog.prompt	Wählen Sie die Folie aus, zu der auf der aktuellen Folie gezoomt werden soll
+pptx.zoom.dialog.prompt	Wähle die Folie aus, zu der auf der aktuellen Folie gezoomt werden soll
 pptx.zoom.section.dialog.title	Abschnittszoom einfügen
-pptx.zoom.section.dialog.prompt	Wählen Sie den Abschnitt aus, zu dem auf der aktuellen Folie gezoomt werden soll
+pptx.zoom.section.dialog.prompt	Wähle den Abschnitt aus, zu dem auf der aktuellen Folie gezoomt werden soll
 pptx.zoom.summary.dialog.title	Zusammenfassungszoom einfügen
-pptx.zoom.summary.dialog.prompt	Wählen Sie die Folien aus, die in den Zusammenfassungszoom aufgenommen werden sollen
+pptx.zoom.summary.dialog.prompt	Wähle die Folien aus, die in den Zusammenfassungszoom aufgenommen werden sollen
 pptx.insert.summary-zoom	Zusammenfassungszoom...
 pptx.zoom.insert	Einfügen
 pptx.zoom.cancel	Abbrechen
@@ -1521,7 +1521,7 @@ pptx.compat.clean-desc	Diese Präsentation ist mit früheren Versionen von Power
 pptx.compat.significant-loss	Erheblicher Funktionsverlust
 pptx.compat.minor-loss	Geringfügiger Genauigkeitsverlust
 pptx.compat.media-title	Verknüpfte Medien (Video/Audio)
-pptx.compat.media-desc	Die Medien werden auf einem Computer ohne die verknüpfte Datei nicht wiedergegeben. Betten Sie sie ein, um sie mit der Präsentation mitzuführen.
+pptx.compat.media-desc	Die Medien werden auf einem Computer ohne die verknüpfte Datei nicht wiedergegeben. Bette sie ein, um sie mit der Präsentation mitzuführen.
 pptx.compat.svg-title	SVG-Grafik
 pptx.compat.svg-desc	SVG-Bilder werden in PowerPoint 2016 und früher nicht unterstützt und in Rasterbilder umgewandelt oder gehen verloren.
 pptx.compat.advanced-chart-title	Modernes Diagrammformat
@@ -1555,7 +1555,7 @@ pptx.autorecover.now-failed	AutoWiederherstellen-Schnappschuss konnte nicht gesp
 pptx.autorecover.error-interval	Das Intervall muss zwischen 1 und 120 Minuten liegen
 pptx.autorecover.error-path	Der angegebene Ordner konnte nicht erstellt werden
 pptx.autorecover.banner-title	WIEDERHERGESTELLTE PRÄSENTATION
-pptx.autorecover.banner-desc	Dies ist eine nicht gespeicherte, automatisch wiederhergestellte Version. Speichern Sie sie als neue Datei, um Ihre Änderungen zu behalten.
+pptx.autorecover.banner-desc	Dies ist eine nicht gespeicherte, automatisch wiederhergestellte Version. Speichere sie als neue Datei, um deine Änderungen zu behalten.
 pptx.autorecover.save-as	Speichern unter…
 pptx.autorecover.discard	Schließen
 pptx.recover.panel-title	Nicht gespeicherte Präsentationen wiederherstellen
@@ -1587,7 +1587,7 @@ pptx.print-panel.grayscale	Graustufen
 pptx.print-panel.pure-black-white	Reines Schwarzweiß
 pptx.print-panel.frame-slides	Folien einrahmen
 pptx.print-panel.print	Drucken
-pptx.print-panel.enter-slides-like-1-3	Geben Sie Folien wie 1,3,5-8 ein, von 1 bis {n}
+pptx.print-panel.enter-slides-like-1-3	Gib Folien wie 1,3,5-8 ein, von 1 bis {n}
 pptx.merge	Formen zusammenführen
 pptx.merge.union	Vereinigen
 pptx.merge.combine	Kombinieren
@@ -1619,7 +1619,7 @@ pptx.clips.linking-file-not-available-here	Das Verknüpfen mit einer Datei ist h
 pptx.spelling.check	Rechtschreibung…
 pptx.autocorrect-options	AutoKorrektur-Optionen…
 pptx.math.title	Formel
-pptx.math.hint	Geben Sie die Formel in linearer Form (UnicodeMath) oder als LaTeX ein (z. B. a/b, \frac{a}{b}, x^2, \sqrt{x+1}, \sum_{i=1}^n x)
+pptx.math.hint	Gib die Formel in linearer Form (UnicodeMath) oder als LaTeX ein (z. B. a/b, \frac{a}{b}, x^2, \sqrt{x+1}, \sum_{i=1}^n x)
 pptx.math.insert	Einfügen
 pptx.ink.pen	Stift
 pptx.ink.pencil	Bleistift
@@ -1656,7 +1656,7 @@ pptx.master-view.slide-master-name	Folienmaster: {name}
 pptx.master-view.close-master-view	Masteransicht schließen
 pptx.master-view.master-could-not-saved-error	Der Master konnte nicht gespeichert werden: {error}
 pptx.master-view.slide-master-view-closed-undo	Folienmasteransicht geschlossen (der Rückgängig-Verlauf wurde gelöscht)
-pptx.misc.close-slide-master-view-before	Schließen Sie die Folienmasteransicht vor dem Speichern
+pptx.misc.close-slide-master-view-before	Schließe die Folienmasteransicht vor dem Speichern
 pptx.master-view.size-pt	Größe
 pptx.master-view.color-rrggbb	Farbe (RRGGBB)
 pptx.master-view.text-styles	Textformatvorlagen
@@ -1668,12 +1668,12 @@ pptx.notes-format.notes-document-cannot-formatted	Die Notizen dieses Dokuments k
 pptx.notes-format.notes-formatting-undo-history	Notizenformatierung: Der Rückgängig-Verlauf wird beim Schließen gelöscht
 pptx.notes-format.notes-could-not-saved-error	Die Notizen konnten nicht gespeichert werden: {error}
 pptx.notes-format.notes-formatting-closed-undo	Notizenformatierung geschlossen (der Rückgängig-Verlauf wurde gelöscht)
-pptx.notes-format.select-notes-text-set-bold	Markieren Sie den Notiztext, und legen Sie Fett, Farbe, Größe, Aufzählungszeichen und mehr fest, wie bei Folientext.
+pptx.notes-format.select-notes-text-set-bold	Markiere den Notiztext, und lege Fett, Farbe, Größe, Aufzählungszeichen und mehr fest, wie bei Folientext.
 pptx.notes-format.notes-formatting	Notizenformatierung
 pptx.notes-format.close-notes-formatting	Formatierungsmodus beenden
 pptx.notes.edit-notes-formatting	Notizenformatierung bearbeiten
 pptx.animation.path.custom	Benutzerdefinierter Pfad
-pptx.path-draw.custom-path-click-slide-place	Benutzerdefinierter Pfad: Klicken Sie auf die Folie, um Punkte zu setzen; doppelklicken Sie oder drücken Sie die Eingabetaste zum Beenden (Esc bricht ab)
+pptx.path-draw.custom-path-click-slide-place	Benutzerdefinierter Pfad: Klicke auf die Folie, um Punkte zu setzen; doppelklicke oder drücke die Eingabetaste zum Beenden (Esc bricht ab)
 pptx.smartart-to-shapes	SmartArt in Formen konvertieren
 pptx.smartart.smartart-has-parts-cannot	Dieses SmartArt enthält Teile, die nicht in Formen konvertiert werden können
 pptx.animation.build	Textanimation
@@ -1682,17 +1682,17 @@ pptx.animation.build.paragraph	Nach Absatz
 pptx.handout-master	Handzettelmaster
 pptx.notes-format.handout-master-undo-history	Handzettelmaster: Der Rückgängig-Verlauf wird beim Schließen gelöscht
 pptx.notes-format.handout-master-closed-undo-history	Handzettelmaster geschlossen (der Rückgängig-Verlauf wurde gelöscht)
-pptx.notes-format.move-resize-boxes-set-size	Verschieben Sie die Felder, ändern Sie deren Größe, und legen Sie Größe, Farbe und Ausrichtung des Textes fest (Kopfzeile oben links, Datum oben rechts, Fußzeile unten links, Seitenzahl unten rechts). Gedruckte Handzettel verwenden diese Einstellungen.
+pptx.notes-format.move-resize-boxes-set-size	Verschiebe die Felder, ändere deren Größe, und lege Größe, Farbe und Ausrichtung des Textes fest (Kopfzeile oben links, Datum oben rechts, Fußzeile unten links, Seitenzahl unten rechts). Gedruckte Handzettel verwenden diese Einstellungen.
 pptx.notes-format.close-handout-master	Formatierungsmodus beenden
 pptx.notes-format.handout-master	Handzettelmaster
 pptx.print-panel.notes-pages-1-slide-its	Notizseiten (1 Folie mit Notizen pro Seite)
 pptx.modify-password	Kennwort zum Ändern…
 pptx.infobar.modify.title	Kennwort zum Ändern
-pptx.infobar.modify.message	Diese Datei ist mit einem Kennwort zum Ändern geschützt. Geben Sie das Kennwort ein, um sie zu bearbeiten.
+pptx.infobar.modify.message	Diese Datei ist mit einem Kennwort zum Ändern geschützt. Gib das Kennwort ein, um sie zu bearbeiten.
 pptx.infobar.modify.unlock	Kennwort zum Bearbeiten eingeben…
 pptx.modify-password.password-modify-uses-method-not	Dieses Kennwort zum Ändern verwendet ein nicht unterstütztes Verfahren
 pptx.modify-password.password-information-file-damaged	Die Kennwortinformationen in der Datei sind beschädigt
-pptx.modify-password.password-was-accepted-you-can	Das Kennwort wurde akzeptiert. Sie können jetzt bearbeiten
+pptx.modify-password.password-was-accepted-you-can	Das Kennwort wurde akzeptiert. Du kannst jetzt bearbeiten
 pptx.modify-password.password-modify-set-goes-into	Kennwort zum Ändern festgelegt (wird beim Speichern in die Datei geschrieben)
 pptx.modify-password.password-modify-removed	Kennwort zum Ändern entfernt
 pptx.password-window.enter-password-modify	Kennwort zum Ändern eingeben
@@ -1758,7 +1758,7 @@ _pptx.slide-slide-num-media-is-missing-captions-shape	Folie {slide_num}: Für Me
 _pptx.slide-slide-num-table-header-row-is-not-set	Folie {slide_num}: Tabellenkopfzeile ist nicht festgelegt
 _pptx.slide-slide-num-use-descriptive-link-text-displa	Folie {slide_num}: Aussagekräftigen Linktext verwenden ({display_label})
 _pptx.slide-slide-num-text-contrast-is-insufficient-sh	Folie {slide_num}: Textkontrast ist unzureichend ({shape_name})
-_pptx.the-contrast-between-the-text-color-text-and-the	Der Kontrast zwischen der Textfarbe (#{text}) und der Hintergrundfarbe (#{background}) ist niedrig ({ratio}:1; empfohlen {recommended}:1 oder höher), daher ist der Text möglicherweise schwer lesbar. Passen Sie die Text- oder Hintergrundfarbe an.
+_pptx.the-contrast-between-the-text-color-text-and-the	Der Kontrast zwischen der Textfarbe (#{text}) und der Hintergrundfarbe (#{background}) ist niedrig ({ratio}:1; empfohlen {recommended}:1 oder höher), daher ist der Text möglicherweise schwer lesbar. Passe die Text- oder Hintergrundfarbe an.
 _pptx.slide-slide-num-check-the-reading-order	Folie {slide_num}: Lesereihenfolge überprüfen
 _pptx.slide-slide-num-duplicate-slide-title-title	Folie {slide_num}: Doppelter Folientitel ({title})
 _pptx.checked-again-count-issues	Erneut überprüft: {count} Probleme
@@ -1815,13 +1815,13 @@ _pptx.rewind-when-done-playing-2	Nach Wiedergabe zurückspulen
 _pptx.normal-click-or-auto	Normal (Klick oder automatisch)
 _pptx.trigger-2	Trigger
 _pptx.clear	Löschen
-_pptx.give-each-slide-a-title-so-screen-reader-users-c	Geben Sie jeder Folie einen Titel, damit Benutzer von Screenreadern zwischen den Folien wechseln können.
-_pptx.add-alternative-text-so-people-with-low-vision-c	Fügen Sie Alternativtext hinzu, damit Menschen mit eingeschränktem Sehvermögen Bilder und Diagramme verstehen können, oder kennzeichnen Sie sie als dekorativ.
-_pptx.add-closed-captions-webvtt-so-people-who-are-dea	Fügen Sie Untertitel (WebVTT) hinzu, damit gehörlose oder schwerhörige Menschen sowie Personen, die keinen Ton wiedergeben können, dem Inhalt folgen können.
-_pptx.add-alternative-text-to-the-shape-or-mark-it-as	Fügen Sie der Form Alternativtext hinzu, oder kennzeichnen Sie sie als dekorativ.
-_pptx.turn-on-the-header-row-option-so-screen-readers	Aktivieren Sie die Option „Kopfzeile“, damit Screenreader den Inhalt der Tabellenspalten erkennen können.
-_pptx.instead-of-showing-a-url-or-using-general-phrase	Zeigen Sie statt einer URL oder allgemeiner Formulierungen wie „hier klicken“ einen Text an, der den verknüpften Inhalt oder Zweck beschreibt.
-_pptx.give-each-slide-a-unique-title-such-as-a-number	Geben Sie jeder Folie einen eindeutigen Titel, z. B. eine Nummer oder einen Untertitel, damit Benutzer von Screenreadern die Folien unterscheiden können.
+_pptx.give-each-slide-a-title-so-screen-reader-users-c	Gib jeder Folie einen Titel, damit Benutzer von Screenreadern zwischen den Folien wechseln können.
+_pptx.add-alternative-text-so-people-with-low-vision-c	Füge Alternativtext hinzu, damit Menschen mit eingeschränktem Sehvermögen Bilder und Diagramme verstehen können, oder kennzeichne sie als dekorativ.
+_pptx.add-closed-captions-webvtt-so-people-who-are-dea	Füge Untertitel (WebVTT) hinzu, damit gehörlose oder schwerhörige Menschen sowie Personen, die keinen Ton wiedergeben können, dem Inhalt folgen können.
+_pptx.add-alternative-text-to-the-shape-or-mark-it-as	Füge der Form Alternativtext hinzu, oder kennzeichne sie als dekorativ.
+_pptx.turn-on-the-header-row-option-so-screen-readers	Aktiviere die Option „Kopfzeile“, damit Screenreader den Inhalt der Tabellenspalten erkennen können.
+_pptx.instead-of-showing-a-url-or-using-general-phrase	Zeige statt einer URL oder allgemeiner Formulierungen wie „hier klicken“ einen Text an, der den verknüpften Inhalt oder Zweck beschreibt.
+_pptx.give-each-slide-a-unique-title-such-as-a-number	Gib jeder Folie einen eindeutigen Titel, z. B. eine Nummer oder einen Untertitel, damit Benutzer von Screenreadern die Folien unterscheiden können.
 _pptx.insert-table	Tabelle einfügen
 _pptx.insert-chart	Diagramm einfügen
 _pptx.insert-picture	Bild einfügen
@@ -1830,7 +1830,7 @@ _pptx.drag-to-draw-a-line-shift-for-45-steps-esc-to-ca	Ziehen, um eine Linie zu 
 _pptx.drag-to-draw-an-elbow-connector-esc-to-cancel	Ziehen, um einen Winkelverbinder zu zeichnen (Esc zum Abbrechen)
 _pptx.drag-to-draw-a-curved-connector-esc-to-cancel	Ziehen, um einen gebogenen Verbinder zu zeichnen (Esc zum Abbrechen)
 _pptx.drag-to-draw-freehand-esc-to-cancel	Ziehen, um frei zu zeichnen (Esc zum Abbrechen)
-_pptx.wordart-default-text	Ihr Text hier
+_pptx.wordart-default-text	Dein Text hier
 _pptx.slide-n	Folie {n}
 _pptx.poster-image	Posterbild
 _pptx.kind-background	{kind}-Hintergrund
@@ -1850,7 +1850,7 @@ _pptx.paragraph-line-spacing-spacing-indentation	Absatz (Zeilenabstand, Abstand,
 _pptx.this-file-is-not-a-picture	Diese Datei ist kein Bild.
 _pptx.glow-count-shapes	Leuchten ({count} Formen)
 _pptx.can-t-save	Speichern nicht möglich.
-_pptx.enter-valid-values-in-points-for-line-spacing-pa	Geben Sie gültige Werte in Punkt für Zeilenabstand, Absatzabstand oder Einzug ein.
+_pptx.enter-valid-values-in-points-for-line-spacing-pa	Gib gültige Werte in Punkt für Zeilenabstand, Absatzabstand oder Einzug ein.
 _pptx.replace-fonts	Schriftarten ersetzen
 _pptx.no-custom-shows-have-been-defined	(Es wurden keine benutzerdefinierten Präsentationen definiert.)
 pptx.master-view.placeholder.insert	Platzhalter einfügen
@@ -1864,7 +1864,7 @@ pptx.master-view.placeholder.media	Medien
 pptx.notes-master	Notizenmaster
 pptx.notes-format.notes-master-undo-history	Notizenmaster: Der Verlauf für „Rückgängig“ wird beim Schließen gelöscht
 pptx.notes-format.notes-master-closed-undo-history	Notizenmaster geschlossen (der Verlauf für „Rückgängig“ wurde gelöscht)
-pptx.notes-format.notes-master-help	Verschieben Sie Folienbild, Notizen, Kopfzeile, Datum, Fußzeile und Seitenzahl, ändern Sie deren Größe und Textformat. Die Textformatvorlagen der Notizen nach Ebene werden nicht geändert
+pptx.notes-format.notes-master-help	Verschiebe Folienbild, Notizen, Kopfzeile, Datum, Fußzeile und Seitenzahl, ändere deren Größe und Textformat. Die Textformatvorlagen der Notizen nach Ebene werden nicht geändert
 pptx.notes-format.close-notes-master	Formatierungsmodus beenden
 pptx.notes-format.notes-master	Notizenmaster
 pptx.slideshow.notes-smaller	Kleinerer Text
@@ -1945,7 +1945,7 @@ pptx.photo-album.frame.center-shadow	Schatten, zentriert
 pptx.photo-album.frame.soft-edge	Weicher Rand
 pptx.photo-album.create	Erstellen
 pptx.photo-album.create-success	Fotoalbum erfolgreich erstellt
-pptx.photo-album.no-pictures	Fügen Sie dem Album zuerst Bilder hinzu.
+pptx.photo-album.no-pictures	Füge dem Album zuerst Bilder hinzu.
 pptx.animation.chart-build	Diagrammanimation
 pptx.animation.chart.whole	Als ein Objekt
 pptx.animation.chart.series	Nach Datenreihen
@@ -2007,7 +2007,7 @@ pptx.compare.accept	Annehmen
 pptx.compare.reject	Ablehnen
 pptx.compare.cannot-read	Die Vergleichspräsentation konnte nicht gelesen werden.
 pptx.thesaurus	Thesaurus
-pptx.thesaurus.select-word	Wählen Sie eine Form oder einen Text mit einem Wort aus
+pptx.thesaurus.select-word	Wähle eine Form oder einen Text mit einem Wort aus
 pptx.thesaurus.lookup	Synonyme für „{word}“ werden gesucht
 pptx.audio.record	Aufnehmen
 pptx.audio.stop	Beenden
@@ -2169,7 +2169,7 @@ pptx.smartart.color.blue-short	Blau
 pptx.smartart.color.orange-short	Orange
 pptx.smartart.color.green-short	Grün
 pptx.smartart.color.outline-short	Gliederung
-pptx.smartart.select-prompt	Wählen Sie eine SmartArt-Grafik aus.
+pptx.smartart.select-prompt	Wähle eine SmartArt-Grafik aus.
 pptx.smartart.item.item-b	Element B
 pptx.find.clear	Löschen
 pptx.inspect.remove-properties	Eigenschaften und persönliche Informationen entfernen
@@ -2290,7 +2290,7 @@ pptx.animation.pane.col.order	Reihenfolge
 pptx.animation.pane.col.effect	Form und Effekt
 pptx.animation.pane.total	Gesamt {s} s
 pptx.zoom.summary-section	Zusammenfassungsabschnitt
-pptx.zoom.summary-needs-sections	Für einen Zusammenfassungszoom sind Abschnitte nötig. Fügen Sie zuerst Abschnitte hinzu.
+pptx.zoom.summary-needs-sections	Für einen Zusammenfassungszoom sind Abschnitte nötig. Füge zuerst Abschnitte hinzu.
 pptx.notes-format.close-format-editing	Formatbearbeitung schließen
 pptx.animation.media.play	Wiedergabe
 pptx.animation.media.pause	Pause
@@ -2662,7 +2662,7 @@ pptx.frame-panel.wrap-left-mm	Umbruchabstand links (mm)
 pptx.frame-panel.wrap-top-mm	Umbruchabstand oben (mm)
 pptx.frame-panel.wrap-right-mm	Umbruchabstand rechts (mm)
 pptx.frame-panel.wrap-bottom-mm	Umbruchabstand unten (mm)
-pptx.frame-panel.wrap-distance-range	Geben Sie einen Umbruchabstand von 0 bis 50 mm ein.
+pptx.frame-panel.wrap-distance-range	Gib einen Umbruchabstand von 0 bis 50 mm ein.
 slideshow.narration	Kommentare wiedergeben
 slideshow.use-timings	Zeitvorgaben verwenden
 slideshow.media-controls	Mediensteuerelemente anzeigen
@@ -2709,5 +2709,5 @@ pptx.grid-guides-panel.spacing-cm	Rasterabstand
 pptx.grid-guides-panel.show-grid	Raster auf dem Bildschirm anzeigen
 pptx.grid-guides-panel.show-guides	Zeichnungsführungslinien auf dem Bildschirm anzeigen
 pptx.grid-guides-panel.smart-guides	Intelligente Führungslinien anzeigen, wenn Formen ausgerichtet sind
-pptx.grid-guides-panel.spacing-error	Geben Sie den Rasterabstand als Zahl von 0.03 cm bis 14.2 cm ein
-pptx.links.enter-address	Geben Sie die Adresse des Links ein, oder wählen Sie eine Stelle in diesem Dokument aus.
+pptx.grid-guides-panel.spacing-error	Gib den Rasterabstand als Zahl von 0.03 cm bis 14.2 cm ein
+pptx.links.enter-address	Gib die Adresse des Links ein, oder wähle eine Stelle in diesem Dokument aus.
