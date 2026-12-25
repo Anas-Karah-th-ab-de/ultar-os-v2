@@ -98,6 +98,13 @@ pub fn now(admin: &Client) -> Result<(), String> {
     seen.map_err(|e| format!("{e}: {last}"))
 }
 
+/// Whether something may have woken the resting service `name` already: who is signed in is told as
+/// soon as the session service runs (on a busy computer long before the last service is up).
+fn may_wake(name: &str, services: &[(String, u32, u32)]) -> bool {
+    let hears = |(n, file): &(&str, &str)| *n == name && file.contains("\"topic:session.state\"");
+    services.iter().any(|s| s.0 == "sessiond") && SERVICES.iter().any(hears)
+}
+
 /// Waits until every service that starts with the system has run as its file says (a service just
 /// started may still be its launcher: it is looked at again). Each is checked while it runs: one
 /// that nobody needs has gone to rest a while later (`idle_stop`).
@@ -113,7 +120,8 @@ pub fn check(admin: &Client) -> Result<(), String> {
         }
         let services = crate::running(admin);
         // services that run only while somebody needs them are not started with the system
-        if let Some((name, _, _)) = services.iter().find(|s| ASLEEP.contains(&s.0.as_str())) {
+        let woken = |name: &str| ASLEEP.contains(&name) && !may_wake(name, &services);
+        if let Some((name, _, _)) = services.iter().find(|s| woken(&s.0)) {
             return Err(format!("{name} should sleep and was started with the system"));
         }
         let table = source.kernel_rights_table();

@@ -41,6 +41,17 @@ struct State {
     taken: usize,
     wrong: u32,
     restarts: u32,
+    air: Air,
+}
+
+/// Was über den Treiber hinausging: Befehle, und Rahmen je Warteschlange.
+#[derive(Default)]
+struct Air {
+    commands: Vec<((u8, u8), Vec<u8>)>,
+    /// Nummer, Station und Klasse, Ring, Plätze, bis wohin gesendet.
+    queues: Vec<(u16, (u32, u32), u64, usize, usize)>,
+    made: u16,
+    frames: Vec<(u16, Vec<u8>)>,
 }
 
 static CARD: Mutex<Option<State>> = Mutex::new(None);
@@ -83,6 +94,7 @@ pub fn card(bad: Bad) -> Card {
         taken: 0,
         wrong: 0,
         restarts: 0,
+        air: Air::default(),
     });
     crate::set_platform(&BENCH);
     Card
@@ -108,6 +120,48 @@ impl Card {
     /// Vergangene Zeit (ms).
     pub fn clock(&self) -> u64 {
         with(|s| s.us / 1000)
+    }
+    /// Die Befehle seit dem letzten Mal.
+    pub fn commands(&self) -> Vec<((u8, u8), Vec<u8>)> {
+        with(|s| std::mem::take(&mut s.air.commands))
+    }
+    /// Die Rahmen, die seit dem letzten Mal hinausgingen: Station (Maske), Klasse, Sendebefehl mit
+    /// Rahmen.
+    pub fn sent(&self) -> Vec<((u32, u32), Vec<u8>)> {
+        with(|s| {
+            let of = |s: &State, q: u16| s.air.queues.iter().find(|x| x.0 == q).map(|x| x.1);
+            let frames = std::mem::take(&mut s.air.frames);
+            frames.into_iter().map(|(q, f)| (of(s, q).unwrap_or((0, 0)), f)).collect()
+        })
+    }
+    /// Offene Warteschlangen für Rahmen.
+    pub fn queues(&self) -> usize {
+        with(|s| s.air.queues.len())
+    }
+    /// Ein Rahmen kommt über den Funk; `pn`: mit CCMP verschlüsselt, unter dieser Paketnummer.
+    pub fn hears(&self, frame: &[u8], pn: Option<u64>) {
+        let qos = frame[0] & 0x8c == 0x88;
+        let (header, body) = frame.split_at(if qos { 26 } else { 24 });
+        let mut p = vec![0u8; 64];
+        let mut status = 0x3u32;
+        let mut raw = header.to_vec();
+        if let Some(pn) = pn {
+            status |= 1 << 11 | 1 << 6 | 0x2 << 8;
+            raw[1] |= 0x40;
+            let n = pn.to_le_bytes();
+            raw.extend_from_slice(&[n[0], n[1], 0, 0x20, n[2], n[3], n[4], n[5]]);
+        }
+        if qos {
+            p[3] = 0x20; // zwei Bytes Auffüllung hinter dem Kopf
+            raw.extend_from_slice(&[0, 0]);
+        }
+        raw.extend_from_slice(body);
+        p[..2].copy_from_slice(&(raw.len() as u16).to_le_bytes());
+        p[12..16].copy_from_slice(&status.to_le_bytes());
+        p[16..20].copy_from_slice(&0x7f00_0000u32.to_le_bytes());
+        (p[40], p[41], p[42]) = (48, 50, 6);
+        p.extend_from_slice(&raw);
+        with(|s| s.packet(0xc1, 0, 0x8000, &p))
     }
     pub fn later(&self, ms: u64) {
         with(|s| s.us += ms * 1000)
@@ -208,11 +262,57 @@ impl State {
             if matches!(self.bad, Bad::NoAnswer(n) if self.commands > n) {
                 return;
             }
-            let c = self.get(at, 4);
-            self.packet(c[0], c[1], u16::from_le_bytes([c[2], c[3]]), &[0; 32]);
+            let c = self.get(at, 8);
+            let body = self.get(at + 8, usize::from(u16::from_le_bytes([c[4], c[5]])));
+            let answer = self.answer((c[1], c[0]), &body);
+            self.air.commands.push(((c[1], c[0]), body));
+            self.packet(c[0], c[1], u16::from_le_bytes([c[2], c[3]]), &answer);
             if (c[1], c[0]) == (1, 0x6a) {
                 self.packet(0x4, 0, 0x8000, &[0; 4]); // INIT_COMPLETE
             }
+        }
+    }
+
+    /// Die Antwort auf einen Befehl: leer, bei einer neuen Warteschlange ihre Nummer.
+    fn answer(&mut self, id: (u8, u8), body: &[u8]) -> [u8; 32] {
+        let mut a = [0; 32];
+        let word = |o: usize| u32::from_le_bytes(body[o..o + 4].try_into().unwrap());
+        if id == (0x5, 0x17) {
+            let whose = (word(4), word(8) & 0xff);
+            if word(0) == 0 {
+                self.air.made += 1;
+                let q = self.air.made;
+                let ring = u64::from(word(28)) | u64::from(word(32)) << 32;
+                self.air.queues.push((q, whose, ring, 8 << word(16), 0));
+                a[..2].copy_from_slice(&q.to_le_bytes());
+            } else {
+                let n = self.air.queues.len();
+                self.air.queues.retain(|q| q.1 != whose);
+                self.wrong += u32::from(self.air.queues.len() + 1 != n);
+            }
+        }
+        a
+    }
+
+    /// Rahmen der Warteschlange `q` bis zum Schreibzeiger `end` senden; jeder wird bestätigt.
+    fn transmit(&mut self, q: u16, end: usize) {
+        let Some(i) = self.air.queues.iter().position(|x| x.0 == q) else { return self.wrong += 1 };
+        while self.runs && self.air.queues[i].4 != end {
+            let (_, _, ring, slots, done) = self.air.queues[i];
+            let t = self.get(ring + (done % slots) as u64 * 256, 32);
+            let part = |s: &mut State, o: usize| {
+                let n = usize::from(u16::from_le_bytes([t[o], t[o + 1]]));
+                s.get(u64::from_le_bytes(t[o + 2..o + 10].try_into().unwrap()), n)
+            };
+            let f = [part(self, 2), part(self, 12)].concat();
+            self.air.queues[i].4 = (done + 1) % 65536;
+            let mut r = [0u8; 48];
+            (r[0], r[40]) = (1, 1);
+            r[34..36].copy_from_slice(&f[32..34]);
+            r[36..38].copy_from_slice(&q.to_le_bytes());
+            r[44..46].copy_from_slice(&((done + 1) as u16).to_le_bytes());
+            self.air.frames.push((q, f[4..].to_vec()));
+            self.packet(0x1c, 0, 0x8000, &r);
         }
     }
 
@@ -221,6 +321,7 @@ impl State {
             let keep: Vec<_> = [CSR_HW_REV, 0x38, 0x3c].iter().map(|r| (*r, self.reg(*r))).collect();
             self.regs = keep.into_iter().collect();
             (self.runs, self.done, self.closed, self.taken) = (false, 0, 0, 0);
+            self.air = Air::default();
             return;
         }
         let mut now = v & !(GP_MAC_STATUS | GP_MASTER_IS_OFF);
@@ -283,6 +384,7 @@ impl Platform for Bench {
                     }
                 }
                 0x460 if v >> 16 == 0 => s.work(v as usize),
+                0x460 => s.transmit((v >> 16) as u16, (v & 0xffff) as usize),
                 _ => _ = s.regs.insert(off, v),
             }
         })

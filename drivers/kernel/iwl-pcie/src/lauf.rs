@@ -25,10 +25,11 @@ pub fn healthy() {
 }
 
 /// Die Karte wird abgemeldet (oder ist abgezogen): Zustand weg, nichts darf sie mehr benutzen. Danach legt
-/// `halt::halt` sie still, dann geht ihr Speicher zurück. Eine offene Verbindung endet für ihren Nutzer als getrennt.
+/// `halt::halt` sie still, dann geht ihr Speicher zurück. Eine offene Verbindung (oder das eigene
+/// Netz) endet für ihren Nutzer als getrennt.
 pub fn retire() {
     let mut g = WLAN.lock();
-    if g.take().is_some_and(|w| w.ap.is_some()) {
+    if g.take().is_some_and(|w| w.ap.is_some() || w.hosting.on()) {
         LEFT.store(true, Ordering::Release);
     }
     RESTARTS.store(0, Ordering::Relaxed);

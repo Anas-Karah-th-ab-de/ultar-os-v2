@@ -101,11 +101,11 @@ fn an_accepted_block_ack_session_and_its_firmware_commands() {
     assert_eq!(ba::delba(&[3, 0, 0, 0]), None);
     // the BAID commands (RX_BAID_ALLOCATION_CONFIG_CMD v3)
     assert_eq!(
-        cmd::baid_add(6, 0x123, 64),
+        cmd::baid_add(0, 6, 0x123, 64),
         [0, 0, 0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0x23, 0x01, 64, 0]
     );
     assert_eq!(
-        cmd::baid_remove(6),
+        cmd::baid_remove(0, 6),
         [2, 0, 0, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]
     );
 }

@@ -174,7 +174,9 @@ impl NetView {
         }
         // every card's address and network, not only those of the first one
         let own = ip == dev.ip || ip == dev.broadcast || crate::route::own(ip) || crate::route::broadcast(ip);
-        if own || is_local_network(ip) && !(self.guard == Guard::Lan && is_lan(ip)) {
+        // (what is around this device is its local network, whatever addresses it has)
+        let around = crate::route::around(ip);
+        if own || (around || is_local_network(ip)) && !(self.guard == Guard::Lan && (around || is_lan(ip))) {
             return Err(-EACCES);
         }
         Ok(())
