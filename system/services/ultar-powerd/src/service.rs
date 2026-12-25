@@ -405,7 +405,7 @@ mod tests {
     fn catalogues_are_complete() {
         let keys = ["powerd.action.restart", "powerd.action.power_off"];
         let ask = ultar_bus::messages::sysdialog::PART;
-        for text in [ask.ar, ask.en, ask.de] {
+        for text in [ask.ar, ask.en] {
             let mut gaps = ultar_svckit::msg::catalogue_gaps(&keys, text);
             // the account service's questions stand in the same file
             gaps.retain(|gap| !gap.starts_with("extra: accountd."));

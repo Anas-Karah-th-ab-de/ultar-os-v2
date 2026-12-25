@@ -5,12 +5,16 @@
 use super::{k, names, section, Cx};
 use crate::action::Act;
 use crate::i18n::label;
+use crate::service::system::AppEntry;
+use ultar_bus::messages::launcher::Rest;
 use ultar_bus::Text as BusText;
 use ultar_i18n::units::{drive_name, format_size};
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, InfoBar, Label, Progress, Row, Switch, Text, Tone};
+use ultar_ui::widgets::{
+    Badge, Button, ButtonVariant, InfoBar, Label, Progress, Row, Switch, Text, Tone,
+};
 
 /// Whether a panel's page has a part of its own above its rows (users, apps, drives,
 /// updates): it stays useful even when none of its rows is shown.
@@ -64,11 +68,46 @@ fn buttons(cx: &mut Cx<'_>, row: NodeId) -> Result<NodeId, UiError> {
     )
 }
 
+/// The apps that run without a window (`launcher.rests`): which stand still until they are
+/// needed, and which wake so often that they are left running – that costs power, so they come
+/// first. Nothing where no app does either.
+fn background(cx: &mut Cx<'_>, content: NodeId, apps: &[AppEntry]) -> Result<(), UiError> {
+    let with = |rest: Rest| {
+        let of = move |a: &&AppEntry| a.rest.is_some_and(|(r, _)| r == rest);
+        apps.iter().filter(of)
+    };
+    let rows: Vec<&AppEntry> = with(Rest::Throttled).chain(with(Rest::Asleep)).collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let (title, sub) = ("app.settings.apps.rest", "app.settings.apps.rest.sub");
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, k(title), Some(k(sub)))?;
+    for (n, app) in rows.iter().enumerate() {
+        let does = match app.rest {
+            Some((Rest::Throttled, wakes)) => {
+                Label::key_count("app.settings.apps.rest.throttled", "times", wakes.into())
+            }
+            _ => k("app.settings.apps.rest.asleep"),
+        };
+        let mut row = Row::new(names::app(cx.tr, &app.id)).sublabel(does);
+        if n + 1 == rows.len() {
+            row = row.last();
+        }
+        let row = cx.ui.add(card, row)?;
+        if matches!(app.rest, Some((Rest::Throttled, _))) {
+            let badge = Badge::new(k("app.settings.apps.rest.badge")).tone(Tone::Warning);
+            cx.ui.add(row, badge)?;
+        }
+    }
+    Ok(())
+}
+
 fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let more = cx.state.more.clone();
     if let Some(error) = &more.apps_error {
         return unread(cx, content, error);
     }
+    background(cx, content, &more.apps)?;
     let (card, _) = list_card(
         cx,
         content,

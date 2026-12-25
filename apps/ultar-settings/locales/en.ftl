@@ -148,6 +148,14 @@ app.settings.apps.none = No apps installed
 app.settings.apps.no_permissions = Asks for no permissions
 app.settings.apps.permission.name = Permission {permission} of {app}
 app.settings.apps.grant_note = A permission is granted when the app asks for it, in the system dialog
+app.settings.apps.rest = Apps in the background
+app.settings.apps.rest.sub = An app without a window stands still until it is needed. One that wakes too often keeps running, and that costs power.
+app.settings.apps.rest.asleep = Stands still until it is needed
+app.settings.apps.rest.throttled = { $times ->
+    [one] Woke { $times } time and keeps running until you open it again
+   *[other] Woke { $times } times and keeps running until you open it again
+}
+app.settings.apps.rest.badge = Costs power
 app.settings.storage.title = Space used
 app.settings.storage.sub = How full this device and the connected drives are.
 app.settings.storage.none = The storage could not be measured

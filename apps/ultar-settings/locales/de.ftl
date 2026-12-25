@@ -148,6 +148,14 @@ app.settings.apps.none = Keine Apps installiert
 app.settings.apps.no_permissions = Verlangt keine Rechte
 app.settings.apps.permission.name = Recht {permission} von {app}
 app.settings.apps.grant_note = Ein Recht wird erteilt, wenn die App danach fragt, im Systemdialog
+app.settings.apps.rest = Apps im Hintergrund
+app.settings.apps.rest.sub = Eine App ohne Fenster steht still, bis sie gebraucht wird. Was zu oft aufwacht, läuft weiter, und das kostet Strom.
+app.settings.apps.rest.asleep = Steht still, bis sie gebraucht wird
+app.settings.apps.rest.throttled = { $times ->
+    [one] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+   *[other] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+}
+app.settings.apps.rest.badge = Kostet Strom
 app.settings.storage.title = Belegter Speicher
 app.settings.storage.sub = Wie voll dieses Gerät und die angeschlossenen Laufwerke sind.
 app.settings.storage.none = Der Speicher konnte nicht gemessen werden

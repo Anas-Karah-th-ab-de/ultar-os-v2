@@ -244,7 +244,7 @@ fn the_energy_mode_and_a_low_battery_reach_the_kernel() {
     assert!(wait_until(WAIT, || {
         s.seen.lock().unwrap().energy.last() == Some(&PowerProfile::Balanced)
     }));
-    daemon.stop();
+    assert_eq!(daemon.terminate(), Some(0));
 }
 
 #[test]

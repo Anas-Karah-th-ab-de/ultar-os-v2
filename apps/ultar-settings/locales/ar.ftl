@@ -148,6 +148,18 @@ app.settings.apps.none = لا توجد تطبيقات مثبتة
 app.settings.apps.no_permissions = لا يطلب أذونات
 app.settings.apps.permission.name = إذن {permission} للتطبيق {app}
 app.settings.apps.grant_note = يُمنح الإذن عندما يطلبه التطبيق، في نافذة النظام
+app.settings.apps.rest = تطبيقات في الخلفية
+app.settings.apps.rest.sub = التطبيق الذي لا نافذة له يتوقف إلى أن يُحتاج إليه. ما يستيقظ كثيرًا يبقى يعمل، وهذا يستهلك الطاقة.
+app.settings.apps.rest.asleep = متوقف إلى أن يُحتاج إليه
+app.settings.apps.rest.throttled = { $times ->
+    [zero] يستيقظ كثيرًا ويبقى يعمل إلى أن تفتحه من جديد
+    [one] استيقظ مرة واحدة ويبقى يعمل إلى أن تفتحه من جديد
+    [two] استيقظ مرتين ويبقى يعمل إلى أن تفتحه من جديد
+    [few] استيقظ { $times } مرات ويبقى يعمل إلى أن تفتحه من جديد
+    [many] استيقظ { $times } مرة ويبقى يعمل إلى أن تفتحه من جديد
+   *[other] استيقظ { $times } مرة ويبقى يعمل إلى أن تفتحه من جديد
+}
+app.settings.apps.rest.badge = يستهلك الطاقة
 app.settings.storage.title = المساحة المستخدمة
 app.settings.storage.sub = مقدار امتلاء هذا الجهاز والأقراص الموصولة.
 app.settings.storage.none = تعذّر قياس مساحة التخزين
