@@ -268,6 +268,7 @@ impl OpenFile {
     pub fn open_empty(path: &str) -> Option<Arc<OpenFile>> {
         let f = OpenFile::open(path, Arc::new(Vec::new()))?;
         {
+            let _one = f.node.hold_bytes();
             let mut c = f.content.lock();
             crate::filemap::truncated(&f.node, true, 0);
             // pieces of a spooled file are given back; an existing large file keeps its blocks
@@ -275,9 +276,10 @@ impl OpenFile {
             c.spool = None;
             c.data = Arc::new(Vec::new());
             c.dirty = false;
-        }
-        if crate::filemap::of_disk(&f.node) {
-            crate::filemap::truncated(&f.node, false, 0);
+            drop(c);
+            if crate::filemap::of_disk(&f.node) {
+                crate::filemap::truncated(&f.node, false, 0);
+            }
         }
         Some(f)
     }

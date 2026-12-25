@@ -1205,6 +1205,7 @@ fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
 /// `ENOMEM` – the Store (a cell of 120 MiB) could not download the Linux component of 254 MB
 /// (G1, 17.12.2026). A file that cannot be spooled (not on a disk) keeps the error.
 fn write_file(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Result<(), i64> {
+    let _one = of.node().hold_bytes();
     let (at, end, told) = write_bytes_of(of, append, data)?;
     of.set_pos(end);
     if !told || crate::filemap::of_disk(of.node()) {
@@ -2619,6 +2620,7 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
     }
+    let _one = of.node().hold_bytes();
     // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
     if let Some(done) = of.resize(len, max_file_bytes()) {
         return match done {

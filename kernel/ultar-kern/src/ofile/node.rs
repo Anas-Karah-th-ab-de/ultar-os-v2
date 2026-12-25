@@ -9,8 +9,8 @@
 //! What is written is stored under the name the file has at that moment; nobody renames, replaces or
 //! removes it meanwhile ([`still`]): otherwise a file came back under the name it had just lost.
 //!
-//! Order of the locks: a content (`ofile.rs`), then [`Node::storing`], then the table [`NODES`], then a
-//! node's own fields.
+//! Order of the locks: [`Node::bytes`], then a content (`ofile.rs`), then [`Node::storing`], then the table [`NODES`],
+//! then a node's own fields.
 
 use super::Content;
 use crate::perm::Attr;
@@ -29,6 +29,8 @@ pub struct Node {
     content: Mutex<Weak<Mutex<Content>>>,
     /// Held while it is stored under its name, and while that name changes.
     storing: Mutex<()>,
+    /// Held while its bytes change in two places ([`Node::hold_bytes`]).
+    bytes: Mutex<()>,
     dir: bool,
 }
 
@@ -82,6 +84,13 @@ impl Node {
     /// Keeps its name as it is while the answer lives.
     pub(super) fn hold_name(&self) -> MutexGuard<'_, ()> {
         self.storing.lock()
+    }
+
+    /// One at a time while the answer lives: a descriptor changes the file and then what is mapped of it, or what
+    /// mappings changed goes back into a file that is not held in memory. (Until 25.12.2026 both at once: a `write` right
+    /// after `munmap` was gone when the older bytes of the mapping went over it, `grossdatei append`.)
+    pub fn hold_bytes(&self) -> MutexGuard<'_, ()> {
+        self.bytes.lock()
     }
 
     /// Stores `bytes` as the whole file (a mapping, `filemap.rs`); its open descriptions have them too then (or its
@@ -153,6 +162,7 @@ fn at_locked(nodes: &mut Table, path: &str, dir: bool) -> Option<Arc<Node>> {
             place: Mutex::new(Place { path: String::from(path), named: true, left: None }),
             content: Mutex::new(Weak::new()),
             storing: Mutex::new(()),
+            bytes: Mutex::new(()),
             dir,
         });
         nodes.push((String::from(path), Arc::downgrade(&node)));
