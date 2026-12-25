@@ -4,6 +4,7 @@
 
 use crate::writer_tests::{e2fsck, mkfs, scratch, ONE};
 use crate::{disk, set_disk, Ext4};
+use std::os::unix::fs::MetadataExt;
 
 #[test]
 fn the_data_disk_finds_nothing_through_a_link() {
@@ -32,9 +33,10 @@ fn the_data_disk_finds_nothing_through_a_link() {
     for path in ["/bereich/usr/datei", "/dienst/geheim", "/bereich/../dienst/geheim"] {
         assert!(plain.lookup(path).is_some(), "{path}");
     }
-    // the link itself is there for the path walk
+    // the link itself is there for the path walk (mkfs gives everything to who runs the test)
+    let made = std::fs::symlink_metadata(src.join("bereich/hinauf")).unwrap();
     let (to, uid, gid) = plain.link_at("/bereich/hinauf").unwrap();
-    assert_eq!((to.as_str(), uid, gid), ("../dienst", 0, 0));
+    assert_eq!((to.as_str(), uid, gid), ("../dienst", made.uid(), made.gid()));
     // nothing is made, changed or removed through one either
     assert!(plain.symlink("/bereich/absolut/neu", "x", (0, 0)).is_err());
     assert!(plain.unlink("/bereich/hinauf/geheim").is_err());
