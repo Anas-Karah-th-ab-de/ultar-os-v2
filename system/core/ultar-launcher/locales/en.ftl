@@ -14,7 +14,17 @@ ulaunch.start_failed = The app could not be started.
 ulaunch.busy = The app is being stopped or removed; try again later.
 ulaunch.no_open = The app is running and cannot open another address yet.
 ulaunch.no_space = Not enough free space on the device; nothing was installed.
+ulaunch.nobody = Nobody is signed in; no app starts without a person.
 ulaunch.refused = Refused:
 ulaunch.done = Done:
 ulaunch.list_header = app	user	profile	version	role	state	pid	restarts	last end
 ulaunch.daemon_failed = The app launcher could not start:
+# The folder with a removed account's files at the administrator: "Files of <name>", and the names in it
+launcher.people.files_of = Files of
+launcher.people.home = Home folder
+launcher.people.documents = Documents
+launcher.people.downloads = Downloads
+launcher.people.pictures = Pictures
+launcher.people.music = Music
+launcher.people.videos = Videos
+launcher.people.desktop = Desktop

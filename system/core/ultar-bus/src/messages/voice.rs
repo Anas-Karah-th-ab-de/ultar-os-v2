@@ -134,7 +134,8 @@ pub struct VoiceState {
     pub ready: Ready,
     /// The screen is locked: only the secret word wakes it, and only harmless things run.
     pub locked: bool,
-    /// The last request came from another voice; the person must confirm by fingerprint or face.
+    /// The last request came from another voice; the system dialog asks the person in front
+    /// whether it was them (`sysdialog.owner`, their PIN).
     pub verify_needed: bool,
     /// The Settings test.
     pub test: TestResult,
@@ -199,12 +200,6 @@ pub struct SetLocked {
     /// The screen is locked.
     pub locked: bool,
 }
-
-/// `voice.owner_confirmed` - the lock screen or the sign-in service tells that the person
-/// confirmed by fingerprint or face after [`VoiceState::verify_needed`]; the next request is
-/// then accepted without the speaker check (one time, a short while).
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct OwnerConfirmed {}
 
 /// How a change or action went.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -279,7 +274,6 @@ version_one!(
     Forget,
     Test,
     SetLocked,
-    OwnerConfirmed,
     VoiceReply,
     MicChunk,
     Capture,
@@ -313,7 +307,6 @@ call!(Enroll, SERVICE, "enroll", VoiceReply);
 call!(Forget, SERVICE, "forget", VoiceReply);
 call!(Test, SERVICE, "test", VoiceReply);
 call!(SetLocked, SERVICE, "set_locked", VoiceReply);
-call!(OwnerConfirmed, SERVICE, "owner_confirmed", VoiceReply);
 call!(Capture, "audio", "capture", AudioDone);
 call!(Play, "audio", "play", AudioDone);
 

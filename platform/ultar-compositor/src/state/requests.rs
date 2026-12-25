@@ -61,6 +61,8 @@ impl State {
                 Ok(())
             }
             Request::Tree(tree) => self.tree_request(client, tree),
+            Request::Places(places) => self.places_request(client, places),
+            Request::HelperSign(sign) => self.helper_sign(client, sign),
             Request::CreateSurface { surface, role } => self.create_surface(client, surface, role),
             Request::DestroySurface { surface } => {
                 let key = self.own_surface(client, surface)?;

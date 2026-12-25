@@ -455,7 +455,7 @@ pub fn is_control(path: &str) -> bool {
         return true;
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
-        return matches!(rest.split_once('/'), Some((n, "ultar_ipv4")) if net_index(n).is_some());
+        return matches!(rest.split_once('/'), Some((n, "ultar_ipv4" | "ultar_ipv6")) if net_index(n).is_some());
     }
     if let Some(rest) = path.strip_prefix("/sys/class/input/") {
         return matches!(rest.split_once('/'), Some((n, "uevent")) if crate::input::parse(n).is_some());
@@ -478,6 +478,9 @@ pub fn write(path: &str, text: &str) -> Result<(), i64> {
     }
     if let Some(rest) = path.strip_prefix("/sys/class/net/") {
         let n = rest.split('/').next().and_then(net_index).ok_or(-ENODEV)?;
+        if rest.ends_with("/ultar_ipv6") {
+            return crate::ip6::control(n, text).map_err(|()| -EINVAL);
+        }
         return crate::net::ipv4_write(n, text).map_err(|_| -EINVAL);
     }
     if let Some(rest) = path.strip_prefix("/sys/class/input/") {

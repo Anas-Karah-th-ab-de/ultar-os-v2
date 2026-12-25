@@ -141,6 +141,18 @@ desk.ov.search = اكتب للبحث في التطبيقات والإعدادا�
 desk.ov.window = {app}: {title}
 desk.ov.workspace = مساحة العمل {n}
 desk.ov.workspaces = مساحات العمل
+desk.leave.cancel = إلغاء
+desk.leave.more = {count ->
+    [zero] ولا تطبيقات أخرى
+    [one] وتطبيق واحد آخر
+    [two] وتطبيقان آخران
+    [few] و{count} تطبيقات أخرى
+    [many] و{count} تطبيقًا آخر
+   *[other] و{count} تطبيق آخر
+}
+desk.leave.sign_out.title = تسجيل الخروج؟
+desk.leave.switch_user.title = تبديل المستخدم؟
+desk.leave.text = ستُغلق هذه التطبيقات. احفظ أولاً ما تريد الاحتفاظ به.
 desk.power.balanced = متوازن
 desk.power.off = إيقاف التشغيل
 desk.power.performance = الأداء
@@ -237,6 +249,13 @@ dialog.auth.password = كلمة مرور {user}
 dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
+dialog.consent.title = هل تسمح بذلك؟
+dialog.owner.title = هل كنت أنت؟
+dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
+dialog.owner.pin = الرمز PIN لـ {user}
+dialog.owner.nobody = لا يوجد مستخدم مسجّل الدخول يمكن سؤاله.
+dialog.owner.wrong = الرمز PIN غير صحيح.
+dialog.owner.wait = الرمز PIN غير صحيح. حاول مجدداً بعد {seconds} ث.
 dialog.deny = رفض
 dialog.allow = السماح
 dialog.deny_video_silent = عدم السماح: فيديو بلا صوت
@@ -285,9 +304,10 @@ lock.emergency.empty = لا توجد تفاصيل طوارئ محفوظة بعد
 lock.emergency.failed = تعذّر إجراء المكالمة: لا توجد خدمة هاتف.
 lock.emergency.medical = التفاصيل الطبية
 lock.emergency.phone = هاتف جهة الاتصال
+lock.error.files = تعذّر تجهيز ملفات هذا الشخص. أعد تشغيل الجهاز ثم سجّل الدخول من جديد.
 lock.error.no_service = خدمة التحقق لا تستجيب. حاول مجدداً.
 lock.error.no_user = لا يوجد مستخدم على هذا الجهاز.
-lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها.
+lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
 lock.error.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
 lock.error.unavailable = لا يمكن تسجيل الدخول: ملف الحسابات تالف.
 lock.error.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
@@ -306,6 +326,8 @@ lock.notes_hidden = {count ->
     [many] {count} إشعارًا · المحتوى مخفي
    *[other] {count} إشعار · المحتوى مخفي
 }
+lock.opening = يجري تجهيز الملفات …
+lock.others_wait = يسجّل الآخرون الدخول بعد أن يسجّل {user} الخروج.
 lock.password = كلمة مرور {user}
 lock.password.hint = كلمة المرور
 lock.pin = الرمز PIN لـ {user}
@@ -316,7 +338,6 @@ lock.reason.no_emergency = غير متاح: خدمة الطوارئ غير مو�
 lock.reason.no_media = غير متاح: خدمة الوسائط غير موجودة بعد
 lock.reason.no_power = غير متاح: خدمة الطاقة غير موجودة بعد
 lock.reason.no_settings = غير متاح: خدمة الإعدادات لا تجيب
-lock.reason.other_user = لا يمكن لمستخدم آخر الدخول إلى جلسة مقفلة؛ تبديل المستخدم غير متاح بعد.
 lock.submit = تسجيل الدخول
 lock.unlock = فتح القفل
 lock.use_password = استخدام كلمة المرور
@@ -482,6 +503,7 @@ desk.helper.suggest.open = افتح الإعدادات
 desk.helper.suggest.battery = كم بقي من شحن البطارية؟
 desk.helper.suggest.dark = فعّل النمط الداكن
 desk.helper.thinking = يفكّر…
+desk.helper.thinking.loading = يجري تحميل نموذج اللغة، ثم يفكّر…
 desk.helper.off = المساعد متوقف
 desk.helper.off.text = شغّله من الإعدادات. هناك تحدد أيضًا ما يُسمح له بالوصول إليه.
 desk.helper.off.open = فتح الإعدادات › المساعد
@@ -489,6 +511,7 @@ desk.helper.waiting = النظام يسألك الآن في نافذته
 desk.helper.waiting.text = دون تأكيدك لا يحدث شيء.
 desk.helper.waiting.dialog = يعرض النظام في إطاره ما سيحدث بالضبط.
 desk.helper.brain.local = محليًا · على هذا الجهاز
+desk.helper.brain.loading = يجري تحميل النموذج…
 desk.helper.brain.mesh = عبر جهاز الترابط { $device }
 desk.helper.brain.cloud = السحابة · شغّلتها بنفسك
 desk.helper.brain.minimal = أوامر ثابتة فقط
@@ -539,6 +562,9 @@ desk.helper.incognito.off = التخفّي
 desk.helper.incognito.note = التخفّي: لا يُحفظ شيء من أسئلتك، والمساعد لا يرى الشاشة.
 desk.helper.needs_you = المساعد ينتظرك
 desk.helper.needs_you.body = النظام يسألك في نافذته الخاصة. لا يحدث شيء دون تأكيدك.
+desk.helper.suggestion = اقتراح
+desk.helper.suggestion.no = ليس الآن
+desk.helper.suggestion.yes = نفّذ
 
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء

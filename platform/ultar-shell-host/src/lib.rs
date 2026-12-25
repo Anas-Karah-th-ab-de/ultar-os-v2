@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+pub mod helper;
 mod surface;
 
 pub use surface::HostSurface;

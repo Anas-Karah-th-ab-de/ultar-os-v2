@@ -424,12 +424,14 @@ pub enum Event {
     /// The operating tree of windows: wanted from an app, told to the helper or the screen
     /// reader (`proto::tree`).
     Tree(super::TreeEvent),
+    /// Where the windows stand, for the shell that asked (`proto::places`).
+    Places(Vec<super::WindowPlace>),
 }
 
 impl Event {
     /// The highest opcode this library knows. A later compositor may send more: a client
     /// passes them over.
-    pub const LAST: u16 = super::drag::EVENT_OPCODE;
+    pub const LAST: u16 = super::places::EVENT_OPCODE;
 
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
@@ -481,6 +483,7 @@ impl Event {
             Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
             Event::Drag(_) => super::drag::EVENT_OPCODE,
             Event::Tree(tree) => tree.opcode(),
+            Event::Places(_) => super::places::EVENT_OPCODE,
         }
     }
 

@@ -256,7 +256,7 @@ pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
 /// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
 pub fn add_net(dev: Box<dyn NetDev>) -> usize {
     let mut nl = NET.lock();
-    match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
+    let n = match nl.iter().position(|d| d.detached() && d.name() == dev.name()) {
         Some(i) => {
             nl[i] = dev;
             i
@@ -265,7 +265,10 @@ pub fn add_net(dev: Box<dyn NetDev>) -> usize {
             nl.push(dev);
             nl.len() - 1
         }
-    }
+    };
+    drop(nl);
+    crate::firewall::karten_neu(); // the rules that name it hold before it has an address
+    n
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)

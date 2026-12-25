@@ -64,6 +64,9 @@ impl State {
         let mut window = Window::new(key, id, self.new_window_workspace(secure));
         window.secure = secure;
         self.windows.push(window);
+        if self.put_expected(key) {
+            return;
+        }
         self.place_unmapped(key);
         if let Some(i) = self.window_index(key) {
             if self.session.shell.phone.on && !secure {
@@ -79,18 +82,24 @@ impl State {
     /// frame: a window opens large enough for what the app says it needs instead of cutting
     /// it off. A window that draws its own header has the title bar's room in its content.
     pub(super) fn place_unmapped(&mut self, key: SurfaceKey) {
-        let Some(i) = self.window_index(key) else {
-            return;
-        };
+        if let Some((i, frame)) = self.first_frame(key) {
+            self.windows[i].pending = None;
+            self.windows[i].frame = frame;
+            self.windows[i].back.frame = frame;
+            self.configure_window(i, frame);
+        }
+    }
+
+    /// The window of `key` with the frame it opens with; `None`: it has content already, or
+    /// another shape than a free window.
+    pub(super) fn first_frame(&self, key: SurfaceKey) -> Option<(usize, Rect)> {
+        let i = self.window_index(key)?;
         let w = &self.windows[i];
         if w.mapped || w.state != WindowState::Normal || w.snap.is_some() || w.place.bare {
-            return;
+            return None;
         }
         let (secure, own) = (w.secure, if w.decorated() { 0 } else { TITLEBAR });
-        let Some(output) = self.layout.primary().map(|o| o.id) else {
-            return;
-        };
-        let work = self.work_area(output);
+        let work = self.work_area(self.layout.primary()?.id);
         let size = (
             work.w * NEW_WINDOW_SHARE.0 / NEW_WINDOW_SHARE.1,
             (work.h - TITLEBAR) * NEW_WINDOW_SHARE.0 / NEW_WINDOW_SHARE.1 + own,
@@ -112,13 +121,12 @@ impl State {
                 fw,
                 fh,
             )
+        } else if let Some(wish) = self.windows[i].place.wish {
+            self.kept_frame(key, wish)
         } else {
             wm::place_new(work, w, h - own, TITLEBAR, i)
         };
-        self.windows[i].pending = None;
-        self.windows[i].frame = frame;
-        self.windows[i].back.frame = frame;
-        self.configure_window(i, frame);
+        Some((i, frame))
     }
 
     /// Sends a configure for the window at `index` asking for `frame`.

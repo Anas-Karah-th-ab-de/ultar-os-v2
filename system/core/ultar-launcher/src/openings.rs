@@ -14,7 +14,7 @@ use crate::open::Opening;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{OpeningWaits, TakeOpening, TakeOpeningReply};
+use ultar_bus::messages::launcher::{FileUsed, OpeningWaits, TakeOpening, TakeOpeningReply};
 use ultar_bus::{BusError, IncomingRequest};
 
 /// How long an address waits for its app: a person who asked longer ago no longer expects it.
@@ -25,6 +25,11 @@ pub const LIFE: Duration = Duration::from_secs(30);
 pub(crate) struct Waiting(Mutex<BTreeMap<AppId, (TakeOpeningReply, Instant)>>);
 
 impl Waiting {
+    /// Forgets every address: the person who asked for them left.
+    pub(crate) fn clear(&self) {
+        lock(&self.0).clear();
+    }
+
     fn put(&self, id: AppId, opening: TakeOpeningReply, now: Instant) {
         lock(&self.0).insert(id, (opening, now));
     }
@@ -62,6 +67,25 @@ impl Launcher {
             });
         }
         true
+    }
+
+    /// Says which files apps got (`launcher.file_used`, for the shell's "Recent"). Only for an
+    /// app that opens files by its manifest; Files itself shows places, it opens nothing.
+    pub(crate) fn say_used(&self) {
+        for used in self.handover.take_used() {
+            let app = used.caller.strip_prefix("app.").unwrap_or_default();
+            if app == crate::service::PICKER_APP || !self.opens_files(app) {
+                continue;
+            }
+            if let Some(bus) = lock(&self.bus).clone() {
+                let _ = bus.publish_unconfirmed(&FileUsed {
+                    app: app.to_owned(),
+                    uri: used.uri,
+                    name: used.name,
+                    gone: used.gone,
+                });
+            }
+        }
     }
 
     /// `launcher.take_opening`: what waits for the app with the bus identity `caller`.

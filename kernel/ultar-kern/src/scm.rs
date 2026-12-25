@@ -142,8 +142,13 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
         Ok(n) => n,
         Err(e) => return Step::Val(e),
     };
-    let claimed = credentials_in(ctl);
+    let mut claimed = credentials_in(ctl);
     crate::syscall::with(|p| {
+        // (ids as the sender's user namespace names them)
+        for c in &mut claimed {
+            let Some((uid, gid)) = crate::isolation::idmaps::named_in(p.g.iso.userns.as_ref(), c.1, c.2) else { return Step::Val(-EINVAL) };
+            (c.1, c.2) = (uid, gid);
+        }
         if !claimed.iter().all(|&c| may_claim(p, c)) {
             return Step::Val(-EPERM);
         }

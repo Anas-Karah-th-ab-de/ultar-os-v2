@@ -106,6 +106,14 @@ impl Launcher {
         }
     }
 
+    /// No choice is shown any more: the person who was asked left.
+    pub(crate) fn forget_pickers(&self) {
+        let mut all = lock(&self.frames.0);
+        if !std::mem::take(&mut *all).is_empty() {
+            self.write_pickers(&all);
+        }
+    }
+
     /// Without the file the window simply has no frame; the choice itself does not need it.
     fn write_pickers(&self, all: &[Shown]) {
         let Some(rights) = &lock(&self.core).config.paths.compositor_rights else {

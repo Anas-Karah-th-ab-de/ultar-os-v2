@@ -17,7 +17,8 @@ pub fn frame_of(
     data: Vec<u8>,
 ) -> KeyFrame {
     let version = match mgmt {
-        KeyMgmt::Psk => info::VERSION_2,
+        KeyMgmt::Psk | KeyMgmt::Eap => info::VERSION_2,
+        KeyMgmt::EapSha256 => info::VERSION_3,
         KeyMgmt::Sae => info::VERSION_AKM,
     };
     KeyFrame {

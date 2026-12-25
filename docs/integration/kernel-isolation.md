@@ -78,7 +78,9 @@ included) on the port means closed, and the service needs no `net_admin`. The de
 way for uid 850 (`start.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
 (before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Since
 2026-12-22 also dropped: a sender nobody can be (`0.0.0.0/8`, multicast, reserved, broadcast) or that is this device's
-own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). A socket bound to
+own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). The rules are for what
+comes from outside: what the device sends to its own network address reaches a service there without `offen`, like
+over the loopback (2026-12-24, finding N-2; a cell is refused before, `zell-netz.md`). A socket bound to
 `127.0.0.0/8` gets nothing sent to another address, even on an opened port (`gebunden_fuer`). Outbound is open
 by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lifted with `entsperre …`): `connect`
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
@@ -483,30 +485,40 @@ the attack app's `unshare` and `mount` are logged as refused). Unit tests: `carg
 test. The gate of the stage ran three times at `SMP=2` and once at `SMP=4` in QEMU (TCG). `qtest.py` decodes the
 serial log incrementally since then (a UTF-8 character split across two reads had made a check fail).
 
-### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21 as drafted)
+### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21, ranges and nesting 2026-12-24)
 
-The id window (`cred.rs`) made general, not a new privilege path (`src/isolation/userns.rs`, rules pure and tested on
-the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`, `isolation/idmaps.rs`):
+Names for ids, not a privilege path (`src/isolation/userns.rs`: maps and rules, pure and tested on the host in
+`tools/fuzz/kern`, `userns_tests.rs`; `isolation/idmaps.rs`: the kernel's door; hooks in `cred.rs`, `perm.rs`,
+`syscall.rs`, `uds.rs`, `scm.rs`, `procfs.rs`).
 
-1. `unshare(CLONE_NEWUSER)` only with the right `set_id`, only single-threaded, once per process (no nesting), and
-   only if the id window allows id 0 inside (no window, or one with `root_in_cell`); otherwise `EPERM`/`EINVAL`.
-   `clone(CLONE_NEWUSER)` stays `EINVAL`; under the argument rules of `app` it is `EPERM`.
-2. `/proc/<own pid>/uid_map` and `gid_map` (and `/proc/self/…`): written once, by the process itself, at most five
-   lines `inside outside count`; every outside id in the process's own ids or its window; inside id 0 maps to exactly
-   one outside id and makes the window one with `root_in_cell` (`set*id(0)` inside the cell's own view, `NOBODY`
-   outside – the semantics of `ultar-foreign`'s cells); every other inside id must equal its outside id (the kernel
-   keeps one id space: no translation). Another process's map, or a map before `unshare`, cannot be opened for
-   writing (`EACCES`). Reading shows the map or the identity map `0 0 4294967295` of the initial namespace.
-3. `/proc/<pid>/setgroups`: `deny` is kept, `allow` after `deny` is `EPERM`.
-4. Inside, uid 0 holds no kernel right (rights stay per process and only shrink); no capability set is emulated.
+1. **One id space.** Credentials, owners of files and peers of sockets are always ids of the initial namespace. What a
+   program names (`set*id`, `setgroups`, `chown`, `uid=`/`gid=` of a tmpfs, `SCM_CREDENTIALS`) is looked up in its
+   namespace's map, what it is shown (`get*id`, `getgroups`, `stat`, `SO_PEERCRED`, `/proc/<pid>/status`,
+   `/proc/net/tcp`) goes the other way. An id without a name is shown as 65534 and cannot be named (`EINVAL`). Root
+   inside is therefore an ordinary user outside, at every place, without a rule of its own.
+2. **Who may make one** (`unshare(CLONE_NEWUSER)`, `clone(CLONE_NEWUSER)`): with the right `set_id`, single-threaded,
+   under an id that has a name in the namespace around, and at the first level only if the id window allows a root
+   inside (no window, or one with `root_in_cell`); else `EPERM`/`EINVAL`. Under the argument rules of `app` both
+   stay `EPERM`.
+3. **Maps** (`/proc/<pid>/uid_map`, `gid_map`): written once, at most five lines `inside outside count`, by a process of
+   the namespace or by the one that made it, from right outside. Every outside id must be one of the writer's own ids
+   or lie as a whole in its id window. From then on the window of every process in the namespace is no wider than
+   the map. Reading shows the outside ids as the reader's namespace names them; before the first write the identity map
+   `0 0 4294967295`, and ids are shown as outside (Linux: `nobody`).
+4. **Nested** up to 32 deep, once the outer namespace has both maps; the inner map names ids of the outer one, a range
+   must lie in one of its lines.
+5. `/proc/<pid>/setgroups`: `deny` is kept and makes `setgroups` `EPERM`, `allow` after `deny` is `EPERM`.
+6. `setns` on `/proc/<pid>/ns/user`: only into a namespace below the caller's own, made by its own user, with `set_id`.
+7. Inside, uid 0 holds no kernel right (rights stay per process and only shrink); no capability set is emulated.
+   A program that expects `CAP_SYS_ADMIN` inside (mounting, `sethostname`) needs the right `mount` from its unit.
 
-Not built (as Linux has it): inside ids other than 0 mapped to different outside ids, nested namespaces, `setns` into
-a user namespace. A rootless container that needs a range of distinct ids inside therefore still does not run;
-`ultar-foreign` and the launcher do not need it. Remaining gaps: OFFEN-PLAN 3.18.
+Checked: `userns_tests` (8 host tests) and `zelltest` (`zelltest-kennungen.c`: every case from inside and from outside,
+with ranges, sockets, groups, a second and a third level, maps written from outside, `setns`). A container with a range of
+ids runs only for a service whose unit gives it one (`id_window` with `id_window_cell_root`); no shipped unit holds a
+range today (`ultar-foreign`: the single id 65534).
 
 ## Open
 
 * OFFEN-PLAN 3.13 – `symlink()` outside a private tmpfs gives `EPERM` (decided); the link tests run under `eigentmp` on the device.
 * OFFEN-PLAN 7.13 – system call filter: device run (remaining services, cells and argument checks built 2026-12-21, SEC-7).
-* OFFEN-PLAN 3.18 – user namespaces: id translation beyond id 0, nesting (see above).
 * OFFEN-PLAN P4.7 – fuzzing of the system call entry: what is not covered yet (see there).

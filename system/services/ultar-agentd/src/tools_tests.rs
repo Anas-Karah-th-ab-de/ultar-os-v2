@@ -152,7 +152,7 @@ fn documents_are_read_freely_and_changed_only_after_the_person_confirmed() {
         .map(|t| t.name.as_str())
         .collect();
     assert_eq!(names[..3], ["office_tools", "office_read", "office_change"]);
-    assert_eq!(names.len(), 11);
+    assert_eq!(names.len(), 12);
     assert_eq!(
         Area::Documents.setting().as_deref(),
         Some("assistant.reach.documents")

@@ -220,6 +220,7 @@ fn encode_shell(event: &Event, w: &mut Writer) {
         Event::FrontWindow(front) => super::front_window::encode_event(front, w),
         Event::Drag(drag) => super::drag::encode_event(drag, w),
         Event::Tree(tree) => tree.encode(w),
+        Event::Places(places) => super::places::encode_places(places, w),
         _ => {}
     }
 }
@@ -267,6 +268,7 @@ fn decode_overview(opcode: u16, r: &mut Reader<'_>) -> Result<Event, WireError> 
         super::tree_codec::FIRST_EVENT..=super::tree_codec::LAST_EVENT => {
             Ok(Event::Tree(super::TreeEvent::decode(opcode, r)?))
         }
+        super::places::EVENT_OPCODE => super::places::decode_event(r),
         _ => Err(WireError::BadValue),
     }
 }

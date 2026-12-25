@@ -8,7 +8,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::llm::{LlmState, ModelClass, Trouble, MAX_ANSWER};
+use ultar_bus::messages::llm::{ModelClass, Trouble, MAX_ANSWER};
 
 /// Models up to this size count as small (about 2 billion parameters, 4-bit).
 pub const SMALL_BYTES: u64 = 1_700_000_000;
@@ -37,7 +37,7 @@ pub fn pick_class(models: &[(String, u64)], want: ModelClass) -> Option<&(String
 }
 
 /// The models of a `/v1/models` reply: id and size in bytes.
-fn model_list(reply: &Value) -> Vec<(String, u64)> {
+pub(crate) fn model_list(reply: &Value) -> Vec<(String, u64)> {
     reply["data"]
         .as_array()
         .map(|list| {
@@ -326,42 +326,13 @@ impl Backend {
     }
 
     fn get(&self, path: &str) -> Option<Value> {
-        self.request("GET", path, "", Until::within(LOOK_TIME)).ok()
+        self.asked(path).ok()
     }
 
-    /// What the model service can do now: ready when it answers and a model is installed;
-    /// the class is that of the model in use, or of the largest installed one.
-    pub fn state(&self) -> LlmState {
-        self.state_with(None)
-    }
-
-    /// Like [`Backend::state`], but the largest installed model of the wanted class counts
-    /// (`assistant.model`); when none of that class is installed, the model in use or the
-    /// largest installed one counts, as without a choice.
-    pub fn state_with(&self, want: Option<ModelClass>) -> LlmState {
-        let health = self.get("/health");
-        let models = self.get("/v1/models");
-        let (Some(health), Some(models)) = (health, models) else {
-            return LlmState::default();
-        };
-        let list = model_list(&models);
-        let loaded = health["model"].as_str().unwrap_or("");
-        let chosen = want
-            .and_then(|c| pick_class(&list, c).cloned())
-            .or_else(|| {
-                list.iter()
-                    .find(|(id, _)| !loaded.is_empty() && id == loaded)
-                    .cloned()
-            })
-            .or_else(|| list.iter().max_by_key(|(_, bytes)| *bytes).cloned());
-        match chosen {
-            Some((id, bytes)) => LlmState {
-                ready: true,
-                model: id.chars().take(96).collect(),
-                class: class_of(bytes),
-            },
-            None => LlmState::default(),
-        }
+    /// What the model service answers to a look at `path`; [`Trouble::Slow`]: it is there, but
+    /// has not answered in time.
+    pub(crate) fn asked(&self, path: &str) -> Result<Value, Trouble> {
+        self.request("GET", path, "", Until::within(LOOK_TIME))
     }
 
     /// Lets the model answer; the largest installed model of the wanted class answers
@@ -524,7 +495,7 @@ mod tests {
     #[test]
     fn a_missing_model_service_means_no_model() {
         let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
-        assert_eq!(nowhere.state(), LlmState::default());
+        assert_eq!(nowhere.state(), Default::default());
         let until = Until::within(LOOK_TIME);
         let ask = Asked {
             system: "s",

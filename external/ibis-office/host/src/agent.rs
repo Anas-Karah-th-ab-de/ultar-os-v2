@@ -85,6 +85,15 @@ impl Job {
     pub fn saves(&self) -> bool {
         self.change && self.document.is_some() && self.tool != SAVE && self.tool != EXPORT
     }
+
+    /// The file a tool that writes one itself may write over (its `path`, when the call allows
+    /// it): another document of the person, perhaps.
+    pub fn writes_over(&self) -> Option<PathBuf> {
+        let writes = self.change && (self.tool == SAVE || self.tool == EXPORT);
+        let over = self.args.get("overwrite").filter(|o| **o != false);
+        let path = self.args.get("path").and_then(Value::as_str);
+        path.filter(|_| writes && over.is_some()).map(PathBuf::from)
+    }
 }
 
 /// Checks one call. `place` and the argument `path` (a file a tool reads or writes: where
@@ -193,20 +202,29 @@ pub fn save_args(id: &str, path: &Path) -> Map<String, Value> {
     args
 }
 
-/// `code: message` as one bounded line of data.
-pub fn error_line(code: &str, message: &str) -> String {
-    let mut line: String = format!("{code}: {message}")
+/// `text` as one line of data of at most `most` bytes.
+pub fn clean(text: &str, most: usize) -> String {
+    let mut line: String = text
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    if line.len() > office::MAX_ERROR {
-        let cut = (0..=office::MAX_ERROR)
-            .rev()
-            .find(|i| line.is_char_boundary(*i))
-            .unwrap_or(0);
-        line.truncate(cut);
+    if line.len() > most {
+        let cut = (0..=most).rev().find(|i| line.is_char_boundary(*i));
+        line.truncate(cut.unwrap_or(0));
     }
     line
+}
+
+/// `code: message` as one bounded line of data.
+pub fn error_line(code: &str, message: &str) -> String {
+    clean(&format!("{code}: {message}"), office::MAX_ERROR)
+}
+
+/// What the program's server says against a request itself: an unknown tool (in read-only mode
+/// every changing one), an unknown method.
+pub fn refused(error: &Value) -> Failure {
+    let words = error.get("message").and_then(Value::as_str);
+    Failure::Tool(error_line("request_refused", words.unwrap_or_default()))
 }
 
 /// What the program answered to request `id`: the tool's result, or why there is none.
@@ -217,11 +235,7 @@ pub fn answer(line: &str, id: u64) -> Result<Value, Failure> {
     }
     let words = |value: Option<&Value>| value.and_then(Value::as_str).unwrap_or("").to_owned();
     if let Some(error) = message.get("error") {
-        // The server itself refused: an unknown tool (in read-only mode every changing one).
-        return Err(Failure::Tool(error_line(
-            "request_refused",
-            &words(error.get("message")),
-        )));
+        return Err(refused(error));
     }
     let result = message.get("result").ok_or(Failure::Program)?;
     let structured = result.get("structuredContent");

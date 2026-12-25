@@ -46,13 +46,16 @@ bus         = [
     "audio.set_input", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps",
     "audio.forget_mic", "camera.apps", "camera.forget", "hears:display.outputs", "hears:audio.state",
     "hears:power.state", "hears:audio.level",
-    # Network, Bluetooth, VPN.
+    # Network, Bluetooth, VPN; the rules per app and what each app moves (net.app_rules, net.rates), one Wi-Fi card's
+    # connection (net.leave), IPv6, the sign-in to a network with 802.1X (join_sign_in, set_wired_sign_in).
     "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set",
     "vpn.remove", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set",
     "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair",
     "bluetooth.forget", "net.set_ipv4", "net.join_hidden", "net.saved", "net.set_auto_connect",
-    "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "hears:net.wifi",
-    "hears:vpn.state", "hears:net.state", "hears:bluetooth.state", "hears:net.ipv4_trial",
+    "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "net.rules", "net.set_rule", "net.app_rules",
+    "net.set_app_rule", "net.rates", "net.leave", "net.set_ipv6", "net.join_sign_in", "net.set_wired_sign_in",
+    "hears:net.wifi", "hears:net.wifi_cards", "hears:net.ipv6", "hears:net.wired_sign_in", "hears:vpn.state",
+    "hears:net.state", "hears:bluetooth.state", "hears:net.ipv4_trial",
     # The Ultar account and the users.
     "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server",
     "account.set_service", "account.change_password", "account.delete", "account.device_sign_out",

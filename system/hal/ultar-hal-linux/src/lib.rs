@@ -10,7 +10,7 @@
 //! |---|---|---|
 //! | Battery, chargers, temperatures, sleep | `sys/class/power_supply`, `sys/class/thermal`, `sys/power/state` | [`power`] |
 //! | Sound cards: volume and mute of the playback controls | `dev/snd/controlC*` (ALSA control ioctls) | [`sound`] |
-//! | Network interfaces: wired link, speed, Wi-Fi interfaces | `sys/class/net` | [`net`] |
+//! | Network interfaces: wired link, speed, Wi-Fi interfaces; IPv4 and IPv6 addresses (Ultar kernel) | `sys/class/net` | [`net`], [`net_ipv6`] |
 //! | Connections opened and packets sent so far | `/proc/self/net/snmp`, `snmp6` | [`net_counters`] |
 //! | Removable drives: partitions, file system, label, mounting | `sys/block`, `dev/<name>` (superblocks), `mount(2)` | [`block`] |
 //! | Kind of drive: USB, memory card or built in | `sys/block/*/removable`, the Ultar kernel's `/media` names | [`medium`] |
@@ -47,6 +47,7 @@ pub mod medium;
 pub mod modem_v1;
 pub mod net;
 pub mod net_counters;
+pub mod net_ipv6;
 pub mod netif;
 pub mod power;
 pub mod process;

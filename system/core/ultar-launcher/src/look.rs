@@ -89,7 +89,7 @@ impl Look {
         true
     }
 
-    /// The person's language, Arabic while it is not known.
+    /// The language's tag (the schema's default while none is known).
     pub fn lang(&self) -> &str {
         self.lang.as_deref().unwrap_or("ar")
     }

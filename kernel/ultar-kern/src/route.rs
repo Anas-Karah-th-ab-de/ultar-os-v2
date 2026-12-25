@@ -3,6 +3,7 @@
 //! (Tabelle „Automatic Metric“ von Windows 10+) oder dem Wert, den der Netzdienst setzt.
 //! Zusätzliche Wege (Ziel, Maske, Router, Karte, Metrik) kommen vom Netzdienst.
 
+use crate::karten::Cards;
 use crate::net::Config;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -67,7 +68,8 @@ pub fn table() -> Vec<Route> {
     let mut t = Vec::new();
     for (nic, c, metric) in &ifs {
         t.push(Route { dst: masked(c.ip, c.mask), mask: c.mask, gw: [0; 4], nic: *nic, metric: *metric });
-        if c.gw != [0; 4] {
+        // (`internet aus`: the router of this network is no way out)
+        if c.gw != [0; 4] && !crate::karten::local(*nic) {
             t.push(Route { dst: [0; 4], mask: [0; 4], gw: c.gw, nic: *nic, metric: *metric });
         }
     }
@@ -89,11 +91,13 @@ fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
     Some(Hop { nic: r.nic, cfg, via: if r.gw == [0; 4] { dst } else { r.gw } })
 }
 
-/// Die Tabelle, wie sie für `dst` gilt: zum Server eines VPN führt nie ein Weg durch dessen Tunnel –
-/// die Pakete, die der Tunnel selbst sendet, liefen sonst wieder hinein.
-fn table_for(dst: [u8; 4]) -> Vec<Route> {
+/// Die Tabelle, wie sie für `dst` und einen Absender mit den Karten `cards` gilt: zum Server eines VPN
+/// führt nie ein Weg durch dessen Tunnel – die Pakete, die der Tunnel selbst sendet, liefen sonst wieder
+/// hinein.
+fn table_for(dst: [u8; 4], cards: Cards) -> Vec<Route> {
     let mut t = table();
-    if crate::vpn::server() == Some(dst) {
+    t.retain(|r| cards.has(r.nic));
+    if crate::vpn::server() == Some(ultar_firewall::Ip::V4(dst)) {
         t.retain(|r| Some(r.nic) != crate::vpn::tunnel());
     }
     t
@@ -109,13 +113,18 @@ pub fn mtu(dst: [u8; 4]) -> u32 {
 
 /// Der Weg zu `dst`.
 pub fn lookup(dst: [u8; 4]) -> Option<Hop> {
-    pick(&table_for(dst), dst, None).and_then(|r| hop(r, dst))
+    lookup_over(dst, Cards::ALL)
+}
+
+/// Der Weg zu `dst` über eine der Karten `cards`.
+pub fn lookup_over(dst: [u8; 4], cards: Cards) -> Option<Hop> {
+    pick(&table_for(dst, cards), dst, None).and_then(|r| hop(r, dst))
 }
 
 /// Der Weg zu `dst` für ein Paket mit der Absenderadresse `src`: bestehende Verbindungen bleiben auf
-/// der Karte, der ihre Adresse gehört, solange diese das Ziel erreicht.
-pub fn lookup_from(src: [u8; 4], dst: [u8; 4]) -> Option<Hop> {
-    let t = table_for(dst);
+/// der Karte, der ihre Adresse gehört, solange diese das Ziel erreicht. `cards`: was der Absender darf.
+pub fn lookup_from(src: [u8; 4], dst: [u8; 4], cards: Cards) -> Option<Hop> {
+    let t = table_for(dst, cards);
     let mine = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src).map(|i| i.0);
     mine.and_then(|n| pick(&t, dst, Some(n))).or_else(|| pick(&t, dst, None)).and_then(|r| hop(r, dst))
 }
@@ -147,12 +156,12 @@ fn spread_nics(t: &[Route], now: u64) -> Vec<usize> {
 /// beste Weg über einen Standardweg und haben mehrere Karten einen (WLAN und Kabel), wechseln neue
 /// Verbindungen reihum zwischen ihnen – mehrere Verbindungen zugleich (Store-Stücke, Browser)
 /// nutzen so alle Wege zusammen. `None`: nur ein Weg, oder das Ziel liegt im eigenen Netz.
-pub fn spread_from(dst: [u8; 4]) -> Option<[u8; 4]> {
+pub fn spread_from(dst: [u8; 4], cards: Cards) -> Option<[u8; 4]> {
     // die Schleife (127/8) und die eigenen Adressen gehen nie hinaus, auch wenn kein Netz sie abdeckt
     if dst[0] == 127 || own(dst) {
         return None;
     }
-    let t = table_for(dst);
+    let t = table_for(dst, cards);
     if pick(&t, dst, None)?.mask != [0; 4] {
         return None;
     }

@@ -5,8 +5,14 @@
 
 use crate::message::{Call, Message};
 use crate::messages::agent::Step;
+use crate::messages::llm::LOAD_TIME;
 use crate::messages::mesh::SERVICE;
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
+
+/// How long this device waits for the other device's helper; that one's model may have to load
+/// first. A device that is gone meanwhile is noticed much earlier.
+pub const ACT_TIME: Duration = Duration::from_secs(150).saturating_add(LOAD_TIME);
 
 /// Most steps reported back from the other device.
 pub const MAX_STEPS: usize = 8;

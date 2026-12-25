@@ -893,7 +893,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 * The release key must be in `/etc/ultar/trusted-keys` of the image for a published component (the
   test uses its own key).
 * Linux hosts: without a seccomp filter a cell can create a user namespace (all app cells, not only these;
-  reported by the end to end). The Ultar kernel has no user namespaces.
+  reported by the end to end). On the Ultar kernel the argument rules of `app` refuse it.
 * Windows: a prefix that was made before the template existed (about 1.2 GB) stays as it is; a program with several
   start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
   the network permission; the installer copy stays as the app's own (repair/reinstall) until removal.
@@ -988,7 +988,7 @@ an app cell sees no device beyond `null zero full random urandom tty ptmx`.
 
 GTK on the Ultar kernel (`tools/kern-test/foreign-gtk-kern.sh`, mousepad with the area as its root behind
 ultar-wayland): the window shows (`FOREIGN-GTK: SHOT … colours=453`). GTK's image loader glycin starts its
-loaders through `bwrap`, which needs user namespaces (the Ultar kernel has none, on purpose). The area ships
+loaders through `bwrap`, which needs user namespaces (refused inside a cell, on purpose). The area ships
 `bubblewrap 99:0.11-ultar1` from `tools/foreign/bwrap-shim.c` instead (pinned like the xdg-utils
 replacement): it reads bwrap's options, keeps `--chdir`, `--setenv`/`--unsetenv`/`--clearenv`, `--argv0`,
 `--die-with-parent`, `--new-session`, `--block-fd`, `--args` and the seccomp filters it is handed

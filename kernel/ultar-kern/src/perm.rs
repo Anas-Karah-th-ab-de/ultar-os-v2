@@ -450,6 +450,11 @@ fn set_node(path: &str, old: &Attr, new: Attr, cred: &Cred) -> i64 {
     0
 }
 
+/// [`chown_host`] with the ids as the caller's user namespace names them.
+fn chown_as_named(path: &str, uid: u32, gid: u32) -> i64 {
+    crate::isolation::idmaps::named(uid, gid).map_or(-EINVAL, |(uid, gid)| chown_host(path, uid, gid))
+}
+
 /// Owner changes need `FILE_ADMIN`; the owner itself may hand the entry to a group it belongs to.
 /// A cell holding `CELL_CHOWN` may change both on its own writable mounts ([`cell_owns`]).
 /// Without `FILE_ADMIN` the set-id bits are cleared, as on Linux.
@@ -498,7 +503,7 @@ pub fn sys_fchmod(fd: u64, mode: u64) -> i64 {
 /// `chown`, `lchown`, `fchownat`.
 pub fn sys_chown(dirfd: i64, path: u64, uid: u64, gid: u64, flags: u64) -> i64 {
     match target(dirfd, path, flags & AT_SYMLINK_NOFOLLOW == 0) {
-        Ok(host) => chown_host(&host, uid as u32, gid as u32),
+        Ok(host) => chown_as_named(&host, uid as u32, gid as u32),
         Err(e) => e,
     }
 }
@@ -507,7 +512,7 @@ pub fn sys_chown(dirfd: i64, path: u64, uid: u64, gid: u64, flags: u64) -> i64 {
 pub fn sys_fchown(fd: u64, uid: u64, gid: u64) -> i64 {
     match fd_path(fd) {
         Ok(host) if exempt(&host) => -EPERM,
-        Ok(host) => fd_writable(&host).map_or_else(|e| e, |()| chown_host(&host, uid as u32, gid as u32)),
+        Ok(host) => fd_writable(&host).map_or_else(|e| e, |()| chown_as_named(&host, uid as u32, gid as u32)),
         Err(e) => e,
     }
 }

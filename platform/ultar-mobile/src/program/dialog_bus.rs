@@ -11,10 +11,13 @@ use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmRep
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Changed, Confirm, PendingConfirmation, PendingResolved, Revert, Set,
 };
-use ultar_bus::messages::sysdialog::{AskPermission, Authenticate, Decision, PermissionReply};
+use ultar_bus::messages::sysdialog::{
+    AskConsent, AskOwner, AskPermission, Authenticate, Decision, PermissionReply,
+};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
 use ultar_dialog_core::{Answer, Question};
@@ -45,6 +48,9 @@ pub struct DialogLink {
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     /// `settings.changed`: the dialogs follow the person's look (`ultar-look`).
     changed: Option<TypedSubscription<Changed>>,
+    /// `session.state`: who is in front ("is it you?"), and the name it told last.
+    session: Option<TypedSubscription<SessionState>>,
+    in_front: std::cell::RefCell<Option<String>>,
 }
 
 impl std::fmt::Debug for DialogLink {
@@ -60,11 +66,14 @@ impl DialogLink {
         // the topics first, then the name (see `ultar_dialog_core::offer`)
         let (pending, resolved) = (client.subscribe().ok(), client.subscribe().ok());
         let (bluetooth, changed) = (client.subscribe().ok(), client.subscribe().ok());
+        let session = client.subscribe().ok();
         Some(DialogLink {
             pending,
             resolved,
             bluetooth,
             changed,
+            session,
+            in_front: std::cell::RefCell::default(),
             offer: Offer::new(&client),
             client,
         })
@@ -125,13 +134,22 @@ impl DialogLink {
         reply.users.into_iter().find(|u| u.admin)
     }
 
+    /// The person in front, if the services answer.
+    pub fn owner(&self) -> Option<UserInfo> {
+        while let Some(Ok(Some(state))) = self.session.as_ref().map(|s| s.try_recv()) {
+            *self.in_front.borrow_mut() = state.user;
+        }
+        let reply = self.client.call(&auth::Users {}, CALL).ok()?;
+        ultar_dialog_core::owner_of(reply.users, self.in_front.borrow().as_deref())
+    }
+
     /// One check off the loop over the same connection (the hash takes its time).
-    pub fn verifier(&self) -> impl FnOnce(String, Secret) -> Option<Outcome> + Send {
+    pub fn verifier(&self) -> impl FnOnce(String, Method, Secret) -> Option<Outcome> + Send {
         let client = self.client.clone();
-        move |user, secret| {
+        move |user, method, secret| {
             let request = auth::Verify {
                 user,
-                method: Method::Password,
+                method,
                 secret,
             };
             client.call(&request, VERIFY).ok().map(|r| r.outcome)
@@ -175,6 +193,12 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
     } else if let Ok(p) = request.decode::<AskForget>() {
         // only Settings asks this (bus policy); anyone else is refused here as well
         ultar_dialog_core::may_ask_forget(caller).then_some(Question::Forget(p))
+    } else if let Ok(a) = request.decode::<AskConsent>() {
+        // only the helper asks this; the actions of anyone else need an administrator
+        ultar_dialog_core::may_ask_consent(caller).then_some(Question::Consent(a))
+    } else if let Ok(a) = request.decode::<AskOwner>() {
+        // only voice control doubts who is there
+        ultar_dialog_core::may_ask_owner(caller).then_some(Question::Owner(a))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -189,7 +213,7 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
     let _ = match answer {
         Answer::Permission(decision) => call.reply(&PermissionReply { decision }),
         Answer::Authenticate(reply) => call.reply(&reply),
-        Answer::Keep(_) => call.reply(&PermissionReply {
+        Answer::Keep(_) | Answer::Consent(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
         Answer::BtPair(accept) => call.reply(&PairConfirmReply {

@@ -1,0 +1,26 @@
+[package]
+name = "ultar-eap"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Signing in to a network with 802.1X: the peer's side of EAP-TLS, PEAP-MSCHAPv2 and EAP-TTLS (PAP, MSCHAPv2) as pure logic over packets, the server's certificate always checked"
+
+[dependencies]
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+rustls-rustcrypto = "0.1.0-pre.0"
+# the names in a server's certificate (the parser rustls itself uses)
+rustls-webpki = { version = "0.103", default-features = false, features = ["std"] }
+webpki-roots = "1"
+hmac = "0.13"
+sha1 = "0.11"
+# MS-CHAPv2 (RFC 2759) is made of these two; it only ever runs inside the checked tunnel
+md4 = "0.11"
+des = "0.9"
+subtle = "2"
+zeroize = "1"
+
+[dev-dependencies]
+rcgen = "0.13"
+getrandom = "0.2"

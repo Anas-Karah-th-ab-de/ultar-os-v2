@@ -8,7 +8,9 @@ use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::security::{lock_line, ssh_line, SecurityFacts};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::Changed;
+use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::Client;
 
 impl Feeds {
@@ -19,6 +21,8 @@ impl Feeds {
             media: client.and_then(|c| c.subscribe::<MediaState>().ok()),
             settings: client.and_then(|c| c.subscribe::<Changed>().ok()),
             call: client.and_then(|c| c.subscribe::<CallState>().ok()),
+            session: client.and_then(|c| c.subscribe::<SessionState>().ok()),
+            shell: client.and_then(|c| c.subscribe::<ShellPerson>().ok()),
             net: client.and_then(|c| c.subscribe::<NetState>().ok()),
             security: client.and_then(|c| c.subscribe::<SecurityFacts>().ok()),
             settings_known: false,

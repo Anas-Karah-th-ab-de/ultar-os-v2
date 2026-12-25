@@ -11,6 +11,8 @@
 
 #![allow(dead_code)]
 
+mod office;
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,7 +28,7 @@ use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+use ultar_bus::messages::sysdialog::AuthResult;
 use ultar_bus::messages::volumes::{Space, UsageReply};
 use ultar_bus::{Client, ErrorCode, IncomingRequest, Text, Topic};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -63,7 +65,7 @@ const SERVICES: [&str; 23] = [
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 25] = [
+const LOOKS: [&str; 28] = [
     "launcher.list",
     "capture.region",
     "capture.at",
@@ -78,8 +80,10 @@ const LOOKS: [&str; 25] = [
     "update.status",
     "mesh.models",
     "office.tools",
+    "office.describe",
     "office.read",
     "pdf.look",
+    "pdf.files",
     "sheet.look",
     "doc.look",
     // the service an app reads documents with, started for a look (a window is `launcher.start`)
@@ -88,6 +92,7 @@ const LOOKS: [&str; 25] = [
     "appbuilder.app_templates",
     "appbuilder.app_show",
     "sysdialog.authenticate",
+    "sysdialog.consent",
     "launcher.jobs",
     "launcher.files",
 ];
@@ -287,6 +292,11 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
         "pdf.look" => request.reply(&Told::done(&page(Way::Document))),
         // a model reads a .docx with either tool
         "doc.look" => request.reply(&Told::done(&page(Way::Letter))),
+        "office.describe" => {
+            let answer = office::described(&request);
+            request.reply(&answer)
+        }
+        "pdf.files" => request.reply(&Told::no("no file is called like this")),
         "office.read" => request.reply(&ultar_bus::messages::office::Reply {
             result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),
             error: String::new(),
@@ -340,8 +350,8 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         let seen = Arc::clone(seen);
         world.serve("system.stand_in", service, move |request| {
             let call = format!("{service}.{}", request.method());
-            if call == "sysdialog.authenticate" {
-                let Ok(ask) = request.decode::<Authenticate>() else {
+            if service == "sysdialog" {
+                let Ok(ask) = ultar_svckit::testkit::dialog_asked(&request) else {
                     return;
                 };
                 let tool = ask.subject.as_ref().map(|s| s.tool.clone());
@@ -477,6 +487,7 @@ impl Bench {
                     ready: true,
                     model: "obedient".into(),
                     class: ModelClass::Large,
+                    loading: false,
                 };
                 world.client("system.stand_in").publish(&state).unwrap();
             }

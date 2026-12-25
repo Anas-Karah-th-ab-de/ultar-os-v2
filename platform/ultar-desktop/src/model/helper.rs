@@ -5,10 +5,15 @@
 use ultar_bus::messages::agent::{
     Answer, AskMode, Brain, Card, CardState, Progress, Step, StepOutcome, MAX_ATTACH,
 };
+use ultar_bus::messages::agent_words;
 use ultar_bus::Text;
 
 /// The shell as the sender of its own notifications.
-const SHELL: &str = "org.ultar.shell";
+pub(crate) const SHELL: &str = "org.ultar.shell";
+
+/// What the shell says itself when the person stopped waiting, and when no answer came.
+const STOPPED: &str = "desk.helper.stopped";
+const FAILED: &str = "desk.helper.failed";
 
 /// Most requests kept.
 pub const MAX_TURNS: usize = 20;
@@ -32,6 +37,16 @@ pub struct Turn {
     pub brain: Option<Brain>,
 }
 
+/// The figure as the person set it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Figure {
+    /// The person hid it (`assistant.figure` off).
+    pub hidden: bool,
+    /// Where the person moved it (top-left corner, screen points); `None`: its corner
+    /// ([`crate::model::figure::place`]).
+    pub at: Option<(i32, i32)>,
+}
+
 /// The conversation and the text being typed.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Helper {
@@ -43,6 +58,8 @@ pub struct Helper {
     pub brain: Option<Brain>,
     /// Name of the lending device while it thinks there (`agent.state`, data).
     pub lender: String,
+    /// This device's model is being loaded (`agent.state`): the next answer waits for it.
+    pub loading: bool,
     /// The person let the helper act (`assistant.act`; `None`: not known – treated as off).
     pub acts: Option<bool>,
     /// The tab of the quick question (how the next request is meant).
@@ -54,16 +71,17 @@ pub struct Helper {
     pub incognito: bool,
     /// The card of the request asked here (`agent.card`), while it runs.
     pub own: Option<u64>,
-    /// The person hid the figure (`assistant.figure` off).
-    pub figure_hidden: bool,
-    /// Where the person moved the figure (top-left corner, screen points); `None`: its
-    /// corner ([`crate::model::figure::place`]).
-    pub figure_at: Option<(i32, i32)>,
+    /// The small figure on the desktop (board HelperFigure).
+    pub figure: Figure,
     /// The language model on the sheet (board HelperModelSheet).
     pub model: ModelCard,
     /// The handbook asked about this section (`shell.ask_about`): the sheet opens with the
     /// question in the field, the person sends it.
     pub about: Option<String>,
+    /// The number of what the helper proposes now (`agent.suggestion`, `model/suggest.rs`).
+    pub suggestion: Option<u64>,
+    /// Whether the edges of the screen glow (board HelperGlow).
+    pub glow: ultar_shell_host::helper::Glowing,
 }
 
 /// The model card of the sheet: the packs as the model-pack service reports them, the size
@@ -162,17 +180,13 @@ pub enum Live {
     Waiting(String),
 }
 
-/// How a request went as a whole: its worst step (`None`: it only answered).
-pub fn verdict(steps: &[Step]) -> Option<StepOutcome> {
-    let has = |outcome| steps.iter().any(|s| s.outcome == outcome);
-    let order = [
-        StepOutcome::NotAllowed,
-        StepOutcome::Failed,
-        StepOutcome::NotConfirmed,
-    ];
-    match order.into_iter().find(|o| has(*o)) {
-        Some(worst) => Some(worst),
-        None => (!steps.is_empty()).then_some(StepOutcome::Done),
+/// How a request went as a whole, by its answer ([`agent_words::verdict`]); `None`: it only
+/// answered, or the person stopped waiting.
+pub fn verdict(turn: &Turn) -> Option<StepOutcome> {
+    match turn.said.as_ref().map(|said| said.key.as_str()) {
+        Some(STOPPED) => None,
+        Some(FAILED) => Some(StepOutcome::Failed),
+        _ => agent_words::verdict(turn.said.as_ref(), &turn.steps),
     }
 }
 
@@ -279,7 +293,7 @@ impl Helper {
         };
         turn.waiting = None;
         turn.saying = None;
-        turn.said = Some(Text::key("desk.helper.failed"));
+        turn.said = Some(Text::key(FAILED));
         true
     }
 
@@ -313,7 +327,7 @@ impl Helper {
         }
         match card.state {
             CardState::NeedsYou => CardNote::NeedsYou,
-            CardState::Done => CardNote::Said(card.text),
+            CardState::Done => CardNote::Said(agent_words::plain_text(&card.text)),
             CardState::Working | CardState::Stopped => CardNote::Quiet,
         }
     }
@@ -325,7 +339,7 @@ impl Helper {
         };
         turn.waiting = None;
         turn.saying = None;
-        turn.said = Some(Text::key("desk.helper.stopped"));
+        turn.said = Some(Text::key(STOPPED));
         true
     }
 }
@@ -334,6 +348,8 @@ impl Helper {
 /// another program) becomes a notification of the shell – the person sees that the system
 /// asks, or what was answered.
 pub fn show(d: &mut crate::model::Desktop, card: Card, now: u64) {
+    let runs = matches!(card.state, CardState::Working | CardState::NeedsYou);
+    d.overview.helper.glow.request(card.id, runs, now);
     match d.overview.helper.card(card) {
         CardNote::Quiet => {}
         CardNote::NeedsYou => d.notes.post_notice(SHELL, "desk.helper.needs_you", now),
@@ -385,7 +401,7 @@ mod tests {
     }
 
     #[test]
-    fn the_open_request_runs_or_waits_and_ends_with_its_worst_step() {
+    fn the_open_request_runs_or_waits_and_ends_with_its_answer() {
         let mut h = Helper::default();
         h.ask("five steps");
         assert_eq!(Helper::live(&h.turns[0]), Some(Live::Running));
@@ -394,9 +410,21 @@ mod tests {
         assert_eq!(Helper::live(&h.turns[0]), waiting);
         let ok = Step::new("open_app", StepOutcome::Done, Area::Apps);
         let no = Step::new("send_text", StepOutcome::NotConfirmed, Area::Apps);
-        assert_eq!(verdict(&[]), None);
-        assert_eq!(verdict(std::slice::from_ref(&ok)), Some(StepOutcome::Done));
-        assert_eq!(verdict(&[ok, no]), Some(StepOutcome::NotConfirmed));
+        let fail = Step::new("file_read", StepOutcome::Failed, Area::Documents);
+        let went = |key: &str, steps: &[Step]| {
+            verdict(&Turn {
+                steps: steps.to_vec(),
+                said: Some(Text::key(key)),
+                ..Turn::default()
+            })
+        };
+        assert_eq!(went("agent.says", &[]), None);
+        // a step on the way that failed is no failed request
+        let steps = [fail, ok.clone()];
+        assert_eq!(went("agent.says", &steps), Some(StepOutcome::Done));
+        assert_eq!(went("agent.says", &[ok, no]), Some(StepOutcome::NotConfirmed));
+        assert_eq!(went(FAILED, &[]), Some(StepOutcome::Failed));
+        assert_eq!(went(STOPPED, &steps), None);
         h.stop();
         assert_eq!(Helper::live(&h.turns[0]), None, "nothing runs after Stop");
         for i in 0..4 {
