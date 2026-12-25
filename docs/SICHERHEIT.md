@@ -92,7 +92,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 131 weitere Befunde (N-25 bis N-155), 35 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 132 weitere Befunde (N-25 bis N-156), 35 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -103,11 +103,11 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-142 und N-148; Behebungen für N-137 bis N-139 und N-151 sind geschrieben, aber noch nicht eingebaut. N-46 ist
+Offen sind N-142 und N-148; Behebungen für N-137 bis N-139, N-151 und N-156 sind geschrieben, aber noch nicht eingebaut. N-46 ist
 behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
 der Lauf am Gerät.
 
-**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 43 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 44 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,
