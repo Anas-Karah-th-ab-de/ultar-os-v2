@@ -60,9 +60,28 @@ Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); 
 
 ## Text aus Bildern
 
-`ultar-ocrd` liest Arabisch, Deutsch und Englisch aus Bildern, auf dem Gerät und ohne Netz (Linux mit den echten Modellen, 02.12.2026; am Gerät
-offen). Fragen darf ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert wird nichts. Apps nehmen dafür die gemeinsame Karte
-`apps/ultar-textscan`: Zeilen einzeln, alles oder als Tabelle kopieren. Welche Apps den Befehl schon haben, steht unter OFFEN-PLAN 5.2b.
+`ultar-ocrd` (`system/services/ultar-ocr`) liest arabische und lateinische Schrift aus Bildern, auf dem Gerät und ohne Netz. Fragen darf
+ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokolliert wird nichts. Er läuft nur bei Bedarf.
+
+| Schritt | Was geschieht | Code |
+|---|---|---|
+| Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
+| Lesen | ein Modell für Arabisch, eines für lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `read.rs` |
+| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen. Punkte, Doppelpunkte und Nullen zwischen arabisch-indischen Ziffern erkennt der Dienst an der Form der Tinte. Die Ziffern bleiben, wie sie dastehen | `numbers.rs`, `signs.rs` |
+| Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
+
+Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
+
+Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz.
+
+| App | Was die Person damit kann |
+|---|---|
+| Dateien | „Text scannen“ im Menü eines Bildes |
+| Kamera | „Text erkennen“ liest das Blatt vor der Kamera; gescannte Seiten werden ein durchsuchbares PDF |
+| PDF-Leser | „Text erkennen“ liest Seiten, die nur ein Bild sind; danach lassen sie sich durchsuchen und markieren, „Speichern“ legt die Worte unsichtbar über das Bild |
+| Bilder | erkannte Zeilen antippen; [Schwärzen](apps.md#schwärzen) |
+
+„Als Tabelle kopieren“ macht aus Zeilen gleicher Höhe eine Reihe und trennt die Spalten mit Tabulatoren (`table`).
 
 ## Modelle
 
@@ -96,6 +115,8 @@ Helfer feste Befehle und antwortet aus dem Handbuch. Ein Standardmodell ist noch
 cargo test -p ultar-agentd
 tools/kern-test/helfer-e2e.sh
 cargo run --release -p ultar-agentd --example modelltest -- 127.0.0.1:8090 name json   # ein echtes Modell, 18 Anfragen
+ULTAR_OCR_MODELS=$PWD/ocr cargo test --release -p ocr-e2e   # Texterkennung mit ihren Modellen: Seiten, Reihen, vom Blatt zum PDF
+tools/kern-test/geraet-text.sh        # am Gerät: Tempo und Speicher der Texterkennung
 ```
 
 Wo in der Liste der Anfragen (`examples/modelltest-cases.tsv`) zwei Wege richtig sind, stehen beide: rechnen mit dem Werkzeug oder im

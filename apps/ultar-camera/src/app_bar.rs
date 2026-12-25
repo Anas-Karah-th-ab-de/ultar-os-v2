@@ -112,7 +112,7 @@ impl CameraApp {
             self.paint_last()?;
             self.redraw()?;
         }
-        if self.build_question()? {
+        if self.build_question()? || self.build_sheet()? {
             return Ok(());
         }
         match held.and_then(|i| self.nodes.controls()[i]) {
@@ -265,15 +265,16 @@ impl CameraApp {
         self.ui.add(row, button).map(Some)
     }
 
-    /// What can be done now beside taking a picture: try the camera again, go on with a scanned
-    /// document (also when the camera went away), follow a code.
+    /// What can be done now beside taking a picture: try the camera again, read the text of the
+    /// sheet, go on with a scanned document (also when the camera went away), follow a code.
     fn build_orders(&mut self, parent: NodeId) -> Result<(), UiError> {
         use ButtonVariant::{Plain, Primary};
         let document = self.mode == Mode::Document;
         let manual = document && self.fault.is_none() && self.live.manual;
-        let pages = document && !self.pages.is_empty();
+        let pages = document && !self.doc.pages.is_empty();
+        let text = self.can_read();
         let code = self.mode == Mode::Code && self.fault.is_none() && self.live.code.is_some();
-        if !(self.fault.is_some() || manual || pages || code) {
+        if !(self.fault.is_some() || manual || pages || text || code) {
             return Ok(());
         }
         let line = Flex::row().gap(Space::S8).main(MainAlign::Center);
@@ -284,9 +285,16 @@ impl CameraApp {
         if manual {
             self.nodes.auto = self.order(row, "camera.auto", Plain)?;
         }
+        if text {
+            self.nodes.text = self.order(row, "camera.text", Plain)?;
+        }
         if pages {
             self.nodes.discard = self.order(row, "camera.discard", Plain)?;
-            self.nodes.finish = self.order(row, "camera.finish", Primary)?;
+            let (finish, look) = match self.waits() {
+                true => ("camera.finish.now", Plain),
+                false => ("camera.finish", Primary),
+            };
+            self.nodes.finish = self.order(row, finish, look)?;
         }
         if code {
             self.build_code(row)?;
@@ -325,7 +333,10 @@ impl CameraApp {
         let last = self.ui.add(before, line)?;
         self.build_last(last, roomy)?;
         let brick = Brick::new(BrickKind::Shutter(look), Label::key(key));
-        self.nodes.shoot = Some(self.ui.add(row, brick)?);
+        let shoot = self.ui.add(row, brick)?;
+        // no page is added to a document that is about to be written
+        self.ui.set_disabled(shoot, self.waits())?;
+        self.nodes.shoot = Some(shoot);
         let after = self.ui.add_sized(row, apart, side)?;
         let look = self.ui.add(after, line)?;
         if roomy {

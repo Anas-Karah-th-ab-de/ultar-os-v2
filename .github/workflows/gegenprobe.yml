@@ -51,7 +51,11 @@ jobs:
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
       - name: The list against the sources
         run: python3 -I tools/kern-test/gegenprobe.py --selbsttest && python3 -I tools/kern-test/gegenprobe.py --pruefen --streng
+      - name: Text recognition with its real models (OFFEN-PLAN 5.7; a pull request only builds these tests, they need a release build)
+        if: inputs.tore == ''
+        run: PATH=/usr/lib/rust-1.97/bin:$PATH ULTAR_OCR_MODELS=$PWD/ocr cargo test --release --locked --no-fail-fast -p ocr-e2e
       - name: A fault for every gate, built and run
+        if: ${{ !cancelled() }}
         env:
           TORE: ${{ inputs.tore }}
         run: |

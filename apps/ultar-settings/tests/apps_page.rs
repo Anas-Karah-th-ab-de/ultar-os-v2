@@ -205,6 +205,13 @@ fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
         entry("files", None),
     ];
     world.borrow_mut().system.apps = Some(apps);
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        if let Some(out) = std::env::var_os("ULTAR_TAFELN") {
+            let name = format!("ober-apps-ruhe-{}.png", lang.code());
+            let mut app = wide(&world, lang, "apps");
+            write_png(&std::path::Path::new(&out).join(name), &mut app.ui);
+        }
+    }
     let texts = shows(&world);
     let at = |part: &str| texts.iter().position(|t| t.contains(part));
     let woke = at("Woke 41 times and keeps running").expect("the one that wakes too often");

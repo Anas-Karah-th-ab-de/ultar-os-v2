@@ -47,7 +47,9 @@ impl DisksApp {
             What::Create { .. } => {
                 let scroll = Scroll::new().flex(BODY);
                 let sizing = Sizing::AUTO.with_height(high);
-                self.ui.add_sized(dialog, scroll, sizing)?
+                let body = self.ui.add_sized(dialog, scroll, sizing)?;
+                self.choices = Some(body);
+                body
             }
             _ => self.ui.add(dialog, Flex::column().gap(Space::S12))?,
         };

@@ -400,6 +400,13 @@ fn in_a_window_the_bar_has_its_field_and_its_buttons() {
                 let inside = r.x >= 0.0 && r.x + r.w <= width && r.y + r.h <= 456.0;
                 assert!(inside && r.w >= *least, "{lang:?} {width} {t:?} {r:?}");
             }
+            if let (Ok(dir), true) = (std::env::var("ULTAR_FILES_SHOTS"), save) {
+                let shot = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+                let png = ultar_ui::snapshot::Image::from_canvas(&shot).encode_png();
+                let file = format!("files-save-{}-{width}.png", lang.code());
+                let path = std::path::Path::new(&dir).join(file);
+                ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+            }
         }
     }
 }

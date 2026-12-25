@@ -137,12 +137,15 @@ pub fn gaps(marks: &[Mark], picture: &Picture, strip: &Strip) -> Vec<Gap> {
 
 fn between(marks: &[Mark], pieces: &[Range<usize>], columns: usize) -> Vec<Gap> {
     let n = columns.max(1) as f32;
-    // the piece a letter stands on: a mark comes at the end of its letter, seldom before it
+    // the piece a letter stands on: the one its mark covers most of; beside every piece the mark
+    // comes at the end of its letter, seldom before it
     let piece_of = |m: &Mark| {
-        let x = m.from * n;
-        let away = |p: &Range<usize>| (p.start as f32 - x).max(x - p.end as f32).max(0.0);
+        let (from, to) = (m.from * n, m.to * n);
+        let on = |p: &Range<usize>| (to.min(p.end as f32) - from.max(p.start as f32)).max(0.0);
+        let away = |p: &Range<usize>| (p.start as f32 - from).max(from - p.end as f32).max(0.0);
         let near = |(_, a): &(usize, &Range<usize>), (_, b): &(usize, &Range<usize>)| {
-            away(a).total_cmp(&away(b))
+            let most = on(b).total_cmp(&on(a));
+            most.then(away(a).total_cmp(&away(b)))
         };
         pieces.iter().enumerate().min_by(near).map_or(0, |(i, _)| i)
     };
@@ -369,6 +372,23 @@ mod tests {
         let end = between(&line(&[("ر", 0.99, 0.57)]), &INK, 1000);
         assert_eq!(end.len(), 1);
         assert_eq!((end[0].from, end[0].to), (0.0, 0.5));
+    }
+
+    /// "... 7" at the end of a line: the mark of the letter beside it reaches over the digit.
+    #[test]
+    fn a_letter_stands_on_the_ink_its_mark_covers_most_of() {
+        let letter = Mark {
+            text: "ة".into(),
+            sure: 0.67,
+            from: 0.100,
+            to: 0.167,
+        };
+        let ink = [53..105, 125..200, 215..900];
+        let marks = [vec![letter], line(&[("ا", 1.0, 0.8)])].concat();
+        let found = between(&marks, &ink, 1000);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!((found[0].from, found[0].to), (0.053, 0.105));
+        assert_eq!(found[0].marks, 0..0);
     }
 
     #[test]

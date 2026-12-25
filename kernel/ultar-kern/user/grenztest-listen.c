@@ -131,8 +131,9 @@ static int full_group(void) {
      * group they carry over its limit is ended, as ever. None of the lists fits in there. Set aside before the
      * group is filled: giving back the last pieces of the filling left up to 512 KiB, whatever the rest was made of
      * (2 of 12 calls refused, CI run 51762113224). */
-    char *aside = mmap(NULL, SMALL, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
+    char *aside = mmap(NULL, SMALL, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (aside == MAP_FAILED) return 41;
+    memset(aside, 1, SMALL); /* (a page counts from the first touch) */
     for (size_t size = MB; size >= 4096; size /= 2)
         while (got < 512 && (mine[got] = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_POPULATE, fd, 0)) != MAP_FAILED) len[got++] = size;
     out->full = got > 0 && got < 512 && errno == ENOMEM;
