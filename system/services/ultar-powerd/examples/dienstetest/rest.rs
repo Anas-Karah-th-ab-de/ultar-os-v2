@@ -22,24 +22,6 @@ fn all_are(state: ServiceState, seen: &[(String, ServiceState, u32)]) -> bool {
     seen.len() == RESTING.len() && seen.iter().all(|s| s.1 == state)
 }
 
-/// What keeps those awake that did not go: the threads each still has, and the drives.
-fn awake(seen: &[(String, ServiceState, u32)], shell: &Client) -> String {
-    let mut said = String::new();
-    for (name, _, pid) in seen.iter().filter(|s| s.1 == ServiceState::Running) {
-        let threads = std::fs::read_dir(format!("/proc/{pid}/task"));
-        let word = |of: &std::path::Path, what: &str| {
-            let text = std::fs::read_to_string(of.join(what));
-            text.unwrap_or_default().trim().to_owned()
-        };
-        let threads = threads.into_iter().flatten().flatten().map(|t| t.path());
-        let threads = threads.map(|t| format!("{} in {}", word(&t, "comm"), word(&t, "wchan")));
-        said += &format!("{name}: {:?} ", threads.collect::<Vec<_>>());
-    }
-    let drives = steps::latest::<VolumesState>(shell, "volumes state", |_| true);
-    let ejected = std::fs::read_to_string("/proc/ultar/ausgeworfen");
-    said + &format!("drives {drives:?}, not mounted {ejected:?}")
-}
-
 /// Everybody goes to rest, and every one answers the next question.
 pub fn check(run: &Run, admin: &Client, shell: &Client, lock: &Client) -> Result<(), String> {
     let mut seen = Vec::new();
@@ -47,7 +29,11 @@ pub fn check(run: &Run, admin: &Client, shell: &Client, lock: &Client) -> Result
         seen = states(admin);
         all_are(ServiceState::Resting, &seen).then_some(())
     });
-    rest.map_err(|e| format!("{e}: {seen:?}; {}", awake(&seen, shell)))?;
+    if let Err(e) = rest {
+        // a drive is the one reason to stay awake that is not seen here
+        let drives = steps::latest::<VolumesState>(shell, "volumes state", |_| true);
+        return Err(format!("{e}: {seen:?}, {drives:?}"));
+    }
     println!("DIENSTE: at rest by themselves: {RESTING:?}");
     steps::radios(shell)?;
     steps::media(run, lock)?;
