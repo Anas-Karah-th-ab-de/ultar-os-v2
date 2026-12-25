@@ -471,8 +471,12 @@ taste super+h
 warte Erst nach deiner Erlaubnis :: 30
 text Schick eine Datei an mein Gerät Wohnzimmer.
 taste enter
-warte bekommt nur die hier ausgewählte Datei :: 1200
+warte Datei auswählen :: 1200
+pause 1
 foto auswahl
+# sein Blatt macht dem Fenster Platz; sonst läge es über „Auswählen“
+fehlt Erst nach deiner Erlaubnis
+wenn Erst nach deiner Erlaubnis :: taste super+h
 doppelklick Zweigeraete
 warte Karte.bin :: 30
 klick Karte.bin
