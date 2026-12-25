@@ -1,4 +1,4 @@
-# Der Druckdialog der Apps (docs/integration/ultar-print.md)
+# Der Druckdialog der Apps (docs/archiv/integration/ultar-print.md)
 print.open = Drucken
 print.title = Drucken
 print.print = Drucken

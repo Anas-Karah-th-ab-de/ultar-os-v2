@@ -23,7 +23,7 @@ ultar-bus = { path = "../../system/core/ultar-bus" }
 ultar-pick = { path = "../../platform/ultar-pick" }
 # Rendering, text, search over pages (hayro, pure Rust) and the recents list.
 ultar-office = { path = "../ultar-office" }
-# The print dialog the apps share (docs/integration/ultar-print.md).
+# The print dialog the apps share (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
 # What was read of the person's documents (src/library.rs), kept as one file.
 serde = { version = "1", features = ["derive"] }

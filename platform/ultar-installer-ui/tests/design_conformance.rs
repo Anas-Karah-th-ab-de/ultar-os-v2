@@ -196,7 +196,7 @@ fn model_page(board: &str) -> Option<ultar_installer_ui::assistant::AssistantPag
 }
 
 /// The board's device: 16 GB and the three tiers of a pack (`klein`, `standard`, `gross`;
-/// docs/architecture/adr-modellpakete.md §3).
+/// docs/archiv/architecture/adr-modellpakete.md §3).
 fn model_setup(
     page: ultar_installer_ui::assistant::AssistantPage,
 ) -> ultar_installer_ui::assistant::AssistantSetup {

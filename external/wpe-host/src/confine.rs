@@ -9,7 +9,7 @@
 //!   memory cgroups, so a page must never take a service of the box with it.
 //!
 //! All of it holds for WebKit's own processes too: they are started from here. What stays
-//! open is named in `docs/integration/wpe-engine.md`.
+//! open is named in `docs/archiv/integration/wpe-engine.md`.
 
 use std::fmt;
 

@@ -86,7 +86,7 @@ pub enum Effect {
     },
 }
 
-/// What an app start opens (`launcher.start` version 2, docs/integration/ultar-launcher.md):
+/// What an app start opens (`launcher.start` version 2, docs/archiv/integration/ultar-launcher.md):
 /// a place of the app as one URI of a scheme its manifest declares, or another window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Opening {

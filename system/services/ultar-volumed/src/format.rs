@@ -7,7 +7,7 @@
 //! with turning platters a full overwrite leaves nothing to recover. A USB stick, a memory
 //! card or an SSD keeps spare blocks the system cannot reach, so remains of old data can
 //! survive there even after a full overwrite; only the drive's own erase command or
-//! encryption with a destroyed key closes that gap (docs/integration/volumes-format.md).
+//! encryption with a destroyed key closes that gap (docs/archiv/integration/volumes-format.md).
 
 use std::io::{Read, Seek, SeekFrom, Write};
 use ultar_bus::messages::volumes::FileSystem;

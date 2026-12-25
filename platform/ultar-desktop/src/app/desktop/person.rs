@@ -1,4 +1,4 @@
-//! One person at a time (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): for each person
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6): for each person
 //! who comes in front the shell starts anew, with its connections to the compositor and the bus.
 //! So nothing one person left in it – notices, recent apps, searches, the names of their files,
 //! the helper's sheet, a text copied from it – is there for the next: it went with the old one.

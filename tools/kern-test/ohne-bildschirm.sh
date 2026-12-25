@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A computer that starts without a screen (OFFEN-PLAN 3.26, docs/integration/anzeige-treiber.md "Ohne Bildschirm"),
+# A computer that starts without a screen (OFFEN-PLAN 3.26, docs/archiv/integration/anzeige-treiber.md "Ohne Bildschirm"),
 # with ersatzbild (kernel/ultar-kern/user/ersatzbild.c). Three runs, QEMU always with -display none:
 #  1. no graphics card at all (-vga none): the kernel sets up a stand-in of 1920x1080 in memory – /dev/fb0 and the
 #     input nodes exist, a program's picture can be read back, it has one mode and cannot be mapped;

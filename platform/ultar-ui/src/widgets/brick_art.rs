@@ -48,7 +48,7 @@ pub(crate) fn paint_picture(p: &mut Painter<'_>, picture: Picture, rect: Rect, p
     }
 }
 
-/// The brand mark through the icon pipeline (`IconId::Mark`, docs/BRAND.md §3): the
+/// The brand mark through the icon pipeline (`IconId::Mark`, docs/referenz/MARKE.md §3): the
 /// `accent_text` colour of the theme, never mirrored.
 fn paint_mark(p: &mut Painter<'_>, rect: Rect, points: f32) {
     let color = p.color(ColorRole::AccentText);

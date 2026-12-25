@@ -74,7 +74,7 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert_eq!(manifest.kernel_rights, 0);
 }
 
-/// What a bus entry of a manifest means in the policy (docs/APP-RULES.md §3).
+/// What a bus entry of a manifest means in the policy (docs/archiv/APP-RULES.md §3).
 fn meaning(entry: &str) -> Vec<(&'static str, String)> {
     let (kind, name) = entry.split_once(':').unwrap_or(("", entry));
     let keys: &[&'static str] = match kind {

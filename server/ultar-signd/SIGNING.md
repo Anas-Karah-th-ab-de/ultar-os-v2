@@ -53,7 +53,7 @@ ultar-signd ssh-signers  /run/ultar-sign/sign.sock                             #
 Since 2026-12-02 the usual way to start them is an approval in the portal: `tools/release/vps/portal-publish.sh`
 (root, started by `ultar-portal-publish.path`) runs the publish scripts for the build an administrator approved
 with their second factor. The portal's own user is **not** in `ultar-publish` and never reaches the socket
-(docs/integration/portal-publish.md).
+(docs/archiv/integration/portal-publish.md).
 
 ## 4. Rotating a key
 
@@ -70,7 +70,7 @@ with their second factor. The portal's own user is **not** in `ultar-publish` an
      app to its signer key: before the old **store** key is deleted, let it hand over to the new one
      (`upkg-handover km-code-craft <old key file> <new public key file>`) and ship the output in the same
      update as `rootfs/etc/ultar/trusted-keys/km-code-craft.handover` – without it the installed store
-     apps cannot be updated any more (docs/integration/ultar-launcher.md, "A publisher's new key"). The
+     apps cannot be updated any more (docs/archiv/integration/ultar-launcher.md, "A publisher's new key"). The
      **system** key needs none: its apps change with the image. Faster than an update: the signed list
      of §5.
    * **os:** publish the new `ultar-allowed-signers` (both keys for a transition period, with
@@ -114,7 +114,7 @@ valid list replaces it – then any valid list is accepted (only whoever can wri
 can cause that). Remaining risk: whoever holds the system key can sign a list with a very large serial
 and so block later signed lists; the image list still works, and that key can sign system apps anyway.
 Apps of a revoked key that are already running keep running until they end. Update keys rotate through
-the updater's own signed key-set document (`UUK1`, docs/SYSTEM-UPDATE.md §2.3); a key revoked there
+the updater's own signed key-set document (`UUK1`, docs/archiv/SYSTEM-UPDATE.md §2.3); a key revoked there
 cannot come back.
 
 ## 6. Backup: key vault in the portal
@@ -156,4 +156,4 @@ So that no key is lost with the server, every key is also kept **sealed** in the
 public key before use. With the socket argument `ext:` `ultar-signd` answers its operations locally through that
 program instead of a socket. The GitHub delivery uses this with the keys as secrets of the protected environment `ultar-release`
 (`tools/release/secret-signer.sh`; AWS KMS as an option, `kms-signer.sh`): only a job of that environment on `main`
-gets them, and the owner approves every run – the update key gets the same protection as the others. Details and the ceremony: `docs/integration/delivery.md`.
+gets them, and the owner approves every run – the update key gets the same protection as the others. Details and the ceremony: `docs/archiv/integration/delivery.md`.

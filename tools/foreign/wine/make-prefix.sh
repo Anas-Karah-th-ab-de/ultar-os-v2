@@ -1,5 +1,5 @@
 #!/bin/sh
-# The Wine prefix every Windows program starts from (docs/integration/ultar-foreign.md, "The prefix
+# The Wine prefix every Windows program starts from (docs/archiv/integration/ultar-foreign.md, "The prefix
 # template"; OFFEN-PLAN 2.19). A prefix Wine makes itself is about 1.2 GB: it copies all its Windows
 # libraries into each one. Here one prefix is made while the area is built; what is the same as a
 # file of Wine's own library directories becomes a link there. The area is read-only in the cells:

@@ -144,7 +144,7 @@ files.thumb.unsupported = Keine Vorschau für diese Art
 files.thumb.too_large = Das Bild ist zu groß für eine Vorschau
 files.thumb.damaged = Das Bild ist beschädigt
 
-## Apps aus anderen Systemen (docs/FREMD-APPS.md): das Installationsblatt
+## Apps aus anderen Systemen (docs/archiv/FREMD-APPS.md): das Installationsblatt
 files.cmd.install = Installieren
 files.foreign.title = „{name}“ installieren?
 files.foreign.title.done = „{name}“ ist installiert

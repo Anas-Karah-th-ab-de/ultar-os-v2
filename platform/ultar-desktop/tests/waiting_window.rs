@@ -1,5 +1,5 @@
 //! A window that opened behind the one in use, without the person's sign
-//! (docs/integration/ultar-compositor.md): its app's tile in the bar and in the dock carries the
+//! (docs/archiv/integration/ultar-compositor.md): its app's tile in the bar and in the dock carries the
 //! mark and says it, and a click or the tile's number brings that very window. A press on an
 //! app's notification is remembered for the window its sender opens for it (`shell.sign`).
 //! `ULTAR_UPDATE_SNAPSHOTS=1` writes the references.

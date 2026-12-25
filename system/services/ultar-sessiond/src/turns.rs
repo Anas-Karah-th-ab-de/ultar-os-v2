@@ -1,4 +1,4 @@
-//! One thing at a time (`docs/architecture/adr-personen.md`): somebody comes in front, or the
+//! One thing at a time (`docs/archiv/architecture/adr-personen.md`): somebody comes in front, or the
 //! person in front leaves. Whoever asks meanwhile waits: a sign-in while the apps of the person
 //! before still save starts after their end, never beside it.
 //!

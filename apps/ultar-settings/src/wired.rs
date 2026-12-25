@@ -2,7 +2,7 @@
 //! today. A row whose setting nothing follows yet is not shown (UI-UMBAU B4, rule R2): only
 //! with the developer option [`SHOW_PLANNED`] on does it appear, disabled with the note "not
 //! yet available in this version"; why it waits stands in [`crate::not_offered`]
-//! (docs/integration/settings-wiring.md).
+//! (docs/archiv/integration/settings-wiring.md).
 
 use ultar_bus::messages::settings::{ItemInfo, ItemKind, PanelInfo, SettingValue};
 

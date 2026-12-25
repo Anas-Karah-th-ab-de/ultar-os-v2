@@ -1,4 +1,4 @@
-//! Symbolic links that apps keep on the disk (`docs/integration/zell-chown.md`, "Links of an app").
+//! Symbolic links that apps keep on the disk (`docs/archiv/integration/zell-chown.md`, "Links of an app").
 //!
 //! Programs of other systems count on links in their home: Wine reaches its drive C: and its own libraries through
 //! them, a browser locks its profile with one. Until 25.12.2026 no app could make one on a disk, so that no service of

@@ -1,5 +1,5 @@
 //! 32 bytes that only this machine's TPM holds, for the installation secret of `ultar-ident`
-//! (OFFEN-PLAN 7.17, `docs/DEVICE-IDENTITY.md` §12 "At rest"): the file in `/data` is encrypted
+//! (OFFEN-PLAN 7.17, `docs/archiv/DEVICE-IDENTITY.md` §12 "At rest"): the file in `/data` is encrypted
 //! under them, so a copied disk does not carry the identity along.
 //!
 //! The kernel asks for them once per start, while the firmware still runs (`efi/idkey.rs` there),

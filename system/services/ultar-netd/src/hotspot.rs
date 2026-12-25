@@ -1,4 +1,4 @@
-//! Sharing this device's internet (OFFEN-PLAN 8.1, `docs/integration/netz-ton-mehrfach.md` N7): the
+//! Sharing this device's internet (OFFEN-PLAN 8.1, `docs/archiv/integration/netz-ton-mehrfach.md` N7): the
 //! devices behind one of its cards get an address ([`desk`]), names ([`crate::names`]) and the way
 //! out, which the kernel makes theirs (`teilen` in `ultar_ipv4`, `kernel: weiter.rs`).
 //!

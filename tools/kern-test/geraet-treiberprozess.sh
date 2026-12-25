@@ -1,5 +1,5 @@
 #!/bin/sh
-# Drivers as processes on the installed device, class by class (OFFEN-PLAN 7.24; docs/integration/treiber-sicherheit.md, „Umstellweg“).
+# Drivers as processes on the installed device, class by class (OFFEN-PLAN 7.24; docs/archiv/integration/treiber-sicherheit.md, „Umstellweg“).
 # Run as root in a shell of the device (developer access). The switch holds from the next start on, so it takes three calls:
 #   sh geraet-treiberprozess.sh an "ton wlan npu"     writes the classes into \ultar\treiberprozess (netz wlan ton usb usb4 npu); then restart
 #   sh geraet-treiberprozess.sh pruefen               two minutes after the start: every device given away has its process; each process is

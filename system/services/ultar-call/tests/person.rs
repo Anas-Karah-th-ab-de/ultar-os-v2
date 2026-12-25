@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`), over a real bus:
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`), over a real bus:
 //! the list of calls, the blocked numbers and how calls ring are those of the person in front;
 //! a person who leaves ends their calls, an emergency call goes on; a removed account leaves
 //! nothing.

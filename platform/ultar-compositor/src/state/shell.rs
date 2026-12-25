@@ -464,7 +464,7 @@ impl State {
         }
         if rights.contains(Rights::CLIPBOARD_BRIDGE) && self.session.locked {
             // The clipboard bridge holds another device's entry until the session is
-            // unlocked (docs/integration/mesh-clipboard.md, OFFEN-PLAN 6.10).
+            // unlocked (docs/archiv/integration/mesh-clipboard.md, OFFEN-PLAN 6.10).
             self.send(client, Event::SessionLocked { locked: true });
         }
     }

@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`) through the
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`) through the
 //! launcher and its cells: what a person's apps wrote, what the person allowed and shared is
 //! there again when they come back, and never there for somebody else.
 

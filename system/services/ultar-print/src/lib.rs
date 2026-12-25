@@ -1,7 +1,7 @@
 //! # ultar-print – printing to printers in the local network
 //!
 //! **Area:** system service (`ultar-printd`, identity `system.printd`, user 854,
-//! `docs/integration/ultar-print.md`, OFFEN-PLAN 11.20). Printers that speak IPP Everywhere
+//! `docs/archiv/integration/ultar-print.md`, OFFEN-PLAN 11.20). Printers that speak IPP Everywhere
 //! (driverless, PWG 5100.14) – nearly every network printer of the last years – are added by
 //! their address and used with PDF or PWG raster as the job's format:
 //!

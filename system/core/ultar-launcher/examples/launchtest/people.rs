@@ -1,4 +1,4 @@
-//! One person at a time on the running system (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`).
+//! One person at a time on the running system (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`).
 //!
 //! In every run ([`checked`]), with real cells – own users, own mounts: an app writes into its
 //! data and into the documents of the person in front; the same app of the next person sees

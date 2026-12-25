@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Once a day in the job `own-crates` (docs/integration/ci.md): what runs minutes long against the real account server –
+# Once a day in the job `own-crates` (docs/archiv/integration/ci.md): what runs minutes long against the real account server –
 # rolling it out, its backup and its watch (server/ultraos-server/deploy/test-betrieb.sh), and the device mesh while
 # devices crash, cables are pulled and the relay dies (tools/verbund-chaos/chaos.sh, OFFEN-PLAN 11.16).
 # The devices of the mesh live in network spaces of their own: without root where the computer lets a user make such

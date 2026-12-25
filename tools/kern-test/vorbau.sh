@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/integration/ci.md "Vorbau"). Before 24.12.2026
+# What the gates of tools/kern-test/ci.sh need built, every piece once (docs/archiv/integration/ci.md "Vorbau"). Before 24.12.2026
 # each gate built for itself: the kernel twice in every job, eleven laboratory kernels one after the other (55-97 s each on
 # one processor), the services eight times with other package lists.
 #   vorbau.sh <piece>…       builds these pieces side by side into $VORBAU/<piece>/ (default out/vorbau), one line each

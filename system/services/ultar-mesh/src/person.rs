@@ -1,4 +1,4 @@
-//! Whose device this is right now (`docs/architecture/adr-personen.md`, OFFEN-PLAN 1.6): the
+//! Whose device this is right now (`docs/archiv/architecture/adr-personen.md`, OFFEN-PLAN 1.6): the
 //! mesh and the paired devices belong to the device, not to one person. What came into the mesh
 //! from somebody's session does not stay for the next one: what was open in their apps ("continue
 //! on another device"), and what another device copied for them. The folder for received files

@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`).
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`).
 //!
 //! The file areas and the apps' data every service looks for are those of the **person in
 //! front**; those of the others lie in a folder of their own, `<people_root>/<uid>`, which only

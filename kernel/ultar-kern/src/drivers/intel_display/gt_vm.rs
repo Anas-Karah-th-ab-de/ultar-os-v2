@@ -1,4 +1,4 @@
-//! Address spaces of programs and the GPU's IOMMU domain (`docs/integration/iommu.md` V2b).
+//! Address spaces of programs and the GPU's IOMMU domain (`docs/archiv/integration/iommu.md` V2b).
 //! Binding program memory (`VM_BIND`) enters it into the domain of the GPU before the GPU's own
 //! tables point at it; unbinding, the end of an address space and the end of the GT take it out
 //! again after the GPU's TLB invalidation. Every path that ends a binding – the failing ones, too

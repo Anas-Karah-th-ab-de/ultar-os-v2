@@ -52,14 +52,14 @@ pub trait SettingsPort: Send + Sync {
     fn revert(&self, key: &str) -> Result<(), PortError>;
 }
 
-/// The display service (`display.*`, docs/integration/system-services.md): it alone tells
+/// The display service (`display.*`, docs/archiv/integration/system-services.md): it alone tells
 /// the settings which displays are connected and gives the compositor their arrangement.
 pub trait DisplayPort: Send + Sync {
     /// Super+P: how the displays are used (provisional, "keep?" follows).
     fn project(&self, how: Projection) -> Result<(), PortError>;
 }
 
-/// The app launcher (`launcher.*`, docs/integration/ultar-launcher.md).
+/// The app launcher (`launcher.*`, docs/archiv/integration/ultar-launcher.md).
 pub trait LauncherPort: Send + Sync {
     /// Starts an app's window or opens `open` in it (`launcher.start` version 2), with the sign
     /// that lets its window take the focus ([`Opening::token`]). `Refused` when the app does not

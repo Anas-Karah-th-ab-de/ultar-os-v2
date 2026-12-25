@@ -2,7 +2,7 @@
 # The signer program of the GitHub delivery (protocol: system/core/ultar-signer/src/lib.rs): keys in AWS KMS, in HSMs,
 # never exportable. The job `sign` of .github/workflows/deliver.yml gets the right to use them through OIDC (role
 # ultar-release-signer, only from the protected environment ultar-release); every use is in CloudTrail.
-# docs/integration/delivery.md, "Keys".
+# docs/archiv/integration/delivery.md, "Keys".
 #
 #   kms-signer.sh public <name>        hex of the DER SubjectPublicKeyInfo (aws kms get-public-key)
 #   kms-signer.sh sign <name>          message (1..4096 bytes) on stdin → raw Ed25519 signature (ED25519_SHA_512, RAW)

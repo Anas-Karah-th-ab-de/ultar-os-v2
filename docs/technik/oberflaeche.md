@@ -1,0 +1,55 @@
+# Oberfläche
+
+Stand: 25.12.2026 · Grundlage: `main` 14af5f05 · Für: Entwickler und Gestalter von Oberflächen
+
+## Zweck
+
+Die Oberfläche zeigt Fenster und Systemflächen und schützt Eingaben. Eine App kann weder den Sperrbildschirm noch einen Systemdialog
+nachahmen, bedienen oder mitlesen.
+
+## Aufbau
+
+| Teil | Ort | Aufgabe |
+|---|---|---|
+| Compositor | `platform/ultar-compositor` | Fenster, Eingabe, Rollen nach Kennung |
+| Desktop | `platform/ultar-desktop` | Leiste, Startfläche, Schnelleinstellungen, Benachrichtigungen |
+| Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
+| Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
+| Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
+| Tastatur | `platform/ultar-ime` | Bildschirmtastatur |
+| Installer | `platform/ultar-installer-ui` | grafische Installation |
+| Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland-Programme |
+| Handy-Oberfläche | `platform/ultar-mobile` | nicht Teil des heutigen Produkts |
+
+![Rechtefrage im Systemfenster](../../tools/release/site/img/shots/permission-en.webp)
+
+*Rechtefrage, hier auf Englisch: Das System stellt sie in seinem eigenen Fenster, nie die App.*
+
+## Regeln
+
+- Farben, Abstände und Größen kommen aus `design/tokens.toml`, nie aus dem Code.
+- Jede Fläche hat Zustände für leer, lädt, Inhalt, Fehler, kein Recht und offline.
+- Arabisch von rechts nach links ist der erste Testfall.
+- Ein Schalter, der nichts bewirkt, wird nicht angeboten.
+- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
+
+## Entwurf und Umsetzung abgleichen
+
+`design/conformance/coverage.toml` ordnet jedes Element eines Entwurfs seiner Umsetzung zu. Die Klickliste
+[referenz/CLICKS.md](../referenz/CLICKS.md) und die Symbolliste [referenz/ICONS.md](../referenz/ICONS.md) werden aus den Entwürfen
+erzeugt (`design/boards/build.py`, `icons.py`) und nie von Hand geändert.
+
+## Prüfen
+
+```bash
+cargo test -p ultar-ui -p ultar-desktop -p ultar-compositor
+python3 tools/design-conformance/static_checks.py
+tools/kern-test/desktop-e2e.sh
+```
+
+## Vertiefung im Archiv
+
+[Vorgabe für Desktop und Installation](../archiv/DESKTOP-SPEC.md) · [Compositor](../archiv/COMPOSITOR.md) ·
+[Desktop-Hülle](../archiv/integration/desktop-shell.md) · [Baukasten](../archiv/integration/ultar-ui.md) ·
+[Dateiauswahl](../archiv/integration/file-picker.md) · [Themen](../archiv/integration/themen.md) ·
+[Einstellungen verdrahten](../archiv/integration/settings-wiring.md)

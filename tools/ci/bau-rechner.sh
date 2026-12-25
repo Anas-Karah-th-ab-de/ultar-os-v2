@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares the computer of a CI job that needs no QEMU (docs/integration/ci.md „Eigene Bau-Runner“): the owner's own
+# Prepares the computer of a CI job that needs no QEMU (docs/archiv/integration/ci.md „Eigene Bau-Runner“): the owner's own
 # build runners (variables ULTAR_BAU_RUNNER, ULTAR_BAU2_RUNNER, ULTAR_STABIL_RUNNER) or, without them, a hosted one.
 #   bau-rechner.sh [PACKAGE…]      the Ubuntu packages the job needs
 # On an own runner: stops on the signing computer (it does no more than today: no build job is added next to the keys),
@@ -32,7 +32,7 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
     fi
   fi
   # what the steps of these jobs call and a hosted runner has anyway
-  for c in git gh curl unzip python3 gcc rustup; do command -v "$c" >/dev/null || fail "command $c missing on $(hostname) (docs/integration/ci.md)"; done
+  for c in git gh curl unzip python3 gcc rustup; do command -v "$c" >/dev/null || fail "command $c missing on $(hostname) (docs/archiv/integration/ci.md)"; done
   # cargo and rustc of rustup (it has the pinned version and the extra targets), not another one earlier in PATH
   # (server1: /usr/local/bin has Ubuntu's, "can't find crate for core" in the aarch64 build)
   if [ -n "${GITHUB_PATH:-}" ]; then

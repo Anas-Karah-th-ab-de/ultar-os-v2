@@ -1,4 +1,4 @@
-//! Signing digitally (OFFEN-PLAN 11.3, `docs/integration/ultar-docsign.md`): the reader writes
+//! Signing digitally (OFFEN-PLAN 11.3, `docs/archiv/integration/ultar-docsign.md`): the reader writes
 //! the signature update with an invisible signature field on the shown page
 //! (`ultar_office::pdfedit::sign`), sends only the SHA-256 of the covered bytes to the
 //! signing service (`docsign.sign_pdf`) and puts the CMS signature it gets into the room

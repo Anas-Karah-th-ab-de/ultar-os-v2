@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which CI jobs a change needs (docs/integration/ci.md; OFFEN-PLAN CI-1).
+"""Which CI jobs a change needs (docs/archiv/integration/ci.md; OFFEN-PLAN CI-1).
 
 Every changed file falls into the first area of AREAS whose pattern matches it; the area names the jobs that
 can see a change there. A file in no area runs every job, so a new folder is tested in full until somebody
@@ -51,7 +51,7 @@ RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible", "own
 
 # (area, patterns, jobs) - first match wins. A pattern ending in "/" is a folder, one with "*" a glob over the
 # whole path ("*" also matches "/"), anything else one file. "@crates" stands for the folders of the workspace
-# members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
+# members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/archiv/integration/ci.md).
 AREAS = (
     # the selection itself; ci.yml: the jobs whose lines differ when the old one is readable (workflow_jobs)
     ("workflow", [WORKFLOW, "tools/ci/betroffen.py", "tools/ci/umgebung.sh"], EVERY),
@@ -69,8 +69,8 @@ AREAS = (
                "tools/release/VERSION", "scripts/baupfad.sh"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
     ("rootfs", ["rootfs/"], CONTENT),
-    # docs/ui/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh, in the job test), static_checks.py
-    ("ui-docs", ["docs/ui/"], frozenset({"test", "design"})),
+    # docs/referenz/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh, in the job test), static_checks.py
+    ("ui-docs", ["docs/referenz/CLICKS.md", "docs/referenz/ICONS.md"], frozenset({"test", "design"})),
     # the boards' manifests: design-conformance and the conformance tests of the crates
     ("design-boards", ["design/conformance/"], frozenset({"design", "test"})),
     # tokens, boards and their generated lists (Markdown too): the toolkit compiles them into every program
@@ -497,14 +497,14 @@ CASES = (
     ("#56 kernel with baseline", ["docs/OFFEN-PLAN.md", "kernel/ultar-kern/src/main.rs", "tools/check-baseline.toml"],
      QEMU | {"test", "reproducible", "static"}),
     ("#49 Dependabot lock file", ["Cargo.lock"], EVERY),
-    ("#68 test guide and QEMU script", ["docs/HARDWARE-TESTANLEITUNG.md", "tools/kern-test/apps-e2e.sh"],
+    ("#68 test guide and QEMU script", ["docs/archiv/HARDWARE-TESTANLEITUNG.md", "tools/kern-test/apps-e2e.sh"],
      QEMU | {"sign_chain"}),
     ("app source", ["apps/ultar-sheet/src/lib.rs"], RUST),
     ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain"}),
     ("build script of a crate", ["platform/ultar-ui/build.rs"], RUST | {"repro_image"}),
     ("README in a crate", ["apps/ultar-sheet/README.md"], set()),
     ("README in the image", ["rootfs/etc/ultar/trusted-keys/README.md"], CONTENT),
-    ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design"}),
+    ("UI click list", ["docs/referenz/CLICKS.md"], {"test", "design"}),
     ("design tool", ["tools/design-conformance/static_checks.py"], {"design"}),
     ("other workflow", [".github/workflows/ui-budgets.yml"], set()),
     ("faults of the weekly counter-check", ["tools/kern-test/gegenproben.toml"], set()),

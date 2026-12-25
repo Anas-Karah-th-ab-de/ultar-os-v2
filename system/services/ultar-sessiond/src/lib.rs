@@ -5,7 +5,7 @@
 //! sessions – after a power cycle nobody is signed in). Only the sign-in screen may
 //! report a sign-in (pseudo method `session.signin`), after it checked the password
 //! with the authentication service; the service checks that the account exists.
-//! One person at a time (`turns.rs`, `docs/architecture/adr-personen.md`): a new person is
+//! One person at a time (`turns.rs`, `docs/archiv/architecture/adr-personen.md`): a new person is
 //! named only after the launcher put their files and app data in place, nobody takes the place
 //! of somebody whose session is in front. Switching users and signing out lock the screen
 //! (`lock.lock`), have the launcher end the person's apps in order and end the session; the

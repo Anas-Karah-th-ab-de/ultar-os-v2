@@ -1,6 +1,6 @@
 # Ultar Spracherkennung: whisper.cpp (speech to text on the device, no cloud). Built from the
 # unmodified upstream release; stands on the package `grafik-laufzeit` (C library and loader come
-# from there, nothing from a distribution). Used by `ultar-voiced` (docs/integration/ultar-voiced.md):
+# from there, nothing from a distribution). Used by `ultar-voiced` (docs/archiv/integration/ultar-voiced.md):
 # the service starts `whisper-server` on the loopback address only when a spoken request has to
 # be turned into text, and stops it when it has been idle.
 #

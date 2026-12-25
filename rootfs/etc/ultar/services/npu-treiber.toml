@@ -1,6 +1,6 @@
 # The Intel NPU (AI Boost, NPU 3720 of Meteor Lake / Arrow Lake) driven by a process instead of by
-# the kernel (ADR docs/architecture/adr-treiber-benutzermodus.md, OFFEN-PLAN 7.24 e,
-# docs/integration/intel-npu.md "Treiberprozess"). Only where the owner names the NPU in
+# the kernel (ADR docs/archiv/architecture/adr-treiber-benutzermodus.md, OFFEN-PLAN 7.24 e,
+# docs/archiv/integration/intel-npu.md "Treiberprozess"). Only where the owner names the NPU in
 # \ultar\treiberprozess and the kernel can isolate it (its own VT-d domain and interrupt remapping):
 # elsewhere the kernel driver intel-npu keeps it and this process ends with success. The same logic
 # as the kernel driver (drivers/kernel/intel-npu); /dev/accel/accel0, the checks of the programs'

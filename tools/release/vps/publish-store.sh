@@ -11,7 +11,7 @@
 # new set, so publishing apps never drops a component.
 # Rollback: store-rollback.sh (points v1 back to the previous set).
 # The ULTAR_* variables below exist for test-portal-publish.sh (a scratch tree and a stand-in signer) and for the
-# GitHub delivery (tools/release/deliver.sh, docs/integration/delivery.md), which sets
+# GitHub delivery (tools/release/deliver.sh, docs/archiv/integration/delivery.md), which sets
 #   ULTAR_SIGN_SOCK=ext:               the keys of the key service (ULTAR_SIGNER) instead of the signing service
 #   ULTAR_STORE_CURRENT=<dir>          the current set's ultar-catalog.toml (from the newest store release)
 #   ULTAR_STORE_CARRY=1                carried files are not copied: they stay in the release that holds them, and

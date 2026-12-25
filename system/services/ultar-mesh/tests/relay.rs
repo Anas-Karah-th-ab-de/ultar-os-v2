@@ -1,6 +1,6 @@
 //! Devices in different networks: they meet through a relay that follows the server's
 //! rules, pair with a code and carry a file through it. The relay enters a mesh key only
-//! with the binding of a device key of the account (`docs/DEVICE-IDENTITY.md` §4.1).
+//! with the binding of a device key of the account (`docs/archiv/DEVICE-IDENTITY.md` §4.1).
 mod common;
 use common::net::{dev, dir, linked, paired, until};
 use common::relay::{self as stand_in, bind, device_key, login};

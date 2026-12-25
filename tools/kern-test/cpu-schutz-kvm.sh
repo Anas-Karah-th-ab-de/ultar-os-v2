@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The processor protections on the CPU of this computer (OFFEN-PLAN 7.14, 7.16; docs/integration/kernel-cpu-schutz.md):
+# The processor protections on the CPU of this computer (OFFEN-PLAN 7.14, 7.16; docs/archiv/integration/kernel-cpu-schutz.md):
 # QEMU's own emulation (TCG) knows neither PCID nor INVPCID nor the speculation registers, so the gates of ci.sh never
 # take those paths. With KVM and `-cpu host` the kernel sees them as the host's KVM hands them on. Three starts:
 #   normal      what the kernel decides by itself for this CPU

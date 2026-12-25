@@ -1,6 +1,6 @@
 //! The sign of the person's own wish (`shell.sign`): a window that opens with it comes to the
 //! front with the keyboard, one without it opens behind the window in use and the bar marks its
-//! app (docs/integration/ultar-compositor.md). A click in an app gives the app its sign from the
+//! app (docs/archiv/integration/ultar-compositor.md). A click in an app gives the app its sign from the
 //! compositor itself. For a person who asked in another way – the helper, the remote control of
 //! the developer access, a button of an app's notification – the shell vouches: it asks the
 //! compositor and hands the sign on. Both shells answer; the bus policy says who may ask, and an

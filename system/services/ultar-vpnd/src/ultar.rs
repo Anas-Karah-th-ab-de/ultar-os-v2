@@ -1,4 +1,4 @@
-//! The tunnel on the Ultar kernel (`docs/integration/vpn-sperre.md`): the kernel takes no changes
+//! The tunnel on the Ultar kernel (`docs/archiv/integration/vpn-sperre.md`): the kernel takes no changes
 //! over netlink, the interface is set up through `/sys/class/net/<if>/ultar_ipv4` and `ultar_ipv6`;
 //! and it has a lock, `/sys/kernel/ultar/vpn`, that lets nothing around a full tunnel.
 //!

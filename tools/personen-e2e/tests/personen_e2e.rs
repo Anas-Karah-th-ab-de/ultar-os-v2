@@ -1,4 +1,4 @@
-//! One person at a time (OFFEN-PLAN 1.6, `docs/architecture/adr-personen.md`), end to end on
+//! One person at a time (OFFEN-PLAN 1.6, `docs/archiv/architecture/adr-personen.md`), end to end on
 //! Linux: broker, settings, credential, account and session service and the launcher are real
 //! processes with the shipped bus rules, people sign in with the state machine of the lock
 //! screens. What one person wrote, chose and allowed is not there for the next and is all back

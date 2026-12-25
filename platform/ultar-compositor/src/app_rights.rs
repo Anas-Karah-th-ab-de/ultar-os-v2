@@ -1,5 +1,5 @@
 //! Rights of app user ids, from the file the app launcher writes
-//! (`ultar-launcher`, `docs/integration/ultar-launcher.md`).
+//! (`ultar-launcher`, `docs/archiv/integration/ultar-launcher.md`).
 //!
 //! Every app runs as its own user id from the launcher's range, so the
 //! per-uid limits of the compositor are per app (findings N7/K9), and the

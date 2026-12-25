@@ -1,6 +1,6 @@
 //! Signierte Verity-Konfiguration: `verity.sig` gehört zu genau den Bytes von `verity.conf`.
 //!
-//! Format wie beim signierten Update-Manifest (docs/SYSTEM-UPDATE.md §2.2), mit eigener Kennung:
+//! Format wie beim signierten Update-Manifest (docs/archiv/SYSTEM-UPDATE.md §2.2), mit eigener Kennung:
 //!   `"UVR1"` · u16 Länge (LE) · Bytes von verity.conf · Schlüssel-Id (8) · Signatur (64)
 //! Signatur: Ed25519 über `"ultar-verity-v1\n"` + Bytes von verity.conf. Schlüssel-Id: die ersten
 //! 8 Bytes von SHA-256(öffentlicher Schlüssel). Die eigene Domäne trennt diese Signatur von

@@ -1,5 +1,5 @@
 //! What the account service does on a device: the device is registered with the account and its
-//! device key vouches for the mesh key (`docs/DEVICE-IDENTITY.md` §4.1), so the relay takes it.
+//! device key vouches for the mesh key (`docs/archiv/DEVICE-IDENTITY.md` §4.1), so the relay takes it.
 
 use super::{or, within, Outcome};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;

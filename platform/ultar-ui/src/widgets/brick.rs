@@ -188,13 +188,13 @@ pub enum BrickKind {
         /// The "new workspace" card.
         new: bool,
     },
-    /// The brand mark at `points` (docs/BRAND.md §3: 48 on the lock and login screens, 96 on
+    /// The brand mark at `points` (docs/referenz/MARKE.md §3: 48 on the lock and login screens, 96 on
     /// large empty states), in the `accent_text` colour, never mirrored; a picture.
     Mark {
         /// Edge length in logical points (at least 16).
         points: u16,
     },
-    /// The company logo of KM Code Craft (docs/BRAND.md §3: installer welcome, About, the
+    /// The company logo of KM Code Craft (docs/referenz/MARKE.md §3: installer welcome, About, the
     /// desktop background, the lock screen) at most `width` points wide, proportions kept,
     /// never above the bitmap's own size; on a dark plate in the light theme; a picture.
     Logo {

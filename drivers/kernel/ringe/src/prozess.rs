@@ -15,7 +15,7 @@
 pub const KENNUNGEN: usize = 4;
 
 /// What holds without a switch file, in the words of the file: the classes that go to processes ex factory. A class comes in
-/// here once it has the proofs of `docs/integration/treiber-sicherheit.md` ("Umstellweg"); a file of the owner replaces all of it, so
+/// here once it has the proofs of `docs/archiv/integration/treiber-sicherheit.md` ("Umstellweg"); a file of the owner replaces all of it, so
 /// `kern` takes a computer back. (The network cards that are a process already stand in the kernel's own lists.)
 pub const AB_WERK: &[u8] = b"";
 

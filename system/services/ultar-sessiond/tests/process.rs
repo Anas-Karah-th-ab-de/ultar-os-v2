@@ -1,6 +1,6 @@
 //! The real `ultar-sessiond` with stand-ins for the authentication service, the lock
 //! screen, the launcher and the account service. One person at a time
-//! (`docs/architecture/adr-personen.md`): a person is named only once the launcher put their
+//! (`docs/archiv/architecture/adr-personen.md`): a person is named only once the launcher put their
 //! files in place, and leaves only after the launcher ended their apps.
 
 use std::sync::{Arc, Mutex};

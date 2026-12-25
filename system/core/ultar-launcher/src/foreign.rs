@@ -1,4 +1,4 @@
-//! Apps from other systems (`docs/FREMD-APPS.md`): their manifest and their cell.
+//! Apps from other systems (`docs/archiv/FREMD-APPS.md`): their manifest and their cell.
 //!
 //! Such an app is a program of the shared **Linux area** (later Wine and the Android
 //! layer inside it) that nobody here checked. The service for such apps

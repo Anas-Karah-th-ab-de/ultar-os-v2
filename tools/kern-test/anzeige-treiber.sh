@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The screen driven by a process (SECURITY-AUDIT V-07, docs/integration/anzeige-treiber.md): the
+# The screen driven by a process (SECURITY-AUDIT V-07, docs/archiv/integration/anzeige-treiber.md): the
 # switch \ultar\treiberprozess names QEMU's virtio-gpu 1af4:1050, the kernel binds no driver to it, and
 # ultar-anzeigetreiber drives it through /dev/ultar/pci behind VT-d and interrupt remapping; the console
 # draws into the kernel's picture memory of the display bridge (kernel/ultar-kern/src/svcdev/pci/anzeige.rs).

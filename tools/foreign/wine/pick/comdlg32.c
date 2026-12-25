@@ -1,5 +1,5 @@
 /* The file dialog of Windows programs in the Ultar Linux area (OFFEN-PLAN 9.6d,
- * docs/integration/ultar-foreign.md "The file dialog").
+ * docs/archiv/integration/ultar-foreign.md "The file dialog").
  *
  * Wine shows its own dialog, which sees nothing but the app's own C:. This library takes the
  * place of comdlg32.dll: GetOpenFileName, GetSaveFileName and the objects FileOpenDialog and

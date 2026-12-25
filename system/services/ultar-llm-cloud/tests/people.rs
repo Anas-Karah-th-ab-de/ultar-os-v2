@@ -1,4 +1,4 @@
-//! One person at a time (`docs/architecture/adr-personen.md`): the real `ultar-llm-cloud` keeps
+//! One person at a time (`docs/archiv/architecture/adr-personen.md`): the real `ultar-llm-cloud` keeps
 //! key, choice and count of each person apart.
 
 mod common;

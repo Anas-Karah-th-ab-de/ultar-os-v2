@@ -1,4 +1,4 @@
-//! Whose answers the apps from other systems have (`docs/architecture/adr-personen.md`,
+//! Whose answers the apps from other systems have (`docs/archiv/architecture/adr-personen.md`,
 //! OFFEN-PLAN 1.6): the apps are installed for the device, with the network and the folders an
 //! administrator allowed them there, but the camera, the microphone and whatever else an Android
 //! app asks for is each person's own word. The apps carry the answers of the person who was in

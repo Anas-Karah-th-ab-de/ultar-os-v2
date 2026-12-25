@@ -1,4 +1,4 @@
-//! "Send to device" (`docs/integration/ultar-mesh.md`): the one file the person selected
+//! "Send to device" (`docs/archiv/integration/ultar-mesh.md`): the one file the person selected
 //! is offered to a paired device by its place – the launcher makes the ticket for it, the
 //! mesh never names a file. The context menu of the items offers it ("Send to device ▸"
 //! with the devices as its submenu); the first tests drive the command itself.

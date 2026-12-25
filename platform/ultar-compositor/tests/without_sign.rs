@@ -1,4 +1,4 @@
-//! Windows that open without the person's sign (docs/integration/ultar-compositor.md, "Focus"):
+//! Windows that open without the person's sign (docs/archiv/integration/ultar-compositor.md, "Focus"):
 //! they never cover what somebody works in – they open right behind it, the shell's list says
 //! that they wait, and they wait until somebody turns to them. With the sign a window comes to
 //! the front with the keyboard; for a person who asked in another way than by a press on one of

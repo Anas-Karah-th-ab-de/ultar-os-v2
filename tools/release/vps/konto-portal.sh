@@ -1,5 +1,5 @@
 #!/bin/bash
-# Release-Server (VPS), als root: Ultar-Konto über das Firmenportal fertig ausrollen (docs/PORTAL-KONTO.md,
+# Release-Server (VPS), als root: Ultar-Konto über das Firmenportal fertig ausrollen (docs/archiv/PORTAL-KONTO.md,
 # Abschnitt „Ausrollen“). Nichts hier baut: das Server-Bild kommt fertig vom Bauserver (docker load).
 #
 #   konto-portal.sh pruefen                      nur lesen: Schlüssel Portal ↔ Ultar-Server, Zustand, Zahlen, Preise

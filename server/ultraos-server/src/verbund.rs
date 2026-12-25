@@ -172,7 +172,7 @@ struct Angaben<'a> {
     pk: &'a str,
     name: &'a str,
     ausgabe: &'a str,
-    /// The mesh key binding (`docs/DEVICE-IDENTITY.md` §4.1), if one was sent.
+    /// The mesh key binding (`docs/archiv/DEVICE-IDENTITY.md` §4.1), if one was sent.
     beglaubigung: Option<&'a str>,
 }
 

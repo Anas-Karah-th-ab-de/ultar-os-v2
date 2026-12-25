@@ -84,7 +84,7 @@ const KERNEL_STARTED: [Started; 9] = [
         times: 1,
         program: "a driver in user mode named at the kernel console (console command treiberprozess, e.g. ultar-netztreiber on a kernel without init)",
         when: "test kernel only (cargo feature konsole), while its console is open (console_open), typed there with the program and one or two PCI ids (and `+eingabe` for a driver of keyboards and mice)",
-        why: "the opposite of every right: it starts with the one right device_handle (with `+eingabe` also input_inject, as the service usbtreiber has it) and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
+        why: "the opposite of every right: it starts with the one right device_handle (with `+eingabe` also input_inject, as the service usbtreiber has it) and a device window of the ids named, as init gives a service with geraete (docs/archiv/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
     },
     Started {
         file: "proc/carried.rs",
@@ -92,7 +92,7 @@ const KERNEL_STARTED: [Started; 9] = [
         times: 1,
         program: "ultar-blocktreiber from the kernel's own image, as the driver of the boot disk and as the process that stands by for it",
         when: "only in a kernel built with the feature startplatte (not the shipped one), for a storage controller the owner named in the switch file treiberprozess and the kernel shut off behind the IOMMU with interrupt remapping",
-        why: "the opposite of every right: the one right device_handle and a device window of that one controller; the program is no file of the disk but part of the kernel image, covered by Secure Boot and the measurement of the kernel (docs/integration/block-bruecke.md)",
+        why: "the opposite of every right: the one right device_handle and a device window of that one controller; the program is no file of the disk but part of the kernel image, covered by Secure Boot and the measurement of the kernel (docs/archiv/integration/block-bruecke.md)",
     },
     Started {
         file: "ferntest.rs",

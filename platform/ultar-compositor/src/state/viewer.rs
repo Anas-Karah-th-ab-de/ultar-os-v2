@@ -1,5 +1,5 @@
 //! What the person does here from another device (`Request::ViewerInput`, right
-//! `ui.remote-input`; `docs/integration/remote-view.md`). On the whole screen it counts as
+//! `ui.remote-input`; `docs/archiv/integration/remote-view.md`). On the whole screen it counts as
 //! their own hand on this device; in one window it stays in that window: a press where
 //! another window covers it, a key while something else is typed in, and every shortcut of
 //! the desktop go nowhere. Nothing arrives while the session is locked, and what is held is

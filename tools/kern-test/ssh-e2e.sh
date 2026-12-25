@@ -113,7 +113,7 @@ else
   bad "scp up and back ($(tail -2 "$WORK/scp.err" | tr '\n' ' '))"
 fi
 
-# benchmark: scp 16 MiB up and down, sha256 equal (numbers go into docs/integration/ssh.md)
+# benchmark: scp 16 MiB up and down, sha256 equal (numbers go into docs/archiv/integration/ssh.md)
 head -c 16777216 /dev/urandom > "$WORK/up16.bin"
 t0=$(date +%s.%N)
 "${SCP[@]}" "$WORK/up16.bin" root@127.0.0.1:/tmp/ssh-e2e-up16.bin 2>/dev/null || true   # a failure shows below (sha256), the later checks still run

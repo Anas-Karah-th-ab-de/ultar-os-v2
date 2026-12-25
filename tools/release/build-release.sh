@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Public OS release files from a clean checkout (run on builder B2 through rb.sh, see docs/integration/release.md §3):
+# Public OS release files from a clean checkout (run on builder B2 through rb.sh, see docs/archiv/integration/release.md §3):
 #   out/release/ultar-os-<ver>-installer-x86_64.img.xz   USB installer (raw UEFI GPT image, xz), graphical installer
 #                                                       session; NO preset account or password (installer's
 #                                                       account step + ultar-firstboot)
@@ -11,7 +11,7 @@
 #   out/release/*.sha256, installer-screen.png           digest, screenshot of the QEMU start (INSTALLER-CHECK)
 # VMWARE=1 also builds the VMware zip (tools/vm/make-vmware.sh). That image has a preset account with a random
 # per-build password (out/vmware/UltarOS-v2.password) and no first-start account setup: it is for the owner's
-# tests and is NOT published (docs/integration/release.md, open points).
+# tests and is NOT published (docs/archiv/integration/release.md, open points).
 # Signing and publishing happen on the release server (publish-release.sh); nothing here holds a release key.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -26,7 +26,7 @@ git rev-parse --verify -q HEAD >/dev/null 2>&1 || {
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "BUILD-RELEASE: FEHLER (checkout not clean)"; git status --short | head; exit 1
 fi
-# reproducible release files (P7.1, docs/integration/release.md "Reproducible builds"): the time of the commit for
+# reproducible release files (P7.1, docs/archiv/integration/release.md "Reproducible builds"): the time of the commit for
 # every time stamp, no build paths in the programs (make-vmware.sh sets the rest); tools/ci/reproduzierbar.sh compares
 umask 022
 export ULTAR_BAUPFAD_FEST=1   # the fixed build path or none (scripts/baupfad.sh)

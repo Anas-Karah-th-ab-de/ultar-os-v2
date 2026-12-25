@@ -18,7 +18,7 @@ install -d -m 0755 -o root -g root "$LIB"
 python3 -c 'import tomllib' 2>/dev/null || { echo "python3 >= 3.11 needed (tomllib: catalogue and components)"; exit 1; }
 install -m 0755 -o root -g root "$D/portal-publish.sh" "$D/publish-store.sh" "$D/publish-update.sh" \
   "$D/publish-component.sh" "$D/component-catalog.py" "$D/sign-verity.sh" "$D/release-guard.sh" "$D/authenticode.sh" "$LIB/"
-# Secure Boot db key of the release (sign-verity.sh → authenticode.sh; docs/integration/secure-boot.md, "Release
+# Secure Boot db key of the release (sign-verity.sh → authenticode.sh; docs/archiv/integration/secure-boot.md, "Release
 # chain"): /var/lib/ultar-sign/sb/db.key (encrypted) + db.crt, put there by the owner; the agent reads the passphrase
 # from the systemd credential ultar-sb-db-pass (drop-in with LoadCredentialEncrypted=, see there)
 install -d -m 0700 -o root -g root /var/lib/ultar-sign/sb

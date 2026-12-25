@@ -1,6 +1,6 @@
 //! Settings › Assistant, the helper's part, driven by clicks: the switches of what it
 //! reaches are settings of the panel, and what it did is listed and forgotten on request
-//! (docs/integration/ultar-agentd.md).
+//! (docs/archiv/integration/ultar-agentd.md).
 
 mod common;
 

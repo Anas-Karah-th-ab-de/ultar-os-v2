@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Die drei Schritte der Modellpakete, die nur der Inhaber gehen kann, je ein Befehl (OFFEN-PLAN 5.14a, 5.14d;
-docs/integration/delivery.md "Model packs", docs/integration/ultar-modeld.md). Nur Standardbibliothek; signiert nichts,
+docs/archiv/integration/delivery.md "Model packs", docs/archiv/integration/ultar-modeld.md). Nur Standardbibliothek; signiert nichts,
 veroeffentlicht nichts.
 
   modelle.py quellen [klein] [standard]

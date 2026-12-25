@@ -1,4 +1,4 @@
-# The print dialog of the apps (docs/integration/ultar-print.md)
+# The print dialog of the apps (docs/archiv/integration/ultar-print.md)
 print.open = Print
 print.title = Print
 print.print = Print

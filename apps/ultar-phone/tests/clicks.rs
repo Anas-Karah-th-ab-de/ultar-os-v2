@@ -1,4 +1,4 @@
-//! One test per click of docs/ui/CLICKS.md on the boards PhoneDial, PhoneIncoming and
+//! One test per click of docs/referenz/CLICKS.md on the boards PhoneDial, PhoneIncoming and
 //! PhoneInCall (`account.copy`, `win.*`, `phone.*`): real pointer input on the built tree, the
 //! effect CLICKS.md defines checked on the request sent, the host or the tree.
 

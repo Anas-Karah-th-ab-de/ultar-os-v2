@@ -1,4 +1,4 @@
-# Session service (docs/integration/system-services.md): who is signed in on
+# Session service (docs/archiv/integration/system-services.md): who is signed in on
 # the seat and who is in front (session.state), signing out and switching
 # users (both lock the screen first). Only the sign-in screen reports
 # sign-ins (pseudo method session.signin). The state lives below /run: a
