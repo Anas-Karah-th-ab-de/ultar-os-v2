@@ -483,7 +483,7 @@ mod input_choice_tests {
             AudioService::new(Box::new(NoCards), state).with_nodes(node.clone(), again.clone());
         assert_eq!(again.get().as_deref(), Some(crate::nodecards::BUILT_IN));
         assert_eq!(
-            crate::inputs::active(&node, &again, None).as_deref(),
+            crate::inputs::active(&node.cards(), &again, None).as_deref(),
             Some(crate::nodecards::BUILT_IN)
         );
     }
@@ -513,7 +513,7 @@ mod input_choice_tests {
         assert_eq!(s.mixer.saved().levels.get("usb1"), Some(&(40, true)));
         // the microphone-only device wins without a choice
         assert_eq!(
-            crate::inputs::active(&node, &choice, None).as_deref(),
+            crate::inputs::active(&node.cards(), &choice, None).as_deref(),
             Some("mic1")
         );
         // an unknown id is refused and not kept

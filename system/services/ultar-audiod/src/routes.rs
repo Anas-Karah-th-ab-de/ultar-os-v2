@@ -221,6 +221,9 @@ impl AudioService {
         bus: &Bus<'_, Self>,
     ) -> Option<IncomingRequest> {
         let method = request.method();
+        if ![Routes::METHOD, SetCallDevice::METHOD, SetAppOutput::METHOD].contains(&method) {
+            return Some(request);
+        }
         let (outputs, inputs) = (self.output_list(), self.input_list());
         if method == Routes::METHOD {
             let reply = self.routes.reply(&[&outputs[..], &inputs].concat());

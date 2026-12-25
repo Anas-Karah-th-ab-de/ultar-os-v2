@@ -22,6 +22,9 @@ use ultar_hal_linux::sound::pcm::{Direction, Pcm};
 
 /// `O_NONBLOCK`.
 const NONBLOCK: i32 = 0o4000;
+/// Frames of a USB card that are on their way (48 packets of a millisecond in the kernel's driver,
+/// 32 in the driver process).
+const USB_PACKETS: u64 = 2304;
 /// How often the second half of a cut frame is tried before the card counts as stuck.
 const FINISH_TRIES: usize = 64;
 
@@ -62,6 +65,11 @@ pub trait Device: Send {
     fn listen(&mut self, who: Listen) -> io::Result<()> {
         let _ = who;
         Ok(())
+    }
+    /// Frames of its queue the card has in its hands already (packets on their way over USB): sound
+    /// that comes late does not get there any more.
+    fn committed(&self) -> u64 {
+        0
     }
     /// Nobody has played anything for a while: the output stops until the next write.
     fn rest(&mut self) {}
@@ -190,6 +198,10 @@ impl Device for SplitDevice {
         self.play.position_own()
     }
 
+    fn committed(&self) -> u64 {
+        self.play.committed()
+    }
+
     fn listen(&mut self, who: Listen) -> io::Result<()> {
         let alone = |main| Listen { main, own: false };
         let own = self.play.listen(alone(who.own));
@@ -231,6 +243,14 @@ impl Device for NodeDevice {
 
     fn position_own(&mut self) -> Option<Position> {
         node::position(self.play.as_ref()?).ok()
+    }
+
+    fn committed(&self) -> u64 {
+        let name = self.path.file_name().and_then(|n| n.to_str());
+        match name {
+            Some(n) if n.starts_with("pcm-usb") => USB_PACKETS,
+            _ => 0,
+        }
     }
 
     fn listen(&mut self, who: Listen) -> io::Result<()> {

@@ -6,6 +6,7 @@ use crate::service::Ports;
 use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
+use std::time::Instant;
 use ultar_bus::messages::settings::SettingValue;
 use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
@@ -15,6 +16,7 @@ use ultar_ui::ui::Ui;
 use ultar_ui::widgets::Toast;
 
 mod address;
+mod turn;
 
 /// The window speaks the system language (`region.language`) and changes it at once.
 const LANG_KEY: &str = "region.language";
@@ -48,6 +50,8 @@ pub struct App {
     large: bool,
     /// The page shown (area, sub-page): another page starts at its top.
     shown: (usize, SubPage),
+    /// When the services were asked last ([`App::turn`]).
+    asked: Option<Instant>,
 }
 
 impl std::fmt::Debug for App {
@@ -79,6 +83,7 @@ impl App {
             font,
             large: false,
             shown: (usize::MAX, SubPage::None),
+            asked: None,
         };
         app.built_width = app.ui.size().w;
         app.state.area = area.min(crate::areas::AREAS.len() - 1);

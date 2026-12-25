@@ -15,7 +15,6 @@ use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_audio_stream::{Status, CARD_RATE};
-use ultar_service::peercred::peer_credentials;
 use ultar_service::socket::{bind_listener_for, ensure_parent};
 
 mod apps;
@@ -36,8 +35,13 @@ pub const PERIOD: usize = 240;
 /// Frames the queue of a card that does not say where it is is kept at (10 ms), by the clock.
 pub const QUEUE: u64 = 480;
 /// Frames the queue of a card that says where it is is kept at (60 ms): the kernel's drivers put
-/// 50 ms of silence in front of the first sound, and a USB card has 48 ms of packets on their way.
+/// 50 ms of silence in front of the first sound.
 pub const QUEUE_SEEN: u64 = 2880;
+/// Frames kept in front of a card beyond those it has in its hands already
+/// ([`crate::device::Device::committed`]), 40 ms: longer than the engine waits for its turn.
+pub const CUSHION: u64 = 1920;
+/// Most frames kept in front of a card (150 ms): one that ran dry gets more up to here.
+pub const QUEUE_MOST: u64 = 7200;
 /// The queue a card that does not take more is assumed to hold (200 ms).
 const FULL: u64 = 9600;
 /// Streams open at the same time at most.
@@ -161,6 +165,8 @@ pub struct Engine {
     next_id: u64,
     events: Vec<Event>,
     stats: Stats,
+    /// When the sockets are looked at next.
+    doors: Option<Instant>,
 }
 
 struct CardState {
@@ -260,6 +266,7 @@ impl Engine {
             next_id: 1,
             events: Vec::new(),
             stats: Stats::default(),
+            doors: None,
         })
     }
 
@@ -460,26 +467,6 @@ impl Engine {
                 self.events.push(Event::Card(true));
             }
             Err(_) => self.card.next_open = Some(now + REOPEN),
-        }
-    }
-
-    fn accept(&mut self, now: Instant) {
-        for l in &self.listeners {
-            while let Ok((sock, _)) = l.listener.accept() {
-                // who is on the other end is what the kernel recorded at connect; a
-                // kernel that does not say refuses everybody (fail closed)
-                let peer = peer_credentials(&sock).ok().map(|c| c.uid);
-                let Some(peer) = peer.filter(|u| l.admits(*u)) else {
-                    self.stats.wrong_peer += 1;
-                    continue;
-                };
-                if self.conns.len() >= MAX_CONNS || sock.set_nonblocking(true).is_err() {
-                    continue;
-                }
-                let id = self.next_id;
-                self.next_id += 1;
-                self.conns.push(l.conn(id, peer, sock, now));
-            }
         }
     }
 
