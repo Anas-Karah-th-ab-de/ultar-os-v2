@@ -28,7 +28,7 @@ impl Kind {
     /// that is too large.
     pub fn octets(self, w: u16, h: u16) -> Option<usize> {
         let pixels = usize::from(w) * usize::from(h);
-        let sound = w % 2 == 0 && h % 2 == 0 && pixels > 0 && pixels <= PIXELS_MAX;
+        let sound = w.is_multiple_of(2) && h.is_multiple_of(2) && pixels > 0 && pixels <= PIXELS_MAX;
         match self {
             Kind::Mjpeg => None,
             Kind::Yuy2 => sound.then_some(pixels * 2),
