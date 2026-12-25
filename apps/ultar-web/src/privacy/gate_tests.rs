@@ -22,7 +22,9 @@ fn a_tunnel_and_a_plain_request_are_understood() {
             port: 443
         })
     );
-    let Ok(Ask::Plain { host, port, head }) = ask(
+    let Ok(Ask::Plain {
+        host, port, head, ..
+    }) = ask(
         "GET http://example.com/a/b?c=1 HTTP/1.1\r\nHost: example.com\r\nProxy-Authorization: Basic eA==\r\n\
          Proxy-Connection: keep-alive\r\nConnection: keep-alive\r\nKeep-Alive: 5\r\nAccept: */*\r\n\r\n",
     ) else {
