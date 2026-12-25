@@ -201,8 +201,9 @@ viele_geraete() {
   echo "VIELE-GERAETE: ALLES OK (device table $big bytes, read in pieces)"
 }
 tor VIELE-GERAETE 8 braucht=kern -- viele_geraete
-# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10)
+# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10); keys and the network while a program stores on a slow drive (3.30)
 tor EINGABE-WARTEN 20 braucht=kern -- python3 tools/kern-test/eingabe-warten.py "${IMG:-}"
+tor NEBENHER 130 werkzeug=mke2fs,mkfs.fat braucht=kern -- bash tools/kern-test/nebenher.sh
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception
 tor AUSSCHALTEN 26 braucht=kern -- bash tools/kern-test/ausschalten.sh
 # The kernel console runs every command with the kernel's rights and without a login: an installed system offers it only with

@@ -194,6 +194,23 @@ neu = 'FdKind::Eingabe(_) => {}'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["NEBENHER"]
+fehler = "the other processors leave the keyboard and the network to a first one that is held up"
+datei = "kernel/ultar-kern/src/proc/between.rs"
+alt = 'if me != 0 && !RUNS.load(Ordering::Relaxed) || now'
+neu = 'if me != 0 || now'
+rot = 'FAIL  slow disk: (READ|POLL|NETZ|keys and the network)'
+
+[[probe]]
+tor = ["NEBENHER"]
+fehler = "a command of a stick holds all USB controllers until it is done"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/disk.rs"
+alt = 'let mut way = Way::Listed(self.hc, self.left.clone());'
+neu = """let mut all = super::HC.lock();
+        let mut way = Way::Held(all.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?);"""
+rot = 'FAIL  slow stick: '
+
+[[probe]]
 tor = ["AUSSCHALTEN"]
 fehler = "power off halts the processor and leaves the machine on"
 datei = "kernel/ultar-kern/src/power.rs"

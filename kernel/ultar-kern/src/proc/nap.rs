@@ -328,11 +328,12 @@ pub(super) fn halt(short: bool) {
 }
 
 /// One line for `/proc/ultar/zeitplan`: the counters since the start (read twice, the
-/// difference tells what a quiet machine does) and the sleeping time of all cores together.
+/// difference tells what a quiet machine does) and the sleeping time of all cores together. The last one,
+/// `takt_pause_us`, begins anew with every reading ([`super::between::longest`]).
 pub fn text() -> alloc::string::String {
     let s = |i: usize| STAT[i].load(Ordering::Relaxed);
     alloc::format!(
-        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {}\n",
+        "planer laufzeit_ms {} weckdurchlaeufe {} marke_vergeblich {} marke_schlaf {} marke_geweckt {} ereignis_geweckt {} bereit_geweckt {} geraet_geweckt {} geraet_ohne {} leitung_geweckt {} weck_ipi {} schlaf {} tiefschlaf {} schlaf_ms {} generation {} strom_durch {} strom_gehalten {} takt_pause_us {}\n",
         crate::arch::uptime_ms(),
         s(PASSES),
         s(VAIN),
@@ -349,6 +350,7 @@ pub fn text() -> alloc::string::String {
         crate::acct::ns(s(SLEPT)) / 1_000_000,
         crate::waitkey::any(),
         crate::socket::paced().0,
-        crate::socket::paced().1
+        crate::socket::paced().1,
+        super::between::longest() / 1000
     )
 }

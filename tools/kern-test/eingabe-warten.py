@@ -7,7 +7,9 @@ takes the time from the key to the line of each thread. Checked: hardly a wake-u
 24.12.2026 each waiter looked every 8 ms), every key reaches both, the median within one timer tick (10 ms)
 plus what the serial line takes. Environment: SMP (2), MEM (1024), QARGS, EINGABE_LOG (the serial log), LAST=1: every core computes
 meanwhile; STEHT="command": the first core stands still meanwhile, behind this program that stores a large file (`grossdatei warten`,
-panik-test.sh); then a byte also goes to the program over the network and back, and the machine has to run on.
+panik-test.sh, `grossdatei sperre`, nebenher.sh); then a byte also goes to the program over the network and back, and the machine has to
+run on. PAUSE=ms: the longest time in which nobody read keys and the network, as the program says, is at most this. TASTATUR=node: listen
+to this keyboard instead.
 Verdict: "EINGABE-WARTEN: ALLES OK"."""
 import os, random, re, select, shutil, socket, statistics, subprocess, sys, tempfile, time
 
@@ -77,7 +79,8 @@ try:
             until(rb"ultar\$ ", 10)
     host = socket.create_server(("127.0.0.1", 0))
     host.settimeout(30)
-    say(f"/bin/weckziel eingabe 90 {host.getsockname()[1]} &" if STANDS else "/bin/weckziel eingabe 60")
+    node = os.environ.get("TASTATUR", "/dev/input/event1")
+    say(f"/bin/weckziel eingabe 90 {host.getsockname()[1]} {node} &" if STANDS else "/bin/weckziel eingabe 60")
     m = until(rb"WECKZIEL-EINGABE: (\w+), in Ruhe (\d+) Weckungen/s", 40)
     check(m is not None and m[1] == b"bereit", "both threads wait for the keyboard")
     quiet = int(m[2]) if m else -1
@@ -129,6 +132,9 @@ try:
             mid, worst = statistics.median(ms), max(ms)
             what = "a byte to the program and back" if who == "NETZ" else "key to program"
             check(mid <= MEDIAN_MAX and worst <= WORST_MAX, f"{who}: {what} {mid:.1f} ms (median), {worst:.1f} ms (longest)")
+    if STANDS and "PAUSE" in os.environ:
+        m = until(rb"GROSSDATEI: PAUSE (\d+\.\d) ms", 120)
+        check(m and float(m[1]) <= float(os.environ["PAUSE"]), f"keys and the network were left alone for {m[1].decode() if m else '?'} ms at most")
     if STANDS:
         check(until(rb"GROSSDATEI: GEWARTET \d+\s", 120) and p.poll() is None, "it was stored, and the machine runs on")
 finally:

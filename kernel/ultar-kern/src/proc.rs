@@ -1519,6 +1519,7 @@ pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
     INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    between::run(true);
     let mut gemeldet = false;
     loop {
         TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
@@ -1541,6 +1542,7 @@ pub fn run_all() {
         }
         crate::syscall::poll_input();
         crate::socket::poll();
+        between::done();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
@@ -1558,6 +1560,7 @@ pub fn run_all() {
             idle();
         }
     }
+    between::run(false);
     VORDERGRUND_LAEUFT.store(false, Ordering::Relaxed);
     crate::arch::kernel_cr3();
 }
@@ -1584,6 +1587,8 @@ fn idle() {
     crate::arch::cli();
     crate::drivers::gen_xhci::dl3::mirror(true);
     crate::irqwait::replay();
+    // core 0 is held up by a program's long call: keyboards, pointers and the network are this core's work
+    between::instead();
     crate::apic::set_idle(true);
     nap::halt(short);
     crate::apic::set_idle(false);
@@ -2110,14 +2115,13 @@ pub fn on_timer(f: &mut TrapFrame) {
         switch_out(f, None);
     }
     let cpu = crate::percpu::id();
-    if cpu != 0 {
+    if cpu == 0 {
+        // keyboards, pointers and the network, also while a program runs on this core
+        between::tick();
+    } else {
         // every core is busy: the dock's pictures still go out, late (dl3/mirror.rs)
         crate::drivers::gen_xhci::dl3::mirror(false);
-    }
-    if cpu == 0 {
-        // keyboards and pointers at every tick, also while a program runs on this core
-        crate::drivers::gen_xhci::irq::timer_pump();
-        crate::eingabe::pumpen();
+        between::instead();
     }
     // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
     // many times in those 10 ms: the first tick counts
@@ -2141,9 +2145,6 @@ pub fn on_timer(f: &mut TrapFrame) {
     };
     if sig {
         switch_out(f, None);
-    }
-    if crate::percpu::id() == 0 {
-        crate::socket::poll();
     }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
