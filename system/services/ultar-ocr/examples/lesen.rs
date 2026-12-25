@@ -7,7 +7,7 @@
 //! lesen --zeichen /usr/lib/ultar/ocr picture.png          what each model named, with its place
 //! ```
 //!
-//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher höchstens <MB> MB`.
+//! Last line: `LESEN: <pictures> Bilder, <lines> Zeilen, je Bild <s> s, Speicher <MB> MB`.
 
 use std::path::Path;
 use std::time::{Duration, Instant};

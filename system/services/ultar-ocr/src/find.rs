@@ -80,7 +80,7 @@ pub fn lines(map: &[f32], w: usize) -> (Vec<Strip>, f32) {
             ..s
         }
     });
-    (lay::in_order(grown.collect(), page, |s| *s), page)
+    (lay::in_order(grown.collect(), page, false, |s| *s), page)
 }
 
 impl Finder {
@@ -190,7 +190,7 @@ mod tests {
         assert!(found[2].bounds(64.0, 48.0).x < 10.0 && found[2].h > 6.0);
     }
 
-    /// A map with bars of `len` x `high` pixels, `lines` of them below each other, turned by `turn`.
+    /// A map with `lines` bars of `len` x `high` pixels below each other, turned by `turn`.
     fn slanted(turn: f32, (len, high): (f32, f32), lines: usize) -> Vec<f32> {
         let (side, (sin, cos)) = (400usize, turn.sin_cos());
         let mut map = vec![0.05f32; side * side];

@@ -135,14 +135,16 @@ pub fn strips(areas: &[Area], w: usize) -> (Vec<Strip>, f32) {
 }
 
 /// Sorts `items` as a person reads them on a page turned by `page`: row after row from the top,
-/// within a row from the left. `place`: where an item lies.
-pub fn in_order<T>(items: Vec<T>, page: f32, place: impl Fn(&T) -> Strip) -> Vec<T> {
+/// within a row from the left, or from the `right`. `place`: where an item lies.
+pub fn in_order<T>(items: Vec<T>, page: f32, right: bool, place: impl Fn(&T) -> Strip) -> Vec<T> {
     let (sin, cos) = page.sin_cos();
     let mut items: Vec<(f32, f32, f32, T)> = items
         .into_iter()
         .map(|item| {
             let s = place(&item);
-            (s.y * cos - s.x * sin, s.x * cos + s.y * sin, s.h, item)
+            let along = s.x * cos + s.y * sin;
+            let along = if right { -along } else { along };
+            (s.y * cos - s.x * sin, along, s.h, item)
         })
         .collect();
     items.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -162,4 +164,37 @@ pub fn in_order<T>(items: Vec<T>, page: f32, place: impl Fn(&T) -> Strip) -> Vec
         row.sort_by(|a, b| a.1.total_cmp(&b.1));
     }
     rows.into_iter().flatten().map(|item| item.3).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f32, y: f32) -> Strip {
+        Strip {
+            x,
+            y,
+            w: 80.0,
+            h: 20.0,
+            turn: 0.0,
+        }
+    }
+
+    #[test]
+    fn rows_begin_on_the_side_the_page_is_read_from() {
+        let page = [
+            ("price", at(200.0, 12.0)),
+            ("name", at(20.0, 10.0)),
+            ("tea", at(20.0, 40.0)),
+            ("3,50", at(200.0, 43.0)),
+        ];
+        let order = |turn: f32, right: bool| -> Vec<&str> {
+            let sorted = in_order(page.to_vec(), turn, right, |item| item.1);
+            sorted.into_iter().map(|item| item.0).collect()
+        };
+        assert_eq!(order(0.0, false), ["name", "price", "tea", "3,50"]);
+        assert_eq!(order(0.0, true), ["price", "name", "3,50", "tea"]);
+        // seen from the other side everything comes the other way round
+        assert_eq!(order(PI, false), ["3,50", "tea", "price", "name"]);
+    }
 }

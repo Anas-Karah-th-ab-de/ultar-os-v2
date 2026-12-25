@@ -12,7 +12,7 @@ use crate::read::{self, arabic_letter, Mark};
 
 /// A letter less sure than this does not end a hole.
 const LETTER: f32 = 0.5;
-/// Shortest hole looked into where nothing was read, in heights of the line: a digit and its spaces.
+/// Shortest hole looked into where nothing was read, in heights: a digit and its spaces.
 const EMPTY: f32 = 0.75;
 /// ... and where a digit was read.
 const TAKEN: f32 = 0.3;
@@ -20,6 +20,8 @@ const TAKEN: f32 = 0.3;
 const SURE: f32 = 0.85;
 /// A blank this long (in heights) stands between a word and a number.
 const BLANK: f32 = 0.12;
+/// Two characters named further apart than this (in heights) have a blank between them.
+const ROOM: f32 = 0.6;
 /// Steps the ink is looked for in, across the line and along it (steps per height).
 const STEPS: usize = 48;
 
@@ -166,7 +168,9 @@ pub fn cut(picture: &Picture, strip: &Strip, hole: Hole) -> Option<Hole> {
         at = end;
     }
     // what touches a letter belongs to it: only behind the first blank and before the last one
-    let edge = |blank: Option<&(usize, usize)>, end: usize| blank.is_some_and(|b| b.0 == end || b.1 == end);
+    let edge = |blank: Option<&(usize, usize)>, end: usize| {
+        blank.is_some_and(|b| b.0 == end || b.1 == end)
+    };
     let from = match hole.from > 0.0 || edge(blanks.first(), 0) {
         true => blanks.first()?.1,
         false => a,
@@ -195,9 +199,9 @@ pub fn placed(marks: Vec<Mark>, part: Hole) -> Vec<Mark> {
     marks.into_iter().map(place).collect()
 }
 
-/// The line with `number` in `hole`, apart from the words beside it. What else stood there (a
-/// colon after the word before) stays.
-pub fn put(marks: Vec<Mark>, hole: Hole, number: Vec<Mark>) -> Vec<Mark> {
+/// The line (`length` heights long) with `number` in `hole`, apart from the words beside it. What
+/// else stood there (a colon after the word before) stays.
+pub fn put(marks: Vec<Mark>, hole: Hole, number: Vec<Mark>, length: f32) -> Vec<Mark> {
     let (Some(first), Some(last)) = (number.first(), number.last()) else {
         return marks;
     };
@@ -214,11 +218,13 @@ pub fn put(marks: Vec<Mark>, hole: Hole, number: Vec<Mark>) -> Vec<Mark> {
         from: at,
         to: at,
     };
+    // apart from a word always, from a sign where it stands apart
+    let apart = |m: &Mark, gap: f32| word(m) || m.text != " " && gap * length >= ROOM;
     let mut put = number;
-    if at > 0 && word(&line[at - 1]) {
+    if at > 0 && apart(&line[at - 1], from - line[at - 1].to) {
         put.insert(0, space(from));
     }
-    if line.get(at).is_some_and(word) {
+    if line.get(at).is_some_and(|m| apart(m, m.from - to)) {
         put.push(space(to));
     }
     line.splice(at..at, put);
@@ -250,19 +256,20 @@ mod tests {
     #[test]
     fn a_number_the_arabic_model_did_not_see_comes_from_the_latin_one() {
         // what the models gave for a line with 2.0 between two words
-        let arabic = line(&[
-            ("م", 0.97, 0.4),
-            ("ر", 0.99, 0.68),
-            ("ا", 1.0, 0.7),
+        let arabic = line(&[("م", 0.97, 0.4), ("ر", 0.99, 0.68), ("ا", 1.0, 0.7)]);
+        let latin = line(&[
+            (" ", 0.6, 0.45),
+            ("2", 0.66, 0.49),
+            (".", 0.94, 0.51),
+            ("0", 0.93, 0.57),
         ]);
-        let latin = line(&[(" ", 0.6, 0.45), ("2", 0.66, 0.49), (".", 0.94, 0.51), ("0", 0.93, 0.57)]);
         let found = holes(&arabic, 12.0);
         // before the first letter there is room as well
         assert_eq!(found.len(), 3);
         let number = found[1].number(&latin);
         assert_eq!(read::seen(&number), "2.0");
         assert!(weight(&number) > weight(&found[1].number(&arabic)));
-        assert_eq!(text(&put(arabic, found[1], number)), "ار 2.0 م");
+        assert_eq!(text(&put(arabic, found[1], number, 12.0)), "ار 2.0 م");
     }
 
     #[test]
@@ -281,8 +288,10 @@ mod tests {
         assert_eq!(read::seen(&own), "٪١٥");
         assert!(unsure(&own) == (weight(&own) < 0.85 * 3.0));
         // put back it is the same line, the colon still behind the word
-        assert_eq!(text(&put(arabic.clone(), hole, own)), "ر: ١٥٪ م");
-        assert_eq!(put(arabic.clone(), hole, Vec::new()), arabic);
+        assert_eq!(text(&put(arabic.clone(), hole, own.clone(), 10.0)), "ر: ١٥٪ م");
+        assert_eq!(put(arabic.clone(), hole, Vec::new(), 10.0), arabic);
+        // in a short line the same places are close together: no blank before the colon
+        assert_eq!(text(&put(arabic, hole, own, 3.0)), "ر:١٥٪ م");
         // a line without letters has no holes: it is no Arabic line
         assert!(holes(&line(&[("1", 0.9, 0.5)]), 10.0).is_empty());
     }
