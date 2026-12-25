@@ -5,7 +5,9 @@
 //! file at every look and reloaded it – `log.policy_reloaded` every 2 s on G1. Now a file keeps
 //! the time it was last stored (`fs::store_file_res`, which also covers `rename` and `truncate`);
 //! a file not written since the start has the time its ext4 inode records, everything else the
-//! start of the system.
+//! start of the system. A folder has the time an entry of it was last made, removed or renamed
+//! ([`entry`]; not kept over a restart): by it "Files", `make` and fontconfig see that somebody
+//! else changed what it holds.
 
 use alloc::collections::BTreeMap;
 use alloc::string::String;
@@ -29,6 +31,15 @@ pub fn touch(path: &str) {
         }
         t.insert(String::from(path), now);
     });
+}
+
+/// The entry at `path` was just made, removed or renamed: its folder holds something else now.
+pub fn entry(path: &str) {
+    match path.trim_end_matches('/').rsplit_once('/') {
+        Some(("", _)) => touch("/"),
+        Some((folder, _)) => touch(folder),
+        None => {}
+    }
 }
 
 /// `path` is gone.
