@@ -66,9 +66,13 @@ ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokol
 | Schritt | Was geschieht | Code |
 |---|---|---|
 | Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
-| Lesen | ein Modell für Arabisch, eines für lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `read.rs` |
-| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen. Punkte, Doppelpunkte und Nullen zwischen arabisch-indischen Ziffern erkennt der Dienst an der Form der Tinte. Die Ziffern bleiben, wie sie dastehen | `numbers.rs`, `signs.rs` |
+| Lesen | Jede Zeile wird dicht an ihrer Schrift ausgeschnitten, sonst fallen dünne Buchstaben zusammen. Ein Modell liest Arabisch, eines lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `ink.rs`, `read.rs` |
+| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `cut.rs`, `numbers.rs`, `signs.rs` |
 | Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
+
+Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, jede dritte Seite klein und körnig (Linux, echte Modelle,
+25.12.2026): 298 ohne Fehler, 288, wenn alle Ziffern arabisch-indisch sind. Eine ٠ allein zwischen zwei Wörtern ist nur ein Punkt und
+geht verloren.
 
 Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
 

@@ -5,7 +5,8 @@
 
 Listens on the socket; QEMU connects with `-chardev socket,id=cam,path=<socket> -device usb-redir,chardev=cam,...`.
 A high-speed USB Video Class 1.0 camera with MJPEG pictures of 320x240 and 1280x720, 15 a second. `iso` (default): an
-isochronous endpoint in alternate setting 1, one packet of at most 1024 octets a millisecond. `bulk`: one bulk
+isochronous endpoint in alternate setting 1, one packet of at most 1024 octets a millisecond; it refuses every video request
+until the first SET_INTERFACE, as the XBox Live Vision Cam and cameras built with TinyUSB do. `bulk`: one bulk
 endpoint in alternate setting 0 (no other setting), payloads of at most 16 KiB; every payload starts with the
 two-octet payload header. `yuy2`, `nv12`: the same bulk camera without MJPEG, uncompressed pictures of 320x240 (15 a second)
 and 640x480 (5 a second), brightness 16-235 and colours 16-240 as the video class has them. The picture says "KAMERA 4711" on white, over it a square that moves from picture to
@@ -106,6 +107,7 @@ class Dev:
         self.c, self.lock = conn, threading.Lock()
         self.probe = bytearray(26)
         self.streaming = None       # the running stream's stop event
+        self.chosen = BULK_WAY      # the streaming interface got its SET_INTERFACE
         self.waiting = []           # bulk IN requests: (id, length)
         self.more = threading.Condition()
 
@@ -196,6 +198,9 @@ class Dev:
             return reply(0, d[:length]) if d else reply(4)
         if rtype == 0x80 and req == 0:
             return reply(0, b"\0\0"[:length])
+        if rtype & 0x7f == 0x21 and not self.chosen:
+            log("KAMEMU refused before SET_INTERFACE", hex(rtype), req, value)
+            return reply(4)
         if rtype == 0x21 and req == 1 and index & 0xff == 1 and value >> 8 in (1, 2):
             self.probe[:len(data)] = data[:26]
             self.probe[2] = 1
@@ -228,6 +233,7 @@ class Dev:
             self.send(CONFIG_STATUS, ident, bytes([0, 1]))
         elif typ == SET_ALT:
             self.stop()
+            self.chosen |= body[0] == 1
             self.describe(body[1] if body[0] == 1 else 0)
             self.send(ALT_STATUS, ident, bytes([0, body[0], body[1]]))
         elif typ == GET_ALT:
@@ -251,6 +257,7 @@ class Dev:
                 self.send(BULK, ident, struct.pack("<BBHIH", EP, 1, 0, 0, 0))
         elif typ == RESET:
             self.stop()
+            self.chosen = BULK_WAY
         else:
             log("KAMEMU unknown message", typ)
 

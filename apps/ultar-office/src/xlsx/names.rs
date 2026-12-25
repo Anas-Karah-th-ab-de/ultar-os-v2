@@ -157,7 +157,9 @@ impl Names {
                 _ => c.len_utf8(),
             };
             let (word, after) = rest.split_at(long);
-            let stands = begins.then(|| self.stands(word, after, sheet, row)).flatten();
+            let stands = begins
+                .then(|| self.stands(word, after, sheet, row))
+                .flatten();
             let (text, used) = stands.unwrap_or_else(|| (word.to_owned(), 0));
             out.push_str(&text);
             rest = &after[used..];
@@ -180,7 +182,10 @@ impl Names {
                 false => ("", 0),
             };
             let cells = table.cells(spec, (table.sheet == sheet).then_some(row))?;
-            let place = self.sheets.get(table.sheet).filter(|_| table.sheet != sheet);
+            let place = self
+                .sheets
+                .get(table.sheet)
+                .filter(|_| table.sheet != sheet);
             let place = match place {
                 // (a name with an apostrophe cannot be written into a formula here)
                 Some(name) if name.contains('\'') => return None,
@@ -194,7 +199,11 @@ impl Names {
         let (_, text) = own.or_else(|| all.iter().find(|(s, _)| s.is_none()))?;
         let text = text.trim();
         let bare = parse_range(text).is_some() || text.parse::<f64>().is_ok();
-        let stands = if bare { text.to_owned() } else { format!("({text})") };
+        let stands = if bare {
+            text.to_owned()
+        } else {
+            format!("({text})")
+        };
         (!text.is_empty()).then_some((stands, 0))
     }
 }
@@ -266,7 +275,11 @@ impl Table {
         let first_col = columns.first().map_or(all.0, |c| *c);
         let last_col = columns.last().map_or(all.1, |c| *c);
         // (the row of the formula goes along when the formula is copied, everything else stays)
-        let fixed = if areas.iter().any(|a| a == "#this row") { "" } else { "$" };
+        let fixed = if areas.iter().any(|a| a == "#this row") {
+            ""
+        } else {
+            "$"
+        };
         let cell = |row: u32, col: usize| {
             let col = col_name(self.first_col + col as u32);
             format!("${col}{fixed}{}", row + 1)

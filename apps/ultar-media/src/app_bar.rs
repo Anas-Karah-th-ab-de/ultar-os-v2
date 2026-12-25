@@ -113,7 +113,12 @@ impl MediaApp {
         Ok(())
     }
 
-    pub(crate) fn icon(&mut self, bar: NodeId, icon: IconId, name: &str) -> Result<NodeId, UiError> {
+    pub(crate) fn icon(
+        &mut self,
+        bar: NodeId,
+        icon: IconId,
+        name: &str,
+    ) -> Result<NodeId, UiError> {
         self.ui.add(bar, IconButton::new(icon, Label::key(name)))
     }
 
