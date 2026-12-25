@@ -51,9 +51,9 @@ at `/de/`. `docs/homepage/ultar-os.{ar,en,de}.md` is an older short template; si
   `https://code-craft.tech/ultar-film/`, which points straight to the VPS. `ultar.code-craft.tech` runs through Cloudflare,
   whose cache is not meant for videos. On the VPS: snippet `ultar-film.conf` (in the server block of `code-craft.tech`,
   `sites-available/codecraft.conf`; `…/ultar-film/download/` sends the same files as a download) and
-  `media-src 'self' https://code-craft.tech` in `ultar-headers.conf`. Per version (`ar`, `en`):
-  `ultar-os-film-<version>-1080p.mp4` (AV1, 10 bit), `-1080p-h264.mp4` (large screens without AV1), `-720p.mp4` (phones,
-  download). New film: copy the files, raise `FILM["v"]` (caches), correct length, size and chapter starts.
+  `media-src 'self' https://code-craft.tech` in `ultar-headers.conf`; `.vtt` goes out as `text/vtt` (`ultar.conf`). Per
+  version (`ar`, `en`): `ultar-os-film-<version>-1080p.mp4` (AV1, 10 bit), `-1080p-h264.mp4` (large screens without AV1),
+  `-720p.mp4` (phones, download). New film: copy the files, raise `FILM["v"]` (caches), correct length, size and chapter starts.
 * Search engines and AI readers: every page carries schema.org JSON-LD (WebPage, WebSite, SoftwareApplication
   `#ultar-os`, Organization `#org`; the start page also VideoObject `#film`); `sitemap.xml` (all pages × 3 languages with hreflang), `robots.txt` (sitemap,
   `Content-Signal: search=yes, ai-input=yes`; Cloudflare puts its managed comment block in front) and `llms.txt`
