@@ -137,10 +137,12 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             out.append((x + b * (i + j) / 2 / l, y + h / 2, t))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
+GELESEN = [""]   # was `warte` und `da` zuletzt lasen: ein `merke` gleich dahinter liest nicht noch einmal (auf einem ausgelasteten Rechner 20 s)
 def funde(phrase, zl=None):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
     # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
     b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
+    if zl is None: GELESEN[0] = "\n".join(l[4] for l in a + (b or []))
     return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
 def warte(phrase, s=15, weg=False):
     t = time.time()
@@ -203,9 +205,9 @@ def frage(r):
 def schritte():
     return root("ulog query --service agentd --since \"$(cat /tmp/frage-seit)\" --limit 1000 | cut -f6-")[1]
 def merke(name, muster, cmd):
-    t = time.time()
+    t = time.time(); m = None if cmd else re.search(muster, GELESEN[0])
     while True:
-        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
+        m = m or re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
         if m: MERK[name] = m[1].strip(); return
         if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
         time.sleep(1)
@@ -226,7 +228,7 @@ def lauf(datei, marken):
                     except Fehler as e: sag(f"   neu ({g}):", e)
             tot = False; continue
         if not ab or not aktiv or tot: continue
-        w, _, r = z.strip().partition(" "); r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
+        w, _, r = z.strip().partition(" "); GELESEN[0] = GELESEN[0] if w == "merke" else ""; r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
         try:
             if w in ("root", "root!", "root?"):
                 muster = None
