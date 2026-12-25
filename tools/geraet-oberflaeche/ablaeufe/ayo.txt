@@ -316,8 +316,8 @@ app settings settings://assistant
 taste super+hoch
 warte Auf diesem Gerät handeln :: 25
 blaettere Helfer einrichten
-rolle 0.6 0.6 3
-warte Probe gross
+blaettere Probe riesig
+rolle 0.6 0.6 1
 da Zu wenig Arbeitsspeicher
 goldzeile Probe gross
 foto empfehlung

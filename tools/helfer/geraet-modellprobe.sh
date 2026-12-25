@@ -73,7 +73,7 @@ aus() {
   laeuft && { kill "$(cat "$O/pid")"; sleep 2; }
   rm -rf "$O"; [ -e "$O" ] && ende "FEHLER $O ist noch da"
   uinit start modeld >/dev/null 2>&1; sleep 2
-  uinit --lang en status | grep -E '^modeld +running' || ende "FEHLER der Modelldienst läuft nicht"
+  uinit --lang en status | awk '$1 == "modeld" && $2 == "running" {f = 1} END {exit !f}' || ende "FEHLER der Modelldienst läuft nicht"
   ende ALLES OK
 }
 

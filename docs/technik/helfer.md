@@ -161,6 +161,8 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
 - **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+- **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
+@@ANREDE@@
 
 ### Einlesen auf der Grafikeinheit
 
@@ -197,12 +199,15 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 |---|---|
 | Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
 | Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
-| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt, mit echtem Ultar Office unter Linux und in QEMU/KVM mit dem kleinen Modell geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
+| Ändert eine Tabelle und einen Brief, mit einer Frage | Gerät, 25.12.2026 (Zelle D5, Satz am Ende; am 24.12.2026 noch gescheitert) |
 | Schickt eine Datei an ein gekoppeltes Gerät: die Person wählt sie im Fenster „Dateien“, das andere Gerät fragt | Linux, 25.12.2026 (`tests/send_file.rs`). Zwischen zwei Installationen (QEMU, 25.12.2026) am Gerätenamen gescheitert; berichtigt, mit dem nächsten Paket zu wiederholen (OFFEN-PLAN 5.12) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
-| Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
-| Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
+| Es liest 296 Token je Sekunde ein (vorher 51–69) | Gerät, 25.12.2026 (`geraet-modell.sh`, 1337 Token) |
+| Fenster lesen (Kennwortfelder nie), Plätze, Ringe, Rand, Figur ohne Leiste, Updates und Treiber, Prüfmodus, „Zuletzt“ | Gerät, 25.12.2026 (`ayo.txt`, Paket aus 4c2f39bb1) |
+| Vorschläge: Karte über der Oberfläche, wartet in der Liste hinter der Uhr; „Machen“ geht an beiden Stellen | Karte: Gerät, 25.12.2026; Klick: Linux mit echtem Compositor, 25.12.2026 (`e2e_suggest.rs`), am Gerät zu wiederholen |
+| Abläufe: Prüfung vor der Frage, Frage in Worten, Stillstand wird einmal gesagt | Linux, 25.12.2026 (`flow_checks.rs`); Anlass: am Gerät lief am 25.12.2026 ein Ablauf mit einer erfundenen Einstellung ins Leere |
+| Handy-Seite | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
@@ -239,6 +244,31 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |
 | 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“, danach „Was hat die Prüfung meiner Anwendung gefunden?“ | Systemdialog mit Ziel und Grenzen; danach die offene Datei `/.env` |
 | 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
+| 5.3b | Vorschläge aus, `geraet-dateien.sh gewohnheit`, Vorschläge an | in höchstens einer Minute die Karte „Um diese Zeit öffnest du oft „Dateien““; „Machen“ öffnet Dateien, an der Karte und in der Liste hinter der Uhr |
+| 5.3c | „Such im Internet, wie hoch der Brocken ist, und nenn mir die Quelle.“ | eine Frage mit genau den Worten und „Tor“; Antwort mit Adresse; die Tor-Einstellung des Browsers bleibt |
+| 5.2a | ein Bild öffnen (`geraet-dateien.sh bild`), „Was ist auf diesem Bild zu sehen?“ mit Super+Umschalt+H | roter Kreis und blaues Quadrat; nur mit einem Bild-Modell |
+| 11.21 | „Programmiere mir eine kleine App namens Zweizahlen: zwei ganze Zahlen eingeben, ein Knopf zeigt ihre Summe. …“ | Projekt, Tests, Bau; Kennwort vor Paket und Einbau; die App startet |
+
+### Bild-Modell am Gerät
+
+Bilder beschreibt ein eigenes Modell; geladen wird es erst, wenn ein Bild kommt. Empfohlen ist auf einem PC ab 14 GB Qwen2.5-VL 7B
+(Apache-2.0, `ggml-org/Qwen2.5-VL-7B-Instruct-GGUF`), sonst SmolVLM2 500M (Apache-2.0, 0,5 GB, antwortet englisch; der Helfer sagt es
+auf Deutsch). Beide bestehen aus zwei Dateien, die nebeneinander in `/data/ultar/models` liegen und für alle lesbar sein müssen:
+
+| Modell | Dateien | zusammen |
+|---|---|---|
+| Qwen2.5-VL 7B | `Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf`, `mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf` | 5,5 GB |
+| SmolVLM2 500M | `SmolVLM2-500M-Video-Instruct-Q8_0.gguf`, `mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf` | 0,5 GB |
+
+Ein signiertes Paket gibt es dafür noch nicht, gemessen ist keines am Gerät. Der Helfer wartet auf die Beschreibung so lange wie auf
+jede andere Antwort, das Laden eingerechnet; ohne Bild-Modell sagt er nur, was als Text im Fenster steht. Probe: Abschnitt 5.2a-c.
+
+### Einrichten ohne den Schlüssel des Stores
+
+`tools/helfer/geraet-modellprobe.sh` baut am Gerät einen „Stick“ mit drei Paketen: einen Auszug aus dem vorhandenen Modell, eines, das
+passt, und eines, das zu groß ist. Unterschrieben sind sie mit einem Wegwerfschlüssel, den `bedienen.py` für diesen Lauf erzeugt. Ein
+zweiter Modelldienst liest nur diesen Stick und schreibt nur in seinen eigenen Ordner; der richtige ruht so lange, das Modell des Geräts
+bleibt unberührt. Die Person sieht dieselbe Seite, dieselbe Frage und denselben Fortschritt (Abschnitt 5.14b).
 
 ## Vertiefung im Archiv
 
