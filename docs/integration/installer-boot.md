@@ -270,7 +270,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      on 2026-12-22, 32 MiB, before the reads in one piece: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s
      (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely).
      **Cost (OFFEN-PLAN 7.34 d), `tools/kern-test/schreibtempo.sh`,** QEMU/KVM on the build server 2026-12-23, NVMe device,
-     `cache=none` (a flush is a real one of the host's SSD, about 2 ms), median of 3 runs, not measured on a device:
+     `cache=none` (a flush is a real one of the host's SSD, about 2 ms), median of 3 runs; the device: below the table:
 
      | Work on `/data` | without marks | marks, no flush (before 7.34 c) | marks with flush (now) |
      |---|---|---|---|
@@ -287,7 +287,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      `e2fsck`; with the journal none of either.
      Kernel before and after in turns, three rounds each under other load of the build server (medians, without / with marks): new
      file of 4 KiB with `fsync` 12.3 / 46.3 ms before, 11.4 / 15.6 ms after; 4 KiB at a random place 55.6 / 62.3 ms before,
-     40.4 / 55.2 ms after; the 64-MiB file written over 15 / 13 MiB/s before, 18 / 14 MiB/s after. Not measured on a device.
+     40.4 / 55.2 ms after; the 64-MiB file written over 15 / 13 MiB/s before, 18 / 14 MiB/s after.
+     **On the device** (Beelink G1, 2026-12-25, installed image from 91c1bbad3, `/data` encrypted and with marks, median of three):
+     64 MiB new 605 MiB/s, written over 785 MiB/s, new file of 4 KiB with `fsync` 2.9 ms, 4 KiB at a random place 3.6 ms, 64 MiB
+     read 591 MiB/s. A file of 22.9 GB copied from the other disk: 263 MiB/s, meanwhile „Files“, editor and „Images“ opened in
+     0.13 to 0.31 s (on 2026-12-24, before new blocks went out in one pass, „Files“ took up to 19.3 s under such a load).
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
