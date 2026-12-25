@@ -786,8 +786,9 @@ def choose_file(m, name, phrase):
 
 
 def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
+    """A button of the bar at the lower edge of the picker or of a system dialog: 0 the one that chooses, 1 “Cancel”,
+    2 the name field beside it (from the bar's end, which is at the right: a window reads in the direction of its
+    language)."""
     left, _, right, low = frame_of(m, name)
     s = m.shot(name)
     # the bar's own colour: the name field beside the buttons is wider than what shows of the bar
@@ -795,8 +796,11 @@ def press(m, name, which):
     found = buttons(s, left + 4, right - 4, low - 60, low - 8, s.px[corner:corner + 3])
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[-1 - min(which, 1)]
-    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, y)
+    # as high as the main button's middle: an outlined one is found by its first and last line only
+    main = [y for y in range(low - 60, low - 8, 2)
+            if any(abs(a - found[-1][0]) < 8 for a, _ in edged(s, left + 4, right - 4, y, s.px[corner:corner + 3]))]
+    x0, x1, _ = found[-1 - min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, (main[0] + main[-1]) // 2)
 
 
 def press_beside(m, name, phrase):
@@ -1765,6 +1769,11 @@ def format_stick(m):
     m.click_danger("dienste-format-los")
     m.wait("the service does not take the drive", lambda: place not in ls(m, "/media"), 20)
     m.says("dienste-format-laeuft", ["Formatting"], 20)
+    # everything else goes on meanwhile: five small files reach the other disk
+    begin = time.time()
+    m.must("sh for i in 1 2 3 4 5; do echo $i > /data/takt.txt && sync; done", 60)
+    if (took := time.time() - begin) > 5:
+        raise Fehler(f"the slow stick held up the other disk: {took:.1f} s for five small files")
     m.wait("the drive does not come back", lambda: place in ls(m, "/media"), 180)
     m.says("dienste-formatiert", ["neustick", "Eject"], 30)
     if ls(m, at) != ["lost+found"]:

@@ -166,8 +166,8 @@ pub struct DisksApp {
     buttons: Vec<(NodeId, Target)>,
     /// The disks as a whole, the second page.
     plates: plates::Plates,
-    /// The scrolling list of the page shown.
-    list: NodeId,
+    /// The scrolling list of the page shown (none in the empty window).
+    list: Option<NodeId>,
     /// The choices of the open question, where they scroll.
     choices: Option<NodeId>,
 }
@@ -176,7 +176,7 @@ impl DisksApp {
     /// A window on the drive service `port`.
     pub fn new(ui: Ui, port: Box<dyn Drives>) -> Result<DisksApp, UiError> {
         let mut app = DisksApp {
-            list: ui.root(),
+            list: None,
             choices: None,
             plates: plates::Plates::default(),
             ui,
@@ -388,7 +388,7 @@ impl DisksApp {
         self.ask_plates();
         self.take_plates();
         self.rebuild()?;
-        self.ui.set_scroll_offset(self.list, 0.0)
+        self.roll(self.list, Some(0.0))
     }
 
     /// The name was typed: kept, and what does not fit is said under the field (no rebuild:
@@ -499,13 +499,11 @@ impl DisksApp {
             let hit = self.buttons.iter().find(|(n, _)| *n == node);
             hit.map(|(_, target)| target.clone())
         });
-        let offset = self.ui.scroll_offset(self.list).ok();
-        let choices = self.choices.take();
+        let (list, choices) = (self.list.take(), self.choices.take());
+        let offset = list.and_then(|l| self.ui.scroll_offset(l).ok());
         let rolled = choices.and_then(|c| self.ui.scroll_offset(c).ok());
         self.build()?;
-        if let Some(offset) = offset {
-            self.ui.set_scroll_offset(self.list, offset)?;
-        }
+        self.roll(self.list, offset)?;
         // after "Eject" the focus goes to "Mount" of the same drive, and back
         let swapped = |target: &Target| match target {
             Target::Eject(id) => Some(Target::Mount(id.clone())),
@@ -522,10 +520,15 @@ impl DisksApp {
             let _ = self.ui.focus(node);
         }
         // the person stays at the choice just made: the question is built anew with each
-        if let (Some(choices), Some(offset)) = (self.choices, rolled) {
-            self.ui.set_scroll_offset(choices, offset)?;
+        self.roll(self.choices, rolled)
+    }
+
+    /// Rolls a part of the window to `offset`, when it is shown.
+    fn roll(&mut self, part: Option<NodeId>, offset: Option<f32>) -> Result<(), UiError> {
+        match (part, offset) {
+            (Some(part), Some(offset)) => self.ui.set_scroll_offset(part, offset),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn build(&mut self) -> Result<(), UiError> {
@@ -534,6 +537,8 @@ impl DisksApp {
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let nothing = self.drives.is_empty() && self.ejected.is_empty();
+        // (the only drive is not listed while it is formatted, and nobody measures it then)
+        let nothing = nothing && self.formatting.is_empty();
         if self.spaces.is_none() && nothing && self.encrypted.is_empty() {
             let empty = EmptyState::new(IconId::Disk, Label::key("disks.empty.title"))
                 .message(Label::key("disks.empty.message"));
@@ -565,9 +570,10 @@ impl DisksApp {
             false => content,
         };
         let scroll = Scroll::new().flex(content.cross(CrossAlign::Stretch));
-        self.list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
+        let list = self.ui.add_sized(root, scroll, Sizing::grow(1))?;
+        self.list = Some(list);
         match self.plates.open {
-            true => self.plates_page(self.list)?,
+            true => self.plates_page(list)?,
             false => self.drives_page()?,
         }
         self.notice_line()

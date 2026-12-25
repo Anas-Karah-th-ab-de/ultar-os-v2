@@ -68,7 +68,13 @@ impl Drives for BusDrives {
     }
 
     fn usage(&mut self) -> Option<Vec<Space>> {
-        self.bus.call(&Usage {}, TIMEOUT).ok().map(|r| r.places)
+        match self.bus.call(&Usage {}, TIMEOUT) {
+            Ok(reply) => Some(reply.places),
+            Err(e) => {
+                eprintln!("ultar-disks: volumes.usage: {e}");
+                None
+            }
+        }
     }
 
     fn eject(&mut self, id: &str) -> Option<bool> {

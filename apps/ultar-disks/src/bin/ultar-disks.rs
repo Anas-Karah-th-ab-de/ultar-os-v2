@@ -86,6 +86,8 @@ fn run(o: Options) -> Result<(), String> {
         }
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
@@ -94,8 +96,7 @@ fn run(o: Options) -> Result<(), String> {
                 asked = Instant::now();
                 app.refresh()?;
             }
-            app.poll()?;
-            app.actions(actions)
+            app.poll().map(|_| ())
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;

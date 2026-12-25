@@ -130,6 +130,8 @@ fn run(o: Options) -> Result<(), String> {
         let uri = asked(&mut window, &mut openings).map_err(|e| e.to_string())?;
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let ends = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
@@ -139,7 +141,6 @@ fn run(o: Options) -> Result<(), String> {
                 files.open(&mut app, uri)?;
             }
             app.poll()?;
-            app.actions(actions)?;
             let ends = files.work(&mut app)?;
             Ok(ends || closing && app.may_close()?)
         })();
