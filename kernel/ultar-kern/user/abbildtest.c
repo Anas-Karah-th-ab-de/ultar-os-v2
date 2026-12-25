@@ -183,7 +183,7 @@ static void stays(const char *dir) {
     snprintf(name, sizeof name, "%s/abbildtest-%d-t", dir, (int)getpid());
     for (; r < some && whole && !moved; r++) {
         pid_t c = fork();
-        if (c == 0) writer(name, BIG / 4, r, EXIT);
+        if (c == 0) writer(name, BIG, r, EXIT);
         whole = ended(c) && stat(name, &then) == 0;
         usleep(20000);
         whole = whole && stat(name, &later) == 0;
