@@ -103,6 +103,14 @@ neu = 'if !admin && cred.euid() == u32::MAX && !cell_owns(path) {'
 rot = 'FAIL  RECHTETEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a record lock of one process does not stop another (two writers in one database)"
+datei = "kernel/ultar-kern/src/reclock/table.rs"
+alt = '.filter(|l| l.meets(ask.from, ask.to))'
+neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
 tor = ["KPTI"]
 fehler = "a data page of the user view of the kernel can be executed"
 datei = "kernel/ultar-kern/src/kpti.rs"

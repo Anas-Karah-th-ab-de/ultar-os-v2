@@ -17,7 +17,8 @@
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
-//  7. SO_PASSCRED (fdtest-absender.c); 8. a descriptor, a mapping, a lock stand for the file (fdtest-datei.c),
+//  7. SO_PASSCRED (fdtest-absender.c); 8. a descriptor, a mapping, a lock stand for the file (fdtest-datei.c,
+//     record locks: fdtest-bereich.c),
 //  9. poll and select look at every descriptor of their list (fdtest-warten.c), 10. what was sent and is never
 // received is closed (fdtest-unterwegs.c), 11. every open of /proc has its own bytes (fdtest-gemacht.c).
 // Verdict line: "FDTEST: ALLES OK".
@@ -565,6 +566,7 @@ static int verdict(void) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--leer")) return 0;
+    if (argc > 1 && !strcmp(argv[1], "bereich-nach-exec")) return pause();
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);

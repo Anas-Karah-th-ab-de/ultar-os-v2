@@ -365,6 +365,14 @@ pub mod sockopt;
 #[cfg(test)]
 mod sockopt_tests;
 
+/// The rules of record locks (`kernel/ultar-kern/src/reclock/table.rs`), unchanged (`reclock_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/reclock/table.rs"]
+#[rustfmt::skip]
+pub mod reclock_table;
+
+#[cfg(test)]
+mod reclock_tests;
+
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).
 #[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]
