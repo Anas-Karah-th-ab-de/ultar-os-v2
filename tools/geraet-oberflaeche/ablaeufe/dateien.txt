@@ -163,9 +163,9 @@ text reise-zip
 foto zip
 klick =Packen #-1
 warte Das Archiv wurde erstellt :: 120
+# (bis zum 25.12.2026 schloss das Ende der Meldung ein offenes Menü)
+weg Das Archiv wurde erstellt :: 30
 rechts Reise #1
-warte =Packen :: 10
-foto menue
 klick =Packen
 warte Name des Archivs :: 20
 taste strg+a
@@ -181,6 +181,7 @@ warte Die Teile heißen :: 10
 foto sieben
 klick =Packen #-1
 warte Das Archiv wurde erstellt :: 120
+weg Das Archiv wurde erstellt :: 30
 rechts Reise #1
 klick =Packen
 warte Name des Archivs :: 20
