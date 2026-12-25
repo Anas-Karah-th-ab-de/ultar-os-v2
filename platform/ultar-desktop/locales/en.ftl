@@ -808,3 +808,37 @@ desk.helper.ask_about = Explain the handbook section "{ $section }" to me
 # Bildschirmleser ohne Stimme (reader.state)
 desk.reader.no_voice = Screen reader without a voice
 desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.
+
+# The clipboard's history (Super+V, draft of wave 4)
+desk.clips.title = Clipboard
+desk.clips.clear = Clear
+desk.clips.nothing = There is nothing to clear. Pinned entries stay until you unpin them.
+desk.clips.none = Nothing copied yet
+desk.clips.none.text = What you copy is listed here. Passwords never are.
+desk.clips.off = The history is off
+desk.clips.off.text = Switched on, it shows what you copied last. Passwords never get in.
+desk.clips.on = Switch on
+desk.clips.picture = Picture, {width} × {height}
+desk.clips.pinned = Pinned
+desk.clips.pinned_at = Pinned · {time}
+desk.clips.pin = Pin “{name}”
+desk.clips.unpin = Unpin “{name}”
+desk.clips.forget = Delete “{name}”
+desk.clips.full = No more can be pinned. Unpin another entry first.
+
+# The window menu (board WindowMenu)
+desk.win.move = Move
+desk.win.resize = Resize
+desk.win.minimize = Minimise
+desk.win.maximize = Maximise
+desk.win.maximize.keys = Super+↑
+desk.win.restore = Restore
+desk.win.on_top = Always on top
+desk.win.everywhere = On all workspaces
+desk.win.to_workspace = Move to workspace
+desk.win.workspace_current = Workspace {n} (current)
+desk.win.to_display = Move to another display
+desk.win.display = Display {n}
+desk.win.display_main = Display {n} (main)
+desk.win.close = Close
+desk.win.close.keys = Alt+F4

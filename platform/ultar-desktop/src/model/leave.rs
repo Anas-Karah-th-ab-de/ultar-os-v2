@@ -148,6 +148,7 @@ mod tests {
             output: OutputId(0),
             workspace: 0,
             waiting: false,
+            on_top: false,
         }
     }
 

@@ -39,6 +39,8 @@ pub enum MenuKind {
     Desk,
     /// An icon on the desktop.
     Item(crate::model::places::DeskItem),
+    /// A window (its id).
+    Window(u32),
 }
 
 /// Item ids: layouts are 0..8, windows are `WINDOW_BASE + index`.
@@ -85,6 +87,7 @@ pub fn open_menu(s: &Shell) -> Option<(MenuKind, Menu)> {
         Open::SystemMenu => MenuKind::System,
         Open::DeskMenu(..) => MenuKind::Desk,
         Open::ItemMenu(item, ..) => MenuKind::Item(item),
+        Open::WindowMenu(id, ..) => MenuKind::Window(id),
         _ => return None,
     };
     Some((kind, build(s, kind)))
@@ -145,6 +148,7 @@ fn build(s: &Shell, kind: MenuKind) -> Menu {
         MenuKind::System => super::system_menu::menu(s),
         MenuKind::Desk => super::desk::desk_menu(s),
         MenuKind::Item(item) => super::desk::item_menu(s, item),
+        MenuKind::Window(id) => super::window_menu::menu(s, id),
     }
 }
 
@@ -299,6 +303,7 @@ pub(super) fn chosen(s: &mut Shell, id: u32) -> Outcome {
         },
         (Open::DeskMenu(..), id) => super::desk::desk_chosen(s, id),
         (Open::ItemMenu(item, ..), id) => super::desk::item_chosen(s, item, id),
+        (Open::WindowMenu(window, ..), id) => super::window_menu::chosen(s, window, id),
         (Open::TileMenu(usize::MAX), OPEN) => launch(s, FILES, Opening::uri(TRASH_URI)),
         (Open::TileMenu(i), id) => tile_chosen(s, i, id),
         (Open::AppMenu, id) => {

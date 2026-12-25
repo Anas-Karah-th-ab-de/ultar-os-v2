@@ -3,6 +3,7 @@
 //! the world outside (compositor, services); it never draws.
 
 mod bar;
+mod clips;
 mod desk;
 mod desk_items;
 mod grid;
@@ -21,6 +22,7 @@ mod signs_menu;
 mod sound;
 mod start;
 mod system_menu;
+mod window_menu;
 
 pub use desk::{item as desk_item, shortcut as shortcut_item};
 pub use desk_items::{item as icon_item, HOME_URI};
@@ -76,6 +78,14 @@ pub enum Effect {
     /// Keep the bar's pinned apps beside the shell (they are already in the state;
     /// OFFEN-PLAN 1.9).
     BarPins,
+    /// Put a window on a workspace, or on all of them.
+    ToWorkspace(u32, u8),
+    /// Put a window on another display.
+    ToDisplay(u32, ultar_surface::proto::OutputId),
+    /// Put an entry of the clipboard's history where the person was typing.
+    PasteClip(u32),
+    /// Keep the pinned entries of the clipboard's history beside the shell.
+    KeepClips,
     /// Open a file with its default app (the launcher resolves the URI); none installed for
     /// it is said in a notice.
     OpenFile {
@@ -257,6 +267,16 @@ impl Shell {
         }
     }
 
+    /// The person wants the menu of a window, at a point of the desktop.
+    pub fn on_window_menu(&mut self, window: u32, at: (i32, i32)) -> Outcome {
+        window_menu::wanted(self, window, at)
+    }
+
+    /// Something was copied: the clipboard's history takes it in.
+    pub fn on_copied(&mut self, content: crate::model::clips::Content) -> Outcome {
+        clips::copied(self, content)
+    }
+
     /// Now in local time (the start of the epoch if the clock is off the calendar).
     pub fn local_time(&self) -> Option<LocalTime> {
         LocalTime::at(self.clock.now_ms(), self.offset_s())
@@ -363,6 +383,9 @@ impl Shell {
                 if let Some(out) = leave::on_popup(self, target, kind) {
                     return out;
                 }
+                if let Some(out) = clips::on_popup(self, target, kind) {
+                    return out;
+                }
                 match handoff::on_popup(self, target, kind) {
                     Some(out) => out,
                     None => sheets::on_popup(self, target, kind),
@@ -444,8 +467,12 @@ impl Shell {
     }
 
     /// A key the open popup did not use (Esc, Enter, Super+P inside the panel).
-    pub fn on_popup_key(&mut self, key: &ultar_ui::event::Key) -> Outcome {
-        keys::on_popup_key(self, key)
+    pub fn on_popup_key(
+        &mut self,
+        key: &ultar_ui::event::Key,
+        focused: Option<&Target>,
+    ) -> Outcome {
+        keys::on_popup_key(self, key, focused)
     }
 
     /// The secondary button or the menu key on a bar node.

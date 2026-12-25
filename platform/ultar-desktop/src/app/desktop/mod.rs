@@ -3,6 +3,7 @@
 mod actions;
 mod autohide;
 mod banners;
+mod clips;
 mod effects;
 mod faces;
 mod figure;
@@ -33,7 +34,7 @@ use link::Link;
 pub use person::run;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_surface::proto::{Event, Request, SurfaceId};
+use ultar_surface::proto::{Event, Request, Rights, SurfaceId};
 use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -139,6 +140,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     if !d.overview.sources.opened_files {
         d.overview.history.forget_files();
     }
+    let on = d.overview.clips.on;
+    d.overview.clips = crate::model::clips::load(state, user);
+    d.overview.clips.switch(on);
     d.places.shortcuts = crate::model::places::load(state, user);
     d.places.wallpaper = crate::model::wallpaper::Picture::load(state, user).map(Arc::new);
     d.overview.helper.figure.at = crate::model::figure::load(state, user);
@@ -161,6 +165,9 @@ impl DesktopApp {
         clock: Arc<dyn Clock>,
     ) -> Result<DesktopApp, AppError> {
         let mut host = Host::connect(&options.compositor, APP_ID)?;
+        if host.client.rights().contains(Rights::CLIPBOARD_HISTORY) {
+            host.keep_clipboard();
+        }
         let mut d = Desktop::new(options.lang);
         if options.light {
             d.theme = ThemeKind::Light;
@@ -375,6 +382,7 @@ impl DesktopApp {
     fn sync_local(&mut self, keys: &[String]) -> Result<(), AppError> {
         self.sync_store_catalog(keys);
         self.resize_dock(keys)?;
+        self.sync_clips(keys)?;
         self.sync_history(keys)
     }
 
@@ -416,13 +424,7 @@ impl DesktopApp {
         let outcome = match event {
             HostEvent::Action(id, action) => self.action(id, &action.kind, action.node),
             HostEvent::Key(id, key, _) if Some(id) == self.popup.map(|p| p.id) => {
-                if key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
-                    // Esc closes the newest banner first, then what is open (the shell
-                    // has the keyboard only while one of its popups is open).
-                    Outcome::none()
-                } else {
-                    self.shell.on_popup_key(&key)
-                }
+                self.popup_key(id, &key)
             }
             HostEvent::Key(id, Key::Escape, _) if id == self.bar => {
                 // Esc closes the newest banner first, then gives the keyboard back.
@@ -447,10 +449,23 @@ impl DesktopApp {
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
             HostEvent::Compositor(e) => self.compositor(e)?,
             HostEvent::Clipboard(text) => self.shell.on_passage(&text),
+            HostEvent::Copied(mime, data) => self.copy_came(mime, data),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);
         self.apply(outcome)
+    }
+
+    /// A key the open popup's tree did not use.
+    fn popup_key(&mut self, id: SurfaceId, key: &Key) -> Outcome {
+        if *key == Key::Escape && self.shell.d.notes.hide_newest_banner() {
+            // Esc closes the newest banner first, then what is open (the shell
+            // has the keyboard only while one of its popups is open).
+            return Outcome::none();
+        }
+        let focused = self.host.view(id).and_then(|v| v.ui.focused());
+        let focused = focused.and_then(|node| self.target(id, node));
+        self.shell.on_popup_key(key, focused.as_ref())
     }
 
     /// The middle of a node in screen points from the left: the bar and the side panels
@@ -528,6 +543,11 @@ impl DesktopApp {
                 self.launch_due(Some(token))?;
                 Outcome::none()
             }
+            Event::WindowMenu { window, x, y } => self.shell.on_window_menu(window, (x, y)),
+            Event::SelectionChange {
+                mimes,
+                confidential,
+            } => self.copy_made(&mimes, confidential)?,
             _ => Outcome::none(),
         })
     }

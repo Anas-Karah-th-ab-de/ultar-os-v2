@@ -63,7 +63,8 @@ impl State {
         let id = self.next_window_id();
         let mut window = Window::new(key, id, self.new_window_workspace(secure));
         window.secure = secure;
-        self.windows.push(window);
+        let at = self.stack_end(secure);
+        self.windows.insert(at, window);
         if self.put_expected(key) {
             return;
         }
@@ -244,6 +245,8 @@ impl State {
         window.place.waiting = true;
         let area = window.painted_area();
         let below = if index < front { front - 1 } else { front };
+        // (never among those that stay on top)
+        let below = below.min(self.stack_end(false));
         self.windows.insert(below, window);
         self.damage_logical(area);
     }
@@ -314,13 +317,13 @@ impl State {
         self.update_ime();
     }
 
-    /// Focuses the topmost visible window (after the focused one went).
+    /// Focuses the topmost visible window (after the focused one went); one that is only kept
+    /// on top comes after the others.
     pub(super) fn focus_topmost(&mut self) {
-        let next = self
-            .windows
-            .iter()
-            .rev()
-            .find(|w| w.visible())
+        let visible = || self.windows.iter().rev().filter(|w| w.visible());
+        let next = visible()
+            .find(|w| !w.place.on_top)
+            .or_else(|| visible().next())
             .map(|w| w.key);
         self.set_focus(next);
     }

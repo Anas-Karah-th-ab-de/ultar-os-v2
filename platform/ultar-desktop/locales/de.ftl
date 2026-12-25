@@ -808,3 +808,37 @@ desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
 # Bildschirmleser ohne Stimme (reader.state)
 desk.reader.no_voice = Bildschirmleser ohne Stimme
 desk.reader.no_voice.body = Der Bildschirmleser ist an, aber die Sprachausgabe (Paket espeak-ng) ist auf diesem Gerät nicht installiert. Es ist nichts zu hören.
+
+# Verlauf der Zwischenablage (Super+V, Entwurf Welle 4)
+desk.clips.title = Zwischenablage
+desk.clips.clear = Leeren
+desk.clips.nothing = Hier ist nichts zu leeren. Angeheftetes bleibt, bis du es löst.
+desk.clips.none = Noch nichts kopiert
+desk.clips.none.text = Was du kopierst, steht hier. Kennwörter kommen nie hinein.
+desk.clips.off = Der Verlauf ist aus
+desk.clips.off.text = Eingeschaltet zeigt er, was du zuletzt kopiert hast. Kennwörter kommen nie hinein.
+desk.clips.on = Einschalten
+desk.clips.picture = Bild, {width} × {height}
+desk.clips.pinned = Angeheftet
+desk.clips.pinned_at = Angeheftet · {time}
+desk.clips.pin = „{name}“ anheften
+desk.clips.unpin = „{name}“ lösen
+desk.clips.forget = „{name}“ löschen
+desk.clips.full = Mehr lässt sich nicht anheften. Löse zuerst einen anderen Eintrag.
+
+# Fenstermenü (Tafel WindowMenu)
+desk.win.move = Verschieben
+desk.win.resize = Größe ändern
+desk.win.minimize = Minimieren
+desk.win.maximize = Maximieren
+desk.win.maximize.keys = Super+↑
+desk.win.restore = Wiederherstellen
+desk.win.on_top = Immer im Vordergrund
+desk.win.everywhere = Auf allen Arbeitsflächen
+desk.win.to_workspace = Auf Arbeitsfläche verschieben
+desk.win.workspace_current = Arbeitsfläche {n} (aktuell)
+desk.win.to_display = Auf anderen Bildschirm verschieben
+desk.win.display = Bildschirm {n}
+desk.win.display_main = Bildschirm {n} (Hauptbildschirm)
+desk.win.close = Schließen
+desk.win.close.keys = Alt+F4

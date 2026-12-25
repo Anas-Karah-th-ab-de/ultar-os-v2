@@ -128,6 +128,18 @@ impl DesktopApp {
             Effect::History => self.keep_history(),
             e @ (Effect::Shortcuts | Effect::StartPins | Effect::BarPins) => self.keep_places(e),
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
+            Effect::ToWorkspace(window, index) => {
+                let (window, index) = (*window, *index);
+                let put = Request::MoveToWorkspace { window, index };
+                self.host.client.send(&put)?;
+            }
+            Effect::ToDisplay(window, output) => {
+                let (window, output) = (*window, *output);
+                let put = Request::WindowToOutput { window, output };
+                self.host.client.send(&put)?;
+            }
+            Effect::PasteClip(id) => self.paste_clip(*id)?,
+            Effect::KeepClips => self.keep_clips(),
         }
         Ok(())
     }

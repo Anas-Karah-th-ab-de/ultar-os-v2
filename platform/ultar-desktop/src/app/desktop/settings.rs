@@ -43,6 +43,8 @@ pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
                 d.overview.history.clear();
             }
         }
+        // Off forgets every copy, also the pinned ones (the app removes their file).
+        (crate::model::clips::SETTING, SettingValue::Flag(on)) => d.overview.clips.switch(*on),
         ("accessibility.double_click_ms", SettingValue::Integer(v))
             if (i64::from(MIN_DOUBLE_CLICK_MS)..=i64::from(MAX_DOUBLE_CLICK_MS)).contains(v) =>
         {

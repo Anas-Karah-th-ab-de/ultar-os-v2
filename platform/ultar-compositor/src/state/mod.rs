@@ -8,6 +8,7 @@ mod budget;
 mod capture;
 pub mod capture_mask;
 mod clipboard_bridge;
+mod clipboard_history;
 mod compose;
 mod compose_table;
 mod cursor;
@@ -44,6 +45,7 @@ mod tree;
 mod viewer;
 mod visual;
 mod window;
+mod window_menu;
 mod windows;
 mod workspaces;
 

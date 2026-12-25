@@ -824,3 +824,37 @@ desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
 # Bildschirmleser ohne Stimme (reader.state)
 desk.reader.no_voice = لا يوجد صوت لقارئ الشاشة
 desk.reader.no_voice.body = قارئ الشاشة مفعّل، لكن حزمة النطق (espeak-ng) غير مثبّتة على هذا الجهاز، فلا يُسمع شيء.
+
+# سجل الحافظة (Super+V، مسودة الموجة 4)
+desk.clips.title = الحافظة
+desk.clips.clear = إفراغ
+desk.clips.nothing = لا شيء هنا للإفراغ. المثبَّت يبقى حتى تلغي تثبيته.
+desk.clips.none = لم يُنسخ شيء بعد
+desk.clips.none.text = ما تنسخه يظهر هنا. كلمات المرور لا تدخل أبدًا.
+desk.clips.off = السجل متوقف
+desk.clips.off.text = عند تشغيله يعرض آخر ما نسخته. كلمات المرور لا تدخل أبدًا.
+desk.clips.on = تشغيل
+desk.clips.picture = صورة، {width} × {height}
+desk.clips.pinned = مثبَّت
+desk.clips.pinned_at = مثبَّت · {time}
+desk.clips.pin = تثبيت «{name}»
+desk.clips.unpin = إلغاء تثبيت «{name}»
+desk.clips.forget = حذف «{name}»
+desk.clips.full = لا يمكن تثبيت المزيد. ألغِ تثبيت عنصر آخر أولًا.
+
+# قائمة النافذة (اللوحة WindowMenu)
+desk.win.move = نقل
+desk.win.resize = تغيير الحجم
+desk.win.minimize = تصغير
+desk.win.maximize = تكبير
+desk.win.maximize.keys = Super+↑
+desk.win.restore = استعادة
+desk.win.on_top = دائمًا في الأعلى
+desk.win.everywhere = على كل مساحات العمل
+desk.win.to_workspace = نقل إلى مساحة عمل
+desk.win.workspace_current = مساحة العمل {n} (الحالية)
+desk.win.to_display = نقل إلى شاشة أخرى
+desk.win.display = الشاشة {n}
+desk.win.display_main = الشاشة {n} (الرئيسية)
+desk.win.close = إغلاق
+desk.win.close.keys = Alt+F4

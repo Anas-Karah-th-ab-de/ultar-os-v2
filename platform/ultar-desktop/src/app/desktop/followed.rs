@@ -3,7 +3,7 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 53] = [
+pub const FOLLOWED: [&str; 54] = [
     "region.language",
     "region.first_weekday",
     "region.month_names",
@@ -40,6 +40,7 @@ pub const FOLLOWED: [&str; 53] = [
     "search.source.commands",
     "search.source.characters",
     "search.history",
+    crate::model::clips::SETTING,
     "privacy.file_history",
     "search.arabic_variants",
     "notifications.do_not_disturb",

@@ -105,6 +105,10 @@ pub enum Open {
     SignsMenu,
     /// The question before signing out or switching users: which apps end.
     Leave(Leaving),
+    /// The clipboard's history (Super+V).
+    Clips,
+    /// The menu of a window (its id) at this point of the desktop (Alt+Space).
+    WindowMenu(u32, i32, i32),
 }
 
 /// How the person in front leaves.
@@ -160,6 +164,8 @@ pub struct OverviewState {
     pub store: Option<ultar_catalog::Catalog>,
     /// The remembered searches and opened results (`search.history`).
     pub history: super::history::History,
+    /// What was copied last (Super+V, `privacy.clipboard_history`).
+    pub clips: super::clips::Clips,
     /// The names of the person's files from the last walk through the areas
     /// (`search.source.files`); empty while the source is off.
     pub files: super::file_search::FileIndex,
