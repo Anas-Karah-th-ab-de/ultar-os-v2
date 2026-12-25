@@ -897,8 +897,7 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 * Windows: a prefix that was made before the template existed (about 1.2 GB) stays as it is; a program with several
   start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
   the network permission; the installer copy stays as the app's own (repair/reinstall) until removal.
-* P3: the surfaces ran in the click and picture tests only, not on the Ultar kernel (settings-e2e and
-  launcher-e2e do not cover `foreign.*`); on the phone a foreign app is removed in Settings (the grid has
+* P3: on the phone a foreign app is removed in Settings (the grid has
   no menu); "Install" of a file the person picks is offered by Files, not by the Store (the Store shows
   the source of its own catalogue entries).
 
@@ -922,6 +921,8 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 | a window used at the screen, Ultar kernel (QEMU: typed into, a menu, made smaller and larger, closed) | `HAND=1 AREA=OUT [FILE=<.deb, .msi, .exe>] [X11=1] tools/kern-test/foreign-app-kern.sh` | `FOREIGN-FENSTER: ALLES OK` |
 | the attack of `launchtest` as an app from another system (QEMU, OFFEN-PLAN 7.22 a) | `ATTACK=1 AREA=OUT tools/kern-test/foreign-app-kern.sh` | `FOREIGN-ANGRIFF: ALLES OK` |
 | an Android app on the Ultar kernel (QEMU; „Android runtime on the Ultar kernel“) | `tools/kern-test/android-kern.sh [OUT]` | `ANDROID-KERN: ALLES OK` |
+| through the surfaces a person uses, Ultar kernel (QEMU): a `.deb` opened in Files, declined and confirmed in the system dialog, opened; its page in Settings, a folder allowed, removed | `PARTS=fremd AREA=OUT tools/kern-test/apps-funktion.sh` (in `ci.sh` with KVM) | `APPS-FUNKTION: ALLES OK` |
+| installed programs on a device (root, nobody typing; also a step of the row above): each started, has a window, stays, stopped | `sh tools/foreign/geraet-fremd.sh [app …]` | `GERAET-FREMD: ALLES OK (…)` |
 | the way a person gets a program, Ultar kernel (QEMU, picture) | `AREA=OUT tools/kern-test/foreign-app-kern.sh` (in `ci.sh`, `FOREIGN_APP=0` skips; without `AREA` it builds the area itself, which needs `mmdebstrap` and root – not root, it runs the area build, the copy and `mke2fs` through `sudo -n`; the CI job installs `mmdebstrap`) | `FOREIGN-APP-KERN: ALLES OK` |
 
 The Linux end to end uses the shipped bus policy, the real launcher (in-process, real cells) and the

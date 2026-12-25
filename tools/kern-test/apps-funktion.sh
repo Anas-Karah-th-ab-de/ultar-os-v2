@@ -74,6 +74,7 @@ if part fremd; then
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
   cp "$AREA/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  cp tools/foreign/geraet-fremd.sh "$WORK/apptest/"; cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
   export FREMD_DISK="$WORK/fremd.img"
   bash tools/kern-test/foreign-platte.sh "$FREMD_DISK" fremd/data/foreign "$AREA"
 fi

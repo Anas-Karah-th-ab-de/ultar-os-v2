@@ -57,6 +57,9 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 
 ## Behaviour and limits
 
+The bridge says once in the log that its program has a window (`ultar-wayland: window 768x456`): from outside a cell nothing
+else shows it (`tools/foreign/geraet-fremd.sh`).
+
 ### Security and limits
 
 * A wrong or excessive request ends **that Wayland connection** with a protocol error

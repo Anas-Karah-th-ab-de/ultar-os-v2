@@ -24,7 +24,8 @@ Parts:
                publisher and a package that is not the catalogue's are refused
    fremd       apps from other systems with the real service and the Linux area on a disk of its own (FREMD_DISK; OFFEN-PLAN
                2.20): a .deb opened in Files with its sheet, declined and confirmed in the system dialog, opened; its page
-               in Settings, a folder allowed with the administrator's password, the app removed
+               in Settings, a folder allowed with the administrator's password, the app removed; between them the check for a
+               device (tools/foreign/geraet-fremd.sh)
    dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
@@ -1414,7 +1415,15 @@ def foreign_settings(m):
     return "its page: nothing allowed at first, Documents allowed with the administrator's password, removed from everywhere"
 
 
-FOREIGN = {"dateien": foreign_install, "einstellungen": foreign_settings}
+def foreign_device(m):
+    """The check for an installed device (tools/foreign/geraet-fremd.sh), without a hand, on this machine."""
+    said = m.sh("RUHE=5 sh /apptest/geraet-fremd.sh", 300)
+    if not said or not said[-1].startswith("GERAET-FREMD: ALLES OK (1 "):
+        raise Fehler(f"the device check: {' / '.join(said[-3:])}")
+    return " / ".join(said)
+
+
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings}
 
 
 # ---- dienste -----------------------------------------------------------------------------------------------------
