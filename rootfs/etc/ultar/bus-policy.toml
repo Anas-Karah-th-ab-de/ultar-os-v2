@@ -517,7 +517,8 @@ identity = "system.audiod"
 register = ["audio"]
 publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "audio.level"]
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
-subscribe = ["settings.changed"]
+# session.state: whose "always" counts for the microphone (OFFEN-PLAN 1.6)
+subscribe = ["settings.changed", "session.state"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
 # sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
 call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
@@ -613,7 +614,7 @@ call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign
 [[rule]]
 identity  = "system.camerad"
 register  = ["camera"]
-subscribe = ["foreign.changed", "settings.changed"]
+subscribe = ["foreign.changed", "settings.changed", "session.state"]
 call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settings.get"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage

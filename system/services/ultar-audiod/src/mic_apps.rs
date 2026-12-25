@@ -8,7 +8,8 @@
 //! (`sysdialog.permission`, microphone; on a helper thread, the loop stays free). "Always" is kept
 //! in a file below the service's state (one launcher id per line); "this time" lasts until the
 //! app's streams have ended; "no" and no answer keep nothing, the app may ask at its next
-//! recording. Until the yes the engine refuses the app's recording stream ([`Members`] of its
+//! recording. The answers are those of the person in front: each has a file of their own
+//! ([`ultar_svckit::person`], OFFEN-PLAN 1.6). Until the yes the engine refuses the app's recording stream ([`Members`] of its
 //! socket hold its user id only while it is allowed) – whatever the app does.
 //!
 //! [`Members`]: crate::engine::Members
@@ -22,11 +23,13 @@ use std::time::Duration;
 use ultar_bus::messages::audio::{
     AudioOutcome, AudioReply, ForgetMic, MicAllowed, MicApps, MicAppsReply, PrepareMic,
 };
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::sysdialog::{
     AskPermission, Decision, Permission, CALL_TIMEOUT_MS, REASON_VIDEO_SOUND,
 };
 use ultar_bus::{Client, IncomingRequest};
 use ultar_service::log::{Level, Record};
+use ultar_svckit::person::{own_file, InFront};
 use ultar_svckit::Bus;
 
 /// Most apps kept as "always".
@@ -48,9 +51,13 @@ pub fn app_of_caller(caller: &str) -> Option<&str> {
     caller.strip_prefix("app.").filter(|id| id_ok(id))
 }
 
-/// The person's answers for the system apps that ask for the microphone.
+/// The answers of the person in front for the system apps that ask for the microphone.
 #[derive(Debug, Default, Clone)]
 pub struct MicGrants {
+    /// The file of the device as a whole, beside which everybody's own lies.
+    device: Option<PathBuf>,
+    /// Whose answers these are.
+    front: InFront,
     /// Where "always" is kept (`None`: only while the service runs – tests).
     file: Option<PathBuf>,
     always: BTreeSet<String>,
@@ -59,9 +66,25 @@ pub struct MicGrants {
 }
 
 impl MicGrants {
-    /// The answers kept in `file` (missing: nobody yet; lines that are no launcher id are left
-    /// out).
-    pub fn load(file: Option<PathBuf>) -> MicGrants {
+    /// The answers kept in `device`, nobody being in front yet.
+    pub fn load(device: Option<PathBuf>) -> MicGrants {
+        MicGrants::of(device, InFront::default())
+    }
+
+    /// Follows `session.state`; `true` when somebody else is in front now: from here on the
+    /// answers are theirs, nothing of the person before counts, not even "this time".
+    pub fn follow(&mut self, state: SessionState) -> bool {
+        let changed = self.front.follow(state);
+        if changed {
+            *self = MicGrants::of(self.device.take(), self.front.clone());
+        }
+        changed
+    }
+
+    /// The answers of `front` (a missing file: nobody yet; lines that are no launcher id are
+    /// left out).
+    fn of(device: Option<PathBuf>, front: InFront) -> MicGrants {
+        let file = device.as_deref().and_then(|d| own_file(d, front.user()));
         let always = file
             .as_deref()
             .and_then(|f| std::fs::read_to_string(f).ok())
@@ -75,6 +98,8 @@ impl MicGrants {
             })
             .unwrap_or_default();
         MicGrants {
+            device,
+            front,
             file,
             always,
             once: BTreeMap::new(),
@@ -192,13 +217,16 @@ impl AudioService {
             reason: Some(ultar_bus::Text::key(REASON_VIDEO_SOUND)),
         };
         self.mic_questions.push(app.clone());
+        let asked = self.mic_grants.front.clone();
         let started = bus.later(move |client: &Client| {
             let decision = client
                 .call(&ask, Duration::from_millis(CALL_TIMEOUT_MS))
                 .ok()
                 .map(|r| r.decision);
             Box::new(move |s: &mut AudioService, bus: &Bus<'_, AudioService>| {
-                let allowed = s.mic_decided(&app, decision, bus);
+                // (an answer that comes when somebody else is in front is not theirs)
+                let theirs = s.mic_grants.front == asked;
+                let allowed = theirs && s.mic_decided(&app, decision, bus);
                 let _ = request.reply(&MicAllowed { allowed });
             })
         });
@@ -245,6 +273,15 @@ impl AudioService {
             AudioOutcome::Invalid
         };
         let _ = request.reply(&AudioReply { outcome });
+    }
+
+    /// `session.state`: with somebody else in front their own answers count; an open question
+    /// counts for nobody.
+    pub(crate) fn mic_person(&mut self, state: SessionState) {
+        if self.mic_grants.follow(state) {
+            self.mic_questions.clear();
+            self.fill_app_mics();
+        }
     }
 
     /// Takes the person's decision about `app`; `true` when it may record now.
@@ -328,6 +365,29 @@ mod tests {
         std::fs::write(&file, "camera\n../x\n\nA\n").unwrap();
         let read = MicGrants::load(Some(file));
         assert!(read.allows("camera") && !read.allows("../x") && !read.allows("A"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Everybody answers for themselves (OFFEN-PLAN 1.6).
+    #[test]
+    fn each_person_has_their_own_answers() {
+        let front = |user: Option<&str>| SessionState {
+            user: user.map(str::to_owned),
+            signed_in: Vec::new(),
+        };
+        let dir = std::env::temp_dir().join(format!("audiod-people-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut g = MicGrants::load(Some(dir.join("mic-apps")));
+        assert!(g.follow(front(Some("anna"))));
+        assert!(g.decide("camera", Some(Decision::AllowAlways)));
+        assert!(g.follow(front(None)) && !g.allows("camera"), "nobody there");
+        assert!(g.follow(front(Some("bert"))));
+        assert!(!g.allows("camera"), "bert was never asked");
+        assert!(g.decide("camera", Some(Decision::AllowOnce)));
+        assert!(g.follow(front(Some("anna"))) && g.allows("camera"));
+        assert!(g.follow(front(Some("bert"))));
+        assert!(!g.allows("camera"), "\"this time\" ended with his session");
         let _ = std::fs::remove_dir_all(dir);
     }
 

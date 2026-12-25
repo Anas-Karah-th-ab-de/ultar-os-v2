@@ -376,10 +376,16 @@ impl Service for AudioService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC]
+        vec![Changed::TOPIC, SessionState::TOPIC]
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if event.topic == SessionState::TOPIC {
+            if let Ok(state) = event.decode::<SessionState>() {
+                self.mic_person(state);
+            }
+            return;
+        }
         if event.topic != Changed::TOPIC {
             return;
         }
