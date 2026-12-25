@@ -117,9 +117,11 @@ bau_kern-start() {
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
   ultar-desktop:desktoptest phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
   ultar-powerd:dienstetest ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
-  ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-mesh:meshpaar ultar-catalog:catalog-sign"
+  ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-mesh:meshpaar \
+  ultar-catalog:catalog-sign"
 HOST_PROGRAMME="ultar-driverpkg:udrv ultar-ext4grow:ultar-ext4grow ultar-luks:ultar-luks ultar-modelpack:ultar-modelpack \
   ultar-fertigung:ultar-fertigung"
+HOST_PROBEN="ultar-luks:laufwerk"
 # gebaut: reads cargo's messages, prints the paths of the programs this build made or found up to date (never a leftover)
 gebaut() {
   python3 -I -c 'import json, sys
@@ -148,6 +150,9 @@ bau_programme() {
   cp "$(statisch -p ultar-compositor --features ultar-compositor/test-hooks --bin ultar-compositor)" "$1/haken/"
   for p in $HOST_PROGRAMME; do
     cargo build -q --locked --release -p "${p%%:*}" --bin "${p##*:}"; cp "${CARGO_TARGET_DIR:-target}/release/${p##*:}" "$1/host/"
+  done
+  for p in $HOST_PROBEN; do
+    cargo build -q --locked --release -p "${p%%:*}" --example "${p##*:}"; cp "${CARGO_TARGET_DIR:-target}/release/examples/${p##*:}" "$1/host/"
   done
 }
 

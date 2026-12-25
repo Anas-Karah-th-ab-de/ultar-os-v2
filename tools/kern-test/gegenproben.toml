@@ -586,8 +586,8 @@ rot = 'FAIL  MEHRKERN'
 tor = ["LUKS2-Interop"]
 fehler = "every password opens the volume"
 datei = "system/core/ultar-luks/src/keyslot.rs"
-alt = 'Ok(!want.is_empty() && got.iter().zip(&want).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0)'
-neu = 'Ok(!want.is_empty() && !got.is_empty())'
+alt = 'Ok(same(&got, &want))'
+neu = 'Ok(same(&got, &want) || !want.is_empty())'
 rot = 'FEHLER: falsches Passwort angenommen'
 
 [[probe]]
@@ -637,6 +637,14 @@ datei = "system/services/ultar-volumed/src/format.rs"
 alt = '.total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));'
 neu = '.total_sectors(u32::try_from(size / 512 + 4096).unwrap_or(u32::MAX));'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["PLATTEN"]
+fehler = "a disk with an open file is changed all the same"
+datei = "system/services/ultar-volumed/src/disk_job.rs"
+alt = 'Err(HalError::Busy) => return Err(WorkState::InUse),'
+neu = 'Err(HalError::Busy) => {}'
+rot = 'FAIL  with an open file nothing is changed'
 
 [[probe]]
 tor = ["GROWTEST"]

@@ -53,7 +53,7 @@ stueck_umgebung() {
     programme)
       export GATE_BIN=$b HOST_BIN=$V/programme/host INIT_BIN=$b LAUNCH_BIN=$b HELFER_BIN=$b SVC_BIN=$b ST_BIN=$b DIENSTE_BIN=$b TEL_BIN=$b
       export BT_BIN=$b KAMERA_BIN=$b PCM_BIN=$b MESH_BIN=$b APPS_BIN=$b APP_BIN=$b AB_BIN=$b DESK_BIN=$V/programme/haken
-      export FORMATIEREN=$b/examples/formatieren DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv
+      export FORMATIEREN=$b/examples/formatieren PLATTEN=$b/examples/platten DEVD=$b/ultar-devd SEAT=$b/ultar-devd-seat UDRV=$V/programme/host/udrv
       export IDENT=$b/ultar-ident FERTIGUNG=$V/programme/host/ultar-fertigung ;;
     fremdbereich) export AREA_TAR=$V/fremdbereich ;;
   esac
@@ -361,6 +361,9 @@ tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
 tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
 tor STICK-FORMATIEREN 65 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
+# whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
+# system's own disk refused, a stick with a password over a restart, a disk that erases itself
+tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh
 
 # ---- services, session, apps ----
 
