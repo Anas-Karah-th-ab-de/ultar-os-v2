@@ -120,10 +120,11 @@ def button_words(png, s):
     return found
 
 
-def edged(s, x0, x1, y):
-    """The runs in row `y` that are not of the ground they lie on, 40–220 pixels wide: (x0, x1)."""
+def edged(s, x0, x1, y, ground=None):
+    """The runs in row `y` that are not of the ground they lie on (the commonest colour of the row, if none is
+    named), 40–220 pixels wide: (x0, x1)."""
     row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
-    ground = max(set(row), key=row.count)
+    ground = ground or max(set(row), key=row.count)
     runs, start = [], None
     for x, p in enumerate(row + [ground]):
         other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
@@ -741,10 +742,10 @@ def picker_gone(m, what):
     m.pump(0.5)
 
 
-def buttons(s, x0, x1, y0, y1):
+def buttons(s, x0, x1, y0, y1, ground=None):
     """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
     ground they lie on (tesseract does not read the words of these small buttons)."""
-    rows = [[(a, b, y) for a, b in edged(s, x0, x1, y)] for y in range(y0, y1, 2)]
+    rows = [[(a, b, y) for a, b in edged(s, x0, x1, y, ground)] for y in range(y0, y1, 2)]
     most = max(map(len, rows), default=0)
     rows = [r for r in rows if most and len(r) == most]
     return rows[len(rows) // 2] if rows else []
@@ -771,7 +772,9 @@ def press(m, name, which):
     it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
     left, _, right, low = frame_of(m, name)
     s = m.shot(name)
-    found = buttons(s, left + 4, right - 4, low - 60, low - 8)
+    # the bar's own colour: the name field beside the buttons is wider than what shows of the bar
+    corner = ((low - 8) * s.w + right - 8) * 3
+    found = buttons(s, left + 4, right - 4, low - 60, low - 8, s.px[corner:corner + 3])
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
     x0, x1, y = found[-1 - min(which, 1)]
