@@ -85,8 +85,9 @@ dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-
 
 `drivers/kernel/uvc` liest die Beschreibung und setzt die Bilder zusammen, `gen_xhci/uvc.rs` im Kern oder `ultar-usbtreiber` überträgt sie.
 MJPEG geht vor; YUY2 und NV12 packt der Kameradienst zu JPEG. Vor jeder Aushandlung wählt der Treiber Einstellung 0, obwohl sie schon gilt:
-Manche Kameras (Xbox Live Vision Cam, alles mit TinyUSB) lehnen sonst jede Anfrage ab. Das Mikrofon der Kamera ist ein eigenes Tongerät und
-wird für Videos genommen. Beleg: QEMU/KVM mit dem Gerätepaket und einer durchgereichten echten Kamera, dem selbst gebauten
+Manche Kameras (Xbox Live Vision Cam, alles mit TinyUSB) lehnen sonst jede Anfrage ab. Beim Anhalten stoppt erst der Endpunkt samt seiner
+Schlange, dann erfährt es das Gerät; umgekehrt liefen Übertragungen ins Leere. Das Mikrofon der Kamera ist ein eigenes Tongerät und wird für
+Videos genommen. Beleg: QEMU/KVM mit dem Gerätepaket und einer durchgereichten echten Kamera, dem selbst gebauten
 [Prüfgerät](start-und-update.md#prüfen), 25.12.2026: Bild, Foto, Video mit Ton, Codes, dazu die Kamera nur mit unkomprimierten Bildern.
 
 ## Bluetooth
@@ -97,6 +98,12 @@ klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdial
 Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nach dem Verbinden selbst um Sicherheit; läuft die Kopplung schon,
+ändert das nichts. Und ein Controller an USB liefert Daten und Ereignisse auf zwei Wegen: Die Kennung des Geräts kann vor der Meldung
+„verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
+Die Liste beim Suchen ordnet nach der Funkstärke, mit der ein Gerät gefunden wurde, nicht nach der laufenden: Sonst tauschen die Zeilen mit jedem
+Funkpaket den Platz, und der Klick trifft das falsche Gerät (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar).
 Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
 zeigen, trennen, Aus- und Einschalten.
 

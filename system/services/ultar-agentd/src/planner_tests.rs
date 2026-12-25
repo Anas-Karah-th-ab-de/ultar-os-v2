@@ -216,6 +216,48 @@ fn what_was_looked_at_after_a_failure_is_not_the_answer() {
     assert_eq!(c.text.key, "agent.says");
 }
 
+/// Test device, 25.12.2026: "write 42 in D5" failed, the model asked twice for the list of the
+/// office tools, and the person read that list as the answer.
+#[test]
+fn a_list_of_tools_is_never_the_answer() {
+    let device = || Device {
+        fails: vec!["office_change"],
+        ..Device::default()
+    };
+    let change = r#"{"tool":"office_change","args":{"tool":"xlsx_set_cells"}}"#;
+    let list = r#"{"tool":"office_tools","args":{"kind":"xlsx"}}"#;
+    let write = r#"{"tool":"sheet_write","args":{"range":"D5","values":"42"}}"#;
+    let done = r#"{"say":"D5 is 42."}"#;
+    // told once that it has the list, the model does the work
+    let (one, model) = (device(), script(&[change, list, list, write, done]));
+    let a = ask(&model, &one, &Limits::default());
+    assert!(words(&a).contains("D5 is 42."), "{a:?}");
+    let used = ["office_change", "office_tools", "sheet_write"];
+    assert_eq!(*one.used.borrow(), used);
+    assert!(model.told.borrow().iter().any(|t| t.contains(HAVE_IT)));
+    // it goes on asking, with or without a failure before: its last words, or the helper's own
+    for asks in [&[change, list, list, list, list][..], &[list; 4]] {
+        let b = ask(&script(asks), &device(), &Limits::default());
+        assert_eq!(b.text.key, "agent.tried", "{asks:?}");
+    }
+}
+
+/// The volume could not be set: how loud it is now is not the answer to that.
+#[test]
+fn looking_is_not_doing() {
+    let device = Device {
+        fails: vec!["set_volume"],
+        ..Device::default()
+    };
+    let set = r#"{"tool":"set_volume","args":{"percent":"40"}}"#;
+    let look = r#"{"tool":"sound_status","args":{}}"#;
+    let said = r#"{"say":"The volume could not be set."}"#;
+    let model = script(&[set, look, look, said]);
+    let a = ask(&model, &device, &Limits::default());
+    assert!(words(&a).contains("could not be set"), "{a:?}");
+    assert!(model.told.borrow().last().unwrap().contains(CLOSE));
+}
+
 /// The person agreed twice in vain: no tool is tried any more, whatever the model still wants.
 #[test]
 fn asked_enough_ends_the_work() {

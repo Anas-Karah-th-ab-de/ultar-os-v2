@@ -312,6 +312,49 @@ fn a_service_is_switched_only_by_the_one_its_file_names() {
     assert!(drive(&mut sup, Supervisor::shutdown_done));
 }
 
+/// The assistant switched off and on again while its model was still loading: the model service
+/// took longer to leave than the person to change their mind, and stayed off (test device,
+/// 25.12.2026).
+#[test]
+fn a_service_switched_on_while_it_leaves_starts_again() {
+    let dir = temp("switch-leaving");
+    // it ignores the polite end, so it leaves only with the hard one
+    let stubborn = "exec = \"/bin/sh\"\nstop_timeout_ms = 400\n\
+        args = [\"-c\", \"trap '' TERM; while :; do sleep 1; done\"]";
+    let me = ultar_sys::euid();
+    let model = format!("{stubborn}\nuser = {me}\nmanual = true\nswitch = \"system.llmbus\"");
+    let mut sup = supervisor(&dir, vec![spec("model", &model)]);
+    let (keeper, t0) = ("system.llmbus", Instant::now());
+    let running = |s: &Supervisor| s.state_of("model") == Some(ServiceState::Running);
+    sup.switch("model", true, keeper, t0).unwrap();
+    assert!(drive(&mut sup, running));
+    let first = sup.status()[0].pid;
+    let at = |n: u32| t0 + SWITCH_PAUSE * n;
+    let leaving = Ok(ServiceState::Stopping);
+    assert_eq!(sup.switch("model", false, keeper, at(1)), leaving);
+    assert_eq!(
+        sup.switch("model", false, keeper, at(1)),
+        leaving,
+        "off twice"
+    );
+    assert_eq!(sup.switch("model", true, keeper, at(2)), leaving);
+    assert_eq!(
+        sup.switch("model", true, keeper, at(2)),
+        leaving,
+        "on twice"
+    );
+    let again = |s: &Supervisor| running(s) && s.status()[0].pid != first;
+    assert!(drive(&mut sup, again), "it is on again");
+    // off, on, and off again before it is gone: the last word counts
+    for (n, on) in [(3, false), (4, true), (5, false)] {
+        assert_eq!(sup.switch("model", on, keeper, at(n)), leaving);
+    }
+    let gone = |s: &Supervisor| s.state_of("model") == Some(ServiceState::Stopped);
+    assert!(drive(&mut sup, gone));
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+}
+
 #[test]
 fn a_one_time_step_says_so_on_its_exit_line() {
     let dir = temp("oneshot");

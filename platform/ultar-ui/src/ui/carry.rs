@@ -7,6 +7,15 @@
 use super::{NodeId, Press, Ui};
 
 impl Ui {
+    /// Whether the mouse or a finger holds a control. An app that builds its page anew by itself
+    /// (a list that fills while the person looks at it) waits with it until the control is let
+    /// go: the press would go with the old page, and the release would be no click.
+    pub fn is_held(&self) -> bool {
+        let i = &self.input;
+        let pressed = i.mouse.is_some() || i.finger.is_some() || i.middle.is_some();
+        pressed || self.layers.gestures.grab.is_some()
+    }
+
     /// The nodes the pointers hold, hover or are dragging: the ones a new tree has to name
     /// for [`Ui::carry_input`].
     pub fn held_nodes(&self) -> Vec<NodeId> {

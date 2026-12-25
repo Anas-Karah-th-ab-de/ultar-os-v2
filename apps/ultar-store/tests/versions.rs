@@ -104,6 +104,27 @@ fn the_page_of_an_installed_app_shows_its_versions_newest_first() {
 /// The question before going back says that the app is updated again only when a version newer than
 /// the one left comes. Before 25.12.2026 the Store offered the version left again at once, and
 /// automatic updates installed it the next night.
+/// VM, 25.12.2026: "Details in Store" (`store://app/<id>`) opens the page before the first list of
+/// the installed apps is there; its versions were never asked for then.
+#[test]
+fn a_page_opened_from_outside_shows_its_versions_too() {
+    let backend = ScriptedBackend::empty();
+    backend.set_installed(vec![media_installed("1.4.2")]);
+    backend.set_history(board_history());
+    let store = common::ready_store();
+    let mut s = Scene::new(store, Lang::En, ThemeKind::Light, common::WIDE);
+    let cmds = s.store.act(StoreAction::Open("media".into()));
+    assert!(
+        cmds.is_empty(),
+        "nothing is known to be installed yet: {cmds:?}"
+    );
+    run(&mut s, &backend, vec![Command::ReloadInstalled]);
+    assert!(shown(&mut s).contains("Version 1.4.1"), "{}", shown(&mut s));
+    // known by now: the next list asks nothing again
+    let again = StoreEvent::Installed(vec![media_installed("1.4.2")]);
+    assert!(s.answer(again).is_empty());
+}
+
 #[test]
 fn what_the_person_went_back_from_is_not_offered_again() {
     let mut history = board_history();

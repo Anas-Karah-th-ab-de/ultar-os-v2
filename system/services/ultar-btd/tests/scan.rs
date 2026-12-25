@@ -70,6 +70,7 @@ const C: [u8; 6] = [0xC1, 0, 0, 0, 0, 0x10];
 const D: [u8; 6] = [0xD1, 0, 0, 0, 0, 0xC0];
 const E: [u8; 6] = [0xE1, 0, 0, 0, 0, 0xC0];
 const F: [u8; 6] = [0xF1, 0, 0, 0, 0, 0xC0];
+const G: [u8; 6] = [0x61, 0, 0, 0, 0, 0x10];
 
 /// Inquiry Result with RSSI (0x22), one response per device, packed one after another
 /// (`pscan`: the 15-octet layout with the page scan mode octet).
@@ -149,17 +150,21 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
     assert!(h.is_scanning());
 
     // classic: two nameless devices in one result (14-octet layout), one in the 15-octet
-    // layout, one with its name in the extended inquiry result
+    // layout, one with its name in the extended inquiry result. The signal is the one a device was
+    // found with: lists sorted by it stay as they are while the person aims
     let (a, b, c) = (Addr::public(A), Addr::public(B), Addr::public(C));
     h.packet(&inquiry_rssi(
         &[(A, 0x5a020c, -70), (B, 0x240404, -80)],
         false,
     ));
-    h.packet(&inquiry_rssi(&[(B, 0x240404, -75)], true));
+    h.packet(&inquiry_rssi(&[(G, 0x240404, -75)], true));
+    h.packet(&eir(G, 0x240404, -40, "K270"));
     h.packet(&eir(C, 0x002540, -60, "K380"));
     h.packet(&eir(C, 0x002540, -50, "K380"));
-    assert_eq!(h.devices[&b].rssi, Some(-75), "the 15-octet layout read");
-    assert_eq!(h.devices[&c].rssi, Some(-50), "the latest signal");
+    assert_eq!(h.devices[&b].rssi, Some(-80), "the second in one result");
+    let g = &h.devices[&Addr::public(G)];
+    assert_eq!(g.rssi, Some(-75), "the 15-octet layout read");
+    assert_eq!(h.devices[&c].rssi, Some(-60), "not the latest signal");
     assert_eq!(name_of(&h, c), "K380");
     assert!(
         !ops(&drain(&mut h)).contains(&op::REMOTE_NAME_REQUEST),
@@ -190,11 +195,11 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
     h.packet(&adv(0, E, -78, Some((false, "P"))));
     h.packet(&adv(3, F, -40, Some((true, "Beacon"))));
     assert_eq!(name_of(&h, d), "Mouse");
-    assert_eq!(h.devices[&d].rssi, Some(-65));
+    assert_eq!(h.devices[&d].rssi, Some(-71));
     assert_eq!(name_of(&h, e), "Pen");
-    assert_eq!(h.devices[&e].rssi, Some(-78));
+    assert_eq!(h.devices[&e].rssi, Some(-80));
     assert!(!h.devices.contains_key(&f), "not connectable");
-    assert_eq!(h.devices.len(), 5, "one entry per address");
+    assert_eq!(h.devices.len(), 6, "one entry per address");
     assert!(h.take_up().contains(&Up::Changed));
 
     // the inquiry ends: the nameless ones are asked for their names, one at a time
@@ -231,7 +236,7 @@ fn inquiry_and_le_scan_find_devices_with_names_and_their_signal() {
         "the inquiry already ended"
     );
     assert!(!h.is_scanning());
-    assert_eq!(h.devices.len(), 5);
+    assert_eq!(h.devices.len(), 6);
     h.command(Cmd::Scan(true)).unwrap();
     drain(&mut h);
     assert!(h.devices.is_empty(), "a new scan starts with a fresh list");

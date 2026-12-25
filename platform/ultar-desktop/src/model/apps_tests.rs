@@ -93,6 +93,33 @@ fn named_never_shows_the_id() {
     assert_eq!(unknown, tr.t(UNKNOWN_APP_KEY));
 }
 
+/// VM, 25.12.2026: what the mesh, the account and the language models say came from "App". A
+/// service that gets a name of its own for its notifications needs one here.
+#[test]
+fn every_service_of_the_system_has_a_name() {
+    let system = concat!(env!("CARGO_MANIFEST_DIR"), "/../../system");
+    let mut files = vec![std::path::PathBuf::from(system)];
+    let mut senders = Vec::new();
+    while let Some(at) = files.pop() {
+        if at.is_dir() {
+            let skip = |p: &std::path::Path| p.ends_with("tests") || p.ends_with("target");
+            let below = std::fs::read_dir(&at).unwrap().map(|e| e.unwrap().path());
+            files.extend(below.filter(|p| !skip(p)));
+        } else if at.extension().is_some_and(|e| e == "rs") {
+            let text = std::fs::read_to_string(&at).unwrap();
+            let ids = text.lines().filter_map(|l| {
+                let rest = l.split_once("const APP_ID: &str = \"")?.1;
+                Some(rest.split_once('"')?.0.to_owned())
+            });
+            senders.extend(ids);
+        }
+    }
+    assert!(senders.len() >= 7, "{senders:?}");
+    let unnamed = |id: &String| named(&[], id).1 == Label::key(UNKNOWN_APP_KEY);
+    senders.retain(unnamed);
+    assert!(senders.is_empty(), "these say \"App\": {senders:?}");
+}
+
 #[test]
 fn pinned_first_then_running_grouped_by_app() {
     let catalog = base_apps();
