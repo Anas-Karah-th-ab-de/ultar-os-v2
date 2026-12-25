@@ -549,8 +549,8 @@ pub fn ports(world: &Shared) -> Ports {
         net: Box::new(super::net::FakeNet(world.clone())),
         mesh: Box::new(super::mesh::FakeMesh(world.clone())),
         foreign: Box::new(super::foreign::FakeForeign(world.clone())),
-        cloud: Box::new(super::cloud::FakeCloud(world.clone())),
         assistant: super::AssistantPorts {
+            cloud: Box::new(super::cloud::FakeCloud(world.clone())),
             voice: Box::new(super::voice::FakeVoice(world.clone())),
             models: Box::new(super::models::FakeModels(world.clone())),
             flows: Box::new(super::flows::FakeFlows(world.clone())),

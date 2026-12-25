@@ -24,7 +24,11 @@ pub const ROLES: [NetworkRole; 4] = [
 ];
 
 /// Whom it can belong to, in the order offered.
-pub const TRUSTS: [NetworkTrust; 3] = [NetworkTrust::Auto, NetworkTrust::Home, NetworkTrust::Public];
+pub const TRUSTS: [NetworkTrust; 3] = [
+    NetworkTrust::Auto,
+    NetworkTrust::Home,
+    NetworkTrust::Public,
+];
 
 const fn role_key(role: NetworkRole) -> (&'static str, &'static str) {
     match role {
@@ -33,7 +37,10 @@ const fn role_key(role: NetworkRole) -> (&'static str, &'static str) {
             "app.settings.net.role.internet",
             "app.settings.net.role.internet.sub",
         ),
-        NetworkRole::LocalOnly => ("app.settings.net.role.local", "app.settings.net.role.local.sub"),
+        NetworkRole::LocalOnly => (
+            "app.settings.net.role.local",
+            "app.settings.net.role.local.sub",
+        ),
         NetworkRole::Backup => (
             "app.settings.net.role.backup",
             "app.settings.net.role.backup.sub",

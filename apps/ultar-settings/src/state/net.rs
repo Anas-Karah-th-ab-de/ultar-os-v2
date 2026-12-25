@@ -208,7 +208,16 @@ mod tests {
         };
         assert_eq!((view.shown(&networks), chosen.shown(&networks)), (0, 3));
 
-        // the VPN by its tunnel, and nothing at all without a network
+        // an app without a rule uses every network; a kernel that does not hold it offers none
+        assert!(matches!(view.of_app("photos"), Some(AppNetworks::Only(_))));
+        assert_eq!(view.of_app("notes"), Some(AppNetworks::Any));
+        let mut loose = view;
+        loose.apps.as_mut().unwrap().enforced = false;
+        assert_eq!(loose.of_app("photos"), None);
+    }
+
+    #[test]
+    fn the_vpn_is_offered_by_its_tunnel_and_nothing_without_a_network() {
         let tunnel = VpnProfile {
             name: "office".into(),
             endpoint: "vpn.example:51820".into(),
@@ -225,12 +234,5 @@ mod tests {
         };
         assert_eq!(alone.networks(None, &[]), [NetworkId::Vpn]);
         assert!(NetMore::default().networks(None, &[]).is_empty());
-
-        // an app without a rule uses every network; a kernel that does not hold it offers none
-        assert!(matches!(view.of_app("photos"), Some(AppNetworks::Only(_))));
-        assert_eq!(view.of_app("notes"), Some(AppNetworks::Any));
-        let mut loose = view;
-        loose.apps.as_mut().unwrap().enforced = false;
-        assert_eq!(loose.of_app("photos"), None);
     }
 }

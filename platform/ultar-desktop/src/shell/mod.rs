@@ -406,7 +406,7 @@ impl Shell {
         // screen –, not only from the shell's own surfaces (finding on the G1). What runs when
         // the shell starts is no news.
         let known = std::mem::replace(&mut self.windows_known, true);
-        for app in crate::model::apps::opened_apps(&self.d.windows, &windows) {
+        for app in crate::model::history::opened_apps(&self.d.windows, &windows) {
             if known {
                 let record = crate::model::history::Record::App(app);
                 out.effects.extend(history::remember(self, record));

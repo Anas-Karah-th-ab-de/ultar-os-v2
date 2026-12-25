@@ -343,22 +343,6 @@ pub fn closed_apps(closed: &mut Vec<String>, before: &[ShellWindow], after: &[Sh
     }
 }
 
-/// The apps that show a window `after` and showed none `before`, in the order their windows came.
-pub fn opened_apps(before: &[ShellWindow], after: &[ShellWindow]) -> Vec<String> {
-    let mut new: Vec<&ShellWindow> = after
-        .iter()
-        .filter(|w| !w.app_id.is_empty() && before.iter().all(|b| b.app_id != w.app_id))
-        .collect();
-    new.sort_unstable_by_key(|w| w.id);
-    let mut apps: Vec<String> = Vec::new();
-    for w in new {
-        if !apps.contains(&w.app_id) {
-            apps.push(w.app_id.clone());
-        }
-    }
-    apps
-}
-
 /// The tiles: pinned apps in their order, then apps that run without being pinned, in the
 /// order their first window appeared; at most [`MAX_BAR_TILES`].
 pub fn bar_apps(pinned: &[String], catalog: &[AppInfo], windows: &[ShellWindow]) -> Vec<BarApp> {

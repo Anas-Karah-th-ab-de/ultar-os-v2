@@ -210,7 +210,8 @@ impl SystemPort for Fake {
 
     fn app_ask(&mut self, app: &str, permission: &str) -> PortResult<()> {
         self.call(format!("launcher.ask_right {app} {permission}"))?;
-        self.0.borrow_mut().system.connect.rules.asked = Some((app.to_owned(), permission.to_owned()));
+        let asked = Some((app.to_owned(), permission.to_owned()));
+        self.0.borrow_mut().system.connect.rules.asked = asked;
         Ok(())
     }
 

@@ -19,7 +19,13 @@ fn a_certificate_is_taken_as_text_or_binary_and_nothing_else() {
     assert_eq!(certificate_of(&der), None, "cut short");
     assert_eq!(certificate_of(&[0xff, 0xd8, 0xff]), None);
     // RFC 4648, section 10
-    for (plain, coded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg==")] {
+    for (plain, coded) in [
+        ("", ""),
+        ("f", "Zg=="),
+        ("fo", "Zm8="),
+        ("foo", "Zm9v"),
+        ("foob", "Zm9vYg=="),
+    ] {
         let made: String = base64(plain.as_bytes()).into_iter().collect();
         assert_eq!(made, coded);
     }

@@ -137,7 +137,8 @@ pub(super) fn open(
         let chosen = s.files[n].as_deref().map_or_else(|| k(none), Label::data);
         let row = ui.add(id, Row::new(k(title)).sublabel(chosen))?;
         let choose = ui.add(row, Button::new(k("app.settings.signin.choose")))?;
-        let name = Label::key_with("app.settings.signin.choose.name", &[("what", &k(title).resolve(ui.translator()))]);
+        let what = k(title).resolve(ui.translator()).into_owned();
+        let name = Label::key_with("app.settings.signin.choose.name", &[("what", &what)]);
         ui.set_accessible_name(choose, Some(name))?;
         view.page.add(choose, Act::Net(NetAct::SignInFile(*file)));
     }

@@ -95,6 +95,17 @@ fn sent(world: &Shared) -> Vec<(Option<String>, SignIn, bool)> {
     world.borrow().system.connect.rules.net.sign_ins.clone()
 }
 
+/// The next sign-in is answered later, with the server's no.
+fn refuses(world: &Shared) {
+    let mut w = world.borrow_mut();
+    let more = &mut w.system.connect.rules.net;
+    more.sign_in_slow = true;
+    more.sign_in_answer = Some(JoinSignInReply {
+        outcome: JoinOutcome::WrongPassword,
+        problem: Some(SignInProblem::Refused),
+    });
+}
+
 #[test]
 fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     let world = world();
@@ -124,19 +135,11 @@ fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
     chosen(&world, &mut app, KeyFile::Authority, ("uni-ca.pem", PEM));
     assert_eq!(wrong(&app), None);
     assert!(said(&mut app).contains("uni-ca.pem"));
-    let typed = |app: &App, n: usize| app.ui.text(app.view.dialog_fields[n]).unwrap().to_owned();
-    assert_eq!((typed(&app, 0), typed(&app, 1)), ("anna@uni.example".into(), "geheim-genug".into()));
+    let typed = [0, 1].map(|n: usize| app.ui.text(app.view.dialog_fields[n]).unwrap());
+    assert_eq!(typed, ["anna@uni.example", "geheim-genug"]);
 
     // refused by the server: the dialog stays, the answer is waited for without holding the window
-    {
-        let mut w = world.borrow_mut();
-        let more = &mut w.system.connect.rules.net;
-        more.sign_in_slow = true;
-        more.sign_in_answer = Some(JoinSignInReply {
-            outcome: JoinOutcome::WrongPassword,
-            problem: Some(SignInProblem::Refused),
-        });
-    }
+    refuses(&world);
     press(&mut app, Act::DialogOk);
     assert!(app.state.status.lines.more.sign_in.busy);
     press(&mut app, Act::DialogOk);

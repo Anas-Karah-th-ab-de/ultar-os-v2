@@ -74,7 +74,19 @@ const PW_FIELDS: [(&str, bool); 3] = [
 ];
 
 /// "Forget …?": a question without fields whose answer cannot be taken back.
-fn forget(ok: &'static str, title: &'static str, text: &'static str) -> Spec {
+fn forget(purpose: DialogPurpose) -> Spec {
+    let (ok, title, text) = match purpose {
+        DialogPurpose::CloudClear => (
+            "app.settings.cloud.clear",
+            "app.settings.cloud.clear.title",
+            "app.settings.cloud.clear.text",
+        ),
+        _ => (
+            "app.settings.helper.forget",
+            "app.settings.helper.forget.title",
+            "app.settings.helper.forget.text",
+        ),
+    };
     plain(title, k(text), ok, &[], true)
 }
 
@@ -121,16 +133,7 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             &[("app.settings.cloud.address", false)],
             false,
         ),
-        DialogPurpose::CloudClear => forget(
-            "app.settings.cloud.clear",
-            "app.settings.cloud.clear.title",
-            "app.settings.cloud.clear.text",
-        ),
-        DialogPurpose::HelperForget => forget(
-            "app.settings.helper.forget",
-            "app.settings.helper.forget.title",
-            "app.settings.helper.forget.text",
-        ),
+        DialogPurpose::CloudClear | DialogPurpose::HelperForget => forget(purpose),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::NetRuleMore => super::net_rules::dialog(state),
         DialogPurpose::VpnRemove(n) => super::net_vpn::dialog(state, n),

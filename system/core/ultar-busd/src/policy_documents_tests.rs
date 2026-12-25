@@ -113,13 +113,8 @@ fn the_print_service_gets_exactly_its_part() {
             "{service}.{method}"
         );
     }
-    for name in [
-        "app.pdf",
-        "app.editor",
-        "app.doc",
-        "app.sheet",
-        "app.images",
-    ] {
+    let printing = ["pdf", "editor", "doc", "sheet", "images"].map(|n| format!("app.{n}"));
+    for name in &printing {
         let app = id(name);
         for method in ["printers", "add", "remove", "print", "discover"] {
             assert!(policy.may_call(&app, "print", method), "{name} {method}");

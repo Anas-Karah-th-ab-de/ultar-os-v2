@@ -289,66 +289,65 @@ mod tests {
         said
     }
 
-    /// Finding on a device (package 9018): the questions named an app by its id alone.
-    #[test]
-    fn every_question_names_the_app_first_and_its_id_behind_it() {
+    /// Every kind of question about "Space Game" (`acme.game`), and how its English text begins.
+    fn about_the_game() -> [(Change, &'static str); 6] {
         let (app, version) = (|| game("acme.game"), || "2.0".to_owned());
-        let (install, widen, rollback) = (
-            Change::Install {
-                app: app(),
-                version: version(),
-            },
-            Change::Widen {
-                app: app(),
-                version: version(),
-            },
-            Change::Rollback {
-                app: app(),
-                version: version(),
-            },
-        );
         let remove = |keep_data| Change::Remove {
             app: app(),
             keep_data,
         };
-        let share = Change::ShareFolder {
-            app: app(),
-            folder: "Letters".into(),
-        };
-        let english = ultar_bus::messages::launcher::PART.en;
-        for (change, text) in [
-            (&install, "Install “Space Game” (acme.game) in version 2.0 "),
-            (&widen, "Update “Space Game” (acme.game) to version 2.0."),
+        [
             (
-                &rollback,
+                Change::Install {
+                    app: app(),
+                    version: version(),
+                },
+                "Install “Space Game” (acme.game) in version 2.0 ",
+            ),
+            (
+                Change::Widen {
+                    app: app(),
+                    version: version(),
+                },
+                "Update “Space Game” (acme.game) to version 2.0.",
+            ),
+            (
+                Change::Rollback {
+                    app: app(),
+                    version: version(),
+                },
                 "Take “Space Game” (acme.game) back to version 2.0,",
             ),
             (
-                &remove(true),
+                remove(true),
                 "Remove “Space Game” (acme.game); its data stays.",
             ),
             (
-                &remove(false),
+                remove(false),
                 "Remove “Space Game” (acme.game) together with its data.",
             ),
             (
-                &share,
+                Change::ShareFolder {
+                    app: app(),
+                    folder: "Letters".into(),
+                },
                 "Share the folder “Letters” with “Space Game” (acme.game),",
             ),
-        ] {
+        ]
+    }
+
+    /// Finding on a device (package 9018): the questions named an app by its id alone.
+    #[test]
+    fn every_question_names_the_app_first_and_its_id_behind_it() {
+        let english = ultar_bus::messages::launcher::PART.en;
+        let changes = about_the_game();
+        for (change, text) in &changes {
             let said = said(change, english);
             assert!(said.starts_with(text), "{said}");
         }
         let german = include_str!("../../ultar-bus/locales/launcher/de.ftl");
         for texts in [ultar_bus::messages::launcher::PART.ar, german] {
-            for change in [
-                &install,
-                &widen,
-                &rollback,
-                &remove(true),
-                &remove(false),
-                &share,
-            ] {
+            for (change, _) in &changes {
                 let said = said(change, texts);
                 let name = said.find("Space Game").expect("the name");
                 assert!(said[name..].contains(" (acme.game)"), "{said}");

@@ -103,22 +103,8 @@ fn a_network_gets_its_rule_and_the_automatic_one_takes_it_away() {
     let page = said(&mut app);
     assert!(page.contains("Nur als Reserve") && page.contains("Fremden"), "{page}");
 
-    // rank and names: what is no rank or no name stays in the dialog
-    press(&mut app, net(NetAct::More));
-    type_field(&mut app, 0, "0");
-    press(&mut app, Act::DialogOk);
-    let rank = "app.settings.net.more.error.rank".to_owned();
-    assert_eq!(dialog_error(&app), Some(rank));
-    type_field(&mut app, 0, "20");
-    type_field(&mut app, 1, "firma example/");
-    press(&mut app, Act::DialogOk);
-    let names = "app.settings.net.more.error.names".to_owned();
-    assert_eq!(dialog_error(&app), Some(names));
-    type_field(&mut app, 0, "20");
-    type_field(&mut app, 1, "*.firma.example, intern");
-    press(&mut app, Act::DialogOk);
-    assert!(app.state.dialog.is_none());
     (wanted.metric, wanted.domains) = (Some(20), vec!["firma.example".into(), "intern".into()]);
+    rank_and_names(&mut app);
     assert_eq!(rules(&world), [wanted]);
     assert!(said(&mut app).contains("firma.example · intern"));
 
@@ -142,6 +128,24 @@ fn a_network_gets_its_rule_and_the_automatic_one_takes_it_away() {
     choose(&mut app, net(NetAct::Role), 1);
     assert_eq!(app.toasts_shown(), 1);
     assert!(rules(&world).is_empty());
+}
+
+/// Rank 20 and two names for the network shown; what is no rank or no name stays in the dialog.
+fn rank_and_names(app: &mut App) {
+    press(app, net(NetAct::More));
+    type_field(app, 0, "0");
+    press(app, Act::DialogOk);
+    let rank = "app.settings.net.more.error.rank".to_owned();
+    assert_eq!(dialog_error(app), Some(rank));
+    type_field(app, 0, "20");
+    type_field(app, 1, "firma example/");
+    press(app, Act::DialogOk);
+    let names = "app.settings.net.more.error.names".to_owned();
+    assert_eq!(dialog_error(app), Some(names));
+    type_field(app, 0, "20");
+    type_field(app, 1, "*.firma.example, intern");
+    press(app, Act::DialogOk);
+    assert!(app.state.dialog.is_none());
 }
 
 #[test]

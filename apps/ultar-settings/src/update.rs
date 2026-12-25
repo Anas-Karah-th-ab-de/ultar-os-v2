@@ -533,10 +533,6 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
         DialogPurpose::ForeignRemove => foreign::dialog_ok(c),
-        DialogPurpose::WifiJoin => wifi::dialog(c, act, kind),
-        DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
-        DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
-        DialogPurpose::Fix => fix::dialog_ok(c, true),
         DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
             flows::dialog_ok(c, purpose)
         }

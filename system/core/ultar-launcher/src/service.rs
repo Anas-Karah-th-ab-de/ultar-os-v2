@@ -411,6 +411,27 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
     }
 }
 
+/// The files an app hands over, picks or saves (`handover`).
+fn answer_files(request: IncomingRequest, launcher: &Arc<Launcher>) {
+    let caller = request.caller().to_owned();
+    match request.method() {
+        "pick" if !launcher.may_pick(&caller) => {
+            launcher.refused(&caller);
+            let _ = request.fail(ErrorCode::PermissionDenied);
+            return;
+        }
+        "file_offer" => {
+            let own = launcher.own_places(&caller);
+            launcher.handover.answer_offer(request, &own);
+        }
+        _ => {
+            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
+            launcher.handover.answer(request, &start);
+        }
+    }
+    launcher.say_used();
+}
+
 /// Answers one request of a caller who may ask it.
 fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex<Admins>) {
     // the Store's changes: asked about first, on a thread of their own
@@ -438,22 +459,7 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         }
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
         | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
-        | "save_end" => {
-            let caller = request.caller().to_owned();
-            if method == "pick" && !launcher.may_pick(&caller) {
-                launcher.refused(&caller);
-                let _ = request.fail(ErrorCode::PermissionDenied);
-                return;
-            }
-            if method == "file_offer" {
-                let own = launcher.own_places(&caller);
-                launcher.handover.answer_offer(request, &own);
-                return launcher.say_used();
-            }
-            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
-            launcher.handover.answer(request, &start);
-            return launcher.say_used();
-        }
+        | "save_end" => return answer_files(request, launcher),
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);

@@ -26,7 +26,11 @@ const OPTIONS: [&str; 4] = [
 
 /// What the app may use, when its row offers the choice: the network is granted and the
 /// kernel holds it to a rule.
-pub(super) fn offered(state: &State, app: &AppEntry, permission: &(String, bool)) -> Option<AppNetworks> {
+pub(super) fn offered(
+    state: &State,
+    app: &AppEntry,
+    permission: &(String, bool),
+) -> Option<AppNetworks> {
     let network = permission.0 == PERMISSION && permission.1;
     state.status.lines.more.of_app(&app.id).filter(|_| network)
 }

@@ -336,7 +336,8 @@ impl SystemPort for BusSystem {
             permission: permission.to_owned(),
         };
         let client = self.client.clone();
-        let wait = std::time::Duration::from_millis(ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS);
+        let limit = ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
+        let wait = std::time::Duration::from_millis(limit);
         self.asking
             .begin("app-right", move || call(&client, &ask, wait))
     }

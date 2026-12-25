@@ -298,8 +298,12 @@ fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
     let skip = Skip { id: 1, own: TODAY };
     assert_eq!(call(&app, &skip).unwrap().outcome, CalendarOutcome::Done(1));
     assert_eq!(listed().len(), 1);
-    // others' events: a known one is changed, a wrong one counted; all read out with their ids
-    let own = call(&app, &Get { id: 1 }).unwrap().event.unwrap();
+    others_come_and_all_go_out(&app, course);
+}
+
+/// Others' events: a known one is changed, a wrong one counted; all read out with their ids.
+fn others_come_and_all_go_out(app: &Client, course: Entry) {
+    let own = call(app, &Get { id: 1 }).unwrap().event.unwrap();
     assert!(own.uid.ends_with("@ultar") && own.skipped == [TODAY]);
     let mut wrong = course.clone();
     wrong.date.month = 13;
@@ -313,12 +317,12 @@ fn whole_events_are_kept_and_listed_in_the_time_zone_of_the_person() {
             wrong,
         ],
     };
-    let reply = call(&app, &import).unwrap();
+    let reply = call(app, &import).unwrap();
     assert_eq!(
         (reply.added, reply.changed, reply.refused, reply.unavailable),
         (1, 1, 1, false)
     );
-    let all = call(&app, &All { after: 0 }).unwrap();
+    let all = call(app, &All { after: 0 }).unwrap();
     let ids: Vec<_> = all
         .events
         .iter()

@@ -146,7 +146,8 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         let bar = InfoBar::new(Tone::Warning, k("app.settings.net.share.no_service"));
         return cx.ui.add(content, bar).map(|_| ());
     };
-    let (card, _) = section(cx.ui, content, Sizing::AUTO, k("app.settings.net.share.hotspot"), None)?;
+    let title = k("app.settings.net.share.hotspot");
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, title, None)?;
     let on = h.phase != HotspotPhase::Off;
     let title = ("app.settings.net.share.switch", state_line(&h));
     switch(cx, card, title, on, NetAct::Share)?;

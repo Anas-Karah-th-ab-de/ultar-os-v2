@@ -4,6 +4,7 @@
 //! shell (`<state>/<person>/history.json`) is read at start and written when they change. The
 //! overview search offers matching entries as a group; choosing one runs it again.
 
+use super::apps::ShellWindow;
 use super::desk_files;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -193,6 +194,22 @@ pub fn delete(dir: Option<&Path>, user: &str) {
     if let Some(file) = file(dir, user) {
         let _ = std::fs::remove_file(file);
     }
+}
+
+/// The apps that show a window `after` and showed none `before`, in the order their windows came.
+pub fn opened_apps(before: &[ShellWindow], after: &[ShellWindow]) -> Vec<String> {
+    let mut new: Vec<&ShellWindow> = after
+        .iter()
+        .filter(|w| !w.app_id.is_empty() && before.iter().all(|b| b.app_id != w.app_id))
+        .collect();
+    new.sort_unstable_by_key(|w| w.id);
+    let mut apps: Vec<String> = Vec::new();
+    for w in new {
+        if !apps.contains(&w.app_id) {
+            apps.push(w.app_id.clone());
+        }
+    }
+    apps
 }
 
 #[cfg(test)]
