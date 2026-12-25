@@ -162,6 +162,47 @@ fn what_the_helper_may_do_says_acting_is_off_until_switched_on_and_danger_always
     );
 }
 
+/// The switch "the assistant may act" below changes what the page says above it at once, not
+/// only when it is opened again (device run of 25.12.2026: it still said "off"); the page stays
+/// where the person is.
+#[test]
+fn what_the_helper_may_do_follows_its_switch_on_the_open_page() {
+    let world = board_world(1, true);
+    let index = {
+        let mut w = world.borrow_mut();
+        let panels = w.panels.as_mut().unwrap();
+        let panel = panels.iter_mut().find(|p| p.id == "assistant").unwrap();
+        let mut act = panel.items[0].clone();
+        act.key = ultar_bus::messages::agent::ACT_KEY.into();
+        act.kind = ultar_bus::messages::settings::ItemKind::Toggle;
+        act.value = ultar_bus::messages::settings::SettingValue::Flag(false);
+        panel.items.push(act);
+        panel.items.len() - 1
+    };
+    // low enough that the switch has to be scrolled to
+    let size = content_size(1440.0, 300.0);
+    let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "assistant");
+    let says = |app: &App, on: bool| {
+        let (yes, no) = ("app.settings.helper.acts.on", "app.settings.helper.acts.off");
+        let text = shown(app);
+        (text.contains(yes), text.contains(no)) == (on, !on)
+    };
+    assert!(says(&app, false));
+    let main = app.view.main.unwrap();
+    let mut at = 0.0;
+    for on in [true, false, true] {
+        press(&mut app, Act::PanelItem(index));
+        assert!(says(&app, on), "the row above says {on} at once");
+        let there = app.ui.scroll_offset(main).unwrap();
+        assert!(there > 0.0 && (at == 0.0 || at == there), "{at} {there}");
+        at = there;
+        let switch = app.view.node(Act::PanelItem(index));
+        assert_eq!(app.ui.focused(), switch, "the person is still on the switch");
+        app.poll().unwrap();
+        assert!(says(&app, on));
+    }
+}
+
 fn cloud_configured() -> ultar_bus::messages::llm_cloud::CloudState {
     ultar_bus::messages::llm_cloud::CloudState {
         configured: true,

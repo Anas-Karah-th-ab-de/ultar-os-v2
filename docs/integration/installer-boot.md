@@ -499,10 +499,13 @@ all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). On
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 18 min): copies `geraet-kern.sh`, `geraet-dienste.sh`
 (which services rest, and that a call wakes one), `geraet-paket.sh` (installs the image's largest package once more and
-reads the launcher's peak memory), `netz-geraet.sh`, `geraet-modell.sh`, `geraet-helfer.sh` (the helper: the tool cell of
+reads the launcher's peak memory), `geraet-verbund.sh` (the tests of launcher and mesh against the image's
+programs, beside the running system), `netz-geraet.sh`, `geraet-modell.sh`, `geraet-helfer.sh` (the helper: the tool cell of
 the test mode, one folder a person), `geraet-platte.sh` (files, locks, a file of 300 MiB, flushes per new file, what the
 kernel counts) and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
-`geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase. `geraet-stick.sh` needs a
+`geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase. For the steps with a
+hand on the desktop `geraet-gegenstelle.sh` (a second device for the mesh) and `geraet-store.sh` (an app with a version
+before, a full disk) lie beside them. `geraet-stick.sh` needs a
 stick or card that carries the file `ultar-probestick` and is started by hand; the emulator runs it and
 `geraet-platte.sh` in every full kernel check (`geraet-skripte.sh`).
 `sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most

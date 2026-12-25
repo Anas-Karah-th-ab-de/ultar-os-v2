@@ -57,12 +57,15 @@ schemes     = ["store"]
 # items freed (launcher.free), likewise the cache folders of apps that do not run
 # (launcher.cache_items, launcher.cache_free); it follows the launcher's part of an installation
 # (launcher.progress).
+# The button "Show" of its update notification opens the Updates page: the shell gives that
+# window its sign (shell.sign), so that it comes to the front – only right after the press.
 # The app page shows the versions the launcher installed (launcher.history) and goes back to
 # the kept version before the last update (launcher.rollback) – the launcher asks an
 # administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 bus         = [
     "launcher.list",
     "launcher.start",
+    "shell.sign",              # the window the pressed button of the update notification opens
     "launcher.install",
     "launcher.install_cancel", # cancelled while the launcher checks or unpacks
     "launcher.uninstall",

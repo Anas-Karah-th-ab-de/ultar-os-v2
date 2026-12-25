@@ -1,7 +1,8 @@
-//! End to end (OFFEN-PLAN 5.3b): what the helper calls with "your usual" – `shell.places` and
-//! `shell.arrange` over the bus, the desktop shell, the real compositor (headless) and an app
-//! as a client. The place is told by the launcher's id of the app, and the app's next window
-//! opens there; a place that is none changes nothing.
+//! End to end: the shell's own service over the bus, the desktop shell, the real compositor
+//! (headless) and apps as clients. What the helper calls with "your usual" – `shell.places` and
+//! `shell.arrange` (OFFEN-PLAN 5.3b): the place is told by the launcher's id of the app, and the
+//! app's next window opens there; a place that is none changes nothing. And `shell.sign`: a
+//! window with the sign comes to the front, one without it opens behind the one in use.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
@@ -9,12 +10,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::shell_places::{AppPlace, Arrange, Places, Spot, WHOLE};
+use ultar_bus::messages::shell_sign::Sign;
 use ultar_bus::{Broker, Call, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_desktop::app::Options;
 use ultar_surface::client::{Client as Surface, Window, WindowConfig};
-use ultar_surface::proto::{Event, Rights};
+use ultar_surface::proto::{Event, Request, Rights};
 
 const LIMIT: Duration = Duration::from_secs(20);
 
@@ -22,11 +24,13 @@ struct World {
     comp: Compositor,
     socket: PathBuf,
     bus: PathBuf,
+    /// The bus as the app Store has it.
+    store: PathBuf,
     _broker: Broker,
 }
 
-fn world() -> World {
-    let dir = std::env::temp_dir().join(format!("udesk-places-{}", std::process::id()));
+fn world(name: &str) -> World {
+    let dir = std::env::temp_dir().join(format!("udesk-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let (a, _b) = UnixStream::pair().unwrap();
@@ -44,18 +48,20 @@ fn world() -> World {
         Box::new(Headless::new(&[(1280, 800)])),
         Box::new(MonotonicClock::default()),
     );
-    let (socket, bus) = (dir.join("c.sock"), dir.join("bus.sock"));
+    let (socket, bus, store) = (dir.join("c.sock"), dir.join("bus.sock"), dir.join("store.sock"));
     comp.set_listener(UnixListener::bind(&socket).unwrap())
         .unwrap();
-    let identity = Arc::new(FixedIdentity::new(Identity::new("system.shell").unwrap()));
+    let identity = |id: &str| Arc::new(FixedIdentity::new(Identity::new(id).unwrap()));
     let broker = Broker::builder(Policy::allow_all())
-        .listen(&bus, identity)
+        .listen(&bus, identity("system.shell"))
+        .listen(&store, identity("app.store"))
         .start()
         .unwrap();
     World {
         comp,
         socket,
         bus,
+        store,
         _broker: broker,
     }
 }
@@ -80,7 +86,13 @@ impl World {
     where
         C::Reply: Send + 'static,
     {
-        let bus = self.bus.clone();
+        self.call_from(self.bus.clone(), call)
+    }
+
+    fn call_from<C: Call + Clone + Send + 'static>(&mut self, bus: PathBuf, call: C) -> C::Reply
+    where
+        C::Reply: Send + 'static,
+    {
         let helper = std::thread::spawn(move || {
             let client = Client::connect(&bus, ClientOptions::named("helper")).unwrap();
             let start = Instant::now();
@@ -100,11 +112,20 @@ type Running = (Arc<AtomicBool>, std::thread::JoinHandle<()>);
 
 /// An app with one window that draws what it is asked to, until its flag is set.
 fn spawn_app(w: &World, app_id: &'static str) -> Running {
+    spawn_with(w, app_id, None)
+}
+
+/// The same, started with a sign.
+fn spawn_with(w: &World, app_id: &'static str, token: Option<u64>) -> Running {
     let (socket, stop) = (w.socket.clone(), Arc::new(AtomicBool::new(false)));
     let ends = stop.clone();
     let app = std::thread::spawn(move || {
         let mut c = Surface::connect(&socket, app_id).unwrap();
         let mut win = Window::create(&mut c, &WindowConfig::toplevel("app")).unwrap();
+        if let Some(token) = token {
+            let surface = win.surface();
+            c.send(&Request::Activate { surface, token }).unwrap();
+        }
         while !ends.load(Ordering::SeqCst) {
             let Ok(event) = c.next_event(Some(Duration::from_millis(20))) else {
                 break;
@@ -156,7 +177,7 @@ fn place(app: &str, spot: Spot) -> AppPlace {
 
 #[test]
 fn the_helper_learns_where_a_window_stands_and_has_it_there_again() {
-    let mut w = world();
+    let mut w = world("places");
     let shell = spawn_shell(&w);
     let files = spawn_app(&w, "org.ultar.files");
     w.until("the window", |c| !c.state.shell_windows().is_empty());
@@ -196,6 +217,41 @@ fn the_helper_learns_where_a_window_stands_and_has_it_there_again() {
     let told = w.call(Places {}).windows;
     assert_eq!(told[0].spot, Spot::Right); // physical
     for (stop, thread) in [files, shell] {
+        stop.store(true, Ordering::SeqCst);
+        w.join(thread);
+    }
+}
+
+/// The app of the window with the keyboard, and those whose windows wait behind it.
+fn in_use(c: &Compositor) -> (Option<String>, Vec<String>) {
+    let windows = c.state.shell_windows();
+    let used = windows.iter().find(|w| w.focused).map(|w| w.app_id.clone());
+    let waiting = windows.into_iter().filter(|w| w.waiting);
+    (used, waiting.map(|w| w.app_id).collect())
+}
+
+#[test]
+fn a_window_opened_for_the_person_comes_to_the_front_and_any_other_waits_behind() {
+    const FILES: &str = "org.ultar.files";
+    let mut w = world("sign");
+    let shell = spawn_shell(&w);
+    let files = spawn_app(&w, FILES);
+    let shown = |n: usize| move |c: &Compositor| c.state.shell_windows().len() == n;
+    w.until("the window", shown(1));
+    let chat = spawn_app(&w, "org.example.chat");
+    w.until("a window nobody asked for", shown(2));
+    let behind = vec!["org.example.chat".to_owned()];
+    assert_eq!(in_use(&w.comp), (Some(FILES.to_owned()), behind.clone()));
+    // the helper opens what the person asked it for
+    let token = w.call(Sign {}).token;
+    assert!(token.is_some_and(|token| token != 0), "{token:?}");
+    let editor = spawn_with(&w, "org.ultar.editor", token);
+    w.until("the editor", shown(3));
+    assert_eq!(in_use(&w.comp), (Some("org.ultar.editor".to_owned()), behind));
+    // an app gets no sign for itself: nobody pressed a button of its notification
+    let store = w.store.clone();
+    assert_eq!(w.call_from(store, Sign {}).token, None);
+    for (stop, thread) in [files, chat, editor, shell] {
         stop.store(true, Ordering::SeqCst);
         w.join(thread);
     }

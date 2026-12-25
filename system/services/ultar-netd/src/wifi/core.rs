@@ -1,6 +1,7 @@
 //! The Wi-Fi core: commands of the service, events of the radio, timers.
 
 use super::driver::{IpLayer, WifiDriver};
+use super::host::Plan;
 use super::join::{Join, Stage};
 use super::link::Link;
 use super::saved::{Choice, Saved};
@@ -115,6 +116,9 @@ pub enum Command {
     Leave(Vec<u8>, Reply<NetOutcome>),
     /// A card came or went.
     Cards,
+    /// The hotspot's network on one of the cards (`None`: none any more); the number comes back
+    /// with what became of it ([`crate::wifi::Hosting`]).
+    Host(u64, Option<Plan>),
 }
 
 impl Command {
@@ -132,7 +136,7 @@ impl Command {
                 r(NetOutcome::NoDevice)
             }
             Command::Known(r) => r(Vec::new()),
-            Command::Radio(_) | Command::Cards => {}
+            Command::Radio(_) | Command::Cards | Command::Host(..) => {}
         }
     }
 }
@@ -305,7 +309,7 @@ impl WifiCore {
                 remember,
                 reply,
             } => self.join_with(ssid, sign_in, remember, reply, now),
-            Command::Cards => {}
+            Command::Cards | Command::Host(..) => {}
             Command::Saved(reply) => reply(self.saved.with_choices()),
             Command::SetAuto(ssid, on, reply) => reply(self.set_auto(&ssid, on, now)),
             Command::Radio(on) => {

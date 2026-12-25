@@ -7,7 +7,7 @@ mod slow;
 use slow::{open, World, SLOW};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use ultar_pick::{Ended, Kept, Next, Saves};
+use ultar_pick::{Ended, Kept, Next, Saves, TELL_AFTER};
 
 fn to(kept: Kept, then: u8) -> Next<u8> {
     Next {
@@ -86,4 +86,33 @@ fn without_a_launcher_it_is_done_at_once_and_a_new_file_waits_its_turn() {
     saves.wait(to(Kept::from(open(&w.file())), 5));
     assert_eq!(saves.waited().map(|n| n.then), Some(5));
     assert!(saves.waited().is_none());
+}
+
+/// The window tells of a save that takes its time, and of any the person waits for – never of
+/// one that is over in a moment.
+#[test]
+fn the_window_tells_of_a_save_that_takes_its_time() {
+    let w = World::new("telling");
+    w.hold.store(true, Ordering::Relaxed);
+    let mut saves = Saves::default();
+    let started = Instant::now();
+    saves.start(to(w.kept(), 0), b"new".to_vec(), 7, false);
+    while !saves.told() {
+        assert!(started.elapsed() < TELL_AFTER * 20, "never told");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(started.elapsed() >= TELL_AFTER, "it only flashes up");
+    assert_eq!(saves.telling(), Some(("doc.txt", &0)));
+    assert!(!saves.told(), "told once");
+    // closing now waits for it: the line says so
+    assert!(saves.covers(7, 1) && saves.told());
+    assert_eq!(saves.telling(), Some(("doc.txt", &1)));
+    w.hold.store(false, Ordering::Relaxed);
+    let ended = end(&mut saves);
+    assert!(saves.telling().is_none() && !saves.told());
+    // asked to save again at once: the person sees that it is under way
+    saves.start(to(ended.kept.unwrap(), 0), b"newer".to_vec(), 8, false);
+    assert!(saves.again(8, 0));
+    assert_eq!(saves.telling(), Some(("doc.txt", &0)));
+    end(&mut saves);
 }

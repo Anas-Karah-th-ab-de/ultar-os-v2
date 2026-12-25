@@ -3,8 +3,11 @@
 #![allow(clippy::unwrap_used)]
 
 mod common;
+#[path = "../../../platform/ultar-pick/tests/slow/mod.rs"]
+mod slow;
 
 use common::*;
+use std::sync::atomic::Ordering;
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp};
 use ultar_images::app_cut::CutCommand;
@@ -14,6 +17,7 @@ use ultar_images::decode;
 use ultar_images::view::Zoom;
 use ultar_pick::Kept;
 use ultar_ui::event::{ActionKind, Event, Key, PointerButton};
+use ultar_ui::widgets::Label;
 use ultar_ui::Point;
 
 /// A window on a picture of 400 × 200 whose left half is red and whose right half is blue.
@@ -269,4 +273,24 @@ fn a_save_that_fails_says_so_and_keeps_the_cut() {
     until(&mut app, "failed", |app| !app.saving());
     assert!(!app.ui.toasts().is_empty());
     assert!(!app.may_close().unwrap() && app.asks(), "still unsaved");
+}
+
+/// A launcher that takes its time: a hint says that the picture is being saved, the next one
+/// what became of it.
+#[test]
+fn a_save_that_takes_its_time_is_told_of() {
+    let (_root, mut app) = halves(Lang::De, WIDE);
+    quarter(&mut app);
+    let w = slow::World::new("images-tell");
+    w.hold.store(true, Ordering::Relaxed);
+    app.picked_save(w.kept(), "b.png");
+    let says = |app: &mut ImagesApp, key: &str| {
+        let wanted = Some(Label::key_with(key, &[("name", "b.png")]));
+        app.ui.a11y_tree().into_iter().any(|n| n.name == wanted)
+    };
+    until(&mut app, "told", |app| says(app, "images.saving"));
+    assert!(app.saving());
+    w.hold.store(false, Ordering::Relaxed);
+    until(&mut app, "saved", |app| !app.saving());
+    assert!(says(&mut app, "images.save.done") && !says(&mut app, "images.saving"));
 }

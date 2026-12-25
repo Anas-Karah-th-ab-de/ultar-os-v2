@@ -78,7 +78,7 @@ pub struct NetService {
     /// The sign-in at a cable (802.1X).
     cable: more::Cables,
     /// The devices behind one of the cards that use this one's internet.
-    hotspot: Sharing,
+    pub(crate) hotspot: Sharing,
     /// What follows the settings.
     follow: more::Follow,
 }

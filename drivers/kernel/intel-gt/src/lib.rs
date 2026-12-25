@@ -59,6 +59,7 @@ pub mod lrc;
 pub mod mi;
 pub mod params;
 pub mod ppgtt;
+pub mod prime;
 pub mod regs;
 pub mod slpc;
 pub mod state;

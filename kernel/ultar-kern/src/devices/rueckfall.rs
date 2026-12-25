@@ -99,9 +99,9 @@ fn take(d: &PciDev, name: &str) -> Result<&'static str, &'static str> {
     Ok(drv.name())
 }
 
-/// What the devices given to processes do, for `/proc/ultar/pci-griffe`: `treiberprozess <device> <state> ab <ms>`
-/// (`ab`: when a process bound it first, milliseconds since the start of the kernel; 0: never), and before them when
-/// the service manager was started.
+/// What the devices given to processes do, for `/proc/ultar/pci-griffe`: `treiberprozess <device> <state> ab <ms> prozess
+/// <pid>` (`ab`: when a process bound it first, milliseconds since the start of the kernel, 0: never; `prozess`: the one that
+/// holds it now, 0: none), and before them when the service manager was started.
 pub fn text(out: &mut String) {
     use core::fmt::Write;
     let given = given();
@@ -117,6 +117,7 @@ pub fn text(out: &mut String) {
             (false, false) => "wartet",
         };
         let first = crate::svcdev::pci::first_bound((d.bus, d.dev, d.func)).unwrap_or(0);
-        let _ = writeln!(out, "treiberprozess {name} {state} ab {first}");
+        let pid = crate::svcdev::pci::process((d.bus, d.dev, d.func)).unwrap_or(0);
+        let _ = writeln!(out, "treiberprozess {name} {state} ab {first} prozess {pid}");
     }
 }

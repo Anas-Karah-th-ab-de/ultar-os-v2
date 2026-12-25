@@ -5,6 +5,7 @@
 use crate::chain::{Chain, Link};
 use crate::clock::Clock;
 use crate::delivery::Counts;
+use crate::kernel::MAX_LINES_PER_READ;
 use crate::record::{clean_text, SourceKind, Stored, INTERNAL_NAME, KERNEL_NAME};
 use crate::ring::Ring;
 use crate::storage::Storage;
@@ -149,6 +150,16 @@ impl Core {
         core
     }
 
+    /// The limit of the source `name`. The kernel's lines come a whole snapshot at a time: what it
+    /// wrote before this service ran is not cut after the first 200 lines.
+    fn rate(&self, name: &str) -> RateLimit {
+        let mut rate = self.config.rate;
+        if name == KERNEL_NAME {
+            rate.burst = rate.burst.max(MAX_LINES_PER_READ as u32);
+        }
+        rate
+    }
+
     fn source(&mut self, name: &str) -> &mut SourceState {
         let known = self.sources.contains_key(name);
         let name = if known || self.sources.len() < self.config.max_sources {
@@ -156,7 +167,7 @@ impl Core {
         } else {
             OVERFLOW_SOURCE
         };
-        let (rate, now) = (self.config.rate, self.clock.mono_ms());
+        let (rate, now) = (self.rate(name), self.clock.mono_ms());
         self.sources
             .entry(name.to_owned())
             .or_insert_with(|| SourceState {

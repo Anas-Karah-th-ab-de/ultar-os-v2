@@ -19,6 +19,8 @@ const APP: u32 = 20003;
 const OTHER: u32 = 20004;
 const SHELL: u32 = 5001;
 const TICKET: &str = "0123456789abcdef0123456789abcdef";
+/// The ticket of a choice a part of the system asked for.
+const SYSTEM_TICKET: &str = "00000000000000000000000000000001";
 const KEY_A: u16 = 30;
 
 /// A compositor whose launcher announced the picker `TICKET` of Files for `APP`.
@@ -31,7 +33,8 @@ fn world_on(tag: &str, size: (u32, u32)) -> Compositor {
     let rights = dir.join("apps.toml");
     let pickers = dir.join(ultar_compositor::app_pickers::FILE_NAME);
     std::fs::write(&rights, "").unwrap();
-    std::fs::write(&pickers, format!("{TICKET} = \"{FILES} {APP}\"\n")).unwrap();
+    let told = format!("{TICKET} = \"{FILES} {APP}\"\n{SYSTEM_TICKET} = \"{FILES} 0\"\n");
+    std::fs::write(&pickers, told).unwrap();
     for p in [&rights, &pickers] {
         std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
     }
@@ -295,7 +298,36 @@ fn on_the_phone_an_app_in_the_background_gets_no_picker() {
     let mut app = Peer::hello_as(&mut comp, APP);
     app.window(&mut comp, 1, 0xff0000);
     let mut other = Peer::hello_as(&mut comp, OTHER);
+    person_asks(&mut comp);
     other.window(&mut comp, 7, 0x00ff00);
     let (mut files, _) = picker(&mut comp, FILES, TICKET);
     assert!(told_to_close(&mut files, &mut comp));
+}
+
+/// The helper asks for the file it sends (`launcher.pick_ticket`, no app: uid 0) because the
+/// person asked it to: the choice comes to the front, whatever they work with.
+#[test]
+fn a_choice_the_system_asks_for_comes_to_the_front() {
+    let mut comp = world("picker-system");
+    let mut other = Peer::hello_as(&mut comp, OTHER);
+    other.window(&mut comp, 1, 0x00ff00);
+    let (_files, _) = picker(&mut comp, FILES, SYSTEM_TICKET);
+    assert!(framed(&comp, FILES) && focus_of(&comp, FILES));
+}
+
+/// A window without the person's sign goes behind the whole that somebody works in: behind the
+/// choice of a file and behind the window of the app that waits for it.
+#[test]
+fn a_new_window_goes_behind_the_app_that_waits_for_the_choice() {
+    let mut comp = world("picker-behind");
+    let mut app = Peer::hello_as(&mut comp, APP);
+    app.window(&mut comp, 1, 0xff0000);
+    let (_files, _) = picker(&mut comp, FILES, TICKET);
+    assert!(focus_of(&comp, FILES));
+    let mut other = Peer::hello_as(&mut comp, OTHER);
+    other.window(&mut comp, 1, 0x00ff00);
+    let uid = |w: &ultar_compositor::state::Window| comp.state.clients[&w.key.client].conn.peer.uid;
+    let stack: Vec<u32> = comp.state.windows.iter().map(uid).collect();
+    assert_eq!(stack, [OTHER, APP, FILES]);
+    assert!(focus_of(&comp, FILES));
 }

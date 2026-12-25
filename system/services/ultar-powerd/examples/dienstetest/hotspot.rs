@@ -86,6 +86,8 @@ pub fn check(run: &Run) -> Result<(), String> {
     }
     go_on()?;
     set(&settings, true, "eth1", true)?;
+    // (the answer says that it is kept, the topic that the kernel has it)
+    latest::<Hotspot>(&settings, "the home as well", |h| h.settings.lan)?;
     println!("HOTSPOT: lan");
     go_on()?;
     set(&settings, false, "eth1", true)?;

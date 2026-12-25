@@ -464,6 +464,11 @@ fn fingers_alone_tap_and_swipe() {
     w.until("the sheet closed", |w| {
         !w.roles().iter().any(|r| matches!(r, Role::Popup { .. }))
     });
+    // a start by finger takes the sign of the tap along
+    w.finger_on(&Click::App("org.ultar.settings".into()), false);
+    w.until("the start", |w| {
+        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
+    });
     // up over the free part of the home screen: the search
     w.finger((180.0, 520.0), (180.0, 300.0));
     w.until("the search", |w| w.screen() == Some(Screen::Search));
@@ -528,12 +533,13 @@ fn an_apps_window_follows_the_shell(w: &mut World) {
             .iter()
             .any(|x| x.state != ultar_surface::proto::WindowState::Minimized)
     });
-    assert!(!w.starts.lock().unwrap().contains(&"files".to_owned()));
+    let files = |s: &String| s.starts_with("files");
+    assert!(!w.starts.lock().unwrap().iter().any(files));
     // An app without a window starts through the launcher (its one-part id).
     w.tap(&Click::Home, false);
     w.tap(&Click::App("org.ultar.settings".into()), false);
     w.until("settings started", |w| {
-        w.starts.lock().unwrap().contains(&"settings".to_owned())
+        w.starts.lock().unwrap().contains(&"settings with the sign".to_owned())
     });
 }
 

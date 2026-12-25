@@ -14,7 +14,7 @@ deb() { # <file> <package> <version> <depends>
   if [ "$2" = probe-eins ]; then
     cat >"$d/DEBIAN/postinst" <<'POST'
 #!/bin/bash
-if (exec 3<>/dev/tcp/11.7.7.2/80 || exec 3<>/dev/udp/11.7.7.3/53) 2>/dev/null; then echo netz; else echo "kein netz"; fi \
+if (exec 3<>/dev/tcp/11.7.7.2/80 || exec 3<>/dev/udp/11.7.7.99/53) 2>/dev/null; then echo netz; else echo "kein netz"; fi \
   >/var/lib/probe-eins.netz
 POST
     chmod 0755 "$d/DEBIAN/postinst"

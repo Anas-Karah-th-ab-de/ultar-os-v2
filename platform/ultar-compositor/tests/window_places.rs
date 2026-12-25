@@ -52,8 +52,10 @@ fn setup() -> (Compositor, Peer, Arc<AtomicU64>) {
     (comp, shell, clock)
 }
 
+/// The person starts `app`: its window, in front.
 fn open(comp: &mut Compositor, app: &str) -> Peer {
     let mut peer = Peer::hello_app(comp, APP_UID, app);
+    person_asks(comp);
     peer.window(comp, 1, 0x20_4060);
     peer
 }

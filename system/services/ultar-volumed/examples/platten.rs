@@ -1,15 +1,20 @@
 //! `platten <what> …`: the drive service's own code for whole disks and encrypted drives, without the
-//! bus and the question (`tools/kern-test/platten.sh` runs it on the Ultar kernel). Started as root
-//! it goes on as the service's user, whom alone the kernel gives the nodes.
+//! bus and the question (`tools/kern-test/platten.sh` runs it on the Ultar kernel,
+//! `geraet-laufwerke.sh` on a device). Started as root it goes on as the service's user, whom alone
+//! the kernel gives the nodes.
 //!
 //! * `liste` – every disk with its partitions, its health and the ways to erase it;
 //! * `tabelle <disk>`, `anlegen <disk> <MiB> <MiB> <fat32|exfat|ext4> <name> [password]`,
 //!   `wachsen <disk> <MiB> <MiB>`, `umbenennen <disk> <MiB> <name>`, `weg <disk> <MiB>`,
 //!   `loeschen <disk> <bloecke|schluessel|ueberschreiben>` – a change;
-//! * `entsperren <place> <password>` – opens an encrypted partition;
+//! * `entsperren <place> <password>` – opens an encrypted partition, `zu <place>` closes a drive;
+//! * `abbild <disk> <MiB> <file>` – writes the file over the disk from there on (a partition as
+//!   another system wrote it), `kopf <disk> <MiB>` – whether an encrypted one begins there;
 //! * `person <folder> <word>` – as somebody of the files group: writes the word into a file there and
 //!   reads it.
 
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitCode};
@@ -17,6 +22,7 @@ use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::volumes::FileSystem;
 use ultar_bus::messages::volumes_disks::{ChangeDisk, DiskChange, EraseWay};
 use ultar_hal_linux::block::Drives;
+use ultar_hal_linux::care::read_table_again;
 use ultar_volumed::{crypt, disk_job, disks};
 
 /// The drive service, a person, the group of the person's files (`rootfs/etc/ultar/ids.toml`).
@@ -99,6 +105,41 @@ fn person(folder: &str, word: &str) -> std::io::Result<String> {
     std::fs::read_to_string(&file)
 }
 
+/// Writes the file `from` over the disk behind `node`, from `start` on; the bytes written.
+fn image(node: &Path, start: u64, from: &str) -> std::io::Result<u64> {
+    let mut from = File::open(from)?;
+    let mut disk = File::options().read(true).write(true).open(node)?;
+    disk.seek(SeekFrom::Start(start))?;
+    let (mut piece, mut written) = (vec![0; 1 << 20], 0);
+    loop {
+        let n = from.read(&mut piece)?;
+        if n == 0 {
+            break;
+        }
+        piece[n..].fill(0);
+        let whole = n.next_multiple_of(4096);
+        disk.write_all(&piece[..whole])?;
+        written += whole as u64;
+    }
+    disk.sync_all()?;
+    drop(disk);
+    read_table_again(&File::open(node)?).map_err(std::io::Error::other)?;
+    Ok(written)
+}
+
+/// What a partition begins with: `LUKS` (an encrypted one), `leer` (zeros), `anderes`.
+fn head(node: &Path, start: u64) -> std::io::Result<&'static str> {
+    let mut disk = File::open(node)?;
+    disk.seek(SeekFrom::Start(start))?;
+    let mut head = [0; 4096];
+    disk.read_exact(&mut head)?;
+    Ok(match head {
+        h if h.starts_with(b"LUKS\xba\xbe") => "LUKS",
+        h if h.iter().all(|b| *b == 0) => "leer",
+        _ => "anderes",
+    })
+}
+
 fn main() -> ExitCode {
     let all: Vec<String> = std::env::args().skip(1).collect();
     let words: Vec<&str> = all.iter().map(String::as_str).collect();
@@ -124,6 +165,11 @@ fn main() -> ExitCode {
         ["entsperren", place, password] => {
             format!("{:?}", crypt::unlock(&drives, place, password))
         }
+        ["zu", place] => format!("{:?}", drives.unmount(&Path::new("/media").join(place))),
+        ["abbild", disk, at, file] => {
+            format!("{:?}", image(&drives.disk_node(disk), mib(at), file))
+        }
+        ["kopf", disk, at] => format!("{:?}", head(&drives.disk_node(disk), mib(at))),
         ["person", folder, word] => format!("{:?}", person(folder, word)),
         _ => match wish(&words) {
             Some((wish, password)) => {

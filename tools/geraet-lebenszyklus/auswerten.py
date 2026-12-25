@@ -211,7 +211,7 @@ def geraet_pruefen(text, kern):
     pruefe("Schutz des Kerns abgelesen", "GERAET-ABLESEN" in r.stdout, r.stderr[-300:])
     pruefe("Kernmessung zu Ende", "GERAET-KERN: FERTIG" in text)
     pruefe("Großes Paket: zu Ende", "geraet-paket: FERTIG" in text)
-    for teil in ("DIENSTE", "PLATTE"):
+    for teil in ("DIENSTE", "PLATTE", "VERBUND"):
         pruefe(f"{teil.capitalize()}: zu Ende", f"GERAET-{teil}: " in text)
     for teil in ("lesen", "ipv6", "sperre"):
         pruefe(f"Netz: {teil} zu Ende", f"netz-geraet: FERTIG {teil}" in text)

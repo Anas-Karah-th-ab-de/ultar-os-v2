@@ -47,6 +47,7 @@ mod person;
 mod received;
 mod refusal;
 pub mod relay;
+mod relay_line;
 pub mod remote;
 pub mod runtime;
 pub mod secure;
@@ -58,6 +59,7 @@ pub mod trust;
 pub mod view;
 mod viewbus;
 pub mod voice;
+pub mod ways;
 pub mod wire;
 
 pub use service::MeshService;

@@ -4,7 +4,7 @@
 //! Every reader of this service gets JPEG. A camera with MJPEG gives that itself; the uncompressed pictures of one without
 //! (YUY2, NV12 behind the head of `ultar_uvc::raw`) are compressed here, once for all readers.
 
-use crate::proto::{Mode, Status, MAX_FRAME};
+use crate::proto::{Mode, Status, MAX_CAMERAS, MAX_FRAME};
 use jpeg_encoder::{ColorType, Encoder};
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read};
@@ -62,8 +62,11 @@ pub trait Source: Send {
     fn take(&mut self) -> Taken;
 }
 
-/// Opens the camera for pictures of one size.
-pub type Opener = Box<dyn FnMut(Mode) -> Result<Box<dyn Source>, Fault> + Send>;
+/// Opens a camera (0: the first) for pictures of one size.
+pub type Opener = Box<dyn FnMut(Mode, u8) -> Result<Box<dyn Source>, Fault> + Send>;
+
+/// How many cameras the device has right now.
+pub type Count = Box<dyn Fn() -> u8 + Send>;
 
 /// The camera node, read without waiting.
 pub struct NodeCamera {
@@ -117,12 +120,43 @@ impl Source for NodeCamera {
     }
 }
 
-/// The opener of a device: `small` is the node of the small picture, `full` the node of
-/// the full one (without it, or where it does not exist, the small node serves both).
+/// The name of a node.
+fn name_of(node: &Path) -> String {
+    let name = node.file_name().map(|n| n.to_string_lossy().into_owned());
+    name.unwrap_or_default()
+}
+
+/// The node of camera `which` beside the first one's `node`: its number stands behind the name of
+/// the first one's small node, `stem` (`kamera` → `kamera2`, `kamera-voll` → `kamera2-voll`).
+fn beside(node: &Path, stem: &str, which: u8) -> Option<PathBuf> {
+    if which == 0 {
+        return Some(node.to_path_buf());
+    }
+    let name = name_of(node);
+    let rest = name.strip_prefix(stem)?;
+    Some(node.with_file_name(format!("{stem}{}{rest}", which + 1)))
+}
+
+/// The opener of a device: `small` is the node of the first camera's small picture, `full` the
+/// node of its full one (without it, or where it does not exist, the small node serves both);
+/// the further cameras are beside them.
 pub fn nodes(small: PathBuf, full: Option<PathBuf>) -> Opener {
-    Box::new(move |mode| {
-        let full = full.as_deref().filter(|f| mode == Mode::Full && f.exists());
-        NodeCamera::open(full.unwrap_or(&small)).map(|c| Box::new(c) as Box<dyn Source>)
+    let stem = name_of(&small);
+    Box::new(move |mode, which| {
+        let small = beside(&small, &stem, which).ok_or(Fault::Missing)?;
+        let full = full.as_deref().filter(|_| mode == Mode::Full);
+        let full = full.and_then(|f| beside(f, &stem, which));
+        let node = full.filter(|f| f.exists()).unwrap_or(small);
+        NodeCamera::open(&node).map(|c| Box::new(c) as Box<dyn Source>)
+    })
+}
+
+/// The number of cameras: their small nodes, one after the other from the first one's `small`.
+pub fn count(small: PathBuf) -> Count {
+    let stem = name_of(&small);
+    Box::new(move || {
+        let there = |i: &u8| beside(&small, &stem, *i).is_some_and(|n| n.exists());
+        (0..MAX_CAMERAS).take_while(there).fold(0, |n, _| n + 1)
     })
 }
 
@@ -199,7 +233,7 @@ mod tests {
         let b = [0xFF, 0xD8, 0xFF, 0xC4, 0x00, 0x03, 0x07, 0xFF, 0xD9];
         std::fs::write(&small, a).unwrap();
         let mut open = nodes(small.clone(), Some(full.clone()));
-        let mut take = |mode| open(mode).map(|mut c| c.take()).ok();
+        let mut take = |mode| open(mode, 0).map(|mut c| c.take()).ok();
         assert_eq!(take(Mode::Small), Some(Taken::Picture(a.to_vec())));
         assert_eq!(
             take(Mode::Full),
@@ -209,6 +243,37 @@ mod tests {
         std::fs::write(&full, b).unwrap();
         assert_eq!(take(Mode::Full), Some(Taken::Picture(b.to_vec())));
         assert_eq!(take(Mode::Small), Some(Taken::Picture(a.to_vec())));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    /// A second camera has nodes of its own beside the first one's; they are counted without a gap.
+    #[test]
+    fn a_second_camera_is_counted_and_opened_by_its_number() {
+        let dir = dir("second");
+        let picture = |n: u8| vec![0xFF, 0xD8, 0xFF, 0xC4, 0x00, 0x03, n, 0xFF, 0xD9];
+        let node = |name: &str| dir.join(name);
+        let cameras = count(node("kamera"));
+        assert_eq!(cameras(), 0);
+        for (n, name) in ["kamera", "kamera-voll", "kamera2", "kamera2-voll"]
+            .iter()
+            .enumerate()
+        {
+            std::fs::write(node(name), picture(n as u8)).unwrap();
+        }
+        assert_eq!(cameras(), 2);
+        std::fs::write(node("kamera4"), picture(9)).unwrap();
+        assert_eq!(cameras(), 2, "a gap ends the count");
+        let mut open = nodes(node("kamera"), Some(node("kamera-voll")));
+        let mut take = |mode, which| open(mode, which).map(|mut c| c.take()).err();
+        assert_eq!(take(Mode::Full, 2), Some(Fault::Missing));
+        let mut shown = |mode, which| open(mode, which).map(|mut c| c.take()).ok();
+        for (mode, which, n) in [
+            (Mode::Small, 0, 0),
+            (Mode::Full, 0, 1),
+            (Mode::Small, 1, 2),
+            (Mode::Full, 1, 3),
+        ] {
+            assert_eq!(shown(mode, which), Some(Taken::Picture(picture(n))));
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -10,7 +10,7 @@ pub use super::bus_map::{
 #[path = "bus_load.rs"]
 mod load;
 
-use super::bus_topics::store_uri;
+use super::bus_topics::{store_uri, SignTopics};
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
@@ -19,11 +19,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::agent_words;
-use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
+use ultar_bus::messages::mesh_view::ViewStop;
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
-use ultar_bus::messages::security::SecurityFacts;
-use ultar_bus::messages::sensor::CameraUse;
 use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
@@ -70,37 +67,6 @@ struct Topics {
     others: super::bus_topics::Others,
 }
 
-/// What the signs are built from (system services only, rule R8).
-struct SignTopics {
-    mic: Option<TypedSubscription<MicState>>,
-    camera: Option<TypedSubscription<CameraUse>>,
-    view: Option<TypedSubscription<ViewState>>,
-    facts: Option<TypedSubscription<SecurityFacts>>,
-}
-
-impl SignTopics {
-    fn poll(&self, signs: &mut crate::model::signs::Signs) -> bool {
-        let mut any = false;
-        while let Some(m) = next(&self.mic) {
-            signs.mic = m;
-            any = true;
-        }
-        while let Some(c) = next(&self.camera) {
-            signs.set_camera(c);
-            any = true;
-        }
-        while let Some(v) = next(&self.view) {
-            signs.view = v;
-            any = true;
-        }
-        while let Some(f) = next(&self.facts) {
-            signs.facts = Some(f);
-            any = true;
-        }
-        any
-    }
-}
-
 /// An answer of the network service, from the thread that waited for it.
 enum NetAnswer {
     /// `net.networks` (`None`: no list) and `net.known`.
@@ -113,7 +79,7 @@ enum NetAnswer {
 
 /// The shell's bus connection.
 pub struct Link {
-    client: Client,
+    pub(super) client: Client,
     topics: Topics,
     /// `display.<id>.brightness` of the phone's panel, once the settings service named it.
     brightness: Option<String>,
@@ -154,12 +120,7 @@ impl Link {
             modem: client.subscribe().ok(),
             wifi: client.subscribe().ok(),
             vpn: client.subscribe().ok(),
-            signs: SignTopics {
-                mic: client.subscribe().ok(),
-                camera: client.subscribe().ok(),
-                view: client.subscribe().ok(),
-                facts: client.subscribe().ok(),
-            },
+            signs: SignTopics::subscribe(&client),
             others: super::bus_topics::Others::subscribe(&client),
         };
         let (net_tx, net_rx) = channel();
@@ -407,26 +368,26 @@ impl Link {
         });
     }
 
-    /// Carries out one effect (best effort).
-    pub fn run(&self, effect: &Effect) {
+    /// Carries out one effect (best effort); `token`: the sign of the tap, for an app's window.
+    pub fn run(&self, effect: &Effect, token: Option<u64>) {
         let c = &self.client;
         let _ = match effect {
-            Effect::Launch(id) => self.start(id, None),
+            Effect::Launch(id) => self.start(id, None, token),
             Effect::Settings(page) => {
                 let uri = page.map(|p| format!("settings://{p}"));
-                self.start("org.ultar.settings", uri)
+                self.start("org.ultar.settings", uri, token)
             }
             Effect::Close(id) => self.close(id),
-            Effect::Camera => self.start("org.ultar.camera", None),
+            Effect::Camera => self.start("org.ultar.camera", None, token),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
                 .map(|_| ()),
-            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
+            Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone()), token),
             Effect::Store(app, remove) => {
-                self.start("org.ultar.store", Some(store_uri(app, *remove)))
+                self.start("org.ultar.store", Some(store_uri(app, *remove)), token)
             }
-            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
-            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
+            Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into()), token),
+            Effect::Voice => self.start(crate::model::apps::ASSISTANT, None, token),
             Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
             Effect::AskHelper(text) => self.ask(text),
             e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
@@ -440,7 +401,7 @@ impl Link {
             },
             Effect::Volume(v) => c.call(&audio::SetVolume { percent: *v }, CALL).map(|_| ()),
             Effect::Dismiss(id) => c.call(&notify::Dismiss { id: *id }, CALL).map(|_| ()),
-            Effect::Invoke(id, action) => {
+            Effect::Invoke(id, action, _) => {
                 let invoke = notify::Invoke {
                     id: *id,
                     action: action.clone(),
@@ -536,11 +497,16 @@ impl Link {
             .ok()
     }
 
-    fn start(&self, app: &str, uri: Option<String>) -> Result<(), ultar_bus::BusError> {
+    fn start(
+        &self,
+        app: &str,
+        uri: Option<String>,
+        token: Option<u64>,
+    ) -> Result<(), ultar_bus::BusError> {
         let start = launcher::Start {
             app: launcher_id(app).to_owned(),
             role: launcher::Role::Ui,
-            activation_token: None,
+            activation_token: token,
             uri,
             new_window: false,
         };

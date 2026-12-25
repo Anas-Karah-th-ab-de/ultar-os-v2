@@ -299,6 +299,12 @@ impl BarApp {
     pub fn active(&self) -> bool {
         self.windows.iter().any(|w| w.focused)
     }
+
+    /// Its window that opened behind the one in use and that nobody has turned to yet (the
+    /// newest, when several wait).
+    pub fn waiting(&self) -> Option<&ShellWindow> {
+        self.windows.iter().filter(|w| w.waiting).max_by_key(|w| w.id)
+    }
 }
 
 /// The app of a window the catalog does not hold (yet): what its id tells, else the window's
@@ -466,6 +472,7 @@ mod tests {
             unresponsive: false,
             output: OutputId(0),
             workspace: 0,
+            waiting: false,
         }
     }
 

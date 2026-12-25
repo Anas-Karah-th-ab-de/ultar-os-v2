@@ -2,8 +2,8 @@
 //! watches. Runs on a thread of its own ([`run`]); the bus side hands it the list of the
 //! allowed apps through [`Shared`].
 
-use crate::proto::{self, Mode, Status, HEAD};
-use crate::source::{Opener, Source, Taken};
+use crate::proto::{self, Ask, Mode, Status, HEAD};
+use crate::source::{Count, Opener, Source, Taken};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
@@ -25,6 +25,8 @@ pub const LIST_WAIT: Duration = Duration::from_secs(5);
 const CLOSE_WAIT: Duration = Duration::from_secs(1);
 /// Most reads of the camera in one step (the newest picture counts).
 const MAX_TAKES: usize = 4;
+/// How often the cameras are counted while somebody watches who asked for their number.
+pub const COUNT_EVERY: Duration = Duration::from_secs(1);
 
 /// What the bus side and the socket side share.
 #[derive(Default)]
@@ -128,6 +130,8 @@ pub enum Event {
         app: String,
         /// The size it asked for.
         mode: Mode,
+        /// Which camera (0: the first).
+        camera: u8,
     },
     /// A stream ended (`Ok`: the app closed it).
     Ended {
@@ -148,8 +152,8 @@ pub enum Event {
 enum Phase {
     /// The hello is being read.
     Hello(Vec<u8>),
-    /// Waiting for the list that answers question `ask`.
-    Listed { mode: Mode, ask: u64 },
+    /// Asked for `want`; waiting for the list that answers question `question`.
+    Listed { want: Ask, question: u64 },
     /// Gets pictures.
     Streaming,
     /// The last bytes are leaving.
@@ -165,9 +169,23 @@ struct Conn {
     out: Vec<u8>,
     sent: usize,
     gone: bool,
+    /// The number of cameras it was told last (`None`: it did not ask for it).
+    told: Option<u8>,
+}
+
+/// The camera that is open.
+struct Open {
+    mode: Mode,
+    /// Which one (0: the first).
+    which: u8,
+    source: Box<dyn Source>,
 }
 
 impl Conn {
+    fn streams(&self) -> bool {
+        matches!(self.phase, Phase::Streaming)
+    }
+
     fn queue(&mut self, bytes: &[u8]) {
         if self.sent == self.out.len() {
             self.out.clear();
@@ -217,8 +235,10 @@ impl Conn {
 pub struct Engine {
     listeners: Vec<UnixListener>,
     conns: Vec<Conn>,
-    camera: Option<(Mode, Box<dyn Source>)>,
+    camera: Option<Open>,
     opener: Opener,
+    count: Count,
+    counted: Option<Instant>,
     shared: Arc<Shared>,
     events: Vec<Event>,
 }
@@ -235,9 +255,17 @@ impl Engine {
             conns: Vec::new(),
             camera: None,
             opener,
+            count: Box::new(|| 1),
+            counted: None,
             shared,
             events: Vec::new(),
         })
+    }
+
+    /// With `count` as the number of cameras (otherwise readers that ask are told of one).
+    pub fn counting(mut self, count: Count) -> Engine {
+        self.count = count;
+        self
     }
 
     /// Serves the same pictures on a second socket `path` (the system's own apps have a
@@ -297,13 +325,14 @@ impl Engine {
                 out: Vec::new(),
                 sent: 0,
                 gone: false,
+                told: None,
             });
         }
     }
 
     fn refuse(&mut self, at: usize, why: Status, now: Instant) {
         let c = &mut self.conns[at];
-        c.queue(&proto::answer(why));
+        c.queue(&proto::answer(why, c.told.unwrap_or(0)));
         c.close(now);
         self.events.push(Event::Refused { uid: c.uid, why });
     }
@@ -339,10 +368,11 @@ impl Engine {
             return;
         };
         match proto::parse_hello(&bytes) {
-            Some(mode) => {
+            Some(want) => {
                 // the person may have answered a moment ago: never decided on an old list
-                let ask = self.shared.ask();
-                c.phase = Phase::Listed { mode, ask };
+                let question = self.shared.ask();
+                c.phase = Phase::Listed { want, question };
+                c.told = want.count.then(|| (self.count)());
                 c.since = now;
             }
             // not the protocol: no answer
@@ -353,11 +383,11 @@ impl Engine {
     /// Decides connection `at` once the list that answers its question is there.
     fn admit(&mut self, at: usize, now: Instant) {
         let c = &self.conns[at];
-        let Phase::Listed { mode, ask } = c.phase else {
+        let Phase::Listed { want, question } = c.phase else {
             return;
         };
         let service = self.shared.service_of(c.uid);
-        if service.is_none() && self.shared.answered.load(Ordering::SeqCst) < ask {
+        if service.is_none() && self.shared.answered.load(Ordering::SeqCst) < question {
             if now.duration_since(c.since) >= LIST_WAIT {
                 self.refuse(at, Status::Denied, now);
             }
@@ -368,26 +398,84 @@ impl Engine {
         let Some(app) = app.filter(|_| fresh) else {
             return self.refuse(at, Status::Denied, now);
         };
-        match &self.camera {
-            // the camera gives one size at a time
-            Some((open, _)) if *open != mode => return self.refuse(at, Status::Busy, now),
-            Some(_) => {}
-            None => match (self.opener)(mode) {
-                Ok(camera) => self.camera = Some((mode, camera)),
-                Err(fault) => return self.refuse(at, fault.status(), now),
-            },
-        }
+        let before = match self.camera_for(at, want, now) {
+            Ok(before) => before,
+            Err(why) => return self.refuse(at, why, now),
+        };
         let c = &mut self.conns[at];
-        c.queue(&proto::answer(Status::Ok));
+        c.queue(&proto::answer(Status::Ok, c.told.unwrap_or(0)));
         c.phase = Phase::Streaming;
         c.app.clone_from(&app);
-        self.events.push(Event::Started { app, mode });
+        let (mode, camera) = (want.mode, want.camera);
+        self.events.push(Event::Started { app, mode, camera });
+        // its streams of the other camera end after the new one began: the app watches without a
+        // gap, and what the person allowed "this time" goes on
+        for old in before {
+            self.end(old, Status::Ok, now);
+        }
+    }
+
+    /// Opens the camera `want` names, or finds it open; what is to end once the stream of `at`
+    /// began: the streams of another camera. There is one camera and one size at a time – only
+    /// the app that watches alone may turn to another camera.
+    fn camera_for(&mut self, at: usize, want: Ask, now: Instant) -> Result<Vec<usize>, Status> {
+        let open = match &self.camera {
+            Some(open) => (open.mode, open.which),
+            None => return self.open(want.mode, want.camera).map(|()| Vec::new()),
+        };
+        if open == (want.mode, want.camera) {
+            return Ok(Vec::new());
+        }
+        let streams = (0..self.conns.len()).filter(|i| self.conns[*i].streams());
+        let old: Vec<usize> = streams.collect();
+        let uid = self.conns[at].uid;
+        let alone = old.iter().all(|i| self.conns[*i].uid == uid);
+        if open.1 == want.camera || !alone {
+            return Err(Status::Busy);
+        }
+        // the open one stops first: the bus may not carry two at once
+        self.camera = None;
+        let Err(why) = self.open(want.mode, want.camera) else {
+            return Ok(old);
+        };
+        // the other one does not open: the first goes on
+        if let Err(lost) = self.open(open.0, open.1) {
+            old.iter().for_each(|i| self.end(*i, lost, now));
+        }
+        Err(why)
+    }
+
+    fn open(&mut self, mode: Mode, which: u8) -> Result<(), Status> {
+        let source = (self.opener)(mode, which).map_err(|fault| fault.status())?;
+        self.camera = Some(Open {
+            mode,
+            which,
+            source,
+        });
+        Ok(())
+    }
+
+    /// A camera was plugged in or out: told to the readers that asked for the number.
+    fn count_cameras(&mut self, now: Instant) {
+        let asks = |c: &Conn| c.streams() && c.told.is_some();
+        let last = self.counted.map(|at| now.duration_since(at));
+        if last.is_some_and(|age| age < COUNT_EVERY) || !self.conns.iter().any(asks) {
+            return;
+        }
+        self.counted = Some(now);
+        let there = (self.count)();
+        for c in self.conns.iter_mut().filter(|c| asks(c)) {
+            if c.told != Some(there) {
+                c.told = Some(there);
+                c.queue(&proto::cameras(there));
+            }
+        }
     }
 
     /// A streaming connection: ended when the person took the camera back or the app left.
     fn watch(&mut self, at: usize, now: Instant) {
         let c = &mut self.conns[at];
-        if !matches!(c.phase, Phase::Streaming) {
+        if !c.streams() {
             return;
         }
         let mut said = Vec::new();
@@ -403,27 +491,25 @@ impl Engine {
 
     /// Nobody watches: the camera is off.
     fn free_camera(&mut self) {
-        let streaming = |c: &Conn| matches!(c.phase, Phase::Streaming);
-        if !self.conns.iter().any(streaming) {
+        if !self.conns.iter().any(Conn::streams) {
             self.camera = None;
         }
     }
 
     /// The camera's newest picture to everybody who is ready for one.
     fn pictures(&mut self, now: Instant) {
-        let streaming = |c: &Conn| matches!(c.phase, Phase::Streaming);
-        let Some((_, camera)) = self.camera.as_mut() else {
+        let Some(camera) = self.camera.as_mut() else {
             return;
         };
         let mut newest = None;
         for _ in 0..MAX_TAKES {
-            match camera.take() {
+            match camera.source.take() {
                 Taken::Picture(p) => newest = Some(p),
                 Taken::Nothing => break,
                 Taken::Gone => {
                     self.camera = None;
                     for at in 0..self.conns.len() {
-                        if streaming(&self.conns[at]) {
+                        if self.conns[at].streams() {
                             self.end(at, Status::NoCamera, now);
                         }
                     }
@@ -436,7 +522,7 @@ impl Engine {
             return;
         };
         // a reader that is behind loses this picture, never a part of one
-        for c in self.conns.iter_mut().filter(|c| streaming(c) && c.idle()) {
+        for c in self.conns.iter_mut().filter(|c| c.streams() && c.idle()) {
             c.queue(&head);
             c.queue(&picture);
         }
@@ -455,6 +541,7 @@ impl Engine {
             self.admit(at, now);
         }
         self.pictures(now);
+        self.count_cameras(now);
         for c in &mut self.conns {
             c.flush();
         }

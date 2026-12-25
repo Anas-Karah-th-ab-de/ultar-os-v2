@@ -11,6 +11,8 @@
 #   remote-boot.sh collect               after the machine is back: print the log, remove everything
 #   remote-boot.sh cleanup               remove boot entry and files without a test
 #
+# With Secure Boot on: sign the kernel with a key the machine trusts (sbsign) and call check and prepare with SIGNED=1.
+#
 # Safety net: the kernel must be built with `--features remote-test` (self test, then restart;
 # restart deadline 180 s if it hangs). BootNext is used, so every later start – also after a
 # power cycle – goes to the normal system again. A hang with interrupts off before the timer
@@ -29,7 +31,7 @@ check() {
   # efivarfs cannot skip (od -j: "cannot skip past end of combined input"): read the whole variable, byte 5 is the state
   local sb; sb=$(od -An -t u1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c 2>/dev/null | awk '{print $5}')
   [ -n "$sb" ] || sb="?"
-  [ "$sb" = 0 ] || die "Secure Boot is on (state $sb) – the kernel is not signed"
+  [ "$sb" = 0 ] || [ "${SIGNED:-0}" = 1 ] || die "Secure Boot is on (state $sb) – only a kernel signed with a key of this machine starts (then SIGNED=1)"
   local esp; esp=$(main_esp); [ -n "$esp" ] || die "no EFI system partition mounted"
   local free; free=$(df -Pk "$esp" | awk 'NR==2{print $4}'); [ "$free" -ge 16384 ] || die "less than 16 MB free on $esp"
   echo "machine : $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
@@ -42,6 +44,7 @@ check() {
 prepare() {
   local efi="${1:?kernel.efi}" bins="${2:-}" fw="${3:-}"; check >/dev/null
   [ -f "$efi" ] || die "$efi not found"
+  [ "${SIGNED:-0}" != 1 ] || sbverify --list "$efi" 2>/dev/null | grep -q "^signature 1" || die "SIGNED=1, but $efi carries no signature (sbsign)"
   local esp; esp=$(main_esp)
   mkdir -p "$esp/$DIR"; cp "$efi" "$esp/$DIR/ultar-kern.efi"
   if [ -n "$bins" ]; then mkdir -p "$esp/bin"; cp "$bins"/* "$esp/bin/" && echo "$bins" > "$esp/$DIR/bins-copied"; ls "$bins" > "$esp/$DIR/bins-list"; fi
@@ -100,5 +103,5 @@ collect() {
 
 case "${1:-}" in
   check) check ;; prepare) shift; prepare "$@" ;; go) go ;; collect) collect ;; cleanup) cleanup ;;
-  *) sed -n 2,16p "$0"; exit 2 ;;
+  *) sed -n 2,18p "$0"; exit 2 ;;
 esac

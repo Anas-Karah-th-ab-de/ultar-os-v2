@@ -68,7 +68,8 @@ fn the_focused_window_learns_the_device_of_another_devices_entry() {
     comp.state.now += 20_000;
     let mut other = Peer::hello(&mut comp);
     other.window(&mut comp, 2, 0x00ff00);
-    let key = comp.state.windows[1].key;
+    // (it opened behind the first one)
+    let key = comp.state.windows[0].key;
     comp.state.focus_window(key);
     other.pump(&mut comp);
     let later = origins(&other.take());

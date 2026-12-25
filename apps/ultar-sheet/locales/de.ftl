@@ -84,6 +84,8 @@ sheet.bad_formula = Diese Formel lässt sich nicht lesen: {why}
 sheet.saved = „{name}“ gespeichert
 sheet.saved_values = „{name}“ gespeichert – eine CSV-Datei behält nur die Werte dieses Blattes.
 sheet.saved_utf8 = „{name}“ in UTF-8 gespeichert – die alte Kodierung konnte nicht alle Zeichen fassen.
+sheet.saving = „{name}“ wird gespeichert …
+sheet.saving.close = „{name}“ wird gespeichert, danach wird geschlossen …
 sheet.save_failed = „{name}“ konnte nicht gespeichert werden: {reason}
 sheet.recovered = Die ungespeicherten Änderungen wurden wiederhergestellt. Speichern Sie die Arbeitsmappe, um sie zu behalten.
 

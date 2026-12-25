@@ -63,6 +63,10 @@ pub struct Places {
     pub draft: String,
     /// The system display's values as last read.
     pub metrics: super::metrics::Metrics,
+    /// The person's own background, shown while `Prefs::own_wallpaper`.
+    pub wallpaper: Option<std::sync::Arc<super::wallpaper::Picture>>,
+    /// Its number: it grows with every new one.
+    pub wallpapers: u64,
 }
 
 impl Places {

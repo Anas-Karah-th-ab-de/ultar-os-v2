@@ -8,14 +8,16 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 pub mod helper;
+pub mod sign;
 mod surface;
 pub mod talk;
 
 pub use surface::HostSurface;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::time::{Duration, Instant};
+use ultar_bus::IncomingRequest;
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
 use ultar_surface::proto::{Event, Request, SurfaceId, TreeEvent};
 use ultar_ui::event::{Action, Event as UiEvent, Key, Modifiers, PointerButton};
@@ -85,6 +87,9 @@ pub struct Host<T: Tree> {
     text_fields: BTreeMap<SurfaceId, u8>,
     /// The clipboard's text as it arrives (`None`: not asked for).
     reading: Option<Vec<u8>>,
+    /// Who waits for the activation tokens on their way, in the order they were asked for: a
+    /// caller on the bus ([`Host::sign_for`]), else the program itself.
+    tokens: VecDeque<Option<IncomingRequest>>,
 }
 
 /// Longest clipboard text taken ([`Host::read_clipboard`]), in bytes; the rest is left out.
@@ -117,6 +122,7 @@ impl<T: Tree> Host<T> {
             press: None,
             text_fields: BTreeMap::new(),
             reading: None,
+            tokens: VecDeque::new(),
         }
     }
 
@@ -185,6 +191,7 @@ impl<T: Tree> Host<T> {
         match self.serial {
             Some(serial) => {
                 self.client.send(&Request::RequestActivation { serial })?;
+                self.tokens.push_back(None);
                 Ok(true)
             }
             None => Ok(false),
@@ -295,8 +302,8 @@ impl<T: Tree> Host<T> {
         Ok(())
     }
 
-    /// Remembers the serial of the user's last press or key (activation tokens) and whether
-    /// Caps Lock was on at it.
+    /// Remembers the serial of the user's last press, touch or key (activation tokens) and
+    /// whether Caps Lock was on at it.
     fn note_press(&mut self, event: &Event) {
         if let Event::Key { modifiers, .. } = event {
             self.caps_lock = modifiers.has(ultar_surface::proto::Modifiers::CAPS_LOCK);
@@ -308,15 +315,25 @@ impl<T: Tree> Host<T> {
         }
         | Event::Key {
             serial, state: 1, ..
-        } = event
+        }
+        | Event::TouchDown { serial, .. }
+        | Event::ShellKey { serial, .. } = event
         {
             self.serial = Some(*serial);
         }
     }
 
-    fn handle(&mut self, event: &Event, out: &mut Vec<HostEvent>) -> Result<(), ClientError> {
-        if let Event::BufferReleased { .. } = event {
+    /// A buffer came back (`true`: the event was that): its window has it again.
+    fn released(&mut self, event: &Event) -> bool {
+        let released = matches!(event, Event::BufferReleased { .. });
+        released && {
             let _ = self.surfaces.values_mut().any(|s| s.window.handle(event));
+            true
+        }
+    }
+
+    fn handle(&mut self, event: &Event, out: &mut Vec<HostEvent>) -> Result<(), ClientError> {
+        if self.released(event) || self.handed_on(event) {
             return Ok(());
         }
         let target = surface_of(event);

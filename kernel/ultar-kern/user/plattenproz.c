@@ -13,6 +13,9 @@
 //                                     (tools/kern-test/start-platte.sh): write <mb> MB with syncs while
 //                                     the driver is killed - the process that stands by takes over,
 //                                     no call fails, the file reads back as written
+//   plattenproz wechsel <datei> <mb> haengt
+//                                     the same, but the driver does not end: it answers no more (its group
+//                                     is put to sleep). The kernel ends it after the time of one request
 //   plattenproz abbild <datei> <mb>   a child maps <mb> MB of a new file shared, writes them through the
 //                                     mapping and ends without munmap: the kernel stores the file when
 //                                     the ended address space goes, without the process lock (filemap
@@ -36,6 +39,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -88,19 +92,39 @@ static pid_t serving_pid(void) {
 
 static unsigned char pattern(unsigned long i) { return (unsigned char)((i * 2654435761UL) >> 13); }
 
-/* The driver of the disk under `/` ends in the middle of a write: the kernel keeps a second
+/* Writes `text` to the file `name` of the group of the driver that is to hang. */
+#define GROUP "/sys/fs/cgroup/system/plattenproz"
+static int group(const char *name, const char *text) {
+    char path[128];
+    snprintf(path, sizeof path, GROUP "/%s", name);
+    int fd = open(path, O_WRONLY);
+    int bad = fd < 0 || write(fd, text, strlen(text)) != (ssize_t)strlen(text);
+    if (fd >= 0) close(fd);
+    return bad;
+}
+
+/* The process `pid` answers nothing more, but does not end. */
+static int hang(pid_t pid) {
+    char line[16];
+    snprintf(line, sizeof line, "%d", (int)pid);
+    return (mkdir(GROUP, 0755) != 0 && errno != EEXIST) || group("cgroup.procs", line) || group("cgroup.freeze", "1");
+}
+
+/* The driver of the disk under `/` ends (or hangs) in the middle of a write: the kernel keeps a second
  * process that stands by, it takes the disk over, and nothing the program does fails. */
-static int change(const char *path, unsigned long mb) {
+static int change(const char *path, unsigned long mb, int hangs) {
     static unsigned char buf[65536];
     pid_t before = serving_pid();
     CHECK(before > 1, "a process serves the disk (%d)", (int)before);
     pid_t killer = fork();
     if (killer == 0) {
         usleep(150000);
-        _exit(kill(before, SIGKILL) != 0);
+        _exit(hangs ? hang(before) : kill(before, SIGKILL) != 0);
     }
     int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     CHECK(fd >= 0, "open %s for writing", path);
+    int st = -1;
+    if (hangs) waitpid(killer, &st, 0); /* (a few MB are written faster than it falls asleep) */
     unsigned long total = mb << 20, done = 0, s = 0;
     int bad = 0;
     double t0 = now();
@@ -109,17 +133,17 @@ static int change(const char *path, unsigned long mb) {
         bad = write(fd, buf, sizeof buf) != (ssize_t)sizeof buf || ((done >> 16) % 8 == 7 && fsync(fd) != 0);
         done += sizeof buf;
     }
-    CHECK(!bad && done == total, "%lu MB written and synced while the driver ended (%.1f s)", mb, now() - t0);
+    CHECK(!bad && done == total, "%lu MB written and synced while the driver %s (%.1f s)", mb, hangs ? "hung" : "ended", now() - t0);
     if (fd >= 0) CHECK(fsync(fd) == 0 && close(fd) == 0, "last sync and close");
-    int st = -1;
-    waitpid(killer, &st, 0);
-    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "SIGKILL to the driver process %d", (int)before);
+    if (!hangs) waitpid(killer, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "%s the driver process %d", hangs ? "put to sleep:" : "SIGKILL to", (int)before);
     pid_t after = 0;
     for (int i = 0; i < 50 && (after <= 1 || after == before); i++) {
         after = serving_pid();
         if (after <= 1 || after == before) usleep(100000);
     }
     CHECK(after > 1 && after != before, "another process serves the disk now (%d)", (int)after);
+    if (hangs) CHECK(kill(before, 0) != 0 && rmdir(GROUP) == 0, "the one that hung is gone");
     fd = open(path, O_RDONLY);
     done = 0;
     bad = fd < 0;
@@ -366,7 +390,7 @@ int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
     if (argc >= 2 && !strcmp(argv[1], "ports")) return ports();
-    if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10));
+    if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10), argc >= 5);
     if (argc >= 4 && !strcmp(argv[1], "abbild")) return mapped_end(argv[2], strtoul(argv[3], NULL, 10));
     if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
     if (argc >= 2 && !strcmp(argv[1], "ende")) {

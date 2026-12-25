@@ -36,6 +36,7 @@ fn two() -> Two {
     let mut a = Peer::hello_as(&mut comp, 20_001);
     let mut b = Peer::hello_as(&mut comp, 20_002);
     a.window(&mut comp, S.0, 0xff0000);
+    person_asks(&mut comp);
     b.window(&mut comp, S.0, 0x0000ff);
     // side by side: a press in one raises it over nothing of the other
     for (window, x) in comp.state.windows.iter_mut().zip([20, 660]) {
@@ -258,6 +259,7 @@ fn a_drop_whose_time_or_source_is_over_gives_nothing_and_ends_nobody() {
 fn a_second_process_of_the_same_app_hears_that_the_data_is_its_own() {
     let mut t = two();
     let mut second = Peer::hello_as(&mut t.comp, 20_001);
+    person_asks(&mut t.comp);
     second.window(&mut t.comp, 9, 0x00ff00);
     if let Some(window) = t.comp.state.windows.last_mut() {
         window.frame = Rect::new(20, 420, 400, 300);

@@ -7,10 +7,10 @@ mod common;
 use common::{numbered, small_config, Rig};
 use ultar_bus::messages::log::{Query, SourceKind, MAX_REPLY_RECORDS};
 use ultar_logd::chain::{Chain, GENESIS};
-use ultar_logd::core::Scope;
+use ultar_logd::core::{CoreConfig, Scope};
 use ultar_logd::record::Stored;
 use ultar_logd::segment::{encode_frame, scan, seed, Header, HEADER_LEN};
-use ultar_service::log::{Level, OwnedValue};
+use ultar_service::log::{Level, OwnedValue, RateLimit};
 
 fn all(rig: &Rig, mut query: Query, scope: &Scope) -> Vec<u64> {
     let mut seen = Vec::new();
@@ -135,6 +135,33 @@ fn kernel_lines_are_a_separate_source_and_their_text_is_for_administrators() {
     assert_eq!(impostor.records.len(), 1);
     assert_eq!(impostor.records[0].source, SourceKind::Service);
     assert!(impostor.records[0].text.is_none());
+}
+
+#[test]
+fn what_the_kernel_wrote_before_the_service_ran_is_kept_whole_and_a_flood_is_not() {
+    let config = CoreConfig {
+        ring_records: 4096,
+        ring_bytes: 1024 * 1024,
+        rate: RateLimit::STANDARD,
+        ..small_config()
+    };
+    let mut rig = Rig::new(config, Chain::unkeyed());
+    let lines = |from: usize, n: usize| -> Vec<String> {
+        (from..from + n)
+            .map(|i| format!("[kern] line {i}"))
+            .collect()
+    };
+    rig.core.ingest_kernel(&lines(0, 700));
+    let stored = |rig: &Rig| {
+        let stats = rig.core.stats(&Scope::All);
+        let kernel = stats.sources.iter().find(|s| s.service == "kernel");
+        let kernel = kernel.unwrap();
+        (kernel.stored, kernel.dropped)
+    };
+    assert_eq!(stored(&rig), (700, 0));
+    rig.core.ingest_kernel(&lines(700, 2000));
+    let (kept, dropped) = stored(&rig);
+    assert!(kept < 1100 && dropped > 1600, "{kept} kept, {dropped} not");
 }
 
 /// xorshift64*: deterministic, no dependency.

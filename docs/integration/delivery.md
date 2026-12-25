@@ -94,12 +94,17 @@ version, arch, edition, roothash, sig, file); an OS index adds `os` (version, da
   with the store key and `gh-deliver.py index models --parts` puts every part the manifest names into the release (all of them with their
   own hash, or it stops). The index says `complete: true` and `size`. `modell-holen.py festlegen <file>` fills commit, size and
   SHA-256 in once, by hand, before the pull request. At most 12 GB (`ULTAR_MODELL_MAX_GB`): files and parts lie side by side on
-  the hosted runner. No source file is committed yet – the hashes have to come from the provider.
+  the hosted runner. No source file is committed yet – the hashes have to come from the provider (`modelle.py quellen`, below).
 * **Manifest only** (below), for packs too large for the runner.
 
 What the portal has to serve for `ultar-modelpack fetch` and `ultar-modeld --server`: every path of the index below the store address
 (`…/ultar-models/<id>.modelpack.toml`, `.sig`, `<sha256>`, with `Range`, without a redirect) and `ultar-models/packs.txt`, the names of the manifests of
 all complete `models-*` releases, one a line (unsigned: only a hint).
+
+**One command a step** (`tools/release/modelle.py`, 2026-12-25): `quellen` writes the source files of the tiers `klein` and `standard`
+(ADR adr-modellpakete.md) and fixes commit, size and SHA-256 with the provider – then look at them and commit; `probe <address>` checks
+whether a server serves the above as a device needs it (it loads the last bytes of every part), for whoever builds the portal;
+`an <address>` runs the same probe and gives `ultar-modeld` the address and the network, `aus` takes both back.
 
 Manifest only: the release holds only
 `ultar-models/<id>.modelpack.toml` and its `.sig` – the manifest committed in `tools/release/models/`, signed in the

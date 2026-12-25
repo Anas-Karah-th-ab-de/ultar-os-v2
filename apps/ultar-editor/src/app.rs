@@ -321,7 +321,7 @@ impl Editor {
         let place = place.resolve(tr).into_owned();
         let b = &self.doc.buffer;
         let mut text = format!("{place}  ·  {}  ·  {}", b.enc.label(), b.eol.label());
-        if let Some(m) = &self.message {
+        if let Some(m) = self.saving_said().as_ref().or(self.message.as_ref()) {
             text = format!("{text}  ·  {}", m.resolve(tr));
         }
         self.ui.set_label(node, Label::data(&text))

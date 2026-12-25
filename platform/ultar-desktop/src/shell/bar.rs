@@ -94,12 +94,17 @@ pub(super) fn launch(s: &mut Shell, app: &str, open: Opening) -> Outcome {
     })
 }
 
-/// shell.app click: start it, raise its window, or – with several windows – choose one.
+/// shell.app click: start it, raise its window, or – with several windows – choose one. A
+/// window that waits behind the one in use (the tile is marked) comes first.
 fn app_clicked(s: &mut Shell, index: usize) -> Outcome {
     let tiles = s.d.bar_apps();
     let Some(tile) = tiles.get(index) else {
         return Outcome::none();
     };
+    if let Some(waiting) = tile.waiting() {
+        s.d.open = Open::None;
+        return Outcome::effect_and_close(Effect::Window(waiting.id, WindowAction::Activate));
+    }
     match tile.windows.as_slice() {
         [] => {
             // a start from the bar goes into "Recent" too (G1 18.12., OFFEN-PLAN 11.24 (c))

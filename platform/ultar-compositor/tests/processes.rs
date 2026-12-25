@@ -28,15 +28,15 @@ fn two_processes_snapshot_focus_and_keys() {
         "red drawn: {:?}",
         red.seen
     );
+    // the person starts Blue: it opens in front with the keyboard, and they click its title bar
+    person_asks(&mut comp);
     let mut blue = spawn(testclient(), &[s, "solid", "3050c0", "Blue"]);
     assert!(blue.wait_line(&mut comp, "drawn", WAIT));
     assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 2));
-    // Blue opened inactive (no user action on it); the user clicks its
-    // title bar.
-    assert_eq!(comp.state.focus, Some(comp.state.windows[0].key));
+    assert_eq!(comp.state.focus, Some(comp.state.windows[1].key));
     let fb = comp.state.windows[1].frame;
     click(&mut comp, f64::from(fb.x + fb.w / 2), f64::from(fb.y + 10));
-    assert!(blue.wait_line(&mut comp, "focus 1", WAIT));
+    assert_eq!(comp.state.focus, Some(comp.state.windows[1].key));
     comp.render_now();
     let frame = comp.frame(OutputId(0)).unwrap().clone();
     assert_snapshot("two_windows_en", &frame);
@@ -242,8 +242,10 @@ fn a_client_that_never_reads_is_dropped() {
     let mut other = spawn(testclient(), &[s, "solid", "20a020", "Other"]);
     assert!(other.wait_line(&mut comp, "drawn", WAIT));
     // A client that never reads is dropped once its queue is full.
+    person_asks(&mut comp);
     let mut deaf = spawn(testclient(), &[s, "noread"]);
     assert!(deaf.wait_line(&mut comp, "drawn", WAIT));
+    assert!(pump_until(&mut comp, WAIT, |c| mapped(c) == 2));
     let deaf_client = comp.state.windows.last().unwrap().key.client;
     let target = comp.state.windows.last().unwrap().content();
     let mut dropped = false;

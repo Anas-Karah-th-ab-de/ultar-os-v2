@@ -40,9 +40,15 @@ nimmt einen AC'97-Controller nur ohne Aufnahme an (`UPCI_SND_ATTACH` mit Argumen
 | `UPCI_SND_ATTACH` | `0x5550_430c` | Karte anmelden; Bit 0: sie nimmt auf. Ein HDA-Controller (Klasse 04/03) wird `/dev/ultar/pcm`; ein USB-Host-Controller (0c/03) die USB-Karte hinter ihm, `/dev/ultar/pcm-usb0` (Bit 1: sie hat keine Ausgabe, dann `mic-usb0`; 18.12.); sonst `EACCES`, je Platz eine Karte (`EBUSY`) |
 | `UPCI_SND_FETCH` | `0x5550_430d` | `puffer \| kapazität << 48`: was ein Programm geschrieben hat (ganze Rahmen), `EAGAIN` wenn nichts wartet |
 | `UPCI_SND_DELIVER` | `0x5550_430e` | `puffer \| länge << 48`: Aufnahme (ganze Rahmen, höchstens 64 KiB) |
-| `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm hält den Knoten – nur dann laufen die Ströme |
+| `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm spielt, Bit 1: es nimmt auf (seit 25.12.; vorher hieß 1 „jemand hält den Knoten“) – nur dieser Strom läuft |
 | `UPCI_SND_DETACH` | `0x5550_4316` | die Karte ist weg (USB-Karte abgezogen, 18.12.): ihr Knoten verschwindet, ein Programm daran liest `ENODEV` |
 | `UPCI_SND_POSITION` | `0x5550_432d` | Adresse von vier `u64` (Frames seit dem Start der Ströme): Platz des nächsten Frames, gespielt, aufgenommen, abgegeben; nach jeder Runde (25.12.) |
+
+**Richtungen** (25.12.2026): wer den Knoten öffnet, bekommt nur, was er verlangt – zum Schreiben geöffnet läuft die Ausgabe, zum Lesen
+das Mikrofon, zu beidem beides; jede Richtung hat einen Halter für sich (`EBUSY` nur für die schon vergebene), Lesen
+an einem Knoten, der nur spielt, ist `EBADF` (`ultar_ringe::richtung::Dirs`, `svcdev/pcm.rs`). Vorher startete jedes Öffnen beide
+Ströme: ein Mikrofon lief, sobald jemand spielte. Das gilt für `gen-hda`, `gen-ac97`, den USB-Ton im Kern und die
+Treiberprozesse (Bits von `UPCI_SND_STATE`). `pcmtest` prüft es am Knoten (`directions`).
 
 **Lage des Tons** (25.12.2026): `ioctl` `PCM_POSITION` (`0x5550_5001`) am Knoten gibt vier `u64` in Frames seit dem Öffnen –
 den Platz, den der nächste geschriebene Frame bekommt (Stille des Treibers zählt mit), gespielt, aufgenommen, gelesen.

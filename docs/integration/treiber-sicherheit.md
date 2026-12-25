@@ -58,8 +58,8 @@ Code: `kernel/ultar-kern/src/iommu/dma.rs`, `iommu/fault.rs`, `driver.rs`, `devi
 Gemeinsam für **jeden Treiber als Prozess** (`svcdev/pci.rs`, `pci/abbau.rs`, Dienstdateien `rootfs/etc/ultar/services/`):
 eigener Benutzer, Recht `device_handle` und Gerätefenster (`geraete`), Filter `app`; Binden nur, wenn DMA-Domäne **und**
 Interrupt-Remapping (IR) für das Gerät aktiv sind, sonst `EPERM`; Absturz → Bus-Master und Meldungen aus, Warten auf
-Ausstehendes, FLR (sonst PM-Reset), Puffer aus der Domäne, Neustart durch `ultar-init` (200 ms bis 30 s, nach zehn
-kurzen Läufen aufgegeben). Gemeinsam für **jeden Treiber im Kern**: volle Kernrechte, eigene DMA-Domäne (auf echter
+Ausstehendes, FLR (sonst PM-Reset), Puffer aus der Domäne, Neustart durch `ultar-init` (200 ms bis 30 s, seit 24.12.2026
+für Treiber ohne Obergrenze). Gemeinsam für **jeden Treiber im Kern**: volle Kernrechte, eigene DMA-Domäne (auf echter
 Hardware ohne IOMMU bindet er nicht), IR nur, wenn jede Einheit es kann; ein Panik-Fehler im Treiber hält **das ganze
 System** an, einen Neustart des Treibers gibt es nicht.
 
@@ -81,12 +81,71 @@ alle Läufe sind älter als der heutige `main`, die QEMU-Läufe wiederholt die C
 | Intel NPU | Kern; Prozess mit Schalter | `npu-treiber` (876): `8086:7d1d`, `ad1d` | – | nicht getestet |
 | USB4 | Kern; Prozess mit Schalter | `usb4treiber` (873): jeder Intel-USB-Controller | – | nicht getestet |
 | virtio-rng | Kern; Prozess mit Schalter | `zufallsquelle` (855): `1af4:1044` | – | QEMU |
-| Intel-Anzeige, Intel-Grafik, NVIDIA (Erkennung), SMBus, PS/2 | Kern | nicht gebaut | alle Kernrechte | nicht implementiert |
+| Intel-Anzeige, Intel-Grafik, NVIDIA (Erkennung), SMBus, PS/2 | Kern (Intel-Grafik: begründet, siehe unten) | nicht gebaut | alle Kernrechte | nicht implementiert |
 
-„Schalter“ ist `\ultar\treiberprozess` auf der Startpartition (höchstens vier Kennungen). Grenzen der Abschottung:
+„Schalter“ ist `\ultar\treiberprozess` auf der Startpartition (höchstens vier Kennungen, dazu Wörter für ganze Klassen). Grenzen der Abschottung:
 ein Fenster „jede Netzkarte des Herstellers“ lässt einen Netztreiber auch eine **freie** andere Netzkarte desselben
 Herstellers binden, die der Kern dem Benutzermodus überlässt (nie eine gehaltene, nie eine des Kerns); ein
 Treiberprozess kann wie jeder Dienst Internet-Sockets öffnen (`kernel-isolation.md`, „Firewall“).
+
+### Umstellweg: Treiber als Prozess ab Werk (seit 25.12.2026)
+
+Ein Treiber zieht je **Klasse** um (`netz wlan ton usb usb4 npu anzeige zufall`, `drivers/kernel/ringe/src/prozess.rs`), nicht alle auf einmal.
+Was ohne Schalterdatei gilt, steht an einer Stelle: `AB_WERK` in derselben Datei, heute leer. Die Datei `\ultar\treiberprozess` des
+Inhabers ersetzt es ganz, das Wort `kern` nimmt also einen einzelnen Rechner zurück.
+
+Was dabei schützt, ist gebaut: ein Gerät geht nur an einen Prozess, wenn der Kern es abschotten kann (eigene DMA-Domäne und
+Unterbrechungs-Umleitung), sonst bleibt der Kerntreiber. Hat 60 s nach dem Start der Dienste noch nie ein Prozess mit ihm gearbeitet, nimmt es der
+Kerntreiber (`devices/rueckfall.rs`); hat einer gearbeitet, nie mehr – sonst brächte ein Angreifer das Gerät durch einen Absturz zurück in
+Ring 0. Ein Prozess, der 30 s nichts tut, obwohl etwas wartet, wird beendet (`svcdev/pci/haenger.rs`), `ultar-init` startet ihn ohne Obergrenze neu.
+
+Schritte je Klasse, jeder umkehrbar:
+
+1. **Ein Rechner:** `sh tools/kern-test/geraet-treiberprozess.sh an "<klasse>"`, Neustart, nach zwei Minuten `… pruefen`: jeder Prozess hält sein
+   Gerät, wird einmal beendet und hat es binnen 40 s wieder. Dazu die Funktion selbst (Spalte „dazu prüfen“). Zurück: `… aus`.
+2. **24 Stunden im Gebrauch:** `/proc/ultar/pci-griffe` zeigt danach `haenger-beendet:0`, `dma-fehler-beendet:0` und je Gerät `arbeitet`.
+3. **Ab Werk:** das Wort in `AB_WERK` aufnehmen. Prüfungen, die den Kerntreiber dieser Klasse meinen, bekommen `kern` in ihr Abbild.
+4. **Zurück für alle:** das Wort wieder herausnehmen; der vorige A/B-Platz startet bis dahin mit dem alten Stand.
+
+| Klasse | Beleg als Prozess heute | dazu prüfen | was der Vorgabe noch im Weg steht |
+|---|---|---|---|
+| `netz` | E610 Gerät (fest als Prozess); e1000e, igb, RTL8139, vmxnet3 QEMU (Prozess, wo abgeschottet) | DHCP, 100 MB, Kabel ziehen | Karten, die nur der Schalter nennt (8254x, RTL8168, ixgbe): kein Beleg an echter Karte |
+| `wlan` | Gerät 18./19.12.2026 (BE200: WPA2, Neustart unter Verbindung) | Beitritt, 100 MB, `kill` unter Verbindung | Dauerlauf |
+| `ton` | Gerät 19.12.2026 (HDA) | `pcmtest`, Mikrofon | Dauerlauf; der HDA-Controller des G1 kann kein FLR: nach einem DMA-Sturm bleibt er bis zum Neustart aus |
+| `usb` | Gerät 19.12.2026 (Tastatur, Maus, Hub) | Tastatur, Maus, Stick, Bluetooth | Bildschirme an DisplayLink-Docks kann nur der Kerntreiber; xHCI des G1 ohne FLR |
+| `usb4` | keiner | `geraet-usb4.sh` | Dock fehlt |
+| `npu` | über VFIO 19.12.2026 (`ACCELTEST`) | Spracherkennung | Unterbrechung an den Prozess, Lauf unter `ultar-init` |
+| `anzeige`, `zufall` | QEMU | – | nur virtuelle Maschinen |
+
+**Empfehlung** (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar): `AB_WERK` bleibt leer, bis eine Klasse die Schritte 1 und 2 am
+Gerät hinter sich hat; zuerst `wlan` (größte Fläche: fremde Funkrahmen, kein Startbedarf), dann `ton`. `usb` erst, wenn der Prozess
+DisplayLink kann. Beleg dieses Abschnitts: Kistentests (`ringe`, 36); der Lauf von `treiber-prozess.sh` auf diesem Stand und jeder Gerätelauf stehen aus.
+
+### Warum die Intel-Grafik im Kern bleibt (25.12.2026)
+
+Der Schnitt ist entworfen (`architecture/adr-treiber-benutzermodus.md`, „Intel-Grafik und Intel-NPU“), wird aber vorerst nicht gebaut. Er würde kaum
+schützen und viel kosten:
+
+* **Der Prozess hielte fast alles, was zu schützen ist.** Er schriebe die Seitentabellen der Grafikeinheit. Wer das kann, erreicht jede Seite in ihrer
+  DMA-Domäne: die Bilder aller Programme, den Bildschirm samt Sperre und Systemdialog. Den Rest des Speichers hält schon heute die
+  IOMMU von ihr fern, mit und ohne Prozess.
+* **Ohne Bild gibt es keinen sicheren Rückfall.** Sperrbildschirm, Systemdialog und die Meldung eines Kernstopps brauchen die Anzeige. Endet der
+  Prozess, muss das Gerät zurückgesetzt werden, und der Bildschirm ist bis zum Neustart des Treibers dunkel.
+* **Jeder Auftrag an die Grafikeinheit** ginge zweimal durch einen Prozesswechsel; der Dienst für Sprachmodelle reicht viele kleine ein.
+
+Was angreifbar ist, und was dagegen steht:
+
+| Eingang | Gegenmaßnahme |
+|---|---|
+| Daten des Bildschirms (EDID, DisplayPort-Register, Antworten über DDC/CI) | nur in den Kisten `drivers/kernel/intel-display` und `intel-gt` ausgewertet: `forbid(unsafe_code)`, 201 bzw. 142 Prüfungen, darunter fehlerhafte und abgeschnittene Eingaben |
+| Programme über `/dev/dri` | Recht `COMPUTE` oder `RAW_DEVICE`, sonst nicht zu öffnen; eigene Seitentabelle je Programm, Aufträge laufen darin (`BATCH_PPGTT`), nicht im Adressraum des Treibers |
+| Auftrag, der hängt | Frist 5 s, dann wird die Warteschlange angehalten |
+| Firmware (GuC) | vom Hersteller signiert, die Hardware prüft sie; Längen ihrer Meldungen werden geprüft |
+| Gerät schreibt, wohin es nicht soll | eigene DMA-Domäne, nur eingetragene Seiten; DMA-Fehler schaltet das Gerät ab |
+
+**Was bleibt:** rund 6600 Zeilen im Kern mit 19 `unsafe`-Blöcken. Ein Speicherfehler dort hat Kernrechte, ein Panik-Fehler hält das System an.
+Neu zu bewerten ist die Ausnahme, wenn dort ein ausnutzbarer Fehler gefunden wird oder die Grafikeinheit getrennt von der Anzeige
+zurückgesetzt werden kann, ohne dass das Bild ausfällt.
 
 ### Fehler je Treiberklasse (23.12.2026, QEMU/KVM auf server3)
 

@@ -295,6 +295,14 @@ neu = 'self.ask(OP_READ, lba + (i * MAX_BYTES / SECTOR) as u64 / u64::MAX, &[], 
 rot = 'FAIL  platten-treiber .*: PLATTEN'
 
 [[probe]]
+tor = ["PLATTEN-TREIBER"]
+fehler = "a driver process that does not answer costs its time for every request, not once"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 's.stuck.store(true, Ordering::Release);'
+neu = 's.stuck.store(false, Ordering::Release);'
+rot = 'FAIL  platten-treiber regelbruch-smp1'
+
+[[probe]]
 tor = ["TREIBER-RECOVERY"]
 fehler = "a hanging driver process is not ended"
 datei = "kernel/ultar-kern/src/svcdev/pci/haenger.rs"
@@ -336,6 +344,15 @@ alt = 'match crate::driver::bind_late(addr) {'
 neu = 'match Some(addr).filter(|a| *a == 0xffff).and_then(crate::driver::bind_late) {'
 stuecke = ["kern-start"]
 rot = 'FAIL  start-platte .*: kerntreiber nvme uebernimmt'
+
+[[probe]]
+tor = ["START-PLATTE"]
+fehler = "a boot disk's driver process that hangs is not ended, nobody takes the disk over"
+datei = "kernel/ultar-kern/src/svcdev/pci/block.rs"
+alt = 'proc::carried::end_hung(s.pid.load(Ordering::Acquire));'
+neu = 'let _ = s.pid.load(Ordering::Acquire);'
+stuecke = ["kern-start"]
+rot = 'FAIL  start-platte .*: PLATTENPROZ-WECHSEL'
 
 [[probe]]
 tor = ["START-PLATTE"]
@@ -445,6 +462,14 @@ neu = 'fits.max_by_key(|(e, _)| e.len()).map(|(_, u)| u).filter(|_| self.apps.le
 rot = 'REGELN-NETZ: FEHLER'
 
 [[probe]]
+tor = ["HOTSPOT-E2E"]
+fehler = "the devices behind a shared card reach this device's own network"
+datei = "kernel/ultar-kern/src/weiter.rs"
+alt = 'let guard = if karten::share(n) == Share::Lan { Guard::Lan } else { Guard::Internet };'
+neu = 'let guard = if karten::share(n) != Share::No { Guard::Lan } else { Guard::Internet };'
+rot = 'FAIL  HOTSPOT-E2E'
+
+[[probe]]
 tor = ["EAP-PARTNER"]
 fehler = "the key for the network is derived under another label"
 datei = "system/core/ultar-eap/src/tunnel.rs"
@@ -464,7 +489,7 @@ rot = '(EAP-KABEL: FEHLER|FAIL  EAP-E2E)'
 tor = ["ZELL-NETZ"]
 fehler = "a cell that may only reach the internet reaches the local network"
 datei = "kernel/ultar-kern/src/isolation/net.rs"
-alt = 'if own || is_local_network(ip) && !(self.guard == Guard::Lan && is_lan(ip)) {'
+alt = 'if own || (around || is_local_network(ip)) && !(self.guard == Guard::Lan && (around || is_lan(ip))) {'
 neu = 'if own || is_local_network(ip) && !is_lan(ip) {'
 rot = 'FEHLER'
 
@@ -691,6 +716,15 @@ datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'cands.extend(fs_late::mbr(disk).into_iter()'
 neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
 rot = 'FAIL  geraet-stick.sh'
+
+[[probe]]
+tor = ["GERAET-VERBUND"]
+fehler = "a paired device that comes back without its binding is refused without a word (6.3c)"
+datei = "system/services/ultar-mesh/src/refusal.rs"
+alt = 'None => (RefusalReason::Withdrawn, 0),'
+neu = 'None => return None,'
+umgebung = { GERAET_VERBUND = "1" }
+rot = 'FAIL  GEGENSTELLE'
 
 [[probe]]
 tor = ["PLATTEN"]

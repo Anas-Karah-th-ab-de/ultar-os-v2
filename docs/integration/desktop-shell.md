@@ -1,6 +1,6 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-25 (one person at a time: a shell for each person, the question before leaving, the sign-in; branch `offen/w4-personen`, Linux) / 2026-12-23 (Super+P through the display service; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
+Status: 2026-12-25 (the sign for windows others open for the person, the mark of a window that waits; branch `offen/w4-fremd`, Linux) / 2026-12-25 (one person at a time: a shell for each person, the question before leaving, the sign-in; branch `offen/w4-personen`, Linux) / 2026-12-23 (Super+P through the display service; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
@@ -88,6 +88,15 @@ Store's app page `store://app/<id>` (apps.details, About) and its removal dialog
 instance) shows the shell's own banner `desk.launch.refused` and keeps the launcher usable; an
 unreachable launcher disables the app controls with their reason. The apps must declare their
 schemes (`[open] schemes`): Files `trash`, Settings `settings`, Store `store` – owners of those apps.
+
+A start carries the sign of the click, tap or key that asked for it (`activation_token`): the app's window comes to the
+front with the keyboard. A window without it opens behind the one in use
+([ultar-compositor.md](ultar-compositor.md), "Windows without the person's sign") – then the app's tile in the bar and in
+the dock carries a gold point at the symbol's top corner and says "a new window is waiting"
+(`ShellWindow::waiting`, `Brick::calling`); a click on it, or Super with the tile's number, brings that window, also when
+the app has several. For the helper, the remote control and a pressed notification the shell vouches: its service `shell`
+on the bus answers `shell.sign` (`ultar_shell_host::sign`, the same for the phone shell) beside `shell.places` and
+`shell.arrange`. Tests: `tests/waiting_window.rs`, `tests/e2e_places.rs`, phone `tests/scenarios.rs`, `tests/e2e.rs`.
 
 The shell also tells the launcher which apps show a window that is not minimised (`shell.windows`, retained,
 only when the set changes; `ports/bus.rs::shown_apps`, `tests/e2e_windows.rs`) – what the light sleep of apps

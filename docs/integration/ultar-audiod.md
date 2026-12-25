@@ -27,6 +27,17 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
 * **Ausgang und Mikrofon** (`src/nodecards.rs`, `src/inputs.rs`): die Tonknoten des Ultar-Kerns – die eingebaute
   Karte, `pcm-usb<N>` (spielt und nimmt auf) und `mic-usb<N>` (nimmt nur auf). Ohne Wahl nimmt der Dienst ein
   reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
+* **Eine Karte läuft nur, solange sie gebraucht wird** (25.12.2026). Vorher hielt der Dienst jede Karte vom Start an
+  offen, und der Kern startete dabei immer beide Richtungen: am G1 nahm das USB-Mikrofon ununterbrochen auf (rund 1000
+  Unterbrechungen je Sekunde), obwohl niemand hörte. Jetzt:
+  * **Mikrofon** (auch das eingebaute und das eines Headsets): `Device::listen` öffnet es, sobald jemand hört – ein
+    Aufnahme-Strom, eine Leihe über den Bus, die Pegelanzeige der Einstellungen, ein Gespräch –, und schließt es
+    1 s nach dem Letzten (`LINGER`, damit eine kurze Pause der Sprachsteuerung keinen Neustart kostet), beim Ausschalten des
+    Hauptschalters sofort. Ein Gespräch über ein Headset öffnet dessen Mikrofon und kein anderes.
+  * **Ausgabe**: nach 10 s ohne Ton (`REST`; ein offener, stiller Strom zählt nicht als Ton) hält `Device::rest` die Karte an und
+    schließt den Knoten. Der nächste Ton startet sie wie beim ersten Mal, hinter dem Vorlauf des Treibers: der Anfang fehlt nicht.
+    Eine ruhende Karte, die gezogen wird, merkt der Dienst beim Blick alle 2 s; offene Ströme spielen in der nächsten weiter.
+  * Der Kern führt beide Richtungen getrennt (`ton-treiber.md` „Richtungen“).
 
 Im Abbild (`rootfs/etc/ultar/services/audiod.toml`): Benutzer 823, Gruppe 830, Recht `sound`, Zustand in
 `/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.media:launcher,app.camera:launcher,app.foreign:profile`.
@@ -121,7 +132,7 @@ offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eig
   Anruf in der Karte staute, wird verworfen.
 * `src/routes.rs`: die Wahl steht in `audio-routes` im Zustandsordner und bleibt auch, wenn das Gerät nicht steckt; gemeldet
   und angewandt wird nur, was da ist. Lautstärke und Stumm je Karte gelten auch dort.
-* Tests: `engine_sides_tests` (7), `tests/routes_process.rs` (2, echter Prozess, zwei Dateien als Karten: Anruf auf B, Musik auf
+* Tests: `engine_sides_tests` (8), `tests/routes_process.rs` (2, echter Prozess, zwei Dateien als Karten: Anruf auf B, Musik auf
   A, Umzug im Lauf, Wahl nach Neustart), Einstellungen `--test sound_routes` (4).
 
 ### Clients
@@ -341,9 +352,12 @@ Datei lief ohne Ton**.
 
 ## Prüfung
 
-* **25.12.2026, Linux:** `cargo test -p ultar-audiod --lib` (103 Tests) mit Karten eigener Uhr, die verspäteten Schreibern
-  Stille voranstellen und ganze Pakete zählen, einzeln und zu zweit (`engine_place_tests.rs`), und der Zuordnung
-  (`align.rs`). Am Knoten des Kerns prüft `pcmtest` die Zähler (`ton-treiber.md`).
+* **25.12.2026, Linux:** `cargo test -p ultar-audiod --lib` (108 Tests) mit Karten eigener Uhr, die verspäteten Schreibern
+  Stille voranstellen und ganze Pakete zählen, einzeln und zu zweit (`engine_place_tests.rs`), der Zuordnung
+  (`align.rs`) und Karten, die Öffnen, Schließen und Ruhen zählen (`engine_rest_tests.rs`: das Mikrofon läuft nur, solange
+  jemand hört; der Hauptschalter schließt es sofort; nach 10 s Stille ruht die Ausgabe, und ein Ton danach kommt vom ersten
+  bis zum letzten Frame an; eine im Ruhen gezogene Karte). Am Knoten des Kerns prüft `pcmtest` die Zähler und die
+  Richtungen (`ton-treiber.md`).
 
 Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 
@@ -354,7 +368,7 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
   klingelt an der Karte (1,9 s), nach dem Ende des Anrufs ist sie still (vor der Stille hinter dem letzten Ton: rot).
 
 * `stream` (6 + Kostenmessung): Hello/Antwort, Client, Rückstau.
-* `ultar-audiod --lib` (103 Tests): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
+* `ultar-audiod --lib` (108 Tests): Mischer (Summe, Begrenzer, Lautstärke, viele Ströme, Absenken),
   Aufnahme (Verteilung an Clients mit eigener Rate), Rechte, Engine (Ströme mehrerer Programme,
   toter/stehender Client, kein Gerät, 16 Ströme, Latenz, Echo durch die Engine, Unregelmäßigkeit
   ohne Knacken), Echo-Unterdrückung (Rauschen, Sprache, zwei Takte, beide reden, Verzerrung, Raumwechsel).

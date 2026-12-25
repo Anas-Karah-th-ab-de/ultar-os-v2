@@ -1,4 +1,5 @@
 use super::*;
+use crate::host::Asked;
 use alloc::vec;
 
 fn requests() -> Vec<Request> {
@@ -16,6 +17,35 @@ fn requests() -> Vec<Request> {
         Request::Authorize,
         Request::Link,
         Request::Text,
+        Request::Guests,
+    ]
+    .into_iter()
+    .chain(orders().into_iter().map(Request::Host))
+    .collect()
+}
+
+fn orders() -> Vec<Order> {
+    let station = Asked {
+        mac: [2; 6],
+        aid: 7,
+        qos: true,
+        protects: false,
+        rates: vec![0x82, 0x0c],
+        ht: Some([5; 26]),
+        vht: None,
+    };
+    let vht = Asked { vht: Some([6; 12]), ht: None, protects: true, ..station.clone() };
+    let (head, tail) = (vec![0x80; 60], vec![48, 2, 1, 0]);
+    vec![
+        Order::Start { channel: 6, interval: 100, dtim: 2, head, tail },
+        Order::Stop,
+        Order::Frame { frame: vec![0xd0; 28] },
+        Order::Station(station),
+        Order::Station(vht),
+        Order::Key { station: Some([2; 6]), idx: 0, key: [9; 16] },
+        Order::Key { station: None, idx: 4, key: [8; 16] },
+        Order::Open { station: [2; 6] },
+        Order::Gone { station: [2; 6] },
     ]
 }
 
@@ -53,6 +83,10 @@ fn every_answer_reads_back_as_written() {
         Ok(Answer::Link(None)),
         Ok(Answer::Link(Some(([3; 6], 149, -61)))),
         Ok(Answer::Text(String::from("firmware 107"))),
+        Ok(Answer::Guests(vec![
+            Seen { mac: [2; 6], idle_ms: 70_000, signal_dbm: -48, open: true },
+            Seen { mac: [4; 6], idle_ms: 0, signal_dbm: 0, open: false },
+        ])),
         Err(String::from("scan busy")),
     ];
     for (i, a) in answers.into_iter().enumerate() {
@@ -84,6 +118,8 @@ fn every_event_reads_back_as_written() {
         Event::Disconnected { reason: 7, by_ap: true },
         Event::Eapol { from: [5; 6], frame: vec![2, 3, 0, 117] },
         Event::AuthFrame { frame: vec![0xb0; 40] },
+        Event::Heard { signal_dbm: -71, frame: vec![0x40; 40] },
+        Event::Stray { from: [6; 6] },
     ];
     for e in events {
         let b = encode_event(&e);

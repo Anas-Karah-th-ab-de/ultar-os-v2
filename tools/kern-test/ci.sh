@@ -299,6 +299,8 @@ tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="$
 # the person's rules for networks and apps with two played networks: the kernel's part, then through the network service (8.2b)
 tor KARTEN-E2E 45 braucht=kern -- bash tools/kern-test/karten-e2e.sh
 tor REGELN-E2E 60 braucht=kern,programme -- bash tools/kern-test/regeln-e2e.sh
+# this device's internet for the devices behind one of its cards: the kernel's part, then through the network service (8.1)
+tor HOTSPOT-E2E 90 braucht=kern,programme -- bash tools/kern-test/hotspot-e2e.sh
 # signing in at a cable (802.1X): the tests' own server against wpa_supplicant, then the system's services against it (8.5)
 tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programme \
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
@@ -380,6 +382,9 @@ tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-t
 tor STICK-FORMATIEREN 42 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
 # the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
 tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
+# and those of the mesh (geraet-verbund.sh, geraet-gegenstelle.sh); it builds their test programs itself: full depth only
+[ "${KERN_TIEFE:-}" = voll ] || export GERAET_VERBUND="${GERAET_VERBUND:-0}"
+tor GERAET-VERBUND 420 aus=GERAET_VERBUND frist=2700 werkzeug=mke2fs,e2fsck,debugfs braucht=kern,programme -- bash tools/kern-test/geraet-verbund-vm.sh
 # whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
 # system's own disk refused, a stick with a password over a restart, a disk that erases itself
 tor PLATTEN 35 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh
