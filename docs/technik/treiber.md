@@ -101,6 +101,13 @@ machen es wieder erkennbar, bei Geräten ohne Seriennummer dazu der Anschluss. D
 Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c). Beleg: QEMU/KVM, 25.12.2026
 (Tore USB-TON-E2E, TON-TREIBER, USB-TREIBER); am Gerät offen.
 
+Manche USB-Karten kommen stumm oder ohne Verstärkung an; Linux stellt das von außen (`alsactl`). Hier öffnet der Treiber den Weg einmal beim
+Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens 20 dB. Eine Ausgabe behält
+ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt dieselben, und was die Person dort
+stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem nachgebauten stummen Mikrofon, beide Treiber
+(`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026. Am Gerät offen: Das eingebaute Mikrofon des G1 lieferte am 25.12.2026 nur Nullen,
+vermutlich deshalb; mit dieser Fassung ist es noch nicht gemessen.
+
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
@@ -136,6 +143,16 @@ klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdial
 Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+In Ruhe wacht der ganze Dienst seltener als einmal je Sekunde auf: Der Stapel wartet auf Paket, Wunsch oder Frist und meldet dem Dienst, wenn sich
+etwas geändert hat, höchstens alle 500 ms. Jeder Weg zum Controller (`runner::Transport`), auch eine Hülle um einen anderen, muss selbst auf beides
+warten. Zwei Regeln hängen daran. Jede Frist steht in `Host::next_due` und ist nach einem Takt vorbei; bliebe eine stehen, liefe der Stapel ohne Pause
+(`tests/desk` sieht nach jedem Schritt nach). Und nach dem Schlaf stellt der Thread zuerst die Uhr des Stapels (`Host::at`), dann reicht er weiter,
+was ihn geweckt hat; sonst begänne eine Suche in der Vergangenheit und wäre gleich zu Ende.
+
+Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus heißt, er setzt den Controller zurück und schließt ihn.
+Beleg für Ruhe und Schalter: Ultar-Kern in QEMU/KVM mit nachgebautem Controller (`bt-e2e.sh`), 25.12.2026: 11 Weckungen in 20 s Ruhe, ein Dienst
+vom Nachmittag 433; aus (der Knoten ist frei) und wieder an.
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim

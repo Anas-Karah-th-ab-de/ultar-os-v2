@@ -29,6 +29,8 @@
 #    taken away (`usbproz kamera`);
 #  - a scripted USB camera (kamera-usb.py, an isochronous one that refuses every video request before
 #    its first SET_INTERFACE) behind the driver itself: kameratest reads its small and its full picture;
+#  - a scripted USB microphone (the same script) that is muted and without gain when it is plugged in, as the one built into
+#    the G1 seems to be (OFFEN-PLAN 4.1a): both drivers, the process and the kernel's own, open it, and pcmtest hears its tone;
 #  - the Bluetooth bridge, again with a made-up driver (`usbproz bt-geber`, QEMU has no USB
 #    Bluetooth controller): HCI_Reset answers, ACL data comes back, vendor commands EPERM, a
 #    restarted driver serves the same node, the node goes when the controller is taken away
@@ -42,8 +44,8 @@
 #    gen-xhci keeps it and the process ends with nothing to do; the sound card plays through the
 #    kernel's own class driver behind /dev/ultar/pcm-usb0.
 # TEILE=ton: only what measures the pace of sound (the sound card behind the process and, without the IOMMU, behind the
-# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others, TEILE=kamera: only the scripted
-# camera. Without it: everything.
+# kernel's driver; in the CI a gate of its own that runs alone), TEILE=rest: the others, TEILE=kamera, TEILE=mikrofon: only
+# the scripted camera or microphone. Without it: everything.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: USB-TREIBER: ALLES OK.
 # Log: $USB_TREIBER_LOG (default out/usb-treiber.log).
 set -u
@@ -208,6 +210,23 @@ for pair in "1:-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kam
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber usb camera: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber usb camera: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
 }
+# a scripted microphone that is shut when it is plugged in, behind the process (IOMMU) and behind the kernel's own driver
+mikrofon() {
+local mic way ready
+for way in 1 0; do
+  ready="?tonkarte mic-usb0"; [ $way = 1 ] || ready="?nichts zu tun"
+  # (a socket of its own: the file of the round before is there before its successor listens)
+  python3 tools/kern-test/kamera-usb.py "$SCRATCH/mic$way.sock" "$SCRATCH/mic.log" mikro & mic=$!
+  for _ in $(seq 50); do [ -S "$SCRATCH/mic$way.sock" ] && break; sleep 0.1; done
+  IOMMU=$way QARGS="-chardev socket,id=mic,path=$SCRATCH/mic$way.sock -device usb-redir,chardev=mic,bus=xhci.0" SMP="${SMP:-2}" \
+    timeout 600 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "$ready" \
+    "/bin/pcmtest /dev/ultar/mic-usb0 --nur-aufnehmen" > "$LOG.mikrofon$way" 2>&1 || true
+  kill $mic 2>/dev/null; wait $mic 2>/dev/null
+  for expect in "mute off at 1 controls, microphone set to 19 dB" "MIKROFON: ALLES OK"; do
+    if grep -aqF -- "$expect" "$LOG.mikrofon$way"; then echo "ok    usb-treiber mikrofon (iommu $way): $expect"; else echo "FAIL  usb-treiber mikrofon (iommu $way): $expect"; fail=1; fi
+  done
+done
+}
 # the camera bridge with a made-up driver: the kernel's side of a camera behind the driver process
 bruecken_und_stick() {
 SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
@@ -277,8 +296,9 @@ rm -f "$LOG" "$LOG".*
 case "${TEILE:-}" in
   ton) ton; ohne_iommu ;;
   kamera) kamera ;;
-  rest) eingabe_und_netz; kamera; bruecken_und_stick ;;
-  *) eingabe_und_netz; ton; kamera; bruecken_und_stick; ohne_iommu ;;
+  mikrofon) mikrofon ;;
+  rest) eingabe_und_netz; kamera; mikrofon; bruecken_und_stick ;;
+  *) eingabe_und_netz; ton; kamera; mikrofon; bruecken_und_stick; ohne_iommu ;;
 esac
 if cat "$LOG" "$LOG".* 2>/dev/null | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
 grep -ahE "^(FEHLER |PCM: (FEHLER|places|written))" "$LOG" "$LOG".* 2>/dev/null | sed 's/^/      /'
