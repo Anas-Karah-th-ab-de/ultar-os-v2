@@ -156,6 +156,7 @@ def warte(phrase, s=15, weg=False):
     while True:   # erst zweimal genau hinsehen: „Installiert“ steht schon da, während „Installieren“ noch kommt
         f = funde(phrase, grob=weg or blick > 1); blick += 1
         if bool(f) != weg: return f
+        if blick == 2 and not weg: beiseite()
         if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
@@ -197,8 +198,9 @@ def esp(was, neben):
     except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
+def beiseite(): bef("rollen 0.5 0.9 0")   # den Zeiger weg vom letzten Knopf: er steht sonst auf der Schrift des nächsten, der dort erscheint
 def neu():
-    root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
+    root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); beiseite(); time.sleep(0.6)
 def frage(r):
     t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
     bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Den Assistenten fragen", 25)
