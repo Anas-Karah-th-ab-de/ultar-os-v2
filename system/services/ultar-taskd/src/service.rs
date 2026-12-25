@@ -2,8 +2,9 @@
 //! `tasks.service`. Every answer is worked out on a helper thread (it asks the launcher, the
 //! service manager and perhaps the system dialog), never on the loop.
 
+use crate::disks::disks;
 use crate::owners::{table, AppPids, Known};
-use crate::procfs::{interfaces, shares, Reading, Tree};
+use crate::procfs::{interfaces, shares, Raw, Reading, Shares, Tree};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,6 +93,33 @@ fn known(apps: &[AppStatus], services: &[ServiceStatus]) -> Known {
     Known::new(&apps, &services)
 }
 
+/// The processes of a reading with their shares and owners, the busiest first.
+fn processes(now: &Reading, s: &Shares, known: &Known) -> Vec<Process> {
+    let t = table(&now.processes);
+    let one = |p: &Raw| {
+        let (owner, main) = known.owner(p.pid, &t);
+        let disk = s.disk.get(&p.pid).copied().unwrap_or_default();
+        Process {
+            pid: p.pid,
+            ppid: p.ppid,
+            name: p.name.clone(),
+            uid: p.uid,
+            owner,
+            cpu_permille: s.per_process.get(&p.pid).copied().unwrap_or(0),
+            memory_bytes: p.memory_bytes,
+            threads: p.threads,
+            read_per_s: disk.read,
+            written_per_s: disk.written,
+            main,
+        }
+    };
+    let mut processes: Vec<Process> = now.processes.iter().map(one).collect();
+    processes.sort_by(|a, b| {
+        (b.cpu_permille, b.memory_bytes, a.pid).cmp(&(a.cpu_permille, a.memory_bytes, b.pid))
+    });
+    processes
+}
+
 /// One snapshot: reads the tree, measures against the previous reading, names the owners.
 pub fn snapshot(
     tree: &Tree,
@@ -110,41 +138,24 @@ pub fn snapshot(
             _ => last.replace((at, now.clone())),
         }
     };
-    let s = match &previous {
-        Some((then, before)) => shares(before, &now, at.duration_since(*then)),
-        None => Default::default(),
+    let (wall, before) = match &previous {
+        Some((then, before)) => (at.duration_since(*then), Some(before)),
+        None => (Duration::ZERO, None),
     };
-    let t = table(&now.processes);
-    let mut processes: Vec<Process> = now
-        .processes
-        .iter()
-        .map(|p| {
-            let (owner, main) = known.owner(p.pid, &t);
-            Process {
-                pid: p.pid,
-                ppid: p.ppid,
-                name: p.name.clone(),
-                uid: p.uid,
-                owner,
-                cpu_permille: s.per_process.get(&p.pid).copied().unwrap_or(0),
-                memory_bytes: p.memory_bytes,
-                threads: p.threads,
-                main,
-            }
-        })
-        .collect();
-    processes.sort_by(|a, b| {
-        (b.cpu_permille, b.memory_bytes, a.pid).cmp(&(a.cpu_permille, a.memory_bytes, b.pid))
-    });
+    let s = before.map_or_else(Shares::default, |before| shares(before, &now, wall));
+    let ms = u64::try_from(wall.as_millis()).unwrap_or(u64::MAX);
     SnapshotReply {
         uptime_ms: now.uptime_ms,
         processors: now.processors,
         cpu_permille: s.cpu,
+        cores: s.cores.clone(),
         memory_total: now.memory.0,
         memory_available: now.memory.1,
         gpu_permille: s.gpu,
+        gpu_memory_bytes: now.gpu_bytes,
         interfaces: interfaces(&now, &s),
-        processes,
+        disks: disks(&now.disks, before.map(|b| &b.disks), ms),
+        processes: processes(&now, &s, known),
     }
 }
 

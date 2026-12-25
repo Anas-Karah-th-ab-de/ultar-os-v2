@@ -155,8 +155,20 @@ URI – Files, the shell or the mesh asked for it). With `launcher.file_offer`, 
 the app passes its open descriptor (`pass_fd` in its bus rule for exactly these three calls). The launcher
 takes it only if it is a regular file whose device and inode are those of the file the launcher reaches
 **itself** at one of the remembered places (its own walk, one name at a time, `O_NOFOLLOW`). A descriptor of a
-file nobody chose for this app, of a file outside the areas, a folder, a device or a pipe is refused. No app
-names a place, and the launcher never uses the app's descriptor for anything but `fstat`.
+file nobody chose for this app, of a file outside the areas, a folder, a device or a pipe is refused. Saving and
+discarding know no place an app names, and the launcher never uses the app's descriptor for anything but `fstat`.
+
+**Offering takes two more cases** (OFFEN-PLAN 6.4, 2026-12-25; `src/handover/offer.rs`):
+
+- `place` – the file's address, for an app whose signed manifest gives it the area (`[permissions] files`; drives as
+  `files://removable/…`): the next song of an album, the next film on a stick, a document Ultar Office opens by path.
+  The descriptor stays the proof: the offer counts only when the launcher reaches the very same file there. Without
+  a descriptor only a place the person chose for this app to save at (`Pick::by_path`), where the app makes the file
+  itself; what lies there when the person hands over is what goes.
+- `draft` – the name for a **draft**: what the app changed and has not saved, as a sealed copy in memory (`memfd` with
+  the seals `SEAL`, `SHRINK`, `GROW`, `WRITE`: nobody can change it any more, the app neither), at most 32 MiB. It lies
+  nowhere on the disk; an app has one, all apps together hold no more than 64 MiB (the oldest goes first), and it is
+  gone with the app or the next draft.
 
 Why this and not "the app names a place from a list": an app that got its file from the picker has no place to
 name; the descriptor is the one thing every app has, and comparing it with the launcher's own walk means the
@@ -164,8 +176,8 @@ app cannot widen what it was given.
 
 | Call | What it does |
 |---|---|
-| `launcher.file_offer {service}` + fd → `{offer, name}` | The file the app shows may be handed over by `service` (`system.mesh`; only a service that holds `launcher.files`, never the caller). The offer is bound to the place, lives as long as the launcher runs, one per file, 16 per app. It is the string the app reports as its activity's file. **It gives nothing by itself.** |
-| `launcher.file_offer_arm` | "The person asked to hand over" – `system.shell` (the gesture) and `system.agentd` (the helper's `continue_on`) only. For 60 seconds **one** offer can be redeemed, once (`launcher.file_send`, the mesh's call as before). What goes is the file as it is saved at that moment. |
+| `launcher.file_offer {service, draft, place}` + fd → `{offer, name}` | The file the app shows, or its draft, may be handed over by `service` (`system.mesh`; only a service that holds `launcher.files`, never the caller). The offer is bound to the place, lives as long as the app runs, one per file, 16 per app. It is the string the app reports as its activity's file. **It gives nothing by itself.** |
+| `launcher.file_offer_arm` | "The person asked to hand over" – `system.shell` (the gesture) and `system.agentd` (the helper's `continue_on`) only. For 60 seconds **one** offer can be redeemed, once (`launcher.file_send`, the mesh's call as before). What goes is the file as it is saved at that moment, or the draft (the answer says which: `FileSendReply.draft`). |
 | `launcher.save_begin` + fd → `{ticket}` + fd | A hidden copy-to-be beside the file (`.ultar-save-<pid>-<n>`, `O_CREAT \| O_EXCL`, the file's rights), write-only. The file is untouched. |
 | `launcher.save_end {ticket, keep}` | `keep`: the copy is moved onto the file in one step (`renameat`; onto a regular file or a free name only) and the app's copy descriptor is the file from then on. Otherwise the copy is removed. A save that never ends leaves a hidden copy, which the next save of that file clears away. |
 | `launcher.file_discard` + fd | Removes a file "save as" made for this app, as long as it is empty. Never an existing file. |
@@ -182,7 +194,10 @@ cancelled choice is no answer; `ask_answered` gives "failed" for it, for an app 
 browser answers the page's file field), `save_start` (where "save as" starts), `read_bounded` and `rewrite` (reading
 from and saving into a file that was handed over).
 `platform/ultar-pick`: `Kept` (the handed file; `save` = begin, write, sync, end – on any failure the file is
-as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file), `report`. Without
+as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file; a draft once nothing
+changed for 1.5 s). `Continued` tells the device mesh what one window shows – title, place, file or draft, only when
+it changed, nothing when nothing can go on, and that it is gone when the window closes; `editor`, `doc`, `sheet`,
+`pdf` and `media` use it. `opened` does it once for a program from another system (Ultar Office). Without
 a launcher (tests, no bus) `Kept::save` still writes in place.
 `Saves` (`apart.rs`, since 2026-12-24): one save at a time on a thread of its own. The window gives the bytes as they
 are and goes on; `ended` says how it went, with the handle of the new file. The document counts as unsaved until then;

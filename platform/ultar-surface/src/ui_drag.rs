@@ -32,7 +32,7 @@ pub enum DragInput {
         own_app: bool,
     },
     /// It left the window, or the drag ended without a drop here.
-    Left,
+    Gone,
     /// The person let go of it here.
     Dropped {
         /// Where (points in the window).
@@ -259,7 +259,7 @@ impl UiWindow {
             DragEvent::Motion { x, y, .. } => drags.moved(point(*x, *y)),
             DragEvent::Leave { .. } => {
                 drags.over = None;
-                drags.hear(DragInput::Left);
+                drags.hear(DragInput::Gone);
             }
             DragEvent::Taken { taken } => drags.hear(DragInput::Taken(*taken)),
             DragEvent::Ended { dropped } => drags.hear(DragInput::Ended(*dropped)),
@@ -299,8 +299,8 @@ mod tests {
         };
         drags.hear(over(1.0));
         drags.hear(over(2.0));
-        drags.hear(DragInput::Left);
+        drags.hear(DragInput::Gone);
         drags.hear(over(3.0));
-        assert_eq!(drags.heard, vec![over(2.0), DragInput::Left, over(3.0)]);
+        assert_eq!(drags.heard, vec![over(2.0), DragInput::Gone, over(3.0)]);
     }
 }

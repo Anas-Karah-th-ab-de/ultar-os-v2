@@ -99,7 +99,7 @@ elif [ "$WINDOWS" = 1 ] && [ -z "${CPU:-}" ]; then
 else
   echo "foreign-e2e: TCG"
 fi
-QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" \
+QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw,cache=unsafe -device virtio-blk-pci,drive=c" \
   NETDEV="$NETDEV" SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
   ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG $SOURCEARG" \
   > "$LOG" 2>&1 || true

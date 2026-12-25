@@ -225,6 +225,7 @@ mobile.dialog.handoff.text = يريد جهازك {name} أن تكمل هنا م�
 mobile.dialog.handoff.file = استلام ملف من {name}؟
 mobile.dialog.handoff.file.text = يريد جهازك {name} أن يرسل إليك هذا الملف. لا يُحفظ شيء قبل قبولك.
 mobile.dialog.handoff.same_place = في الموضع نفسه
+mobile.dialog.handoff.draft = مسودة: لم تُحفظ التغييرات على {name} بعد.
 mobile.dialog.handoff.paired = جهاز مقترن
 mobile.dialog.handoff.encrypted = مشفّر من طرف إلى طرف
 mobile.dialog.handoff.system = سؤال من النظام · يُرفض تلقائياً إن لم تُجب خلال دقيقة

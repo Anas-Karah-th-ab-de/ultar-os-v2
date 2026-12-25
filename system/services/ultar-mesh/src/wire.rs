@@ -94,6 +94,10 @@ pub enum Frame {
         uri: Option<String>,
         /// The file that follows once accepted.
         file: Option<FileMeta>,
+        /// That file is a draft: changes this device has not saved (a device before 25.12.2026
+        /// does not say it).
+        #[serde(default)]
+        draft: bool,
     },
     /// The person's answer to an offer.
     Answer {
@@ -404,9 +408,15 @@ mod tests {
             stage: "state".into(),
             uri: Some("file:///home/a/notes.txt#line=12".into()),
             file: None,
+            draft: false,
         };
         let bytes = pack(&frame).unwrap();
         assert_eq!(unpack(&bytes), Some(frame));
+        // an offer of a device that knows no drafts
+        let head = r#"{"t":"offer","id":7,"title":"n","app":"""#;
+        let older = format!(r#"{head},"stage":"file","uri":null,"file":null}}"#);
+        let read = unpack(older.as_bytes());
+        assert!(matches!(read, Some(Frame::Offer { draft: false, .. })));
     }
 
     #[test]

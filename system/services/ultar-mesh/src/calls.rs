@@ -159,7 +159,7 @@ impl Node {
         self.calls.next += 1;
         let id = self.calls.next;
         self.calls.out.insert(id, device.to_owned());
-        let opus = Some(OPUS.to_owned()).filter(|_| !self.calls.pcm_only);
+        let opus = (!self.calls.pcm_only).then(|| OPUS.to_owned());
         let effects = vec![
             Effect::Send(
                 device.to_owned(),

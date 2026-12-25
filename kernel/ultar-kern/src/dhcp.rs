@@ -225,11 +225,12 @@ pub fn start_dhcp(n: usize) {
 
 /// The interface that carries the default route (and the address sockets show without a
 /// destination): among the linked interfaces with an address the one with a router and the
-/// lowest metric; the one in use stays at equal metric.
-fn settle_active() {
+/// lowest metric; the one in use stays at equal metric. Never one with guests behind it.
+pub fn settle_active() {
     let active = active_nic();
     let ifs = configs();
-    let pick = ifs.iter().min_by_key(|(n, c, m)| (c.gw == [0; 4], *m, *n != active)).map(|(n, c, _)| (*n, *c));
+    let ours = ifs.iter().filter(|(n, ..)| !crate::karten::guests(*n));
+    let pick = ours.min_by_key(|(n, c, m)| (c.gw == [0; 4], *m, *n != active)).map(|(n, c, _)| (*n, *c));
     match pick {
         Some((n, c)) => {
             set_active_nic(n);

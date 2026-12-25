@@ -247,6 +247,7 @@ impl MeshService {
             app: String::new(),
             size: None,
             stage: Stage::RemoteView,
+            draft: false,
         };
         let to = peer.clone();
         let started = bus.later(move |client| {

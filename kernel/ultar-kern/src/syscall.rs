@@ -1802,6 +1802,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return e;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
+            crate::ftime::entry(&path);
             let Some(of) = crate::ofile::OpenFile::open_empty(&path) else { return -ENOMEM };
             // a new file too is written only through a descriptor opened for writing
             FdKind::File { of, append, write: acc != 0, no_exec: loc.no_exec }
@@ -2374,6 +2375,7 @@ fn replace_file(o: &str, n: &str, replaced_link: bool) -> i64 {
     if let Err(e) = fs::store_file_res(n, data) {
         return e;
     }
+    crate::ftime::entry(n);
     // mode and owner go with the entry (before the old name – and its record – is removed)
     crate::perm::moved(o, n);
     if !fs::unlink(o) {
@@ -2403,6 +2405,7 @@ fn rename_socket(old: &str, new: &str) -> i64 {
         return -ENOSPC;
     }
     crate::perm::moved(old, new);
+    crate::ftime::entry(new);
     fs::unlink(old);
     listeners_moved(old, new);
     0
@@ -2992,7 +2995,7 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
     if let Some(r) = crate::svcdev::accel::sys_ioctl(fd, req, arg) {
         return r;
     }
-    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+    if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg).or_else(|| crate::rawpart::ioctl(fd, req, arg)) {
         return r;
     }
     if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {

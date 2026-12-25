@@ -241,6 +241,7 @@ impl VolumeService {
     }
 
     pub(crate) fn scan(&mut self, bus: &Bus<'_, Self>) {
+        self.close_opened(bus);
         self.look_at_disks(bus);
         // the drives that can be pulled, and the partitions of other systems on the built-in
         // disks (read-only)
@@ -411,6 +412,7 @@ impl Service for VolumeService {
         }
         if let Ok(state) = event.decode::<SessionState>() {
             self.user = state.user.filter(|u| plain(u));
+            self.person_told();
         } else if let Ok(users) = event.decode::<LocalUsers>() {
             self.uids = users.users.into_iter().map(|u| (u.name, u.uid)).collect();
         }

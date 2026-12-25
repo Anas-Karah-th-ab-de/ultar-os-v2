@@ -12,6 +12,8 @@ fn process(pid: u32, name: &str, owner: Owner, cpu: u32, memory: u64) -> Process
         cpu_permille: cpu,
         memory_bytes: memory,
         threads: 1,
+        read_per_s: 0,
+        written_per_s: 1000 * u64::from(cpu),
         main: false,
     }
 }
@@ -31,6 +33,8 @@ fn processes_sort_by_every_column_and_search_by_name_or_owner() {
     assert_eq!(list[0].name, "ultar-files");
     sort_processes(&mut list, 4, false);
     assert_eq!(list[0].pid, 3);
+    sort_processes(&mut list, 5, false);
+    assert_eq!(list.iter().map(|p| p.pid).collect::<Vec<_>>(), [1, 3, 2]);
     assert_eq!(filtered(&list, "LOGD").len(), 1);
     assert_eq!(filtered(&list, "files").len(), 1);
     assert_eq!(filtered(&list, "  ").len(), 3);
@@ -102,12 +106,17 @@ fn rows_carry_pids_as_keys_and_shares_in_the_persons_numbers() {
         process: process(42, name, Owner::System, 125, 2048),
         ended,
     };
-    let (rows, keys) = process_rows(&[row("x", false), row("y", true)], &tr);
+    let columns = PROCESS_COLUMNS.len();
+    let both = [row("x", false), row("y", true)];
+    let (rows, keys) = process_rows(&both, columns, &tr);
     assert_eq!(keys[0] & 0xffff_ffff, 42);
     // the same pid under another name is another process
     assert_ne!(keys[0], keys[1]);
     assert_eq!(rows[1][2], Label::key("tasks.process.ended"));
-    assert_eq!(rows[0].len(), PROCESS_COLUMNS.len());
+    assert_eq!(rows[0].len(), columns);
+    assert_eq!(rows[0][5], Label::data(&rate(125_000, &tr)));
+    assert_eq!(rows[1][5], Label::data(""));
+    assert_eq!(process_rows(&both, 5, &tr).0[0].len(), 5);
     let shown = percent(125, &tr);
     assert!(shown.contains('٪') && !shown.contains("tasks."), "{shown}");
     let de = crate::i18n::translator(Lang::En);

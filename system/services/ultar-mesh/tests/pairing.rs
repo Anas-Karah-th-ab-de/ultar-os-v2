@@ -64,6 +64,7 @@ fn an_unpaired_device_gets_no_offer_no_clipboard_and_no_job() {
             stage: "state".into(),
             uri: Some("https://example.org".into()),
             file: None,
+            draft: false,
         },
         Frame::Clip {
             seq: 1,

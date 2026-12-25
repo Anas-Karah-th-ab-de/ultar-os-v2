@@ -252,7 +252,12 @@ impl Handover {
     ) {
         if purpose == Purpose::Save {
             return match own {
-                Some(path) => asker.path(place.name, path),
+                Some(path) => {
+                    let name = place.name.clone();
+                    // it may offer the file it makes there for handing over
+                    self.choose(caller, place, false);
+                    asker.path(name, path)
+                }
                 None => asker.fail(Refusal::Invalid),
             };
         }

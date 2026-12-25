@@ -49,7 +49,7 @@ pub mod exfat;
 pub mod ext4;
 mod follow;
 pub mod format;
-mod format_job;
+pub mod format_job;
 pub mod growth;
 pub mod health;
 pub mod jobs;

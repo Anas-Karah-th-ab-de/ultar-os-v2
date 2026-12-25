@@ -238,6 +238,9 @@ fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>
     ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
 }
 
+/// Stands for the name a partition of an MBR does not have; never the system's root.
+const MBR_PART: &str = "mbr";
+
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
 /// FAT-Startpartition als /boot/efi – ohne ext4 wird FAT selbst zu /.
 pub fn mount() {
@@ -276,6 +279,10 @@ pub fn mount() {
                         cands.push((first, name, (last + 1).saturating_sub(first)));
                     }
                 }
+            } else {
+                // without a GPT an MBR names the partitions: a stick or a card as shops sell it. Until 2026-12-25 one
+                // that was put in before the start was not mounted at all, only one put in later (`fs_late::starts`)
+                cands.extend(fs_late::mbr(disk).into_iter().map(|(first, sectors)| (first, String::from(MBR_PART), sectors)));
             }
         }
         for (p, name, sectors) in cands {
@@ -350,7 +357,7 @@ pub fn mount() {
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
         // with ext4 is their drive below /media (fs_rw::writable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::writable(e.1.disk, e.1.part)))
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && e.0 != MBR_PART && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -1559,6 +1566,11 @@ pub fn mkdir(path: &str) -> bool {
 /// an error (`ENOSPC` without room, else `EIO`) – never a directory in memory instead: files in it
 /// would seem stored and were not.
 pub fn mkdir_res(path: &str) -> Result<(), i64> {
+    make_dir(path).inspect(|()| crate::ftime::entry(path))
+}
+
+/// The making itself ([`mkdir_res`]).
+fn make_dir(path: &str) -> Result<(), i64> {
     const EEXIST: i64 = 17;
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
@@ -1606,13 +1618,27 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
 
 /// A symbolic link on a writable ext4 (the caller checked the view: only cells make them there).
 pub fn disk_symlink(path: &str, target: &str) -> bool {
-    match ext4_target(path) {
+    let made = match ext4_target(path) {
         Some((i, rel)) => matches!(with_ext4(i, |x| x.symlink(&rel, target)), Some(Ok(()))),
         None => false,
+    };
+    if made {
+        crate::ftime::entry(path);
     }
+    made
 }
 
+/// Removes the file, link or empty directory at `path`; its folder's time is now.
 pub fn unlink(path: &str) -> bool {
+    let gone = remove(path);
+    if gone {
+        crate::ftime::entry(path);
+    }
+    gone
+}
+
+/// The removing itself ([`unlink`]).
+fn remove(path: &str) -> bool {
     if crate::devices::sysfs::is_tree(path) {
         return false;
     }
@@ -1660,6 +1686,14 @@ fn in_memory(path: &str) -> bool {
 /// Moves a directory with its contents in memory or on one writable file system (`rename`; checked with
 /// [`dir_movable`] first): the error number of a failure.
 pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
+    move_dir(old, new).inspect(|()| {
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
+    })
+}
+
+/// The moving itself ([`rename_dir`]).
+fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     if in_memory(old) {
         return tmpfs::rename_dir(old, new);
     }
@@ -1691,6 +1725,8 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
     }
     if done.is_ok() {
         crate::ftime::renamed(old, new);
+        crate::ftime::entry(old);
+        crate::ftime::entry(new);
         tmpfs::discard(new);
         crate::bigfile::forget(old);
         crate::bigfile::forget(new);
@@ -1706,7 +1742,10 @@ pub fn disk_hard_link(old: &str, new: &str) -> Option<Result<(), i64>> {
         return None;
     }
     Some(match with_ext4(i, |x| x.link(&rel_old, &rel_new))? {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            crate::ftime::entry(new);
+            Ok(())
+        }
         Err(e) => Err(ext4_errno(e)),
     })
 }

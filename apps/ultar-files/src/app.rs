@@ -131,6 +131,8 @@ impl App {
         // a picker shows the person's own places only
         if app.state.outside.pick.is_none() && mode == Mode::Window {
             app.state.outside.outer.areas = app.ports.places.areas();
+            // "Share with ▸" ticks who has an item already
+            app.read_shares();
         }
         app.state.sides.over.start = crate::start::Start::load(&app.fs);
         let action = uri.and_then(|u| app.take_uri(u));
@@ -358,7 +360,8 @@ impl App {
             (Some(shown), Some(scroll)) if *shown == here => self.ui.scroll_offset(scroll).ok(),
             _ => None,
         };
-        let sheet = self.built.sheet.and_then(|n| self.ui.scroll_offset(n).ok());
+        let [sheet, side] =
+            [self.built.sheet, self.built.side].map(|n| self.ui.scroll_offset(n?).ok());
         let menu_open = self.ui.menu_owner().is_some();
         self.builds += 1;
         self.built = match self.mode {
@@ -377,8 +380,10 @@ impl App {
                 let _ = self.ui.focus(n);
             }
         }
-        if let (Some(n), Some(offset)) = (self.built.sheet, sheet) {
-            let _ = self.ui.set_scroll_offset(n, offset);
+        for (node, offset) in [(self.built.sheet, sheet), (self.built.side, side)] {
+            if let (Some(n), Some(offset)) = (node, offset) {
+                let _ = self.ui.set_scroll_offset(n, offset);
+            }
         }
         // after the focus (focusing the tall table would show its top)
         if let (Some(scroll), Some(offset)) = (self.built.scroll, offset) {

@@ -88,6 +88,21 @@ fails when they are missing. `nachweis.sh` runs it that way and wants "1 passed"
 - **Linked in from this repository:** `ultar-surface`, `ultar-hal-gfx`, `ultar-hal`, `ultar-profile`. They become part
   of an AGPL-3.0 program: wherever the binary is offered, their source is offered under terms the AGPL accepts.
 
+## Continue on another device (OFFEN-PLAN 6.4)
+
+The program itself tells nobody what it shows. Two of our programs beside it do, without a change to it
+(`ultar_pick::opened`):
+
+- the starter, for the document a start opens (`host/src/main.rs`, before the office takes the process over);
+- the file window, for the document the person opens or names to save (`pick/src/shown.rs`).
+
+Each tells the device mesh the name and the address (`mesh.set_activity`) and offers the file to the launcher
+(`launcher.file_offer`; "Save as" names the place, the office makes the file). Nobody hears when the office closes a
+document: the mesh believes the word only of a window whose title names the file (`docs/integration/ultar-mesh.md`,
+"The window in front decides"). What goes is the file as it was last saved – unsaved changes and the place in the
+document stay here. A document the person took from a place the office does not have (a copy for reading only) is not
+offered. In the other direction a document of the phone's `doc` or `sheet` opens here in the office at its beginning.
+
 ## Known limits
 
 - Drawing is in software: an app's cell has no graphics device. Large documents scroll slower than with a GPU.

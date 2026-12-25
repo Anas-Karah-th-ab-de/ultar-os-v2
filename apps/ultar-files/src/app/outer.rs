@@ -108,17 +108,29 @@ impl App {
                 let place = crate::uri::of_loc(&loc);
                 self.ports.places.share(&place, &target);
             }
-            Want::Shares => self.state.outside.outer.shares = self.ports.places.shares(),
+            Want::Shares => self.read_shares(),
             Want::Unshare(id) => {
                 let key = if self.ports.places.unshare(&id) {
                     "files.notice.unshared"
                 } else {
-                    "files.notice.share_failed"
+                    "files.notice.unshare_failed"
                 };
                 self.state.notice = Some(update::notice_of(key, ""));
-                self.state.outside.outer.shares = self.ports.places.shares();
+                self.read_shares();
             }
         }
+    }
+
+    /// Reads the person's shares, and whether the item of each is still there.
+    pub(crate) fn read_shares(&mut self) {
+        let shares = self.ports.places.shares();
+        let there = |s: &crate::service::Share| {
+            crate::outer::share_loc(s).is_some_and(|l| self.fs.stat(&l).is_ok())
+        };
+        let gone = shares.iter().filter(|s| !there(s)).map(|s| s.id.clone());
+        let gone = gone.collect();
+        let outer = &mut self.state.outside.outer;
+        (outer.shares, outer.gone) = (shares, gone);
     }
 
     /// Copies `items` of a separated area into the folder `to` of the person; `open`: the

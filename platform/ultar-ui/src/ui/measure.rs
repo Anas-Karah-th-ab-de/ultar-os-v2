@@ -102,6 +102,7 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
         Widget::Row(w) => w.measure(cx, avail, control),
         Widget::Badge(w) => w.measure(cx, avail),
         Widget::Progress(w) => w.measure(cx, avail),
+        Widget::Graph(w) => w.measure(cx, avail),
         Widget::Checkbox(w) => w.measure(cx, avail, error, control),
         Widget::RadioGroup(_) => Size::default(),
         Widget::Tabs(_) => Size::default(),

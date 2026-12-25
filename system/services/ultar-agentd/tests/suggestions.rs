@@ -8,7 +8,7 @@ mod log_sink;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ultar_bus::messages::agent::{Ask, StepOutcome, ACT_KEY, INCOGNITO_KEY};
+use ultar_bus::messages::agent::{AgentState, Ask, StepOutcome, ACT_KEY, INCOGNITO_KEY};
 use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SUGGEST_KEY};
 use ultar_bus::messages::launcher::{InstanceState, List, ListReply, Start, StartReply};
 use ultar_bus::messages::lock::LockStatus;
@@ -85,13 +85,16 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
     let args = ["--log-socket", &log.arg(), "--state", state.to_str().unwrap()];
     world.person_in_front(Some("amal"));
     let shell = world.client("system.shell");
+    let ready = shell.subscribe::<AgentState>().unwrap();
+    let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
+    ready.recv_timeout(WAIT).expect("the helper runs");
     Bench {
         cards: shell.subscribe().unwrap(),
         shell,
         settings: world.client("system.settingsd"),
         started,
         counters: home.join("habits.json"),
-        _daemon: world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args),
+        _daemon: daemon,
         _log: log,
         world,
     }
@@ -114,8 +117,14 @@ impl Bench {
         self.cards.recv_timeout(LOOKS).ok()
     }
 
+    /// Asked again while the helper is not on the bus yet.
     fn call<C: Call>(&self, c: &C) -> C::Reply {
-        self.shell.call(c, Duration::from_secs(30)).unwrap()
+        let mut last = None;
+        wait_until(WAIT, || {
+            last = self.shell.call(c, Duration::from_secs(30)).ok();
+            last.is_some()
+        });
+        last.unwrap()
     }
 }
 

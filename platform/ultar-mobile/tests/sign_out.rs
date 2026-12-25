@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::auth::UserInfo;
-use ultar_lock_core::LockState;
+use ultar_lock_core::{LockState, Stage};
 use ultar_mobile::click::Click;
 use ultar_mobile::model::{Mobile, Screen};
 use ultar_mobile::view::{build_lock, lock::Cover, Built};
@@ -115,5 +115,9 @@ fn the_sign_in_offers_the_people_only_while_nobody_is_signed_in() {
     assert!(!offered(&s, 0) && offered(&s, 1));
     s.owner = Some("anas".into());
     assert!(!offered(&s, 0) && !offered(&s, 1));
-    sign_in_of(&s, Lang::Ar, "personen-gesperrt");
+    let locked = sign_in_of(&s, Lang::Ar, "personen-gesperrt");
+    // back to the cover
+    assert!(locked.node(&Click::SignInBack).is_some());
+    s.back();
+    assert_eq!(s.stage, Stage::Cover);
 }

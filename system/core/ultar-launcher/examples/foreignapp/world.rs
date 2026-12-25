@@ -1,7 +1,9 @@
 //! The device of `foreignapp`: bus, launcher, system dialog, compositor and the
 //! service `ultar-foreign`, with the paths of the test machine.
 
+use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -15,7 +17,7 @@ use ultar_launcher::config::Config;
 use ultar_launcher::platform::Platform;
 use ultar_launcher::service::{self, Admins};
 use ultar_launcher::Launcher;
-use ultar_service::log::Logger;
+use ultar_service::log::{output, wire, Logger};
 use ultar_service::{Lifecycle, StopCause};
 use ultar_sys::cell::PROC;
 
@@ -194,6 +196,28 @@ fn open_launcher(bin: &Path, groups: bool) -> Result<Arc<Launcher>, String> {
     Ok(launcher)
 }
 
+/// What the apps print, said on the console: the launcher hands it to the log service, whose
+/// place this takes. A program of another system that gives up says why only here.
+fn said() -> std::io::Result<()> {
+    let listener = UnixListener::bind(format!("{WORK}/out.sock"))?;
+    std::thread::spawn(move || {
+        for mut from in listener.incoming().flatten() {
+            let (mut frames, mut buf) = (wire::FrameReader::new(), [0u8; 4096]);
+            while let Ok(n @ 1..) = from.read(&mut buf) {
+                let whole = frames.push(&buf[..n], |body| {
+                    if let Ok(line) = output::decode_body(body) {
+                        println!("FOREIGN-APP: AUS {}", line.text);
+                    }
+                });
+                if whole.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    Ok(())
+}
+
 /// The system dialog: every question is answered "authorized" and counted.
 fn dialog(stop: Arc<AtomicBool>, asked: Arc<AtomicUsize>) -> Result<(), String> {
     let client = Client::connect(
@@ -235,6 +259,7 @@ impl World {
         let name = args.file.file_name().ok_or("no file name")?;
         let file = Path::new(SOURCES).join(name);
         std::fs::copy(&args.file, &file).map_err(|e| format!("file {e}"))?;
+        said().map_err(|e| format!("output {e}"))?;
         let broker = broker()?;
         let launcher = open_launcher(&args.bin, args.groups)?;
         let life = serve_launcher(&launcher);

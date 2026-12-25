@@ -23,6 +23,8 @@
 mod cable;
 #[path = "helper.rs"]
 mod helper;
+#[path = "launcher.rs"]
+mod launcher;
 #[path = "nets.rs"]
 mod nets;
 #[path = "rechte.rs"]
@@ -31,6 +33,8 @@ mod rechte;
 mod setup;
 #[path = "steps.rs"]
 mod steps;
+#[path = "test_mode.rs"]
+mod test_mode;
 
 use setup::Run;
 use std::process::Command;

@@ -25,6 +25,12 @@ pub const TRANSFER_SILENCE: Duration = Duration::from_secs(30);
 /// Longest a file to send may take to be hashed (4 GiB at about 10 MB/s).
 pub const HASH_TIME: Duration = Duration::from_secs(10 * 60);
 
+/// A file on its way out, and whether it is a draft (what an app showed and had not saved).
+struct Given {
+    file: transfer::Prepared,
+    draft: bool,
+}
+
 struct Sent {
     peer: String,
     state: OfferState,
@@ -138,7 +144,7 @@ impl Node {
         };
         let activity = Activity {
             app: String::new(),
-            title: file.name(),
+            title: file.file.name(),
             uri: None,
             file: None,
         };
@@ -154,18 +160,21 @@ impl Node {
     /// The file to send, open: handed over by the file gate against the ticket `path`
     /// when there is a gate (this service then reaches no folder of the person and can
     /// name no file), else opened by this service at `path` inside its shared folders.
-    fn outgoing(&self, path: &str) -> Option<transfer::Prepared> {
+    fn outgoing(&self, path: &str) -> Option<Given> {
         let at_once = self.offers.hash_at_once.unwrap_or(transfer::HASH_AT_ONCE);
-        match &self.gate {
+        let (file, draft) = match &self.gate {
             Some(gate) => {
-                let (file, name) = gate.open(path)?;
-                transfer::Outgoing::prepare(file, &name, at_once).ok()
+                let opened = gate.open(path)?;
+                let file = transfer::Outgoing::prepare(opened.file, &opened.name, at_once);
+                (file, opened.draft)
             }
             None => {
                 let real = transfer::shareable(Path::new(path), &self.config.share)?;
-                transfer::Outgoing::prepare_path(&real, at_once).ok()
+                (transfer::Outgoing::prepare_path(&real, at_once), false)
             }
-        }
+        };
+        let file = file.ok()?;
+        Some(Given { file, draft })
     }
 
     /// Files larger than `bytes` are hashed in a thread of their own
@@ -230,12 +239,13 @@ impl Node {
         &mut self,
         target: Target,
         activity: &Activity,
-        file: Option<transfer::Prepared>,
+        given: Option<Given>,
         now: Instant,
     ) -> (SendOutcome, Vec<Effect>) {
         self.offers.next += 1;
         let id = self.offers.next;
-        let (file, hashing) = match file {
+        let draft = given.as_ref().is_some_and(|g| g.draft);
+        let (file, hashing) = match given.map(|g| g.file) {
             Some(transfer::Prepared::Ready(file)) => (Some(file), None),
             Some(transfer::Prepared::Hashing(hashing)) => (None, Some(hashing)),
             None => (None, None),
@@ -250,6 +260,7 @@ impl Node {
                 .clone()
                 .filter(|_| target.stage == Stage::State),
             file: file.as_ref().map(|f| f.meta.clone()),
+            draft,
         };
         let peer = target.device.clone();
         // a file still being hashed is announced once its hash is known

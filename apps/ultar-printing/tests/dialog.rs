@@ -391,15 +391,17 @@ fn the_dialog_comes_back_into_a_tree_that_was_built_anew() {
     w.open(counted(9).0);
     w.choose("print.pages", 1);
     w.type_text("3");
-    // the app builds its window again under the open dialog, with other widgets before it:
-    // so many that one of them has the name the old dialog had
-    w.ui.clear();
-    let root = w.ui.root();
-    for _ in 0..500 {
-        let text = ultar_ui::widgets::Text::new(Label::data("page"));
-        w.ui.add(root, text).expect("text");
+    // the app builds its window again under the open dialog, the second time with many more
+    // widgets before it: one of them has the name now that the dialog had in the first tree
+    for count in [1, 500] {
+        w.ui.clear();
+        let root = w.ui.root();
+        for _ in 0..count {
+            let text = ultar_ui::widgets::Text::new(Label::data("page"));
+            w.ui.add(root, text).expect("text");
+        }
+        w.printing.rebuilt(&mut w.ui).expect("rebuilt");
     }
-    w.printing.rebuilt(&mut w.ui).expect("rebuilt");
     let texts = |w: &mut Window| {
         let page = Some(Label::data("page"));
         w.ui.a11y_tree().iter().filter(|n| n.name == page).count()

@@ -263,6 +263,11 @@ eigener Rechner fiele nicht auf.
   zwölf Pull Requests (der erste über vier Stunden) auf fünf Runner, jeder mit eigenem Kern-Lauf.
 - **Kein Internet in den Netz-Toren (22.12.2026):** `nettest` fragt den DNS-Server nach `localhost`; bis dahin wurde
   `USB-TREIBER` bei einem Netzausfall rot (`github.com` nicht auflösbar, Lauf 51066153034).
+- **Namensdienst des Prüfrechners (25.12.2026, OFFEN-PLAN 7.35 r):** QEMU reicht die Namensfragen des Gastes an den
+  Namensdienst des Wirts weiter; ist der weg (WSL, 23.12.2026, zwei Minuten), bekommt der Gast keine Antwort, ohne dass
+  am Kern etwas falsch ist. `tools/kern-test/namensdienst.sh` fragt ihn während jedes Laufs alle zwei Sekunden selbst.
+  Wiederholt wird **einmal**, und nur, wenn er in dieser Zeit nachweislich weg war und nichts anderes als Namensfragen
+  fehlschlug; das zweite Ergebnis zählt. Genutzt von `netz-e2e.sh`, `netz-treiber.sh`, `usb-treiber.sh`, `usb-net-e2e.sh`.
 - **Schnelle Spur (Pull Requests, seit 17.12.2026):** Ausgabe `tiefe` des Jobs `changes` – `schnell` für einen
   Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
   setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,

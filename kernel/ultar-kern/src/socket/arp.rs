@@ -56,9 +56,10 @@ pub(super) fn input(nic: Option<usize>, f: &[u8]) {
         }
         return;
     };
-    // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut)
+    // nur lernen, was uns betrifft: Antwort auf eigene Frage oder Anfrage an uns (gegen ARP-Fälschung/-Flut), und nur
+    // von einem Gerät am Netz dieser Karte
     let gefragt = ARP_ASKED.lock().iter().any(|a| a.0 == ip);
-    if (op == 2 && gefragt) || (op == 1 && target == mine) {
+    if ((op == 2 && gefragt) || (op == 1 && target == mine)) && crate::route::neighbour(n, ip) {
         let mut a = ARP.lock();
         a.retain(|e| e.0 != ip);
         if a.len() >= MAX_ARP {

@@ -16,10 +16,11 @@ macro_rules! shipped {
 }
 
 /// The services of the run (shipped definitions).
-pub const SERVICES: [(&str, &str); 15] = [
+pub const SERVICES: [(&str, &str); 17] = [
     ("logd", shipped!("logd")),
     ("bus", shipped!("bus")),
     ("authd", shipped!("authd")),
+    ("accountd", shipped!("accountd")),
     ("sessiond", shipped!("sessiond")),
     ("powerd", shipped!("powerd")),
     ("notifyd", shipped!("notifyd")),
@@ -32,9 +33,10 @@ pub const SERVICES: [(&str, &str); 15] = [
     ("agentd", shipped!("agentd")),
     ("folderwatch", shipped!("folderwatch")),
     ("eapd", shipped!("eapd")),
+    ("apptestd", shipped!("apptestd")),
 ];
 /// Services that sleep until a call wakes them (`wake` in their definition).
-pub const ASLEEP: [&str; 2] = ["calendard", "eapd"];
+pub const ASLEEP: [&str; 3] = ["calendard", "eapd", "apptestd"];
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 
@@ -80,6 +82,7 @@ impl Run {
         text.replace("/run/ultar/", &format!("{work}/run/"))
             .replace("/data/ultar/", &format!("{work}/data/"))
             .replace("/etc/ultar/", &format!("{work}/etc/"))
+            .replace("\"/home\"", &format!("\"{work}/home\""))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
 
@@ -113,6 +116,7 @@ impl Run {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services)?;
         std::fs::create_dir_all(self.at("root"))?;
+        std::fs::create_dir_all(self.at("home"))?;
         for (name, text) in SERVICES {
             let body = match name {
                 "bus" => self.bus(text),

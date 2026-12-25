@@ -144,7 +144,7 @@ fn first(role: NetworkRole) -> NetworkRule {
 fn kernel(line: &str, there: bool) -> Result<(), String> {
     let what = format!("the kernel's line \"{line}\": {there}");
     wait(&what, || {
-        let text = std::fs::read_to_string("/proc/ultar/firewall").ok()?;
+        let text = std::fs::read_to_string(std::path::Path::new("/").join("proc/ultar/firewall")).ok()?;
         (text.lines().any(|l| l.trim() == line) == there).then_some(())
     })?;
     println!("REGELN: ok {what}");

@@ -59,6 +59,14 @@ Compositor – das Ziehen nutzt die Zieh-Ziele des Toolkits (`Ui::set_drop_targe
 App startet beim Ziehen nicht. „Details“ (Store) und „Entfernen“ im Menü fehlen (OFFEN-PLAN 11.15).
 Die Schnellkachel „Mobile Daten“ schaltet über `modem.set_data` (belegt in `tests/e2e.rs`).
 
+Reihen einer Seite (seit 25.12.2026, `src/view/fit.rs`, OFFEN-PLAN 7.35 g): so viele, wie zwischen den Karten und der
+Favoritenzeile stehen, höchstens vier. Das wird am gebauten Bild gemessen, nicht aus der Bildschirmhöhe angenommen:
+Datum in zwei Zeilen, Akku-Karte und große Schrift brauchen Platz. Passt eine Reihe mehr hinein, wenn die Zellen
+80 statt 96 Punkte hoch sind und die Abstände 8 statt 12, steht der Bildschirm enger (Tafel `CompactHomeLow`,
+Entwurf Welle 4, Freigabe des Inhabers steht aus). Bis dahin lag die Favoritenzeile mit einer vollen Seite unter der
+Navigationsleiste (360 × 760) oder unter dem Bildschirmrand (360 × 820); Prüfung `tests/home_heights.rs`: elf
+Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Favorit wird getroffen.
+
 ## Woher die Daten kommen (Bus)
 
 | Was | Quelle |

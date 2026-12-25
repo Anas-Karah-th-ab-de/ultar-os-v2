@@ -54,7 +54,7 @@ fn every_app_of_the_image_is_named_in_the_language_and_starts_with_a_tap() {
         let apps = a.model.launcher.apps.clone();
         assert_eq!(apps.len(), listed.len(), "every listed app is shown");
         let mut started = Vec::new();
-        let pages = a.model.page_count(ultar_mobile::view::per_page(PHONE.h));
+        let pages = a.model.page_count(a.per_page());
         for page in 0..pages {
             if pages > 1 {
                 tap(&mut a, &Click::Page(page));
