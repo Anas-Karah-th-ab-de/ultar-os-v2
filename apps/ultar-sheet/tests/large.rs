@@ -72,14 +72,22 @@ fn the_largest_list_comes_back_after_a_crash() {
     let mut recovery = Recovery::new(&d.recover, None);
     let start = Instant::now();
     assert!(recovery.save(&book).unwrap());
-    println!("copy written in {:.1?}, {} MB so far", start.elapsed(), peak());
+    println!(
+        "copy written in {:.1?}, {} MB so far",
+        start.elapsed(),
+        peak()
+    );
     // (up to here the test does what the app does; its window needs some of the frame, too)
     assert!(peak() < frame() * 3 / 4, "{} MB", peak());
     recovery.leave();
     let found = recovery.find().unwrap();
     let start = Instant::now();
     let back = Recovery::load(&found).unwrap();
-    println!("read again in {:.1?}, {} MB at most", start.elapsed(), peak());
+    println!(
+        "read again in {:.1?}, {} MB at most",
+        start.elapsed(),
+        peak()
+    );
     // (not compared with `assert_eq!`: it would print millions of cells)
     assert!(back.sheets[0].cells == book.wb.sheets[0].cells);
     let file = std::fs::read(&found.file).unwrap();

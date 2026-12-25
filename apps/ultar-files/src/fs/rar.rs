@@ -271,10 +271,7 @@ pub(super) fn unrar(
         unpack.read_more(packed);
         let date = super::dates::of_rar(written);
         match kind {
-            Kind::Folder => note(
-                parts_of(&name).and_then(|p| unpack.made(&p, date)),
-                failed,
-            )?,
+            Kind::Folder => note(parts_of(&name).and_then(|p| unpack.made(&p, date)), failed)?,
             Kind::Link | Kind::Locked => failed.push(FsError::Link),
             Kind::File => {
                 let mut data = Data {

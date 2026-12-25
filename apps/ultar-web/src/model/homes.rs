@@ -84,8 +84,10 @@ mod tests {
 
     #[test]
     fn a_name_counts_only_while_it_leads_to_the_same_device() {
-        let (router, store): (IpAddr, IpAddr) =
-            ("192.168.0.1".parse().unwrap(), "192.168.0.2".parse().unwrap());
+        let (router, store): (IpAddr, IpAddr) = (
+            "192.168.0.1".parse().unwrap(),
+            "192.168.0.2".parse().unwrap(),
+        );
         let mut homes = Homes::default();
         assert!(!homes.knows("fritz.box"));
         assert!(homes.allow("fritz.box", router, Kept::Always));

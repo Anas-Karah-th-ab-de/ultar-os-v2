@@ -271,7 +271,10 @@ fn a_nearly_empty_screen_is_not_turned_round() {
                 let lines = engine.recognize(&picture, screen).unwrap();
                 let said: Vec<_> = lines.iter().map(|l| l.text.trim()).collect();
                 let upright = lines.iter().all(|l| l.strip.turn.cos() > 0.9);
-                assert!(upright && said.contains(&text), "{text} {theme:?}: {said:?}");
+                assert!(
+                    upright && said.contains(&text),
+                    "{text} {theme:?}: {said:?}"
+                );
             }
         }
     }

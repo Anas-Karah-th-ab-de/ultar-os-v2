@@ -14,6 +14,8 @@ fail() { echo "FAIL  SICHERUNG: $1"; [ -z "${2:-}" ] || grep -aE "SICHERUNG|ulta
 IMG=${IMG:-out/ultar-kern-esp.img}
 [ -f "$IMG" ] || IMG=1 bash scripts/build-kern.sh >/dev/null
 source tools/kern-test/gate-bin.sh
+# where the kernel tells what a program read from drives and how its memory lies (the program names no path of its own)
+ZAEHLER="export ULTAR_READ_COUNTER=/proc/self/io ULTAR_KERNEL_MEMORY=/proc/ultar/gruppen;"
 gate_bin SICHERUNG "${CARGO_TARGET_DIR:-target}" -p ultar-backup --example sicherungstest
 truncate -s 256M "$W/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$W/esp.img" >/dev/null
 mkdir "$W/inhalt"; mcopy -s -n -i "$IMG" "::/*" "$W/inhalt/"; mcopy -s -i "$W/esp.img" "$W/inhalt"/* ::/
@@ -37,7 +39,7 @@ rein() { # the file systems are whole
   fsck.exfat -n "$W/exfat.img" >"$W/f2" 2>&1 || { tail -5 "$W/f2"; fail "fsck.exfat $1"; }
 }
 beide() { # <what> <arguments after the working folder>: the program on both sticks
-  echo "/bin/busybox sh -c '/bin/sicherungstest $1 /media/usb1-0 /tmp/s1 $2; /bin/sicherungstest $1 /media/usb2-0 /tmp/s2 ${3:-$2}; echo FERTIG'"
+  echo "/bin/busybox sh -c '$ZAEHLER /bin/sicherungstest $1 /media/usb1-0 /tmp/s1 $2; /bin/sicherungstest $1 /media/usb2-0 /tmp/s2 ${3:-$2}; echo FERTIG'"
 }
 
 sticks
@@ -50,7 +52,7 @@ echo "ok    SICHERUNG: two versions, the way back and the check on FAT32 and exF
 
 # the hard stop, in the middle of the fourth version of whichever stick is slower
 sticks
-lauf "$W/stopp.log" "FASSUNG 4" "/bin/busybox sh -c '/bin/sicherungstest immerzu /media/usb1-0 /tmp/s1 | /bin/busybox sed s/^/FAT-/ & /bin/sicherungstest immerzu /media/usb2-0 /tmp/s2 | /bin/busybox sed s/^/EXFAT-/'"
+lauf "$W/stopp.log" "FASSUNG 4" "/bin/busybox sh -c '$ZAEHLER /bin/sicherungstest immerzu /media/usb1-0 /tmp/s1 | /bin/busybox sed s/^/FAT-/ & /bin/sicherungstest immerzu /media/usb2-0 /tmp/s2 | /bin/busybox sed s/^/EXFAT-/'"
 zahl() { grep -ac "^$1-SICHERUNG: FASSUNG" "$W/stopp.log" || true; }
 fat=$(zahl FAT) exfat=$(zahl EXFAT)
 [ "$fat" -ge 1 ] && [ "$exfat" -ge 1 ] || fail "nothing was written before the stop" "$W/stopp.log"
