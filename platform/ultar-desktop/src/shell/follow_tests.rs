@@ -36,6 +36,7 @@ fn window(id: u32, app: &str) -> ShellWindow {
         workspace: 0,
         waiting: false,
         on_top: false,
+        closing: false,
     }
 }
 
