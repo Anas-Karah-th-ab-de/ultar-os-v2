@@ -29,10 +29,9 @@ pub fn strip(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiErro
         .gap(Space::S8)
         .padding(Padding::symmetric(Space::S12, Space::S8));
     let card = b.add(root, Card::new().raised().flex(column), Sizing::AUTO)?;
-    let name = m.app(&window.app).map_or_else(
-        || window.app.clone(),
-        |app| super::app_name(app, b.ui),
-    );
+    let name = m
+        .app(&window.app)
+        .map_or_else(|| window.app.clone(), |app| super::app_name(app, b.ui));
     let line = Label::key_with("mobile.leaving.open", &[("name", name.as_str())]);
     let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     let line = Text::new(line).spec(spec.overflow(Overflow::Wrap));

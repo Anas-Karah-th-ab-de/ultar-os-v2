@@ -22,7 +22,10 @@ use ultar_service::log::Logger;
 use ultar_service::{Lifecycle, StopCause};
 use ultar_ui::Lang;
 
-const RULES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rootfs/etc/ultar/bus-policy.toml");
+const RULES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../rootfs/etc/ultar/bus-policy.toml"
+);
 
 /// The launcher on a bus, and a system dialog that says yes and counts.
 struct Device {
@@ -54,7 +57,12 @@ fn agreeing(dialog: Client, asked: Arc<AtomicUsize>) {
                 asked.fetch_add(1, Ordering::SeqCst);
                 let mut nonce = [0u8; 16];
                 nonce[..8].copy_from_slice(&NONCES.fetch_add(1, Ordering::SeqCst).to_le_bytes());
-                Ok(AuthenticateReply::to(&ask, AuthResult::Authorized, nonce, grant::now_ms()))
+                Ok(AuthenticateReply::to(
+                    &ask,
+                    AuthResult::Authorized,
+                    nonce,
+                    grant::now_ms(),
+                ))
             });
         });
     });
@@ -83,7 +91,11 @@ impl Device {
         let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
         let rules = std::fs::read_to_string(RULES).unwrap();
         let mut broker = Broker::builder(Policy::from_toml_str(&rules).unwrap());
-        for name in ["system.launcher", "system.sysdialog", "app.km-code-craft.appbuilder"] {
+        for name in [
+            "system.launcher",
+            "system.sysdialog",
+            "app.km-code-craft.appbuilder",
+        ] {
             broker = broker.listen(&dir.join(format!("{name}.sock")), fixed(name));
         }
         let broker = broker.start().unwrap();
@@ -188,7 +200,11 @@ fn the_second_person_is_offered_another_name() {
         offer: "Lager 2".into(),
     };
     assert_eq!(hers.phase, Phase::Failed(taken));
-    assert_eq!(device.asked.load(Ordering::SeqCst), 1, "nobody is asked in vain");
+    assert_eq!(
+        device.asked.load(Ordering::SeqCst),
+        1,
+        "nobody is asked in vain"
+    );
     leila.press(&mut hers, Target::Rename);
     assert_eq!(hers.phase, Phase::Installed("local.lager-2".into()));
     assert_eq!(device.asked.load(Ordering::SeqCst), 2);
@@ -204,7 +220,10 @@ fn the_second_person_is_offered_another_name() {
     // and once his app is gone but its data kept, the name is still his
     device.launcher.uninstall("local.lager", true).unwrap();
     let third = window(&Person::new(&device, "omar"), "Lager").phase;
-    assert!(matches!(third, Phase::Failed(AppError::NameTaken { .. })), "{third:?}");
+    assert!(
+        matches!(third, Phase::Failed(AppError::NameTaken { .. })),
+        "{third:?}"
+    );
     anas.press(&mut his, Target::Install);
     assert_eq!(his.phase, Phase::Installed("local.lager".into()));
 }

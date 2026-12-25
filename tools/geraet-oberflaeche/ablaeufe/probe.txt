@@ -1,7 +1,9 @@
 # Selbstprobe: Anmelden, Startmenü, Editor, Texterkennung
 == start Schreibtisch
+anmelden
 foto schreibtisch
 lies
+root ulaunch list
 == editor Editor schreibt
 app editor
 warte Unbenannt :: 20

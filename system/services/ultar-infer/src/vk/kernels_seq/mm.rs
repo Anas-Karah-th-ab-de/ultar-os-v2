@@ -85,10 +85,7 @@ impl SeqKernels {
         accumulate: bool,
     ) -> VkResult<()> {
         let Some(name) = Self::mm_name(w) else {
-            return verr(format!(
-                "mm: {:?} K={} nicht unterstützt",
-                w.ty, w.ne[0]
-            ));
+            return verr(format!("mm: {:?} K={} is not supported", w.ty, w.ne[0]));
         };
         let spec = [(units.0 == 0) as u32, w.ne[0] as u32];
         let k = self.get(name, 16 * NSG, 16, &spec, 56)?;
@@ -148,7 +145,7 @@ impl SeqKernels {
     ) -> VkResult<()> {
         if ncols * slots > MM_PAIRS {
             return verr(format!(
-                "mm_group: {ncols}·{slots} Paare, höchstens {MM_PAIRS}"
+                "mm_group: {ncols}x{slots} pairs, at most {MM_PAIRS}"
             ));
         }
         let k = self.get("mm_group", 256, 0, &[], 20)?;

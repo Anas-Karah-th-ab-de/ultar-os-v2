@@ -118,7 +118,11 @@ pub(crate) fn units<const N: usize>(runs: &[f32], units: f32, ink: f32, dark: bo
     let sum: f32 = runs.iter().take(N).sum();
     let mut out = [0.0; N];
     for (i, (to, run)) in out.iter_mut().zip(runs).enumerate() {
-        let sign = if i.is_multiple_of(2) == dark { -1.0 } else { 1.0 };
+        let sign = if i.is_multiple_of(2) == dark {
+            -1.0
+        } else {
+            1.0
+        };
         *to = run * units / sum.max(f32::MIN_POSITIVE) + sign * ink;
     }
     out
@@ -155,7 +159,8 @@ mod tests {
     };
 
     fn bars(widths: &[usize]) -> Vec<f32> {
-        let run = |(i, n): (usize, &usize)| vec![if i.is_multiple_of(2) { 220.0 } else { 40.0 }; *n];
+        let run =
+            |(i, n): (usize, &usize)| vec![if i.is_multiple_of(2) { 220.0 } else { 40.0 }; *n];
         widths.iter().enumerate().flat_map(run).collect()
     }
 
