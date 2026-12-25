@@ -68,6 +68,8 @@ FILTER_LISTS="easylist.txt easyprivacy.txt" tools/release/web-pc.sh <Buildroot-A
   Bündels gleich hier (`web-filter-store.py`, braucht `bwrap`), damit es kein Gerät beim ersten Start tun muss.
 - Urheber und Lizenz der Listen (GPL-3.0-or-later OR CC-BY-SA-3.0-or-later) stehen im Bündel in `share/licenses/EasyList.txt`, der Text der GPL
   daneben. Fehlen sie, lehnt `lieferkette.py --pruefe-abbild` das Abbild ab.
+- `tools/release/web-check.sh <Bündel>` prüft das fertige Bündel mit seiner eigenen Engine: Karte statt leerer Seite, Fragen einer Seite,
+  Tracking-Schutz, Heimnetz. Es braucht root für ein eigenes Netz ohne Verbindung nach außen und endet mit `WEB-CHECK: OK`.
 
 ## Ablauf: etwas zurückrufen
 

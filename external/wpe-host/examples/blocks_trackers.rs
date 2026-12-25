@@ -6,8 +6,8 @@
 //! may arrive; switched off for the site, all have to – else the list would not be what kept
 //! them away.
 //!
-//! Like `home_network` it needs a network of its own: `internet.example` and the names of
-//! `TRACKERS` lead to 93.184.215.14, an address on `lo`.
+//! It needs a network of its own (`tools/release/web-check.sh`): `internet.example` and the
+//! names of `TRACKERS` lead to 93.184.215.14, an address on `lo`.
 //! `blocks_trackers <ultar-web-engine> <filter.json>` – prints every step and `WPE-FILTER: OK`, or
 //! ends with exit code 1 naming the step that failed.
 

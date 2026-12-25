@@ -11,7 +11,7 @@
 //! one is not.
 //!
 //! It needs a network of its own, in which the addresses below lie on `lo`, and names from a
-//! hosts file it may write (docs/technik/apps.md, "Seiten im Heimnetz"):
+//! hosts file it may write; `tools/release/web-check.sh` gives it both:
 //! `home_network <ultar-web-engine> <hosts file>` – prints every step and `WPE-HOME: OK`, or ends
 //! with exit code 1 naming the step that failed. A third argument is the port of TLS servers on
 //! the router and in the internet, both with a certificate nobody vouches for and a page
