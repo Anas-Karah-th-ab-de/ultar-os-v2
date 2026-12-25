@@ -17,7 +17,7 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
 | Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze) |
-| Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | Linux (25.12.2026), am Gerät offen |
+| Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | QEMU (25.12.2026), am Gerät offen |
 | Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
 | Mikrofon | läuft nur, solange jemand aufnimmt | QEMU (25.12.2026) |
 | Wechsellaufwerke | auf Wunsch verschlüsselt (LUKS2); das Kennwort sieht keine App | QEMU (25.12.2026) |
@@ -89,7 +89,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-137 | mittel | Speichert ein Faden lange, belegen andere Fäden des Programms ihre Prozessoren mit Warten | 3.32 |
 | N-138 | niedrig | Neben einem langsamen Stick stehen Zeiger und Netz bis zu 0,7 s | 3.30 |
 | N-139 | niedrig | Ein stummes USB-Gerät hält den Rechner beim Einrichten 6 bis 11 s auf | 4.23 |
-| N-140 | niedrig | Der Browser hält öffentliche IPv6-Adressen im eigenen Netz für Internet; IPv6 ist ab Werk aus | 8.6 |
+| N-140 | niedrig | Öffentliche IPv6-Adressen im eigenen Netz hielt der Browser für Internet; behoben im Code, der Lauf in QEMU fehlt. IPv6 ist ab Werk aus | 8.6 |
 | N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
 
@@ -104,7 +104,7 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-137, N-139, N-140, N-142 und N-148; Behebungen für N-138, N-144, N-145 und N-150 bis N-153 sind geschrieben, aber noch nicht eingebaut. N-46 ist
+Offen sind N-137, N-139, N-142 und N-148; Behebungen für N-138, N-140, N-144, N-145 und N-150 bis N-153 sind geschrieben, aber noch nicht eingebaut. N-46 ist
 behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
 der Lauf am Gerät.
 
