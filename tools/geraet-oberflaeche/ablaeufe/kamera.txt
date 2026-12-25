@@ -1,0 +1,22 @@
+# Kamera (4.1c, 4.19, 7.10a, 9.11): als USB-Kamera dient das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet), kein Gerät von der
+# Stange. Es steckt am Gerät (in der Probe-VM durchgereicht: probe-vm.sh vm5 sitzung 6 usb) und hört über seine serielle Leitung auf `esp`.
+# Sein Testbild zeigt „ULTAR PRUEFGERAET“ und unten eine laufende Nummer.
+== da Kamera steckt
+anmelden
+esp J 0
+esp U 1
+pause 4
+root? kamera-voll :: ls /dev/ultar/
+root? 640x480.*mjpeg :: grep -rhi "usbtreiber: kamera\|usb.*kamera [0-9]" /var/log /run/ultar/log 2>/dev/null | tail -3; dmesg 2>/dev/null | grep -i kamera | tail -3
+== 7.10a „Immer“ geben, benutzen, zurücknehmen
+app camera
+warte Erlaubst du das :: 15
+foto dialog
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+foto bild
+root? camera :: cat /data/ultar/camerad/people/*/apps
+neu
+app camera
+warte PRUEFGERAET :: 20
+fehlt Erlaubst du das

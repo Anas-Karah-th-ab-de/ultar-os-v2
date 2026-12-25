@@ -13,6 +13,8 @@ gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
   anmelden               am Sperrbildschirm mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll)
   kennwort               dasselbe Kennwort in das offene Feld tippen, Eingabe
+  esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC, z. B. `esp U 1`, `esp BT T hallo`;
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -117,6 +119,16 @@ def kennwort():
     time.sleep(0.3); bef("taste enter")
 def anmelden():
     rc, o = root("ulaunch list >/dev/null 2>&1; cat /run/ultar/session/front 2>/dev/null; true"); bef("taste esc"); time.sleep(0.5); kennwort(); time.sleep(4)
+def esp(was, neben):
+    hier = os.path.dirname(os.path.abspath(__file__)); pc = lambda p: subprocess.run(["wslpath", "-w", p], capture_output=True, text=True, check=True).stdout.strip()
+    if re.match(r"J \S*\D", was):
+        b = next((p for p in (os.path.join(neben, was[2:]), os.path.join(AUS, was[2:])) if os.path.exists(p)), None)
+        if not b: raise Fehler("kein Bild " + was[2:])
+        if not b.endswith(".jpg"): subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "datei", b, AUS + "/linse.jpg"], check=True); b = AUS + "/linse.jpg"
+        was = "J " + pc(b)
+    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was], capture_output=True, timeout=90)
+    o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + (o if "J " not in was else was[2:].split("\\")[-1] + o[o.find(" -> "):]))
+    if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def lauf(datei, marken):
@@ -163,6 +175,7 @@ def lauf(datei, marken):
             elif w == "neu": neu()
             elif w == "anmelden": anmelden(); sag("   anmelden")
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
+            elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
             else: raise Fehler("unbekannter Schritt " + w)
         except (Fehler, ValueError, subprocess.SubprocessError) as e:
             erg[ab] = "ABBRUCH"; tot = True; sag(f"   ABBRUCH bei „{z.strip()[:80]}“: {e}")
