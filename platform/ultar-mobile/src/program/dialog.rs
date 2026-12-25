@@ -332,7 +332,7 @@ impl DialogProgram {
         let same = self.shown.filter(|(_, q)| Some(*q) == current);
         if let Some((surface, _)) = self.shown.filter(|_| same.is_none()) {
             self.host.close(surface)?;
-            self.dialogs.left_ms = Some(now);
+            self.dialogs.gone_ms = Some(now);
             self.shown = None;
             self.built = DialogBuilt::default();
         }

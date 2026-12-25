@@ -1,9 +1,8 @@
-//! The Security Manager Protocol (Core Vol 3 Part H), **LE Secure Connections only**:
-//! Just Works, Numeric Comparison and Passkey Entry, both roles, as a state machine
-//! without I/O. Legacy pairing is refused (`AuthRequirements`), keys shorter than 128
-//! bits are refused (`EncryptionKeySize`), a peer public key equal to ours is refused
-//! (reflection, CVE-2020-26558), an unexpected PDU ends the pairing. The primitives come
-//! from [`super::crypto`]; this file only orders them.
+//! The Security Manager Protocol (Core Vol 3 Part H), **LE Secure Connections only**: Just Works,
+//! Numeric Comparison and Passkey Entry, both roles, as a state machine without I/O. Refused are
+//! legacy pairing (`AuthRequirements`), keys shorter than 128 bits (`EncryptionKeySize`) and a peer
+//! public key equal to ours (reflection, CVE-2020-26558); an unexpected PDU ends the pairing. The
+//! primitives come from [`super::crypto`]; this file only orders them.
 
 use super::crypto::{f4, f5, f6, g2, random, swap, CryptoError, KeyPair};
 use super::hci::Addr;
@@ -517,10 +516,8 @@ impl Smp {
         self.finish(None)
     }
 
-    /// The device said who it is. That counts for one that changes its address, and for one that
-    /// names the address it has on air: its key then tells it under the private ones it takes
-    /// later. Any other is the address it has on air, whatever it says (some mice name one under
-    /// which nobody finds them). A key of zeros is none (Core Vol 3 Part H §3.6.4).
+    /// The device said who it is. That counts when it changes its address, or names the one it has on
+    /// air (its key then tells it under later private ones); a key of zeros is none (§3.6.4).
     fn identified(&mut self, addr: Addr) -> Vec<Out> {
         let known = addr.fixed() && (self.peer.private() || addr == self.peer);
         let key = |irk: &Zeroizing<[u8; 16]>| known && irk.iter().any(|b| *b != 0);

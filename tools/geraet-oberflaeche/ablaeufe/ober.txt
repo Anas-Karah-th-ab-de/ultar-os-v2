@@ -211,7 +211,8 @@ warte Öffentlicher Schlüssel :: 30
 taste strg+v
 pause 1
 foto schluessel
-klick =Erlauben
+# Eingabe statt Klick: „Erlauben“ steht auch auf dem abgedunkelten Knopf dahinter, den goldenen liest die Texterkennung nicht immer
+taste enter
 warte Verwalter-Berechtigung nötig :: 60
 foto frage
 kennwort

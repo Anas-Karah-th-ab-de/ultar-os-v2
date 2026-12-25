@@ -289,7 +289,11 @@ fn the_sheet_makes_room_for_the_window_that_asks_the_person() {
     let waiting = Progress::Waiting("send_file".into());
     w.helper.publish(&waiting).unwrap();
     w.until("the sheet away", |w| w.seen.lock().unwrap().0 == Open::None);
-    assert_eq!(w.comp.state.glow(), Some(ColorRole::Accent), "it still works");
+    assert_eq!(
+        w.comp.state.glow(),
+        Some(ColorRole::Accent),
+        "it still works"
+    );
     w.answers.store(true, Ordering::SeqCst);
     w.until("the answer", |w| !w.seen.lock().unwrap().2.is_empty());
 }
