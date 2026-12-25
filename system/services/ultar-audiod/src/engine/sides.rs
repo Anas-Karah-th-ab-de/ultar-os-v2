@@ -234,7 +234,8 @@ impl Engine {
         }
         self.place();
         self.outs.sides.retain(|s| {
-            wanted.contains(&s.id) || !(s.mix.is_empty() && (s.device.is_none() || s.queue.tail == 0))
+            let still = s.device.is_none() || s.queue.tail == 0;
+            wanted.contains(&s.id) || !(s.mix.is_empty() && still)
         });
     }
 

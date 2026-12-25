@@ -170,15 +170,20 @@ mod tests {
         let row: Vec<u8> = (0..16).flat_map(pair).collect();
         let yuy2 = [&raw::head(Kind::Yuy2, w, h)[..], &row.repeat(16)].concat();
         let light: Vec<u8> = (0..32).map(|x| if x < 16 { 81 } else { 235 }).collect();
-        let colour: Vec<u8> = (0..16).flat_map(|x| if x < 8 { [90, 240] } else { [128, 128] }).collect();
-        let nv12 = [&raw::head(Kind::Nv12, w, h)[..], &light.repeat(16), &colour.repeat(8)].concat();
+        let colour: Vec<u8> = (0..16)
+            .flat_map(|x| if x < 8 { [90, 240] } else { [128, 128] })
+            .collect();
+        let head = raw::head(Kind::Nv12, w, h);
+        let nv12 = [&head[..], &light.repeat(16), &colour.repeat(8)].concat();
         for picture in [yuy2, nv12] {
             let jpeg = complete(&picture).unwrap();
             assert_eq!(ultar_mjpeg::with_tables(&jpeg).as_deref(), Some(&jpeg[..]), "complete");
             let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&jpeg[..]));
             let rgb = decoder.decode().unwrap();
             assert_eq!(decoder.dimensions(), Some((32, 16)));
-            let at = |x: usize, y: usize| <[u8; 3]>::try_from(&rgb[(y * 32 + x) * 3..][..3]).unwrap();
+            let at = |x: usize, y: usize| {
+                <[u8; 3]>::try_from(&rgb[(y * 32 + x) * 3..][..3]).unwrap()
+            };
             let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 6);
             assert!(near(at(4, 8), [254, 0, 0]), "{:?}", at(4, 8));
             assert!(near(at(27, 3), [255, 255, 255]), "{:?}", at(27, 3));

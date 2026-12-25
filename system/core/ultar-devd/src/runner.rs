@@ -311,7 +311,12 @@ fn session_options(parsed: &DaemonArgs, runtime: &Runtime) -> Result<SessionOpti
 }
 
 /// The person cannot be asked about devices on USB4 ports: what waits stays closed, and `udevctl` can still allow it.
-fn nobody_asked(error: &ultar_bus::BusError, messages: &Messages, runtime: &Runtime, err: &mut dyn Write) {
+fn nobody_asked(
+    error: &ultar_bus::BusError,
+    messages: &Messages,
+    runtime: &Runtime,
+    err: &mut dyn Write,
+) {
     runtime.logger().log(Level::Warn, "devd.asking_failed");
     let detail = error.to_string();
     log(err, &messages.t_args("devd.daemon.asking-failed", &[("a", Arg::Str(&detail))]));

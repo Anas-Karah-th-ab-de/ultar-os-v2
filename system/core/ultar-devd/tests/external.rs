@@ -15,10 +15,13 @@ use ultar_bus::messages::device_external::{
 use ultar_bus::messages::device_service::{RefusalKind, Shutdown};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{
-    Dismiss, Invoked, InvokedHint, NoteOutcome, NoteReply, Post, PostReply, TakeInvoked, TakeInvokedReply,
+    Dismiss, Invoked, InvokedHint, NoteOutcome, NoteReply, Post, PostReply, TakeInvoked,
+    TakeInvokedReply,
 };
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::{Broker, BusError, Client, ClientOptions, FixedIdentity, Identity, Policy, Text, TextArg};
+use ultar_bus::{
+    Broker, BusError, Client, ClientOptions, FixedIdentity, Identity, Policy, Text, TextArg,
+};
 use ultar_devd::daemon::Daemon;
 
 const WAIT: Duration = Duration::from_secs(30);
@@ -168,7 +171,8 @@ fn a_yes_reaches_the_kernel_and_only_from_an_unlocked_screen() {
     d.kernel_was_told(&format!("forbid {DOCK}\n"));
     let nobody = AllowExternal { id: "0000000000000009".into() };
     let refused = d.bus.call(&nobody, WAIT).unwrap().refused.unwrap();
-    assert_eq!((refused.kind, refused.reason), (RefusalKind::UnknownDevice, Text::key("devd.error.external-unknown")));
+    assert_eq!(refused.kind, RefusalKind::UnknownDevice);
+    assert_eq!(refused.reason, Text::key("devd.error.external-unknown"));
     d.bus.call(&Shutdown {}, WAIT).unwrap();
     d.daemon.join().unwrap().unwrap();
 }
@@ -185,7 +189,8 @@ fn a_question_goes_when_the_device_is_pulled() {
     d.kernel_says(&format!("device {DOCK} waits 8087:5786 1 Example Dock\n"));
     let note = d.question();
     d.pressed(note, "deny");
-    d.kernel_says(&format!("device {DOCK} waits 8087:5786 1 Example Dock\ndevice 00000000000000aa on 1:1 3 \n"));
+    let dock = format!("device {DOCK} waits 8087:5786 1 Example Dock\n");
+    d.kernel_says(&(dock + "device 00000000000000aa on 1:1 3 \n"));
     assert!(d.asked.recv_timeout(QUIET).is_err());
     assert!(!d.state.join("external.toml").exists());
     d.bus.call(&Shutdown {}, WAIT).unwrap();

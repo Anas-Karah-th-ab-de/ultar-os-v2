@@ -113,10 +113,7 @@ impl Queue {
 
     /// The card took `buf` (stereo).
     fn gave(&mut self, dev: &mut dyn Device, buf: &[f32]) {
-        let mono: Vec<f32> = buf
-            .chunks_exact(2)
-            .map(|f| (f[0] + f[1]) / 2.0)
-            .collect();
+        let mono: Vec<f32> = buf.chunks_exact(2).map(|f| (f[0] + f[1]) / 2.0).collect();
         self.reference.extend(&mono);
         self.frames += mono.len() as u64;
         if let Some(p) = Some(dev).filter(|_| self.tells).and_then(|d| d.position_own()) {

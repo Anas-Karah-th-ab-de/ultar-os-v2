@@ -150,7 +150,10 @@ impl External {
     }
 
     fn save(&self) -> std::io::Result<()> {
-        let device = self.allowed.iter().map(|(id, name)| SavedDevice { id: id.clone(), name: name.clone() });
+        let device = self.allowed.iter().map(|(id, name)| SavedDevice {
+            id: id.clone(),
+            name: name.clone(),
+        });
         let saved = Saved { format: 1, device: device.collect() };
         let text = toml::to_string(&saved).map_err(std::io::Error::other)?;
         let dir = self.file.parent().unwrap_or(Path::new("/"));
@@ -174,7 +177,9 @@ impl External {
             }
             state.is_some()
         });
-        let new = |d: &&ExternalDevice| d.state == ExternalState::Waiting && !self.asked.contains_key(&d.id);
+        let new = |d: &&ExternalDevice| {
+            d.state == ExternalState::Waiting && !self.asked.contains_key(&d.id)
+        };
         let ask = seen.iter().filter(new).cloned().collect();
         let changed = seen != self.seen;
         self.seen = seen;
@@ -232,7 +237,7 @@ impl External {
         if own_id(id) {
             self.allowed.insert(id.to_owned(), device.name);
             // it works now; without the file only until the next start
-            self.save().map_err(|_| refuse(RefusalKind::SystemUnreadable, "devd.error.external-not-kept"))?;
+            self.save().map_err(|_| not_kept())?;
         }
         Ok(())
     }
@@ -251,10 +256,18 @@ impl External {
         // it stays plugged in and waits again: that was just answered
         self.asked.insert(id.to_owned(), None);
         if self.allowed.remove(id).is_some() {
-            self.save().map_err(|_| refuse(RefusalKind::SystemUnreadable, "devd.error.external-not-kept"))?;
+            self.save().map_err(|_| not_kept())?;
         }
         Ok(())
     }
+}
+
+/// The yes or no counts now, but could not be written down for the next start.
+fn not_kept() -> Refusal {
+    refuse(
+        RefusalKind::SystemUnreadable,
+        "devd.error.external-not-kept",
+    )
 }
 
 #[cfg(test)]

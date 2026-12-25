@@ -132,7 +132,8 @@ fn taking_a_yes_back_waits_for_open_files_and_asks_nothing() {
     e.look();
     kernel.0.lock().unwrap().in_use = true;
     let no = e.forbid(DISK).unwrap_err();
-    assert_eq!((no.kind, no.reason.key.as_str()), (RefusalKind::WrongPhase, "devd.error.external-in-use"));
+    assert_eq!(no.kind, RefusalKind::WrongPhase);
+    assert_eq!(no.reason.key, "devd.error.external-in-use");
     assert_eq!(states(&e), [(DISK.into(), ExternalState::On)]);
     kernel.0.lock().unwrap().in_use = false;
     e.forbid(DISK).unwrap();
@@ -156,7 +157,9 @@ fn a_port_is_allowed_only_for_what_is_there_now() {
     let mut e = External::with(Box::new(kernel.clone()), &dir);
     kernel.plug("00:07.0", "");
     let c = e.look();
-    assert_eq!((c.ask[0].id.as_str(), &c.ask[0].hardware, c.ask[0].name.as_str()), ("00:07.0", &None, ""));
+    let asked = &c.ask[0];
+    assert_eq!((asked.id.as_str(), asked.name.as_str()), ("00:07.0", ""));
+    assert_eq!(asked.hardware, None);
     e.allow("00:07.0").unwrap();
     e.look();
     assert_eq!(states(&e), [("00:07.0".into(), ExternalState::On)]);
@@ -185,10 +188,12 @@ fn a_broken_file_allows_nobody_and_a_full_list_stays_full() {
 
 #[test]
 fn the_kernels_lines_are_read_and_nothing_else() {
-    let text = "pcie ask\nallowed 0000000000000001\ndevice 0000000000000001 on 8087:5786 301 A name  with  spaces\n\
+    let text = "pcie ask\nallowed 0000000000000001\n\
+                device 0000000000000001 on 8087:5786 301 A name  with  spaces\n\
                 device 0000000000000002 gone 1:1 1 x\ndevice\nport 00:07.0 waits \nlog port 1 waits\n";
     let d = read(text);
     assert_eq!(d.len(), 2);
-    assert_eq!((d[0].name.as_str(), d[0].hardware.as_deref()), ("A name  with  spaces", Some("8087:5786")));
+    assert_eq!(d[0].name, "A name  with  spaces");
+    assert_eq!(d[0].hardware.as_deref(), Some("8087:5786"));
     assert_eq!((d[1].id.as_str(), d[1].state), ("00:07.0", ExternalState::Waiting));
 }

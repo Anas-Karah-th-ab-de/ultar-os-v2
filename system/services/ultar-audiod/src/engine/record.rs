@@ -55,8 +55,9 @@ impl Engine {
             return;
         };
         self.measure(&mic48);
-        let echo = self.recorders().any(|c| {
-            matches!(&c.phase, Phase::Open(o) if o.rec.as_ref().is_some_and(|r| r.wants_echo_path()))
+        let echo = self.recorders().any(|c| match &c.phase {
+            Phase::Open(o) => o.rec.as_ref().is_some_and(|r| r.wants_echo_path()),
+            _ => false,
         });
         let (mut m16, mut f16, mut paired) = (Vec::new(), Vec::new(), false);
         if echo || !self.echo.bus_users.is_empty() {

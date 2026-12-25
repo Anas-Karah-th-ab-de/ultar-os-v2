@@ -55,7 +55,12 @@ pub struct Asker {
 }
 
 /// Hands everything on `topic` to the daemon's loop until the connection ends.
-fn follow(client: &Client, topic: &str, out: Sender<RawEvent>, bell: Arc<Bell>) -> Result<(), BusError> {
+fn follow(
+    client: &Client,
+    topic: &str,
+    out: Sender<RawEvent>,
+    bell: Arc<Bell>,
+) -> Result<(), BusError> {
     let events = client.subscribe_pattern(topic)?;
     std::thread::spawn(move || loop {
         let more = match events.recv() {
@@ -159,13 +164,19 @@ impl Daemon {
                 continue;
             }
             let done = !yes || self.external.allow(&id).is_ok();
-            self.log_external(if yes { "devd.external_allowed" } else { "devd.external_denied" }, &id, done);
+            let event = if yes {
+                "devd.external_allowed"
+            } else {
+                "devd.external_denied"
+            };
+            self.log_external(event, &id, done);
         }
     }
 
     pub(crate) fn log_external(&self, event: &'static str, id: &str, done: bool) {
         let level = if done { Level::Info } else { Level::Warn };
-        self.logger.emit(Record::new(level, event).id_or_invalid("device", id).count("done", u64::from(done)));
+        let record = Record::new(level, event).id_or_invalid("device", id);
+        self.logger.emit(record.count("done", u64::from(done)));
     }
 }
 

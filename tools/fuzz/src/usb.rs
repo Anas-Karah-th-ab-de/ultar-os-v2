@@ -153,7 +153,8 @@ fn transfers(items: &[(u8, &[u8])]) {
         }
         if control & 0x20 != 0 {
             // another picture format is chosen in the middle of a stream
-            let kind = [uvc::Kind::Mjpeg, uvc::Kind::Yuy2, uvc::Kind::Nv12][usize::from(control >> 6) % 3];
+            let kinds = [uvc::Kind::Mjpeg, uvc::Kind::Yuy2, uvc::Kind::Nv12];
+            let kind = kinds[usize::from(control >> 6) % 3];
             frames.begin(kind, (u16::from(control & 0x1f) * 2, 16));
         }
         frames.put(b, control & 2 == 0);
