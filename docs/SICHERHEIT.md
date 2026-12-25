@@ -93,9 +93,9 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-141 | niedrig | Beendete Kindprozesse eines Programms, das sie ignoriert, bleiben in der Prozessliste | 3.31 |
 | N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-143 | niedrig | Untertitel als Bild haben keine gemeinsame Grenze der Rechenzeit | 9.17 |
-| N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | – |
+| N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 124 weitere Befunde (N-25 bis N-148), 34 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 125 weitere Befunde (N-25 bis N-149), 34 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -103,15 +103,18 @@ ersetzt das nicht. Die schwersten:
 - Eingebaute Linux-Programme bekamen Dateien anderer Apps und Personen in ihre Zelle (N-82).
 - „Schwärzen“ im PDF ließ Geschwärztes in der Datei (N-97).
 - Die automatische Aktualisierung lief auf ausgelieferten Systemen nie (N-127), und ein unberührtes Gerät sperrte sich nicht (N-123).
-- Ein Programm konnte Dateien anderer freigeben, indem es im richtigen Augenblick einen Ordner gegen eine Datei tauschte (N-147).
+- Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-137 bis N-143 und N-148; für N-144 und N-145 steht der Lauf der Behebung aus. N-46 ist behoben, aber nicht ausgerollt; N-52 ist
-hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät. **Die ausgelieferte
-Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 37 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
+Offen sind N-137 bis N-140, N-142, N-143 und N-148; Behebungen für N-141, N-144, N-145 und N-149 sind geschrieben, aber noch nicht eingebaut. N-46 ist
+behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
+der Lauf am Gerät.
+
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 38 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,
-N-06 Verfügbarkeit bei verändertem Startmenü, N-13 kein Firmware-Kennwort am Prüfgerät. Für Kundengeräte ist N-13 neu zu entscheiden.
+N-06 Verfügbarkeit bei verändertem Startmenü, N-13 kein Firmware-Kennwort am Referenzgerät. Für Kundengeräte ist N-13 neu zu entscheiden.
 Vorläufig hingenommen (Arbeitssitzung, 25.12.2026, änderbar): N-52, zwei Abhängigkeiten, die niemand mehr betreut.
 
 Behobene Befunde mit Nachweis: [archiv/security/VULNERABILITY-REGISTER.md](archiv/security/VULNERABILITY-REGISTER.md).
