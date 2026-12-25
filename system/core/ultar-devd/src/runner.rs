@@ -256,15 +256,10 @@ fn serve(
         Ok(access) => access,
         Err(detail) => return fail("devd.daemon.policy-rejected", &detail, err),
     };
-    let mut options = SessionOptions::named("ultar-devd");
-    options.connect_wait = BUS_WAIT;
-    // A stop while the broker is awaited ends the start at once, cleanly
-    // (review round 3, R3-S1).
-    options.stop = Some(runtime.lifecycle().clone());
-    options.token = match load_token(&parsed, runtime) {
-        Ok(token) => token,
+    let options = match session_options(&parsed, runtime) {
+        Ok(options) => options,
         // The key of the reason, never any part of the token.
-        Err(error) => return fail("devd.daemon.token-rejected", error.key(), err),
+        Err(key) => return fail("devd.daemon.token-rejected", key, err),
     };
     let bus_lost = |error: &ultar_bus::BusError, err: &mut dyn Write| {
         runtime.logger().log(Level::Error, "devd.bus_lost");
@@ -302,6 +297,17 @@ fn serve(
         Err(error) if !runtime.lifecycle().is_stopping() => bus_lost(&error, err),
         _ => stopped(messages, runtime, err),
     }
+}
+
+/// How the service connects to the broker; `Err`: the key of the reason its token is not usable.
+fn session_options(parsed: &DaemonArgs, runtime: &Runtime) -> Result<SessionOptions, &'static str> {
+    let mut options = SessionOptions::named("ultar-devd");
+    options.connect_wait = BUS_WAIT;
+    // A stop while the broker is awaited ends the start at once, cleanly
+    // (review round 3, R3-S1).
+    options.stop = Some(runtime.lifecycle().clone());
+    options.token = load_token(parsed, runtime).map_err(|error| error.key())?;
+    Ok(options)
 }
 
 /// The person cannot be asked about devices on USB4 ports: what waits stays closed, and `udevctl` can still allow it.

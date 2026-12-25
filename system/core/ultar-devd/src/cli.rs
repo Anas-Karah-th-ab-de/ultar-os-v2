@@ -354,19 +354,26 @@ pub fn execute(
             print_external(out, messages, &bus.call(&External {}, CALL_TIMEOUT)?);
             EXIT_OK
         }
-        Command::Consent { id, yes } => match consent(bus, id.clone(), *yes)? {
-            Some(refusal) => refused(out, messages, &refusal),
-            None => {
-                line(out, &messages.t("devd.cli.done"));
-                EXIT_OK
-            }
-        },
+        Command::Consent { id, yes } => {
+            print_consent(out, messages, consent(bus, id.clone(), *yes)?)
+        }
         Command::Shutdown => {
             bus.call(&Shutdown {}, CALL_TIMEOUT)?;
             line(out, &messages.t("devd.cli.shutdown"));
             EXIT_OK
         }
     })
+}
+
+/// The answer to a yes or no about a device on a port to the outside.
+fn print_consent(out: &mut dyn Write, messages: &Messages, refusal: Option<Refusal>) -> i32 {
+    match refusal {
+        Some(refusal) => refused(out, messages, &refusal),
+        None => {
+            line(out, &messages.t("devd.cli.done"));
+            EXIT_OK
+        }
+    }
 }
 
 /// The whole tool: parse, connect, execute. Returns the exit code.

@@ -194,6 +194,22 @@ struct EchoState {
 }
 
 impl EchoState {
+    fn new() -> Self {
+        EchoState {
+            reference: VecDeque::new(),
+            align: Align::default(),
+            mic16: Resampler::new(CARD_RATE, 16_000),
+            far16: Resampler::new(CARD_RATE, 16_000),
+            bus_users: Vec::new(),
+            bus_acc: Vec::new(),
+            mic_now: Vec::new(),
+            streams_now: Vec::new(),
+            level: level::Level::default(),
+            mic_off: false,
+            app_gain: Vec::new(),
+        }
+    }
+
     /// The card is another one, or gone: what it played no longer counts.
     fn forget(&mut self) {
         self.reference.clear();
@@ -242,19 +258,7 @@ impl Engine {
                 fresh: true,
                 tail: 0,
             },
-            echo: EchoState {
-                reference: VecDeque::new(),
-                align: Align::default(),
-                mic16: Resampler::new(CARD_RATE, 16_000),
-                far16: Resampler::new(CARD_RATE, 16_000),
-                bus_users: Vec::new(),
-                bus_acc: Vec::new(),
-                mic_now: Vec::new(),
-                streams_now: Vec::new(),
-                level: level::Level::default(),
-                mic_off: false,
-                app_gain: Vec::new(),
-            },
+            echo: EchoState::new(),
             mono: false,
             master: 1000,
             clips: HashMap::new(),

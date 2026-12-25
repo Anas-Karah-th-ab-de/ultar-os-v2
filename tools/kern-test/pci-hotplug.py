@@ -69,6 +69,14 @@ def pings(vm):
     return bool(re.search(r"(?m)^Antwort von 10\.0\.2\.2 in \d+ ms", vm.run("ping 10.0.2.2") or ""))
 
 
+def reaches(vm, seconds=10):
+    """The same within a while: a card that was just set up has its link a moment later (at once under KVM)."""
+    end = time.time() + seconds
+    while not (good := pings(vm)) and time.time() < end:
+        vm.read(0.5)
+    return good
+
+
 def disks(vm):
     return {name: int(number) for number, name in re.findall(r"(?m)^(\d+): (\S+?):? ", vm.run("platten") or "")}
 
@@ -169,7 +177,7 @@ def stecken():
             check(f"{kind}: put in and bound", plug(vm, f"{card},netdev=n1", 2))
             if kind == "e1000e":
                 vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-            check(f"{kind}: reaches the network", pings(vm))
+            check(f"{kind}: reaches the network", reaches(vm))
             name = re.search(r"eth\d+", vm.run("/bin/busybox ls /sys/class/net") or "")
             check(f"{kind}: is eth0", bool(name) and name.group(0) == "eth0")
             check(f"{kind}: pulled", pull(vm, 2))
@@ -197,7 +205,7 @@ def bruecke():
         vm.monitor("stop", "device_add pcie-pci-bridge,id=br,bus=rp3", "device_add e1000,id=c1,bus=br,addr=1,netdev=n1", "cont")
         check("a bridge and the card behind it are found", vm.read(20, re.compile(rb"\[devices\] \S+ added \(bound\)[\s\S]*\[devices\] \S+ added \(bound\)"), start))
         vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-        check("the card behind the bridge reaches the network", pings(vm))
+        check("the card behind the bridge reaches the network", reaches(vm))
         check("both are pulled", pull(vm, 3) and vm.all[start:].count(b" removed") == 2)
         clean(vm, "bruecke")
     finally:
@@ -215,7 +223,7 @@ def prozess():
             vm.run("treiberprozess /bin/ultar-netztreiber 8086:fffc -- --e1000")
             check(f"process, {how}: the driver is ready", "NETZPROZ-WARTE: ALLES OK" in (vm.run("/bin/netzproz warte 8086:fffc", 40) or ""))
             vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-            check(f"process, {how}: reaches the network", pings(vm))
+            check(f"process, {how}: reaches the network", reaches(vm))
             start = len(vm.all)
             if how == "button":
                 vm.monitor("device_del d1")
@@ -291,13 +299,13 @@ def freigabe():
         check("yes: taken", consent(vm, "allow 00:15.0"))
         check("yes: the card is set up and bound", vm.read(20, added, start) and passes(vm, at) and says(vm, "port 00:15.0 on"))
         vm.run("ipfest 10.0.2.15/24 10.0.2.2")
-        check("yes: it reaches the network", pings(vm))
+        check("yes: it reaches the network", reaches(vm))
         start = len(vm.all)
         check("no: the card is let go of", consent(vm, "forbid 00:15.0") and vm.read(15, re.compile(rb"\[devices\] \S+ removed"), start))
         vm.read(1.5)
         check("no: it waits again, nothing passes", says(vm, "port 00:15.0 waits") and not passes(vm, at))
         start = len(vm.all)
-        check("yes again: it is back", consent(vm, "allow 00:15.0") and vm.read(20, added, start) and pings(vm))
+        check("yes again: it is back", consent(vm, "allow 00:15.0") and vm.read(20, added, start) and reaches(vm))
         # the yes was for what was there
         check("pulled", pull(vm, 1) and not says(vm, "port 00:15.0 on"))
         start = len(vm.all)
@@ -354,7 +362,7 @@ def fehler():
             else:
                 check(f"{name}: nothing is started again", b"works again" not in vm.all[start:])
             vm.read(1)
-            check(f"{name}: the card works", pings(vm) or pings(vm))
+            check(f"{name}: the card works", reaches(vm))
         disk = [n for k, n in disks(vm).items() if k.startswith("vd")][-1]
         check("the drive reads before", read(vm, disk, 77))
         start = len(vm.all)
