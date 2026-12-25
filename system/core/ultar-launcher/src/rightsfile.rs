@@ -116,6 +116,11 @@ pub fn bus_identity(id: &str) -> String {
     format!("app.{id}")
 }
 
+/// The bus identity of the installed app `id`.
+pub(crate) fn app_identity(id: &crate::appid::AppId) -> String {
+    bus_identity(ultar_bus::messages::launcher::launcher_id(id.as_str()))
+}
+
 /// The broker's app map for `(uid, app id)` pairs of apps that declare bus
 /// access (`ultar-busd --app-map`): `uid = "app.<id>"`, sorted by uid.
 pub fn render_bus(apps: &[(u32, String)]) -> String {

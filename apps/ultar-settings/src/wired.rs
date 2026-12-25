@@ -10,12 +10,13 @@ use ultar_bus::messages::settings::{ItemInfo, ItemKind, PanelInfo, SettingValue}
 /// settings nothing follows yet.
 pub const SHOW_PLANNED: &str = "developer.show_planned_settings";
 
-/// The panels this rule applies to. Of the ten panels of the first seed, the displays and
-/// the account are followed by the display service and the account service as a whole; the
-/// other eight are checked row by row since 28.11.2026 (many of their rows only stored a
-/// value before – now each row either takes effect at once or says that it waits).
-pub const CHECKED_PANELS: [&str; 26] = [
+/// The panels this rule applies to. Of the ten panels of the first seed, the account is
+/// followed by the account service as a whole; the other nine are checked row by row (many of
+/// their rows only stored a value before – now each row either takes effect at once or says
+/// that it waits).
+pub const CHECKED_PANELS: [&str; 27] = [
     "network",
+    "display",
     "appearance",
     "date_time",
     "desktop_bar",
@@ -299,6 +300,26 @@ pub const WIRED: &[(&str, &str)] = &[
     ("bar.displays", "shell"),
     // the profile of each display (`display.<id>.color_profile`) is used or not
     ("colour.management", "displayd + compositor"),
+    // The arrangement of the displays, each one's picture, the night light; the compositor puts
+    // the windows back on a display that comes again (`state/homes.rs`).
+    ("display.mode", "displayd"),
+    ("display.mirror_displays", "displayd"),
+    ("display.single_display", "displayd"),
+    ("display.primary", "displayd"),
+    ("display.<id>.position_x", "displayd"),
+    ("display.<id>.position_y", "displayd"),
+    ("display.<id>.resolution", "displayd"),
+    ("display.<id>.scale", "displayd"),
+    ("display.<id>.refresh_rate", "displayd"),
+    ("display.<id>.orientation", "displayd"),
+    ("display.<id>.color_profile", "displayd + compositor"),
+    ("display.<id>.brightness", "displayd + compositor"),
+    ("display.night_light.enabled", "displayd + shell"),
+    ("display.night_light.schedule", "displayd"),
+    ("display.night_light.start", "displayd"),
+    ("display.night_light.end", "displayd"),
+    ("display.night_light.temperature", "displayd"),
+    ("display.remember_window_positions", "displayd + compositor"),
     // The search of the shell's overview (model/search.rs `Sources`, read at start and on
     // settings.changed); the characters come from the shell's own table (model/characters.rs),
     // the history is kept beside the shell per person (model/history.rs); off deletes it.
@@ -400,9 +421,14 @@ pub fn offer_what_works(panels: &mut [PanelInfo]) {
     }
 }
 
-/// `true` when changing `key` of `panel` has an effect in this version.
+/// `true` when changing `key` of `panel` has an effect in this version. (`display.<id>.scale` is
+/// the scale of every display.)
 pub fn takes_effect(panel: &str, key: &str) -> bool {
-    !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| *wired == key)
+    let named = |wired: &str| match wired.split_once("<id>") {
+        Some((before, after)) => key.starts_with(before) && key.ends_with(after),
+        None => key == wired,
+    };
+    !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| named(wired))
 }
 
 /// Whether the developer option [`SHOW_PLANNED`] is on in the listed `panels`.
