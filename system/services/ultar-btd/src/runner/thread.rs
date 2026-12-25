@@ -162,7 +162,7 @@ impl Thread {
             return false;
         };
         match u {
-            Up::Ready(ok) => s.ready = ok,
+            Up::Ready(ok) => (s.ready, s.unusable) = (ok, !ok),
             Up::BondsChanged => {
                 let _ = host.bonds.save(&self.bonds_file);
                 return false;

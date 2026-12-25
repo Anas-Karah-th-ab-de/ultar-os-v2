@@ -1,6 +1,7 @@
 //! The real `ultar-btd` on a machine tree without Bluetooth: it says so; the device
 //! calls answer "no device"; apps are refused. With a controller (the other end of a pseudo
-//! terminal): it sleeps while nobody wants anything (4.2b) and tells changes at once.
+//! terminal): it sleeps while nobody wants anything (4.2b), tells changes at once and can be
+//! switched off and on.
 
 use rustix::pty::{grantpt, openpt, ptsname, unlockpt, OpenptFlags};
 use rustix::termios::{tcgetattr, tcsetattr, OptionalActions};
@@ -100,6 +101,7 @@ fn without_bluetooth_the_service_says_so() {
 /// The commands a controller got, as opcodes.
 type Heard = Arc<Mutex<Vec<u16>>>;
 
+const RESET: u16 = 0x0C03;
 const READ_BD_ADDR: u16 = 0x1009;
 const LE_SET_SCAN_ENABLE: u16 = 0x200C;
 
@@ -218,6 +220,24 @@ fn an_idle_service_with_a_controller_wakes_less_than_once_a_second() {
     let took = r.state_is("scanning", |s| s.scanning);
     assert!(took < Duration::from_secs(3), "{took:?}");
     assert!(r.heard.lock().unwrap().contains(&LE_SET_SCAN_ENABLE));
+    assert_eq!(r.daemon.terminate(), Some(0));
+    drop(r.world);
+}
+
+/// The Ultar kernel has no radio switches: the service itself is the switch. Until 25.12.2026 it
+/// answered "no device", and Bluetooth could not be switched off.
+#[test]
+fn a_controller_without_a_radio_switch_is_switched_off_and_on() {
+    let mut r = with_controller("btswitch");
+    let set = |on| call(&r.shell, &Set { on }).unwrap().outcome;
+    assert_eq!(set(false), BtOutcome::Done);
+    r.state_is("off", |s| s.present && !s.on && !s.devices_supported);
+    let silenced = || r.heard.lock().unwrap().last() == Some(&RESET);
+    assert!(wait_until(WAIT, silenced), "nothing stays on the air");
+    let devices = call(&r.shell, &Devices {}).unwrap().outcome;
+    assert_eq!(devices, BtOutcome::NoDevice);
+    assert_eq!(set(true), BtOutcome::Done);
+    r.state_is("on again", |s| s.present && s.on && s.devices_supported);
     assert_eq!(r.daemon.terminate(), Some(0));
     drop(r.world);
 }

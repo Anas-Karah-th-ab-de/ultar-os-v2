@@ -151,6 +151,8 @@ pub struct DeviceView {
 pub struct Shared {
     /// The thread runs and the controller is set up.
     pub ready: bool,
+    /// The controller refused or did not answer: it cannot be used.
+    pub unusable: bool,
     /// The thread ended (transport gone).
     pub ended: bool,
     /// Scanning.

@@ -1,12 +1,13 @@
 //! The Bluetooth service: radio state and switch, and the host stack behind the bus.
 
-use crate::runner::{self, DeviceView, Question, Stack, Uinput};
+use crate::runner::{self, DeviceView, Question, Shared, Stack, Uinput};
 use crate::stack::bonds::Kind;
 use crate::stack::hci::Addr;
 use crate::stack::host::{Cmd, Config, Refusal};
 use crate::stack::smp::Ask;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::bluetooth::{
     BluetoothState, BtOutcome, BtReply, Connect, Device, DeviceKind, Devices, DevicesReply,
@@ -16,7 +17,7 @@ use ultar_bus::messages::bluetooth::{
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_hal::HalError;
-use ultar_hal_linux::rfkill::{RadioKind, Rfkill};
+use ultar_hal_linux::rfkill::{Radio, RadioKind, Rfkill};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{store, Bus, Service};
 
@@ -42,6 +43,8 @@ pub struct BtService {
     saved: Option<Saved>,
     last: Option<BluetoothState>,
     stack: Option<Stack>,
+    /// The snapshot of a stack switched off whose thread may still hold the controller.
+    closing: Option<Arc<Mutex<Shared>>>,
     next_try: Option<Instant>,
     pairing: Option<Pairing>,
     version_logged: bool,
@@ -97,6 +100,7 @@ impl BtService {
             bonds_file: state_dir.join("bonds"),
             last: None,
             stack: None,
+            closing: None,
             next_try: None,
             pairing: None,
             version_logged: false,
@@ -107,23 +111,37 @@ impl BtService {
         self.stack.as_ref().is_some_and(|s| s.snapshot().ready)
     }
 
+    /// The kernel's radio switches for Bluetooth. The Ultar kernel has none: there the service is
+    /// the switch, it opens the controller or silences and closes it.
+    fn radios(&self) -> Vec<Radio> {
+        let mut all = self.rfkill.radios();
+        all.retain(|r| r.kind == RadioKind::Bluetooth);
+        all
+    }
+
+    /// The radio is wanted on.
+    fn wanted(&self) -> bool {
+        self.saved.is_none_or(|s| s.on)
+    }
+
     /// The state as the kernel and the stack show it now.
     pub fn read(&self) -> BluetoothState {
-        let radios: Vec<_> = self
-            .rfkill
-            .radios()
-            .into_iter()
-            .filter(|r| r.kind == RadioKind::Bluetooth)
-            .collect();
+        let radios = self.radios();
         let snap = self
             .stack
             .as_ref()
             .map(|s| s.snapshot())
             .unwrap_or_default();
-        let present = !radios.is_empty() || snap.ready;
+        let switched_off = radios.is_empty() && !self.wanted();
+        // (a controller that is being set up is there, one that cannot be used is not)
+        let controller = match &self.stack {
+            Some(_) => !snap.unusable && !snap.ended,
+            None => switched_off && runner::present(&self.root),
+        };
+        let present = !radios.is_empty() || controller;
         BluetoothState {
             present,
-            on: present && radios.iter().all(|r| !r.soft && !r.hard),
+            on: present && !switched_off && radios.iter().all(|r| !r.soft && !r.hard),
             switch_off: radios.iter().any(|r| r.hard),
             connected: snap.devices.iter().filter(|d| d.connected).count().min(255) as u8,
             devices_supported: snap.ready,
@@ -148,7 +166,11 @@ impl BtService {
         if on && now.switch_off {
             return BtOutcome::SwitchOff;
         }
-        match self.rfkill.set(RadioKind::Bluetooth, !on) {
+        let switched = match self.radios().is_empty() {
+            true => Ok(()),
+            false => self.rfkill.set(RadioKind::Bluetooth, !on),
+        };
+        match switched {
             Ok(()) => {
                 self.saved = Some(Saved { on });
                 self.next_try = None;
@@ -161,8 +183,7 @@ impl BtService {
 
     /// There is a radio or a controller here.
     fn there(&self) -> bool {
-        let radio = |r: &ultar_hal_linux::rfkill::Radio| r.kind == RadioKind::Bluetooth;
-        self.rfkill.radios().iter().any(radio) || runner::present(&self.root)
+        !self.radios().is_empty() || runner::present(&self.root)
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
@@ -173,17 +194,30 @@ impl BtService {
         }
     }
 
-    /// Opens the controller when the radio may be on and none is open.
+    /// Opens the controller when the radio may be on and none is open; switched off, lets it go.
     fn keep_stack(&mut self, bus: &Bus<'_, Self>) {
+        if !self.wanted() {
+            if let Some(stack) = self.stack.take() {
+                self.closing = Some(stack.shared.clone());
+            }
+            (self.pairing, self.version_logged) = (None, false);
+            return;
+        }
         if self.stack.as_ref().is_some_and(|s| s.snapshot().ended) {
             self.stack = None;
             self.version_logged = false;
             bus.log(Record::new(Level::Warn, "btd.controller_gone"));
         }
-        let wanted = self.saved.is_none_or(|s| s.on);
-        if self.stack.is_some() || !wanted || self.next_try.is_some_and(|t| Instant::now() < t) {
+        if self.stack.is_some() || self.next_try.is_some_and(|t| Instant::now() < t) {
             return;
         }
+        // switched off and on again at once: the thread before still holds the controller and
+        // tells when it has ended
+        let ended = |s: &Arc<Mutex<Shared>>| s.lock().map_or(true, |s| s.ended);
+        if self.closing.as_ref().is_some_and(|s| !ended(s)) {
+            return;
+        }
+        self.closing = None;
         self.next_try = Some(Instant::now() + RETRY);
         let Some(t) = runner::open(&self.root) else {
             return;
@@ -445,7 +479,7 @@ impl Service for BtService {
     /// wanted on. Without a controller, or switched off, there is nothing to keep: a call, or
     /// a controller that is put in, starts the service again.
     fn in_use(&self) -> bool {
-        self.stack.is_some() || (self.saved.is_none_or(|s| s.on) && self.there())
+        self.stack.is_some() || (self.wanted() && self.there())
     }
 }
 
