@@ -4,12 +4,12 @@
 //! shell (`<state>/<person>/history.json`) is read at start and written when they change. The
 //! overview search offers matching entries as a group; choosing one runs it again.
 
-use super::apps::ShellWindow;
 use super::desk_files;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::launcher::FileUsed;
 use ultar_i18n::arabic;
+use ultar_surface::proto::ShellWindow;
 
 /// Most entries kept (the newest first; older ones fall out).
 pub const MAX_ENTRIES: usize = 20;
