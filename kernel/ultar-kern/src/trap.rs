@@ -7,10 +7,11 @@
 //! Aus Benutzerprogrammen: Systemaufruf (`syscall`), Zeitgeber, Ausnahmen → proc.rs entscheidet, ob das
 //! Programm weiterläuft, wartet oder ein anderes drankommt.
 
-use crate::arch;
 use core::arch::global_asm;
 
+mod stop;
 mod tore;
+pub use stop::{anchor, name, stop_details};
 pub use tore::{init, init_msrs, ultar_back, ultar_resume};
 
 /// Größe des Sicherungsbereichs: XSAVE-Standardformat für x87 + SSE + AVX (832 Byte) mit Reserve.
@@ -475,43 +476,6 @@ ultar_eintritt_ende:
 "#
 );
 
-/// After the stop message of a kernel exception: where the kernel image lies (run-time address of
-/// [`ultar_trap_rust`], to turn addresses into those of the built file) and the values on the stack
-/// that point into the kernel's code (the callers). Reads only mapped kernel stack: 64 words, never
-/// across a page end beyond the first.
-/// Run-time address of [`ultar_trap_rust`]: with it an address of the running kernel is turned into
-/// one of the built file.
-pub fn anchor() -> u64 {
-    ultar_trap_rust as *const () as usize as u64
-}
-
-pub fn stop_details(rip: u64, rsp: u64) {
-    let anchor = anchor();
-    crate::kprintln!("[stop] rip {rip:#x} anchor ultar_trap_rust {anchor:#x}");
-    let near = |a: u64| a.abs_diff(anchor) < (16 << 20);
-    if rsp < 0x1000 || rsp & 7 != 0 {
-        return;
-    }
-    // written piece by piece, without the heap: a panic before the heap is set up (or with the heap damaged)
-    // must still reach `bootslot::start_failed`; an allocation here panicked again until the stack ran over
-    crate::kprint!("[stop] callers:");
-    let end = ((rsp | 0xfff) + 1).min(rsp + 160 * 8);
-    let mut a = rsp;
-    while a < end {
-        // SAFETY: `a` lies in the page of the stack pointer the faulting kernel code ran on.
-        let v = unsafe { core::ptr::read_volatile(a as *const u64) };
-        if near(v) {
-            crate::kprint!(" {v:#x}");
-        }
-        a += 8;
-    }
-    crate::kprintln!("");
-}
-
-pub fn name(v: u64) -> &'static str {
-    crate::sprache::ausnahme_name(v)
-}
-
 /// Called by the return path right before user code runs again (see `apic::to_user`).
 #[no_mangle]
 extern "sysv64" fn ultar_to_user() {
@@ -520,16 +484,6 @@ extern "sysv64" fn ultar_to_user() {
     crate::apic::to_user();
     // an event this core reported and no wake pass since: a sleeping core runs one (proc/nap.rs)
     crate::proc::nap::to_user();
-}
-
-/// An exception in kernel mode that nothing catches: the kernel stop (`panik.rs`) with the exception line.
-fn kernel_fault(f: &TrapFrame, v: u64) -> ! {
-    let cr2 = arch::cr2();
-    crate::power::firmware_fehler();
-    crate::panik::eintritt();
-    crate::sprache::ausnahme_zeile(v, f.rip, f.rsp, Some(f.err), cr2);
-    stop_details(f.rip, f.rsp);
-    crate::panik::ende()
 }
 
 /// Entry from ring 3: the core and the accounting switch to the kernel, and the thread takes its
@@ -607,7 +561,7 @@ extern "sysv64" fn ultar_trap_rust(f: &mut TrapFrame) {
         v if f.from_user() => crate::proc::on_fault(f, v),
         13 if crate::arch::no_msr(f) => {}
         14 if crate::schutzprobe::catch(f) => {}
-        v => kernel_fault(f, v),
+        v => stop::kernel_fault(f, v),
     }
     if gone {
         crate::proc::quit_if_asked();

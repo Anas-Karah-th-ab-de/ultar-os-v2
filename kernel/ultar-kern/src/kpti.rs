@@ -133,7 +133,7 @@ pub fn geladen(eigen: bool) {
     let me = crate::percpu::me();
     me.sicht = u64::from(eigen);
     if !an() {
-        crate::arch::set_rsp0(me.id as usize, if eigen { me.eintritt_top } else { me.kstack_top });
+        crate::arch::set_rsp0(me.id as usize, if eigen { me.kpti.eintritt_top } else { me.kstack_top });
     }
 }
 
@@ -373,7 +373,7 @@ pub unsafe fn kern_an(cpu: usize) {
 #[inline]
 pub fn benutzer_tlb_veraltet() {
     if pcid() {
-        crate::percpu::me().benutzer_flush = 1;
+        crate::percpu::me().kpti.benutzer_flush = 1;
     }
 }
 
