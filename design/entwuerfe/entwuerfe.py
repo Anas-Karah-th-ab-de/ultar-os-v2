@@ -20,7 +20,7 @@ import actions as _actions
 from icons import I as _ICONS
 # The approved board scripts write their boards when imported: send that output to a throw-away folder.
 gen.ROOT = tempfile.mkdtemp(prefix='ultar-entwurf-')
-import b1, b3, b4, b5, b6, b7, b8, b9, b11
+import b1, b3, b4, b5, b6, b7, b8, b9, b11, b14
 from b2 import notif
 OUT = os.path.join(DRAFTS, 'project')
 gen.ROOT = OUT
@@ -48,7 +48,11 @@ NEW = {
     'installer.repair.confirm': ('Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched.', 'P5.7'),
 }
 import medien as _medien   # Welle 4: Editor, Drucken, PDF, Bilder, Kamera, Texterkennung, Medien
-NEW.update(_medien.NEW)
+import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger, Packen, Freigaben, „Dateien“ am Handy
+WAVE4 = [_medien, _dateien]
+for _m in WAVE4:
+    assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))
+    NEW.update(_m.NEW)
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
     _actions.ACTIONS[k] = (text, 'TAF-1 %s' % rowno)
@@ -61,9 +65,9 @@ for k, (d, meaning) in NEW_ICONS.items():
 
 META = {}   # board -> (OFFEN-PLAN rows, German description)
 # Boards drafted after the owner's approval of 21.12.2026: shown as drafts until he approves them.
-PENDING = {'InstallerRepair.dc.html'} | {n + '.dc.html' for n in _medien.BOARDS}
+PENDING = {'InstallerRepair.dc.html'} | {n + '.dc.html' for m in WAVE4 for n in m.BOARDS}
 def status_of(n):
-    if n[:-8] in _medien.BOARDS:
+    if any(n[:-8] in m.BOARDS for m in WAVE4):
         return _medien.STATUS + '; gebaut'
     return 'ENTWURF – Freigabe durch den Inhaber offen' if n in PENDING else 'freigegeben 21.12.2026, Umsetzung offen'
 def draft(name, theme='dark', rtl=True):
@@ -101,7 +105,8 @@ done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إص�
      f'<div style="display: flex; gap: {s4}; align-items: flex-start">{rdisk}{rside}</div>', sub('لن يُكتب شيء قبل تأكيدك في الملخّص.')),
      'P5.7', 'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)')
 
-_medien.draw(draft, done)
+for _m in WAVE4:
+    _m.draw(draft, done)
 
 # =====================================================================================================
 # checks, layout, click list, index
@@ -143,7 +148,7 @@ for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
     if n in PENDING:
-        wave4 = _medien.STATUS if n[:-8] in _medien.BOARDS else 'ENTWURF – Freigabe durch den Inhaber offen'
+        wave4 = _medien.STATUS if any(n[:-8] in m.BOARDS for m in WAVE4) else 'ENTWURF – Freigabe durch den Inhaber offen'
         s = s.replace('<title>', '<title>%s · ' % wave4, 1)
         s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe durch den inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
     else:
