@@ -180,8 +180,8 @@ fn device(o: &Options) -> Answer {
     if book.of(&key).is_none() {
         book.add(new.clone()).map_err(|e| e.to_string())?;
     }
-    let text = maker::issue(&line, &line_text, &new, |m| signer.sign(m))
-        .map_err(|e| e.to_string())?;
+    let text =
+        maker::issue(&line, &line_text, &new, |m| signer.sign(m)).map_err(|e| e.to_string())?;
     let kept = book.certificate(&new.serial);
     write_new(&kept.to_string_lossy(), &text, 0o644)?;
     hand_over(o, &roots, &text, "new")
