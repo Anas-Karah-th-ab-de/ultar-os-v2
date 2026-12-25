@@ -143,6 +143,10 @@ Jede weitere Runde kostet einen Zug rund eine Stunde; darum hört ein Lauf nicht
 - `testlauf.sh`: übersetzt eine Kiste nicht, startet `cargo test` keinen einzigen Test. Jetzt stehen dann alle Übersetzungsfehler da, und die Tests der
   übrigen Kisten laufen; was die kaputte braucht, steht als `not tested, it needs …` rot dabei.
 
+- **Lock-Dateien:** `tools/ci/sperrdateien.sh` (Job `gate`) verlangt, dass jede `Cargo.lock` des Baums zu ihrer `Cargo.toml` und den Kisten daneben passt. Eine neue
+  Abhängigkeit einer gemeinsamen Kiste ändert auch die Dateien der Arbeitsbereiche außerhalb (Browser-Engine, Server, Kern, Fuzzing); vergessen fiel das erst in
+  späteren Jobs auf, nacheinander.
+
 ### Protokolle
 
 `tools/ci/protokolle.sh` sammelt sie für das Artefakt (14 Tage). Ein rotes Tor liegt vollständig unter `tore/<TOR>/`: `ausgabe.txt` und
