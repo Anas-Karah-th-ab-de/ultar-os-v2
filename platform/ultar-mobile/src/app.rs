@@ -119,6 +119,8 @@ impl MobileApp {
     pub fn new(look: Look, size: Size, model: Mobile) -> Result<MobileApp, AppError> {
         let mut env = PaintEnv::new(look.lang, look.theme);
         env.scale = look.scale;
+        env.text_scale = look.text_scale.clamp(1.0, crate::look::MOST_TEXT);
+        env.high_contrast = look.high_contrast;
         let tr = crate::i18n::translator_or_keys(look.lang);
         let mut ui = Ui::new(env, look.mode, size, tr)?;
         let built = view::build(&mut ui, &model, view::Part::Full)?;

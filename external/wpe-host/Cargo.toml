@@ -26,6 +26,10 @@ ultar-hal-wpe = { path = "../../system/hal/ultar-hal-wpe" }
 # (safe calls of the HAL, no unsafe in the host)
 ultar-sys = { path = "../../system/hal/ultar-sys" }
 
+[dev-dependencies]
+# (examples/shot.rs: the language of what the gate says)
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+
 [features]
 default = []
 # Links WPE WebKit (through ultar-hal-wpe). Without it the crate builds and tests everywhere,

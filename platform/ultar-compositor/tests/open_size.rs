@@ -166,3 +166,56 @@ fn a_window_that_brings_its_own_size_is_placed_for_it() {
         assert!(frame.max_x() <= 1280 && frame.max_y() <= 800, "{frame:?}");
     }
 }
+
+/// A question of the system is as large as its program says it needs, in the middle: half of a
+/// window, which it was before, cut off the answers on 1280 × 800 (QEMU, 25.12.2026). It grows
+/// with a line more while it is shown, and never beyond the screen.
+#[test]
+fn a_system_dialog_is_as_large_as_its_question() {
+    const DIALOG: u32 = 816;
+    let mut table = RightsTable::default();
+    table.grant(DIALOG, Rights::SYSTEM_DIALOG);
+    let config = Config {
+        rights: table,
+        ..test_config()
+    };
+    let mut comp = compositor(config, &[(1280, 800)]);
+    let mut dialog = Peer::hello_as(&mut comp, DIALOG);
+    let s = SurfaceId(1);
+    dialog.send(&Request::CreateSurface {
+        surface: s,
+        role: Role::SystemDialog,
+    });
+    for (min, shown) in [
+        ((480, 430), (480, 430)),
+        ((480, 471), (480, 471)),
+        ((480, 200), (480, 200)),
+    ] {
+        dialog.send(&Request::SetSizeLimits {
+            surface: s,
+            min,
+            max: (0, 0),
+        });
+        dialog.pump(&mut comp);
+        dialog.draw(&mut comp, s, 0xffffff);
+        dialog.pump(&mut comp);
+        let w = &comp.state.windows[0];
+        assert!(w.secure && w.mapped);
+        assert_eq!((w.content().w, w.content().h), shown);
+        let (f, h) = (w.frame, 800);
+        assert!(
+            (f.x + f.w / 2 - 640).abs() <= 1 && (f.y + f.h / 2 - h / 2).abs() <= 1,
+            "{f:?}"
+        );
+    }
+    dialog.send(&Request::SetSizeLimits {
+        surface: s,
+        min: (4000, 4000),
+        max: (0, 0),
+    });
+    dialog.pump(&mut comp);
+    dialog.draw(&mut comp, s, 0xffffff);
+    dialog.pump(&mut comp);
+    let f = comp.state.windows[0].frame;
+    assert_eq!((f.x, f.y, f.w, f.h), (0, 0, 1280, 800));
+}

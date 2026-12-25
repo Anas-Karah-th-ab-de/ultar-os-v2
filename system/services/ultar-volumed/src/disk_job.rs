@@ -441,6 +441,7 @@ impl VolumeService {
             _ => (Level::Warn, "failed"),
         };
         bus.log(Record::new(level, "volumed.disk_changed").word("how", how));
+        self.learn_places_anew();
         self.scan(bus);
     }
 

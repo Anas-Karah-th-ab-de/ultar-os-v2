@@ -316,19 +316,17 @@ impl App {
             .name()
             .unwrap_or_else(|| tr.t("doc.untitled").into_owned());
         let zoom = (self.doc.zoom * 100.0).round() as u32;
-        let (w, z, p, n) = (
-            self.memo.words.1.to_string(),
-            zoom.to_string(),
-            page.to_string(),
-            pages.to_string(),
-        );
+        let words = i64::try_from(self.memo.words.1).unwrap_or(i64::MAX);
+        let words = Label::key_count("doc.status.words", "count", words);
+        let words = words.resolve(tr);
+        let (z, p, n) = (zoom.to_string(), page.to_string(), pages.to_string());
         let mut text = Label::key_with(
             "doc.status",
             &[
                 ("name", &name),
                 ("page", &p),
                 ("pages", &n),
-                ("words", &w),
+                ("words", &words),
                 ("zoom", &z),
             ],
         )

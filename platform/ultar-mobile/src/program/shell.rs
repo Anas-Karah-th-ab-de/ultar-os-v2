@@ -552,7 +552,7 @@ impl ShellProgram {
         let (nav, b) = self.new_tree(Size::new(w, metrics::nav()), Part::Nav)?;
         self.put(self.s.nav, nav, b);
         let (bg, b) = {
-            let mut ui = Ui::new(self.env, InputMode::Touch, self.screen, self.tr.clone())?;
+            let mut ui = self.empty_tree(self.screen)?;
             let built = view::build(&mut ui, &home, Part::Background)?;
             (ui, built)
         };

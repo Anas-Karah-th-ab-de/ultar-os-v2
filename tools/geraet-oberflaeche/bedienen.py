@@ -183,7 +183,9 @@ def esp(was, neben):
         if not b: raise Fehler("kein Bild " + was[2:])
         if not b.endswith(".jpg"): subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "datei", b, AUS + "/linse.jpg"], check=True); b = AUS + "/linse.jpg"
         was = "J " + pc(b)
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was], capture_output=True, timeout=90)
+    c = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was]
+    try: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)
+    except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
@@ -202,7 +204,7 @@ def schritte():
 def merke(name, muster, cmd):
     t = time.time()
     while True:
-        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen()))
+        m = re.search(muster, root(cmd)[1] if cmd else "\n".join(l[4] for l in zeilen() + tesseract_zeilen(foto(None))))
         if m: MERK[name] = m[1].strip(); return
         if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
         time.sleep(1)
@@ -229,7 +231,7 @@ def lauf(datei, marken):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")
                 rc, o = root(r, 600 if "sleep" in r or ".sh" in r else 120); o = o.strip()
-                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]) if o else ""))
+                sag(f"   {w} {r[:90]} -> rc {rc}" + ("\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-(90 if ".sh" in r else 12):]) if o else ""))
                 if w == "root!" and rc: raise Fehler(f"rc {rc}: {r[:60]}")
                 if muster and not re.search(muster, o): erg[ab] = "FEHLER"; sag(f"   FEHLER nicht gefunden: {muster}")
                 elif muster: sag(f"   ok {muster}")
@@ -270,6 +272,7 @@ def lauf(datei, marken):
             for g in ZIELE:
                 try: ziel(g); foto(f"{ab}-ABBRUCH" + ("" if len(ZIELE) == 1 else "-" + g))
                 except Exception as x: sag("   kein Foto:", x)
+    if WACH[-1] == "an": root("".join(f"usettings reset {k}; " for k in WACH[:-1]) + "true")
     sag("\n" + "\n".join(f"{v:8} {k}" for k, v in erg.items())); json.dump(erg, open(os.path.join(AUS, "ergebnis.json"), "w"))
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")
 if __name__ == "__main__":

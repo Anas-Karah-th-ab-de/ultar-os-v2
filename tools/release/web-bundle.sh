@@ -63,6 +63,7 @@ for t in patchelf readelf ${QEMU:+"$QEMU"} tar zstd; do command -v "$t" >/dev/nu
 fail() { echo "WEB-BUNDLE: ERROR ($*)" >&2; exit 1; }
 is_elf() { [ "$(head -c4 "$1" 2>/dev/null | od -An -c | tr -d ' ')" = '177ELF' ]; }
 
+out=$(realpath -m "$out") # (the loader names whole paths: with a relative folder every library counted as outside)
 rt="$out/runtime"; tree="$out/tree"; root="$tree$BUNDLE"
 rm -rf "$out"; mkdir -p "$rt" "$root"/{lib,libexec,share,etc/fonts}
 tar --zstd -xf "$runtime" -C "$rt" --no-same-owner --exclude='./dev/*' 2>/dev/null || tar --zstd -xf "$runtime" -C "$rt" --no-same-owner
@@ -147,6 +148,8 @@ cat > "$root/etc/fonts/fonts.conf" <<'XML'
   <alias binding="same"><family>Helvetica</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
   <alias binding="same"><family>Times New Roman</family><prefer><family>Noto Serif</family><family>DejaVu Serif</family></prefer></alias>
   <alias binding="same"><family>system-ui</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+  <!-- (the PC image links the system's emoji to share/fonts/emoji: tools/vm/make-vmware.sh) -->
+  <alias binding="same"><family>emoji</family><prefer><family>Noto Color Emoji</family></prefer></alias>
 </fontconfig>
 XML
 
