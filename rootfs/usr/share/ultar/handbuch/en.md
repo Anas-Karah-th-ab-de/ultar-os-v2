@@ -84,8 +84,6 @@ At the bottom (or at the top, as you set it) is the bar with pinned apps, the st
 
 In Arabic the whole interface runs from right to left.
 
-> Planned: the arrangement of the apps (order, favourites, folders) and the pinned apps of the bar survive a restart. Today they last only until the restart.
-
 ## shortcuts · Keyboard shortcuts
 <!-- such: shortcuts, keyboard, shortcut, hotkey, super key, windows key, key combination, screenshot, screen shot -->
 
@@ -123,9 +121,7 @@ Drag a window to the edge of the screen and it settles there (half or in a corne
 
 A click on the status area of the bar opens the quick settings: tiles for Wi-Fi, wired network, Bluetooth, airplane mode, VPN, mesh, night light, dark style, do not disturb, screenshot, lock, assistant and accessibility, plus sliders for volume and brightness. The arrow of a tile opens its list (Wi-Fi networks, Bluetooth devices, sound output).
 
-A click on the clock (or Super+N) shows calendar and notifications. There you switch "Do not disturb", clear single or all notifications (with undo) and see the events of a day. Banners stay while the pointer rests on them; Esc closes the newest.
-
-> Planned: creating, changing and deleting events. A calendar app is still missing for that; a click on an event says so.
+A click on the clock (or Super+N) shows calendar and notifications. There you switch "Do not disturb", clear single or all notifications (with undo) and see the events of a day. Banners stay while the pointer rests on them; Esc closes the newest. A click on an event opens it in the Calendar app; there you create new ones too.
 
 ## search · Search, calculator and characters
 <!-- such: search, find, calculator, calculate, emoji, character, symbol, command -->
@@ -366,6 +362,18 @@ Without a camera the app says so and tries again. If the camera is unplugged whi
 
 > Planned: sound in videos, choosing a second camera and zoom.
 
+## app-calendar · Calendar
+<!-- such: calendar, event, events, appointment, create event, series, repeat, reminder, invitation, ics, icalendar, birthday, month -->
+
+The calendar shows the month and beside it the events of the chosen day. "New event" creates one: title, start and end or all day, repetition, reminder, place and note.
+
+- A click on an event opens it; there you edit or delete it. "Undo" brings a deleted one back.
+- Series: when you edit or delete, the calendar asks whether you mean only this event or all of them.
+- Reminders come as a notification, also while the calendar is closed.
+- Files: "Files" › "Open a calendar file…" reads an .ics file, for example an invitation from an e-mail. You see first what is in it; it goes into the calendar only with "Apply". One event or all of them can be saved as a file the same way.
+
+The events lie on this device and belong to the person who is signed in. Times from another time zone are shown in yours.
+
 ## app-disks · Drives
 <!-- such: drives, disks, hard disk, usb, eject, format, storage space, partition, mount -->
 
@@ -433,7 +441,10 @@ You switch Wi-Fi in the quick settings; the arrow of the tile shows the networks
 
 - Wired network: plug in the cable, the address comes from the router (DHCP). Under Settings › Network a fixed IPv4 address can be set. If you do not confirm it within 15 seconds, the previous one comes back – so you cannot lock yourself out.
 - Airplane mode switches Wi-Fi, Bluetooth and mobile network off together.
-- VPN: import a WireGuard file (.conf) in Settings.
+- VPN: Settings › Network › VPN. "From a file" takes the WireGuard file (.conf) of your provider or company; one of the tunnels can be switched on.
+- Company or university: a Wi-Fi network that wants your name asks under Settings › Wi-Fi for method, name, password and server. The device signs in only with a server it can check. If the cable wants a sign-in too, set it up under Settings › Network.
+- Rules per network: what a network is for (internet, own devices only, reserve), whom it belongs to and whether it has a data limit is set under Settings › Network. Which networks an app may use stands under Settings › Apps.
+- Sharing the internet: Settings › Network › "Share the internet" opens a Wi-Fi network of its own for other devices. If the Wi-Fi card carries the internet itself, the device needs a cable for that.
 
 The helper switches Wi-Fi, Bluetooth and airplane mode when you ask ("Wi-Fi on"). If something does not work: section "No internet or Wi-Fi does not connect".
 

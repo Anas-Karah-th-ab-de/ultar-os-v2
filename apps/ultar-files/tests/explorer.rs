@@ -104,13 +104,13 @@ fn files_start_files_pin_and_files_recent() {
 #[test]
 fn without_a_file_history_the_start_page_keeps_only_the_pins() {
     let r = root();
-    let kept = "pin\tdocuments/مشاريع\nrecent\t5\tdocuments/عقد.docx\n";
+    let kept = "pin\tdocuments:مشاريع\nrecent\t5\tdocuments:عقد.docx\n";
     r.write("home/.ultar-files-start", kept.as_bytes());
     let (mut app, _) = app_of(&r);
     assert_eq!(app.state.sides.over.start.recent.len(), 1);
     app.state.sides.over.start = Start::load_as(&r.fs(), true);
     let text = std::fs::read_to_string(r.path("home/.ultar-files-start")).unwrap();
-    assert_eq!(text, "pin\tdocuments/مشاريع\n");
+    assert_eq!(text, "pin\tdocuments:مشاريع\n");
     app.state.selected = vec!["عقد.docx".into()];
     let items = app.built().items.unwrap();
     act(&mut app, items, ActionKind::MenuChosen(Command::Open.id()));
