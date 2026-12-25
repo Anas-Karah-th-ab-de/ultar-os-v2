@@ -20,6 +20,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod app;
+pub mod app_helper;
 pub mod app_home;
 pub mod app_mesh;
 pub mod click;

@@ -6,7 +6,7 @@
 use crate::model::assistant::Question;
 use crate::model::{Mobile, Screen};
 use ultar_bus::messages::account_local::LocalUsers;
-use ultar_bus::messages::agent::Progress;
+use ultar_bus::messages::agent::Answer;
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::model::ModelState;
@@ -22,7 +22,7 @@ pub struct Others {
     received: Option<TypedSubscription<FileReceived>>,
     models: Option<TypedSubscription<ModelState>>,
     about: Option<TypedSubscription<AskAbout>>,
-    helper: Option<TypedSubscription<Progress>>,
+    helper: super::bus_helper::HelperTopics,
     session: Option<TypedSubscription<SessionState>>,
     accounts: Option<TypedSubscription<LocalUsers>>,
 }
@@ -40,7 +40,7 @@ impl Others {
             received: client.subscribe().ok(),
             models: client.subscribe().ok(),
             about: client.subscribe().ok(),
-            helper: client.subscribe().ok(),
+            helper: super::bus_helper::HelperTopics::subscribe(client),
             session: client.subscribe().ok(),
             accounts: client.subscribe().ok(),
         }
@@ -77,10 +77,7 @@ impl Others {
             m.status.session.accounts = list.users.len();
             changed = true;
         }
-        while let Some(p) = next(&self.helper) {
-            changed |= m.status.assistant.question.progress(p);
-        }
-        changed
+        changed | self.helper.poll(m, tr)
     }
 }
 
@@ -99,20 +96,16 @@ pub fn ask_about(m: &mut Mobile, about: AskAbout, tr: &Translator) -> bool {
 /// The question's words (`section`: the id as data).
 pub const ASK_ABOUT: &str = "mobile.helper.ask_about";
 
-/// How long the helper may think about the handbook's question, and its model load before.
+/// How long the helper may think about a request of this phone, and its model load before.
 pub const HELPER: std::time::Duration =
     std::time::Duration::from_secs(120).saturating_add(ultar_bus::messages::llm::LOAD_TIME);
 
-/// Sends the handbook's question to the helper off the loop (a model thinks for seconds);
-/// `done` gets the answer (`None`: it could not be asked).
-pub fn ask(
-    client: Client,
-    text: String,
-    done: impl FnOnce(Option<ultar_bus::Text>) + Send + 'static,
-) {
+/// Sends a request to the helper off the loop (a model thinks for seconds); `done` gets the
+/// answer (`None`: it could not be asked).
+pub fn ask(client: Client, text: String, done: impl FnOnce(Option<Answer>) + Send + 'static) {
     std::thread::spawn(move || {
         let ask = ultar_bus::messages::agent::Ask::new(text);
-        done(client.call(&ask, HELPER).ok().map(|a| a.text));
+        done(client.call(&ask, HELPER).ok());
     });
 }
 

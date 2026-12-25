@@ -272,7 +272,7 @@ fn document_questions() -> Vec<(&'static str, Question)> {
     ]
 }
 
-/// The questions of the helper: what it is to forget, what it is about to do.
+/// The questions of the helper: one step of it, and forgetting what it keeps.
 fn helper_questions() -> Vec<(&'static str, Question)> {
     vec![
         (

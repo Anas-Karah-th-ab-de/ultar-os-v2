@@ -7,6 +7,8 @@ mod watched;
 
 use super::bus::Link;
 pub use super::person::run;
+use super::figure::Shape;
+use super::sheet::Sheet;
 use super::shown::Shown;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
 use crate::app::{apply_click, apply_swipe, Effect};
@@ -37,33 +39,35 @@ const TURN: Duration = Duration::from_millis(250);
 const SAMPLE: Duration = Duration::from_secs(5);
 
 /// The surfaces of the shell.
-#[derive(Debug, Clone, Copy)]
-struct Surfaces {
-    status: SurfaceId,
+#[derive(Debug)]
+pub(super) struct Surfaces {
+    pub(super) status: SurfaceId,
     nav: SurfaceId,
     home: SurfaceId,
-    sheet: Option<SurfaceId>,
+    pub(super) sheet: Option<Sheet>,
+    /// The helper's figure.
+    pub(super) figure: Option<Shape>,
     /// The pill while another device sees this screen, and where it begins (x).
     watched: Option<(SurfaceId, i32)>,
 }
 
 /// The running phone shell.
 pub struct ShellProgram {
-    host: Host<Shown>,
+    pub(super) host: Host<Shown>,
     /// The state (tests, diagnosis).
     pub model: Mobile,
-    env: PaintEnv,
-    tr: Translator,
+    pub(super) env: PaintEnv,
+    pub(super) tr: Translator,
     link: Option<Link>,
-    s: Surfaces,
-    built: BTreeMap<SurfaceId, Built>,
-    screen: Size,
+    pub(super) s: Surfaces,
+    pub(super) built: BTreeMap<SurfaceId, Built>,
+    pub(super) screen: Size,
     sampler: Sampler,
     sampled: Instant,
     /// Seconds east of UTC of the time zone (read again every minute).
     offset: i32,
     /// Where the person's arrangement of the home screen is kept.
-    home_file: Option<std::path::PathBuf>,
+    pub(super) home_file: Option<std::path::PathBuf>,
 }
 
 impl std::fmt::Debug for ShellProgram {
@@ -117,6 +121,7 @@ impl ShellProgram {
                 nav,
                 home,
                 sheet: None,
+                figure: None,
                 watched: None,
             },
             built: BTreeMap::new(),
@@ -176,6 +181,7 @@ impl ShellProgram {
         if changed {
             self.show()?;
         }
+        self.show_helper()?;
         self.host.draw()?;
         Ok(())
     }
@@ -304,6 +310,12 @@ impl ShellProgram {
                 true
             }
             ActionKind::DragEnded { delta, target } => self.drag_ended(id, (node, delta, target)),
+            ActionKind::TextChanged if Some(node) == built.ask => {
+                let text = self.host.view(id).and_then(|ui| ui.text(node).ok());
+                self.model.status.helper.typed(text.unwrap_or_default());
+                false
+            }
+            ActionKind::Submitted if Some(node) == built.ask => self.click(Click::HelperSend),
             ActionKind::Submitted if Some(node) == built.wifi_password => self.join(id),
             ActionKind::Activated if built.click(node) == Some(&Click::WifiJoin) => self.join(id),
             ActionKind::Closed if self.model.power_menu => {
@@ -332,6 +344,10 @@ impl ShellProgram {
     /// A drag on surface `id` ended: an app dropped on the home screen moves
     /// (`app_home::drop`), else a drag that means a click is that click.
     fn drag_ended(&mut self, id: SurfaceId, drag: (NodeId, Point, Option<NodeId>)) -> bool {
+        if self.s.figure.as_ref().is_some_and(|figure| figure.id == id) {
+            self.move_figure(drag.1);
+            return false;
+        }
         let Some(built) = self.built.get(&id) else {
             return false;
         };
@@ -369,7 +385,7 @@ impl ShellProgram {
         }
         // A device of the choice is a card of the radio group, not a node of its own.
         if let Click::MeshChoose(i) = click {
-            let sheet = self.s.sheet?;
+            let sheet = self.s.sheet?.id;
             self.built.get(&sheet)?.targets?;
             let mut cards: Vec<_> = self
                 .host
@@ -388,7 +404,7 @@ impl ShellProgram {
             ));
         }
         let order = [
-            self.s.sheet,
+            self.s.sheet.map(|sheet| sheet.id),
             Some(self.s.status),
             Some(self.s.nav),
             Some(self.s.home),
@@ -398,7 +414,7 @@ impl ShellProgram {
                 continue;
             };
             let r = self.host.view(id)?.rect(node)?;
-            let dy = if Some(id) == self.s.sheet {
+            let dy = if self.s.sheet.is_some_and(|sheet| sheet.id == id) {
                 metrics::status()
             } else if id == self.s.nav {
                 self.screen.h - metrics::nav()
@@ -426,6 +442,9 @@ impl ShellProgram {
 
     /// Carries out a click; `true` when the model changed.
     pub fn click(&mut self, click: Click) -> bool {
+        if let Click::HelperExample(i) = click {
+            return crate::app_helper::example(&mut self.model, i, &self.tr);
+        }
         let mut effects = Vec::new();
         let per = view::per_page(self.screen.h);
         let changed = apply_click(&mut self.model, click, per, &mut effects);
@@ -478,15 +497,6 @@ impl ShellProgram {
         }
     }
 
-    fn new_tree(&self, size: Size, part: Part) -> Result<(Ui, Built), ProgramError> {
-        let mut ui = Ui::new(self.env, InputMode::Touch, size, self.tr.clone())?;
-        let built = view::build(&mut ui, &self.model, part)?;
-        if let Some(field) = built.search {
-            ui.focus(field)?;
-        }
-        Ok((ui, built))
-    }
-
     /// The person's look (`ultar-look`) for every surface built from now on; the theme tile
     /// shows the theme in effect.
     fn follow_look(&mut self) {
@@ -520,53 +530,6 @@ impl ShellProgram {
         self.show_watched()
     }
 
-    fn show_sheet(&mut self) -> Result<(), ProgramError> {
-        let open = matches!(
-            self.model.screen,
-            Screen::Quick
-                | Screen::Recents
-                | Screen::Search
-                | Screen::Mesh
-                | Screen::Apps
-                | Screen::Folder
-                | Screen::Helper
-        );
-        let size = Size::new(
-            self.screen.w,
-            (self.screen.h - metrics::status() - metrics::nav()).max(1.0),
-        );
-        match (open, self.s.sheet) {
-            (true, sheet) => {
-                let (ui, b) = self.new_tree(size, Part::Body)?;
-                let ui = Shown::new(ui, &b);
-                let id = match sheet {
-                    Some(id) => {
-                        self.host.replace(id, ui, Some(size));
-                        id
-                    }
-                    None => {
-                        let role = Role::Popup {
-                            parent: self.s.status,
-                            x: 0,
-                            y: metrics::status() as i32,
-                        };
-                        let config = WindowConfig::with_role(role, "", false);
-                        self.host.open(&config, ui, Some(size))?
-                    }
-                };
-                self.s.sheet = Some(id);
-                self.built.insert(id, b);
-            }
-            (false, Some(id)) => {
-                self.host.close(id)?;
-                self.built.remove(&id);
-                self.s.sheet = None;
-            }
-            (false, None) => {}
-        }
-        Ok(())
-    }
-
     fn put(&mut self, id: SurfaceId, ui: Ui, built: Built) {
         self.host.replace(id, Shown::new(ui, &built), None);
         self.built.insert(id, built);
@@ -579,6 +542,8 @@ fn first_model(options: &Options) -> (Mobile, Option<std::path::PathBuf>) {
     let mut model = Mobile::default();
     let file = crate::model::home::file(options.state.as_deref(), options.user.as_deref());
     model.restore_home(file.as_deref());
+    let figure = crate::model::helper::figure_file(file.as_deref());
+    model.status.helper.figure.at = figure.and_then(|f| crate::model::helper::load_figure(&f));
     model.unlocked();
     model.hardware.torch = false;
     (model, file)

@@ -3,6 +3,7 @@
 //! (`ultar_surface::proto::HelperSign`); the figure is a popup of a panel.
 
 use std::collections::BTreeMap;
+use ultar_bus::messages::voice::Phase;
 use ultar_surface::proto::Glow;
 use ultar_ui::geom::Size;
 use ultar_ui::widgets::FIGURE_EDGE;
@@ -30,9 +31,14 @@ impl Glowing {
         self.hidden = !on;
     }
 
-    /// What voice control does now.
-    pub fn set_voice(&mut self, voice: Glow) {
-        self.voice = voice;
+    /// What voice control does now (`voice.state`): it records a request, or writes it down;
+    /// waiting for the wake word is no glow.
+    pub fn set_voice(&mut self, phase: Phase) {
+        self.voice = match phase {
+            Phase::Recording => Glow::Listens,
+            Phase::Thinking => Glow::Works,
+            _ => Glow::Off,
+        };
     }
 
     /// The request `id` of the helper runs, or ended.
@@ -138,11 +144,11 @@ mod tests {
         g.request(7, false, 6);
         assert_eq!(g.change(false, 7), Some(Glow::Off));
         // the person speaks: listening goes before working
-        g.set_voice(Glow::Listens);
+        g.set_voice(Phase::Recording);
         assert_eq!(g.at(true, 8), Glow::Listens);
-        g.set_voice(Glow::Works);
+        g.set_voice(Phase::Thinking);
         assert_eq!(g.at(false, 9), Glow::Works);
-        g.set_voice(Glow::Off);
+        g.set_voice(Phase::Listening);
         // the helper died while it worked: the glow does not stay for good
         g.request(8, true, 10);
         assert_eq!(g.at(false, 10 + FORGOTTEN_MS - 1), Glow::Works);
