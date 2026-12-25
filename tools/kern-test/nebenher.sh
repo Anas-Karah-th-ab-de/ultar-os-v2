@@ -31,7 +31,8 @@ mke2fs -q -t ext4 "$W/daten.ext4" 96M
 python3 tools/kern-test/gptimg.py "$W/daten.img" "ultar-data:linux:$W/daten.ext4"
 lauf "slow disk" platte PAUSE="$PAUSE" STEHT="/bin/grossdatei sperre /data" \
   QARGS="-drive file=$W/daten.img,if=none,id=c,$SLOW -device virtio-blk-pci,drive=c -nic user,model=virtio-net-pci"
-truncate -s 96M "$W/stick.img"; mkfs.fat -F 32 "$W/stick.img" > /dev/null
+# (4 KiB clusters, as sticks have at least: with 512 bytes the table of this file alone is 400 KB, written at its end in one go)
+truncate -s 1G "$W/stick.img"; mkfs.fat -F 32 -s 8 "$W/stick.img" > /dev/null
 lauf "slow stick" stick PAUSE="$PAUSE" STEHT="/bin/grossdatei sperre /media/usb1-0" TASTATUR=/dev/input/event2 \
   NEBENBEI="device_add usb-redir,bus=x1.0,chardev=stumm" \
   QARGS="-device qemu-xhci,id=x1 -drive file=$W/stick.img,if=none,id=c,$SLOW -device usb-storage,bus=x1.0,drive=c -chardev socket,id=stumm,path=$W/stumm
