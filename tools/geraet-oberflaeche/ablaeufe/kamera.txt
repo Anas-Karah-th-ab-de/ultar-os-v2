@@ -8,15 +8,44 @@ esp U 1
 pause 5
 root? kamera-voll :: ls /dev/ultar/
 root? KAMERA: ALLES OK :: /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
-== 7.10a „Immer“ zurücknehmen, neu fragen, geben
+== 7.10a „Immer“ für die Kamera geben und zurücknehmen
 app settings settings://apps
 warte Installierte Apps :: 20
 foto apps
-lies
-rolle 0.6 0.6 10
-pause 1
-foto apps2
-lies
+klick Kamera verwenden @690,-10
+pause 2
+foto aus
+root cat /data/ultar/camerad/people/*/apps; true
+app camera
+warte Immer erlauben :: 15
+foto dialog
+klick Immer erlauben
+warte PRUEFGERAET :: 20
+root? ^camera$ :: cat /data/ultar/camerad/people/*/apps
+neu
+app camera
+warte PRUEFGERAET :: 20
+fehlt Einmal erlauben
+foto ohne-frage
+app settings settings://apps
+warte Installierte Apps :: 20
+klick Kamera verwenden @690,-10
+pause 2
+foto zurueck
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
+neu
+app camera
+warte Einmal erlauben :: 15
+foto wieder-gefragt
+klick Ablehnen
+warte Die Kamera ist nicht erlaubt :: 10
+foto abgelehnt
+neu
+app camera
+warte Einmal erlauben :: 15
+klick Einmal erlauben
+warte PRUEFGERAET :: 20
+root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg
 == 9.11 Foto mit Zoom und Selbstauslöser, Galerie
 esp J 0
 app camera
