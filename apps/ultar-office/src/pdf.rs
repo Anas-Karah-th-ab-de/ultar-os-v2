@@ -71,6 +71,15 @@ pub struct OutlineItem {
     pub level: u8,
 }
 
+/// Ein Lesezeichen, wie es in der Datei steht.
+pub(crate) struct Bookmark {
+    pub id: hayro::hayro_syntax::object::ObjectIdentifier,
+    /// Zielseite ab 0; `None`: das Ziel steht nicht im Lesezeichen selbst.
+    pub page: Option<usize>,
+    pub title: String,
+    pub level: u8,
+}
+
 /// Ein Wort einer Seite mit seinem Rahmen in PDF-Punkten (Ursprung unten links, y nach oben).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Word {
@@ -265,18 +274,26 @@ impl PdfDoc {
 
     /// Gliederung (Lesezeichen) in Lesereihenfolge: Zielseite, Titel und Tiefe; Unterpunkte
     /// stehen hinter ihrem Elternpunkt. Leer, wenn das Dokument keine Gliederung hat oder sie
-    /// nicht lesbar ist (höchstens 2000 Einträge, Schleifen enden damit).
+    /// nicht lesbar ist (höchstens 2000 Einträge).
     pub fn outline(&self) -> Vec<OutlineItem> {
-        use hayro::hayro_syntax::object::{Dict, ObjectIdentifier};
         const MAX_ITEMS: usize = 2000;
+        let items = self.bookmarks(MAX_ITEMS).into_iter();
+        let item = |b: Bookmark| OutlineItem {
+            page: b.page.unwrap_or(0),
+            title: b.title,
+            level: b.level,
+        };
+        items.map(item).collect()
+    }
+
+    /// Die ersten `most` Lesezeichen. Jedes Objekt wird einmal gelesen: eine Gliederung, die im
+    /// Kreis führt, endet damit.
+    pub(crate) fn bookmarks(&self, most: usize) -> Vec<Bookmark> {
+        use hayro::hayro_syntax::object::{Dict, ObjectIdentifier, String as Text};
         let xref = self.pdf.xref();
-        let Some(root) = xref.get::<Dict<'_>>(xref.root_id()) else {
-            return Vec::new();
-        };
-        let Some(outlines_ref) = root.get_ref(b"Outlines") else {
-            return Vec::new();
-        };
-        let Some(outlines) = xref.get::<Dict<'_>>(outlines_ref.into()) else {
+        let root = xref.get::<Dict<'_>>(xref.root_id());
+        let outlines = root.and_then(|r| r.get::<Dict<'_>>(b"Outlines"));
+        let Some(first) = outlines.and_then(|o| o.get_ref(b"First")) else {
             return Vec::new();
         };
         let mut out = Vec::new();
@@ -285,14 +302,11 @@ impl PdfDoc {
             .map(|p| self.pdf.pages().get(p).and_then(|pg| pg.raw().obj_id()))
             .collect();
         // Vorrat: erst das Kind, danach der Nachbar (der Nachbar wird zuerst gelegt).
-        let mut stack: Vec<(ObjectIdentifier, u8)> = outlines
-            .get_ref(b"First")
-            .map(|r| (r.into(), 0u8))
-            .into_iter()
-            .collect();
+        let mut stack: Vec<(ObjectIdentifier, u8)> = vec![(first.into(), 0)];
+        let mut seen = std::collections::BTreeSet::new();
         while let Some((id, level)) = stack.pop() {
-            if out.len() >= MAX_ITEMS {
-                break;
+            if out.len() >= most || !seen.insert(id) {
+                continue;
             }
             let Some(item) = xref.get::<Dict<'_>>(id) else {
                 continue;
@@ -303,8 +317,9 @@ impl PdfDoc {
             if let Some(child) = item.get_ref(b"First") {
                 stack.push((child.into(), level.saturating_add(1)));
             }
-            if let Some(title) = item.get::<hayro::hayro_syntax::object::String<'_>>(b"Title") {
-                out.push(OutlineItem {
+            if let Some(title) = item.get::<Text<'_>>(b"Title") {
+                out.push(Bookmark {
+                    id,
                     page: page_of_dest(&item, &page_ids),
                     title: bytes_text(title.as_bytes()),
                     level,
@@ -421,24 +436,18 @@ fn open_impl(bytes: Vec<u8>, pw: &str) -> Result<PdfDoc, OpenError> {
 fn page_of_dest(
     item: &hayro::hayro_syntax::object::Dict<'_>,
     page_ids: &[Option<hayro::hayro_syntax::object::ObjectIdentifier>],
-) -> usize {
+) -> Option<usize> {
     use hayro::hayro_syntax::object::{Array, Dict, MaybeRef};
     // Ziel direkt (/Dest) oder als Sprung-Aktion (/A << /S /GoTo /D [...] >>).
     let arr = item.get::<Array<'_>>(b"Dest").or_else(|| {
         item.get::<Dict<'_>>(b"A")
             .and_then(|a| a.get::<Array<'_>>(b"D"))
     });
-    let Some(arr) = arr else {
-        return 0;
+    let target = match arr?.raw_iter().next()? {
+        MaybeRef::Ref(r) => r.into(),
+        MaybeRef::NotRef(_) => return None,
     };
-    let target = match arr.raw_iter().next() {
-        Some(MaybeRef::Ref(r)) => r.into(),
-        _ => return 0,
-    };
-    page_ids
-        .iter()
-        .position(|id| *id == Some(target))
-        .unwrap_or(0)
+    page_ids.iter().position(|id| *id == Some(target))
 }
 
 /// Zeichenkette einer PDF (UTF-16BE mit BOM, sonst UTF-8).
