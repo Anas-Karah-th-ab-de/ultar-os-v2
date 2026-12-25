@@ -90,19 +90,19 @@ E
 <!doctype html><html lang=de><head><meta charset=utf-8><title>Probe 0 von 8</title><style>
 body{margin:16px;font:18px sans-serif;background:#fff;color:#111;width:900px}
 .z{margin:0;height:56px;display:flex;align-items:center;gap:16px;border-bottom:1px solid #ccc}
-.z b{width:330px} .z i{margin-left:auto;font-style:normal;color:#a00} .z i.ok{color:#080}
+.z b{width:330px;white-space:nowrap} .z i{margin-left:auto;font-style:normal;color:#a00} .z i.ok{color:#080}
 input,select,button,textarea,div.f{font:18px sans-serif;height:36px;width:260px;box-sizing:border-box}
 textarea,div.f{height:52px;border:1px solid #888;overflow:auto;white-space:pre-wrap}
 </style></head><body><h1 id=n>0 von 8</h1>
-<div class=z><b>1 Auswahl: „Birne“ wählen</b><select id=e1><option>Apfel<option>Birne<option>Kirsche</select></div>
-<div class=z><b>2 Fragen: OK, OK, hallo + OK</b><button id=e2>Fragen</button></div>
-<div class=z><b>3 Dateien: probe-eins und probe-zwei</b><input id=e3 type=file multiple></div>
-<div class=z><b>4 Rechtsklick auf den Link, „Linkadresse kopieren“, ins Feld einfügen</b><a id=l href="https://example.com/ziel-der-probe">Link</a><input id=e4></div>
-<div class=z><b>5 Rechtsklick aufs Bild, „Bild speichern unter …“</b><img id=e5 src=probe-bild.png width=48 height=48></div>
-<div class=z><b>6 Strg+A, dann Rechtsklick, „Ausschneiden“</b><input id=e6 value="Ausschnitt 6"></div>
-<div class=z><b>7 hier Strg+A, Strg+C …</b><textarea id=q></textarea></div>
-<div class=z><b>&nbsp;&nbsp;… und hier Strg+V</b><textarea id=e7></textarea></div>
-<div class=z><b>8 und hier Strg+V</b><div class=f id=e8 contenteditable></div></div>
+<div class=z><b>1 Auswahl: Birne</b><select id=e1><option>Apfel<option>Birne<option>Kirsche</select></div>
+<div class=z><b>2 Fragen: OK, OK, hallo, OK</b><button id=e2>Fragen</button></div>
+<div class=z><b>3 Dateien: probe-eins, probe-zwei</b><input id=e3 type=file multiple></div>
+<div class=z><b>4 Adresse des Links ins Feld</b><a id=l href="https://example.com/ziel-der-probe">Link</a><input id=e4></div>
+<div class=z><b>5 Bild sichern (Rechtsklick)</b><img id=e5 src=probe-bild.png width=48 height=48></div>
+<div class=z><b>6 Rechtsklick: ausschneiden</b><input id=e6 value="Ausschnitt 6"></div>
+<div class=z><b>7 Drei Zeilen kopieren</b><textarea id=q></textarea></div>
+<div class=z><b>&nbsp;&nbsp;und hier einfügen</b><textarea id=e7></textarea></div>
+<div class=z><b>8 hier auch einfügen</b><div class=f id=e8 contenteditable></div></div>
 <div class=z><b>9 Schriften (von selbst)</b><span>漢字 ひカ 한글 กข سطر 😀😺</span><i id=o9></i></div>
 <script>
 var drei='Zeile eins\nسطر ثانٍ\nZeile drei', fertig={}, $=function(i){return document.getElementById(i)};
