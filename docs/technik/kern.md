@@ -56,8 +56,6 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
 - Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
   Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). Prüfung: `stapeltest`.
-- `futex` weckt genau, wer auf das Genannte wartet, auch an zwei Adressen zugleich, und beachtet Masken und Fristen wie Linux (`syscall/futex.rs`,
-  `syscall/futexop.rs`, seit 25.12.2026). Prüfung: `weckertest`.
 - `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
   unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
