@@ -31,14 +31,11 @@ pub(crate) fn mkfs(dir: &Path, opts: &[&str], size: &str, src: Option<&Path>) ->
     mkfs_as("ext4", dir, opts, size, src)
 }
 
-/// The option for a volume of revision 0: `-r 0`, which newer e2fsprogs dropped.
-pub(crate) fn revision_0() -> [&'static str; 2] {
-    let asked = Command::new("mke2fs").args(["-r", "0"]).output().expect("mke2fs");
-    if String::from_utf8_lossy(&asked.stderr).contains("-r option has been removed") {
-        ["-E", "revision=0"]
-    } else {
-        ["-r", "0"]
-    }
+/// Makes the volume at `img`, which has no features and inodes of 128 bytes, one of revision 0
+/// (before 1995): `mke2fs -r 0` is gone from newer e2fsprogs.
+pub(crate) fn revision_0(img: &Path) {
+    debugfs(img, "set_super_value rev_level 0\n", true);
+    e2fsck(img, &["-fn"]);
 }
 
 /// [`mkfs`] of another `kind`: `ext2` and `ext3` know no extents.

@@ -15,7 +15,7 @@ use std::process::Command;
 const KINDS: [(&str, &[&str]); 7] = [
     ("ext2", &["-b", "1024"]),
     ("ext2", &["-b", "4096", "-O", "^filetype"]),
-    ("ext2", &["-b", "1024", "-O", "none"]),
+    ("ext2", &["-b", "1024", "-I", "128", "-O", "none"]),
     ("ext3", &["-b", "1024"]),
     ("ext3", &["-b", "2048", "-I", "128"]),
     ("ext3", &["-b", "4096"]),
@@ -157,9 +157,10 @@ fn file_systems_without_extents_are_written() {
     for (k, (kind, opts)) in KINDS.into_iter().enumerate() {
         println!("== {kind} {opts:?}");
         let dir = scratch(&format!("alt{k}"));
-        let old = revision_0();
-        let rev: &[&str] = if opts.contains(&"none") { &old } else { &[] };
-        let img = mkfs_as(kind, &dir, &[opts, rev].concat(), "48M", None);
+        let img = mkfs_as(kind, &dir, opts, "48M", None);
+        if opts.contains(&"none") {
+            revision_0(&img);
+        }
         let bs = opts[opts.iter().position(|o| *o == "-b").unwrap() + 1].parse().unwrap();
         let before = free_blocks(&img);
         let mut model = Model::new();
@@ -341,16 +342,17 @@ fn a_block_of_attributes_goes_with_its_last_inode() {
 fn the_first_file_over_2_gib_is_noted() {
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
     for (kind, opts, fits) in [
-        ("ext3", ["-b", "4096", "-O", "^large_file,^resize_inode"], true),
-        ("ext2", ["-b", "4096", "-O", "none"], false),
+        ("ext3", &["-b", "4096", "-O", "^large_file,^resize_inode"][..], true),
+        ("ext2", &["-b", "4096", "-I", "128", "-O", "none"][..], false),
     ] {
         let dir = scratch("alt-2g");
         let src = dir.join("src");
         std::fs::create_dir_all(&src).unwrap();
         std::fs::File::create(src.join("loch")).unwrap().set_len((2 << 30) - 4096).unwrap();
-        let old = revision_0();
-        let rev: &[&str] = if fits { &[] } else { &old };
-        let img = mkfs_as(kind, &dir, &[&opts[..], rev].concat(), "16M", Some(&src));
+        let img = mkfs_as(kind, &dir, opts, "16M", Some(&src));
+        if !fits {
+            revision_0(&img);
+        }
         let has = |img: &Path| run(Command::new("dumpe2fs").arg("-h").arg(img)).contains("large_file");
         assert!(!has(&img));
         on_disk(&img, |fs| {

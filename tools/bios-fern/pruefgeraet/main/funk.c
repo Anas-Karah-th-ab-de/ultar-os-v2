@@ -2,6 +2,7 @@
 //   AN | AUS                 senden und verbinden lassen | Verbindung sauber beenden und schweigen (ausgeschaltet)
 //   WEG                      ohne Abschied verstummen (leere Batterie); danach schweigt das Gerät bis „AN“
 //   ART tastatur | einfach   koppeln mit Zahl, die der Rechner zeigt (tippen: PIN) | ohne Rückfrage am Gerät, wie eine Maus
+//   ADRESSE fest | privat    immer dieselbe Adresse | alle 10 s eine andere, die nur auflösen kann, wer gekoppelt ist (RPA)
 //   PIN <nnnnnn>             die gezeigte Zahl tippen
 //   VERGISS                  alle Kopplungen am Gerät löschen
 //   BATTERIE <0-100>         Ladestand melden
@@ -24,13 +25,14 @@
 void ble_store_config_init(void);
 
 enum { TASTATUR, EINFACH };
+enum { FEST, PRIVAT };
 enum { KEINE = BLE_HS_CONN_HANDLE_NONE, AUSSEHEN_TASTATUR = 0x03C1, AUSSEHEN_MAUS = 0x03C2 };
 enum { EINGANG = 1, AUSGANG = 2 };
 
 static uint16_t verbindung = KEINE;
 static bool laeuft, an, verschluesselt, gebunden, will_zahl, meldet[ID_MAUS + 1];
-static uint8_t adressart, batterie = 87, leuchten;
-static int letzter_grund;
+static uint8_t adressart, batterie = 87, leuchten, luft[6];  // luft: die eigene Adresse der letzten Verbindung
+static int letzter_grund, adressen;                          // unter wie vielen Adressen nacheinander verbunden (seit VERGISS)
 static uint16_t griff[ID_MAUS + 1], griff_batterie;
 
 // ---- Dienste ----
@@ -109,6 +111,7 @@ static int ereignis(struct ble_gap_event *e, void *egal) {
   case BLE_GAP_EVENT_CONNECT:
     if (e->connect.status) return werben(), 0;
     verbindung = e->connect.conn_handle;
+    if (!ble_gap_conn_find(verbindung, &d) && memcmp(luft, d.our_ota_addr.val, sizeof luft)) memcpy(luft, d.our_ota_addr.val, sizeof luft), adressen++;
     // eine Tastatur redet nur verschlüsselt: gebunden kommt der alte Schlüssel, sonst beginnt das Koppeln
     ble_gap_security_initiate(verbindung);
     return 0;
@@ -161,9 +164,12 @@ static void koppelart(int wie) {
   ble_svc_gap_device_appearance_set(wie == EINFACH ? AUSSEHEN_MAUS : AUSSEHEN_TASTATUR);
 }
 
+// die privaten Adressen erzeugt der Funkteil selbst (CONFIG_BT_NIMBLE_RPA_TIMEOUT)
+static void adresse_waehlen(void) { ble_hs_id_infer_auto(merke("adresse", FEST) == PRIVAT, &adressart); }
+
 static void bereit(void) {
   ble_hs_util_ensure_addr(0);
-  ble_hs_id_infer_auto(0, &adressart);
+  adresse_waehlen();
   werben();
 }
 
@@ -227,10 +233,12 @@ static bool funk_senden(uint8_t id, const uint8_t *b, size_t n) {
 static void stand(char *aus, size_t n) {
   ble_addr_t gebundene[4];
   int zahl = 0;
+  const uint8_t *l = luft;
   if (laeuft) ble_store_util_bonded_peers(gebundene, &zahl, sizeof gebundene / sizeof *gebundene);
-  snprintf(aus, n, " an=%d wirbt=%d verbunden=%d verschluesselt=%d gebunden=%d tasten=%d maus=%d will_zahl=%d kopplungen=%d koppelart=%s leuchten=%u batterie=%u grund=%d", an,
+  snprintf(aus, n, " an=%d wirbt=%d verbunden=%d verschluesselt=%d gebunden=%d tasten=%d maus=%d will_zahl=%d kopplungen=%d koppelart=%s adresse=%s luft=%02X:%02X:%02X:%02X:%02X:%02X adressen=%d leuchten=%u batterie=%u grund=%d", an,
            laeuft && ble_gap_adv_active(), verbindung != KEINE, verschluesselt, gebunden, meldet[ID_TASTEN], meldet[ID_MAUS], will_zahl, zahl,
-           merke("koppelart", TASTATUR) == EINFACH ? "einfach" : "tastatur", leuchten, batterie, letzter_grund);
+           merke("koppelart", TASTATUR) == EINFACH ? "einfach" : "tastatur", merke("adresse", FEST) == PRIVAT ? "privat" : "fest", l[5], l[4], l[3], l[2], l[1], l[0], adressen, leuchten,
+           batterie, letzter_grund);
 }
 
 static const char *zahl_tippen(const char *rest) {
@@ -240,14 +248,26 @@ static const char *zahl_tippen(const char *rest) {
   return ble_sm_inject_io(verbindung, &io) ? "Zahl nicht angenommen" : NULL;
 }
 
+static const char *neu_anfangen(void) {
+  const bool war = an;
+  ausschalten();
+  if (laeuft && ble_hs_synced()) adresse_waehlen();
+  return war && !einschalten() ? "Funk startet nicht" : NULL;
+}
+
 static const char *koppelart_setzen(const char *rest) {
   int wie = !strcmp(rest, "einfach") ? EINFACH : !strcmp(rest, "tastatur") ? TASTATUR : -1;
   if (wie < 0) return "ART tastatur oder einfach";
   merken("koppelart", wie);
   koppelart(wie);
-  const bool war = an;
-  ausschalten();
-  return war && !einschalten() ? "Funk startet nicht" : NULL;
+  return neu_anfangen();
+}
+
+static const char *adresse_setzen(const char *rest) {
+  int wie = !strcmp(rest, "privat") ? PRIVAT : !strcmp(rest, "fest") ? FEST : -1;
+  if (wie < 0) return "ADRESSE fest oder privat";
+  merken("adresse", wie);
+  return neu_anfangen();
 }
 
 // mitten in der Verbindung neu starten: der Rechner merkt es erst an der Stille; die Antwort auf den Befehl kommt noch
@@ -265,9 +285,10 @@ static const char *funk_befehl(const char *z, char *aus, size_t n) {
   if (IST("WEG")) return merken("funk", 0), xTaskCreate(verstummen, "weg", 2048, NULL, 5, NULL), NULL;
   if (IST("STAND")) return stand(aus, n), NULL;
   if (IST("ART")) return koppelart_setzen(rest);
+  if (IST("ADRESSE")) return adresse_setzen(rest);
   if (IST("PIN")) return zahl_tippen(rest);
   if (!laeuft) return "Funk ist aus";
-  if (IST("VERGISS")) return trennen(), ble_store_clear() ? "nicht geloescht" : NULL;
+  if (IST("VERGISS")) return trennen(), adressen = 0, memset(luft, 0, sizeof luft), ble_store_clear() ? "nicht geloescht" : NULL;
   if (IST("BATTERIE")) {
     batterie = atoi(rest) > 100 ? 100 : atoi(rest);
     return verbindung == KEINE || melden(griff_batterie, &batterie, 1) ? NULL : "nicht gemeldet";

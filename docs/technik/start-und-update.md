@@ -97,6 +97,7 @@ der Schritt `esp <befehl>`. Fertige Abläufe: `kamera.txt`, `bluetooth.txt`.
 | `J <bild.jpg>`, `J 0` | Bild vor die Linse (`tools/bios-fern/bild.py` macht es aus Text, Ziffern oder einem Foto); Testbild mit laufender Nummer |
 | `BT AN`, `BT AUS`, `BT WEG` | LE-Tastatur mit Maus: an, aus, ohne Abschied verstummt |
 | `BT ART tastatur\|einfach`, `BT PIN <zahl>`, `BT VERGISS`, `BT STAND`, `BT T …` | koppeln mit Zahl oder nur mit Rückfrage; Kopplungen löschen; Stand; tippen wie oben |
+| `BT ADRESSE fest\|privat` | immer dieselbe Adresse; alle zehn Sekunden eine andere, die nur ein gekoppelter Rechner auflösen kann |
 
 `pruefgeraet/bauen.sh` baut die Firmware mit ESP-IDF 5.5, `esptool` spielt sie auf. Einstellung und Kopplungen überstehen einen Neustart. Kennwörter
 tippt das Prüfgerät nicht.
