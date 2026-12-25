@@ -285,8 +285,8 @@ void uw_tab_insert(uint32_t tab, const char *text)
         webkit_web_view_execute_editing_command_with_argument(web_view, "InsertText", text);
         return;
     }
-    /* only where formatted text can stand this command is allowed */
-    webkit_web_view_can_execute_editing_command(web_view, "InsertHTML", NULL, insert_lines, g_strdup(text));
+    /* only where formatted text can stand this command is allowed ("InsertHTML" also is in a form's fields) */
+    webkit_web_view_can_execute_editing_command(web_view, "Bold", NULL, insert_lines, g_strdup(text));
 }
 
 void uw_tab_download(uint32_t tab, const char *address)
