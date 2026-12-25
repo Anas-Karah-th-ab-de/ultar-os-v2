@@ -7,7 +7,7 @@
 #  - zufall: its process dies at every start (DMA faults): after a minute the kernel's driver has the device;
 #  - e1000e: no service is there: the same;
 #  - usb: its service works to the end.
-# START=1 prints when each process had its device, against the start of the service manager and of the kernel.
+# ZEITEN=1 prints when each process had its device, against the start of the service manager and of the kernel.
 # IMG=<start image of a test kernel>, GATE_BIN=<dir with the static programs> (else built).
 # Verdict: TREIBER-PROZESS: ALLES OK. Log: $OUT (default out/treiber-prozess.log).
 set -uo pipefail
@@ -58,5 +58,5 @@ has "sein treiberprozess ist seit 60 s weg"; want "a driver that worked and is g
 name 8086:2668 | grep -q " benutzermodus " && ! has "kerntreiber gen-hda uebernimmt"; want "and the kernel did not take its device" $?
 grep -aqE "^treiberprozess 0000:[0-9a-f:.]+ arbeitet ab [1-9]" "$LOG"; want "the USB driver worked all the time" $?
 has "kernel panic|PANIK|AUSNAHME"; want "no kernel stop" "$([ $? != 0 ]; echo $?)"
-[ "${START:-0}" = 1 ] && grep -aE "^dienste ab|^treiberprozess 0000|bereit nach" "$LOG" | tr -d '\r' | sed 's/^/      /'
+[ "${ZEITEN:-0}" = 1 ] && grep -aE "^dienste ab|^treiberprozess 0000|bereit nach" "$LOG" | tr -d '\r' | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "TREIBER-PROZESS: ALLES OK"; else grep -aE "treiberprozess|\[treiber\]|failed |exit |refused|FEHLER" "$LOG" | tail -40; echo "TREIBER-PROZESS: FEHLER"; exit 1; fi
