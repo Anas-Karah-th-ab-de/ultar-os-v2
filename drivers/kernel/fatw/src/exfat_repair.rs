@@ -129,6 +129,7 @@ impl ExFat {
                     size,
                     valid: e.valid.min(size),
                 },
+                None,
             )?;
             changed = 1;
         }
@@ -157,7 +158,7 @@ impl ExFat {
             size: 0,
             valid: 0,
         };
-        self.rewrite(dev, l, e, &empty)?;
+        self.rewrite(dev, l, e, &empty, None)?;
         Ok(1)
     }
 }

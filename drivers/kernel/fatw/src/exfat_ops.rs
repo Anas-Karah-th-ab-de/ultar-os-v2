@@ -4,6 +4,7 @@ use crate::common::{split, write_bytes, Dev, Error, R};
 use crate::exfat::{ExFat, XPlace};
 use crate::exfat_dir::{Stream, XEnt, XListing, DIR};
 use crate::name;
+use crate::times::When;
 use alloc::vec;
 use alloc::vec::Vec;
 
@@ -43,6 +44,7 @@ impl ExFat {
                     size: bytes,
                     valid: bytes,
                 },
+                None,
             )?;
         }
         Ok(XPlace {
@@ -94,7 +96,7 @@ impl ExFat {
                         size: cs,
                         valid: cs,
                     },
-                    now,
+                    When::Now(now),
                 )
             },
             2,
@@ -135,9 +137,11 @@ impl ExFat {
         )
     }
 
-    /// Gives `from` the name and folder of `to` (which must not exist).
-    pub fn rename(&mut self, dev: &mut impl Dev, from: &str, to: &str, now: u64) -> R<()> {
-        let e = self.entry(dev, from)?.2.ok_or(Error::NotFound)?;
+    /// Gives `from` the name and folder of `to` (which must not exist); it keeps its times.
+    pub fn rename(&mut self, dev: &mut impl Dev, from: &str, to: &str) -> R<()> {
+        let (_, l, e) = self.entry(dev, from)?;
+        let e = e.ok_or(Error::NotFound)?;
+        let times = When::Of(&l.raw[e.slot * 32..e.slot * 32 + 32]);
         let (dest, _, there) = self.entry(dev, to)?;
         if there.is_some() {
             return Err(Error::Exists);
@@ -161,7 +165,7 @@ impl ExFat {
                     size: e.size,
                     valid: e.valid,
                 };
-                x.add(dev, dest, &units, e.attr, &st, now)?;
+                x.add(dev, dest, &units, e.attr, &st, times)?;
                 let (_, l, old) = x.entry(dev, from)?;
                 let old = old.ok_or(Error::NotFound)?;
                 x.drop_set(dev, &l, old.slot, old.count)

@@ -14,8 +14,10 @@ mod inline;
 mod journal;
 mod map;
 mod spool;
+mod times;
 mod tree;
 pub use spool::Spool;
+pub use times::{Ns, Times, SECOND};
 
 pub struct Ext4 {
     pub disk: usize,
@@ -142,8 +144,8 @@ pub struct Inode {
     rest: Option<Vec<u8>>,
     /// A link whose target stands in `block` (`Ext4::is_fast`).
     fast: bool,
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/archiv/OFFEN-WARNUNGEN.md
-    pub mtime: u32,
+    /// When it was read, written, changed (`ext4/times.rs`).
+    pub times: Times,
     /// Owner (32 bits: low half at 2, high half at 0x78) and group (24, 0x7A).
     pub uid: u32,
     pub gid: u32,
@@ -397,7 +399,7 @@ impl Ext4 {
         block.copy_from_slice(&i[40..100]);
         let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
         let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
-        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), mtime: le32(i, 16) as u32, uid, gid })
+        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid })
     }
 
     /// (logischer Block, physischer Block, Anzahl, nicht initialisiert) of the tree whose root is
@@ -618,7 +620,7 @@ fn owned(raw: &mut [u8], uid: u32, gid: u32) {
     put16(raw, 0x78, uid as u64 >> 16);
     put16(raw, 24, gid as u64 & 0xffff);
     put16(raw, 0x7A, gid as u64 >> 16);
-    put32(raw, 0x0C, now_secs());
+    times::touched(raw);
 }
 
 fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
@@ -1385,10 +1387,6 @@ impl Ext4 {
         let ino = self.alloc_inode(dir)?;
         let mut raw = alloc::vec![0u8; self.isize as usize];
         put16(&mut raw, 0, mode as u64);
-        let now = now_secs();
-        for o in [8usize, 0x0C, 0x10] {
-            put32(&mut raw, o, now);
-        }
         put16(&mut raw, 0x1A, if dir { 2 } else { 1 });
         // no blocks yet: an empty extent tree, or 15 numbers 0 (ext2, ext3)
         if self.form.extents {
@@ -1399,8 +1397,8 @@ impl Ext4 {
         put32(&mut raw, 0x64, crate::syscall::random_u64());
         if self.isize > 128 {
             put16(&mut raw, 0x80, 32);
-            put32(&mut raw, 0x90, now);
         }
+        times::made(&mut raw);
         self.put_inode(ino, &mut raw)?;
         Ok(ino)
     }
@@ -1446,7 +1444,7 @@ impl Ext4 {
         Ok(())
     }
 
-    fn dir_add(&self, dino: u64, name: &str, ino: u64, ftype: u8) -> WResult<()> {
+    fn put_entry(&self, dino: u64, name: &str, ino: u64, ftype: u8) -> WResult<()> {
         // the name length is one byte on the disk, and a new block must hold the entry
         if name.is_empty() || name.len() > 255 {
             return Err(BAD_NAME);
@@ -1494,7 +1492,7 @@ impl Ext4 {
     }
 
     /// Eintrag entfernen; liefert die Inode-Nummer
-    fn dir_remove(&self, dino: u64, name: &str) -> WResult<u64> {
+    fn take_entry(&self, dino: u64, name: &str) -> WResult<u64> {
         let sb = self.sb().ok_or("Lesefehler")?;
         let draw = self.get_raw(dino)?;
         if le32(&draw, 32) & map::INLINE != 0 {
@@ -1673,6 +1671,7 @@ impl Ext4 {
             self.free_runs(&blocks)?;
             self.free_inode(ino, dir)?;
         } else {
+            times::touched(&mut raw);
             self.put_inode(ino, &mut raw)?;
         }
         if dir {
@@ -1753,6 +1752,7 @@ impl Ext4 {
         let mut raw = self.get_raw(ino)?;
         let links = le16(&raw, 0x1A) + 1;
         put16(&mut raw, 0x1A, links);
+        times::touched(&mut raw);
         self.put_inode(ino, &mut raw)
     }
 
