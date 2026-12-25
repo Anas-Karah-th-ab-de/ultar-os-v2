@@ -159,9 +159,9 @@ impl Turns {
 
 /// A device whose power or network goes says no goodbye, and a connection nobody writes to would
 /// stand for ever: the kernel asks for itself and ends the connection after [`GONE`]. Ultar's own
-/// kernel does so since 25.12.2026 (`ultar-kern/src/socket/alive.rs`). An older one takes these wishes
-/// and does nothing; there the word this device sends every [`QUIET`] stays unanswered, and the
-/// kernel gives up a good minute later.
+/// kernel does so since 25.12.2026 (`ultar-kern/src/socket/alive.rs`). An older one takes these
+/// wishes and does nothing; there the word this device sends every [`QUIET`] stays unanswered, and
+/// the kernel gives up a good minute later.
 pub(crate) fn notice_loss(stream: &TcpStream) {
     use rustix::net::sockopt;
     let _ = sockopt::set_socket_keepalive(stream, true);

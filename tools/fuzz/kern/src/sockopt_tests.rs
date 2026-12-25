@@ -102,8 +102,8 @@ fn a_timeout_is_never_only_taken() {
     }
 }
 
-/// Neither are the times of keep-alive and the user timeout of a connection (TCP_KEEPIDLE, TCP_KEEPINTVL,
-/// TCP_KEEPCNT, TCP_USER_TIMEOUT).
+/// Neither are the times of keep-alive and the user timeout of a connection (TCP_KEEPIDLE,
+/// TCP_KEEPINTVL, TCP_KEEPCNT, TCP_USER_TIMEOUT).
 #[test]
 fn whether_anybody_is_there_is_never_only_taken() {
     for opt in [4, 5, 6, 18] {

@@ -1,8 +1,8 @@
 //! What the clock says about a connection: something in flight goes out again, the peer is asked
 //! whether it still lives, or nobody answers any more. The rules of keep-alive and the user timeout
 //! (`SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT`, `TCP_USER_TIMEOUT`) are in
-//! `ultar_tcp::alive`. Until 25.12.2026 those options succeeded without effect: a peer that lost its
-//! power stayed connected for ever.
+//! `ultar_tcp::alive`. Until 25.12.2026 those options succeeded without effect: a peer that lost
+//! its power stayed connected for ever.
 
 use super::*;
 use ultar_tcp::alive::Due;

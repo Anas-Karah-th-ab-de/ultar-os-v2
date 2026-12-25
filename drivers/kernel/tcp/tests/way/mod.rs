@@ -162,8 +162,8 @@ impl Sender {
     }
 
     /// Until when the transfer is over at the latest if every packet from `now` on arrives (a full
-    /// queue in front of the line aside): the timer that runs may be the longest, and after that each
-    /// wait brings a missing segment across and is the first one of the next.
+    /// queue in front of the line aside): the timer that runs may be the longest, and after that
+    /// each wait brings a missing segment across and is the first one of the next.
     fn patience(&self, now: u64) -> u64 {
         let missing = size((self.una, self.stop)).div_ceil(self.smss);
         now + LONGEST + u64::from(missing) * RTO_MAX * 1000

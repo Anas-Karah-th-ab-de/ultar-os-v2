@@ -2,8 +2,8 @@
 
 use ultar_tcp::alive::{Alive, Due, Wish};
 
-/// Seconds at which the peer is asked between `from` and `until`, looked at every 100 ms, and the one
-/// at which the connection ends.
+/// Seconds at which the peer is asked between `from` and `until`, looked at every 100 ms, and the
+/// one at which the connection ends.
 fn questions(a: &mut Alive, from: u64, until: u64) -> (Vec<u64>, Option<u64>) {
     let mut asked = Vec::new();
     for ms in (from * 1000..=until * 1000).step_by(100) {
@@ -19,8 +19,9 @@ fn questions(a: &mut Alive, from: u64, until: u64) -> (Vec<u64>, Option<u64>) {
 /// Keep-alive with these times, silent since second 0.
 fn wishes(idle: i32, every: i32, count: i32, limit: i32) -> Alive {
     let mut a = Alive::default();
-    let all = [(Wish::Idle, idle), (Wish::Every, every), (Wish::Count, count), (Wish::Limit, limit)];
-    assert!(all.iter().all(|&(w, v)| a.set(w, v, 0)) && a.set(Wish::On, 1, 0));
+    let times = [(Wish::Idle, idle), (Wish::Every, every), (Wish::Count, count)];
+    assert!(times.iter().all(|&(w, v)| a.set(w, v, 0)));
+    assert!(a.set(Wish::Limit, limit, 0) && a.set(Wish::On, 1, 0));
     a
 }
 

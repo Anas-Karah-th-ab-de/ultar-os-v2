@@ -82,7 +82,8 @@ impl Sock {
     }
 
     /// Whether a segment with `flags` that acknowledges `ack` comes from somebody who does not know
-    /// where this connection stands: a SYN, or none or no possible acknowledgement (RFC 5961 §4, §5).
+    /// where this connection stands: a SYN, or none or no possible acknowledgement (RFC 5961 §4,
+    /// §5).
     pub(super) fn strange(&mut self, flags: u8, ack: u32) -> bool {
         let stands = !matches!(self.st, Tcp::SynSent | Tcp::SynRcvd | Tcp::Closed);
         let (una, nxt, window) = (self.snd_una, self.snd_nxt, self.peer_win);

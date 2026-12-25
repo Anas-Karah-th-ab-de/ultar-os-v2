@@ -3820,8 +3820,8 @@ fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64
     }))
 }
 
-/// `SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT` and `TCP_USER_TIMEOUT` of an internet
-/// socket (`socket/alive.rs`); `None`: another option or descriptor.
+/// `SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_KEEPCNT` and `TCP_USER_TIMEOUT` of an
+/// internet socket (`socket/alive.rs`); `None`: another option or descriptor.
 fn sock_alive(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
     let wish = crate::socket::alive::Wish::of(level, opt)?;
     let id = sock_id(fd).filter(|&id| level == 1 || crate::socket::kind(id).0)?;

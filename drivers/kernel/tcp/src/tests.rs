@@ -256,8 +256,8 @@ fn an_acknowledgement_nobody_can_make_is_found_out() {
     assert!([21, una - 101, 1 << 30, 1 << 31, 3 << 30].iter().all(|&a| !known(a)));
 }
 
-/// Half a megabyte was acknowledged while the window of the peer closed: a segment it sent before, with
-/// data, is overtaken and comes now. It is a real one.
+/// Half a megabyte was acknowledged while the window of the peer closed: a segment it sent before,
+/// with data, is overtaken and comes now. It is a real one.
 #[test]
 fn an_overtaken_acknowledgement_counts_while_the_window_closes() {
     let (mut widest, una, nxt) = (crate::Widest::default(), 500_000, 500_001);

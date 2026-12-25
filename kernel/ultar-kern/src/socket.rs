@@ -1033,7 +1033,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
         s.alive.hears(crate::arch::uptime_ms());
     }
     let old_win = s.peer_win;
-    // (an acknowledgement that was overtaken, or never could be one, says nothing about the window now)
+    // (one that was overtaken, or never could be one, says nothing about the window now)
     if fl & ACK != 0 && ultar_tcp::ack_fits(ack, s.snd_una, s.snd_nxt) {
         s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
     }

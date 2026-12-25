@@ -56,8 +56,8 @@ pub fn completes_handshake(has_ack: bool, ack: u32, snd_nxt: u32) -> bool {
 }
 
 /// Whether `ack` lies between the oldest byte in flight (`una`) and the next one to send (`nxt`).
-/// Only then the window of its segment counts: another one was overtaken, or comes from somebody who
-/// does not know where the connection stands (RFC 9293 §3.10.7.4).
+/// Only then the window of its segment counts: another one was overtaken, or comes from somebody
+/// who does not know where the connection stands (RFC 9293 §3.10.7.4).
 pub fn ack_fits(ack: u32, una: u32, nxt: u32) -> bool {
     ack.wrapping_sub(una) <= nxt.wrapping_sub(una)
 }
