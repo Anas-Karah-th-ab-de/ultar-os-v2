@@ -76,6 +76,7 @@ impl App {
             buf.night(ox, oy, ox + w, oy + h);
         }
         self.paint_marks(buf, page, (ox, oy));
+        self.paint_held(buf, page, (ox, oy));
         self.paint_edits(buf, page, (ox, oy));
     }
 
@@ -101,19 +102,14 @@ impl App {
         let (scale, rot) = (self.view.scale, self.view.rot);
         let accent = self.ui.env().palette().get(ColorRole::Accent);
         let t = (self.ui.env().scale.round() as i32).max(1);
-        for f in self
-            .doc
-            .marks
-            .fields
-            .iter()
-            .filter(|f| f.page == page && !f.read_only)
-        {
-            let (l, top, r, b) = rect_to_px(
-                (f.rect[0], f.rect[1], f.rect[2], f.rect[3]),
-                size,
-                scale,
-                rot,
-            );
+        let marks = &self.doc.marks;
+        let fields = marks.fields.iter().filter(|f| !f.read_only);
+        let signatures = marks.signatures.iter().filter(|s| !s.signed);
+        let boxes = fields
+            .map(|f| (f.page, f.rect))
+            .chain(signatures.map(|s| (s.page, s.rect)));
+        for (_, f) in boxes.filter(|(p, _)| *p == page) {
+            let (l, top, r, b) = rect_to_px((f[0], f[1], f[2], f[3]), size, scale, rot);
             let (l, top, r, b) = (ox + l as i32, oy + top as i32, ox + r as i32, oy + b as i32);
             buf.blend(l, top, r, b, rgba(accent, 28));
             buf.frame(l, top, r, b, t, rgba(accent, 150));

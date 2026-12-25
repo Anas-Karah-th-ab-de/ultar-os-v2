@@ -283,7 +283,7 @@ Die Tabellenkalkulation öffnet .xlsx und .csv (UTF-8 und Windows-1256, Trennzei
 Bekannte Grenzen: Kursiv wird gespeichert, aber nicht angezeigt. Dateien aus Excel oder LibreOffice sind nur mit nachgebauten Beispielen geprüft. Eine außerhalb geänderte Datei wird beim Speichern ohne Rückfrage überschrieben.
 
 ## app-pdf · PDF-Leser
-<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, nachtmodus, dunkel -->
+<!-- such: pdf, pdf lesen, pdf öffnen, seite, zoom, drehen, suchen pdf, text kopieren, passwort pdf, drucken, drucker, drucker hinzufügen, markieren, anmerken, notiz, unterschreiben, unterschrift, digital signieren, digitale signatur, formular ausfüllen, anmerkung verschieben, unterschrift verschieben, größer, kleiner, unterschriftsfeld, nachtmodus, dunkel -->
 
 Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ oder über die Systemauswahl. Blättern geht mit Seitenfeld, Tasten, Mausrad, Wischen, Vorschaubildern und Gliederung. Zoom 50–400 %, Einpassen, Drehen und Kneifen. Mit „Bearbeiten“ markierst du Text, schreibst Notizen, unterschreibst, signierst digital und füllst Formulare aus. Drucken geht mit Strg+P.
 
@@ -297,15 +297,16 @@ Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
-- Formulare: Textfeld oder Kontrollkästchen antippen.
-- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei.
+- Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.
+- Formulare: Textfeld, Kontrollkästchen, Optionsfeld oder Liste antippen.
+- „Digital signieren“, dann im Systemfenster bestätigen: eine Signatur mit deinem eigenen Schlüssel über die ganze Datei. Hat das Dokument ein Unterschriftsfeld, tippe darauf und gib den Namen ein, der darin stehen soll.
 - Strg+Z nimmt die letzte Änderung zurück, Strg+S speichert – als Kopie daneben, falls ein anderes Programm die Datei inzwischen geändert hat; ein PDF aus der Systemauswahl unter neuem Namen.
 - Ein „•“ vor dem Titel zeigt Ungespeichertes; beim Schließen fragt der Leser nach (Speichern, Nicht speichern, Abbrechen).
 - „Nachtmodus“ (Strg+Umschalt+N) zeigt die Seiten dunkel, auch beim nächsten Start.
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen und ein Zeitstempel für die Signatur.
+> Ziel: ein Zeitstempel für die Signatur, sobald ein Anbieter eingetragen ist.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->

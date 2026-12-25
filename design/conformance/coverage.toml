@@ -2312,6 +2312,97 @@ test = "apps/ultar-media/tests/open.rs"
 boards = "MediaEmpty:1"
 note = "Entwurf Welle 4; a file among the places of the app brings its folder and subtitles along"
 
+[action."pdf.edit"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_at, hold_drag, hold_key)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; one undo step for all moves in a row"
+
+[action."pdf.hold.corner"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (part_at, sized)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:4, PdfHeldPhone:4"
+note = "Entwurf Welle 4; 44 points for a finger"
+
+[action."pdf.hold.delete"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_delete)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.done"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold_build.rs (held_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.hold.next"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_next, things)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4; reaches form fields too"
+
+[action."pdf.hold.size"]
+status = "ok"
+impl = "apps/ultar-pdf/src/hold.rs (hold_size)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfHeld:2, PdfHeldPhone:2"
+note = "Entwurf Welle 4"
+
+[action."pdf.save"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_save.rs (save)"
+test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.cancel"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_build.rs (edit_action)"
+test = "apps/ultar-pdf/tests/edit.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.field"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (signature_click)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.go"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
+test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.sign.name"]
+status = "ok"
+impl = "apps/ultar-pdf/src/look.rs (signature)"
+test = "apps/ultar-pdf/tests/hold.rs"
+boards = "PdfSignField:1"
+note = "Entwurf Welle 4"
+
+[action."pdf.undo"]
+status = "ok"
+impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
+test = "apps/ultar-pdf/tests/{edit,hold}.rs"
+boards = "PdfHeld:1, PdfHeldPhone:1"
+note = "Entwurf Welle 4"
+
 [action."print.add"]
 status = "ok"
 impl = "apps/ultar-printing/src/steps.rs (search, add)"

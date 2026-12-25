@@ -63,11 +63,22 @@ impl App {
         let Some(hit) = self.find.hits.current().cloned() else {
             return Ok(());
         };
+        match hit.rects.first() {
+            Some(r) => self.reveal(hit.page, *r),
+            None => Ok(()),
+        }
+    }
+
+    /// Scrolls so that the box `r` of `page` is in view (a third from the top).
+    pub(crate) fn reveal(
+        &mut self,
+        page: usize,
+        r: (f32, f32, f32, f32),
+    ) -> Result<(), UiError> {
         let (vw, vh) = self.view_px();
-        let (Some(row), Some(size), Some(r)) = (
-            self.view.layout.rows.get(hit.page).copied(),
-            self.doc.sizes.get(hit.page).copied(),
-            hit.rects.first().copied(),
+        let (Some(row), Some(size)) = (
+            self.view.layout.rows.get(page).copied(),
+            self.doc.sizes.get(page).copied(),
         ) else {
             return Ok(());
         };
@@ -79,7 +90,7 @@ impl App {
         } else {
             0.0
         };
-        self.view.page = hit.page;
+        self.view.page = page;
         self.after_move(false)
     }
 }

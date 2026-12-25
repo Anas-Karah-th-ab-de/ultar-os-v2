@@ -391,10 +391,11 @@ fn the_dialog_comes_back_into_a_tree_that_was_built_anew() {
     w.open(counted(9).0);
     w.choose("print.pages", 1);
     w.type_text("3");
-    // the app builds its window again under the open dialog, with other widgets before it
+    // the app builds its window again under the open dialog, with other widgets before it:
+    // so many that one of them has the name the old dialog had
     w.ui.clear();
     let root = w.ui.root();
-    for _ in 0..20 {
+    for _ in 0..500 {
         let text = ultar_ui::widgets::Text::new(Label::data("page"));
         w.ui.add(root, text).expect("text");
     }
@@ -407,7 +408,7 @@ fn the_dialog_comes_back_into_a_tree_that_was_built_anew() {
     w.press(Key::Enter);
     assert!(w.settled());
     assert_eq!(w.jobs()[0].0.ranges, [(3, 5)], "typed on where it was");
-    assert_eq!(texts(&mut w), 20, "the app's own widgets are all there");
+    assert_eq!(texts(&mut w), 500, "the app's own widgets are all there");
 }
 
 /// Everything of the dialog is inside the window: nothing is cut, the buttons stay in reach.

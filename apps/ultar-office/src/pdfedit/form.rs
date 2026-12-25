@@ -1,15 +1,17 @@
 //! Form fields (PDF 32000-1 §12.7) and notes of a document as the reader shows them, and the
 //! changes of a field's value. Fields the reader fills: single- and multi-line text fields,
-//! check boxes, radio buttons, and lists and combo boxes with one choice. Push buttons, lists
-//! with several choices, password, file and signature fields are listed in
-//! [`PageMarks::other_fields`] and left alone.
+//! check boxes, radio buttons, and lists and combo boxes with one choice. Signature fields are
+//! listed apart (`sigfield.rs`); push buttons, lists with several choices, password and file
+//! fields are counted in [`PageMarks::other_fields`] and left alone.
 
+use super::place::{self, Piece};
 use super::raw;
+use super::sigfield::{self, Lock, SignatureField};
 use super::{EditError, FieldId, Section};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, ObjRef, Object, Rect};
 use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::Point;
+use hayro::kurbo::{Affine, Point};
 
 /// Most fields and notes read from one document.
 pub const MAX_MARKS: usize = 2000;
@@ -91,56 +93,89 @@ pub struct PageMarks {
     pub notes: Vec<NoteMark>,
     /// Highlights over text (their text is empty).
     pub highlights: Vec<NoteMark>,
+    /// The annotations that can be moved, in the order they are drawn (the last one on top).
+    pub pieces: Vec<Piece>,
+    /// The signature fields the document brings along.
+    pub signatures: Vec<SignatureField>,
     /// Fields of kinds the reader does not fill.
     pub other_fields: usize,
+}
+
+impl PageMarks {
+    fn count(&self) -> usize {
+        let fields = self.fields.len() + self.signatures.len();
+        fields + self.notes.len() + self.highlights.len() + self.pieces.len()
+    }
 }
 
 /// Reads the fields and notes of every page.
 pub fn marks(pdf: &Pdf) -> PageMarks {
     let mut out = PageMarks::default();
-    for (page, p) in pdf.pages().iter().enumerate() {
-        let Some(annots) = p
-            .raw()
-            .get::<hayro::hayro_syntax::object::Array<'_>>(b"Annots")
-        else {
+    let mut locks = Vec::new();
+    let mut names = Vec::new();
+    'pages: for (page, p) in pdf.pages().iter().enumerate() {
+        let Some(annots) = p.raw().get::<Array<'_>>(b"Annots") else {
             continue;
         };
         let to_view = p.initial_transform(false).to_kurbo();
         for a in annots.iter::<Dict<'_>>() {
-            if out.fields.len() + out.notes.len() + out.highlights.len() >= MAX_MARKS {
-                return out;
+            if out.count() >= MAX_MARKS {
+                break 'pages;
             }
-            let flags = a.get::<u32>(b"F").unwrap_or(0);
-            if flags & HIDDEN != 0 {
+            if a.get::<u32>(b"F").unwrap_or(0) & HIDDEN != 0 {
                 continue;
             }
-            let Some(r) = a.get::<Rect>(b"Rect") else {
-                continue;
-            };
-            let corners = [(r.x0, r.y0), (r.x1, r.y1), (r.x0, r.y1), (r.x1, r.y0)]
-                .map(|(x, y)| to_view * Point::new(x, y));
-            let rect = [
-                corners.iter().map(|c| c.x).fold(f64::MAX, f64::min) as f32,
-                corners.iter().map(|c| c.y).fold(f64::MAX, f64::min) as f32,
-                corners.iter().map(|c| c.x).fold(f64::MIN, f64::max) as f32,
-                corners.iter().map(|c| c.y).fold(f64::MIN, f64::max) as f32,
-            ];
-            let size = ((r.x1 - r.x0).abs() as f32, (r.y1 - r.y0).abs() as f32);
-            let note = |text| NoteMark {
-                id: a.obj_id().filter(|_| flags & LOCKED == 0).map(Into::into),
-                page,
-                rect,
-                text,
-            };
-            match a.get::<Name<'_>>(b"Subtype").as_deref() {
-                Some(b"Widget") => field(&a, page, rect, size, &mut out),
-                Some(b"Text") => out.notes.push(note(text_of(&a, b"Contents"))),
-                Some(b"Highlight") => out.highlights.push(note(String::new())),
-                _ => {}
+            let (fields, signed) = (out.fields.len(), out.signatures.len());
+            if let Some(r) = a.get::<Rect>(b"Rect") {
+                mark(&a, page, r, &to_view, &mut out);
+            }
+            if out.fields.len() > fields {
+                names.push(sigfield::full_name(&a));
+            }
+            if out.signatures.get(signed).is_some_and(|s| s.signed) {
+                locks.extend(Lock::of(&a));
             }
         }
     }
+    for (field, name) in out.fields.iter_mut().zip(names) {
+        field.read_only |= locks.iter().any(|l| l.holds(&name));
+    }
     out
+}
+
+/// Keeps what annotation `a` with the rectangle `r` is to the reader.
+fn mark(a: &Dict<'_>, page: usize, r: Rect, to_view: &Affine, out: &mut PageMarks) {
+    let corners = [(r.x0, r.y0), (r.x1, r.y1), (r.x0, r.y1), (r.x1, r.y0)]
+        .map(|(x, y)| *to_view * Point::new(x, y));
+    let rect = [
+        corners.iter().map(|c| c.x).fold(f64::MAX, f64::min) as f32,
+        corners.iter().map(|c| c.y).fold(f64::MAX, f64::min) as f32,
+        corners.iter().map(|c| c.x).fold(f64::MIN, f64::max) as f32,
+        corners.iter().map(|c| c.y).fold(f64::MIN, f64::max) as f32,
+    ];
+    let size = ((r.x1 - r.x0).abs() as f32, (r.y1 - r.y0).abs() as f32);
+    let locked = a.get::<u32>(b"F").unwrap_or(0) & LOCKED != 0;
+    let note = |text| NoteMark {
+        id: a.obj_id().filter(|_| !locked).map(Into::into),
+        page,
+        rect,
+        text,
+    };
+    match a.get::<Name<'_>>(b"Subtype").as_deref() {
+        Some(b"Widget") => field(a, page, rect, size, out),
+        Some(b"Text") => out.notes.push(note(text_of(a, b"Contents"))),
+        Some(b"Highlight") => out.highlights.push(note(String::new())),
+        _ => {}
+    }
+    if let (Some(kind), Some(id)) = (place::kind(a), a.obj_id()) {
+        let id = id.into();
+        out.pieces.push(Piece {
+            id,
+            page,
+            rect,
+            kind,
+        });
+    }
 }
 
 fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut PageMarks) {
@@ -154,6 +189,17 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
         Some(b"Btn") if flags & (RADIO | PUSH) == 0 => FieldKind::Check,
         Some(b"Btn") if flags & PUSH == 0 => FieldKind::Radio,
         Some(b"Ch") if flags & MULTI_SELECT == 0 => FieldKind::Choice,
+        Some(b"Sig") => {
+            out.signatures.push(SignatureField {
+                id: id.into(),
+                page,
+                rect,
+                size,
+                name: name_of(a),
+                signed: sigfield::signed(a),
+            });
+            return;
+        }
         _ => {
             out.other_fields += 1;
             return;
@@ -179,8 +225,7 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
         rect,
         size,
         kind,
-        name: inherited(a, |d| Some(text_of(d, b"T")).filter(|t| !t.is_empty()))
-            .unwrap_or_default(),
+        name: name_of(a),
         value,
         on,
         read_only: flags & READ_ONLY != 0,
@@ -188,6 +233,11 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
         max_len: inherited(a, |d| d.get::<u32>(b"MaxLen")).map(|n| n as usize),
         options,
     });
+}
+
+/// The nearest name up the field tree.
+fn name_of(a: &Dict<'_>) -> String {
+    inherited(a, |d| Some(text_of(d, b"T")).filter(|t| !t.is_empty())).unwrap_or_default()
 }
 
 /// The options of a choice field: a text, or a pair of the value kept and the text shown.
@@ -209,7 +259,7 @@ fn options(list: &Array<'_>) -> Vec<FieldOption> {
 }
 
 /// An entry of the field or of a parent up the tree.
-fn inherited<'a, T>(d: &Dict<'a>, get: impl Fn(&Dict<'a>) -> Option<T>) -> Option<T> {
+pub(super) fn inherited<'a, T>(d: &Dict<'a>, get: impl Fn(&Dict<'a>) -> Option<T>) -> Option<T> {
     let mut d = d.clone();
     for _ in 0..MAX_DEPTH {
         if let Some(v) = get(&d) {
@@ -220,7 +270,7 @@ fn inherited<'a, T>(d: &Dict<'a>, get: impl Fn(&Dict<'a>) -> Option<T>) -> Optio
     None
 }
 
-fn text_of(d: &Dict<'_>, key: &[u8]) -> String {
+pub(super) fn text_of(d: &Dict<'_>, key: &[u8]) -> String {
     d.get::<hayro::hayro_syntax::object::String<'_>>(key)
         .map(|s| crate::pdf::bytes_text(s.as_ref()))
         .unwrap_or_default()
@@ -228,7 +278,7 @@ fn text_of(d: &Dict<'_>, key: &[u8]) -> String {
 
 /// The widget `field` and the object that holds the field's value: the widget itself when
 /// it names the field (`/T`), else its parent.
-fn widget<'a>(pdf: &'a Pdf, field: FieldId) -> Result<(Dict<'a>, Option<ObjRef>), EditError> {
+pub(super) fn widget<'a>(pdf: &'a Pdf, field: FieldId) -> Result<(Dict<'a>, Option<ObjRef>), EditError> {
     let w = pdf
         .xref()
         .get::<Dict<'_>>(hayro::hayro_syntax::object::ObjectIdentifier::new(
@@ -286,11 +336,11 @@ pub(super) fn set_radio(sec: &mut Section, pdf: &Pdf, field: FieldId) -> Result<
     }
     let mut value = Vec::new();
     raw::name(&mut value, &chosen);
-    set_owner(sec, pdf, owner, &value)
+    owner_with(sec, pdf, owner, &value)
 }
 
 /// Writes the parent that holds the field's value with `/V` set to `value` (raw).
-fn set_owner(sec: &mut Section, pdf: &Pdf, owner: ObjRef, value: &[u8]) -> Result<(), EditError> {
+pub(super) fn owner_with(sec: &mut Section, pdf: &Pdf, owner: ObjRef, value: &[u8]) -> Result<(), EditError> {
     let d = pdf
         .xref()
         .get::<Dict<'_>>(owner.into())
@@ -336,7 +386,7 @@ pub(super) fn set_text(
     let body = raw::rewrite(w.data(), &set, &[b"AS", b"I"]).ok_or(EditError::Unreadable)?;
     sec.object(ObjRef::new(field.num, field.gen), &body);
     match owner {
-        Some(o) => set_owner(sec, pdf, o, &v),
+        Some(o) => owner_with(sec, pdf, o, &v),
         None => Ok(()),
     }
 }
@@ -360,7 +410,7 @@ pub(super) fn set_check(
     let body = raw::rewrite(w.data(), &set, &[]).ok_or(EditError::Unreadable)?;
     sec.object(ObjRef::new(field.num, field.gen), &body);
     match owner {
-        Some(o) => set_owner(sec, pdf, o, &state),
+        Some(o) => owner_with(sec, pdf, o, &state),
         None => Ok(()),
     }
 }

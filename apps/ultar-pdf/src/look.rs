@@ -58,6 +58,52 @@ pub fn look(engine: &mut TextEngine, text: &str, size: (f32, f32), multiline: bo
     out.into_bytes()
 }
 
+/// Content stream operators for a signature field of `size` (points): a line of its own per
+/// entry of `lines`, the first one larger, as large as they fit, and a thin rule under them.
+pub fn signature(engine: &mut TextEngine, lines: &[&str], size: (f32, f32)) -> Vec<u8> {
+    /// How much larger the first line is, and the height of a line in letters.
+    const FIRST: f32 = 1.5;
+    const LINE: f32 = 1.35;
+    /// The smallest letters: what does not fit then is cut off by the field's box.
+    const LEAST: f32 = 2.0;
+    let (w, h) = (size.0 - 2.0 * PAD, size.1 - 2.0 * PAD);
+    let lines: Vec<&str> = lines.iter().copied().filter(|l| !l.is_empty()).collect();
+    if lines.is_empty() || w <= 0.0 || h <= 0.0 {
+        return Vec::new();
+    }
+    let total = FIRST + (lines.len() - 1) as f32;
+    let mut letters = (h / (total * LINE)).min(MAX_SIZE);
+    let style = |text: &str, i: usize, letters: f32| {
+        let rtl = first_strong_direction(text) == Some(Direction::Rtl);
+        let lang = if rtl { Lang::Ar } else { Lang::En };
+        let mut style = TextStyle::new(letters * if i == 0 { FIRST } else { 1.0 }, lang);
+        style.direction = if rtl { Direction::Rtl } else { Direction::Ltr };
+        style
+    };
+    for (i, text) in lines.iter().enumerate() {
+        let wide = engine.layout(text, &style(text, i, letters), None).width;
+        if wide > w {
+            letters *= w / wide;
+        }
+    }
+    let letters = letters.max(LEAST);
+    let mut top = size.1 - (size.1 - total * LINE * letters).max(0.0) / 2.0;
+    let mut path = Path::default();
+    for (i, text) in lines.iter().enumerate() {
+        let layout = engine.layout(text, &style(text, i, letters), None);
+        for line in &layout.lines {
+            let x0 = PAD + layout.line_offset(line, w, TextAlign::Start);
+            for g in layout.glyphs.get(line.glyphs.clone()).unwrap_or(&[]) {
+                path.origin = (x0 + g.x + g.dx, top - line.baseline - g.dy);
+                engine.glyph_outline(g.font, g.id, layout.size, &mut path);
+            }
+        }
+        top -= letters * LINE * if i == 0 { FIRST } else { 1.0 };
+    }
+    let rule = format!("0.6 g {} 0.5 {} 0.5 re f\n", n(PAD), n(w));
+    format!("0 g\n{}f\n{rule}", path.ops).into_bytes()
+}
+
 /// Glyph outlines as path operators (quadratic curves raised to cubic ones).
 #[derive(Default)]
 struct Path {

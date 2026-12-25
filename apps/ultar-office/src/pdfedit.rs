@@ -7,11 +7,12 @@
 //!
 //! What can change: new annotations – a highlight over text, a note, ink (a handwritten
 //! signature) – each with its own appearance stream, so every viewer draws them as this one
-//! does, the values of form fields (text, check boxes, radio buttons, single choices), and a
-//! note or highlight taken off its page (the file keeps it in its earlier revision, as every
-//! incremental update does). A digital signature
-//! (PAdES) is its own last update ([`sign`]). Encrypted files are
-//! refused: their strings and streams would have to be encrypted as well.
+//! does, the values of form fields (text, check boxes, radio buttons, single choices), an
+//! annotation put elsewhere on its page or into another size ([`place`]), and a note, a
+//! drawing or a highlight taken off its page (the file keeps it in its earlier revision, as
+//! every incremental update does). A digital signature (PAdES) is its own last update
+//! ([`sign`]). Encrypted files are refused: their strings and streams would have to be
+//! encrypted as well.
 //!
 //! Points come in the coordinates the reader uses for a page (PDF points, origin at the
 //! lower left of the shown page, y up – [`crate::pdf::Word`]); they are taken back into the
@@ -19,12 +20,20 @@
 
 mod annot;
 mod form;
+pub mod place;
+#[cfg(test)]
+mod place_tests;
 pub(crate) mod raw;
+mod sigfield;
+#[cfg(test)]
+mod sigfield_tests;
 pub mod sign;
 #[cfg(test)]
 mod tests;
 
 pub use form::{marks, FieldKind, FieldOption, FormField, NoteMark, PageMarks};
+pub use place::{Piece, PieceKind};
+pub use sigfield::SignatureField;
 
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, ObjectIdentifier};
@@ -44,6 +53,8 @@ pub enum EditError {
     Unreadable,
     /// The page or the field does not exist.
     Missing,
+    /// The signature field asks for a signature of another kind.
+    Unfit,
 }
 
 /// A form field, by the object number of its widget annotation.
@@ -85,24 +96,37 @@ pub enum Change {
     Radio { field: FieldId },
     /// Annotation `id` taken off page `page`, with the pop-up window that belongs to it.
     Remove { page: usize, id: FieldId },
+    /// Annotation `id` of page `page` put into the box `to` (x0, y0, x1, y1).
+    Place {
+        page: usize,
+        id: FieldId,
+        to: [f32; 4],
+    },
 }
 
 /// Most points a stroke of ink keeps, most strokes in one annotation.
 pub const MAX_INK_POINTS: usize = 4096;
 pub const MAX_STROKES: usize = 64;
 
-/// The document `bytes` with `changes` appended as one incremental update. `stamp` is the
-/// modification date written into new annotations (`D:YYYYMMDDHHmmSSZ`).
-pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<Vec<u8>, EditError> {
+/// An update of `bytes` at its start: what the end of the file says, the document, and the
+/// section to be appended.
+fn begin(bytes: &Arc<Vec<u8>>) -> Result<(Tail, Pdf, Section), EditError> {
     let tail = Tail::read(bytes)?;
     let pdf = Pdf::new(Arc::clone(bytes)).map_err(|_| EditError::Unreadable)?;
     let sep = !matches!(bytes.last(), Some(b'\n' | b'\r'));
-    let mut sec = Section {
+    let sec = Section {
         base: bytes.len() + usize::from(sep),
         out: if sep { b"\n".to_vec() } else { Vec::new() },
         next: tail.size,
         written: BTreeMap::new(),
     };
+    Ok((tail, pdf, sec))
+}
+
+/// The document `bytes` with `changes` appended as one incremental update. `stamp` is the
+/// modification date written into new annotations (`D:YYYYMMDDHHmmSSZ`).
+pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<Vec<u8>, EditError> {
+    let (tail, pdf, mut sec) = begin(bytes)?;
     let mut new_annots: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
     let mut gone: BTreeMap<usize, Vec<FieldId>> = BTreeMap::new();
     for change in changes {
@@ -120,6 +144,9 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
             Change::Check { field, on } => form::set_check(&mut sec, &pdf, *field, *on)?,
             Change::Radio { field } => form::set_radio(&mut sec, &pdf, *field)?,
             Change::Remove { page, id } => gone.entry(*page).or_default().push(*id),
+            Change::Place { page, id, to } => {
+                place::set(&mut sec, &pdf, (*page, *id), *to, stamp)?
+            }
         }
     }
     let pages: BTreeSet<usize> = new_annots.keys().chain(gone.keys()).copied().collect();

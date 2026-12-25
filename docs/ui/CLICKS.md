@@ -3128,6 +3128,58 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 1 | Cancel | `print.refuse` | System dialog: nothing is sent, the kept key stays (has the focus; no answer counts as this). | Entwurf Welle 4 |
 | 2 | Trust the new key | `print.trust` | System dialog: the printer shows another key than when it was added. Only after this is anything sent, and the new key is kept. | Entwurf Welle 4 |
 
+## PdfHeld (16)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الزاوية العليا | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 2 | الزاوية العليا الأخرى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 3 | الزاوية السفلى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 4 | الزاوية السفلى الأخرى | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 5 | رسم | `pdf.hold` | A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go. | Entwurf Welle 4 |
+| 6 | تعديل | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 7 | تصغير | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 8 | تكبير | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 9 | حذف | `pdf.hold.delete` | Takes the annotation off its page (Delete); undo brings it back. | Entwurf Welle 4 |
+| 10 | تم | `pdf.hold.done` | Lets go; the edit bar shows its tools again. | Entwurf Welle 4 |
+| 11 | العنصر التالي | `pdf.hold.next` | Picks the next field or annotation in reading order and scrolls to it; the way there without a pointer. | Entwurf Welle 4 |
+| 12 | تراجع | `pdf.undo` | Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change. | Entwurf Welle 4 |
+| 13 | حفظ | `pdf.save` | Saves into the file (Ctrl+S). | Entwurf Welle 4 |
+| 14 | تصغير | `win.min` | Minimises the window. | board |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | board |
+
+## PdfHeldPhone (13)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Upper corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 2 | Other upper corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 3 | Lower corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 4 | Other lower corner | `pdf.hold.corner` | Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed. | Entwurf Welle 4 |
+| 5 | Drawing | `pdf.hold` | A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go. | Entwurf Welle 4 |
+| 6 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 7 | Smaller | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 8 | Larger | `pdf.hold.size` | Larger or smaller by a tenth around the middle (keys + and −). | Entwurf Welle 4 |
+| 9 | Delete | `pdf.hold.delete` | Takes the annotation off its page (Delete); undo brings it back. | Entwurf Welle 4 |
+| 10 | Done | `pdf.hold.done` | Lets go; the edit bar shows its tools again. | Entwurf Welle 4 |
+| 11 | Next element | `pdf.hold.next` | Picks the next field or annotation in reading order and scrolls to it; the way there without a pointer. | Entwurf Welle 4 |
+| 12 | Undo | `pdf.undo` | Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change. | Entwurf Welle 4 |
+| 13 | Save | `pdf.save` | Saves into the file (Ctrl+S). | Entwurf Welle 4 |
+
+## PdfSignField (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Cancel | `pdf.sign.cancel` | Nothing is signed. | Entwurf Welle 4 |
+| 2 | Sign digitally | `pdf.sign.go` | Signs digitally: the system dialog asks first, the key stays in the signing service. | Entwurf Welle 4 |
+| 3 | Name in the field | `pdf.sign.name` | The name the field shows; it may stay empty. The certificate names the person anyway. | Entwurf Welle 4 |
+| 4 | Tenant | `pdf.sign.field` | An empty signature field of the document: asks for the name to be shown in it. | Entwurf Welle 4 |
+| 5 | Edit | `pdf.edit` | Shows or hides the edit bar. Only while it is shown can annotations be picked and moved. | Entwurf Welle 4 |
+| 6 | Minimize | `win.min` | Minimises the window. | board |
+| 7 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | board |
+| 8 | Close | `win.close` | Closes the window (Alt+F4). | board |
+
 ## MediaEmpty (4)
 
 | # | Element (accessible name) | Action | What it does | Ref |

@@ -41,9 +41,30 @@
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
- "MediaEmpty.dc.html": {
+ "PdfHeld.dc.html": {
   "x": 0,
   "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · dunkel · Arabisch: gegriffene Anmerkung mit Rahmen und vier Ecken; die Bearbeiten-Leiste zeigt, was damit geht (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfHeldPhone.dc.html": {
+  "x": 1040,
+  "y": 2600,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "PdfSignField.dc.html": {
+  "x": 1480,
+  "y": 2600,
+  "w": 960,
+  "h": 640,
+  "title": "ENTWURF (Freigabe offen) · PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "MediaEmpty.dc.html": {
+  "x": 0,
+  "y": 3520,
   "w": 960,
   "h": 640,
   "title": "ENTWURF (Freigabe offen) · Medien ohne Datei · dunkel · Arabisch: „Öffnen…“ (auch Strg+O) führt über die Systemauswahl weiter, statt nur auf „Dateien“ zu verweisen (Entwurf Welle 4, Freigabe des Inhabers steht aus)"

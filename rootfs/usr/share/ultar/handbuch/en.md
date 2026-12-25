@@ -283,7 +283,7 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 Known limits: italic is saved but not shown. Files from Excel or LibreOffice are only tested with rebuilt samples. A file changed outside is overwritten on saving without asking.
 
 ## app-pdf · PDF reader
-<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, night mode, dark -->
+<!-- such: pdf, read pdf, open pdf, page, zoom, rotate, search pdf, copy text, pdf password, print, printer, add printer, highlight, annotate, note, sign, signature, sign digitally, digital signature, fill in form, move annotation, move signature, larger, smaller, signature field, night mode, dark -->
 
 The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or through the system picker. Turn pages with the page field, keys, mouse wheel, swiping, thumbnails and outline. Zoom 50–400 %, fit, rotate and pinch. With "Edit" you highlight text, write notes, sign, sign digitally and fill in forms. Ctrl+P prints.
 
@@ -297,15 +297,16 @@ Editing (the "Edit" button in the bar):
 - Highlight: select text, then "Highlight"; it gets a yellow background.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
-- Forms: tap a text field and fill it in, tap a check box.
-- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file.
+- Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
+- Forms: tap a text field, a check box, an option button or a list.
+- "Sign digitally", then confirm in the system window: a signature with your own key over the whole file. If the document has a signature field, tap it and enter the name it should show.
 - Ctrl+Z takes the last change back, Ctrl+S saves. If another program changed the file meanwhile, the reader saves a copy beside it. A PDF from the system picker is saved under a new name.
 - A "•" before the title shows unsaved changes; when you close, the reader asks (Save, Don't save, Cancel).
 - "Night mode" (also Ctrl+Shift+N) shows the pages dark and stays on for the next start.
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: choice lists and option buttons in forms, deleting annotations and a time stamp for the signature.
+> Planned: a time stamp for the signature, once a provider is entered.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->

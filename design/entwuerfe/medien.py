@@ -24,6 +24,19 @@ NEW = {
     'editor.spell': ('Checks the spelling from the caret on (F7).', '11.2'),
     'editor.closing': ('The window closes with unsaved changes in several documents: save all (a new one asks for its name in its turn), save none, or stay.', '11.2'),
     'media.open': ('Asks for a file to play in the system picker, starting in the folder of the file that plays (Ctrl+O at any time). The button stands in the empty window and where a file cannot be played.', '9.7a'),
+    'pdf.edit': ('Shows or hides the edit bar. Only while it is shown can annotations be picked and moved.', '11.3'),
+    'pdf.hold': ('A press picks the annotation; dragging moves it on its page (at the edge the pages scroll on). Arrow keys: 8 points, with Shift 1. Escape lets go.', '11.3'),
+    'pdf.hold.corner': ('Changes the size; the opposite corner stays. A drawing or stamp keeps its proportions. A note has no corners: its size is fixed.', '11.3'),
+    'pdf.hold.size': ('Larger or smaller by a tenth around the middle (keys + and −).', '11.3'),
+    'pdf.hold.delete': ('Takes the annotation off its page (Delete); undo brings it back.', '11.3'),
+    'pdf.hold.done': ('Lets go; the edit bar shows its tools again.', '11.3'),
+    'pdf.hold.next': ('Picks the next field or annotation in reading order and scrolls to it; the way there without a pointer.', '11.3'),
+    'pdf.undo': ('Takes the last change back (Ctrl+Z); all moves of one annotation in a row are one change.', '11.3'),
+    'pdf.save': ('Saves into the file (Ctrl+S).', '11.3'),
+    'pdf.sign.field': ('An empty signature field of the document: asks for the name to be shown in it.', '11.3'),
+    'pdf.sign.name': ('The name the field shows; it may stay empty. The certificate names the person anyway.', '11.3'),
+    'pdf.sign.go': ('Signs digitally: the system dialog asks first, the key stays in the signing service.', '11.3'),
+    'pdf.sign.cancel': ('Nothing is signed.', '11.3'),
     'print.open': ('Opens the print dialog for the document as it is shown, changes included (Ctrl+P). Only where the print service is there.', '11.20'),
     'print.printer': ('The printer, one of those the person added. A printer that cannot encrypt is named as such below.', '11.20'),
     'print.copies': ('One copy fewer or more, 1 to 99.', '11.20'),
@@ -154,6 +167,57 @@ def PrintKey():
                  button('Cancel', 'print.refuse') + button('Trust the new key', 'print.trust', 'danger'))
     done_('Ultar OS', MW, MH, f'<div style="position: absolute; inset: 0; background: {t.ground}">{ask}</div>',
           'Systemdialog · dunkel · Englisch: der Drucker zeigt einen anderen Schlüssel als beim Hinzufügen – erst nach dem Ja wird gesendet; „Abbrechen“ hat den Fokus')
+
+
+# ---------- 11.3 PDF: Anmerkung verschieben, Größe ändern; Unterschriftsfeld ----------
+def handle(top, start, name):
+    at = f'top: {top}; inset-inline-start: {start}; margin-top: calc({tgt} / -2); margin-inline-start: calc({tgt} / -2)'
+    knob = f'<span style="width: {s3}; height: {s3}; background: {t.acc}; border: {HAIR} solid {t.surface}"></span>'
+    return f'<button{act("pdf.hold.corner", name)} aria-label="{name}" style="position: absolute; {at}; width: {tgt}; height: {tgt}; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; border: 0">{knob}</button>'
+
+
+def picked(name):
+    names = [L('الزاوية العليا', 'Upper corner'), L('الزاوية العليا الأخرى', 'Other upper corner'), L('الزاوية السفلى', 'Lower corner'), L('الزاوية السفلى الأخرى', 'Other lower corner')]
+    grips = ''.join(handle(a, b, n) for (a, b), n in zip([('0', '0'), ('0', '100%'), ('100%', '0'), ('100%', '100%')], names))
+    return (f'<div style="position: relative; width: {g(36)}; height: {g(20)}; border: {HAIR} solid {t.acc}; box-sizing: border-box">'
+            f'<button{act("pdf.hold", name)} aria-label="{name}" style="position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; background: transparent; border: 0; font-size: {f20}">{tx("Anas")}</button>{grips}</div>')
+
+
+def held_bar(name, say, sized=True):
+    size = button(L('تصغير', 'Smaller'), 'pdf.hold.size') + button(L('تكبير', 'Larger'), 'pdf.hold.size') if sized else ''
+    return bar(tx(name) + size + button(L('حذف', 'Delete'), 'pdf.hold.delete') + button(L('تم', 'Done'), 'pdf.hold.done') + button(L('العنصر التالي', 'Next element'), 'pdf.hold.next')
+               + button(L('تراجع', 'Undo'), 'pdf.undo') + button(L('حفظ', 'Save'), 'pdf.save', 'primary') + muted(say))
+
+
+def page_(inner, top=8):
+    return f'<div style="flex: 1; display: flex; justify-content: center; padding-top: {s4}; background: {t.ground}"><div style="width: 70%; background: {t.surface}; border: {HAIR} solid {t.line}; padding: {g(top)}; box-sizing: border-box">{inner}</div></div>'
+
+
+@board('11.3')
+def PdfHeld():
+    begin_('PdfHeld')
+    body = tx('عقد الإيجار') + f'<div style="height: {g(12)}"></div>' + picked('رسم')
+    done_('عقد الإيجار.pdf', MW, MH, appwindow('عقد الإيجار.pdf', column(bar(button('تعديل', 'pdf.edit')), held_bar('رسم', 'اسحب أو استخدم مفاتيح الأسهم للنقل، والزوايا لتغيير الحجم.'), page_(body))),
+          'PDF · dunkel · Arabisch: gegriffene Anmerkung mit Rahmen und vier Ecken; die Bearbeiten-Leiste zeigt, was damit geht')
+
+
+@board('11.3')
+def PdfHeldPhone():
+    begin_('PdfHeldPhone', 'light', False)
+    body = tx('Lease') + f'<div style="height: {g(8)}"></div>' + picked('Drawing')
+    done_('Lease.pdf', PW, PH, f'<div style="position: absolute; inset: 0; display: flex; flex-direction: column; background: {t.ground}">' + bar(button('Edit', 'pdf.edit'))
+          + held_bar('Drawing', 'Drag or use the arrow keys to move, the corners to resize.') + page_(body, 4) + '</div>',
+          'PDF am Handy · hell · Englisch: ein Tippen greift, das nächste Ziehen verschiebt statt zu blättern; Griffweite 44 Punkte je Ecke')
+
+
+@board('11.3')
+def PdfSignField():
+    begin_('PdfSignField', 'light', False)
+    ask = dialog('Tenant', '', button('Cancel', 'pdf.sign.cancel') + button('Sign digitally', 'pdf.sign.go', 'primary'),
+                 live=sub('The field is signed digitally and shows this name with date and time. If the name stays empty, it shows only date and time.') + field('Name in the field', 'pdf.sign.name', value='Anas'))
+    spot = f'<button{act("pdf.sign.field", "Tenant")} aria-label="Tenant" style="width: {g(48)}; height: {g(14)}; background: transparent; border: {HAIR} solid {t.acc}"></button>'
+    done_('Lease.pdf', MW, MH, appwindow('Lease.pdf', column(bar(button('Edit', 'pdf.edit')), page_(tx('Lease') + f'<div style="height: {g(12)}"></div>' + spot)), overlay=ask),
+          'PDF · hell · Englisch: ein leeres Unterschriftsfeld des Dokuments fragt nach dem Namen, der darin stehen soll; danach fragt der Systemdialog')
 
 
 # ---------- 9.7a Medien: leeres Fenster ----------

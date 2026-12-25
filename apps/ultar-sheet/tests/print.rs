@@ -90,7 +90,7 @@ fn the_shown_sheet_goes_to_the_printer_with_what_is_being_typed() {
     put(&mut app, 0, 0, "Apples");
     app.core.sel.select(0, 1);
     type_text(&mut app, "=6*7");
-    button(&mut app, Cmd::Print);
+    ctrl(&mut app, 'p');
     until(&mut app, "the printers", |a| !a.printing().1);
     assert!(app.printing().0 && !app.grid_focused());
     plain(&mut app, Key::Char('9'));
