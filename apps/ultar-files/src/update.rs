@@ -120,9 +120,8 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
         (Target::TrashPlace, ActionKind::Activated) if s.places.trash => {
             go(s, Loc::root(AreaId::Trash))
         }
-        (Target::PickOk, ActionKind::Activated) | (Target::PickName, ActionKind::Submitted) => {
-            crate::pick::confirm(s)
-        }
+        (Target::PickOk, ActionKind::Activated) => crate::pick::confirm(s),
+        (Target::PickName, ActionKind::Submitted) => crate::pick::confirm(s),
         (Target::PickCancel, ActionKind::Activated) => vec![Effect::Picked(None)],
         (Target::NewFolder, ActionKind::Activated) => command(s, Command::NewFolder),
         (Target::SearchOpen, ActionKind::Activated) => search_open(s),
