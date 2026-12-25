@@ -65,7 +65,11 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
 - `rootfs/etc/ultar/services/mesh.toml` (editions phone, desktop, server): user 833, group 838, **no kernel
   right**; `--bus`, `--state /data/ultar/mesh/state`, `--inbox /data/ultar/mesh/inbox`, `--files launcher`,
   `--log-socket`, `--relay wss://ultar.code-craft.tech/v1/verbund/relais`, `--relay-token-file`,
-  `--public-key-file /run/ultar/mesh/key.pub`, `--binding-file`, `--compositor`. No `--jobs`, no `--share`.
+  `--public-key-file /run/ultar/mesh/key.pub`, `--binding-file`, `--compositor`, `--activities`. No `--jobs`, no `--share`.
+- While the mesh is off and no request to another device waits for its answer, the service rests after 60 s
+  (`wake = ["call:mesh"]`, since 2026-12-25; `docs/architecture/dienste-bei-bedarf.md`). What the apps said is open in them
+  lies meanwhile in `/run/ultar/mesh/activities` (0600, ends with the system), so that it can still be handed over when
+  the person switches the mesh on. An app does not wait for the answer (`Client::tell`).
 - Ports 47810 (TCP and UDP) are open in `rootfs/etc/ultar/firewall` only for the service's own sockets
   (`offen 47810 nutzer 833`, since 2026-12-10): while the mesh is off or the service has ended, nothing answers there
   (`tests/port.rs`; `integration/kernel-isolation.md` "Firewall").

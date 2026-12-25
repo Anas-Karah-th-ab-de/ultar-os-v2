@@ -69,7 +69,7 @@ of `Snapshots` (which holds the directory and catalogs) and returns `Result` ins
 
 `src/widgets/`: `Button`, `IconButton`, `Switch`, `Select`, `Slider`, `TextField`, `Row`, `Card`, `Icon`,
 `Checkbox`, `RadioGroup`, `Tabs`, `List` / `ListItem`, `SearchField` (a `TextField` in the
-tree), `Badge`, `Progress`, `InfoBar`, `EmptyState`, `Scroll`, `Dialog` (`Dialog::new`,
+tree), `Badge`, `Progress`, `Graph`, `InfoBar`, `EmptyState`, `Scroll`, `Dialog` (`Dialog::new`,
 `Dialog::sheet`), `Menu` / `MenuItem` (not nodes: `Ui::open_menu`, `open_context_menu`,
 `set_context_menu`), tooltips (`Ui::set_tooltip`), `Tone`, `TextDirection`,
 `Card::raised()`.
@@ -85,9 +85,14 @@ Check box: mixed state, loading and error; list item and slider: loading and err
 groups and tabs have neither (exception written into DESKTOP-SPEC §3).
 Further: `Widget::QrCode`, `Widget::Arrangement`, `Widget::Brick` (the shell's and the phone's bricks),
 `Widget::DayGrid`, `Thumbnail`.
+`Graph` (since 2026-12-25, `widgets/graph.rs`): the last readings of a value, the newest at the end of the line (in
+Arabic at the left); `None` is a gap, never a zero. One row rises from the ground line; with `lower` the ground line lies
+in the middle and the second row goes down from it, so that the side tells the two apart and not only the colour
+(`accent_text`, `info`). `top` writes the end of the scale over the lines where it is not 100 %. For a screen reader it is
+an image with a name and a sentence (`value`). A new reading: `Ui::set_history(node, graph)`, nothing is laid out anew.
 
 New `Ui` API: `is_checked/set_checked`, `radio_selected`, `selected/set_selected` (also tabs
-and radio), `progress/set_progress`, `is_item_selected/set_item_selected/selected_item`,
+and radio), `progress/set_progress`, `history/set_history`, `is_item_selected/set_item_selected/selected_item`,
 `scroll_offset/set_scroll_offset/scroll_into_view`, `open_dialog/close_dialog/is_dialog_open/
 open_dialog_node/set_default_action/set_cancel_action`, `open_menu/open_context_menu/
 set_context_menu/close_menu/menu_owner/menu_position/menu_rect`, `set_tooltip/tooltip/

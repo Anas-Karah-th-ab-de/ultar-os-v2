@@ -37,7 +37,9 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | accounts | `system/services/ultar-accountd` | 818 | `account` | see below (w5/svc) | `file_admin` |
 | credentials | `system/services/ultar-auth` (`ultar-authd`) | 813 | `auth` | shell work + `update_user`/`remove_user` | – |
 
-Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`, `stampd`; `printd` with `idle_stop = 120`; the others run all the time.
+Start on demand (`wake`, `idle_stop = 60`): `calendard`, `captured`, `contactsd`, `docsignd`, `stampd`; `printd` with `idle_stop = 120`.
+Since 2026-12-25 also `mediad`, `btd`, `volumed` (20 s), `screend`, `mesh`, `updated` and the system dialogs rest while nobody
+needs them; what wakes each of them and what keeps it there: `docs/architecture/dienste-bei-bedarf.md`. The others run all the time.
 
 Accessibility: settings keys `accessibility.*` (20 keys in the schema, among them `large_text`, `high_contrast`,
 `screen_reader`, `on_screen_keyboard`, `mono_audio`, `reduce_motion`, `zoom`) – read/written with `settings.*`,

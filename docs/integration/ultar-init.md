@@ -58,6 +58,9 @@ Start on demand: `manual` (not started at boot), `wake` (triggers `call:`, `topi
 `idle_stop` (seconds of quiet after which the service is stopped), `switch` (the one system identity that may switch
 the service with `init.switch`, see `docs/integration/ultar-llm-bus.md`), `editions`, `oneshot`, `restart`, `after`.
 Details: `docs/architecture/dienste-bei-bedarf.md`.
+A service with a trigger that ended well or was not needed yet **rests** (`init.status` and `uinit status`: `resting`, since
+2026-12-25); its end stands in the journal as `exit NAME pid=N code=0 … at rest`, waking it does not count in `restarts`,
+and a trigger that comes in the moment it leaves starts it again.
 A `oneshot` unit runs once per start, whatever its end; with `restart = "on-failure"` a failed run is repeated with the usual
 back-off (the app registrations: an app must not be missing until the next start). After a failed step the journal has the last line
 it wrote: `output NAME: …`.
