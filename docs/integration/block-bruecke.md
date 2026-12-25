@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 24.12.2026 (Abbildungen nach der Datei, Zweig `offen/w4-kernb`; `UPCI_BLK_DETACH`, Zweig `offen/w3-kern`) / 23.12.2026 (Punkt 8: NVMe-Abschlusseintrag; Frist je Befehl; Zweig `offen/prod-treiber`, QEMU/KVM) / 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
+Stand: 25.12.2026 (Treiber der Startplatte, der hängt: Zweig `offen/w4-treiber`, QEMU und QEMU/KVM) / 24.12.2026 (Abbildungen nach der Datei, Zweig `offen/w4-kernb`; `UPCI_BLK_DETACH`, Zweig `offen/w3-kern`) / 23.12.2026 (Punkt 8: NVMe-Abschlusseintrag; Frist je Befehl; Zweig `offen/prod-treiber`, QEMU/KVM) / 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
 
 ## Zweck
 
@@ -201,7 +201,7 @@ hinter `intel-iommu` mit Remapping – 85 Prüfungen:
 |---|---|
 | Start | kein Kerntreiber an der Platte, `/` und `/data` über die Brücke; `kerntest` und `zelltest` laufen von ihr |
 | `plattenproz wechsel` (16 MiB und 8 MiB): Treiber wird mit `SIGKILL` beendet, während ein Programm schreibt und `fsync` ruft | der Ersatz übernimmt, kein Aufruf scheitert, ein anderer Prozess bedient danach, die Datei liest zurück wie geschrieben; zweimal hintereinander; `fehler:0–2 wiederholt:0–2` bei rund 6900 Aufträgen je Lauf |
-| `plattenproz wechsel … haengt` (seit 25.12.2026): der Treiber endet nicht, seine Gruppe wird angehalten (`cgroup.freeze`) | nach 10 s beendet ihn der Kern, der Ersatz übernimmt, kein Aufruf scheitert, die Datei liest zurück wie geschrieben (Lauf steht aus) |
+| `plattenproz wechsel … haengt` (seit 25.12.2026): der Treiber endet nicht, seine Gruppe wird angehalten (`cgroup.freeze`) | nach 10 s beendet ihn der Kern, der Ersatz übernimmt, kein Aufruf scheitert, die Datei liest zurück wie geschrieben (QEMU 25.12.2026, Stand 9f998d248: 21 Läufe am G1 ohne KVM und 8 auf server1 mit KVM, je zwei Kerne, alle ALLES OK; vorher fragte die Prüfung nur einmal, ob der alte Prozess weg ist, und war in 2 von 15 Läufen rot) |
 | Platte danach auf dem Host | beide Dateien tragen das geschriebene Muster (`debugfs dump`), `e2fsck -fn` ohne Befund |
 | Rückfall: zweite NVMe-Platte mit 4096-Byte-Blöcken | `kerntreiber nvme uebernimmt`, der Start geht weiter |
 | Gegenprobe ohne IOMMU | der Kern behält die Startplatte trotz Schalter |
