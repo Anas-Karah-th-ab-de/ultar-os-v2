@@ -935,6 +935,24 @@ neu = 'Ok(())'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["AUSPACKEN"]
+fehler = "a commit names the files of an area before their bytes are on the disk"
+datei = "kernel/ultar-kern/src/ext4/journal.rs"
+alt = '''        // body and data first; this also makes the changes before this one durable
+        self.flush_disk()?;'''
+neu = '''        // body and data first; this also makes the changes before this one durable'''
+rot = 'FAIL  '
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "after a cut between the two renames nobody gives the old area its name back"
+datei = "system/core/ultar-foreign/src/component/place.rs"
+alt = '    if !missing(&current) || !area_ok(&old) {'
+neu = '    if !missing(&current) || !area_ok(&old) || old.is_absolute() {'
+stuecke = ["programme"]
+rot = 'FAIL  AUSPACKEN: '
+
+[[probe]]
 tor = ["FREMD-PLATTEN"]
 fehler = "a file on a foreign disk ends for the kernel at 2 GiB and starts again"
 datei = "kernel/ultar-kern/src/bigfile.rs"

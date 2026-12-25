@@ -378,6 +378,8 @@ tor MEHRKERN 130 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-t
 tor LUKS2-Interop 9 root 'urteil=^LUKS2-Interop: bestanden' werkzeug=cryptsetup,mke2fs braucht=programme -- sh tools/kern-test/luks-interop.sh
 tor CRYPTTEST 330 root 'urteil=^ok +PRUEFSUMME: damaged marks' werkzeug=cryptsetup,debugfs braucht=kern,programme -- bash tools/kern-test/crypt-data.sh
 tor STROMAUSFALL 64 'urteil=^ok +STROMAUSFALL: every sector' werkzeug=mke2fs,debugfs braucht=kern,programme -- bash tools/kern-test/stromausfall.sh
+# … and while a Linux area is unpacked, whose files are not waited for one by one; and onto a disk without room (3.34)
+tor AUSPACKEN 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/auspacken.sh
 # disks of other systems: NTFS and exFAT mounted read-only below /media (9.10e); sticks written by the kernel (9.10c, 9.9d):
 # FAT32, exFAT and ext4, fsck on the host, a hard stop in the middle of writing repaired at the next mount. Both make their
 # file systems through loop mounts (until 24.12.2026 they were skipped in every run of the CI)
