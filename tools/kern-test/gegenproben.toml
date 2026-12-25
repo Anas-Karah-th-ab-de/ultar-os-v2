@@ -117,8 +117,8 @@ rot = 'FAIL  FDTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "a time given to a file that is open is gone when it is closed: what is unpacked or copied is of today"
 datei = "kernel/ultar-kern/src/perm/times.rs"
-alt = '    crate::ofile::settle(host)?;'
-neu = '    let _ = crate::ofile::settle;'
+alt = '    crate::ofile::settle(host, by)?;'
+neu = '    let _ = (crate::ofile::settle, by);'
 rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
