@@ -209,7 +209,7 @@ fn key(k: Key, ctrl: bool, shift: bool) -> Event {
     }
 }
 
-fn click_named(t: &mut Terminal, name: &str) {
+fn place_of(t: &mut Terminal, name: &str) -> ultar_ui::geom::Point {
     let id =
         t.ui.a11y_tree()
             .into_iter()
@@ -217,7 +217,11 @@ fn click_named(t: &mut Terminal, name: &str) {
             .unwrap_or_else(|| panic!("no widget {name}"))
             .id;
     t.ui.layout();
-    let pos = t.ui.rect(id).unwrap().center();
+    t.ui.rect(id).unwrap().center()
+}
+
+fn click_named(t: &mut Terminal, name: &str) {
+    let pos = place_of(t, name);
     for e in [
         Event::PointerMove { pos },
         Event::PointerDown {
@@ -231,6 +235,27 @@ fn click_named(t: &mut Terminal, name: &str) {
     ] {
         feed(t, e);
     }
+}
+
+/// The program ends between press and release: the click counts, and the page says the end
+/// afterwards.
+#[test]
+fn a_button_that_is_held_outlives_the_end_of_the_program() {
+    let (mut t, home) = term("held");
+    t.shell_mut().path = vec![PathBuf::from("/bin"), PathBuf::from("/usr/bin")];
+    t.submit("sleep 30").unwrap();
+    let pos = place_of(&mut t, "term.tab.new");
+    let button = ultar_ui::event::PointerButton::Primary;
+    feed(&mut t, Event::PointerMove { pos });
+    feed(&mut t, Event::PointerDown { pos, button });
+    t.stop();
+    wait_until_idle(&mut t);
+    assert!(!t.busy());
+    feed(&mut t, Event::PointerUp { pos, button });
+    assert_eq!(t.tabs(), (2, 1));
+    t.key(key(Key::Tab, true, false)).unwrap();
+    assert_eq!(t.lines().last().map(String::as_str), Some("أُوقف البرنامج"));
+    let _ = std::fs::remove_dir_all(home);
 }
 
 #[test]
