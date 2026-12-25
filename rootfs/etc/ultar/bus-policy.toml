@@ -1051,7 +1051,7 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 # apps/ultar-store/ultar-app.toml
 identity  = "app.store"
 register  = ["store"]
-subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
+subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress", "volumes.state"]
 call      = ["launcher.list", "launcher.start", "shell.sign", "launcher.install", "launcher.install_cancel",
              "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
              "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",
