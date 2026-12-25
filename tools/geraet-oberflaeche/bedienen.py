@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bedienen.py <ablauf.txt> [marke ...]: bedient ein Ultar-Gerät (oder die Probe-VM) über den Entwicklerzugang nach einer Liste von Schritten.
-Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); antwortet sie nicht oder ist GUI_LESEN=tesseract
-gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
+Text auf dem Bildschirm findet die Texterkennung des Geräts selbst (`lesen`: x y b h sicher text); kann sie nicht (Sperrbildschirm) oder ist
+GUI_LESEN=tesseract gesetzt, liest tesseract das Bildschirmfoto. Umgebung: GUI_ZIEL, GUI_PORT (2222), GUI_KEY, GUI_AUS, GUI_KENNWORT (Datei mit dem Kennwort des Prüfkontos).
 Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweite; „ziel b“ wechselt hin, jeder Abschnitt beginnt bei „a“.
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
@@ -78,7 +78,7 @@ def zeilen():
                 t = l.split(None, 5)
                 if len(t) == 6: out.append((int(t[0]), int(t[1]), int(t[2]), int(t[3]), t[5]))
             return out
-        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- ab hier tesseract)"); LESER[0] = "tesseract"
+        sag("   (Texterkennung des Geräts:", o.strip()[:80], "- diesmal tesseract)")   # den Sperrbildschirm gibt es ihr nicht
     from PIL import Image
     b = Image.open(io.BytesIO(foto(None))).convert("L"); b = b.resize((b.width * 2, b.height * 2), Image.LANCZOS); f = io.BytesIO(); b.save(f, "PNG")
     r = subprocess.run(["tesseract", "-", "-", "--psm", "11", "-l", os.environ.get("GUI_SPRACHE", "eng"), "tsv"], input=f.getvalue(), capture_output=True, env=dict(os.environ, OMP_THREAD_LIMIT="2"))
