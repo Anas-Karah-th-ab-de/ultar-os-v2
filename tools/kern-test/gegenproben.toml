@@ -491,6 +491,14 @@ alt = '|v| v.checked_add(n).filter(|&v| v <= max)'
 neu = '|v| v.checked_add(n).filter(|&v| v <= max.max(NO_LIMIT - 1))'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
+[[probe]]
+tor = ["GRENZTEST (ein Prozessor)"]
+fehler = "a group that comes back is not put where the others stand: it takes the processor alone until it caught up"
+datei = "kernel/ultar-kern/src/groups/share.rs"
+alt = 'line.clock.fetch_max(at, Relaxed);'
+neu = 'line.clock.fetch_max(at & 0, Relaxed);'
+rot = 'FAIL  .*GRENZTEST: ALLES OK'
+
 # ---- programs of other systems ----
 
 [[probe]]
@@ -516,6 +524,22 @@ datei = "kernel/ultar-kern/src/perm.rs"
 alt = 'if !admin && cred.euid() != a.uid && !cell_owns(path) {'
 neu = 'if !admin && cred.euid() != a.uid {'
 rot = 'FAIL  FOREIGN-APP-KERN'
+
+[[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "an app of another system gets a folder of the person without the administrator's password"
+datei = "system/core/ultar-foreign/src/service.rs"
+alt = 'let widens = set.choices.widens(&record.choices());'
+neu = 'let widens = false;'
+rot = 'einstellungen: FEHLER .*Administrator permission'
+
+[[probe]]
+tor = ["FOREIGN (Windows)"]
+fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'argv = line.argv(path, argv);'
+neu = 'argv = line.argv(loc.view.clone(), argv);'
+rot = 'FOREIGN-WINDOWS: /usr/bin/wineboot -i FEHLT'
 
 [[probe]]
 tor = ["USBNET"]
@@ -862,5 +886,14 @@ neu = 'let _ = Request::Unlock { surface };'
 stuecke = ["programme", "abbild"]
 umgebung = { WAIT = "180" }
 rot = 'FAIL  VMWARE-INPUT'
+
+[[probe]]
+tor = ["ABBILD-OHNE-VERBUND"]
+fehler = "the settings of an image without the device mesh keep its page"
+datei = "tools/vm/system-apps.sh"
+alt = '[ "${OHNE_VERBUND:-0}" = 1 ] && settings='
+neu = '[ "${OHNE_VERBUND:-0}" = nie ] && settings='
+stuecke = []
+rot = 'ABBILD-OHNE-VERBUND: FEHLER .Einstellungen ohne --without mesh'
 
 [ohne]

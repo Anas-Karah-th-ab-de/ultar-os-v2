@@ -24,13 +24,34 @@ pub struct Resampler {
     /// Position of the next output sample in `buf`.
     pos: f64,
     pass: bool,
+    /// Nothing is filtered away: a sample read where one was taken is that sample.
+    exact: bool,
 }
 
 impl Resampler {
     /// A resampler from `from` to `to` Hertz.
     pub fn new(from: u32, to: u32) -> Self {
-        let pass = from == to;
         let cutoff = (f64::from(to) / f64::from(from)).min(1.0) * 0.97;
+        Resampler {
+            pass: from == to,
+            step: f64::from(from) / f64::from(to),
+            ..Resampler::with_cutoff(cutoff)
+        }
+    }
+
+    /// A resampler between two clocks of the same nominal rate: what goes in comes out until
+    /// [`Resampler::trim`] says that one of them is a little faster.
+    pub fn same_rate() -> Self {
+        Resampler::with_cutoff(1.0)
+    }
+
+    /// Reads `step` input samples for every output sample from now on, without a jump (for
+    /// clocks that differ by some hundred ppm: the filter stays as it is).
+    pub fn trim(&mut self, step: f64) {
+        self.step = step;
+    }
+
+    fn with_cutoff(cutoff: f64) -> Self {
         let width = if cutoff > 0.0 {
             HALF_WIDTH / cutoff.max(0.01)
         } else {
@@ -52,12 +73,13 @@ impl Resampler {
         }
         let lead = width.ceil() as usize;
         Self {
-            step: f64::from(from) / f64::from(to),
+            step: 1.0,
             width,
             table,
             buf: std::iter::repeat_n(0.0, lead).collect(),
             pos: lead as f64,
-            pass,
+            pass: false,
+            exact: cutoff == 1.0,
         }
     }
 
@@ -79,6 +101,11 @@ impl Resampler {
         }
         self.buf.extend(input.iter().copied());
         let reach = self.width.ceil() as usize;
+        if self.exact && self.step == 1.0 && self.pos.fract() == 0.0 {
+            // no need to wait for what comes behind a sample
+            out.extend(self.buf.range(self.pos as usize..));
+            self.pos = self.buf.len() as f64;
+        }
         while self.pos + reach as f64 + 1.0 < self.buf.len() as f64 {
             let centre = self.pos.floor() as isize;
             let from = (centre - reach as isize + 1).max(0) as usize;
@@ -171,6 +198,25 @@ mod tests {
         assert!(whole.iter().zip(&parts).all(|(a, b)| (a - b).abs() < 1e-5));
         let same = run(48_000, 48_000, &input);
         assert_eq!(same, input);
+    }
+
+    #[test]
+    fn a_clock_is_trimmed_without_a_jump() {
+        let input = sine(16_000, 440.0, 64_000);
+        let mut r = Resampler::same_rate();
+        let mut out = Vec::new();
+        r.process(&input[..16_000], &mut out);
+        assert!(out.iter().zip(&input).all(|(a, b)| (a - b).abs() < 1e-6));
+        assert_eq!(out.len(), 16_000, "nothing waits while both run alike");
+        // 300 ppm slower: 4.8 samples more every second, and still the same tone
+        r.trim(1.0 - 300e-6);
+        r.process(&input[16_000..], &mut out);
+        let more = out.len() as f64 - (input.len() - 13) as f64;
+        assert!((more - 14.4).abs() < 1.5, "{more}");
+        let step = 2.0 * std::f32::consts::PI * 440.0 / 16_000.0 * 0.5;
+        let steps = out.windows(2).map(|w| (w[1] - w[0]).abs());
+        let jump = steps.fold(0.0f32, f32::max);
+        assert!(jump < 1.01 * step, "largest step {jump} of {step}");
     }
 
     #[test]

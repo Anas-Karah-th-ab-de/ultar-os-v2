@@ -479,6 +479,9 @@ impl<S: Server> Link<S> {
             LinkCall::Create(c) => self.sign_in(&c.user, &c.password, true, now),
             LinkCall::SignOut => {
                 self.pending = None;
+                if let Some(token) = &self.token {
+                    self.server.end_session(&self.host(), token);
+                }
                 self.end_session(None);
                 Ok(())
             }

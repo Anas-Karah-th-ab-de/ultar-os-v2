@@ -226,6 +226,7 @@ fn unsaved_changes_survive_a_crash_and_are_offered_back() {
     // "discard" in the offer removes the copy too
     put(&mut c, 21, 0, "again");
     c.tick(Instant::now() + Duration::from_secs(30));
+    drop(c);
     let mut e = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     e.loaded(p.clone(), file::open(&p)).unwrap();
     let [_, cancel, ..] = e.dialog_nodes();
@@ -233,6 +234,38 @@ fn unsaved_changes_survive_a_crash_and_are_offered_back() {
     let mut f = app(&d, Lang::En, ThemeKind::Dark, WIDE);
     f.loaded(p.clone(), file::open(&p)).unwrap();
     assert!(f.question().is_none());
+}
+
+/// OFFEN-PLAN 2.7: a second window is a second process with the same folder of copies.
+#[test]
+fn a_second_window_neither_offers_nor_removes_the_copy_of_the_first() {
+    let d = dirs("two-windows");
+    let mut first = app(&d, Lang::En, ThemeKind::Dark, WIDE);
+    put(&mut first, 0, 0, "only here");
+    first.tick(Instant::now() + Duration::from_secs(30));
+    // the second window: not asked about the first one's workbook, and closed in order
+    let mut second = app(&d, Lang::En, ThemeKind::Dark, WIDE);
+    second.offer_recovery_new().unwrap();
+    assert!(second.question().is_none(), "the first window still runs");
+    put(&mut second, 0, 0, "saved elsewhere");
+    second.tick(Instant::now() + Duration::from_secs(30));
+    second.core.book.mark_saved();
+    second.close_requested().unwrap();
+    drop(second);
+    // the first one dies: its copy is still there and offered; closing the window with the
+    // question open keeps it for the next start
+    drop(first);
+    for _ in 0..2 {
+        let mut next = app(&d, Lang::En, ThemeKind::Dark, WIDE);
+        next.offer_recovery_new().unwrap();
+        assert!(matches!(next.question(), Some(Ask::Recover(_))));
+        next.close_requested().unwrap();
+    }
+    let mut last = app(&d, Lang::En, ThemeKind::Dark, WIDE);
+    last.offer_recovery_new().unwrap();
+    let [ok, ..] = last.dialog_nodes();
+    click(&mut last, ok.unwrap());
+    assert_eq!(last.core.book.sheet().get(0, 0), "only here");
 }
 
 #[test]

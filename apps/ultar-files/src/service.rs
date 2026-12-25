@@ -4,6 +4,7 @@
 //! tests use [`Fake`].
 
 pub mod bus;
+pub mod front;
 pub mod places;
 
 pub use places::{Area, AreaKind, FakePlaces, ItemKind, Listed, PlacesEvent, PlacesPort, Share};
@@ -85,7 +86,7 @@ pub trait LauncherPort {
         activation_token: Option<u64>,
     ) -> Result<(), PortError>;
     /// Starts `app` without anything to open (an app just installed).
-    fn start(&mut self, app: &str) -> Result<(), PortError>;
+    fn start(&mut self, app: &str, activation_token: Option<u64>) -> Result<(), PortError>;
 }
 
 /// What the service for apps from other systems answered (it works in the background:
@@ -280,8 +281,8 @@ impl LauncherPort for Fake {
         Ok(())
     }
 
-    fn start(&mut self, app: &str) -> Result<(), PortError> {
-        self.open(app, "", None)
+    fn start(&mut self, app: &str, token: Option<u64>) -> Result<(), PortError> {
+        self.open(app, "", token)
     }
 }
 

@@ -4,11 +4,19 @@
 use super::input::{fixed, BTN_PRIMARY};
 use super::{State, SurfaceKey};
 use crate::decor::Part;
-use crate::keymap::{self, Output as KeyOutput};
+use crate::keymap::{self, Layout as KeyLayout, Output as KeyOutput};
 use ultar_hal::KeyState;
 use ultar_surface::proto::{Event, Modifiers, SwitchShortcut};
 
 impl State {
+    /// Keys that reach neither a shortcut nor an app: the screen reader's own, the secure
+    /// attention keys, Escape while something is dragged.
+    fn system_key(&mut self, code: u16, state: KeyState, mods: Modifiers) -> bool {
+        self.reader_key(code, state, mods)
+            || self.secure_attention(code, state)
+            || self.drag_key(code, state)
+    }
+
     pub(super) fn key(&mut self, code: u16, state: KeyState) {
         // The compose key takes the key (and its sequence) before anything else.
         if self.compose_event(code, state) {
@@ -19,10 +27,7 @@ impl State {
         if code == 58 && state == KeyState::Pressed {
             self.keyboard.caps_lock = !self.keyboard.caps_lock;
         }
-        if self.reader_key(code, state, Modifiers(mods))
-            || self.secure_attention(code, state)
-            || self.drag_key(code, state)
-        {
+        if self.system_key(code, state, Modifiers(mods)) {
             return;
         }
         if self.layout_keys(code, state) {
@@ -49,12 +54,11 @@ impl State {
         }
         let modifiers = Modifiers(mods | self.caps_bit());
         let output = if pressed {
-            keymap::translate(
-                self.key_layout(),
-                code,
-                Modifiers(mods),
-                self.keyboard.caps_lock,
-            )
+            let layout = match self.keyboard.far_key {
+                true => KeyLayout::English,
+                false => self.key_layout(),
+            };
+            keymap::translate(layout, code, Modifiers(mods), self.keyboard.caps_lock)
         } else {
             KeyOutput::None
         };

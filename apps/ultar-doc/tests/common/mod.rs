@@ -34,9 +34,19 @@ pub fn ui(lang: Lang, theme: ThemeKind, size: (f32, f32)) -> Ui {
 /// A window of `size` points around `doc`.
 pub fn app_with(areas: &Path, doc: Doc, lang: Lang, theme: ThemeKind, size: (f32, f32)) -> App {
     let mut app = App::new(ui(lang, theme, size), doc, areas.to_path_buf(), None).unwrap();
-    app.rebuild().unwrap();
+    app.set_recovery(areas.join("data")).unwrap();
     app.take_out();
     app
+}
+
+/// The copies of unsaved changes in `areas`.
+pub fn copies(areas: &Path) -> Vec<PathBuf> {
+    let Ok(dir) = std::fs::read_dir(areas.join("data")) else {
+        return Vec::new();
+    };
+    dir.filter_map(|e| Some(e.ok()?.path()))
+        .filter(|p| p.extension().is_some_and(|x| x == "docx"))
+        .collect()
 }
 
 /// A new empty document in a wide English window.

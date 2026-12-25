@@ -1,19 +1,18 @@
 //! Two mesh nodes (viewer and source) wired in memory, the screen service's engine over a
 //! scripted screen on the source: the frames arrive pixel-exact, the viewer's input arrives
-//! in a recording injector, the lock of the screen ends the session on both sides.
+//! at the screen, the lock of the screen ends the session on both sides.
 mod common;
 use common::{Fake, Shared};
 use std::collections::VecDeque;
 use std::time::Instant;
 use ultar_bus::messages::mesh::{DeviceKind, Right};
-use ultar_bus::messages::mesh_view::{Button, RemoteInput};
+use ultar_bus::messages::mesh_view::RemoteInput;
 use ultar_mesh::device::{default_capabilities, id_of};
 use ultar_mesh::node::{Config, Effect, Node};
 use ultar_mesh::trust::{Trust, DEFAULT_RIGHTS};
 use ultar_mesh::view::ViewEnd;
 use ultar_screend::diff::Rect;
 use ultar_screend::engine::{Engine, Sink, Step};
-use ultar_screend::input::{Injector, Recorder};
 
 const W: u32 = 200;
 const H: u32 = 300;
@@ -93,6 +92,13 @@ impl Wire {
 struct ThroughMesh<'a>(&'a mut Wire);
 
 impl Sink for ThroughMesh<'_> {
+    fn size(&mut self, width: u32, height: u32) -> bool {
+        let effects = self.0.nodes[1].view_accept(&Wire::id(0), 1, width, height);
+        let goes_on = !effects.is_empty();
+        self.0.run(1, effects);
+        goes_on
+    }
+
     fn picture(&mut self, r: Rect, data: Vec<u8>) -> bool {
         let effects = self.0.nodes[1].view_frame([r.x, r.y, r.w, r.h], &data);
         let taken = !effects.is_empty();
@@ -161,26 +167,8 @@ fn send_words(w: &mut Wire, words: [&str; 6]) -> VecDeque<RemoteInput> {
     typed
 }
 
-/// What the virtual devices saw of `m 12 34`, a click, `k 30` and a wheel of -2.
-fn assert_injected(p: &Recorder, k: &Recorder) {
-    let pointer = p.events();
-    assert!(
-        pointer.contains(&(3, 0, 12)) && pointer.contains(&(3, 1, 34)),
-        "placed at 12,34"
-    );
-    assert!(
-        pointer.contains(&(1, 0x110, 1)) && pointer.contains(&(1, 0x110, 0)),
-        "click down and up"
-    );
-    assert!(pointer.contains(&(2, 8, 2)), "wheel -2 scrolls up");
-    assert_eq!(
-        k.events(),
-        vec![(1, 30, 1), (0, 0, 0), (1, 30, 0), (0, 0, 0)]
-    );
-}
-
 #[test]
-fn the_screen_arrives_pixel_exact_and_the_input_arrives_in_the_injector() {
+fn the_screen_arrives_pixel_exact_and_the_input_arrives_at_the_screen() {
     let mut w = Wire::new("pixels");
     let id = start(&mut w);
     let screen = Shared::new(W, H, 0);
@@ -189,10 +177,7 @@ fn the_screen_arrives_pixel_exact_and_the_input_arrives_in_the_injector() {
             screen.poke(x, y, ((x * 3 + y * 5) % 251) as u8);
         }
     }
-    let (p, k) = (Recorder::default(), Recorder::default());
-    let (pc, kc) = (p.clone(), k.clone());
-    let (mut engine, size) =
-        Engine::begin(Fake(screen.clone()), move |s| Injector::new(pc, kc, s)).unwrap();
+    let (mut engine, size) = Engine::begin(Fake(screen.clone())).unwrap();
     assert_eq!(size, (W, H));
     let mut picture = vec![0u8; (W * H * 4) as usize];
 
@@ -210,22 +195,23 @@ fn the_screen_arrives_pixel_exact_and_the_input_arrives_in_the_injector() {
     assert_eq!(paint(&mut picture, &w.take(0)), 1);
     assert_eq!(picture, screen.data());
 
-    // The viewer's events reach the source's node, the source parses and injects them.
+    // The viewer's events reach the source's node, the source reads and carries them out.
     let words = [
         "m 12 34",
         "d 12 34 l",
         "u 12 34 l",
         "k 30 down",
-        "k 30 up",
+        "t 634",
         "w 12 34 -2",
     ];
     let mut typed = send_words(&mut w, words);
-    assert_eq!(typed.len(), 6);
+    let sent = Vec::from(typed.clone());
+    assert_eq!(sent.len(), 6);
     engine.step(&mut || typed.pop_front(), &mut ThroughMesh(&mut w));
-    assert_injected(&p, &k);
-    let _ = Button::Left;
+    assert_eq!(screen.done(), sent);
+    assert_eq!(sent[4], RemoteInput::Text { character: 'ش' });
 
-    // The viewer stops: the source's node ends, the engine is told to release everything.
+    // The viewer stops: the source's node ends the session.
     let effects = w.nodes[0].view_stop().unwrap();
     w.run(0, effects);
     assert!(w.take(1).contains(&Effect::ViewEnded {
@@ -237,14 +223,33 @@ fn the_screen_arrives_pixel_exact_and_the_input_arrives_in_the_injector() {
 }
 
 #[test]
+fn a_window_that_grows_is_announced_before_the_first_piece_of_it() {
+    let mut w = Wire::new("grows");
+    let id = start(&mut w);
+    let screen = Shared::new(W, H, 3);
+    let (mut engine, _) = Engine::begin(Fake(screen.clone())).unwrap();
+    engine.step(&mut || None, &mut ThroughMesh(&mut w));
+    w.take(0);
+    screen.resize(W, H + 10);
+    engine.step(&mut || None, &mut ThroughMesh(&mut w));
+    let news = w.take(0);
+    let bigger = Effect::ViewStarted {
+        peer: Wire::id(1),
+        id,
+        width: W,
+        height: H + 10,
+    };
+    assert_eq!(news[0], bigger);
+    let piece = |e: &&Effect| matches!(e, Effect::ViewFrame { .. });
+    assert!(news.iter().filter(piece).count() >= 2);
+}
+
+#[test]
 fn locking_the_screen_ends_the_session_for_the_viewer_and_types_nothing() {
     let mut w = Wire::new("lock");
     let id = start(&mut w);
     let screen = Shared::new(W, H, 3);
-    let (p, k) = (Recorder::default(), Recorder::default());
-    let (pc, kc) = (p.clone(), k.clone());
-    let (mut engine, _) =
-        Engine::begin(Fake(screen.clone()), move |s| Injector::new(pc, kc, s)).unwrap();
+    let (mut engine, _) = Engine::begin(Fake(screen.clone())).unwrap();
     let mut typed = VecDeque::new();
     engine.step(&mut || typed.pop_front(), &mut ThroughMesh(&mut w));
     w.take(0);
@@ -262,8 +267,7 @@ fn locking_the_screen_ends_the_session_for_the_viewer_and_types_nothing() {
         engine.step(&mut || typed.pop_front(), &mut ThroughMesh(&mut w)),
         Step::Locked
     );
-    assert!(k.events().is_empty(), "nothing typed into the lock screen");
-    assert!(p.events().is_empty());
+    assert!(screen.done().is_empty(), "nothing typed while locked");
     // The service tells the mesh; the viewer hears why.
     let effects = w.nodes[1].view_locked();
     w.run(1, effects);
@@ -280,10 +284,7 @@ fn a_slow_viewer_sees_dropped_frames_and_a_complete_picture_later() {
     let mut w = Wire::new("slow");
     start(&mut w);
     let screen = Shared::new(W, H, 9);
-    let (mut engine, _) = Engine::begin(Fake(screen.clone()), |s| {
-        Injector::new(Recorder::default(), Recorder::default(), s)
-    })
-    .unwrap();
+    let (mut engine, _) = Engine::begin(Fake(screen.clone())).unwrap();
     let mut typed = VecDeque::new();
     // Acks from the viewer are lost: the source's window fills and the sink says "not taken".
     let mut picture = vec![0u8; (W * H * 4) as usize];
@@ -293,6 +294,10 @@ fn a_slow_viewer_sees_dropped_frames_and_a_complete_picture_later() {
         // Cut: deliver frames to the viewer but swallow its acks by running the sink by hand.
         struct NoAck<'a>(&'a mut Wire, &'a mut usize);
         impl Sink for NoAck<'_> {
+            fn size(&mut self, _width: u32, _height: u32) -> bool {
+                false
+            }
+
             fn picture(&mut self, r: Rect, data: Vec<u8>) -> bool {
                 let effects = self.0.nodes[1].view_frame([r.x, r.y, r.w, r.h], &data);
                 let taken = !effects.is_empty();

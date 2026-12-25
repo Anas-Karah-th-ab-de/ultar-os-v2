@@ -1,14 +1,14 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-24 (waiting for a model that loads on another device 11.24 a, branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-25 (one channel per device, the channel's signature is asked for again; branch `offen/w4-verbund`, Linux) · 2026-12-24 (the switch stays, v1 removed, fault test against today's mesh 11.16; branch `offen/w4-verbund`, Linux) · 2026-12-24 (waiting for a model that loads on another device 11.24 a, branch `offen/w4-ayo`, Linux tests) · 2026-12-24 (the list of apps, two devices with the real launcher 6.1c/6.5b, image without the mesh 6.6; branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (6.1d, 6.4: the browser reports its page; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
 The device mesh: the person's own devices find each other, are paired once with a six-digit code and hand
 work over – an activity ("continue on the other device"), files, the clipboard, computing jobs.
 Mining is not part of it.
-It replaces `system/services/ultar-verbund` (v1), which is still in the tree for the kernel's test disk only
-and is in no release image.
+It replaced `ultar-verbund` (v1), which was removed on 2026-12-24 with its kernel part, its user (852), its ports
+(47800/47801) and its pages in the legacy surface (`docs/legacy/VERBUND.md`).
 
 ## Structure
 
@@ -50,6 +50,7 @@ it can take. What is missing for them is a *stage* ("continue playing there"), n
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
 | Where a job of another device runs: in a cell the launcher builds, or not at all; its cell is ended when the asking device leaves; a job that runs is not started twice ("Jobs in a cell" below) | `src/job_cell.rs`, `src/runtime.rs` | 1 + `tests/job_cell.rs` 2 |
 | Service on the bus (`ultar-svckit`), binary `ultar-mesh` | `src/service.rs`, `src/bin/ultar-mesh.rs` | 1 (two real services) |
+| The switch: off until the person switches the mesh on, then kept (`<state>/switch`), so it is on again after a restart of the device or of the service; a port that is taken is tried again every 10 s. Until 2026-12-24 nobody kept it and the mesh was off after every start | `src/switch.rs` | `tests/process.rs` `the_switch_and_the_pairing_stand_after_a_restart` |
 
 `tests/network.rs` runs two runtimes over real sockets (pairing, a 1.5 MB document, restart
 without a new code, jobs with and without permission, finding each other by announcements, meeting through
@@ -123,7 +124,15 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   (`Node::fresh_frame`). The receiver checks it against the device key proved on that link (`on_fresh`); after the
   first valid one, every channel of that device must carry one (`<state>/peers.fresh`; damaged → all must) or it
   counts as not paired. A copied mesh key and binding file cannot sign a new handshake hash: the copy is refused
-  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1.
+  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1. The signature is asked for again every 6 s until it
+  went out (`src/channel.rs`, since 2026-12-24): before, one question while the account service was busy or away left the
+  device refused until the channel ended (test `tests/binding_fresh.rs`
+  `a_channel_that_is_not_signed_yet_is_asked_for_again`).
+- **One channel per device.** Two devices that dial each other at the same moment both keep the channel the one with
+  the smaller id opened (`Runtime::handle`). A later dial to a device whose channel has stood for a second is given up
+  in the handshake, before that device learns who called (`secure::open_new`, since 2026-12-25): before, the second channel
+  replaced the first, and a running call or remote view ended as "connection lost". Test `tests/network.rs`
+  `a_late_dial_to_a_linked_device_leaves_the_channel_alone`.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
@@ -179,8 +188,7 @@ could enter any key of their own under the account.
   whoever is signed in has a device key – so the statement is required, without a grace period. The
   protocol between mesh and relay has no version number; the versions differ by the field: an old mesh does
   not send it, gets `binding_required` and keeps trying with its pauses (every 30 s at most) until it is
-  updated. A new mesh at an old server is accepted (the server passes over the field). The old service
-  `ultar-verbund` (v1) sends no statement and is refused by the new server.
+  updated. A new mesh at an old server is accepted (the server passes over the field).
 - **One check, three places.** Signed in `ultar-cloud`, checked in the mesh and in the server. The server
   is a workspace of its own without shared code with the device crates (as with the transcripts in
   `identity.rs`), so the order of the bytes is written there once more. A reference value in the tests of
@@ -348,7 +356,8 @@ field; a device that is not in reach or a mesh that is off is said on the page, 
 minutes. Reading a code pairs nothing – the person confirms in the dialog, and the protocol (SPAKE2 over the
 code, 5 attempts, 5 min) is unchanged. Settings that already run
 get the address too (2026-12-24, `launcher.opening`, `ultar-launcher.md` "An address for an app that runs"): the page
-opens and the offer waits as above; the camera sends no activation token yet, so the window may stay behind it. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
+opens and the offer waits as above; the camera hands on the activation token of the click (since 2026-12-24), so the window comes to
+the front with the keyboard. Tests (Linux, 2026-12-11): `ultar-bus` `a_pairing_link_is_read_back_and_nothing_else_is_taken`;
 `ultar-settings --test mesh` 13, new `a_scanned_code_fills_the_dialog_and_pairs_only_when_the_person_confirms`
 and `a_scanned_code_waits_for_its_device_and_ends_by_itself`; `ultar-camera` 37.
 

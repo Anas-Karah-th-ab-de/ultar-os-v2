@@ -22,9 +22,9 @@ pub struct UiWindow {
     ui: Ui,
     canvas: Option<Canvas>,
     modifiers: Modifiers,
-    pointer: Point,
+    contacts: Contacts,
     started: Instant,
-    /// Serial of the last key or button press (copy needs a user action).
+    /// Serial of the last key, button or touch (copy needs a user action).
     serial: u32,
     /// Text offered on the clipboard, sent when the compositor asks for it.
     offered: Option<String>,
@@ -44,6 +44,8 @@ pub struct UiWindow {
 
 #[path = "ui_app_input.rs"]
 mod app_input;
+#[path = "ui_contacts.rs"]
+mod contacts;
 #[path = "ui_drag.rs"]
 pub mod drag;
 #[path = "ui_look.rs"]
@@ -52,6 +54,8 @@ pub mod look;
 pub mod text_input;
 #[path = "ui_tree.rs"]
 pub mod tree;
+
+pub use contacts::Contacts;
 
 /// Largest clipboard text a field takes (more is cut off: a field holds one line).
 pub const MAX_PASTE: usize = 64 * 1024;
@@ -116,8 +120,8 @@ fn button(code: u16) -> Option<PointerButton> {
 }
 
 /// Turns a compositor event into a toolkit event (None for events the
-/// toolkit does not take).
-pub fn translate(event: &Event, last_pointer: Point) -> Option<UiEvent> {
+/// toolkit does not take). A finger that goes up has no place yet: [`Contacts`] knows it.
+fn translate(event: &Event, last_pointer: Point) -> Option<UiEvent> {
     Some(match *event {
         Event::PointerEnter { x, y, .. } | Event::PointerMotion { x, y, .. } => {
             UiEvent::PointerMove { pos: point(x, y) }
@@ -196,7 +200,7 @@ impl UiWindow {
             ui,
             canvas: None,
             modifiers: Modifiers::default(),
-            pointer: Point::new(0.0, 0.0),
+            contacts: Contacts::default(),
             started: Instant::now(),
             serial: 0,
             offered: None,
@@ -274,7 +278,7 @@ impl UiWindow {
     /// Tells the compositor when the focus enters or leaves a text field (the on-screen
     /// keyboard follows it).
     fn announce_text_field(&mut self) -> Result<(), ClientError> {
-        let now = text_input::focused(&self.ui);
+        let now = self.typed_into();
         if now == self.text_input {
             return Ok(());
         }
@@ -336,7 +340,7 @@ impl UiWindow {
         }
     }
 
-    /// Offers `text` on the clipboard (copy), tied to the last key or button press. The
+    /// Offers `text` on the clipboard (copy), tied to the last key, button or touch. The
     /// compositor asks for the data when somebody pastes; [`UiWindow::dispatch`] answers.
     pub fn offer_text(&mut self, text: String) -> Result<(), ClientError> {
         if text.len() > MAX_CHUNK {
@@ -376,17 +380,16 @@ impl UiWindow {
         if let Some(actions) = own.or_else(|| self.treed(event)) {
             return Ok(actions);
         }
-        // Text typed on the on-screen keyboard (or a layout's composed text) goes into the
-        // focused field like a paste.
         if let Event::Text { text, .. } = event {
-            return Ok(self.ui.paste(text));
+            return Ok(self.typed(text));
         }
         match event {
             Event::PointerButton {
                 serial,
                 pressed: true,
                 ..
-            } => self.serial = *serial,
+            }
+            | Event::TouchDown { serial, .. } => self.serial = *serial,
             Event::Key { serial, state, .. } if *state != 0 => self.serial = *serial,
             _ => {}
         }
@@ -399,30 +402,10 @@ impl UiWindow {
         if let Event::Key { modifiers: m, .. } = event {
             self.modifiers = modifiers(*m);
         }
-        if let Event::PointerEnter { x, y, .. } | Event::PointerMotion { x, y, .. } = event {
-            self.pointer = point(*x, *y);
-        }
-        match translate(event, self.pointer) {
+        match self.contacts.translate(event) {
             Some(ui_event) => {
                 self.note_pointer(&ui_event);
-                if self.shortcuts.is_some_and(|f| f(&ui_event))
-                    && self.unhandled.len() < MAX_UNHANDLED
-                {
-                    self.key_input = true;
-                    self.unhandled.push(ui_event);
-                    return Ok(Vec::new());
-                }
-                if !matches!(ui_event, UiEvent::Modifiers { .. }) {
-                    self.key_input = matches!(ui_event, UiEvent::Key { .. });
-                }
-                let response = self.ui.handle(ui_event);
-                if !response.consumed && matches!(ui_event, UiEvent::Key { .. }) {
-                    // An app reads them with `take_unhandled_keys`; a bounded queue.
-                    if self.unhandled.len() < MAX_UNHANDLED {
-                        self.unhandled.push(ui_event);
-                    }
-                }
-                Ok(response.actions)
+                Ok(self.feed(ui_event, MAX_UNHANDLED))
             }
             None => Ok(Vec::new()),
         }

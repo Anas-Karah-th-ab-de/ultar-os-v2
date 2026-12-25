@@ -15,7 +15,8 @@
 //! Exit codes: 0 closed normally, 1 failed, 2 usage.
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::os::fd::BorrowedFd;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
@@ -26,6 +27,7 @@ use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
+use ultar_web::window::Addresses;
 
 /// Where the engine bundle is installed.
 const BUNDLE: &str = "/usr/lib/ultar/web";
@@ -220,7 +222,9 @@ fn show<E: WebEngine>(
     let mut browser = Browser::new(engine, ui, Some(paths), files)?.with_remote(a.dpad);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
+    let mut addresses = None;
     if let Some(socket) = bus {
+        addresses = follow(&socket);
         // a page's file field: the Files window chooses, the file comes open (launcher.pick)
         let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
         browser = browser
@@ -242,8 +246,29 @@ fn show<E: WebEngine>(
         .socket
         .unwrap_or_else(|| PathBuf::from(ultar_web::window::DEFAULT_SOCKET));
     let client = ultar_surface::client::Client::connect(&socket, ultar_web::window::APP_ID)?;
-    ultar_web::window::run(&mut browser, client)?;
+    ultar_web::window::run(&mut browser, client, addresses)?;
     Ok(())
+}
+
+/// Links other apps open while the browser runs: its profile belongs to one process, so they come
+/// to this one (manifest `[open] running`, OFFEN-PLAN 2.7).
+struct Links(ultar_pick::Openings);
+
+impl Addresses for Links {
+    fn fd(&self) -> BorrowedFd<'_> {
+        self.0.fd()
+    }
+    fn take(&mut self) -> Option<(String, Option<u64>)> {
+        let opening = self.0.take()?;
+        Some((opening.uri?, opening.activation_token))
+    }
+}
+
+fn follow(socket: &Path) -> Option<Box<dyn Addresses>> {
+    let options = ultar_bus::ClientOptions::named("browser");
+    let bus = ultar_bus::Client::connect(socket, options).ok()?;
+    let links = ultar_pick::Openings::follow(bus, "browser")?;
+    Some(Box::new(Links(links)))
 }
 
 fn main() -> ExitCode {

@@ -19,7 +19,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 use ultar_bus::messages::agent_words;
 use ultar_bus::messages::audio::MicState;
-use ultar_bus::messages::mesh_view::ViewState;
+use ultar_bus::messages::mesh_view::{ViewState, ViewStop};
 use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiLink};
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
@@ -395,15 +395,7 @@ impl Link {
                 let uri = page.map(|p| format!("settings://{p}"));
                 self.start("org.ultar.settings", uri)
             }
-            Effect::Close(id) => c
-                .call(
-                    &launcher::Stop {
-                        app: launcher_id(id).into(),
-                        role: launcher::Role::Ui,
-                    },
-                    CALL,
-                )
-                .map(|_| ()),
+            Effect::Close(id) => self.close(id),
             Effect::Camera => self.start("org.ultar.camera", None),
             Effect::MeshCancel(offer) => c
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
@@ -440,12 +432,22 @@ impl Link {
             | Effect::WifiJoin { .. }
             | Effect::WifiDisconnect
             | Effect::Theme(_)) => self.run_quick(e),
+            Effect::ViewStop => c.call(&ViewStop {}, MESH_CALL).map(|_| ()),
             e @ (Effect::Restart | Effect::PowerOff | Effect::LockNow | Effect::SignOut) => {
                 self.leave(e)
             }
             // Sent by the shell itself (`send`): its answer changes the model.
             Effect::Unlock | Effect::MeshSend { .. } | Effect::Window(..) => Ok(()),
         };
+    }
+
+    /// The person closed an app in the overview.
+    fn close(&self, id: &str) -> Result<(), ultar_bus::BusError> {
+        let stop = launcher::Stop {
+            app: launcher_id(id).into(),
+            role: launcher::Role::Ui,
+        };
+        self.client.call(&stop, CALL).map(|_| ())
     }
 
     /// The effects of the power menu.

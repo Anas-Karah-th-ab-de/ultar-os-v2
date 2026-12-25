@@ -16,6 +16,7 @@ const POLICY: &str = r#"
 identity = "system.foreign"
 register = ["foreign"]
 publish = ["foreign.progress", "foreign.changed"]
+subscribe = ["session.state"]
 call = ["notify.post", "notify.dismiss"]
 
 [[rule]]
@@ -36,15 +37,9 @@ struct Scene {
     _world: World,
 }
 
-/// A device whose kernel says that `room` MiB of a process fit below 2 GiB.
-fn device(tag: &str, room: &str) -> Scene {
-    let world = World::new(
-        tag,
-        POLICY,
-        &["system.foreign", "system.launcher", "system.notifyd"],
-    );
-    let root = world.subdir("foreign");
-    let game = AppRecord {
+/// The installed Android app.
+fn game() -> AppRecord {
+    AppRecord {
         id: GAME.into(),
         name: "Game".into(),
         names: Vec::new(),
@@ -60,8 +55,21 @@ fn device(tag: &str, room: &str) -> Scene {
         folders: Vec::new(),
         microphone: false,
         apk: ApkFacts::default(),
+    }
+}
+
+/// A device whose kernel says that `room` MiB of a process fit below 2 GiB.
+fn device(tag: &str, room: &str) -> Scene {
+    let world = World::new(
+        tag,
+        POLICY,
+        &["system.foreign", "system.launcher", "system.notifyd"],
+    );
+    let root = world.subdir("foreign");
+    let state = State {
+        apps: vec![game()],
+        ..State::default()
     };
-    let state = State { apps: vec![game] };
     state.save(&root.join("state.toml")).unwrap();
     let file = world.dir.join("room");
     std::fs::write(&file, room).unwrap();

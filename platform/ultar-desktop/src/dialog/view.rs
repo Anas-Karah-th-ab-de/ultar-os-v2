@@ -414,7 +414,7 @@ pub fn build(
         Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
         Question::Print(a) => print(&mut view, root, a, tr)?,
         Question::Forget(a) => forget(&mut view, root, a)?,
-        Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
+        Question::Handoff(p) => super::handoff::handoff(&mut view, root, (p, &d.share), tr)?,
         Question::Authenticate(a) => super::secret::auth(&mut view, d, a, now_ms, tr)?,
         Question::Owner(a) => super::secret::owner(&mut view, d, a, now_ms)?,
         Question::Consent(a) => super::consent::consent(&mut view, root, a, tr)?,

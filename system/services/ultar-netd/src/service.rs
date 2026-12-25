@@ -304,7 +304,7 @@ impl NetService {
         let six = list.iter().filter(|i| everybody(&i.name)).flat_map(crate::ipv6::dns);
         let wired_dns: Vec<String> = four.chain(six).collect();
         let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
-        self.wifi.local = names.collect();
+        self.wifi.several.local = names.collect();
         let (own, refused) = self.follow_rules(&list);
         self.wifi.names(wired_dns, own, bus);
         if refused {

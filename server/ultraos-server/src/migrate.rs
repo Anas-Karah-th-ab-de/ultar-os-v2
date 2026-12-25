@@ -16,13 +16,14 @@
 //! Version 3 (approval of added devices): `devices.approved`, `devices.key_since`.
 //! Version 4 (mesh key binding, `docs/DEVICE-IDENTITY.md` §4.1): `verbund_geraete.geraet`, the id
 //! of the device that vouched for the mesh key (empty for rows from before).
+//! Version 7 (ending one session): `account_tokens` ([`crate::sessions`]).
 
 use crate::db::DbError;
 use crate::search;
 use rusqlite::{Connection, Transaction};
 
 /// The schema version this build reads and writes.
-pub const LATEST: i64 = 6;
+pub const LATEST: i64 = 7;
 
 /// Brings the database to [`LATEST`]. Idempotent.
 pub fn run(conn: &mut Connection) -> Result<(), DbError> {
@@ -54,6 +55,9 @@ pub fn run(conn: &mut Connection) -> Result<(), DbError> {
     if found < 6 {
         // commands from the portal to a device ([`crate::remote`])
         tx.execute_batch(crate::remote::SCHEMA)?;
+    }
+    if found < 7 {
+        tx.execute_batch(crate::sessions::SCHEMA)?;
     }
     if found < LATEST {
         tx.pragma_update(None, "user_version", LATEST)?;

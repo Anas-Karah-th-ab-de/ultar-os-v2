@@ -47,6 +47,7 @@
 //! | `account.helper_ticket` | call | – | account service (only for the cloud model service) |
 //! | `account.status` / `sign_in` / `sign_out` / `create` / `set_server` / `set_service` / `change_password` / `delete` / `device_sign_out` / `device_remove` | calls | – | account service |
 //! | `account.users` | topic | yes | account service (`ultar-accountd`) |
+//! | `account.removed` | topic | yes | account service: whose things the services delete |
 //! | `account.users_list` / `user_create` / `user_rename` / `user_picture` / `user_password` / `user_kind` / `user_auto_login` / `user_remove` / `user_picture_get` / `session` | calls | – | account service |
 //! | `auth.update_user` / `remove_user` | calls | – | `ultar-authd` (for the account service) |
 //! | `session.state` | topic | yes | session service (`ultar-sessiond`) |
@@ -571,6 +572,7 @@ mod tests {
             retained::<super::shell::ShellWindows>(),
             retained::<super::shell::ShellPerson>(),
             retained::<super::audio::AudioStreams>(),
+            retained::<super::account_local::RemovedAccounts>(),
         ];
         let expected = [
             ("devices.capabilities", true),
@@ -587,6 +589,8 @@ mod tests {
             // the lock screen may start after the shell
             ("shell.person", true),
             ("audio.streams", true),
+            // a service that rests or starts later deletes what it keeps then
+            ("account.removed", true),
         ];
         assert_eq!(table, expected);
     }

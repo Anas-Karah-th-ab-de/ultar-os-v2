@@ -6,8 +6,9 @@ mod common;
 use common::*;
 use ultar_bus::messages::filepick::{request_uri, Purpose};
 use ultar_files::action::Target;
-use ultar_files::Mode;
+use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
+use ultar_ui::event::PointerButton;
 use ultar_ui::tokens::ThemeKind;
 
 const TICKET: &str = "00112233445566778899aabbccddeeff";
@@ -185,6 +186,39 @@ fn the_picker_is_drawn_in_arabic_and_english() {
             ultar_ui::snapshot::write_atomic(&path, &png).unwrap();
         }
     }
+}
+
+/// OFFEN-PLAN 9.6d: a program of another system may ask for several files at once.
+#[test]
+fn a_request_for_several_files_hands_over_every_selected_one_and_then_ends() {
+    let root = root();
+    let uri = request("files://documents/", Purpose::Several);
+    let (mut app, fake) = app(&root, Mode::Window, Lang::De, Some(&uri));
+    let item = |app: &App, name: &str| node(app, &Target::Item(name.into()));
+    let first = item(&app, "b.txt");
+    click(&mut app, first);
+    let second = item(&app, "setup.deb");
+    click_with(&mut app, second, ctrl(), PointerButton::Primary);
+    // a folder among them: nothing can be handed over
+    let folder = item(&app, "عقود");
+    click_with(&mut app, folder, ctrl(), PointerButton::Primary);
+    assert!(app.ui.is_disabled(node(&app, &Target::PickOk)));
+    let folder = item(&app, "عقود");
+    click_with(&mut app, folder, ctrl(), PointerButton::Primary);
+    let ok = node(&app, &Target::PickOk);
+    assert!(!app.ui.is_disabled(ok));
+    click(&mut app, ok);
+    assert!(app.is_done());
+    let picked = fake.borrow().picked.clone();
+    let paths: Vec<Option<String>> = (picked.iter())
+        .map(|p| p.choice.as_ref().map(|c| c.path.clone()))
+        .collect();
+    let place = |name: &str| Some(format!("/data/ultar/areas/documents/{name}"));
+    assert_eq!(paths, [place("b.txt"), place("setup.deb"), None]);
+    assert!(picked.iter().all(|p| p.ticket == TICKET && !p.replace));
+    // closing afterwards says nothing more
+    app.closed();
+    assert_eq!(fake.borrow().picked.len(), 3);
 }
 
 #[test]

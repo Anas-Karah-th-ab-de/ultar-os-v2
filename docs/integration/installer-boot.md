@@ -493,7 +493,8 @@ ended in `installieren`: everything was written, but the check after it met bloc
 fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (package 9014 of 4f9594c70, Secure Boot off) passed
 all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
 the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
-After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 6 min): copies `geraet-kern.sh`, `netz-geraet.sh`,
+After `abschluss`, on demand: `dauer` (load run) and `geraet` (about 8 min): copies `geraet-kern.sh`, `geraet-paket.sh`
+(installs the image's largest package once more and reads the launcher's peak memory), `netz-geraet.sh`,
 `geraet-modell.sh` and the package's `proben` to the start partition, runs them in Ultar, and judges the answers together with
 `geraet-ablesen.sh --datei`. Values outside the expectation are notes, errors fail the phase.
 `sitzung --stunden H --schluessel DATEI.pub` opens the developer access (SSH on port 2222, one key) with remote control for at most

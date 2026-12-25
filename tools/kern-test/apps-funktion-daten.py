@@ -8,6 +8,7 @@ import random
 import struct
 import sys
 import wave
+import zipfile
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -29,6 +30,51 @@ def picture(name, text, ground):
 
 picture("bild.png", "BILD 4711", "white")
 picture("bild2.png", "ZWEITES", "#ffe0a0")
+
+
+def pdf(name, text):
+    """One page with `text` in large letters."""
+    said = f"BT /F1 64 Tf 60 600 Td ({text}) Tj ET".encode()
+    parts = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+             b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+             b"/Resources << /Font << /F1 5 0 R >> >> >>",
+             b"<< /Length %d >>\nstream\n%s\nendstream" % (len(said), said),
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    body, places = b"%PDF-1.5\n", []
+    for n, part in enumerate(parts, 1):
+        places.append(len(body))
+        body += b"%d 0 obj\n%s\nendobj\n" % (n, part)
+    table = b"".join(b"%010d 00000 n \n" % place for place in places)
+    end = b"xref\n0 6\n0000000000 65535 f \n%strailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"
+    with open(at("documents", name), "wb") as f:
+        f.write(body + end % (table, len(body)))
+
+
+def docx(name, text):
+    """A document with one line in large letters."""
+    word = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    package = "http://schemas.openxmlformats.org/package/2006"
+    main = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    files = {"[Content_Types].xml": f'<Types xmlns="{package}/content-types"><Default Extension="rels" '
+             'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+             f'<Override PartName="/word/document.xml" ContentType="{main}"/></Types>',
+             "_rels/.rels": f'<Relationships xmlns="{package}/relationships"><Relationship Id="rId1" '
+             f'Type="{office}" Target="word/document.xml"/></Relationships>',
+             "word/document.xml": f'<w:document xmlns:w="{word}"><w:body><w:p><w:r><w:rPr><w:sz w:val="72"/></w:rPr>'
+             f"<w:t>{text}</w:t></w:r></w:p></w:body></w:document>"}
+    with zipfile.ZipFile(at("documents", name), "w") as z:
+        for path, body in files.items():
+            z.writestr(path, head + body)
+
+
+pdf("zweites.pdf", "ZWEITES")
+docx("eins.docx", "Erster Brief")
+docx("zwei.docx", "Zweiter Brief")
+for name, text in (("eins.csv", "Erste Tabelle"), ("zwei.csv", "Zweite Tabelle")):
+    with open(at("documents", name), "w") as f:
+        f.write(f"{text};Betrag\nMiete;700\nStrom;80\n")
 with wave.open(at("media-music", "ton.wav"), "wb") as w:
     w.setnchannels(1)
     w.setsampwidth(2)

@@ -17,10 +17,11 @@
 #   abbild         UltarOS-v2.vmdk (tools/vm/make-vmware.sh, the private VMware image) and test.password, for the input gates;
 #                  after kern-verity, lader and programme
 #   fremdbereich   linux.tar and mousepad.deb: the Linux area of foreign-app-kern.sh (tools/foreign/make-linux-runtime.sh)
+#   fremdwindows   linux.tar: the same area as the component for Windows programs has it (COMPONENTS=windows), for foreign-e2e.sh
 # Store: with ULTAR_VORBAU_LAGER=<folder> (the CI on the owner's runners) a piece is kept there under the tree of HEAD and
 # the tools of the computer; the next job on this computer takes it after comparing its SHA-256 list, a second job that
-# wants it at the same time waits instead of building it again. Only for a checkout without changes. The Linux area is
-# kept by its build script and used for BEREICH_TAGE days (7); when its mirror does not answer, up to 30.
+# wants it at the same time waits instead of building it again. Only for a checkout without changes. The Linux areas are
+# kept by the files they are built from and used for BEREICH_TAGE days (7); when their mirror does not answer, up to 30.
 # VORBAU_FERTIG=1: what is in $VORBAU is taken as it is (gegenprobe.py builds single pieces with a fault in them); with
 # VORBAU_PROBE=1 the piece `kern` leaves out the shipped kernel (konsole.efi stands for it) and the checks of a shipped one.
 # Exit 0 when every piece is there; 75 when what failed was a download (tools/ci/umgebung.sh), else 1.
@@ -31,7 +32,7 @@ VORBAU=${VORBAU:-out/vorbau}
 LAGER=${ULTAR_VORBAU_LAGER:-}
 KERNZIEL=kernel/ultar-kern/target
 LADERZIEL=kernel/ultar-loader/target
-STUECKE="kern lader kern-verity kern-ab kern-panik kern-ferntest kern-recovery kern-xhci kern-start programme abbild fremdbereich"
+STUECKE="kern lader kern-verity kern-ab kern-panik kern-ferntest kern-recovery kern-xhci kern-start programme abbild fremdbereich fremdwindows"
 # the A/B gate: how long a trial may stay unconfirmed. With KVM a start is confirmed within seconds; under emulation the
 # start alone takes most of a minute (ab-test.sh; the three trials that nobody confirms wait this long each)
 export ULTAR_PROBE_S=${ULTAR_PROBE_S:-$([ -w /dev/kvm ] && [ "${ULTAR_KVM:-1}" != 0 ] && echo 75 || echo 200)} ULTAR_WDT_S=${ULTAR_WDT_S:-20}
@@ -117,8 +118,8 @@ bau_kern-start() {
 PROBEN="ultar-init:inittest ultar-launcher:launchtest ultar-launcher:foreignapp ultar-launcher:appstest ultar-launcher:appsprobe \
   ultar-desktop:desktoptest phone-e2e:modemdoppel phone-e2e:telefontest ultar-displayd:svctest settings-e2e:settingstest \
   ultar-powerd:dienstetest ultar-btd:btd-e2e ultar-call:pcmtest ultar-call:kameratest ultar-volumed:formatieren \
-  ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-mesh:meshpaar \
-  ultar-catalog:catalog-sign"
+  ultar-volumed:platten ultar-vpnd:vpnprobe ultar-eap:eap-partner ultar-foreign:componenttest ultar-foreign:foreigntest \
+  ultar-mesh:meshpaar ultar-catalog:catalog-sign"
 HOST_PROGRAMME="ultar-driverpkg:udrv ultar-ext4grow:ultar-ext4grow ultar-luks:ultar-luks ultar-modelpack:ultar-modelpack \
   ultar-fertigung:ultar-fertigung"
 HOST_PROBEN="ultar-luks:laufwerk"
@@ -166,20 +167,26 @@ bau_abbild() {
   mv out/vmware/UltarOS-v2/UltarOS-v2.vmdk "$1/"
 }
 
-bau_fremdbereich() {
-  local root=() t; [ "$(id -u)" = 0 ] || root=(sudo -n)
+# bereich <folder> <VAR=value>…: the Linux area as linux.tar, and the test package beside it when one was asked for
+bereich() {
+  local ziel=$1 root=() t rc=0 p; shift
+  [ "$(id -u)" = 0 ] || root=(sudo -n)
   t=$(mktemp -d "$REPO/$VORBAU/bereich.XXXXXX")
-  local rc=0
   mit_wiederholung "Linux-Bereich (archive.ubuntu.com)" "http://archive.ubuntu.com/ubuntu/dists/resolute/Release" \
-    "${root[@]}" env TMPDIR="$t" TEST_PACKAGE=mousepad sh tools/foreign/make-linux-runtime.sh "$t/aus" || rc=$?
+    "${root[@]}" env TMPDIR="$t" "$@" sh tools/foreign/make-linux-runtime.sh "$t/aus" || rc=$?
   if [ "$rc" = 0 ]; then
     "${root[@]}" tar -C "$t/aus" --numeric-owner -cf "$t/linux.tar" linux
-    "${root[@]}" chown "$(id -u):$(id -g)" "$t/linux.tar" "$t/aus/mousepad.deb"
-    mv "$t/linux.tar" "$1/linux.tar"; cp "$t/aus/mousepad.deb" "$1/"
+    "${root[@]}" chown "$(id -u):$(id -g)" "$t/linux.tar"
+    mv "$t/linux.tar" "$ziel/linux.tar"
+    for p in "$t"/aus/*.deb; do
+      if [ -f "$p" ]; then "${root[@]}" chown "$(id -u):$(id -g)" "$p"; cp "$p" "$ziel/"; fi
+    done
   fi
   "${root[@]}" rm -rf "$t"
   return "$rc"
 }
+bau_fremdbereich() { bereich "$1" TEST_PACKAGE=mousepad; }
+bau_fremdwindows() { bereich "$1" COMPONENTS=windows; }
 
 # ---- keys and the store ----
 
@@ -189,13 +196,15 @@ schluessel() { # <piece>: the key, empty when the piece must not be kept
   local was=""
   case "$1" in
     fremdbereich) was=$(cat tools/foreign/make-linux-runtime.sh tools/foreign/bwrap-shim.c | sha256sum) ;;
+    fremdwindows) was=$(cat tools/foreign/make-linux-runtime.sh tools/foreign/bwrap-shim.c tools/foreign/wine/*.* \
+      tools/foreign/wine/ultar-wine-app tools/foreign/wine/pick/* | sha256sum) ;;
     *) [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ] || return 0
        was=$(git rev-parse 'HEAD^{tree}' 2>/dev/null) || return 0 ;;
   esac
   printf '%s\n' "$was" "$(werkzeuge)" "$([ "$1" != kern-ab ] || echo "$ULTAR_PROBE_S $ULTAR_WDT_S")" "${ULTAR_BAUPFAD:-}" | sha256sum | cut -c1-40
 }
 # the place in the store: one folder per tree (the oldest go as a whole), the Linux area for itself
-platz_im_lager() { case "$1" in fremdbereich) echo "$LAGER/bereich/$2" ;; *) echo "$LAGER/baum-$(git rev-parse 'HEAD^{tree}' | cut -c1-16)/$1-$2" ;; esac; }
+platz_im_lager() { case "$1" in fremd*) echo "$LAGER/bereich/$2" ;; *) echo "$LAGER/baum-$(git rev-parse 'HEAD^{tree}' | cut -c1-16)/$1-$2" ;; esac; }
 alter_tage() { echo $(( ($(date +%s) - $(stat -c %Y "$1/SUMMEN")) / 86400 )); }
 aus_dem_lager() { # <place> <target>: 0 when the copy is whole
   [ -f "$1/SUMMEN" ] || return 1
@@ -248,13 +257,13 @@ stueck() { # <piece>: into $VORBAU/<piece>
   if [ -n "$key" ]; then
     platz=$(platz_im_lager "$name" "$key"); mkdir -p "$(dirname "$platz")"
     exec 8>"$platz.sperre"; flock 8   # another job of this computer builds it: wait for its result
-    if [ "$name" = fremdbereich ] && [ -f "$platz/SUMMEN" ] && { [ "${ULTAR_VORBAU_FRISCH:-0}" = 1 ] || [ "$(alter_tage "$platz")" -ge "${BEREICH_TAGE:-7}" ]; }; then
+    if [[ "$name" = fremd* ]] && [ -f "$platz/SUMMEN" ] && { [ "${ULTAR_VORBAU_FRISCH:-0}" = 1 ] || [ "$(alter_tage "$platz")" -ge "${BEREICH_TAGE:-7}" ]; }; then
       bauen "$name" "$ziel" || rc=$?
       if [ "$rc" = 75 ] && [ "$(alter_tage "$platz")" -lt 30 ] && aus_dem_lager "$platz" "$ziel"; then
         rc=0; woher="aus dem Lager, $(alter_tage "$platz") Tage alt, weil der Spiegel nicht antwortet"
       elif [ "$rc" = 0 ]; then ins_lager "$ziel" "$platz"; fi
     elif aus_dem_lager "$platz" "$ziel"; then
-      woher="aus dem Lager"; [ "$name" = fremdbereich ] || touch "$(dirname "$platz")"
+      woher="aus dem Lager"; [[ "$name" = fremd* ]] || touch "$(dirname "$platz")"
     else
       bauen "$name" "$ziel" || rc=$?
       [ "$rc" != 0 ] || ins_lager "$ziel" "$platz"

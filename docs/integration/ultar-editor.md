@@ -17,7 +17,7 @@ Reiter; mehrere Fenster zugleich sind erlaubt.
 | `app/print` | Drucken (Strg+P, „Drucken“): der Text wie im Fenster als A4-Seiten; Dialog und Grenzen: `ultar-print.md` |
 | `find` | Suchen und Ersetzen, auch mit regulären Ausdrücken |
 | `colors` | Hervorhebung nach der Endung des Namens (`ultar_office::code`) |
-| `recover`, `session`, `slot` | Kopien ungesicherten Textes; welche Dateien offen waren und wo die Schreibmarke stand; ein Platz je laufendem Fenster (Dateisperre) |
+| `recover`, `session` | Kopien ungesicherten Textes; welche Dateien offen waren und wo die Schreibmarke stand; ein Platz je laufendem Fenster (Dateisperre, `ultar_office::slots`, gemeinsam mit Dokument und Tabelle) |
 | `ultar_place::locate` | findet den Ort einer übergebenen Datei in den eigenen Bereichen der App (Gerät und Inode), damit der nächste Start sie wieder öffnen kann |
 | `ultar_office::replace` | gemeinsames Ersetzen einer Datei (auch `doc`, `sheet`): neue Datei daneben, `fsync`, dann verschoben |
 | `platform/ultar-textview` | die Textfläche (auch für große Dateien) |
