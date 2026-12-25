@@ -27,7 +27,7 @@ Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: alle
 | Slot A/B | zwei Systembereiche; ein Update geht immer in den ungenutzten |
 | Starter | `ultar-launcher`, installiert und startet Apps in Zellen |
 | Systembus | einziger Weg, auf dem Programme des Systems miteinander sprechen |
-| Tafel | freigegebener Entwurf einer Oberfläche in `design/boards` |
+| Tafel | freigegebener Entwurf einer Oberfläche in `design/boards`; neue liegen bis zur Freigabe in `design/entwuerfe` |
 | Tor | Prüflauf des Kerns oder des ganzen Systems in QEMU, der die CI rot macht (`tools/kern-test/ci.sh`) |
 | TPM | Sicherheitschip, der Schlüssel nur bei unverändertem Start herausgibt |
 | Treiberprozess | Treiber außerhalb des Kerns mit Zugriff auf genau ein Gerät |
