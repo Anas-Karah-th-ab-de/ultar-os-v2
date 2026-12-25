@@ -136,7 +136,8 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
 def funde(phrase, zl=None):
     a = zeilen() if zl is None else zl; f = suche(phrase, a)
-    b = geraet() if not f and zl is None and LESER[0] == "tesseract" else None   # was tesseract nicht findet, liest das Gerät noch einmal
+    # was der eine nicht findet, liest der andere noch einmal: manchen Systemdialog lässt die Aufnahme des Geräts einfach aus
+    b = None if f or zl is not None else geraet() if LESER[0] == "tesseract" else tesseract_zeilen(foto(None))
     return f or suche(phrase, b or []) or suche(phrase, a, True) or suche(phrase, b or [], True)
 def warte(phrase, s=15, weg=False):
     t = time.time()
