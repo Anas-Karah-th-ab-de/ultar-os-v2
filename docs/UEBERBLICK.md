@@ -75,7 +75,7 @@ Bis zur Freigabe fehlen vor allem:
 |---|---|
 | Abhängigkeit von einer Person | Der Inhaber ist alleiniger Verantwortlicher; eine Vertretung gibt es nicht |
 | Nur ein Gerätetyp belegt | Andere PCs können starten, sind aber nicht freigegeben |
-| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 126 Fehler, 34 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
+| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 130 Fehler, 35 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
 | Junges Projekt | Dieses Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf |
 | Lizenz von Ultar Office | Die Komponente baut auf ibisOffice (AGPL-3.0) auf; betroffen ist nur diese Komponente |
 
