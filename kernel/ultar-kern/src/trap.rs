@@ -160,6 +160,10 @@ ULTAR_VEC_STUBS:
 # (TSS.RSP0, auch in der Benutzer-Sicht abgebildet). Zuerst auf die Kern-Sicht umschalten (CR3 Bit 12
 # und 11 loeschen, mit PCID NOFLUSH aus ULTAR_KPTI+8), dann den Rahmen auf den Kernstapel des Fadens
 # (gs:[8]) umziehen - danach ist alles wie ohne KPTI.
+#
+# Ohne KPTI fuer alle haben nur einzelne Programme eine eigene Sicht (paging/sicht.rs). Der Merker ist an, sobald
+# es eine gab; ob eine geladen ist, sagt CR3 selbst, an dem Bit in ULTAR_KPTI+4 (kpti.rs, init). (Nicht gs:[120]: vor
+# dem lfence waere das ein Zugriff, den ein Programm auf eine Adresse seiner Wahl lenken kann.)
 ultar_trap_common:
     test byte ptr [rsp + 24], 3
     jz 1f
@@ -168,6 +172,8 @@ ultar_trap_common:
     je 8f
     push rax
     mov rax, cr3
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 7f
     and rax, -0x1801
     or rax, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rax
@@ -183,6 +189,9 @@ ultar_trap_common:
     push qword ptr [rdi + 16]
     mov rax, qword ptr [rdi + 8]
     mov rdi, qword ptr [rdi]
+    jmp 8f
+7:
+    pop rax
 8:
     cmp byte ptr [rip + ULTAR_SMAP_ON], 0
     je 1f
@@ -243,7 +252,7 @@ ultar_trap_common_noswap:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 3f
     mov rax, cr3
-    test eax, 0x1000
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
     jz 3f
     mov qword ptr [rsp + 1024], rax
     and rax, -0x1801
@@ -287,7 +296,7 @@ ultar_trap_restore:
     mov cr3, rax
     jmp 10f
 9:
-    cmp byte ptr [rip + ULTAR_KPTI], 0
+    cmp qword ptr gs:[120], 0
     jne ultar_kpti_aus
 10:
     add rsp, 1040
@@ -379,6 +388,8 @@ ultar_doppelfehler_eintritt:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 14f
     mov rax, cr3
+    test eax, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 14f
     and rax, -0x1801
     mov cr3, rax
 14:
@@ -393,6 +404,8 @@ ultar_syscall:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 1f
     mov rsp, cr3
+    test esp, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 1f
     and rsp, -0x1801
     or rsp, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rsp
@@ -417,6 +430,8 @@ ultar_syscall32:
     cmp byte ptr [rip + ULTAR_KPTI], 0
     je 1f
     mov rsp, cr3
+    test esp, dword ptr [rip + ULTAR_KPTI + 4]
+    jz 1f
     and rsp, -0x1801
     or rsp, qword ptr [rip + ULTAR_KPTI + 8]
     mov cr3, rsp

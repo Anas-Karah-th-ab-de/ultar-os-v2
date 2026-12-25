@@ -21,7 +21,8 @@
 //     record locks: fdtest-bereich.c),
 //  9. poll and select look at every descriptor of their list (fdtest-warten.c), 10. what was sent and is never
 // received is closed (fdtest-unterwegs.c), 11. every open of /proc has its own bytes (fdtest-gemacht.c), 12. the times
-// of files and folders (fdtest-zeit.c), 13. on a disk: whose files `close` does not wait for (fdtest-spaet.c).
+// of files and folders (fdtest-zeit.c), 13. on a disk: whose files `close` does not wait for (fdtest-spaet.c), 14. inotify
+// (fdtest-beobachten.c), 15. splice, tee, vmsplice, sendfile (fdtest-weiterreichen.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include "fdtest.h"
@@ -54,7 +55,7 @@
 // Ultar: drop rights (the right FILE_ADMIN passes every file check, whatever the user); unknown to Linux
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201
 
-static int failures;
+int failures;
 
 void check(int ok, const char *what) {
     printf("%s %s\n", ok ? "ok    " : "FEHLER", what);
@@ -571,7 +572,8 @@ int main(int argc, char **argv) {
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
-    if (argc > 2 && !strcmp(argv[1], "datei")) return files(argv[2]), times(argv[2]), late(argv[2]), verdict();
+    if (argc > 2 && !strcmp(argv[1], "datei"))
+        return files(argv[2]), times(argv[2]), late(argv[2]), watched(argv[2]), passed_on(argv[2]), verdict();
     if (argc > 2 && !strcmp(argv[1], "zeit")) return times(argv[2]), verdict();
     if (argc > 2 && !strncmp(argv[1], "zeit-", 5)) return times_kept(argv[2], !strcmp(argv[1], "zeit-pruefen")), verdict();
     snprintf(dir, sizeof dir, "/tmp/fdtest-%d", (int)getpid());
@@ -596,6 +598,7 @@ int main(int argc, char **argv) {
     senders();
     files(dir);
     times(dir);
+    watched(dir), passed_on(dir);
     waits();
     unterwegs(), made_files();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};

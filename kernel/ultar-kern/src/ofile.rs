@@ -32,6 +32,7 @@ pub fn node_at(path: &str) -> Option<Arc<Node>> {
 
 
 use crate::fs::piece;
+use crate::notify::Opener;
 use crate::proc::{Fd, FdKind};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
@@ -196,11 +197,18 @@ impl Drop for Content {
     }
 }
 
+/// The file or folder (`dir`) at `path`, held so that it can be told apart from what gets its name next.
+pub fn held(path: &str, dir: bool) -> Option<Arc<Node>> {
+    node::at(path, dir)
+}
+
 /// One open file description: the file, the content it shares, and its own position.
 pub struct OpenFile {
     node: Arc<Node>,
     content: Arc<Mutex<Content>>,
     pos: AtomicU64,
+    /// Whose descriptor it is, for those who watch the file (notify.rs).
+    pub opener: Opener,
     /// A file the kernel makes (made.rs); `None`: one that is stored.
     made: Option<made::Made>,
     /// Its maker need not wait for the medium (late.rs).
@@ -214,30 +222,35 @@ pub struct MemFile {
     pub file: Option<Arc<Node>>,
     /// The file was opened below a `noexec` mount: its pages are never executable.
     pub no_exec: bool,
+    pub opener: Opener,
 }
 
 impl MemFile {
     pub fn new(file: Option<Arc<Node>>, no_exec: bool) -> Arc<MemFile> {
-        Arc::new(MemFile { pos: AtomicU64::new(0), file, no_exec })
+        Arc::new(MemFile { pos: AtomicU64::new(0), file, no_exec, opener: Opener::default() })
     }
 }
 
 impl Drop for OpenFile {
     fn drop(&mut self) {
         crate::flock::description_gone();
+        crate::notify::closed(&self.node, &self.opener, false);
     }
 }
 
 impl Drop for MemFile {
     fn drop(&mut self) {
         crate::flock::description_gone();
+        if let Some(node) = &self.file {
+            crate::notify::closed(node, &self.opener, false);
+        }
     }
 }
 
 impl OpenFile {
     fn of(content: Arc<Mutex<Content>>) -> Arc<OpenFile> {
         let node = content.lock().node.clone();
-        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), made: None, late: false })
+        Arc::new(OpenFile { node, content, pos: AtomicU64::new(0), opener: Opener::default(), made: None, late: false })
     }
 
     /// A description of `path` at position 0: the content of an open of the same file if there is
@@ -302,6 +315,26 @@ impl OpenFile {
     pub fn look<R>(&self, f: impl FnOnce(&[u8]) -> R) -> R {
         let c = self.content.lock();
         f(if c.spool.is_some() { &[] } else { &c.data })
+    }
+
+    /// Up to `n` bytes from `pos` on as they are now: in a mapping, on the disk or in memory.
+    pub fn bytes(&self, pos: u64, n: usize) -> Result<Vec<u8>, i64> {
+        if let Some(obj) = crate::filemap::live(&self.node) {
+            return obj.read(pos, n);
+        }
+        if let Some(read) = self.read_large(pos, n) {
+            return read;
+        }
+        let piece = self.look(|all| {
+            let from = usize::try_from(pos).unwrap_or(usize::MAX).min(all.len());
+            crate::mem::try_copy(&all[from..][..n.min(all.len() - from)])
+        });
+        piece.ok_or(-ENOMEM)
+    }
+
+    /// Its bytes where they are held in memory and no mapping has newer ones.
+    pub fn held(&self) -> Option<Arc<Vec<u8>>> {
+        (!self.spooled() && crate::filemap::live(&self.node).is_none()).then(|| self.data())
     }
 
     /// Whether the file is written to its disk piece by piece right now.

@@ -57,7 +57,7 @@ fn qemu_max() -> Faehigkeiten {
 fn alt_betroffen_bekommt_kpti() {
     let e = entscheiden(&skylake(), KptiSchalter::Auto);
     assert!(e.kpti, "Skylake ohne RDCL_NO: KPTI an");
-    assert!(!e.kpti_pcid, "Profil ohne PCID: voller Flush");
+    assert!(!e.sicht_pcid, "Profil ohne PCID: voller Flush");
     assert!(matches!(e.zustand("kpti"), Some(Zustand::An(g)) if g.contains("ohne PCID")));
     assert_eq!(e.v2, V2Modus::IbrsEintritt);
     assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
@@ -75,24 +75,26 @@ fn alt_betroffen_bekommt_kpti() {
 fn alt_betroffen_mit_pcid() {
     let f = Faehigkeiten { seiten: Seitentabellen { nx: true, pcid: true, invpcid: true }, ..skylake() };
     let e = entscheiden(&f, KptiSchalter::Auto);
-    assert!(e.kpti && e.kpti_pcid && e.kpti_invpcid);
+    assert!(e.kpti && e.sicht_pcid && e.sicht_invpcid);
     assert_eq!(e.zustand("kpti"), Some(Zustand::An("getrennte Benutzer-Seitentabellen, PCID")));
     let e = entscheiden(&f, KptiSchalter::ErzwungenOhnePcid);
-    assert!(e.kpti && !e.kpti_pcid && !e.kpti_invpcid);
+    assert!(e.kpti && !e.sicht_pcid && !e.sicht_invpcid);
     let e = entscheiden(&Faehigkeiten { seiten: Seitentabellen { invpcid: false, ..f.seiten }, ..f }, KptiSchalter::Auto);
-    assert!(e.kpti_pcid && !e.kpti_invpcid);
+    assert!(e.sicht_pcid && !e.sicht_invpcid);
 }
 
 #[test]
 fn kpti_nur_wenn_noetig_oder_erzwungen() {
     let a = Faehigkeiten { seiten: Seitentabellen { nx: true, pcid: true, invpcid: true }, ..arrow_lake() };
+    let e = entscheiden(&a, KptiSchalter::Auto);
+    assert!(!e.kpti && e.sicht_pcid && e.sicht_invpcid, "ohne KPTI: PCID für einzelne eigene Sichten");
     assert!(!entscheiden(&a, KptiSchalter::Auto).kpti, "Arrow Lake (RDCL_NO): kein KPTI, kein Leistungsverlust");
     let e = entscheiden(&a, KptiSchalter::Erzwungen);
-    assert!(e.kpti && e.kpti_pcid);
+    assert!(e.kpti && e.sicht_pcid);
     assert!(matches!(e.zustand("kpti"), Some(Zustand::An(g)) if g.contains("erzwungen")));
     assert!(!entscheiden(&qemu_max(), KptiSchalter::Auto).kpti, "AMD: nicht anfällig");
     let e = entscheiden(&qemu_max(), KptiSchalter::Erzwungen);
-    assert!(e.kpti && !e.kpti_pcid, "QEMU max ohne PCID-Bit: ohne PCID");
+    assert!(e.kpti && !e.sicht_pcid, "QEMU max ohne PCID-Bit: ohne PCID");
     assert!(meltdown(&skylake()) && !meltdown(&arrow_lake()) && !meltdown(&qemu64()));
 }
 
@@ -106,6 +108,8 @@ fn kpti_cr3_werte() {
     assert_eq!(cr3_kern(0x1234_7800, true), k | CR3_NOFLUSH);
     assert_eq!(cr3_kern(0x1234_7800 | CR3_NOFLUSH, false), k);
     assert!(ist_benutzer_sicht(0x1234_7800) && !ist_benutzer_sicht(k));
+    // die eine Tabelle eines Programms ohne eigene Sicht, auf einer ungeraden Seite
+    assert!(!ist_benutzer_sicht(0x1234_5000));
 }
 
 #[test]

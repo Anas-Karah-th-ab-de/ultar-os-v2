@@ -1,7 +1,7 @@
 //! The check `windows-programs` of `foreigntest`: Wine of the area's component „Windows
 //! programs“.
 
-use super::private;
+use super::{bound, private};
 use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,7 +33,9 @@ const FROM_TEMPLATE: &[&str] = &[
 /// `wineboot -i` makes a prefix of its own before the template's copy; both together do not fit
 /// into the memory of the test's machine, so it is gone before the copy.
 static FRESH: AtomicBool = AtomicBool::new(false);
-const STEPS: [(&[&str], &str, u64); 3] = [
+/// A program that runs at its own address or not at all (`bound.rs`, OFFEN-PLAN 2.22).
+const BOUND: &str = "/tmp/fest.exe";
+const STEPS: [(&[&str], &str, u64); 4] = [
     (&["/usr/bin/wine", "--version"], "wine-", 300),
     (&["/usr/bin/wineboot", "-i"], "", 1500),
     (
@@ -41,6 +43,7 @@ const STEPS: [(&[&str], &str, u64); 3] = [
         "ultar-wine",
         900,
     ),
+    (&["/usr/bin/wine", "Z:\\tmp\\fest.exe"], bound::SAYS, 300),
 ];
 
 /// Wine of the area's component „Windows programs“ under the Linux ABI: `wine --version`, a
@@ -52,6 +55,7 @@ pub fn windows_programs(area: &Path) -> Result<(), String> {
     wine_mounts(area)?;
     std::os::unix::fs::chroot(area).map_err(|e| format!("chroot {e}"))?;
     std::env::set_current_dir("/").map_err(|e| e.to_string())?;
+    std::fs::write(BOUND, bound::program()).map_err(|e| format!("{BOUND} {e}"))?;
     let mut failed = run_steps();
     if Path::new(EXE).exists() {
         let there = Path::new(NPP).exists();
@@ -89,14 +93,14 @@ fn run_steps() -> Vec<String> {
     } else {
         &[]
     };
-    let [version, boot, cmd] = STEPS;
+    let [version, boot, cmd, fixed] = STEPS;
     let copy = (FROM_TEMPLATE, "", 300);
     // with a template the programs run from its copy, as on a device
     let template = Path::new(TEMPLATE).exists();
     let first = if template {
-        vec![version, boot, copy, cmd]
+        vec![version, boot, copy, cmd, fixed]
     } else {
-        vec![version, boot, cmd]
+        vec![version, boot, cmd, fixed]
     };
     let steps = first.iter().chain(more).chain(more_exe);
     for &(program, expect, secs) in steps {

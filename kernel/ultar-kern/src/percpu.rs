@@ -39,13 +39,15 @@ pub struct PerCpu {
     pub zuteilfehler: u64,
     /// 112: nesting depth of `heap::undo` (an undo of a half-made change: nothing is refused)
     pub undo: u64,
+    /// 120: der geladene Adressraum hat eine eigene Benutzer-Sicht (`kpti::geladen`): der Rücksprung schaltet um
+    pub sicht: u64,
 }
 
 // Liegt auf eigenen Seiten: mit KPTI liest `ultar_syscall` hier (über GS), noch bevor die
 // Kern-Sicht geladen ist. Nichts hier ist geheim (Zeiger auf Kernstapel, Nummern).
-pub static mut CPUS: crate::kpti::Eigen<[PerCpu; MAXCPU]> = crate::kpti::Eigen([const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0, eintritt_top: 0, benutzer_flush: 0, zuteilfehler: 0, undo: 0 } }; MAXCPU]);
+pub static mut CPUS: crate::kpti::Eigen<[PerCpu; MAXCPU]> = crate::kpti::Eigen([const { PerCpu { user_rsp: 0, kstack_top: 0, current: 0, sched_ctx: 0, id: 0, this: 0, sys_rip: 0, charge: 0, fallible: 0, denied: 0, errno: 0, eintritt_top: 0, benutzer_flush: 0, zuteilfehler: 0, undo: 0, sicht: 0 } }; MAXCPU]);
 
-const _: () = assert!(core::mem::offset_of!(PerCpu, kstack_top) == 8 && core::mem::offset_of!(PerCpu, eintritt_top) == 88 && core::mem::offset_of!(PerCpu, benutzer_flush) == 96);
+const _: () = assert!(core::mem::offset_of!(PerCpu, kstack_top) == 8 && core::mem::offset_of!(PerCpu, eintritt_top) == 88 && core::mem::offset_of!(PerCpu, benutzer_flush) == 96 && core::mem::offset_of!(PerCpu, sicht) == 120);
 
 /// Die Seiten der Daten je Kern (Kern-Anteil der Benutzer-Sicht).
 pub fn bereich() -> (u64, u64) {

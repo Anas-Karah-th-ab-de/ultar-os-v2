@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -16,8 +16,8 @@ blocktest: blocktest.c
 	gcc -O2 -static -pthread -o $@ $<
 lauscher: lauscher.c
 	gcc -O2 -static -o $@ $<
-zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest.h
-	gcc -O2 -Wall -Wextra -static -o $@ zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c
+zelltest: zelltest.c zelltest-zelle.c zelltest-kennungen.c zelltest-nachbarn.c zelltest-beobachten.c zelltest.h
+	gcc -O2 -Wall -Wextra -static -o $@ $(filter %.c,$^)
 grenztest: grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.c grenztest-reste.c grenztest-angriff.c grenztest-stuecke.c
 # the security reviewer's attack program (its --dos modes are run by grenztest)
@@ -109,6 +109,9 @@ fremdtest: fremdtest.c
 # what Wine and other programs need: mmap placement, waitid, GS base, sigaltstack, fault siginfo, MAP_SHARED files (tools/kern-test/wine-kern.sh)
 winetest: winetest.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
+# bound to the address of Wine's preloader: a view of its own, and every address a Windows program insists on (the same gate)
+vorlader: vorlader.c
+	gcc -O2 -Wall -Wextra -static -no-pie -Wl,-Ttext-segment=0x7d400000 -pthread -o $@ $<
 
 # access mode of descriptors, *at calls against a descriptor that is no directory, interfaces of a network
 # namespace - the same answers as Linux (first boot of tools/kern-test/ci.sh)
@@ -127,7 +130,7 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest-spaet.c fdtest.h
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-bereich.c fdtest-warten.c fdtest-unterwegs.c fdtest-gemacht.c fdtest-zeit.c fdtest-spaet.c fdtest-beobachten.c fdtest-weiterreichen.c fdtest.h
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $(filter %.c,$^)
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)

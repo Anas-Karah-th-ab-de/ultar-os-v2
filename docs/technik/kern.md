@@ -68,6 +68,15 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+- **Feste Adressen ab 4 GiB** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): Unter 16 TiB liegt in der Sicht, die alle
+  Programme teilen, der Speicher der Maschine. Besteht ein Programm dort auf einer Adresse (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist
+  selbst dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon
+  abgebildet hat. Das verlangen 64-Bit-Programme für Windows, meist `0x140000000`. Alle anderen behalten die gemeinsame Sicht und ihre
+  Zufallsadressen. Es geht nur, solange das Programm einen einzigen Faden hat; danach antwortet der Kern wie zuvor mit `ENOMEM`. Umgeschaltet
+  wird je Systemaufruf, mit PCID, wo der Prozessor es hat. `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`,
+  `winetest`.
+- **Programmgrenze** (`brk`): Eine Abbildung, die ein Programm im noch freien Raum darüber verlangt, bekommt es, und die Grenze wächst nur bis
+  dorthin (seit 25.12.2026; davor wuchs sie darüber hinweg). Prüfung: `winetest`.
 - **Private Abbildungen einer Datei** (`shm.rs`, `lend` und `copy`), mit denen sich jedes Programm und jede Bibliothek lädt: Wird nur gelesen,
   teilen alle die Seiten der Datei; eine eigene Kopie entsteht, wenn `mprotect` sie schreibbar macht. Schreibbare werden stückweise kopiert.
   Bis 25.12.2026 brauchte jede ab 64 MiB einen Puffer ihrer Größe am Stück: Ultar Office (152 MiB) startete nach anderthalb Stunden mit
@@ -102,6 +111,16 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   Ein Ordner trägt die Zeit seiner letzten Namensänderung. Lesen ändert nichts. Endet eine Abbildung, schreibt der Kern nur, was die Datei
   noch nicht hat: Eine vorher gesetzte Zeit bleibt (`ofile/node.rs`, `ofile/large.rs`). Was gleichzeitig ein `write` schreibt, geht
   dabei nicht verloren. Prüfung: `fdtest zeit`, `abbildtest`, `grossdatei append`, `tools/fuzz/kern`.
+- **Ordner und Dateien beobachten** (`inotify`, `notify.rs`, seit 25.12.2026): wie unter Linux 6.18, auch in der Reihenfolge; `poll` und
+  `epoll` wecken. Eine Beobachtung folgt der Datei beim Umbenennen und endet, wenn die gelöschte zuletzt geschlossen wird. Gerät sie aus der
+  Sicht einer Zelle, endet sie für diese, und kein Name von dort kommt mehr an. Wer nur liest, wird nur in derselben Sicht und beim Wirt
+  gehört: Den Ordner des Linux-Bausteins haben alle Apps. Grenzen: 64 Instanzen und 32768 Beobachtungen je Prozess, 128 und 65536 je Benutzer,
+  dazu eine für alle. Was noch niemand gelesen hat, zählt beim Beobachter; wird es zu viel, steht dort einmal `IN_Q_OVERFLOW`. Anders als Linux:
+  Von mehreren Namen einer Datei zählt der beobachtete, ein Programmstart ist kein `IN_OPEN`, `/proc`, `/sys` und `/dev` melden nichts.
+  Prüfung: `fdtest`, `zelltest`, `grenztest grenzen`, `tools/fuzz/kern`.
+- **Daten weiterreichen** (`splice`, `tee`, `vmsplice`, `syscall/splice.rs`, seit 25.12.2026): Das Programm fasst sie nicht an, der Kern
+  kopiert sie einmal, höchstens 256 KiB je Aufruf. Prüfung: `fdtest`. `capget` sagt jedem Programm, dass es keine Linux-Rechte hat, und
+  `capset` nimmt nur das an (`syscall/caps.rs`): Rechte vergibt Ultar anders. Prüfung: `fremdtest`.
 - Wer eine Datei oder ein Laufwerk als Ganzes schreibt, hält die Sperre der Datenträger nur für ein Stück: 1 MiB, auf Laufwerken, die man
   abziehen kann, 128 oder 256 KiB. Dazwischen kommen alle anderen dran (`fs_turns.rs`, `rawpart.rs`). Prüfung: Tor APPS-FUNKTION, „Formatieren“.
   Was der Kern selbst in eine Datei der Startpartition schreibt (Protokoll des Selbsttests und des Ferntests), geht in Aufträgen bis
@@ -153,6 +172,7 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 | `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
 | ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
 | Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
+| Ordner beobachten, Daten weiterreichen, `capget`: dieselben Prüfungen bestehen unverändert unter Linux 6.18 | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremdtest`); Gerät offen |
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
 | IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
@@ -162,8 +182,7 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- Es fehlen `inotify`, `capget` und `splice` (OFFEN-PLAN 3.35); `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt
-  immer 0.00.
+- `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt immer 0.00.
 
 | Bekannte Lücke | Nummer |
 |---|---|

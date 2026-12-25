@@ -45,6 +45,9 @@ pub const BIG_LOW: u64 = 0x1000_0000;
 pub const BIG_END: u64 = 0x5000_0000;
 /// Lowest address of the upper user area (below it lies the kernel's identity map).
 pub const USER_HIGH: u64 = 0x1000_0000_0000;
+/// From here to [`USER_HIGH`] a program with a view of its own may lie as well (`sicht.rs`): Windows programs are
+/// bound to addresses above 4 GiB, most of them to 0x1_4000_0000.
+pub const HIGH_LOW: u64 = 1 << 32;
 /// End of the user half.
 pub const USER_TOP: u64 = 0x8000_0000_0000;
 static WIN_OK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
@@ -69,7 +72,7 @@ pub fn big_window() -> bool {
 
 /// Megabytes a process can map in one piece below 2 GiB.
 pub fn low_piece_mb() -> u64 {
-    low_window(USER_LOW, USER_LOW).map_or(0, |w| w.1.saturating_sub(w.0.max(USER_LOW))) >> 20
+    low_window(false, USER_LOW, USER_LOW).map_or(0, |w| w.1.saturating_sub(w.0.max(USER_LOW))) >> 20
 }
 
 /// Megabytes below 2 GiB a program should plan with (`/proc/ultar_low_mb`): the start program of the Android
@@ -235,7 +238,8 @@ mod sicht;
 pub mod wx;
 pub use cow::{counters as cow_counters, FutexKey, COW};
 use frames::tab;
-pub use ranges::{low_window, user_range};
+use ranges::low_window;
+pub use ranges::only_own_view;
 pub use sicht::{kern_tabelle_setzen, tabelle, ADDR_MASK};
 pub use guard::{hide as hide_guard, holds as guard_holds, is_guard, reclaim as reclaim_guards, set_guard};
 
@@ -256,9 +260,10 @@ pub enum Fault {
 }
 
 impl AddrSpace {
-    /// Empty address space that shares the kernel's mappings; `None` without memory.
-    pub fn new() -> Option<AddrSpace> {
-        let (p, sicht) = sicht::Sicht::neu()?;
+    /// Empty address space that shares the kernel's mappings, or has a view of its own (`own`, where the kernel can
+    /// give one, and with KPTI always); `None` without memory.
+    pub fn new(own: bool) -> Option<AddrSpace> {
+        let (p, sicht) = sicht::Sicht::neu(own)?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
         Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), stack: (0, 0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
     }
@@ -317,12 +322,12 @@ impl AddrSpace {
     }
 
     /// The top table that leads to what the program sees at `va` (`sicht.rs`): below the upper user area
-    /// with KPTI the user view's, everywhere else the kernel view's.
+    /// with a view of its own that one's, everywhere else the kernel view's.
     fn top(&self, va: u64) -> u64 {
         self.sicht.top(va).unwrap_or(self.pml4)
     }
 
-    /// KPTI: die Benutzer-Sicht (0 ohne KPTI).
+    /// Die eigene Benutzer-Sicht (0: keine).
     pub fn benutzer_tabelle(&self) -> u64 {
         self.sicht.upml4
     }
@@ -549,6 +554,7 @@ impl AddrSpace {
         unsafe { core::arch::asm!("mov cr3, {}", in(reg) self.pml4) };
         // die Benutzer-Kennung (PCID) kann Übersetzungen eines anderen Adressraums halten
         crate::kpti::benutzer_tlb_veraltet();
+        crate::kpti::geladen(self.sicht.upml4 != 0);
     }
 }
 

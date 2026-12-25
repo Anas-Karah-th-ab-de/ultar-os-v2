@@ -203,6 +203,7 @@ pub fn keys_of(kind: &FdKind, tgid: u64, mut add: impl FnMut(Key)) {
         FdKind::EventFd(count, _) => add(Key::of(count)),
         FdKind::TimerFd(t) => add(Key::of(t)),
         FdKind::Epoll(list) => add(Key::of(list)),
+        FdKind::Inotify(i) => add(i.key()),
         FdKind::Sock(h) => add(crate::socket::key(h.0)),
         FdKind::SigFd(_) => add(Key::signals(tgid)),
         FdKind::Eingabe(_) => add(Key::INPUT_NODES),
