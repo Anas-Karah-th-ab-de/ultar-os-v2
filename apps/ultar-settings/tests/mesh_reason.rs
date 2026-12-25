@@ -69,6 +69,11 @@ fn refused(relay: RelayState) -> Option<RelayStatus> {
     refused_for(relay, RefusalReason::Expired, 3)
 }
 
+fn press(app: &mut App, act: Act) {
+    let id = app.view.node(act).unwrap();
+    click(app, id);
+}
+
 fn texts(app: &mut App) -> String {
     let tr = app.ui.translator().clone();
     app.ui
@@ -339,4 +344,17 @@ fn a_code_is_taken_the_way_the_other_device_shows_it() {
         assert_eq!(last(&world), "mesh.pair_join board-id", "{typed}");
         assert!(app.state.dialog.is_none(), "{typed}");
     }
+}
+
+/// Where the number goes on the other device: its list of nearby devices has this one by its name.
+/// "Pair a device" over there only shows a second code (two installed devices, 2026-12-25).
+#[test]
+fn the_shown_code_says_where_the_other_device_takes_it() {
+    let (_, mut app) = open(None, ThemeKind::Dark, Lang::En);
+    press(&mut app, Act::MeshPair);
+    let t = texts(&mut app);
+    assert!(
+        t.contains("choose “ultar-pc” there under Settings › Mesh › Nearby devices"),
+        "{t}"
+    );
 }
