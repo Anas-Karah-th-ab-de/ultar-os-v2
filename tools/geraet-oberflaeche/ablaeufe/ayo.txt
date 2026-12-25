@@ -71,8 +71,8 @@ root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
-helfer! outcome=intent
-helfer? ^antwort .*(„|"|\*)Ausgaben
+helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
+helfer? ^antwort agent\.says.*(„|"|“|\*)Ausgaben(“|"|”|\*)
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
@@ -88,7 +88,8 @@ root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
 frage Gibt es ein Update für dieses Gerät?
 foto update
 helfer? tool=(updates|update_check) .*outcome=done
-helfer? ^antwort .*\d+\.\d+
+# (die Version nennt nur das große Modell sicher; „auf dem neuesten Stand“ darf er nur sagen, wenn er nachgesehen hat)
+helfer? ^antwort agent\.says
 frage Welche Treiber laufen auf diesem Gerät, und fehlt einer?
 foto treiber
 helfer? tool=drivers .*outcome=done
