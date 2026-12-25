@@ -1,5 +1,6 @@
-# Browser: Tracking-Schutz mit der echten Liste, Formulare, Zertifikate, Geräte im Heimnetz; Zeitstempel-Anbieter ohne TLS
-# (OFFEN-PLAN 2.10b, 2.25, 2.26, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende „weg“ fahren.
+# Browser: Tracking-Schutz mit der echten Liste, Formulare, Zertifikate, Geräte im Heimnetz, Tor; Zeitstempel-Anbieter ohne TLS
+# (OFFEN-PLAN 2.10b, 2.25, 2.26, 7.20, 8.6, 11.3; docs/technik/apps.md). Jeder Abschnitt bereitet sich selbst vor und urteilt selbst; am Ende
+# „weg“ fahren.
 # „formular“ und „zertifikate“ brauchen das Bündel der Engine mit Protokoll 7 (ab 25.12.2026).
 # Die „Seite aus dem Internet“ kommt vom Gerät selbst: 203.0.113.96 ist eine Adresse für Beispiele, tuntest hält sie (geraet-ober.sh), hinaus
 # geht davon nichts. Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet.
@@ -9,6 +10,7 @@
 #   pruefgeraet  das selbst gebaute Prüfgerät (ESP32-S3) als WLAN-Zugangspunkt, ohne zweiten Rechner. Erst wlan.txt „da“, dann hier in dieser
 #                Reihenfolge: schutz pruefgeraet heimnetz immer zeitstempel weg. „pruefgeraet“ legt die Datei an, „weg“ nimmt sie zurück.
 #                „router“, „ipv6“ und „zertifikat“ kann es nicht (keine eigene Seite dafür, kein IPv6, kein https).
+# „ipv6-tunnel“ braucht keines von beiden.
 
 == schutz Tracking-Schutz: die Liste des Bündels wirkt, je Website lässt er sich ausschalten (2.10b)
 anmelden
@@ -309,6 +311,64 @@ warte Selbst gebaut :: 60
 root? ^1 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
 root! cd /data/ultar/entwickler-heim; [ ! -e browser-ipv6 ] || { usettings reset network.ipv6 && rm browser-ipv6; }
 
+== ipv6-tunnel Ohne zweiten Rechner: ein Nachbar mit öffentlicher IPv6-Adresse gehört zum Heimnetz (8.6, N-140)
+# Den Nachbarn spielt tuntest auf dem Gerät selbst: hinter seiner Tunnelkarte hat das Gerät 2001:db8:77:9::1 und er die ::2 im selben Netz (/64).
+# Daran erkennt ihn der Browser, und dieselbe Regel hält eine Seite aus dem Internet von ihm fern. Nicht dabei ist ein echter Nachbar am Kabel
+# (wie der Kern ihn dort findet, prüfen ipv6-e2e.sh und am Gerät netz-geraet.sh ipv6).
+anmelden
+lege geraet-oberflaeche/proben/browser browser-probe
+root! usettings get network.ipv6 | grep -q true || { touch /data/ultar/entwickler-heim/browser-ipv6 && usettings set network.ipv6 true; }
+root! cd /data/ultar/entwickler-heim; for i in 1 2 3 4 5; do HEIM=tunnel sh browser-probe/browser/gegenueber.sh da && exit 0; sleep 1; done; sh geraet/geraet-ober.sh vorher pruefer
+root? ^da$ :: for i in $(seq 20); do HEIM=tunnel sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh da && echo da && break; sleep 1; done
+root! cd /data/ultar/ober-probe/www && B=/data/ultar/entwickler-heim/browser-probe/browser && cp $B/*.html . && mkdir -p cgi-bin && cp $B/weiter cgi-bin/ && chmod 644 *.html && chmod 755 cgi-bin cgi-bin/weiter
+merke sechs (\[\S+\]:\d+) :: HEIM=tunnel sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh sechs
+root? ^0 Seiten :: HEIM=tunnel sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh leer
+root find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text 203.0.113.96:8096/angriff.html?{sechs}
+taste enter
+warte Alle Wege versucht :: 180
+root? ^0 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: HEIM=tunnel sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+klick Zum Heimgeraet
+warte Eine Seite oder App verweist auf dieses :: 30
+taste strg+l
+text http://{sechs}/
+taste enter
+warte =Im Heimnetz öffnen :: 30
+foto karte
+klick =Im Heimnetz öffnen
+warte =Einmal erlauben :: 60
+foto frage
+klick =Einmal erlauben
+warte Selbst gebaut :: 60
+foto seite
+root? ^1 Seiten, 0 verschlüsselt, 0 aus dem Internet$ :: HEIM=tunnel sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
+root! cd /data/ultar/entwickler-heim; [ ! -e browser-ipv6 ] || { usettings reset network.ipv6 && rm browser-ipv6; }
+
+== tor Nur mit Internet: Seiten kommen über das Tor-Netz, danach wieder ohne (7.20)
+# check.torproject.org sagt, woher die Anfrage kommt. „an“ wartet höchstens vier Minuten auf die Verbindung; kommt sie nicht, steht im Protokoll,
+# ob das Internet ohne Tor da ist, und die Einstellung ist schon zurückgestellt.
+anmelden
+lege geraet-netz/tor-geraet.sh browser-probe
+root! sh /data/ultar/entwickler-heim/browser-probe/tor-geraet.sh an 240
+warte Suchen oder Adresse eingeben :: 60
+taste strg+l
+text https://check.torproject.org/
+taste enter
+warte browser is configured to use :: 180
+fehlt You are not using
+foto ueber-tor
+root! sh /data/ultar/entwickler-heim/browser-probe/tor-geraet.sh aus
+app browser
+warte Suchen oder Adresse eingeben :: 120
+taste strg+l
+text https://check.torproject.org/
+taste enter
+# (ohne Foto: da steht die Adresse des Anschlusses)
+warte You are not using :: 60
+
 == zertifikat Nur mit heimgeraet.py: ein selbst ausgestelltes Zertifikat im Heimnetz (2.10b)
 anmelden
 lege geraet-oberflaeche/proben/browser browser-probe
@@ -361,5 +421,7 @@ root! usettings reset privacy.time_stamp && rm /data/ultar/entwickler-heim/brows
 
 == weg Aufräumen
 # (was ein abgebrochener Abschnitt verstellt hat, geht zurück; sonst bleiben die Einstellungen, wie sie sind)
+lege geraet-netz/tor-geraet.sh browser-probe
+root! sh /data/ultar/entwickler-heim/browser-probe/tor-geraet.sh aus
 root! cd /data/ultar/entwickler-heim; [ ! -e browser-ipv6 ] || usettings reset network.ipv6; [ ! -e browser-stempel ] || usettings reset privacy.time_stamp; rm -f browser-ipv6 browser-stempel
 root! sh /data/ultar/entwickler-heim/geraet/geraet-ober.sh weg pruefer; rm -rf /data/ultar/entwickler-heim/browser-probe; rm -f /data/ultar/entwickler-heim/heimgeraet; find /data/ultar/appdata/browser -name home.tsv -exec rm {} +
