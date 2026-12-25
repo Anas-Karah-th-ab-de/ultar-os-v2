@@ -166,7 +166,8 @@ impl State {
         self.scene_parts().0
     }
 
-    /// The scene and the translucent surfaces the overdraw budget left out.
+    /// The scene and what is left out of it: translucent surfaces over the overdraw budget,
+    /// panels under a fullscreen window.
     /// Order: backgrounds, each window followed by its popups, panels,
     /// system dialogs, overlays, on-screen keyboard, lock screen, call screen.
     /// While locked only the lock screen, the on-screen keyboard and the call
@@ -186,9 +187,14 @@ impl State {
         let mut out = Vec::new();
         let mut above: Vec<(u8, Placed)> = Vec::new();
         let mut popups: std::collections::HashMap<SurfaceKey, Vec<Placed>> = Default::default();
+        let mut covered = Vec::new();
         for &key in &self.layers {
             let Some(s) = self.surface(key) else { continue };
             if locked && !matches!(s.role, Role::Lock | Role::InputPanel | Role::CallScreen) {
+                continue;
+            }
+            if self.under_fullscreen(key) {
+                covered.push(key);
                 continue;
             }
             let Some(content) = self.layer_rect(key) else {
@@ -208,8 +214,7 @@ impl State {
             };
             match s.role {
                 Role::Background => out.push(placed),
-                // the helper's figure stays where the panel it is attached to is not drawn
-                Role::Popup { .. } if self.figure_alone(key) => above.push((PANELS, placed)),
+                Role::Popup { .. } if self.stands_alone(key) => above.push((PANELS, placed)),
                 Role::Popup { parent, .. } => popups
                     .entry(SurfaceKey {
                         client: key.client,
@@ -230,7 +235,9 @@ impl State {
             out.push(placed);
             out.extend(own);
         }
-        self.cull(out)
+        let (out, mut left_out) = self.cull(out);
+        left_out.extend(covered);
+        (out, left_out)
     }
 
     /// The visible windows, each followed by its popups; system dialogs go above the layers.
@@ -255,8 +262,7 @@ impl State {
         }
     }
 
-    /// Damages everything when the overdraw budget leaves out other
-    /// surfaces than at the last frame.
+    /// Damages everything when other surfaces are left out than at the last frame.
     pub fn refresh_culled(&mut self) {
         let (_, culled) = self.scene_parts();
         if culled != self.session.culled {

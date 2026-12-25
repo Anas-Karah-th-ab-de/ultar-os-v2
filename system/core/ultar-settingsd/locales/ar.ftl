@@ -845,7 +845,6 @@ settingsd.daemon.hardening_failed = تعذّر تطبيق قيود الحماي�
 usettings.usage = الاستخدام: usettings [--socket PATH] [--lang ar|en|de] [--token-file FILE | --token-fd N] get KEY | set KEY VALUE | reset KEY | list [PANEL] | watch [--count N] | confirm [KEY] | revert [KEY]
 
 usettings.error.arguments = أمر غير صحيح
-usettings.error.no_socket = لم يُحدَّد مقبس الناقل (--socket أو ULTAR_BUS_SOCKET)
 usettings.error.token_file = تعذّرت قراءة ملف الرمز السري: {detail}
 
 usettings.get = {key} = {value}

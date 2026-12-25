@@ -8,6 +8,7 @@ use crate::model::downloads::{Download, State};
 use crate::model::permissions::Decision;
 use crate::model::settings::Settings;
 use crate::url::SearchEngine;
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -60,12 +61,11 @@ pub struct Places {
 
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
-pub fn menu(on_page: bool, zoom: u16, places: Places) -> Menu {
+pub fn menu(tr: &Translator, on_page: bool, zoom: u16, places: Places) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
     if !on_page {
         site = site.disabled();
     }
-    let keys = |k: &str| Label::data(k);
     Menu::new(vec![
         MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
@@ -78,7 +78,7 @@ pub fn menu(on_page: bool, zoom: u16, places: Places) -> Menu {
             .submenu(places.bookmarks),
         MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads"))
             .icon(IconId::Download)
-            .shortcut(keys("Ctrl+J")),
+            .shortcut(Label::shortcut(tr, "Ctrl+J")),
         zoom_row(on_page, zoom).separated(),
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
