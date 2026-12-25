@@ -539,8 +539,10 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
   `memory.max`, slowed down at `memory.high`, or refused because the whole machine is short.
 * `forktest` (`fork-kopie.sh`, with and without KPTI): both directions, nested children, threads, every system call that
   writes, `mprotect`/`mremap`/`madvise`, shared and file mappings, futex, 300 children, memory short in the copy, and that
-  nothing stays charged. `spawntest`: a chain of 400 processes that each end with their parent. `stapeltest`: a call names a
-  part of the stack nobody touched.
+  nothing stays charged. `stapeltest`: a call names a part of the stack nobody touched.
+* `spawntest`: a chain of 1200 processes that each end with their parent (`PR_SET_PDEATHSIG`). The ends are nested at most 16
+  deep (`ENDING_MAX` in `proc.rs`), the rest ends when the scheduler comes to it. Without that bound 600 processes run over
+  the 128 KiB of the kernel stack and stop the machine, 400 do not (QEMU/KVM, 25.12.2026): the test takes twice as many.
 * At the end: no bad free in the page allocator, the kernel's own memory as at the start.
 
 Machines with much memory (2026-12-11, remote test on the Beelink stood in `grenztest` until its 15-minute
