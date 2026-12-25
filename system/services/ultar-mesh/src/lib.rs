@@ -43,6 +43,7 @@ pub mod model;
 pub mod net;
 pub mod node;
 pub mod offers;
+pub mod own_name;
 mod pairing;
 mod person;
 mod received;
