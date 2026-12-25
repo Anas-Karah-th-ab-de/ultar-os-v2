@@ -102,6 +102,9 @@ fn an_app_made_here_stands_in_one_pair_of_quotation_marks() {
         ),
     ] {
         let (_, names) = answers(&d, lang);
-        assert!(names.iter().any(|n| n == title), "{title}: {names:?}");
+        // (every name stands in its own direction: invisible marks around it)
+        let marks = ['\u{2068}', '\u{2069}'];
+        let said = names.iter().any(|n| n.replace(marks, "") == title);
+        assert!(said, "{title}: {names:?}");
     }
 }
