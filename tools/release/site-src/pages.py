@@ -200,10 +200,10 @@ FOOTER = [
 # ------------------------------------------------------------------ the film on the start page (block "film")
 # Spoken in Arabic and in English; German shows the English film with subtitles. "of" = which version a language plays,
 # "len" = length and size of the 720p file (MB), "ch" = chapters with their start in seconds (Arabic, English version).
-# The films themselves are too big for git: they lie on the server in /opt/ultar/film (README, "The film"); "v" goes
-# up when they are exchanged. Posters and subtitles: site/media/ultar-os-film-*.
+# The films themselves are too big for git: they lie on the server in /opt/ultar/film and are served at "at", past
+# Cloudflare (README, "The film"); "v" goes up when they are exchanged. Posters, subtitles: site/media/ultar-os-film-*.
 FILM = {
-    "v": "1", "date": "2026-12-25T06:00:00+00:00",
+    "at": "https://code-craft.tech/ultar-film/", "v": "1", "date": "2026-12-25T06:00:00+00:00",
     "of": {"ar": "ar", "en": "en", "de": "en"},
     "len": {"ar": ("4:04", "PT4M4S", 35), "en": ("3:34", "PT3M34S", 33)},
     "subs": {"ar": [("ar", "العربية")], "en": [("en", "English"), ("de", "Deutsch")], "de": [("de", "Deutsch"), ("en", "English")]},
@@ -2277,8 +2277,11 @@ page("privacy", "about", L("خصوصية هذا الموقع", "Privacy of this 
      lead=L("لا نعرف من أنت، ونريد أن يبقى الأمر كذلك.", "We don't know who you are, and we would like to keep it that way.", "Wir wissen nicht, wer Sie sind, und dabei soll es bleiben."),
      blocks=[
     ("sec", {"body": [("checks", [
-        L("لا ملفات تعريف ارتباط، ولا تتبّع، ولا إحصاءات، ولا خطوط أو برامج من مواقع أخرى.", "No cookies, no tracking, no analytics, and no fonts or scripts from other sites.", "Keine Cookies, kein Tracking, keine Statistik und keine Schriften oder Skripte von anderen Seiten."),
-        L("لا نحفظ عناوين IP للزوار.", "We do not store visitors' IP addresses.", "Wir speichern keine IP-Adressen der Besucher."),
+        L("لا ملفات تعريف ارتباط، ولا تتبّع عبر مواقع أخرى، ولا خطوط أو برامج من مواقع أخرى.", "No cookies, no tracking across other sites, and no fonts or scripts from other sites.", "Keine Cookies, kein Tracking über andere Seiten hinweg und keine Schriften oder Skripte von anderen Seiten."),
+        L("خادمنا نحن يعدّ الزيارات والتنزيلات: اليوم، وأول صفحة، والموقع الذي أتيت منه، والبلد والمدينة تقريباً، وعدد الصفحات.", "Our own server counts visits and downloads: the day, the first page, the site you came from, your country and approximate city, and the number of pages.", "Unser eigener Server zählt Besuche und Downloads: den Tag, die erste Seite, die Seite, von der Sie kommen, Land und ungefähren Ort und die Zahl der Aufrufe."),
+        L("لا نحفظ عنوان IP الخاص بك. مكانه رمز يتغيّر كل شهر.", "We do not store your IP address. In its place there is a code that changes every month.", "Ihre IP-Adresse speichern wir nicht. An ihrer Stelle steht ein Code, der jeden Monat wechselt."),
+        L("يمرّ اتصالك بهذه الصفحة عبر Cloudflare. هذه الخدمة تحمي الصفحة وترى أثناء ذلك عنوان IP الخاص بك.", "Your connection to this site runs through Cloudflare. The service protects the site and sees your IP address while doing so.", "Ihre Verbindung zu dieser Seite läuft über Cloudflare. Der Dienst schützt die Seite und sieht dabei Ihre IP-Adresse."),
+        L("يأتي الفيلم مباشرة من خادمنا، ولا يُحمَّل إلا حين تشغّله.", "The film comes straight from our server and is loaded only when you start it.", "Der Film kommt direkt von unserem Server und wird erst geladen, wenn Sie ihn starten."),
         L("تسأل الصفحة خادمنا نحن فقط عن قائمة الإصدارات وأحدث نسخة تحديث، دون أي معلومة عنك.", "The page asks only our own server for the list of releases and the newest update version, without any information about you.", "Die Seite fragt nur unseren eigenen Server nach der Liste der Ausgaben und der neuesten Update-Version, ohne Angaben über Sie."),
         L("لا نحفظ لغتك؛ فهي جزء من عنوان الصفحة فقط.", "Your language is not stored; it is only part of the page address.", "Ihre Sprache wird nicht gespeichert; sie steht nur in der Seitenadresse."),
     ])]}),

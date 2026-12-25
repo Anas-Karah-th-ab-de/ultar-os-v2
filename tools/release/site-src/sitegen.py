@@ -27,7 +27,7 @@ SIZES = json.loads((HERE / "shots.json").read_text()) if (HERE / "shots.json").e
 SITE = "https://ultar.code-craft.tech"
 LANGS = ("ar", "en", "de")
 PREFIX = {"ar": "", "en": "/en", "de": "/de"}
-ASSET_PATHS = ("/downloads/", "/film/", "/img/", "/media/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
+ASSET_PATHS = ("/downloads/", "/img/", "/media/", "/store/", "/v1/", "/style.css", "/app.js", "/.well-known/")
 VERSION = P.ASSET_VERSION
 # The Arabic home carries the choice: "/" alone sends English and German browsers to /en/ or /de/ (app.js).
 HOME_AR = "/?lang=ar"
@@ -369,7 +369,7 @@ def b_video(name, cap, kind, lang):
 def film_files(lang):
     """(which version, 1080p AV1, 1080p H.264, 720p H.264) of the film that a language plays."""
     of = P.FILM["of"][lang]
-    return [of] + [f"/film/ultar-os-film-{of}-{k}.mp4?v={P.FILM['v']}" for k in ("1080p", "1080p-h264", "720p")]
+    return [of] + [f"{P.FILM['at']}ultar-os-film-{of}-{k}.mp4?v={P.FILM['v']}" for k in ("1080p", "1080p-h264", "720p")]
 
 
 def b_film(lang):
@@ -395,7 +395,7 @@ def b_film(lang):
         f'<button class="film-play" type="button" hidden><span><b>{html.escape(tx(F["play"], lang))}</b> <bdi dir="ltr">{length}</bdi></span></button></div>'
         f'<ol class="film-ch" aria-label="{html.escape(tx(F["chapters"], lang))}">{chapters}</ol>'
         f'<p class="film-note">{inline(tx(F["note"], lang), lang)} '
-        f'<a href="{small}" download>{html.escape(tx(F["get"], lang).format(mb=mb))}</a></p></div>')
+        f'<a href="{small.replace(F["at"], F["at"] + "download/").split("?")[0]}">{html.escape(tx(F["get"], lang).format(mb=mb))}</a></p></div>')
 
 
 def b_big(value, unit, text, lang):
@@ -615,7 +615,7 @@ def jsonld(page, lang):
         data["@graph"].append({
             "@type": "VideoObject", "@id": url + "#film", "name": tx(F["name"], lang), "description": tx(F["desc"], lang),
             "thumbnailUrl": f"{SITE}/media/ultar-os-film-{lang}.webp", "uploadDate": F["date"], "duration": F["len"][of][1],
-            "contentUrl": SITE + small, "inLanguage": of, "isFamilyFriendly": True, "publisher": {"@id": SITE + "/#org"}})
+            "contentUrl": small, "inLanguage": of, "isFamilyFriendly": True, "publisher": {"@id": SITE + "/#org"}})
     # "</" must not end the element early
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
 
@@ -704,11 +704,6 @@ def build(out):
         d = out / PREFIX[lang].lstrip("/") / "security" / "test"
         (d / "prompt.txt").write_text(P.PROMPT, encoding="utf-8")
     keep_img.mkdir(exist_ok=True)
-    # /film/: the films are too big for git and lie in /opt/ultar/film, beside /opt/ultar/web (README, "The film"). The
-    # link goes along with the site, so deploy-web.sh and rollback-web.sh keep them without copying them every time.
-    link = out / "film"
-    if not link.is_symlink() and not link.exists():
-        link.symlink_to("../film")
     # the header logo at twice its shown size (130x55) as WebP – the 520 px PNG stays for schema.org and link previews;
     # written once, so the committed file does not change with the Pillow version
     small = keep_img / "logo-260.webp"
