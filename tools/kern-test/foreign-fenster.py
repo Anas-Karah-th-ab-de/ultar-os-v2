@@ -146,13 +146,23 @@ def answers(m, box):
     note("eingabe", f"the picture changed ({m.change(before, m.shot('2-eingabe'))[0]:.1%} of the screen)")
 
 
+def head(m, name):
+    """The words of the window's upper part (title, menus), its rows read one after the other and large: over the whole
+    screen the recogniser misses small ones and those of an old program with their underlined letters."""
+    box = m.frame(name)
+    if not box or size(box)[0] < 200 or size(box)[1] < 150:
+        return ""
+    rows = (af.wide_words(f"{m.prefix}-{name}.png", (box[0], y, box[2], y + 50)) for y in range(box[1], box[1] + 100, 25))
+    return " ".join(w for row in rows for w, _, _ in row)
+
+
 def appears(m, program):
     """The program's window (after an installer's own windows): its words are on the screen."""
     begin, end = time.time(), time.time() + 900
     while True:
         m.pump(2)
         if program["words"]:
-            text = m.read("1-fenster")
+            text = m.read("1-fenster") + " " + head(m, "1-fenster")
             if sum(w.lower() in text.lower() for w in program["words"]) >= 3:
                 break
         else:
