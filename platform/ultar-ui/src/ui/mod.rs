@@ -24,6 +24,7 @@ mod state;
 mod toasts;
 mod tree;
 
+pub use carry::Rebuild;
 pub use access::{
     A11yNode, A11yState, Role, CELL_PARTS, MENU_LEVEL_PARTS, MENU_PARTS, TOAST_PARTS,
 };
@@ -159,6 +160,8 @@ pub(crate) struct InputState {
     pub(crate) remote: crate::event::Remote,
     /// The node a middle press landed on (a middle click is reported on release over it).
     pub(crate) middle: Option<NodeId>,
+    /// When the mouse or a finger last did something (the clock of the tree).
+    pub(crate) hand_at: u64,
     /// The last key pressed, while no pointer or touch press came after it.
     pub(crate) last_key: Option<(crate::event::Key, crate::event::Modifiers)>,
 }
