@@ -189,7 +189,7 @@ impl<E: WebEngine> Browser<E> {
         // (an address the window did not ask for is one a page wants)
         let by = if url == t.url { t.asked.by } else { By::Page };
         if !t.loading {
-            t.asked = Asked::told();
+            t.asked = t.asked.told(url == t.url);
         }
         t.asked.by = by;
         // the engine gave the address up (its page process did not start or ended at once): keep

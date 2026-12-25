@@ -1,12 +1,13 @@
 //! The tracking protection with the real WebKit and without a screen (OFFEN-PLAN 2.10b): the
 //! engine host starts with the list of its bundle and has to say that it is at work before the
-//! first page. A page of a small server of this program then asks two well-known trackers and
-//! the server itself for a picture; every name leads to this server, so what WebKit lets through
-//! arrives here. With the protection nothing of the trackers may arrive; switched off for the
-//! site, both have to – else the list would not be what kept them away.
+//! first page. A page of a small server of this program then asks three well-known trackers for
+//! what the lists name them for, and the server itself for a picture; every name leads to this
+//! server, so what WebKit lets through arrives here. With the protection nothing of the trackers
+//! may arrive; switched off for the site, all have to – else the list would not be what kept
+//! them away.
 //!
-//! Like `home_network` it needs a network of its own: `internet.example`, `ad.doubleclick.net`
-//! and `www.google-analytics.com` lead to 93.184.215.14, an address on `lo`.
+//! Like `home_network` it needs a network of its own: `internet.example` and the names of
+//! `TRACKERS` lead to 93.184.215.14, an address on `lo`.
 //! `blocks_trackers <ultar-web-engine> <filter.json>` – prints every step and `WPE-FILTER: OK`, or
 //! ends with exit code 1 naming the step that failed.
 
@@ -22,17 +23,23 @@ type Failure = Box<dyn std::error::Error>;
 type Book = Arc<Mutex<Vec<String>>>;
 
 const AT: (Ipv4Addr, u16) = (Ipv4Addr::new(93, 184, 215, 14), 8080);
-const TRACKERS: [&str; 2] = ["ad.doubleclick.net", "www.google-analytics.com"];
+/// A picture of each of the first two, a script of the last (the lists name it for those alone).
+const TRACKERS: [&str; 3] = [
+    "ad.doubleclick.net",
+    "sb.scorecardresearch.com",
+    "www.google-analytics.com",
+];
 const PATIENCE: Duration = Duration::from_secs(60);
 
-/// The page: its own picture and one of each tracker, then it says that it is done.
+/// The page: its own picture and what it wants of each tracker, then it says that it is done.
 fn page(round: &str) -> String {
-    let [a, b] = TRACKERS.map(|t| format!("http://{t}:{}/bild-{round}.gif", AT.1));
+    let [a, b, c] = TRACKERS.map(|t| format!("http://{t}:{}/teil-{round}", AT.1));
     format!(
         "<!doctype html><title>seite</title><script>let n=0;\
-         const one=()=>{{if(++n==3)fetch('/fertig-{round}')}};</script>\
+         const one=()=>{{if(++n==4)fetch('/fertig-{round}')}};</script>\
          <img src='/eigenes-{round}.gif' onload=one() onerror=one()>\
-         <img src='{a}' onload=one() onerror=one()><img src='{b}' onload=one() onerror=one()>"
+         <img src='{a}' onload=one() onerror=one()><img src='{b}' onload=one() onerror=one()>\
+         <script src='{c}' onload=one() onerror=one()></script>"
     )
 }
 
@@ -127,7 +134,7 @@ fn main() -> Result<(), Failure> {
     }
     engine.set_protection(tab, false)?;
     if arrived(&mut engine, tab, &book, "ohne")?.len() != TRACKERS.len() {
-        return Err("without the protection both should have been asked".into());
+        return Err("without the protection all should have been asked".into());
     }
     println!("WPE-FILTER: OK");
     Ok(())

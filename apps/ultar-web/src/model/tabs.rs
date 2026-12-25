@@ -37,12 +37,13 @@ impl Asked {
         Asked { at, anew, by }
     }
 
-    /// The engine said that it is on the way to it.
-    pub fn told() -> Asked {
+    /// The engine said that it is on the way to it. For the address the window asked for itself
+    /// (`same`) nothing counts that came before that: a page of the same name in another tab.
+    pub fn told(self, same: bool) -> Asked {
         let now = Instant::now();
         let at = now.checked_sub(SET_OUT).unwrap_or(now);
         Asked {
-            at,
+            at: if same { at.max(self.at) } else { at },
             ..Asked::now(false)
         }
     }

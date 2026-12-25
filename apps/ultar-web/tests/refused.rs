@@ -170,6 +170,28 @@ fn a_site_that_was_not_reached_is_said_and_reload_tries_again() {
     }
 }
 
+/// A name that leads elsewhere from one moment to the next: what came of it just before, for
+/// another tab, is no page for the address typed now.
+#[test]
+fn what_came_a_moment_before_is_not_what_was_asked_for_now() {
+    let sites = Sites::default();
+    let mut b = browser(Lang::De, ThemeKind::Light).with_sites(sites.clone());
+    drop(sites.reached("b.example"));
+    let field = b.chrome().address;
+    b.open_typed("http://b.example/", field).unwrap();
+    sites.refused("b.example", Why::Local);
+    let tab = b.state().tabs.active().unwrap().engine;
+    let done = EngineEvent::Progress {
+        tab,
+        loading: false,
+        progress: 1.0,
+    };
+    let on_the_way = moved(&b, "http://b.example/", false);
+    let told = vec![on_the_way, loads(&b), done];
+    hear(&mut b, told);
+    assert!(says(&mut b, "web.refused.local"));
+}
+
 /// A page that came is not covered because something of it did not; reloaded without an answer
 /// it is.
 #[test]
