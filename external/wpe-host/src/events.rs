@@ -3,9 +3,10 @@
 
 use crate::engine::Happened;
 use ultar_hal_wpe::{kind, Event};
+use ultar_web::engine::certificate::BadCertificate;
 use ultar_web::engine::page_ui::{
-    cut, DialogKind, PageAsk, PageContext, PageOption, MAX_DIALOG_TEXT, MAX_OPTIONS,
-    MAX_OPTION_LABEL,
+    cut, DialogKind, FormFault, FormKind, PageAsk, PageContext, PageOption, MAX_DIALOG_TEXT,
+    MAX_FORM_TEXT, MAX_OPTIONS, MAX_OPTION_LABEL,
 };
 use ultar_web::engine::{EngineEvent, Filter, RequestId, TabId};
 use ultar_web::ipc::MAX_STRING;
@@ -67,8 +68,34 @@ pub fn happened(e: Event) -> Option<Happened> {
         kind::COPIED => Happened::Page(EngineEvent::Copied {
             text: cut(&e.text, ultar_web::engine::page_ui::MAX_COPIED),
         }),
+        kind::CERTIFICATE | kind::FORM => Happened::Page(refused(e)),
         _ => return None,
     })
+}
+
+/// A page that was not loaded because of its certificate, or a form that was not sent.
+fn refused(e: Event) -> EngineEvent {
+    let tab = TabId(e.tab);
+    let code = u8::try_from(e.a).ok();
+    if e.kind == kind::FORM {
+        // (what this host has no code for does not fit all the same)
+        let kind = code.and_then(FormKind::from_code);
+        let fault = FormFault {
+            kind: kind.unwrap_or(FormKind::Value),
+            detail: cut(&e.text, MAX_FORM_TEXT),
+        };
+        return EngineEvent::FormFault { tab, fault };
+    }
+    let moment = |seconds: u64| i64::try_from(seconds).unwrap_or(0);
+    EngineEvent::BadCertificate {
+        tab,
+        url: cut(&e.text, MAX_STRING),
+        certificate: BadCertificate {
+            faults: code.unwrap_or(0),
+            from: moment(e.n0),
+            until: moment(e.n1),
+        },
+    }
 }
 
 /// The state of the content filter as the layer numbers it; one this host does not know promises
@@ -226,7 +253,7 @@ mod tests {
     #[test]
     fn what_this_host_does_not_know_is_no_event_and_no_right() {
         assert_eq!(happened(event(0)), None);
-        assert_eq!(happened(event(20)), None, "a kind of a newer layer");
+        assert_eq!(happened(event(22)), None, "a kind of a newer layer");
         let mut e = event(kind::PERMISSION);
         (e.a, e.text) = (70_000, "ultar.example".into());
         let asked = Happened::Permission {
@@ -310,6 +337,44 @@ mod tests {
             happened(e),
             Some(Happened::Page(EngineEvent::PageContext(c)))
         );
+    }
+
+    #[test]
+    fn a_certificate_and_a_form_are_read_by_their_kind() {
+        let tab = TabId(3);
+        let mut e = event(kind::CERTIFICATE);
+        (e.a, e.n0, e.n1, e.text) = (9, 1_600_000_000, 1_700_000_000, "https://a.example/".into());
+        let mut expired = EngineEvent::BadCertificate {
+            tab,
+            url: "https://a.example/".into(),
+            certificate: BadCertificate {
+                faults: 9,
+                from: 1_600_000_000,
+                until: 1_700_000_000,
+            },
+        };
+        let told = happened(e.clone());
+        assert_eq!(told, Some(Happened::Page(expired.clone())));
+        // what no calendar holds, and a flag nobody knows yet, are left out
+        (e.a, e.n1) = (256, u64::MAX);
+        if let EngineEvent::BadCertificate { certificate, .. } = &mut expired {
+            (certificate.faults, certificate.until) = (0, 0);
+        }
+        assert_eq!(happened(e), Some(Happened::Page(expired)));
+
+        let form = |a: u32, text: &str| {
+            let mut e = event(kind::FORM);
+            (e.a, e.text) = (a, text.into());
+            match happened(e) {
+                Some(Happened::Page(EngineEvent::FormFault { fault, .. })) => fault,
+                other => panic!("{other:?}"),
+            }
+        };
+        let short = form(9, "8");
+        assert_eq!((short.kind, short.detail.as_str()), (FormKind::Short, "8"));
+        assert_eq!(form(1, "").kind, FormKind::Empty);
+        assert_eq!(form(99, "").kind, FormKind::Value);
+        assert!(form(15, &"ع".repeat(2000)).detail.len() <= MAX_FORM_TEXT);
     }
 
     #[test]

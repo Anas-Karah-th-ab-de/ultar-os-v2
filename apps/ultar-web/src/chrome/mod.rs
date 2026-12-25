@@ -18,7 +18,7 @@ pub mod vault_forms;
 use crate::engine::TabId;
 use crate::privacy::gate::sites::Why;
 use protection::Protection;
-use refused::Offer;
+use refused::{Buttons, Device, Offer};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -69,6 +69,11 @@ pub enum Act {
     OpenHome,
     /// The same button for an address outside of it (`browser.local.outside`).
     OpenOutside,
+    /// The same button for a device that was opened by a name (`browser.local.address`).
+    OpenAddress,
+    /// The way back on the card in place of a page whose certificate is not taken
+    /// (`browser.refused.back`).
+    LeaveRefused,
 }
 
 impl Act {
@@ -88,6 +93,8 @@ impl Act {
             Act::Page => "browser.page",
             Act::OpenHome => "browser.local.open",
             Act::OpenOutside => "browser.local.outside",
+            Act::OpenAddress => "browser.local.address",
+            Act::LeaveRefused => "browser.refused.back",
         }
     }
 }
@@ -135,6 +142,8 @@ struct Structure {
     start_page: bool,
     refused: Option<Why>,
     offer: Offer,
+    /// The address the card in place of a page speaks of.
+    of: Option<String>,
 }
 
 impl Structure {
@@ -145,6 +154,7 @@ impl Structure {
             start_page: view.start_page,
             refused: view.refused,
             offer: view.offer,
+            of: view.refused.is_some().then(|| view.address.clone()),
         }
     }
 }
@@ -157,8 +167,8 @@ struct Built {
     protection: Protection,
     /// The line below the start page's search field.
     note: Option<NodeId>,
-    /// The button of the card in place of a page that was not opened.
-    open: Option<NodeId>,
+    /// The buttons of the card in place of a page that was not opened.
+    card: Buttons,
 }
 
 /// The nodes of the window.
@@ -310,7 +320,7 @@ impl Chrome {
                 loading: false,
                 protection: view.protection,
                 note: None,
-                open: None,
+                card: Buttons::default(),
             },
         })
     }
@@ -351,7 +361,7 @@ impl Chrome {
     fn add_content(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let root = ui.root();
         if let Some(why) = view.refused {
-            self.built.open = refused::add_refused(ui, why, view.offer)?;
+            self.built.card = refused::add_refused(ui, view, why)?;
             return Ok(());
         }
         if !view.start_page {
@@ -399,7 +409,9 @@ impl Chrome {
         if Structure::of(view) != self.built.structure {
             let focus = ui.focused().and_then(|f| self.act(f));
             *self = Chrome::build(ui, view)?;
-            if let Some(node) = focus.and_then(|a| self.node(a)) {
+            // (the page had the keyboard: on the card that stands in its place it is "Back")
+            let node = focus.and_then(|a| self.node(a)).or(self.built.card.leave);
+            if let Some(node) = node {
                 let _ = ui.focus(node);
             }
             return Ok(true);
@@ -428,7 +440,7 @@ impl Chrome {
         if view.protection != self.built.protection {
             self.show_protection(ui, view)?;
         }
-        Ok(())
+        self.built.card.fit(ui)
     }
 
     /// Reload and stop share one place: while loading the button is "Stop loading".
@@ -479,12 +491,14 @@ impl Chrome {
         if Some(node) == self.start_search {
             return Some(Act::StartSearch);
         }
-        if Some(node) == self.built.open {
-            let outside = self.built.structure.offer == Offer::NewTab;
-            return Some(if outside {
-                Act::OpenOutside
-            } else {
-                Act::OpenHome
+        if Some(node) == self.built.card.leave {
+            return Some(Act::LeaveRefused);
+        }
+        if Some(node) == self.built.card.open {
+            return Some(match self.built.structure.offer {
+                Offer::NewTab => Act::OpenOutside,
+                Offer::Back(Some(Device::Named(_))) => Act::OpenAddress,
+                _ => Act::OpenHome,
             });
         }
         (Some(node) == self.page).then_some(Act::Page)
@@ -505,7 +519,8 @@ impl Chrome {
             Act::Downloads => self.downloads,
             Act::Menu => self.menu,
             Act::Page => self.page?,
-            Act::OpenHome | Act::OpenOutside => self.built.open?,
+            Act::OpenHome | Act::OpenOutside | Act::OpenAddress => self.built.card.open?,
+            Act::LeaveRefused => self.built.card.leave?,
         })
     }
 }
