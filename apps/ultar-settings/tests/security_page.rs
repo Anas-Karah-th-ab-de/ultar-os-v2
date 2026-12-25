@@ -143,7 +143,8 @@ fn provider_row(world: &Shared) -> usize {
 }
 
 /// A provider without TLS is taken, many have no other address – and the page says below the
-/// field what can happen then, in every language, until the address is another one.
+/// field what can happen then, in every language, until the address is another one. It is seen
+/// without scrolling, also where the field stood at the lower edge (phone).
 #[test]
 fn a_provider_without_tls_is_warned_about() {
     let (desk, phone) = (
@@ -180,9 +181,16 @@ fn a_provider_without_tls_is_warned_about() {
             let stored = format!("settings.set privacy.time_stamp=Text({address:?})");
             assert_eq!(last(&world), stored);
             assert_eq!(warns(&mut app), plain, "{lang:?}: {address:?}");
-            if let (true, Ok(dir)) = (plain, std::env::var("ULTAR_SETTINGS_OUT")) {
-                let field = node(&app, Act::PanelItem(index));
-                app.ui.scroll_into_view(field).expect("scrolls");
+            let Some((_, bar)) = app.view.warning.filter(|_| plain) else {
+                assert!(!plain, "{lang:?}: nothing to scroll to");
+                continue;
+            };
+            let page = app.view.main.expect("page");
+            let nodes = [page, node(&app, Act::PanelItem(index)), bar];
+            let [page, field, bar] = nodes.map(|n| app.ui.rect(n).expect("laid out"));
+            let seen = field.y >= page.y && bar.bottom() <= page.bottom();
+            assert!(seen, "{lang:?}: {page:?} {field:?} {bar:?}");
+            if let Ok(dir) = std::env::var("ULTAR_SETTINGS_OUT") {
                 let name = format!("f1-zeitstempel-http-{}.png", lang.code());
                 write_png(&std::path::Path::new(&dir).join(name), &mut app.ui);
             }

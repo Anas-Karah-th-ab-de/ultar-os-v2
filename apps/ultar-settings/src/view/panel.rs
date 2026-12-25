@@ -198,7 +198,7 @@ fn rows(
         let parent = highlight(cx, card, &item.key)?;
         let row = cx.ui.add(parent, row)?;
         let shown_control = control(cx, row, *index, item, wired && item.writable)?;
-        warn_of(cx, parent, item)?;
+        warn_of(cx, parent, *index, item)?;
         let note = match (wired, item.writable) {
             (false, _) => "app.settings.panel.not_yet",
             (true, false) => "app.settings.panel.read_only",
@@ -215,8 +215,8 @@ fn rows(
 /// What has to be said of a value that is taken as it is: a provider of time stamps without TLS.
 /// Whoever sits on the way can answer in its place, and the signing service keeps the authority
 /// behind the first answer (`ultar-docsign`, `tsp::judge`). Many providers have no other address,
-/// so it is not refused.
-fn warn_of(cx: &mut Cx<'_>, parent: NodeId, item: &ItemInfo) -> Result<(), UiError> {
+/// so it is not refused. The view keeps it: the app scrolls to it.
+fn warn_of(cx: &mut Cx<'_>, parent: NodeId, index: usize, item: &ItemInfo) -> Result<(), UiError> {
     let SettingValue::Text(address) = &item.value else {
         return Ok(());
     };
@@ -224,7 +224,8 @@ fn warn_of(cx: &mut Cx<'_>, parent: NodeId, item: &ItemInfo) -> Result<(), UiErr
     if item.key == PROVIDER_SETTING && plain {
         let bar = InfoBar::new(Tone::Warning, k("app.settings.time_stamp.plain"));
         let bar = bar.message(k("app.settings.time_stamp.plain.sub"));
-        cx.ui.add(parent, bar)?;
+        let bar = cx.ui.add(parent, bar)?;
+        cx.view.warning = Some((Act::PanelItem(index), bar));
     }
     Ok(())
 }
