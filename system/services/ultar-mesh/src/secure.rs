@@ -7,7 +7,7 @@ use snow::{Builder, StatelessTransportState};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 const PATTERN: &str = "Noise_XX_25519_ChaChaPoly_BLAKE2s";
@@ -140,20 +140,31 @@ impl Rx for Tcp {
     }
 }
 
+/// The connection and the number of the next message.
+type Line = (Box<dyn Tx>, u64);
+
 /// The sending half of a channel (shared between threads).
 #[derive(Clone)]
 pub struct Sender {
     state: Arc<StatelessTransportState>,
-    stream: Arc<Mutex<(Box<dyn Tx>, u64)>>,
+    stream: Arc<Mutex<Line>>,
 }
 
 impl Sender {
     /// Sends one frame; `false` when it does not fit or the connection is gone.
     pub fn send(&self, frame: &Frame) -> bool {
+        self.stream.lock().is_ok_and(|line| self.write(line, frame))
+    }
+
+    /// Sends a frame that is only worth it when nothing else is being sent. A file on its way to a
+    /// device that is gone holds the channel until the kernel gives up; that is not waited for.
+    pub fn send_idle(&self, frame: &Frame) -> bool {
+        let line = self.stream.try_lock();
+        line.is_ok_and(|line| self.write(line, frame))
+    }
+
+    fn write(&self, mut guard: MutexGuard<'_, Line>, frame: &Frame) -> bool {
         let Some(plain) = wire::pack(frame) else {
-            return false;
-        };
-        let Ok(mut guard) = self.stream.lock() else {
             return false;
         };
         let mut cipher = vec![0u8; plain.len() + 16];
