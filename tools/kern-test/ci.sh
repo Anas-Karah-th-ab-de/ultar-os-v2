@@ -222,7 +222,7 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 260 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 330 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
 tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
@@ -354,6 +354,9 @@ tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmde
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
   -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
+# … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
+tor "FOREIGN-FENSTER (Windows)" 700 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh

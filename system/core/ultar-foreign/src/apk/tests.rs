@@ -104,8 +104,8 @@ fn base64_round_trips() {
     assert_eq!(unbase64("a=bc"), None);
 }
 
-#[test]
-fn a_whole_apk_is_read() {
+/// A small unsigned app with one native library.
+fn sample_apk(big_icon: &[u8]) -> Vec<u8> {
     use crate::apk::zip::tests::build;
     let manifest = axml::tests::sample();
     let table = arsc::tests::sample(
@@ -116,18 +116,23 @@ fn a_whole_apk_is_read() {
             (640, "res/mipmap-xxxhdpi/ic.png"),
         ],
     );
-    let big_icon = b"\x89PNG\r\n\x1a\nbig".to_vec();
-    let apk = build(
+    build(
         &[
             ("AndroidManifest.xml", &manifest),
             ("resources.arsc", &table),
             ("res/mipmap-hdpi/ic.png", b"\x89PNG\r\n\x1a\nsmall"),
-            ("res/mipmap-xxxhdpi/ic.png", &big_icon),
+            ("res/mipmap-xxxhdpi/ic.png", big_icon),
             ("lib/x86_64/libx.so", b"\x7fELF"),
             ("classes.dex", b"dex"),
         ],
         true,
-    );
+    )
+}
+
+#[test]
+fn a_whole_apk_is_read() {
+    let big_icon = b"\x89PNG\r\n\x1a\nbig".to_vec();
+    let apk = sample_apk(&big_icon);
     let path = std::env::temp_dir().join(format!("apk-{}.apk", std::process::id()));
     std::fs::write(&path, &apk).unwrap();
     let r = analyze(std::fs::File::open(&path).unwrap()).unwrap();
@@ -155,4 +160,35 @@ fn a_whole_apk_is_read() {
     assert_eq!(r.signers.len(), 1);
     assert_eq!(r.signers[0].1, "Ultar Test A");
     assert_eq!(Report::from_lines(&r.to_lines()), Some(r));
+}
+
+/// The service's umask is 077, and the app runs as a user of its own: what it needs of the
+/// area is readable for everybody, also its native libraries and an `apps` made just now.
+#[test]
+fn a_placed_app_is_readable_for_its_own_user_whatever_the_umask() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = std::env::temp_dir().join(format!("apk-place-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let file = root.join("in.apk");
+    let signed = crate::apk::testsign::resign(&sample_apk(b"png"), "Ultar Test A").unwrap();
+    std::fs::write(&file, signed).unwrap();
+    let apps = root.join("apps");
+    let old = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
+    let code = place_in(&apps, &file, "org.example.calc");
+    rustix::process::umask(old);
+    assert_eq!(code, 0);
+    let mode = |p: &str| {
+        let m = std::fs::metadata(apps.join(p)).unwrap().permissions();
+        m.mode() & 0o7777
+    };
+    for folder in ["", "org.example.calc", "org.example.calc/lib"] {
+        assert_eq!(mode(folder), 0o755, "{folder}");
+    }
+    assert_eq!(mode("org.example.calc/base.apk"), 0o644);
+    assert_eq!(mode("org.example.calc/lib/libx.so"), 0o644);
+    // another package's name: refused, nothing put there
+    assert_eq!(place_in(&apps, &file, "org.example.other"), 5);
+    assert!(!apps.join("org.example.other").exists());
+    let _ = std::fs::remove_dir_all(&root);
 }

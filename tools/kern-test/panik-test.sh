@@ -9,9 +9,11 @@
 #      and restarts; the next start reports it, `absturz` shows it (panic text, series 1), the firmware no longer
 #      holds it (a later start shows `-`); three panics in a row early after the start: the third stays down,
 #   3. a kernel stack run over its bottom: the guard page catches it (double fault, "Kernel-Stapel übergelaufen"),
-#      record kept, machine restarts; the same in a system call of a program, in its address space,
+#      record kept, machine restarts; the same in a system call of a program, in its address space, and with the
+#      stack the scheduler loop of the first core stays on,
 #   4. core 0 hangs with interrupts off: the TCO watchdog restarts the machine; counter-check: with the watchdog's
-#      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it.
+#      action switched off in QEMU (-action watchdog=none) the same hang is never ended – the restart came from it,
+#   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on.
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
 # (vorbau.sh kern-panik): the test kernel already built.
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
@@ -102,6 +104,16 @@ check "watchdog: the machine was restarted ($((t1 - t0)) s for start + hang)" "$
 # for a minute: the restart above came from the watchdog
 QARGS="-global ICH9-LPC.noreboot=false -action watchdog=none" SMP=2 WAIT=60 q "$W/test.img" "testfehler wachhund" > "$W/wdt-aus.log" 2>&1
 check "watchdog counter-check: without its restart the hang is never ended (it was the watchdog)" "$(grep -aq "haengt mit gesperrten Unterbrechungen" "$W/wdt-aus.log" && grep -aq "QEMU-ENDE: lief noch" "$W/wdt-aus.log"; echo $?)"
+
+# --- 5. no hang: one system call stores 48 MiB on a slow disk (1.5 MB/s), and on the only core no timer interrupt reloads the
+# watchdog (10 s) meanwhile. Each finished request does: until 25.12.2026 the machine was restarted in the middle of the file
+mke2fs -q -t ext4 "$W/langsam.ext4" 96M
+python3 tools/kern-test/gptimg.py "$W/langsam.img" "ultar-data:linux:$W/langsam.ext4"
+QARGS="-drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=1500000 -device virtio-blk-pci,drive=c" SMP=1 MEM=1536 WAIT=200 \
+  q "$W/test.img" "/bin/busybox time /bin/busybox dd if=/dev/zero of=/data/gross bs=1M count=48 conv=fsync" > "$W/langsam.log" 2>&1
+s=$(sed -nE 's/.*real[[:space:]]+([0-9]+)m ([0-9]+)\..*/\1 \2/p' "$W/langsam.log" | tail -1 | awk '{ print $1 * 60 + $2 }')
+check "slow disk: storing the file took longer than the watchdog waits (${s:-no end} s, over 20)" "$([ "${s:-0}" -gt 20 ]; echo $?)"
+check "slow disk: the machine was not restarted meanwhile" "$(grep -aq "Hardware-Wachhund aktiv" "$W/langsam.log" && grep -aq "QEMU-ENDE: lief noch" "$W/langsam.log"; echo $?)"
 
 # the test kernel must never lie where the shipped one is looked for
 check "the shipped kernel is still the one in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"

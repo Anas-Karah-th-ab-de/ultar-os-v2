@@ -110,15 +110,18 @@ const ADOPT_LIMIT: usize = 10_000;
 const ADOPT_DEPTH: usize = 8;
 
 /// Hands what lies below `dir` to `uid`/`gid` where it belongs to someone
-/// else (a service that ran as root before). Links are changed themselves,
-/// never followed; at most [`ADOPT_LIMIT`] entries, [`ADOPT_DEPTH`] levels.
-fn adopt_tree(dir: &Path, uid: u32, gid: u32) -> std::io::Result<()> {
+/// else (a service that ran as root before), except the folders `kept`. Links are changed
+/// themselves, never followed; at most [`ADOPT_LIMIT`] entries, [`ADOPT_DEPTH`] levels.
+fn adopt_tree(dir: &Path, (uid, gid): (u32, u32), kept: &[PathBuf]) -> std::io::Result<()> {
     use std::os::unix::fs::MetadataExt;
     let mut pending = vec![(dir.to_owned(), 0)];
     let mut seen = 0;
     while let Some((current, depth)) = pending.pop() {
         for entry in std::fs::read_dir(&current)? {
             let path = entry?.path();
+            if kept.contains(&path) {
+                continue;
+            }
             seen += 1;
             if seen > ADOPT_LIMIT {
                 return Ok(());
@@ -145,7 +148,8 @@ fn prepare_dirs(
 ) -> Result<(), StartError> {
     let private = spec.confinement.dirs.iter().map(|dir| (dir, 0o700));
     let public = spec.confinement.public_dirs.iter().map(|dir| (dir, 0o755));
-    make_dirs(private.chain(public), env, uid, gid)
+    let kept = &spec.confinement.owners_kept;
+    make_dirs(private.chain(public), env, (uid, gid), kept)
 }
 
 /// Creates the `public_dirs` of a service that is not started now (a manual service, started
@@ -160,21 +164,21 @@ pub fn prepare_public(spec: &ServiceSpec, env: &Environment) -> Result<(), Start
         .as_ref()
         .map_or((ultar_sys::euid(), ultar_sys::gid()), |id| (id.uid, id.gid));
     let public = spec.confinement.public_dirs.iter().map(|dir| (dir, 0o755));
-    make_dirs(public, env, uid, gid)
+    make_dirs(public, env, (uid, gid), &spec.confinement.owners_kept)
 }
 
 fn make_dirs<'a>(
     dirs: impl Iterator<Item = (&'a PathBuf, u32)>,
     env: &Environment,
-    uid: u32,
-    gid: u32,
+    (uid, gid): (u32, u32),
+    kept: &[PathBuf],
 ) -> Result<(), StartError> {
     for (dir, mode) in dirs {
         std::fs::create_dir_all(dir)
             .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
         if env.root {
             std::os::unix::fs::chown(dir, Some(uid), Some(gid))
-                .and_then(|()| adopt_tree(dir, uid, gid))
+                .and_then(|()| adopt_tree(dir, (uid, gid), kept))
                 .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
         }
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))

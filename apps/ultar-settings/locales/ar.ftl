@@ -1351,10 +1351,12 @@ app.settings.developer.access = الوصول
 app.settings.developer.state.off = متوقف
 app.settings.developer.state.no_key = مفعّل لكنه مغلق: لا يوجد مفتاح مسموح به
 app.settings.developer.state.on = { $count ->
+    [zero] مفعّل · لا يوجد مفتاح مسموح به
     [one] مفعّل · مفتاح واحد مسموح به
     [two] مفعّل · مفتاحان مسموح بهما
     [few] مفعّل · { $count } مفاتيح مسموح بها
-   *[other] مفعّل · { $count } مفتاحاً مسموحاً به
+    [many] مفعّل · { $count } مفتاحاً مسموحاً به
+   *[other] مفعّل · { $count } مفتاح مسموح به
 }
 app.settings.developer.keys = المفاتيح المسموح بها
 app.settings.developer.keys.sub = لا تسجيل دخول بكلمة مرور. قارن البصمة بالجهاز الآخر قبل السماح.

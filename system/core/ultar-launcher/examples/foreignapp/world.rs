@@ -142,7 +142,8 @@ fn config_text(groups: bool) -> String {
          [paths]\nstate_dir = \"{WORK}/state\"\ndata_root = \"{APP_DATA}\"\ncell_root = \"{WORK}/cells\"\n{group}\
          system_keys = \"{WORK}/keys/system\"\nstore_keys = \"{WORK}/keys\"\n\
          compositor_rights = \"{WORK}/share/compositor-apps.toml\"\noutput_socket = \"{WORK}/out.sock\"\n\
-         foreign_runtime = \"{FOREIGN_ROOT}/linux\"\nforeign_bridge = \"{WORK}/bridge\"\n"
+         foreign_runtime = \"{FOREIGN_ROOT}/linux\"\nforeign_bridge = \"{WORK}/bridge\"\n\
+         foreign_setup = \"{FOREIGN_ROOT}/setup\"\n"
     )
 }
 
