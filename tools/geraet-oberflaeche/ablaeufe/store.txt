@@ -1,0 +1,14 @@
+# Store: 2.13, 2.14, 2.6a, 2.6b, dazu 9.11 WLAN-Code ohne Kamera (docs/technik/apps.md, tools/kern-test/geraet-store.sh). Braucht Internet.
+== vor Anmelden, Geräteskript, eine kleine App aus dem Store einbauen (8,7 MB)
+anmelden
+lege kern-test/geraet-store.sh store
+root sh /data/ultar/entwickler-heim/store/geraet-store.sh leer
+app store store://app/km-code-craft.appbuilder
+pause 5
+foto seite
+lies
+== 9.11 WLAN-Code in den Einstellungen
+root ulaunch --lang de start settings 'settings://wifi/join?ssid=Pruefnetz&security=wpa2&password=pruefwort1&hidden=0'
+warte Pruefnetz :: 20
+foto frage
+lies
