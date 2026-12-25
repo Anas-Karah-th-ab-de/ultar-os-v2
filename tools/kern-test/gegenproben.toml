@@ -799,6 +799,17 @@ alt = '        let _ = crate::driver::remove_net(name);'
 neu = '        let _ = name;'
 rot = 'FAIL  RNDIS'
 
+[[probe]]
+tor = ["USBNET"]
+fehler = "a USB network adapter waits for the controllers with the list of the cards in its hands; who sets one up has those and wants the list"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
+alt = '    (0..LOOKS).find_map(|_| {'
+neu = """    if LOOKS > 0 {
+        return Some(HC.lock());
+    }
+    (0..LOOKS).find_map(|_| {"""
+rot = 'FAIL  RNDIS: unplugged and replugged under load'
+
 # ---- file systems, encryption, removable drives ----
 
 [[probe]]
@@ -1351,6 +1362,16 @@ alt = '[ "${OHNE_VERBUND:-0}" = 1 ] && settings='
 neu = '[ "${OHNE_VERBUND:-0}" = nie ] && settings='
 stuecke = []
 rot = 'ABBILD-OHNE-VERBUND: FEHLER .Einstellungen ohne --without mesh'
+
+[[probe]]
+tor = ["STICK-WECHSEL"]
+fehler = "a new stick gets its place with the controllers in hand; who writes another one has the list of the disks and waits for them"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/hotplug.rs"
+alt = """    drop(g);
+    super::disk::enter();"""
+neu = """    super::disk::enter();
+    drop(g);"""
+rot = 'FAIL  a stick that is put in while a slow one is written'
 
 [[probe]]
 tor = ["STICK-WECHSEL"]

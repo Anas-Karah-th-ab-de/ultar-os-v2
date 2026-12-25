@@ -126,6 +126,8 @@ pub fn hotplug() {
         super::hub::poll(hc);
         super::dl3::poll(hc);
     }
+    drop(g);
+    super::disk::enter();
 }
 
 /// Attach what is at root port `p`; a device that does not answer at once (the USB 2 hub of a

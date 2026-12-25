@@ -7,7 +7,7 @@
 //! nächsten Empfangsruf, außerhalb der Ereignisschleife. Vorher gilt die Verbindung als nicht da.
 
 use super::free_dma_page;
-use super::net_common::RX_MAX;
+use super::net_common::{controllers, RX_MAX};
 use super::{config_ep, w32, Hc, TRB_NORMAL};
 use crate::driver::{NetDev, Result, NET};
 use crate::iommu::{dma_alloc, dma_free};
@@ -128,6 +128,8 @@ struct Karte {
     tx: u64,
     ep0: u64,
     rufe: u32,
+    /// Der letzte Rahmen wartet auf den Controller.
+    voll: bool,
 }
 
 impl Karte {
@@ -163,7 +165,9 @@ impl NetDev for Karte {
         let (b, null) = start::verpackt(self.chip, frame, self.out_mp);
         // SAFETY: `tx` ist eine DMA-Seite nur dieser Karte; ein Rahmen mit Kopf und Füllbyte ist kürzer als 4096.
         unsafe { core::ptr::copy_nonoverlapping(b.as_ptr(), self.tx as *mut u8, b.len()) };
-        let mut hcs = super::HC.lock();
+        let hcs = controllers();
+        self.voll = hcs.is_none();
+        let mut hcs = hcs.ok_or("USB-Controller belegt")?;
         // abgezogen: die Seiten gehören der Karte nicht mehr
         let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
         hc.transfer(self.slot, self.out_dci, self.tx, b.len(), 100).ok_or("USB-Senden fehlgeschlagen")?;
@@ -172,25 +176,25 @@ impl NetDev for Karte {
         }
         Ok(())
     }
+    fn tx_full(&self) -> bool {
+        self.voll
+    }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         self.rufe = self.rufe.wrapping_add(1);
         let rufe = self.rufe;
-        let nachsehen = self.nic(|n| {
-            let ohne = n.meldung.is_none() && rufe % OHNE_MELDUNG == 0;
-            core::mem::take(&mut n.nachsehen) || ohne
-        });
-        {
-            let mut hcs = super::HC.lock();
-            if let Some(hc) = hcs.iter_mut().find(|h| h.index == self.hc_index) {
-                if nachsehen == Some(true) {
-                    let mut weg = Ep0 { hc: &mut *hc, slot: self.slot, buf: self.ep0 };
-                    if let Some(z) = start::zustand(self.chip, &mut weg) {
-                        self.nic(|n| (n.steht, n.mbit) = z);
-                    }
+        if let Some(hc) = controllers().as_mut().and_then(|all| all.iter_mut().find(|h| h.index == self.hc_index)) {
+            let nachsehen = self.nic(|n| {
+                let ohne = n.meldung.is_none() && rufe % OHNE_MELDUNG == 0;
+                core::mem::take(&mut n.nachsehen) || ohne
+            });
+            if nachsehen == Some(true) {
+                let mut weg = Ep0 { hc: &mut *hc, slot: self.slot, buf: self.ep0 };
+                if let Some(z) = start::zustand(self.chip, &mut weg) {
+                    self.nic(|n| (n.steht, n.mbit) = z);
                 }
-                w32(hc.db + self.slot as u64 * 4, self.in_dci);
-                hc.pump();
             }
+            w32(hc.db + self.slot as u64 * 4, self.in_dci);
+            hc.pump();
         }
         let f = self.nic(|n| n.rx.pop_front())??;
         let n = f.len().min(buf.len());
@@ -275,7 +279,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), chip: Baustei
     let (tx, ep0) = (seiten.tx, seiten.ep0);
     let mut nl = NET.lock();
     let name = format!("usb{}", nl.len());
-    let karte = Karte { name: name.clone(), hc_index: hc.index, slot, chip, in_dci, out_dci, out_mp: v.aus.1, mac, tx, ep0, rufe: 0 };
+    let karte = Karte { name: name.clone(), hc_index: hc.index, slot, chip, in_dci, out_dci, out_mp: v.aus.1, mac, tx, ep0, rufe: 0, voll: false };
     crate::kprintln!("[usb-net] {name}: {} (slot {slot}) MAC {}", karte.driver(), mac.map(|b| format!("{b:02x}")).join(":"));
     nl.push(Box::new(karte));
     drop(nl);

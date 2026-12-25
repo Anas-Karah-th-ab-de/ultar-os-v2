@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # USB-Netz des Ultar-Kerns in QEMU: Bind, MAC, DHCP-Lease von slirp, ping 10.0.2.2, TCP zum Host
-# (nettest mit Treiber-Argument), Abziehen (device_del) und erneutes Anstecken (device_add).
+# (nettest mit Treiber-Argument), Abziehen (device_del) und erneutes Anstecken (device_add); beides noch dreimal, während
+# Programme auf den anderen Prozessoren ständig am Netz sind (bis 25.12.2026 konnte das Gerät dabei stehen bleiben).
 #   RNDIS  QEMUs usb-net Konfiguration 1 (Handy-Tethering): vollständig geprüft.
 #   CDC-ECM QEMUs usb-net Konfiguration 2: der Treiber wählt – wie Linux – zuerst die RNDIS-
 #          Konfiguration, wenn das Gerät beide anbietet; weil die kerninterne Auswahl der
@@ -64,6 +65,25 @@ if [ "$(grep -ac '^NETTEST: ALLES OK' "$LOG" || true)" = 2 ] \
 else
   echo "FAIL  RNDIS"; fail=1
 fi
+
+# --- pulled out and put in again while programs use the network all the time
+LOG="$WORK/last.log"
+cat > "$WORK/last.sh" <<'EOS'
+b=/bin/busybox
+for i in 1 2; do while [ ! -e /tmp/ende ]; do /bin/weckziel netz 48 100 > /dev/null; done & done
+$b sleep 2; echo LAST-LAEUFT
+for i in 1 2 3; do
+  while $b grep -q "usb[0-9]*:" /proc/net/dev; do $b sleep 0.1; done; echo "WEG-$i"
+  until $b grep -q "usb[0-9]*:" /proc/net/dev; do $b sleep 0.1; done; echo "DA-$i"
+done
+$b touch /tmp/ende; wait; echo LAST-ENDE
+EOS
+cp "$IMG" "$WORK/esp.img"; mcopy -o -i "$WORK/esp.img" "$WORK/last.sh" ::/bin/last.sh
+steps=("@/bin/busybox sh /bin/last.sh" "?LAST-LAEUFT")
+for i in 1 2 3; do steps+=("!device_del unet" "?WEG-$i" "!device_add usb-net,bus=xhci.0,id=unet,netdev=n" "?DA-$i"); done
+IMG="$WORK/esp.img" SMP=4 WAIT=60 run "$LOG" "${steps[@]}" "?LAST-ENDE"
+if grep -aq "^LAST-ENDE" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "ok    RNDIS: unplugged and replugged three times under load"
+else echo "FAIL  RNDIS: unplugged and replugged under load"; tail -c 1500 "$LOG"; fail=1; fi
 
 # --- CDC-ECM: an QEMUs usb-net nicht vollständig prüfbar (siehe Kopf) → ehrlicher Skip
 skipped+=("cdc-ecm (QEMU usb-net bindet zuerst RNDIS-Konfiguration 1; ECM braucht einen echten ECM-Dongle)")

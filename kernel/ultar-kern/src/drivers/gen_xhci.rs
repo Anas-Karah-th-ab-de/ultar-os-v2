@@ -8,10 +8,9 @@
 //! (USB 2.0 Kap. 11 / USB 3.2 Kap. 10, bis 5 Ebenen, Übersetzer/TT für Low-/Full-Speed hinter High-Speed-Hubs),
 //! Boot-Tastaturen (Zeichen landen in der Konsole) und USB-Sticks/Festplatten (als Datenträger `usbN`).
 
-use crate::driver::{Driver, Result, BLOCK};
+use crate::driver::{Driver, Result};
 use crate::iommu::{dma_alloc, DmaDev};
 use crate::pci::PciDev;
-use alloc::boxed::Box;
 use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::String;
@@ -19,6 +18,7 @@ use alloc::vec::Vec;
 use spin::Mutex;
 
 pub mod bt;
+mod bulk;
 mod cdc_ecm;
 mod disk;
 #[cfg(feature = "displaylink")]
@@ -336,15 +336,19 @@ impl Hc {
         }
     }
 
+    /// Takes what the controller reported; the first event `f` accepts.
+    fn look_for(&mut self, f: impl FnMut(&Event) -> bool) -> Option<Event> {
+        self.pump();
+        let i = self.pending.iter().position(f)?;
+        self.pending.remove(i)
+    }
+
     fn wait_for(&mut self, mut f: impl FnMut(&Event) -> bool, ms: u64) -> Option<Event> {
         let end = crate::arch::uptime_ms() + ms;
         loop {
-            self.pump();
-            if let Some(i) = self.pending.iter().position(|e| f(e)) {
-                return self.pending.remove(i);
-            }
-            if crate::arch::uptime_ms() > end {
-                return None;
+            let seen = self.look_for(&mut f);
+            if seen.is_some() || crate::arch::uptime_ms() > end {
+                return seen;
             }
             crate::arch::pause();
         }
@@ -435,51 +439,6 @@ impl Hc {
             return None;
         };
         matches!(e.code(), 1 | 13).then_some(len.saturating_sub((e.status & 0xff_ffff) as usize))
-    }
-
-    /// Bulk transfer of the mass storage driver (Bulk-Only): like [`Hc::transfer`], but the answer is the event of THIS transfer: the one for its last TRB, or – with a short packet – the
-    /// one for the TRB where the device stopped (and the end event after it, if the controller sends one).
-    /// With `transfer` the first event of the endpoint counts: a late event of an earlier transfer then
-    /// answered the next one, every later transfer of the endpoint was one event behind, and a failed or
-    /// timed-out transfer left the endpoint halted – every further read waited its full timeout (Beelink
-    /// G1, USB stick: the installer's session needed minutes per step). A failure now resets the endpoint
-    /// (stop, reset, dequeue behind the abandoned TRBs) so the next transfer starts clean.
-    fn transfer_msc(&mut self, slot: u32, dci: u32, buf: u64, len: usize, ms: u64) -> Option<usize> {
-        let ring = self.ring(slot, dci)?;
-        let mut off = 0usize;
-        // (address, offset, length) of every TRB of this transfer
-        let mut trbs: Vec<(u64, usize, usize)> = Vec::new();
-        loop {
-            let a = buf + off as u64;
-            let n = (4096 - (a & 0xfff) as usize).min(len - off);
-            let end = off + n >= len;
-            let at = ring.push(a, n as u32, (TRB_NORMAL << 10) | if end { (1 << 5) | (1 << 2) } else { (1 << 4) | (1 << 2) });
-            trbs.push((at, off, n));
-            off += n;
-            if end {
-                break;
-            }
-        }
-        let last = trbs.last().map(|t| t.0).unwrap_or(0);
-        w32(self.db + slot as u64 * 4, dci);
-        let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci && trbs.iter().any(|t| t.0 == e.param);
-        let Some(e) = self.wait_for(ours, ms) else {
-            if !self.gone(slot) {
-                self.recover(slot, dci);
-            }
-            return None;
-        };
-        if !matches!(e.code(), 1 | 13) {
-            self.recover(slot, dci);
-            return None;
-        }
-        let rest = (e.status & 0xff_ffff) as usize;
-        let Some(&(_, at, n)) = trbs.iter().find(|t| t.0 == e.param) else { return None };
-        if e.param != last {
-            // short packet in the middle: the controller may still report the end of the TD
-            let _ = self.wait_for(|x| x.typ() == EV_TRANSFER && x.slot() == slot && x.ep() == dci && x.param == last, 20);
-        }
-        Some(at + n.saturating_sub(rest))
     }
 
     /// An endpoint after a failed or abandoned transfer: [`Hc::let_go`], and the device's own halt cleared
@@ -888,8 +847,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
             let _ = d.config;
             let disk = disk::UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
             what = format!("Datenträger {} ({what})", disk.describe());
-            disk.announce();
-            BLOCK.lock().push(Box::new(disk));
+            disk::keep(disk);
         }
     }
     hotplug::register(hc, &lage, slot, speed, &dd, &ifs);
@@ -1112,6 +1070,7 @@ impl Driver for Drv {
             hotplug::attach_port(&mut hc, p);
         }
         HC.lock().push(hc);
+        disk::enter();
         // Events are polled (timer tick, `irq::timer_pump`) unless the kernel is built with the feature
         // `xhci-irq`: why the first design froze the Beelink on 04.12. and what the second one does
         // differently stands in `irq.rs`; it stays off until it ran on the device (OFFEN-PLAN 4.7b).

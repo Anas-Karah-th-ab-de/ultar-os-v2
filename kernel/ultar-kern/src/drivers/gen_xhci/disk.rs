@@ -1,9 +1,11 @@
 //! USB mass storage of the xHCI driver (Bulk-Only transport, SCSI) as a block device of the kernel.
 
+use super::bulk::Way;
 use super::unmap::{INQUIRY, UNMAP};
-use super::{r32, w32, Hc, HC};
+use super::{r32, w32, Hc};
 use crate::driver::{BlockDev, Result, BLOCK};
 use crate::iommu::dma_alloc;
+use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -66,8 +68,31 @@ const SYNC_CACHE: u8 = 0x35;
 type Attached = (usize, u32, alloc::sync::Arc<core::sync::atomic::AtomicBool>, String);
 static USB_DISKS: Mutex<Vec<Attached>> = Mutex::new(Vec::new());
 
+/// Disks that were set up and are not in the list of all disks yet ([`enter`]).
+static NEW: Mutex<Vec<UsbDisk>> = Mutex::new(Vec::new());
+
+/// Notes a new disk. It gets its place later: the caller has the controllers, and whoever reads another stick has the
+/// list of the disks and waits for the controllers – a stick that was put in while one was at work stopped the
+/// machine until 25.12.2026.
+pub(super) fn keep(disk: UsbDisk) {
+    NEW.lock().push(disk);
+}
+
+/// The disks noted since the last call get their names and their places. The caller has no controller.
+pub(super) fn enter() {
+    let new = core::mem::take(&mut *NEW.lock());
+    for mut disk in new {
+        let n = BLOCK.lock().len();
+        disk.name = crate::driver::disk_name(format!("usb{n}"));
+        crate::kprintln!("[usb-disk] {}: {}", disk.name, disk.describe());
+        USB_DISKS.lock().push((disk.hc, disk.slot, disk.left.clone(), disk.name.clone()));
+        BLOCK.lock().push(Box::new(disk));
+    }
+}
+
 /// The device in `slot` of controller `hc` left: its disk, if it was one, answers nothing any more.
 pub(super) fn left(hc: usize, slot: u32) {
+    NEW.lock().retain(|d| (d.hc, d.slot) != (hc, slot));
     USB_DISKS.lock().retain(|(h, s, left, _)| {
         let it = (*h, *s) == (hc, slot);
         if it {
@@ -95,18 +120,18 @@ const FENSTER_ZAHL: usize = 64;
 impl UsbDisk {
     pub(super) fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, BUF_PAGES).ok_or("kein Speicher")?;
-        let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: crate::driver::disk_name(format!("usb{n}")), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false, unmap: None };
+        let mut d = UsbDisk { iface, name: String::new(), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default(), no_flush: false, unmap: None };
+        let mut way = Way::Held(hc);
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
-            if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
+            if d.scsi_once(&mut way, &[0u8; 6], 0, false).is_ok() {
                 break;
             }
             crate::arch::sleep_us(100_000);
         }
         let mut cap = [0u8; 16];
         cap[0] = 0x25;
-        d.scsi(hc, &cap[..10], 8, true).map_err(|e| format!("READ CAPACITY: {e}"))?;
+        d.scsi(&mut way, &cap[..10], 8, true).map_err(|e| format!("READ CAPACITY: {e}"))?;
         // SAFETY: `d.buf` is the disk's 17-page DMA buffer; READ CAPACITY put its 8 bytes there and
         // completed; the slice is dropped before the next transfer.
         let b = unsafe { core::slice::from_raw_parts(d.buf as *const u8, 8) };
@@ -120,29 +145,24 @@ impl UsbDisk {
         Ok(d)
     }
 
-    /// Name and size, for the log.
+    /// Its size, for the log.
     pub(super) fn describe(&self) -> String {
-        format!("{} {} MB", self.name, (self.sectors * self.bsize as u64) >> 20)
-    }
-
-    /// Enters the disk in the list [`left`] and [`held`] look at.
-    pub(super) fn announce(&self) {
-        USB_DISKS.lock().push((self.hc, self.slot, self.left.clone(), self.name.clone()));
+        format!("{} MB", (self.sectors * self.bsize as u64) >> 20)
     }
 
     /// SCSI-Befehl über Bulk-Only, with the reset recovery of the Bulk-Only spec (5.3.4) and up to three
     /// attempts: a failed phase leaves the device waiting for a CBW it will never get, so it is reset
     /// (Bulk-Only Mass Storage Reset, both endpoints cleared) before the next try.
-    fn scsi(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
+    fn scsi(&mut self, way: &mut Way, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let mut last = String::new();
         for _ in 0..3 {
             // a stick that was pulled out fails at once: each try cost its time-outs (10 s) under the
             // controller's lock, and the installer never got to say that its medium is gone
-            if self.gone() || hc.gone(self.slot) {
+            if self.gone() || way.step(|hc| hc.gone(self.slot)).unwrap_or(true) {
                 return Err("Geraet abgezogen".into());
             }
             let t0 = crate::arch::uptime_ms();
-            let r = self.scsi_once(hc, cb, len, input);
+            let r = self.scsi_once(way, cb, len, input);
             msc_stat(len, crate::arch::uptime_ms() - t0, r.is_err());
             match r {
                 Ok(n) => return Ok(n),
@@ -152,7 +172,7 @@ impl UsbDisk {
             // (Bulk-Only 5.3.3), only the reason is fetched, which also ends the condition. SYNCHRONIZE CACHE is
             // not asked again: the stick of G1 has no such command and was reset three times per write (23.12.2026)
             if last == REFUSED {
-                let sense = self.sense(hc);
+                let sense = self.sense(way);
                 if cb[0] == SYNC_CACHE {
                     if !self.no_flush {
                         crate::kprintln!("[usb-disk] {}: no cache to flush (sense {:02x}/{:02x})", self.name, sense.0, sense.1);
@@ -167,23 +187,25 @@ impl UsbDisk {
                 last = format!("{REFUSED}, sense {:02x}/{:02x}", sense.0, sense.1);
                 continue;
             }
-            if hc.gone(self.slot) {
+            if way.step(|hc| hc.gone(self.slot)).unwrap_or(true) {
                 return Err("Geraet abgezogen".into());
             }
-            let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
-            hc.recover(self.slot, self.din);
-            hc.recover(self.slot, self.dout);
+            way.step(|hc| {
+                let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
+                hc.recover(self.slot, self.din);
+                hc.recover(self.slot, self.dout);
+            });
         }
         Err(last)
     }
 
     /// REQUEST SENSE: (sense key, additional sense code); (0xff, 0xff) when the device gives none. The data
     /// part of the buffer is as before afterwards: a refused write is tried again from it.
-    fn sense(&mut self, hc: &mut Hc) -> (u8, u8) {
+    fn sense(&mut self, way: &mut Way) -> (u8, u8) {
         let mut kept = [0u8; 18];
         // SAFETY: the first 18 bytes of the disk's own 68-KiB DMA buffer; no transfer is under way.
         unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, kept.as_mut_ptr(), kept.len()) };
-        let r = self.scsi_once(hc, &[3, 0, 0, 0, 18, 0], 18, true);
+        let r = self.scsi_once(way, &[3, 0, 0, 0, 18, 0], 18, true);
         let mut reply = [0u8; 18];
         // SAFETY: as above; the transfer has ended.
         unsafe {
@@ -194,7 +216,7 @@ impl UsbDisk {
     }
 
     /// One SCSI command: CBW → Daten (im Puffer) → CSW
-    fn scsi_once(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
+    fn scsi_once(&mut self, way: &mut Way, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let cbw = self.buf + 64 * 1024;
         // SAFETY: the CBW lies in page 17 of the disk's own DMA buffer (64 KiB + 64 < 68 KiB).
         unsafe { core::ptr::write_bytes(cbw as *mut u8, 0, 64) };
@@ -208,10 +230,10 @@ impl UsbDisk {
             *((cbw + 14) as *mut u8) = cb.len() as u8;
             core::ptr::copy_nonoverlapping(cb.as_ptr(), (cbw + 15) as *mut u8, cb.len());
         }
-        hc.transfer_msc(self.slot, self.dout, cbw, 31, 2000).ok_or("CBW")?;
+        way.transfer((self.slot, self.dout), (cbw, 31), 2000).ok_or("CBW")?;
         let mut got = 0;
         if len > 0 {
-            match hc.transfer_msc(self.slot, if input { self.din } else { self.dout }, self.buf, len, 5000) {
+            match way.transfer((self.slot, if input { self.din } else { self.dout }), (self.buf, len), 5000) {
                 Some(n) => got = n,
                 // a device that does not know the question stops the pipe (cleared by now) and says so in the CSW
                 // (Bulk-Only 6.7.2)
@@ -222,7 +244,7 @@ impl UsbDisk {
         let csw = cbw + 512;
         // (a stick may take its time to let go of many blocks)
         let patience = if cb[0] == UNMAP { 10_000 } else { 2000 };
-        hc.transfer_msc(self.slot, self.din, csw, 13, patience).ok_or("CSW")?;
+        way.transfer((self.slot, self.din), (csw, 13), patience).ok_or("CSW")?;
         if r32(csw) != 0x5342_5355 {
             return Err("CSW falsch".into());
         }
@@ -245,9 +267,8 @@ impl UsbDisk {
 
     /// One command with `len` bytes of data in the buffer, on the disk's controller.
     fn command(&mut self, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
-        let mut g = HC.lock();
-        let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
-        self.scsi(hc, cb, len, input)
+        let mut way = Way::Listed(self.hc, self.left.clone());
+        self.scsi(&mut way, cb, len, input)
     }
 
     /// A command that sends the few bytes `data`.
