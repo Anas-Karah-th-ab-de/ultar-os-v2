@@ -15,6 +15,7 @@ path = "src/lib.rs"
 [dependencies]
 ultar-i18n = { path = "../../../system/core/ultar-i18n" }
 ultar-sys = { path = "../../../system/hal/ultar-sys" }
+ultar-apart = { path = "../../../apps/ultar-apart" }
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 png = "0.17"
 zune-jpeg = "0.5"

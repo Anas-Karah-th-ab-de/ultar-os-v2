@@ -53,6 +53,22 @@ pub const MENU_ALL_HISTORY: u32 = 15;
 /// Menu item: every bookmark in the library.
 pub const MENU_ALL_BOOKMARKS: u32 = 16;
 
+/// Menu item: forward (`browser.forward`), where the toolbar has no room for its button.
+pub const MENU_FORWARD: u32 = 17;
+/// Menu item: reload, or stop while the page loads (`browser.reload`), there as well.
+pub const MENU_RELOAD: u32 = 18;
+
+/// The commands a compact window has in its menu instead of the toolbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Moves {
+    /// History ahead.
+    pub forward: bool,
+    /// There is something to load again.
+    pub reload: bool,
+    /// The page loads: the command stops it.
+    pub loading: bool,
+}
+
 /// The submenus of the browser menu that list pages.
 pub struct Places {
     /// The pages visited last.
@@ -61,15 +77,44 @@ pub struct Places {
     pub bookmarks: Menu,
 }
 
+/// "Forward" and "Reload" as the first rows of a menu.
+fn move_rows(tr: &Translator, moves: Moves) -> Vec<MenuItem> {
+    let mut forward = MenuItem::new(MENU_FORWARD, Label::key("web.forward")).icon(IconId::Forward);
+    if !moves.forward {
+        forward = forward.disabled();
+    }
+    let (key, icon, shortcut) = match moves.loading {
+        true => ("web.stop", IconId::Close, "Esc"),
+        false => ("web.reload", IconId::Reload, "F5"),
+    };
+    let reload = MenuItem::new(MENU_RELOAD, Label::key(key)).icon(icon);
+    let mut reload = reload.shortcut(Label::shortcut(tr, shortcut));
+    if !moves.reload {
+        reload = reload.disabled();
+    }
+    vec![forward, reload]
+}
+
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
-/// tab strip or the toolbar).
-pub fn menu(tr: &Translator, on_page: bool, zoom: u16, places: Places) -> Menu {
+/// tab strip or the toolbar); `moves`: what the toolbar of a compact window has no room for.
+pub fn menu(
+    tr: &Translator,
+    on_page: bool,
+    zoom: u16,
+    places: Places,
+    moves: Option<Moves>,
+) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
     if !on_page {
         site = site.disabled();
     }
-    Menu::new(vec![
-        MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
+    let mut new_tab = MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus);
+    if moves.is_some() {
+        new_tab = new_tab.separated();
+    }
+    let mut items = moves.map_or_else(Vec::new, |moves| move_rows(tr, moves));
+    items.extend([
+        new_tab,
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
         MenuItem::new(MENU_HISTORY, Label::key("web.menu.history"))
             .icon(IconId::Clock)
@@ -85,7 +130,8 @@ pub fn menu(tr: &Translator, on_page: bool, zoom: u16, places: Places) -> Menu {
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
         MenuItem::new(MENU_SETTINGS, Label::key("web.menu.settings")).icon(IconId::Gear),
-    ])
+    ]);
+    Menu::new(items)
 }
 
 /// Menu item: the zoom row "Zoom  [−] 100 % [+]" (board BrowserMenu; `browser.zoom`). The
@@ -171,6 +217,21 @@ pub(super) fn panel(ui: &mut Ui, title: Label) -> Result<NodeId, UiError> {
         Dialog::panel(title),
         Sizing::width(10.0 * Space::S32.points()),
     )
+}
+
+/// The size of what scrolls in a sheet: all that is left of one that is as high as the window. In a
+/// compact window a sheet lies at the bottom, as high as its content: there it is that high, too,
+/// and gives way when the window is lower.
+pub(super) fn sheet_rows(ui: &Ui) -> Sizing {
+    match super::bars::compact(ui) {
+        true => Sizing::AUTO,
+        false => Sizing::grow(1),
+    }
+}
+
+/// The part `scroll` of an open sheet after the window got another width.
+pub(super) fn fit_sheet(ui: &mut Ui, scroll: NodeId) -> Result<(), UiError> {
+    ui.set_sizing(scroll, sheet_rows(ui))
 }
 
 /// Opens the page panel at the tracking-protection button. In a window too low for all of it the
@@ -309,7 +370,7 @@ pub fn open_downloads(
         let item = ui.add(dialog, Flex::column().gap(Space::S4))?;
         ui.add(item, Text::new(Label::name(&d.name)))?;
         ui.add(item, small(status(d)))?;
-        let buttons = ui.add(item, Flex::row().gap(Space::S8))?;
+        let buttons = ui.add(item, Flex::row().gap(Space::S8).wrap())?;
         match d.state {
             State::Running { .. } => p
                 .cancel
@@ -376,7 +437,7 @@ pub fn open_settings(
         row,
         Switch::new(Label::key("web.settings.tor"), settings.tor),
     )?;
-    let buttons = ui.add(dialog, Flex::row().gap(Space::S8))?;
+    let buttons = ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
     let clear = ui.add(buttons, Button::new(Label::key("web.settings.clear")))?;
     let mut close = Button::new(Label::key("web.settings.close"));
     close.variant = ButtonVariant::Primary;

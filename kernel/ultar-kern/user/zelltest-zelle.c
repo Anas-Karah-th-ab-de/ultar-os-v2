@@ -1,6 +1,7 @@
 /* zelltest, the cell side: everything a process inside the cell (new mount + pid namespace, own root)
  * tries – escapes that must fail and ordinary work that must succeed. See zelltest.c. */
 #include "zelltest.h"
+#include <sys/vfs.h>
 
 static void sync_point(char tag) {
     char ack = 0;
@@ -91,6 +92,24 @@ static void cell_links_listed(void) {
                                                                unlink("/vz/zeiger") == 0 && unlink("/vz/datei") == 0 && rmdir("/vz") == 0);
 }
 
+/* the flags statfs and fstatfs give for `path` (Linux' numbers: 1 read-only, 8 noexec, 0x20 filled in); -1: they differ */
+static long flags_at(const char *path) {
+    struct statfs a, b;
+    int fd = open(path, O_RDONLY), ok = fd >= 0 && statfs(path, &a) == 0 && fstatfs(fd, &b) == 0;
+    if (fd >= 0) close(fd);
+    return ok && a.f_flags == b.f_flags ? (long)a.f_flags : -1;
+}
+
+/* whether these flags and /proc/mounts say `how` of the mount point `at` */
+static int place_is(const char *at, const char *how) {
+    char line[512], seen[128], opts[64], last[64] = "";
+    FILE *f = fopen("/proc/mounts", "r");
+    while (f && fgets(line, sizeof line, f))
+        if (sscanf(line, "%*s %127s %*s %63s", seen, opts) == 2 && !strcmp(seen, at)) strcpy(last, opts);
+    if (f) fclose(f);
+    return !strcmp(last, how) && flags_at(at) == (0x20 | (strstr(how, "ro") ? 1 : 0) | (strstr(how, "noexec") ? 8 : 0));
+}
+
 /* positive: ordinary file work inside the cell */
 static void cell_files_work(void) {
     char b[64] = {0};
@@ -111,6 +130,8 @@ static void cell_files_work(void) {
     denied("Zelle: nur lesbar eingebundenes /bin (anlegen)", open("/bin/neu", O_WRONLY | O_CREAT, 0644), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (mkdir)", mkdir("/bin/ordner", 0755), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (löschen)", unlink("/bin/hallo"), EROFS);
+    check("Zelle: nur lesbar eingebundenes /bin (/proc/mounts, statfs und fstatfs sagen es, auch von einer Datei)", place_is("/bin", "ro") && flags_at("/bin/hallo") == 0x21);
+    check("Zelle: die eigene Wurzel nennt niemand nur lesbar", place_is("/", "rw") && flags_at("/ordner") == 0x20);
     f = open("/bin/hallo", O_RDONLY);
     denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd zum Schreiben geöffnet)", open(pf("/proc/self/fd/%d", f), O_WRONLY), EROFS);
     denied("Zelle: nur lesbar eingebundenes /bin (über /proc/self/fd geleert)", open(pf("/proc/self/fd/%d", f), O_RDONLY | O_TRUNC), EROFS);
@@ -211,20 +232,10 @@ static int run_prog(const char *path) {
     return waitpid(c, &st, 0) == c && WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
 
-static int mounts_say_noexec(const char *at) {
-    char b[4096] = {0}, want[128];
-    int fd = open("/proc/mounts", O_RDONLY);
-    if (fd < 0) return 0;
-    int n = read(fd, b, sizeof b - 1);
-    close(fd);
-    snprintf(want, sizeof want, " %s tmpfs rw,noexec ", at);
-    return n > 0 && strstr(b, want) != NULL;
-}
-
 /* (5) S-8: nothing below a noexec mount runs – not by execve, not mapped executable, not through a bind */
 static int cell_noexec(void) {
     check("noexec: tmpfs mit MS_NOEXEC an /mnt", mount("tmpfs", "/mnt", "tmpfs", MS_NOSUID | MS_NOEXEC, NULL) == 0);
-    check("noexec: /proc/mounts zeigt noexec", mounts_say_noexec("/mnt"));
+    check("noexec: /proc/mounts, statfs und fstatfs sagen es", place_is("/mnt", "rw,noexec"));
     check("noexec: Programm hineinkopiert", copy_prog("/bin/hallo", "/mnt/hallo") == 0 && access("/mnt/hallo", X_OK) == 0);
     check("noexec: execve verweigert (EACCES)", run_prog("/mnt/hallo") == 100 + EACCES);
     int fd = open("/mnt/hallo", O_RDONLY);
@@ -238,6 +249,9 @@ static int cell_noexec(void) {
     check("noexec: bind behält noexec", run_prog("/mnt/b/hallo") == 100 + EACCES);
     check("noexec: Programme aus /bin laufen weiter", run_prog("/bin/hallo") < 100);
     check("noexec: Remount ohne MS_NOEXEC hebt es auf (nur mit MOUNT-Recht)", umount2("/mnt/b", 0) == 0 && mount(NULL, "/mnt", NULL, MS_REMOUNT, NULL) == 0 && run_prog("/mnt/hallo") < 100);
+    check("noexec: danach sagt es niemand mehr", place_is("/mnt", "rw"));
+    check("Zelle: ein Remount mit MS_RDONLY macht nur lesbar, und alle sagen es", mount(NULL, "/mnt", NULL, MS_REMOUNT | MS_RDONLY, NULL) == 0 && place_is("/mnt", "ro"));
+    denied("Zelle: dort schreiben", open("/mnt/neu", O_WRONLY | O_CREAT, 0644), EROFS);
     check("noexec: /mnt wieder abgehängt", umount2("/mnt", MNT_DETACH) == 0);
     return 0;
 }

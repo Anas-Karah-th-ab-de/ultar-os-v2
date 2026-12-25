@@ -5,6 +5,7 @@ web.tabs = علامات التبويب
 web.tab.new = علامة تبويب جديدة
 web.tab.private = علامة تبويب خاصة
 web.tab.close = إغلاق علامة التبويب { $name }
+web.tab.all = كل علامات التبويب ({count})
 web.back = رجوع
 web.forward = إلى الأمام
 web.reload = إعادة التحميل

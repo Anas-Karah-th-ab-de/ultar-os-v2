@@ -58,11 +58,7 @@ pub(crate) struct TextNodes {
 }
 
 /// The lines of text on a page that is a picture, as hidden text for it.
-fn read_page(
-    doc: &mut Pdf,
-    page: usize,
-    reader: &Reader,
-) -> Result<Vec<HiddenLine>, TextError> {
+fn read_page(doc: &mut Pdf, page: usize, reader: &Reader) -> Result<Vec<HiddenLine>, TextError> {
     let (w, h, rgb) = doc.print(page, DPI, true).ok_or(TextError::Failed)?;
     let shot = Shot::new(w, h, rgb);
     if shot.blank() {

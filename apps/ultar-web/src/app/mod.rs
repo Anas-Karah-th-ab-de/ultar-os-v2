@@ -6,6 +6,7 @@
 
 mod actions;
 pub mod activity;
+mod address;
 pub mod ask;
 mod certificate;
 mod events;
@@ -22,6 +23,7 @@ pub mod page_context;
 pub mod page_ui;
 mod paste;
 mod places;
+mod tab_list;
 mod text;
 mod vault;
 mod vault_keep;
@@ -34,7 +36,7 @@ pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::protection::Protection;
-use crate::chrome::{Chrome, TabView, View};
+use crate::chrome::{Anew, Chrome, TabView, View};
 use crate::engine::{EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
 use crate::model::downloads::Downloads;
@@ -410,11 +412,17 @@ impl<E: WebEngine> Browser<E> {
     /// and the shown page's size in step with the window.
     pub fn refresh(&mut self) -> Result<(), AppError> {
         let view = self.view();
-        if self.chrome.update(&mut self.ui, &view)? {
-            self.overlay.forget();
-            self.page.size = None;
-            self.show_page_frame()?;
+        match self.chrome.update(&mut self.ui, &view)? {
+            Anew::Window => {
+                self.overlay.forget();
+                self.page.size = None;
+                self.show_page_frame()?;
+                self.ask_again()?;
+            }
+            Anew::Bars => self.fit_overlay()?,
+            Anew::Nothing => {}
         }
+        self.make_room()?;
         self.resize_page()?;
         self.show_next_prompt()?;
         self.report_page();

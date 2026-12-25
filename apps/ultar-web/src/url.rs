@@ -281,6 +281,33 @@ pub fn host_of(url: &str) -> Option<String> {
     host_part(&rest[..end]).map(str::to_ascii_lowercase)
 }
 
+/// Where the site of an `http(s)` address ends, its port with it: a page writes behind it what it
+/// likes. The end of any other address.
+pub fn site_end(url: &str) -> usize {
+    let schemes = ["https://", "http://"].into_iter();
+    let start = schemes.filter(|s| url.starts_with(s)).map(str::len).next();
+    let behind = |start: usize| url[start..].find(['/', '?', '#']).map(|n| start + n);
+    start.and_then(behind).unwrap_or(url.len())
+}
+
+/// What a narrow address field shows of an address: its site. `https` goes without saying, any
+/// other scheme stands before it. With something before the host (`name@host`) it stays whole.
+pub fn site(url: &str) -> &str {
+    let site = &url[..site_end(url)];
+    match site.strip_prefix("https://") {
+        _ if site.contains('@') => url,
+        Some("") => url,
+        Some(host) => host,
+        None => site,
+    }
+}
+
+/// The `http://` before a site without encryption, and the rest of it.
+pub fn split_plain(site: &str) -> (&str, &str) {
+    let host = site.strip_prefix("http://").unwrap_or(site);
+    site.split_at(site.len() - host.len())
+}
+
 /// `true` for an `https` address.
 pub fn is_secure(url: &str) -> bool {
     split_scheme(url).is_some_and(|(s, _)| s == "https")
@@ -443,6 +470,31 @@ mod tests {
         assert_eq!(SearchEngine::from_id("x"), None);
         assert!(SearchEngine::ALL.iter().all(|e| !e.name().is_empty()));
         assert_eq!(encode_query("a b&c"), "a+b%26c");
+    }
+
+    #[test]
+    fn a_narrow_field_shows_the_site_and_never_less() {
+        assert_eq!(site("https://a.example/x?y#z"), "a.example");
+        assert_eq!(site("https://a.example:8443?y"), "a.example:8443");
+        assert_eq!(site("https://a.example"), "a.example");
+        // not encrypted: that is to be seen
+        assert_eq!(site("http://192.168.0.1:80/x"), "http://192.168.0.1:80");
+        for whole in [
+            "https://bank.example@b.example/x",
+            "about:blank",
+            "file:///a/b",
+            "https:///x",
+            "",
+        ] {
+            assert_eq!(site(whole), whole);
+        }
+        assert_eq!(split_plain("http://a.example"), ("http://", "a.example"));
+        assert_eq!(split_plain("a.example"), ("", "a.example"));
+        let end = |url: &str| url[..site_end(url)].to_owned();
+        assert_eq!(end("https://a.example/b.example/"), "https://a.example");
+        assert_eq!(end("https://a.example"), "https://a.example");
+        assert_eq!(end("https://b@a.example#/"), "https://b@a.example");
+        assert_eq!(end("about:blank"), "about:blank");
     }
 
     #[test]

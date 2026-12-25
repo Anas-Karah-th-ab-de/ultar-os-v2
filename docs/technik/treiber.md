@@ -93,6 +93,12 @@ Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gesp
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
+Vor jeder Karte hält `ultar-audiod` so viel Ton bereit, dass keine Lücke entsteht, wenn es später an die Reihe kommt: 60 ms, vor einer Karte am USB
+40 ms über das hinaus, was schon als Paket unterwegs ist; eine Karte, die trotzdem leer lief, bekommt mehr, bis 150 ms. Die Fäden eines Programms
+wechseln sich im Kern ab. Deshalb fragt der Dienst für Antworten höchstens zweimal je Sekunde nach den Karten, und die Seite Einstellungen › Ton fragt
+ihrerseits nicht öfter: Beides zusammen hielt den Tonfaden so oft auf, dass an einem USB-Headset zwei Drittel der Musik Stille waren (N-166, G1,
+25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät misst `ton.txt` nach jedem Umzug.
+
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
 Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
@@ -113,6 +119,14 @@ vermutlich deshalb; mit dieser Fassung ist es noch nicht gemessen.
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
 Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
 an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+
+Schützt der Zugangspunkt seine Verwaltungsrahmen (PMF, bei WPA3 immer), fragt ihn der Treiber, ob er diese Station noch kennt (SA Query,
+`iwl-pcie/src/sa_query.rs`): wenn eine ungeschützte Abmeldung ankommt, und von selbst, wenn vier Sekunden lang Daten hinausgehen und nichts
+zurückkommt, höchstens alle zehn Sekunden. Kommt eine Sekunde lang keine Antwort, endet die Verbindung, und `ultar-netd` meldet sich neu an.
+Der Anlass war ein Zugangspunkt, der ohne Abmeldung neu startete: Die Karte galt am Gerät 65 Sekunden lang als verbunden, und nichts kam durch
+(N-165, 25.12.2026). Beendet wird eine stille Verbindung nur bei einem Zugangspunkt, der zu Beginn auf eine solche Frage geantwortet hat; einer,
+der es nie tut, behält seine Stationen. Ohne PMF gibt es die Frage nicht, dort gilt die Abmeldung sofort, mit der ein Zugangspunkt Daten einer
+fremden Station beantwortet. Beleg: Tests an der nachgebildeten Karte, 25.12.2026; der Lauf am Gerät steht aus (`ablaeufe/wlan.txt`, `neustart`).
 
 Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
 

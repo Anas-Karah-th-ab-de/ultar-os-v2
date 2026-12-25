@@ -1,21 +1,37 @@
 """Part "ton" of tools/kern-test/apps-funktion.py: the apps' sound through the shipped sound server to an emulated
-sound card, judged in the file QEMU writes what the card played into (OFFEN-PLAN 8.4, 11.18); and two sound cards on USB
-in the settings, by their names (4.24)."""
+sound card, judged in the file QEMU writes what the card played into (OFFEN-PLAN 8.4, 11.18); two sound cards on USB
+in the settings, by their names (4.24); and music that goes from one card to another while it plays (N-166)."""
 import math
 import struct
+
+
+def played(path):
+    """What the card played: the first channel, and its rate."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    # QEMU finishes the header only on a clean exit; the fixed 44 octets are read directly
+    if raw[:4] != b"RIFF" or len(raw) < 44:
+        return (), 44100
+    channels, rate = struct.unpack("<HI", raw[22:28])
+    body = raw[44:len(raw) - (len(raw) - 44) % (2 * channels)]
+    return struct.unpack(f"<{len(body) // 2}h", body)[::channels], rate
+
+
+def gaps(mono, rate):
+    """Seconds without a sound in `mono`, and how many pieces of them: from a millisecond on it is a gap in a tone."""
+    least, run, still, pieces = rate // 1000, 0, 0, 0
+    for x in mono:
+        run = run + 1 if abs(x) <= 64 else 0
+        if run >= least:
+            still += least if run == least else 1
+            pieces += run == least
+    return still / rate, pieces
 
 
 def heard(path, hz):
     """Seconds in which `hz` is what the card played (in steps of 0.1 s): well above its neighbours; `None`: any
     sound."""
-    with open(path, "rb") as f:
-        raw = f.read()
-    # QEMU finishes the header only on a clean exit; the fixed 44 octets are read directly
-    if raw[:4] != b"RIFF" or len(raw) < 44:
-        return 0.0
-    channels, rate = struct.unpack("<HI", raw[22:28])
-    body = raw[44:len(raw) - (len(raw) - 44) % (2 * channels)]
-    mono = struct.unpack(f"<{len(body) // 2}h", body)[::channels]
+    mono, rate = played(path)
     step, found = rate // 10, 0
 
     def power(part, f):
@@ -86,3 +102,25 @@ def two_cards(m):
     used("the chosen card is not known again in another socket", CARD, "Line out")
     pull("A", "B")
     return "two of a kind by name and number; the chosen one known again in another socket, the other one not taken for it"
+
+
+def moves(m, first, second):
+    """Music that plays goes on in another card: `first` and `second` are the files of the two. The page of the settings
+    that moved it stays open, asks the sound service all the time and watches the microphone: that broke the music up
+    (N-166, G1 on 25 December 2026: two thirds of it were silence)."""
+    m.command("device_add", driver="usb-audio", bus="xh.0", port="3", audiodev="zweite", serial="U", id="karte-U")
+    m.start("media", "files://media-music/umzug.wav")
+    m.wait("no music at the built-in card", lambda: heard(first, 523) >= 2, 30)
+    m.start("settings", "settings://sound")
+    m.says("ton-geraet", ["for calls"], 60)
+    m.click_text("ton-geraet", "Line out")
+    m.says("ton-liste", [CARD], 30)
+    m.click_text("ton-liste", CARD)
+    m.wait("no music at the other card", lambda: heard(second, None) >= 2, 60)
+    m.pump(14)
+    mono, rate = played(second)
+    still, pieces = gaps(mono[-10 * rate:], rate)
+    m.command("device_del", id="karte-U")
+    found = f"{still * 10:.1f} % of ten seconds at the other card silent, {pieces} gaps"
+    m.wait(found, lambda: len(mono) >= 10 * rate and still <= 0.2, 0)
+    return found

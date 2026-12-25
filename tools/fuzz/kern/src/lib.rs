@@ -71,6 +71,9 @@ mod sparse_tests;
 /// ext2, ext3 and what an ext4 has from there (3.9).
 #[cfg(test)]
 mod old_tests;
+/// A disk that was used before: what nobody wrote since is not read.
+#[cfg(test)]
+mod used_disk_tests;
 /// Content in the inode, and features the writer does not know (3.9).
 #[cfg(test)]
 mod inline_tests;
@@ -249,7 +252,11 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         let sectors = lba..lba + data.len() as u64 / 512;
-        TORN.lock().retain(|s| !sectors.contains(s));
+        let mut torn = TORN.lock();
+        sectors.for_each(|s| {
+            torn.remove(&s);
+        });
+        drop(torn);
         if let Some(t) = TOLD.lock().as_mut() {
             t.push(how(lba, data.to_vec()));
         }
@@ -381,6 +388,10 @@ pub mod msg {
     /// The journal was replayed.
     pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
         alloc::format!("journal {disk}: {blocks} blocks")
+    }
+    /// A block that a search for a free place cannot read.
+    pub fn ext4_block_skipped(disk: usize, block: u64) -> alloc::string::String {
+        alloc::format!("disk {disk}: block {block} skipped")
     }
     /// The journal could not be written.
     pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {

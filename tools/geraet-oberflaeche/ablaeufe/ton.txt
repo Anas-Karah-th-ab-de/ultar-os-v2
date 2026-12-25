@@ -2,6 +2,8 @@
 # es misst, was im Kopfhörer ankommt (`esp TON STAND`: Pegel je Seite, Höhe, Aussetzer), und spricht einen Dauerton ins Mikrofon. Die Musik des Laufs
 # ist ein Ton von 523 Hz; kommt er im Kopfhörer an, ist es diese Musik. Was die Lautsprecher spielen, hört hier niemand: belegt ist, dass es nicht im
 # Kopfhörer ist. `still=` (Millisekunden ohne Ton je halbe Sekunde) ist am Gerät 0; auf einem vollen Rechner setzt der Ton in der Probe-VM aus.
+# `aussetzer=` zählt, seit der Ton im Headset begann, auch nach jedem Umzug dorthin: eins ist die Stille davor, mehr darf es auch nach zehn Sekunden
+# nicht sein (N-166: nach einem Umzug bei offener Tonseite waren zwei Drittel der Musik Stille, und der Ablauf merkte es nicht).
 # Es heißt überall, wie es selbst sagt: „Ultar-Pruef-HID“; die eingebaute Karte „Lautsprecher“, „Kopfhöreranschluss“ oder „Audioausgang“ (4.24).
 # Ein Gespräch gibt es ohne Modem nicht, dafür nur die Wahl des Geräts. `pcmtest` (ultar-call, Beispiel) liegt in /data/geraet oder
 # /data/ultar/entwickler-heim/geraet.
@@ -39,14 +41,16 @@ rolle 0.6 0.6 60
 warte =Medien :: 10
 klick Ausgabegerät #-1 @640,0
 klick Ultar-Pruef-HID #-1
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-im-headset
+pause 10
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 # Die Sprachausgabe geht an die Ausgabe in Gebrauch: im Kopfhörer bleibt der reine Ton
 root usettings set accessibility.screen_reader true
 root? ^\d+ :: for i in $(seq 100); do pidof espeak-ng && break; sleep 0.1; done
-esp? hz=52[23] :: TON STAND
-esp? hz=52[23] :: TON STAND
-esp? hz=52[23] :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
 root usettings reset accessibility.screen_reader
 klick Ausgabegerät #-1 @640,0
 klick Wie die Ausgabe in Gebrauch #-1
@@ -57,8 +61,10 @@ rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0
 klick Ultar-Pruef-HID
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto alles-im-headset
+pause 10
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 rolle 0.6 0.6 60
 warte =Medien :: 10
 klick Ausgabegerät #-1 @640,0
@@ -92,15 +98,17 @@ foto wieder-gesteckt
 neu
 app media files://media-music/Ultar-Tonprobe.wav
 warte Pause :: 20
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto wieder-da
 # mitten in der Musik abziehen und wieder anstecken
 esp U 0
 pause 12
 foto musik-ohne-headset
 esp U 3
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-mit-headset
+pause 10
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 neu
 app settings settings://sound
 warte Ausgabegerät :: 20
@@ -119,10 +127,9 @@ klick Ultar-Pruef-HID
 neu
 app media files://media-music/Ultar-Tonprobe.wav
 warte Pause :: 20
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 pause 10
-# (der Zähler beginnt mit dem Ton; eins ist die Stille davor)
-esp? spielt=1 .* still=0 aussetzer=[01] :: TON STAND
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 neu
 app settings settings://sound
 warte Ausgabegerät :: 20

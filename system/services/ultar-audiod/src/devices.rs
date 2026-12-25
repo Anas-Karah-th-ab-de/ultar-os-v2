@@ -5,9 +5,14 @@ use crate::cards::{self, NodeCard, Nodes};
 use crate::inputs::{self, Choice};
 use crate::nodecards::{master_gain, BUILT_IN};
 use crate::service::AudioService;
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{AudioOutcome, DeviceName, InputsReply, Output};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
+
+/// How old the list of the cards may be in an answer.
+const FRESH: Duration = Duration::from_millis(500);
 
 /// The sound nodes of the Ultar kernel as the service follows them.
 pub(crate) struct Followed {
@@ -16,6 +21,38 @@ pub(crate) struct Followed {
     pub(crate) choice: Choice,
     /// The cards that were there at the last look.
     seen: Vec<String>,
+    /// The cards as they were found last, and when.
+    list: RefCell<(Option<Instant>, Vec<NodeCard>)>,
+}
+
+impl Followed {
+    fn new(nodes: Nodes, choice: Choice) -> Self {
+        Self {
+            nodes,
+            choice,
+            seen: Vec::new(),
+            list: RefCell::default(),
+        }
+    }
+
+    /// The cards that are there now.
+    fn look(&self, now: Instant) -> Vec<NodeCard> {
+        let cards = self.nodes.cards();
+        *self.list.borrow_mut() = (Some(now), cards.clone());
+        cards
+    }
+
+    /// The cards for an answer: looked for once in [`FRESH`]. The threads of a program take turns in
+    /// the kernel: a service that looked for every question of an open Sound page kept the sound
+    /// server waiting, and the music broke up (N-166).
+    fn cards(&self, now: Instant) -> Vec<NodeCard> {
+        let known = {
+            let list = self.list.borrow();
+            let fresh = |at: Instant| now.saturating_duration_since(at) < FRESH;
+            list.0.is_some_and(fresh).then(|| list.1.clone())
+        };
+        known.unwrap_or_else(|| self.look(now))
+    }
 }
 
 impl AudioService {
@@ -26,11 +63,7 @@ impl AudioService {
         if let Some(id) = self.mixer.saved().input.clone() {
             choice.set(Some(id));
         }
-        self.followed = Some(Followed {
-            nodes,
-            choice,
-            seen: Vec::new(),
-        });
+        self.followed = Some(Followed::new(nodes, choice));
         self
     }
 
@@ -45,7 +78,7 @@ impl AudioService {
         let mut all = self.mixer.outputs();
         match &self.followed {
             Some(f) => {
-                let cards = f.nodes.cards();
+                let cards = f.cards(Instant::now());
                 for o in &mut all {
                     let card = cards.iter().find(|c| c.id == o.id);
                     if let Some(name) = card.and_then(|c| c.plays.clone()) {
@@ -85,7 +118,8 @@ impl AudioService {
             return InputsReply::default();
         };
         let output = self.other_output();
-        let (inputs, automatic) = inputs::list(&f.nodes, &f.choice, output.as_deref());
+        let cards = f.cards(Instant::now());
+        let (inputs, automatic) = inputs::list(&cards, &f.choice, output.as_deref());
         InputsReply { inputs, automatic }
     }
 
@@ -109,7 +143,7 @@ impl AudioService {
         let Some(f) = &mut self.followed else {
             return;
         };
-        let now = f.nodes.cards();
+        let now = f.look(Instant::now());
         let seen = std::mem::replace(&mut f.seen, now.iter().map(|c| c.id.clone()).collect());
         let mut came: Vec<NodeCard> = now.clone();
         came.retain(|c| !seen.contains(&c.id));
@@ -141,5 +175,31 @@ impl AudioService {
         }
         let devices = [self.output_list(), self.input_list()].concat();
         self.routes.note_names(&devices);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kernel_is_asked_for_the_cards_twice_a_second_at_most() {
+        let dir = std::env::temp_dir().join(format!("audiod-followed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pcm"), b"").unwrap();
+        let nodes = Nodes::new(&dir.join("pcm")).described_in(dir.join("ton"));
+        let f = Followed::new(nodes, Choice::default());
+        let start = Instant::now();
+        let count = |at: Instant| f.cards(at).len();
+        assert_eq!(count(start), 1);
+        std::fs::write(dir.join("pcm-usb0"), b"").unwrap();
+        assert_eq!(count(start + FRESH / 2), 1, "the list it has");
+        assert_eq!(count(start + FRESH), 2);
+        std::fs::remove_file(dir.join("pcm-usb0")).unwrap();
+        // the service's own look, every five seconds: always at the kernel, and the answers know
+        assert_eq!(f.look(start + FRESH).len(), 1);
+        assert_eq!(count(start + FRESH), 1);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

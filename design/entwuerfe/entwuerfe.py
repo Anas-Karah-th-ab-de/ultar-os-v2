@@ -60,6 +60,7 @@ import texterkennung as _text   # Welle 4: „Text scannen“ in Dateien, PDF un
 import kamera as _kamera   # Welle 4: Kamera – Zoom, Selbstauslöser, mehrere Kameras, Codes (9.11)
 import ober as _ober   # Welle 4: Einstellungen, Browser, Kalender, Zwischenablage (1.5, 1.6, 3.2c, 3.18, 5.8, 7.6a, 8.2, 11.x)
 import ober_apps   # (trägt seine Tafeln in ober.BOARDS ein)
+import ober_schmal   # (ebenso: der Browser am Handy)
 MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _fenster, _ayo, _kamera, _text, _ober, _werkstatt)
 WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
 for _m in MODULES:
