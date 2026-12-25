@@ -271,7 +271,8 @@ fn a_window_goes_to_another_display_as_it_is() {
     let outputs: Vec<OutputId> = w.comp.state.layout.enabled().map(|o| o.id).collect();
     let to = *outputs.iter().find(|o| **o != from).unwrap();
     let send = |w: &mut World, output| {
-        w.shell.send(&Request::WindowToOutput { window: id, output });
+        w.shell
+            .send(&Request::WindowToOutput { window: id, output });
         w.shell.pump(&mut w.comp);
     };
     send(&mut w, to);

@@ -495,7 +495,9 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
             (Some(text), 0) => TextField::new(k(key)).text(text),
             _ => {
                 let text = s.texts.get(i).map_or("", String::as_str);
-                TextField::new(k(key)).direction(TextDirection::Ltr).text(text)
+                TextField::new(k(key))
+                    .direction(TextDirection::Ltr)
+                    .text(text)
             }
         };
         let f = ui.add(id, field.labelled().max_len(s.max))?;

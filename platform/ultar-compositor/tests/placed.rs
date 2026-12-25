@@ -121,7 +121,8 @@ fn a_filled_window_follows_the_room_of_its_own_display() {
     app.window(&mut w.comp, 1, 0xff0000);
     let id = w.comp.state.shell_windows()[0].id;
     let output = w.second;
-    w.shell.send(&Request::WindowToOutput { window: id, output });
+    w.shell
+        .send(&Request::WindowToOutput { window: id, output });
     let action = WindowAction::ToggleMaximize;
     w.shell.send(&Request::WindowAction { window: id, action });
     w.shell.pump(&mut w.comp);

@@ -91,7 +91,8 @@ fn planned_paragraphs_are_marked_alike_in_every_language() {
             );
         }
     }
-    assert!(de.iter().filter(|s| s.has_planned()).count() >= 20);
+    // the marks are read at all; how many there are falls with every plan that is built
+    assert!(de.iter().any(|s| s.has_planned()));
 }
 
 /// The handbook goes to a model as data between markers made of `<<<` and `>>>`

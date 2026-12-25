@@ -111,6 +111,12 @@ fn borders_are_dragged_and_the_wheel_scrolls() {
     let before = a.core.first.0;
     a.pointer(Event::Scroll { pos: p, lines: 2.0 }).unwrap();
     assert!(a.core.first.0 > before);
+    // and a touchpad, that turns it by parts of a row
+    let before = a.core.first.0;
+    for _ in 0..10 {
+        a.pointer(Event::Scroll { pos: p, lines: 0.1 }).unwrap();
+    }
+    assert!((before + 2..=before + 3).contains(&a.core.first.0));
 }
 
 #[test]

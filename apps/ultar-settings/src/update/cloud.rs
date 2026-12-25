@@ -140,7 +140,11 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
     let (result, said) = match purpose {
         DialogPurpose::CloudKey => {
             let key = fields(c).first().map(|f| f.trim().to_owned());
-            let stored = c.ports.assistant.cloud.set_key(key.as_deref().unwrap_or(""));
+            let stored = c
+                .ports
+                .assistant
+                .cloud
+                .set_key(key.as_deref().unwrap_or(""));
             (stored, "app.settings.cloud.saved")
         }
         DialogPurpose::CloudAddress => (address(c), "app.settings.cloud.address.saved"),
@@ -148,7 +152,10 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
             c.ports.assistant.cloud.clear_activity(),
             "app.settings.helper.forgotten",
         ),
-        _ => (c.ports.assistant.cloud.clear_key(), "app.settings.cloud.cleared"),
+        _ => (
+            c.ports.assistant.cloud.clear_key(),
+            "app.settings.cloud.cleared",
+        ),
     };
     if let Err(e) = result {
         return dialog_error(c.state, e.text());

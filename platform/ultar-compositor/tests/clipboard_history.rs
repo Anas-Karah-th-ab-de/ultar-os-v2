@@ -100,6 +100,23 @@ fn read(shell: &mut Peer) {
     });
 }
 
+/// A key event: the key, down (1) or up, with Ctrl, its character, its serial.
+fn pressed(e: Event) -> Option<(u16, u8, bool, u32, u32)> {
+    let Event::Key {
+        code,
+        state,
+        modifiers,
+        character,
+        serial,
+        ..
+    } = e
+    else {
+        return None;
+    };
+    let ctrl = modifiers.has(Modifiers::CTRL);
+    Some((code, state, ctrl, character, serial))
+}
+
 #[test]
 fn an_earlier_copy_is_chosen_and_pasted_where_the_person_types() {
     let mut comp = world();
@@ -128,23 +145,14 @@ fn an_earlier_copy_is_chosen_and_pasted_where_the_person_types() {
     shell.send(&Request::ClipboardPaste { serial });
     shell.pump(&mut comp);
     app.pump(&mut comp);
-    let keys: Vec<_> = (app.take().into_iter())
-        .filter_map(|e| match e {
-            Event::Key {
-                code,
-                state,
-                modifiers,
-                character,
-                serial,
-                ..
-            } => Some((code, state, modifiers.has(Modifiers::CTRL), character, serial)),
-            _ => None,
-        })
-        .collect();
+    let keys: Vec<_> = app.take().into_iter().filter_map(pressed).collect();
     let shape: Vec<_> = keys.iter().map(|k| (k.0, k.1, k.2, k.3)).collect();
     let v = u32::from('v');
     let down = [(29, 1, true, 0), (47, 1, true, v)];
-    assert_eq!(shape, [down, [(47, 0, true, 0), (29, 0, false, 0)]].concat());
+    assert_eq!(
+        shape,
+        [down, [(47, 0, true, 0), (29, 0, false, 0)]].concat()
+    );
     // the app pastes for this press, and the shell is asked for the text
     app.send(&Request::ReadSelection {
         serial: keys[1].4,

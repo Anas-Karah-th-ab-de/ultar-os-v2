@@ -23,6 +23,7 @@ use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
 use ultar_terminal::app::{OpenError, Opener, Terminal};
 use ultar_ui::event::{Event, Key};
+use ultar_ui::finger::Rested;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
@@ -172,6 +173,7 @@ fn open(o: Options) -> Result<(Shared, Terminal), String> {
 /// One event and the program's output; `false` when the window closes.
 fn turn(shared: &Shared, term: &mut Terminal, size: &mut Size) -> Result<bool, String> {
     let mut window = shared.borrow_mut();
+    window.set_finger(Rested::Marks, term.wheel_turn());
     let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
     if window.window().close_requested() {
         return Ok(false);

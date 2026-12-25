@@ -58,7 +58,10 @@ pub(super) fn line(networks: &AppNetworks, tr: &ultar_i18n::Translator) -> Optio
         .map(|n| super::net_rules::name(n).resolve(tr).into_owned())
         .collect();
     let names = names.join(" · ");
-    Some(Label::key_with("app.settings.apps.networks.line", &[("names", &names)]))
+    Some(Label::key_with(
+        "app.settings.apps.networks.line",
+        &[("names", &names)],
+    ))
 }
 
 /// Builds and opens the dialog "only these networks" of app `n`.

@@ -264,7 +264,11 @@ impl State {
     /// The rights added since format 3, a line for every app that has one.
     fn render_more(&self) -> String {
         let mut text = format!("{MORE_MAGIC}\n");
-        for (id, e) in self.apps.iter().filter(|(_, e)| !e.granted.later().is_empty()) {
+        for (id, e) in self
+            .apps
+            .iter()
+            .filter(|(_, e)| !e.granted.later().is_empty())
+        {
             text.push_str(&format!("app {id} {}\n", e.granted.later().names()));
         }
         text

@@ -49,7 +49,9 @@ fn choose(h: &mut Harness, window: u32, text: &str) -> Vec<Effect> {
         Some(item.id)
     });
     h.take();
-    let out = h.shell.on_menu(id.unwrap_or_else(|| panic!("no item {text}")));
+    let out = h
+        .shell
+        .on_menu(id.unwrap_or_else(|| panic!("no item {text}")));
     h.apply(out);
     assert_eq!(h.shell.d.open, Open::None);
     h.take()
@@ -75,7 +77,11 @@ fn the_items_act_on_the_window_it_was_opened_for() {
     let everywhere = "Auf allen Arbeitsflächen";
     assert_eq!(choose(&mut h, 3, everywhere), to(ALL_WORKSPACES));
     h.shell.d.windows[0].workspace = ALL_WORKSPACES;
-    assert_eq!(choose(&mut h, 3, everywhere), to(0), "back to the shown one");
+    assert_eq!(
+        choose(&mut h, 3, everywhere),
+        to(0),
+        "back to the shown one"
+    );
     // a window that went meanwhile has no menu
     let out = h.shell.on_window_menu(99, (0, 0));
     h.apply(out);
@@ -96,11 +102,18 @@ fn it_says_how_the_window_is_and_what_cannot_be_done() {
     assert_eq!(item("Immer im Vordergrund").checked, Some(true));
     // one display: nowhere to go; its own workspace is listed and not to be chosen
     assert!(!texts.contains(&"Auf anderen Bildschirm verschieben".to_owned()));
-    let sub = item("Auf Arbeitsfläche verschieben").submenu.as_ref().unwrap();
+    let sub = item("Auf Arbeitsfläche verschieben")
+        .submenu
+        .as_ref()
+        .unwrap();
     let texts = labels(&h, sub);
     assert_eq!(
         texts,
-        ["Arbeitsfläche 1 (aktuell)", "Arbeitsfläche 2", "Neue Arbeitsfläche"]
+        [
+            "Arbeitsfläche 1 (aktuell)",
+            "Arbeitsfläche 2",
+            "Neue Arbeitsfläche"
+        ]
     );
     assert!(sub.items[0].disabled && !sub.items[1].disabled);
     // a fixed number of workspaces: no new one

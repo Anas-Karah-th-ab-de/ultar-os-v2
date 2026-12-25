@@ -175,7 +175,8 @@ fn ui(socket: &str, args: &[String]) -> Result<(), ClientError> {
     let mut win = UiWindow::new(client, &WindowConfig::toplevel(&title), ui)?;
     let mut announced = false;
     loop {
-        for action in win.dispatch(Some(Duration::from_millis(500)))? {
+        // it waits for what happens, as an app that has nothing to do
+        for action in win.dispatch(Some(Duration::from_secs(5)))? {
             if action.node == button && action.kind == ActionKind::Activated {
                 say("activated");
                 // what an app hands over with the start of another one, once per action
