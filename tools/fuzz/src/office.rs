@@ -106,10 +106,13 @@ fn taken_apart(kind: u8, file: &[u8]) -> Vec<u8> {
         if part.read_to_end(&mut content).is_err() || std::str::from_utf8(&content).is_err() {
             continue;
         }
+        let Ok(name) = part.name() else {
+            continue;
+        };
         if out.len() > 1 {
             out.push(PART);
         }
-        out.extend(part.name().bytes());
+        out.extend(name.bytes());
         out.push(NAME);
         out.extend(content);
     }

@@ -54,7 +54,7 @@ ultar-fuzz-files = { path = "files" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 tar = { version = "0.4", default-features = false }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "xz"] }
+lzma-rust2 = { version = "0.26", default-features = false, features = ["std", "encoder", "xz"] }
 bzip2 = "0.6"
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
 aes-kw = "0.3"
