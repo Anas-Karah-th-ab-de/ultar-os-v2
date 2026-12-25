@@ -3,8 +3,9 @@
 //! policy, found by its broadcasts – no address is given to either side.
 //!
 //! ```text
-//! meshpaar zeigt          shows a pairing code, takes two files; between them its mesh service is
-//!                         killed and started again (the pairing holds, the channel comes back)
+//! meshpaar zeigt          shows a pairing code (and what the QR code of it says), takes two files;
+//!                         between them its mesh service is killed and started again (the pairing
+//!                         holds, the channel comes back)
 //! meshpaar nimmt <code>   finds the other device, pairs with the code, sends the two files
 //! ```
 //!
@@ -242,6 +243,10 @@ fn shows() -> Outcome<()> {
     let asked = or(device.shell.subscribe::<HandoffIncoming>(), "incoming")?;
     let code = device.call(&device.shell, &PairBegin)?.code;
     println!("MESHPAAR CODE {code}");
+    let states = or(device.shell.subscribe::<MeshState>(), "mesh.state")?;
+    let own = || states.try_recv().ok().flatten().map(|state| state.id);
+    let id = until("its own id", own)?;
+    println!("MESHPAAR LINK {}", PairJoin { device: id, code }.link());
     let peer = device.peer("paired", |p| p.paired && p.reachable)?;
     println!("MESHPAAR gekoppelt mit {}", peer.name);
     device.take(&asked, SIZES[0])?;
