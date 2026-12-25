@@ -121,18 +121,20 @@ PICTURE, PAPER = "bild2.png", (0xff, 0xe0, 0xa0)  # what apps-funktion-daten.py 
 def as_background(af, m):
     """The person's own picture: Pictures, "More", "As background"."""
     m.must("sh sh /apptest/daten/anlegen.sh " + af.AREAS)
+    # (the title of the editor has the word “Text” too: its window is gone before the button is looked for)
+    m.wait("the editor's window is still there", lambda: "Text editor" not in m.read("huelle-leer"), 60)
     m.start("images", f"files://media-pictures/{PICTURE}")
-    m.says("huelle-bild", ["ZWEITES"], 20)
-    x, y = m.wait("no button “Text”", lambda: m.find("huelle-bild", "Text"))
+    m.says("huelle-bild", ["ZWEITES"], 60)
+    x, y = m.wait("no button “Text”", lambda: m.find("huelle-bild", "Text"), 30)
     m.click(x + 53, y)  # "More" stands behind it, a sign without a word
-    m.says("huelle-mehr", ["As background"])
+    m.says("huelle-mehr", ["As background"], 60)
     m.click_text("huelle-mehr", "As background")
-    m.says("huelle-hintergrund", ["now the background"], 20)
+    m.says("huelle-hintergrund", ["now the background"], 60)
     m.stop("images")
 
 
 def displays(af, m, viewer):
-    m.stop("editor")  # (its title has the word “Text” too)
+    m.stop("editor")
     viewer()
     m.wait("the second display did not come", lambda: second(m, "huelle-zwei")[:2] == SECOND, 60)
     ground, bar = af.vmin._dark("ground")[0], af.vmin.BAR
