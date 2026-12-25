@@ -138,7 +138,8 @@ pub fn seeds() -> Vec<Vec<u8>> {
 /// A tar file as it is and packed with gzip, xz and bzip2.
 fn tars() -> Vec<Vec<u8>> {
     let mut tar = tar::Builder::new(Vec::new());
-    for (name, data) in [("top/a.txt", &b"alpha"[..]), ("top/b/c.txt", &[7; 2000])] {
+    let files: [(&str, &[u8]); 2] = [("top/a.txt", b"alpha"), ("top/b/c.txt", &[7; 2000])];
+    for (name, data) in files {
         let mut head = tar::Header::new_gnu();
         head.set_size(data.len() as u64);
         head.set_mode(0o644);
