@@ -31,7 +31,8 @@ Parts:
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
                the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18); two cards on
-               USB go by their names, and the chosen one is known again in another socket (4.24)
+               USB go by their names, and the chosen one is known again in another socket (4.24); music that plays
+               goes on without a gap in another card (N-166; `umzug` runs this alone)
    kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
