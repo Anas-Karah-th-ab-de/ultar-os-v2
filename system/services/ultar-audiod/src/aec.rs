@@ -30,6 +30,10 @@ const MAX_LEAD: usize = 2 * BLOCK;
 const HOLD_MAX: u32 = 375;
 /// Far-end level below which nothing is learned (the far end is silent).
 const FAR_FLOOR: f32 = 0.001;
+/// Blocks in a row the filter must make things worse before it is thrown away (240 ms). When the
+/// far end falls silent, what is left of the echo is less than a half-learned filter's error for as
+/// long as the filter is (128 ms): that is no reason.
+const HARM_MOST: u32 = 30;
 
 /// The FFT of one size (radix-2, in place).
 struct Fft {
@@ -113,6 +117,23 @@ struct Talk {
     /// Blocks in a row the filter was held, and blocks the averages stay frozen.
     held: u32,
     jump_hang: u32,
+    /// Blocks in a row in which the filter made things worse.
+    harm: u32,
+}
+
+impl Talk {
+    fn new() -> Self {
+        Talk {
+            far_peaks: [0.0; 8],
+            peak_at: 0,
+            hang: 0,
+            pd_s: 0.0,
+            pe_s: 0.0,
+            held: 0,
+            jump_hang: 0,
+            harm: 0,
+        }
+    }
 }
 
 /// Times the filter was thrown away, blocks it was held, blocks it learned.
@@ -158,15 +179,7 @@ impl Aec {
                 head: 0,
                 power: vec![1e-3; N],
             },
-            talk: Talk {
-                far_peaks: [0.0; 8],
-                peak_at: 0,
-                hang: 0,
-                pd_s: 0.0,
-                pe_s: 0.0,
-                held: 0,
-                jump_hang: 0,
-            },
+            talk: Talk::new(),
             n: Counts::default(),
             blocks: 0,
         }
@@ -318,10 +331,15 @@ impl Aec {
             pd += d[i] * d[i];
             pe += e[i] * e[i];
         }
-        // the filter did harm (changed room, double talk gone wrong): start over
-        if pe > 2.0 * pd + 1e-6 {
+        // the filter makes it worse: the microphone as it is; for long (a changed room, double talk
+        // gone wrong): start over, with nothing known of the levels either – they would take the
+        // whole echo for somebody talking and hold the new filter for seconds
+        let harm = pe > 2.0 * pd + 1e-6;
+        self.talk.harm = if harm { self.talk.harm + 1 } else { 0 };
+        if self.talk.harm > HARM_MOST {
             self.filt.w_re.fill(0.0);
             self.filt.w_im.fill(0.0);
+            self.talk = Talk::new();
             self.n.resets += 1;
             out.extend_from_slice(d);
             return;
@@ -336,7 +354,7 @@ impl Aec {
             self.n.learned += 1;
             self.learn(&e);
         }
-        out.extend_from_slice(&e);
+        out.extend_from_slice(if harm { d } else { &e });
     }
 }
 
@@ -476,6 +494,33 @@ mod tests {
         let ser = 10.0 * (power(&voice[from..to]) / power(&err)).log10();
         println!("near speech over what is left, during double talk: {ser:.1} dB");
         assert!(ser > 12.0, "near speech only {ser} dB over the rest");
+    }
+
+    /// Speech has pauses. What is left of the echo behind the last word is less than the error of a
+    /// filter that is still learning: that used to throw the filter away, and the full echo that
+    /// came back was then taken for somebody talking for three seconds (found 25.12.2026).
+    #[test]
+    fn a_pause_of_the_far_end_is_no_reason_to_forget_the_room() {
+        let mut far = far_end(16_000 * 5, 51);
+        // from the second on: 0.7 s of sound, 0.3 s of silence
+        for (i, v) in far.iter_mut().enumerate() {
+            if i > 16_000 && i % 16_000 < 4_800 {
+                *v = 0.0;
+            }
+        }
+        let echo = convolve(&far, &room(3));
+        let mut aec = Aec::new();
+        let mut out = Vec::new();
+        for (f, d) in far.chunks(160).zip(echo.chunks(160)) {
+            aec.process(f, d, &mut out);
+        }
+        for second in 1..4 {
+            let part = 16_000 * second + 6_000..16_000 * (second + 1);
+            let erle = erle_db(&echo[part.clone()], &out[part]);
+            println!("ERLE after pause {second}: {erle:.1} dB");
+            assert!(erle > 8.0 + 6.0 * second as f32, "pause {second}: {erle} dB");
+        }
+        assert_eq!(aec.counts().0, 0, "the filter was thrown away");
     }
 
     #[test]
