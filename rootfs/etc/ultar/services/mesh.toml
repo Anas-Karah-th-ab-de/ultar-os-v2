@@ -63,7 +63,7 @@ after = ["bus"]
 # ends (docs/architecture/dienste-bei-bedarf.md); it starts with the system to write its public key
 # and to say that it is off. A call (the switch, an app that says what is open in it) wakes it; what
 # the apps said is kept in --activities, readable for this user only.
-wake = ["call:mesh"]
+wake = ["call:mesh", "topic:account.removed"]
 idle_stop = 60
 restart = "on-failure"
 
