@@ -190,7 +190,7 @@ subscribe = ["call.state", "call.picture", "contacts.changed"]
 
 # The device identity (docs/DEVICE-IDENTITY.md §12): the device code and the serial number for
 # Settings › About and the phone's *#06#, read by the device service (apps run in cells that do
-# not see /run/ultar/ident or /etc/ultar/serial). Only these two system apps may ask; every other
+# not see /run/ultar/ident). Only these two system apps may ask; every other
 # app sees just its own per-app id (ULTAR_APP_DEVICE_ID), never the device code. The IMEI comes
 # from the modem service (`modem.imei`, only the IMEI, no other modem call).
 [[rule]]

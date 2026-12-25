@@ -8,6 +8,9 @@
 #   KERN_FEATURES=verity-labor …     → Laborkern des geprüften Starts (Slot ohne Signatur startet ungeprüft,
 #                                      Entwicklungsschlüssel vertraut; nie für ein Release, check-kern-verity.sh)
 #   KERN_FEATURES=displaylink …      → Laborkern mit dem DisplayLink-Treiber (GPL-2.0; nie weitergeben, check-kern-gpl.sh)
+#   KERN_TARGET=target/<name> …      → eigener Zielordner unter kernel/ultar-kern: der übliche Kern bleibt, wie er ist
+#   KERN_KONSOLE=nur …               → nur der Testkern, mit IMG=1 auch das Testabbild (die A/B-Prüfung und die Gegenproben
+#                                      brauchen keinen zweiten)
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
@@ -39,29 +42,34 @@ esac
 # config's rustflags of the target are joined with this one, not replaced
 RETPOLINE=()
 case " ${KERN_FEATURES:-} " in *" retpoline "*) RETPOLINE=(--config 'target.x86_64-unknown-uefi.rustflags=["-Zretpoline"]') ;; esac
-EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
+ZIEL=${KERN_TARGET:-target}
+EFI=$ZIEL/x86_64-unknown-uefi/release/ultar-kern.efi
 # The test image starts a kernel of its own, with the console of the kernel tests (cargo feature `konsole`); it is
 # built first and kept under another name, so that $EFI is always the kernel without it.
-TESTKERN=target/konsole/ultar-kern.efi
-if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then KERN_KONSOLE=1; fi
-if [ "${KERN_KONSOLE:-0}" = 1 ]; then
+TESTKERN=$ZIEL/konsole/ultar-kern.efi
+if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then [ "${KERN_KONSOLE:-}" = nur ] || KERN_KONSOLE=1; fi
+[ -z "${KERN_TARGET:-}" ] || export CARGO_TARGET_DIR=$PWD/$ZIEL
+if [ "${KERN_KONSOLE:-0}" != 0 ]; then
   baupfad_cargo kernel/ultar-kern build --locked --release --features "${KERN_FEATURES:+$KERN_FEATURES }konsole" "${RETPOLINE[@]}"
-  mkdir -p target/konsole
+  mkdir -p "$ZIEL/konsole"
   cp --remove-destination "$EFI" "$TESTKERN"
   KONSOLE_TEST=1 bash ../../tools/release/check-kern-konsole.sh "$TESTKERN"
+  if [ "$KERN_KONSOLE" = nur ]; then ls -la "$TESTKERN"; [ "${IMG:-0}" = 1 ] || exit 0; fi
 fi
-baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
-ls -la "$EFI"
-# ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
-bash ../../tools/release/check-kern-ferntest.sh "$EFI"
-# geprüfter Start (OFFEN-PLAN 7.3a): Release-Kern ohne verity-labor; ein bestellter Laborkern wird als solcher gemeldet
-case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR=0 ;; esac
-VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
-# ohne die Konsole der Kernprüfungen (OFFEN-PLAN 3.7c)
-bash ../../tools/release/check-kern-konsole.sh "$EFI"
-# kein GPL-Code im Kern (DisplayLink-Treiber); ein bestellter Laborkern wird als solcher gemeldet
-case " ${KERN_FEATURES:-} " in *displaylink*) DISPLAYLINK_LABOR=1 ;; *) DISPLAYLINK_LABOR=0 ;; esac
-DISPLAYLINK_LABOR=$DISPLAYLINK_LABOR bash ../../tools/release/check-kern-gpl.sh "$EFI"
+if [ "${KERN_KONSOLE:-0}" != nur ]; then
+  baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
+  ls -la "$EFI"
+  # ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
+  bash ../../tools/release/check-kern-ferntest.sh "$EFI"
+  # geprüfter Start (OFFEN-PLAN 7.3a): Release-Kern ohne verity-labor; ein bestellter Laborkern wird als solcher gemeldet
+  case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR=0 ;; esac
+  VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
+  # ohne die Konsole der Kernprüfungen (OFFEN-PLAN 3.7c)
+  bash ../../tools/release/check-kern-konsole.sh "$EFI"
+  # kein GPL-Code im Kern (DisplayLink-Treiber); ein bestellter Laborkern wird als solcher gemeldet
+  case " ${KERN_FEATURES:-} " in *displaylink*) DISPLAYLINK_LABOR=1 ;; *) DISPLAYLINK_LABOR=0 ;; esac
+  DISPLAYLINK_LABOR=$DISPLAYLINK_LABOR bash ../../tools/release/check-kern-gpl.sh "$EFI"
+fi
 OUT=../../out; mkdir -p "$OUT"
 # KERN_ESP: another name for the test image (a kernel built with other features beside the usual one)
 ESP="$OUT/${KERN_ESP:-ultar-kern-esp.img}"

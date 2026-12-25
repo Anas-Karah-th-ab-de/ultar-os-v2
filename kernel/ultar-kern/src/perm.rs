@@ -173,10 +173,16 @@ fn exempt(path: &str) -> bool {
 }
 
 /// Files of the kernel's trees whose gate is a fixed mode, as on Linux: the raw hardware serials
-/// (`ident.rs`) are root's `0400`, like Linux' `/sys/class/dmi/id/product_serial`, and so is the record
-/// of the last kernel stop (`panik.rs`).
+/// (`ident.rs`) and the key of this machine's TPM (`efi/idkey.rs`) are root's `0400`, like Linux'
+/// `/sys/class/dmi/id/product_serial`, and so is the record of the last kernel stop (`panik.rs`).
 fn kernel_file(path: &str) -> Option<Attr> {
-    [crate::ident::PFAD, crate::panik::PFAD, crate::kernspeed::ENERGY_PATH].contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
+    let closed = [
+        crate::ident::PFAD,
+        crate::efi::idkey::PFAD,
+        crate::panik::PFAD,
+        crate::kernspeed::ENERGY_PATH,
+    ];
+    closed.contains(&path).then_some(Attr { mode: S_IFREG | 0o400, uid: 0, gid: 0 })
 }
 
 /// No mode is checked at `path`: the kernel's trees, except their files with a fixed mode.

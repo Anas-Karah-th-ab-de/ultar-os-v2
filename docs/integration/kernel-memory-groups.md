@@ -38,7 +38,7 @@ faster (numbers: Design, 9).
 | `user/forktest*.c/.h`, `tools/kern-test/fork-kopie.sh` | the tests of Design 12, on this kernel and on Linux |
 | `user/grenztest*.c/.h`, `user/Makefile`, `scripts/build-kern.sh` | the tests (130 checks and those of `anteile` and `listen`); `grenztest` and the reviewer's `ausbruch` are built and copied to the image |
 | `user/zelltest.h`, `tools/kern-test/attacks/ausbruch.c` | `R_ALL` is `0xff` now (the new right; `0x3ff` since R3-K1); nothing else |
-| `tools/kern-test/ci.sh` | step 6: `grenztest` with 512 MiB and 2 GiB (`GRENZ_MEM`, `GRENZ_LOG`); step 5p: `zuteilfehler.sh` |
+| `tools/kern-test/ci.sh` | gates `GRENZTEST` with 512 MiB and 2 GiB (`GRENZ_MEM`) and `ZUTEILFEHLER` |
 | `src/zuteilfehler.rs`, `src/shell.rs` (console command `zuteilfehler`), `src/percpu.rs` (`zuteilfehler`, `undo`), `Proc.zuteilfehler` | allocation failure injection for tests (2026-12-06, OFFEN-PLAN P4.5), see "Allocation failure injection" below |
 | `user/zuteiltest.c`, `tools/kern-test/zuteilfehler.sh` | the load run under injection and the test around it (`ZUTEILFEHLER: ALLES OK`) |
 
@@ -633,7 +633,7 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
 * **Who can switch it on.** Only the console of the test kernel (cargo feature `konsole`, since 23.12.2026); the shipped
   kernel has neither the console nor the command, no ring-3 code can reach it, and it only makes the marked
   processes' own calls fail.
-* **The test** (`tools/kern-test/zuteilfehler.sh`, step 5p of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
+* **The test** (`tools/kern-test/zuteilfehler.sh`, gate `ZUTEILFEHLER` of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
   `zuteiltest` (mmap with `MAP_POPULATE`, `mremap`, fork, posix_spawn, execve with 64 KiB of arguments, pipe, Unix
   stream and datagram pairs, UDP and TCP on the loopback, a 256 KiB file, memfd + shared mapping, a thread, epoll
   + eventfd, `/proc` files, `getdents64`, `readv`/`writev`) twice without injection, then with 1/9, 1/4 and 1/2

@@ -7,6 +7,10 @@
 # Needs: cryptsetup, sudo, mke2fs, debugfs, e2fsck, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# the mapping ultar-crypt-t is one for the whole computer: a gate of another runner on it waits (the lock is on the program
+# file, which every user may read)
+exec 7<"$(command -v cryptsetup)"
+flock -w 900 7 || { echo "UMGEBUNG: another gate of this computer has kept the LUKS test mapping for 15 minutes"; exit 75; }
 W="$(mktemp -d)"
 trap 'sudo -n cryptsetup close ultar-crypt-t 2>/dev/null || true; rm -rf "$W"' EXIT
 # a command that stops the script under `set -e` writes its own FAIL line (CI 21.12.2026: a missing TEMPO line
@@ -30,7 +34,7 @@ for wie in "AES-NI max,+smep,+smap" "software max,+smep,+smap,-aes,-sha-ni"; do
   sudo -n cryptsetup close ultar-crypt-t
   python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/luks.img"
   CPU=${wie#* } QARGS="-drive file=$W/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=300 \
-    timeout 600 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "/bin/crypttest $HEX" > "$W/log" 2>&1 || true
+    timeout 600 python3 tools/kern-test/qtest.py "${IMG:-out/ultar-kern-esp.img}" "/bin/crypttest $HEX" > "$W/log" 2>&1 || true
   grep -aq "CRYPTTEST: ALLES OK" "$W/log" || { echo "FAIL  CRYPTTEST"; grep -a "FEHLER\|ok  \|crypt" "$W/log" | tail -25; fail=1; }
   grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
   grep -aq "\[crypt\] /data: AES ${wie%% *}," "$W/log" || { echo "FAIL  the kernel did not take the cipher path ${wie%% *}: $(grep -am1 "\[crypt\] /data" "$W/log" || true)"; fail=1; }
@@ -47,12 +51,12 @@ done
 
 # 2) the start path: ultar-luks (static, as in the image) formats on the host, in the kernel
 # `ultar-luks unlock` asks on the console – first a wrong passphrase, then the right one.
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -q --target x86_64-unknown-linux-gnu -p ultar-luks
-TOOL=target/x86_64-unknown-linux-gnu/release/ultar-luks
+source tools/kern-test/gate-bin.sh; gate_bin CRYPTTEST "${CARGO_TARGET_DIR:-target}" -p ultar-luks -p ultar-unlock
+TOOL=$BIN/ultar-luks
 truncate -s 64M "$W/luks2.img"
 echo "$PASS" | "$TOOL" format "$W/luks2.img" "$W/plain.img" --test
 python3 tools/kern-test/gptimg.py "$W/disk2.img" "ultar-data:linux:$W/luks2.img"
-cp out/ultar-kern-esp.img "$W/esp.img"
+cp "${IMG:-out/ultar-kern-esp.img}" "$W/esp.img"
 # room for ultar-luks and ultar-unlock (about 10 MiB): the 64-MiB test start partition had 8 MiB left
 # (13.12., "Disk full" from mcopy); the compositor test client (7.6 MiB) is not needed here
 mdel -i "$W/esp.img" ::/bin/ultar-compositor-testclient 2>/dev/null || true
@@ -70,8 +74,7 @@ echo "ok    ultar-luks unlock: wrong passphrase refused, right one opens /data i
 
 # 3) the graphical unlock screen: ultar-unlock (static) draws on the framebuffer, the keys come
 # from the PS/2 keyboard (QEMU monitor sendkey): a wrong passphrase, then the right one.
-RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -q --target x86_64-unknown-linux-gnu -p ultar-unlock
-mcopy -o -i "$W/esp.img" target/x86_64-unknown-linux-gnu/release/ultar-unlock ::/bin/ultar-unlock
+mcopy -o -i "$W/esp.img" "$BIN/ultar-unlock" ::/bin/ultar-unlock
 dd if="$W/luks2.img" of="$W/disk2.img" bs=1M seek=1 conv=notrunc status=none
 keys() { # text -> monitor sendkey commands
   python3 -c 'import sys

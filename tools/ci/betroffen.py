@@ -30,50 +30,61 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ".github/workflows/ci.yml"
 
 # the output names; the workflow's jobs read needs.changes.outputs.<name>
 JOBS = ("test", "design", "static", "sign_chain", "supply_chain", "reproducible", "repro_image",
-        "kernel", "installer", "vmware", "apps_kern", "fuzz")
+        "kernel", "installer", "vmware", "apps_kern", "fuzz", "own")
 EVERY = frozenset(JOBS)
-# The system image built once on each of two runners and compared (jobs reproducible-image*, about an hour each): in
-# a pull request only when what shapes the image's build changes - the build and image scripts, the toolchain and the
-# dependencies, a crate's manifest or build script; content (rootfs, design, a crate's code) cannot make the build
-# unreproducible and is checked on main and in the nightly run. The kernel, the loader and six programs are built
-# twice on every crate or kernel change anyway (job reproducible).
+# The system image built once on each of two computers and compared (jobs reproducible-image*; the hosted one builds for 45
+# minutes): in a train only when what one computer cannot judge alone changes - the toolchain, its flags and the build root,
+# the packages of others (their C code and build scripts), a crate's own build script; every night with everything, and a
+# release needs green nights. What a change of the image's scripts or of code can break shows on one computer: the job
+# `reproducible` builds the kernel, the loader and six programs twice and, in a train, the steps of the image twice too
+# (OFFEN-PLAN 1.11; until 24.12.2026 every new dependency between two crates and every line of tools/vm started the two).
 REPRO_IMAGE = frozenset({"repro_image"})
 CONTENT = EVERY - REPRO_IMAGE
 QEMU = frozenset({"kernel", "installer", "vmware", "apps_kern"})
 # what a change inside a workspace crate can reach: its tests, the UI boards, the static core, the signing chain's
-# programs, the reproducible program build, the image of every QEMU job
-RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | QEMU
+# programs, the reproducible program build, the image of every QEMU job, the crates outside the workspace that build it
+RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible", "own"}) | QEMU
 
 # (area, patterns, jobs) - first match wins. A pattern ending in "/" is a folder, one with "*" a glob over the
 # whole path ("*" also matches "/"), anything else one file. "@crates" stands for the folders of the workspace
 # members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
 AREAS = (
-    # the selection itself and what every build reads
-    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh", "tools/ci/zug_bestanden.py",
-                  "tools/ci/letzter_erfolg.py", "tools/ci/bau-rechner.sh"], EVERY),
+    # the selection itself; ci.yml: the jobs whose lines differ when the old one is readable (workflow_jobs)
+    ("workflow", [WORKFLOW, "tools/ci/betroffen.py", "tools/ci/umgebung.sh"], EVERY),
+    # the pieces of the jobs, each with its own test in `gate`; what they decide about main's jobs no job can show
+    ("ci-tests", ["tools/ci/test-*.sh", "tools/ci/zug_bestanden.py", "tools/ci/letzter_erfolg.py", "tools/ci/stabilitaet.py",
+                  "tools/ci/minuten.py", "tools/ci/binaerdateien.py", "tools/ci/binaerdateien.sha256", "tools/ci/unsafe*", "tools/ci/testdeckung.py",
+                  "tools/kern-test/tore_test.py",
+                  "tools/kern-test/test-vorbau.sh", "tools/kern-test/gegenprobe.py", "tools/kern-test/gegenproben.toml"], frozenset()),
+    ("ci-qemu", ["tools/ci/bestanden.sh", "tools/ci/protokolle.sh", "tools/ci/kern-teile.sh", "tools/ci/nachweise.py",
+                 "tools/ci/reste-beenden.sh"], QEMU),
+    ("ci-build", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
+    ("ci-test", ["tools/ci/testlauf.sh"], frozenset({"test"})),
+    # Cargo.toml and Cargo.lock: narrowed by what differs in them (selection)
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
-               "tools/release/VERSION"], EVERY),
+               "tools/release/VERSION", "scripts/baupfad.sh"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
     ("rootfs", ["rootfs/"], CONTENT),
-    # docs/ui/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh in ci.sh), static_checks.py
-    ("ui-docs", ["docs/ui/"], frozenset({"test", "design", "kernel"})),
+    # docs/ui/CLICKS.md and ICONS.md: ultar-desktop tests (also through ui-regress.sh, in the job test), static_checks.py
+    ("ui-docs", ["docs/ui/"], frozenset({"test", "design"})),
     # the boards' manifests: design-conformance and the conformance tests of the crates
     ("design-boards", ["design/conformance/"], frozenset({"design", "test"})),
     # tokens, boards and their generated lists (Markdown too): the toolkit compiles them into every program
-    ("design", ["design/"], CONTENT),
+    ("design", ["design/"], RUST),
     # read by no job but gate; other workflows have their own triggers
     ("docs", ["docs/", "*.md", "tools/release/site/", "tools/release/site-src/", "tools/doku-check.py",
               ".gitignore", ".github/dependabot.yml", ".github/workflows/"], frozenset()),
     # ultar-check: gate, its own tests and the size budgets of the static job; no crate depends on it
     ("rules", ["tools/ultar-check/", "tools/check-baseline.toml", "tools/check-layers.toml", "tools/budgets.toml"],
      frozenset({"test", "static"})),
-    ("supply-chain", ["deny.toml"], frozenset({"supply_chain"})),
+    ("supply-chain", ["deny.toml", "tools/ci/laufzeit_sbom.py", "tools/ci/paket_sbom.py"], frozenset({"supply_chain"})),
     # also writes the licence texts of the image (tools/vm/make-vmware.sh)
     ("licence texts", ["tools/ci/lieferkette.py", "tools/ci/fremdbestandteile.toml"],
-     frozenset({"supply_chain", "vmware"}) | REPRO_IMAGE),
+     frozenset({"supply_chain", "vmware", "reproducible"})),
     ("reproducible", ["tools/ci/reproduzierbar.sh", "tools/ci/bau-wurzel.sh"], frozenset({"reproducible"}) | REPRO_IMAGE),
     ("design-tools", ["tools/design-conformance/"], frozenset({"design"})),
     ("signd", ["server/ultar-signd/"], frozenset({"sign_chain"})),
@@ -83,7 +94,7 @@ AREAS = (
     ("kernel", ["kernel/", "drivers/", "scripts/build-kern.sh", "scripts/build-loader.sh"],
      QEMU | {"test", "reproducible"}),
     # the partition table of every image (make-vmware.sh, sign-chain-staging.sh)
-    ("image-tools", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain"} | REPRO_IMAGE),
+    ("image-tools", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "reproducible"}),
     # the QEMU scripts
     ("kern-test", ["tools/kern-test/"], QEMU | {"sign_chain"}),
     # the fuzz targets, their harness and script (own workspace, built by no other job)
@@ -91,19 +102,50 @@ AREAS = (
     # the comparison with Ubuntu and the attack-test prompt: read by no job here; own workflow vergleich.yml
     ("angriffstest", ["tools/angriffstest/"], frozenset()),
     # ultar-init and ultar-mobile tests read make-vmware.sh and system-apps.sh; sign-chain-staging.sh vmware-vm.py
-    ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain"} | REPRO_IMAGE),
+    ("vm", ["tools/vm/"], QEMU | {"test", "sign_chain", "reproducible"}),
     # the spelling dictionaries: fetched by tools/vm/make-vmware.sh into the image (apps/ultar-office/src/spell.rs)
-    ("spelling", ["tools/rechtschreibung/"], frozenset({"vmware"}) | REPRO_IMAGE),
+    ("spelling", ["tools/rechtschreibung/"], frozenset({"vmware", "reproducible"})),
+    # the delivery (24.12.2026: until then every file of it counted as unknown and started every job, OFFEN-PLAN 1.11). The
+    # checks of a built kernel and loader run in every build; esp-park.py makes the disks of ab-test.sh and installer-e2e.sh;
+    # apps.list and catalog/ are read by tests of ultar-desktop, ultar-store and ultar-installer-ui
+    ("release-checks", ["tools/release/check-kern-*.sh", "tools/release/check-loader.sh"], QEMU | {"sign_chain", "reproducible"}),
+    ("release-disk", ["tools/release/esp-park.py"], frozenset({"kernel", "installer", "sign_chain"})),
+    ("release", ["tools/release/"], frozenset({"sign_chain", "test"})),
+    ("secureboot", ["tools/secureboot/"], frozenset({"sign_chain", "kernel"})),
+    # the Linux area of FOREIGN-APP-KERN (vorbau.sh fremdbereich); write-component.sh in component-e2e.sh; gate has their tests
+    ("foreign", ["tools/foreign/"], frozenset({"kernel", "sign_chain"})),
+    # recipes: the licence list; apps/ultar-web/tests/engine_choice.rs
+    ("package recipes", ["tools/ultar-paketbau/"], frozenset({"supply_chain", "test", "own"})),
+    ("browser engine", ["external/wpe-host/"], frozenset({"supply_chain", "own"})),
+    # the server and its test with the device's client; the list of what the job `own` tests
+    ("server", ["server/ultraos-server/", "server/cloud-e2e/", "tools/ci/eigene-kisten.sh"], frozenset({"own"})),
+    # its crates host/ and pick/ are workspace members (area crate); tests read their manifest and texts
+    ("office", ["external/ibis-office/"], frozenset({"test"})),
+    ("werkstatt", ["tools/werkstatt/"], frozenset({"test"})),
+    # vorbereiten.py makes the disks of the installer job's device spec (G1=1)
+    ("device check", ["tools/geraet-lebenszyklus/"], frozenset({"installer"})),
+    # what the image and the programs carry
+    ("assets", ["assets/"], RUST | {"supply_chain"}),
+    ("models", ["ocr/"], QEMU | {"supply_chain", "reproducible"}),
+    ("image parts", ["scripts/font-packs.sh", "scripts/locale-packs.sh"], frozenset({"test", "vmware", "reproducible"})),
+    ("busybox", ["scripts/static-busybox.sh"], QEMU | {"reproducible"}),
+    ("linking", ["scripts/statisch-linken.sh", "scripts/statisch-linken-aarch64.sh"], EVERY),
+    ("licence", ["LICENSE"], frozenset({"supply_chain", "vmware"})),
+    # run by hand, at a device, in the delivery or in a workflow of their own: no job of this workflow starts or reads them
+    # (looked up on 24.12.2026 with `git grep`; the sources of a shipped program never belong here)
+    ("by hand", [".github/CODEOWNERS", "tools/ui-e2e/", "tools/ultar-flash/",
+                 "tools/remote/", "tools/ultar-web-br/", "tools/android-fp/", "tools/android-gnss/", "tools/verbund-chaos/",
+                 "tools/pc/", "tools/bios-fern/", "tools/audio/", "tools/entwickler/", "tools/helfer/", "tools/npu/", "tools/agent/",
+                 "tools/windec/", "tools/doku-bilder/", "tools/face/", "tools/geraet-netz/", "tools/render/", "tools/testinit/",
+                 "tools/treiber-werkstatt/", "tools/uctl/", "tools/ui-bench/", "tools/*.c", "tools/zellen-test.sh", "tools/llm-modelpack.sh",
+                 "scripts/agent-stub.py", "scripts/brand-assets.py", "scripts/build-npu-dienste.sh", "scripts/build-ultar-llm-*.sh",
+                 "scripts/build-ultar-web.sh", "scripts/make-compat.sh", "scripts/make-kern-usb.sh", "scripts/package-*.sh",
+                 "scripts/release-stub.py", "scripts/wsl-x11.py"], frozenset()),
 )
 
 # A change in a crate the fuzz targets build also runs the job `fuzz`, whatever its area: the path dependencies of
-# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src compiles by #[path].
+# tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern compiles by #[path] (kernel_includes).
 FUZZ_DIR = "tools/fuzz"
-FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/", "kernel/ultar-kern/src/le.rs",
-                 "kernel/ultar-kern/src/drivers/gen_xhci/hid.rs", "kernel/ultar-kern/src/rtnl.rs",
-                 "kernel/ultar-kern/src/genl.rs", "kernel/ultar-kern/src/groups/share.rs", "kernel/ultar-kern/src/devnum.rs",
-                 "kernel/ultar-kern/src/rlimit/regel.rs", "kernel/ultar-kern/src/sockopt.rs",
-                 "kernel/ultar-kern/src/isolation/userns.rs")
 
 
 # The QEMU jobs that build only a part of the workspace: the packages their script names (`-p <name>`), with the
@@ -113,10 +155,12 @@ FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/",
 # vmware (the whole image) keep every crate. Read from the scripts on every run, so a package a script starts to build
 # is followed at once; a name that is no workspace package, or any error, runs the job (fail open).
 PARTIAL_QEMU = {
-    "apps_kern": ("tools/kern-test/apps-e2e.sh", True, ("kernel/ultar-kern/",)),
-    "installer": ("tools/kern-test/installer-e2e.sh", False, ("kernel/ultar-kern/", "kernel/ultar-loader/")),
+    "apps_kern": (("tools/kern-test/apps-e2e.sh", "tools/kern-test/apps-funktion.sh"), True, ("kernel/ultar-kern/",)),
+    "installer": (("tools/kern-test/installer-e2e.sh",), False, ("kernel/ultar-kern/", "kernel/ultar-loader/")),
 }
 SYSTEM_APPS = "tools/vm/system-apps.sh"
+# the crates of tools/ci/eigene-kisten.sh (job `own`): a manifest of their own or a package with other features
+OWN_LIST = "tools/ci/eigene-kisten.sh"
 
 
 def crate_dirs():
@@ -124,8 +168,26 @@ def crate_dirs():
     return sorted({m.rstrip("/") + "/" for m in members}, key=len, reverse=True)
 
 
+def kernel_includes():
+    """The kernel's sources tools/fuzz/kern compiles by #[path], each with the folder of its submodules."""
+    out = set()
+    for source in sorted((ROOT / FUZZ_DIR / "kern/src").glob("*.rs")):
+        text = source.read_text()
+        for m in re.finditer(r'#\[path = "[./]*(kernel/ultar-kern/src[^"]*)"\]', text):
+            if (ROOT / m[1]).is_dir():            # a folder: the modules named in the braces that follow
+                block = text[text.index("{", m.end()):]
+                out |= {f"{m[1]}/{name}.rs" for name in re.findall(r"\bmod (\w+);", block[:block.index("}")])}
+            else:
+                out.add(m[1])
+    for file in map(Path, tuple(out)):
+        folder = file.parent if file.name == "mod.rs" else file.with_suffix("")
+        if (ROOT / folder).is_dir():
+            out.add(folder.as_posix() + "/")
+    return tuple(sorted(out))
+
+
 def fuzzed_dirs():
-    """Folders (ending in "/") of every crate the fuzz targets build, and FUZZ_INCLUDES."""
+    """Folders (ending in "/") of every crate the fuzz targets build, and kernel_includes."""
     seen, todo = set(), [ROOT / FUZZ_DIR]
     while todo:
         folder = todo.pop().resolve()
@@ -137,7 +199,7 @@ def fuzzed_dirs():
         for table in ("dependencies", "build-dependencies"):
             todo += [folder / d["path"] for d in manifest.get(table, {}).values() if isinstance(d, dict) and "path" in d]
         todo += [folder / m for m in manifest.get("workspace", {}).get("members", [])]
-    return tuple(sorted(seen)) + FUZZ_INCLUDES
+    return tuple(sorted(seen)) + kernel_includes()
 
 
 def package_dirs(crates):
@@ -191,25 +253,89 @@ def script_packages(script, with_apps):
     return names
 
 
+def own_crates():
+    """[(manifest or None, package or None)] of OWN_LIST: what the job `own` tests."""
+    lines = re.findall(r"^[a-z][\w-]* +(?:--manifest-path (\S+)/Cargo\.toml|-p ([\w-]+))", (ROOT / OWN_LIST).read_text(), re.M)
+    if not lines:
+        raise LookupError(f"{OWN_LIST}: names nothing")
+    return [(folder or None, name or None) for folder, name in lines]
+
+
 def partial_closures(crates):
-    """{job: folders it builds} for PARTIAL_QEMU; raises on a package that is no workspace member."""
+    """{job: folders it builds} for PARTIAL_QEMU and the job `own`; raises on a package that is no workspace member."""
     dirs = package_dirs(crates)
-    out = {}
-    for job, (script, with_apps, extra) in PARTIAL_QEMU.items():
-        names = script_packages(script, with_apps)
-        unknown = sorted(n for n in names if n not in dirs)
-        if not names or unknown:
-            raise LookupError(f"{script}: no workspace package {unknown or 'named'}")
+    out = {"own": tuple(sorted(closure([folder or dirs[name] for folder, name in own_crates()])))}
+    for job, (scripts, with_apps, extra) in PARTIAL_QEMU.items():
+        names = set()
+        for script in scripts:
+            of_it = script_packages(script, with_apps)
+            unknown = sorted(n for n in of_it if n not in dirs)
+            if not of_it or unknown:
+                raise LookupError(f"{script}: no workspace package {unknown or 'named'}")
+            names |= of_it
         out[job] = tuple(sorted(closure([dirs[n] for n in names] + list(extra))))
     return out
+
+
+def old_text(base, path):
+    return subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:{path}"], capture_output=True, check=True).stdout.decode("utf-8")
+
+
+# job of ci.yml -> the output that starts it. gate and result run always; `changes` decides over all the others
+WORKFLOW_JOBS = {
+    "gate": None, "result": None, "sign-chain-staging": "sign_chain", "test": "test", "supply-chain": "supply_chain",
+    "reproducible": "reproducible", "reproducible-image": "repro_image", "reproducible-image-compare": "repro_image",
+    "design-conformance": "design", "static-aarch64": "static", "kernel-teile": "kernel", "kernel": "kernel",
+    "installer": "installer", "vmware-input": "vmware", "apps-kern": "apps_kern", "fuzz": "fuzz", "own-crates": "own",
+}
+
+
+def workflow_blocks(text):
+    """{job: its lines}, comments and empty lines left out; under "" what stands before the first job."""
+    out, name = {"": []}, ""
+    for line in text.splitlines():
+        m = re.match(r"  ([A-Za-z][\w-]*):\s*(#.*)?$", line)
+        if m and "jobs:" in out[""]:
+            name = m.group(1)
+            out[name] = []
+        elif line.strip() and not line.lstrip().startswith("#"):
+            out[name].append(line.rstrip())
+    return out
+
+
+def workflow_jobs(old, new):
+    """{output: job of ci.yml} for the jobs whose lines differ between two versions of it; None: every job (its head, the
+    job `changes` or a job this table does not know differs)."""
+    a, b = workflow_blocks(old), workflow_blocks(new)
+    differ = {j for j in set(a) | set(b) if a.get(j) != b.get(j)}
+    if differ - set(WORKFLOW_JOBS):
+        return None
+    return {WORKFLOW_JOBS[j]: j for j in sorted(differ) if WORKFLOW_JOBS[j]}
+
+
+def foreign_packages(text):
+    """The packages of others in a Cargo.lock: name, version and checksum."""
+    return {(q["name"], q["version"], q.get("checksum", "")) for q in tomllib.loads(text).get("package", []) if q.get("source")}
+
+
+def manifest_shapes_build(old, new):
+    """The root Cargo.toml changed more than its lists of crates: profiles, patches, lints, the edition or the features of a
+    package of others. (A new crate or a new path between two crates is judged by the crates it reaches.)"""
+    def rest(text):
+        t = tomllib.loads(text)
+        w = dict(t.get("workspace", {}))
+        w["dependencies"] = {k: v for k, v in w.get("dependencies", {}).items() if not (isinstance(v, dict) and "path" in v)}
+        for lists in ("members", "exclude", "default-members"):
+            w.pop(lists, None)
+        return {**t, "workspace": w}
+    return rest(old) != rest(new)
 
 
 def lock_members(base, crates):
     """Folders of the workspace members a change of Cargo.lock reaches: the packages whose entry differs, and every
     package that depends on one of them, followed up to the members. Raises when the old lock is not readable or a
     reached package without source is no member (then every job runs)."""
-    old = subprocess.run(["git", "-C", str(ROOT), "show", f"{base}:Cargo.lock"], capture_output=True,
-                         check=True).stdout.decode("utf-8")
+    old = old_text(base, "Cargo.lock")
 
     def entries(text):
         return {(q["name"], q["version"], q.get("source", "")): q for q in tomllib.loads(text).get("package", [])}
@@ -251,7 +377,7 @@ def area_of(path, crates, fuzzed=()):
             if name == "docs":
                 return name, jobs
             if name == "crate" and path.endswith("/Cargo.toml"):
-                return name, jobs | {"supply_chain"} | REPRO_IMAGE | fuzz
+                return name, jobs | {"supply_chain"} | fuzz
             if name == "crate" and path.endswith("/build.rs"):
                 return name, jobs | REPRO_IMAGE | fuzz
             return name, jobs | fuzz
@@ -366,53 +492,86 @@ def everything(reason):
 CASES = (
     ("#66 website and docs", ["docs/STAND.md", "docs/homepage/x.png", "tools/release/site/de/index.html",
                               "tools/release/site-src/pages.py"], set()),
-    ("#71 VMware script", ["tools/vm/make-vmware.sh"], QEMU | {"test", "sign_chain", "repro_image"}),
+    ("#71 VMware script", ["tools/vm/make-vmware.sh"], QEMU | {"test", "sign_chain", "reproducible"}),
     ("#56 kernel with baseline", ["docs/OFFEN-PLAN.md", "kernel/ultar-kern/src/main.rs", "tools/check-baseline.toml"],
      QEMU | {"test", "reproducible", "static"}),
     ("#49 Dependabot lock file", ["Cargo.lock"], EVERY),
     ("#68 test guide and QEMU script", ["docs/HARDWARE-TESTANLEITUNG.md", "tools/kern-test/apps-e2e.sh"],
      QEMU | {"sign_chain"}),
     ("app source", ["apps/ultar-sheet/src/lib.rs"], RUST),
-    ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain", "repro_image"}),
+    ("app manifest", ["apps/ultar-sheet/Cargo.toml"], RUST | {"supply_chain"}),
     ("build script of a crate", ["platform/ultar-ui/build.rs"], RUST | {"repro_image"}),
     ("README in a crate", ["apps/ultar-sheet/README.md"], set()),
     ("README in the image", ["rootfs/etc/ultar/trusted-keys/README.md"], CONTENT),
-    ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design", "kernel"}),
+    ("UI click list", ["docs/ui/CLICKS.md"], {"test", "design"}),
     ("design tool", ["tools/design-conformance/static_checks.py"], {"design"}),
     ("other workflow", [".github/workflows/ui-budgets.yml"], set()),
+    ("faults of the weekly counter-check", ["tools/kern-test/gegenproben.toml"], set()),
     ("this workflow", [".github/workflows/ci.yml"], EVERY),
     ("this script", ["tools/ci/betroffen.py"], EVERY),
     ("supply-chain rules", ["deny.toml"], {"supply_chain"}),
-    ("licence texts of the image", ["tools/ci/fremdbestandteile.toml"], {"supply_chain", "vmware", "repro_image"}),
+    ("licence texts of the image", ["tools/ci/fremdbestandteile.toml"], {"supply_chain", "vmware", "reproducible"}),
     ("build root of the image", ["tools/ci/bau-wurzel.sh"], {"reproducible", "repro_image"}),
     ("reproducibility check", ["tools/ci/reproduzierbar.sh"], {"reproducible", "repro_image"}),
-    ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "repro_image"}),
+    ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "reproducible"}),
     ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),
+    ("server and its test", ["server/ultraos-server/src/main.rs", "server/cloud-e2e/Cargo.lock"], {"own"}),
+    ("host of the browser engine", ["external/wpe-host/src/host.rs"], {"supply_chain", "own"}),
     ("crate inside tools/kern-test", ["tools/kern-test/ab-agent/src/main.rs"], RUST),
-    ("unknown folder", ["assets/fonts/x.ttf"], EVERY),
-    ("design tokens", ["design/tokens.toml"], CONTENT),
-    ("Markdown under design", ["design/boards/CLICKS.md"], CONTENT),
+    ("unknown folder", ["neu/x.txt"], EVERY),
+    ("font of the image", ["assets/fonts/x.ttf"], RUST | {"supply_chain"}),
+    ("store catalogue", ["tools/release/catalog/office-suite.toml"], {"sign_chain", "test"}),
+    ("check of a built kernel", ["tools/release/check-kern-gpl.sh"], QEMU | {"sign_chain", "reproducible"}),
+    ("device check and its measurements", ["tools/geraet-lebenszyklus/auftrag.sh", "tools/geraet-netz/netz-geraet.sh"], {"installer"}),
+    ("a tool for devices", ["tools/uinject.c", "tools/entwickler/qemu-dev.sh"], set()),
+    ("design tokens", ["design/tokens.toml"], RUST),
+    ("Markdown under design", ["design/boards/CLICKS.md"], RUST),
     ("board manifest", ["design/conformance/states.tsv"], {"design", "test"}),
     ("nothing changed", [], set()),
     ("fuzz harness", ["tools/fuzz/src/ext4.rs", "tools/fuzz/run.sh"], {"fuzz"}),
     ("fuzzed kernel driver", ["drivers/kernel/exfat/src/lib.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("fuzzed crate", ["system/core/ultar-verity/src/area.rs"], RUST | {"fuzz"}),
     ("kernel ext4 (compiled by the fuzzer)", ["kernel/ultar-kern/src/ext4/spool.rs"], QEMU | {"test", "reproducible", "fuzz"}),
+    ("kernel rules tested on the host", ["kernel/ultar-kern/src/isolation/userns.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("loader", ["kernel/ultar-loader/src/disk.rs"], QEMU | {"test", "reproducible", "fuzz"}),
     ("kernel driver not fuzzed", ["drivers/kernel/iommu/src/lib.rs"], QEMU | {"test", "reproducible"}),
     ("README in a fuzzed crate", ["drivers/kernel/ntfs/testdata/README.md"], set()),
     ("test volume of a fuzz target", ["drivers/kernel/ntfs/testdata/testfs1"], QEMU | {"test", "reproducible", "fuzz"}),
-    ("result cache of the QEMU jobs", ["tools/ci/bestanden.sh"], EVERY),
-    ("base per job", ["tools/ci/letzter_erfolg.py"], EVERY),
-    ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "repro_image"}),
+    ("result cache of the QEMU jobs", ["tools/ci/bestanden.sh"], QEMU),
+    ("base per job", ["tools/ci/letzter_erfolg.py"], set()),
+    ("test of a CI script", ["tools/ci/test-umgebung.sh"], set()),
+    ("test programs side by side", ["tools/ci/testlauf.sh"], {"test"}),
+    ("computer of the build jobs", ["tools/ci/bau-rechner.sh"], EVERY - QEMU),
+    ("the fixed build path", ["scripts/baupfad.sh"], EVERY),
+    ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "reproducible"}),
+)
+
+# (change, old text, new text of ci.yml, the outputs it starts); None: every job
+WF = "on: push\njobs:\n  gate:\n    a: 1\n  changes:\n    b: 1\n  test:\n    c: 1\n  kernel-teile:\n    d: 1\n"
+WORKFLOW_CASES = (
+    ("one job", WF, WF.replace("c: 1", "c: 2"), {"test"}),
+    ("a comment", WF, WF.replace("    c: 1", "    # why\n    c: 1"), set()),
+    ("two jobs", WF, WF.replace("c: 1", "c: 2").replace("d: 1", "d: 2"), {"test", "kernel"}),
+    ("a job that always runs", WF, WF.replace("a: 1", "a: 2"), set()),
+    ("the selection", WF, WF.replace("b: 1", "b: 2"), None),
+    ("the head", WF, WF.replace("on: push", "on: [push]"), None),
+    ("a job nobody knows", WF, WF + "  neu:\n    e: 1\n", None),
+    ("a job that is gone", WF, WF.replace("  test:\n    c: 1\n", ""), {"test"}),
+)
+MANIFEST = '[workspace]\nmembers = ["a"]\n[workspace.dependencies]\nb = { path = "b" }\nserde = "1"\n[profile.release]\nlto = true\n'
+MANIFEST_CASES = (
+    ("a new crate", MANIFEST.replace('["a"]', '["a", "c"]').replace("serde", 'c = { path = "c" }\nserde'), False),
+    ("a package of others", MANIFEST.replace('"1"', '{ version = "1", features = ["rc"] }'), True),
+    ("the profile", MANIFEST.replace("true", '"thin"'), True),
 )
 
 # With the partial QEMU jobs (PARTIAL_QEMU): a crate only the phone or the office build runs neither the app job nor
 # the installer; a system app runs the app job, not the installer; what every image starts runs both.
 PARTIAL_CASES = (
-    ("phone-only app (doc)", ["apps/ultar-doc/src/lib.rs"], RUST - {"apps_kern", "installer"}),
-    ("system app (editor)", ["apps/ultar-editor/src/lib.rs"], RUST - {"installer"}),
-    ("init (every image)", ["system/core/ultar-init/src/main.rs"], RUST),
+    ("phone-only app (doc)", ["apps/ultar-doc/src/lib.rs"], RUST - {"apps_kern", "installer", "own"}),
+    ("system app (editor)", ["apps/ultar-editor/src/lib.rs"], RUST - {"installer", "own"}),
+    ("browser (its engine is outside)", ["apps/ultar-web/src/ipc/mod.rs"], RUST - {"installer"}),
+    ("init (every image)", ["system/core/ultar-init/src/main.rs"], RUST - {"own"}),
     ("kernel stays whole", ["kernel/ultar-kern/src/main.rs"], QEMU | {"test", "reproducible"}),
     ("QEMU script stays whole", ["tools/kern-test/apps-e2e.sh"], QEMU | {"sign_chain"}),
 )
@@ -437,7 +596,7 @@ def selftest(crates, fuzzed):
         print(f"FAIL  partial QEMU jobs: {type(e).__name__}: {e}")
         return 1
     for job, dirs in partial.items():             # what the scripts build is there and is a real part
-        script = PARTIAL_QEMU[job][0]
+        script = " and ".join(PARTIAL_QEMU[job][0]) if job in PARTIAL_QEMU else OWN_LIST
         if not any(d.startswith(("apps/", "system/", "platform/")) for d in dirs):
             bad += 1
             print(f"FAIL  {job}: {script} builds no crate the table knows")
@@ -462,6 +621,20 @@ def selftest(crates, fuzzed):
         wrong = got is not None if has is None else got is None or set(has) - set(got) or set(hasnot) & set(got)
         bad += bool(wrong)
         print(f"{'FAIL ' if wrong else 'ok   '} tests, {name}: {'the workspace' if got is None else f'{len(got)} packages'}")
+    for name, old, new, want in WORKFLOW_CASES:
+        got = workflow_jobs(old, new)
+        wrong = got is not None if want is None else got is None or set(got) != want
+        bad += bool(wrong)
+        print(f"{'FAIL ' if wrong else 'ok   '} ci.yml, {name}: {'every job' if got is None else sorted(got)}")
+    real = workflow_blocks((ROOT / WORKFLOW).read_text())
+    unknown = set(real) - set(WORKFLOW_JOBS) - {"", "changes"}
+    if unknown or set(WORKFLOW_JOBS) - set(real):
+        bad += 1
+        print(f"FAIL  WORKFLOW_JOBS and ci.yml: {sorted(unknown | (set(WORKFLOW_JOBS) - set(real)))}")
+    for name, new, want in MANIFEST_CASES:
+        got = manifest_shapes_build(MANIFEST, new)
+        bad += got != want
+        print(f"{'ok   ' if got == want else 'FAIL '} Cargo.toml, {name}: {'the build' if got else 'its lists'}")
     left = set(without_passed(everything("t"), {"fuzz": "U", "test": "U"}))
     if left != EVERY - {"fuzz", "test"}:
         bad += 1
@@ -571,6 +744,20 @@ def selection(base, crates, fuzzed, partial):
     if members is not None:
         extra["supply_chain"] = ["cargo: Cargo.lock"]
         headline += f"; Cargo.lock reaches {len(members)} crate(s)"
+        new = foreign_packages((ROOT / "Cargo.lock").read_text()) ^ foreign_packages(old_text(base, "Cargo.lock"))
+        if new:
+            extra["repro_image"] = [f"packages of others: {', '.join(sorted({n for n, _v, _c in new})[:4])}"]
+    if WORKFLOW in paths:
+        jobs = workflow_jobs(old_text(base, WORKFLOW), (ROOT / WORKFLOW).read_text())
+        if jobs is not None:
+            paths = [p for p in paths if p != WORKFLOW]
+            headline += f"; ci.yml differs in {', '.join(jobs.values()) or 'no job that has to run'}"
+            for output, job in jobs.items():
+                extra.setdefault(output, []).append(f"workflow: job {job}")
+    if "Cargo.toml" in paths and not manifest_shapes_build(old_text(base, "Cargo.toml"), (ROOT / "Cargo.toml").read_text()):
+        paths = [p for p in paths if p != "Cargo.toml"]
+        for output in EVERY - REPRO_IMAGE - {"fuzz"}:
+            extra.setdefault(output, []).append("cargo: Cargo.toml (its lists of crates)")
     why = choose(paths, crates, fuzzed, partial)
     for job, reasons in extra.items():
         why.setdefault(job, []).extend(reasons)

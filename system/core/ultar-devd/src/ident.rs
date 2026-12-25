@@ -1,9 +1,9 @@
 //! `devices.identity`: the device code, the KM serial number and the result of the hardware
 //! anchor check (docs/DEVICE-IDENTITY.md §12). The boot step `ultar-ident publish` writes them
-//! to [`ultar_ident::RUN_DIR`]; the serial number comes from the factory
-//! ([`ultar_ident::SERIAL_FILE`]). Apps run in cells that see only `/usr`, so Settings and the
-//! phone ask this service. Who may ask is decided by the bus policy alone (`devices.identity`
-//! for `app.settings` and `app.phone`); the broker refuses every other caller.
+//! to [`ultar_ident::RUN_DIR`], the serial number only when the manufacturer's certificate holds.
+//! Apps run in cells that see only `/usr`, so Settings and the phone ask this service. Who may ask
+//! is decided by the bus policy alone (`devices.identity` for `app.settings` and `app.phone`); the
+//! broker refuses every other caller.
 //!
 //! Only checked values leave the service: a missing, damaged, oversized or special file (a
 //! FIFO would block the service) is "not available", never an error.
@@ -25,7 +25,7 @@ pub fn read(root: &Path) -> DeviceIdentityReply {
         code: read_line(&run.join(ultar_ident::CODE_FILE))
             .and_then(|t| DeviceCode::parse(&t))
             .map(|c| c.to_string()),
-        serial: read_line(&under_root(ultar_ident::SERIAL_FILE))
+        serial: read_line(&run.join(ultar_ident::SERIAL_FILE))
             .and_then(|t| SerialNumber::parse(&t))
             .map(|s| s.to_string()),
         hardware_changed: read_line(&run.join(ultar_ident::ANCHOR_STATE_FILE))
@@ -86,7 +86,7 @@ mod tests {
 
     const CODE: &str = "/run/ultar/ident/code";
     const ANCHORS: &str = "/run/ultar/ident/anchors";
-    const SERIAL: &str = "/etc/ultar/serial";
+    const SERIAL: &str = "/run/ultar/ident/serial";
 
     fn sample_code() -> String {
         DeviceCode::of(&ultar_ident::Secret::from_bytes([7; 32])).to_string()
@@ -101,7 +101,7 @@ mod tests {
         let run = Path::new(ultar_ident::RUN_DIR);
         assert_eq!(run.join(ultar_ident::CODE_FILE), Path::new(CODE));
         assert_eq!(run.join(ultar_ident::ANCHOR_STATE_FILE), Path::new(ANCHORS));
-        assert_eq!(ultar_ident::SERIAL_FILE, SERIAL);
+        assert_eq!(run.join(ultar_ident::SERIAL_FILE), Path::new(SERIAL));
     }
 
     #[test]

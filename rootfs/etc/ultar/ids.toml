@@ -193,8 +193,8 @@ userfiles = 836
 # The relay token of the Ultar account (/data/ultar/account-relay, 0750/0640 accountd:accountrelay):
 # written by the account service after sign-in, read by the mesh service for the Verbund relay.
 accountrelay = 838
-# The installation secret of the device identity (/data/ultar/ident/secret, 0640 root:ident, folder
-# 0750; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
+# The installation secret of the device identity (this start's copy /run/ultar/ident/secret, 0640
+# root:ident; docs/DEVICE-IDENTITY.md §12): written by the boot step `ident` (ultar-ident publish), read
 # by the launcher, which hands each app its own per-app id derived from it. Nobody else.
 ident = 849
 

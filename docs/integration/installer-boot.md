@@ -23,8 +23,8 @@ Kernel (`kernel/ultar-kern/src/rawpart.rs`, `fs.rs`, `perm.rs`, `syscall.rs`, `p
 - Open needs the right `raw_device` **and** the installer's identity (euid 840 or group 840); root without the
   group is refused. The target disks are never mounted in installer mode (only the medium's file systems).
 - Session: a marker line `session=init` makes the kernel start ultar-init with `/proc/cmdline` =
-  `ultar.profile=installer` (new file); `session=console` gives the kernel console (tests);
-  without a line the kernel says that it has no installer of its own and the console follows (until 05.12.2026
+  `ultar.profile=installer` (new file); `session=console` gives the kernel console (only a test kernel has one, since 23.12.2026);
+  without a line the kernel says that it has no installer of its own; the two keys restart and power off follow (until 05.12.2026
   the kernel's own installer ran here).
 - Test `tools/kern-test/installer-disk.sh` + `user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in `ci.sh`):
   normal start with two disks has no nodes and no profile; installer start has exactly one target, the medium
@@ -166,7 +166,7 @@ name under `disk`. It is a **test tool**: no product image carries it, people in
 no compositor, no bus. Lines: `[install-headless] step=…`, `written N %`, `installed: A/B layout, 7
 partitions, slot A active` or `failed: …` (each line one write, never a value from the spec). The kernel's own
 installer is gone (05.12.2026, `docs/architecture/kern-altlast-3.7.md` section 6): a medium without a
-`session=` line gets a line on the console and the kernel console. `tools/vm/make-vmware.sh` (the machine with a
+`session=` line gets a line on the screen that says so, then the two keys restart and power off (a test kernel: its console). `tools/vm/make-vmware.sh` (the machine with a
 preset account) runs `ultar-install-headless` on the build computer, straight into the disk file.
 
 ## Behaviour and limits
@@ -177,8 +177,8 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    marker asks for the installer session, boots it with an empty NVMe disk on VMware-like hardware and drives
    `ultar-installer-ui` by keys through the QEMU monitor (all 16 steps incl. typing the account step), presses
    **Restart** on the last step, waits for the machine to restart and then starts the installed disk alone:
-   `ultar-firstboot` creates the account, the check service lists it. It runs by default in
-   `ci.sh` (`INSTALLER_E2E=0` skips it) and as its own GitHub job (`installer`, about 15 minutes under TCG).
+   `ultar-firstboot` creates the account, the check service lists it. Gate `INSTALLER` of
+   `ci.sh`, run by the GitHub job `installer` together with the ways it can go wrong (`ci.sh --lauf installer`).
    The test's account check needs a right to read the account file
    (mode 0600, owner authd) – it has the right `file_admin`, like `ultar-firstboot`. The VMware machine for the installation: `INSTALLER_IMG=1 tools/vm/make-vmware.sh` writes `out/vmware/UltarOS-v2-installer.zip` (medium as SATA disk, empty NVMe target, README); GitHub workflow `Installer image` builds it on demand.
 2. **Encryption with a passphrase.** Rule "keine eigene Krypto": every primitive is a
@@ -390,7 +390,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
 
 All in QEMU, none on a device:
 
-* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; in `ci.sh`, `INSTALLER_E2E=0` skips it; GitHub job
+* `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; `ci.sh --lauf installer`, GitHub job
   `installer`) – the whole installation driven by keys, restart, first start with the account; expects 9 stored
   values. When the job fails, the serial logs are an artifact of the run (`installer-logs`; the job `kernel`:
   `kernel-logs-1` to `kernel-logs-5`).
