@@ -315,12 +315,20 @@ fn a_site_that_is_too_long_says_so() {
         let field = b.chrome().address;
         let shown = b.ui().text(field).unwrap().to_owned();
         assert_eq!(shown == LONG, whole, "{width}: {shown}");
-        let end = shown.strip_prefix('…').unwrap_or(&shown);
-        assert!(LONG.ends_with(end) && end.len() >= 12, "{width}: {shown}");
+        let the_end = |site: &str, least: usize| {
+            let end = site.strip_prefix('…').unwrap_or(site);
+            LONG.ends_with(end) && end.len() >= least
+        };
+        assert!(the_end(&shown, 12), "{width}: {shown}");
         nothing_cut(&mut b, &format!("f1-schmal-lang-{width}"));
         // whoever types in it gets all of it
         b.ui_mut().focus(field).unwrap();
         b.tick(1).unwrap();
         assert_eq!(b.ui().text(field).unwrap(), format!("https://{LONG}/"));
+        // that a page is not encrypted stands there, too
+        open(&mut b, &format!("http://{LONG}/"));
+        let shown = b.ui().text(b.chrome().address).unwrap().to_owned();
+        let site = shown.strip_prefix("http://").expect("it says so");
+        assert!(the_end(site, 7), "{width}: {shown}");
     }
 }

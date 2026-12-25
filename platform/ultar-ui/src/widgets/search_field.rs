@@ -66,25 +66,31 @@ impl TextField {
         self.password && !self.revealed && !self.shown
     }
 
-    /// What of `text` this field has room for when it stands in `rect`: all of it, or "…" and its
-    /// end.
-    pub(crate) fn fitting_end(&self, cx: &mut MeasureCx<'_>, rect: Rect, text: &str) -> String {
+    /// `before` and what of `text` this field has room for behind it when it stands in `rect`: all,
+    /// or "…" and its end.
+    pub(crate) fn fitting_end(
+        &self,
+        cx: &mut MeasureCx<'_>,
+        rect: Rect,
+        (before, text): (&str, &str),
+    ) -> String {
+        let whole = format!("{before}{text}");
         // (with a text in it a search field has a button more)
         let mut field = self.clone();
-        field.set_text(text);
+        field.set_text(&whole);
         let base = field.direction.resolve(cx.env.direction);
         let area = field.text_area(field.field(rect, cx.mode), cx.env.direction);
         let mut fits = |shown: &str| {
             let layout = layout_directed(cx.res, cx.env, shown, FIELD_TEXT, None, base);
             layout.width / cx.env.scale <= area.w
         };
-        if fits(text) {
-            return text.to_owned();
+        if fits(&whole) {
+            return whole;
         }
+        let from = |at: usize| format!("{before}…{}", &text[at..]);
         let starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
-        let cut = starts.partition_point(|at| !fits(&format!("…{}", &text[*at..])));
-        let end = starts.get(cut).map_or("", |at| &text[*at..]);
-        format!("…{end}")
+        let cut = starts.partition_point(|at| !fits(&from(*at)));
+        from(starts.get(cut).copied().unwrap_or(text.len()))
     }
 
     /// `true` for a search field.

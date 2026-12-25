@@ -302,6 +302,12 @@ pub fn site(url: &str) -> &str {
     }
 }
 
+/// The `http://` before a site without encryption, and the rest of it.
+pub fn split_plain(site: &str) -> (&str, &str) {
+    let host = site.strip_prefix("http://").unwrap_or(site);
+    site.split_at(site.len() - host.len())
+}
+
 /// `true` for an `https` address.
 pub fn is_secure(url: &str) -> bool {
     split_scheme(url).is_some_and(|(s, _)| s == "https")
@@ -482,6 +488,8 @@ mod tests {
         ] {
             assert_eq!(site(whole), whole);
         }
+        assert_eq!(split_plain("http://a.example"), ("http://", "a.example"));
+        assert_eq!(split_plain("a.example"), ("", "a.example"));
         let end = |url: &str| url[..site_end(url)].to_owned();
         assert_eq!(end("https://a.example/b.example/"), "https://a.example");
         assert_eq!(end("https://a.example"), "https://a.example");

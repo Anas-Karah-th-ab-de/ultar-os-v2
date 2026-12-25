@@ -51,10 +51,10 @@ impl Ui {
         Ok(button.measure(&mut cx, f32::MAX, state).w)
     }
 
-    /// What of `text` the text field `id` has room for: all of it, or "…" and its end. For a name
-    /// whose end counts (of a web site: whoever owns that owns the rest), shown while nobody
-    /// types; a field cuts what it holds without a sign.
-    pub fn fitting_end(&mut self, id: NodeId, text: &str) -> Result<String, UiError> {
+    /// `before` and what of `text` the text field `id` has room for behind it: all, or "…" and its
+    /// end. For a name whose end counts (of a web site: whoever owns that owns the rest), shown
+    /// while nobody types; a field cuts what it holds without a sign.
+    pub fn fitting_end(&mut self, id: NodeId, before: &str, text: &str) -> Result<String, UiError> {
         self.layout();
         let rect = self.rect(id).unwrap_or_default();
         let field = self.text_field(id)?.clone();
@@ -64,7 +64,7 @@ impl Ui {
             tr: &self.tr,
             mode: self.mode,
         };
-        Ok(field.fitting_end(&mut cx, rect, text))
+        Ok(field.fitting_end(&mut cx, rect, (before, text)))
     }
 
     /// The width (points) the list of the select `id` needs to show its options in full.

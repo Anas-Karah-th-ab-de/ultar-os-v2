@@ -183,18 +183,27 @@ fn a_name_too_long_for_a_field_keeps_its_end_and_says_so() {
             let mut ui = common::ui(lang, ThemeKind::Light, Size::new(400.0, 90.0));
             let row = ui.add(ui.root(), Flex::row()).unwrap();
             let field = ui.add_sized(row, kind, Sizing::width(180.0)).unwrap();
-            assert_eq!(ui.fitting_end(field, "a.example").unwrap(), "a.example");
-            let shown = ui.fitting_end(field, site).unwrap();
+            let mut fitting = |before: &str, text: &str| {
+                let shown = ui.fitting_end(field, before, text);
+                shown.unwrap()
+            };
+            assert_eq!(fitting("", "a.example"), "a.example");
+            assert_eq!(fitting("a.", "example"), "a.example");
+            let shown = fitting("", site);
             let end = shown.strip_prefix('…').expect("it says so");
             let missing = site.strip_suffix(end).expect("the end of the site");
             assert!(!end.is_empty() && !missing.is_empty(), "{shown}");
             // it fits, and with one more letter it would not
-            assert_eq!(ui.fitting_end(field, &shown).unwrap(), shown);
+            assert_eq!(fitting("", &shown), shown);
             let letter = missing.chars().last().unwrap();
             let longer = format!("…{letter}{end}");
-            assert_ne!(ui.fitting_end(field, &longer).unwrap(), longer);
+            assert_ne!(fitting("", &longer), longer);
+            // what is to stay before it stays, at the cost of the name
+            let shown = fitting("http://", site);
+            let less = shown.strip_prefix("http://…").expect("it stays");
+            assert!(end.ends_with(less) && less.len() < end.len(), "{shown}");
             ui.set_sizing(field, Sizing::width(8.0)).unwrap();
-            assert_eq!(ui.fitting_end(field, site).unwrap(), "…");
+            assert_eq!(ui.fitting_end(field, "", site).unwrap(), "…");
         }
     }
 }

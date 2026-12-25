@@ -369,7 +369,11 @@ impl Chrome {
     fn show_address(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let alone = self.is_compact() && !self.built.typing;
         let shown = match alone {
-            true => ui.fitting_end(self.address, url::site(&view.address))?,
+            true => {
+                // (that a page is not encrypted stands there however long its site is)
+                let (scheme, host) = url::split_plain(url::site(&view.address));
+                ui.fitting_end(self.address, scheme, host)?
+            }
             false => view.address.clone(),
         };
         if ui.text(self.address)? != shown {
