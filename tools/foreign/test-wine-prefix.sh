@@ -111,6 +111,12 @@ ok "and Wine makes the prefix itself" grep -q wineboot "$T/calls"
 # broken prefixes
 mkdir -p "$T/g/.wine/drive_c"; app "$T/g"
 ok "one that was broken off is made again" [ -L "$T/g/.wine/$S/kernel32.dll" ]
+# (as Wine leaves it when its cell ends in the middle: both registries and the first libraries are there)
+mkdir -p "$T/j/.wine/$S"; echo half | tee "$T/j/.wine/$S/kernel32.dll" "$T/j/.wine/system.reg" "$T/j/.wine/user.reg" >"$T/j/.wine/half"
+app "$T/j"
+ok "one that was broken off late looks whole and is made again too" [ -L "$T/j/.wine/$S/kernel32.dll" -a ! -e "$T/j/.wine/half" ]
+echo kept >"$T/j/.wine/kept"; app "$T/j"
+ok "a whole one stays when the installer has to run again" [ -e "$T/j/.wine/kept" ]
 mkdir -p "$T/h/.wine/drive_c" "$T/h/.ultar-wine"; echo letter >"$T/h/.wine/drive_c/letter.txt"
 echo x.exe >"$T/h/.ultar-wine/program"; app "$T/h"
 ok "one with a program in it is never thrown away" grep -qx letter "$T/h/.wine/drive_c/letter.txt"
