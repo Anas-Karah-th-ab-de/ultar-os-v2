@@ -20,4 +20,43 @@ esp BT PIN {zahl}
 warte zum Trennen klicken :: 30
 foto verbunden
 esp BT STAND
+== tippen Über Funk schreiben, zeigen, klicken
+anmelden
+app editor
+warte Unbenannt :: 25
+esp BT T ueber Funk getippt 4711
+warte ueber Funk getippt 4711 :: 10
+foto text
+esp BT K ctrl+a
+esp BT T Zweiter Satz
+warte Zweiter Satz :: 10
+fehlt getippt 4711
+neu
+esp BT M -4000 -4000
+esp BT M 500 500
+foto maus
+esp BT C r
+pause 1
+foto rechtsklick
 lies
+esp BT K esc
+== weg Ausgeschaltet, wieder an: verbindet sich von selbst; ohne Abschied verstummt: ebenso
+anmelden
+app settings settings://bluetooth
+warte zum Trennen klicken :: 30
+esp BT AUS
+warte zum Verbinden klicken :: 30
+foto weg
+esp BT AN
+warte zum Trennen klicken :: 60
+esp BT STAND
+esp BT WEG
+warte zum Verbinden klicken :: 40
+foto verstummt
+esp BT AN
+warte zum Trennen klicken :: 60
+app editor
+warte Unbenannt :: 25
+esp BT T wieder da 815
+warte wieder da 815 :: 10
+foto wieder
