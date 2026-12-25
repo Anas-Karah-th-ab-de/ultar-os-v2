@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A USB camera for QEMU, behind `-device usb-redir` (QEMU has no camera; the frame as in bt-usb.py).
 
-    kamera-usb.py <unix socket path> <log file> [iso|bulk|yuy2|nv12]
+    kamera-usb.py <unix socket path> <log file> [iso|bulk|yuy2|nv12|mikro]
 
 Listens on the socket; QEMU connects with `-chardev socket,id=cam,path=<socket> -device usb-redir,chardev=cam,...`.
 A high-speed USB Video Class 1.0 camera with MJPEG pictures of 320x240 and 1280x720, 15 a second. `iso` (default): an
@@ -12,15 +12,20 @@ two-octet payload header. `yuy2`, `nv12`: the same bulk camera without MJPEG, un
 and 640x480 (5 a second), brightness 16-235 and colours 16-240 as the video class has them. The picture says "KAMERA 4711" on white, over it a square that moves from picture to
 picture. Every start of a stream is written to the log as `KAMEMU start <width>x<height>`, its end as
 `KAMEMU stop <pictures>`.
+
+`mikro`: a microphone instead (QEMU's own sound card has none), Audio Class 1.0, 16 kHz, one channel, 440 Hz. It is shut
+when it is plugged in, as the one built into the G1: muted, at the least of its gain of 0 to 39 dB. Muted it sends zeros.
 """
-import io, os, socket, struct, sys, threading, time
+import io, math, os, socket, struct, sys, threading, time
 
 SOCK, LOG = sys.argv[1], sys.argv[2]
 WAY = sys.argv[3] if len(sys.argv) > 3 else "iso"
 RAW = {"yuy2": 2.0, "nv12": 1.5}.get(WAY)       # octets for each pixel, None: MJPEG
-BULK_WAY = WAY != "iso"
+MIKRO = WAY == "mikro"
+BULK_WAY = WAY != "iso" and not MIKRO
 SIZES = {1: (320, 240), 2: (640, 480) if RAW else (1280, 720)}
-EP, MPS, PAYLOAD = 0x81, 512 if BULK_WAY else 1024, 16384 if BULK_WAY else 1024
+EP, MPS, PAYLOAD = 0x81, 32 if MIKRO else 512 if BULK_WAY else 1024, 16384 if BULK_WAY else 1024
+CLASS = 1 if MIKRO else 0x0E
 
 
 def fps(index):
@@ -55,6 +60,14 @@ ENDPOINT = struct.pack("<BBBBHB", 7, 5, EP, 2 if BULK_WAY else 5, MPS, 0 if BULK
 VS = bytes([9, 4, 1, 0, 1 if BULK_WAY else 0, 0x0E, 2, 0, 0]) + INPUT + FORMAT
 VS += ENDPOINT if BULK_WAY else bytes([9, 4, 1, 1, 1, 0x0E, 2, 0, 0]) + ENDPOINT
 BODY = IAD + VC + VS
+if MIKRO:
+    UNITS = bytes([12, 0x24, 2, 1, 1, 2, 0, 1, 0, 0, 0, 0]) \
+        + bytes([8, 0x24, 6, 2, 1, 1, 0x43, 0]) + bytes([9, 0x24, 3, 3, 1, 1, 0, 2, 0])
+    # (a microphone, a feature unit with mute, volume and automatic gain, the way to the host)
+    BODY = bytes([9, 4, 0, 0, 0, 1, 1, 0, 0]) + bytes([9, 0x24, 1, 0, 1, 9 + len(UNITS), 0, 1, 1]) + UNITS \
+        + bytes([9, 4, 1, 0, 0, 1, 2, 0, 0]) + bytes([9, 4, 1, 1, 1, 1, 2, 0, 0]) + bytes([7, 0x24, 1, 3, 1, 1, 0]) \
+        + bytes([11, 0x24, 2, 1, 1, 2, 16, 1]) + (16000).to_bytes(3, "little") \
+        + struct.pack("<BBBBHBBB", 9, 5, EP, 5, MPS, 4, 0, 0) + bytes([7, 0x25, 1, 1, 0, 0, 0])
 CONFIG = bytes([9, 2]) + struct.pack("<H", 9 + len(BODY)) + bytes([2, 1, 0, 0x80, 50]) + BODY
 
 log_file = open(LOG, "a", buffering=1)
@@ -107,9 +120,13 @@ class Dev:
         self.c, self.lock = conn, threading.Lock()
         self.probe = bytearray(26)
         self.streaming = None       # the running stream's stop event
-        self.chosen = BULK_WAY      # the streaming interface got its SET_INTERFACE
+        self.plugged()
         self.waiting = []           # bulk IN requests: (id, length)
         self.more = threading.Condition()
+
+    def plugged(self):
+        self.chosen = BULK_WAY or MIKRO     # the streaming interface got its SET_INTERFACE
+        self.level = {1: 1, 2: 0}           # the microphone's mute and volume (1/256 dB)
 
     def send(self, typ, ident, hdr=b"", data=b""):
         body = hdr + data
@@ -118,7 +135,7 @@ class Dev:
             self.c.sendall(head + body)
 
     def describe(self, alt=0):
-        self.send(IFACE_INFO, 0, struct.pack("<I", 2) + bytes([0, 1] + [0] * 30) + bytes([0x0E] * 2 + [0] * 30)
+        self.send(IFACE_INFO, 0, struct.pack("<I", 2) + bytes([0, 1] + [0] * 30) + bytes([CLASS] * 2 + [0] * 30)
                   + bytes([1, 2] + [0] * 30) + bytes(32))
         typ, interval, iface, mps = [255] * 32, [0] * 32, [0] * 32, [0] * 32
         typ[0] = typ[16] = 0
@@ -144,9 +161,30 @@ class Dev:
                 yield None
         log("KAMEMU stop", n)
 
+    def sound(self, stop):
+        """The microphone: 16 frames a millisecond."""
+        log("KAMEMU start mikro")
+        n = 0
+        while not stop.is_set():
+            top = 0 if self.level[1] else 500 * 10 ** (self.level[2] / 256 / 20)
+            yield struct.pack("<16h", *(int(top * math.sin(math.tau * 440 * (n + i) / 16000)) for i in range(16)))
+            n += 16
+        log("KAMEMU stop", n)
+
+    def knob(self, rtype, req, what, index, data, reply):
+        """The feature unit of the microphone (mute 1, volume 2) and the rate of its endpoint."""
+        if (rtype, req, index) == (0x21, 1, 0x0200) and what in self.level:
+            self.level[what] = int.from_bytes(data, "little", signed=True)
+            log("KAMEMU mikro", "mute" if what == 1 else "volume", self.level[what])
+            return reply(0)
+        volume = {0x81: self.level[2], 0x82: 0, 0x83: 39 * 256, 0x84: 256}
+        if (rtype, index, what) == (0xA1, 0x0200, 2) and req in volume:
+            return reply(0, struct.pack("<h", volume[req]))
+        return reply(0 if rtype == 0x22 else 4)
+
     def iso(self, stop):
         begin, sent = time.time(), 0
-        for p in self.payloads(stop):
+        for p in (self.sound if MIKRO else self.payloads)(stop):
             # one packet a millisecond, an empty one between the pictures
             self.send(ISO, sent, struct.pack("<BBH", EP, 0, len(p or b"")), p or b"")
             sent += 1
@@ -198,6 +236,8 @@ class Dev:
             return reply(0, d[:length]) if d else reply(4)
         if rtype == 0x80 and req == 0:
             return reply(0, b"\0\0"[:length])
+        if MIKRO and rtype & 0x60:
+            return self.knob(rtype, req, value >> 8, index, data, reply)
         if rtype & 0x7f == 0x21 and not self.chosen:
             log("KAMEMU refused before SET_INTERFACE", hex(rtype), req, value)
             return reply(4)
@@ -257,7 +297,7 @@ class Dev:
                 self.send(BULK, ident, struct.pack("<BBHIH", EP, 1, 0, 0, 0))
         elif typ == RESET:
             self.stop()
-            self.chosen = BULK_WAY
+            self.plugged()
         else:
             log("KAMEMU unknown message", typ)
 
