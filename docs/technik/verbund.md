@@ -52,7 +52,8 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
-| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2) |
+| Zwei Installationen mit dem Gerätepaket, jede mit eigenem Schreibtisch: finden, über die Zahl koppeln, Dateien hin und zurück (byte-gleich) und ablehnen, Ordner des anderen, Zwischenablage, Dort weitermachen mit Ungespeichertem, Fernansicht mit Tippen und mit nur einem Fenster, Anruf | QEMU/KVM, 25.12.2026, Paket 9018 aus f4ae4f40f (Ablauf `tools/geraet-oberflaeche/ablaeufe/zweigeraete.txt`) |
+| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2). Offen ist, was QEMU nicht zeigt: WLAN, ein Anruf im echten Raum (Echo, Verzögerung), die Kamera beim Koppeln |
 | Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |
 
 Bis zum 25.12.2026 galten 14 von 15 Unterschriften unter einem Kanal nicht; das ist behoben
@@ -67,6 +68,7 @@ tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
 tools/verbund-chaos/chaos.sh          # fünf Geräte und der Server unter Störungen, 20 Prüfungen
 tools/kern-test/geraet-verbund.sh     # auf einem Gerät: Verbund, Starter, Zwischenablage ohne Handgriff
 tools/kern-test/geraet-gegenstelle.sh # auf einem Gerät: ein zweites Gerät zum Koppeln, Senden, Abweisen
+tools/geraet-oberflaeche/bedienen.py ablaeufe/zweigeraete.txt  # zwei Geräte mit Schreibtisch, am Bildschirm bedient
 ```
 
 ## Vertiefung im Archiv
