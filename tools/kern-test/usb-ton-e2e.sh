@@ -2,7 +2,8 @@
 # USB sound card on the Ultar kernel: pcmtest opens /dev/ultar/pcm-usb0 (gen-xhci, audio class 1.0;
 # QEMU qemu-xhci + usb-audio) and plays 2 s of 440 Hz at the card's pace. QEMU writes what the card
 # got into a WAV file; the script checks that the tone is in it. QEMU's usb-audio has no microphone:
-# recording is checked on a real card only.
+# recording is checked on a real card only. A second one is there as well: the kernel says of both who they are and where
+# they are plugged in (/proc/ultar/ton, OFFEN-PLAN 4.24).
 # Verdict lines: "PCM: ALLES OK" (in the machine) and "USB-TON-E2E: ALLES OK" (tone in the recording).
 # IMG=<esp image> to use a built kernel image; PCM_BIN=<dir> with a static examples/pcmtest.
 set -euo pipefail
@@ -21,11 +22,18 @@ mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 cp "$PCM_BIN/examples/pcmtest" "$WORK/pcmtest"; strip "$WORK/pcmtest" 2>/dev/null || true
 mcopy -o -i "$WORK/esp.img" "$WORK/pcmtest" ::/bin/
 LOG="${LOG:-$WORK/usb-ton-e2e.log}"
-QARGS="-audiodev wav,id=snd,path=$WORK/out.wav -device qemu-xhci,id=ton -device usb-audio,audiodev=snd,bus=ton.0" \
+QARGS="-audiodev wav,id=snd,path=$WORK/out.wav -audiodev none,id=leer -device qemu-xhci,id=ton
+  -device usb-audio,audiodev=snd,bus=ton.0,port=1 -device usb-audio,audiodev=leer,bus=ton.0,port=2" \
   SMP="${SMP:-2}" MEM="${MEM:-512}" WAIT="${WAIT:-120}" timeout 300 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
-  "/bin/pcmtest /dev/ultar/pcm-usb0 --output-only" > "$LOG" 2>&1 || true
+  "/bin/pcmtest /dev/ultar/pcm-usb0 --output-only" \
+  "/bin/tonproz liste pcm-usb1 spielt=ja nimmt_auf=nein kennung=46f4:0002 hersteller=QEMU serie=1" \
+  "zeige /proc/ultar/ton" > "$LOG" 2>&1 || true
 if ! grep -q "PCM: ALLES OK" "$LOG" || grep -qiE "kernel panic|PANIK" "$LOG"; then
   echo "FAIL  USB-TON"; grep -aE "PCM|uac|Tonkarte|xhci|FEHLER" "$LOG" | tail -25; exit 1
+fi
+names=$(grep -acF "name=QEMU USB Audio" "$LOG" || true); places=$(grep -aoE "^ort=[0-9]+-[0-9]+" "$LOG" | sort -u | wc -l)
+if ! grep -qa "TONPROZ-LISTE: ALLES OK" "$LOG" || [ "$names" != 2 ] || [ "$places" != 2 ]; then
+  echo "FAIL  USB-TON: who the two cards are ($names names, $places places)"; grep -aE "FEHLER|TONPROZ|^\[|=" "$LOG" | tail -40; exit 1
 fi
 python3 - "$WORK/out.wav" <<'PY'
 import math, struct, sys

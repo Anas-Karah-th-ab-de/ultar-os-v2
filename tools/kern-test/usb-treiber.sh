@@ -160,9 +160,10 @@ ton() {
 QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP:-2}" timeout 1200 \
   python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" "$START" "?tonkarte pcm-usb0" "$PCM_USB" \
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
-  "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
+  "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "/bin/tonproz liste pcm-usb0 spielt=ja nimmt_auf=nein kennung=46f4:0002 serie=1" \
+  "zeige /proc/ultar/ton" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
 for pair in "3:-> /dev/ultar/pcm-usb0 (nur ausgabe, treiberprozess, tonbruecke)" "3:PCM: ALLES OK" \
-    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK"; do
+    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK" "1:TONPROZ-LISTE: ALLES OK" "1:name=QEMU USB Audio"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.ton" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber ton: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber ton: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
