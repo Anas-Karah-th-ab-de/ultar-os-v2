@@ -10554,6 +10554,7 @@ dependencies = [
  "ultar-pick",
  "ultar-printing",
  "ultar-surface",
+ "ultar-textscan",
  "ultar-ui",
 ]
 

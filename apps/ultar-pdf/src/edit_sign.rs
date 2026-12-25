@@ -94,7 +94,10 @@ impl App {
                 TimeStamp::Missing => Some("pdf.sign.done_unstamped"),
             };
             let bytes = prepared.finish(&cms).ok_or("pdf.sign.failed")?;
-            Ok(Changed { bytes, say })
+            Ok(Changed {
+                say,
+                ..Changed::from(bytes)
+            })
         });
         self.run_change(work, Some(page), ("pdf.sign.asking", "pdf.sign.done"));
         self.rebuild()

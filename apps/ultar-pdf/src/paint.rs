@@ -7,6 +7,7 @@ use crate::build::PANEL_WIDTH;
 use crate::doc::DocState;
 use crate::raster::{Buf, Rgba};
 use crate::state::{page_to_px, rect_to_px};
+use ultar_office::pdfedit::redact::ink;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::color::Color;
 use ultar_ui::tokens::ColorRole;
@@ -21,6 +22,7 @@ fn rgba(c: Color, a: u8) -> Rgba {
 impl App {
     /// Paints the page area and the thumbnails.
     pub fn draw(&mut self) -> Result<(), UiError> {
+        self.sync_text()?;
         self.draw_pages()?;
         self.draw_thumbs()
     }
@@ -80,6 +82,7 @@ impl App {
         self.paint_marks(buf, page, (ox, oy));
         self.paint_held(buf, page, (ox, oy));
         self.paint_edits(buf, page, (ox, oy));
+        self.paint_black(buf, page, (ox, oy));
     }
 
     /// The sharp parts of the page over its stretched picture.
@@ -118,7 +121,7 @@ impl App {
         }
         let pen = (crate::edit::PEN * scale).max(1.5);
         let ink = Rgba(0x12, 0x2E, 0x80, 255);
-        for (_, pts) in self.edit.ink.iter().filter(|(p, _)| *p == page) {
+        for (_, pts) in self.edit.drawn.ink.iter().filter(|(p, _)| *p == page) {
             let px: Vec<(f32, f32)> = pts
                 .iter()
                 .map(|&p| {
@@ -169,7 +172,7 @@ impl App {
         };
         let last = sel.last.min(text.words.len().saturating_sub(1));
         for w in text.words.get(sel.first..=last).unwrap_or(&[]) {
-            let (l, t, rr, b) = to_px((w.x0, w.y0, w.x1, w.y1));
+            let (l, t, rr, b) = to_px(ink(w).into());
             buf.blend(l, t, rr, b, rgba(accent, 110));
         }
     }

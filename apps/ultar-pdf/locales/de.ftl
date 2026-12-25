@@ -110,3 +110,30 @@ pdf.edit.leave_hint = Das Dokument hat Änderungen, die noch nicht gespeichert s
 pdf.edit.error.encrypted = Verschlüsselte PDF-Dateien kann der Leser nicht ändern.
 pdf.edit.error.unreadable = Diese Datei lässt sich nicht ändern (ihr Aufbau ist nicht lesbar).
 pdf.edit.error.save = Speichern fehlgeschlagen – die Änderungen sind noch da.
+
+# Die Textleiste: kopieren (auch als Tabelle), Text eingescannter Seiten erkennen (5.2b, 5.7)
+pdf.text = Text
+pdf.text.hint = Text markieren oder die ganze Seite kopieren.
+pdf.text.selected = {count ->
+    [one] 1 Wort markiert
+   *[other] {count} Wörter markiert
+}
+pdf.text.picture = Diese Seite ist ein Bild ohne Text.
+pdf.text.empty = Auf dieser Seite steht kein Text.
+pdf.text.scan = Text erkennen
+pdf.text.stop = Anhalten
+pdf.text.reading = Text wird gelesen: Seite {page} von {pages} …
+pdf.text.found = Text erkannt. Er lässt sich jetzt suchen, markieren und kopieren; „Speichern“ behält ihn in der Datei.
+pdf.text.none = Auf den Seiten ohne Text wurde keiner gefunden.
+pdf.text.all_have = Alle Seiten haben schon Text.
+pdf.text.copy = Kopieren
+pdf.text.copy_table = Als Tabelle kopieren
+pdf.text.close = Schließen
+# Schwärzen (5.7)
+pdf.black = Schwärzen
+pdf.black.hint = Wörter antippen oder einen Bereich aufziehen.
+pdf.black.ask = Endgültig schwärzen?
+pdf.black.ask_hint = Was unter den schwarzen Flächen liegt, kommt aus dem Dokument, auch aus seinen früheren Fassungen. Links, Notizen und Formularfelder dieser Seiten gehen mit, eine digitale Unterschrift gilt danach nicht mehr. Nach dem Speichern lässt es sich nicht zurückholen.
+pdf.black.working = Wird geschwärzt …
+pdf.black.done = Geschwärzt. Mit dem Speichern verschwindet der Inhalt aus der Datei.
+pdf.black.error = Der Inhalt ließ sich nicht sicher entfernen. Das Dokument ist unverändert.

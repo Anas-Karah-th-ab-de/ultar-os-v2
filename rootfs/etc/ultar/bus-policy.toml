@@ -949,7 +949,7 @@ pass_fd   = ["launcher.file_offer"]
 identity  = "app.pdf"
 register  = ["pdf"]
 call      = ["launcher.file_offer", "docsign.sign_pdf", "print.printers", "print.add", "print.remove",
-             "print.print", "print.discover"]
+             "print.print", "print.discover", "ocr.read"]
 pass_fd   = ["launcher.file_offer", "print.print"]
 
 [[rule]]
