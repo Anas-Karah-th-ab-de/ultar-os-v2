@@ -381,6 +381,30 @@ mod tests {
         assert_eq!(names.plain("Area+1", 1, 0), "$C$3+1");
     }
 
+    /// Whoever made the file says how many tables a sheet has and how long a name's text is: only
+    /// so many are read, and a text longer than any formula stands for nothing.
+    #[test]
+    fn a_file_does_not_say_how_long_its_names_take() {
+        let mut files = vec![(String::new(), String::new()); 2];
+        for i in 0..300 {
+            files[0].1 += &format!(r#"<Relationship Target="../tables/table{i}.xml"/>"#);
+            let table =
+                format!(r#"<table name="T{i}" ref="A1:A3"><tableColumn name="x"/></table>"#);
+            files.push((format!("xl/tables/table{i}.xml"), table));
+        }
+        files[0].0 = "xl/worksheets/_rels/sheet1.xml.rels".into();
+        let long = "1+".repeat(MAX_FORMULA);
+        let name = |n: &str, text: &str| format!(r#"<definedName name="{n}">{text}</definedName>"#);
+        let both = name("Long", &long) + &name("VAT", "0.19");
+        files[1] = ("xl/workbook.xml".into(), both);
+        let parts: Vec<(&str, &[u8])> = files.iter().map(|f| (&*f.0, f.1.as_bytes())).collect();
+        let bytes = crate::docx::zip_write(&parts).unwrap();
+        let sheet = ("S".to_owned(), "xl/worksheets/sheet1.xml".to_owned());
+        let names = Names::read(&bytes, &[sheet]);
+        assert_eq!(names.tables.len(), 256);
+        assert_eq!(names.plain("Long+VAT", 0, 0), "Long+0.19");
+    }
+
     #[test]
     fn what_is_no_name_stays() {
         let names = names();
