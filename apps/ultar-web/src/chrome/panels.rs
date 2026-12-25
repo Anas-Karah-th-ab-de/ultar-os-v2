@@ -130,8 +130,13 @@ pub struct ShieldView {
     pub filter: Filter,
     /// Protection for this site.
     pub site_on: bool,
-    /// Encrypted connection.
+    /// Encrypted connection to a site whose name was checked.
     pub secure: bool,
+    /// An `https` address: without `secure` one of the home network whose certificate nobody
+    /// vouches for (no other is opened).
+    pub tls: bool,
+    /// A page of the home network: whether it is opened without a question.
+    pub home: Option<bool>,
     /// The site's rights.
     pub rights: Vec<(PermissionKind, Decision)>,
 }
@@ -143,6 +148,8 @@ pub struct ShieldPanel {
     pub dialog: NodeId,
     /// "Protection for this site".
     pub site: NodeId,
+    /// "Open without asking", for a page of the home network (`browser.local.keep`).
+    pub home: Option<NodeId>,
     /// One choice per right.
     pub rights: Vec<(NodeId, PermissionKind)>,
     /// Close.
@@ -177,6 +184,14 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
         )?;
     }
     let site = add_switch(ui, dialog, "web.panel.site", view.site_on, view.filter)?;
+    let home = match view.home {
+        Some(kept) => {
+            let name = || Label::key("web.panel.home");
+            let row = ui.add(dialog, Row::new(name()))?;
+            Some(ui.add(row, Switch::new(name(), kept))?)
+        }
+        None => None,
+    };
     let mut rights = Vec::new();
     let options: Vec<Label> = Decision::ALL.iter().map(|d| Label::key(d.key())).collect();
     for (kind, decision) in &view.rights {
@@ -188,10 +203,10 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
         let select = Select::new(Label::key(kind.key()), options.clone()).selected(index);
         rights.push((ui.add(row, select)?, *kind));
     }
-    let state = if view.secure {
-        "web.panel.secure"
-    } else {
-        "web.panel.insecure"
+    let state = match (view.secure, view.tls) {
+        (true, _) => "web.panel.secure",
+        (false, true) => "web.panel.unverified",
+        (false, false) => "web.panel.insecure",
     };
     let line = ui.add(dialog, Flex::row().cross(CrossAlign::Center).gap(Space::S4))?;
     let icon = if view.secure {
@@ -209,6 +224,7 @@ pub fn open_shield(ui: &mut Ui, anchor: NodeId, view: &ShieldView) -> Result<Shi
     Ok(ShieldPanel {
         dialog,
         site,
+        home,
         rights,
         close,
     })

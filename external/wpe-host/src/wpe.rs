@@ -78,6 +78,10 @@ impl Engine for Wpe {
         self.tab_create(tab.0, private)
     }
 
+    fn create_home_tab(&mut self, tab: TabId, gate: u16) -> bool {
+        self.tab_create_home(tab.0, gate)
+    }
+
     fn close_tab(&mut self, tab: TabId) {
         self.tab_close(tab.0);
     }

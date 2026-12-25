@@ -357,6 +357,17 @@ pub const MAX_TABS: usize = 64;
 pub trait WebEngine {
     /// Makes a tab; a private tab keeps nothing (cookies, cache, history) after it closes.
     fn create_tab(&mut self, private: bool) -> Result<TabId, EngineError>;
+    /// Whether it can show pages of the home network ([`WebEngine::create_home_tab`]).
+    fn homes(&self) -> bool {
+        false
+    }
+    /// Makes a tab for the pages of one address in the home network. Its only way out is the gate
+    /// on 127.0.0.1:`gate`, which leads to that address and nowhere else
+    /// (`privacy::gate::Gate::start_home`); it shares nothing with the tabs of the internet, and
+    /// what its pages store goes with the last tab of that gate. `None`: this engine cannot.
+    fn create_home_tab(&mut self, _gate: u16) -> Result<Option<TabId>, EngineError> {
+        Ok(None)
+    }
     /// Closes a tab and frees its page.
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError>;
     /// Loads an address (already checked by [`crate::url::resolve`]).

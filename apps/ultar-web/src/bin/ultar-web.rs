@@ -18,16 +18,18 @@ use std::io::Write;
 use std::os::fd::BorrowedFd;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::Ui;
 use ultar_web::app::{Browser, BusFiles, FilesApp, Handoff, Paths};
 use ultar_web::engine::choice::{choose, Engine};
 use ultar_web::engine::offline::OfflineEngine;
 use ultar_web::engine::reader::ReaderEngine;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
-use ultar_web::privacy::gate::{pages::Pages, sites::Sites, Gate, Socks};
+use ultar_web::privacy::gate::{home::System, pages::Pages, sites::Sites, Gate, Socks};
 use ultar_web::window::Addresses;
 
 /// Where the engine bundle is installed.
@@ -141,10 +143,14 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         |route| Ok(ReaderEngine::new(lang, route)?.with_dpad(a.dpad)),
         &mut log,
     );
+    let way = Way {
+        sites,
+        tor: tor_wanted,
+    };
     let shown = match picked {
-        Engine::Full(engine) => show(engine, a, lang, paths, sites),
-        Engine::Reader(engine) => show(engine, a, lang, paths, sites),
-        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths, sites),
+        Engine::Full(engine) => show(engine, a, lang, paths, way),
+        Engine::Reader(engine) => show(engine, a, lang, paths, way),
+        Engine::None(why) => show(OfflineEngine::new(why), a, lang, paths, way),
     };
     drop(tor);
     shown
@@ -200,27 +206,38 @@ fn start_box_engine(
     Ok((RemoteEngine::start(&config)?, gate))
 }
 
-/// The browser window over `engine` until it is closed; `sites` says what the engine's way out
-/// did not reach.
-fn show<E: WebEngine>(
-    engine: E,
-    a: Args,
-    lang: Lang,
-    paths: Paths,
+/// What the window has to know of the engine's way out.
+struct Way {
+    /// What it did not reach.
     sites: Sites,
-) -> Result<(), Box<dyn std::error::Error>> {
+    /// It goes through Tor.
+    tor: bool,
+}
+
+fn empty_window(a: &Args, lang: Lang) -> Result<Ui, Box<dyn std::error::Error>> {
     let theme = if a.light {
         ThemeKind::Light
     } else {
         ThemeKind::Dark
     };
     let tr = ultar_web::catalog::translator(lang)?;
-    let ui = ultar_ui::ui::Ui::new(
+    Ok(Ui::new(
         PaintEnv::new(lang, theme).with_session(a.light),
         InputMode::Pointer,
         ultar_ui::Size::new(992.0, 584.0),
         tr,
-    )?;
+    )?)
+}
+
+/// The browser window over `engine` until it is closed.
+fn show<E: WebEngine>(
+    engine: E,
+    a: Args,
+    lang: Lang,
+    paths: Paths,
+    way: Way,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let ui = empty_window(&a, lang)?;
     let bus = std::env::var_os("ULTAR_BUS_SOCKET").map(PathBuf::from);
     let files: Box<dyn Handoff> = match &bus {
         Some(socket) => Box::new(BusFiles::new(socket.clone())),
@@ -230,7 +247,10 @@ fn show<E: WebEngine>(
     };
     // the TV image: arrows, OK and Back of a remote control operate the window too
     let browser = Browser::new(engine, ui, Some(paths), files)?;
-    let mut browser = browser.with_remote(a.dpad).with_sites(sites);
+    let browser = browser.with_remote(a.dpad).with_sites(way.sites);
+    // an address in the home network is opened after a question. Through Tor only an address, no
+    // name: where a name leads would be asked past it
+    let mut browser = browser.with_home(Arc::new(System), !way.tor);
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     let mut addresses = None;

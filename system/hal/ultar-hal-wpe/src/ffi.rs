@@ -57,6 +57,7 @@ extern "C" {
     fn uw_next_event(event: *mut UwEvent) -> i32;
     fn uw_event_clear(event: *mut UwEvent);
     fn uw_tab_create(tab: u32, is_private: i32) -> i32;
+    fn uw_tab_create_home(tab: u32, gate: u32) -> i32;
     fn uw_tab_close(tab: u32);
     fn uw_tab_load(tab: u32, address: *const c_char);
     fn uw_tab_back(tab: u32);
@@ -279,6 +280,14 @@ impl Wpe {
     pub fn tab_create(&mut self, tab: u32, private: bool) -> bool {
         // SAFETY: started, on its thread; a number in use is refused by the layer.
         unsafe { uw_tab_create(tab, i32::from(private)) == 0 }
+    }
+
+    /// Makes a tab for one address in the home network under the caller's number, with the
+    /// proxy on 127.0.0.1:`gate` as its only way out and a session of its own, which keeps
+    /// nothing; `false` when WebKit refused.
+    pub fn tab_create_home(&mut self, tab: u32, gate: u16) -> bool {
+        // SAFETY: started, on its thread; a number in use is refused by the layer.
+        unsafe { uw_tab_create_home(tab, u32::from(gate)) == 0 }
     }
 
     /// Closes a tab; its waiting picture is released.

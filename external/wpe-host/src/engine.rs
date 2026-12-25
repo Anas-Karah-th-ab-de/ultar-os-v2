@@ -138,6 +138,9 @@ pub trait Engine {
     fn next(&mut self) -> Option<Happened>;
     /// Makes a tab; `false` when the engine refused.
     fn create_tab(&mut self, tab: TabId, private: bool) -> bool;
+    /// Makes a tab for one address in the home network, with a session of its own and the gate
+    /// on 127.0.0.1:`gate` as its only way out; `false` when the engine refused.
+    fn create_home_tab(&mut self, tab: TabId, gate: u16) -> bool;
     /// Closes a tab.
     fn close_tab(&mut self, tab: TabId);
     /// Loads an address.

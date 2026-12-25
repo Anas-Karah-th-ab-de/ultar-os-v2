@@ -20,6 +20,7 @@
 
 typedef struct {
     uint32_t id;
+    uint32_t home;                     /* port of its gate for a page of the home network, else 0 */
     WebKitWebView *web_view;
     WPEView *view;                     /* owned by web_view */
     WebKitUserContentManager *content;
@@ -206,15 +207,53 @@ static void on_load_changed(WebKitWebView *web_view, WebKitLoadEvent load_event,
     emit_progress(tab);
 }
 
+typedef struct {
+    uint32_t tab;
+    char *address;
+} UwAgain;
+
+static gboolean load_again(gpointer data)
+{
+    UwAgain *again = data;
+    uw_tab_load(again->tab, again->address);
+    g_free(again->address);
+    g_free(again);
+    return G_SOURCE_REMOVE;
+}
+
+/* A device at home has a certificate it made itself: nobody vouches for it, and without it the browser
+ * would have to speak to the device in the clear. The first one a host shows is taken for as long as the
+ * session lasts, and the page stays marked as not secure (emit_security); another one after it is refused
+ * as everywhere. Only in a tab whose gate leads to that one device; on the internet never. */
+static gboolean home_certificate(UwTab *tab, const char *address, GTlsCertificate *certificate)
+{
+    WebKitNetworkSession *session = webkit_web_view_get_network_session(tab->web_view);
+    GUri *parsed = g_uri_parse(address, G_URI_FLAGS_NONE, NULL);
+    const char *host = parsed ? g_uri_get_host(parsed) : NULL;
+    char *name = host ? g_strdup_printf("uw-certificate %s:%d", host, g_uri_get_port(parsed)) : NULL;
+    gboolean first = name && certificate && !g_object_get_data(G_OBJECT(session), name);
+    if (first) {
+        g_object_set_data_full(G_OBJECT(session), name, g_object_ref(certificate), g_object_unref);
+        webkit_network_session_allow_tls_certificate_for_host(session, certificate, host);
+        UwAgain *again = g_new0(UwAgain, 1);
+        again->tab = tab->id;
+        again->address = g_strdup(address);
+        g_idle_add(load_again, again);
+    }
+    g_free(name);
+    g_clear_pointer(&parsed, g_uri_unref);
+    return first;
+}
+
 static gboolean on_tls_errors(WebKitWebView *web_view, const char *failing_uri, GTlsCertificate *certificate,
                               GTlsCertificateFlags errors, gpointer data)
 {
     UwTab *tab = data;
     (void)web_view;
-    (void)failing_uri;
-    (void)certificate;
     (void)errors;
     event_new(UW_EVENT_SECURITY, tab->id)->a = 0;
+    if (tab->home && home_certificate(tab, failing_uri, certificate))
+        return TRUE;
     return FALSE; /* WebKit shows its error; the page is never loaded */
 }
 
@@ -748,10 +787,10 @@ void uw_tab_frame_done(uint32_t id)
 
 /* ---- tabs ---- */
 
-static void session_setup(WebKitNetworkSession *session)
+static void session_setup(WebKitNetworkSession *session, const char *proxy)
 {
-    if (uw.proxy) {
-        WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(uw.proxy, NULL);
+    if (proxy) {
+        WebKitNetworkProxySettings *settings = webkit_network_proxy_settings_new(proxy, NULL);
         webkit_network_session_set_proxy_settings(session, WEBKIT_NETWORK_PROXY_MODE_CUSTOM, settings);
         webkit_network_proxy_settings_free(settings);
     } else {
@@ -772,16 +811,11 @@ static void tab_free(gpointer data)
     g_free(tab);
 }
 
-int32_t uw_tab_create(uint32_t id, int32_t is_private)
+static int32_t tab_new(uint32_t id, WebKitNetworkSession *session, uint32_t home)
 {
-    if (!uw.running || tab_of(id))
-        return -1;
-    if (is_private && !uw.private_session) {
-        uw.private_session = webkit_network_session_new_ephemeral();
-        session_setup(uw.private_session);
-    }
     UwTab *tab = g_new0(UwTab, 1);
     tab->id = id;
+    tab->home = home;
     tab->protection = TRUE;
     tab->scale = 1.0;
     tab->content = webkit_user_content_manager_new();
@@ -789,7 +823,7 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     tab->web_view = WEBKIT_WEB_VIEW(g_object_new(WEBKIT_TYPE_WEB_VIEW,
         "display", uw.display,
         "web-context", uw.context,
-        "network-session", is_private ? uw.private_session : uw.session,
+        "network-session", session,
         "settings", uw.settings,
         "user-content-manager", tab->content,
         NULL));
@@ -813,6 +847,43 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     g_hash_table_insert(uw.tabs, GUINT_TO_POINTER(id), tab);
     tab_apply_filter(tab);
     return 0;
+}
+
+int32_t uw_tab_create(uint32_t id, int32_t is_private)
+{
+    if (!uw.running || tab_of(id))
+        return -1;
+    if (is_private && !uw.private_session) {
+        uw.private_session = webkit_network_session_new_ephemeral();
+        session_setup(uw.private_session, uw.proxy);
+    }
+    return tab_new(id, is_private ? uw.private_session : uw.session, 0);
+}
+
+/* The session of the tabs that go through this gate; it ends with the last of them. */
+static WebKitNetworkSession *home_session(uint32_t gate)
+{
+    GHashTableIter iter;
+    gpointer other;
+    g_hash_table_iter_init(&iter, uw.tabs);
+    while (g_hash_table_iter_next(&iter, NULL, &other))
+        if (((UwTab *)other)->home == gate)
+            return g_object_ref(webkit_web_view_get_network_session(((UwTab *)other)->web_view));
+    WebKitNetworkSession *session = webkit_network_session_new_ephemeral();
+    char *proxy = g_strdup_printf("http://127.0.0.1:%u", gate);
+    session_setup(session, proxy);
+    g_free(proxy);
+    return session;
+}
+
+int32_t uw_tab_create_home(uint32_t id, uint32_t gate)
+{
+    if (!uw.running || tab_of(id) || !gate || gate > 65535)
+        return -1;
+    WebKitNetworkSession *session = home_session(gate);
+    int32_t made = tab_new(id, session, gate);
+    g_object_unref(session);
+    return made;
 }
 
 void uw_tab_close(uint32_t id)
@@ -1031,7 +1102,7 @@ int32_t uw_init(const UwConfig *config, char **error)
     } else {
         uw.session = webkit_network_session_new_ephemeral();
     }
-    session_setup(uw.session);
+    session_setup(uw.session, uw.proxy);
     settings_setup(config);
     uw.running = TRUE;
     if (config->filter && *config->filter)

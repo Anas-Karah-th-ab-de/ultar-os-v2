@@ -296,6 +296,17 @@ fn invalid_messages_are_refused() {
     }
 }
 
+/// Command 22: a tab for one address in the home network, with the port of its gate.
+#[test]
+fn a_tab_of_the_home_network_names_its_gate() {
+    let made = Command::HomeTab(TabId(7), 0x1f90);
+    let bytes = made.encode();
+    assert_eq!(bytes, [7, 0, 0, 0, 22, 7, 0, 0, 0, 0x90, 0x1f]);
+    assert_eq!(Command::decode(22, &bytes[5..]).unwrap(), made);
+    let no_gate = Command::decode(22, &[7, 0, 0, 0, 0, 0]);
+    assert_eq!(no_gate, Err(DecodeError::BadValue));
+}
+
 #[test]
 fn a_state_of_the_filter_list_nobody_knows_is_refused() {
     let state = |code: u8| HostEvent::decode(121, &[code]);

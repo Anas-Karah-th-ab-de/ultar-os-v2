@@ -10,15 +10,15 @@ use super::{
 };
 use crate::cell::CellSpec;
 use crate::ipc::{
-    Command, Decoder, HostEvent, FILTER_SINCE, INSERT_SINCE, MAX_MESSAGE, OLDEST_HOST,
-    PROTOCOL_VERSION,
+    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, MAX_MESSAGE,
+    OLDEST_HOST, PROTOCOL_VERSION,
 };
 use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::{
     recvmsg, send, socketpair, AddressFamily, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags,
     SendFlags, SocketFlags, SocketType,
 };
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::fs::File;
 use std::io::IoSliceMut;
@@ -155,7 +155,7 @@ pub struct RemoteEngine {
     decoder: Decoder,
     fds: VecDeque<OwnedFd>,
     buffers: BTreeMap<TabId, Buffer>,
-    tabs: BTreeMap<TabId, bool>,
+    tabs: BTreeSet<TabId>,
     next_tab: u32,
     /// The protocol the host speaks ([`RemoteEngine::wait_ready`]).
     version: u16,
@@ -230,7 +230,7 @@ impl RemoteEngine {
             decoder: Decoder::default(),
             fds: VecDeque::new(),
             buffers: BTreeMap::new(),
-            tabs: BTreeMap::new(),
+            tabs: BTreeSet::new(),
             next_tab: 0,
             version: OLDEST_HOST,
             filter: Filter::Missing,
@@ -289,8 +289,19 @@ impl RemoteEngine {
         Ok(())
     }
 
+    fn new_tab(&mut self, make: impl Fn(TabId) -> Command) -> Result<TabId, EngineError> {
+        if self.tabs.len() >= MAX_TABS {
+            return Err(EngineError::Limit);
+        }
+        self.next_tab += 1;
+        let tab = TabId(self.next_tab);
+        self.command(&make(tab))?;
+        self.tabs.insert(tab);
+        Ok(tab)
+    }
+
     fn tab_command(&mut self, tab: TabId, command: Command) -> Result<(), EngineError> {
-        if !self.tabs.contains_key(&tab) {
+        if !self.tabs.contains(&tab) {
             return Err(EngineError::UnknownTab(tab));
         }
         self.command(&command)
@@ -357,7 +368,7 @@ impl RemoteEngine {
         // how much shared memory the host gave: a memory file, or an ashmem region on a kernel
         // without memory files (the TV box)
         let len = ultar_surface::shared::len(&file).map_err(EngineError::Io)?;
-        if size > MAX_BUFFER || len < size || !self.tabs.contains_key(&tab) {
+        if size > MAX_BUFFER || len < size || !self.tabs.contains(&tab) {
             return Err(EngineError::Limit);
         }
         let pixels = vec![0u8; size as usize];
@@ -405,7 +416,7 @@ impl RemoteEngine {
             HostEvent::Buffer(tab, w, h, stride) => self.take_buffer(tab, w, h, stride),
             HostEvent::Engine(EngineEvent::Frame { tab, damage }) => {
                 let read = self.read_frame(tab, damage)?;
-                if self.tabs.contains_key(&tab) {
+                if self.tabs.contains(&tab) {
                     self.command(&Command::FrameDone(tab))?;
                 }
                 if read {
@@ -430,14 +441,17 @@ impl WebEngine for RemoteEngine {
     }
 
     fn create_tab(&mut self, private: bool) -> Result<TabId, EngineError> {
-        if self.tabs.len() >= MAX_TABS {
-            return Err(EngineError::Limit);
-        }
-        self.next_tab += 1;
-        let tab = TabId(self.next_tab);
-        self.command(&Command::CreateTab(tab, private))?;
-        self.tabs.insert(tab, private);
-        Ok(tab)
+        self.new_tab(|tab| Command::CreateTab(tab, private))
+    }
+
+    fn homes(&self) -> bool {
+        self.version >= HOME_SINCE
+    }
+
+    fn create_home_tab(&mut self, gate: u16) -> Result<Option<TabId>, EngineError> {
+        let able = self.homes().then_some(());
+        able.map(|()| self.new_tab(|tab| Command::HomeTab(tab, gate)))
+            .transpose()
     }
 
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError> {

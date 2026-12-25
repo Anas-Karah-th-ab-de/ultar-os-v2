@@ -61,6 +61,8 @@ pub enum Recorded {
     Insert(TabId, String),
     /// A download asked for by the browser.
     Download(TabId, String),
+    /// A tab for one address in the home network, with the port of its gate.
+    HomeTab(TabId, u16),
 }
 
 /// The headless test engine.
@@ -76,6 +78,8 @@ pub struct TestEngine {
     old_host: bool,
     /// Its list against ads and trackers.
     filter: Filter,
+    /// It can show pages of the home network ([`TestEngine::with_homes`]).
+    homes: bool,
 }
 
 /// The colour a test page of `url` shows (BGRX bytes): a hash of the address.
@@ -120,6 +124,14 @@ impl TestEngine {
         TestEngine {
             filter,
             ..TestEngine::default()
+        }
+    }
+
+    /// One that can show pages of the home network, as the full engine.
+    pub fn with_homes() -> TestEngine {
+        TestEngine {
+            homes: true,
+            ..TestEngine::new()
         }
     }
 
@@ -316,6 +328,19 @@ impl WebEngine for TestEngine {
             },
         );
         Ok(id)
+    }
+
+    fn homes(&self) -> bool {
+        self.homes
+    }
+
+    fn create_home_tab(&mut self, gate: u16) -> Result<Option<TabId>, EngineError> {
+        if !self.homes {
+            return Ok(None);
+        }
+        let tab = self.create_tab(false)?;
+        self.recorded.push(Recorded::HomeTab(tab, gate));
+        Ok(Some(tab))
     }
 
     fn close_tab(&mut self, tab: TabId) -> Result<(), EngineError> {

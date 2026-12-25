@@ -11,12 +11,14 @@
 pub mod library;
 pub mod panels;
 pub mod protection;
+pub mod refused;
 pub mod vault;
 pub mod vault_forms;
 
 use crate::engine::TabId;
 use crate::privacy::gate::sites::Why;
 use protection::Protection;
+use refused::Offer;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -24,8 +26,7 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, PixelArea,
-    SearchField, Text,
+    BarEdge, Button, ButtonVariant, Card, Icon, IconButton, Label, PixelArea, SearchField, Text,
 };
 
 /// Height of the tab strip and of the toolbar: 48 plus the 1-point line under each (the
@@ -63,6 +64,11 @@ pub enum Act {
     Menu,
     /// The page itself.
     Page,
+    /// The button of the card in place of a page that was not opened: opens it in the home
+    /// network (`browser.local.open`).
+    OpenHome,
+    /// The same button for an address outside of it (`browser.local.outside`).
+    OpenOutside,
 }
 
 impl Act {
@@ -80,6 +86,8 @@ impl Act {
             Act::Downloads => "browser.downloads",
             Act::Menu => "browser.menu",
             Act::Page => "browser.page",
+            Act::OpenHome => "browser.local.open",
+            Act::OpenOutside => "browser.local.outside",
         }
     }
 }
@@ -114,6 +122,8 @@ pub struct View {
     pub start_page: bool,
     /// The page of the shown tab was not opened, and why.
     pub refused: Option<Why>,
+    /// What the card in its place offers.
+    pub offer: Offer,
     /// The engine tab shown (the page picture belongs to it).
     pub page: Option<TabId>,
 }
@@ -124,6 +134,7 @@ struct Structure {
     active: usize,
     start_page: bool,
     refused: Option<Why>,
+    offer: Offer,
 }
 
 impl Structure {
@@ -133,16 +144,21 @@ impl Structure {
             active: view.active,
             start_page: view.start_page,
             refused: view.refused,
+            offer: view.offer,
         }
     }
 }
 
-/// What the tree was built for, and what was set in place since.
+/// What the tree was built for, what was set in place since, and the nodes only some views have.
 #[derive(Debug, Clone)]
 struct Built {
     structure: Structure,
     loading: bool,
     protection: Protection,
+    /// The line below the start page's search field.
+    note: Option<NodeId>,
+    /// The button of the card in place of a page that was not opened.
+    open: Option<NodeId>,
 }
 
 /// The nodes of the window.
@@ -176,8 +192,6 @@ pub struct Chrome {
     pub page: Option<NodeId>,
     /// The start page's search field (on the start page).
     pub start_search: Option<NodeId>,
-    /// The line below it.
-    note: Option<NodeId>,
     built: Built,
 }
 
@@ -202,23 +216,6 @@ fn inline(space: Space) -> Padding {
         top: Some(Space::S8),
         bottom: None,
     }
-}
-
-/// In place of a page that was not opened: that it was not, and why (board BrowserRefused).
-fn add_refused(ui: &mut Ui, why: Why) -> Result<(), UiError> {
-    let middle = Flex::column()
-        .main(MainAlign::Center)
-        .cross(CrossAlign::Center);
-    let root = ui.root();
-    let place = Card::region(ColorRole::Surface, BarEdge::Top).flex(middle);
-    let place = ui.add_sized(root, place, Sizing::grow(1))?;
-    let (icon, message) = match why {
-        Why::Local => (IconId::Block, "web.refused.local"),
-        Why::Unreachable => (IconId::Warning, "web.refused.unreachable"),
-    };
-    let says = EmptyState::new(icon, Label::key("web.reader.failed"));
-    ui.add(place, says.message(Label::key(message)))?;
-    Ok(())
 }
 
 fn close_name(label: &Label, ui: &Ui) -> Label {
@@ -308,11 +305,12 @@ impl Chrome {
             menu,
             page: None,
             start_search: None,
-            note: None,
             built: Built {
                 structure: Structure::of(view),
                 loading: false,
                 protection: view.protection,
+                note: None,
+                open: None,
             },
         })
     }
@@ -353,7 +351,8 @@ impl Chrome {
     fn add_content(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let root = ui.root();
         if let Some(why) = view.refused {
-            return add_refused(ui, why);
+            self.built.open = refused::add_refused(ui, why, view.offer)?;
+            return Ok(());
         }
         if !view.start_page {
             self.page = Some(ui.add_sized(
@@ -389,7 +388,7 @@ impl Chrome {
             Icon::new(IconId::Block).small().color(ColorRole::TextMuted),
         )?;
         let note = Text::new(protection::start_note(view)).spec(TextSpec::new(TypeSize::S13));
-        self.note = Some(ui.add(line, note.color(ColorRole::TextMuted))?);
+        self.built.note = Some(ui.add(line, note.color(ColorRole::TextMuted))?);
         self.start_search = Some(search);
         Ok(())
     }
@@ -480,6 +479,14 @@ impl Chrome {
         if Some(node) == self.start_search {
             return Some(Act::StartSearch);
         }
+        if Some(node) == self.built.open {
+            let outside = self.built.structure.offer == Offer::NewTab;
+            return Some(if outside {
+                Act::OpenOutside
+            } else {
+                Act::OpenHome
+            });
+        }
         (Some(node) == self.page).then_some(Act::Page)
     }
 
@@ -498,6 +505,7 @@ impl Chrome {
             Act::Downloads => self.downloads,
             Act::Menu => self.menu,
             Act::Page => self.page?,
+            Act::OpenHome | Act::OpenOutside => self.built.open?,
         })
     }
 }

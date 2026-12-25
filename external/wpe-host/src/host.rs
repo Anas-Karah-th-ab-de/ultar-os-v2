@@ -83,7 +83,12 @@ impl<E: Engine> Host<E> {
 
     fn apply(&mut self, command: Command) -> Result<(), LinkError> {
         match command {
-            Command::CreateTab(tab, private) => self.create_tab(tab, private),
+            Command::CreateTab(tab, private) => {
+                self.new_tab(tab, |engine| engine.create_tab(tab, private));
+            }
+            Command::HomeTab(tab, gate) => {
+                self.new_tab(tab, |engine| engine.create_home_tab(tab, gate));
+            }
             Command::CloseTab(tab) => {
                 if self.tabs.remove(&tab).is_some() {
                     self.engine.close_tab(tab);
@@ -149,11 +154,11 @@ impl<E: Engine> Host<E> {
         }
     }
 
-    fn create_tab(&mut self, tab: TabId, private: bool) {
+    fn new_tab(&mut self, tab: TabId, make: impl FnOnce(&mut E) -> bool) {
         if self.tabs.len() >= MAX_TABS || self.tabs.contains_key(&tab) {
             return;
         }
-        if self.engine.create_tab(tab, private) {
+        if make(&mut self.engine) {
             // hidden until the browser shows it: a tab in the background renders nothing
             self.engine.visible(tab, false);
             self.tabs.insert(tab, Tab::default());

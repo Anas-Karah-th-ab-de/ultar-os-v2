@@ -109,7 +109,7 @@ impl Chrome {
         if focused {
             let _ = ui.focus(self.shield);
         }
-        if let Some(note) = self.note {
+        if let Some(note) = self.built.note {
             ui.set_label(note, start_note(view))?;
         }
         self.built.protection = view.protection;

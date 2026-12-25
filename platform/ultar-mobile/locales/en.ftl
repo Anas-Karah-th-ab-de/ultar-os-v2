@@ -155,6 +155,7 @@ mobile.dialog.permission.text = The app asks for this permission. You can change
 dialog.permission.call_share = {arg0} will see your screen while sharing is on.
 dialog.permission.video_sound = Record sound with the video. The microphone indicator shows while recording; you can change this in Settings › Apps.
 dialog.permission.site = The site {arg0} asks for it. The decision applies to this site in the browser only.
+dialog.permission.local_site = The browser wants to open {arg0} in your home network. “Allow once” lasts until you close the browser. Pages from the internet still cannot reach your home network.
 mobile.dialog.permission.camera = the camera
 mobile.dialog.permission.microphone = the microphone
 mobile.dialog.permission.location = your location

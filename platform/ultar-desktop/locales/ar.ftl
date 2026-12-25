@@ -306,6 +306,7 @@ dialog.permission.notifications = الإشعارات
 dialog.permission.phone = الهاتف
 dialog.permission.screen_share = مشاركة الشاشة
 dialog.permission.site = يطلب موقع {arg0} ذلك. القرار للموقع داخل المتصفح فقط.
+dialog.permission.local_site = يريد المتصفح فتح {arg0} في شبكتك المنزلية. يسري خيار «مرة واحدة» حتى إغلاق المتصفح. وتبقى صفحات الإنترنت غير قادرة على الوصول إلى شبكتك المنزلية.
 dialog.permission.text = يطلب التطبيق هذا الإذن. يمكنك تغيير القرار لاحقاً في الإعدادات.
 dialog.permission.title = السماح لـ «{app}» باستخدام {what}؟
 dialog.system = النظام

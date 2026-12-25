@@ -115,6 +115,11 @@ impl Engine for Fake {
         !self.script().refuse_tabs
     }
 
+    fn create_home_tab(&mut self, tab: TabId, gate: u16) -> bool {
+        self.call(format!("home {} {gate}", tab.0));
+        !self.script().refuse_tabs
+    }
+
     fn close_tab(&mut self, tab: TabId) {
         self.call(format!("close {}", tab.0));
     }

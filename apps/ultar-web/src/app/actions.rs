@@ -9,7 +9,7 @@ use crate::chrome::panels::{
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
-use crate::model::tabs::{Asked, Tab};
+use crate::model::tabs::{Asked, By, Tab};
 use crate::privacy::gate::sites::Why;
 use crate::privacy::guard::{self, Blocked};
 use ultar_ui::event::{Action, ActionKind};
@@ -76,6 +76,7 @@ impl<E: WebEngine> Browser<E> {
             (Act::Shield, ActionKind::Activated) => self.open_shield()?,
             (Act::Downloads, ActionKind::Activated) => self.open_downloads()?,
             (Act::Menu, ActionKind::Activated) => self.toggle_menu()?,
+            (Act::OpenHome | Act::OpenOutside, ActionKind::Activated) => self.open_refused()?,
             _ => {}
         }
         Ok(())
@@ -99,10 +100,12 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         };
         if tab.refused.is_some() {
-            // an address that is refused as it stands stays so; a site may answer now
+            // an address that is refused as it stands stays so; a site may answer now, and so may
+            // a device in the home network
+            let again = tab.refused == Some(Why::Unreachable);
             return match guard::check(&tab.url) {
-                Err(Blocked::Local) => self.refresh(),
-                _ => self.load(&tab.url),
+                Err(Blocked::Local) if !again => self.refresh(),
+                _ => self.load_for(&tab.url, tab.asked.by),
             };
         }
         if tab.loading {
@@ -116,7 +119,10 @@ impl<E: WebEngine> Browser<E> {
     /// Loads the page of the shown tab again, from its site.
     pub(super) fn reload(&mut self) -> Result<(), AppError> {
         if let Some(tab) = self.state.tabs.active_mut() {
-            tab.asked = Asked::now(true);
+            tab.asked = Asked {
+                by: tab.asked.by,
+                ..Asked::now(true)
+            };
             let id = tab.engine;
             self.engine.reload(id)?;
         }
@@ -126,10 +132,23 @@ impl<E: WebEngine> Browser<E> {
     /// Opens typed text in the shown tab (address or search); a refused input is shown as
     /// the field's error.
     pub fn open_typed(&mut self, text: &str, field: ultar_ui::ui::NodeId) -> Result<(), AppError> {
+        let by = match text.contains("://") {
+            true => By::Person,
+            false => By::PersonByName,
+        };
+        self.open_text(text, field, by)
+    }
+
+    fn open_text(
+        &mut self,
+        text: &str,
+        field: ultar_ui::ui::NodeId,
+        by: By,
+    ) -> Result<(), AppError> {
         match crate::url::resolve(text, self.state.settings.search) {
             Ok(target) => {
                 let _ = self.ui.set_error(field, None);
-                self.load(&target.url)
+                self.load_for(&target.url, by)
             }
             Err(e) => {
                 self.ui.set_error(field, Some(Label::key(e.key())))?;
@@ -151,22 +170,34 @@ impl<E: WebEngine> Browser<E> {
             return Ok(());
         }
         let field = self.chrome.address;
-        self.open_typed(address, field)
+        self.open_text(address, field, By::Page)
     }
 
-    /// Loads a checked address in the shown tab.
+    /// Loads a checked address the person chose in the shown tab.
     pub fn load(&mut self, url: &str) -> Result<(), AppError> {
+        self.load_for(url, By::Person)
+    }
+
+    /// Loads a checked address in the shown tab, as `by` wants it.
+    pub(super) fn load_for(&mut self, url: &str, by: By) -> Result<(), AppError> {
+        let stays = self.stays_home(url);
+        if !stays {
+            self.leave_home()?;
+        }
         let Some(tab) = self.state.tabs.active_mut() else {
             return Ok(());
         };
         let id = tab.engine;
-        tab.url = url.to_string();
+        let before = std::mem::replace(&mut tab.url, url.to_string());
         tab.title.clear();
         tab.crashed = false;
-        tab.asked = Asked::now(false);
+        tab.asked = Asked {
+            by,
+            ..Asked::now(false)
+        };
         tab.refused = None;
-        if guard::check(url) == Err(Blocked::Local) {
-            return self.refuse();
+        if guard::check(url) == Err(Blocked::Local) && !stays {
+            return self.refuse(before == NOTHING);
         }
         let protects = crate::url::host_of(url).map_or(self.state.settings.protection, |h| {
             self.state.settings.protects(&h)
@@ -182,18 +213,24 @@ impl<E: WebEngine> Browser<E> {
 
     /// The address of the shown tab lies on this device or in the home network. The engine's way
     /// out would refuse it as well, but without a word: the window says so itself (board
-    /// BrowserRefused), and the page that was there before ends.
-    fn refuse(&mut self) -> Result<(), AppError> {
+    /// BrowserRefused), and the page that was there before ends, unless it has (`ended`). An
+    /// address in the home network that the person allowed before is opened.
+    fn refuse(&mut self, ended: bool) -> Result<(), AppError> {
+        let url = self.state.tabs.active().map(|t| t.url.clone());
+        let why = self.why_local(&url.unwrap_or_default());
         let Some(tab) = self.state.tabs.active_mut() else {
             return Ok(());
         };
-        tab.refuse(Why::Local);
+        tab.refuse(why);
         let id = tab.engine;
-        if self.engine.unable().is_none() {
+        if self.engine.unable().is_none() && !ended {
             self.engine.load(id, NOTHING)?;
         }
+        self.refused_home(id)?;
         self.refresh()?;
-        let _ = self.ui.focus(self.chrome.address);
+        if self.state.tabs.active().is_some_and(|t| t.refused.is_some()) {
+            let _ = self.ui.focus(self.chrome.address);
+        }
         Ok(())
     }
 

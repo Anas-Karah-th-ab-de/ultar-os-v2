@@ -113,6 +113,26 @@ fn a_new_tab_is_hidden_until_the_browser_shows_it() {
     assert_eq!(b.turn(), ["create 9 false"]);
 }
 
+/// A tab for an address in the home network is one like the others, but for the way it was made.
+#[test]
+fn a_tab_of_the_home_network_is_made_with_its_gate() {
+    let mut b = Bench::new(None);
+    assert!(b.browser.homes());
+    let tab = b.browser.create_home_tab(8123).unwrap().unwrap();
+    assert_eq!(b.turn(), ["home 1 8123", "visible 1 false"]);
+    b.browser.load(tab, "http://192.168.0.1/").unwrap();
+    b.browser.close_tab(tab).unwrap();
+    assert_eq!(b.turn(), ["load 1 http://192.168.0.1/", "close 1"]);
+    // a number in use, and an engine that refuses
+    let first = b.browser.create_tab(false).unwrap();
+    b.send_raw(&Command::HomeTab(first, 8123));
+    assert_eq!(b.turn(), ["create 2 false", "visible 2 false"]);
+    b.script.lock().unwrap().refuse_tabs = true;
+    b.send_raw(&Command::HomeTab(TabId(9), 8123));
+    b.send_raw(&Command::Reload(TabId(9)));
+    assert_eq!(b.turn(), ["home 9 8123"]);
+}
+
 /// The browser knows before its first tab whether ads and trackers are blocked, and hears of it
 /// when the engine has translated its list or cannot use it.
 #[test]

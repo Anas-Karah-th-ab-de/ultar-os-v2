@@ -185,12 +185,19 @@ pub fn open<E: WebEngine>(b: &mut Browser<E>, url: &str) {
 #[derive(Clone, Default)]
 pub struct Dialog {
     pub asked: Rc<RefCell<Vec<(String, ultar_web::engine::PermissionKind)>>>,
+    /// The devices of the home network it was asked about.
+    pub homes: Rc<RefCell<Vec<String>>>,
     pub next: Rc<RefCell<Option<ultar_web::app::SystemAnswer>>>,
 }
 
 impl ultar_web::app::Asker for Dialog {
     fn start(&mut self, host: &str, kind: ultar_web::engine::PermissionKind) -> bool {
         self.asked.borrow_mut().push((host.to_owned(), kind));
+        true
+    }
+
+    fn start_home(&mut self, device: &str) -> bool {
+        self.homes.borrow_mut().push(device.to_owned());
         true
     }
 

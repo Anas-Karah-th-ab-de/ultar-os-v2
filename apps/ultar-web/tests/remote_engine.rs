@@ -14,7 +14,8 @@ use std::time::Duration;
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::{EngineError, EngineEvent, Filter, FrameDamage, TabId, WebEngine};
 use ultar_web::ipc::{
-    Command, Decoder, HostEvent, FILTER_SINCE, INSERT_SINCE, OLDEST_HOST, PROTOCOL_VERSION,
+    Command, Decoder, HostEvent, FILTER_SINCE, HOME_SINCE, INSERT_SINCE, OLDEST_HOST,
+    PROTOCOL_VERSION,
 };
 
 fn pair() -> (OwnedFd, UnixStream) {
@@ -141,6 +142,13 @@ fn an_older_host_works_and_is_not_asked_what_it_cannot() {
         assert_eq!(taken, version >= INSERT_SINCE, "{version}");
         if taken {
             read_one_of(&mut host, &[Command::Insert(tab, text.to_owned())]);
+        }
+        // a tab for the home network with a way out of its own, or none at all
+        let home = engine.create_home_tab(8123).unwrap();
+        let able = version >= HOME_SINCE;
+        assert_eq!((engine.homes(), home.is_some()), (able, able), "{version}");
+        if let Some(home) = home {
+            read_one_of(&mut host, &[Command::HomeTab(home, 8123)]);
         }
         // an older host got nothing in between
         engine.stop(tab).unwrap();

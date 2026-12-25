@@ -70,9 +70,11 @@ impl<E: WebEngine> Browser<E> {
                 .map(|k| (*k, store.get(&host, *k)))
                 .collect(),
             filter: self.engine.filter(),
+            home: self.home_kept(tab),
             site_on: self.state.settings.protects(&host),
             blocked: tab.blocked,
             secure: tab.secure,
+            tls: crate::url::is_secure(&tab.url),
             host,
         })
     }
@@ -131,7 +133,7 @@ impl<E: WebEngine> Browser<E> {
     /// Asks the system dialog about the next waiting permission request when no question is
     /// on its way (OFFEN-PLAN 7.11). A request that cannot be asked is refused at once.
     pub(super) fn show_next_prompt(&mut self) -> Result<(), AppError> {
-        while self.outside.asking.is_none() {
+        while self.outside.asking.is_none() && !self.home_asks() {
             let Some(pending) = self.state.prompts.pop_front() else {
                 return Ok(());
             };
@@ -219,6 +221,7 @@ impl<E: WebEngine> Browser<E> {
                 self.close_overlay()?;
                 self.refresh()?;
             }
+            ActionKind::Toggled(on) if Some(action.node) == p.home => self.keep_home(&tab, on)?,
             ActionKind::Selected(i) => {
                 let Some((_, kind)) = p.rights.iter().find(|(n, _)| *n == action.node) else {
                     return Ok(false);

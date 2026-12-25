@@ -88,6 +88,9 @@ int32_t uw_next_event(UwEvent *event);
 void uw_event_clear(UwEvent *event);
 
 int32_t uw_tab_create(uint32_t tab, int32_t is_private);
+/* A tab for the pages of one address in the home network: a session of its own, which keeps nothing and is
+ * shared only with other tabs of the same gate, and the proxy on 127.0.0.1:gate as its only way out. */
+int32_t uw_tab_create_home(uint32_t tab, uint32_t gate);
 void uw_tab_close(uint32_t tab);
 void uw_tab_load(uint32_t tab, const char *address);
 void uw_tab_back(uint32_t tab);
