@@ -188,8 +188,8 @@ pub(crate) fn eject(s: &State, place: usize) -> Vec<Effect> {
 /// The drive `id` leaves the list: the rows below it move up.
 fn drive_leaves(s: &mut State, id: &str) {
     s.drives.retain(|d| d.id != id);
-    let left = s.drives.iter().map(|d| d.id.clone()).collect();
-    s.sides.over.rows.show(left, Instant::now());
+    let rest = s.drives.iter().map(|d| d.id.clone()).collect();
+    s.sides.over.rows.show(rest, Instant::now());
 }
 
 /// The answer of `volumes.eject` for the drive `id`.

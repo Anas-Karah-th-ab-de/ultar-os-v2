@@ -439,7 +439,7 @@ impl DialogApp {
             (Some(v), shown) => {
                 if let Some((surface, _)) = shown {
                     self.host.close(surface)?;
-                    self.dialogs.left_ms = Some(now);
+                    self.dialogs.gone_ms = Some(now);
                 }
                 let size: Size = v.ui.size();
                 let title = view::frame_title(&self.dialogs, &tr);
@@ -450,7 +450,7 @@ impl DialogApp {
             }
             (None, Some((surface, _))) => {
                 self.host.close(surface)?;
-                self.dialogs.left_ms = Some(now);
+                self.dialogs.gone_ms = Some(now);
                 self.shown = None;
             }
             (None, None) => {}
