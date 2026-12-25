@@ -98,7 +98,7 @@ def docked(af, m):
 def fallen(af, m):
     """An app falls: the person hears of it and opens it again from the notice. One that they end says nothing."""
     first = m.start("calendar")
-    m.must(f"sh kill -SEGV {first}")
+    af.kill(m, "calendar", "SEGV")
     m.says("huelle-absturz", ["closed unexpectedly", "Open again"], 30)
     m.click_text("huelle-absturz", "Open again")
 

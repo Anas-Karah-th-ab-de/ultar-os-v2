@@ -178,15 +178,16 @@ fn the_person_hears_of_a_crash_and_not_of_an_app_they_closed() {
     // it falls before it shows anything
     rig.runs("crashy", "crash");
     assert_eq!(rig.told(), said("crashy", "not_opened", "ended"));
-    // in use, and gone
+    // in use, and gone (its cell is the first process of its own numbers: from outside only
+    // `SIGKILL` reaches that)
     let good = rig.runs("good", "run");
     rig.shows("good", false);
-    kill_process(good, Signal::SEGV).unwrap();
+    kill_process(good, Signal::KILL).unwrap();
     assert_eq!(rig.told(), said("good", "crashed", "crashed"));
     // the person closes the window, and the app falls over it
     let closed = rig.runs("closed", "run");
     rig.shows("closed", true);
-    kill_process(closed, Signal::SEGV).unwrap();
+    kill_process(closed, Signal::KILL).unwrap();
     assert!(rig.posts.recv_timeout(HEARD).is_err(), "it was closed");
 }
 
