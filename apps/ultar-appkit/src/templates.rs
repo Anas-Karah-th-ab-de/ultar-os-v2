@@ -175,6 +175,7 @@ fn stock(w: &Words) -> (Vec<Table>, Vec<Screen>, Vec<Use>) {
                 part("form", t, &[], &[]),
                 part("stock_in", t, &[], &[]),
                 part("stock_out", t, &[], &[]),
+                part("import_sheet", t, &[], &[]),
                 part("delete_row", t, &[], &[]),
             ],
         ),

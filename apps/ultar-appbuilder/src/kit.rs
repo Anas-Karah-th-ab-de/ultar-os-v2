@@ -5,9 +5,10 @@
 //! (`ultar-appkit-run`, shipped in the App-Builder's own package) and whose payload holds the
 //! plan (`app.uapp`) and the starting rows.
 //!
-//! What such an app may do is fixed here, not by the plan: its own data area, the person's
-//! documents only when the plan writes documents, no network, no bus, no background. The
-//! person sees and grants these like for any app.
+//! What such an app may do is fixed here, not by the plan: its own data area; the system's file
+//! picker only when the plan reads sheets or writes documents (the app gets the one file the person
+//! chose, open, and no area of theirs); the camera only when it scans codes; no network, nothing
+//! else on the bus, no background. The person sees and grants these like for any app.
 
 use crate::error::AppError;
 use crate::project::{MANIFEST, PAYLOAD};
@@ -57,7 +58,16 @@ pub fn slug(name: &str, fallback: &str) -> String {
     out
 }
 
-/// Whether the plan writes documents (and so needs the person's documents).
+/// What an app calls to write into the new file the person chose, whole or not at all.
+const SAVE: [&str; 5] = [
+    "launcher.save_begin",
+    "launcher.save_end",
+    "launcher.file_discard",
+    "fd:launcher.save_begin",
+    "fd:launcher.file_discard",
+];
+
+/// Whether the plan writes documents.
 fn writes_documents(p: &Plan) -> bool {
     !p.documents.is_empty()
         || p.screens
@@ -66,14 +76,35 @@ fn writes_documents(p: &Plan) -> bool {
             .any(|u| u.part == "export_sheet")
 }
 
+/// Whether a screen of the plan holds the part `part`.
+fn uses(p: &Plan, part: &str) -> bool {
+    let mut parts = p.screens.iter().flat_map(|s| &s.parts);
+    parts.any(|u| u.part == part)
+}
+
+/// What the plan's parts need of others: the entries of `bus` and of the devices.
+fn ways(p: &Plan) -> (String, &'static str) {
+    let scans = uses(p, "scan");
+    let writes = writes_documents(p);
+    let mut bus = Vec::new();
+    if writes || uses(p, "import_sheet") {
+        bus.push("launcher.pick");
+    }
+    if writes {
+        bus.extend(SAVE);
+    }
+    if scans {
+        bus.push("camera.prepare");
+    }
+    let bus: Vec<String> = bus.iter().map(|b| format!("\"{b}\"")).collect();
+    let camera = if scans { r#"["camera"]"# } else { "[]" };
+    (format!("[{}]", bus.join(", ")), camera)
+}
+
 /// The manifest of a kit app.
 pub fn manifest(id: &str, version: &str, p: &Plan) -> String {
     let word = id.rsplit('.').next().unwrap_or(id);
-    let files = if writes_documents(p) {
-        r#"["app:data:rw", "documents:rw"]"#
-    } else {
-        r#"["app:data:rw"]"#
-    };
+    let (bus, camera) = ways(p);
     format!(
         r#"# An app made with the App-Builder from the kit (ultar-appkit): its plan is payload/app.uapp,
 # its program the kit's runtime. Rewritten by the App-Builder on every change of the plan.
@@ -95,12 +126,17 @@ modes       = ["desktop"]
 
 [needs]
 required    = []
-optional    = []
+optional    = {camera}
 
 [permissions]
-# The rows stay in the app's own data area; documents only when the plan writes documents.
-bus         = []
-files       = {files}
+# The rows stay in the app's own data area; it has no area of the person.
+# launcher.pick: a sheet to read or a place to write to, chosen in the Files window; save_begin,
+# save_end, file_discard: what the app does with the file it writes (fd: its open descriptor is the
+# proof). camera: the camera service's pictures while a code is scanned; the service asks the person
+# first (camera.prepare wakes it).
+bus         = {bus}
+devices     = {camera}
+files       = ["app:data:rw"]
 network     = "none"
 background  = false
 
@@ -300,5 +336,43 @@ mod tests {
             &format!("local.{}", slug("Ölfass & Co!", "x")),
             "local"
         ));
+    }
+
+    /// `[permissions]` of the manifest: bus, devices, files; and `needs.optional`.
+    fn rights(p: &Plan) -> [Vec<String>; 4] {
+        let table: toml::Table = manifest("local.x", "1.0.0", p).parse().unwrap();
+        let list = |section: &str, key: &str| {
+            let list = table[section][key].as_array().unwrap();
+            list.iter().map(|v| v.as_str().unwrap().to_owned()).collect()
+        };
+        [
+            list("permissions", "bus"),
+            list("permissions", "devices"),
+            list("permissions", "files"),
+            list("needs", "optional"),
+        ]
+    }
+
+    #[test]
+    fn an_app_asks_only_for_what_its_parts_need() {
+        let tr = ultar_appkit::i18n::translator(ultar_i18n::Lang::De);
+        let mut p = ultar_appkit::templates::make("stock", "Lager", &tr).unwrap();
+        let [bus, devices, files, optional] = rights(&p);
+        assert!(bus.contains(&"launcher.pick".to_owned()), "{bus:?}");
+        assert!(bus.contains(&"camera.prepare".to_owned()), "{bus:?}");
+        assert!(SAVE.iter().all(|s| bus.contains(&(*s).to_owned())));
+        assert_eq!((&devices, &optional), (&vec!["camera".to_owned()], &devices));
+        assert_eq!(files, ["app:data:rw"], "never an area of the person");
+        // no scan: no camera; no document: nothing is written
+        p.documents.clear();
+        for s in &mut p.screens {
+            s.parts.retain(|u| u.part != "scan");
+        }
+        assert_eq!(rights(&p)[0], ["launcher.pick"], "it still reads sheets");
+        assert!(rights(&p)[1].is_empty() && rights(&p)[3].is_empty());
+        for s in &mut p.screens {
+            s.parts.retain(|u| u.part != "import_sheet");
+        }
+        assert!(rights(&p)[0].is_empty(), "no bus at all");
     }
 }

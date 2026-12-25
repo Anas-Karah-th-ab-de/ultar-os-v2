@@ -357,6 +357,14 @@ pub enum Request {
         /// The display.
         output: OutputId,
     },
+    /// A window fills the half beside a docked one, comes forward and has the keys
+    /// ([`beside`](super::beside); needs [`Rights::SHELL`]).
+    WindowBeside {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The docked window.
+        beside: u32,
+    },
     /// The sender's background or panel stands on this display instead of the main one, and only
     /// there ([`placed`](super::placed); needs [`Rights::SHELL`]).
     SurfaceOnOutput {
@@ -632,6 +640,7 @@ impl Request {
             Request::SwitchWorkspace { .. } => 39,
             Request::MoveToWorkspace { .. } => 40,
             Request::WindowToOutput { .. } => super::window_menu::WINDOW_TO_OUTPUT,
+            Request::WindowBeside { .. } => super::beside::WINDOW_BESIDE,
             Request::SurfaceOnOutput { .. } => super::placed::SURFACE_ON_OUTPUT,
             Request::SetPhoneMode { .. } => 41,
             Request::ConfigureOutputs { .. } => 34,
@@ -859,6 +868,9 @@ impl Request {
             }
             Request::WindowToOutput { window, output } => {
                 w.u32(*window).u32(output.0);
+            }
+            Request::WindowBeside { window, beside } => {
+                w.u32(*window).u32(*beside);
             }
             Request::SurfaceOnOutput { surface, output } => {
                 super::placed::encode(*surface, *output, w);

@@ -35,6 +35,9 @@ pub struct IdleTimes {
 pub struct WindowRules {
     /// A window dragged to an edge or corner of the screen docks there (`windows.edge_snap`).
     pub edge_snap: bool,
+    /// Docked to one half, a window leaves the other one to be offered to the other windows
+    /// (`windows.snap_suggest`).
+    pub snap_suggest: bool,
     /// The window under the pointer gets the keys (`windows.focus_mode` = pointer).
     pub focus_follows: bool,
     /// The pointer in the top corner at the start side opens the overview
@@ -55,6 +58,7 @@ impl Default for WindowRules {
     fn default() -> WindowRules {
         WindowRules {
             edge_snap: true,
+            snap_suggest: true,
             focus_follows: false,
             hot_corner: false,
             cycle_here: false,
@@ -71,6 +75,7 @@ pub(super) fn encode(request: &Request, w: &mut Writer) {
         }
         Request::ConfigureWindows(r) => {
             w.bool(r.edge_snap)
+                .bool(r.snap_suggest)
                 .bool(r.focus_follows)
                 .bool(r.hot_corner)
                 .bool(r.cycle_here)
@@ -102,7 +107,8 @@ pub(super) fn decode(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireErr
             })
         }
         63 => {
-            let (edge_snap, focus_follows) = (r.bool()?, r.bool()?);
+            let (edge_snap, snap_suggest) = (r.bool()?, r.bool()?);
+            let focus_follows = r.bool()?;
             let (hot_corner, cycle_here) = (r.bool()?, r.bool()?);
             let workspaces = r.u8()?;
             if usize::from(workspaces) > MAX_WORKSPACES {
@@ -110,6 +116,7 @@ pub(super) fn decode(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireErr
             }
             Request::ConfigureWindows(WindowRules {
                 edge_snap,
+                snap_suggest,
                 focus_follows,
                 hot_corner,
                 cycle_here,

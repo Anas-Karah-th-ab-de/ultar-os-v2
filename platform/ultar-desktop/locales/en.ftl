@@ -109,6 +109,12 @@ desk.note.apps.show = Show
 desk.note.apps.update = Update
 desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
+desk.note.backup.overdue = Days since the last backup: {arg0}
+desk.note.backup.connect = Connect the drive {arg0}; the backup then runs by itself.
+desk.note.backup.failed = The backup did not work
+desk.note.backup.full = The drive is full.
+desk.note.backup.why = The Backup app says what the reason was.
+desk.note.backup.open = Open
 desk.note.important = Important
 desk.note.now = now
 desk.note.update.available = A system update is available
@@ -284,6 +290,7 @@ dialog.permission.site = The site {arg0} asks for it. The decision applies to th
 dialog.permission.text = The app asks for this permission. You can change it later in Settings.
 dialog.permission.title = Allow “{app}” to use {what}?
 dialog.system = System
+dialog.made_here = “{app}” (made on this device)
 lock.access = Accessibility
 lock.access.large_text = Large text
 lock.access.high_contrast = High contrast
@@ -681,6 +688,7 @@ desk.app.camera = Camera
 desk.app.office = Ultar Office
 desk.app.pdf = PDF reader
 desk.app.calendar = Calendar
+desk.app.backup = Backup
 desk.app.media = Media
 desk.app.images = Pictures
 desk.app.tasks = Tasks
@@ -809,6 +817,8 @@ desk.helper.ask_about = Explain the handbook section "{ $section }" to me
 desk.reader.no_voice = Screen reader without a voice
 desk.reader.no_voice.body = The screen reader is on, but the speech output (package espeak-ng) is not installed on this device. Nothing is heard.
 
+# The free half beside a docked window (draft of wave 4)
+desk.beside.title = A window for the other half
 # The clipboard's history (Super+V, draft of wave 4)
 desk.clips.title = Clipboard
 desk.clips.clear = Clear

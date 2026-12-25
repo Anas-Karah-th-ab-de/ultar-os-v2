@@ -72,12 +72,15 @@ fi
 # Der Ordner /data/ultar/entwickler hat wie auf einem Gerät genau einen Besitzer, den Nutzer des Schalters (850),
 # 0700, Dateien 0600 (SECURITY-AUDIT S-03) – sonst zählt er nicht; mkfs übernimmt den Besitzer des Bauenden,
 # debugfs setzt 850 (unten, nach mkfs).
-USSH=target/x86_64-unknown-linux-gnu/release/ultar-sshd
+# ULTAR_SSHD: das Programm; fehlt es, bricht der Bau ab (eine Platte ohne Zugang sah bisher aus wie ein Kern, der
+# nicht antwortet: CI-Lauf 51762113224).
+USSH=${ULTAR_SSHD:-target/x86_64-unknown-linux-gnu/release/ultar-sshd}
 ENTWICKLER_ORDNER=0
-if [ -x $USSH ] && [ "${ENTWICKLER:-0}" = 1 ]; then
+if [ "${ENTWICKLER:-0}" = 1 ]; then
+  [ -x "$USSH" ] || { echo "ENTWICKLER=1: kein ultar-sshd unter $USSH (cargo build --release --target x86_64-unknown-linux-gnu -p ultar-sshd, RUSTFLAGS=-Ctarget-feature=+crt-static)" >&2; exit 2; }
   command -v debugfs >/dev/null || { echo "ENTWICKLER=1 braucht debugfs (e2fsprogs)" >&2; exit 2; }
   ENTWICKLER_ORDNER=1
-  cp $USSH $R/usr/bin/ultar-sshd
+  cp "$USSH" $R/usr/bin/ultar-sshd
   mkdir -p $R/etc/ultar $R/data/ultar/entwickler
   chmod 700 $R/data/ultar/entwickler
   KEYS=$R/etc/ultar/entwickler.keys

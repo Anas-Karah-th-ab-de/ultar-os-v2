@@ -44,7 +44,7 @@ fn only_what_lay_in_the_trash_for_long_goes() {
     std::fs::remove_file(&folder).unwrap();
     std::fs::create_dir_all(folder.join("deep")).unwrap();
     std::fs::write(folder.join("deep").join("a"), b"x").unwrap();
-    assert_eq!(clean_trash(&dir, me(), NOW - 30 * DAY), 2);
+    assert_eq!(clean_trash(&dir, Owner::Only(me()), NOW - 30 * DAY), 2);
     assert!(!old.exists() && !folder.exists() && fresh.exists());
     assert_eq!(records(&dir), 1, "the records go with their items");
     let _ = std::fs::remove_dir_all(&dir);
@@ -66,20 +66,25 @@ fn what_nobody_can_date_and_what_is_not_theirs_stays() {
     let record = dir.join("info").join("far.txt.trashinfo");
     std::fs::rename(&record, dir.join("elsewhere")).unwrap();
     std::os::unix::fs::symlink(dir.join("elsewhere"), &record).unwrap();
-    assert_eq!(clean_trash(&dir, me(), NOW - 30 * DAY), 0);
+    assert_eq!(clean_trash(&dir, Owner::Only(me()), NOW - 30 * DAY), 0);
     assert!(odd.exists() && bare.exists() && far.exists());
     let old = put(&dir, "theirs.txt", 40);
     assert_eq!(
-        clean_trash(&dir, me() + 1, NOW - 30 * DAY),
+        clean_trash(&dir, Owner::Only(me() + 1), NOW - 30 * DAY),
         0,
         "another person's"
     );
     assert!(old.exists());
+    // where the trash is one person's, it is theirs whichever app put it there – but not what was
+    // deleted while the clock was not set
+    let undated = put(&dir, "undated.txt", NOW / DAY - 1);
+    assert_eq!(clean_trash(&dir, Owner::InPlace, NOW - 30 * DAY), 1);
+    assert!(!old.exists() && undated.exists() && odd.exists() && bare.exists() && far.exists());
     // the trash itself is a link: nothing behind it goes
     let link = dir.with_extension("link");
     let _ = std::fs::remove_file(&link);
     std::os::unix::fs::symlink(dir.join("files"), &link).unwrap();
-    assert_eq!(clean_trash(&link, me(), NOW - 30 * DAY), 0);
+    assert_eq!(clean_trash(&link, Owner::Only(me()), NOW - 30 * DAY), 0);
     let _ = std::fs::remove_file(&link);
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -92,7 +97,7 @@ fn a_link_in_the_trash_goes_and_what_it_points_to_stays() {
     let link = put(&dir, "link", 40);
     std::fs::remove_file(&link).unwrap();
     std::os::unix::fs::symlink(&precious, &link).unwrap();
-    assert_eq!(clean_trash(&dir, me(), NOW - 30 * DAY), 1);
+    assert_eq!(clean_trash(&dir, Owner::Only(me()), NOW - 30 * DAY), 1);
     assert!(std::fs::symlink_metadata(&link).is_err() && precious.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }

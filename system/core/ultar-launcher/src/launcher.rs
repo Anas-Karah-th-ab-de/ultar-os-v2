@@ -367,6 +367,7 @@ impl Launcher {
         use crate::confirm::Change;
         let (kind, app) = match change {
             Change::Install { app, .. } => ("install", app.id.as_str()),
+            Change::Made { app, .. } => ("install_made", app.id.as_str()),
             Change::Widen { app, .. } => ("update", app.id.as_str()),
             Change::Rollback { app, .. } => ("rollback", app.id.as_str()),
             Change::Remove { app, .. } => ("uninstall", app.id.as_str()),

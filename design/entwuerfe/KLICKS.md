@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **98 Tafeln, 2055 klickbare Elemente**, davon 208 neue Aktionen.
+Gesamt: **110 Tafeln, 2177 klickbare Elemente**, davon 240 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -111,7 +111,19 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [CalendarForm](vorschau/CalendarForm.png) | 11.14 | Kalender, neuer Termin · hell · Englisch: Titel, ganztägig, Beginn und Ende, Wiederholung, Erinnerung, Ort, Notiz; ein Ende vor dem Beginn sagt es unter dem Feld (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 59 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [CalendarFile](vorschau/CalendarFile.png) | 11.23a | Kalender, Datei .ics öffnen (auch eine Einladung aus „Dateien“ oder dem Browser) · dunkel · Arabisch: wer sie schickt, was darin steht, was abgesagt ist; erst „Übernehmen“ ändert den Kalender (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 49 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [ClipboardHistory](vorschau/ClipboardHistory.png) | 11.14 | Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 27 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [WindowBeside](vorschau/WindowBeside.png) | 11.12 | Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 20 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [FilesPickSave](vorschau/FilesPickSave.png) | 11.18 | Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [EditorSaving](vorschau/EditorSaving.png) | 9.15 | Texteditor · dunkel · Arabisch: Speichern läuft im Hintergrund, die Statuszeile sagt es; getippt werden kann weiter. Wer dabei schließt, liest „danach wird geschlossen“. Dokument und Tabelle zeigen dieselbe Zeile (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 16 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [DocSpell](vorschau/DocSpell.png) | 11.23 | Dokument · dunkel · Arabisch: F7 geht einmal um das ganze Dokument, ab der Schreibmarke, durch Absätze und Tabellen; ein Vorschlag behält das Format (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [SheetSpell](vorschau/SheetSpell.png) | 11.23 | Tabelle · hell · Englisch: dieselbe Frage nennt Blatt und Zelle; Formeln und Zahlen werden nicht geprüft (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 7 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [KitImport](vorschau/KitImport.png) | 11.13 | Gebaute App (Vorlage Lager) · dunkel · Arabisch: die gewählte Tabelle ist gelesen; nichts ist übernommen, bevor die Person es sagt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [KitScan](vorschau/KitScan.png) | 11.13 | Gebaute App · hell · Englisch: die Kamera liest einen Strich- oder QR-Code; er zählt, wenn ihn zwei Bilder nacheinander zeigen, dann ist sie wieder frei (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 4 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupVersions](vorschau/BackupVersions.png) | 11.23 | Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupRunning](vorschau/BackupRunning.png) | 11.23 | Datensicherung · hell · Englisch: ein Lauf mit Fortschritt; wer das Fenster dabei schließt, wird gefragt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -2652,6 +2664,31 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 26 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
 | 27 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
 
+## WindowBeside (20)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Documents | `win.beside` | This window fills the free half beside the docked one and has the keys; Escape or a click elsewhere leaves the half free. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 2 | code-craft.tech | `win.beside` | This window fills the free half beside the docked one and has the keys; Escape or a click elsewhere leaves the half free. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 3 | Appearance | `win.beside` | This window fills the free half beside the docked one and has the keys; Escape or a click elsewhere leaves the half free. | NEU (11.12, Definition im Entwurf, Freigabe offen) |
+| 4 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 6 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 7 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
+| 8 | USB drive | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
+| 9 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
+| 10 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
+| 11 | Search | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
+| 12 | Files | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 13 | Browser | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 14 | Terminal | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 15 | Text editor | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 16 | Ultar Store | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 17 | Settings | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
+| 18 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
+| 19 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
+| 20 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
+
 ## FilesPickSave (6)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
@@ -2659,6 +2696,163 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 1 | File name | `files.pick.name` | The name of the file to be saved; the end of the name is not marked. | NEU (11.18, Definition im Entwurf, Freigabe offen) |
 | 2 | Cancel | `files.pick.cancel` | The app gets nothing. | NEU (9.2b, Definition im Entwurf, Freigabe offen) |
 | 3 | Save | `files.pick.save` | Saves here; a file of this name asks “Replace?”. | NEU (11.18, Definition im Entwurf, Freigabe offen) |
+| 4 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 6 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## EditorSaving (16)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Einkauf.txt | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 2 | إغلاق Einkauf.txt | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 3 | notizen.md، غير محفوظ | `editor.tab` | Shows this document. A dot before the name: unsaved changes. Ctrl+Tab and Ctrl+Page Down go on, with Shift or Page Up back. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 4 | إغلاق notizen.md | `editor.tabclose` | Closes this tab (Ctrl+W); with unsaved changes it asks first. The last tab closes the window. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 5 | علامة تبويب جديدة | `editor.newtab` | A new, empty document in a tab of its own (Ctrl+T, Ctrl+N). | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 6 | جديد | `editor.new` | A new, empty document in a tab of its own (Ctrl+N). | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 7 | فتح | `editor.open` | Opens the file chosen in the system picker in a tab of its own (Ctrl+O); one that is open already is shown. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 8 | حفظ | `editor.save` | Saves into the file (Ctrl+S); a new document asks for its name. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 9 | حفظ باسم | `editor.save.as` | Saves into a new file chosen in the system picker (Ctrl+Shift+S); the document lives there from then on. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 10 | تراجع | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 11 | إعادة | `editor.step` | Undo or redo one step (Ctrl+Z, Ctrl+Y); every tab has its own steps. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 12 | بحث | `editor.find` | Find and replace (Ctrl+F, Ctrl+H), also with regular expressions. | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 13 | الإملاء | `editor.spell` | Checks the spelling from the caret on (F7). | NEU (11.2, Definition im Entwurf, Freigabe offen) |
+| 14 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 15 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 16 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## DocSpell (8)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | الموعد | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | المواعيد | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | إغلاق | `spell.close` | Ends the spelling; what was changed stays (Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | تجاهل | `spell.ignore` | Leaves the word as it is, here and everywhere else in the document. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | تخطٍّ | `spell.skip` | Leaves the word as it is, only here. The next word follows. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 7 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 8 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## SheetSpell (7)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | world | `spell.take` | Puts this suggestion in place of the word; the format stays, and undo takes it back in one step. The next word follows. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | Close | `spell.close` | Ends the spelling; what was changed stays (Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Ignore | `spell.ignore` | Leaves the word as it is, here and everywhere else in the document. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Skip | `spell.skip` | Leaves the word as it is, only here. The next word follows. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 6 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 7 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## KitImport (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إلغاء | `kit.import.leave` | Puts the sheet away; nothing is added. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 2 | إضافة | `kit.import.take` | Adds the new rows; what is there already stays as it is. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 3 | المادة | `kit.field` | A field of the row in the form. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 4 | الرمز | `kit.field` | A field of the row in the form. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 5 | المخزون | `kit.field` | A field of the row in the form. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 6 | الرمز | `kit.code` | The code to look for, typed. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 7 | مسح بالكاميرا | `kit.scan` | Shows the camera until it has read a code; the first time the system asks whether this app may use the camera. The row with the code is chosen, else a new one with it is begun. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 8 | بحث | `kit.find` | Chooses the row that has the typed code. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 9 | حفظ | `kit.save` | Keeps the row of the form. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 10 | قراءة جدول | `kit.import` | Opens the Files window for a sheet (xlsx, ods, csv) whose rows this table of the app shall take. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 11 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 12 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## KitScan (4)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel | `kit.scan.stop` | Back to the screen; the camera is let go. | NEU (11.13, Definition im Entwurf, Freigabe offen) |
+| 2 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 3 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 4 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BackupStart (5)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | إعداد نسخة احتياطية | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BackupSetup (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | STICK | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | USB drive 1.0 TB | `backup.place` | Chooses the drive the backup goes to. Only drives that can be written are listed; one that is put in appears by itself. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Passphrase | `backup.words` | The passphrase of the backup, at least 10 characters. The device keeps the key, never the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Passphrase again | `backup.again` | The passphrase once more; a difference is said below the field. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Back | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Create and back up | `backup.go` | Makes the backup and its first version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BackupHome (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Documents | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | Pictures | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Videos | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | Home folder | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | Back up now | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactBackup (12)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## BackupVersions (9)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | 25/12/2026 21:00 | `backup.version` | Chooses the version, the newest first. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | 24/12/2026 21:00 | `backup.version` | Chooses the version, the newest first. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | المستندات | `backup.folder` | Chooses the area of the version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | الصور | `backup.folder` | Chooses the area of the version. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | رجوع | `backup.back` | Back to the first page; nothing is made. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | استعادة | `backup.restore` | Writes the area into a new folder in the documents; nothing is overwritten. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 8 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 9 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## BackupRunning (6)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Cancel and close | `backup.quit` | Ends what is running and closes the window once it has ended. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | Let it run | `backup.goon` | The window stays and the run goes on (has the focus; Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | Cancel | `backup.stop` | Ends what is running at the next file; the versions there are stay as they are. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 4 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 5 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 6 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |

@@ -38,10 +38,6 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
     ),
     // bar and windows
     ("dock.position", "no upright dock"),
-    (
-        "windows.snap_suggest",
-        "the shell offers no window for the other half yet",
-    ),
     // region
     (
         "region.format.currency",
@@ -151,7 +147,13 @@ pub const NOT_OFFERED: &[(&str, &str)] = &[
         "storage.clean_old_updates",
         "the updater keeps only the version to go back to",
     ),
-    ("backup.", "no backup service is shipped"),
+    (
+        "backup.target",
+        "the app Backup asks for the drive when a backup is set up; no share, no account",
+    ),
+    ("backup.target_path", "the app Backup makes its own folder on the drive"),
+    ("backup.folders", "the app Backup lists what is backed up"),
+    ("backup.encrypted", "a backup is always encrypted"),
     // apps and helper
     (
         "apps.install_selection",
