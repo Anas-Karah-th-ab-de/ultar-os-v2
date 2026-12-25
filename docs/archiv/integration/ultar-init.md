@@ -40,7 +40,7 @@ row (`start::sitzung`; ten minutes of running count as a fresh start); then the 
 `user`, `group` (default: `user`), `groups` (≤ 16), `rights` (`all` – refused at start unless named in `init.toml`'s
 `all_rights_allowed` – or names from `RIGHT_NAMES` in `spec.rs`: `mount net_admin load_driver kill_any set_time
 raw_device reboot manage_groups set_id file_admin bluetooth input_inject sound camera cell_chown compute
-device_nodes`; **default: none**), `id_window` (`"lo-hi"`, `lo <= hi < 2^31`: the only ids besides its own
+device_consent device_nodes`, `device_consent` only for `ultar-devd` (`usb4.md`); **default: none**), `id_window` (`"lo-hi"`, `lo <= hi < 2^31`: the only ids besides its own
 that `set_id`, `kill_any` and the owner changes of `file_admin` still reach – launch step `--ids`, set after the
 rights are dropped and read back, `kernel-identities.md`; launcher `20000-50015`; default: none), `id_window_files` (`true`, only beside `id_window`: the window bounds
 `file_admin` as a whole – launch step `--ids-dateien`, kernel `IdWindow::files`; launcher since SA-8; default: off), `slice` (`system` | `session` |

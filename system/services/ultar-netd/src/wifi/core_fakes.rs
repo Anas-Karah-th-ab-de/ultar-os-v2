@@ -82,6 +82,17 @@ impl Ap {
     }
 }
 
+/// What WPA3 needs of the driver and of the access point.
+#[derive(Default)]
+pub struct SaeSide {
+    /// The driver can send authentication frames (WPA3 possible).
+    pub can: bool,
+    /// The access point does not answer authentication frames.
+    pub silent: bool,
+    /// The access point's side of a running exchange and its confirm.
+    pub running: Option<(Sae, Vec<u8>)>,
+}
+
 #[derive(Default)]
 pub struct Air {
     pub aps: Vec<Ap>,
@@ -93,12 +104,7 @@ pub struct Air {
     pub connects: usize,
     pub disconnects: usize,
     pub done: bool,
-    /// The driver can send authentication frames (WPA3 possible).
-    pub sae: bool,
-    /// The access point does not answer authentication frames.
-    pub sae_silent: bool,
-    /// The access point's side of a running SAE exchange and its confirm.
-    pub sae_ap: Option<(Sae, Vec<u8>)>,
+    pub sae: SaeSide,
     /// Every RSN element the station sent: in an association request, in message 2.
     pub rsn_sent: Vec<Vec<u8>>,
     /// The server behind an access point with a sign-in.
@@ -143,10 +149,10 @@ impl Air {
             let Ok(SaeStep::Send { body, .. }) = sae.receive(1, 0, &data[4..]) else {
                 panic!("the station's commit");
             };
-            self.sae_ap = Some((sae, body));
+            self.sae.running = Some((sae, body));
             (1, 0, commit)
         } else {
-            let (mut sae, confirm) = self.sae_ap.take().unwrap();
+            let (mut sae, confirm) = self.sae.running.take().unwrap();
             match sae.receive(2, 0, &data[4..]) {
                 Ok(SaeStep::Done { pmk, .. }) => {
                     ap.pmk = Some(*pmk.expose());
@@ -317,10 +323,10 @@ impl WifiDriver for FakeAir {
     }
     fn authenticate(&mut self, _: u32, to: &Bss, _: &[u8], data: &[u8]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        if !air.sae {
+        if !air.sae.can {
             return Err(NetError::Unavailable);
         }
-        if !air.sae_silent {
+        if !air.sae.silent {
             air.sae_answer(to.bssid, data);
         }
         Ok(())

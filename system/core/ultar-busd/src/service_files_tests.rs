@@ -62,7 +62,7 @@ struct Service {
     user: Option<i64>,
     groups: Vec<i64>,
     notify: bool,
-    rights: bool,
+    rights: Vec<String>,
 }
 
 fn service(name: &str) -> Service {
@@ -99,7 +99,7 @@ fn service(name: &str) -> Service {
             items.map(|item| item.as_integer().unwrap()).collect()
         }),
         notify: table.get("notify").and_then(toml::Value::as_bool) == Some(true),
-        rights: table.contains_key("rights"),
+        rights: strings("rights"),
     }
 }
 
@@ -218,9 +218,11 @@ fn the_four_services_are_ordered_restarted_and_limited() {
             .iter()
             .any(|arg| arg == "--token" || arg.contains("token=")));
         // Each runs as its own user, without kernel rights, and reports
-        // readiness; root is neither needed nor declared.
+        // readiness; root is neither needed nor declared. The device service keeps the one internal
+        // right to say which USB4 devices a person allowed PCIe.
         assert_eq!(file.user, Some(uid_of(name)), "{name}");
-        assert!(!file.rights && file.notify, "{name}");
+        let kept: &[&str] = if name == "devd" { &["device_consent"] } else { &[] };
+        assert!(file.rights == kept && file.notify, "{name}");
         assert!(!file.args.iter().any(|arg| arg == "--allow-root"), "{name}");
         // Every service has a policy and nobody runs with --allow-all.
         assert!(!file.args.iter().any(|arg| arg == "--allow-all"), "{name}");

@@ -91,7 +91,6 @@ impl App {
         view::build(&mut app.ui, &app.state, &mut app.view)?;
         // this page is the one shown: the first change on it does not send it back to its top
         app.shown = (app.state.area, app.state.sub);
-        app.marked_area_in_view();
         app.read_effective();
         app.seen_lang = app.stored_text(LANG_KEY);
         Ok(app)

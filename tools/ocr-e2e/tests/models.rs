@@ -135,26 +135,42 @@ fn turned(p: &Picture, degrees: f32) -> Picture {
     Picture::new(nw, nh, rgb.collect()).unwrap()
 }
 
-/// Reads `picture` and says how many characters of every wanted line are wrong.
+/// Around a number in groups: shown from the left as one, whatever the line (LRI, PDI).
+const GROUP: [char; 2] = ['\u{2066}', '\u{2069}'];
+
+/// `picture` as a PNG file.
+fn png_file(picture: &Picture) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut e = png::Encoder::new(&mut file, picture.w as u32, picture.h as u32);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    let mut writer = e.write_header().unwrap();
+    writer.write_image_data(&picture.rgb).unwrap();
+    drop(writer);
+    file
+}
+
+/// Reads `picture` and says how many characters of every wanted line are wrong. With
+/// `ULTAR_OCR_PAGES=<dir>` the pictures are kept there (to be looked at, and for the example
+/// `lesen --zeichen`).
 fn wrong(engine: &mut Engine, picture: &Picture, wanted: &[&str], what: &str) -> Vec<usize> {
+    let wanted: Vec<String> = wanted.iter().map(|w| w.replace(GROUP, "")).collect();
+    if let Some(dir) = std::env::var_os("ULTAR_OCR_PAGES") {
+        let name = format!("{}.png", what.replace([' ', ',', '.'], "-"));
+        std::fs::write(std::path::Path::new(&dir).join(name), png_file(picture)).unwrap();
+    }
     let t = Instant::now();
     let lines = engine.recognize(picture).unwrap();
     eprintln!("{what} ({}x{}): {:?}", picture.w, picture.h, t.elapsed());
     let said = |i: usize| lines.get(i).map_or("", |l| l.text.trim());
-    let wrong: Vec<usize> = (0..wanted.len())
-        .map(|i| distance(said(i), wanted[i]))
-        .collect();
+    let wrong: Vec<usize> = (0..wanted.len()).map(|i| distance(said(i), &wanted[i])).collect();
     for (i, d) in wrong.iter().enumerate() {
         let (sure, turn) = lines
             .get(i)
             .map_or((0.0, 0.0), |l| (l.sure, l.strip.turn.to_degrees()));
         eprintln!("  {d} wrong, {sure:.2}, {turn:.1} degrees: {}", said(i));
     }
-    assert_eq!(
-        lines.len(),
-        wanted.len(),
-        "{what}: every line is found, once"
-    );
+    assert_eq!(lines.len(), wanted.len(), "{what}: every line is found, once");
     wrong
 }
 
@@ -187,11 +203,12 @@ fn numbers_in_arabic_lines_are_read_as_they_stand() {
         return;
     };
     let mut engine = Engine::load(std::path::Path::new(&dir)).unwrap();
-    for wanted in [
+    let mut found = Vec::new();
+    for (page_of, wanted) in [
         [
             "الفاتورة رقم 4711 بتاريخ 02.12.2026",
             "المبلغ: 19,90 €",
-            "الهاتف 0151 2345678",
+            "الهاتف \u{2066}0151 2345678\u{2069}",
             "الساعة 14:30 في الغرفة 7",
         ],
         [
@@ -200,12 +217,19 @@ fn numbers_in_arabic_lines_are_read_as_they_stand() {
             "الوزن ٣٫٥ كيلو",
             "الصفحة ٤٢ من ٩٠",
         ],
-    ] {
+    ]
+    .iter()
+    .enumerate()
+    {
         for theme in [ThemeKind::Light, ThemeKind::Dark] {
-            let what = format!("numbers, {theme:?}");
-            let wrong = wrong(&mut engine, &page(&wanted, theme), &wanted, &what);
-            assert!(wrong.iter().all(|d| *d <= 1), "{what}: {wrong:?}");
+            let what = format!("numbers {page_of}, {theme:?}");
+            let wrong = wrong(&mut engine, &page(wanted, theme), wanted, &what);
+            found.push((what, wrong));
         }
+    }
+    // (every page is read before one is judged: the output shows all of them)
+    for (what, wrong) in found {
+        assert!(wrong.iter().all(|d| *d <= 1), "{what}: {wrong:?}");
     }
 }
 
@@ -217,20 +241,10 @@ fn the_service_reads_a_screen_file_and_gives_text_and_a_table() {
         return;
     };
     let picture = page(&["Invoice 4711", "Total 19,90"], ThemeKind::Light);
-    let mut file = Vec::new();
-    {
-        let mut e = png::Encoder::new(&mut file, picture.w as u32, picture.h as u32);
-        e.set_color(png::ColorType::Rgb);
-        e.set_depth(png::BitDepth::Eight);
-        e.write_header()
-            .unwrap()
-            .write_image_data(&picture.rgb)
-            .unwrap();
-    }
     let service = ultar_ocr::OcrService::new(std::path::PathBuf::from(&dir));
     let call = Read {
         coding: Coding::Png,
-        data: file,
+        data: png_file(&picture),
     };
     let ReadOutcome::Lines(lines) = service.read_now(&call) else {
         panic!("the picture is read");

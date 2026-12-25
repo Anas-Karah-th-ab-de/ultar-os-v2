@@ -267,6 +267,23 @@ fn write_readable(at: &Path, bytes: &[u8]) -> std::io::Result<()> {
     file.write_all(bytes)
 }
 
+/// The places of the person the app may use.
+fn bind_areas(root: &Path, plan: &CellPlan) -> Result<(), CellFailure> {
+    for (host, name, rw) in &plan.areas {
+        if !host.is_dir() || !super::valid_area_name(name) {
+            continue; // not made on this system: the app shows the area as missing
+        }
+        let target = mount_point(root, &Path::new(AREAS).join(name))?;
+        let mode = if *rw {
+            BindMode::WritableNoExec
+        } else {
+            BindMode::ReadOnly
+        };
+        sys_cell::bind(host, &target, mode).map_err(|_| CellFailure::Mounts)?;
+    }
+    Ok(())
+}
+
 /// Builds the view at `plan.root` and switches to it (stage 2, pid 1 of
 /// the cell, in its own mount namespace).
 pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
@@ -302,18 +319,7 @@ pub fn build(plan: &CellPlan) -> Result<(), CellFailure> {
     let kept = plan.limits.drop_rights.map_or(0, |drop| !drop);
     devices(root, plan.dev, kept)?;
     bind_dirs(root, &plan.shares)?;
-    for (host, name, rw) in &plan.areas {
-        if !host.is_dir() || !super::valid_area_name(name) {
-            continue; // not made on this system: the app shows the area as missing
-        }
-        let target = mount_point(root, &Path::new(AREAS).join(name))?;
-        let mode = if *rw {
-            BindMode::WritableNoExec
-        } else {
-            BindMode::ReadOnly
-        };
-        sys_cell::bind(host, &target, mode).map_err(|_| CellFailure::Mounts)?;
-    }
+    bind_areas(root, plan)?;
     if let Some(host) = plan.own.publish.as_ref().filter(|h| h.is_dir()) {
         let target = mount_point(root, Path::new(PUBLISH))?;
         sys_cell::bind(host, &target, BindMode::WritableNoExec).map_err(|_| CellFailure::Mounts)?;

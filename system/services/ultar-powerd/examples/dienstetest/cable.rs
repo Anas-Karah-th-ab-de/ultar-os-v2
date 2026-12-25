@@ -66,14 +66,13 @@ impl Watch {
     }
 }
 
-/// The checks; `method`: `peap`, `ttls` or `tls`.
-pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), String> {
-    let text =
-        |name: &str| std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"));
-    let settings = run.client("app.settings")?;
-    let states = settings.subscribe().map_err(|e| e.to_string())?;
-    let mut w = Watch { states, settings };
-    let right = SignIn {
+fn text(dir: &Path, name: &str) -> Result<String, String> {
+    std::fs::read_to_string(dir.join(name)).map_err(|e| format!("{name}: {e}"))
+}
+
+/// The sign-in the switch accepts.
+fn right(dir: &Path, method: &str) -> Result<SignIn, String> {
+    Ok(SignIn {
         method: match method {
             "tls" => SignInMethod::Certificate,
             "ttls" => SignInMethod::TtlsPap,
@@ -81,15 +80,23 @@ pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), 
         },
         identity: "mona@firma.example".into(),
         password: Some(Secret::new("Sesam \u{f6}ffne dich".into())),
-        authority: Some(text("ca.pem")?),
+        authority: Some(text(dir, "ca.pem")?),
         domain: Some("firma.example".into()),
-        certificate: Some(text("device.pem")?),
-        key: Some(Secret::new(text("device.key")?)),
+        certificate: Some(text(dir, "device.pem")?),
+        key: Some(Secret::new(text(dir, "device.key")?)),
         ..SignIn::default()
-    };
+    })
+}
+
+/// The checks; `method`: `peap`, `ttls` or `tls`.
+pub fn check(run: &Run, admin: &Client, dir: &Path, method: &str) -> Result<(), String> {
+    let settings = run.client("app.settings")?;
+    let states = settings.subscribe().map_err(|e| e.to_string())?;
+    let mut w = Watch { states, settings };
+    let right = right(dir, method)?;
     let failed = |p| (SignInPhase::Failed, Some(p));
     let stranger = SignIn {
-        authority: Some(text("other.pem")?),
+        authority: Some(text(dir, "other.pem")?),
         ..right.clone()
     };
     w.try_with(

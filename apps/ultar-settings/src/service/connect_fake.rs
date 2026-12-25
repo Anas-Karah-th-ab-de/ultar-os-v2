@@ -336,14 +336,9 @@ impl ConnectPort for FakeConnect {
                 self.change(format!("audio.set_output {id}"))?;
                 let mut w = self.0.borrow_mut();
                 Self::pick(&mut w.system.connect.outputs, &id);
-                let name = w
-                    .system
-                    .connect
-                    .outputs
-                    .iter()
-                    .flatten()
-                    .find(|o| o.id == id);
-                let name = name.map(|o| o.name.clone()).unwrap_or_default();
+                let mut known = w.system.connect.outputs.iter().flatten();
+                let name = known.find(|o| o.id == id).map(|o| o.name.clone());
+                let name = name.unwrap_or_default();
                 if let Some(a) = w.audio.as_mut() {
                     a.output_id = Some(id);
                     a.output_name = name;

@@ -40,6 +40,21 @@ fn habit(app: &str) -> String {
     format!(r#"[{{"tool":"open_app","value":"{app}","times":{times:?}}}]"#)
 }
 
+/// The settings service: the helper may act, and suggest where `on`.
+fn serve_settings(world: &World, on: bool) {
+    world.serve("system.settingsd", "settings", move |request| {
+        if let Ok(get) = request.decode::<Get>() {
+            let set = get.key == ACT_KEY || (on && get.key == SUGGEST_KEY);
+            let value = set.then_some(SettingValue::Flag(true));
+            let _ = request.reply(&GetReply { value });
+        } else if request.decode::<Set>().is_ok() {
+            let _ = request.reply(&SetReply { changed: true });
+        } else {
+            let _ = request.fail(ErrorCode::UnknownMethod);
+        }
+    });
+}
+
 fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
     let who = [
         "system.agentd",
@@ -64,17 +79,7 @@ fn bench(tag: &str, on: bool, counters: Option<&str>) -> Bench {
             });
         }
     });
-    world.serve("system.settingsd", "settings", move |request| {
-        if let Ok(get) = request.decode::<Get>() {
-            let set = get.key == ACT_KEY || (on && get.key == SUGGEST_KEY);
-            let value = set.then_some(SettingValue::Flag(true));
-            let _ = request.reply(&GetReply { value });
-        } else if request.decode::<Set>().is_ok() {
-            let _ = request.reply(&SetReply { changed: true });
-        } else {
-            let _ = request.fail(ErrorCode::UnknownMethod);
-        }
-    });
+    serve_settings(&world, on);
     let state = world.subdir("agent-state");
     let home = state.join("people/amal");
     std::fs::create_dir_all(&home).unwrap();

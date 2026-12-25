@@ -43,6 +43,13 @@ fn said(a: &mut MobileApp) -> String {
     all.join("\n").replace(['\u{2068}', '\u{2069}'], "")
 }
 
+/// The page says each of `parts` and never `not`.
+fn shows(a: &mut MobileApp, parts: &[&str], not: &str) {
+    let shown = said(a);
+    assert!(parts.iter().all(|p| shown.contains(p)), "{shown}");
+    assert!(!shown.contains(not), "{shown}");
+}
+
 fn typed(a: &mut MobileApp, words: &str) {
     let field = a.built().ask.expect("the field");
     a.ui().focus(field).unwrap();
@@ -95,15 +102,8 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
     talk.progress(Progress::Step(step.clone()));
     talk.progress(Progress::Waiting("send_text".into()));
     a.rebuild().unwrap();
-    let shown = said(&mut a);
-    assert!(
-        shown.contains("Files") && !shown.contains("org.ultar"),
-        "{shown}"
-    );
-    assert!(
-        shown.contains("asking you now in its own window"),
-        "{shown}"
-    );
+    let parts = ["Files", "asking you now in its own window"];
+    shows(&mut a, &parts, "org.ultar");
     dump(&mut a, "helper-waiting-en-dark");
     let answer = Answer {
         text: says("## Battery\nIt is **87 %** full."),
@@ -116,11 +116,7 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
         .helper
         .answered("How full is the battery?", Some(answer)));
     a.rebuild().unwrap();
-    let shown = said(&mut a);
-    assert!(
-        shown.contains("It is 87 % full.") && !shown.contains("**"),
-        "{shown}"
-    );
+    shows(&mut a, &["It is 87 % full."], "**");
     // typed with the keyboard, sent with Enter; the newest request stands first
     typed(&mut a, "mute");
     assert_eq!(a.model.status.helper.query, "mute");
@@ -130,11 +126,7 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
     assert!(shown.find("mute") < shown.find("How full is"), "{shown}");
     // stopping ends the waiting here and the work of the helper there
     assert_eq!(tap(&mut a, &Click::HelperStop), vec![Effect::StopHelper]);
-    let shown = said(&mut a);
-    assert!(
-        shown.contains("What was already done stays done"),
-        "{shown}"
-    );
+    shows(&mut a, &["What was already done stays done"], "**");
     assert!(
         !a.model
             .status

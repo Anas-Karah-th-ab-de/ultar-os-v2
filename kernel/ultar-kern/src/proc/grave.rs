@@ -67,6 +67,16 @@ fn finish(mut e: Ended) {
     while crate::pipe::any_left() {
         crate::pipe::settle();
     }
+    // The thread that ended the group may stand in its address space yet, on another processor, and the mappings are
+    // there as long: what they changed is stored when it has left. That processor comes here after it (`run_one`
+    // says so under the process lock, too)
+    if !e.mapped.is_empty() {
+        let ps = PROCS.lock();
+        if ps.iter().any(|p| p.tgid == e.tgid && p.on_cpu) {
+            push(e);
+            return;
+        }
+    }
     crate::filemap::settle();
     if e.mapped.iter().any(crate::filemap::pending) {
         // another processor stores one of them: looked at again in the next pass

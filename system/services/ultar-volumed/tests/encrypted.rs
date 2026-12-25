@@ -57,6 +57,23 @@ struct Bench {
     _world: World,
 }
 
+/// What is told to the person from now on.
+fn posted(world: &World) -> Arc<Mutex<Vec<String>>> {
+    let posts: Arc<Mutex<Vec<String>>> = Arc::default();
+    let p = posts.clone();
+    world.serve("system.shell", "notify", move |request| {
+        if let Ok(post) = request.decode::<Post>() {
+            let said = format!("{:?}", post.body);
+            // (not that the disk of the testing machine is nearly full)
+            p.lock()
+                .unwrap()
+                .extend((!said.contains("low_space")).then_some(said));
+            let _ = request.reply(&PostReply { id: 1 });
+        }
+    });
+    posts
+}
+
 impl Bench {
     fn new(tag: &str) -> Bench {
         let world = World::new(tag, POLICY, &["system.volumed", "system.shell"]);
@@ -78,18 +95,7 @@ impl Bench {
             let password = typed.map(|t| Secret::new(t.to_owned()));
             let _ = request.reply(&DrivePassword { password });
         });
-        let posts: Arc<Mutex<Vec<String>>> = Arc::default();
-        let p = posts.clone();
-        world.serve("system.shell", "notify", move |request| {
-            if let Ok(post) = request.decode::<Post>() {
-                let said = format!("{:?}", post.body);
-                // (not that the disk of the testing machine is nearly full)
-                p.lock()
-                    .unwrap()
-                    .extend((!said.contains("low_space")).then_some(said));
-                let _ = request.reply(&PostReply { id: 1 });
-            }
-        });
+        let posts = posted(&world);
         let daemon = world.spawn(
             env!("CARGO_BIN_EXE_ultar-volumed"),
             "system.volumed",

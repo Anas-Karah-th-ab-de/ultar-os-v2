@@ -53,6 +53,9 @@ pub struct TextLine {
     pub turn: u16,
     /// Height of the line across the way it runs (0: that of the rectangle).
     pub high: u32,
+    /// Where each character of `text` stands on the line: its middle, from the end the line is seen
+    /// from left to right (0) to the other (65535). Empty: not known.
+    pub places: Vec<u16>,
 }
 
 impl TextLine {

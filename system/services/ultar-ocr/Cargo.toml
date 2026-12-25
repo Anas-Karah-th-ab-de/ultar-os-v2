@@ -28,4 +28,6 @@ png = "0.17"
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
+# the example `lesen` says how much memory it took
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 jpeg-encoder = "0.6"
