@@ -248,7 +248,8 @@ pub enum Event {
     /// The clipboard changed (sent to clipboard-bridge clients on a user
     /// copy). `confidential` marks the content of a password field: the
     /// bridge must never read it, and a confidential selection is never
-    /// offered to it.
+    /// offered to it. The keeper of the clipboard's history gets it too, with
+    /// no types when the program that had copied is gone.
     SelectionChange {
         /// Offered types (empty = clipboard empty).
         mimes: Vec<String>,
@@ -413,6 +414,8 @@ pub enum Event {
     },
     /// The person's look changed (every client): an app window takes it at once.
     AppLook(super::AppLook),
+    /// The accessibility settings of the app windows changed (every client; `proto::ease`).
+    AppEase(super::AppEase),
     /// Where the entry of the clipboard came from (sent to the focused client with every
     /// `SelectionOffer`): another device's (`Some`, named by the clipboard bridge) or this
     /// device's (`None`). OFFEN-PLAN 6.10.
@@ -449,7 +452,7 @@ pub enum Event {
 impl Event {
     /// The highest opcode this library knows. A later compositor may send more: a client
     /// passes them over.
-    pub const LAST: u16 = super::beside::EVENT_OPCODE;
+    pub const LAST: u16 = super::ease::EVENT_OPCODE;
 
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
@@ -497,6 +500,7 @@ impl Event {
             Event::OutputSetupDone { .. } => 37,
             Event::OutputsDetected { .. } => 38,
             Event::AppLook(_) => super::app_look::EVENT_OPCODE,
+            Event::AppEase(_) => super::ease::EVENT_OPCODE,
             Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
             Event::FrontWindow(_) => super::front_window::EVENT_OPCODE,
             Event::Drag(_) => super::drag::EVENT_OPCODE,

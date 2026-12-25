@@ -16,7 +16,7 @@ use crate::wire::{self, Frame};
 use ultar_bus::messages::mesh::Right;
 
 /// Frames the source keeps in flight before it drops new ones (slow-link flow control).
-pub const WINDOW: u32 = 4;
+pub const WINDOW: u32 = 8;
 /// Longest input event the source takes from a viewer.
 pub const MAX_INPUT: usize = 256;
 /// Largest rectangle a frame may carry (in pixels); the source tiles below this.

@@ -1,4 +1,4 @@
-# Tafeln Welle 4, zweiter Teil des Bereichs Hülle (ober.py): Browser – Bibliothek und Tresor (11.8), Kalender (11.14, 11.23a),
+# Tafeln Welle 4, zweiter Teil des Bereichs Hülle (ober.py): Browser – Bibliothek und Tresor (11.8), Adresse im Heimnetz (2.10b), Kalender (11.14, 11.23a),
 # Verlauf der Zwischenablage (11.14), die Leiste „Sichern unter“ (11.18). Jede Tafel ist gebaut, die Texte sind die der
 # gebauten Oberfläche (ober.said). Die Tafeln stehen in ober.BOARDS; aufgerufen von entwuerfe.py.
 import b14
@@ -54,16 +54,16 @@ ober.NEW.update({
 
 
 # ---------- Browser ----------
-def browser(title, address, overlay):
-    """The browser's window with one tab and what lies over the page."""
+def browser(title, address, overlay='', instead=''):
+    """The browser's window with one tab and what lies over the page, or what stands instead of the page."""
     tab = (f'<div style="height: {tgt}; display: flex; align-items: center; border-radius: {r_ctl}; background: {t.surface}; border: {HAIR} solid {t.ctl}; box-sizing: border-box">'
            f'<button role="tab" aria-selected="true"{act("browser.tab", title)} style="height: 100%; padding: 0 {s3}; font-weight: {w6}">{tx(title)}</button>{ibtn(L("إغلاق علامة التبويب", "Close tab"), "close", "browser.tabclose")}</div>')
     tabs = f'<div role="tablist" aria-label="{L("علامات التبويب", "Tabs")}" style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s1}; padding: 0 {s2}; background: {t.raised}; border-bottom: {HAIR} solid {t.line}">{tab}{ibtn(L("علامة تبويب جديدة", "New tab"), "plus", "browser.newtab")}</div>'
     bar = (f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">'
            + ibtn(L('رجوع', 'Back'), 'back', 'browser.back') + ibtn(L('تقدّم', 'Forward'), 'forward', 'browser.forward', state='disabled') + ibtn(L('إعادة التحميل', 'Reload'), 'reload', 'browser.reload')
-           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon='secure', show_label=False, direction='ltr')
+           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon='secure' if not instead else 'search', show_label=False, direction='ltr', state='focus' if instead else '')
            + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
-    page = f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
+    page = instead or f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
     return appwindow('Ultar Browser', f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">{tabs}{bar}{page}</div>', overlay=overlay)
 
 
@@ -112,6 +112,26 @@ def BrowserVaultNew():
              + ober.ends(button(web('vault.cancel'), 'browser.vault.cancel', 'quiet'), button(web('vault.create'), 'browser.vault.create', 'primary')))
     done_('Ultar OS – ' + web('vault.new.title'), browser('bank.example', 'https://bank.example/', at_end(web('vault.new.title'), inner, 100, False)),
           'Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld')
+
+
+def not_opened(icon, why):
+    """What stands in place of a page that was not opened."""
+    return f'<div role="status" style="flex: 1; display: flex; align-items: center; justify-content: center">{empty(icon, web("reader.failed"), web(why))}</div>'
+
+
+@board('2.10b')
+def BrowserUnreachable():
+    begin_('BrowserUnreachable')
+    done_('Ultar OS – ' + web('reader.failed'), browser('gibtsnicht.example', 'https://gibtsnicht.example/', instead=not_opened('warning', 'refused.unreachable')),
+          'Browser: eine Seite antwortet nicht oder ihr Name ist unbekannt · dunkel · Arabisch: das Fenster sagt es an ihrer Stelle, „Neu laden“ in der Leiste versucht es noch einmal')
+
+
+@board('2.10b')
+def BrowserRefused():
+    begin_('BrowserRefused', 'light', False)
+    says = not_opened('block', 'refused.local')
+    done_('Ultar OS – ' + web('reader.failed'), browser('192.168.1.1', 'http://192.168.1.1/', instead=says),
+          'Browser: eine Adresse dieses Geräts oder des Heimnetzes (getippt, angeklickt oder als Weiterleitung) wird nicht geöffnet · hell · Englisch: statt einer leeren Seite steht da, warum; die Adresse bleibt stehen und hat den Fokus')
 
 
 # ---------- Kalender ----------

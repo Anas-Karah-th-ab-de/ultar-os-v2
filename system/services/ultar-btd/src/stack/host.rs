@@ -5,9 +5,10 @@
 //!
 //! Default deny: nothing pairs unless the person asked for that device ([`Cmd::Pair`]) and
 //! confirmed it in the system dialog; incoming connections are accepted only from bonded
-//! devices; incoming L2CAP channels only for HID of bonded devices; legacy pairing (PIN,
-//! LE legacy) is refused; every step has a time limit.
+//! devices, and only those are waited for (`back.rs`); incoming L2CAP channels only for HID of
+//! bonded devices; legacy pairing (PIN, LE legacy) is refused; every step has a time limit.
 
+use super::back::Back;
 use super::bonds::{Bond, Bonds, Kind};
 use super::hci::{self, op, Addr};
 use super::hid::{InputEvent, InputKind};
@@ -264,6 +265,8 @@ pub struct Host {
     pub(crate) type_for: Option<(Addr, bool)>,
     /// Wishes that wait for the running one (several devices paired one after the other).
     pub(crate) queued: VecDeque<(Addr, Want)>,
+    /// The paired LE devices that come back by themselves.
+    pub(crate) back: Back,
     pub(crate) next_token: u32,
 }
 
@@ -298,6 +301,7 @@ impl Host {
             want: None,
             type_for: None,
             queued: VecDeque::new(),
+            back: Back::default(),
             next_token: 0,
         };
         h.init();
@@ -450,7 +454,7 @@ impl Host {
                 }
                 self.begin(a, Want::Connect)?
             }
-            Cmd::Disconnect(a) => self.disconnect(&a)?,
+            Cmd::Disconnect(a) => self.disconnect(&a).ok_or(Refusal::Unknown)?,
             Cmd::Forget(a) => {
                 let _ = self.disconnect(&a);
                 if !self.bonds.remove(&a) {
@@ -470,6 +474,7 @@ impl Host {
             return;
         }
         if on {
+            self.stop_waiting();
             // A fresh list: what is not paired or connected is found again (or not).
             let keep: Vec<Addr> = self
                 .devices
@@ -571,6 +576,7 @@ impl Host {
             (None, Some(b)) => b.le,
             (None, None) => return Err(Refusal::Unknown),
         };
+        self.welcome(&self.bonds.find(&a).map_or(a, |b| b.addr));
         if let Some((now, _, _)) = self.want {
             // another one runs: this one waits its turn (the person paired a keyboard and,
             // meanwhile, asks for the mouse)
@@ -594,6 +600,7 @@ impl Host {
             return Ok(());
         }
         self.scan(false);
+        self.stop_waiting();
         self.want = Some((a, want, self.now));
         if le {
             let mut p = vec![0x60, 0, 0x30, 0, 0, u8::from(a.random)];
@@ -605,17 +612,6 @@ impl Host {
             p.extend_from_slice(&[0x18, 0xCC, 0x01, 0, 0, 0, 1]);
             self.cmd(op::CREATE_CONNECTION, &p);
         }
-        Ok(())
-    }
-
-    fn disconnect(&mut self, a: &Addr) -> Result<(), Refusal> {
-        let l = self
-            .links
-            .iter()
-            .find(|l| l.addr == *a || l.id_addr == *a)
-            .ok_or(Refusal::Unknown)?;
-        let h = l.handle;
-        self.cmd(op::DISCONNECT, &[h as u8, (h >> 8) as u8, 0x13]);
         Ok(())
     }
 
@@ -648,7 +644,7 @@ impl Host {
             if self.now - t >= CONNECT_MS && !linked {
                 self.want = None;
                 if w == Want::Pair || w == Want::Connect {
-                    self.cmd(op::LE_CREATE_CONNECTION_CANCEL, &[]);
+                    self.take_back();
                     self.up.push(Up::Paired {
                         addr: a,
                         reason: super::smp::reason::TIMEOUT,
@@ -658,6 +654,7 @@ impl Host {
         }
         self.link_timeouts();
         self.next_want();
+        self.wait_for_paired();
     }
 
     /// The next waiting wish, once none runs; one that cannot start ends as a failed pairing.

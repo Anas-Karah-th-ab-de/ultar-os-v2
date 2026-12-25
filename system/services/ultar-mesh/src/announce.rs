@@ -69,6 +69,8 @@ mod tests {
         let all = targets(SocketAddr::from((Ipv4Addr::BROADCAST, 47810)));
         assert_eq!(all[0].ip(), Ipv4Addr::BROADCAST);
         assert_eq!(all.len(), 1 + networks().len());
-        assert!(all.iter().all(|to| to.port() == 47810 && !to.ip().is_loopback()));
+        assert!(all
+            .iter()
+            .all(|to| to.port() == 47810 && !to.ip().is_loopback()));
     }
 }

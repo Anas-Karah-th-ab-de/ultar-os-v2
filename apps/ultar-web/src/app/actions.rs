@@ -9,11 +9,16 @@ use crate::chrome::panels::{
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
+use crate::model::tabs::{Asked, Tab};
+use crate::privacy::gate::sites::Why;
+use crate::privacy::guard::{self, Blocked};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
 /// Menu ids of address suggestions start here.
 pub(super) const SUGGESTION_BASE: u32 = 100;
+/// The empty page the engine shows behind an address that is not opened.
+pub(super) const NOTHING: &str = "about:blank";
 
 impl<E: WebEngine> Browser<E> {
     /// Handles the actions of one UI event.
@@ -50,22 +55,13 @@ impl<E: WebEngine> Browser<E> {
     }
 
     fn act(&mut self, act: Act, kind: ActionKind) -> Result<(), AppError> {
-        let active = self.state.tabs.active().map(|t| (t.engine, t.loading));
         match (act, kind) {
             (Act::Tab(i), ActionKind::Activated) => self.select_tab(i)?,
             (Act::Tab(i), ActionKind::MiddleClicked)
             | (Act::TabClose(i), ActionKind::Activated) => self.close_tab(i)?,
             (Act::NewTab, ActionKind::Activated) => self.new_tab(false)?,
-            (Act::Back, ActionKind::Activated) => {
-                if let Some((tab, _)) = active {
-                    self.engine.back(tab)?;
-                }
-            }
-            (Act::Forward, ActionKind::Activated) => {
-                if let Some((tab, _)) = active {
-                    self.engine.forward(tab)?;
-                }
-            }
+            (Act::Back, ActionKind::Activated) => self.history_step(true)?,
+            (Act::Forward, ActionKind::Activated) => self.history_step(false)?,
             (Act::Reload, ActionKind::Activated) => self.reload_or_stop()?,
             (Act::Address | Act::StartSearch, ActionKind::Submitted) => {
                 let Some(node) = self.chrome.node(act) else {
@@ -102,10 +98,27 @@ impl<E: WebEngine> Browser<E> {
             }
             return Ok(());
         };
+        if tab.refused.is_some() {
+            // an address that is refused as it stands stays so; a site may answer now
+            return match guard::check(&tab.url) {
+                Err(Blocked::Local) => self.refresh(),
+                _ => self.load(&tab.url),
+            };
+        }
         if tab.loading {
             self.engine.stop(tab.engine)?;
         } else {
-            self.engine.reload(tab.engine)?;
+            self.reload()?;
+        }
+        Ok(())
+    }
+
+    /// Loads the page of the shown tab again, from its site.
+    pub(super) fn reload(&mut self) -> Result<(), AppError> {
+        if let Some(tab) = self.state.tabs.active_mut() {
+            tab.asked = Asked::now(true);
+            let id = tab.engine;
+            self.engine.reload(id)?;
         }
         Ok(())
     }
@@ -150,6 +163,11 @@ impl<E: WebEngine> Browser<E> {
         tab.url = url.to_string();
         tab.title.clear();
         tab.crashed = false;
+        tab.asked = Asked::now(false);
+        tab.refused = None;
+        if guard::check(url) == Err(Blocked::Local) {
+            return self.refuse();
+        }
         let protects = crate::url::host_of(url).map_or(self.state.settings.protection, |h| {
             self.state.settings.protects(&h)
         });
@@ -162,12 +180,29 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
+    /// The address of the shown tab lies on this device or in the home network. The engine's way
+    /// out would refuse it as well, but without a word: the window says so itself (board
+    /// BrowserRefused), and the page that was there before ends.
+    fn refuse(&mut self) -> Result<(), AppError> {
+        let Some(tab) = self.state.tabs.active_mut() else {
+            return Ok(());
+        };
+        tab.refuse(Why::Local);
+        let id = tab.engine;
+        if self.engine.unable().is_none() {
+            self.engine.load(id, NOTHING)?;
+        }
+        self.refresh()?;
+        let _ = self.ui.focus(self.chrome.address);
+        Ok(())
+    }
+
     /// Opens the browser menu below the menu button at the end of the toolbar (board
     /// BrowserMenu).
     pub fn open_menu(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
         let tab = self.state.tabs.active();
-        let on_page = tab.is_some_and(|t| !t.on_start_page());
+        let on_page = tab.is_some_and(Tab::shows_page);
         let zoom = tab.map_or(100, |t| t.zoom);
         let places = self.places();
         let menu = panels::menu(self.ui.translator(), on_page, zoom, places);
@@ -187,7 +222,7 @@ impl<E: WebEngine> Browser<E> {
     /// The zoom of the shown page one step (10 %) smaller or larger, or back to 100 %
     /// (`None`; Ctrl+0); kept per tab (`browser.zoom`).
     pub fn zoom(&mut self, larger: Option<bool>) -> Result<(), AppError> {
-        let Some(tab) = self.state.tabs.active_mut().filter(|t| !t.on_start_page()) else {
+        let Some(tab) = self.state.tabs.active_mut().filter(|t| t.shows_page()) else {
             return Ok(());
         };
         let percent = match larger {

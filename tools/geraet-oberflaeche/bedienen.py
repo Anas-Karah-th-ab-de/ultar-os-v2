@@ -6,13 +6,16 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
 
   == 9.15 Titel          neuer Abschnitt (Marke = erstes Wort); Fehler beenden nur den Abschnitt, danach schließt `neu` alle Fenster
   root <befehl>          als root, Ausgabe ins Protokoll; `root! <befehl>` verlangt Rückgabe 0; `root? <regex> :: <befehl>` verlangt eine passende Ausgabe
-  app <name> [uri]       ulaunch start (als root)
+  app <name> [uri]       ulaunch start (als root); hat schon ein Fenster die Tastatur, bleibt das neue dahinter, dann:
+  oeffne <uri|app:name>  wie ein Klick der Person, das Fenster kommt nach vorn: `oeffne settings://sharing/developer`, `oeffne app:editor`
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben, #-1: den letzten) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
+                         `klick <text> >0.96` auf der Höhe des Textes bei 96 % der Bildschirmbreite (der Schalter am Ende seiner Zeile)
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+  wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
   anmelden               ist der Bildschirm gesperrt, mit dem Kennwort des Prüfkontos anmelden (steht nie im Protokoll); bis zum Ende der Liste
                          dunkelt und sperrt er dann nicht mehr von selbst
@@ -20,8 +23,11 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   ziel a|b               ab hier das erste oder das zweite Gerät bedienen
   merke <name> <regex> [:: <befehl>]   die erste Klammer aus der Ausgabe des Befehls (als root), ohne Befehl aus dem Text auf dem Bildschirm (15 s);
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
+  ort <name> <text>      wo der Text steht: {namex} {namey} seine Mitte, {nameb} seine Breite in Pixeln, {namef} die Farbe links daneben (#rrggbb);
+                         damit urteilt z. B. `root? ^ja$ :: [ {ax} -lt {bx} ] && echo ja`
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
-                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
+                         `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs); `esp? <regex> :: <befehl>` fragt
+                         bis zu 30 s lang, bis die Antwort passt
   frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
@@ -133,7 +139,7 @@ def suche(phrase, zl, grob=False):   # grob: ein, zwei Zeichen falsch gelesen
             a = beste[1] if beste[0] >= genug and len(n) >= len(p) - 1 else -1
         if a >= 0:
             i, j = idx[a], idx[min(a + len(p), len(idx)) - 1] + 1; l = max(len(t), 1)
-            out.append((x + b * (i + j) / 2 / l, y + h / 2, t))
+            out.append((x + b * (i + j) / 2 / l, y + h / 2, t, b * (j - i) / l))
     out = [f for i, f in enumerate(out) if not any(abs(f[0] - o[0]) < 14 and abs(f[1] - o[1]) < 9 for o in out[:i])]   # zweimal gelesen, einmal da
     return sorted(out, key=lambda f: (round(f[1] / 12), f[0]))
 def funde(phrase, zl=None):
@@ -149,12 +155,12 @@ def warte(phrase, s=15, weg=False):
         if time.time() - t > s: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def klick(arg, art="links"):
-    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
+    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
     f = warte(ph, 12)
     n = len(f) + 1 + n if n < 0 else n
     if not 0 < n <= len(f): raise Fehler(f"„{ph}“ nur {len(f)}-mal da, gesucht #{n}")
     if not GR[0]: foto(None)
-    u, v = (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
+    u, v = float(m[5]) if m[5] else (f[n - 1][0] + int(m[3] or 0)) / GR[0], (f[n - 1][1] + int(m[4] or 0)) / GR[1]
     stelle(u, v, art)
 def stelle(u, v, art="links"):
     c = f"tippen {u:.5f} {v:.5f}"
@@ -187,6 +193,7 @@ def esp(was, neben):
     except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
+    return o
 def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def frage(r):
@@ -226,6 +233,9 @@ def lauf(datei, marken):
         if not ab or not aktiv or tot: continue
         w, _, r = z.strip().partition(" "); r = re.sub(r"\{(\w+)\}", lambda m: MERK.get(m[1], m[0]), r)
         try:
+            if w == "wenn":
+                t, _, r = r.partition(" :: "); f = funde(t); sag(f"   wenn {t}: {'ja' if f else 'nein, ausgelassen'}"); w, _, r = r.partition(" ")
+                if not f: continue
             if w in ("root", "root!", "root?"):
                 muster = None
                 if w == "root?": muster, _, r = r.partition(" :: ")
@@ -238,6 +248,7 @@ def lauf(datei, marken):
                 rc, o = root("ulaunch start " + r); sag(f"   app {r} -> {o.strip()[-120:]}")
                 if rc: raise Fehler(f"start {r}: {o.strip()[-160:]}")
                 time.sleep(1.5)
+            elif w == "oeffne": sag("   " + bef("oeffne " + r).strip()[:120]); time.sleep(1.5)
             elif w in ("warte", "weg"):
                 t, _, s = r.partition(" :: "); f = warte(t, float(s or 15), w == "weg"); sag(f"   {w} {t}: ja" + (f" ({f[0][2][:60]})" if f else ""))
             elif w in ("klick", "doppelklick", "rechts"): klick(r, {"klick": "links", "doppelklick": "doppel", "rechts": "rechts"}[w]); sag(f"   {w} {r}")
@@ -258,11 +269,19 @@ def lauf(datei, marken):
                 if not gut: erg[ab] = "FEHLER"
             elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
             elif w == "neu": neu()
-            elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
+            elif w in ("esp", "esp?"):
+                muster, _, b = r.partition(" :: ") if w == "esp?" else ("", "", r); ende = time.time() + 30
+                while not (gut := re.search(muster, esp(b, os.path.dirname(os.path.abspath(datei))))) and time.time() < ende: time.sleep(2)
+                if not gut: erg[ab] = "FEHLER"; sag(f"   FEHLER nicht gefunden: {muster}")
             elif w == "lege": lege(r); sag(f"   lege {r}")
             elif w == "ziel": ziel(r); sag(f"   ziel {r}")
             elif w == "merke":
                 n, _, r = r.partition(" "); muster, _, c = r.partition(" :: "); merke(n, muster, c); sag(f"   merke {n} = {MERK[n][:120]}")
+            elif w == "ort":
+                n, _, r = r.partition(" "); x, y, t, b = warte(r)[0]; import PIL.Image as bild
+                f = bild.open(io.BytesIO(foto(None))).convert("RGB").getpixel((max(0, round(x - b / 2) - 6), round(y)))
+                w = {"x": round(x), "y": round(y), "b": round(b), "f": "#%02x%02x%02x" % f}; sag(f"   ort {n}: {w} ({t[:50]})")
+                MERK.update({n + k: str(v) for k, v in w.items()})
             elif w == "anmelden": anmelden(); sag("   anmelden")
             elif w == "kennwort": kennwort(); time.sleep(0.8); sag("   kennwort")
             else: raise Fehler("unbekannter Schritt " + w)

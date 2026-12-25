@@ -427,6 +427,33 @@ fn the_keys_for_all_change_when_everybody_has_them() {
     assert_eq!(w.ap.open(), [PHONE]);
 }
 
+/// The keys for all change (somebody left a moment ago) while another station has its message 3 and
+/// has not answered yet: it would hear nothing that is for everybody until they change again.
+#[test]
+fn a_station_that_comes_in_while_the_keys_change_gets_the_new_ones() {
+    let mut w = world(Offer::Wpa2, 8);
+    let acts = w.wpa2(PHONE);
+    let pmk = Pmk::from_passphrase(PASSWORD, b"Ultar").unwrap();
+    let rsn = w.ap.network().rsn.clone();
+    let mut sta = Supplicant::new(pmk, AP, PHONE, rsn, supplicant_element(), [8; 32]);
+    let Ok(Step::Send(m2)) = sta.receive(&eapol_of(&acts).0) else {
+        panic!("message 1")
+    };
+    w.now = 3_599_990;
+    let (m3, _) = eapol_of(&w.eapol(PHONE, &m2));
+    let Ok(Step::Complete { reply, group, .. }) = sta.receive(&m3) else {
+        panic!("message 3")
+    };
+    let changed = w.poll(20);
+    assert!(matches!(&changed[..], [Act::Group(k)] if k.gtk.index != group.index));
+    assert!(matches!(&w.eapol(PHONE, &reply)[..], [Act::Open { .. }]));
+    let (g1, protected) = eapol_of(&w.poll(100));
+    let Ok(Step::Rekey { group: new, .. }) = sta.receive(&g1) else {
+        panic!("the new keys")
+    };
+    assert!(protected && matches!(&changed[..], [Act::Group(k)] if k.gtk == new));
+}
+
 #[test]
 fn the_number_of_stations_is_bounded_and_who_does_nothing_is_forgotten() {
     let mut w = world(Offer::Wpa2, 2);
@@ -442,6 +469,7 @@ fn the_number_of_stations_is_bounded_and_who_does_nothing_is_forgotten() {
     for n in 10..200 {
         w.heard(&auth(mac(n), [0, 1, 0], &[]));
     }
+    assert_eq!(w.ap.guests.len(), KNOWN, "made-up addresses fill no memory");
     w.poll(5_001);
     assert!(w.ap.guests.len() <= 2, "{}", w.ap.guests.len());
 }

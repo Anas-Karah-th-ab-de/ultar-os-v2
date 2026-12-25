@@ -19,12 +19,23 @@ pub const OVERDUE: Duration = Duration::from_secs(8);
 const CLOSER_EVERY: Duration = Duration::from_secs(30);
 /// Devices remembered at most: anybody in the local network can announce ids.
 const MANY: usize = 256;
-/// After this long without a word the kernel asks the other end of a channel whether it is there,
-const QUIET: Duration = Duration::from_secs(15);
+/// After this long without a word the kernel asks the other end of a channel whether it is there –
+/// and this device sends a word of its own (`Runtime::tick`),
+pub const QUIET: Duration = Duration::from_secs(15);
 /// so often,
 const ASK_EVERY: Duration = Duration::from_secs(5);
 /// and gives the channel up when nothing answered for this long in all.
 pub const GONE: Duration = Duration::from_secs(30);
+/// Longest that nothing at all of what is sent over a channel is taken; then it ends. The one
+/// thread that serves every device waits for it.
+const STUCK: Duration = Duration::from_secs(5);
+/// Devices this one is not paired with that have a channel at most: each takes a thread here, and
+/// anybody in the local network can be as many devices as it likes.
+pub const STRANGERS: usize = 32;
+/// Frames such a device may send within [`STRANGE_TIME`]; pairing takes four. The one thread that
+/// serves every device answers each of them.
+pub const STRANGE_FRAMES: u32 = 64;
+const STRANGE_TIME: Duration = Duration::from_secs(10);
 
 /// An open channel to a device.
 pub(crate) struct Open {
@@ -34,6 +45,28 @@ pub(crate) struct Open {
     pub(crate) sender: Sender,
     /// What decides between it and another one.
     pub(crate) facts: Facts,
+    /// How much arrived over it lately.
+    pub(crate) heard: Heard,
+}
+
+/// How many frames arrived over a channel lately.
+#[derive(Default)]
+pub(crate) struct Heard {
+    since: Option<Instant>,
+    frames: u32,
+}
+
+impl Heard {
+    /// One more at `now`; whether these are more than a device may send this one is not paired
+    /// with.
+    pub(crate) fn too_many(&mut self, now: Instant) -> bool {
+        let over = |since: Instant| now.saturating_duration_since(since) >= STRANGE_TIME;
+        if self.since.is_none_or(over) {
+            (self.since, self.frames) = (Some(now), 0);
+        }
+        self.frames += 1;
+        self.frames > STRANGE_FRAMES
+    }
 }
 
 /// What decides which of two channels to the same device stays.
@@ -125,7 +158,9 @@ impl Turns {
 }
 
 /// A device whose power or network goes says no goodbye, and a connection nobody writes to would
-/// stand for ever: the kernel asks for itself and ends the connection after [`GONE`].
+/// stand for ever: the kernel asks for itself and ends the connection after [`GONE`]. Ultar's own
+/// kernel takes these wishes and does nothing (`ultar-kern/src/sockopt.rs`); there the word this
+/// device sends every [`QUIET`] stays unanswered, and the kernel gives up a good minute later.
 pub(crate) fn notice_loss(stream: &TcpStream) {
     use rustix::net::sockopt;
     let _ = sockopt::set_socket_keepalive(stream, true);
@@ -133,6 +168,8 @@ pub(crate) fn notice_loss(stream: &TcpStream) {
     let _ = sockopt::set_tcp_keepintvl(stream, ASK_EVERY);
     let _ = sockopt::set_tcp_keepcnt(stream, 3);
     let _ = sockopt::set_tcp_user_timeout(stream, 30_000);
+    // (this one Ultar's kernel acts on as well)
+    let _ = stream.set_write_timeout(Some(STUCK));
 }
 
 impl Node {
@@ -146,6 +183,19 @@ impl Node {
             || self.offers.with(peer)
             || self.calls.with(peer)
             || self.calls.media.with(peer)
+    }
+
+    /// `peer` has a channel, and this device is not paired with it.
+    pub(crate) fn is_stranger(&self, peer: &str) -> bool {
+        let link = self.links.get(peer);
+        link.is_some_and(|l| !self.trust.knows(peer, &l.key))
+    }
+
+    /// Whether the device `peer` with this key gets no channel: it is a stranger, and
+    /// [`STRANGERS`] are here already.
+    pub(crate) fn crowded(&self, peer: &str, key: &[u8]) -> bool {
+        let here = self.links.keys().filter(|id| self.is_stranger(id)).count();
+        here >= STRANGERS && !self.links.contains_key(peer) && !self.trust.knows(peer, key)
     }
 }
 
@@ -273,5 +323,6 @@ mod tests {
         assert_eq!(idle + every * times, GONE);
         let stuck = sockopt::tcp_user_timeout(&stream).unwrap();
         assert_eq!(Duration::from_millis(stuck.into()), GONE);
+        assert_eq!(stream.write_timeout().unwrap(), Some(STUCK));
     }
 }

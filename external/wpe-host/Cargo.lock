@@ -2379,7 +2379,9 @@ version = "0.1.0"
 dependencies = [
  "ultar-hal-gfx",
  "ultar-hal-wpe",
+ "ultar-i18n",
  "ultar-sys",
+ "ultar-ui",
  "ultar-web",
 ]
 

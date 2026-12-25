@@ -178,9 +178,9 @@ impl<E: WebEngine> Browser<E> {
                 let command = EditCommand::ALL[(n - 10) as usize];
                 self.engine.edit(tab, command)?;
             }
-            20 => self.engine.back(tab)?,
-            21 => self.engine.forward(tab)?,
-            22 => self.engine.reload(tab)?,
+            20 => self.history_step(true)?,
+            21 => self.history_step(false)?,
+            22 => self.reload()?,
             _ => {}
         }
         Ok(())

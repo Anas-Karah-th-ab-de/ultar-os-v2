@@ -38,5 +38,7 @@ restart = "always"
 
 [cgroup]
 "memory.max" = "48M"
-"pids.max" = "24"
+# about 20 threads of its own, and one for each of the 16 connections a name service takes (there
+# are two: for this device and for the guests of its access point)
+"pids.max" = "56"
 "cpu.weight" = "50"

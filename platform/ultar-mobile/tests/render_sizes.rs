@@ -12,7 +12,7 @@ use ultar_bus::messages::net::{JoinOutcome, NetLink, NetState, NetworkInfo, Wifi
 use ultar_bus::messages::security::SecurityFacts;
 use ultar_bus::messages::sensor::CameraUse;
 use ultar_mobile::model::{Mobile, Panel, Screen};
-use ultar_mobile::{Look, MobileApp};
+use ultar_mobile::{look, Look, MobileApp};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
@@ -147,6 +147,27 @@ fn german_builds_too() {
         let look = Look::phone(Lang::De, ThemeKind::Dark);
         let mut a = MobileApp::new(look, Size::new(360.0, 780.0), m).unwrap();
         problems_of(&mut a, state, &mut problems);
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// The same with the largest text of the shell and in high contrast.
+#[test]
+fn the_parts_fit_with_large_text_in_high_contrast() {
+    let mut problems = Vec::new();
+    for (w, h) in SIZES {
+        for lang in [Lang::Ar, Lang::De, Lang::En] {
+            for (state, m) in states() {
+                let mut look = Look::phone(lang, ThemeKind::Dark);
+                (look.text_scale, look.high_contrast) = (look::MOST_TEXT, true);
+                let mut a = MobileApp::new(look, Size::new(w, h), m).unwrap();
+                let env = *a.ui().env();
+                assert!(env.high_contrast && (env.text_scale - look::MOST_TEXT).abs() < 0.001);
+                let name = format!("{state}-{w}x{h}-{}-large", lang.code()).to_lowercase();
+                dump(&mut a, &name);
+                problems_of(&mut a, &name, &mut problems);
+            }
+        }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

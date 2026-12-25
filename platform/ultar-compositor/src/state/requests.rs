@@ -57,6 +57,7 @@ impl State {
             | Request::VisualAlert { .. }
             | Request::ConfigureLook { .. }
             | Request::ConfigureAppLook(_)
+            | Request::ConfigureAppEase(_)
             | Request::MarkWindow { .. }
             | Request::SensorMarks { .. }) => self.visual_request(client, r),
             Request::KeepAwake { surface, on } => self.keep_awake(client, surface, on),
@@ -86,6 +87,7 @@ impl State {
                 let unchanged = self.surface(key).is_some_and(|s| s.limits == before);
                 if !unchanged {
                     self.place_unmapped(key);
+                    self.fit_dialog(key);
                 }
                 Ok(())
             }

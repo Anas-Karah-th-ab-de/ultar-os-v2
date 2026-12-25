@@ -1,6 +1,7 @@
 //! "Continue on another device" on the sending side (docs/archiv/ui/mesh.md §2.5): the entry of
-//! the active app's menu, the choice dialog when more than one device can take it (board
-//! MeshSend), the send call, and the buttons of the mesh notices (board MeshStates).
+//! the active app's menu (top bar) or of its tile (bottom bar), the choice dialog when more than
+//! one device can take it (board MeshSend), the send call, and the buttons of the mesh notices
+//! (board MeshStates).
 
 use super::{Effect, Opening, Outcome, Shell};
 use crate::model::services::Call;

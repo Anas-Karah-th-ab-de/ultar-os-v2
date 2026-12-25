@@ -27,8 +27,8 @@ use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Event, Request, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
-use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::ui::NodeId;
 
 /// Application id of the phone's lock screen.
 pub const APP_ID: &str = "org.ultar.mobile-lock";
@@ -420,7 +420,7 @@ impl LockProgram {
             .surface
             .and_then(|id| self.host.view(id))
             .map_or_else(|| screen_size(self.host.client.outputs()), |ui| ui.size());
-        let mut ui = Ui::new(self.env, InputMode::Touch, size, self.tr.clone())?;
+        let mut ui = self.look.tree(self.env, size, &self.tr)?;
         let all = apps::system_apps();
         let waiting = self
             .link

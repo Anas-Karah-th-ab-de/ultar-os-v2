@@ -2,12 +2,11 @@
 //!
 //! A rule here repeats days: `YEARLY`, `MONTHLY`, `WEEKLY` or `DAILY`, without hours and without
 //! `UNTIL` (the last day is a field of its own, so that a rule stays the same in every time
-//! zone). The library walks a rule from its first day on; for a daily or weekly rule without a
-//! count this module starts it shortly before the days asked for, so an old series costs no
-//! more than a new one.
+//! zone). The library walks a rule from its first day on; for a rule without a count this module
+//! starts it shortly before the days asked for, so an old series costs no more than a new one.
 
 use crate::day_of;
-use chrono::{DateTime, Days, NaiveDate, NaiveTime, TimeZone};
+use chrono::{DateTime, Datelike, Days, Months, NaiveDate, NaiveTime, TimeZone};
 use rrule::{Frequency, RRule, Tz, Unvalidated};
 use ultar_bus::messages::calendar::{Date, MAX_RULE};
 
@@ -17,6 +16,15 @@ const MOST: u16 = 4096;
 const MAX_COUNT: u32 = 10_000;
 /// Within so many days a rule has to give a day, else it is none.
 const SOON: u64 = 12 * 366;
+/// A series that counts further than this costs noticeably at every question: it is walked from
+/// its first day on.
+const FAR: u32 = 1_000;
+
+/// Whether the rule `text` counts that far.
+pub fn counts_far(text: &str) -> bool {
+    let count = |part: &str| part.strip_prefix("COUNT=")?.parse::<u32>().ok();
+    text.split(';').filter_map(count).any(|n| n > FAR)
+}
 
 /// A repetition rule of an event that begins on a certain day.
 #[derive(Debug, Clone)]
@@ -77,7 +85,7 @@ impl Rule {
 
     fn walk(&self, from: NaiveDate, to: NaiveDate, most: u16) -> Vec<NaiveDate> {
         let start = self.near(from);
-        if to < start {
+        if to < start.max(from) {
             return Vec::new();
         }
         let Ok(set) = self.rule.clone().until(at(to)).build(at(start)) else {
@@ -87,22 +95,30 @@ impl Rule {
         result.dates.iter().map(DateTime::date_naive).collect()
     }
 
-    /// A day the walk may start on without changing what comes from `from` on: the first one,
-    /// or for a daily or weekly rule without a count one whole periods later.
-    fn near(&self, from: NaiveDate) -> NaiveDate {
-        let days = match self.rule.get_freq() {
-            Frequency::Daily => 1,
-            Frequency::Weekly => 7,
-            _ => return self.first,
-        };
+    /// A day the walk may start on without changing what comes from `from` on: the first one, or
+    /// for a rule without a count one whole periods later.
+    pub(crate) fn near(&self, from: NaiveDate) -> NaiveDate {
         if self.rule.get_count().is_some() {
             return self.first;
         }
-        let period = days * i64::from(self.rule.get_interval().max(1));
-        let whole = (from - self.first).num_days() / period - 1;
-        let skip = u64::try_from(whole * period).unwrap_or(0);
-        self.first
-            .checked_add_days(Days::new(skip))
-            .unwrap_or(self.first)
+        let every = u32::from(self.rule.get_interval().max(1));
+        let months = |d: NaiveDate| i64::from(d.year()) * 12 + i64::from(d.month());
+        let in_days = (from - self.first).num_days();
+        let in_months = months(from) - months(self.first);
+        let (gone, step, by_month) = match self.rule.get_freq() {
+            Frequency::Daily => (in_days, every, false),
+            Frequency::Weekly => (in_days, 7 * every, false),
+            Frequency::Monthly => (in_months, every, true),
+            _ => (in_months, 12 * every, true),
+        };
+        let whole = u32::try_from(gone / i64::from(step) - 1).unwrap_or(0);
+        let later = |n: u32| match by_month {
+            true => self.first.checked_add_months(Months::new(n * step)),
+            false => self.first.checked_add_days(Days::new((n * step).into())),
+        };
+        // (not every month has a 31st, not every year a 29th of February: then one before it)
+        let same = |d: &NaiveDate| !by_month || d.day() == self.first.day();
+        let mut there = (0..=whole).rev().filter_map(later).filter(same);
+        there.next().unwrap_or(self.first)
     }
 }
