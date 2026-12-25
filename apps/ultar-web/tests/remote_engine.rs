@@ -28,7 +28,18 @@ fn pair() -> (OwnedFd, UnixStream) {
     (a, UnixStream::from(b))
 }
 
+/// The next command, which has to be one that every engine sends.
 fn read_command(host: &mut UnixStream) -> Command {
+    let every = [
+        Command::CreateTab(TabId(1), false),
+        Command::FrameDone(TabId(1)),
+        Command::Quit,
+    ];
+    read_one_of(host, &every)
+}
+
+/// The next command, which has to be one of `known`.
+fn read_one_of(host: &mut UnixStream, known: &[Command]) -> Command {
     let mut len = [0u8; 4];
     host.read_exact(&mut len).unwrap();
     let mut body = vec![0u8; u32::from_le_bytes(len) as usize];
@@ -38,14 +49,10 @@ fn read_command(host: &mut UnixStream) -> Command {
     d.push(&body);
     let (kind, payload) = d.next_message().unwrap().unwrap();
     // Commands are not decoded by the browser; compare by encoding.
-    for c in [
-        Command::CreateTab(TabId(1), false),
-        Command::FrameDone(TabId(1)),
-        Command::Quit,
-    ] {
+    for c in known {
         let e = c.encode();
         if e[4] == kind && e[5..] == payload[..] {
-            return c;
+            return c.clone();
         }
     }
     panic!("unexpected command kind {kind}");
@@ -125,12 +132,11 @@ fn an_older_host_works_and_is_not_asked_what_it_cannot() {
         let taken = engine.insert_text(tab, text).unwrap();
         assert_eq!(taken, version >= INSERT_SINCE, "{version}");
         if taken {
-            let insert = Command::Insert(tab, text.to_owned());
-            assert_eq!(read_command(&mut host), insert);
+            read_one_of(&mut host, &[Command::Insert(tab, text.to_owned())]);
         }
         // an older host got nothing in between
         engine.stop(tab).unwrap();
-        assert_eq!(read_command(&mut host), Command::Stop(tab));
+        read_one_of(&mut host, &[Command::Stop(tab)]);
     }
 }
 

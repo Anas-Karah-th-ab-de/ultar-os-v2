@@ -113,8 +113,9 @@ fn a_file_that_would_lose_something_is_left_alone() {
     assert!(nothing_lost(&data, &db, MASTER));
     // the file has more than was read from it: as if an element had no name here
     let mut poorer = db.clone();
-    let id = poorer.iter_all_entries().next().unwrap().id();
-    poorer.entry_mut(id).unwrap().fields.remove("PIN");
+    let bank = db.iter_all_entries().find(|e| e.get_username() == Some("anas"));
+    let id = bank.unwrap().id();
+    assert!(poorer.entry_mut(id).unwrap().fields.remove("PIN").is_some());
     assert!(!nothing_lost(&data, &poorer, MASTER));
     let mut poorer = db.clone();
     poorer.entry_mut(id).unwrap().tags.clear();
