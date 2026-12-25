@@ -6,6 +6,7 @@
 //! geraete                  the devices it knows: name, id, gekoppelt|fremd, direkt|relais|weg
 //! abgewiesen               the paired devices it refuses, with the reason
 //! code                     shows a pairing code
+//! verweis                  shows one and prints what its QR code says
 //! koppeln NAME CODE        joins the device that shows the code
 //! entkoppeln NAME          forgets it
 //! rechte NAME [steuern] [rechnen] [ablage]
@@ -165,6 +166,12 @@ pub fn say(dir: &Path, command: &[&str]) -> Outcome<()> {
         ["abgewiesen"] => refused(&shell),
         ["code"] => {
             println!("{}", ask(&shell, &PairBegin)?.code);
+            Ok(())
+        }
+        ["verweis"] => {
+            let device = state(&shell)?.id;
+            let code = ask(&shell, &PairBegin)?.code;
+            println!("{}", PairJoin { device, code }.link());
             Ok(())
         }
         ["koppeln", name, code] => join(&shell, name, code),

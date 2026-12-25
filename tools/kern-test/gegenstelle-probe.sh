@@ -16,6 +16,7 @@ for i in 1 2 3 4 5 6 7 8 9 10; do grep -q bereit "$L/log" && break; sleep 1; don
   --name Tisch --kind desktop --announce off --port 47810 >> "$L/log" 2>&1 & p2=$!
 tisch an || nein "Tisch schaltet nicht ein"
 handy an "$Q"
+handy zeigen; grep -qE '^settings://mesh/pair\?device=[a-z2-7]{20}&code=[0-9]{6}$' "$T/aus" && ok "was in seinem QR-Code steht" || nein "$(cat "$T/aus")"
 code=$(tisch code) && handy koppeln "$code"
 tisch rechte Pruefhandy ablage || nein "Recht für die Zwischenablage"
 tisch geraete | grep -q "^Pruefhandy .* gekoppelt direkt" && ok "Tisch sieht Pruefhandy gekoppelt" || nein "Tisch sieht es nicht gekoppelt: $(tisch geraete)"

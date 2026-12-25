@@ -27,8 +27,9 @@ ultar-hal-wpe = { path = "../../system/hal/ultar-hal-wpe" }
 ultar-sys = { path = "../../system/hal/ultar-sys" }
 
 [dev-dependencies]
-# (examples/shot.rs: the language of what the gate says)
+# (examples/shot.rs, not_opened.rs: the language of what the gate says, the browser's window)
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
 
 [features]
 default = []

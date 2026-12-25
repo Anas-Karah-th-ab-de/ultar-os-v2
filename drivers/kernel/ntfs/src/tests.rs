@@ -342,3 +342,34 @@ fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
         let _ = lznt1(&input, &mut [0u8; 100]);
     }
 }
+
+/// The exponent of the compression unit is a byte of the disk. Of 4 KiB shifted by 52 nothing is
+/// left in 64 bits: a unit of no bytes, by which reading divided (in the kernel: a stop when the
+/// file is opened). Found by the coverage-guided fuzzer
+/// (`tools/fuzz/regressions/ntfs/compression-unit-of-no-bytes`).
+#[test]
+fn a_compression_unit_of_no_bytes_is_refused() {
+    let mut disk = packed();
+    // the non-resident data attributes marked as packed, 16 clusters in a unit
+    let units: Vec<usize> = disk
+        .0
+        .windows(35)
+        .enumerate()
+        .filter(|(_, w)| {
+            w[..4] == [0x80, 0, 0, 0] && w[8] == 1 && w[12..14] == [1, 0] && w[34] == 4
+        })
+        .map(|(at, _)| at + 34)
+        .collect();
+    assert!(!units.is_empty());
+    for exponent in [0u8, 9, 52, 63, 64, 255] {
+        for &at in &units {
+            disk.0[at] = exponent;
+        }
+        let fs = Volume::open(&mut disk).unwrap();
+        let read = fs.read(&mut disk, "gepackt/text.txt", 0, &mut [0u8; 16]);
+        assert!(
+            matches!(read, Err(Error::Unsupported)),
+            "exponent {exponent}: {read:?}"
+        );
+    }
+}

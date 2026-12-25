@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ultar_ext4::{dirent, htree, Extent, Runs};
 
 mod dx;
+mod find;
 mod gate;
 mod hold;
 mod inline;
@@ -384,22 +385,15 @@ impl Ext4 {
 
     pub fn inode(&self, ino: u64) -> Option<Inode> {
         let g = ino.checked_sub(1)? / self.ipg;
-        let idx = (ino - 1) % self.ipg;
-        let doff = g * self.dsize;
-        let d = self.gd_block(self.geo.desc_block(doff / self.bs))?;
-        let o = (doff % self.bs) as usize;
-        let mut table = le32(&d, o + 8);
-        if self.dsize >= 64 {
-            table |= le32(&d, o + 0x28) << 32;
-        }
-        let ioff = idx * self.isize;
-        let b = self.meta_blocks(table.checked_add(ioff / self.bs)?, 1)?;
-        let i = &b[(ioff % self.bs) as usize..][..self.isize as usize];
-        let mut block = [0u8; 60];
-        block.copy_from_slice(&i[40..100]);
-        let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
-        let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
-        Some(Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid })
+        let ioff = (ino - 1) % self.ipg * self.isize;
+        self.with_block(self.table_of(g)?.checked_add(ioff / self.bs)?, |b| {
+            let i = &b[(ioff % self.bs) as usize..][..self.isize as usize];
+            let mut block = [0u8; 60];
+            block.copy_from_slice(&i[40..100]);
+            let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
+            let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
+            Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid }
+        })
     }
 
     /// (logischer Block, physischer Block, Anzahl, nicht initialisiert) of the tree whose root is
@@ -480,7 +474,7 @@ impl Ext4 {
     }
 
     /// Verzeichniseinträge: (Name, Inode-Nummer, Typ); empty when the directory cannot be read – only
-    /// for looking a name up. Whoever changes the directory uses [`Ext4::entries`].
+    /// to show them. Whoever changes the directory uses [`Ext4::entries`], and one name has [`Ext4::find`].
     pub fn list(&self, dir: &Inode) -> Vec<(String, u64, u8)> {
         self.entries(dir).unwrap_or_default()
     }
@@ -514,7 +508,7 @@ impl Ext4 {
         if !parent.is_dir() {
             return None;
         }
-        let (_, ino, _) = self.list(&parent).into_iter().find(|e| e.0 == name)?;
+        let ino = self.find(&parent, name).ok()??;
         Some((ino, self.inode(ino)?))
     }
 
@@ -557,8 +551,8 @@ impl Ext4 {
             if !cur.1.is_dir() {
                 return None;
             }
-            let e = self.list(&cur.1).into_iter().find(|e| e.0 == c)?;
-            let node = self.inode(e.1)?;
+            let ino = self.find(&cur.1, &c).ok()??;
+            let node = self.inode(ino)?;
             if node.is_link() {
                 links += 1;
                 if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {
@@ -574,8 +568,8 @@ impl Ext4 {
                 }
                 continue;
             }
-            stack.push(e.1);
-            cur = (e.1, node);
+            stack.push(ino);
+            cur = (ino, node);
         }
         Some(cur)
     }
@@ -1536,8 +1530,7 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        let existing = self.entries(&d).ok_or(READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1);
-        let ino = match existing {
+        let ino = match self.find(&d, name)? {
             Some(i) => self.may_replace(i)?,
             None => {
                 self.can_add(dino)?;
@@ -1567,7 +1560,7 @@ impl Ext4 {
         if !d.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
+        if self.find(&d, name)?.is_some() {
             return Err(EXISTS);
         }
         self.can_add(dino)?;
@@ -1606,7 +1599,7 @@ impl Ext4 {
             return Err(BAD_NAME);
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
-        if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
+        if self.find(&d, name)?.is_some() {
             return Err(EXISTS);
         }
         self.can_add(dino)?;
@@ -1643,7 +1636,7 @@ impl Ext4 {
         let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
-        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or(NOT_FOUND)?;
+        let ino = self.find(&dnode, name)?.ok_or(NOT_FOUND)?;
         let node = self.inode(ino).ok_or("Lesefehler")?;
         let dir = node.is_dir();
         if dir && !self.entries(&node).ok_or(READ_FAILED)?.is_empty() {
@@ -1700,11 +1693,11 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or(NOT_FOUND)?;
+        let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
+        if self.find(&nnode, nname)?.is_some() {
             return Err(EXISTS);
         }
         self.can_add(ndino)?;
@@ -1745,7 +1738,7 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
+        if self.find(&nnode, nname)?.is_some() {
             return Err(EXISTS);
         }
         self.can_add(ndino)?;
@@ -1836,13 +1829,12 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        let find = |dir: &Inode, name: &str| Ok::<_, &'static str>(self.entries(dir).ok_or(READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1));
-        let ino = find(&onode, oname)?.ok_or(NOT_FOUND)?;
+        let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;
         let kind = match self.inode(ino).ok_or("Lesefehler")? {
             n if n.is_dir() => return Err(IS_DIR),
             n => gate::kind_of(n.mode),
         };
-        match find(&nnode, nname)? {
+        match self.find(&nnode, nname)? {
             // two names of one file: nothing to do (POSIX)
             Some(there) if there == ino => return Ok(()),
             Some(there) if self.inode(there).ok_or("Lesefehler")?.is_dir() => return Err(IS_DIR),

@@ -74,6 +74,34 @@ fn mesh_send_hands_over_what_is_in_front() {
     ));
 }
 
+/// mesh.send in the bottom bar, which has no app menu: the tile of the app in front offers it and
+/// no other tile does (before, a person of the standard bar had only Super+K, 25.12.2026).
+#[test]
+fn the_tile_of_the_app_in_front_offers_the_other_device() {
+    const HANDOFF: u32 = 109;
+    let mut h = harness();
+    let active: Vec<bool> = h.shell.d.bar_apps().iter().map(|t| t.active()).collect();
+    assert!(active.contains(&true) && active.contains(&false));
+    for (i, front) in active.into_iter().enumerate() {
+        h.right_bar(Target::App(i));
+        let (_, menu) = ultar_desktop::shell::open_menu(&h.shell).expect("the tile's menu");
+        let entry = menu.items.iter().find(|item| item.id == HANDOFF);
+        assert_eq!(entry.is_some(), front, "tile {i}");
+        if entry.is_some_and(|item| !item.disabled) {
+            let out = h.shell.on_menu(HANDOFF);
+            let sent = calls(&out.effects);
+            assert!(matches!(&sent[..], [Call::MeshSend(None, Some(_))]), "{sent:?}");
+        }
+        h.shell.d.open = Open::None;
+    }
+    // no paired device within reach: the entry is there, but not to be chosen
+    h.shell.d.svc.mesh.state.as_mut().expect("mesh").peers[0].reachable = false;
+    let front = h.shell.d.bar_apps().iter().position(|t| t.active()).unwrap();
+    h.right_bar(Target::App(front));
+    let (_, menu) = ultar_desktop::shell::open_menu(&h.shell).expect("the tile's menu");
+    assert!(menu.items.iter().any(|item| item.id == HANDOFF && item.disabled));
+}
+
 /// mesh.send.target and mesh.send.cancel: the choice dialog.
 #[test]
 fn the_choice_dialog_sends_to_the_chosen_device_or_cancels() {

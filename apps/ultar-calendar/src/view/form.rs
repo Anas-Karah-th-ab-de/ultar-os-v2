@@ -49,6 +49,7 @@ impl CalendarApp {
         let body = self
             .ui
             .add_sized(dialog, body, Sizing::AUTO.with_height(high))?;
+        self.fields = Some(body);
         let name = self.text(
             body,
             "calendar.field.title",

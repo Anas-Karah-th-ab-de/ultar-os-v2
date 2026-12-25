@@ -438,11 +438,13 @@ impl Node {
         }
         for (id, paired) in self.trust.all() {
             if !self.links.contains_key(id) {
+                let kind = device::kind_from(&paired.kind);
                 peers.push(Peer {
                     id: id.clone(),
                     name: paired.name.clone(),
-                    kind: device::kind_from(&paired.kind),
-                    capabilities: Vec::new(),
+                    kind,
+                    // it cannot say it now: what its kind can do (lists grey it out, never lose it)
+                    capabilities: device::default_capabilities(kind),
                     paired: true,
                     reachable: false,
                     rights: paired.rights.clone(),

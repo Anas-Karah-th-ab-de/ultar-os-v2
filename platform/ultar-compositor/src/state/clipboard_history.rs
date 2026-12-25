@@ -27,7 +27,8 @@ impl State {
             .is_some_and(|c| c.rights.contains(Rights::CLIPBOARD_HISTORY))
     }
 
-    /// Tells the keepers of the history of a copy that `from` made.
+    /// Tells the keepers of the history of a copy that `from` made; no types: `from` is gone and
+    /// what it had copied with it.
     pub(super) fn notify_history(&mut self, from: ClientId, mimes: &[String], confidential: bool) {
         if self.locked() {
             return;

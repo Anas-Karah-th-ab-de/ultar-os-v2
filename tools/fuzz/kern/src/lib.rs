@@ -40,6 +40,13 @@ pub use kern::ext4::{Ext4, Inode, Ns, Spool, Times, SECOND};
 /// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
 #[cfg(test)]
 mod writer_tests;
+/// One name in a folder, without a list of all of them.
+#[cfg(test)]
+mod find_tests;
+#[cfg(test)]
+#[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
+#[rustfmt::skip]
+mod asked;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
 mod hold_tests;

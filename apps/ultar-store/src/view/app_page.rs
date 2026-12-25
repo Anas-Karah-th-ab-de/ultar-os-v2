@@ -51,6 +51,16 @@ pub(crate) fn build(
     Ok(())
 }
 
+/// The way back, where the line begins: alone in the page's column the button took the whole
+/// width, with its arrow in the middle of it.
+fn back_button(ui: &mut Ui, parent: NodeId, hits: &mut HitMap) -> Result<(), UiError> {
+    let line = ui.add(parent, Flex::row())?;
+    let back = IconButton::new(IconId::Back, Label::key("store.aria.back"));
+    let back = ui.add(line, back)?;
+    hits.bind(back, StoreAction::Back);
+    Ok(())
+}
+
 /// Back button + icon tile (48 box, centred 24 icon) + name + publisher.
 fn page_header(
     ui: &mut Ui,
@@ -59,11 +69,7 @@ fn page_header(
     app: &CatalogApp,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let back = ui.add(
-        parent,
-        IconButton::new(IconId::Back, Label::key("store.aria.back")),
-    )?;
-    hits.bind(back, StoreAction::Back);
+    back_button(ui, parent, hits)?;
     let head = ui.add(
         parent,
         Flex::row().gap(Space::S12).cross(CrossAlign::Center),
@@ -318,10 +324,9 @@ fn permissions_card(
     app: &CatalogApp,
 ) -> Result<(), UiError> {
     let card = ui.add(parent, Card::new())?;
-    ui.add(
-        card,
-        Text::new(Label::key("store.app.permissions")).spec(TextSpec::title(TypeSize::S17)),
-    )?;
+    let words = super::card_words(ui, card)?;
+    let title = Text::new(Label::key("store.app.permissions"));
+    ui.add(words, title.spec(TextSpec::title(TypeSize::S17)))?;
     // The board draws the rows inside the card's own list (role=list).
     let list = ui.add(card, List::new().name(Label::key("store.app.permissions")))?;
     for permission in &app.permissions {
@@ -334,8 +339,9 @@ fn permissions_card(
                 .separator(),
         )?;
     }
+    let words = super::card_words(ui, card)?;
     let hint = Label::key("store.app.permissions-hint");
-    muted(ui, card, hint, TypeSize::S15)?;
+    muted(ui, words, hint, TypeSize::S15)?;
     Ok(())
 }
 
@@ -387,11 +393,7 @@ fn installed_only_page(
     id: &str,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    let back = ui.add(
-        parent,
-        IconButton::new(IconId::Back, Label::key("store.aria.back")),
-    )?;
-    hits.bind(back, StoreAction::Back);
+    back_button(ui, parent, hits)?;
     ui.add(
         parent,
         one_line(app_name(store, id, ui), TextSpec::title(TypeSize::S20)),

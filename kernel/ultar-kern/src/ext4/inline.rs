@@ -62,11 +62,15 @@ impl Inode {
         Some(out)
     }
 
+    /// Where the entries of a folder lie that is in its inode.
+    pub(super) fn inline_parts(&self) -> Option<[&[u8]; 2]> {
+        Some([&self.block[inline::PARENT..], self.rest.as_deref()?])
+    }
+
     /// The entries of a folder that lies in its inode.
     pub(super) fn inline_entries(&self) -> Option<Vec<Entry>> {
         let mut out = Vec::new();
-        entries(&self.block[inline::PARENT..], &mut out);
-        entries(self.rest.as_ref()?, &mut out);
+        self.inline_parts()?.into_iter().for_each(|part| entries(part, &mut out));
         Some(out)
     }
 }
