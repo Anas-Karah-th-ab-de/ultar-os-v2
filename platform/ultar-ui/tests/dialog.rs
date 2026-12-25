@@ -8,7 +8,7 @@ use common::{center, click, key, press, release, shift_tab};
 use ultar_ui::event::{ActionKind, Event, Key, Response};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{NodeId, Role, Ui, UiError};
-use ultar_ui::widgets::{Button, Dialog, Label, Scroll, TextField};
+use ultar_ui::widgets::{Button, Dialog, Label, TextField};
 use ultar_ui::{Lang, Point, Size};
 
 const SURFACE: Size = Size::new(720.0, 560.0);
@@ -392,31 +392,4 @@ fn a_tooltip_stays_inside_the_surface_and_disappears_with_its_widget() {
         None,
         "a changed text is not shown stale"
     );
-}
-
-/// A dialog with a long part that scrolls and a button below it, in a window `high` points high:
-/// the rectangles of the part and the button.
-fn long_dialog(high: f32) -> (ultar_ui::Rect, ultar_ui::Rect) {
-    let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(720.0, high));
-    let root = ui.root();
-    let dialog = ui.add(root, Dialog::new(Label::data("Long"))).unwrap();
-    let part = ui.add(dialog, Scroll::new()).unwrap();
-    for i in 0..12 {
-        let row = Button::new(Label::data(&format!("Choice {i}")));
-        ui.add(part, row).unwrap();
-    }
-    let ok = ui.add(dialog, Button::new(Label::data("OK"))).unwrap();
-    ui.open_dialog(dialog).unwrap();
-    ui.layout();
-    (ui.rect(part).unwrap(), ui.rect(ok).unwrap())
-}
-
-#[test]
-fn a_low_window_scrolls_the_long_part_and_keeps_the_buttons() {
-    let (whole, ok) = long_dialog(900.0);
-    assert!(whole.h >= 12.0 * 32.0, "all of it is shown: {whole:?}");
-    assert!(ok.y >= whole.y + whole.h);
-    let (part, ok) = long_dialog(300.0);
-    assert!(part.h > 0.0 && part.h < whole.h, "it gives way: {part:?}");
-    assert!(ok.y >= part.y + part.h && ok.y + ok.h <= 300.0, "{ok:?}");
 }

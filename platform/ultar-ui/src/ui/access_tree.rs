@@ -244,6 +244,7 @@ impl Ui {
             node.position = Some((c + 1, table.columns.len()));
             out.push(node);
         }
+        self.check_part(owner, (table, None), header, out);
         let count = table.rows.len();
         let mut joiner = self.tr.t("ui.a11y.joiner").into_owned();
         joiner.push(' ');
@@ -267,8 +268,30 @@ impl Ui {
                 && table.selected == Some(r);
             node.position = Some((r + 1, count));
             out.push(node);
+            self.check_part(owner, (table, Some(r)), band, out);
             self.cell_parts(owner, (table, r), band, out);
         }
+    }
+
+    /// The checkbox at the start of row `row` (named by its first cell) or of the header.
+    fn check_part(
+        &self,
+        owner: &A11yNode,
+        (table, row): (&Table, Option<usize>),
+        band: Rect,
+        out: &mut Vec<A11yNode>,
+    ) {
+        let Some(rect) = table.check(band, self.env.direction) else {
+            return;
+        };
+        let part = row.map_or(TablePart::All, TablePart::Check);
+        let mut node = self.part(owner, part.encode(), Role::Checkbox, rect);
+        let (on, some) = row.map_or(table.all_marked(), |r| (table.is_selected(r), false));
+        node.state.checked = Some(on);
+        node.state.mixed = some;
+        let first = row.and_then(|r| table.rows.get(r)?.first().cloned());
+        node.name = Some(first.unwrap_or(Label::key("ui.edit.all")));
+        out.push(node);
     }
 
     /// The cells of row `r`: one node each, named by its column header (`labelled_by`).
