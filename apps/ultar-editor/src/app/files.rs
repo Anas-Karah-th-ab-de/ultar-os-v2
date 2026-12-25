@@ -111,6 +111,18 @@ impl Editor {
         }
     }
 
+    /// The name of the document: its file's, or the one a new document gets.
+    pub fn document_name(&self) -> String {
+        let new = || format!("{}.txt", self.ui.translator().t("editor.untitled"));
+        self.doc.name().unwrap_or_else(new)
+    }
+
+    /// What a save would write now, and under which name: it goes to another device as a draft
+    /// when the person continues there before saving here.
+    pub fn draft(&self) -> Option<(String, Vec<u8>)> {
+        Some((self.document_name(), self.doc.buffer.to_bytes()))
+    }
+
     /// "Save as copy" after the question about a change from outside: beside the file under
     /// a free name (`name (2).txt`); a file that was handed over open has no place beside it
     /// here, so the picker is asked where the copy goes. The changed file stays as it is.

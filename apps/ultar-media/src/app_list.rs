@@ -5,6 +5,7 @@
 use crate::app::{Command, MediaApp};
 use crate::app_state::Wanted;
 use crate::files::SubTrack;
+use ultar_place::Place;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
@@ -27,14 +28,7 @@ impl MediaApp {
     pub(crate) fn ask(&mut self, wanted: Wanted) {
         self.asking.wanted = wanted;
         let known = self.place.as_ref().filter(|p| !p.folder.is_empty());
-        let start = known.map_or_else(String::new, |p| {
-            let mut uri = String::from("files://");
-            for part in &p.folder {
-                uri.push_str(&ultar_place_encode(part));
-                uri.push('/');
-            }
-            uri
-        });
+        let start = known.map_or_else(String::new, Place::folder_address);
         match &self.asking.picker {
             Some(picker) => picker.ask(ultar_pick::Purpose::File, start),
             None => self.asking.failed = wanted == Wanted::Subtitles,
@@ -192,17 +186,4 @@ impl MediaApp {
         self.ui.focus(field)?;
         Ok(())
     }
-}
-
-/// A name as one part of a `files://` URI (percent-encoded UTF-8, `/` and `%` too).
-fn ultar_place_encode(part: &str) -> String {
-    let mut out = String::new();
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }

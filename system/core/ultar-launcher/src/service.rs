@@ -439,6 +439,11 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
             }
+            if method == "file_offer" {
+                let own = launcher.own_places(&caller);
+                launcher.handover.answer_offer(request, &own);
+                return launcher.say_used();
+            }
             let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
             launcher.handover.answer(request, &start);
             return launcher.say_used();

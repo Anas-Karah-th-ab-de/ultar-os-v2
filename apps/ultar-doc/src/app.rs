@@ -130,7 +130,10 @@ impl App {
             .ok_or(DocError::Missing)
             .and_then(|p| Doc::open(&p));
         match opened {
-            Ok(doc) => (doc, None),
+            Ok(mut doc) => {
+                doc.go_to_block(place::block_of(uri).unwrap_or(0));
+                (doc, None)
+            }
             Err(e) => (Doc::new(), Some(e)),
         }
     }
@@ -182,17 +185,6 @@ impl App {
     /// The `files://` address of the open document without a place.
     pub fn open_uri(&self) -> Option<&str> {
         self.open_uri.as_deref()
-    }
-
-    /// The address for the device mesh: the document and the block the caret is in
-    /// (`files://<area>/<file>#b<block>`).
-    pub fn mesh_uri(&self) -> Option<String> {
-        let base = match (&self.doc.path, &self.open_uri) {
-            (Some(p), _) => place::uri_of(p, &self.areas)?,
-            (None, Some(u)) => u.split('#').next()?.to_owned(),
-            _ => return None,
-        };
-        Some(format!("{base}#b{}", self.doc.cursor.block))
     }
 
     /// The tool bar button of a command (none when this layout class does not show it).

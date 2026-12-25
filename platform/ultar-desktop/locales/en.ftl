@@ -387,6 +387,7 @@ dialog.handoff.text = Your device {name} wants you to continue here what you wer
 dialog.handoff.file = Receive a file from {name}?
 dialog.handoff.file.text = Your device {name} wants to send you this file. Nothing is stored before you accept.
 dialog.handoff.same_place = opens at the same place
+dialog.handoff.draft = Draft: the changes are not saved on {name} yet.
 dialog.handoff.paired = Paired device
 dialog.handoff.encrypted = End-to-end encrypted
 dialog.handoff.system = Question of the system · declined when unanswered for a minute

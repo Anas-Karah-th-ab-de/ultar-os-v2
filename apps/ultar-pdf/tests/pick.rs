@@ -35,6 +35,8 @@ fn a_document_from_the_picker_opens_from_the_file_handed_over() {
     assert!(app.title().starts_with("plain3.pdf"));
     assert_eq!(app.doc.uri, None, "the reader has no address for it");
     assert_eq!(app.activity_uri(), None);
+    // the page travels to another device all the same, behind an address without a file
+    assert_eq!(app.place().as_deref(), Some("files:///#page=1"));
     assert!(!a.join("data").join("recents").exists());
     // a locked document: the same open file is read again with the password
     let locked = File::open(fixture("locked.pdf")).expect("fixture");

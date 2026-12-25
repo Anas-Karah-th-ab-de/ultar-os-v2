@@ -10366,6 +10366,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10376,6 +10377,7 @@ version = "0.9.10"
 dependencies = [
  "serde_json",
  "ultar-bus",
+ "ultar-pick",
 ]
 
 [[package]]

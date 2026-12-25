@@ -387,6 +387,7 @@ dialog.handoff.text = Dein Gerät {name} möchte, dass du hier fortsetzt, woran 
 dialog.handoff.file = Datei von {name} empfangen?
 dialog.handoff.file.text = Dein Gerät {name} möchte dir diese Datei senden. Vor deiner Annahme wird nichts gespeichert.
 dialog.handoff.same_place = öffnet an derselben Stelle
+dialog.handoff.draft = Entwurf: Die Änderungen sind auf {name} noch nicht gespeichert.
 dialog.handoff.paired = Gekoppeltes Gerät
 dialog.handoff.encrypted = Ende-zu-Ende verschlüsselt
 dialog.handoff.system = Frage des Systems · ohne Antwort nach einer Minute abgelehnt

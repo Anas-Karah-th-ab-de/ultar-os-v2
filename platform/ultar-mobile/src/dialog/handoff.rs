@@ -98,6 +98,11 @@ fn offered(b: &mut Sheet<'_>, body: NodeId, p: &AskHandoff) -> Result<(), UiErro
     let line = detail(p, b.ui.translator());
     let line = Text::new(Label::data(&line)).spec(SMALL);
     b.add(column, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    if p.draft {
+        let who = p.from_name.chars().take(MAX_NAME).collect::<String>();
+        let unsaved = Label::key_with("mobile.dialog.handoff.draft", &[("name", &who)]);
+        b.add(column, Text::new(unsaved).spec(SMALL), Sizing::AUTO)?;
+    }
     Ok(())
 }
 

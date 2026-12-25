@@ -102,6 +102,8 @@ fn shows(a: &Device, path: &std::path::Path, uri: &str) {
     let open = std::fs::File::open(path).unwrap();
     let offer = FileOffer {
         service: MESH.to_owned(),
+        draft: None,
+        place: None,
     };
     let offered = a.editor.call_with_fds(&offer, &[open.as_fd()], WAIT);
     let report = SetActivity {
@@ -111,6 +113,7 @@ fn shows(a: &Device, path: &std::path::Path, uri: &str) {
             uri: Some(uri.to_owned()),
             file: Some(offered.unwrap().0.offer),
         }),
+        window: Some(1),
     };
     assert!(call(&a.editor, &report).unwrap().ok);
 }

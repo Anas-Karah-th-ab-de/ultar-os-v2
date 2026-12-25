@@ -13,6 +13,7 @@
 pub mod action;
 pub mod app;
 pub mod commands;
+pub mod continued;
 pub mod dialogs;
 pub mod edit;
 pub mod export;
@@ -34,7 +35,6 @@ pub mod recovery;
 mod said;
 pub mod saving;
 pub mod search;
-pub mod service;
 pub mod state;
 pub mod tables;
 

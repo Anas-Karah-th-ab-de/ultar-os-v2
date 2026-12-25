@@ -44,6 +44,36 @@ pub struct Place {
     pub name: String,
 }
 
+impl Place {
+    /// The address of the folder the file lies in, with a `/` at its end.
+    pub fn folder_address(&self) -> String {
+        let mut address = String::from("files://");
+        for part in &self.folder {
+            address.push_str(&encode(part));
+            address.push('/');
+        }
+        address
+    }
+
+    /// The file's address, as [`place_of`] reads it.
+    pub fn address(&self) -> String {
+        self.folder_address() + &encode(&self.name)
+    }
+}
+
+/// A name as one part of a `files://` URI (percent-encoded UTF-8, `/` and `%` too).
+fn encode(part: &str) -> String {
+    let mut out = String::new();
+    for b in part.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 fn decode(part: &str) -> Option<String> {
     let raw = part.as_bytes();
     let mut out = Vec::with_capacity(raw.len());
@@ -166,6 +196,9 @@ mod tests {
         let p = place_of("files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/a%20b.JPG").unwrap();
         assert_eq!(p.folder, ["media-pictures", "رحلة"]);
         assert_eq!(p.name, "a b.JPG");
+        let address = "files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/";
+        assert_eq!(p.folder_address(), address, "and back again");
+        assert_eq!(p.address(), format!("{address}a%20b.JPG"));
         assert_eq!(
             place_of("files://removable/USB/x.png#1").unwrap().folder,
             ["removable", "USB"]

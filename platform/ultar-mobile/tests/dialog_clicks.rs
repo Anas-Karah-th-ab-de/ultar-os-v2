@@ -30,6 +30,7 @@ fn offer() -> Question {
         app: "editor".into(),
         size: Some(1_200_000),
         stage: Stage::State,
+        draft: false,
     })
 }
 

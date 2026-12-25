@@ -204,6 +204,7 @@ fn dialog_screens(lang: Lang, theme: ThemeKind, problems: &mut Vec<String>) {
                 app: "org.ultar.editor".into(),
                 size: Some(1_258_291),
                 stage: ultar_bus::messages::mesh::Stage::State,
+                draft: false,
             }),
         ),
         (

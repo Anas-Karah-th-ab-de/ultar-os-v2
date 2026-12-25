@@ -39,14 +39,15 @@ use ultar_bus::messages::launcher::{
     MAX_PICKS, MAX_PLACE, MAX_RECEIVING, MAX_TICKETS, PICK_SECONDS, RECEIVE_AREA, TICKET_SECONDS,
 };
 use ultar_bus::messages::launcher::{
-    Armed, Discarded, FileDiscard, FileOffer, FileOfferArm, Offer, SaveBegin, SaveBeginReply,
-    SaveEnd, SaveEndReply, MAX_CHOSEN, MAX_OFFERS, MAX_SAVING,
+    Discarded, FileDiscard, FileOffer, FileOfferArm, SaveBegin, SaveBeginReply, SaveEnd,
+    SaveEndReply, MAX_CHOSEN, MAX_SAVING,
 };
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
 mod answer;
 mod asker;
 mod ended;
+mod offer;
 mod pick;
 mod place;
 mod receive;
@@ -56,6 +57,7 @@ mod used;
 
 use asker::Asker;
 pub use asker::CellAsker;
+use offer::Offers;
 use place::percent_encode;
 pub use place::Place;
 pub use used::Used;
@@ -171,21 +173,6 @@ struct Chosen {
     place: Place,
     /// Made by "save as" for this app (it may be discarded while it is empty).
     made: bool,
-}
-
-/// The file an app shows and offers for handing over.
-struct Offered {
-    id: String,
-    caller: String,
-    service: String,
-    place: Place,
-}
-
-#[derive(Default)]
-struct Offers {
-    open: Vec<Offered>,
-    /// Until when one offer can be redeemed: the person asked to hand over.
-    armed: Option<Instant>,
 }
 
 /// A save into a handed-over file that is under way.
@@ -421,15 +408,24 @@ impl Handover {
             return self.send_offered(caller, ticket);
         };
         let issued = tickets.swap_remove(found);
-        let (name, size) = (issued.name, issued.size);
-        Ok((issued.file, FileSendReply { name, size }))
+        let reply = FileSendReply {
+            name: issued.name,
+            size: issued.size,
+            draft: false,
+        };
+        Ok((issued.file, reply))
     }
 
     /// Remembers that the person chose `place` for `caller` (`made`: "save as" made it).
     fn remember(&self, caller: &str, place: &Place, made: bool) {
         self.note(caller, place, false);
+        self.choose(caller, place.clone(), made);
+    }
+
+    /// `place` is one of those the person chose for `caller`.
+    fn choose(&self, caller: &str, place: Place, made: bool) {
         let mut chosen = lock(&self.chosen);
-        chosen.retain(|c| c.caller != caller || c.place != *place);
+        chosen.retain(|c| c.caller != caller || c.place != place);
         let of_caller = |c: &Chosen| c.caller == caller;
         if chosen.iter().filter(|c| of_caller(c)).count() >= MAX_CHOSEN {
             if let Some(oldest) = chosen.iter().position(of_caller) {
@@ -438,7 +434,7 @@ impl Handover {
         }
         chosen.push(Chosen {
             caller: caller.to_owned(),
-            place: place.clone(),
+            place,
             made,
         });
     }
@@ -470,67 +466,16 @@ impl Handover {
             .filter(|c| c.caller == caller && (c.made || !made_only))
             .map(|c| c.place.clone())
             .collect();
-        let same = |place: &Place| {
-            let own = self.existing(place, OFlags::RDONLY);
-            let own = own.ok().and_then(|(file, _)| fstat(&file).ok());
-            own.is_some_and(|own| own.st_dev == shown.st_dev && own.st_ino == shown.st_ino)
-        };
-        places.into_iter().find(same).ok_or(Refusal::Invalid)
+        let mut places = places.into_iter();
+        let found = places.find(|place| self.leads_to(place, &shown));
+        found.ok_or(Refusal::Invalid)
     }
 
-    /// `launcher.file_offer`: `caller` offers the file `fd` is open on for handing over by
-    /// `service`. One offer per file (a new one replaces it), a bounded number per app.
-    pub fn offer(&self, caller: &str, service: &str, fd: &OwnedFd) -> Result<Offer, Refusal> {
-        let place = self.chosen_by(caller, fd, false)?;
-        let id = random_ticket().ok_or(Refusal::Storage)?;
-        let name = place.name.clone();
-        let mut offers = lock(&self.offers);
-        offers
-            .open
-            .retain(|o| o.caller != caller || o.place != place);
-        let of_caller = |o: &Offered| o.caller == caller;
-        if offers.open.iter().filter(|o| of_caller(o)).count() >= MAX_CHOSEN {
-            if let Some(oldest) = offers.open.iter().position(of_caller) {
-                offers.open.remove(oldest);
-            }
-        }
-        if offers.open.len() >= MAX_OFFERS {
-            return Err(Refusal::Limit);
-        }
-        offers.open.push(Offered {
-            id: id.clone(),
-            caller: caller.to_owned(),
-            service: service.to_owned(),
-            place,
-        });
-        Ok(Offer { offer: id, name })
-    }
-
-    /// `launcher.file_offer_arm`: the person asked to hand over; one offer can be redeemed
-    /// until the time of a ticket is over.
-    pub fn arm(&self) -> Armed {
-        lock(&self.offers).armed = Some(Instant::now() + self.ticket_life);
-        let seconds = self.ticket_life.as_secs();
-        Armed { seconds }
-    }
-
-    /// Redeems the offer `id` for `caller`: the offered file as it is now, open for
-    /// reading only – if the person asked to hand over, and then once.
-    fn send_offered(&self, caller: &str, id: &str) -> Result<(File, FileSendReply), Refusal> {
-        let place = {
-            let mut offers = lock(&self.offers);
-            let mut open = offers.open.iter();
-            let offered = open.find(|o| o.id == id && o.service == caller);
-            let place = offered.map(|o| o.place.clone()).ok_or(Refusal::Invalid)?;
-            let armed = offers.armed.take();
-            if !armed.is_some_and(|until| until > Instant::now()) {
-                return Err(Refusal::Invalid);
-            }
-            place
-        };
-        let (file, size) = self.existing(&place, OFlags::RDONLY)?;
-        let name = place.name;
-        Ok((file, FileSendReply { name, size }))
+    /// Whether the launcher reaches the file `shown` itself at `place` (device and inode).
+    fn leads_to(&self, place: &Place, shown: &rustix::fs::Stat) -> bool {
+        let own = self.existing(place, OFlags::RDONLY);
+        let own = own.ok().and_then(|(file, _)| fstat(&file).ok());
+        own.is_some_and(|own| own.st_dev == shown.st_dev && own.st_ino == shown.st_ino)
     }
 
     /// `launcher.file_discard`: removes the file "save as" made for `caller` that `fd` is

@@ -151,6 +151,7 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
     };
     let set = SetActivity {
         activity: Some(activity),
+        window: Some(std::process::id()),
     };
     let _ = bus.tell(&set);
     *reported = Some(uri);

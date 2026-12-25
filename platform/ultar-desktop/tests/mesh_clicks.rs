@@ -201,6 +201,7 @@ fn the_question_is_answered_with_accept_or_decline() {
                 app: "org.ultar.editor".into(),
                 size: None,
                 stage: Stage::State,
+                draft: false,
             }),
             0,
         );

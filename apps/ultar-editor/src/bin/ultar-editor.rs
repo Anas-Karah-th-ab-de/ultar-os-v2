@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_editor::app::{Editor, Out};
 use ultar_i18n::Lang;
-use ultar_pick::{Offering, Picked, Picker, Purpose};
+use ultar_pick::{Continued, Picked, Picker, Purpose, Showing};
 use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
@@ -138,8 +138,7 @@ fn turn(
     let poll = if editor.saving() { POLL_SAVING } else { POLL };
     let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
-    let keys = window.take_unhandled_keys();
-    let pointer = window.take_pointer_events();
+    let (keys, pointer) = (window.take_unhandled_keys(), window.take_pointer_events());
     let pasted = window.take_pasted();
     let from = paste_from(window);
     std::mem::swap(window.ui_mut(), &mut editor.ui);
@@ -223,44 +222,23 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     Ok(true)
 }
 
-/// What the device mesh was told last.
-#[derive(Default)]
-struct Shared {
-    offering: Offering,
-    file: Option<String>,
-    /// The line last said, and the one the caret is in now since when.
-    said: usize,
-    now: (usize, Duration),
-}
-
-/// How long the caret stays in a line before the mesh hears of it: not every key is a call.
-const SETTLED: Duration = Duration::from_millis(700);
-
-/// Tells the device mesh which document is open, with the launcher's offer of its saved
-/// file and the line the caret is in, so the person can continue there on another device.
-/// Said again only when the editor shows another file, or another line for [`SETTLED`].
-fn report(picker: &Picker, editor: &Editor, shared: &mut Shared, time: Duration) {
+/// Tells the device mesh which document is open, so the person can continue on another device:
+/// the line the caret is in, and the saved file or, with unsaved changes, a draft of the text.
+fn report(picker: &Picker, editor: &Editor, shared: &mut Continued, time: Duration) {
     let Some(bus) = picker.bus() else {
         return;
     };
-    let line = editor.doc.caret().line;
-    if shared.now.0 != line {
-        shared.now = (line, time);
-    }
-    let moved = shared.said != line && time.saturating_sub(shared.now.1) >= SETTLED;
-    let key = editor.doc.shared_key();
-    let open = || editor.doc.shared_file();
-    let file = shared.offering.id(bus, key.as_deref(), open);
-    if shared.file == file && !moved {
-        return;
-    }
-    if file.is_some() {
-        let title = editor.doc.name().unwrap_or_default();
-        let uri = ultar_editor::place::at_line(line);
-        ultar_pick::report(bus, APP_ID, &title, Some(&uri), file.clone());
-    }
-    shared.file = file;
-    shared.said = line;
+    let doc = &editor.doc;
+    let (name, file) = (editor.document_name(), doc.shared_key());
+    let place = ultar_editor::place::at_line(doc.caret().line);
+    let shows = Showing {
+        title: &name,
+        place: Some(&place),
+        file: file.as_deref(),
+        unsaved: doc.dirty().then(|| doc.revision()),
+    };
+    let open = || doc.shared_file();
+    shared.tell(bus, time, shows, open, || editor.draft());
 }
 
 fn run(o: Options) -> Result<(), String> {
@@ -273,7 +251,7 @@ fn run(o: Options) -> Result<(), String> {
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     offered?;
     let mut size = Size::new(0.0, 0.0);
-    let mut shared = Shared::default();
+    let mut shared = Continued::new(APP_ID);
     let start = std::time::Instant::now();
     loop {
         match turn(&mut window, &mut editor, &mut size, &picker) {
