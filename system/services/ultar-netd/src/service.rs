@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
     AppRules, Forget, HotspotPassword, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState,
-    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4, SetIpv6,
-    SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
+    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4,
+    SetIpv6, SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -79,8 +79,8 @@ pub struct NetService {
     cable: more::Cables,
     /// The devices behind one of the cards that use this one's internet.
     hotspot: Sharing,
-    /// When the settings service may be asked again (`None`: at once).
-    ask_settings: Option<Instant>,
+    /// What follows the settings.
+    follow: more::Follow,
 }
 
 fn outcome(result: Result<(), HalError>) -> NetOutcome {
@@ -99,7 +99,7 @@ impl NetService {
             barrier: crate::firewall::Barrier::new(&root),
             six: more::Six::load(&root, &state_dir),
             policy: rules::Policy::load(&root, &state_dir),
-            ask_settings: None,
+            follow: more::Follow::default(),
             cable: more::Cables::load(&state_dir),
             hotspot: Sharing::load(&state_dir),
             rfkill: Rfkill::new(&root),
@@ -130,6 +130,7 @@ impl NetService {
 
     /// Where `resolv.conf` is written (`--run`; `None`: not written).
     pub fn with_run_dir(mut self, run: Option<PathBuf>) -> Self {
+        self.follow.chip = crate::chip::Chip::new(run.as_deref());
         self.wifi.run_dir = run;
         self
     }
@@ -458,6 +459,7 @@ impl Service for NetService {
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
         self.read_settings(bus);
+        self.follow.chip.note();
         self.follow_ipv6(bus);
         self.follow_cables();
         if self.trial_due(Instant::now()) {

@@ -1,11 +1,13 @@
 //! The fake account service, launcher and volume service of [`super::Fake`]: the Users,
 //! Apps and Storage pages of the tests.
 
+use super::super::app_test::AppTestPort;
 use super::super::ssh::{KeyChange, SshPort};
 use super::super::system::{AppEntry, Drive, LocalUser, SystemPort};
 use super::super::{PortError, PortResult};
 use super::Fake;
 use ultar_bus::messages::account_local::{PictureInfo, RemoveData, UserKind};
+use ultar_bus::messages::apptest::{Report, StartTest, Started, TestState};
 use ultar_bus::messages::ssh::{KeyInfo, SshState};
 
 impl Fake {
@@ -49,8 +51,38 @@ impl SshPort for Fake {
     }
 }
 
+impl AppTestPort for Fake {
+    fn report(&mut self) -> PortResult<Report> {
+        let report = self.0.borrow().system.accounts.app_test.report.clone();
+        report.ok_or(PortError::Unavailable)
+    }
+
+    fn told(&mut self) -> Option<TestState> {
+        self.0.borrow_mut().system.accounts.app_test.told.take()
+    }
+
+    fn start(&mut self, wish: StartTest) -> PortResult<()> {
+        let app = wish.apps.first().cloned().unwrap_or_default();
+        self.call(format!("apptest.start {} {}", app.address, app.ports))?;
+        self.0.borrow_mut().system.accounts.app_test.asked = Some(wish);
+        Ok(())
+    }
+
+    fn started(&mut self) -> Option<PortResult<Started>> {
+        self.0.borrow_mut().system.accounts.app_test.take()
+    }
+
+    fn stop(&mut self) -> PortResult<()> {
+        self.call("apptest.stop".into())
+    }
+}
+
 impl SystemPort for Fake {
     fn ssh(&mut self) -> &mut dyn SshPort {
+        self
+    }
+
+    fn app_test(&mut self) -> &mut dyn AppTestPort {
         self
     }
 

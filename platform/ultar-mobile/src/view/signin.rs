@@ -5,6 +5,8 @@
 
 use super::Builder;
 use crate::click::Click;
+use ultar_i18n::session::clock;
+use ultar_i18n::Translator;
 use ultar_lock_core::{LockState, SignInError, Stage};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -22,7 +24,7 @@ const MAX_PEOPLE: usize = 12;
 pub const MAX_SECRET: usize = ultar_bus::messages::auth::MAX_SECRET;
 
 /// The error under the field, with the seconds left when a wait runs.
-pub fn error_label(s: &LockState, now_ms: u64) -> Option<Label> {
+pub fn error_label(s: &LockState, now_ms: u64, tr: &Translator) -> Option<Label> {
     let wait = s.wait_ms(now_ms);
     if wait > 0 {
         let seconds = wait.div_ceil(1000).to_string();
@@ -39,12 +41,11 @@ pub fn error_label(s: &LockState, now_ms: u64) -> Option<Label> {
         SignInError::OtherUser => "mobile.signin.other_user",
         SignInError::Files => "mobile.signin.files",
         SignInError::OutsideHours => {
-            let clock = ultar_lock_core::prefs::clock_text;
             return Some(Label::key_with(
                 "mobile.signin.outside_hours",
                 &[
-                    ("from", &clock(s.prefs.from_min)),
-                    ("until", &clock(s.prefs.until_min)),
+                    ("from", &clock(s.prefs.from_min, tr)),
+                    ("until", &clock(s.prefs.until_min, tr)),
                 ],
             ));
         }
@@ -93,7 +94,8 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, s: &LockState, now_ms: u64) -> Re
     b.built.password = Some(field);
     let busy = s.busy() || s.wait_ms(now_ms) > 0 || s.user.is_none();
     b.ui.set_disabled(field, busy)?;
-    b.ui.set_error(field, error_label(s, now_ms))?;
+    let error = error_label(s, now_ms, b.ui.translator());
+    b.ui.set_error(field, error)?;
     if !busy {
         b.ui.focus(field)?;
     }

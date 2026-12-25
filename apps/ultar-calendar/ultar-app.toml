@@ -1,0 +1,44 @@
+# Ultar calendar – app manifest (docs/APP-RULES.md §3, docs/integration/ultar-calendar.md).
+id          = "calendar"
+version     = "0.1.0"
+publisher   = "km-code-craft"
+kind        = "native"
+min_os      = "2.0"
+category    = "system"
+name        = "app.calendar.name"
+description = "app.calendar.desc"
+icon        = "calendar"
+
+[form]
+factors     = ["phone", "tablet", "laptop", "desktop"]
+modes       = ["mobile", "desktop"]
+
+[needs]
+required    = []
+optional    = []
+
+[open]
+# calendar://event/<id> (a click on an event in the shell) and invitations (.ics) from Files. The
+# calendar runs once: what is opened while it runs comes to its window (launcher.opening).
+schemes      = ["calendar", "files"]
+running      = true
+multi_window = false
+
+[permissions]
+# calendar.*: the events of the person in front, kept by the calendar service.
+# launcher.pick: a calendar file to read, a place to write one, chosen in the Files window;
+# save_begin, save_end, file_discard: what the app does with the file it writes (fd: with its open
+# descriptor as the proof). take_opening, launcher.opening: an event or a file opened meanwhile.
+bus         = ["hears:calendar.changed", "calendar.range", "calendar.get", "calendar.put", "calendar.skip",
+               "calendar.remove", "calendar.import", "calendar.all",
+               "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard",
+               "fd:launcher.save_begin", "fd:launcher.file_discard",
+               "launcher.take_opening", "hears:launcher.opening"]
+# Invitations the person opens from Files; read only.
+files       = ["downloads", "documents", "desktop", "home", "removable"]
+network     = "none"
+background  = false
+
+[limits]
+memory_mb   = 192
+cpu         = "foreground"

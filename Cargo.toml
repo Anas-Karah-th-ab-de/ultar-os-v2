@@ -109,6 +109,7 @@ members = [
     "apps/ultar-disks",
     "apps/ultar-manual",
     "apps/ultar-tasks",
+    "apps/ultar-calendar",
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
     "system/services/ultar-ocr",

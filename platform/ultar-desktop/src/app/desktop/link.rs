@@ -8,7 +8,7 @@ use std::path::Path;
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::devices::{Availability, Capabilities};
 use ultar_bus::messages::notify::Posted;
-use ultar_bus::messages::power::PowerState;
+use ultar_bus::messages::power::{PowerProfile, PowerState};
 use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
 use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
@@ -122,6 +122,7 @@ impl Link {
         }
         while let Some(Ok(Some(p))) = self.power.as_ref().map(|s| s.try_recv()) {
             d.values.battery = p.battery_percent.map(|b| (b.min(100), p.charging));
+            d.values.saving = p.profile == PowerProfile::Saver;
             any = true;
         }
         while let Some(Ok(Some(c))) = self.caps.as_ref().map(|s| s.try_recv()) {

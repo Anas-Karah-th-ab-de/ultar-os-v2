@@ -46,7 +46,12 @@ impl Kernel {
         f(self.cards.borrow_mut().iter_mut().find(|i| i.name == card).unwrap());
     }
 
-    fn told(&self, card: &str, what: String, f: impl FnOnce(&mut Ipv4State)) -> Result<(), HalError> {
+    fn told(
+        &self,
+        card: &str,
+        what: String,
+        f: impl FnOnce(&mut Ipv4State),
+    ) -> Result<(), HalError> {
         if self.refuses.get() {
             return Err(HalError::InvalidArgument);
         }
@@ -206,7 +211,8 @@ fn a_cable_with_a_router_is_left_alone() {
     h.kernel.change("eth1", |i| *i = cable("eth1", Some("10.0.7.5/24")));
     h.set(true, |_| {});
     let now = h.look(0);
-    assert_eq!((now.phase, now.problem), (HotspotPhase::Waiting, Some(HotspotProblem::OtherRouter)));
+    assert_eq!(now.phase, HotspotPhase::Waiting);
+    assert_eq!(now.problem, Some(HotspotProblem::OtherRouter));
     assert!(h.kernel.said().is_empty() && !h.sharing.holds("eth1"));
     // one that answers while the service still asks, or whose offer is just being looked at
     h.kernel.change("eth1", |i| *i = cable("eth1", None));
@@ -299,8 +305,12 @@ fn what_is_kept_can_be_a_name_and_a_password_and_is_nobody_elses() {
         }),
         password: Some(Secret::new(password.into())),
     };
-    for (ssid, password) in [("Ultar", "kurz"), ("Ultar", "mit Ümlaut"), ("a\nb", "lang genug"), (&"x".repeat(33), "lang genug")] {
-        assert_eq!(h.sharing.set(with(ssid, password), &list), NetOutcome::Failed, "{ssid} {password}");
+    let long = "x".repeat(33);
+    let good = "lang genug";
+    let bad = [("Ultar", "kurz"), ("Ultar", "mit Ümlaut"), ("a\nb", good), (&long, good)];
+    for (ssid, password) in bad {
+        let said = h.sharing.set(with(ssid, password), &list);
+        assert_eq!(said, NetOutcome::Failed, "{ssid} {password}");
     }
     assert_eq!(h.sharing.kept, Kept::default());
     let made = h.sharing.password().unwrap();

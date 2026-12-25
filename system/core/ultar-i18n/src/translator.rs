@@ -165,24 +165,42 @@ impl Translator {
             .map(|(_, lang)| lang)
     }
 
-    /// Finds the message for `key` along the fallback chain.
+    /// Finds the message for `key` along the fallback chain; a month has the name the person
+    /// chose (`session`).
     ///
     /// Returns the language in which it was found, so plural rules match the text.
     pub fn lookup(&self, key: &str) -> Option<(Lang, &Message)> {
+        #[cfg(feature = "std")]
+        if let Some(named) = crate::session::month_key(key) {
+            return self.find(&named).or_else(|| self.find(key));
+        }
+        self.find(key)
+    }
+
+    fn find(&self, key: &str) -> Option<(Lang, &Message)> {
         self.chain()
             .find_map(|lang| self.catalog(lang).get(key).map(|message| (lang, message)))
     }
 
     /// `true` if `key` can be translated (in the current language or a fallback).
     pub fn has(&self, key: &str) -> bool {
+        #[cfg(feature = "std")]
+        if crate::session::clock_of(key).is_some() {
+            return true;
+        }
         self.lookup(key).is_some()
     }
 
     /// Translates `key` along the fallback chain; only a key unknown even in Arabic is returned
     /// as itself.
     ///
-    /// Messages without placeholders are returned without allocating.
+    /// Messages without placeholders are returned without allocating. A time of day has a key of
+    /// its own (`session::clock_key`).
     pub fn t<'a>(&'a self, key: &'a str) -> Cow<'a, str> {
+        #[cfg(feature = "std")]
+        if let Some(minute) = crate::session::clock_of(key) {
+            return Cow::Owned(crate::session::clock(minute, self));
+        }
         match self.lookup(key) {
             None => Cow::Borrowed(key),
             Some((lang, message)) => match message.as_static_text() {

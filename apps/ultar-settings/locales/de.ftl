@@ -153,6 +153,14 @@ app.settings.apps.none = Keine Apps installiert
 app.settings.apps.no_permissions = Verlangt keine Rechte
 app.settings.apps.permission.name = Recht {permission} von {app}
 app.settings.apps.grant_note = Ein Recht wird erteilt, wenn die App danach fragt, im Systemdialog
+app.settings.apps.rest = Apps im Hintergrund
+app.settings.apps.rest.sub = Eine App ohne Fenster steht still, bis sie gebraucht wird. Was zu oft aufwacht, läuft weiter, und das kostet Strom.
+app.settings.apps.rest.asleep = Steht still, bis sie gebraucht wird
+app.settings.apps.rest.throttled = { $times ->
+    [one] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+   *[other] Ist { $times }-mal aufgewacht und läuft weiter, bis du sie wieder öffnest
+}
+app.settings.apps.rest.badge = Kostet Strom
 app.settings.storage.title = Belegter Speicher
 app.settings.storage.sub = Wie voll dieses Gerät und die angeschlossenen Laufwerke sind.
 app.settings.storage.none = Der Speicher konnte nicht gemessen werden
@@ -1445,3 +1453,32 @@ app.settings.notify.state.silent = Ohne Ton
 app.settings.notify.state.no_banner = Mit Ton, erscheint nicht auf dem Bildschirm
 app.settings.notify.state.list = Nur in der Liste
 app.settings.notify.state.important = Wichtig: erscheint auch bei „Nicht stören“
+# Freigaben › Eigene Anwendung prüfen (Entwurf Welle 4, OFFEN-PLAN 5.16)
+app.settings.apptest.title = Eigene Anwendung prüfen
+app.settings.apptest.sub = Sieht nach, welche Anschlüsse einer Anwendung offen sind und was ihre Seiten verraten.
+app.settings.apptest.open = Prüfmodus öffnen
+app.settings.apptest.never = Noch keine Prüfung
+app.settings.apptest.asking = Wartet auf die Bestätigung im Systemdialog
+app.settings.apptest.asking.sub = Vorher geht keine Anfrage hinaus.
+app.settings.apptest.running = Die Prüfung läuft
+app.settings.apptest.count = {sent} von höchstens {most} Anfragen · {found} Funde
+app.settings.apptest.stop = Anhalten
+app.settings.apptest.own = Nur für Anwendungen, die dir gehören
+app.settings.apptest.own.sub = Oder wenn der Besitzer dich beauftragt hat. Fremde Rechner zu prüfen ist in vielen Ländern strafbar. Eine Anwendung im Internet muss vorher deinen Code zeigen.
+app.settings.apptest.new = Neue Prüfung
+app.settings.apptest.new.sub = Ein Verwalter bestätigt Namen, Adressen, Anschlüsse und Grenzen. Es wird nur gelesen: kein Kennwort wird probiert, nichts verändert.
+app.settings.apptest.address = Adresse der Anwendung
+app.settings.apptest.ports = Weitere Anschlüsse (wahlweise)
+app.settings.apptest.start = Prüfen
+app.settings.apptest.last = Letzte Prüfung
+app.settings.apptest.nothing = Nichts gefunden
+app.settings.apptest.nothing.sub = Das heißt nicht, dass sie sicher ist: geprüft sind offene Anschlüsse und das, was die Seiten von sich verraten.
+app.settings.apptest.sent = {sent} Anfragen, jede Entscheidung aufgeschrieben
+app.settings.apptest.journal = Protokoll
+app.settings.apptest.journal.show = Zeigen
+app.settings.apptest.journal.hide = Ausblenden
+app.settings.apptest.weight.high = Dringend
+app.settings.apptest.weight.medium = Wichtig
+app.settings.apptest.weight.low = Empfohlen
+app.settings.apptest.weight.info = Hinweis
+app.settings.apptest.unavailable = Dieses Gerät hat keinen Prüfmodus

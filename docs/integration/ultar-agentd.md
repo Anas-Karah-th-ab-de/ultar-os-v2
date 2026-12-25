@@ -58,7 +58,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 
 | Bereich | Werkzeuge (★ = die Person bestätigt vorher) |
 |---|---|
-| Apps | `list_apps`, `open_app`, `close_app`★, `store_search` (im Katalog suchen), `store_show` (Store bei einer App oder den Aktualisierungen öffnen); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `win_analyze`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
+| Apps | `list_apps`, `open_app`, `close_app`★, `store_search` (im Katalog suchen), `store_show` (Store bei einer App oder den Aktualisierungen öffnen), `test_app` (eigene Anwendung prüfen, 5.16); App-Builder: `check_project`, `build_package`★, `install_package`★; Apps nach Wunsch aus Vorlagen: `app_start`, `app_change`, `app_templates`, `app_show`; `workshop` öffnet die Code-Werkstatt: `code_start`, `code_files`, `code_read`, `code_write`, `code_edit`, `code_search`, `code_test`, `code_build`, `win_inspect`, `win_analyze`, `rebuild_start`, `rebuild_note`, `rebuild_compare` (nur im Werkstatt-Modus in der Liste) |
 | Einstellungen | `settings_panels`, `settings_list`, `setting_get`, `setting_set` (heikle Bereiche ★) |
 | Netz | `network_status`, `wifi`, `bluetooth`, `airplane` |
 | Ton | `sound_status`, `set_volume`, `mute`, `media` |
@@ -74,7 +74,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
 | System | `updates`, `update_check`, `drivers`, `processes`, `services` (`src/toolbox_update.rs`, `toolbox_system.rs`, `toolbox_tasks.rs`) |
 
-Stand 25.12.2026: zusammen 92 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
+Stand 25.12.2026: zusammen 93 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
 
 `store_show app` (`src/toolbox_store.rs`, seit 21.12.2026, OFFEN-PLAN 5.5a) öffnet den Store über dessen eigenen
 Tiefenlink (`launcher.start store` mit `store://app/<id>` bzw. `store://updates`, wie „Details im Store“ der Hülle);
@@ -132,6 +132,7 @@ der Dienst lehnt dann nach der Bestätigung ab.
 | `check_project` | `appbuilder.check_project` | keine | App-Builder |
 | `build_package` | `appbuilder.build_package` | immer | App-Builder |
 | `install_package` | `appbuilder.install_package` | immer | App-Builder |
+| `test_app` | `apptest.start` / `apptest.report` | der Dienst fragt immer einen Verwalter | `ultar-apptestd` (`ultar-prueffreigabe.md`) |
 | `app_start` | `appbuilder.app_start` | nach Daten von außen | App-Builder |
 | `app_change` | `appbuilder.app_change` | nach Daten von außen | App-Builder |
 | `app_templates` | `appbuilder.app_templates` | keine | App-Builder |

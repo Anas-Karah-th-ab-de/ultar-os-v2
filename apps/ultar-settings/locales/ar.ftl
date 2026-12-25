@@ -153,6 +153,18 @@ app.settings.apps.none = لا توجد تطبيقات مثبتة
 app.settings.apps.no_permissions = لا يطلب أذونات
 app.settings.apps.permission.name = إذن {permission} للتطبيق {app}
 app.settings.apps.grant_note = يُمنح الإذن عندما يطلبه التطبيق، في نافذة النظام
+app.settings.apps.rest = تطبيقات في الخلفية
+app.settings.apps.rest.sub = التطبيق الذي لا نافذة له يتوقف إلى أن يُحتاج إليه. ما يستيقظ كثيرًا يبقى يعمل، وهذا يستهلك الطاقة.
+app.settings.apps.rest.asleep = متوقف إلى أن يُحتاج إليه
+app.settings.apps.rest.throttled = { $times ->
+    [zero] يستيقظ كثيرًا ويبقى يعمل إلى أن تفتحه من جديد
+    [one] استيقظ مرة واحدة ويبقى يعمل إلى أن تفتحه من جديد
+    [two] استيقظ مرتين ويبقى يعمل إلى أن تفتحه من جديد
+    [few] استيقظ { $times } مرات ويبقى يعمل إلى أن تفتحه من جديد
+    [many] استيقظ { $times } مرة ويبقى يعمل إلى أن تفتحه من جديد
+   *[other] استيقظ { $times } مرة ويبقى يعمل إلى أن تفتحه من جديد
+}
+app.settings.apps.rest.badge = يستهلك الطاقة
 app.settings.storage.title = المساحة المستخدمة
 app.settings.storage.sub = مقدار امتلاء هذا الجهاز والأقراص الموصولة.
 app.settings.storage.none = تعذّر قياس مساحة التخزين
@@ -1462,3 +1474,32 @@ app.settings.notify.state.silent = بلا صوت
 app.settings.notify.state.no_banner = بصوت، لكن لا تظهر على الشاشة
 app.settings.notify.state.list = في القائمة فقط
 app.settings.notify.state.important = مهمة: تظهر أيضاً في وضع عدم الإزعاج
+# المشاركة › فحص تطبيقك (مسودة الموجة 4، ‏OFFEN-PLAN 5.16)
+app.settings.apptest.title = فحص تطبيقك
+app.settings.apptest.sub = يبيّن أي منافذ التطبيق مفتوحة وما تكشفه صفحاته.
+app.settings.apptest.open = فتح وضع الفحص
+app.settings.apptest.never = لا يوجد فحص بعد
+app.settings.apptest.asking = بانتظار التأكيد في مربع حوار النظام
+app.settings.apptest.asking.sub = لا يخرج أي طلب قبل ذلك.
+app.settings.apptest.running = الفحص جارٍ
+app.settings.apptest.count = {sent} من {most} طلبًا كحد أقصى · {found} من الملاحظات
+app.settings.apptest.stop = إيقاف
+app.settings.apptest.own = للتطبيقات التي تملكها فقط
+app.settings.apptest.own.sub = أو إذا كلّفك مالكها بذلك. فحص حواسيب الآخرين جريمة في بلدان كثيرة. وعلى التطبيق الموجود على الإنترنت أن يعرض رمزك أولًا.
+app.settings.apptest.new = فحص جديد
+app.settings.apptest.new.sub = يؤكّد مسؤول الأسماء والعناوين والمنافذ والحدود. الفحص للقراءة فقط: لا تُجرَّب أي كلمة مرور ولا يتغيّر شيء.
+app.settings.apptest.address = عنوان التطبيق
+app.settings.apptest.ports = منافذ أخرى (اختياري)
+app.settings.apptest.start = فحص
+app.settings.apptest.last = آخر فحص
+app.settings.apptest.nothing = لم يُعثر على شيء
+app.settings.apptest.nothing.sub = هذا لا يعني أنه آمن: فُحصت المنافذ المفتوحة وما تكشفه الصفحات.
+app.settings.apptest.sent = {sent} طلبًا، وكل قرار مسجّل
+app.settings.apptest.journal = السجل
+app.settings.apptest.journal.show = إظهار
+app.settings.apptest.journal.hide = إخفاء
+app.settings.apptest.weight.high = عاجل
+app.settings.apptest.weight.medium = مهم
+app.settings.apptest.weight.low = مستحسن
+app.settings.apptest.weight.info = ملاحظة
+app.settings.apptest.unavailable = لا يوجد وضع فحص على هذا الجهاز

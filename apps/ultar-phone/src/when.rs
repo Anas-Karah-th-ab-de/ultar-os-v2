@@ -1,7 +1,8 @@
 //! When a call of the history happened: "Today 16:20", "Yesterday 19:42", "20 November".
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
-use ultar_i18n::datefmt::{format_date_long, format_time, ClockStyle, MonthNames};
+use ultar_i18n::datefmt::{format_date_long, MonthNames};
+use ultar_i18n::session::clock;
 use ultar_i18n::{Date, Translator};
 use ultar_ui::widgets::Label;
 
@@ -10,11 +11,8 @@ const DAY: i64 = 86_400;
 /// Label for a call at `when_s` seen at `now_s` in a zone `offset_s` east of UTC.
 pub fn when_label(when_s: i64, now_s: i64, offset_s: i32, tr: &Translator) -> Label {
     let local = when_s.saturating_add(i64::from(offset_s));
-    let (hour, minute) = (
-        u8::try_from(local.rem_euclid(DAY) / 3600).unwrap_or(0),
-        u8::try_from(local.rem_euclid(3600) / 60).unwrap_or(0),
-    );
-    let time = format_time(hour, minute, ClockStyle::H24, tr);
+    let minute = u16::try_from(local.rem_euclid(DAY) / 60).unwrap_or(0);
+    let time = clock(minute, tr);
     let day = |s: i64| Date::from_unix_seconds(s, offset_s).map(Date::days_since_unix_epoch);
     match (day(when_s), day(now_s)) {
         (Ok(d), Ok(n)) if d == n => Label::key_with("phone.when.today", &[("time", &time)]),

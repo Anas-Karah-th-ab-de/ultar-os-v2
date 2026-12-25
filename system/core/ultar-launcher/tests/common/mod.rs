@@ -184,6 +184,7 @@ impl World {
             "multi",
             "files",
             "browser",
+            "office-suite",
         ] {
             let dir = tree.join("apps").join(app);
             std::fs::create_dir_all(&dir).unwrap();
