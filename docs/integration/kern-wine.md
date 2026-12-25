@@ -207,7 +207,8 @@ Way 1 is what frees the rest on every processor; it waits for the DMA type in th
   (`c0000135`); it did not come again, and `spur zustand` (below) is there to catch it.
 * `spur zustand <word>` in the kernel shell writes every ten seconds what each thread of these programs waits for, without the lines
   about failing calls of `spur fehler`.
-* The gate runs in the CI (`ci.sh`, block WINE-KERN, only with KVM; `WINE_E2E=0` leaves it out).
+* The gate runs in the CI (`ci.sh`: `FOREIGN (Windows)`, only with KVM; the component's area comes from `vorbau.sh fremdwindows`;
+  `WINE_E2E=0` leaves it out). Its counter-check in `gegenproben.toml` is the kernel's change above, taken back.
 
 ### Wine on the kernel, 2026-12-24 (QEMU on server1, branch `offen/w3-fremd`)
 
