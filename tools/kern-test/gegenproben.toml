@@ -278,6 +278,14 @@ neu = 's.ring.write_bytes(at, &vec![0u8; n]);'
 rot = 'FAIL  ton-treiber: (only|no 440 Hz)'
 
 [[probe]]
+tor = ["TON-TREIBER"]
+fehler = "an AC'97 card behind the driver process records nothing"
+datei = "system/services/ultar-tontreiber/src/ac97.rs"
+alt = "        self.inn.turn(on);"
+neu = "        let _ = on;"
+rot = 'FAIL  ton-treiber: PCM: ALLES OK \(x0, erwartet 1\)'
+
+[[probe]]
 tor = ["ANZEIGE-TREIBER"]
 fehler = "the screen stays taken when its driver process ended"
 datei = "kernel/ultar-kern/src/svcdev/pci/anzeige.rs"
