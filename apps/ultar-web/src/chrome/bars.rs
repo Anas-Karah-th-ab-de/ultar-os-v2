@@ -242,7 +242,6 @@ impl Chrome {
             toolbar: bar,
             tabs: Vec::new(),
             chips: Vec::new(),
-            all_tabs: None,
             new_tab: strip,
             back,
             forward: of(&before, 0),
@@ -261,6 +260,7 @@ impl Chrome {
                 rests: String::new(),
                 names: Vec::new(),
                 sizings: Vec::new(),
+                all_tabs: None,
                 note: None,
                 search: None,
                 card: Buttons::default(),
@@ -291,7 +291,7 @@ impl Chrome {
         if some {
             let name = tab_list::name(view.tabs.len());
             let all = ui.add(self.strip, IconButton::new(IconId::ChevronDown, name))?;
-            self.all_tabs = Some(all);
+            self.built.all_tabs = Some(all);
         }
         self.new_tab = ui.add(self.strip, sign(IconId::Plus, "web.tab.new"))?;
         Ok(())
@@ -318,7 +318,7 @@ impl Chrome {
     /// Takes from the longest names what the strip lacks.
     fn share_strip(&mut self, ui: &mut Ui) -> Result<(), UiError> {
         let target = ui.input_mode().min_target();
-        let signs = 1 + usize::from(self.all_tabs.is_some());
+        let signs = 1 + usize::from(self.built.all_tabs.is_some());
         let gaps = (self.tabs.len() + signs).saturating_sub(1) as f32 * TAB_GAP.points();
         let chips = self.tabs.len() as f32 * (target + EDGE);
         let room = ui.size().w - 2.0 * TAB_SIDES.points() - gaps - signs as f32 * target - chips;
@@ -449,7 +449,7 @@ impl Chrome {
         if let Some(i) = self.tabs.iter().position(|t| t.1 == node) {
             return Some(Act::TabClose(first + i));
         }
-        if Some(node) == self.all_tabs {
+        if Some(node) == self.built.all_tabs {
             return Some(Act::AllTabs);
         }
         // (the menu before what hangs on it in a compact window)

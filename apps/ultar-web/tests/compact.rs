@@ -366,7 +366,8 @@ fn every_tab_can_be_reached_however_many_there_are() {
             assert!(tab.w >= 64.0 && whole, "{what}");
         }
         let all = b.chrome().tabs.len() == count;
-        assert_eq!(b.chrome().all_tabs.is_none(), all, "{what}");
+        let list = b.chrome().node(Act::AllTabs);
+        assert_eq!(list.is_none(), all, "{what}");
         assert!(!all || count < 8 || width > 700.0, "{what}");
         let picture = format!("{count}-{width}-{}", lang.code());
         nothing_cut(&mut b, &format!("f1-schmal-tabs-{picture}"));
@@ -414,7 +415,7 @@ fn tabs_are_closed_from_the_list() {
         click(&mut b, list.rows[0].1);
         assert_eq!(b.state().tabs.len(), left);
     }
-    assert!(matches!(b.overlay(), Overlay::None) && b.chrome().all_tabs.is_none());
+    assert!(matches!(b.overlay(), Overlay::None) && b.chrome().node(Act::AllTabs).is_none());
     let left = b.state().tabs.list().iter().map(|t| t.url.as_str());
     let left: Vec<&str> = left.collect();
     assert_eq!(left, ["https://seite3.example/", "https://seite4.example/"]);

@@ -3,6 +3,7 @@
 
 use super::{AppError, Browser, Overlay};
 use crate::chrome::tab_list::{self, TabList};
+use crate::chrome::Act;
 use crate::engine::WebEngine;
 use ultar_ui::event::{Action, ActionKind};
 
@@ -29,7 +30,7 @@ impl<E: WebEngine> Browser<E> {
                 self.close_overlay()?;
                 self.close_tab(tab)?;
                 // (as long as the strip has no room for all of them)
-                if self.chrome.all_tabs.is_some() && !self.closed {
+                if self.chrome.node(Act::AllTabs).is_some() && !self.closed {
                     self.open_tabs()?;
                 }
             }

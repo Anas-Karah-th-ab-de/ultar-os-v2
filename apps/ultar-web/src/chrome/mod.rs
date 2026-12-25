@@ -231,6 +231,8 @@ struct Built {
     names: Vec<Label>,
     /// How wide their names stand.
     sizings: Vec<Sizing>,
+    /// The button that lists all tabs, when they do not all have room.
+    all_tabs: Option<NodeId>,
     /// The line below the start page's search field.
     note: Option<NodeId>,
     /// The start page's search field, as wide as there is room.
@@ -261,8 +263,6 @@ pub struct Chrome {
     pub tabs: Vec<(NodeId, NodeId)>,
     /// The chip around each tab.
     pub chips: Vec<NodeId>,
-    /// The button that lists all tabs, when they do not all have room.
-    pub all_tabs: Option<NodeId>,
     /// New tab button.
     pub new_tab: NodeId,
     /// Back.
@@ -410,7 +410,7 @@ impl Chrome {
         Some(match act {
             Act::Tab(i) => self.tab(i)?.0,
             Act::TabClose(i) => self.tab(i)?.1,
-            Act::AllTabs => self.all_tabs?,
+            Act::AllTabs => self.built.all_tabs?,
             Act::NewTab => self.new_tab,
             Act::Back => self.back,
             Act::Forward => self.forward,
