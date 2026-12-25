@@ -3466,7 +3466,7 @@ note = "Cmd::Losses"
 
 # medien-w4: Ende
 
-# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py)
+# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py, ober_schmal.py)
 
 [action."browser.settings.search"]
 status = "ok"
@@ -3550,6 +3550,20 @@ status = "ok"
 impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
 test = "apps/ultar-web/tests/clicks.rs"
 boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.tabs"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/bars.rs (add_tabs) + app/tab_list.rs (open_tabs)"
+test = "apps/ultar-web/tests/compact.rs (every_tab_can_be_reached_however_many_there_are, tabs_are_closed_from_the_list)"
+boards = "BrowserTabs:1"
+note = "Entwurf Welle 4; there only while not all tabs have room, in a window of any width"
+
+[action."browser.tabs.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/tab_list.rs (tabs_action)"
+test = "apps/ultar-web/tests/compact.rs (tabs_are_closed_from_the_list)"
+boards = "BrowserTabs:1"
 note = "Entwurf Welle 4"
 
 [action."perm.once"]

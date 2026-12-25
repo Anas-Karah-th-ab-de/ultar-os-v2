@@ -979,6 +979,34 @@
   "h": 900,
   "title": "ENTWURF (Freigabe offen) · Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
  },
+ "BrowserCompact.dc.html": {
+  "x": 1520,
+  "y": 46824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Browser in einem schmalen Fenster (Handy, angedockt) · dunkel · Arabisch: das Adressfeld hat mindestens die halbe Breite und zeigt den Namen der Website; daneben nur „Zurück“ und das Menü, jedes Ziel 44 Punkte groß (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserCompactTyping.dc.html": {
+  "x": 1960,
+  "y": 46824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Browser in einem schmalen Fenster · hell · Englisch: getippt wird in der ganzen Breite, die Adresse steht vollständig da und ist markiert; Eingabe, Esc, „Zurück“ oder ein Druck daneben, und die Knöpfe sind wieder da (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserCompactMenu.dc.html": {
+  "x": 2400,
+  "y": 46824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Browser in einem schmalen Fenster, Menü · dunkel · Arabisch: „Vorwärts“ und „Neu laden“ (während des Ladens „Laden abbrechen“) stehen oben im Menü, Downloads und der Schutz der Seite wie immer darin (hier ohne die Zeile „Zoom“) (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
+ "BrowserTabs.dc.html": {
+  "x": 2840,
+  "y": 46824,
+  "w": 360,
+  "h": 800,
+  "title": "ENTWURF (Freigabe offen) · Browser, alle Tabs (Knopf neben den Tabs, sobald nicht alle Platz haben) · hell · Englisch: ein Tipp zeigt den Tab, der Knopf am Ende der Zeile schließt ihn, die Liste bleibt offen; „Neuer Tab“ bleibt immer im Fenster (Entwurf Welle 4, Freigabe des Inhabers steht aus)"
+ },
  "EditorSaving.dc.html": {
   "x": 0,
   "y": 47844,
