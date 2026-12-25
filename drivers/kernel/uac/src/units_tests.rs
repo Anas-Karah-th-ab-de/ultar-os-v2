@@ -71,7 +71,11 @@ impl Card {
         }
     }
 
-    fn answer(&mut self, (kind, request, value, index, len): Request, data: &[u8]) -> Option<Vec<u8>> {
+    fn answer(
+        &mut self,
+        (kind, request, value, index, len): Request,
+        data: &[u8],
+    ) -> Option<Vec<u8>> {
         self.asked += 1;
         let ([ch, what], [ac, id]) = (value.to_le_bytes(), index.to_le_bytes());
         assert_eq!((ac, usize::from(len) >= data.len()), (0, true));
@@ -162,9 +166,17 @@ fn only_the_ways_of_the_streams_are_opened() {
     let mut card = Card::new((-60 * 256, 0, 128), &controls);
     let done = card.open(&headset());
     assert_eq!((card.set[&(5, MUTE, 0)], card.set[&(8, MUTE, 0)]), (0, 0));
-    assert_eq!(card.set[&(5, VOLUME, 1)], -30 * 256, "the maker's volume stays");
+    assert_eq!(
+        card.set[&(5, VOLUME, 1)],
+        -30 * 256,
+        "the maker's volume stays"
+    );
     assert_eq!(card.set[&(5, VOLUME, 2)], 0, "but not no volume at all");
-    assert_eq!(card.set[&(8, VOLUME, 0)], 0, "a microphone that only turns down");
+    assert_eq!(
+        card.set[&(8, VOLUME, 0)],
+        0,
+        "a microphone that only turns down"
+    );
     let voice = (card.set[&(7, MUTE, 0)], card.set[&(7, VOLUME, 0)]);
     assert_eq!(voice, (1, -60 * 256), "one's own voice stays off");
     assert_eq!((done.mutes, done.play, done.record), (2, Some(0), Some(0)));
@@ -174,13 +186,19 @@ fn only_the_ways_of_the_streams_are_opened() {
 fn a_class_two_card_is_opened_by_its_own_requests() {
     // `headset2` has terminal 6 (to USB) fed by unit 9: a feature unit behind microphone 7
     let mut cd = headset2();
-    let at = cd.windows(3).position(|w| w == [12, DT_CS_INTERFACE, 3]).unwrap();
+    let at = cd
+        .windows(3)
+        .position(|w| w == [12, DT_CS_INTERFACE, 3])
+        .unwrap();
     let mut more = unit(&[2, 7, 1, 2, 0, 0x29, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
     let mut maps = vec![6, 9, 7];
     maps.extend([0b1111, 0, 0, 0, 0b0101, 0, 0, 0, 0]);
     more.extend(unit(&maps));
     cd.splice(at..at, more);
-    let mic = cd.windows(3).position(|w| w == [12, DT_CS_INTERFACE, 3]).unwrap();
+    let mic = cd
+        .windows(3)
+        .position(|w| w == [12, DT_CS_INTERFACE, 3])
+        .unwrap();
     cd[mic + 4..mic + 6].copy_from_slice(&STREAM.to_le_bytes());
     let mut card = Card::new(
         (-16 * 256, 30 * 256, 1),
@@ -190,7 +208,11 @@ fn a_class_two_card_is_opened_by_its_own_requests() {
     let done = card.open(&cd);
     assert_eq!(card.set[&(9, MUTE, 0)], 0);
     assert_eq!(card.set[&(9, VOLUME, 0)], 15 * 256, "half of its gain");
-    assert_eq!(card.set[&(9, MUTE, 1)], 1, "a control only to be read is not set");
+    assert_eq!(
+        card.set[&(9, MUTE, 1)],
+        1,
+        "a control only to be read is not set"
+    );
     assert_eq!(done.record, Some(15 * 256));
 }
 
@@ -200,10 +222,22 @@ fn the_volume_fits_the_range() {
     let record = |range| target(range, None, true);
     assert_eq!(record((0, 39 * db, db)), Some(19 * db));
     assert_eq!(record((-34 * db, 24 * db, 1)), Some(12 * db));
-    assert_eq!(record((0, 60 * db, 1)), Some(RECORD_MOST), "never more than 20 dB");
-    assert_eq!(record((-127 * db, 0, db)), Some(0), "the middle would be no sound");
+    assert_eq!(
+        record((0, 60 * db, 1)),
+        Some(RECORD_MOST),
+        "never more than 20 dB"
+    );
+    assert_eq!(
+        record((-127 * db, 0, db)),
+        Some(0),
+        "the middle would be no sound"
+    );
     assert_eq!(record((i16::MIN, -10 * db, 1)), Some(-10 * db));
-    assert_eq!(record((25 * db, 30 * db, 1)), Some(25 * db), "its least is more");
+    assert_eq!(
+        record((25 * db, 30 * db, 1)),
+        Some(25 * db),
+        "its least is more"
+    );
     assert_eq!(record((-10, 101, 7)), Some(46), "on a step");
     // nothing sensible said: nothing set
     assert_eq!(record((5, 5, 1)), None);
@@ -231,7 +265,10 @@ fn a_card_that_refuses_is_left_alone() {
     // no volume, but mute: what it has is used
     let mut card = Card::new((0, 1, 1), &[(2, MUTE, 0, 1)]);
     let done = card.open(&microphone());
-    assert_eq!((done.mutes, done.record, card.set[&(2, MUTE, 0)]), (1, None, 0));
+    assert_eq!(
+        (done.mutes, done.record, card.set[&(2, MUTE, 0)]),
+        (1, None, 0)
+    );
 }
 
 #[test]
@@ -240,7 +277,11 @@ fn foreign_descriptors_and_answers_do_no_harm() {
     let layout = layout_with(&good, |_| None).unwrap();
     // units that feed each other, and one that feeds itself
     let mut ring = interface(0, SUB_CONTROL, 0);
-    for d in [feature(8, 9, &[3]), feature(9, 8, &[3]), feature(2, 2, &[3])] {
+    for d in [
+        feature(8, 9, &[3]),
+        feature(9, 8, &[3]),
+        feature(2, 2, &[3]),
+    ] {
         ring.extend(d);
     }
     ring.extend(output(4, STREAM, 8));

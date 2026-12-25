@@ -304,7 +304,12 @@ impl Sound {
 
 impl Usb<'_> {
     /// One class request with its data; what the card answers (nothing to data towards it).
-    fn class_request(&mut self, d: &mut UsbDevice, req: v2::Request, data: &[u8]) -> Option<Vec<u8>> {
+    fn class_request(
+        &mut self,
+        d: &mut UsbDevice,
+        req: v2::Request,
+        data: &[u8],
+    ) -> Option<Vec<u8>> {
         // both pass through the device's page
         self.c.a.write(d.buf, &data[..data.len().min(PAGE)]);
         let got = self.control(d, req)?.min(usize::from(req.4)).min(PAGE);

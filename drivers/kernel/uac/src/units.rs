@@ -192,19 +192,17 @@ fn read(cd: &[u8]) -> (Vec<Unit>, Vec<Link>) {
 fn way(units: &[Unit], ac: u8, terminal: u8, records: bool) -> Vec<&Unit> {
     let here: Vec<&Unit> = units.iter().filter(|u| u.ac.0 == ac).collect();
     // everything `set` is fed by (`up`), or everything it feeds
-    let spread = |mut set: Vec<u8>, up: bool| {
-        loop {
-            let more = here.iter().flat_map(|u| match up {
-                true if set.contains(&u.id) => u.from.clone(),
-                false if u.from.iter().any(|f| set.contains(f)) => alloc::vec![u.id],
-                _ => Vec::new(),
-            });
-            let more: Vec<u8> = more.filter(|id| !set.contains(id)).collect();
-            if more.is_empty() || set.len() > MAX_UNITS * MAX_PINS {
-                return set;
-            }
-            set.extend(more);
+    let spread = |mut set: Vec<u8>, up: bool| loop {
+        let more = here.iter().flat_map(|u| match up {
+            true if set.contains(&u.id) => u.from.clone(),
+            false if u.from.iter().any(|f| set.contains(f)) => alloc::vec![u.id],
+            _ => Vec::new(),
+        });
+        let more: Vec<u8> = more.filter(|id| !set.contains(id)).collect();
+        if more.is_empty() || set.len() > MAX_UNITS * MAX_PINS {
+            return set;
         }
+        set.extend(more);
     };
     let outside = |u: &&&Unit| matches!(u.kind, Kind::Terminal { stream: false });
     let outside = here.iter().filter(outside).map(|u| u.id).collect();
@@ -252,7 +250,11 @@ impl<F: FnMut(Request, &[u8]) -> Option<Vec<u8>>> Talk<F> {
         }
         self.left -= 1;
         let answer = (self.card)(request, data);
-        self.refused = if answer.is_some() { 0 } else { self.refused + 1 };
+        self.refused = if answer.is_some() {
+            0
+        } else {
+            self.refused + 1
+        };
         answer
     }
 
@@ -274,7 +276,10 @@ impl<F: FnMut(Request, &[u8]) -> Option<Vec<u8>>> Talk<F> {
                 Some((word(&all, at)?, word(&all, at + 2)?, word(&all, at + 4)?))
             })
             .collect();
-        let (min, max) = (parts.iter().map(|p| p.0).min(), parts.iter().map(|p| p.1).max());
+        let (min, max) = (
+            parts.iter().map(|p| p.0).min(),
+            parts.iter().map(|p| p.1).max(),
+        );
         let range = min.zip(max).map(|(min, max)| (min, max, parts[0].2));
         (range, word(&ask(V2_CUR, 2), 0))
     }
@@ -300,7 +305,11 @@ impl<F: FnMut(Request, &[u8]) -> Option<Vec<u8>>> Talk<F> {
                 };
                 let request = u.request(false, SET_CUR, (VOLUME, ch), 2);
                 if self.say(request, &v.to_le_bytes()).is_some() {
-                    *if records { &mut done.record } else { &mut done.play } = Some(v);
+                    *if records {
+                        &mut done.record
+                    } else {
+                        &mut done.play
+                    } = Some(v);
                 }
             }
         }

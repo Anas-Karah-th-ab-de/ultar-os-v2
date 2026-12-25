@@ -230,7 +230,9 @@ impl BtService {
         ));
         let poster = bus.poster();
         let tell = Box::new(move || {
-            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| svc.look(bus)));
+            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| {
+                svc.look(bus)
+            }));
         });
         self.stack = Stack::spawn(t, self.bonds_file.clone(), sink, Config::default(), tell);
         if self.stack.is_some() {
@@ -435,7 +437,9 @@ impl Service for BtService {
         }
         let poster = bus.poster();
         self.rfkill.follow(move || {
-            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| svc.look(bus)))
+            poster.post(Box::new(|svc: &mut Self, bus: &Bus<'_, Self>| {
+                svc.look(bus)
+            }))
         });
         self.keep_stack(bus);
         self.publish(bus);

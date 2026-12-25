@@ -115,10 +115,7 @@ impl Rfkill {
         let Ok(dev) = std::fs::File::open(self.root.join("dev/rfkill")) else {
             return;
         };
-        if dev
-            .metadata()
-            .is_ok_and(|m| m.file_type().is_char_device())
-        {
+        if dev.metadata().is_ok_and(|m| m.file_type().is_char_device()) {
             let thread = std::thread::Builder::new().stack_size(64 * 1024);
             let _ = thread.spawn(move || events(dev, tell));
         }
