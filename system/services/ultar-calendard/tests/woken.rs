@@ -57,10 +57,10 @@ fn start(world: &World) -> Child {
     cmd.spawn().unwrap()
 }
 
-/// The broker also asks about published topics ("topic:<name>"): this service is woken by
-/// its call only, like the shipped one.
+/// The broker also asks about published topics ("topic:<name>") and about the services this one
+/// calls itself (`settings`, `notify`): here it is woken by its own call only.
 fn by_call(service: &str) -> bool {
-    !service.starts_with("topic:")
+    service == "calendar"
 }
 
 #[test]
