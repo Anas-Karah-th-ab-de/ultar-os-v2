@@ -46,11 +46,32 @@ Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein 
 (`apps/ultar-web/src/privacy/gate.rs`): Es löst jeden Namen selbst auf und lässt nur Adressen im Internet durch, auch nach einer
 Weiterleitung und wenn ein Name seine Adresse wechselt.
 
-Liegt eine Adresse auf diesem Gerät oder im Heimnetz, etwa die eines Routers, lädt der Browser nichts und sagt an der Stelle der Seite,
-warum (Tafel `BrowserRefused`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
+Liegt eine Adresse auf diesem Gerät oder im Heimnetz, lädt der Browser sie nicht von selbst und sagt an der Stelle der Seite, warum (Tafeln
+`BrowserRefused`, `BrowserLocalOffer`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
 dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
+
+**Seiten im Heimnetz.** Router, Drucker und Netzspeicher öffnet der Browser, wenn die Person es will: Die Karte bietet „Im Heimnetz öffnen“
+an, der Systemdialog fragt einmal je Adresse (Tafel `BrowserLocalAsk`), und das Ja gilt, bis der Browser endet, oder von jetzt an (`home.tsv`
+im Profil, zurücknehmen im Blatt der Seite). Dieses Gerät selbst öffnet er nie.
+
+Das Tor einfach für diese Adresse zu öffnen, wäre falsch: Dann erreichte sie auch jede Seite aus dem Internet, als Bild, mit `fetch`, durch
+eine Weiterleitung oder einen Namen, der plötzlich dorthin zeigt. Das Tor der Internet-Seiten bleibt deshalb, wie es ist. Jede erlaubte Adresse
+bekommt stattdessen
+
+- ein eigenes Tor (`gate_home.rs`), das nur zu dieser einen IP-Adresse führt, nicht zu anderen Geräten, nicht zu diesem Gerät, nicht ins
+  Internet; ein Name zählt nur, solange er dorthin zeigt;
+- einen eigenen Tab der Engine mit eigener, flüchtiger Netz-Sitzung (`uw_tab_create_home`, Befehl 22 des Protokolls), die nur dieses Tor kennt:
+  keine Kekse, kein Speicher und keine Verbindung gemeinsam mit anderen Seiten.
+
+| Fall | Was der Browser tut |
+|---|---|
+| Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
+| Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
+| Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
+| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt |
+| Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
 
 **Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
 sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
@@ -116,7 +137,7 @@ Der PDF-Leser hält keinen Schlüssel: Er schickt `ultar-docsignd` nur die Prüf
 |---|---|
 | Schlüssel | je Person einer (ECDSA P-256), beim ersten Ja erzeugt, nur im Ordner des Dienstes; der Dienst hat kein Netz |
 | Zeitstempel | Einstellung `privacy.time_stamp` je Person, ausgeliefert leer: dann ohne Zeitstempel, und der Leser sagt es. Den Weg ins Netz hat `ultar-stampd`; hinaus geht nur eine Anfrage nach RFC 3161 |
-| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`) |
+| Wem geglaubt wird | Die Person trägt nur die Adresse ein. Die Stelle, zu der die erste Antwort führt, merkt sich der Dienst; führt eine spätere woandershin, bleibt die Signatur ohne Zeitstempel, bis die Adresse neu eingetragen ist (`docsign.forget_provider`). Mit `http://` kann schon die erste Antwort von jemand anderem kommen; das steht dann unter dem Feld (Tafel `SettingsTimeStampPlain`) |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, Prüfpartner und eine Antwort von OpenSSL); gegen einen echten Anbieter noch nicht gelaufen.
 
