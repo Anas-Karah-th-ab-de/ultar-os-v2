@@ -92,11 +92,24 @@ pub enum Answer {
     Wait(Seen),
 }
 
-/// The last descriptor of a description closed: whoever waits for a lock looks again.
+/// The last descriptor of a description closed: its lock goes now (what stands in the table keeps the description's
+/// place in memory, and that is its group's), and whoever waits for a lock looks again.
 pub fn description_gone() {
-    if ANY.load(Ordering::Acquire) {
-        Key::FLOCK.changed(crate::kernspeed::Src::Close);
+    if !ANY.load(Ordering::Acquire) {
+        return;
     }
+    // (one at a time, dropped without the table held; no memory is asked for: a process may end for lack of it)
+    while let Some(gone) = take_gone() {
+        drop(gone);
+    }
+    Key::FLOCK.changed(crate::kernspeed::Src::Close);
+}
+
+fn take_gone() -> Option<Lock> {
+    let mut locks = LOCKS.lock();
+    let gone = locks.iter().position(|l| !l.by.there()).map(|i| locks.swap_remove(i));
+    ANY.store(!locks.is_empty(), Ordering::Release);
+    gone
 }
 
 fn target(fd: u64) -> Result<(On, By), i64> {

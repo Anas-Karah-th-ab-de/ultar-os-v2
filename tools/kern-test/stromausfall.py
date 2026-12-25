@@ -6,8 +6,9 @@
    Eine Platte mit flüchtigem Schreibspeicher darf alles, was seit dem letzten Flush kam, in beliebiger Auswahl
    festschreiben, Sektor für Sektor. Je Zustand: ein Abbruch vor einem Eintrag des Protokolls; alles bis zum letzten
    Flush davor steht auf der Platte, von jedem Sektor danach eine zufällige der möglichen Fassungen (fester Startwert).
-   Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`) und dass e2fsck nach
-   dem Nachholen des Journals keinen einzigen Befund hat.
+   Geprüft wird, dass alles lesbar ist, was zu etwas gehört (jede Marke passt: `ultar-luks decrypt --weiter`; unlesbar
+   dürfen nur freie Blöcke sein: solche einer Datei, die beim Abbruch noch niemand eingetragen hatte, `put_new` in
+   ext4/journal.rs), und dass e2fsck nach dem Nachholen des Journals keinen einzigen Befund hat.
    Umgebung: SAAT=1, BEHALTEN=<Datei> (ein Zustand bleibt dort liegen, zum Starten: einer mit halb
    geschriebenem Superblock, sonst der letzte)."""
 import os, random, re, shutil, struct, subprocess, sys
@@ -41,10 +42,24 @@ shutil.copyfile(vorher, fest)
 groesse = os.path.getsize(vorher)
 # die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
 stellen = sorted(set(rnd.sample(range(1, len(eintraege) + 1), min(zahl, len(eintraege)))))
-unlesbar = unsauber = kaputt = zerrissen = nachgeholt = 0
+unlesbar = unsauber = kaputt = zerrissen = nachgeholt = frei_unlesbar = 0
 arten = {}
 offen = {}      # Sektor -> mögliche Fassungen nach dem letzten Flush
 i = 0
+
+
+def freie(bild):
+    """Blockgröße und freie Blöcke des ext4 im Abbild"""
+    t = subprocess.run(["dumpe2fs", bild], capture_output=True, text=True, errors="replace").stdout
+    frei = set()
+    # die Bereiche je Gruppe stehen eingerückt („  Free blocks: 123-456, 789“), die Zahl im Kopf nicht
+    for z in re.findall(r"^ +Free blocks: *([0-9][0-9, -]*)$", t, re.M):
+        for b in z.replace(" ", "").split(","):
+            a, _, e = b.partition("-")
+            frei.update(range(int(a), int(e or a) + 1))
+    return int(re.search(r"^Block size: +(\d+)$", t, re.M).group(1)), frei
+
+
 with open(fest, "r+b", buffering=0) as f:
     for nr, stelle in enumerate(stellen):
         while i < stelle:
@@ -69,7 +84,7 @@ with open(fest, "r+b", buffering=0) as f:
         with open(zustand, "rb") as z, open(teil, "wb") as t:
             z.seek(anfang)
             shutil.copyfileobj(z, t, 1 << 20)
-        r = subprocess.run([luks, "decrypt", teil, klar, str(nutzbar)], input=kennwort.encode() + b"\n",
+        r = subprocess.run([luks, "decrypt", teil, klar, str(nutzbar), "--weiter"], input=kennwort.encode() + b"\n",
                            capture_output=True)
         wo = f"Abbruch vor Eintrag {stelle} ({len(offen)} Sektoren offen)"
         if r.returncode:
@@ -80,6 +95,14 @@ with open(fest, "r+b", buffering=0) as f:
         # das Journal nachholen, wie es der Kern (und Linux) beim Einhängen tut; danach muss alles stimmen
         j = subprocess.run(["e2fsck", "-y", "-E", "journal_only", klar], capture_output=True, text=True, errors="replace")
         nachgeholt += "recovering journal" in j.stdout + j.stderr
+        schlecht = [range(int(a), int(e) + 1) for a, e in re.findall(rb"^unlesbar (\d+)-(\d+)$", r.stdout, re.M)]
+        if schlecht:
+            groesse_b, frei = freie(klar)
+            bloecke = {s * 512 // groesse_b for lauf in schlecht for s in lauf}
+            frei_unlesbar += not bloecke - frei
+            if bloecke - frei:
+                unlesbar += 1
+                print(f"UNLESBAR  {wo}: Blöcke in Gebrauch: {sorted(bloecke - frei)[:12]}")
         r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
         if r.returncode or j.returncode > 1:
             unsauber += 1
@@ -111,5 +134,6 @@ if os.environ.get("BEHALTEN"):
 for z, k in sorted(arten.items(), key=lambda x: -x[1]):
     print(f"  e2fsck {k:3}x {z}")
 print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
-      f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar; {nachgeholt} mit offenem Journal")
+      f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar; {nachgeholt} mit offenem Journal, "
+      f"{frei_unlesbar} mit unlesbaren Sektoren nur in freien Blöcken")
 sys.exit(1 if unlesbar or unsauber or kaputt else 0)

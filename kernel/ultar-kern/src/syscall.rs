@@ -25,6 +25,7 @@ const ENOMEM: i64 = 12;
 const EACCES: i64 = 13;
 /// `mmap` protection bit: executable pages.
 const PROT_EXEC: u64 = 4;
+const EINTR: i64 = 4;
 const EFAULT: i64 = 14;
 const EEXIST: i64 = 17;
 const ENOTEMPTY: i64 = 39;
@@ -639,7 +640,9 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         169 => Res::Val(sys_reboot(a[2], a[3])),
         213 | 291 => Res::Val(sys_epoll_create(if nr == 291 { a[0] } else { 0 })),
         233 => Res::Val(sys_epoll_ctl(a[0], a[1], a[2] as i32 as i64, a[3])),
-        232 | 281 | 441 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        232 => sys_epoll_wait(a[0], a[1], a[2], a[3] as i32 as i64),
+        // epoll_pwait, epoll_pwait2 (its limit is a timespec)
+        281 | 441 => masked(a[4], a[5], || sys_epoll_wait(a[0], a[1], a[2], if nr == 441 { limit_ms(a[3]) } else { a[3] as i32 as i64 })),
         284 | 290 => Res::Val({
             let (init, fl) = (a[0] & 0xffff_ffff, if nr == 290 { a[1] } else { 0 });
             with(|p| p.add_fd(Fd { kind: FdKind::EventFd(Arc::new(spin::Mutex::new(init)), fl & 1 != 0), cloexec: fl & 0x80000 != 0, flags: 2 | (fl as u32 & 0x800) }, 0)).unwrap_or(-EBADF)
@@ -763,7 +766,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         269 | 439 => Res::Val(crate::perm::sys_access(a[0] as i32 as i64, a[1], a[2], if nr == 439 { a[3] } else { 0 })),
         // select: timeval (microseconds), rounded up to whole milliseconds
         23 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| u64::from_le_bytes(b[0..8].try_into().unwrap_or([0; 8])).saturating_mul(1000).saturating_add(u64::from_le_bytes(b[8..16].try_into().unwrap_or([0; 8])).min(999_999).div_ceil(1000)).min(i64::MAX as u64) as i64).unwrap_or(-1) }),
-        270 => sys_select(a[0], a[1], a[2], if a[4] == 0 { -1 } else { get(a[4], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        // pselect6: the last argument points to the mask and its size
+        270 => {
+            let word = |o| get(a[5], 16).and_then(|b| crate::le::u64_at(&b, o)).unwrap_or(0);
+            let (mask, size) = if a[5] == 0 { (0, 0) } else { (word(0), word(8)) };
+            masked(mask, size, || sys_select(a[0], a[1], a[2], limit_ms(a[4])))
+        }
         130 | 34 => {
             if nr == 130 {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
@@ -775,7 +783,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             Res::BlockWith(Wait::Signal, -4)
         }
         // ppoll: the timespec with its nanoseconds (rounded up to whole milliseconds, never to 0 early)
-        271 => sys_poll(a[0], a[1], if a[2] == 0 { -1 } else { get(a[2], 16).map(|b| timespec_ms_up(&b) as i64).unwrap_or(-1) }),
+        271 => masked(a[3], a[4], || sys_poll(a[0], a[1], limit_ms(a[2]))),
         292 => Res::Val(sys_dup(a[0], Some(a[1]), a[2])),
         293 => Res::Val(sys_pipe(a[0], a[1])),
         302 => Res::Val(crate::rlimit::sys_prlimit(a[0] as u32 as u64, a[1], a[2], a[3])),
@@ -3425,6 +3433,30 @@ fn poll_done() {
     with(|p| p.poll_dl = None);
 }
 
+/// The limit of a wait from the program's `timespec` at `at` in milliseconds; -1: none (a null pointer).
+fn limit_ms(at: u64) -> i64 {
+    if at == 0 {
+        return -1;
+    }
+    get(at, 16).map_or(-1, |b| timespec_ms_up(&b) as i64)
+}
+
+/// A wait that brings a signal mask (`ppoll`, `pselect6`, `epoll_pwait`; `signal::mask_for_wait`).
+fn masked(mask: u64, size: u64, wait: impl FnOnce() -> Res) -> Res {
+    if mask == 0 {
+        return wait();
+    }
+    if let Err(e) = crate::signal::mask_for_wait(mask, size) {
+        return Res::Val(e);
+    }
+    match wait() {
+        // nothing there, and a signal this mask lets through: its handler runs before the old mask is back, also
+        // with a limit of 0
+        Res::Val(0) if with(|p| crate::signal::due(p).is_some()).unwrap_or(false) => Res::BlockWith(Wait::Signal, -EINTR),
+        r => r,
+    }
+}
+
 /// A wait time given as `timespec` in milliseconds, rounded up (1 ns waits 1 ms, not 0); huge values saturate.
 fn timespec_ms_up(b: &[u8]) -> u64 {
     // a short buffer reads as 0 (the slices panicked on fewer than 16 bytes)
@@ -4912,6 +4944,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             watch: Vec::new(),
             blocked_at: 0,
             looks: (0, false),
+            again: false,
             ready_at: crate::arch::rdtsc(),
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)

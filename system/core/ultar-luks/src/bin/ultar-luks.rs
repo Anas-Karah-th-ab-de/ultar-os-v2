@@ -160,7 +160,69 @@ fn check(image: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn decrypt(image: &str, out: &str, bytes: u64) -> Result<(), String> {
+/// Sectors that cannot be read, as runs (first, last).
+#[derive(Default)]
+struct Unreadable(Vec<(u64, u64)>);
+
+impl Unreadable {
+    fn add(&mut self, sector: u64) {
+        match self.0.last_mut() {
+            Some(run) if run.1 + 1 == sector => run.1 = sector,
+            _ => self.0.push((sector, sector)),
+        }
+    }
+}
+
+/// The segment with checksums per block (P3.6) from `f` to `dst`, every mark checked. A sector whose mark does not
+/// fit ends it – or, with `go_on`, is written as zeros and listed (`unlesbar <first>-<last>`): after a power cut
+/// that can be blocks of a file that was being written and belongs to nobody yet (`Integritaet::schreiben_neu`).
+fn decrypt_checked(
+    f: &File,
+    (integ, s): (&ultar_integritaet::Integritaet, &Sectors),
+    dst: &mut File,
+    bytes: u64,
+    go_on: bool,
+) -> Result<(), String> {
+    let mut lost = Unreadable::default();
+    let mut buf = vec![0u8; CHUNK];
+    let read = |at: u64, buf: &mut [u8]| {
+        let xts = ultar_luks::pruefsumme::Xts(s);
+        integ.lesen(&mut Segment(f), &xts, at / SECTOR, buf, &mut [])
+    };
+    let mut off = 0u64;
+    while off < bytes {
+        let n = ((bytes - off).min(CHUNK as u64).div_ceil(SECTOR) * SECTOR) as usize;
+        match read(off, &mut buf[..n]) {
+            Ok(()) => {}
+            Err(ultar_integritaet::Fehler::Manipuliert(_)) if go_on => {
+                for (i, one) in buf[..n].chunks_exact_mut(SECTOR as usize).enumerate() {
+                    let at = off + i as u64 * SECTOR;
+                    match read(at, one) {
+                        Ok(()) => {}
+                        Err(ultar_integritaet::Fehler::Manipuliert(_)) => {
+                            one.fill(0);
+                            lost.add(at / SECTOR);
+                        }
+                        Err(e) => return Err(format!("{e:?}")),
+                    }
+                }
+            }
+            Err(e @ ultar_integritaet::Fehler::Manipuliert(_)) => {
+                return Err(format!("{e:?} (--weiter: zeros for such sectors)"));
+            }
+            Err(e) => return Err(format!("{e:?}")),
+        }
+        let keep = ((bytes - off) as usize).min(n);
+        dst.write_all(&buf[..keep]).map_err(text)?;
+        off += n as u64;
+    }
+    for (first, last) in lost.0 {
+        println!("unlesbar {first}-{last}");
+    }
+    Ok(())
+}
+
+fn decrypt(image: &str, out: &str, bytes: u64, go_on: bool) -> Result<(), String> {
     let pass = stdin_line();
     let f = File::open(image).map_err(text)?;
     let o = ultar_luks::open(&mut reader(&f), pass.as_bytes()).map_err(text)?;
@@ -172,24 +234,7 @@ fn decrypt(image: &str, out: &str, bytes: u64) -> Result<(), String> {
     if ultar_integritaet::hat_kennung(&head) {
         let integ =
             ultar_luks::pruefsumme::oeffnen(&o.key, &head).ok_or("checksum head invalid")?;
-        let mut buf = vec![0u8; CHUNK];
-        let mut off = 0u64;
-        while off < bytes {
-            let n = ((bytes - off).min(CHUNK as u64).div_ceil(SECTOR) * SECTOR) as usize;
-            integ
-                .lesen(
-                    &mut Segment(&f),
-                    &ultar_luks::pruefsumme::Xts(&s),
-                    off / SECTOR,
-                    &mut buf[..n],
-                    &mut [],
-                )
-                .map_err(|e| format!("{e:?}"))?;
-            let keep = ((bytes - off) as usize).min(n);
-            dst.write_all(&buf[..keep]).map_err(text)?;
-            off += n as u64;
-        }
-        return Ok(());
+        return decrypt_checked(&f, (&integ, &s), &mut dst, bytes, go_on);
     }
     let mut buf = vec![0u8; CHUNK];
     let mut off = 0u64;
@@ -300,17 +345,18 @@ fn main() -> ExitCode {
         Params::INSTALL
     };
     let pruefsumme = args.iter().any(|a| a == "--pruefsumme");
+    let go_on = args.iter().any(|a| a == "--weiter");
     let words: Vec<&str> = args
         .iter()
         .map(String::as_str)
-        .filter(|a| *a != "--test" && *a != "--pruefsumme")
+        .filter(|a| !matches!(*a, "--test" | "--pruefsumme" | "--weiter"))
         .collect();
     let r = match words.as_slice() {
         ["unlock"] => unlock(),
         ["format", image, plain] => format(image, plain, &params, pruefsumme),
         ["check", image] => check(image),
-        ["decrypt", image, out, bytes] => bytes.parse().map_err(|_| "bytes".to_string()).and_then(|b| decrypt(image, out, b)),
-        _ => Err("usage: ultar-luks unlock | format <image> <plain> [--test] [--pruefsumme] | check <image> | decrypt <image> <out> <bytes>".into()),
+        ["decrypt", image, out, bytes] => bytes.parse().map_err(|_| "bytes".to_string()).and_then(|b| decrypt(image, out, b, go_on)),
+        _ => Err("usage: ultar-luks unlock | format <image> <plain> [--test] [--pruefsumme] | check <image> | decrypt <image> <out> <bytes> [--weiter]".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

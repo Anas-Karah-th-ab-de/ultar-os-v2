@@ -72,10 +72,13 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
 /// wartenden Faden für die Signalzustellung wecken (Systemaufruf endet mit EINTR oder wird wiederholt)
 fn interrupt(p: &mut Proc, restart: bool) {
     let State::Blocked(w) = p.state else { return };
+    // the handler goes first now, also before a call that is made again after it
+    p.again = false;
     match w {
-        Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(_, _) | Wait::Tick(_) => {
+        _ if w.again() => {
             p.poll_dl = None;
-            if !restart {
+            // (such a wait keeps the number of its call in rax)
+            if !restart || NEVER_AGAIN.contains(&p.frame.rax) {
                 p.frame.rip += 2;
                 // a write that already delivered part of its data reports that part
                 let done = core::mem::take(&mut p.io_done);
@@ -84,9 +87,54 @@ fn interrupt(p: &mut Proc, restart: bool) {
         }
         // (its call is done and has its result: the signal comes when it goes on)
         Wait::Vfork(_) | Wait::Brake(_) => return,
-        Wait::Sleep(_) | Wait::Futex(..) | Wait::Signal => p.frame.rax = (-4i64) as u64,
+        _ => p.frame.rax = (-4i64) as u64,
     }
     p.make_ready();
+}
+
+/// Calls that end with `EINTR` whatever `SA_RESTART` says, as on Linux (signal(7)): poll, select, epoll_wait,
+/// pselect6, ppoll, epoll_pwait, epoll_pwait2. A program whose handler only sets a word and that looks at it when
+/// `select` returns waited on otherwise.
+const NEVER_AGAIN: [u64; 7] = [7, 23, 232, 270, 271, 281, 441];
+
+/// The thread `p` is about to wait, and a signal came while it was on its way there: ready to look again after a
+/// wake-up that was not for it, or running. Nobody ended the wait for that signal, so it ends here: as on Linux first the
+/// look at what the call waits for, then the signal. Before, the handler ran, the call was made again, and
+/// `alarm(1)` around a `poll` or `flock` ended nothing when the look after a second (`proc::recheck`) came in the
+/// same pass (`weckertest`, 25.12.2026).
+pub fn came_meanwhile(p: &mut Proc) {
+    if let Some((_, act)) = due(p) {
+        interrupt(p, act.flags & SA_RESTART != 0);
+    }
+}
+
+/// The first signal that waits for the thread `p`, that its mask lets through and that is not ignored.
+pub fn due(p: &Proc) -> Option<(u64, proc::SigAct)> {
+    let ready = p.pending & !p.sigmask;
+    if ready == 0 {
+        return None;
+    }
+    (1..=64u64).filter(|s| ready & bit(*s) != 0).find_map(|s| {
+        let act = p.g.sigact[s as usize];
+        (act.handler != 1 && (act.handler != 0 || !default_ignores(s))).then_some((s, act))
+    })
+}
+
+/// The signal mask at `mask` (`size` bytes) holds for the wait of the calling thread. The old one is back when the
+/// call is over (`proc::syscall_done`) or, if a signal ended it, when its handler returns ([`deliver`]). A program
+/// that blocks a signal everywhere but in such a wait never got it before: the mask was not looked at.
+pub fn mask_for_wait(mask: u64, size: u64) -> Result<(), i64> {
+    if size != 8 {
+        return Err(-22); // EINVAL
+    }
+    let m = crate::syscall::get(mask, 8).and_then(|b| crate::le::u64_at(&b, 0)).ok_or(-14i64)?; // EFAULT
+    crate::syscall::with(|p| {
+        // (a call that is made again after a wait has it in force already)
+        let now = p.sigmask;
+        p.sus_mask.get_or_insert(now);
+        p.sigmask = m & !(bit(SIGKILL) | bit(19));
+    });
+    Ok(())
 }
 
 /// Strg+C: SIGINT an alle Gruppen
@@ -154,12 +202,10 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     if ready == 0 {
         return Ok(false);
     }
-    let sig = ready.trailing_zeros() as u64 + 1;
-    p.pending &= !bit(sig);
-    let act = p.g.sigact[sig as usize];
-    if act.handler == 1 || (act.handler == 0 && default_ignores(sig)) {
-        return Ok(false);
-    }
+    // the first that is not ignored; the ignored ones before it are gone with it
+    let first = due(p);
+    p.pending &= !(ready & first.map_or(u64::MAX, |(sig, _)| u64::MAX >> (64 - sig)));
+    let Some((sig, act)) = first else { return Ok(false) };
     if act.handler == 0 {
         return Err(sig as i32);
     }

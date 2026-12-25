@@ -542,6 +542,8 @@ static void busy_cores(void) {
     check(t, alarms >= 5);
 }
 
+void signals_at_look(void (*check)(const char *, int)); /* weckertest-signale.c */
+
 int main(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[1], "--sleep") == 0) {
         sleep(atoi(argv[2]));
@@ -560,6 +562,7 @@ int main(int argc, char **argv) {
     console_lines();
     kill_race();
     busy_cores();
+    signals_at_look(check);
     say("WECKERTEST: %d Fehler\n", fails);
     say("WECKERTEST: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
     return fails != 0;
