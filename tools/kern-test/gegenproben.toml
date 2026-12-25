@@ -125,8 +125,8 @@ rot = 'FAIL  FDTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "a mapped file is stored once more after its last close, whatever it has: a time it was given before is gone"
 datei = "kernel/ultar-kern/src/ofile/node.rs"
-alt = 'None => self.path().and_then(|p| crate::fs::read_all(&p)).is_some_and(|had| *had == *bytes),'
-neu = 'None => false,'
+alt = 'path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes)'
+neu = 'false'
 rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]

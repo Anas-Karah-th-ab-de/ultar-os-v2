@@ -89,21 +89,21 @@ impl Node {
     pub fn store_mapped(&self, bytes: Arc<Vec<u8>>, news: impl FnOnce() -> Option<Arc<Vec<u8>>>) -> Result<(), i64> {
         // A mapping that changed nothing writes nothing: a store gives the file the time of now. After the last close
         // the file itself says what it has. (Until 25.12.2026 that was not asked, and a time given with `futimens`
-        // before `munmap` and `close` was lost now and then: the scheduler stores once more when the last mapping has
-        // gone, and whether the file was closed by then was a matter of microseconds)
-        let same = match self.content() {
-            Some(c) => {
-                let c = c.lock();
-                !c.dirty && c.spool.is_none() && *c.data == *bytes
-            }
-            None => self.path().and_then(|p| crate::fs::read_all(&p)).is_some_and(|had| *had == *bytes),
-        };
+        // before `munmap` and `close` was lost: the scheduler stores once more when the last mapping has gone, and
+        // only when it came before the close it found the bytes unchanged)
+        let open = self.content().map(|c| {
+            let c = c.lock();
+            !c.dirty && c.spool.is_none() && *c.data == *bytes
+        });
         let stored = {
             let _name = self.hold_name();
-            match self.path() {
-                None => Ok(()),
-                Some(p) if same => crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
+            let path = self.path();
+            let same = open.unwrap_or_else(|| path.as_deref().and_then(crate::fs::read_all).is_some_and(|had| *had == *bytes));
+            match path {
+                // (and who has it open keeps what they have: they may have emptied and written it since that look)
+                Some(p) if same => return crate::fs::sync_path(&p).then_some(()).ok_or(-EIO),
                 Some(p) => crate::fs::store_file_res(&p, bytes.clone()),
+                None => Ok(()),
             }
         };
         // Counted first, looked up after: whoever opened the file while it was being stored read the bytes of before from
