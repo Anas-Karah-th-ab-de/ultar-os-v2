@@ -12,6 +12,7 @@
 
 use crate::back;
 use crate::drive::{Drive, Meter};
+use crate::fault::fault;
 pub use crate::fault::Fault;
 use crate::secret::Secret;
 use bytesize::ByteSize;
@@ -167,7 +168,7 @@ impl Vault {
             .and_then(|r| r.init(&Credentials::password(passphrase), &key, &config));
         match made {
             Ok(repo) => Ok(Vault { drive, repo }),
-            Err(e) => Err(Fault::of(&drive, &e)),
+            Err(e) => Err(fault(&drive, &e)),
         }
     }
 
@@ -182,7 +183,7 @@ impl Vault {
             .and_then(|r| r.open(by));
         match opened {
             Ok(repo) => Ok(Vault { drive, repo }),
-            Err(e) => Err(Fault::of(&drive, &e)),
+            Err(e) => Err(fault(&drive, &e)),
         }
     }
 
@@ -204,7 +205,7 @@ impl Vault {
     }
 
     fn told<T>(&self, result: Result<T, Box<RusticError>>) -> Result<T, Fault> {
-        result.map_err(|e| Fault::of(&self.drive, &e))
+        result.map_err(|e| fault(&self.drive, &e))
     }
 
     /// The versions, the newest first.
@@ -218,7 +219,7 @@ impl Vault {
     /// Adds a version with everything in `folders` and keeps the newest `keep` versions.
     pub fn run(self, folders: &[PathBuf], keep: usize) -> Result<Done, Fault> {
         let Vault { drive, repo } = self;
-        let told = |e: Box<RusticError>| Fault::of(&drive, &e);
+        let told = |e: Box<RusticError>| fault(&drive, &e);
         let source: PathList = folders.iter().collect();
         let snap = SnapshotOptions::default().host(NOBODY.to_owned());
         let snap = snap.to_snapshot().map_err(told)?;

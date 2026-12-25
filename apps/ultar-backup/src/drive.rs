@@ -272,7 +272,7 @@ impl WriteBackend for Drive {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fault::Fault;
+    use crate::fault::{fault, Fault};
 
     fn drive(name: &str) -> Drive {
         let dir = std::env::temp_dir().join(format!("ultar-drive-{name}-{}", std::process::id()));
@@ -331,7 +331,7 @@ mod tests {
             let d = drive("why");
             let failed = Err::<(), _>(io::Error::from_raw_os_error(number));
             let e = d.told(&d.dir.join("data"), failed).unwrap_err();
-            Fault::of(&d, &e)
+            fault(&d, &e)
         };
         let (enomem, eio, enospc) = (12, 5, 28);
         assert_eq!(of(enomem), Fault::Memory);

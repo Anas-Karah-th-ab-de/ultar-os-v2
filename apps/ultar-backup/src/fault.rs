@@ -42,25 +42,10 @@ impl Fault {
         }
     }
 
-    /// What went wrong: what the drive said first, else what the library says.
-    pub(crate) fn of(drive: &Drive, e: &RusticError) -> Fault {
-        match drive.why() {
-            Some(ErrorKind::Interrupted) => Fault::Stopped,
-            Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => Fault::Full,
-            Some(ErrorKind::OutOfMemory) => Fault::Memory,
-            // (the drive is there, but not everything on it)
-            Some(ErrorKind::UnexpectedEof) => Fault::Damaged,
-            Some(ErrorKind::NotFound) if drive.there() => Fault::Damaged,
-            Some(_) => Fault::Drive,
-            None if e.is_incorrect_password() => Fault::Passphrase,
-            None => Fault::Damaged,
-        }
-    }
-
     /// Why files did not come back from `drive`.
     pub(crate) fn of_the_way_back(drive: &Drive, trouble: &Trouble) -> Fault {
         match trouble {
-            Trouble::Backup(e) => Fault::of(drive, e),
+            Trouble::Backup(e) => fault(drive, e),
             Trouble::Folder(e) => match e.kind() {
                 ErrorKind::Interrupted => Fault::Stopped,
                 kind => {
@@ -72,5 +57,20 @@ impl Fault {
                 }
             },
         }
+    }
+}
+
+/// What went wrong: what the drive said first, else what the library says.
+pub(crate) fn fault(drive: &Drive, e: &RusticError) -> Fault {
+    match drive.why() {
+        Some(ErrorKind::Interrupted) => Fault::Stopped,
+        Some(ErrorKind::StorageFull | ErrorKind::QuotaExceeded) => Fault::Full,
+        Some(ErrorKind::OutOfMemory) => Fault::Memory,
+        // (the drive is there, but not everything on it)
+        Some(ErrorKind::UnexpectedEof) => Fault::Damaged,
+        Some(ErrorKind::NotFound) if drive.there() => Fault::Damaged,
+        Some(_) => Fault::Drive,
+        None if e.is_incorrect_password() => Fault::Passphrase,
+        None => Fault::Damaged,
     }
 }
