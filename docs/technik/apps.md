@@ -40,6 +40,18 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 Liste mit Rechten, erzeugt aus den Manifesten: [referenz/APPS.md](../referenz/APPS.md). Was ins Desktop-Abbild kommt, legt
 `tools/vm/system-apps.sh` fest; was der Store anbietet, `tools/release/apps.list`.
 
+### Browser
+
+Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein einziger Weg nach außen ist das Tor des Browsers
+(`apps/ultar-web/src/privacy/gate.rs`): Es löst jeden Namen selbst auf und lässt nur Adressen im Internet durch, auch nach einer
+Weiterleitung und wenn ein Name seine Adresse wechselt.
+
+Liegt eine Adresse auf diesem Gerät oder im Heimnetz, etwa die eines Routers, lädt der Browser nichts und sagt an der Stelle der Seite,
+warum (Tafel `BrowserRefused`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
+dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
+(`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
+
 ### Kalender
 
 Die App `ultar-calendar` zeigt Monat und Termine; die Termine selbst hält der Dienst `ultar-calendard`, je Person eine geprüfte Datei mit
@@ -122,8 +134,8 @@ und wie viele Textzeilen gelesen wurden, nie einen Namen.
 Verbindliche Regeln: [referenz/APP-REGELN.md](../referenz/APP-REGELN.md).
 
 Was mehrere Apps brauchen, liegt in eigenen Kisten: Rechtschreibung mit F7 in `apps/ultar-spelling` (Editor, Dokument, Tabelle),
-Dateiauswahl in `ultar-pick`. Gespeichert wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das
-Schließen wartet darauf.
+Dateiauswahl in `ultar-pick`. Beim Speichern unter einem Namen steht die Tastatur im Namensfeld; die Eingabetaste speichert. Geschrieben
+wird auf einem eigenen Faden; solange steht „wird gespeichert“ unten im Fenster, und das Schließen wartet darauf.
 
 ## Apps aus der Werkstatt
 
@@ -191,7 +203,7 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 | App | Was geschieht | Code |
 |---|---|---|
-| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen; ohne Bilder und Schriften, die nur sie zeigt (auch wenn sich die Seiten ein `/Resources` teilen), ohne angehängte Dateien und Beschreibungen (XMP, `/PieceInfo`). Lesezeichen und Eigenschaften, die ein geschwärztes Wort wiederholen, nennen es nicht mehr | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
+| PDF-Leser | Die Seite wird gezeichnet, geschwärzt und als Bild an ihre Stelle gesetzt; die sichtbaren Worte außerhalb der Flächen bleiben als unsichtbarer Text. Die unsichtbare Textschicht eines Scans geht ganz weg, denn niemand sieht, was sonst noch in ihr steht; „Text erkennen“ liest die geschwärzte Seite neu aus ihrem Bild. Die Datei entsteht neu, nur aus dem, was noch gebraucht wird: ohne frühere Fassungen, alte Seite, Links, Notizen und Felder dieser Seite, Strukturbaum und Signaturen; ohne Bilder und Schriften, die nur sie zeigt (auch wenn sich die Seiten ein `/Resources` teilen), ohne angehängte Dateien und Beschreibungen (XMP, `/PieceInfo`). Lesezeichen und Eigenschaften, die ein geschwärztes Wort wiederholen, nennen es nicht mehr | `ultar-office` `pdfedit/redact.rs`, `ultar-pdf` `edit_black.rs` |
 | Bilder | Die Bildpunkte werden übermalt; gespeichert wird eine neue Datei | `ultar-images` `app_black.rs` |
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
@@ -226,9 +238,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 
 ## Bekannte Lücken
 
-- „Im Ordner zeigen“ im Browser geht nicht: Er ruft `ultar-files --select`, das Dateien nicht kennt (OFFEN-PLAN 11.25).
 - `foreign-e2e.sh` ist rot, weil `wineboot -i` mit Fehler endet (OFFEN-PLAN 7.35); es läuft nicht in der CI.
-- Farbige Emoji und Bildschirmleser fehlen im Baukasten (OFFEN-PLAN 1.5).
 - Ein Test mit einer echten Android-App fehlt (OFFEN-PLAN 3.1).
 - Kamera in einer gebauten App und Sicherung auf einen echten Stick sind am Gerät noch nicht gelaufen (OFFEN-PLAN 11.13, 11.23).
 

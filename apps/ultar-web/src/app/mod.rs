@@ -39,6 +39,7 @@ use crate::model::permissions::SitePermissions;
 use crate::model::settings::Settings;
 use crate::model::store::StoreError;
 use crate::model::tabs::{Tab, Tabs};
+use crate::privacy::gate::sites::Sites;
 use std::collections::VecDeque;
 use std::fmt;
 use std::path::PathBuf;
@@ -160,6 +161,8 @@ struct Outside {
     /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
     reporter: Box<dyn activity::Reporter>,
     reported: Option<activity::Page>,
+    /// Which sites the engine's way out reached (`with_sites`).
+    sites: Sites,
 }
 
 /// One browser window.
@@ -220,6 +223,7 @@ impl<E: WebEngine> Browser<E> {
             address: String::new(),
             protection: true,
             start_page: true,
+            refused: None,
             page: None,
         };
         let chrome = Chrome::build(&mut ui, &empty)?;
@@ -247,6 +251,7 @@ impl<E: WebEngine> Browser<E> {
                 asking: None,
                 reporter: Box::new(activity::NoMesh),
                 reported: None,
+                sites: Sites::default(),
             },
             text: text::PageText::default(),
             vault: passwords,
@@ -259,6 +264,12 @@ impl<E: WebEngine> Browser<E> {
     /// The page in front is told to `reporter` (the device mesh).
     pub fn with_reporter(mut self, reporter: Box<dyn activity::Reporter>) -> Browser<E> {
         self.outside.reporter = reporter;
+        self
+    }
+
+    /// The engine's way out says in `sites` what it did not reach, and why: the window shows it.
+    pub fn with_sites(mut self, sites: Sites) -> Browser<E> {
+        self.outside.sites = sites;
         self
     }
 
@@ -352,6 +363,7 @@ impl<E: WebEngine> Browser<E> {
                 self.state.settings.protects(&h)
             }),
             start_page: active.is_none_or(Tab::on_start_page),
+            refused: active.and_then(|t| t.refused),
             page: active.map(|t| t.engine),
         }
     }

@@ -65,10 +65,11 @@ pub fn turn(window: &RefCell<UiWindow>, app: &mut App, wait: Duration) -> Result
     let key_input = front.last_input_was_key();
     drop(front);
     with_app(window, app, |app| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions, key_input)?;
         if app.ui.size() != size {
             app.rebuild()?;
         }
-        app.actions(actions, key_input)?;
         app.keys(keys)?;
         app.poll()
     })?;

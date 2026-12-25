@@ -242,7 +242,8 @@ pub trait NetDev: Send {
     }
 }
 
-pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
+/// The disks. Whoever writes a long time gives way between two pieces ([`crate::fs::Turns::give_way`]).
+pub static BLOCK: crate::fs::Turns<Vec<Box<dyn BlockDev>>> = crate::fs::Turns::new(Vec::new());
 /// How many disks were pulled out since the start ([`BlockDev::gone`]).
 pub static LEFT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 /// Names the disks of a device had before it was unbound, in the order of their probe (`devices::bind` sets them).

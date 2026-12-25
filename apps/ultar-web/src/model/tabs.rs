@@ -1,6 +1,8 @@
 //! The tabs of a browser window.
 
 use crate::engine::TabId;
+use crate::privacy::gate::sites::Why;
+use std::time::Instant;
 
 /// One tab.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +29,12 @@ pub struct Tab {
     pub blocked: Option<u32>,
     /// The page process ended unexpectedly.
     pub crashed: bool,
+    /// The page was not opened, and why: the window says so in its place. Its address lies on
+    /// this device or in the home network ([`crate::privacy::guard`]), or the gate did not reach
+    /// it ([`crate::privacy::gate::sites`]).
+    pub refused: Option<Why>,
+    /// When this page was asked for.
+    pub began: Instant,
     /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
     /// engine said it; `None` when no field of the page has it.
     pub text_field: Option<u8>,
@@ -49,6 +57,8 @@ impl Tab {
             private,
             blocked: None,
             crashed: false,
+            refused: None,
+            began: Instant::now(),
             text_field: None,
             zoom: 100,
         }
@@ -57,6 +67,11 @@ impl Tab {
     /// `true` while the tab shows the start page.
     pub fn on_start_page(&self) -> bool {
         self.url.is_empty()
+    }
+
+    /// `true` while the tab shows a page (not the start page, no refused address).
+    pub fn shows_page(&self) -> bool {
+        !self.on_start_page() && self.refused.is_none()
     }
 
     /// The tab's label: the title, else the host, else `None` (the "New tab" text).

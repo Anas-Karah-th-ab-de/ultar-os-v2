@@ -191,12 +191,13 @@ fn turn(window: &mut UiWindow, app: &mut ImagesApp, seen: &mut Seen) -> Result<b
     let touches = window.take_touch_events();
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let result = (|| {
+        // what was pressed belongs to the window as it was drawn: before it is built anew
+        app.actions(actions)?;
         if app.ui.size() != seen.size {
             seen.size = app.ui.size();
             app.rebuild()?;
         }
         app.poll()?;
-        app.actions(actions)?;
         pointer.into_iter().try_for_each(|e| app.pointer(e))?;
         touches.into_iter().try_for_each(|e| app.touch(e))?;
         keys.into_iter().try_for_each(|k| app.key(k))?;

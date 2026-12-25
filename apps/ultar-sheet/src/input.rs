@@ -10,8 +10,6 @@ use ultar_ui::event::{Action, Event, Key, PointerButton};
 use ultar_ui::geom::Point;
 use ultar_ui::ui::UiError;
 
-/// Two presses within this time on one cell are a double click.
-const DOUBLE_CLICK: Duration = Duration::from_millis(450);
 /// A finger that moves further than this many points scrolls instead of selecting.
 const TOUCH_SLOP: f32 = 8.0;
 
@@ -203,10 +201,12 @@ impl SheetApp {
             }
             Hit::Cell(r, c) => {
                 let now = Instant::now();
+                // the person's time of a double click (`accessibility.double_click_ms`)
+                let most = Duration::from_millis(u64::from(self.ui.double_click_ms()));
                 let double = self
                     .pointer
                     .last_click
-                    .is_some_and(|(t, at)| at == (r, c) && now.duration_since(t) < DOUBLE_CLICK);
+                    .is_some_and(|(t, at)| at == (r, c) && now.duration_since(t) <= most);
                 if shift {
                     self.core.sel.extend_to(r, c);
                 } else {

@@ -115,12 +115,13 @@ fn run(o: Options) -> Result<(), String> {
         let keys = window.take_unhandled_keys();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
+            // what was pressed belongs to the window as it was drawn: before it is built anew
+            app.actions(actions)?;
             if app.ui.size() != size {
                 size = app.ui.size();
                 app.rebuild()?;
             }
             app.poll()?;
-            app.actions(actions)?;
             keys.into_iter().try_for_each(|k| app.key(k))
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);

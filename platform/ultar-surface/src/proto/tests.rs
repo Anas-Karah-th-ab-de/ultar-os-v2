@@ -259,6 +259,7 @@ fn each_number_stands_for_one_request() {
     let named = [
         super::shell::PICKER_FRAME,
         super::app_look::REQUEST_OPCODE,
+        super::ease::REQUEST_OPCODE,
         super::clip_origin::REQUEST_OPCODE,
         super::marks::MARK_WINDOW,
         super::marks::SENSOR_MARKS,

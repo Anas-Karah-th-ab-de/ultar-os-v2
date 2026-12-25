@@ -1,0 +1,23 @@
+# Bluetooth-Tastatur und -Maus (4.2a): dafür steht das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet) mit seinem Funk ein: eine
+# Tastatur mit Mausteil nach HOGP, die beim Koppeln die Zahl vom Bildschirm verlangt. `esp BT …` sind ihre Tasten. Der Neustart liegt zwischen
+# „tippen“ und „wieder“: am Gerät neu starten (root reboot), in der Probe-VM die Sitzung beenden und neu beginnen.
+== koppeln Suchen, Zahl tippen, verbunden
+anmelden
+esp U 0
+esp BT AN
+esp BT ART tastatur
+esp BT VERGISS
+app settings settings://bluetooth
+warte Bluetooth-Adapter :: 20
+klick Nach Geräten suchen @664,8
+warte Ultar-Pruef-Funk :: 40
+foto gefunden
+klick Ultar-Pruef-Funk
+warte Tippe :: 30
+foto zahl
+merke zahl Tippe (\d{6}) auf
+esp BT PIN {zahl}
+warte zum Trennen klicken :: 30
+foto verbunden
+esp BT STAND
+lies

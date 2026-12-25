@@ -13,7 +13,7 @@ use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Request, Role, SurfaceId};
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::InputMode;
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{Ui, UiError};
 
 /// The open sheet.
 #[derive(Debug, Clone, Copy)]
@@ -32,9 +32,17 @@ fn is_sheet(screen: Screen) -> bool {
 }
 
 impl ShellProgram {
+    /// An empty tree for fingers, as the person wants it to look.
+    pub(super) fn empty_tree(&self, size: Size) -> Result<Ui, UiError> {
+        match &self.link {
+            Some(link) => link.look().tree(self.env, size, &self.tr),
+            None => Ui::new(self.env, InputMode::Touch, size, self.tr.clone()),
+        }
+    }
+
     /// A new tree of `part` of the screen.
     pub(super) fn new_tree(&self, size: Size, part: Part) -> Result<(Ui, Built), ProgramError> {
-        let mut ui = Ui::new(self.env, InputMode::Touch, size, self.tr.clone())?;
+        let mut ui = self.empty_tree(size)?;
         let built = view::build(&mut ui, &self.model, part)?;
         if let Some(field) = built.search {
             ui.focus(field)?;

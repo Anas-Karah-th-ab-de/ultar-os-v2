@@ -24,7 +24,10 @@ impl Drives for Shared {
     fn changed(&mut self) -> Option<VolumesState> {
         self.0.borrow_mut().changed()
     }
-    fn usage(&mut self) -> Option<Vec<Space>> {
+    fn ask_usage(&mut self) {
+        self.0.borrow_mut().ask_usage();
+    }
+    fn usage(&mut self) -> Option<Option<Vec<Space>>> {
         self.0.borrow_mut().usage()
     }
     fn eject(&mut self, id: &str) -> Option<bool> {
@@ -106,18 +109,29 @@ pub fn space(id: &str, total: u64, free: u64) -> Space {
 }
 
 pub fn open(lang: Lang, size: Size) -> (DisksApp, Rc<RefCell<Fake>>) {
+    open_with(lang, size, |fake| {
+        fake.states.push_back(state(
+            vec![
+                drive("sdb1", "STICK", false),
+                drive("kern:nvme0-2048", "Windows", true),
+            ],
+            vec![],
+        ));
+        fake.spaces = Some(vec![
+            space(INTERNAL, 256 << 30, 100 << 30),
+            space("sdb1", 32 << 30, 8 << 30),
+        ]);
+    })
+}
+
+/// The window on a stand-in service that `prepare` made ready.
+pub fn open_with(
+    lang: Lang,
+    size: Size,
+    prepare: impl FnOnce(&mut Fake),
+) -> (DisksApp, Rc<RefCell<Fake>>) {
     let fake = Rc::new(RefCell::new(Fake::default()));
-    fake.borrow_mut().states.push_back(state(
-        vec![
-            drive("sdb1", "STICK", false),
-            drive("kern:nvme0-2048", "Windows", true),
-        ],
-        vec![],
-    ));
-    fake.borrow_mut().spaces = Some(vec![
-        space(INTERNAL, 256 << 30, 100 << 30),
-        space("sdb1", 32 << 30, 8 << 30),
-    ]);
+    prepare(&mut fake.borrow_mut());
     let ui = Ui::new(
         PaintEnv::new(lang, ThemeKind::Dark),
         InputMode::Pointer,

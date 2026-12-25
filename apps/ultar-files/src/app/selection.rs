@@ -100,11 +100,27 @@ impl App {
         Ok(())
     }
 
+    /// "Save as" starts in the name field, on a phone only after a tap (the keyboard would cover
+    /// the folder).
+    fn start_in_name(&mut self) {
+        self.state.outside.naming = false;
+        let wide = self.ui.size().w > ultar_ui::tokens::layout::COMPACT_MAX;
+        if let Some(field) = self.built.node(&Target::PickName).filter(|_| wide) {
+            let _ = self.ui.focus(field);
+        }
+    }
+
     /// "Show in folder": the selected item comes into view as soon as the window has its size (the
     /// tree is built once before that).
     pub(super) fn reveal_selected(&mut self) {
         let size = self.ui.size();
-        if !self.state.outside.reveal || size.w <= 1.0 || size.h <= 1.0 {
+        if size.w <= 1.0 || size.h <= 1.0 {
+            return;
+        }
+        if self.state.outside.naming {
+            self.start_in_name();
+        }
+        if !self.state.outside.reveal {
             return;
         }
         self.state.outside.reveal = false;

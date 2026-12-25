@@ -34,7 +34,7 @@ impl ImagesApp {
             let item = MenuItem::new(id, Label::key(command.key()));
             match *keys {
                 "" => item,
-                keys => item.shortcut(Label::data(keys)),
+                keys => item.shortcut(Label::shortcut(self.ui.translator(), keys)),
             }
         });
         let menu = Menu::new(items.collect());

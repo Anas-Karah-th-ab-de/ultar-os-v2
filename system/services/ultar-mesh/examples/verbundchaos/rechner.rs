@@ -68,7 +68,7 @@ impl Rechner {
             token: String::new(),
             token_file: Some(dir.join(konto::TOKEN)),
             binding_file: Some(dir.join(konto::BINDING)),
-            name: name.to_owned(),
+            name: name.into(),
             kind: "server".to_owned(),
         });
         let mut rt = Runtime::new(node, tx);

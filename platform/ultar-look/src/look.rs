@@ -10,6 +10,10 @@ pub const ACCENTS: [&str; 6] = ["gold", "blue", "green", "red", "purple", "teal"
 pub const FONT_RANGE: (u16, u16) = (80, 200);
 /// The id of the system's own look (no theme pack).
 pub const SYSTEM_PACK: &str = "ultar";
+/// With `accessibility.large_text` text is this many times larger, on top of the text size.
+pub const LARGE_TEXT: f32 = 1.25;
+/// Text grows to this many times its size at most, whatever the two settings say together.
+pub const MOST_TEXT: f32 = 2.0;
 
 /// The accent of a setting's word; an unknown word is the standard gold.
 pub fn accent_word(word: &str) -> &'static str {
@@ -25,6 +29,13 @@ pub fn accent_word(word: &str) -> &'static str {
 pub fn font_percent(value: i64) -> u16 {
     let (lo, hi) = FONT_RANGE;
     u16::try_from(value.clamp(i64::from(lo), i64::from(hi))).unwrap_or(100)
+}
+
+/// How many times larger text is drawn: the text size `factor` ([`Look::text_factor`]), with
+/// large text a quarter more, never beyond [`MOST_TEXT`].
+pub fn text_scale(factor: f32, large: bool) -> f32 {
+    let factor = if large { factor * LARGE_TEXT } else { factor };
+    factor.min(MOST_TEXT)
 }
 
 /// The theme pack id of a setting's text (empty: the system's look).
@@ -105,6 +116,21 @@ mod tests {
 
     fn text(t: &str) -> SettingValue {
         SettingValue::Text(t.into())
+    }
+
+    #[test]
+    fn large_text_comes_on_top_of_the_text_size_up_to_twice() {
+        for (percent, large, wanted) in [
+            (100, false, 1.0),
+            (100, true, 1.25),
+            (80, true, 1.0),
+            (150, true, 1.875),
+            (200, true, 2.0),
+        ] {
+            let factor = f32::from(font_percent(percent)) / 100.0;
+            let scale = text_scale(factor, large);
+            assert!((scale - wanted).abs() < 0.001, "{percent} {large}: {scale}");
+        }
     }
 
     #[test]
