@@ -35,7 +35,7 @@ pub struct Announcing {
 }
 
 impl Announcing {
-    /// Announcements to everybody in the local network on `port`.
+    /// Announcements to everybody in each network this device is in, on `port`.
     pub fn broadcast(port: u16) -> Self {
         Self {
             port,
@@ -362,7 +362,9 @@ fn discover(shared: Arc<Shared>, socket: UdpSocket, announce_to: SocketAddr, por
     let mut waited = ANNOUNCE_EVERY;
     while !shared.stop.load(Ordering::SeqCst) {
         if waited >= ANNOUNCE_EVERY {
-            let _ = socket.send_to(&text, announce_to);
+            for to in crate::announce::targets(announce_to) {
+                let _ = socket.send_to(&text, to);
+            }
             waited = Duration::ZERO;
         }
         waited += POLL;

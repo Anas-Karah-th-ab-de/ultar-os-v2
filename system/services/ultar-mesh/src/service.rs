@@ -367,7 +367,9 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LlmState::TOPIC, SessionState::TOPIC, RemovedAccounts::TOPIC]
+        let settings = ultar_bus::messages::settings::Changed::TOPIC;
+        let people = [SessionState::TOPIC, RemovedAccounts::TOPIC];
+        vec![LlmState::TOPIC, people[0], people[1], settings]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -375,7 +377,7 @@ impl Service for MeshService {
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
-        if self.person_event(&event) {
+        if self.name_event(&event, bus) || self.person_event(&event) {
             return;
         }
         if let Ok(state) = event.decode::<LlmState>() {
@@ -412,6 +414,7 @@ impl Service for MeshService {
                 }
             });
         }
+        self.ask_name(bus);
         self.switch_as_left(bus);
         self.publish(bus);
     }

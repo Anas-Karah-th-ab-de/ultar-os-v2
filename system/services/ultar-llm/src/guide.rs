@@ -1,6 +1,6 @@
 //! Wächter für genau ein JSON-Objekt, Byte für Byte – dieselbe Sprache wie `JSON_GBNF` (llama.cpp
 //! `grammars/json.gbnf`): Wurzel ist ein Objekt, Leerraum zwischen den Teilen höchstens `" "` oder ein
-//! Zeilenumbruch mit bis zu 20 Leerzeichen/Tabs. Abweichung: Exponenten sind gewöhnliche JSON-Exponenten
+//! Zeilenumbruch mit bis zu 20 Leerzeichen/Tabs, in einem Schlüssel keine geschweifte und keine spitze Klammer. Abweichung: Exponenten sind gewöhnliche JSON-Exponenten
 //! (die GBNF lässt nach der ersten Ziffer nur 1–9 zu); Zahlen sind auf 16 Ziffern je Teil begrenzt.
 //!
 //! Der Rechenkern `infer` fragt je Token, ob es passt (`allows`), und wählt sonst das beste passende aus
@@ -261,6 +261,7 @@ impl Json {
                 }
                 b'\\' => 1,
                 0x00..=0x1F | 0x7F => return false,
+                b'{' | b'}' | b'<' | b'>' if key => return false,
                 _ => 0,
             },
             1 => match b {
@@ -380,6 +381,15 @@ mod tests {
         // abgelehnte Bytes ändern den Zustand nicht
         assert!(!j.feed_all(b"x"));
         assert!(j.done());
+    }
+
+    /// Qwen3 1.7B schrieb `"args":{"}}</think> …`, wo es `"args":{}` meinte (25.12.2026)
+    #[test]
+    fn in_einem_schluessel_steht_keine_klammer() {
+        assert!(prefix(r#"{"tool":"tasks","args":{""#));
+        assert!(!prefix(r#"{"tool":"tasks","args":{"}"#));
+        assert!(!prefix(r#"{"tool":"tasks","args":{"x</think>"#));
+        assert!(ok(r#"{"tool":"tasks","args":{"":"{}<>"}}"#));
     }
 
     #[test]
