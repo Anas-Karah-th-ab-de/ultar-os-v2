@@ -1,10 +1,14 @@
 //! DisplayPort configuration data (DPCD) of the sink: the addresses this driver uses (VESA DP 1.4
 //! §2.9.3) and parsing of the receiver capabilities and the lane status.
 
+use super::link::RATES;
 use crate::error::{Error, Result};
+use crate::phy::c10;
 
 /// `DPCD_REV`.
 pub const DPCD_REV: u32 = 0x000;
+/// `SUPPORTED_LINK_RATES` of a built-in panel since eDP 1.4: up to eight words of 200 kHz, 0 ends the list.
+pub const SUPPORTED_LINK_RATES: u32 = 0x010;
 /// `LINK_BW_SET`.
 pub const LINK_BW_SET: u32 = 0x100;
 /// `LANE_COUNT_SET` (bit 7: enhanced framing).
@@ -17,12 +21,18 @@ pub const TRAINING_LANE0_SET: u32 = 0x103;
 pub const DOWNSPREAD_CTRL: u32 = 0x107;
 /// `MAIN_LINK_CHANNEL_CODING_SET` (1 = 8b/10b).
 pub const CHANNEL_CODING_SET: u32 = 0x108;
+/// `LINK_RATE_SET`: the place of a rate in `SUPPORTED_LINK_RATES`.
+pub const LINK_RATE_SET: u32 = 0x115;
 /// `SINK_COUNT`.
 pub const SINK_COUNT: u32 = 0x200;
 /// `LANE0_1_STATUS` (…`LANE2_3_STATUS`, `LANE_ALIGN_STATUS_UPDATED`, `SINK_STATUS`, `ADJUST_REQUEST_*` follow).
 pub const LANE0_1_STATUS: u32 = 0x202;
 /// `SET_POWER` (1 = D0, 2 = D3).
 pub const SET_POWER: u32 = 0x600;
+/// `EDP_DPCD_REV` of a built-in panel; [`EDP_14`]: eDP 1.4.
+pub const EDP_DPCD_REV: u32 = 0x700;
+/// See [`EDP_DPCD_REV`].
+pub const EDP_14: u8 = 3;
 /// Extended receiver capability field (DPCD 1.4: a copy of 0x000.. with the real values).
 pub const EXTENDED_CAPS: u32 = 0x2200;
 
@@ -72,6 +82,9 @@ pub struct Caps {
     pub tps4: bool,
     /// Clock-recovery wait in µs and channel-equalisation wait in µs.
     pub aux_rd_interval_us: (u32, u32),
+    /// The rates a built-in panel lists itself (port clock in kHz), each at its place in the list; 0: no such place,
+    /// or a rate the PHY does not make.
+    pub rates: [u32; 8],
 }
 
 impl Caps {
@@ -105,7 +118,43 @@ impl Caps {
                 },
                 eq,
             ),
+            rates: [0; 8],
         })
+    }
+
+    /// As [`Caps::parse`] for a built-in panel that says eDP `rev` and lists the rates `list`
+    /// ([`SUPPORTED_LINK_RATES`]). With a list the panel need not name a highest rate, and it is told the place of
+    /// the rate in the list ([`LINK_RATE_SET`]).
+    pub fn parse_panel(d: &[u8; 16], rev: u8, list: &[u8; 16]) -> Result<Caps> {
+        let mut rates = [0u32; 8];
+        let words = list.chunks_exact(2).map(|w| u16::from_le_bytes([w[0], w[1]]));
+        for (r, w) in rates.iter_mut().zip(words.take_while(|w| *w != 0 && rev >= EDP_14)) {
+            // 200 kHz per lane, ten bits per symbol
+            let rate = u32::from(w) * 20;
+            *r = c10::table(rate).map_or(0, |p| p.rate);
+        }
+        let best = rates.iter().copied().max().unwrap_or(0);
+        if best == 0 {
+            return Caps::parse(d);
+        }
+        let mut named = *d;
+        named[1] = 0x06;
+        let c = Caps::parse(&named)?;
+        Ok(Caps { max_rate: best, rates, ..c })
+    }
+
+    /// The rates to choose from (0: none at that place): the panel's own, else those of DisplayPort.
+    pub fn offers(&self) -> &[u32] {
+        if self.rates == [0; 8] {
+            &RATES
+        } else {
+            &self.rates
+        }
+    }
+
+    /// The place of `rate` in the panel's own list.
+    pub fn place(&self, rate: u32) -> Option<u8> {
+        self.rates.iter().position(|r| *r == rate && rate != 0).map(|i| i as u8)
     }
 
     /// Whether byte 0x0e says that the extended capability field at 0x2200 holds the real values.
@@ -189,7 +238,8 @@ mod tests {
                 enhanced_framing: true,
                 tps3: true,
                 tps4: false,
-                aux_rd_interval_us: (100, 400)
+                aux_rd_interval_us: (100, 400),
+                rates: [0; 8]
             }
         );
         d[0x0e] = 0x82;
@@ -200,6 +250,27 @@ mod tests {
         let c4 = Caps::parse(&d).unwrap();
         assert!(c4.tps4);
         assert_eq!(c4.aux_rd_interval_us.0, 100);
+    }
+
+    #[test]
+    fn a_panel_lists_its_rates() {
+        // eDP 1.4: no highest rate named, 2.16, 2.0 (nobody makes it), 2.7 and 4.32 Gbit/s listed
+        let mut d = [0u8; 16];
+        d[..4].copy_from_slice(&[0x14, 0, 0xc4, 0x01]);
+        let mut list = [0u8; 16];
+        for (i, r) in [10_800u16, 10_000, 13_500, 21_600].iter().enumerate() {
+            list[2 * i..2 * i + 2].copy_from_slice(&r.to_le_bytes());
+        }
+        let c = Caps::parse_panel(&d, EDP_14, &list).unwrap();
+        assert_eq!(c.offers()[..5], [216_000, 0, 270_000, 432_000, 0]);
+        assert_eq!((c.max_rate, c.max_lanes), (432_000, 4));
+        assert_eq!((c.place(432_000), c.place(540_000), c.place(0)), (Some(3), None, None));
+        // an older panel's bytes there mean nothing: the highest rate it names counts, and here it names none
+        assert_eq!(Caps::parse_panel(&d, 2, &list), Err(Error::Invalid("DPCD link rate")));
+        d[1] = 0x0a;
+        let old = Caps::parse_panel(&d, 2, &list).unwrap();
+        assert_eq!((old.offers(), old.max_rate, old.place(270_000)), (&RATES[..], 270_000, None));
+        assert_eq!(Caps::parse_panel(&d, EDP_14, &[0; 16]), Caps::parse(&d));
     }
 
     #[test]

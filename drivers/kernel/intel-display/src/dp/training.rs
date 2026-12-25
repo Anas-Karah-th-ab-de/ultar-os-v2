@@ -145,12 +145,20 @@ fn equalise<T: Trainer>(
 /// off and the source sends the idle pattern; the caller switches the source to normal data once
 /// the transcoder runs. Returns the final drive level.
 pub fn train<T: Trainer>(t: &mut T, cfg: LinkConfig, caps: &Caps) -> Result<Level> {
-    let code = dpcd::code_from_rate(cfg.rate).ok_or(Error::Invalid("link rate"))?;
+    // a panel with a list of its own rates is told the place in it, and no rate where DisplayPort has it
+    let place = caps.place(cfg.rate);
+    let code = match place {
+        Some(_) => 0,
+        None => dpcd::code_from_rate(cfg.rate).ok_or(Error::Invalid("link rate"))?,
+    };
     if cfg.rate > caps.max_rate || cfg.lanes > caps.max_lanes || !matches!(cfg.lanes, 1 | 2 | 4) {
         return Err(Error::Invalid("link config beyond the sink"));
     }
     let lanes = cfg.lanes | if caps.enhanced_framing { 0x80 } else { 0 };
     t.dpcd_write(dpcd::LINK_BW_SET, &[code, lanes])?;
+    if let Some(i) = place {
+        t.dpcd_write(dpcd::LINK_RATE_SET, &[i])?;
+    }
     t.dpcd_write(dpcd::DOWNSPREAD_CTRL, &[0, 1])?;
     let result = clock_recovery(t, cfg, caps).and_then(|l| equalise(t, cfg, caps, l));
     // always leave the sink out of training, also after a failure
@@ -175,7 +183,19 @@ mod tests {
             tps3,
             tps4,
             aux_rd_interval_us: (100, 400),
+            rates: [0; 8],
         }
+    }
+
+    #[test]
+    fn a_panel_is_told_the_place_of_its_rate() {
+        let mut s = Scripted::new(0, 0);
+        let c = Caps { rates: [162_000, 0, 243_000, 0, 0, 0, 0, 0], ..caps(true, false) };
+        let cfg = |rate| LinkConfig { rate, lanes: 2 };
+        s.dpcd[0x100] = 0x0a; // left by the firmware
+        train(&mut s, cfg(243_000), &c).unwrap();
+        assert_eq!((s.dpcd[0x100], s.dpcd[0x101], s.dpcd[0x115]), (0, 0x82, 2));
+        assert_eq!(train(&mut s, cfg(216_000), &c), Err(Error::Invalid("link rate")));
     }
 
     const RBR4: LinkConfig = LinkConfig {

@@ -1,6 +1,6 @@
 # Intel display driver (Ultar kernel)
 
-Status: 2026-12-24 (AVI infoframe for HDMI, host tests) / 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
+Status: 2026-12-25 (built-in panel over the C10 PHY, sound, rest of the engine, functions behind words: host tests) / 2026-12-24 (AVI infoframe for HDMI, host tests) / 2026-12-13 · checked against `main` 5ba7aa657 · Evidence: device (G1 2026-12-13: INTELTEST ALLES OK incl. pipe CRC A≠B; Beelink 2026-11-29/30: takeover, refresh switch 60–144 Hz; 2026-12-05: Type-C without dock `tc=…6:legacy`); HDMI, Thunderbolt mode and the second monitor: see Verification
 
 ## Purpose
 
@@ -13,7 +13,7 @@ Area: drivers (kernel part). Targets: **T2** Beelink GTi15 Ultra, Arc 140T `8086
 
 | Part | Where | What |
 |---|---|---|
-| Pure logic | `drivers/kernel/intel-display/` (crate `ultar-intel-display`, `no_std` + `alloc`, no `unsafe`) | register layout, firmware state readout, timings, GGTT entries + window allocator, vblank counter/time stamps, pipe CRC, hot-plug decoding, VBT child devices, AUX/DPCD/I2C-over-AUX, GMBUS, EDID, link config + M/N, link-training state machine, C20 PHY message bus + PLL tables + PLL enable/disable + drive levels, power wells/DC states/DBUF, CDCLK check, DDB + level-0 watermarks, DP mode set and disable sequence. Every sequence is generic over `Hw` (read/write/delay/now) and tested against a simulated register file (`sim.rs`, `phy/sim_phy.rs`, `dp/sink.rs`). |
+| Pure logic | `drivers/kernel/intel-display/` (crate `ultar-intel-display`, `no_std` + `alloc`, no `unsafe`) | register layout, firmware state readout, timings, GGTT entries + window allocator, vblank counter/time stamps, pipe CRC, hot-plug decoding, VBT child devices, AUX/DPCD/I2C-over-AUX, GMBUS, EDID, link config + M/N, link-training state machine, C10 and C20 PHY message bus + PLL tables + PLL enable/disable + drive levels, power wells/DC states/DBUF, CDCLK check, DDB + level-0 watermarks, DP mode set and disable sequence. Every sequence is generic over `Hw` (read/write/delay/now) and tested against a simulated register file (`sim.rs`, `phy/sim_phy.rs`, `dp/sink.rs`). |
 | Kernel module | `kernel/ultar-kern/src/drivers/intel_display/` | `unsafe` in three files, each with `// SAFETY:`: `mmio.rs` (BAR0 volatile access; `write` refuses the GGTT half of BAR0, only `write_gtt` – called from `ggtt.rs` alone – reaches the table), `buffer.rs` (contiguous kernel pages → GGTT, clflush, drawing), `opregion.rs` (VBT from ASLS/OpRegion; RVDA/RVDS bounded by `vbt::raw_vbt_range`, checked arithmetic). `device.rs` (takeover, flips, vblank), `connector.rs` (hot-plug, probe, EDID), `stage_b.rs` (mode set with rollback, pipe off, buffer lifetime), `anzeige.rs` (`grafik::Anzeige`: EDID modes + resolution switch), `selftest.rs` (INTELTEST), `mod.rs` (PCI driver `intel-display`, opt-in, read-only probe). |
 | Test on the machine | `tools/kern-test/igpu-passthrough.sh`, `igpu-run.sh` | iGPU → vfio-pci → Ultar kernel under KVM, verdict, i915 always rebound (trap). |
 | Package | `drivers/manifests/intel-display.toml` + `payload/intel-display/builtin/` | built-in activation record (stage A of plan §5.5); planned `intel-display-xe` manifest removed (it is this one), `intel-display-gen9` stays planned (mode set for display 9). |
@@ -69,7 +69,7 @@ basic operation does not need it, and the driver turns DC states off. When power
 (Intel's redistributable licence permits shipping) goes into a separate signed `.utr` package `intel-dmc` with the
 licence text in its payload, loaded by the driver from the package store.
 
-### 3. Stage B – mode set (DP on Type-C, display 14)
+### 3. Stage B – mode set (DP on Type-C and on ports A/B, display 14)
 
 `modeset::enable_dp`: timing check → **display core init** (`init.rs`, each step skipped if already up: DC off,
 PCH+PICA reset handshake, PW1 with fuse PG0/PG1 handshakes and PG1 latch release, CDCLK = lowest MTL operating
@@ -98,7 +98,16 @@ Unit test `lights_the_beelink_monitor_like_linux`: the simulated mode set for 10
 register values Linux left (`TRANS_DDI_FUNC_CTL 0xba030006`, `DATA_M1 0x7e580000`, `LINK_M1 0x75555`, timings,
 `TRANS_CLK_SEL 0x90000000`, `PIPE_WM_LINETIME 0x77`, C20 RBR context `0xbe88/0x5800/0x50a8`, serdes `0x40`).
 
-**Not done in stage B:** HDMI (C20 HDMI tables/TMDS, scrambling), DP on ports A/B (C10 PHY), CDCLK change while
+**Ports A and B** (C10 PHY; a notebook's built-in panel hangs on A; since 25.12.2026, host tests only): the same
+sequence without the Type-C part. `phy/c10.rs` has the PLL words for the four rates of DisplayPort and for 2.16, 2.43,
+3.24, 4.32 and 6.75 Gbit/s, which only panels name; lane 0 leads, the lanes sleep in P2PG instead of P4PG, and a panel
+gets less boost than a socket at 5.4/8.1 Gbit/s. A panel of eDP 1.4 lists its rates itself (`SUPPORTED_LINK_RATES`) and
+may name no highest one: `dpcd::Caps::parse_panel` reads the list, the link is chosen from it, and training writes the
+place of the rate (`LINK_RATE_SET`) with `LINK_BW_SET` 0. `modeset/tests_panel.rs` runs it from the list to the picture
+and back. A screen is switched off only if the driver can light it again (`Device::comes_back`): not HDMI on ports A/B,
+not HDMI above 340 MHz that the firmware lit, not a mode it could not read.
+
+**Not done in stage B:** HDMI above 340 MHz (scrambling) and on ports A/B, CDCLK change while
 another pipe runs (crawl/squash on the fly), MBUS joining, MST, DSC, FEC, UHBR, SSC, watermark levels 1–7 (power only), DP-alt pin assignment D lane count
 (read from FIA registers; the fallback to 2 lanes covers it), cursor plane, display 9 mode set (Gen9 DPLL/DDI).
 Two monitors (extend/mirror): the sequence is per pipe/port and DDB is split by pipe, so pipe B on TC1/TC2 is the
@@ -251,7 +260,7 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
    | Word | Function | Where |
    |---|---|---|
    | `ton` | sound over HDMI and DisplayPort: the monitor's own description (ELD) decides, `/dev/ultar/pcm-bild` appears | `audio.rs`, `ton.rs`; device: `geraet-ton-bild.sh` |
-   | `licht` | the built-in panel of a notebook: its power around its picture, its backlight | `panel.rs`; no such device here |
+   | `licht` | the built-in panel of a notebook: its power around its picture, its backlight, its mode set with its own link rates (C10 PHY, section 3) | `panel.rs`, `phy/c10.rs`; no such device here |
    | `sparen` | the last screen may go off, then the display engine rests (DC9, without DMC firmware) and comes back with the picture | `rest.rs`, `sleep.rs` |
    | `grafik` | contexts of the graphics unit start with the settings Linux recommends | `ultar-intel-gt` `prime.rs`, `intel-gt.md` 2c |
 
@@ -281,9 +290,13 @@ space, then the flush can go. (b) `probe` of a DP output may take ownership of a
    1920x1080, GGTT window around the GOP surface above the 256 MiB aperture). Never run: T1 (display 9), two monitors at once, HDMI/DP-alt/TBT outputs, resolution switch through `anzeige` (now with
    rollback, simulated: `failed_switch_restores_the_old_mode`, `refused_switch_touches_nothing`), the link-training
    fallback on real hardware (simulated: `failed_first_attempt_comes_up_on_the_fallback_link`).
-3. Not implemented: HDMI above 340 MHz (scrambling/SCDC), HDMI audio, conversion to limited range, eDP outputs, ports A/B (C10 PHY), MST/DSC/FEC/UHBR, CDCLK change while another pipe
-   runs (crawl), watermark levels 1–7 (power only), cursor plane, DMC/DC states, suspend/resume, display 9 mode set
-   and hot-plug, DP-alt pin assignment read-out (the training fallback reaches 2 lanes). **Thunderbolt mode** of the
+3. Not implemented: HDMI above 340 MHz (scrambling/SCDC, so 4K at 60 Hz needs DisplayPort; OFFEN-PLAN D), conversion to
+   limited range, HDMI on ports A/B, MST/DSC/FEC/UHBR,
+   CDCLK change while another pipe runs (crawl), watermark levels 1–7 (power only), DP-alt pin assignment read-out (the
+   training fallback reaches 2 lanes). DC5/DC6 stay off: they need Intel's DMC firmware, which is not shipped (2); the
+   whole engine rests instead (`sparen`, 0b4). The machine itself has no suspend, so there is nothing to resume from: rest
+   and return (`rest.rs`, `sleep.rs`) are what a later suspend needs from the display. After 1.0 (decision of the session
+   of 25.12.2026, the owner may change it): cursor plane, display 9 mode set and hot-plug. **Thunderbolt mode** of the
    Type-C ports (DP tunnel through a USB4/Thunderbolt dock): built 04.12.2026, host-tested, **never run on hardware
    or with a dock** – §3a.
 4. Interrupts (as of 2026-11-30; the graphics device has an interrupt vector since – whether the display part uses
@@ -337,6 +350,8 @@ turns it off (not because of a reset).
   (`disable_reports_a_port_that_does_not_go_idle`). Kernel-side logic moved into the crate where it is pure and tested:
   window choice (`Window::in_aperture/above_firmware`), buffer release (`optin::releasable`), EDID extension rewrite
   (`edid::claim_extensions`), opt-in parsing (`optin`), raw VBT bounds (`vbt::raw_vbt_range`).
+* Since 25.12.2026 (sound, panel, rest, C10): **211 unit tests**, all pass; counter-tests on a copy (wrong sleep state,
+  no `LINK_RATE_SET`, no boost, one wrong PLL word, a rate no PHY makes, the panel's list not read) each turn red.
 * Thunderbolt branch (04.12.2026, §3a): **167 unit tests**, 26 of them new – `tc` (mode from the live status incl. the
   captured Beelink `SDEISR`, connect on both routes, change DP-alt ↔ Thunderbolt, time-out, mode tracker, fate of a lit
   port), `phy::tbt` (clock table, enable/disable, acknowledge time-outs), `modeset/tests_tunnel.rs` (mode set through
@@ -347,7 +362,8 @@ turns it off (not because of a reset).
 * `ultar-check all`: ok (no new baseline entries, no warning in driver files). `tools/kern-test/ci.sh` green, and
   `ab-test.sh` (AB-TEST: ALLES OK, 44 checks): its panic-kernel copy now includes `drivers/kernel/intel-display`
   (a kernel path dependency since this driver; without it that build failed silently).
-* Hardware: §0.1 (round-1 changes need the re-run of §0.0). Suspend/resume: not handled (the cold-start init is the base for it).
+* Hardware: §0.1 (round-1 changes need the re-run of §0.0). Suspend/resume: the machine has none; rest and return of the
+  display engine: item 3 above.
 
 ### Where it last ran
 

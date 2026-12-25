@@ -58,6 +58,7 @@ impl Device {
             caps,
             bpc: 8,
             wiring: o.wiring,
+            panel: o.panel,
         };
         if self.keeps(o.port) || rt.active && self.keeps(rt.port) {
             return Err(Error::NotSupported("mode set on the built-in panel without the word licht"));
@@ -134,7 +135,7 @@ impl Device {
         let caps = if rt.port == new_port {
             caps
         } else {
-            modeset::read_caps(&mut self.mmio, rt.port, self.plat.display_ver).ok()?
+            self.caps_of(rt.port)?
         };
         Some(DpModeset {
             pipe: p,
@@ -144,6 +145,7 @@ impl Device {
             caps,
             bpc: 8,
             wiring: self.wiring_of(rt.port),
+            panel: self.is_panel(rt.port),
         })
     }
 
