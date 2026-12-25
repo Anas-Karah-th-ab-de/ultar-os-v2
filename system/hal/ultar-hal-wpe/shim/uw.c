@@ -224,13 +224,16 @@ static gboolean load_again(gpointer data)
 /* A device at home has a certificate it made itself: nobody vouches for it, and without it the browser
  * would have to speak to the device in the clear. The first one a host shows is taken for as long as the
  * session lasts, and the page stays marked as not secure (emit_security); another one after it is refused
- * as everywhere. Only in a tab whose gate leads to that one device; on the internet never. */
+ * as everywhere. Only in a tab whose gate leads to that one device, and only where its address stands, not
+ * a name: the exception may count for every session of WebKit's network process, and a name can be one of
+ * the internet, too – an address of the home network no other gate lets through. */
 static gboolean home_certificate(UwTab *tab, const char *address, GTlsCertificate *certificate)
 {
     WebKitNetworkSession *session = webkit_web_view_get_network_session(tab->web_view);
     GUri *parsed = g_uri_parse(address, G_URI_FLAGS_NONE, NULL);
     const char *host = parsed ? g_uri_get_host(parsed) : NULL;
-    char *name = host ? g_strdup_printf("uw-certificate %s:%d", host, g_uri_get_port(parsed)) : NULL;
+    gboolean address_only = host && g_hostname_is_ip_address(host);
+    char *name = address_only ? g_strdup_printf("uw-certificate %s:%d", host, g_uri_get_port(parsed)) : NULL;
     gboolean first = name && certificate && !g_object_get_data(G_OBJECT(session), name);
     if (first) {
         g_object_set_data_full(G_OBJECT(session), name, g_object_ref(certificate), g_object_unref);

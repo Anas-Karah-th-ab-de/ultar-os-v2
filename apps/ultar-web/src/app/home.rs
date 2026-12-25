@@ -159,7 +159,7 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// What the card in place of the page of `tab` offers.
-    pub(super) fn offer(&self, tab: &Tab) -> Offer {
+    pub(super) fn offer_of(&self, tab: &Tab) -> Offer {
         match tab.refused {
             Some(Why::Local) if self.able(&tab.url) => {
                 let wish = self.outside.home.wish.as_ref();
@@ -178,7 +178,7 @@ impl<E: WebEngine> Browser<E> {
         let Some(tab) = self.state.tabs.active().cloned() else {
             return Ok(());
         };
-        match self.offer(&tab) {
+        match self.offer_of(&tab) {
             Offer::Home { waits: false, .. } => self.look_home(tab.engine, true),
             Offer::NewTab => {
                 self.new_tab(tab.private)?;

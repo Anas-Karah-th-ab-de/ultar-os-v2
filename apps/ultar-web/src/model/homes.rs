@@ -3,6 +3,7 @@
 //! A name that leads elsewhere later is another device, and is asked about again.
 
 use super::store::{self, StoreError};
+use crate::privacy::guard::home_ip;
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::path::Path;
@@ -54,7 +55,7 @@ impl Homes {
             let [host, ip] = row.as_slice() else {
                 return Err(damaged);
             };
-            let ip = ip.parse().ok().filter(|ip| crate::privacy::guard::home_ip(*ip));
+            let ip = ip.parse::<IpAddr>().ok().filter(|ip| home_ip(*ip));
             let (Some(ip), true) = (ip, named(host)) else {
                 return Err(damaged);
             };

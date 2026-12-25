@@ -390,7 +390,7 @@ impl<E: WebEngine> Browser<E> {
             protection: Protection::of(self.engine.filter(), wanted),
             start_page: active.is_none_or(Tab::on_start_page),
             refused: active.and_then(|t| t.refused),
-            offer: active.map(|t| self.offer(t)).unwrap_or_default(),
+            offer: active.map(|t| self.offer_of(t)).unwrap_or_default(),
             page: active.map(|t| t.engine),
         }
     }
