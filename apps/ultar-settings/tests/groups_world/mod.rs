@@ -132,6 +132,7 @@ pub fn world() -> Shared {
             id: "org.ultar.files".into(),
             version: "0.8.0".into(),
             permissions: vec![("network".into(), true), ("background".into(), false)],
+            rest: None,
         }]);
         let gib = 1u64 << 30;
         w.system.drives = Some(vec![

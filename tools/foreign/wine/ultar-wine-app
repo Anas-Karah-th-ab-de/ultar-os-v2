@@ -55,7 +55,9 @@ from_template() {
   inf=$(ls -d ${ULTAR_WINE_INF:-/usr/share/wine/wine/wine.inf /usr/share/wine/wine.inf} 2>/dev/null | head -1)
   [ -n "$inf" ] && [ "$(stat -L -c %Y "$inf")" = "$(tr -dc 0-9 <"$TEMPLATE/.update-timestamp")" ] || return 1
   rm -rf "$WINEPREFIX.new"
-  cp -dR --preserve=mode,timestamps "$TEMPLATE" "$WINEPREFIX.new" 2>/dev/null && whole "$WINEPREFIX.new" || {
+  cp -dR --preserve=mode,timestamps "$TEMPLATE" "$WINEPREFIX.new" 2>"$state/copy" && whole "$WINEPREFIX.new" || {
+    # (no room, a cell without links: whoever looks into the log finds the reason, not only what follows from it)
+    say "the area's prefix could not be copied: $(head -n 1 "$state/copy")"
     rm -rf "$WINEPREFIX.new"
     return 1
   }

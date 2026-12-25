@@ -67,7 +67,7 @@ impl Recovery {
     /// saved file. It is this window's from now on; copies older than the file go.
     pub fn find(&mut self) -> Option<Found> {
         self.slot = None;
-        for slot in slots::left(&self.dir, self.of.as_deref(), DATA) {
+        for slot in slots::orphans(&self.dir, self.of.as_deref(), DATA) {
             if newer(&slot, self.of.as_deref()) {
                 let file = slot.file(DATA);
                 self.slot = Some(slot);

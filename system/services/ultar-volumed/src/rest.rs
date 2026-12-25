@@ -3,7 +3,7 @@
 //! and `idle_stop` of its service file). What the next run must still know is kept in a folder
 //! that ends with the system (`--run-dir`): which drives were there when nobody had put one in
 //! yet – else a stick that wakes the service would count as one that was always there, and get
-//! no notice –, and that the warning about the full disk was given.
+//! no notice –, that the warning about the full disk was given, and who was in front.
 
 use crate::jobs::Jobs;
 use crate::places::{drive_of, Places};
@@ -27,6 +27,8 @@ pub(crate) struct Memory {
     pub disks: BTreeSet<String>,
     /// What the kernel's places are (found out anew by every run).
     pub places: Places,
+    /// Who was in front when somebody was last told to be, or nobody (OFFEN-PLAN 1.6).
+    pub person: Option<String>,
     /// A drive that can be pulled out is there; that it is gone shows only by looking.
     pub removable: bool,
     /// Where it is kept (`None`: nowhere, every run begins anew).
@@ -38,13 +40,14 @@ impl Memory {
     /// nothing, and the next one looks for itself.
     pub fn open(dir: &Path) -> Self {
         let file = dir.join("state");
-        let (present, jobs, disks) = store::load(&file).unwrap_or_default();
+        let (present, jobs, disks, person) = store::load(&file).unwrap_or_default();
         let _ = std::fs::remove_file(&file);
         Self {
             present,
             jobs,
             disks,
             places: Places::default(),
+            person,
             removable: false,
             file: Some(file),
         }
@@ -53,7 +56,8 @@ impl Memory {
     /// Keeps it for the next run. Not written: a stick put in then gets no notice.
     pub fn keep(&self) {
         if let Some(file) = &self.file {
-            let _ = store::save(file, &(&self.present, &self.jobs, &self.disks));
+            let kept = (&self.present, &self.jobs, &self.disks, &self.person);
+            let _ = store::save(file, &kept);
         }
     }
 

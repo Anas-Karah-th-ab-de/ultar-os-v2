@@ -184,10 +184,12 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
 "launcher.pick", "launcher.save_begin"]` (test `ultar-busd` `policy_tests.rs`,
-`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Four apps pass a
-descriptor **in**, to the launcher only and only as the proof of which file they mean:
+`open_files_come_from_the_launcher_alone_and_only_with_four_answers`). Six apps pass a
+descriptor **in**, to the launcher only and only as the proof of which file they mean (or, for `file_offer`, as a
+sealed draft in memory of what they have not saved):
 `pass_fd = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]` for `app.editor`,
-`app.doc`, `app.sheet`, and `["launcher.file_offer"]` for `app.pdf` (test
+`app.doc`, `app.sheet`, `app.pdf`, and since 2026-12-25 `["launcher.file_offer"]` for `app.media` and
+`app.office-suite`, which only show files and save by path (test
 `an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it_go`;
 [file-picker.md](file-picker.md), last section). Nobody else has any `pass_fd`.
 Never a folder, never through a link (`O_NOFOLLOW` for every name below the area), never an existing file

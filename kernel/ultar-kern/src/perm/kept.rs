@@ -43,9 +43,15 @@ pub(super) fn made(path: &str, attr: Attr) {
     put(path, attr, Some(NEXT_NO.fetch_add(2, Ordering::Relaxed)));
 }
 
-/// [`store`] with the number the entry has from now on; `None`: it keeps its own.
+/// [`store`] with the number the entry has from now on; `None`: it keeps its own. A link on a disk keeps its owner in
+/// its own inode (before 25.12.2026 `lchown` on one gave the file it leads to the new owner and the mode 0777: dpkg
+/// does that with every link of a package).
 fn put(path: &str, attr: Attr, no: Option<u64>) {
-    if fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid) {
+    let stored = match attr.mode & super::S_IFMT {
+        super::S_IFLNK => fs::set_link_owner(path, attr.uid, attr.gid),
+        _ => fs::set_disk_attr(path, attr.mode & 0o7777, attr.uid, attr.gid),
+    };
+    if stored {
         return;
     }
     let no = no.unwrap_or_else(|| number(path));

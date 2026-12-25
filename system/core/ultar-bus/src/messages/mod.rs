@@ -57,6 +57,7 @@
 //! | `power.actions` | topic | yes | power service (`ultar-powerd`) |
 //! | `power.suspend` / `restart` / `off` / `torch` / `vibrate` | calls | – | power service |
 //! | `init.power` | call | – | `ultar-init` (for the power service) |
+//! | `init.energy` | call | – | `ultar-init` (for the power service) |
 //! | `lock.lock` | call | – | `ultar-lock` (copy of the shell work's contract) |
 //! | `lock.state` | topic | yes | lock screen: the session is locked or not (see [`lock`]) |
 //! | `notify.invoke` / `dismiss` / `list` / `take_invoked` | calls | – | notification service (`ultar-notifyd`) |
@@ -102,6 +103,7 @@
 //! | `net.rules` / `set_rule` | calls | – | network service (metered, metric, role, trust, names per network) |
 //! | `net.app_rules` / `set_app_rule` | calls | – | network service (which networks an app uses) |
 //! | `net.wifi_cards` | topic | yes | network service (every Wi-Fi card with its connection) |
+//! | `net.hotspot` | topic | yes | network service (sharing the internet: state and guests) |
 //! | `net.leave` / `rates` | calls | – | network service (leave one of several networks; internet rates) |
 //! | `net.ipv6` | topic | yes | network service (IPv6 on or off, address, name servers) |
 //! | `net.set_ipv6` | call | – | network service (a network's fixed IPv6 address) |

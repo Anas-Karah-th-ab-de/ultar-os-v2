@@ -100,6 +100,64 @@ fn an_address_outside_the_areas_says_so() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// The office says nothing of the document it shows: its starter tells the device mesh and offers
+/// the file, before the office takes the process over (OFFEN-PLAN 6.4).
+#[test]
+fn a_start_with_a_document_is_told_to_the_mesh() {
+    use std::os::unix::fs::PermissionsExt;
+    use ultar_bus::messages::launcher::{FileOffer, Offer};
+    use ultar_bus::messages::mesh::{Done, SetActivity};
+    let root = root("shown");
+    bundle(&root.join("app"));
+    let program = root.join("app").join(BUNDLE).join(RUNTIME);
+    let program = program.join("lib").join(LOADER);
+    std::fs::write(&program, "#!/bin/sh\nexit 7\n").unwrap();
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(root.join("areas/documents/a b.docx"), b"letter").unwrap();
+    let socket = root.join("bus.sock");
+    let auth = Arc::new(FixedIdentity::new(Identity::new("system").unwrap()));
+    let _broker = Broker::builder(Policy::allow_all())
+        .listen(&socket, auth)
+        .start()
+        .unwrap();
+    let services = Client::connect(&socket, ClientOptions::named("services")).unwrap();
+    let launcher = services.register("launcher").unwrap();
+    let mesh = services.register("mesh").unwrap();
+    let mut child = Command::new(STARTER)
+        .env("ULTAR_OFFICE_APP", root.join("app"))
+        .env("ULTAR_OFFICE_DATA", root.join("data"))
+        .env("ULTAR_AREAS", root.join("areas"))
+        .env("ULTAR_OPEN_URI", "files://documents/a%20b.docx#b3")
+        .env("ULTAR_BUS_SOCKET", &socket)
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let wait = Duration::from_secs(10);
+    let mut request = launcher.recv_timeout(wait).unwrap();
+    let call = request.decode::<FileOffer>().unwrap();
+    let address = "files://documents/a%20b.docx";
+    assert_eq!((call.service.as_str(), call.draft), ("system.mesh", None));
+    assert_eq!(call.place.as_deref(), Some(address));
+    let mut file = std::fs::File::from(request.take_fds().remove(0));
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+    assert_eq!(text, "letter");
+    let (offer, name) = ("offer1".to_owned(), "a b.docx".to_owned());
+    request.reply(&Offer { offer, name }).unwrap();
+    let request = mesh.recv_timeout(wait).unwrap();
+    let said = request.decode::<SetActivity>().unwrap();
+    request.reply(&Done { ok: true }).unwrap();
+    let shown = said.activity.unwrap();
+    assert_eq!((shown.app.as_str(), said.window), ("office-suite", None));
+    assert_eq!(shown.title, "a b.docx");
+    assert_eq!(shown.file.as_deref(), Some("offer1"));
+    // without the place in it, which means nothing to the office
+    assert_eq!(shown.uri.as_deref(), Some(address));
+    // then the office runs
+    assert_eq!(child.wait().unwrap().code(), Some(7));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn without_a_bus_the_refusal_still_ends_at_once() {
     let root = root("nobus");

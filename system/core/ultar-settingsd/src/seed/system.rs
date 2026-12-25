@@ -75,7 +75,13 @@ pub(super) fn region() -> Vec<SettingDef> {
         // `ultar-i18n`, read again whenever the choices are listed or a value is written).
         SettingDef::language(crate::schema::LANGUAGE_SETTING, P, "ar"),
         SettingDef::choice("region.format.date", P, &["dmy", "mdy", "ymd"], "dmy"),
-        SettingDef::choice("region.format.numbers", P, &["point", "comma"], "point"),
+        // (the signs of the language, unless the person wants the others)
+        SettingDef::choice(
+            "region.format.numbers",
+            P,
+            &["language", "point", "comma"],
+            "language",
+        ),
         SettingDef::text("region.format.currency", P, TextFormat::Currency, "SYP"),
         SettingDef::choice(
             "region.format.measurement",

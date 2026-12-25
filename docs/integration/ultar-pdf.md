@@ -228,9 +228,11 @@ der Bearbeiten-Leiste. Einzelheiten und Grenzen: `ultar-print.md`.
 
 ### Verbund
 
-`service::report` meldet über `ultar-bus` (`SetActivity`) das offene Dokument und die Seite
-(`files://<ort>/<pfad>#page=N`), damit „auf dem anderen Gerät weitermachen“ dieselbe Seite öffnet.
-Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
+`service.rs` meldet über `ultar_pick::Continued` das offene Dokument und die Seite
+(`files://<ort>/<pfad>#page=N`, für eine Datei aus der Systemauswahl `files:///#page=N`), damit „auf dem anderen
+Gerät weitermachen“ dieselbe Seite öffnet. Markierungen, Notizen und Formularwerte, die noch nicht gespeichert sind,
+gehen nach 1,5 s Ruhe als **Entwurf** mit (`ultar-mesh.md`, „Unsaved changes travel as a draft“).
+Ohne offenes Dokument (keine Datei, beschädigt, Passwort) wird nichts gemeldet.
 
 ### Grenzen
 
@@ -306,7 +308,7 @@ Tastatur seinen Fokus. Nicht geprüft: am Gerät, in Adobe Acrobat.
 
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
-- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“ zwischen zwei Geräten.
 - siehe OFFEN-PLAN 5.11, 5.3c – Handlungen des Helfers und die Suche: Lauf am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
 - siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (Anbieter für den Zeitstempel, Zertifizierungsstelle der Signatur).

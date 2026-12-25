@@ -46,7 +46,7 @@ impl App {
                     s.outside.outer.areas = self.ports.places.areas();
                 }
             }
-            Page::Shared => s.outside.outer.shares = self.ports.places.shares(),
+            Page::Shared => self.read_shares(),
             Page::Found => {
                 let roots = overview::roots(s);
                 s.sides.over.found = overview::everywhere(&self.fs, &roots, &s.search.query);

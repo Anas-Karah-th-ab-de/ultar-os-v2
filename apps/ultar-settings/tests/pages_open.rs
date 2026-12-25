@@ -33,6 +33,7 @@ fn every_area_opens_from_the_sidebar_after_search() {
         id: "org.ultar.files".into(),
         version: "0.9.0".into(),
         permissions: vec![("network".into(), true)],
+        rest: None,
     }]);
     world.borrow_mut().system.foreign = None;
     for lang in [Lang::Ar, Lang::En] {

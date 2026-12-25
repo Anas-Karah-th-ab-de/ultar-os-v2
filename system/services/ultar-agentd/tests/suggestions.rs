@@ -13,7 +13,7 @@ use ultar_bus::messages::agent_suggest::{Suggestion, SuggestionAnswer, SUGGEST_K
 use ultar_bus::messages::launcher::{InstanceState, List, ListReply, Start, StartReply};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
-use ultar_bus::{Call, Client, ErrorCode, TextArg, TypedSubscription};
+use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, TypedSubscription};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
@@ -117,8 +117,14 @@ impl Bench {
         self.cards.recv_timeout(LOOKS).ok()
     }
 
+    /// Asked again while the helper is not on the bus yet.
     fn call<C: Call>(&self, c: &C) -> C::Reply {
-        self.shell.call(c, Duration::from_secs(30)).unwrap()
+        let mut last = None;
+        wait_until(WAIT, || {
+            last = self.shell.call(c, Duration::from_secs(30)).ok();
+            last.is_some()
+        });
+        last.unwrap()
     }
 }
 

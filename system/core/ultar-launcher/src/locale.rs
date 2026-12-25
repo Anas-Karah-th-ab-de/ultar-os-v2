@@ -87,7 +87,7 @@ fn pack_is_sound(dir: &Path, tag: &str) -> bool {
 pub(crate) fn named(config: &Config, tag: &str) -> Option<Named> {
     let text = std::fs::read_to_string(pack_dir(config, tag)?.join("lang.toml")).ok()?;
     let info = ultar_i18n::LangInfo::parse(&text).ok()?;
-    let name = Names::plain(&info.name).in_every_language();
+    let name = Names::plain(info.name).in_every_language();
     Some(Named {
         name: name.unwrap_or_else(|| tag.to_owned()),
         id: tag.to_owned(),

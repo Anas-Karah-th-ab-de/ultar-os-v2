@@ -172,7 +172,7 @@ impl Disk {
             return Err("SATA: Port steht nicht still, Laufwerk abgeschaltet".into());
         }
         if self.loescht {
-            return Err("SATA: das Laufwerk löscht sich gerade".into());
+            return Err("SATA: the drive is erasing itself".into());
         }
         let mut what = "";
         for _ in 0..2 {

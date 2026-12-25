@@ -96,7 +96,7 @@ fn start_app(
     (mode, uri): (Mode, Option<&str>),
 ) -> Result<App, String> {
     let mut app = App::new(ui, fs, Some(areas), ports, mode, uri).map_err(|e| e.to_string())?;
-    app.set_date_order(ultar_i18n::datefmt::DateOrder::from_env())
+    app.set_date_order(ultar_i18n::session::reading().date)
         .map_err(|e| e.to_string())?;
     Ok(app)
 }
@@ -151,6 +151,7 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
     };
     let set = SetActivity {
         activity: Some(activity),
+        window: Some(std::process::id()),
     };
     let _ = bus.tell(&set);
     *reported = Some(uri);

@@ -232,6 +232,7 @@ fn incoming(lang: Lang, theme: ThemeKind) -> (Ui, Vec<(String, Found)>) {
             app: "editor".into(),
             size: Some(1_258_291),
             stage: Stage::State,
+            draft: false,
         }),
         0,
     );

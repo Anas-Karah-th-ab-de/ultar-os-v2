@@ -76,12 +76,12 @@ impl Shown {
 impl Shown {
     /// The scroll containers, in the order they were built.
     fn scrollers(&self) -> Vec<NodeId> {
-        let (mut found, mut left) = (Vec::new(), vec![self.ui.root()]);
-        while let Some(node) = left.pop() {
+        let (mut found, mut open) = (Vec::new(), vec![self.ui.root()]);
+        while let Some(node) = open.pop() {
             if matches!(self.ui.widget(node), Some(Widget::Scroll(_))) {
                 found.push(node);
             }
-            left.extend(self.ui.children(node).iter().rev());
+            open.extend(self.ui.children(node).iter().rev());
         }
         found
     }

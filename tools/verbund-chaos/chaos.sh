@@ -125,7 +125,7 @@ r=0; while [ $r -lt 12 ]; do
   for n in 2 3; do dienst_start $n 10.77.0.100:8080; done; dienst_start 5 10.78.0.100:8080
   wieder_da || break; r=$((r + 1))
 done
-[ $r = 12 ] && ergebnis neustarts OK "zwölfmal waren alle drei von selbst wieder gekoppelt" || ergebnis neustarts FEHLER "nach $r guten: $(sag 1 geraete)"
+[ $r = 12 ] && ergebnis neustarts OK "zwölfmal waren alle drei von selbst wieder gekoppelt" || ergebnis neustarts FEHLER "nach $r guten: $(for n in 1 2 3 5; do echo "von $n aus:"; sag $n geraete; done)"
 
 echo "== 11 Sicherheit"
 echo geheim > "$T/d4/share/zweiter.txt"; sag 2 entkoppeln geraet4; a=$(sag 4 sende geraet2 zweiter.txt 2>&1); sleep 1

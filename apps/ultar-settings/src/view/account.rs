@@ -341,7 +341,7 @@ fn paid_label(cx: &Cx<'_>, st: &AccountState, feature: &str) -> Label {
         i64::try_from(until)
             .ok()
             .and_then(|s| ultar_i18n::Date::from_unix_seconds(s, 0).ok())
-            .map(|d| ultar_i18n::datefmt::format_date_numeric(d, cx.tr))
+            .map(|d| ultar_i18n::session::date(d, cx.tr))
             .unwrap_or_default()
     };
     match st.features.iter().find(|f| f.feature == feature) {

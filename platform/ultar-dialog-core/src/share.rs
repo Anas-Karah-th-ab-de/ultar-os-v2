@@ -129,6 +129,7 @@ mod tests {
             app: String::new(),
             size: None,
             stage,
+            draft: false,
         });
         d.ask(1, question, 0);
         d

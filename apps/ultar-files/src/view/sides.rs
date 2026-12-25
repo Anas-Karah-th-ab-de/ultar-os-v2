@@ -162,13 +162,13 @@ pub fn other(
     let p = &d.pane;
     if let Some(e) = p.error {
         let empty = EmptyState::new(IconId::Warning, Label::key(e.key()));
-        ui.add_sized(side, empty, Sizing::grow(1))?;
+        super::nothing(ui, side, empty)?;
         return Ok(());
     }
     let shown = crate::update::visible_of(&p.items, None, p.look.sort);
     if shown.is_empty() {
         let empty = EmptyState::new(IconId::KindFolder, Label::key("files.empty.folder"));
-        ui.add_sized(side, empty, Sizing::grow(1))?;
+        super::nothing(ui, side, empty)?;
         return Ok(());
     }
     let scroll = ui.add_sized(side, Scroll::new(), Sizing::grow(1))?;

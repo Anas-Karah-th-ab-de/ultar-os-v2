@@ -66,12 +66,12 @@ fn message(body: &str) -> Vec<u8> {
 pub fn sign(publisher: &str, old: &str, new: &str) -> Result<String, String> {
     let name_ok = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
     if publisher.is_empty() || !publisher.bytes().all(name_ok) {
-        return Err(format!("Herausgeber „{publisher}“: nur a-z, 0-9 und -"));
+        return Err(format!("publisher {publisher:?}: only a-z, 0-9 and -"));
     }
     let old = load_signing(old)?;
-    let new = load_verifying(new).ok_or("neuer öffentlicher Schlüssel: 64 Hex-Ziffern")?;
+    let new = load_verifying(new).ok_or("the new public key has 64 hex digits")?;
     if old.verifying_key() == new {
-        return Err("alter und neuer Schlüssel sind derselbe".into());
+        return Err("the old and the new key are the same".into());
     }
     let body = body(publisher, &old.verifying_key(), &new);
     let signature = B64.encode(old.sign(&message(&body)).to_bytes());

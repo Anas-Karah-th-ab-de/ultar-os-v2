@@ -6864,6 +6864,7 @@ dependencies = [
  "ultar-pick",
  "ultar-sessiond",
  "ultar-settings",
+ "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
  "ultar-ui",
@@ -9302,6 +9303,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-apart"
+version = "0.9.10"
+dependencies = [
+ "ultar-sys",
+]
+
+[[package]]
 name = "ultar-appbuilder"
 version = "0.9.10"
 dependencies = [
@@ -9470,9 +9478,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-calendar"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
+ "ultar-pick",
+ "ultar-place",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-calendard"
 version = "0.9.10"
 dependencies = [
+ "getrandom 0.2.17",
  "serde",
  "ultar-bus",
  "ultar-i18n",
@@ -9505,6 +9527,7 @@ dependencies = [
  "ultar-camstream",
  "ultar-hal-system",
  "ultar-mjpeg",
+ "ultar-svckit",
  "x25519-dalek 2.0.1",
  "zune-jpeg",
 ]
@@ -10035,9 +10058,11 @@ dependencies = [
  "image",
  "resvg",
  "rustix 1.1.6",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
+ "ultar-pick",
  "ultar-place",
  "ultar-printing",
  "ultar-surface",
@@ -10390,6 +10415,7 @@ dependencies = [
  "ultar-hal",
  "ultar-hal-linux",
  "ultar-hal-netlink",
+ "ultar-i18n",
  "ultar-netproto",
  "ultar-service",
  "ultar-svckit",
@@ -10486,6 +10512,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-surface",
  "ultar-ui",
 ]
@@ -10496,6 +10523,7 @@ version = "0.9.10"
 dependencies = [
  "serde_json",
  "ultar-bus",
+ "ultar-pick",
 ]
 
 [[package]]
@@ -10718,6 +10746,7 @@ version = "0.9.10"
 dependencies = [
  "serde",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -11145,6 +11174,7 @@ name = "ultar-web"
 version = "0.9.10"
 dependencies = [
  "encoding_rs",
+ "getrandom 0.2.17",
  "image",
  "keepass",
  "quick-xml 0.42.0",

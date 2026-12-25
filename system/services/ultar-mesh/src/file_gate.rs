@@ -23,12 +23,23 @@ use ultar_bus::{Call, Client};
 /// How long the launcher gets to open, make or name a file.
 const GATE_TIME: Duration = Duration::from_secs(5);
 
+/// A file the launcher handed over for sending.
+#[derive(Debug)]
+pub struct Opened {
+    /// Open for reading.
+    pub file: File,
+    /// Its name.
+    pub name: String,
+    /// It lies nowhere yet: what an app showed and had not saved.
+    pub draft: bool,
+}
+
 /// Whoever opens the person's files for the mesh.
 pub trait FileGate: Send + Sync + std::fmt::Debug {
     /// Redeems `ticket` (made by the launcher for the file the person chose to send): the
-    /// file, open for reading, and its name. `None`: nothing is handed over – no ticket,
-    /// not this service's, used or too old.
-    fn open(&self, ticket: &str) -> Option<(File, String)>;
+    /// file, or the draft an app offered. `None`: nothing is handed over – no ticket, not
+    /// this service's, used or too old.
+    fn open(&self, ticket: &str) -> Option<Opened>;
 
     /// Makes a new file for `size` bytes that shall be called `name`: the open file (for
     /// writing) and its ticket for [`FileGate::keep`]. It has no name of its own yet.
@@ -90,11 +101,15 @@ impl LauncherGate {
 }
 
 impl FileGate for LauncherGate {
-    fn open(&self, ticket: &str) -> Option<(File, String)> {
+    fn open(&self, ticket: &str) -> Option<Opened> {
         let call = FileSend {
             ticket: ticket.to_owned(),
         };
-        self.file(&call).map(|(file, reply)| (file, reply.name))
+        self.file(&call).map(|(file, reply)| Opened {
+            file,
+            name: reply.name,
+            draft: reply.draft,
+        })
     }
 
     fn create(&self, name: &str, size: u64) -> Option<(File, u64)> {

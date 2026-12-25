@@ -29,4 +29,6 @@ doc = false
 
 [dependencies]
 ultar-bus = { path = "../../../system/core/ultar-bus" }
+# the document of a start, told to the device mesh ("continue on another device")
+ultar-pick = { path = "../../../platform/ultar-pick" }
 serde_json = "1"

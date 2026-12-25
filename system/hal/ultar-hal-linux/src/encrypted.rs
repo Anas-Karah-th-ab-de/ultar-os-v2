@@ -78,14 +78,27 @@ impl Drives {
             let hex = |n: u8| b"0123456789abcdef"[usize::from(n & 15)];
             line.extend([hex(byte >> 4), hex(*byte)]);
         }
-        // one write is one order to the kernel
+        let done = self.order(&line);
+        line.fill(0);
+        std::hint::black_box(&line);
+        done
+    }
+
+    /// Closes the encrypted partition `name` again: its files are unmounted and the kernel
+    /// forgets its key. `Busy`: one of its files is still open, and it stays as it is.
+    pub fn close_encrypted(&self, name: &str) -> HalResult<()> {
+        if !plain(name) || name.contains(char::is_whitespace) {
+            return Err(HalError::InvalidArgument);
+        }
+        self.order(format!("zu {name}").as_bytes())
+    }
+
+    /// One write is one order to the kernel.
+    fn order(&self, line: &[u8]) -> HalResult<()> {
         let file = std::fs::OpenOptions::new()
             .write(true)
             .open(self.root().join(CONTROL));
-        let done = file.and_then(|mut f| f.write(&line));
-        line.fill(0);
-        std::hint::black_box(&line);
-        let failed = match done {
+        let failed = match file.and_then(|mut f| f.write(line)) {
             Ok(_) => return Ok(()),
             Err(e) => e.raw_os_error().unwrap_or(0),
         };

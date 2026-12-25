@@ -68,10 +68,10 @@ pub fn echo(old: &str, was: Caret, new: &str, now: Caret) -> Echo {
 
 fn changed(a: &[char], b: &[char]) -> Echo {
     let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let left = |x: &[char]| x.len() - same;
+    let rest = |x: &[char]| x.len() - same;
     let tail = a.iter().rev().zip(b.iter().rev());
     let tail = tail.take_while(|(x, y)| x == y).count();
-    let tail = tail.min(left(a)).min(left(b));
+    let tail = tail.min(rest(a)).min(rest(b));
     let gone: String = a[same..a.len() - tail].iter().collect();
     let come: Vec<char> = b[same..b.len() - tail].to_vec();
     match (gone.is_empty(), come.as_slice()) {

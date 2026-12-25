@@ -3,12 +3,18 @@
 
 use crate::app::{Command, ImagesApp};
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::icon::IconId;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
-/// The commands of the menu with their signs and keys, in its order.
-const MORE: [(Command, IconId, &str); 1] = [(Command::Print, IconId::Printer, "Ctrl+P")];
+/// The commands of the menu with their keys, in its order.
+const MORE: [(Command, &str); 6] = [
+    (Command::Open, "Ctrl+O"),
+    (Command::Undo, "Ctrl+Z"),
+    (Command::Cut, "C"),
+    (Command::Save, "Ctrl+S"),
+    (Command::Show, "F5"),
+    (Command::Print, "Ctrl+P"),
+];
 
 impl ImagesApp {
     /// The commands of the menu that can do something now.
@@ -23,10 +29,8 @@ impl ImagesApp {
             return Ok(());
         };
         let items = MORE.iter().zip(1..).filter(|(m, _)| self.enabled(m.0));
-        let items = items.map(|((command, icon, keys), id)| {
-            MenuItem::new(id, Label::key(command.key()))
-                .icon(*icon)
-                .shortcut(Label::data(keys))
+        let items = items.map(|((command, keys), id)| {
+            MenuItem::new(id, Label::key(command.key())).shortcut(Label::data(keys))
         });
         let menu = Menu::new(items.collect());
         self.ui.open_menu(button, menu)
@@ -40,7 +44,7 @@ impl ImagesApp {
         if self.button(Command::More) != Some(action.node) {
             return Ok(false);
         }
-        if let Some((command, _, _)) = (id as usize).checked_sub(1).and_then(|i| MORE.get(i)) {
+        if let Some((command, _)) = (id as usize).checked_sub(1).and_then(|i| MORE.get(i)) {
             self.command(*command)?;
         }
         Ok(true)

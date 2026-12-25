@@ -24,8 +24,8 @@ grenztest: grenztest.c grenztest-grenzen.c grenztest-anteile.c grenztest-listen.
 ausbruch: ../../../tools/kern-test/attacks/ausbruch.c
 	gcc -O2 -static -pthread -Wno-unused-result -o $@ $<
 # identities: user/group ids, file modes and owners, Unix socket nodes and SO_PEERCRED, fsync
-rechtetest: rechtetest.c
-	gcc -O2 -Wall -Wextra -static -o $@ $<
+rechtetest: rechtetest.c rechtetest-zeiger.c rechtetest.h
+	gcc -O2 -Wall -Wextra -static -o $@ rechtetest.c rechtetest-zeiger.c
 # device interfaces: device list, driver register, bind/unbind, ABI, uevents, health, rights
 geraetetest: geraetetest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
@@ -127,8 +127,8 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-warten.c fdtest.h
-	gcc -O2 -Wall -Wextra -static -pthread -o $@ fdtest.c fdtest-absender.c fdtest-datei.c fdtest-warten.c
+fdtest: fdtest.c fdtest-absender.c fdtest-datei.c fdtest-warten.c fdtest-unterwegs.c fdtest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ fdtest.c fdtest-absender.c fdtest-datei.c fdtest-warten.c fdtest-unterwegs.c
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)
 neustart-ultar: neustart-ultar.c

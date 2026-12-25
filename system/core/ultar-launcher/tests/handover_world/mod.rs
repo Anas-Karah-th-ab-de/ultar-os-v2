@@ -227,6 +227,8 @@ impl World {
     pub fn offer(&self, fd: &impl std::os::fd::AsFd) -> Result<Offer, BusError> {
         let call = FileOffer {
             service: "system.mesh".into(),
+            draft: None,
+            place: None,
         };
         let (offer, _) = self.editor.call_with_fds(&call, &[fd.as_fd()], WAIT)?;
         Ok(offer)

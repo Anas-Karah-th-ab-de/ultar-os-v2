@@ -77,7 +77,7 @@ fn every_grid_app_is_reachable_through_the_pages() {
     }
     let mut a = app(Lang::En, ThemeKind::Dark, m);
     let grid: Vec<String> = a.model.grid_apps().iter().map(|g| g.id.clone()).collect();
-    let pages = a.model.page_count(ultar_mobile::view::per_page(PHONE.h));
+    let pages = a.model.page_count(a.per_page());
     assert!(pages >= 2);
     let mut seen = Vec::new();
     for p in 0..pages {

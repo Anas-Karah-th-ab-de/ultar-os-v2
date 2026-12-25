@@ -235,7 +235,7 @@ impl ServiceTopics {
         });
         let overview = &mut d.overview;
         any |= drain(&self.again.files, |used| {
-            if overview.sources.history {
+            if overview.sources.history && overview.sources.opened_files {
                 overview.history.file_used(&used);
             }
         });

@@ -87,13 +87,13 @@ impl ShellProgram {
         } else {
             ThemeKind::Dark
         };
-        let env = PaintEnv::new(options.lang, theme);
-        let tr = crate::i18n::translator_or_keys(options.lang);
+        let mut env = PaintEnv::new(options.lang, theme);
+        let mut tr = crate::i18n::translator_or_keys(options.lang);
         let screen = screen_size(host.client.outputs());
         let (mut model, home_file) = first_model(options);
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
-            link.start_theme(theme);
+            link.start_look(theme).put(&mut env, &mut tr);
             link.load(&mut model, &tr, host.client.outputs());
         }
         let offset = zone_offset(link.as_ref().map_or(super::tz::DEFAULT, Link::zone));
@@ -243,7 +243,7 @@ impl ShellProgram {
                     Point::new(0.0, self.screen.h / 2.0)
                 };
                 let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-                let per = view::per_page(self.screen.h);
+                let per = self.per_page();
                 let at = (from, self.screen.h);
                 let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
                 self.effects(&effects);
@@ -357,7 +357,7 @@ impl ShellProgram {
             return false;
         };
         let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-        let per = view::per_page(self.screen.h);
+        let per = self.per_page();
         if let Some(changed) = crate::app_home::drop(&mut self.model, built, drag, rtl, per) {
             return changed;
         }
@@ -451,7 +451,7 @@ impl ShellProgram {
             return crate::app_helper::example(&mut self.model, i, &self.tr);
         }
         let mut effects = Vec::new();
-        let per = view::per_page(self.screen.h);
+        let per = self.per_page();
         let changed = apply_click(&mut self.model, click, per, &mut effects);
         self.effects(&effects);
         changed
@@ -505,8 +505,12 @@ impl ShellProgram {
     /// The person's look (`ultar-look`) for every surface built from now on; the theme tile
     /// shows the theme in effect.
     fn follow_look(&mut self) {
-        if let Some(look) = self.link.as_ref().map(Link::look) {
-            look.put(&mut self.env);
+        if let Some(link) = self.link.as_mut() {
+            let before = self.tr.lang();
+            link.look().put(&mut self.env, &mut self.tr);
+            if self.tr.lang() != before {
+                link.write_again();
+            }
         }
         let dark = self.env.theme == ThemeKind::Dark;
         self.model
@@ -533,6 +537,12 @@ impl ShellProgram {
         self.put(self.s.home, bg, b);
         self.show_sheet()?;
         self.show_watched()
+    }
+
+    /// Apps on a page of the home screen's grid, as it was built last.
+    fn per_page(&self) -> usize {
+        let home = self.built.get(&self.s.home);
+        home.map(|b| b.fit).unwrap_or_default().per_page()
     }
 
     fn put(&mut self, id: SurfaceId, ui: Ui, built: Built) {

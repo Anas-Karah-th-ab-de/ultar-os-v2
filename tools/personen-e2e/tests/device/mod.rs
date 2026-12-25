@@ -196,9 +196,10 @@ fn listen(socket: &Path, said: Arc<Mutex<Vec<String>>>) {
 }
 
 /// The system dialog: the administrator before it says yes.
-fn dialog(client: &Client) {
+fn dialog(client: Client) {
     let endpoint = client.register("sysdialog").unwrap();
     std::thread::spawn(move || {
+        let _stays_connected = client;
         while let Ok(request) = endpoint.recv_timeout(Duration::from_secs(600)) {
             let _ = request.respond::<Authenticate>(|_| {
                 Ok(AuthenticateReply::plain(AuthResult::Authorized))
@@ -213,8 +214,11 @@ impl Device {
     pub fn new(tag: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("personen-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for sub in ["", "run", "run/bus", "run/session", "run/log", "home", "log", "data"] {
+        for sub in ["", "run", "home", "log", "data"] {
             private(&dir.join(sub));
+        }
+        for sub in ["bus", "session", "log", "launcher"] {
+            private(&dir.join("run").join(sub));
         }
         for sub in ["auth", "settings", "accounts", "launcher", "appdata", "areas", "people"] {
             private(&dir.join("data").join(sub));
@@ -236,7 +240,7 @@ impl Device {
         listen(&dir.join("run/log/launcher-out.sock"), Arc::clone(&said));
         let mut running = BTreeMap::new();
         running.insert(SERVICES[0], spawn(&dir, SERVICES[0]));
-        dialog(&connect(&dir, "system.sysdialog"));
+        dialog(connect(&dir, "system.sysdialog"));
         let device = Self {
             lock: Lock::new(connect(&dir, "system.lock")),
             settings: connect(&dir, "app.settings"),
@@ -283,11 +287,12 @@ impl Device {
         until("the launcher answers", || self.admin.call(&List {}, WAIT).is_ok());
     }
 
-    /// Whether the notes app runs.
+    /// Whether an app runs, or has not ended yet.
     pub fn app_runs(&self) -> bool {
+        let ended = [InstanceState::Stopped, InstanceState::Crashed];
         let apps = self.admin.call(&List {}, WAIT).unwrap().apps;
         let mut all = apps.iter().flat_map(|app| &app.instances);
-        all.any(|i| i.state == InstanceState::Running)
+        all.any(|i| !ended.contains(&i.state))
     }
 
     /// The person in front opens the notes app anew, which writes `note` when it is not empty

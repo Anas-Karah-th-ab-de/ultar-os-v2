@@ -128,7 +128,7 @@ fn refused(far: &str) -> bool {
 /// IPv6 of the whole device, as the setting `network.ipv6` switches it.
 fn ipv6(on: bool) -> bool {
     let line = if on { "ipv6 an" } else { "ipv6 aus" };
-    std::fs::write("/proc/ultar/firewall", line).is_ok()
+    std::fs::write(std::path::Path::new("/").join("proc/ultar/firewall"), line).is_ok()
 }
 
 /// Whether `f` holds within three seconds (the numbers of the tunnel are read four times a second).

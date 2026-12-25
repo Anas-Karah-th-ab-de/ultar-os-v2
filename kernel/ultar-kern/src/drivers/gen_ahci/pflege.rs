@@ -54,7 +54,7 @@ impl Disk {
         self.mit_kennwort(thorough);
         let p = self.port;
         if !wait(|| r(p + P_TFD) & super::TFD_BUSY == 0, 1000) {
-            return Err("Laufwerk beschäftigt".into());
+            return Err("SATA: the drive is busy".into());
         }
         crate::kprintln!("[ahci] {}: erases itself", self.name);
         self.absenden(ata::ATA_LOESCHEN, 0, 0, 512);
@@ -80,7 +80,7 @@ impl Disk {
         if is & IS_TFES == 0 && tfd & 1 == 0 {
             return Ok(0);
         }
-        self.port_neu("Selbstlöschung")?;
+        self.port_neu("secure erase")?;
         self.mit_kennwort(false);
         let _ = self.ata(ata::ATA_KENNWORT_AUFHEBEN, 0, 0, 512);
         Err(alloc::format!("ATA-Fehler (TFD {tfd:#x})"))

@@ -263,6 +263,9 @@ resolution, scale, refresh rate.
   QEMU 21.12.2026:
   `tools/kern-test/settings-e2e.sh` step "values per person" (settingstest publishes `session.state` on the session
   service's socket, Anna/Bert/nobody). Not run on the device.
+- **A removed account** (`account.removed`, since 2026-12-25): `person-<name>.toml` is deleted and what the history noted as
+  that person's own changes is forgotten; the name is never given again. Test `tests/person.rs`
+  `nothing_of_a_removed_account_stays`.
 - **Display geometry is not stored**: after a restart, until the display service calls `set_displays`, computed
   defaults (element size, resolution, position) of the assumed combination are the plain fallbacks (100 %, `auto`, 0).
   The values are applied again in full once the display service reports.

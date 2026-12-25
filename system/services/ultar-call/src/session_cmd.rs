@@ -199,6 +199,20 @@ impl Session {
         result
     }
 
+    /// The person whose calls these are leaves: they end here. An emergency call goes on
+    /// (`emergency`: the number set for it), and so does what still rings for whoever is there.
+    pub(crate) fn person_leaves(&mut self, emergency: &str) {
+        let theirs = |c: &&Live| {
+            let number = c.info.number.as_str();
+            !c.info.phase.is_incoming() && number != emergency && !is_emergency(number)
+        };
+        while let Some(id) = self.calls.iter().find(theirs).map(|c| c.info.id) {
+            // (the call is gone even if its line fails)
+            let _ = self.hangup(id);
+        }
+        self.ended = None;
+    }
+
     /// `call.hold`: holds or resumes; resuming holds the other call (swap).
     pub fn hold(&mut self, id: u32, on: bool) -> Result<(), CallError> {
         let i = self.find(id)?;

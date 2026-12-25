@@ -1,7 +1,9 @@
 //! The device of `foreignapp`: bus, launcher, system dialog, compositor and the
 //! service `ultar-foreign`, with the paths of the test machine.
 
+use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -9,18 +11,21 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::foreign::{Progress, Step};
 use ultar_bus::messages::launcher::AppStatus;
+use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{Broker, Call, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_launcher::config::Config;
 use ultar_launcher::platform::Platform;
 use ultar_launcher::service::{self, Admins};
 use ultar_launcher::Launcher;
-use ultar_service::log::Logger;
+use ultar_service::log::{output, wire, Logger};
 use ultar_service::{Lifecycle, StopCause};
 use ultar_sys::cell::PROC;
 
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 pub const WORK: &str = "/tmp/fa";
+/// The apps' own data: on the disk, as on a device (in memory there are other rules for links).
+pub const APP_DATA: &str = "/data/appdata";
 /// The compositor socket where the bridge looks for it (its default).
 const UI_DIR: &str = "/run/ultar/ui";
 const FOREIGN_ROOT: &str = "/data/foreign";
@@ -45,7 +50,7 @@ pub struct Args {
     pub hand: bool,
     /// The app attacks its cell.
     pub attack: bool,
-    /// The language of the title bars.
+    /// The language of the programs and of the title bars.
     pub lang: String,
 }
 
@@ -134,7 +139,7 @@ fn config_text(groups: bool) -> String {
     format!(
         "uid_first = 20000\nuid_last = 20009\nsystem_view = [\"/bin\"]\nshares = [\"{UI_DIR}\"]\n\
          accept_missing = [{accept}]\nmax_running = 4\nstop_grace_ms = 3000\n\
-         [paths]\nstate_dir = \"{WORK}/state\"\ndata_root = \"{WORK}/appdata\"\ncell_root = \"{WORK}/cells\"\n{group}\
+         [paths]\nstate_dir = \"{WORK}/state\"\ndata_root = \"{APP_DATA}\"\ncell_root = \"{WORK}/cells\"\n{group}\
          system_keys = \"{WORK}/keys/system\"\nstore_keys = \"{WORK}/keys\"\n\
          compositor_rights = \"{WORK}/share/compositor-apps.toml\"\noutput_socket = \"{WORK}/out.sock\"\n\
          foreign_runtime = \"{FOREIGN_ROOT}/linux\"\nforeign_bridge = \"{WORK}/bridge\"\n"
@@ -146,7 +151,6 @@ fn layout(bin: &Path) -> std::io::Result<()> {
         ("", 0o755),
         ("keys/system", 0o755),
         ("state", 0o700),
-        ("appdata", 0o700),
         ("cells", 0o700),
         ("share", 0o755),
         ("bridge", 0o755),
@@ -154,6 +158,7 @@ fn layout(bin: &Path) -> std::io::Result<()> {
     ] {
         dir(&Path::new(WORK).join(path), mode)?;
     }
+    dir(Path::new(APP_DATA), 0o700)?;
     dir(Path::new(UI_DIR), 0o755)?;
     dir(Path::new(SOURCES), 0o755)?;
     let (_, system) = ultar_pkg::keygen();
@@ -192,6 +197,28 @@ fn open_launcher(bin: &Path, groups: bool) -> Result<Arc<Launcher>, String> {
     let timer = Arc::clone(&launcher);
     std::thread::spawn(move || timer.run_timer());
     Ok(launcher)
+}
+
+/// What the apps print, said on the console: the launcher hands it to the log service, whose
+/// place this takes. A program of another system that gives up says why only here.
+fn said() -> std::io::Result<()> {
+    let listener = UnixListener::bind(format!("{WORK}/out.sock"))?;
+    std::thread::spawn(move || {
+        for mut from in listener.incoming().flatten() {
+            let (mut frames, mut buf) = (wire::FrameReader::new(), [0u8; 4096]);
+            while let Ok(n @ 1..) = from.read(&mut buf) {
+                let whole = frames.push(&buf[..n], |body| {
+                    if let Ok(line) = output::decode_body(body) {
+                        println!("FOREIGN-APP: AUS {}", line.text);
+                    }
+                });
+                if whole.is_err() {
+                    break;
+                }
+            }
+        }
+    });
+    Ok(())
 }
 
 /// The system dialog: every question is answered "authorized" and counted.
@@ -235,8 +262,11 @@ impl World {
         let name = args.file.file_name().ok_or("no file name")?;
         let file = Path::new(SOURCES).join(name);
         std::fs::copy(&args.file, &file).map_err(|e| format!("file {e}"))?;
+        said().map_err(|e| format!("output {e}"))?;
         let broker = broker()?;
         let launcher = open_launcher(&args.bin, args.groups)?;
+        // the programs in the language of the test, as the person's setting gives it to them
+        launcher.follow_setting("region.language", &SettingValue::Text(args.lang.clone()));
         let life = serve_launcher(&launcher);
         let (stop_dialog, asked) = (
             Arc::new(AtomicBool::new(false)),
@@ -358,7 +388,7 @@ impl World {
     }
 
     pub fn app_data(&self) -> PathBuf {
-        Path::new(WORK).join("appdata").join(self.id())
+        Path::new(APP_DATA).join(self.id())
     }
 
     /// The processes of the app's cell (its memory group, or by name without groups).

@@ -13,6 +13,8 @@ pub struct CallLog {
     entries: VecDeque<LogEntry>,
     next_id: u32,
     blocked: Vec<String>,
+    /// Blocked by somebody, while nobody is in front ([`Self::turn_to`]).
+    refused: Vec<String>,
     store: Option<std::path::PathBuf>,
     store_errors: u32,
 }
@@ -40,9 +42,39 @@ impl CallLog {
             next_id,
             blocked: stored.blocked,
             store: Some(path.to_path_buf()),
-            store_errors: 0,
+            ..CallLog::default()
         };
         (log, bad)
+    }
+
+    /// Somebody else is in front: their list is the one in the file at `path`; what came while
+    /// nobody was there joins it. `None`: nobody is in front, nothing is written, and the numbers
+    /// `refused` are refused. Returns the lines of the file that could not be read.
+    pub fn turn_to(&mut self, path: Option<&std::path::Path>, refused: Vec<String>) -> usize {
+        let before = std::mem::take(self);
+        let (log, bad) = path.map(CallLog::open).unwrap_or_default();
+        *self = CallLog {
+            refused,
+            store_errors: before.store_errors,
+            ..log
+        };
+        if before.store.is_none() && !before.entries.is_empty() {
+            for entry in before.entries {
+                self.push(entry);
+            }
+            self.save();
+        }
+        bad
+    }
+
+    /// Takes one more entry with the next number; the oldest beyond the limit goes.
+    fn push(&mut self, mut entry: LogEntry) {
+        if self.entries.len() == MAX_LOG {
+            self.entries.pop_front();
+        }
+        self.next_id = self.next_id.wrapping_add(1);
+        entry.id = self.next_id;
+        self.entries.push_back(entry);
     }
 
     /// Writes the log to its file (if it has one); a failure is counted, the log stays.
@@ -72,12 +104,8 @@ impl CallLog {
         if matches!(call.phase, Phase::Ended(End::Blocked)) {
             return;
         }
-        if self.entries.len() == MAX_LOG {
-            self.entries.pop_front();
-        }
-        self.next_id = self.next_id.wrapping_add(1);
-        self.entries.push_back(LogEntry {
-            id: self.next_id,
+        self.push(LogEntry {
+            id: 0,
             way: call.way,
             direction: call.direction,
             missed: missed && call.direction == Direction::Incoming,
@@ -133,7 +161,8 @@ impl CallLog {
 
     /// True when calls from this number are refused.
     pub fn is_blocked(&self, number: &str) -> bool {
-        self.blocked.contains(&canonical(number))
+        let number = canonical(number);
+        self.blocked.contains(&number) || self.refused.contains(&number)
     }
 }
 
@@ -200,6 +229,33 @@ mod tests {
         let id = all[1].id;
         log.forget(id).unwrap();
         assert_eq!(log.forget(id), Err(CallError::UnknownCall));
+    }
+
+    #[test]
+    fn the_list_is_that_of_whoever_is_in_front() {
+        let dir = std::env::temp_dir().join(format!("calllog-turn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (hers, his) = (dir.join("hers"), dir.join("his"));
+        let whens = |log: &CallLog| log.list(false).iter().map(|e| e.when_s).collect::<Vec<_>>();
+        let mut log = CallLog::default();
+        assert_eq!(log.turn_to(Some(&hers), Vec::new()), 0);
+        log.record(&call(Direction::Outgoing, End::Local), 1);
+        log.block("0955", true).unwrap();
+        // directly to him: nothing of hers
+        log.turn_to(Some(&his), Vec::new());
+        assert!(whens(&log).is_empty() && log.blocked().is_empty() && !log.is_blocked("0955"));
+        // nobody is there: what comes is kept for whoever comes, her blocked number is refused
+        log.turn_to(None, vec!["0955".into()]);
+        assert!(log.is_blocked("09 55") && log.blocked().is_empty());
+        log.record(&call(Direction::Incoming, End::Missed), 2);
+        log.turn_to(Some(&hers), Vec::new());
+        assert_eq!(whens(&log), [2, 1]);
+        assert_eq!(log.list(false)[0].id, 2);
+        assert_eq!(whens(&CallLog::open(&hers).0), [2, 1], "written down");
+        log.turn_to(Some(&his), Vec::new());
+        assert!(whens(&log).is_empty(), "once, not for everybody");
+        assert_eq!(log.store_errors(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

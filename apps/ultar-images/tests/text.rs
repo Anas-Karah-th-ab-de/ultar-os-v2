@@ -263,7 +263,7 @@ fn the_answer_arrives_from_the_reading_thread() {
     )
     .unwrap();
     let uri = Some("files://documents/receipt.png");
-    let mut app = ImagesApp::new(ui, root.clone(), uri).unwrap();
+    let mut app = ImagesApp::new(ui, root.clone(), uri, Default::default()).unwrap();
     app.set_reader(reader).unwrap();
     let wait = |app: &mut ImagesApp, done: &dyn Fn(&ImagesApp) -> bool| {
         let end = std::time::Instant::now() + std::time::Duration::from_secs(20);

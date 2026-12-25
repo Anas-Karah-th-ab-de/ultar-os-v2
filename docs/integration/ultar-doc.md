@@ -29,7 +29,7 @@ Crate `apps/ultar-doc` (Bibliothek plus Binärdatei `ultar-doc`, App-Kennung `do
 | `print` | Drucken (Strg+P, „Drucken“): dieselben Seiten wie der Export, auch ungespeichert; Dialog und Grenzen: `ultar-print.md` |
 | `more` | „Mehr“: die Befehle, die die Leiste nicht zeigt; am Handy rollen sie, „Schließen“ bleibt sichtbar |
 | `action` | Aktionen für den Assistenten |
-| `service` | Meldung des offenen Dokuments an den Verbund |
+| `place`, `continued` | die Stelle im Dokument (`#b12`: der Block) und was der Verbund für „Auf anderem Gerät weitermachen“ erfährt |
 
 Das Dokumentmodell, der docx-Leser und -Schreiber und der PDF-Schreiber liegen in
 `apps/ultar-office/src` (`doc.rs`, `doc/edit.rs`, `docx.rs`, `docx/write.rs`, `docx/lossy.rs`,
@@ -38,6 +38,16 @@ Das Dokumentmodell, der docx-Leser und -Schreiber und der PDF-Schreiber liegen i
 Bus-Regel `app.doc` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`,
 `launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`,
 `save_begin`); dazu wie jede App `mesh.set_activity`. In `tools/release/apps.list` (`ultar-doc`, Profil `system`).
+
+### Verbund
+
+Das Fenster meldet über `ultar_pick::Continued` Titel, Datei und den Block, in dem die Schreibmarke steht
+(`files://<ort>/<pfad>#b12`; eine Datei aus der Systemauswahl ohne Ort: `files:///#b12`). Eine Stelle zählt, wenn die
+Person 0,7 s dort ist. Ist etwas nicht gespeichert, geht nach 1,5 s Ruhe ein **Entwurf** mit: die `.docx`, die ein
+Speichern schriebe; auf dem anderen Gerät entsteht sie erst nach „Annehmen“ (`ultar-mesh.md`, „Unsaved changes
+travel as a draft“). Ein neues, nie gespeichertes Dokument reist so unter dem Namen, den „Speichern unter“
+vorschlägt. Beim Öffnen mit einer Stelle rollt das Fenster dorthin. Bis zum 25.12.2026 zählte `#b12` zum Dateinamen:
+Ein übergebenes Dokument öffnete sich gar nicht. Test: `tests/continue_at.rs`.
 
 ### Eigener Renderer
 
@@ -274,6 +284,6 @@ schreibgeschützte Datei wird nicht überschrieben, eine ausführbare bleibt es 
 
 ## Offen
 
-- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
+- siehe OFFEN-PLAN 6.4 – „Dort weitermachen“ zwischen zwei Geräten.
 - siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

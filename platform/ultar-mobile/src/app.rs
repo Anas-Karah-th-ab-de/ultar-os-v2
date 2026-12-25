@@ -5,6 +5,7 @@
 
 use crate::app_home as home;
 use crate::click::Click;
+use crate::look::Look;
 use crate::model::quick::Toggle;
 use crate::model::time::LocalTime;
 use crate::model::{Mobile, Screen, WinAction};
@@ -12,34 +13,7 @@ use crate::view::{self, Built};
 use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::geom::{Point, Size};
 use ultar_ui::paint::PaintEnv;
-use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::Lang;
-
-/// How the shell looks.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Look {
-    /// Language (direction follows).
-    pub lang: Lang,
-    /// Theme.
-    pub theme: ThemeKind,
-    /// Device pixels per point.
-    pub scale: f32,
-    /// Finger or pointer.
-    pub mode: InputMode,
-}
-
-impl Look {
-    /// A phone: touch, scale 1.
-    pub fn phone(lang: Lang, theme: ThemeKind) -> Look {
-        Look {
-            lang,
-            theme,
-            scale: 1.0,
-            mode: InputMode::Touch,
-        }
-    }
-}
 
 /// What the platform has to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,6 +109,8 @@ pub struct MobileApp {
     pub model: Mobile,
     pub(crate) ui: Ui,
     pub(crate) built: Built,
+    /// The rows of the home screen's grid, also while another screen is shown.
+    fit: view::Fit,
 }
 
 impl MobileApp {
@@ -145,7 +121,18 @@ impl MobileApp {
         let tr = crate::i18n::translator_or_keys(look.lang);
         let mut ui = Ui::new(env, look.mode, size, tr)?;
         let built = view::build(&mut ui, &model, view::Part::Full)?;
-        Ok(MobileApp { model, ui, built })
+        let fit = built.fit;
+        Ok(MobileApp {
+            model,
+            ui,
+            built,
+            fit,
+        })
+    }
+
+    /// Apps on a page of the home screen's grid.
+    pub fn per_page(&self) -> usize {
+        self.fit.per_page()
     }
 
     /// The tree (painting, tests).
@@ -161,6 +148,9 @@ impl MobileApp {
     /// Builds the tree again after the model changed.
     pub fn rebuild(&mut self) -> Result<(), AppError> {
         self.built = view::build(&mut self.ui, &self.model, view::Part::Full)?;
+        if self.built.dock.is_some() {
+            self.fit = self.built.fit;
+        }
         if self.model.screen == Screen::Search {
             if let Some(id) = self.built.search {
                 self.ui.focus(id)?;
@@ -207,7 +197,7 @@ impl MobileApp {
     pub fn swipe(&mut self, from: Point, delta: Point) -> Result<Vec<Effect>, AppError> {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
         let size = self.ui.size();
-        let per = view::per_page(size.h);
+        let per = self.per_page();
         let (changed, effects) = apply_swipe(&mut self.model, (from, size.h), delta, rtl, per);
         if changed {
             self.rebuild()?;
@@ -231,9 +221,8 @@ impl MobileApp {
                     self.model.quick.volume = v;
                     effects.push(Effect::Volume(v));
                 }
-                ActionKind::TextChanged if Some(node) == self.built.search => {
-                    self.model.query = self.ui.text(node)?.to_owned();
-                    changed = true;
+                ref kind @ (ActionKind::TextChanged | ActionKind::Submitted) => {
+                    changed |= self.typed(node, kind, &mut effects)?;
                 }
                 // A press beside the power menu or Escape closes it.
                 ActionKind::Closed if self.model.power_menu => {
@@ -245,16 +234,6 @@ impl MobileApp {
                 }
                 ActionKind::Selected(i) if Some(node) == self.built.tiers => {
                     changed |= self.click(Click::ModelTier(i), &mut effects);
-                }
-                ActionKind::TextChanged if Some(node) == self.built.ask => {
-                    let text = self.ui.text(node)?.to_owned();
-                    self.model.status.helper.typed(&text);
-                }
-                ActionKind::Submitted if Some(node) == self.built.ask => {
-                    changed |= self.click(Click::HelperSend, &mut effects);
-                }
-                ActionKind::Submitted if Some(node) == self.built.wifi_password => {
-                    changed |= self.join(&mut effects)?;
                 }
                 ActionKind::Activated if self.built.click(node) == Some(&Click::WifiJoin) => {
                     changed |= self.join(&mut effects)?;
@@ -271,22 +250,54 @@ impl MobileApp {
             }
         }
         if changed {
-            let focus = self.ui.focused();
-            self.rebuild()?;
-            if self.model.screen == Screen::Search {
-                if let (Some(id), Some(_)) = (self.built.search, focus) {
-                    self.ui.focus(id)?;
-                }
-            }
+            self.rebuild_typing()?;
         }
         Ok(effects)
+    }
+
+    /// Builds the screen again; who types in the search goes on typing.
+    fn rebuild_typing(&mut self) -> Result<(), AppError> {
+        let focus = self.ui.focused();
+        self.rebuild()?;
+        if self.model.screen == Screen::Search {
+            if let (Some(id), Some(_)) = (self.built.search, focus) {
+                self.ui.focus(id)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Something was typed into a field, or sent from it; whether the screen is built again.
+    fn typed(
+        &mut self,
+        node: NodeId,
+        kind: &ActionKind,
+        fx: &mut Vec<Effect>,
+    ) -> Result<bool, AppError> {
+        let (field, sent) = (Some(node), matches!(kind, ActionKind::Submitted));
+        if field == self.built.search && !sent {
+            self.model.query = self.ui.text(node)?.to_owned();
+            return Ok(true);
+        }
+        if field == self.built.ask {
+            if sent {
+                return Ok(self.click(Click::HelperSend, fx));
+            }
+            let text = self.ui.text(node)?.to_owned();
+            self.model.status.helper.typed(&text);
+            return Ok(false);
+        }
+        if field == self.built.wifi_password && sent {
+            return self.join(fx);
+        }
+        self.home_action(node, kind, fx)
     }
 
     /// A drag ended: an app dropped on the home screen moves, else a drag that means a click
     /// (an app swiped up) is that click.
     fn drag_ended(&mut self, drag: (NodeId, Point, Option<NodeId>), fx: &mut Vec<Effect>) -> bool {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let per = view::per_page(self.ui.size().h);
+        let per = self.per_page();
         home::drop(&mut self.model, &self.built, drag, rtl, per).unwrap_or_else(|| {
             drag_click(self.built.click(drag.0), drag.1).is_some_and(|c| self.click(c, fx))
         })
@@ -308,7 +319,7 @@ impl MobileApp {
         if let Click::HelperExample(i) = click {
             return crate::app_helper::example(&mut self.model, i, self.ui.translator());
         }
-        let per = view::per_page(self.ui.size().h);
+        let per = self.per_page();
         apply_click(&mut self.model, click, per, effects)
     }
 }

@@ -515,13 +515,14 @@ impl Ext4 {
         Some((ino, self.inode(ino)?))
     }
 
-    /// Target of the symbolic link at `path`; `None` if its last component is not a link.
-    pub fn link_at(&self, path: &str) -> Option<String> {
+    /// Target, owner and group of the symbolic link at `path`; `None` if its last component is not a link.
+    pub fn link_at(&self, path: &str) -> Option<(String, u32, u32)> {
         let (_, node) = self.entry(path)?;
-        node.is_link().then(|| self.link_target(&node))
+        node.is_link().then(|| (self.link_target(&node), node.uid, node.gid))
     }
 
-    /// Pfad (relativ zur Wurzel dieses Dateisystems) auflösen, Verknüpfungen folgen
+    /// Pfad (relativ zur Wurzel dieses Dateisystems) auflösen, Verknüpfungen folgen – except one that belongs to
+    /// an app: who may follow that is for the path walk to say, which knows who asks (`isolation/links.rs`)
     pub fn lookup(&self, path: &str) -> Option<(u64, Inode)> {
         let mut comps: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
         comps.reverse();
@@ -548,7 +549,7 @@ impl Ext4 {
             let node = self.inode(e.1)?;
             if node.is_link() {
                 links += 1;
-                if links > 40 {
+                if links > 40 || crate::isolation::links::of_an_app(node.uid) {
                     return None;
                 }
                 let t = self.link_target(&node);
@@ -599,6 +600,15 @@ fn put16(b: &mut [u8], o: usize, v: u64) {
 }
 fn put32(b: &mut [u8], o: usize, v: u64) {
     b[o..o + 4].copy_from_slice(&(v as u32).to_le_bytes());
+}
+
+/// Owner, group and change time in the inode record `raw`.
+fn owned(raw: &mut [u8], uid: u32, gid: u32) {
+    put16(raw, 2, uid as u64 & 0xffff);
+    put16(raw, 0x78, uid as u64 >> 16);
+    put16(raw, 24, gid as u64 & 0xffff);
+    put16(raw, 0x7A, gid as u64 >> 16);
+    put32(raw, 0x0C, now_secs());
 }
 
 fn wr(disk: usize, lba: u64, data: &[u8]) -> Option<()> {
@@ -1534,13 +1544,13 @@ impl Ext4 {
         self.set_data(ino, data)
     }
 
-    /// Symbolic link at `path` to `target` (stored as is, not checked): a fast link (target in
-    /// i_block, no block) below 60 bytes, else one data block like a file's.
-    pub fn symlink(&self, path: &str, target: &str) -> WResult<()> {
-        self.op(|| self.symlink_now(path, target))
+    /// Symbolic link at `path` to `target` (stored as is, not checked) that belongs to `owner` (user, group): a fast
+    /// link (target in i_block, no block) below 60 bytes, else one data block like a file's.
+    pub fn symlink(&self, path: &str, target: &str, owner: (u32, u32)) -> WResult<()> {
+        self.op(|| self.symlink_now(path, target, owner))
     }
 
-    fn symlink_now(&self, path: &str, target: &str) -> WResult<()> {
+    fn symlink_now(&self, path: &str, target: &str, owner: (u32, u32)) -> WResult<()> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
             return Err(BAD_NAME);
@@ -1568,6 +1578,7 @@ impl Ext4 {
         } else {
             self.set_data(ino, target.as_bytes())
         };
+        let made = made.and_then(|()| if owner == (0, 0) { Ok(()) } else { self.own(ino, owner.0, owner.1) });
         if let Err(e) = made.and_then(|()| self.dir_add(dino, name, ino, 7)) {
             let _ = crate::heap::undo(|| self.free_inode(ino, false));
             return Err(e);
@@ -1778,11 +1789,22 @@ impl Ext4 {
         let mut raw = self.get_raw(ino)?;
         let kind = le16(&raw, 0) & 0xF000;
         put16(&mut raw, 0, kind | (perm as u64 & 0o7777));
-        put16(&mut raw, 2, uid as u64 & 0xffff);
-        put16(&mut raw, 0x78, uid as u64 >> 16);
-        put16(&mut raw, 24, gid as u64 & 0xffff);
-        put16(&mut raw, 0x7A, gid as u64 >> 16);
-        put32(&mut raw, 0x0C, now_secs());
+        owned(&mut raw, uid, gid);
+        self.put_inode(ino, &mut raw)
+    }
+
+    /// The symbolic link at `path` itself belongs to `uid` and `gid` from now on (its mode has no meaning).
+    pub fn set_link_owner(&self, path: &str, uid: u32, gid: u32) -> WResult<()> {
+        self.op(|| match self.entry(path) {
+            Some((ino, node)) if node.is_link() => self.own(ino, uid, gid),
+            _ => Err(NOT_FOUND),
+        })
+    }
+
+    /// Owner and group of the inode `ino`.
+    fn own(&self, ino: u64, uid: u32, gid: u32) -> WResult<()> {
+        let mut raw = self.get_raw(ino)?;
+        owned(&mut raw, uid, gid);
         self.put_inode(ino, &mut raw)
     }
 

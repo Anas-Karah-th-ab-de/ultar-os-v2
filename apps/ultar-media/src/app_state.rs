@@ -59,6 +59,15 @@ pub(crate) struct Subs {
     pub(crate) track: Option<usize>,
     /// The search for the text tracks inside a Matroska file, while it runs.
     pub(crate) inside: Option<Inside>,
+    /// No track is shown by itself (`accessibility.captions` off); the menu still has them.
+    pub(crate) hidden: bool,
+}
+
+impl Subs {
+    /// The track shown by itself when a video has `count` of them.
+    pub(crate) fn by_itself(&self, count: usize) -> Option<usize> {
+        (count > 0 && !self.hidden).then_some(0)
+    }
 }
 
 /// The walk through a film for its text tracks, off the window's thread.
