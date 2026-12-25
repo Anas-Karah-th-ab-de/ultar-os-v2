@@ -224,7 +224,10 @@ fn a_chosen_file_of_pictures_becomes_the_track_shown() {
     let index = idx((64, 48), &[("fr", 0, &[(0, at_[0])])]);
     let files = [
         ("v.mp4", mp4_file(50)),
-        ("v.srt", b"1\n00:00:00,000 --> 00:00:01,900\nas text\n".to_vec()),
+        (
+            "v.srt",
+            b"1\n00:00:00,000 --> 00:00:01,900\nas text\n".to_vec(),
+        ),
         ("other.sup", sup(&sets)),
         ("empty.sup", b"nothing of the kind".to_vec()),
         ("french.idx", index.into_bytes()),

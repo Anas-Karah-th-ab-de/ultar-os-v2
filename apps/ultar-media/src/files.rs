@@ -308,7 +308,12 @@ fn opened(file: File, name: &str, around: Around) -> Result<Opened, OpenError> {
     // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
     if mime_of(name) == "video/mp4" {
         let inside = ultar_playback::text::mp4_tracks(&source);
-        tracks.extend(inside.into_iter().map(Subtitles::Text).filter_map(sub_track));
+        tracks.extend(
+            inside
+                .into_iter()
+                .map(Subtitles::Text)
+                .filter_map(sub_track),
+        );
     }
     Ok(Opened {
         source,

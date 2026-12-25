@@ -1,6 +1,7 @@
 //! The launcher follows the settings and the session on a bus connection of its own: it
 //! reads `apps.default.*`, `apps.autostart` and the downloads clean-up
-//! (`storage.clean_downloads`, `_days`) at start, takes `settings.changed` at runtime
+//! (`storage.clean_downloads`, `_days`) at start, as soon as the settings service answers
+//! ([`Unread`]), takes `settings.changed` at runtime
 //! ([`crate::defaults`], [`crate::clean`]), starts the autostart apps and the apps' background
 //! services once after a sign-in (`session.state`) and once a day cleans the downloads folder,
 //! the trash and the caches of the person in front ([`crate::autoclean`]; their id from
@@ -21,12 +22,12 @@ use crate::sleep::Reports;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::account_local::LocalUsers;
 use ultar_bus::messages::launcher::{Kind, Role};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, PersonValues};
-use ultar_bus::{BusError, Client, TypedSubscription};
+use ultar_bus::{BusError, Client, ErrorCode, TypedSubscription};
 use ultar_service::log::{Level, Record};
 use ultar_service::{BusSession, Lifecycle, SessionOptions, State};
 
@@ -35,28 +36,50 @@ const RETRY: Duration = Duration::from_secs(1);
 /// How often the topics are looked at while nothing arrives.
 const POLL: Duration = Duration::from_millis(200);
 
-/// Reads the followed settings once into the launcher (the schema's defaults stay for any
-/// key the settings service does not answer).
-fn read_start(client: &Client, launcher: &Launcher) {
-    for kind in Kind::ALL {
-        let key = kind.key();
-        if let Ok(reply) = client.call(&Get { key: key.clone() }, RETRY) {
-            if let Some(value) = reply.value {
-                launcher.follow_setting(&key, &value);
-            }
+/// The followed settings that are still to be read. The settings service starts after the
+/// launcher: whoever asked once and went on without an answer kept the schema's defaults for the
+/// whole session (a slow start on 2026-12-25: every app in Arabic on a German device), so they
+/// are asked for until the service is there.
+struct Unread {
+    keys: Vec<String>,
+    again: Instant,
+}
+
+impl Unread {
+    fn all() -> Self {
+        let fixed = [AUTOSTART, CLEAN_DOWNLOADS, CLEAN_DAYS]
+            .into_iter()
+            .chain(crate::autoclean::KEYS)
+            .chain(crate::look::KEYS)
+            .map(str::to_owned);
+        Self {
+            keys: Kind::ALL.into_iter().map(Kind::key).chain(fixed).collect(),
+            again: Instant::now(),
         }
     }
-    let keys = [AUTOSTART, CLEAN_DOWNLOADS, CLEAN_DAYS]
-        .into_iter()
-        .chain(crate::autoclean::KEYS)
-        .chain(crate::look::KEYS);
-    for key in keys {
-        let key = key.to_owned();
-        if let Ok(reply) = client.call(&Get { key: key.clone() }, RETRY) {
-            if let Some(value) = reply.value {
-                launcher.follow_setting(&key, &value);
+
+    /// Reads what is left into the launcher; `true` once nothing is. A setting the service does
+    /// not give the launcher keeps the schema's default.
+    fn read(&mut self, client: &Client, launcher: &Launcher) -> bool {
+        while let Some(key) = self.keys.last().cloned() {
+            if Instant::now() < self.again {
+                return false;
             }
+            match client.call(&Get { key: key.clone() }, RETRY) {
+                Ok(reply) => {
+                    if let Some(value) = reply.value {
+                        launcher.follow_setting(&key, &value);
+                    }
+                }
+                Err(BusError::Remote(code)) if code != ErrorCode::UnknownService => {}
+                Err(_) => {
+                    self.again = Instant::now() + RETRY;
+                    return false;
+                }
+            }
+            self.keys.pop();
         }
+        true
     }
 }
 
@@ -173,13 +196,14 @@ pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycl
         // (first the topics: a change while the values are read is not lost)
         let changed = client.subscribe::<Changed>().ok();
         let values = client.subscribe::<PersonValues>().ok();
-        read_start(&client, &launcher);
+        let mut unread = Unread::all();
         let sessions = client.subscribe::<SessionState>().ok();
         let users = client.subscribe::<LocalUsers>().ok();
         let mut reports = Reports::follow(&client, &launcher);
         front.values = None;
         let mut uids: BTreeMap<String, u32> = BTreeMap::new();
         while !lifecycle.is_stopping() {
+            let read = unread.read(&client, &launcher);
             // whose values these are is said after the last change: read before the changes,
             // so that every one of them is taken when it counts
             let alive = drain(&values, |v| front.values = v.user);
@@ -192,7 +216,9 @@ pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycl
             if !alive {
                 break;
             }
-            front.work(&launcher, &uids, clock);
+            if read {
+                front.work(&launcher, &uids, clock);
+            }
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }
         if reports.is_some() {

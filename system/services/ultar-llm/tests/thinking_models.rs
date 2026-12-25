@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use ultar_llm::config::Config;
-use ultar_llm::engine::{GenParams, Msg, Session};
+use ultar_llm::engine::{GenParams, Msg, Session, JSON_GBNF};
 use ultar_llm::platform;
 
 /// Was das Modell denkt und was es antwortet.
@@ -399,6 +399,49 @@ fn thoughts_of_every_family_stay_out_of_the_answer_and_can_be_left_out() {
         assert_eq!(answer, ANSWER, "{}: {at_once:?} {raw:?}", f.name);
         assert!(fast < slow, "{}: {fast} statt {slow} Token", f.name);
     }
+}
+
+/// Ein kleines Modell meint `"args":{}`, schreibt `{"` und dann `}}` (Qwen3 1.7B, 25.12.2026: Es redete im Schlüssel
+/// weiter, bis der Platz der Antwort voll war). Dort steht jetzt keine Klammer: Es nimmt, was ihm als Nächstes
+/// einfällt, und das Objekt geht zu Ende.
+#[test]
+fn a_key_takes_no_bracket_and_the_object_ends() {
+    const OPEN: &str = r#"{"tool":"tasks","args":{""#;
+    const REST: &str = r#"":""}}"#;
+    let family = Family {
+        name: "schluessel",
+        template: FAMILIES[0].template,
+        marks: FAMILIES[0].marks,
+        words: &[OPEN, "}}", REST],
+        follows: &[
+            ("[/INST]", OPEN),
+            (OPEN, "}}"),
+            ("}}", "}}"),
+            (REST, "</s>"),
+        ],
+        // (der zweite Einfall: `</s>` stand nie davor)
+        later: &[(OPEN, "</s>", REST)],
+    };
+    let mut loaded = load(&family, "json");
+    let s = loaded.session.as_mut();
+    let prompt = s.chat_prompt(&[Msg::text("user", "?")], false).unwrap();
+    let p = GenParams {
+        max_tokens: 40,
+        temperature: 0.0,
+        repeat_penalty: 1.0,
+        grammar: Some(JSON_GBNF.to_owned()),
+        ..GenParams::default()
+    };
+    let mut text = String::new();
+    let mut take = |piece: &str| {
+        text.push_str(piece);
+        true
+    };
+    let stats = s.generate(&prompt, &p, &mut take).unwrap();
+    assert_eq!(
+        (stats.finish.as_str(), text),
+        ("stop", format!("{OPEN}{REST}"))
+    );
 }
 
 /// Gemma 4 steht nicht in der Liste der Vorlagen von llama.cpp: Ohne eigene Regel bekam es ein

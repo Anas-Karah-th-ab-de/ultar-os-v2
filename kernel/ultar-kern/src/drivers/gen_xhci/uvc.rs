@@ -258,9 +258,13 @@ fn start(hc: &mut Hc, id: u64) -> Result<(), CamError> {
     Ok(())
 }
 
-/// VS_PROBE (set, get) and VS_COMMIT: returns the payload size per interval the camera needs.
+/// VS_PROBE (set, get) and VS_COMMIT: returns the payload size per interval the camera needs. Before that alternate setting 0
+/// is selected, though it is the one there is: some cameras refuse every video request until they got a SET_INTERFACE (the
+/// XBox Live Vision Cam, everything built with TinyUSB). Whether they take it does not matter: one with a single setting
+/// may refuse it.
 fn negotiate(hc: &mut Hc, slot: u32, l: &Layout) -> Option<usize> {
     let buf = dma_alloc(hc.dma, 1)?;
+    _ = hc.control(slot, 0x01, 11, 0, l.vs as u16, 0, 0);
     let len = probe_len(l.uvc);
     let p = probe(len, l.format, l.frame.0);
     let wr = |hc: &mut Hc, cs: u16| {

@@ -66,9 +66,13 @@ ihn nur ein Programm mit `ocr.read` in seiner Busregel; gespeichert und protokol
 | Schritt | Was geschieht | Code |
 |---|---|---|
 | Zeilen finden | Ein Modell zeigt, wo Text steht. Jede Zeile wird gelesen, wie sie liegt: schräg, auf der Seite, auf dem Kopf | `find.rs`, `lay.rs` |
-| Lesen | ein Modell für Arabisch, eines für lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `read.rs` |
-| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen. Punkte, Doppelpunkte und Nullen zwischen arabisch-indischen Ziffern erkennt der Dienst an der Form der Tinte. Die Ziffern bleiben, wie sie dastehen | `numbers.rs`, `signs.rs` |
+| Lesen | Jede Zeile wird dicht an ihrer Schrift ausgeschnitten, sonst fallen dünne Buchstaben zusammen. Ein Modell liest Arabisch, eines lateinische Zeilen mit ß und Akzenten (PP-OCRv5, Herkunft in `ocr/README.md`) | `ink.rs`, `read.rs` |
+| Zahlen in arabischen Zeilen | Jede Zahl wird ausgeschnitten und von beiden Modellen noch einmal gelesen, die Wörter daneben ohne sie. Welche Zeichen und Nullen zwischen arabisch-indischen Ziffern stehen, zeigt die Form der Tinte; passt die Zahl nicht dazu, wird Ziffer für Ziffer gelesen. Die Ziffern bleiben, wie sie dastehen | `gaps.rs`, `cut.rs`, `numbers.rs`, `signs.rs` |
 | Antwort | je Zeile Text, Ort, Drehung, Sicherheit und der Platz jedes Zeichens | `ultar_bus::messages::ocr` |
+
+Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, jede dritte Seite klein und körnig (Linux, echte Modelle,
+25.12.2026): 298 ohne Fehler, 288, wenn alle Ziffern arabisch-indisch sind. Eine ٠ allein zwischen zwei Wörtern ist nur ein Punkt und
+geht verloren.
 
 Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
 
@@ -114,12 +118,13 @@ Gemessen wird mit `modelltest` im JSON-Modus, wie der Helfer fragt; richtig hei�
 |---|---|---|---|---|---|
 | Qwen3.6 35B-A3B Q4_K_XL | 22,9 GB | Grafik | 36 von 36 in zwei Läufen | 54 von 56 | 3–7 s |
 | Ministral 3 3B Q4_K_M | 2,1 GB | 4,6 GB | 18 (6 von 6 · 6 von 6 · 6 von 6) | 26 (8 von 10 · 8 von 8 · 10 von 10) | 13–17 s |
-| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | nicht zu Ende | 16 s |
+| Qwen3 1,7B Q4_K_M | 1,1 GB | 2,9 GB | 15 (6 von 6 · 3 von 6 · 6 von 6) | 23 (8 von 10 · 7 von 8 · 8 von 10) | 16–25 s |
 | Qwen2.5 0,5B Q4_K_M | 0,4 GB | – | 9 | – | 19 s |
 
-Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2, 4 Fäden neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
-große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026. Bei den schwereren Anfragen verlor sich Qwen3 1,7B in langen Ketten von
-Schritten; neben den Bauten lief dabei die Zeit ab.
+Die beiden kleinen: G1 unter Linux, Prozessor mit AVX2 neben anderen Bauten, 25.12.2026; Speicher mit 8192 Token Kontext. Das
+große: Grafikeinheit, 14.12.2026. Qwen2.5: 02.12.2026. In vier von 28 schwereren Anfragen schrieb Qwen3 1,7B im Schlüssel eines
+JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel erlauben Grammatik (`JSON_GBNF`) und Wächter
+(`guide.rs`) deshalb keine Klammern mehr; mit dieser Regel sind es 23.
 
 - **Arabisch:** Ministral trifft die Werkzeuge besser, schreibt aber holprig, mischt Schriften und gab einmal eine richtige Fundstelle
   falsch wieder. Qwen3 1,7B schreibt sauberer, trifft deutsche Befehle aber nur zur Hälfte. Vorgabe ist Ministral: Ein falsches
@@ -148,8 +153,14 @@ zeichnen. Bis 16 Spalten, also auch beim Erzeugen, bleibt es bei den Kernen je S
 | Qwen4 35B-A3B, Prompt mit 512 Token | 60 Token/s | 209 Token/s |
 | Fehler der Logits gegen die CPU-Referenz (`gcheck --kv32`): Qwen3.6 mit 767, Qwen4 mit 128 Token | 1,2e-6, 1,3e-6 | 1,3e-6, 1,3e-6 |
 
-Bei Qwen4 lagen breite und schmale Blöcke nach 767 Token um höchstens 3,8 % des größten Logits auseinander; das wahrscheinlichste
-Token war in 8 von 8 Schritten gleich, ebenso 48 erzeugte Token, mit und ohne Vorhersage.
+Mit 4044 Token liest Qwen3.6 230 statt 61 Token/s (17,6 statt 66 s), Qwen4 146 statt 40. Je 48 erzeugte Token waren bei beiden
+gleich, breit und schmal, mit und ohne Vorhersage.
+
+**Qwen4, wo zwei Experten gleichauf liegen:** Im Prüftext trennt am 379. Token in Schicht 13 den letzten gewählten vom ersten nicht
+gewählten Experten 4,5e-7 der Wahrscheinlichkeit, weniger als die Rundung. Breite Blöcke mischen die Ströme (HC) in einem eigenen
+Schritt, runden dabei anders und wählen dort den anderen. Bis zum 378. Token sind breit und schmal auf 1,4e-6 gleich, danach liegen
+sie bis zu 16 % des größten Logits auseinander, das wahrscheinlichste Token ist in 54 von 56 Schritten dasselbe. Schmale Blöcke mit
+getrenntem Mischen (`ULTAR_HCMIX_OFF=1`) geben genau die Werte der breiten: Es ist die Rundung, kein Fehler der breiten Kerne.
 
 **Zwei bis fünf Spalten** (der Prüfschritt der Vorhersage, 5.1g c2): Mit denselben Kernen gewinnt nur eine der drei großen
 Q8_0-Matrizen je Schicht (`qkv`, 4 % bei zwei, 50–63 % bei fünf Spalten), `ssm_out` und der geteilte Experte werden langsamer.

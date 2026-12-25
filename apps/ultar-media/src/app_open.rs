@@ -61,7 +61,9 @@ impl MediaApp {
         }
         self.subs.tracks = opened.tracks;
         let film = files::is_matroska_name(&place.name).then(|| opened.source.clone());
-        self.subs.searches.extend(Inside::look(opened.pictures, film));
+        self.subs
+            .searches
+            .extend(Inside::look(opened.pictures, film));
         let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
         // a saved list goes on while its files play, also those of folders below it
         let entry = self.listing.entry(place);

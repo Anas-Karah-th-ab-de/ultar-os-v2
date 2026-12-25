@@ -321,7 +321,7 @@ Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 - Markieren: Text auswählen, dann „Markieren“ (gelb hinterlegt).
-- Schwärzen: „Schwärzen“, Wörter antippen oder einen Bereich aufziehen, noch einmal „Schwärzen“ und bestätigen. Der Inhalt ist dann aus dem Dokument entfernt, nicht nur verdeckt, auch aus früheren Fassungen. Links, Notizen und Formularfelder dieser Seiten gehen mit. Bis zum Speichern holt Strg+Z ihn zurück, danach nichts mehr.
+- Schwärzen: „Schwärzen“, Wörter antippen oder einen Bereich aufziehen, noch einmal „Schwärzen“ und bestätigen. Der Inhalt ist dann aus dem Dokument entfernt, nicht nur verdeckt, auch aus früheren Fassungen. Links, Notizen und Formularfelder dieser Seiten gehen mit, bei gescannten Seiten auch der erkannte Text; „Text erkennen“ liest sie danach neu. Bis zum Speichern holt Strg+Z ihn zurück, danach nichts mehr.
 - Notiz: „Notiz“, auf die Stelle tippen, Text schreiben; ein Tipp auf eine Notiz zeigt sie.
 - Unterschreiben: mit Maus oder Finger auf der Seite zeichnen, dann „Fertig“ oder „Verwerfen“.
 - Verschieben: eine Zeichnung, Notiz oder einen Stempel anklicken und ziehen; an den Ecken wird sie größer oder kleiner. Am Handy zuerst antippen, dann ziehen. Mit der Tastatur: „Nächstes Element“, dann Pfeiltasten (mit Umschalt fein), + und −, Entf löscht, Esc lässt los.

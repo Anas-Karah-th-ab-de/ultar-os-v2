@@ -241,11 +241,16 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     }
 }
 
+/// The code as typed: with the gap it is shown with ("482 913") and in the digits of the
+/// person's keyboard.
+fn typed_code(field: &str) -> String {
+    let code = ultar_i18n::numbers::to_western_digits(field);
+    code.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
 fn join(c: &mut Ctl<'_>) -> Outcome {
-    let code: String = fields(c)
-        .first()
-        .map(|f| f.trim().to_owned())
-        .unwrap_or_default();
+    let code = fields(c).first().map(|f| typed_code(f));
+    let code = code.unwrap_or_default();
     let digits = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
     let Some(device) = c.state.status.mesh.join.clone().filter(|_| digits) else {
         let wrong = ultar_bus::Text::key("app.settings.mesh.error.digits");
