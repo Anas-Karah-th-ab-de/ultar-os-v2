@@ -67,10 +67,14 @@ def check(ok, what):
 try:
     if not until(rb"ultar-kern[^\n>]*> ", 90):
         sys.exit("FAIL  EINGABE-WARTEN (no prompt)")
+    if STANDS or os.environ.get("LAST") == "1":  # (the kernel's own console starts nothing beside something else)
+        say("/bin/busybox sh")
+        if not until(rb"ultar\$ ", 30):
+            sys.exit("FAIL  EINGABE-WARTEN (no shell)")
     if os.environ.get("LAST") == "1":
         for _ in range(int(smp)):
-            say("/bin/busybox sh -c 'while :; do :; done' &")
-            until(rb"ultar-kern[^\n>]*> ", 10)
+            say("while :; do :; done &")
+            until(rb"ultar\$ ", 10)
     host = socket.create_server(("127.0.0.1", 0))
     host.settimeout(30)
     say(f"/bin/weckziel eingabe 90 {host.getsockname()[1]} &" if STANDS else "/bin/weckziel eingabe 60")
