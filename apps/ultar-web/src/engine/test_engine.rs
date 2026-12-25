@@ -84,9 +84,8 @@ pub struct TestEngine {
     homes: bool,
 }
 
-/// The days a certificate of the tests counts from and until (seconds since 1970): 1 January 2024
-/// and 1 January 2100. One that has expired ends on the first, one that does not count yet begins
-/// on the second.
+/// The days a certificate of the tests counts from and until (1 January 2024 and 2100, in seconds
+/// since 1970). One that has expired ends on the first, one of the future begins on the second.
 pub const CERTIFICATE_DAYS: (i64, i64) = (1_704_067_200, 4_102_444_800);
 
 /// The colour a test page of `url` shows (BGRX bytes): a hash of the address.
@@ -263,8 +262,7 @@ impl TestEngine {
         self.scripted_requests(tab, &url, host);
     }
 
-    /// The tab is on its way to `url`, and then stays where it was: these `faults` are wrong with
-    /// the certificate of its site.
+    /// The tab asks for `url` and stays where it was: the certificate there has these `faults`.
     fn refuse(&mut self, tab: TabId, url: &str, faults: u8) {
         let (from, until) = CERTIFICATE_DAYS;
         let certificate = BadCertificate {
@@ -272,15 +270,13 @@ impl TestEngine {
             from: if faults & 4 == 0 { from } else { until },
             until: if faults & 8 == 0 { until } else { from },
         };
-        let can_back = self.tabs.get(&tab).is_some_and(|t| !t.history.is_empty());
-        let url = url.to_owned();
+        let (url, secure, can_forward) = (url.to_owned(), false, false);
         self.events.push_back(EngineEvent::Navigated {
             tab,
             url: url.clone(),
-            can_back,
-            can_forward: false,
+            can_back: self.tabs.get(&tab).is_some_and(|t| !t.history.is_empty()),
+            can_forward,
         });
-        let secure = false;
         self.events.push_back(EngineEvent::Security { tab, secure });
         self.events.push_back(EngineEvent::BadCertificate {
             tab,
