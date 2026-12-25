@@ -14,7 +14,7 @@ pub enum Answer {
     /// The service could not (no device, unsupported, busy, refused): the shell says so.
     NotDone,
     /// `audio.outputs`: (id, name, active).
-    Outputs(Vec<(String, String, bool)>),
+    Outputs(Vec<ultar_bus::messages::audio::Output>),
     /// `calendar.day`: the events.
     Day(Vec<DayEvent>),
     /// `capture.screenshot`: saved (the file's path).

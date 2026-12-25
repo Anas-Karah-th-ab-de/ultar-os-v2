@@ -7,6 +7,7 @@
 //!   configuration descriptor and choosing a format and alternate setting ([`desc`]), how many
 //!   frames each isochronous packet carries ([`pace`]), and the conversion between the card's
 //!   format and what the system's sound nodes speak: 48 kHz, 16 bit, stereo ([`conv`]);
+//! * and who the card says it is ([`who`]);
 //! * the kernel module (`kernel/ultar-kern/src/drivers/gen_xhci/uac.rs`): endpoints, transfers
 //!   and the node `/dev/ultar/pcm-usb<N>`.
 //!
@@ -26,6 +27,7 @@ pub mod conv;
 pub mod desc;
 pub mod pace;
 pub mod v2;
+pub mod who;
 
 /// The sample rate of the system's sound nodes.
 pub const SYSTEM_RATE: u32 = 48_000;

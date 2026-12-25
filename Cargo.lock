@@ -9806,6 +9806,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal",
  "ultar-hal-linux",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -10468,6 +10469,10 @@ version = "0.9.10"
 dependencies = [
  "cc",
 ]
+
+[[package]]
+name = "ultar-hda"
+version = "0.1.0"
 
 [[package]]
 name = "ultar-i18n"
@@ -11481,6 +11486,7 @@ name = "ultar-tontreiber"
 version = "0.9.10"
 dependencies = [
  "ultar-hal-pci",
+ "ultar-hda",
 ]
 
 [[package]]

@@ -93,6 +93,14 @@ Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gesp
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
+Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
+Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
+Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
+gibt es die Datei nicht, weil sie Seriennummern nennt. Die Wahl und die Lautstärke gehören dem Gerät, nicht der Buchse: Kennung und Seriennummer
+machen es wieder erkennbar, bei Geräten ohne Seriennummer dazu der Anschluss. Den Text setzt `ultar_i18n::sound::sound_name` in der Sprache der
+Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c). Beleg: QEMU/KVM, 25.12.2026
+(Tore USB-TON-E2E, TON-TREIBER, USB-TREIBER); am Gerät offen.
+
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
@@ -169,7 +177,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
-| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

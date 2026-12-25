@@ -24,4 +24,5 @@ ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 ultar-audio-stream = { path = "../../core/ultar-audio-stream" }
 
 [dev-dependencies]
+ultar-i18n = { path = "../../core/ultar-i18n" }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

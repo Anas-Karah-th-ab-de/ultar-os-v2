@@ -33,6 +33,9 @@ pub const RETRY_MS: u64 = 1_000;
 /// arrive on separate subscriptions, and a provisional change must never
 /// reach the compositor as a final one.
 pub const COMPANION_MS: u64 = 200;
+/// How long an announcement of another value is taken for one from before this service set the
+/// setting itself, when its own is not announced.
+pub const OWN_MS: u64 = 2_000;
 
 /// The ports of one step.
 pub struct Ports<'a> {
@@ -67,6 +70,12 @@ struct Kept {
     untouched: BTreeSet<String>,
     /// The colour profiles there are.
     profiles: Vec<String>,
+    /// What this service set and was not announced yet, and until when it waits for that. The
+    /// settings service announces the defaults of a display that is new to it; what was set
+    /// meanwhile comes after them (a monitor flashed to a brightness nobody had chosen).
+    own: BTreeMap<String, (SettingValue, u64)>,
+    /// The time of the last step (ms).
+    clock: u64,
 }
 
 /// The state.
@@ -142,8 +151,13 @@ impl Core {
 
     /// Sets a display setting on the service's own account; `true` when it holds.
     pub fn put(&mut self, key: &str, value: SettingValue, ports: &Ports<'_>) -> bool {
-        let done = self.raw(key) == Some(&value) || ports.settings.set(key, value.clone()).is_ok();
+        let known = self.raw(key) == Some(&value);
+        let done = known || ports.settings.set(key, value.clone()).is_ok();
         if done {
+            if !known {
+                let own = (value.clone(), self.kept.clock + OWN_MS);
+                self.kept.own.insert(key.to_owned(), own);
+            }
             self.kept.untouched.remove(key);
             self.on_changed(key, value);
         }
@@ -192,10 +206,22 @@ impl Core {
         }
     }
 
+    /// Whether `value` was announced before what this service set itself.
+    fn older(&mut self, key: &str, value: &SettingValue, now: u64) -> bool {
+        let Some((own, until)) = self.kept.own.get(key) else {
+            return false;
+        };
+        let older = own != value && now < *until;
+        if !older {
+            self.kept.own.remove(key);
+        }
+        older
+    }
+
     /// `settings.changed` as announced on the bus: the value, and a short
     /// wait for the event that says whether it is provisional.
     pub fn on_announced(&mut self, key: &str, value: SettingValue, now: u64) {
-        if followed(key) {
+        if followed(key) && !self.older(key, &value, now) {
             self.kept.untouched.remove(key);
             self.on_changed(key, value);
             self.awaiting.insert(key.to_owned(), now + COMPANION_MS);
@@ -282,6 +308,7 @@ impl Core {
 
     /// Brings settings and compositor in line after a batch of events.
     pub fn settle(&mut self, now: u64, ports: &Ports<'_>) {
+        self.kept.clock = now;
         if self.retry_at.is_some_and(|t| t > now) {
             return;
         }

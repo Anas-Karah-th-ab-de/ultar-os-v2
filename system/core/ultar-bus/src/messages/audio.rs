@@ -2,7 +2,7 @@
 //!
 //! On a device without sound card the state says `present: false` and every change
 //! answers [`AudioOutcome::NoDevice`] – the shell shows "no sound device", never a
-//! working slider. Names of outputs are data from the driver, not interface text.
+//! working slider. What a device is called: [`DeviceName`].
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
@@ -19,8 +19,8 @@ pub struct AudioState {
     pub volume_percent: u8,
     /// Muted.
     pub muted: bool,
-    /// Name of the output in use (empty without device).
-    pub output_name: String,
+    /// What the output in use is called.
+    pub output: DeviceName,
     /// Id of the output in use.
     pub output_id: Option<String>,
     /// The output has a volume control (some have only a switch).
@@ -30,10 +30,10 @@ pub struct AudioState {
 /// One output.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Output {
-    /// Stable id.
+    /// Its id: the same for the same device, wherever and whenever it is plugged in.
     pub id: String,
-    /// Name from the driver.
-    pub name: String,
+    /// What it is called.
+    pub name: DeviceName,
     /// In use.
     pub active: bool,
 }
@@ -79,6 +79,8 @@ pub struct Inputs {}
 pub struct InputsReply {
     /// The microphones.
     pub inputs: Vec<Output>,
+    /// Nobody chose the one in use (or the chosen one is not there): the service did.
+    pub automatic: bool,
 }
 
 /// `audio.set_input` – record from another microphone, whatever the output is.
@@ -150,21 +152,22 @@ impl AudioStreams {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
+/// The messages in which a device is called by [`DeviceName`] since version 2.
+macro_rules! version_two {
+    ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 2; } )* };
+}
 version_one!(
     AudioStreams,
     MicState,
-    AudioState,
-    Output,
     SetVolume,
     SetMute,
     Outputs,
-    OutputsReply,
     SetOutput,
     Inputs,
-    InputsReply,
     SetInput,
     AudioReply
 );
+version_two!(AudioState, Output, OutputsReply, InputsReply);
 
 impl Topic for AudioState {
     const TOPIC: &'static str = "audio.state";
@@ -202,6 +205,9 @@ call!(SetInput, "set_input", AudioReply);
 #[path = "audio_more.rs"]
 mod more;
 pub use more::*;
+#[path = "audio_names.rs"]
+mod names;
+pub use names::*;
 #[path = "audio_routes.rs"]
 mod routes;
 pub use routes::*;
@@ -217,7 +223,7 @@ mod tests {
             present: true,
             volume_percent: 40,
             muted: false,
-            output_name: "HDA Intel PCH".into(),
+            output: DeviceName::called("HDA Intel PCH"),
             output_id: Some("card0".into()),
             has_volume: true,
         };
@@ -225,7 +231,7 @@ mod tests {
         let o = OutputsReply {
             outputs: vec![Output {
                 id: "card0".into(),
-                name: "x".into(),
+                name: DeviceKind::Speakers.into(),
                 active: true,
             }],
         };

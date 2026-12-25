@@ -4,7 +4,8 @@
 //!
 //! Nothing is said of an end that was wanted: the person closed the app or left (the launcher
 //! asked it to end then), it ended with code 0, or somebody sent it `SIGTERM`. What the person
-//! closed by its window the launcher knows from the shell ([`crate::windows`]).
+//! closed by its window the launcher knows from the shell ([`crate::windows`]). Nor of an app that
+//! refused a file and told them why itself ([`EXIT_TOLD`]).
 
 use crate::appid::AppId;
 use crate::error::LaunchError;
@@ -13,7 +14,7 @@ use crate::launcher::{lock, Launcher};
 use crate::windows::Fate;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{Exit, Role};
+use ultar_bus::messages::launcher::{Exit, Role, EXIT_TOLD};
 use ultar_bus::messages::notify::{Action, Body, Category, Post, Urgency, OPEN_APP};
 use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::{Text, TextArg};
@@ -70,10 +71,12 @@ impl Word {
     }
 }
 
-/// Whether an app that ended like this fell: not one that is done, nor one that did what
-/// `SIGTERM` asks for (143: said by the program around it).
-fn fell(exit: Exit) -> bool {
-    !matches!(exit, Exit::Code(0 | 143) | Exit::Signal(15))
+/// Whether `app`, which ended like this, fell: not one that is done, nor one that did what
+/// `SIGTERM` asks for (143: said by the program around it), nor one of the system that told the
+/// person itself why it goes. (To a program of another system that number means nothing.)
+fn fell(app: &AppId, exit: Exit) -> bool {
+    let told = exit == Exit::Code(EXIT_TOLD.into()) && !app.as_str().starts_with("foreign.");
+    !told && !matches!(exit, Exit::Code(0 | 143) | Exit::Signal(15))
 }
 
 /// Whether `app`, which was in use, crashed. A program for Windows says with its code whatever
@@ -116,7 +119,7 @@ impl Launcher {
 
     /// The app of `key` ended as `exit` says after it `ran`, and nobody had asked it to.
     pub(crate) fn ended_by_itself(self: &Arc<Self>, key: &Key, exit: Exit, ran: Duration) {
-        if key.1 != Role::Ui || !fell(exit) {
+        if key.1 != Role::Ui || !fell(&key.0, exit) {
             return;
         }
         let ended = Instant::now();

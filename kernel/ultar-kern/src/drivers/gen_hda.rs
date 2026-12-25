@@ -14,6 +14,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
+use ultar_hda::pins;
 use ultar_ringe::richtung::Dirs;
 
 mod befehle;
@@ -48,6 +49,8 @@ struct Hda {
     dac: u8,
     pin: u8,
     name: String,
+    /// What is behind the two pins (`ultar_hda::pins`).
+    wo: (&'static str, &'static str),
     /// Output ring for programs (first pages of `buf`, same buffer list).
     out: Ring,
     /// Input ring and its ADC, if the codec has a way in.
@@ -293,7 +296,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, ringe, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
+        let h = Hda { m, ringe, codec: 0, dac: 0, pin: 0, name: String::new(), wo: ("", ""), out, inn, adc: None, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -347,12 +350,14 @@ impl Hda {
                 Ok((pin, dac, kennung)) => {
                     self.pin = pin;
                     self.dac = dac;
+                    self.wo.0 = pins::out_word(self.cmd(pin, 0xF_1C00).unwrap_or(u32::MAX));
                     self.name = format!("Codec {c} {:04x}:{:04x}", kennung >> 16, kennung & 0xffff);
                     crate::kprintln!("[hda] {}: Ausgang Pin {pin} ← DAC {dac}, 48 kHz 16 Bit Stereo ({iss} Ein-/{oss} Ausgabeströme)", self.name);
                     if self.inn.is_some() {
                         match self.afg().and_then(|fg| self.ein_einrichten(fg)) {
                             Some((adc, ein)) => {
                                 self.adc = Some(adc);
+                                self.wo.1 = pins::in_word(self.cmd(ein, 0xF_1C00).unwrap_or(u32::MAX));
                                 crate::kprintln!("[hda] {}: Eingang Pin {ein} → ADC {adc}", self.name);
                             }
                             None => crate::kprintln!("[hda] {}: kein Eingang (Mikrofon/Line-In) gefunden", self.name),
@@ -465,6 +470,12 @@ pub fn pcm_position() -> Option<Position> {
 /// Whether a sound card is there (the node exists).
 pub fn pcm_present() -> bool {
     HDA.lock().is_some() || super::gen_ac97::pcm_present()
+}
+
+/// The card for `/proc/ultar/ton`: whether it records, what is behind its pins (`None`: no card).
+pub fn about() -> Option<(bool, String)> {
+    let hda = HDA.lock().as_ref().map(|h| (h.adc.is_some(), format!("ausgang={}\neingang={}\n", h.wo.0, h.wo.1)));
+    hda.or_else(|| super::gen_ac97::pcm_present().then(|| (true, String::new())))
 }
 
 /// Beschreibung der Tonausgabe (für `ton` ohne Angaben und die Geräteliste)
