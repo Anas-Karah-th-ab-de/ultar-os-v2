@@ -274,8 +274,8 @@ pub enum Wait {
     Sleep(u64),
     Vfork(u64),
     /// Futex: worauf gewartet wird (`paging/cow.rs`), Frist in ms (0 = keine), Stand von [`futex_wakes`]
-    /// vor dem Blick auf das Wort
-    Futex(crate::paging::FutexKey, u64, u64),
+    /// vor dem Blick auf das Wort, und die Bits, von denen ein Weckruf eines nennen muss
+    Futex(crate::paging::FutexKey, u64, u64, u32),
     /// A blocking read, write, accept or connect: until what it saw before it looked moves (`waitkey`)
     Net(crate::waitkey::Seen),
     /// sigsuspend/pause: bis ein Signal kommt
@@ -1658,7 +1658,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 Wait::Input => input,
                 Wait::Sleep(t) | Wait::Brake(t) => now >= t,
                 Wait::Pipe => true,
-                Wait::Futex(_, t, _) => {
+                Wait::Futex(_, t, ..) => {
                     if t != 0 && now >= t {
                         p.frame.rax = (-110i64) as u64;
                         true
@@ -1875,7 +1875,7 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
             match state {
                 // a wake call since this thread looked at the word (of another process that shares it):
                 // it may have been the one it is about to wait for
-                Some(State::Blocked(Wait::Futex(key, _, seen))) if seen != futex_wakes(key) => p.make_ready(),
+                Some(State::Blocked(Wait::Futex(key, _, seen, _))) if seen != futex_wakes(key) => p.make_ready(),
                 Some(State::Blocked(w)) => {
                     p.state = State::Blocked(w);
                     p.again = w.again();
@@ -2009,7 +2009,7 @@ pub fn exit_thread(status: i32, group: bool) -> ! {
                     // (never refused: who waits for the thread's end would wait for ever)
                     crate::heap::undo(|| write_user(sp, ct, &0u32.to_le_bytes()));
                     if let Some((key, _)) = sp.futex(ct) {
-                        futex_wake_locked(&mut ps, key, 1);
+                        futex_wake_for(&mut ps, key, 1, u32::MAX);
                     }
                 }
             }
@@ -2074,16 +2074,16 @@ pub fn futex_wakes(key: crate::paging::FutexKey) -> u64 {
     FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].load(Ordering::SeqCst)
 }
 
-/// bis zu `n` Fäden wecken, die auf die Futex `key` warten
-pub fn futex_wake_locked(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64) -> u64 {
+/// bis zu `n` Fäden wecken, die auf die Futex `key` und eines der Bits von `mask` warten
+pub fn futex_wake_for(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, mask: u32) -> u64 {
     FUTEX_WAKES[key.slot(FUTEX_WAKES.len())].fetch_add(1, Ordering::SeqCst);
     let mut k = 0;
     for p in ps.iter_mut() {
         if k >= n {
             break;
         }
-        if let State::Blocked(Wait::Futex(a, ..)) = p.state {
-            if a == key {
+        if let State::Blocked(Wait::Futex(a, _, _, bits)) = p.state {
+            if a == key && bits & mask != 0 {
                 p.make_ready();
                 p.frame.rax = 0;
                 k += 1;
@@ -2091,6 +2091,25 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: 
         }
     }
     k
+}
+
+/// Wakes up to `n` who wait on `key`; up to `more` of the others wait on `to` from now on. How many it reached.
+pub fn futex_requeue(ps: &mut [Box<Proc>], key: crate::paging::FutexKey, n: u64, (to, more): (crate::paging::FutexKey, u64)) -> u64 {
+    // (also for nobody: who has just looked at the word sees that there was a call)
+    let mut reached = futex_wake_for(ps, key, n, u32::MAX);
+    let most = reached + more;
+    for p in ps.iter_mut() {
+        if reached == most {
+            break;
+        }
+        if let State::Blocked(Wait::Futex(a, ..)) = &mut p.state {
+            if *a == key {
+                *a = to;
+                reached += 1;
+            }
+        }
+    }
+    reached
 }
 
 /// Books the time since the last tick on `me`: the end it was told, and whether its group is held.

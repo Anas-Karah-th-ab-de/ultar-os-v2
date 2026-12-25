@@ -15,6 +15,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
+mod futex;
 mod futexop;
 mod pollset;
 mod sigwait;
@@ -598,7 +599,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         35 => sys_sleep(a[0], false),
         39 => Res::Val(with(|p| shown(p, p.tgid)).unwrap_or(0)),
         186 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
-        202 => sys_futex(a[0], a[1], a[2], a[3], (a[4], a[5])),
+        202 => futex::sys_futex(a),
         204 => {
             let (on, _) = crate::apic::cpu_count();
             let mask: u64 = if on >= 64 { u64::MAX } else { (1u64 << on) - 1 };
@@ -4997,72 +4998,6 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
         block(f, Wait::Vfork(pid), false, seen);
     }
     seen
-}
-
-/// (`second`: the word and what to do there, for the one call that takes two)
-fn sys_futex(addr: u64, op: u64, val: u64, timeout: u64, second: (u64, u64)) -> Res {
-    let cmd = op & 0x7f;
-    // (as Linux; a word across the end of its page would be read from the frame behind it, whoever has that)
-    if addr & 3 != 0 {
-        return Res::Val(-EINVAL);
-    }
-    let Some((key, pa)) = with(|p| p.space().futex(addr)).flatten() else { return Res::Val(-EFAULT) };
-    match cmd {
-        0 | 9 => {
-            // before the look at the word (`proc::switch_out`)
-            let seen = proc::futex_wakes(key);
-            // SAFETY: `pa` is the caller's own mapped page holding the futex word (translate above), aligned u32.
-            let cur = unsafe { core::ptr::read_volatile(pa as *const u32) };
-            if cur != val as u32 {
-                return Res::Val(-11);
-            }
-            let deadline = if timeout != 0 {
-                match get(timeout, 16) {
-                    Some(b) => {
-                        let ms = timespec_ms(&b);
-                        if cmd == 9 {
-                            // absolute Zeit (CLOCK_MONOTONIC bzw. REALTIME)
-                            let now = now_ns(if op & 256 != 0 { 0 } else { 1 }) / 1_000_000;
-                            crate::arch::uptime_ms().saturating_add(ms.saturating_sub(now).max(1))
-                        } else {
-                            crate::arch::uptime_ms().saturating_add(ms.max(1))
-                        }
-                    }
-                    None => 0,
-                }
-            } else {
-                0
-            };
-            Res::BlockWith(Wait::Futex(key, deadline, seen), 0)
-        }
-        1 | 10 => Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, val.max(1)) as i64),
-        3 | 4 => {
-            // REQUEUE: alle wecken (einfach und korrekt, nur weniger effizient)
-            Res::Val(proc::futex_wake_locked(&mut PROCS.lock(), key, u64::MAX) as i64)
-        }
-        5 => Res::Val(futex_wake_op(key, val, timeout, second)),
-        _ => Res::Val(-ENOSYS),
-    }
-}
-
-/// `FUTEX_WAKE_OP` (`futexop.rs`): up to `n` who wait on `key` wake; the word `at` is changed as `op` says, and up to
-/// `most` who wait there wake if what it held asks for it. How many woke.
-fn futex_wake_op(key: crate::paging::FutexKey, n: u64, most: u64, (at, op): (u64, u64)) -> i64 {
-    if at & 3 != 0 {
-        return -EINVAL;
-    }
-    let Some(op) = futexop::Op::read(op as u32) else { return -ENOSYS };
-    // (its own page first, as before every write; then the key of what is there)
-    let there = with(|p| p.space().writable_page(at).and_then(|_| p.space().futex(at))).flatten();
-    let Some((other, pa)) = there else { return -EFAULT };
-    // SAFETY: `pa` is the caller's own page for writing, the word in it is aligned, and nobody else changes the address
-    // space while this call holds its mark (paging/mark.rs). Programs change the word with atomic instructions too.
-    let word = unsafe { core::sync::atomic::AtomicU32::from_ptr(pa as *mut u32) };
-    let mut ps = PROCS.lock();
-    let held = op.change(word);
-    let woken = proc::futex_wake_locked(&mut ps, key, n.max(1));
-    let there = if op.wakes(held) { proc::futex_wake_locked(&mut ps, other, most.max(1)) } else { 0 };
-    (woken + there) as i64
 }
 
 fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
