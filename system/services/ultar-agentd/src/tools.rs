@@ -420,6 +420,11 @@ pub trait Toolbox {
     /// Uses one tool.
     fn run(&self, call: &Call) -> Outcome;
 
+    /// Whether the person told the helper to keep something with a word of `request` in it.
+    fn may_recall(&self, _request: &str) -> bool {
+        false
+    }
+
     /// Tells whoever watches that the request moved on (nobody, unless overridden).
     fn note(&self, _progress: &Progress) {}
 

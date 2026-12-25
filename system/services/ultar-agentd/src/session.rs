@@ -230,6 +230,10 @@ pub(crate) fn with_model(
 ) -> Option<(Text, Vec<Step>)> {
     let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
     let mut turn = Turn::new(limits);
+    let open = |tool: &str| tools::find(tool).is_some_and(|t| limits.closes(t).is_none());
+    if open("recall") && toolbox.may_recall(request) {
+        work.add(planner::KEPT);
+    }
     let mut taken = 0;
     // an answer the planner sent back once
     let mut said: Option<String> = None;

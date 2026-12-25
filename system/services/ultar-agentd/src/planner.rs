@@ -45,22 +45,28 @@ tool does all of it, do the part that can be done, name exactly what stands in t
 next step the person can take. Stay with a no only when doing it would harm someone, and then \
 say why and what you can do instead.";
 
-/// Sent after a plan. Asked to compare its plan with the request first, the real model planned again
-/// and again until the steps were used up (23.12.2026): a plan is followed by a step, always.
+/// Sent after a plan. Asked to compare its plan with the request first, the real model planned
+/// again and again until the steps were used up (23.12.2026): a plan is followed by a step, always.
 pub const GO: &str = "The plan stands. Do not plan again: answer now with the tool of its first \
-step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan is \
-done too.";
+step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan \
+is done too.";
 
 /// Said beside what the Store found: the real model offered to install the app itself, which it
 /// cannot (Gerätelauf 24.12.2026; the helper installs nothing, OFFEN-PLAN 5.5a).
 pub const STORE: &str = "You cannot install an app. Do not offer it: offer to open the app's \
      page in the Store (store_show with its id), where the person installs it.\n";
 
+/// Said beside a request a note has a word of: a small model did not think of the notes, whatever
+/// their tool says about itself (test VM, 25.12.2026).
+pub const KEPT: &str = "(You keep a note that may answer this: look first with recall, about one \
+word of it.)";
+
 /// Said beside the second section of the handbook in one request: asked when a code changes, which
 /// the person had told the helper, a small model looked into the handbook six times (test device,
 /// 25.12.2026).
 pub const HANDBOOK: &str = "The handbook is only about this system. What the person told you to \
-keep is in recall, what stands in their papers in find_documents. Use one of these now, or answer.\n";
+keep is in recall, what stands in their papers in find_documents. Use one of these now, or \
+answer.\n";
 
 /// Sent once when the model asks for the same list of tools again instead of using one.
 pub const HAVE_IT: &str = "You already have this list. Do now what the person asked for, with one \
@@ -74,7 +80,8 @@ else, tell them now that it is done.\n";
 
 /// Sent instead of asking the person again for what they agreed to and what is done; once.
 pub const DONE_ALREADY: &str = "This is already done in this request: the person agreed to it and \
-it worked. Do what is still missing, or tell the person now with {\"say\":\"text\"} that it is done.";
+it worked. Do what is still missing, or tell the person now with {\"say\":\"text\"} that it is \
+done.";
 
 /// Sent when no steps are left.
 pub const CLOSE: &str = "No more tools for this request. Tell the person now with \
