@@ -39,4 +39,4 @@ python3 tools/kern-test/personen.py "$W/vorher.img" "$W/protokoll" "$W" "$PRUEFE
 # the device itself starts on a state from the middle of a change, changes again, and is looked at once more
 lauf "$W/danach.log" "-drive file=$W/mittendrin.img,if=none,id=c,format=raw"
 python3 tools/kern-test/personen.py "$W/mittendrin.img" - "$W" "$PRUEFER" || fail "after the new start"
-echo "ok    PERSONEN: after a power cut at any moment of a change exactly one person's things lie in place, whole (QEMU, NVMe with write cache)"
+echo "ok    PERSONEN: ALLES OK (after a power cut at any moment of a change exactly one person's things lie in place, whole; QEMU, NVMe with write cache)"

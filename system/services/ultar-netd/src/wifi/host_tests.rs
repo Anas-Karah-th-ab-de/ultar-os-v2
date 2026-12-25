@@ -13,6 +13,9 @@ use ultar_hal_netlink::nl80211::{Bss, ConnectParams};
 const TOWER: [u8; 6] = [2, 0, 0, 0, 0, 1];
 const PASSWORD: &str = "abcd-efgh-ijkl";
 
+/// A key as it was set: of whom (`None`: the group), its number, its bytes.
+type Key = (Option<[u8; 6]>, u8, Vec<u8>);
+
 /// The air between the two, and what either driver was told.
 #[derive(Default)]
 pub struct Ether {
@@ -24,8 +27,8 @@ pub struct Ether {
     wants: Option<ConnectParams>,
     /// The phone's driver cannot do WPA3.
     old_phone: bool,
-    phone_keys: Vec<(Option<[u8; 6]>, u8, Vec<u8>)>,
-    tower_keys: Vec<(Option<[u8; 6]>, u8, Vec<u8>)>,
+    phone_keys: Vec<Key>,
+    tower_keys: Vec<Key>,
     phone_open: bool,
     tower_open: Vec<[u8; 6]>,
     guests: Vec<NewGuest>,
@@ -92,7 +95,7 @@ impl Ether {
         }
     }
 
-    fn key(keys: &[(Option<[u8; 6]>, u8, Vec<u8>)], of: Option<[u8; 6]>, i: u8) -> Vec<u8> {
+    fn key(keys: &[Key], of: Option<[u8; 6]>, i: u8) -> Vec<u8> {
         let mut found = keys.iter().rev().filter(|k| k.0 == of && k.1 == i);
         found.next().map(|k| k.2.clone()).unwrap_or_default()
     }
@@ -209,7 +212,7 @@ fn band(channels: &[u8], free: &[u8]) -> Band {
     Band {
         channels: channels.iter().map(one).collect(),
         ht: Some(ht),
-        vht: Some([0xaa; 12]).filter(|_| channels[0] > 14),
+        vht: (channels[0] > 14).then_some([0xaa; 12]),
     }
 }
 

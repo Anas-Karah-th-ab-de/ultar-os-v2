@@ -67,7 +67,7 @@ impl Roam {
 /// Whether `a` is clearly better than an access point at `freq_mhz` heard with `mbm`.
 fn clearly(a: &Seen, freq_mhz: u32, mbm: i32) -> bool {
     let (there, here) = (rank(a.bss.freq_mhz, a.bss.signal_mbm), rank(freq_mhz, mbm));
-    there.0 > here.0 || there.0 == here.0 && there.1 >= here.1 + BETTER_MBM
+    (there.0 && !here.0) || (there.0 == here.0 && there.1 >= here.1 + BETTER_MBM)
 }
 
 impl WifiCore {

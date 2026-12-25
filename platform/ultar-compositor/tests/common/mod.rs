@@ -466,5 +466,10 @@ pub fn assert_snapshot(name: &str, image: &ultar_compositor::pixels::Image) {
         std::fs::read(&path).unwrap_or_else(|_| panic!("missing snapshot {}", path.display()));
     let reference = ultar_ui::snapshot::Image::decode_png(&bytes, &path).unwrap();
     let (differ, _) = snap.diff(&reference);
-    assert_eq!(differ, 0, "{name}: {differ} pixels differ");
+    if differ != 0 {
+        // what was there instead, for the eye
+        let seen = std::env::temp_dir().join(format!("{name}-seen.png"));
+        std::fs::write(&seen, snap.encode_png().unwrap()).unwrap();
+        panic!("{name}: {differ} pixels differ, see {}", seen.display());
+    }
 }
