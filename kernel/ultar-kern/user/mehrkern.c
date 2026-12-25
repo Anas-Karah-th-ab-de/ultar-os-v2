@@ -118,6 +118,8 @@ static int kind(const char *self, int exec) {
   return WIFEXITED(st) ? WEXITSTATUS(st) : -WTERMSIG(st);
 }
 
+static double kleiner(double a, double b) { return a < b ? a : b; }
+
 int main(int argc, char **argv) {
   setvbuf(stdout, 0, _IONBF, 0);
   if (argc > 1 && !strcmp(argv[1], "echo")) { usleep(50000); return 42; }
@@ -128,7 +130,7 @@ int main(int argc, char **argv) {
   // n threads do n times the work: on n cores in about the time of one
   double gewinn = one * n / many;
   // what all looks together can have cost at most: every thread computing from start to end
-  double hoechstens = one + many * n; int blicke = 1;
+  double hoechstens = one + many * n, einer = kleiner(one, many); int blicke = 1;
   // a busy host takes cores away from the machine under test, which only ever makes the gain smaller:
   // the best of a few looks counts; a kernel that keeps threads on one core never gets past x1
   for (int r = 0; r < 5 && gewinn <= 1.0 + (n - 1) * 0.5; r++) {
@@ -136,6 +138,7 @@ int main(int argc, char **argv) {
     sleep(2);
     double o = lauf(1), m = lauf(n);
     hoechstens += o + m * n; blicke++;
+    einer = kleiner(einer, kleiner(o, m));
     if (o * n / m > gewinn) { one = o; many = m; gewinn = o * n / m; }
   }
   printf("MEHRKERN: 1 Faden %.2f s, %d Faeden %.2f s, Gewinn x%.2f (%ld Kerne)\n", one, n, many, gewinn, cpus);
@@ -145,7 +148,10 @@ int main(int argc, char **argv) {
   struct rusage ru; getrusage(RUSAGE_SELF, &ru);
   double cpu = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
   struct timespec ct; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ct);
-  double uhr = ct.tv_sec + ct.tv_nsec / 1e9, soll = one * (n + 1) * blicke;
+  // (`einer`: the work of one thread, held up least – it was never longer at it than the shortest look took. The look with the
+  // best gain can be the one whose single thread a busy host held up: by its time more was due than all threads can have had,
+  // 14.8 s of 10.5 s, 25.12.2026)
+  double uhr = ct.tv_sec + ct.tv_nsec / 1e9, soll = einer * (n + 1) * blicke;
   struct tms tm; times(&tm);
   long stat_u = -1; { FILE *f = fopen("/proc/self/stat", "r"); if (f) { if (fscanf(f, "%*d %*s %*c %*d %*d %*d %*d %*d %*d %*d %*d %*d %*d %ld", &stat_u) != 1) stat_u = -1; fclose(f); } }
   printf("MEHRKERN: Rechenzeit getrusage %.2f s, Uhr %.2f s, times %.2f s, /proc %.2f s (erwartet um %.2f s, hoechstens %.2f s)\n", cpu, uhr, (tm.tms_utime + tm.tms_stime) / 100.0, stat_u / 100.0, soll, hoechstens);

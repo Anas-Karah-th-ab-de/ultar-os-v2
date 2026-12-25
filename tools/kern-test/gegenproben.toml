@@ -997,6 +997,24 @@ neu = """    if online <= 64 {
 rot = 'FAIL  MEHRKERN'
 
 [[probe]]
+tor = ["MEHRKERN"]
+fehler = "the threads of one program run one after the other, on one processor at a time"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)'
+neu = 'busy.iter().any(|b| sp != 0 && b.1 == sp)'
+rot = 'MEHRKERN: FEHLER Rechnen skaliert nicht'
+
+[[probe]]
+tor = ["MEHRKERN"]
+fehler = "the processor time of a program is that of its first thread, the others' is lost"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '        crate::acct::book(&mut self.g, ran, in_kernel);'
+neu = """        if self.pid == self.tgid {
+            crate::acct::book(&mut self.g, ran, in_kernel);
+        }"""
+rot = 'MEHRKERN: FEHLER getrusage'
+
+[[probe]]
 tor = ["LUKS2-Interop"]
 fehler = "every password opens the volume"
 datei = "system/core/ultar-luks/src/keyslot.rs"
