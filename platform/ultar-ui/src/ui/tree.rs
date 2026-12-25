@@ -195,7 +195,10 @@ impl Ui {
                 }
                 let id = self.store(new_node(widget, sizing, None));
                 self.layers.dialogs.push(id);
-                let spec = TextSpec::title(TypeSize::S17).weight(crate::text::Weight::Semibold);
+                // a question is read whole: on a phone it takes a second line
+                let spec = TextSpec::title(TypeSize::S17)
+                    .weight(crate::text::Weight::Semibold)
+                    .overflow(crate::text::Overflow::Wrap);
                 let heading = Text::new(title).spec(spec);
                 let child = self.store(new_node(heading.into(), Sizing::AUTO, Some(id)));
                 self.node_mut(id)?.children.push(child);

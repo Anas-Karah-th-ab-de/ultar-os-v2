@@ -427,3 +427,18 @@ fn a_dialog_keeps_the_space_inside_its_card_with_another_arrangement() {
         }
     }
 }
+
+/// A title longer than a phone is wide stands on two lines instead of being cut at the edge.
+#[test]
+fn the_title_of_a_dialog_wraps_on_a_narrow_surface() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(320.0, 560.0));
+    let root = ui.root();
+    let long = "Pair with a device that is near this one now";
+    let id = ui.add(root, Dialog::new(Label::data(long))).unwrap();
+    ui.add(id, Button::new(Label::key("d"))).unwrap();
+    ui.open_dialog(id).unwrap();
+    let (_, drawn) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut ui));
+    let title = drawn.texts.iter().find(|t| t.text.contains("Pair")).unwrap();
+    assert!(title.lines.len() == 2 && !title.truncated, "{title:?}");
+    assert!(ultar_ui::audit::problems(&drawn).is_empty());
+}
