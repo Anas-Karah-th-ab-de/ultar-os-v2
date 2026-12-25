@@ -185,8 +185,8 @@ fn the_person_hears_of_a_crash_and_not_of_an_app_they_closed() {
     kill_process(good, Signal::KILL).unwrap();
     assert_eq!(rig.told(), said("good", "crashed", "crashed"));
     // the person closes the window, and the app falls over it
-    let closed = rig.opens("closed", "run").unwrap();
-    rig.shows("closed", true);
+    let closed = rig.opens("other", "run").unwrap();
+    rig.shows("other", true);
     kill_process(closed, Signal::KILL).unwrap();
     assert!(rig.posts.recv_timeout(HEARD).is_err(), "it was closed");
 }
