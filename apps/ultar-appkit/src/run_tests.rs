@@ -51,14 +51,8 @@ fn stock_rows_are_kept_moved_and_removed() {
         .unwrap()
         .clone();
     assert_eq!(app.result(&low, Lang::De).as_deref(), Some("1"));
-    for (n, file) in [
-        (0, "Lager - Lagerübersicht.pdf"),
-        (1, "Lager - Artikel.xlsx"),
-    ] {
-        app.act(Act::Document(n), &tr);
-        assert_eq!(app.note, Some(Note::Written(file.into())));
-        assert!(tmp.join("out").join(file).exists());
-    }
+    app.act(Act::Document(0), &tr);
+    assert!(matches!(app.note, Some(Note::Written(_))), "{:?}", app.note);
     app.act(Act::Screen(1), &tr);
     app.code = "400638".into();
     app.act(
@@ -77,26 +71,35 @@ fn stock_rows_are_kept_moved_and_removed() {
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
-/// The VM of the device run, 25 December 2026: an empty stock was worth "-0.00".
+/// The VM of the device run, 25 December 2026: an empty stock was worth "-0.00", its sheet was
+/// called `mein_lager-items-sheet.xlsx`.
 #[test]
-fn an_empty_stock_is_worth_nothing_and_a_file_name_keeps_no_marks() {
+fn an_empty_stock_is_worth_nothing_and_its_files_have_names_people_read() {
+    let tmp = std::env::temp_dir().join(format!("appkit-none-{}", std::process::id()));
     let tr = crate::i18n::translator(Lang::De);
     let mut plan = crate::templates::make("stock", "../Lager: \"Süd\" 2.0", &tr).unwrap();
-    let place = std::env::temp_dir().join("appkit-none");
     let places = Places {
-        data: place.clone(),
-        seed: place,
-        out: None,
+        data: tmp.join("data"),
+        seed: tmp.join("app"),
+        out: Some(tmp.join("out")),
     };
-    let app = App::open(plan.clone(), places.clone());
+    let mut app = App::open(plan.clone(), places.clone());
     let tiles = app.parts().iter().find(|p| p.part == "tiles").unwrap();
     let said: Vec<String> = app.tiles(tiles, Lang::De).into_iter().map(|t| t.1).collect();
     assert_eq!(said, ["0", "0", "0,00"]);
     assert_eq!(data::plain(data::sum(&[], "quantity")), "0");
-    assert_eq!(app.file_name("a/b", "pdf"), "Lager Süd 2 0 - a b.pdf");
+    for (n, file) in [
+        (0, "Lager Süd 2 0 - Lagerübersicht.pdf"),
+        (1, "Lager Süd 2 0 - Artikel.xlsx"),
+    ] {
+        app.act(Act::Document(n), &tr);
+        assert_eq!(app.note, Some(Note::Written(file.into())));
+        assert!(tmp.join("out").join(file).exists());
+    }
     plan.name = "!!".into();
     let unnamed = App::open(plan, places);
-    assert_eq!(unnamed.file_name("Artikel", "xlsx"), "Artikel.xlsx");
+    assert_eq!(unnamed.file_name("a/b", "xlsx"), "a b.xlsx");
+    let _ = std::fs::remove_dir_all(&tmp);
 }
 
 #[test]
