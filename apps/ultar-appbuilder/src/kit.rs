@@ -111,6 +111,9 @@ fn ways(p: &Plan) -> (String, &'static str) {
 pub fn manifest(id: &str, version: &str, p: &Plan) -> String {
     let word = id.rsplit('.').next().unwrap_or(id);
     let (bus, camera) = ways(p);
+    // the person's own word, the same in every language: the launcher's questions name the app so
+    let shown: String = p.name.chars().filter(|c| !c.is_control()).collect();
+    let shown = toml::Value::String(shown);
     format!(
         r#"# An app made with the App-Builder from the kit (ultar-appkit): its plan is payload/app.uapp,
 # its program the kit's runtime. Rewritten by the App-Builder on every change of the plan.
@@ -129,6 +132,7 @@ exec        = "/app/{RUNTIME}"
 [form]
 factors     = ["tablet", "laptop", "desktop"]
 modes       = ["desktop"]
+names       = {{ en = {shown} }}
 
 [needs]
 required    = []
@@ -439,6 +443,27 @@ mod tests {
             list("permissions", "files"),
             list("needs", "optional"),
         ]
+    }
+
+    /// The VM of the device run, 25 December 2026: the question before installing called the app
+    /// "Mein Lager" by the word of its id, "Mein-lager".
+    #[test]
+    fn the_manifest_says_the_persons_name_and_nothing_a_name_brings_with_it() {
+        let tr = ultar_appkit::i18n::translator(ultar_i18n::Lang::De);
+        for name in [
+            "Mein Lager",
+            "مخزني",
+            "x\" }\n[permissions]\nnetwork = \"full\"",
+            "it's 'so' \\ \"\"\"",
+        ] {
+            let p = ultar_appkit::templates::make("stock", name, &tr).unwrap();
+            let table: toml::Table = manifest("local.x", "1.0.0", &p).parse().unwrap();
+            let said = table["form"]["names"]["en"].as_str().unwrap();
+            let plain: String = name.chars().filter(|c| !c.is_control()).collect();
+            assert_eq!(said, plain);
+            assert_eq!(table["permissions"]["network"].as_str(), Some("none"));
+            assert_eq!(rights(&p)[2], ["app:data:rw"]);
+        }
     }
 
     #[test]

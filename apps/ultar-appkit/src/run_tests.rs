@@ -50,9 +50,15 @@ fn stock_rows_are_kept_moved_and_removed() {
         .find(|p| p.part == "low_stock")
         .unwrap()
         .clone();
-    assert_eq!(app.result(&low).as_deref(), Some("1"));
-    app.act(Act::Document(0), &tr);
-    assert!(matches!(app.note, Some(Note::Written(_))), "{:?}", app.note);
+    assert_eq!(app.result(&low, Lang::De).as_deref(), Some("1"));
+    for (n, file) in [
+        (0, "Lager - Lagerübersicht.pdf"),
+        (1, "Lager - Artikel.xlsx"),
+    ] {
+        app.act(Act::Document(n), &tr);
+        assert_eq!(app.note, Some(Note::Written(file.into())));
+        assert!(tmp.join("out").join(file).exists());
+    }
     app.act(Act::Screen(1), &tr);
     app.code = "400638".into();
     app.act(
@@ -69,6 +75,28 @@ fn stock_rows_are_kept_moved_and_removed() {
     assert_eq!(app.note, Some(Note::Deleted));
     assert!(app.rows_of("items").is_empty());
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+/// The VM of the device run, 25 December 2026: an empty stock was worth "-0.00".
+#[test]
+fn an_empty_stock_is_worth_nothing_and_a_file_name_keeps_no_marks() {
+    let tr = crate::i18n::translator(Lang::De);
+    let mut plan = crate::templates::make("stock", "../Lager: \"Süd\" 2.0", &tr).unwrap();
+    let place = std::env::temp_dir().join("appkit-none");
+    let places = Places {
+        data: place.clone(),
+        seed: place,
+        out: None,
+    };
+    let app = App::open(plan.clone(), places.clone());
+    let tiles = app.parts().iter().find(|p| p.part == "tiles").unwrap();
+    let said: Vec<String> = app.tiles(tiles, Lang::De).into_iter().map(|t| t.1).collect();
+    assert_eq!(said, ["0", "0", "0,00"]);
+    assert_eq!(data::plain(data::sum(&[], "quantity")), "0");
+    assert_eq!(app.file_name("a/b", "pdf"), "Lager Süd 2 0 - a b.pdf");
+    plan.name = "!!".into();
+    let unnamed = App::open(plan, places);
+    assert_eq!(unnamed.file_name("Artikel", "xlsx"), "Artikel.xlsx");
 }
 
 #[test]
@@ -99,7 +127,8 @@ fn invoices_are_numbered_searched_and_filtered() {
         .find(|p| p.part == "tiles")
         .unwrap()
         .clone();
-    assert_eq!(app.tiles(&tiles)[1].1, "14.50");
+    assert_eq!(app.tiles(&tiles, Lang::En)[1].1, "14.50");
+    assert_eq!(app.tiles(&tiles, Lang::De)[1].1, "14,50");
     let table = app
         .parts()
         .iter()
