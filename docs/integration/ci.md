@@ -143,10 +143,14 @@ Jede weitere Runde kostet einen Zug rund eine Stunde; darum hört ein Lauf nicht
 - `testlauf.sh`: übersetzt eine Kiste nicht, startet `cargo test` keinen einzigen Test. Jetzt stehen dann alle Übersetzungsfehler da, und die Tests der
   übrigen Kisten laufen; was die kaputte braucht, steht als `not tested, it needs …` rot dabei.
 
+- **Lock-Dateien:** `tools/ci/sperrdateien.sh` (Job `gate`) verlangt, dass jede `Cargo.lock` des Baums zu ihrer `Cargo.toml` und den Kisten daneben passt. Eine neue
+  Abhängigkeit einer gemeinsamen Kiste ändert auch die Dateien der Arbeitsbereiche außerhalb (Browser-Engine, Server, Kern, Fuzzing); vergessen fiel das erst in
+  späteren Jobs auf, nacheinander.
+
 ### Protokolle
 
 `tools/ci/protokolle.sh` sammelt sie für das Artefakt (14 Tage). Ein rotes Tor liegt vollständig unter `tore/<TOR>/`: `ausgabe.txt` und
-`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`) oder abgebrochen wurde. `tore/ergebnis.json` nennt je
+`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`), nur eine Datei aus `mktemp` ohne Endung hat oder abgebrochen wurde. `tore/ergebnis.json` nennt je
 Tor Zustand, Grund und Dauer. Ein grüner Job kürzt jede Datei auf ihre letzten 4 MiB.
 
 ### Kleiner Platz
@@ -328,7 +332,11 @@ eigener Rechner fiele nicht auf.
   mit `always()` und ist rot bei `failure` oder `cancelled` irgendeines Jobs. Seit 10.12.2026
   verlangt der Branch-Schutz von `main` genau diesen einen Check (Quelle GitHub Actions, „up to date“ aus, Admins
   dürfen vorbei; setzt nur der Inhaber).
-@@DAUER@@
+- **Dauer eines Zugs:** vorher 77 bis 90 Minuten (elf volle Läufe vom 23./24.12.2026). Der erste volle Lauf des Umbaus (51703965456, 25.12.2026) brauchte 79 Minuten
+  bis zum letzten Tor, unter den ungünstigsten Umständen: alle Lager und Zielordner leer, server1 mit Last 30 bis 50 durch andere Arbeit, ab der 41. Minute ein
+  zweiter Lauf auf denselben Runnern. Je Job in Minuten: Kern-Tore 47 (35 davon Bau), 14, 31 (27 davon ein rotes Tor, das auf Antworten wartete), 24 und 5;
+  VMware-Eingabe 38 (vorher zwei Jobs, zusammen 72), Installer 25, System-Apps 18, Abbilder 16, 46 (GitHub) und 26. Ein Zug auf gefüllten Zielordnern ist noch nicht
+  gemessen; das Modell sagt 44 Minuten, mit eigenem kleinen Runner 34. Engpass sind die fünf Plätze, die sich acht QEMU-Jobs mit den langen Bauten teilen.
 - **Grenze – Vertrauen:** die Auswahl trifft das Skript aus dem Pull Request selbst; ein Pull Request kann seine
   eigene CI ändern (wie vorher auch `ci.yml`). Schutz ist die Durchsicht und der volle Lauf auf `main`.
 - **Grenze – neue Lesewege:** liest Code künftig Dateien eines anderen Bereichs (z. B. ein Test unter `apps/` eine
