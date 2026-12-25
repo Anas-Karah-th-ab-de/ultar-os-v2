@@ -812,9 +812,17 @@ rot = 'MAP_FIXED_NOREPLACE: occupied -> EEXIST'
 tor = ["WINE-KERN"]
 fehler = "a program that insists on 0x140000000 gets no view of its own"
 datei = "kernel/ultar-kern/src/vmplace.rs"
-alt = 'if p.space().own_view() || p.space().is_multi() {'
-neu = 'if !p.space().own_view() || p.space().is_multi() {'
+alt = 'if !alone() {'
+neu = 'if alone() {'
 rot = 'FEHLER 0x140000000: 256 MiB'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program that started another one before (as Wine its server) gets no view of its own any more"
+datei = "kernel/ultar-kern/src/vmplace.rs"
+alt = '!ps.iter().any(|t| t.pid != me && there(t)'
+neu = '!sp.is_multi() && !ps.iter().any(|t| t.pid != me && there(t)'
+rot = 'FEHLER MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000, after a posix_spawn'
 
 [[probe]]
 tor = ["WINE-KERN"]

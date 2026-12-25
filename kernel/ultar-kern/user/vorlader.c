@@ -165,6 +165,8 @@ static void places(void) {
     after();
     char *shared = at((char *)0x7ffe0000UL, PG, RW, MAP_PRIVATE, -1);
     check(shared == (char *)0x7ffe0000UL && (*shared = 1), "0x7ffe0000: the page every Windows program shares with the system");
+    char *dos = at((char *)0x10000UL, 16 * PG, RW, MAP_PRIVATE, -1);
+    check(dos == (char *)0x10000UL && (dos[5] = 1) && munmap(dos, 16 * PG) == 0, "0x10000: the lowest address of a Windows program");
     check(at(DLL, 64 * MB, RW, MAP_PRIVATE, -1) == DLL, "0x180000000: 64 MiB");
     check(at(EXE + PG, PG, RW, MAP_PRIVATE, -1) == MAP_FAILED && errno == EEXIST, "a place that is taken: EEXIST");
     char *first = (char *)0x100000000UL, *last = (char *)0xffffffff000UL;

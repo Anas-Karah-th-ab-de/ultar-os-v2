@@ -37,7 +37,7 @@ for jar in $(echo "$path" | tr : ' '); do
 done
 rm -rf "$CORE/oat" "$FRAMEWORK/oat"
 mkdir -p "$CORE/oat/$ISA" "$FRAMEWORK/oat/$ISA"
-compile --image="$CORE/oat/$ISA/boot.art" --oat-file="$CORE/oat/$ISA/boot.oat" --base=0x60000000 "$@"
+compile --image="$CORE/oat/$ISA/boot.art" --oat-file="$CORE/oat/$ISA/boot.oat" --base=0x8000000 "$@"
 # (its place is written differently by every program that loads it: named without the folder it fits all)
 compile --boot-image="$CORE/oat/boot.art" --dex-file="$FRAMEWORK/api-impl.jar" --dex-location=api-impl.jar \
   --oat-file="$FRAMEWORK/oat/$ISA/api-impl.odex"

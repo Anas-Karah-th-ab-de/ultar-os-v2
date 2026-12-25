@@ -83,7 +83,11 @@ wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
 [ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] \
   && [ -f "$ULTAR_ADD/boot-image.sh" ] || fail "no $ULTAR_ADD"
-additions() { cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java "$ULTAR_ADD/boot-image.sh"; }
+# Where ART puts the core libraries' code: at a random place between these two, 224 MiB apart, and right behind it 64 MiB
+# of its heap. Its usual place around 0x60000000 belongs to the kernel on Ultar, and ART then ran without that code
+# (OFFEN-PLAN 2.23); up to 0x50000000 is the programs' own, and above this the rest of the heap still fits in one piece
+IMAGE_AT="LIBART_IMG_HOST_BASE_ADDRESS=0x8000000 LIBART_IMG_HOST_MIN_BASE_ADDRESS_DELTA=-0x7000000 LIBART_IMG_HOST_MAX_BASE_ADDRESS_DELTA=0x7000000"
+additions() { echo "$IMAGE_AT"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java "$ULTAR_ADD/boot-image.sh"; }
 PIN=$({ echo "$SOURCES"; additions; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
 
@@ -147,7 +151,7 @@ if [ "$(cat "$BUILD/.built" 2>/dev/null)" = "$PIN" ] && [ -x "$BUILD/stage/usr/b
 else
 rm -rf "$BUILD/src" "$BUILD/stage" "$BUILD/.built"
 cp -a "$SRC" "$BUILD/src"
-python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" || fail "Ultar additions to ATL"
+python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" "$BUILD/src/art_standalone" || fail "Ultar additions to ATL and ART"
 cp "$ULTAR_ADD/boot-image.sh" "$BUILD/src/boot-image.sh"
 cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 #!/bin/sh
@@ -158,6 +162,7 @@ set -eux
 unset JAVA_HOME JDK_HOME
 J=$1
 LIB=lib/$2   # the machine's library directory (x86_64-linux-gnu, aarch64-linux-gnu)
+IMAGE_AT=$5
 touch /.stamp
 sleep 1
 cd /src/wolfssl
@@ -177,8 +182,10 @@ for p in bionic_translation libopensles-standalone; do
   meson install -C builddir >/dev/null
 done
 cd /src/art_standalone
-make -j"$J" ____PREFIX=/usr ____LIBDIR=$LIB >/tmp/art-build.log 2>&1 || { tail -40 /tmp/art-build.log; exit 1; }
-make ____PREFIX=/usr ____LIBDIR=$LIB install >/dev/null
+# shellcheck disable=SC2086 # one word per variable
+make -j"$J" ____PREFIX=/usr ____LIBDIR=$LIB $IMAGE_AT >/tmp/art-build.log 2>&1 || { tail -40 /tmp/art-build.log; exit 1; }
+# shellcheck disable=SC2086
+make ____PREFIX=/usr ____LIBDIR=$LIB $IMAGE_AT install >/dev/null
 ldconfig
 cd /src/android_translation_layer
 rm -rf builddir
@@ -212,7 +219,7 @@ INSIDE
 mount -t proc proc "$BUILD/proc"
 mount --bind /dev "$BUILD/dev"
 set +e
-chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" "$ISA" >"$OUT/build.log" 2>&1
+chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" "$ISA" "$IMAGE_AT" >"$OUT/build.log" 2>&1
 built=$?
 set -e
 umount "$BUILD/dev" "$BUILD/proc"
@@ -355,15 +362,20 @@ H="$BUILD/hello"
 rm -rf "$H"; mkdir -p "$H"
 cat >"$H/Hello.java" <<'JAVA'
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.FileReader;
 public class Hello {
   public static void main(String[] args) throws Exception {
     System.out.println("ultar-art-ok " + (6 * 7));
+    // The image's code lies below 2 GiB, as nothing else that is executable and private; its name stands in maps on Linux
+    // only. One that ART made itself lies in the cache in its home as well
     String image = "none";
     try (BufferedReader maps = new BufferedReader(new FileReader("/proc/self/maps"))) {
       for (String l = maps.readLine(); l != null; l = maps.readLine())
-        if (l.contains(" r-xp ") && l.contains("/java/dex/art/oat/")) image = "component";
+        if (l.contains(" r-xp ") && Long.parseLong(l.substring(0, l.indexOf('-')), 16) < 1L << 31) image = "component";
     }
+    String[] made = new File(System.getenv("HOME") + "/.cache/art").list();
+    if (made != null && made.length > 0) image = "own";
     System.out.println("ultar-art-image " + image);
   }
 }
@@ -378,7 +390,7 @@ if [ -f "$H/hello.dex" ]; then
   cp "$H/hello.dex" "$TREE/tmp/art/hello.dex"
   mount -t proc proc "$TREE/proc"
   mount --bind /dev "$TREE/dev"
-  chroot "$TREE" env ANDROID_DATA=/tmp/art /usr/bin/dalvikvm -cp /tmp/art/hello.dex Hello >>"$OUT/selftest.log" 2>&1 || true
+  chroot "$TREE" env HOME=/tmp/art ANDROID_DATA=/tmp/art /usr/bin/dalvikvm -cp /tmp/art/hello.dex Hello >>"$OUT/selftest.log" 2>&1 || true
   umount "$TREE/dev" "$TREE/proc"
   rm -rf "$TREE/tmp/art"
 fi
