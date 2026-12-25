@@ -6,6 +6,7 @@ use crate::setup::{Run, RESTING};
 use crate::{load, steps, wait};
 use std::time::Duration;
 use ultar_bus::messages::init::{ServiceState, Status};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::Client;
 
 /// State and process of the services this is about.
@@ -21,6 +22,24 @@ fn all_are(state: ServiceState, seen: &[(String, ServiceState, u32)]) -> bool {
     seen.len() == RESTING.len() && seen.iter().all(|s| s.1 == state)
 }
 
+/// What keeps those awake that did not go: the threads each still has, and the drives.
+fn awake(seen: &[(String, ServiceState, u32)], shell: &Client) -> String {
+    let mut said = String::new();
+    for (name, _, pid) in seen.iter().filter(|s| s.1 == ServiceState::Running) {
+        let threads = std::fs::read_dir(format!("/proc/{pid}/task"));
+        let word = |of: &std::path::Path, what: &str| {
+            let text = std::fs::read_to_string(of.join(what));
+            text.unwrap_or_default().trim().to_owned()
+        };
+        let threads = threads.into_iter().flatten().flatten().map(|t| t.path());
+        let threads = threads.map(|t| format!("{} in {}", word(&t, "comm"), word(&t, "wchan")));
+        said += &format!("{name}: {:?} ", threads.collect::<Vec<_>>());
+    }
+    let drives = steps::latest::<VolumesState>(shell, "volumes state", |_| true);
+    let ejected = std::fs::read_to_string("/proc/ultar/ausgeworfen");
+    said + &format!("drives {drives:?}, not mounted {ejected:?}")
+}
+
 /// Everybody goes to rest, and every one answers the next question.
 pub fn check(run: &Run, admin: &Client, shell: &Client, lock: &Client) -> Result<(), String> {
     let mut seen = Vec::new();
@@ -28,7 +47,7 @@ pub fn check(run: &Run, admin: &Client, shell: &Client, lock: &Client) -> Result
         seen = states(admin);
         all_are(ServiceState::Resting, &seen).then_some(())
     });
-    rest.map_err(|e| format!("{e}: {seen:?}"))?;
+    rest.map_err(|e| format!("{e}: {seen:?}; {}", awake(&seen, shell)))?;
     println!("DIENSTE: at rest by themselves: {RESTING:?}");
     steps::radios(shell)?;
     steps::media(run, lock)?;

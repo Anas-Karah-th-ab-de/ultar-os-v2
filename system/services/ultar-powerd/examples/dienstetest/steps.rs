@@ -31,7 +31,7 @@ fn call<C: Call>(client: &Client, c: &C, what: &str) -> Result<C::Reply, String>
     wait(what, || client.call(c, CALL).ok())
 }
 
-fn latest<T: Topic + Clone>(
+pub fn latest<T: Topic + Clone>(
     client: &Client,
     what: &str,
     ok: impl Fn(&T) -> bool,
