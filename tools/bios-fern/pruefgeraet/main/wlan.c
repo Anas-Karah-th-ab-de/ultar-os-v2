@@ -7,7 +7,7 @@
 //   PUNKT <0-9>                    je Zahl eine andere Kennung (BSSID): derselbe Name an einem anderen Zugangspunkt
 //   LEISTUNG <2-20>                Sendeleistung in dBm, sofort
 //   INTERNET ja | nein             sofort: jeden Namen mit der eigenen Adresse beantworten, als wäre hier das Internet | keinen Namen kennen
-//   GAST <kennwort> <name>         einem fremden Netz beitreten und eine Adresse holen
+//   GAST <kennwort> <name>         einem fremden Netz beitreten und eine Adresse holen (0.0.0.0: es vergibt keine)
 //   SUCHE <name>                   ist das Netz in der Luft? Kanal, Signal, Schutz
 //   HOLE http://<wirt>[:port]/<weg>    eine Seite abrufen: Status, Bytes, Zeit, Titel
 //   RUF <adresse> <port> [text]    Verbindung aufbauen, Text schicken, den Anfang der Antwort nennen
@@ -39,7 +39,8 @@ static const char NAME[] = "Ultar-Pruef-WLAN", KENNWORT[] = "nur-zum-pruefen";  
 
 static esp_netif_t *netz, *gast;
 static volatile int jetzt = STILL;
-static volatile bool adresse_da;  // als Gast
+static volatile bool beigetreten, adresse_da;  // als Gast
+static wifi_auth_mode_t beitritt_mit;
 static int angemeldet, abgemeldet, adressen, falsch, letzter_grund, seiten, fragen, tueren;
 static uint64_t geliefert, geschluckt;
 
@@ -59,7 +60,8 @@ static void ereignis(void *egal, esp_event_base_t wer, int32_t was, void *d) {
   case WIFI_EVENT_AP_STACONNECTED: angemeldet++; break;
   case WIFI_EVENT_AP_STADISCONNECTED: abgemeldet++, letzter_grund = ((wifi_event_ap_stadisconnected_t *)d)->reason; break;
   case WIFI_EVENT_AP_WRONG_PASSWORD: falsch++; break;
-  case WIFI_EVENT_STA_DISCONNECTED: adresse_da = false, letzter_grund = ((wifi_event_sta_disconnected_t *)d)->reason; break;
+  case WIFI_EVENT_STA_CONNECTED: beigetreten = true, beitritt_mit = ((wifi_event_sta_connected_t *)d)->authmode; break;
+  case WIFI_EVENT_STA_DISCONNECTED: beigetreten = adresse_da = false, letzter_grund = ((wifi_event_sta_disconnected_t *)d)->reason; break;
   }
   if (jetzt == GAST && (was == WIFI_EVENT_STA_START || was == WIFI_EVENT_STA_DISCONNECTED)) esp_wifi_connect();
 }
@@ -170,6 +172,7 @@ static bool bereit(void) {
   if (esp_netif_set_ip_info(netz, &hier) || esp_netif_set_dns_info(netz, ESP_NETIF_DNS_MAIN, (void *)&namen)) return false;
   esp_netif_dhcps_option(netz, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER, &nennen, sizeof nennen);
   esp_netif_dhcps_start(netz);
+  esp_netif_set_hostname(gast, "Ultar-Pruef-Gast");
   esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, ereignis, NULL);
   esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, ereignis, NULL);
   return fertig = dienste();
@@ -177,7 +180,7 @@ static bool bereit(void) {
 
 static const char *still(void) {
   jetzt = STILL;
-  adresse_da = false;
+  beigetreten = adresse_da = false;
   if (netz) esp_wifi_stop();
   return NULL;
 }
@@ -203,6 +206,15 @@ static const char *netz_an(void) {
   return NULL;
 }
 
+static void stand_gast(char *aus, size_t n) {
+  esp_netif_ip_info_t i = {0};
+  esp_netif_dns_info_t d = {0};
+  wifi_ap_record_t r = {0};
+  esp_netif_get_ip_info(gast, &i), esp_netif_get_dns_info(gast, ESP_NETIF_DNS_MAIN, &d), esp_wifi_sta_get_ap_info(&r);
+  snprintf(aus, n, " gast_in=%s beigetreten=%d adresse=" IPSTR " router=" IPSTR " namen=" IPSTR " kanal=%d signal=%d schutz=%s grund=%d", (char *)r.ssid, beigetreten, IP2STR(&i.ip), IP2STR(&i.gw),
+           IP2STR(&d.ip.u_addr.ip4), r.primary, r.rssi, beitritt_mit == WIFI_AUTH_WPA3_PSK ? "wpa3" : beitritt_mit == WIFI_AUTH_WPA2_WPA3_PSK ? "gemischt" : beitritt_mit == WIFI_AUTH_OPEN ? "offen" : "wpa2", letzter_grund);
+}
+
 static const char *gast_sein(const char *rest, bool nur_suchen, char *aus, size_t n) {
   const char *name = nur_suchen ? rest : rest + strcspn(rest, " ");
   const size_t k = name - rest;
@@ -216,7 +228,11 @@ static const char *gast_sein(const char *rest, bool nur_suchen, char *aus, size_
   if (esp_wifi_set_mode(WIFI_MODE_STA) || esp_wifi_set_config(WIFI_IF_STA, &c)) return "WLAN nimmt das so nicht";
   jetzt = nur_suchen ? STILL : GAST;
   if (esp_wifi_start()) return "WLAN startet nicht";
-  if (!nur_suchen) return warten(&adresse_da, BEITRITT_MS) ? NULL : (snprintf(aus, n, "nicht beigetreten, grund=%d", letzter_grund), aus);
+  if (!nur_suchen) {
+    warten(&adresse_da, BEITRITT_MS);  // ohne Adresse bleibt es Gast: das Netz vergibt vielleicht keine
+    if (!beigetreten) return snprintf(aus, n, "nicht beigetreten, grund=%d", letzter_grund), aus;
+    return stand_gast(aus, n), NULL;
+  }
   const wifi_scan_config_t s = {.ssid = (uint8_t *)c.sta.ssid};
   wifi_ap_record_t da[4];
   uint16_t zahl = 4;
@@ -316,15 +332,6 @@ static void stand_punkt(char *aus, size_t n) {
            merke("wlan_internet", 1) ? "ja" : "nein", angemeldet, adressen, abgemeldet, falsch, letzter_grund, seiten, fragen, tueren, geliefert, geschluckt, l.num);
   for (int i = 0; i < l.num; i++)
     snprintf(aus + strlen(aus), n - strlen(aus), " gast=" IPSTR " signal=%d art=%s", IP2STR(&a.sta[i].ip), l.sta[i].rssi, l.sta[i].phy_11n ? "n" : l.sta[i].phy_11g ? "g" : "b");
-}
-
-static void stand_gast(char *aus, size_t n) {
-  esp_netif_ip_info_t i = {0};
-  esp_netif_dns_info_t d = {0};
-  wifi_ap_record_t r = {0};
-  esp_netif_get_ip_info(gast, &i), esp_netif_get_dns_info(gast, ESP_NETIF_DNS_MAIN, &d), esp_wifi_sta_get_ap_info(&r);
-  snprintf(aus, n, " gast_in=%s verbunden=%d adresse=" IPSTR " router=" IPSTR " namen=" IPSTR " kanal=%d signal=%d schutz=%s grund=%d", (char *)r.ssid, adresse_da, IP2STR(&i.ip), IP2STR(&i.gw),
-           IP2STR(&d.ip.u_addr.ip4), r.primary, r.rssi, r.authmode == WIFI_AUTH_WPA3_PSK ? "wpa3" : r.authmode == WIFI_AUTH_WPA2_WPA3_PSK ? "gemischt" : r.authmode == WIFI_AUTH_OPEN ? "offen" : "wpa2", letzter_grund);
 }
 
 static const char *netz_nennen(const char *rest) {
