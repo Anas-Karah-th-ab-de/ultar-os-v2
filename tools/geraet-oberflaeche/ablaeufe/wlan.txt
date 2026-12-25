@@ -49,6 +49,8 @@ foto verbunden
 esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
 == 9.11 Den Code des Netzes vor die Kamera halten: nach zwei Klicks verbunden (das Netz ist vorher vergessen)
 anmelden
+esp WLAN NETZ nur-zum-pruefen Ultar-Pruef-WLAN
+esp WLAN AN
 app settings settings://wifi
 warte Zustand :: 30
 # (der Suchlauf füllt die Liste und schiebt „Gespeicherte Netze“ nach unten: erst abwarten)
@@ -102,6 +104,8 @@ root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KE
 root? mode 802.11n 20 MHz :: grep -E '^(state|mode)' /sys/kernel/ultar/wlan
 root? = [1-9]\d{2,} kB/s :: sh /data/geraet-netz/netz-geraet.sh tempo http://192.168.77.1/null/12000000 wlan0 | grep -v 'hher'
 == neustart Der Zugangspunkt startet neu und sagt niemandem Bescheid (WPA3): nach höchstens 15 Sekunden gehen die Daten wieder
+esp WLAN AN
+root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 esp WLAN AN
 root? WIEDER nach ([0-9]|1[0-5]) s :: ping -c 3 -W 1 192.168.77.1 > /dev/null; sleep 1; t0=$(cut -d. -f1 /proc/uptime); for i in $(seq 90); do ping -c 1 -W 1 192.168.77.1 > /dev/null 2>&1 && break; done; echo "WIEDER nach $(($(cut -d. -f1 /proc/uptime) - t0)) s"; tail -n 20 /sys/kernel/ultar/wlan
 == 4.3d Der Zugangspunkt verschwindet und kommt unter anderer Kennung auf einem anderen Kanal wieder: von selbst verbunden, dieselbe Adresse
