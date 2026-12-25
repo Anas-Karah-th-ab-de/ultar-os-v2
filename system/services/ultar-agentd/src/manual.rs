@@ -173,7 +173,7 @@ fn language_signs(text: &str) -> Option<&'static str> {
     let lower = text.to_lowercase();
     let words = lower.split(|c: char| !c.is_alphanumeric() && c != '\'');
     let words: Vec<&str> = words.filter(|w| !w.is_empty()).collect();
-    let is_arabic = |w: &&&str| w.contains(|c| ('\u{0600}'..='\u{06FF}').contains(&c));
+    let is_arabic = |w: &&&str| w.contains(|c: char| ('\u{0600}'..='\u{06FF}').contains(&c));
     let arabic = words.iter().filter(is_arabic).count();
     let (german, english) = german_or_english(words.iter().copied());
     if arabic > 0 && (german + english == 0 || 2 * arabic >= words.len()) {
