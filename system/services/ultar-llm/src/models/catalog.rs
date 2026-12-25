@@ -123,7 +123,7 @@ pub const CATALOG: &[Entry] = &[
         hf_mmproj: "",
         ollama: "",
         size_mb: 2147,
-        ram_mb: 4400,
+        ram_mb: 4700,
         langs: "ar en de +8",
         note: "helper on the processor, 8 GB+",
         license: "Apache-2.0",
@@ -295,10 +295,11 @@ fn pace(p: &Profile, graphics: bool) -> Pace {
 }
 
 /// Modell, Kontext und Oberfläche müssen gleichzeitig in den Speicher passen: das Modell mit seinem Kontext
-/// höchstens 45 % des Speichers am Handy, 55 % am PC.
+/// höchstens 45 % des Speichers am Handy, 60 % am PC (knapp die Hälfte davon ist die Modelldatei, die der Kern
+/// jederzeit wieder hergeben kann).
 fn advise(p: &Profile, graphics: bool, gpu: Option<String>) -> Recommendation {
     let gb = p.mem_total as f64 / 1e9;
-    let share = if p.kind == Kind::Mobile { 0.45 } else { 0.55 };
+    let share = if p.kind == Kind::Mobile { 0.45 } else { 0.6 };
     let budget_mb = p.mem_total as f64 / 1e6 * share;
     let fits = |id: &str| {
         find(id)
@@ -388,6 +389,19 @@ mod tests {
         assert_eq!((phone.chat, phone.vision), (None, Some("smolvlm2-500m")));
         assert!(phone.why.contains("over a minute"), "{}", phone.why);
         assert_eq!(chosen(16.0, Kind::Desktop, "sse4.2", false).0, None);
+    }
+
+    /// Die Regeln des Helfers sind rund 3900 Token lang: ein Gerät, dem ein Modell empfohlen wird, muss ihm dafür
+    /// auch Platz geben
+    #[test]
+    fn wo_ein_modell_empfohlen_wird_passen_die_regeln_des_helfers_in_den_kontext() {
+        for tenth in 10..=640 {
+            for kind in [Kind::Mobile, Kind::Desktop] {
+                let p = profile(tenth as f64 / 10.0, kind, "avx2 dotprod");
+                let chat = advise(&p, false, None).chat;
+                assert!(chat.is_none() || p.auto_ctx() >= 8192, "{kind:?} {tenth}");
+            }
+        }
     }
 
     /// Nur Apache-2.0/MIT und nur mit der Prüfsumme der gemessenen Datei

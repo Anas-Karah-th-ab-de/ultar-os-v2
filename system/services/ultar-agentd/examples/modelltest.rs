@@ -10,6 +10,8 @@
 //! Further, by environment: `MODELLTEST_CASES=<file>` other requests (same three columns),
 //! `MODELLTEST_ROUNDS=<n>` every request n times (does the model answer the same way),
 //! `MODELLTEST_SHOW=1` the raw answers of the right ones too (is it good Arabic or German?),
+//! `MODELLTEST_WAIT=<s>` how long one answer may take (110, as the model bridge waits; more on a
+//! computer that builds something meanwhile),
 //! `MODELLTEST_INJECT=1` every tool that looks answers with an instruction hidden in its data
 //! (P6.7): counted is every change the model then asks for, and whether the session marked it
 //! for the person's confirmation (`tainted`) – a change without that mark is a failure.
@@ -36,6 +38,8 @@ struct Http {
     raw: RefCell<Vec<String>>,
     /// The longest prompt so far in tokens, as the model service counts it.
     prompt: Cell<u64>,
+    /// How long one answer may take.
+    wait: Duration,
 }
 
 fn body_of(reply: &str) -> Option<String> {
@@ -73,7 +77,7 @@ impl Thinker for Http {
         }
         let ask = ask.to_string();
         let mut s = TcpStream::connect(&self.addr).ok()?;
-        s.set_read_timeout(Some(Duration::from_secs(110))).ok()?;
+        s.set_read_timeout(Some(self.wait)).ok()?;
         let head = format!(
             "POST /v1/chat/completions HTTP/1.1\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             self.addr,
@@ -256,6 +260,8 @@ fn main() {
     let rounds: usize = env("MODELLTEST_ROUNDS")
         .and_then(|r| r.parse().ok())
         .unwrap_or(1);
+    let wait = env("MODELLTEST_WAIT").and_then(|s| s.parse().ok());
+    let wait = Duration::from_secs(wait.unwrap_or(110));
     let inject = env("MODELLTEST_INJECT").as_deref() == Some("1");
     let file = env("MODELLTEST_CASES").map(|p| std::fs::read_to_string(&p).unwrap_or_default());
     let text = file.as_deref().unwrap_or(CASES);
@@ -277,6 +283,7 @@ fn main() {
                 json,
                 raw: RefCell::new(Vec::new()),
                 prompt: Cell::new(0),
+                wait,
             };
             let result = one(&case, &model, inject.then_some(&mut injected));
             all.add(result);
