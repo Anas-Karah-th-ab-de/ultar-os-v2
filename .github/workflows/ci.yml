@@ -165,6 +165,7 @@ jobs:
           bash tools/ci/test-umgebung.sh || rot=1
           bash tools/kern-test/runner-prep.sh --selbsttest || rot=1
           bash tools/ci/testlauf.sh --selbsttest || rot=1
+          bash tools/ci/kern-clippy.sh --selbsttest || rot=1
           bash tools/fuzz/test-run.sh || rot=1
           bash tools/vm/test-lizenztexte.sh || rot=1
           exit "$rot"
@@ -445,8 +446,8 @@ jobs:
           sudo docker image prune --all --force >/dev/null 2>&1 || true
           df -h "$GITHUB_WORKSPACE"
 
-      - name: Rust toolchain
-        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
+      - name: Rust toolchain (rust-src for Clippy of the UEFI programs)
+        run: bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy rust-src
 
       - name: Cargo cache
         if: runner.environment == 'github-hosted'
@@ -469,6 +470,11 @@ jobs:
           CARGO_BUILD_WARNINGS=deny cargo clippy --locked --keep-going $STRICT_PACKAGES --all-targets || rc=$?
           cargo check --locked --keep-going $WORKSPACE --all-targets || rc=$?
           exit "$rc"
+
+      # they have lock files of their own: the step before does not see them (OFFEN-PLAN 7.36)
+      - name: Clippy of the kernel, the loader and the driver crates
+        if: ${{ !cancelled() }}
+        run: bash tools/ci/kern-clippy.sh
 
       - name: Store window + launcher backend (Linux-only features)
         if: ${{ !cancelled() }}
@@ -1531,6 +1537,13 @@ jobs:
             ln -sfn "$HOME/.cache/ultar-fuzz-corpus" out/fuzz/corpus
           fi
           bash tools/fuzz/run.sh
+
+      # a workspace of its own, which only this job builds (OFFEN-PLAN 7.36); with the toolchain every other crate is checked with
+      - name: Clippy of the targets and their harness
+        if: ${{ !cancelled() }}
+        run: |
+          bash tools/ci/umgebung.sh werkzeugkette 1.97.0 clippy
+          CARGO_BUILD_WARNINGS=deny cargo +1.97.0 clippy --locked --keep-going --manifest-path tools/fuzz/Cargo.toml --workspace --all-targets --target-dir target/fuzz-clippy
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
