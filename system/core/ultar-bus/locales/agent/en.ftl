@@ -181,6 +181,10 @@ agent.undo.button = Undo
 agent.undo.done = Taken back: {arg0} of {arg1} changes.
 agent.undo.nothing = There is nothing the helper can take back.
 agent.screen.text = The screen shows this text:
-    {arg0}
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
+agent.screen.bar = Bar
+agent.screen.desktop = Desktop
+agent.screen.pointer = Under the mouse pointer: {arg0}
 agent.screen.empty = There is no text to read on the screen.
+agent.screen.part_empty = There is no text to read in this part of the screen.
 agent.screen.off = I do not look at the screen now: not in incognito, not while the device is locked and not for a request from elsewhere.

@@ -2,15 +2,13 @@
 //! what was done is written down step by step.
 
 use crate::audit::Entry;
-use crate::manual;
-use crate::minimal;
 use crate::model::{self, trouble_key, Move, Thinker};
 use crate::planner::{self, Planner};
 use crate::sources::Sources;
 use crate::tongue::{self, Tongue};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
-use crate::untrusted;
+use crate::{manual, minimal, untrusted};
 use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome, MAX_SAYING};
 use ultar_bus::{Text, TextArg};
 
@@ -501,12 +499,14 @@ impl Turn {
         // (it looks at something else since a step failed: that is not the answer)
         if !self.planner.astray() && !planner::guides(&call.tool) {
             let words = crate::plain::bare(&told);
+            let seen = crate::session_screen::seen(call, &told);
             let text = result_text(call, outcome, told);
             if text.key != "agent.says" {
                 return Some(text);
             }
             let short = from_handbook(call.arg("topic")).filter(|_| call.tool == "help");
-            self.as_told = short.or_else(|| Some(sourced(words, limits, &self.sources)));
+            let own = seen.or(short);
+            self.as_told = own.or_else(|| Some(sourced(words, limits, &self.sources)));
         }
         self.planner.end();
         None

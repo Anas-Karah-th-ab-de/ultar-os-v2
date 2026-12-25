@@ -52,7 +52,9 @@ fn quoted(names: &[String]) -> String {
 fn simpler(tool: &str) -> Option<(&'static str, &'static str)> {
     Some(match tool {
         "xlsx_set_cells" => ("sheet_write", "place, range (D5) and values ([[42]])"),
-        "docx_insert_text" | "docx_insert_paragraph" => ("doc_insert", "place and text (at the end)"),
+        "docx_insert_text" | "docx_insert_paragraph" => {
+            ("doc_insert", "place and text (at the end)")
+        }
         "docx_replace_text" => ("doc_replace", "place, find and with"),
         _ => return None,
     })

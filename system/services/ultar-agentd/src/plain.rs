@@ -289,7 +289,7 @@ fn lines(told: &str, head: &str, key: &str) -> Option<Text> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::memory::{Book, Which};
 
@@ -453,7 +453,7 @@ mod tests {
     }
 
     /// `text` as a surface shows it.
-    fn shown(text: &Text, lang: &str) -> String {
+    pub(crate) fn shown(text: &Text, lang: &str) -> String {
         let mut tr = ultar_i18n::Translator::new(ultar_i18n::Lang::parse(lang).unwrap());
         tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
         let word = |arg: &TextArg| match arg {

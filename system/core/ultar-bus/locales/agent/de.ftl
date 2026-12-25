@@ -181,6 +181,10 @@ agent.undo.button = Rückgängig
 agent.undo.done = Zurückgenommen: {arg0} von {arg1} Änderungen.
 agent.undo.nothing = Es gibt nichts, was der Helfer zurücknehmen kann.
 agent.screen.text = Auf dem Bildschirm steht:
-    {arg0}
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
+agent.screen.bar = Leiste
+agent.screen.desktop = Schreibtisch
+agent.screen.pointer = Unter dem Mauszeiger: {arg0}
 agent.screen.empty = Auf dem Bildschirm ist kein Text zu lesen.
+agent.screen.part_empty = In diesem Teil des Bildschirms ist kein Text zu lesen.
 agent.screen.off = Den Bildschirm sehe ich jetzt nicht: im Inkognito-Modus, bei gesperrtem Gerät oder bei einer Anfrage von außen schaue ich nicht hin.

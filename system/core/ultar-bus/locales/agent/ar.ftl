@@ -181,6 +181,10 @@ agent.undo.button = تراجع
 agent.undo.done = تم التراجع عن {arg0} من {arg1} من التغييرات.
 agent.undo.nothing = لا يوجد ما يستطيع المساعد التراجع عنه.
 agent.screen.text = تعرض الشاشة هذا النص:
-    {arg0}
+    {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
+agent.screen.bar = الشريط
+agent.screen.desktop = سطح المكتب
+agent.screen.pointer = تحت المؤشر: {arg0}
 agent.screen.empty = لا يوجد نص يمكن قراءته على الشاشة.
+agent.screen.part_empty = لا يوجد نص يمكن قراءته في هذا الجزء من الشاشة.
 agent.screen.off = لا أنظر إلى الشاشة الآن: لا في وضع التصفح الخفي، ولا والجهاز مقفل، ولا لطلب من جهاز آخر.
