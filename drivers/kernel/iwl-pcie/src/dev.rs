@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 use spin::Mutex;
 use ultar_iwl::cmd::{self, Link};
 use ultar_iwl::frame::{self, Bss, Mgmt};
-use ultar_iwl::{rx, Mac};
+use ultar_iwl::{regulatory, rx, Mac};
 
 /// Die eine WLAN-Karte im Betrieb (`None`: keine oder nicht gestartet).
 pub static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
@@ -149,6 +149,8 @@ pub struct Wlan {
     pub dead: bool,
     /// Abgelehnte Senderahmen (Port zu, Warteschlange voll).
     pub tx_errors: u32,
+    /// Stromsparen und Länderregeln (`wish.rs`).
+    pub local: crate::wish::Local,
 }
 
 impl Wlan {
@@ -191,7 +193,7 @@ impl Wlan {
         self.send(cmd::SOC_CONFIG, &cmd::soc_config())?;
         self.send(cmd::SCAN_CFG, &cmd::scan_config(3, 3))?;
         self.send(cmd::POWER_TABLE, &cmd::device_power())?;
-        self.send(cmd::MCC_UPDATE, &cmd::mcc_update(*b"ZZ"))?;
+        self.ask_country(regulatory::WHATEVER, regulatory::ASK)?;
         self.station_interface()?;
         self.note("configured");
         Ok(())
@@ -222,7 +224,7 @@ impl Wlan {
 
     fn dispatch(&mut self, raw: &[u8]) {
         let Some(p) = rx::packet(raw) else { return };
-        if self.datapath_notif(&p) || self.beacon_sent(&p) {
+        if self.datapath_notif(&p) || self.beacon_sent(&p) || self.country_changed(&p) {
             return;
         }
         if p.is(cmd::notif::RX_MPDU) {
@@ -431,15 +433,20 @@ impl Wlan {
                 );
                 let (standard, width, mbit) = crate::ht::mode(&a.radio);
                 t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
+                if let Some(he) = crate::ht::offered_he(&a.bss) {
+                    t += &format!("offered {he}, not used yet\n");
+                }
                 t += &crate::keys::text(a);
             }
             None if self.hosting.on() => t += &self.host_text(),
             None => t += if self.seen.running { "state scanning\n" } else { "state idle\n" },
         }
+        t += &self.wish_text();
         for b in &self.seen.list {
             let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
-            t += &format!("bss {} ch {} {} dBm {} {:?}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
+            let he = crate::ht::offered_he(b).map_or(String::new(), |h| format!(" {h}"));
+            t += &format!("bss {} ch {} {} dBm {} {:?}{he}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
         }
         t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight(), self.data_q.inflight());
         t += &self.ba_text();
@@ -467,6 +474,7 @@ pub fn install(t: Trans) -> Result<Mac, String> {
         log: String::new(),
         dead: false,
         tx_errors: 0,
+        local: crate::wish::Local::again(with(|w| w.local.wish).unwrap_or_default()),
     };
     w.configure()?;
     let mut g = WLAN.lock();

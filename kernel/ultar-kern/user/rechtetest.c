@@ -903,12 +903,17 @@ static void device_node_tests(void) {
 }
 
 /* files of the kernel for root alone: raw serial numbers, the last kernel stop, and the energy counters – how much
- * energy the work of others takes tells what they compute (CVE-2020-8694) */
-static const char *const ROOT_FILES[] = {"/proc/ultar/ident", "/proc/ultar/absturz", "/proc/ultar/energie"};
+ * energy the work of others takes tells what they compute (CVE-2020-8694). What the WLAN card hears tells where the
+ * machine is; through the second of its files root also commands it */
+#define WLAN "/sys/kernel/ultar/wlan"
+static const char *const ROOT_FILES[] = {"/proc/ultar/ident", "/proc/ultar/absturz", "/proc/ultar/energie",
+                                         "/proc/ultar/wlan", WLAN};
+enum { ROOT_FILES_N = sizeof ROOT_FILES / sizeof *ROOT_FILES };
 
 static int root_files_as_user(void) {
     int f0 = fails;
-    for (int i = 0; i < 3; i++) denied(ROOT_FILES[i], open(ROOT_FILES[i], O_RDONLY), EACCES);
+    for (int i = 0; i < ROOT_FILES_N; i++) denied(ROOT_FILES[i], open(ROOT_FILES[i], O_RDONLY), EACCES);
+    denied("WLAN-Karte steuern", open(WLAN, O_WRONLY), EACCES);
     return fails != f0;
 }
 
@@ -916,10 +921,15 @@ static void root_files(void) {
     struct stat st;
     char text[200] = "";
     int modes = 1, fd = open("/proc/ultar/energie", O_RDONLY);
-    for (int i = 0; i < 3; i++) modes &= stat(ROOT_FILES[i], &st) == 0 && (st.st_mode & 07777) == 0400 && st.st_uid == 0;
-    check("Nur für root: Kennungen, letzter Kernstopp und Energiezähler sind 0400", modes);
+    for (int i = 0; i < ROOT_FILES_N; i++) {
+        mode_t want = strcmp(ROOT_FILES[i], WLAN) ? 0400 : 0600;
+        modes &= stat(ROOT_FILES[i], &st) == 0 && (st.st_mode & 07777) == want && st.st_uid == 0;
+    }
+    check("Nur für root: Kennungen, letzter Kernstopp, Energiezähler und WLAN-Umgebung", modes);
     if (fd >= 0 && read(fd, text, sizeof text - 1) < 0) text[0] = 0;
     close(fd);
+    check("WLAN-Karte: root öffnet Übersicht und Steuerdatei",
+          close(open("/proc/ultar/wlan", O_RDONLY)) == 0 && close(open(WLAN, O_RDWR)) == 0);
     check("Energiezähler: root liest Zahlen oder `nicht messbar`", !strncmp(text, "paket_mj ", 9) || !strcmp(text, "nicht messbar\n"));
     as(1000, 1000, 0, root_files_as_user);
 }

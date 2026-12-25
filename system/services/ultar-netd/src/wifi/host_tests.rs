@@ -207,6 +207,7 @@ fn band(channels: &[u8], free: &[u8]) -> Band {
     let one = |c: &u8| Channel {
         freq_mhz: frequency(*c),
         free: free.contains(c),
+        widest: 80,
     };
     Band {
         channels: channels.iter().map(one).collect(),
@@ -484,6 +485,13 @@ fn where_the_network_lies() {
     less.bands[1].channels[0].free = false;
     let (c, s) = place(&less, HotspotBand::Ghz5, &[]).unwrap();
     assert_eq!((c, s.secondary, s.centre, s.vht), (40, 0, 0, None));
+    // free, but not so wide in this country: what the narrowest of them allows
+    for (mhz, want) in [(40, (36, 1, 0, None)), (20, (36, 0, 0, None))] {
+        let mut less = all.clone();
+        less.bands[1].channels[2].widest = mhz;
+        let (c, s) = place(&less, HotspotBand::Ghz5, &[]).unwrap();
+        assert_eq!((c, s.secondary, s.centre, s.vht), want, "{mhz} MHz");
+    }
     for c in [1, 13, 14, 36, 165] {
         assert_eq!(number(frequency(c)), Some(c));
     }
