@@ -852,6 +852,14 @@ rot = 'GROSSDATEI: FAIL who has less memory than the file reads it all the same'
 
 [[probe]]
 tor = ["GROSSDATEI"]
+fehler = "what a program writes into a large file right after munmap is overwritten with what the mapping had before"
+datei = "kernel/ultar-kern/src/filemap.rs"
+alt = 'let _one = of.node().hold_bytes();'
+neu = ''
+rot = 'FAIL  GROSSDATEI \(read and append to the existing file\)'
+
+[[probe]]
+tor = ["GROSSDATEI"]
 fehler = "the blocks of a removed file are given away while somebody reads it"
 datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
