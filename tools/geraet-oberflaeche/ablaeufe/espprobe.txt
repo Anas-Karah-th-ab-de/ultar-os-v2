@@ -1,5 +1,5 @@
 # nur zum Suchen (wird wieder entfernt)
-== log neuer Dienst von Hand
-root ulog query --service btd --limit 400 | tail -30
-root cat /data/ultar/entwickler-heim/btd-neu.log; for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep "bin/ultar-btd\|btd-neu"; done; uinit status | grep btd
-foto a
+== bind neuer Dienst untergeschoben
+root busybox --list 2>/dev/null | grep -E "^(su|setuidgid|chpst|start-stop-daemon|setpriv|mount|unshare|envuidgid)$" | tr '\n' ' '; ls -la /usr/bin/ultar-btd; mount --bind /data/ultar/entwickler-heim/ultar-btd-neu /usr/bin/ultar-btd; echo rc $?; ls -la /usr/bin/ultar-btd
+root uinit restart btd; sleep 5; uinit status | grep btd
+root ulog query --limit 40 | grep -i -E "btd|bluetooth" | tail -10
