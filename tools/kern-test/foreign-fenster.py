@@ -46,6 +46,9 @@ PROGRAMS = {
     # X11=1: an editor of the old kind (Motif) that knows only X11
     "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                   "answer": "No", "says": "DEV eins zwei drei vier"},
+    # QT=1: an editor that draws with Qt 6
+    "qteditor": {"words": ["File", "Edit", "Options", "Search"], "menu": ("Edit", "Paste"), "text": True,
+                 "answer": "Discard changes"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
     "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None,
                        "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
