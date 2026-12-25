@@ -244,9 +244,8 @@ type Media<'a> = Vec<(String, &'a [u8])>;
 /// written nor read. A name that would have to be escaped gives way to a plain one.
 fn add_picture<'a>(media: &mut Media<'a>, pic: &'a Picture) -> usize {
     let (name, ending) = (pic.name.trim(), picture_ending(&pic.name));
-    let same = |(there, bytes): &(String, &[u8])| {
-        *bytes == pic.bytes && picture_ending(there) == ending
-    };
+    let same =
+        |(there, bytes): &(String, &[u8])| *bytes == pic.bytes && picture_ending(there) == ending;
     if let Some(at) = media.iter().position(same) {
         return at + 1;
     }

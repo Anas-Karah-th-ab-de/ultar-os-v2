@@ -10755,6 +10755,7 @@ dependencies = [
  "ed25519-dalek 2.2.0",
  "hmac 0.13.0",
  "kodecs-opus",
+ "nix 0.29.0",
  "opus-decoder",
  "rand 0.8.8",
  "rustix 1.1.6",

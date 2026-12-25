@@ -145,7 +145,10 @@ impl Epoch {
     fn object(&mut self, data: &[u8]) -> Option<()> {
         let (id, place) = (be16(data, 0)?, *data.get(3)?);
         if place & 0x80 == 0 {
-            let object = self.objects.get_mut(&id).filter(|_| self.open == Some(id))?;
+            let object = self
+                .objects
+                .get_mut(&id)
+                .filter(|_| self.open == Some(id))?;
             object.runs.extend_from_slice(data.get(4..)?);
         } else {
             if self.objects.len() >= MAX_OBJECTS && !self.objects.contains_key(&id) {

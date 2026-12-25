@@ -292,7 +292,8 @@ fn a_long_play_list_leaves_the_player_in_reach() {
             }
             for (i, node) in nodes.into_iter().enumerate() {
                 let r = app.ui.rect(node).unwrap();
-                let inside = r.x >= 0.0 && r.x + r.w <= w + 0.5 && r.y >= 0.0 && r.y + r.h <= h + 0.5;
+                let inside =
+                    r.x >= 0.0 && r.x + r.w <= w + 0.5 && r.y >= 0.0 && r.y + r.h <= h + 0.5;
                 assert!(inside, "{lang:?} {w} × {h}: {i} at {r:?}");
             }
         }

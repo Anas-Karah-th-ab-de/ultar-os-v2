@@ -40,7 +40,8 @@ Zwanzig Dienste schlafen, solange sie niemand braucht, darunter Updates, Laufwer
 
 Wer ruhen will, sichert vorher, was der nächste Lauf wissen muss, und hält sich mit `in_use` wach, solange er gebraucht wird. Eine Meldung,
 die nur mit ihrem Sender gilt (`Topic::WITH_SENDER`), nimmt der Bus mit dessen Verbindung zurück.
-Beleg: Linux mit echtem `ultar-init`, 25.12.2026 (`tools/wake-e2e`).
+Beleg: Linux mit echtem `ultar-init` (`tools/wake-e2e`); auf dem Ultar-Kern ruhen Bluetooth, Medien, Aufgaben und Laufwerke und
+antworten nach dem Wecken (QEMU/KVM, Tor DIENSTE); beides 25.12.2026.
 
 ## Mehrere Personen
 
@@ -75,7 +76,7 @@ restart = "on-failure"
 
 - Rechenzeit teilen die Dienste nach Gewicht (`cpu.weight`). Eine Höchstzeit (`cpu.max`) oder eine Bremse (`memory.high`) ist möglich,
   aber in keiner ausgelieferten Dienstdatei gesetzt (OFFEN-PLAN 7.7).
-- Der volle Durchlauf der schlafenden Dienste auf dem Ultar-Kern und der Speichervergleich am Gerät fehlen (OFFEN-PLAN 3.6).
+- Am Gerät ist das Ruhen nicht belegt und der gesparte Speicher nicht gemessen (`tools/kern-test/geraet-dienste.sh`, OFFEN-PLAN 3.6).
 - Zwei Personen zugleich angemeldet und eine eigene Verschlüsselung je Person gibt es nicht.
 
 ## Prüfen

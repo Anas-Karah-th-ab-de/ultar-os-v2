@@ -321,7 +321,7 @@ The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or thr
 Editing (the "Edit" button in the bar):
 
 - Highlight: select text, then "Highlight"; it gets a yellow background.
-- Black out: "Black out", tap words or drag over an area, "Black out" once more and confirm. The content is then removed from the document, not just covered, from its earlier versions as well. Links, notes and form fields on these pages go with it. Until you save, Ctrl+Z brings it back; after that nothing does.
+- Black out: "Black out", tap words or drag over an area, "Black out" once more and confirm. The content is then removed from the document, not just covered, from its earlier versions as well. Links, notes and form fields on these pages go with it, and on scanned pages the text that was read; "Read text" reads them again afterwards. Until you save, Ctrl+Z brings it back; after that nothing does.
 - Note: "Note", then tap the place and write the text. A tap on a note shows it.
 - Sign: "Sign", draw on the page with the mouse or a finger, then "Done" (or "Discard").
 - Move: click a drawing, note or stamp and drag it; its corners make it larger or smaller. On a phone tap it first, then drag. With the keyboard: "Next element", then the arrow keys (with Shift in small steps), + and −, Delete removes it, Escape lets go.
