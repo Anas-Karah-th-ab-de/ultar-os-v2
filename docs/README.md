@@ -131,6 +131,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `architecture/adr-warten-je-objekt.md` | Warten je Objekt statt eines Zählers für das ganze System |
 | `architecture/adr-treiber-benutzermodus.md` | Treiber im Benutzermodus: Weg, Reihenfolge; bis dahin Ring-Prüfung (`ultar-ringe`) |
 | `architecture/adr-wecken-und-ruhe.md` | Wecken, Ruhe, Leichtschlaf für Apps |
+| `architecture/adr-personen.md` | Mehrere Konten auf einem Gerät: eine Person zur Zeit, Trennung der Dateien und App-Daten durch Tausch im Starter |
 | `architecture/adr-modellpakete.md` | Modellpakete bei der Ersteinrichtung: Gerät erkennen, Stufe vorschlagen, signiert laden (Netz oder USB-Stick), Baustein `ultar-modelpack` |
 | `architecture/dienste-bei-bedarf.md` | Dienste starten bei Bedarf (Auslöser) |
 | `architecture/kern-altlast-3.7.md` | Installer, Startseite, Konsole aus dem Kern (S0–S7) |

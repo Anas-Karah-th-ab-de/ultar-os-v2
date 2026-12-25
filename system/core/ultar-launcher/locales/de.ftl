@@ -14,7 +14,17 @@ ulaunch.start_failed = Die App konnte nicht gestartet werden.
 ulaunch.busy = Die App wird gerade beendet oder entfernt; später erneut versuchen.
 ulaunch.no_open = Die App läuft und kann noch keine weitere Adresse öffnen.
 ulaunch.no_space = Auf dem Gerät ist nicht genug Platz frei; nichts wurde installiert.
+ulaunch.nobody = Niemand ist angemeldet; ohne Person startet keine App.
 ulaunch.refused = Abgelehnt:
 ulaunch.done = Erledigt:
 ulaunch.list_header = App	Nutzer	Profil	Version	Rolle	Zustand	PID	Neustarts	letztes Ende
 ulaunch.daemon_failed = Der App-Starter konnte nicht starten:
+# Ordner mit den Dateien eines entfernten Kontos beim Verwalter: „Dateien von <Name>“ und die Namen darin
+launcher.people.files_of = Dateien von
+launcher.people.home = Persönlicher Ordner
+launcher.people.documents = Dokumente
+launcher.people.downloads = Downloads
+launcher.people.pictures = Bilder
+launcher.people.music = Musik
+launcher.people.videos = Videos
+launcher.people.desktop = Schreibtisch

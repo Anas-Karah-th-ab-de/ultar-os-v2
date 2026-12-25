@@ -8,7 +8,7 @@ mod common;
 use common::{Rig, WAIT};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::session::SessionState;
-use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
+use ultar_bus::messages::settings::{Changed, Get, PersonValues, Set, SettingValue};
 use ultar_bus::messages::settings_history::History;
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_settingsd::server::Server;
@@ -124,6 +124,38 @@ fn every_person_reads_and_changes_only_their_own_values() {
     let server = rig.start();
     in_front(&sessiond, Some("bert"));
     changed_to(&changes, "appearance.theme", "auto");
+    drop(server);
+}
+
+/// Whoever acts once for the person who signed in waits for `settings.person`: every change of
+/// the values has arrived before it.
+#[test]
+fn whose_values_are_in_effect_is_said_after_the_last_change() {
+    let rig = Rig::new("svc-person-said");
+    let server = rig.start();
+    let sessiond = rig.client("system.sessiond");
+    let app = rig.client("app.settings");
+    let persons = rig.client("app.viewer").subscribe::<PersonValues>().unwrap();
+    let changes = rig.client("app.viewer").subscribe::<Changed>().unwrap();
+    let said = |user: Option<&str>| {
+        let values = persons.recv_timeout(WAIT).unwrap();
+        assert_eq!(values.user.as_deref(), user);
+    };
+    in_front(&sessiond, Some("anna"));
+    said(Some("anna"));
+    set(&app, "appearance.theme", "light");
+    for (user, theme) in [("bert", "dark"), ("anna", "light")] {
+        in_front(&sessiond, Some(user));
+        said(Some(user));
+        // (another connection: its queue is filled by the broker in the same order)
+        assert_eq!(get(&app, "appearance.theme"), text(theme), "{user}");
+        changed_to(&changes, "appearance.theme", theme);
+    }
+    in_front(&sessiond, None);
+    said(None);
+    // whoever comes later still learns whose values these are
+    let late = rig.client("app.game").subscribe::<PersonValues>().unwrap();
+    assert_eq!(late.recv_timeout(WAIT).unwrap().user, None);
     drop(server);
 }
 

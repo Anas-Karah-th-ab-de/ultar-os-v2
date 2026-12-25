@@ -81,19 +81,21 @@ const MAX_DEPTH: usize = 32;
 /// Makes the area directories (`2770`, group `group`) below `root`; an area
 /// that cannot be made is left out (the app shows it as missing).
 pub fn ensure(root: &Path, group: u32) {
-    use std::os::unix::fs::PermissionsExt;
-    let make = |dir: &Path| {
-        if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
-            return; // never follow a link planted there
-        }
-        let _ = std::fs::create_dir_all(dir);
-        let _ = std::os::unix::fs::chown(dir, None, Some(group));
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(SHARED_DIR));
-    };
-    make(root);
+    shared_dir(root, group);
     for name in KNOWN {
-        make(&host(root, name));
+        shared_dir(&host(root, name), group);
     }
+}
+
+/// Makes the folder `dir` (`2770`, group `group`) that every app with the area works in.
+pub(crate) fn shared_dir(dir: &Path, group: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
+        return; // never follow a link planted there
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::os::unix::fs::chown(dir, None, Some(group));
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(SHARED_DIR));
 }
 
 /// Opens what is in the areas for the files group: until 23.12.2026 an app made its files `0600`

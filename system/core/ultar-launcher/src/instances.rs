@@ -266,6 +266,21 @@ impl Core {
         }
     }
 
+    /// Whether anything of the app `id` starts at all now.
+    fn starts_now(&self, id: &AppId) -> Result<(), LaunchError> {
+        if self.stopping {
+            return Err(LaunchError::ShuttingDown);
+        }
+        // nobody in front: what lies in place is somebody else's
+        if !self.people.may_start() {
+            return Err(LaunchError::Nobody);
+        }
+        if self.removing.contains(id) {
+            return Err(LaunchError::Busy);
+        }
+        Ok(())
+    }
+
     /// Reserves the instance `key` for a start; `Err(Some(reply))`: it runs.
     fn reserve(
         &mut self,
@@ -273,12 +288,7 @@ impl Core {
         opening: &Opening,
         again: bool,
     ) -> Result<(Prepared, u64), Result<StartReply, LaunchError>> {
-        if self.stopping {
-            return Err(Err(LaunchError::ShuttingDown));
-        }
-        if self.removing.contains(&key.0) {
-            return Err(Err(LaunchError::Busy));
-        }
+        self.starts_now(&key.0).map_err(Err)?;
         let to_open = self.check_opening(key, opening).map_err(Err)?;
         let may_sleep = self.may_sleep(key);
         if let Some(i) = self.instances.get_mut(key).filter(|i| i.state.is_active()) {

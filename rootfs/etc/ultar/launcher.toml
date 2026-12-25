@@ -99,6 +99,12 @@ policy = "/etc/ultar/bus-policy.toml"
 app_bus = "/run/ultar/appbus"
 bus_apps = "/run/ultar/launcher/bus-apps.toml"
 areas_root = "/data/ultar/areas"
+# One person at a time (docs/architecture/adr-personen.md, OFFEN-PLAN 1.6): areas_root and
+# data_root hold the files and app data of the person in front; those of everybody else lie
+# here, one folder per user id (0700 of the launcher). When another person signs in, their
+# entries change hands by name while no app runs; `state` says how far that got. Without this
+# line nobody is told apart and everybody would see everybody's files.
+people_root = "/data/ultar/people"
 # The drives the kernel mounts (sticks, cards, the read-only disks of other systems), one
 # folder each: bound at /areas/removable for a system app that declares `removable` (writable with
 # `removable:rw`; the kernel writes only removable drives).
