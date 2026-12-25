@@ -81,7 +81,8 @@ pub fn serve() -> ExitCode {
     let limits = Limits {
         question: 0,
         space: SPACE,
-        time: Reader::MOST + Duration::from_secs(5),
+        // (the window ends it long before; this is for one that looks at the time no more)
+        time: Reader::MOST * 3,
     };
     ultar_apart::serve_once(&limits, |file, out| match write(file, out) {
         Ok(head) => {

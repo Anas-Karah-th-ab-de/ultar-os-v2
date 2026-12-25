@@ -107,7 +107,7 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 | Teil | Umsetzung |
 |---|---|
 | Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `apps/ultar-apart`): kein Programm, keine Datei, 1,5 GiB Adressraum, höchstens 20 s. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter |
-| Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
+| Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert. Seine Größe steht fest, bevor der Leser anfängt (256 MB für die Bildpunkte), und wächst nicht; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
 | Vorschaubilder in „Dateien“ | ebenso (`ultar-files`, `fs/pictures.rs`), auch Schnellansicht und „Text lesen“. Dort liest ein Prozess die Bilder eines Ordners nacheinander; ein Bild, das ihn beendet, bleibt ohne Vorschau, die nächsten haben ihre |
 | Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst; „Bilder“ schreibt das ins Protokoll |
 | Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
@@ -116,6 +116,23 @@ Beleg: Linux, 25.12.2026; auf dem Kern und am Gerät offen (OFFEN-PLAN 11.14).
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`); am Gerät offen
 (OFFEN-PLAN 9.12).
+
+### PDF
+
+`ultar-pdf` zeigt, durchsucht, beschriftet, unterschreibt, schwärzt und druckt PDF-Dateien. Eine Änderung hängt es an die Datei an
+(`ultar-office`, `pdfedit`); nur beim Schwärzen entsteht sie neu.
+
+| Teil | Umsetzung |
+|---|---|
+| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `apps/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben |
+| Eine Seite, an der er endet | weil er abstürzt, zu viel Speicher will (3 GiB Adressraum) oder länger als 20 s rechnet: Sie bekommt ein Kreuz, der Vorleser sagt „Diese Seite kann nicht angezeigt werden“, und nach ihr wird nicht mehr gefragt. Ein neuer Prozess öffnet das Dokument und zeichnet die übrigen. Blättert die Person weiter, wartet die nächste Seite höchstens 3 s auf eine, die nicht fertig wird |
+| Eine Änderung, an der er endet | (Grenze: 5 Minuten) kommt nicht zustande, und das Fenster sagt es. Das Dokument und alles, was vorher eingetragen wurde, bleiben; Speichern braucht den Leser nicht |
+| Speicher | Dokument und neue Datei liegen im geteilten Speicher (`ultar_sys::memory`). Seine Größe steht fest, bevor der Leser anfängt, und wächst nicht: beim Anhängen 64 MB mehr als das Dokument. Der Prozess selbst darf keine Datei länger machen, als dieser Speicher ist |
+| Neue Datei | gilt nur, wenn sie mit den alten Bytes beginnt (beim Schwärzen prüft der Leser sie, siehe unten) |
+| Kein zweiter Prozess | Lässt sich keiner starten, liest das Fenster selbst und schreibt das ins Protokoll |
+
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-pdf`; `--test apart` mit einer Seite, die allen Speicher will, einer, die nie endet, und einem
+Leser, der beim Ändern abstürzt, hängt oder ohne Ende schreibt); auf dem Kern und am Gerät offen.
 
 ### Medien
 

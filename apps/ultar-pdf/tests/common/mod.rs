@@ -29,8 +29,11 @@ pub fn fixture(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// A fresh places directory with `documents/` (the files are copied from the fixtures).
+/// A fresh places directory with `documents/` (the files are copied from the fixtures). From here
+/// on documents are read as in the program, in a process apart.
 pub fn areas(test: &str, fixtures: &[&str]) -> PathBuf {
+    // (`tests/apart.rs` has set a program of its own before)
+    apart::read_apart(env!("CARGO_BIN_EXE_ultar-pdf").into(), Times::USUAL);
     // one directory per call: two tests of one binary that pass the same name (perf.rs: both 300-page tests
     // say "long300") ran in parallel, and one removed the tree the other was just creating ("create areas:
     // No such file or directory", CI 14.12.2026)
@@ -55,8 +58,7 @@ pub fn ui(lang: Lang, theme: ThemeKind, size: (f32, f32)) -> Ui {
     .expect("ui")
 }
 
-/// A reader for `uri` (a `files://documents/…` address), not yet pumped. It reads documents as the
-/// program does, in a process apart.
+/// A reader for `uri` (a `files://documents/…` address), not yet pumped.
 pub fn reader(
     uri: Option<&str>,
     areas: &Path,
@@ -64,8 +66,6 @@ pub fn reader(
     theme: ThemeKind,
     size: (f32, f32),
 ) -> App {
-    // (`tests/apart.rs` has set a program of its own before)
-    apart::read_apart(env!("CARGO_BIN_EXE_ultar-pdf").into(), Times::USUAL);
     let doc = App::open(uri, areas);
     let data = areas.join("data");
     std::fs::create_dir_all(&data).expect("data dir");

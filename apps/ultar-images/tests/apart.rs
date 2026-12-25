@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp, Shown};
+use ultar_images::decode::MAX_PIXELS;
 use ultar_images::place::ReadError;
 use ultar_images::reader::Reader;
 
@@ -117,6 +118,24 @@ fn a_reader_that_breaks_off_costs_only_its_file() {
     }
 }
 
+/// A reader that writes on and on gets the memory it was given before it started, and no more. (It
+/// is stopped a little above that here, for the day the memory would not stop it.)
+#[test]
+fn a_reader_that_writes_without_end_does_not_fill_the_memory() {
+    let root = trip();
+    root.picture("media-pictures/a.png", 40, 20, [200, 30, 30]);
+    let said = root.0.join("size");
+    let script = format!(
+        "head -c 4 >/dev/null; ulimit -f 600000; cat /dev/zero; exec 3>&1\n\
+         stat -L -c %s /proc/$$/fd/3 >'{}'",
+        said.display()
+    );
+    let mut app = on(&root, "a.png", instead(&root, "reader", &script));
+    assert_eq!(wait(&mut app), Shown::Failed(ReadError::BrokeOff));
+    let size = std::fs::read_to_string(said).unwrap();
+    assert_eq!(size.trim(), (MAX_PIXELS * 4).to_string());
+}
+
 /// A few bytes that claim to be the largest picture there may be. The helper has as much memory
 /// here as the device's app has; it goes, and the window shows the next picture.
 #[test]
@@ -187,7 +206,9 @@ fn runs(width: u32, height: u32) -> Vec<u8> {
 fn the_largest_picture_comes_over_and_one_that_takes_too_long_is_given_up() {
     let root = Root::new();
     root.write("media-pictures/a.bmp", &runs(16_000, 4000));
-    let mut app = on(&root, "a.bmp", apart());
+    // (without optimization, on a busy machine it takes longer than a person would wait)
+    let patient = apart().at_most(Reader::MOST * 2);
+    let mut app = on(&root, "a.bmp", patient);
     wait(&mut app);
     assert_eq!(size_of(&app), (16_000, 4000));
     for (x, y) in [(0, 0), (15_999, 0), (8000, 2000), (0, 3999), (15_999, 3999)] {
