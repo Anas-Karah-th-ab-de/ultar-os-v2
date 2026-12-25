@@ -322,7 +322,8 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
 /// Reads every settingsd panel (generic pages, search, Displays).
 pub fn load_panels(state: &mut State, ports: &mut Ports) {
     match ports.settings.list(None) {
-        Ok(panels) => {
+        Ok(mut panels) => {
+            crate::wired::offer_what_works(&mut panels);
             state.display.apply_panels(&panels);
             state.panels = panels;
             state.panels_error = None;

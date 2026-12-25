@@ -31,6 +31,7 @@ pub mod state;
 pub mod store;
 pub mod suggest;
 pub mod time;
+pub mod wallpaper;
 pub mod wifi;
 
 pub use start::StartView;

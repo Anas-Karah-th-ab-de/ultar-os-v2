@@ -118,6 +118,9 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
         ("dock.size", SettingValue::Integer(v)) => p.set_dock_size(*v),
         ("power.show_battery_percent", SettingValue::Flag(on)) => p.battery_percent = *on,
         ("workspaces.mode", SettingValue::Text(t)) => p.workspaces_fixed = t == "fixed",
+        (super::wallpaper::MODE, SettingValue::Text(t)) => {
+            p.own_wallpaper = t == super::wallpaper::OWN;
+        }
         (k, v) if k.starts_with("desktop.") => return p.desk.apply(k, v),
         _ => return false,
     }

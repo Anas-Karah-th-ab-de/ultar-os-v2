@@ -1,14 +1,17 @@
-//! The shell's own service on the bus (`shell.places`, `shell.arrange`; OFFEN-PLAN 5.3b): the
-//! helper keeps with "your usual" where the windows of the apps stand, and has them put there
-//! again. The compositor knows and does it (`proto::places`); this passes on, in the launcher's
-//! names of the apps, and tells no title and no document. Who may ask is the bus's rule.
+//! The shell's own service on the bus: `shell.wallpaper` (`wallpaper.rs`) and `shell.places`,
+//! `shell.arrange` (OFFEN-PLAN 5.3b): the helper keeps with "your usual" where the windows of
+//! the apps stand, and has them put there again. The compositor knows and does it
+//! (`proto::places`); this passes on, in the launcher's names of the apps, and tells no title
+//! and no document. Who may ask is the bus's rule.
 
 use super::DesktopApp;
+use crate::app::AppError;
 use crate::ports::bus::{launcher_id, shell_id};
 use std::time::Duration;
 use ultar_bus::messages::shell_places::{
     AppPlace, Arrange, ArrangeReply, Places, PlacesReply, Spot, MAX_PLACES, SERVICE,
 };
+use ultar_bus::messages::shell_wallpaper::{Wallpaper, WallpaperRoom};
 use ultar_bus::{BusError, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 use ultar_surface::proto::{self, Dock, PlacesRequest, Request, WindowPlace};
 
@@ -21,6 +24,16 @@ const DOCKS: [(Dock, Spot); 6] = [
     (Dock::BottomLeft, Spot::BottomLeft),   // physical
     (Dock::BottomRight, Spot::BottomRight), // physical
 ];
+
+/// What somebody asked the shell for.
+pub(super) enum Asked {
+    /// Something the compositor knows or does.
+    Places(PlacesRequest),
+    /// How large a background may be.
+    Room(IncomingRequest),
+    /// A background for the person in front.
+    Wallpaper(IncomingRequest, Wallpaper),
+}
 
 /// The service, and who waits for the compositor's answer.
 #[derive(Default)]
@@ -76,20 +89,24 @@ impl Door {
         }
     }
 
-    /// Takes what was asked: what the compositor has to do about it.
-    pub fn poll(&mut self) -> Vec<PlacesRequest> {
+    /// Takes what was asked.
+    pub(super) fn poll(&mut self) -> Vec<Asked> {
         let mut out = Vec::new();
         while let Some(Ok(Some(request))) = self.endpoint.as_ref().map(|e| e.try_recv()) {
             if request.decode::<Places>().is_ok() {
                 if self.waiting.is_empty() {
-                    out.push(PlacesRequest::Ask);
+                    out.push(Asked::Places(PlacesRequest::Ask));
                 }
                 self.waiting.push(request);
+            } else if request.decode::<WallpaperRoom>().is_ok() {
+                out.push(Asked::Room(request));
+            } else if let Ok(size) = request.decode::<Wallpaper>() {
+                out.push(Asked::Wallpaper(request, size));
             } else if let Ok(arrange) = request.decode::<Arrange>() {
                 let fits = arrange.windows.len() <= MAX_PLACES;
                 let ok = fits && arrange.windows.iter().all(AppPlace::is_valid);
                 let places = arrange.windows.iter().filter(|_| ok).filter_map(wanted);
-                out.push(PlacesRequest::Put(places.collect()));
+                out.push(Asked::Places(PlacesRequest::Put(places.collect())));
                 let _ = request.reply(&ArrangeReply { ok });
             } else {
                 let _ = request.fail(ErrorCode::UnknownMethod);
@@ -110,14 +127,21 @@ impl Door {
 }
 
 impl DesktopApp {
-    /// Passes on what was asked about the places of the windows.
-    pub(super) fn serve_places(&mut self) {
+    /// Does what the shell was asked for.
+    pub(super) fn serve(&mut self) -> Result<(), AppError> {
         let asked = self.link.iter_mut().flat_map(|link| link.door.poll());
-        let asked: Vec<PlacesRequest> = asked.collect();
+        let asked: Vec<Asked> = asked.collect();
         for request in asked {
-            // (not sent: the caller's own time runs out, as with a compositor that is gone)
-            let _ = self.host.client.send(&Request::Places(request));
+            match request {
+                // (not sent: the caller's own time runs out, as with a compositor that is gone)
+                Asked::Places(places) => {
+                    let _ = self.host.client.send(&Request::Places(places));
+                }
+                Asked::Room(request) => self.say_wallpaper_room(request),
+                Asked::Wallpaper(request, size) => self.take_wallpaper(request, size),
+            }
         }
+        self.finish_wallpaper()
     }
 }
 

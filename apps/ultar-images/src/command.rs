@@ -31,6 +31,8 @@ pub enum Command {
     Save,
     /// Take the last cut back.
     Undo,
+    /// The picture as the background of the desktop.
+    Background,
     /// Print the picture.
     Print,
     /// Give up a picture that takes too long to open.
@@ -67,6 +69,7 @@ impl Command {
             Command::Cut => "images.cut",
             Command::Save => "images.save",
             Command::Undo => "images.undo",
+            Command::Background => "images.wallpaper",
             Command::Print => "print.open",
             Command::Stop => "images.cancel",
         }

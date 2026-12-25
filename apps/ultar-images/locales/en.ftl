@@ -67,3 +67,6 @@ images.show.seconds = {count ->
     [one] {count} second
    *[other] {count} seconds
 }
+images.wallpaper = As background
+images.wallpaper.done = The picture is the background now. The way back is in Settings, “Appearance”.
+images.wallpaper.failed = The background could not be changed.

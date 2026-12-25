@@ -135,8 +135,8 @@ pub fn forget(dir: Option<&Path>, user: &str) {
     }
 }
 
-/// Writes `text` to `file` atomically (a part file, then renamed), making its folder.
-pub(crate) fn write_atomic(file: &Path, text: &str) -> bool {
+/// Writes `bytes` to `file` atomically (a part file, then renamed), making its folder.
+pub(crate) fn write_atomic(file: &Path, bytes: impl AsRef<[u8]>) -> bool {
     let Some(parent) = file.parent() else {
         return false;
     };
@@ -144,7 +144,7 @@ pub(crate) fn write_atomic(file: &Path, text: &str) -> bool {
         return false;
     }
     let part = file.with_extension("part");
-    std::fs::write(&part, text).is_ok() && std::fs::rename(&part, file).is_ok()
+    std::fs::write(&part, bytes).is_ok() && std::fs::rename(&part, file).is_ok()
 }
 
 /// Where the person's history is kept (`None` when there is no folder or the name is unsafe).

@@ -70,3 +70,6 @@ images.show.seconds = {count ->
     [many] {count} ثانية
    *[other] {count} ثانية
 }
+images.wallpaper = كخلفية
+images.wallpaper.done = الصورة هي الخلفية الآن. للعودة: الإعدادات، «المظهر».
+images.wallpaper.failed = تعذّر تغيير الخلفية.

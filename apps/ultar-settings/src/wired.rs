@@ -4,7 +4,7 @@
 //! yet available in this version" (docs/integration/settings-wiring.md lists every one and
 //! what it waits for).
 
-use ultar_bus::messages::settings::{ItemInfo, PanelInfo, SettingValue};
+use ultar_bus::messages::settings::{ItemInfo, ItemKind, PanelInfo, SettingValue};
 
 /// The developer option (Sharing, beside the developer access) that also lists the planned
 /// settings nothing follows yet.
@@ -118,6 +118,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("desktop.icons.enabled", "shell"),
     ("desktop.icons.size", "shell"),
     ("desktop.icons.start_corner", "shell"),
+    // The background: the system's picture or the person's own, which the picture viewer hands
+    // to the shell ("As background"; `shell.wallpaper`).
+    ("appearance.wallpaper.mode", "shell"),
     // The system display on the desktop background (processor, memory, GPU, network).
     ("desktop.metrics.enabled", "shell"),
     // The screens go dark after this long without input (displayd tells the compositor,
@@ -328,6 +331,19 @@ pub const WIRED: &[(&str, &str)] = &[
     (SHOW_PLANNED, "settings"),
 ];
 
+/// Choices of a row that takes effect which nothing follows yet: they are not offered.
+const NOT_OFFERED: &[(&str, &str)] = &[("appearance.wallpaper.mode", "slideshow")];
+
+/// Leaves out of `panels` the choices nothing follows ([`NOT_OFFERED`]).
+pub fn offer_what_works(panels: &mut [PanelInfo]) {
+    for item in panels.iter_mut().flat_map(|p| p.items.iter_mut()) {
+        let key = item.key.clone();
+        if let ItemKind::Choice { choices } = &mut item.kind {
+            choices.retain(|c| !NOT_OFFERED.contains(&(key.as_str(), c.id.as_str())));
+        }
+    }
+}
+
 /// `true` when changing `key` of `panel` has an effect in this version.
 pub fn takes_effect(panel: &str, key: &str) -> bool {
     !CHECKED_PANELS.contains(&panel) || WIRED.iter().any(|(wired, _)| *wired == key)
@@ -502,12 +518,13 @@ mod tests {
             "desktop.icons.size",
             "desktop.icons.start_corner",
             "desktop.metrics.enabled",
+            "appearance.wallpaper.mode",
         ] {
             assert!(takes_effect(panel(key), key), "{key}");
         }
         // nothing follows these yet: the row says so instead of only storing a value
         for key in [
-            // one system picture, no bounded picture loader in the shell; no single meaning
+            // one system picture; the own one comes from the picture viewer; no single meaning
             "appearance.wallpaper.picture",
             "appearance.wallpaper.custom_path",
             "appearance.icon_size",

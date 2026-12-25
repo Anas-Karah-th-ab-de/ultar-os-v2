@@ -43,6 +43,8 @@ fn the_reports_for_the_light_sleep_have_valid_names() {
     check_topic::<super::shell::ShellWindows>();
     check_call::<super::shell_places::Places>();
     check_call::<super::shell_places::Arrange>();
+    check_call::<super::shell_wallpaper::WallpaperRoom>();
+    check_call::<super::shell_wallpaper::Wallpaper>();
     check_topic::<super::audio::AudioStreams>();
 }
 

@@ -67,3 +67,6 @@ images.show.seconds = {count ->
     [one] {count} Sekunde
    *[other] {count} Sekunden
 }
+images.wallpaper = Als Hintergrund
+images.wallpaper.done = Das Bild ist jetzt der Hintergrund. Zurück geht es in den Einstellungen unter „Aussehen“.
+images.wallpaper.failed = Der Hintergrund konnte nicht geändert werden.

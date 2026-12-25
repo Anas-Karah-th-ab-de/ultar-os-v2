@@ -864,8 +864,9 @@ call      = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eje
 [[rule]]
 # apps/ultar-images/ultar-app.toml
 identity  = "app.images"
-call      = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
-pass_fd   = ["print.print"]
+call      = ["ocr.read", "shell.wallpaper_room", "shell.wallpaper", "print.printers", "print.add",
+             "print.remove", "print.print", "print.discover"]
+pass_fd   = ["shell.wallpaper", "print.print"]
 
 [[rule]]
 # apps/ultar-appbuilder/ultar-app.toml
