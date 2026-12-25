@@ -1,5 +1,10 @@
 # nur zum Suchen (wird wieder entfernt)
 == btd neuer Dienst von Hand
-root ls -la /data/ultar/entwickler-heim/geraet; id; ps | grep -i btd | head; cat /proc/self/status | head -40
-root ls -la /run/ultar/bus/ | grep -i btd; ls -la /data/ultar/bluetooth; ls -la /dev/ultar/hci0
-root uinit stop btd; sleep 2; uinit status | grep btd
+root cp /data/ultar/entwickler-heim/neu/ultar-btd /data/ultar/entwickler-heim/ultar-btd-neu; chmod 755 /data/ultar/entwickler-heim/ultar-btd-neu; uinit stop btd; sleep 2; cd /; setsid nohup /data/ultar/entwickler-heim/ultar-btd-neu --bus /run/ultar/bus/btd.sock --state /data/ultar/bluetooth --log-socket /run/ultar/log/btd.sock > /data/ultar/entwickler-heim/btd-neu.log 2>&1 < /dev/null & sleep 6; uinit status | grep btd; cat /data/ultar/entwickler-heim/btd-neu.log; for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep btd; done; true
+app settings settings://bluetooth
+warte Nach Geräten suchen :: 20
+esp BT AN
+warte zum Trennen klicken :: 60
+esp BT STAND
+foto wieder
+root ulog query --service btd --limit 30 | tail -12
