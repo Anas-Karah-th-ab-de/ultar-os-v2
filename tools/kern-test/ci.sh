@@ -377,6 +377,8 @@ tor STICK-SCHREIBEN 53 root werkzeug=mkfs.fat,mkfs.exfat,fsck.exfat braucht=kern
 # put in, ejected, pulled out (9.10d); a new file system (9.9d)
 tor STICK-WECHSEL 25 werkzeug=fsck.fat,debugfs braucht=kern -- bash tools/kern-test/stick-wechsel.sh
 tor STICK-FORMATIEREN 65 werkzeug=fsck.fat,debugfs braucht=kern,programme -- bash tools/kern-test/stick-formatieren.sh
+# the scripts somebody runs on a device: files, disk and a stick of their own (geraet-platte.sh, geraet-stick.sh)
+tor GERAET-SKRIPTE 150 werkzeug=mke2fs,fsck.fat braucht=kern,programme -- bash tools/kern-test/geraet-skripte.sh
 # whole disks and encrypted drives (9.9a-9.9c, 9.13): partitions made, enlarged, renamed and deleted with their files, the
 # system's own disk refused, a stick with a password over a restart, a disk that erases itself
 tor PLATTEN 120 werkzeug=sgdisk,cryptsetup,debugfs,e2fsck,fsck.exfat braucht=kern,programme -- bash tools/kern-test/platten.sh

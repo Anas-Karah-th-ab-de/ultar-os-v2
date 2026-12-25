@@ -47,7 +47,7 @@ fn discard(part: &Part, first: u64, count: u64) -> i64 {
         }
         // (as for a raw write: what lies above is read again)
         crate::ext4::cache_clear();
-        if let Err(why) = dev.discard(part.first + first + done, n) {
+        if let Err(why) = crate::diskstat::discard(dev.as_mut(), part.disk, part.first + first + done, n) {
             crate::kprintln!("[raw] {}: discard refused: {why}", dev.name());
             return if done == 0 { -EOPNOTSUPP } else { -EIO };
         }
