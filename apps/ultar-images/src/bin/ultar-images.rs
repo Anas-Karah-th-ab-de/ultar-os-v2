@@ -16,8 +16,11 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_i18n::Lang;
 use ultar_images::app::ImagesApp;
+use ultar_images::drawing::{self, Painter};
+use ultar_pick::Picker;
 use ultar_printing::{BusPrinter, PrintPort};
 use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::proto::{Request, WindowState};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -91,12 +94,26 @@ fn bus_reader(bus: PathBuf) -> std::sync::Arc<ultar_images::text::Reader> {
     })
 }
 
-/// What the window can ask over the bus: the text in the picture, and the printers.
+/// What the window can ask over the bus: the text in the picture, the picker, the printers.
 fn services(app: &mut ImagesApp, bus: PathBuf) -> Result<(), ultar_ui::ui::UiError> {
+    app.set_picker(Some(Picker::connect(Some(&bus), APP_ID)))?;
     let options = ultar_bus::ClientOptions::named(APP_ID);
     let printer = ultar_bus::Client::connect(&bus, options).ok();
     app.set_reader(bus_reader(bus))?;
     app.set_printer(printer.map(|b| Arc::new(BusPrinter(b)) as Arc<dyn PrintPort>))
+}
+
+/// The slide show fills the screen; the compositor decides.
+fn fill_screen(window: &mut UiWindow, full: bool) -> Result<(), String> {
+    let state = if full {
+        WindowState::Fullscreen
+    } else {
+        WindowState::Normal
+    };
+    let surface = window.window().surface();
+    let client = window.client_mut();
+    let sent = client.send(&Request::SetState { surface, state });
+    sent.map_err(|e| e.to_string())
 }
 
 fn run(o: Options) -> Result<(), String> {
@@ -116,49 +133,73 @@ fn run(o: Options) -> Result<(), String> {
     let mut window =
         UiWindow::new(client, &WindowConfig::toplevel(&title), ui()?).map_err(|e| e.to_string())?;
     let tree = std::mem::replace(window.ui_mut(), ui()?);
-    let mut app = ImagesApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
+    let painter = std::env::current_exe().map(Painter::apart);
+    let painter = painter.unwrap_or_default();
+    let mut app = ImagesApp::new(tree, o.areas, o.uri.as_deref(), painter)
+        .map_err(|e| format!("{e:?}"))?;
     if let Some(bus) = o.bus {
         services(&mut app, bus).map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut app.ui);
-    let mut size = Size::new(0.0, 0.0);
-    loop {
-        let actions = window
-            .dispatch(Some(app.wait(POLL)))
-            .map_err(|e| e.to_string())?;
-        let closing = window.window().close_requested();
-        let keys = window.take_unhandled_keys();
-        let pointer = window.take_pointer_events();
-        let touches = window.take_touch_events();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        let result = (|| {
-            if app.ui.size() != size {
-                size = app.ui.size();
-                app.rebuild()?;
-            }
-            app.poll()?;
-            app.actions(actions)?;
-            pointer.into_iter().try_for_each(|e| app.pointer(e))?;
-            touches.into_iter().try_for_each(|e| app.touch(e))?;
-            keys.into_iter().try_for_each(|k| app.key(k))?;
-            Ok(closing && app.may_close()?)
-        })();
-        let copy = app.take_copy();
-        std::mem::swap(window.ui_mut(), &mut app.ui);
-        if result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))? {
-            return Ok(());
+    let mut seen = Seen {
+        size: Size::new(0.0, 0.0),
+        full: false,
+    };
+    while turn(&mut window, &mut app, &mut seen)? {}
+    Ok(())
+}
+
+/// The window as the app saw it last.
+struct Seen {
+    size: Size,
+    full: bool,
+}
+
+/// One event and what follows from it; `false` when the window closes.
+fn turn(window: &mut UiWindow, app: &mut ImagesApp, seen: &mut Seen) -> Result<bool, String> {
+    let wait = Some(app.wait(POLL));
+    let actions = window.dispatch(wait).map_err(|e| e.to_string())?;
+    let closing = window.window().close_requested();
+    let keys = window.take_unhandled_keys();
+    let pointer = window.take_pointer_events();
+    let touches = window.take_touch_events();
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    let result = (|| {
+        if app.ui.size() != seen.size {
+            seen.size = app.ui.size();
+            app.rebuild()?;
         }
-        if closing {
-            window.keep_open();
-        }
-        if let Some(text) = copy {
-            window.offer_text(text).map_err(|e| e.to_string())?;
-        }
-        window.draw().map_err(|e| e.to_string())?;
+        app.poll()?;
+        app.actions(actions)?;
+        pointer.into_iter().try_for_each(|e| app.pointer(e))?;
+        touches.into_iter().try_for_each(|e| app.touch(e))?;
+        keys.into_iter().try_for_each(|k| app.key(k))?;
+        Ok(closing && app.may_close()? || app.done())
+    })();
+    let copy = app.take_copy();
+    std::mem::swap(window.ui_mut(), &mut app.ui);
+    if result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))? {
+        return Ok(false);
     }
+    if closing {
+        window.keep_open();
+    }
+    if app.showing() != seen.full {
+        seen.full = app.showing();
+        fill_screen(window, seen.full)?;
+    }
+    if let Some(text) = copy {
+        window.offer_text(text).map_err(|e| e.to_string())?;
+    }
+    window.draw().map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that paints drawings, without rights
+    if std::env::args().nth(1).as_deref() == Some(drawing::FLAG) {
+        return drawing::serve();
+    }
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,
@@ -169,7 +210,8 @@ fn main() -> ExitCode {
         },
         None => {
             eprintln!(
-                "usage: ultar-images [--compositor PATH] [--bus PATH] [--areas DIR] [--lang ar|en|de] [--light] [URI]"
+                "usage: ultar-images [--compositor PATH] [--bus PATH] [--areas DIR] \
+                 [--lang ar|en|de] [--light] [URI]"
             );
             ExitCode::from(2)
         }

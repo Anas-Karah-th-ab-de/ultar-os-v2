@@ -92,8 +92,8 @@ the descriptor says so (`ultar_pick::Kept::read_only`), and `editor`, `doc` and 
 Bounds: one waiting choice per app (a second call ends the first as cancelled), 8 in all, 10 minutes
 (`PICK_SECONDS`), then the call ends as cancelled. The broker remembers such calls for 15 minutes
 (`BrokerConfig::asking_ttl`); with the 60 seconds of other calls a busy broker lost the answer. Bus policy:
-`launcher.pick` may be called by `app.editor`, `app.doc`, `app.sheet`, `app.pdf`, `app.media` and `app.browser`
-and nobody else; `app.images` cannot call it (test `ultar-busd` `policy_launcher_tests.rs`).
+`launcher.pick` may be called by `app.editor`, `app.doc`, `app.sheet`, `app.pdf`, `app.media`, `app.images` and
+`app.browser` and nobody else; `app.files` and `app.settings` cannot call it (test `ultar-busd` `policy_launcher_tests.rs`).
 
 ### What an app may do with the file it was handed: offer, save whole, discard
 

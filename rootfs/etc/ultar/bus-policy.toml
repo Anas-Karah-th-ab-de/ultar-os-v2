@@ -354,11 +354,13 @@ subscribe = ["volumes.state"]
 
 # The picture viewer: "Text" reads the text in the open picture with the text recognition
 # service (the call wakes it; the picture stays on the device, the service keeps nothing).
+# "Open…" and "Save as…" (OFFEN-PLAN 9.12): the picker, and a cropped or turned picture into the
+# new file the person named, whole or not at all. It offers no file to anybody.
 [[rule]]
 identity = "app.images"
-call     = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+call     = ["ocr.read", "launcher.pick", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
 # print.print: the job's data as the read end of a pipe (the service reads no file)
-pass_fd  = ["print.print"]
+pass_fd  = ["launcher.file_discard", "launcher.save_begin", "print.print"]
 
 # The App-Builder (store id km-code-craft.appbuilder): installs the package it built for
 # testing; the launcher verifies the signature and refuses it without launcher.admin.

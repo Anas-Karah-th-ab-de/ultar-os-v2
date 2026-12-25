@@ -227,10 +227,38 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
         "system.agentd",
         "app.settings",
         "app.files",
-        "app.images",
         "app.stranger",
     ] {
         assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
+    }
+}
+
+/// "Save as…" of the picture viewer (OFFEN-PLAN 9.12): a cropped or turned picture goes into the
+/// new file the person named, and into nothing else; the viewer offers no file and asks for none
+/// of the launcher's other services.
+#[test]
+fn the_picture_viewer_saves_only_into_the_file_the_person_names() {
+    let policy = policy();
+    let images = id("app.images");
+    for call in ["pick", "save_begin", "save_end", "file_discard"] {
+        assert!(policy.may_call(&images, "launcher", call), "{call}");
+    }
+    for call in ["save_begin", "file_discard"] {
+        assert!(policy.may_pass_fd(&images, "launcher", call), "{call}");
+    }
+    for call in ["pick", "save_end", "file_offer"] {
+        assert!(!policy.may_pass_fd(&images, "launcher", call), "{call}");
+    }
+    for call in [
+        "file_offer",
+        "file_send",
+        "file_ticket",
+        "pick_place",
+        "start",
+        "install",
+        "list",
+    ] {
+        assert!(!policy.may_call(&images, "launcher", call), "{call}");
     }
 }
 
@@ -325,7 +353,6 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
         "system.shell",
         "system.agentd",
         "app.files",
-        "app.images",
         "app.media",
         "app.settings",
         "app.stranger",

@@ -25,8 +25,10 @@ multi_window = true
 
 [permissions]
 # ocr.read: "Text" reads the text in the open picture (on the device; the service keeps nothing).
+# launcher.*: "Open…" and "Save as…" – the file the person chooses comes open, and a cropped or
+# turned picture goes whole into the new file (the places below stay read-only).
 # print.*: the print dialog.
-bus         = ["ocr.read", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
+bus         = ["ocr.read", "launcher.pick", "launcher.save_begin", "launcher.save_end", "launcher.file_discard", "print.printers", "print.add", "print.remove", "print.print", "print.discover"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:pictures", "desktop", "removable"]
 network     = "none"
