@@ -1405,9 +1405,26 @@ def camera(m, cam):
     head = "".join(m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1")).split()
     if size < 5000 or head != ["ff", "d8"]:
         raise Fehler(f"{name}: {size} octets, begins with {head}")
+    gallery(m, folder)
     m.must("stop camera")
     m.wait("the camera is still on after the app ended", lambda: cam.said("stop") >= cam.said("start"), 30)
-    return f"asked, live picture, photo {name} ({size} octets), the camera off after the app ended"
+    return (f"asked, live picture, photo {name} ({size} octets), beside it in the gallery one that takes more memory than "
+            "the app has, the camera off after the app ended")
+
+
+def gallery(m, folder):
+    """A photo of somebody else lies there too, one that takes more memory than the app has: it ends the process that
+    reads it, the window stays, and a new one reads the others."""
+    pid = m.state("camera")["pid"]
+    foreign = f"'{folder}/riesig.jpg'"
+    m.sh(f"cp /apptest/daten/riesig.jpg {foreign} && chown 805:836 {foreign} && chmod 660 {foreign}")
+    m.click_text("kamera-galerie", "Gallery")
+    m.says("kamera-galerie-offen", ["Back"], 30)
+    reads = "for p in $(pidof ultar-camera); do grep -q -e --read- /proc/$p/cmdline && echo $p; done"
+    m.wait("nobody reads the small pictures", lambda: m.sh(reads), 10)
+    now = m.state("camera")
+    if now["state"] != "running" or now["pid"] != pid:
+        raise Fehler(f"the app did not stay: {now}")
 
 
 # ---- neustart ----------------------------------------------------------------------------------------------------
