@@ -52,6 +52,6 @@ start       = "on-call"
 
 [limits]
 # A limit, nothing is set aside: the window, and the process that reads the pictures of a document (src/picture.rs:
-# at most three quarters of this, the largest ones take 450 MB while they are read).
+# at most three quarters of this). Measured, address space of that process: a picture of 40 million pixels up to 423 MB.
 memory_mb   = 768
 cpu         = "foreground"
