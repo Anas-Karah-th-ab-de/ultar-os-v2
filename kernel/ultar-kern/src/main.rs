@@ -30,6 +30,7 @@ mod arch;
 mod console;
 mod cred;
 mod crypt;
+mod crypt_laufwerk;
 mod devices;
 mod devnum;
 mod input;

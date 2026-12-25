@@ -1479,7 +1479,7 @@ fn is_control(path: &str) -> bool {
 fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
     let r = control(path, &data);
     // the data key passed through this copy: it does not stay in freed memory
-    if path == crate::crypt::CONTROL {
+    if path == crate::crypt::CONTROL || path == crate::crypt_laufwerk::CONTROL {
         crate::crypt::wipe(&mut data);
     }
     r
@@ -1706,6 +1706,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 }
             }
             crate::rawpart::wechsel::DIR => match crate::rawpart::wechsel::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
+                Ok(k) => k,
+                Err(e) => return e,
+            },
+            crate::rawpart::platte::DIR => match crate::rawpart::platte::open(path.strip_prefix("/dev/").unwrap_or(""), acc != 0, rights.has(Rights::MOUNT)) {
                 Ok(k) => k,
                 Err(e) => return e,
             },
@@ -2965,6 +2969,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         return r;
     }
     if let Some(r) = crate::svcdev::pci::sys_ioctl(fd, req, arg) {
+        return r;
+    }
+    if let Some(r) = crate::rawpart::platte::sys_ioctl(fd, req, arg) {
         return r;
     }
     let geraet = with(|p| match p.fd(fd).map(|d| &d.kind) {

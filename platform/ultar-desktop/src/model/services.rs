@@ -14,8 +14,11 @@ use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::vpn::VpnState;
 
-/// Most drives shown on the bar.
-pub const MAX_DRIVES: usize = 4;
+/// Most drives kept (a bound on what a message can ask for; each is an icon on the desktop).
+pub const MAX_DRIVES: usize = 32;
+/// Most drives with a tile of their own on the bar or dock; one tile stands for the others
+/// (befund G1, 24.12.2026: the fifth drive was nowhere, without a word).
+pub const BAR_DRIVES: usize = 4;
 /// Most appointments shown for a day.
 pub const MAX_EVENTS: usize = 16;
 /// Most Bluetooth devices kept.
@@ -353,7 +356,7 @@ mod tests {
             kind: DriveKind::Usb,
             ..Mounted::default()
         };
-        s.set_drives((0..9).map(drive).collect());
+        s.set_drives((0..40).map(drive).collect());
         assert_eq!(s.drives.as_ref().map(Vec::len), Some(MAX_DRIVES));
         s.power.actions = Some(PowerActions {
             suspend: false,

@@ -21,10 +21,10 @@ netz = "an"
 dirs = ["/data/ultar/llm-cloud", "/data/ultar/llm-cloud-seal"]
 notify = true
 # Starts with the system to say once whether a cloud model can be used (retained state), then
-# sleeps after two minutes of quiet; a call of `llmcloud` wakes it
-# (docs/architecture/adr-wecken-und-ruhe.md).
+# sleeps after two minutes of quiet; a call of `llmcloud` wakes it, and so does another person in
+# front: whether there is a key is each person's own (docs/architecture/adr-wecken-und-ruhe.md).
 after = ["bus"]
-wake = ["call:llmcloud"]
+wake = ["call:llmcloud", "topic:session.state"]
 idle_stop = 120
 restart = "on-failure"
 

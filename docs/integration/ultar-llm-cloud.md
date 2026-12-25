@@ -1,6 +1,6 @@
 # ultar-llm-cloud – das Cloud-Modell als letzter Weg
 
-Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9 (Zweig `offen/w3-modell`) · Beleg: Linux (24.12.2026: 9 Unit-Tests und 5 Tests als echter Prozess gegen einen Ersatz-Anbieter grün); gegen einen echten Anbieter und am Gerät nicht gelaufen
+Stand: 25.12.2026 (je Person, 1.6; Zweig `offen/w4-ayo`, Linux) / 24.12.2026 · geprüft gegen `main` 2fa720c9 (Zweig `offen/w3-modell`) · Beleg: Linux (24.12.2026: 9 Unit-Tests und 5 Tests als echter Prozess gegen einen Ersatz-Anbieter grün); gegen einen echten Anbieter und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -11,7 +11,7 @@ des Helfers an den gewählten Anbieter weiter.
 ## Aufbau
 
 Crate `system/services/ultar-llm-cloud`; Dienstdatei `rootfs/etc/ultar/services/llmcloud.toml` (Benutzer 837,
-Start bei Bedarf: `wake = ["call:llmcloud"]`, `idle_stop = 120`).
+Start bei Bedarf: `wake = ["call:llmcloud", "topic:session.state"]`, `idle_stop = 120`).
 
 ### Vertrag (`ultar_bus::messages::llm_cloud`)
 
@@ -28,9 +28,16 @@ Kein Aufruf gibt den Schlüssel heraus. `SetKey` druckt sich nie aus (kein Schl�
 
 Versiegelt abgelegt: `Version ‖ Nonce ‖ AES-256-GCM`. Der Siegel-Schlüssel ist
 HMAC-SHA256(Geheimnis, "ultar-llm-cloud key v1"); das Geheimnis (32 zufällige Bytes) liegt in einem
-**zweiten** Ordner (`--seal`, `/data/ultar/llm-cloud-seal`), der Schlüssel in `/data/ultar/llm-cloud`
-(beide Benutzer 837, Modus 0600, geschrieben neben der alten Datei und dann umbenannt). Angenommen wird nur
-druckbarer Text ohne Leerzeichen bis 512 Zeichen.
+**zweiten** Ordner (`--seal`, `/data/ultar/llm-cloud-seal`), der Schlüssel in
+`/data/ultar/llm-cloud/people/<konto>` (beide Benutzer 837, Modus 0600, geschrieben neben der alten Datei und dann
+umbenannt). Angenommen wird nur druckbarer Text ohne Leerzeichen bis 512 Zeichen.
+
+**Je Person** (seit 25.12.2026, OFFEN-PLAN 1.6): Schlüssel, Wahl (Anbieter, Adresse, Modell, Grenzen) und Zähler gehören
+der Person, die ihn eingetragen hat – sie bezahlt ihn, und ihre Worte gehen an den Anbieter, den sie gewählt hat. Der
+Dienst folgt `session.state`: für die nächste Person ist kein Schlüssel da (`configured = false`), nichts verlässt das
+Gerät; was die vorige noch gefragt hatte, endet, und Antworten auf ihre Prüfung zählen nicht mehr. Der Wechsel weckt
+den ruhenden Dienst, damit `llmcloud.state` stimmt. Die erste Person vorn übernimmt den bisherigen Schlüssel. Der
+gekaufte Helfer-Schlüssel hängt am Konto des Geräts und gilt für alle. Test `tests/people.rs`.
 
 ### Anbieter (`src/provider.rs`)
 

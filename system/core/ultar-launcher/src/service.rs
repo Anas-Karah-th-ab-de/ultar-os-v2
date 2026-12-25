@@ -33,14 +33,14 @@ use crate::open::Opening;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::filepick::Picked;
+use ultar_bus::messages::filepick::{with_places, Picked};
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
     JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Rests,
-    Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
-    FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE, SESSION_METHOD,
-    STORE_METHOD,
+    ShowFile, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD,
+    FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE,
+    SESSION_METHOD, STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -293,11 +293,38 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
-pub(crate) fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
+/// `launcher.job_stop`: ends a job of the caller.
+fn job_stop(request: IncomingRequest, launcher: &Launcher) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<JobStop>(|stop| {
+        let stopped = launcher.job_stop(&caller, stop.job);
+        Ok(JobStopReply { stopped })
+    })
+}
+
+/// `launcher.show_file`: Files opens in the folder of one of the caller's own files.
+fn show_file(
+    request: IncomingRequest,
+    launcher: &Arc<Launcher>,
+) -> Result<(), ultar_bus::BusError> {
+    let caller = request.caller().to_owned();
+    request.respond::<ShowFile>(|s| launcher.show_file(&caller, &s.place, PICKER_APP))
+}
+
+/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`);
+/// `own`: only the caller's own writable areas are offered.
+pub(crate) fn start_picker(
+    launcher: &Arc<Launcher>,
+    caller: &str,
+    (uri, own): (&str, bool),
+) -> bool {
+    let mut uri = launcher.announce_picker(caller, PICKER_APP, uri);
+    if own {
+        uri = with_places(&uri, &launcher.writable_places(caller));
+    }
     let opening = Opening {
         token: None,
-        uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
+        uri: Some(uri),
         new_window: true,
     };
     let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
@@ -316,7 +343,8 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
         match picks.recv() {
             Ok(picked) => {
                 launcher.picker_done(&picked.ticket);
-                launcher.handover.picked(&picked);
+                let shown = |caller: &str, host: &str| launcher.shown_to(caller, host);
+                launcher.handover.picked(&picked, &shown);
                 launcher.say_used();
             }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
@@ -411,21 +439,16 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
             }
-            let picker = |uri: &str| start_picker(launcher, &caller, uri);
-            launcher.handover.answer(request, &picker);
+            let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
+            launcher.handover.answer(request, &start);
             return launcher.say_used();
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
             return crate::places::answer(request, launcher);
         }
-        "job_stop" => {
-            let caller = request.caller().to_owned();
-            request.respond::<JobStop>(|stop| {
-                let stopped = launcher.job_stop(&caller, stop.job);
-                Ok(JobStopReply { stopped })
-            })
-        }
+        "show_file" => show_file(request, launcher),
+        "job_stop" => job_stop(request, launcher),
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher, None),

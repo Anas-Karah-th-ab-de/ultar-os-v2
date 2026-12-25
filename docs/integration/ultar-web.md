@@ -22,7 +22,7 @@ Servo was given up, `docs/legacy/servo-engine.md`), the reader engine when the h
 | `url` | typed text → address or search; `javascript:`/`data:`/`file:` refused, control characters, length 8192, hosts checked, fuzzed |
 | `filter` | EasyList/EasyPrivacy → WebKit content-blocker JSON (port of the old `ultar-web-filter`, 150 000-rule limit keeps exceptions); bin `ultar-web-filter` |
 | `chrome` | the window tree per board *DesktopBottom* (tab strip 48+1 `raised`, chips, toolbar 48+1, start page) and `panels` (page panel, download list, menu, settings) |
-| `app` | `Browser<E: WebEngine>`: clicks, keys, pointer, engine events, overlays, page picture and size; `Handoff` ("Show in folder" → Files app `ultar-files --select`, toast when it is missing) |
+| `app` | `Browser<E: WebEngine>`: clicks, keys, pointer, engine events, overlays, page picture and size; `Handoff` ("Show in folder" → `launcher.show_file`, toast when Files cannot be opened) |
 | `window` | compositor loop: one toplevel, `ui.paint` into a BGRX canvas, `Window::present` (sealed shared memory where the kernel has it), waits on compositor + engine sockets together |
 | `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private] [--dpad] [--direct]` |
 
@@ -217,8 +217,9 @@ and asks for the master password; while open it lists the logins for the page wi
   ["sysdialog.permission"]` in the manifest, rule `app.browser` in `bus-policy.toml`). The question is
   shown by the system dialog service (`ultar-sysdialog`/`ultar-mobile-dialog`), which alone holds
   `ui.system-dialog`; the browser only asks. Not run on a device.
-- **Show in folder** starts the Files app as `ultar-files --select FILE` (`src/app/handoff.rs`); the Files
-  binary knows no `--select` (`docs/integration/ultar-files.md`). Open uses a `file://` tab.
+- **Show in folder** asks the launcher (`launcher.show_file`, `src/app/handoff.rs`, 2026-12-24): Files opens in the
+  folder with the file selected; a refusal or no answer is said (`web.handoff.failed`). Without a bus (development) the
+  browser starts `ultar-files --select FILE` itself. Open uses a `file://` tab.
 - Blocked counts appear only for engines that report them.
 - **No page at all:** when Tor does not start (no page goes out without it) or neither the full engine nor the
   reader engine starts, `bin/ultar-web` opens the window over the offline engine (`src/engine/offline.rs`). Every
@@ -294,8 +295,6 @@ a call. For it the manifest asks for the right `background`. Not run against the
 
 `src/app/activity.rs` tells the mesh the page in front (`mesh.set_activity`: title and address) and takes it back when
 nothing or a **private** tab is in front; a private page is never named. Only http(s) pages count.
-
-"Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 

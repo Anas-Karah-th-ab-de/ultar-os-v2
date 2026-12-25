@@ -170,6 +170,8 @@ impl World {
             "viewer",
             "single",
             "multi",
+            "files",
+            "browser",
         ] {
             let dir = tree.join("apps").join(app);
             std::fs::create_dir_all(&dir).unwrap();

@@ -605,6 +605,7 @@ impl Request {
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -718,6 +719,9 @@ impl Request {
                 last,
             } => {
                 w.u32(transfer.0).bytes(data).bool(*last);
+            }
+            Request::AcceptDrag { surface, accept } => {
+                w.u32(surface.0).bool(*accept);
             }
             Request::AcceptDrag { surface, accept } => {
                 w.u32(surface.0).bool(*accept);

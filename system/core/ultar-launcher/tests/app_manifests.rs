@@ -64,7 +64,8 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert!(program.args.is_empty());
     assert_eq!(restart, Restart::Never);
     assert!(manifest.declared.has(Permission::Background));
-    assert_eq!(manifest.bus, ["offers:office"]);
+    // the helper's door, and the system's own choice of a file for its file window (9.2d)
+    assert_eq!(manifest.bus, ["offers:office", "launcher.pick"]);
     assert!(!manifest.network_allowed);
     assert_eq!(manifest.kernel_rights, 0);
 }

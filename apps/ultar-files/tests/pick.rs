@@ -76,7 +76,8 @@ fn a_whole_place_and_a_drive_can_be_chosen() {
     click(&mut app, ok);
     let choice = fake.borrow().picked[0].choice.clone().unwrap();
     assert_eq!(choice.path, "/run/ultar/media/u/USB");
-    assert_eq!(choice.name, "USB");
+    // the name the drive has everywhere, not that of its folder
+    assert_eq!(choice.name, "USB drive");
 }
 
 #[test]
@@ -312,5 +313,54 @@ fn save_as_onto_a_file_asks_before_it_replaces() {
         assert_eq!(choice.path, "/data/ultar/areas/documents/b.txt");
         // Files itself changed nothing: the requester saves
         assert_eq!(std::fs::read(root.path("documents/b.txt")).unwrap(), b"b");
+    }
+}
+
+/// The phone (OFFEN-PLAN 9.2b): the picker's bar stands in rows of its own; every button, the
+/// name field and what the asking app gets lie inside 360 points, in all three languages.
+#[test]
+fn on_a_phone_the_bar_names_the_asking_app_and_stays_inside() {
+    use ultar_bus::messages::filepick::with_asker;
+    let root = root();
+    let width = 356.0; // the work area less the ring of the frame
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for (purpose, start, who) in [
+            (Purpose::Edit, "files://documents/", "editor"),
+            (Purpose::Save, "files://documents/Bericht.docx", "acme.notes"),
+        ] {
+            let uri = with_asker(&request(start, purpose), who);
+            let (mut app, _) = app(&root, Mode::Window, lang, Some(&uri));
+            app.ui.set_size(ultar_ui::Size::new(width, 680.0)).unwrap();
+            app.rebuild().unwrap();
+            app.ui.layout();
+            let mut targets = vec![Target::PickOk, Target::PickCancel];
+            targets.extend((purpose == Purpose::Save).then_some(Target::PickName));
+            for t in targets {
+                let r = app.ui.rect(node(&app, &t)).unwrap();
+                let inside = r.x >= 0.0 && r.x + r.w <= width && r.y + r.h <= 680.0;
+                assert!(inside && r.w > 100.0, "{lang:?} {t:?} {r:?}");
+            }
+            let texts: Vec<(String, f32)> = (app.ui.a11y_tree().into_iter())
+                .filter_map(|n| n.name.map(|l| (l, n.rect.y + n.rect.h)))
+                .map(|(l, end)| (l.resolve(app.ui.translator()).to_string(), end))
+                .collect();
+            let name = match (who, lang) {
+                ("editor", Lang::Ar) => "محرر النصوص",
+                ("editor", Lang::De) => "Texteditor",
+                ("editor", _) => "Text editor",
+                (id, _) => id,
+            };
+            // the words stand above the buttons in a row of their own, not squeezed beside them
+            let buttons = app.ui.rect(node(&app, &Target::PickOk)).unwrap().y;
+            let said = texts.iter().find(|(t, _)| t.contains(name));
+            assert!(said.is_some_and(|(_, end)| *end <= buttons), "{texts:?}");
+            if let Ok(dir) = std::env::var("ULTAR_FILES_SHOTS") {
+                let shot = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+                let png = ultar_ui::snapshot::Image::from_canvas(&shot).encode_png();
+                let file = format!("files-pick-phone-{}-{who}.png", lang.code());
+                let path = std::path::Path::new(&dir).join(file);
+                ultar_ui::snapshot::write_atomic(&path, &png.unwrap()).unwrap();
+            }
+        }
     }
 }

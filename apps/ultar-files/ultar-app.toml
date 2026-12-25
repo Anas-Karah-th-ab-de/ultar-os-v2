@@ -29,7 +29,8 @@ extra_process = true
 # launcher.resolve, start: a file opens with its default app – the launcher resolves the address
 # through apps.default.*, then Files starts that app (v2 with the address); launcher.list: the
 # installed apps. volumes.eject, hears:volumes.state: the drives in the sidebar and their eject
-# buttons; volumes.format: erase a removable drive; notify.post: "the drive may be removed".
+# buttons; volumes.unlock: open an encrypted one (the system dialog asks for its password);
+# volumes.format: erase a removable drive; notify.post: "the drive may be removed".
 # tells:files.picked: as a picker, the answer of what the person chose (only the launcher hears it).
 # foreign.inspect, install, hears:foreign.progress: a program file of another system (.deb, .exe,
 # .msi, .apk) is looked at and offered for installation – the service asks for an administrator's
@@ -40,7 +41,7 @@ extra_process = true
 # Files tells the launcher the choice (launcher.file_ticket; launcher.choice marks the one identity
 # that speaks for the person's choice) and passes the ticket it gets to the mesh (mesh.send_file).
 # Files cannot redeem a ticket, the mesh cannot make one.
-bus         = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "hears:volumes.state", "notify.post", "tells:files.picked",
+bus         = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.unlock", "hears:volumes.state", "notify.post", "tells:files.picked",
                "foreign.inspect", "foreign.install", "launcher.file_ticket", "launcher.choice", "mesh.send_file",
                "launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
                "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch",

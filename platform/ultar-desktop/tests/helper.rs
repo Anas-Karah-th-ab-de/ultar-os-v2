@@ -329,7 +329,7 @@ fn a_card_of_a_request_asked_elsewhere_becomes_a_notice_the_own_one_does_not() {
     assert_eq!(helper.card(card(2, CardState::Working)), CardNote::Quiet);
     assert_eq!(helper.card(card(2, CardState::NeedsYou)), CardNote::Quiet);
     assert_eq!(helper.card(card(2, CardState::Done)), CardNote::Quiet);
-    assert_eq!(helper.own, None);
+    assert_eq!(helper.turns.own(), None);
 }
 
 fn packs(installed_standard: bool) -> ultar_bus::messages::model::ModelState {

@@ -453,14 +453,19 @@ def files(m):
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
-def rar(m):
-    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
-    folder = f"{AREAS}/downloads"
+def rar_open(m, shot, phrase):
+    """Files in the downloads, in its list (tesseract reads the names of its rows best): the archive `phrase` opened."""
     m.start("files", "files://downloads")
     m.key("ctrl+2")
     m.pump(0.5)
-    m.click_text("rar-ordner", "alt.rar")
+    m.click_text(shot, phrase)
     m.key("ret")
+
+
+def rar(m):
+    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
+    folder = f"{AREAS}/downloads"
+    rar_open(m, "rar-ordner", "alt.rar")
     want = {"metin.txt": "b14594733702bf311a0315d07ad6ecac1a09c7e2d970675caf2651723bf0898e",
             "metin2.txt": "3f06f5f38653d44e00f7ff828f34ccc9959abbf1f87e3e0942f68e09323a82c9"}
 
@@ -473,23 +478,41 @@ def rar(m):
         raise Fehler("the unpacker still runs")
     # a set of parts: the unpacker reads the others through the folder Files hands over
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-satz", "satz.part1")
-    m.key("ret")
+    rar_open(m, "rar-satz", "satz.part1")
     whole = "3e8cac7e90f5dc4fce0fd5403384bccbdd290abcd2ae706529e4f918986b6afb"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
     # damaged: said, nothing left behind
-    m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
+    m.must(f"sh cd {folder} && head -c 9000 alt.rar > defekt.rar && chown 805:836 defekt.rar && chmod 660 defekt.rar")
     m.stop("files")
-    m.start("files", "files://downloads")
-    m.click_text("rar-halb", "halb.rar")
-    m.key("ret")
+    rar_open(m, "rar-defekt", "defekt.rar")
     m.says("rar-beschaedigt", ["archive is damaged"], 15)
     # what was whole before the break stays (an empty folder here), never a piece of a file
-    if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
-        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
-    return "a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+    if any("metin" in x for x in ls(m, folder + "/defekt")) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/defekt')}")
+    return ("a RAR archive and a set of parts unpacked byte for byte, a damaged one is said to be damaged and leaves "
+            "no piece of a file; " + rar_gross(m, folder))
+
+
+def rar_gross(m, folder):
+    """The largest dictionary the unpacker takes (256 MiB, rar_gross.py) fits into the memory of Files' cell beside the
+    app; a larger one is refused with its reason instead of being called damaged, and nothing is ended for memory."""
+    m.stop("files")
+    rar_open(m, "rar-gross", "gross.rar")
+    whole = "ccefbc9323e7d6fb7b9a5dbd0206e2a423a19459ce074059c5ff2554901a8a53"
+    m.wait(f"the large dictionary was not unpacked: {ls(m, folder)}",
+           lambda: whole in " ".join(m.sh(f"sha256sum {folder}/gross/gross.bin 2>/dev/null")), 120)
+    group = m.sh("find /sys/fs/cgroup -type d | grep -E '/(files|app-files)$' | head -1")[0]
+    peak, bound = (int(m.sh(f"cat {group}/memory.{x}")[0]) >> 20 for x in ("peak", "max"))
+    if not 256 < peak < bound:
+        raise Fehler(f"memory of the cell: peak {peak} MiB of {bound} MiB")
+    # (a short list: every name in it is read)
+    m.must(f"sh cd {folder} && rm -r gross* alt* satz* defekt*")
+    m.stop("files")
+    rar_open(m, "rar-mega", "mega.rar")
+    m.says("rar-speicher", ["more memory"], 15)
+    m.must(f"sh rm {folder}/mega.rar")
+    return f"a dictionary of 256 MiB unpacked with {peak} of the cell's {bound} MiB, one of 512 MiB refused with its reason"
 
 
 def terminal(m):

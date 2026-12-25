@@ -426,6 +426,8 @@ pub enum Event {
     Tree(super::TreeEvent),
     /// Where the windows stand, for the shell that asked (`proto::places`).
     Places(Vec<super::WindowPlace>),
+    /// Data is dragged over the client's surface, or its own drag got further (`proto::drag`).
+    Drag(super::DragEvent),
 }
 
 impl Event {
@@ -484,6 +486,7 @@ impl Event {
             Event::Drag(_) => super::drag::EVENT_OPCODE,
             Event::Tree(tree) => tree.opcode(),
             Event::Places(_) => super::places::EVENT_OPCODE,
+            Event::Drag(_) => super::drag::EVENT_OPCODE,
         }
     }
 

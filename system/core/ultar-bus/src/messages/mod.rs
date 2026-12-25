@@ -109,7 +109,10 @@
 //! | `bluetooth.set` / `devices` / `connect` / `disconnect` | calls | – | Bluetooth service |
 //! | `tasks.snapshot` / `services` / `end` / `service` | calls | – | task service (`ultar-taskd`) |
 //! | `volumes.state` | topic | yes | removable-drive service (`ultar-volumed`) |
-//! | `volumes.eject` / `mount` | calls | – | removable-drive service |
+//! | `volumes.eject` / `mount` / `format` / `usage` | calls | – | removable-drive service |
+//! | `volumes.unlock` | call | – | removable-drive service (an encrypted drive, see [`volumes_crypt`]) |
+//! | `volumes.disks`, `disk_change` | call | – | removable-drive service (disks and partitions, see [`volumes_disks`]) |
+//! | `sysdialog.drive_password` | call | – | `ultar-sysdialog`, asked by the removable-drive service |
 //! | `files.picked` | topic | no | Files as the picker of a file or folder (see [`filepick`]) |
 //! | `call.state` | topic | yes | call service (`ultar-call`, see [`call`]) |
 //! | `call.dial` / `answer` / `hangup` / … | calls | – | call service |
@@ -249,6 +252,8 @@ pub mod timestamp;
 pub mod update;
 pub mod voice;
 pub mod volumes;
+pub mod volumes_crypt;
+pub mod volumes_disks;
 pub mod vpn;
 pub mod web_lookup;
 
@@ -386,6 +391,10 @@ mod tests {
         check_topic::<super::filepick::Picked>();
         check_call::<super::volumes::Eject>();
         check_call::<super::volumes::Mount>();
+        check_call::<super::volumes_crypt::Unlock>();
+        check_call::<super::volumes_disks::Disks>();
+        check_call::<super::volumes_disks::ChangeDisk>();
+        check_call::<super::volumes_crypt::AskDrivePassword>();
         check_topic::<super::bluetooth::BluetoothState>();
         check_call::<super::bluetooth::Set>();
         check_call::<super::bluetooth::Devices>();

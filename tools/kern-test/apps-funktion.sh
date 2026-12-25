@@ -68,6 +68,8 @@ python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
 cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"
 python3 tools/kern-test/rar_satz.py "$WORK/apptest/daten/downloads" >/dev/null
+python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/gross.rar" 256 >/dev/null
+python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/mega.rar" 512 8 >/dev/null
 if part fremd; then
   AREA="${AREA:-out/foreign-linux}"
   if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; }; then

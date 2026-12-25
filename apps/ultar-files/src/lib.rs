@@ -19,6 +19,7 @@
 pub mod action;
 pub mod app;
 mod app_effects;
+pub mod carry;
 pub mod foreign;
 pub mod fs;
 pub mod glance;
@@ -27,6 +28,7 @@ pub mod jobs;
 pub mod model;
 pub mod outer;
 pub mod overview;
+pub mod packing;
 pub mod panes;
 pub mod pick;
 pub mod service;
@@ -37,5 +39,6 @@ mod update_jobs;
 mod update_pages;
 pub mod uri;
 pub mod view;
+pub mod window;
 
 pub use app::{App, Mode, Ports};

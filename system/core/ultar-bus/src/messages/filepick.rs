@@ -159,6 +159,25 @@ pub fn split_asker(uri: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// `uri` (a picker request with its asker) with the only places the window offers: names of
+/// areas (`documents`, `media-pictures`) and `removable` for the drives. Only the launcher
+/// adds it, for an app that can use no other place ([`crate::messages::launcher::Pick`]).
+pub fn with_places(uri: &str, places: &[String]) -> String {
+    format!("{uri}&in={}", places.join(","))
+}
+
+/// Splits the offered places off a picker request ([`with_places`]).
+pub fn split_places(uri: &str) -> (&str, Option<Vec<&str>>) {
+    let name_ok =
+        |n: &&str| !n.is_empty() && n.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+    match uri.rsplit_once("&in=") {
+        Some((request, list)) if split_asker(request).1.is_some() => {
+            (request, Some(list.split(',').filter(name_ok).collect()))
+        }
+        _ => (uri, None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,6 +235,25 @@ mod tests {
         assert_eq!(split_asker(&with_asker(&uri, "A B")), (uri.as_str(), None));
         let name = "files://documents/a&for=b";
         assert_eq!(split_asker(name), (name, None));
+    }
+
+    #[test]
+    fn the_offered_places_follow_the_asking_app_only() {
+        let uri = request_uri("files://home/", Purpose::Save, TICKET).unwrap();
+        let asked = with_asker(&uri, "office-suite");
+        let places = ["documents".to_owned(), "media-pictures".to_owned()];
+        let full = with_places(&asked, &places);
+        assert_eq!(
+            split_places(&full),
+            (asked.as_str(), Some(vec!["documents", "media-pictures"]))
+        );
+        assert_eq!(split_places(&asked), (asked.as_str(), None));
+        // without the launcher's word who asks it is no list, and odd names are none
+        let own = with_places(&uri, &places);
+        assert_eq!(split_places(&own), (own.as_str(), None));
+        let odd = with_places(&asked, &["../x".to_owned(), "Trash".to_owned()]);
+        assert_eq!(split_places(&odd), (asked.as_str(), Some(Vec::new())));
+        assert_eq!(split_places("files://home/a&in=b"), ("files://home/a&in=b", None));
     }
 
     #[test]

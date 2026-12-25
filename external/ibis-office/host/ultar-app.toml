@@ -27,10 +27,11 @@ multi_window = true
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 # No network: the build never reaches it either (IBIS_DIST_OFFLINE), the cell makes sure.
 network     = "none"
-# The bus: only the service program below uses it. It offers the service `office` to the local
-# helper as `app.office-suite`; who may call it is the bus policy's matter
-# (rootfs/etc/ultar/bus-policy.toml: the helper only).
-bus         = ["offers:office"]
+# The bus: the service program below offers the service `office` to the local helper as
+# `app.office-suite`; who may call it is the bus policy's matter
+# (rootfs/etc/ultar/bus-policy.toml: the helper only). The file window asks the launcher for the
+# system's own choice of a file (`launcher.pick`, docs/integration/file-picker.md).
+bus         = ["offers:office", "launcher.pick"]
 # Needed for the [service] program; it does not stay (see below).
 background  = true
 

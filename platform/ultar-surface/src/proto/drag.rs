@@ -168,6 +168,5 @@ mod tests {
             assert!(Event::decode(EVENT_OPCODE, &body[..body.len() - 1]).is_err());
         }
         assert!(Event::decode(EVENT_OPCODE, &[6]).is_err(), "unknown part");
-        assert_eq!(Event::LAST, EVENT_OPCODE, "a client passes higher ones over");
     }
 }

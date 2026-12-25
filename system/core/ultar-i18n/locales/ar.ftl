@@ -256,6 +256,14 @@ unit.mah = {value} ملي أمبير ساعة
 unit.hz = {value} هرتز
 unit.pixels = {width}×{height} بكسل
 
+# Drives without a name of their own (`units::drive_name`)
+drive.usb = ذاكرة USB بسعة {size}
+drive.usb.plain = ذاكرة USB
+drive.card = بطاقة ذاكرة بسعة {size}
+drive.card.plain = بطاقة ذاكرة
+drive.disk = قرص بسعة {size}
+drive.disk.plain = قرص
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [zero] لا عناصر
