@@ -100,7 +100,8 @@ fn what_an_earlier_run_left_is_said_to_the_launcher_once() {
     let _ = std::fs::remove_dir_all(&dir);
     let (home, run) = (dir.join("home"), dir.join("run"));
     let left = home.join(".ultar-files/1");
-    [&left, &run].map(|d| std::fs::create_dir_all(d).unwrap());
+    std::fs::create_dir_all(&left).unwrap();
+    std::fs::create_dir_all(&run).unwrap();
     std::fs::write(left.join("Brief.txt"), "work of an hour").unwrap();
     let start = || {
         let (launcher, bridge) = Launcher::start(vec![Choice::Nothing], true);

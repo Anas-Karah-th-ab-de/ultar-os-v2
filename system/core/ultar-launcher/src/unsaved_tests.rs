@@ -39,8 +39,9 @@ impl Device {
         std::fs::create_dir_all(dir.join("data").join(OFFICE)).unwrap();
         let d = dir.display();
         let config = Config::parse(&format!(
-            "uid_first = 20000\nuid_last = 20063\naccept_missing = [\"ids\", \"cell\", \"groups\", \"net\"]\n\
-             [paths]\nstate_dir = \"{d}/state\"\ndata_root = \"{d}/data\"\ncell_root = \"{d}/cells\"\n\
+            "uid_first = 20000\nuid_last = 20063\n\
+             accept_missing = [\"ids\", \"cell\", \"groups\", \"net\"]\n[paths]\n\
+             state_dir = \"{d}/state\"\ndata_root = \"{d}/data\"\ncell_root = \"{d}/cells\"\n\
              system_keys = \"{d}/keys\"\nstore_keys = \"{d}/keys\"\n"
         ));
         let platform = Platform::from_probe(None, None, 1000, false);
