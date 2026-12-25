@@ -17,8 +17,9 @@ use ultar_settings::areas::index_of;
 use ultar_settings::service::fake::Shared;
 use ultar_settings::state::DialogPurpose;
 use ultar_settings::App;
-use ultar_ui::event::Key;
+use ultar_ui::event::{Event, Key};
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Point;
 
 fn net(ssid: &str, signal: u8, security: WifiSecurity) -> NetworkInfo {
     NetworkInfo {
@@ -419,4 +420,146 @@ fn several_cable_ports_are_shown_apart_connected_first() {
         app.view.node(Act::NetRenew(0)).is_none(),
         "none without cable"
     );
+}
+
+/// Saved: cafe, home and office. The names forgotten so far.
+fn saved_and_searching(searching: bool) -> Shared {
+    let world = laptop();
+    {
+        let mut w = world.borrow_mut();
+        let known = ["cafe", "home", "office"].map(str::to_owned);
+        w.system.connect.known = Some(known.to_vec());
+        w.system.connect.searching = searching;
+    }
+    world
+}
+
+fn forgotten(world: &Shared) -> Vec<String> {
+    let all = log(world);
+    let forgot = all.iter().filter_map(|l| l.strip_prefix("net.forget "));
+    forgot.map(str::to_owned).collect()
+}
+
+/// How long the page has to stand before a click counts whatever it hits.
+fn settle(app: &mut App, seconds: u64) {
+    let rows = &mut app.state.status.lines.forget;
+    rows.set_settle(std::time::Duration::from_secs(seconds));
+}
+
+fn forget_of(app: &mut App, ssid: &str) -> Point {
+    let known = &app.state.status.wifi.known;
+    let row = known.iter().position(|k| k == ssid).expect("saved");
+    let button = node(app, Act::WifiForget(row));
+    center(app, button)
+}
+
+/// N-167 (G1, twice on 25 December 2026): the search finds networks while the mouse is on its way
+/// to "Forget" of a saved one below. The button stays under it, also in a window that the page did
+/// not fill, and through the next search.
+#[test]
+fn what_the_mouse_lies_on_stays_under_it_when_networks_are_found() {
+    let world = saved_and_searching(true);
+    let mut app = open(&world, "wifi");
+    let at = forget_of(&mut app, "office");
+    app.handle(Event::PointerMove { pos: at }).expect("move");
+    world.borrow_mut().system.connect.searching = false;
+    app.poll().expect("poll");
+    assert!(app.view.node(Act::WifiJoin(3)).is_some(), "four more rows");
+    assert_eq!(forget_of(&mut app, "office"), at);
+    // two more are found, one is gone
+    let around = |ssid: &str, signal| net(ssid, signal, WifiSecurity::Wpa2Personal);
+    let found = vec![
+        around("near", 90),
+        around("home", 70),
+        around("yard", 60),
+        around("guest", 55),
+        around("lab", 20),
+    ];
+    world.borrow_mut().system.connect.networks = Some(found);
+    app.state.status.wifi.ask_again(None);
+    app.poll().expect("poll");
+    assert!(app.view.node(Act::WifiJoin(4)).is_some());
+    assert_eq!(forget_of(&mut app, "office"), at);
+    settle(&mut app, 3600);
+    click_at(&mut app, at);
+    assert_eq!(forgotten(&world), ["office"]);
+}
+
+/// The same for "Connect": the network under the mouse, not the row it was in.
+#[test]
+fn connect_stays_with_its_network_when_a_stronger_one_is_found() {
+    let world = saved_and_searching(false);
+    let mut app = open(&world, "wifi");
+    let of = |app: &mut App, ssid: &str| {
+        let button = node(app, Act::WifiJoin(row_of(app, ssid)));
+        center(app, button)
+    };
+    let at = of(&mut app, "guest");
+    app.handle(Event::PointerMove { pos: at }).expect("move");
+    let stronger = net("near", 90, WifiSecurity::Wpa2Personal);
+    (world.borrow_mut().system.connect.networks.as_mut().unwrap()).push(stronger);
+    app.state.status.wifi.ask_again(None);
+    app.poll().expect("poll");
+    assert_eq!(of(&mut app, "guest"), at);
+    click_at(&mut app, at);
+    let asked = app.state.status.wifi.joining.as_ref();
+    assert_eq!(asked.map(|j| j.ssid.as_str()), Some("guest"));
+    // the keyboard stays with the network too
+    press(&mut app, Act::DialogCancel);
+    let button = node(&app, Act::WifiJoin(row_of(&app, "guest")));
+    app.ui.focus(button).expect("focus");
+    (world.borrow_mut().system.connect.networks.as_mut().unwrap()).pop();
+    app.state.status.wifi.ask_again(None);
+    app.poll().expect("poll");
+    key(&mut app, Key::Space);
+    let asked = app.state.status.wifi.joining.as_ref();
+    assert_eq!(asked.map(|j| j.ssid.as_str()), Some("guest"));
+}
+
+/// A finger has no place on the page before it comes down: what stands under it for less than half
+/// a second was not aimed at.
+#[test]
+fn a_tap_right_after_the_page_moved_does_nothing() {
+    let world = saved_and_searching(true);
+    let mut app = open(&world, "wifi");
+    settle(&mut app, 3600);
+    world.borrow_mut().system.connect.searching = false;
+    app.poll().expect("poll");
+    let all = [Act::WifiForget(0), Act::WifiJoin(1), Act::WifiAuto(1)];
+    let calls = log(&world).len();
+    for act in all {
+        let button = node(&app, act);
+        click(&mut app, button);
+        assert!(app.state.dialog.is_none());
+    }
+    assert_eq!(log(&world).len(), calls, "{:?}", log(&world));
+    settle(&mut app, 0);
+    let button = node(&app, Act::WifiForget(0));
+    click(&mut app, button);
+    assert_eq!(forgotten(&world), ["cafe"]);
+}
+
+/// "Forget", "Disconnect" and "Search again" keep the networks on the page until the new list is
+/// there; the button shows that it searches.
+#[test]
+fn a_new_search_does_not_empty_the_page() {
+    let world = saved_and_searching(false);
+    let mut app = open(&world, "wifi");
+    let known = |app: &App| app.state.status.wifi.others()[row_of(app, "cafe")].known;
+    world.borrow_mut().system.connect.searching = true;
+    press(&mut app, Act::WifiForget(0));
+    assert_eq!(forgotten(&world), ["cafe"]);
+    assert!(!known(&app), "said at once");
+    assert!(!shows(&mut app, &tr("app.settings.wifi.searching")));
+    let searches = |app: &App| {
+        let again = node(app, Act::WifiRescan);
+        app.ui.a11y_node(again).expect("button").state.busy
+    };
+    assert!(searches(&app));
+    let more = net("near", 90, WifiSecurity::Wpa2Personal);
+    (world.borrow_mut().system.connect.networks.as_mut().unwrap()).push(more);
+    world.borrow_mut().system.connect.searching = false;
+    app.poll().expect("poll");
+    assert_eq!(app.state.status.wifi.others().len(), 5);
+    assert!(!searches(&app));
 }

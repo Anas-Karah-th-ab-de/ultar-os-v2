@@ -37,13 +37,15 @@ pub fn load_known(state: &mut State, ports: &mut Ports) {
     }
 }
 
-/// After `net.state` was read: while the page has no list and the radio can list, starts
-/// the search or takes its answer (the page shows that it searches until then; a failed
-/// answer counts as "none around": the page offers to search again).
+/// After `net.state` was read: while the page has no list, or wants a new one, and the radio can
+/// list, starts the search or takes its answer (the page shows that it searches until then; a
+/// failed answer counts as "none around": the page offers to search again).
 pub fn follow(state: &mut State, ports: &mut Ports) {
     let st = &mut state.status;
-    if ultar_netui::wifi_page(st.net.as_ref(), &st.wifi) != WifiPage::Loading {
-        return;
+    match ultar_netui::wifi_page(st.net.as_ref(), &st.wifi) {
+        WifiPage::Loading => {}
+        WifiPage::Ready | WifiPage::Empty if st.wifi.again => {}
+        _ => return,
     }
     let networks = match ports.status.networks() {
         Ok(None) => return,
@@ -54,11 +56,14 @@ pub fn follow(state: &mut State, ports: &mut Ports) {
     load_known(state, ports);
 }
 
-/// Reads everything again after a change: the state, a fresh list, the saved networks.
+/// Reads everything again after a change: the state, the saved networks, a fresh list (the one
+/// shown stays until it is there).
 pub(super) fn reload(state: &mut State, ports: &mut Ports) {
-    state.status.wifi.networks = None;
-    super::load_status(state, ports, StatusKind::Wifi);
     load_known(state, ports);
+    let net = ports.status.net().ok();
+    let connected = net.as_ref().and_then(ultar_netui::connected_name);
+    state.status.wifi.ask_again(connected);
+    super::load_status(state, ports, StatusKind::Wifi);
 }
 
 /// `true` for the actions of this page.
@@ -93,6 +98,8 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     match (act, kind) {
         (Act::WifiRadio, Toggled(on)) => {
             let result = c.ports.status.change_net(NetCall::SetWifi(on));
+            // (what was around before the radio was off says nothing)
+            c.state.status.wifi.networks = None;
             changed(c, result)
         }
         (Act::WifiDisconnect, Activated) => {

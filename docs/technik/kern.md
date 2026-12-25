@@ -204,6 +204,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an (N-157) | – |
 | Einen Ordner, in dem ein Programm einen Socket angelegt hat, kann der Kern nicht umbenennen: `EXDEV` (N-158) | – |
 | `statfs` meldet nie, dass ein Laufwerk nur lesbar ist (N-159) | OFFEN-PLAN 11.23 |
+| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (N-166) | – |
 
 ## Prüfen
 
