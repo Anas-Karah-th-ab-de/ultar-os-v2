@@ -50,6 +50,7 @@ members = [
     "system/services/ultar-notifyd",
     "system/services/ultar-calendard",
     "system/services/ultar-folderwatch",
+    "system/services/ultar-apptestd",
     "system/services/ultar-taskd",
     "system/services/ultar-contactsd",
     "system/core/ultar-foreign",

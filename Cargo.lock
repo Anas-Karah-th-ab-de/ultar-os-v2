@@ -9276,6 +9276,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-apptestd"
+version = "0.9.10"
+dependencies = [
+ "getrandom 0.2.17",
+ "httparse",
+ "postcard",
+ "rustls",
+ "rustls-graviola",
+ "serde",
+ "sha2 0.11.1",
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-prueffreigabe",
+ "ultar-service",
+ "ultar-svckit",
+ "ultar-sys",
+ "webpki-roots 1.0.12",
+]
+
+[[package]]
 name = "ultar-audio"
 version = "0.9.10"
 dependencies = [

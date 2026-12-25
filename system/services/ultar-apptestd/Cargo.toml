@@ -1,0 +1,40 @@
+[package]
+name = "ultar-apptestd"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "The test mode for one's own applications: an administrator confirms the targets, a tool without network in a process of its own looks at ports and web pages, every connection passes the gate of ultar-prueffreigabe (system services, area 4)"
+
+[lib]
+name = "ultar_apptestd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-apptestd"
+path = "src/bin/ultar-apptestd.rs"
+
+# the tool in its own process: no network, no files, no rights
+[[bin]]
+name = "ultar-apptest-cell"
+path = "src/bin/ultar-apptest-cell.rs"
+
+[dependencies]
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-prueffreigabe = { path = "../../core/ultar-prueffreigabe" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+ultar-sys = { path = "../../hal/ultar-sys" }
+serde = { version = "1", features = ["derive"] }
+postcard = { version = "1", default-features = false, features = ["alloc"] }
+sha2 = "0.11"
+getrandom = { version = "0.2", features = ["std"] }
+# the cell: the head of an HTTP answer, and TLS as in the updater and the print service (pure Rust, no C code)
+httparse = "1"
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+webpki-roots = "1"
+
+[dev-dependencies]
+ultar-i18n = { path = "../../core/ultar-i18n" }
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

@@ -166,9 +166,10 @@ pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-ask", "locales/a
 
 /// Every part a question's text can come from. The dialog of each shell adds them all: a text that is
 /// missing there stands on the screen as its key (`accountd.action.create`, seen on a device 24.12.2026).
-pub const QUESTION_PARTS: [ultar_i18n::Part; 9] = [
+pub const QUESTION_PARTS: [ultar_i18n::Part; 10] = [
     PART,
     super::agent::PART,
+    super::apptest::PART,
     super::foreign::PART,
     super::launcher::PART,
     super::model::PART,
