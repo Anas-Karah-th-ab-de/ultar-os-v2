@@ -1,16 +1,16 @@
 //! Sharing this device's internet (OFFEN-PLAN 8.1, `docs/integration/netz-ton-mehrfach.md` N7): the
-//! devices behind one of its cards get an address ([`desk`]), names ([`crate::names`]) and the way out,
-//! which the kernel makes theirs (`teilen` in `ultar_ipv4`, `kernel: weiter.rs`).
+//! devices behind one of its cards get an address ([`desk`]), names ([`crate::names`]) and the way
+//! out, which the kernel makes theirs (`teilen` in `ultar_ipv4`, `kernel: weiter.rs`).
 //!
 //! **No second router.** A device that gives out addresses in a network that has a router already
-//! takes the others there off the network. So before a cable is shared the kernel asks for an address
-//! at it like any device: who answers is the router, and the cable stays as it is
+//! takes the others there off the network. So before a cable is shared the kernel asks for an
+//! address at it like any device: who answers is the router, and the cable stays as it is
 //! ([`HotspotProblem::OtherRouter`]). After [`ASK`] without an answer nobody else is there. A cable
 //! that was pulled may come back somewhere else: it is asked anew.
 //!
-//! **What stays.** How it is to be is kept (0600: the password is among it), that it is on is not: a
-//! device that was switched off shares nothing by itself unless the person said so. Only a service
-//! that started anew goes on where the kernel still shares.
+//! **What stays.** How it is to be is kept (0600: the password is among it), that it is on is not:
+//! a device that was switched off shares nothing by itself unless the person said so. Only a
+//! service that started anew goes on where the kernel still shares.
 
 pub mod desk;
 pub mod subnet;
@@ -295,11 +295,14 @@ impl Sharing {
         }
         let address = v.address.as_deref().and_then(subnet::parse).map(|a| a.0);
         let around = s.around(&card.name);
-        let free = |a: &Ipv4Addr| subnet::ours(*a) && !around.iter().any(|t| subnet::clash(*t, (*a, subnet::PREFIX)));
+        let clash = |a: Ipv4Addr| around.iter().any(|t| subnet::clash(*t, (a, subnet::PREFIX)));
+        let free = |a: &Ipv4Addr| subnet::ours(*a) && !clash(*a);
         match (address.filter(free), before) {
             // another network of this device has these addresses now: the guests get new ones
             (None, _) => self.begin(card, s),
-            (Some(a), Stage::On(r)) if r.card == card.name && r.address == a => self.go_on(r, card, s),
+            (Some(a), Stage::On(r)) if r.card == card.name && r.address == a => {
+                self.go_on(r, card, s)
+            }
             // (the service started anew)
             (Some(a), _) => self.open(card, a, s),
         }

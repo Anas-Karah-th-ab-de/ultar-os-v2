@@ -102,7 +102,7 @@
 //! | `net.rules` / `set_rule` | calls | – | network service (metered, metric, role, trust, names per network) |
 //! | `net.app_rules` / `set_app_rule` | calls | – | network service (which networks an app uses) |
 //! | `net.wifi_cards` | topic | yes | network service (every Wi-Fi card with its connection) |
-//! | `net.hotspot` | topic | yes | network service (sharing the internet: state, guests, settings) |
+//! | `net.hotspot` | topic | yes | network service (sharing the internet: state and guests) |
 //! | `net.leave` / `rates` | calls | – | network service (leave one of several networks; internet rates) |
 //! | `net.ipv6` | topic | yes | network service (IPv6 on or off, address, name servers) |
 //! | `net.set_ipv6` | call | – | network service (a network's fixed IPv6 address) |
