@@ -214,13 +214,13 @@ fn serve(
     }
 }
 
-/// The AC'97 controller: output only, its line interrupt where the kernel can watch it.
+/// The AC'97 controller: its line interrupt where the kernel can watch it.
 fn run_ac97(dev: &Device, at: ultar_hal_pci::Address) -> io::Result<()> {
     let mut c = ac97::Ac97::open(dev).map_err(|e| fail("ac97", e))?;
     let look = dev.interrupt_line().is_err();
-    dev.snd_attach(false).map_err(|e| fail("tonbruecke", e))?;
+    dev.snd_attach(true).map_err(|e| fail("tonbruecke", e))?;
     say(&format!(
-        "{:02x}:{:02x}.{} ac97 gebunden: codec {:08x}, nur ausgabe 48 khz, {}",
+        "{:02x}:{:02x}.{} ac97 gebunden: codec {:08x}, 48 khz in beide richtungen, {}",
         at.bus,
         at.dev,
         at.func,
@@ -232,10 +232,10 @@ fn run_ac97(dev: &Device, at: ultar_hal_pci::Address) -> io::Result<()> {
         }
     ));
     let mut moved = Moved::default();
-    let r = serve(dev, &mut c, (false, look), &mut moved);
+    let r = serve(dev, &mut c, (true, look), &mut moved);
     say(&format!(
-        "ende nach {} gespielten bytes, {} starts",
-        moved.played, moved.starts
+        "ende nach {} gespielten und {} aufgenommenen bytes, {} starts",
+        moved.played, moved.recorded, moved.starts
     ));
     c.play(false);
     c.record(false);

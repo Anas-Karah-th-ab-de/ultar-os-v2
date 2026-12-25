@@ -4,16 +4,25 @@
 # classes `ton zufall usb`; QEMU has an HDA card, virtio-rng, xHCI and an e1000e (a process by default).
 #  - ton: its service works, then its process is killed for good: told once, the kernel never takes the card (whoever
 #    can crash a driver from outside must not bring its device into ring 0);
-#  - zufall: its process dies at every start (DMA faults): after a minute the kernel's driver has the device;
+#  - zufall: its process dies 2.5 s after every start (DMA faults; the kernel looks once a second who has the device):
+#    after a minute the kernel's driver has the device;
 #  - e1000e: no service is there: the same;
 #  - usb: its service works to the end.
 # ZEITEN=1 prints when each process had its device, against the start of the service manager and of the kernel.
-# IMG=<start image of a test kernel>, GATE_BIN=<dir with the static programs> (else built).
+# IMG=<start image>, TESTKERN=<kernel built with ULTAR_TEST_FEHLER=1> (built here otherwise), GATE_BIN=<dir with the static
+# programs> (else built).
 # Verdict: TREIBER-PROZESS: ALLES OK. Log: $OUT (default out/treiber-prozess.log).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 W=$(mktemp -d "${TMPDIR:-/tmp}/treiber-prozess.XXXXXX"); trap 'rm -rf "$W"' EXIT
 LOG="${OUT:-out/treiber-prozess.log}"; mkdir -p "$(dirname "$LOG")"
+if [ -z "${TESTKERN:-}" ]; then
+  # shellcheck source=scripts/baupfad.sh
+  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_HAENGER_S=4 RUSTC_BOOTSTRAP=1 \
+    baupfad_cargo kernel/ultar-kern build --locked --release --features konsole --target-dir "$PWD/target/testkern" ) > "$W/bau.log" 2>&1 \
+    || { tail -20 "$W/bau.log"; echo "TREIBER-PROZESS: FEHLER (test kernel build)"; exit 1; }
+  TESTKERN=kernel/ultar-kern/target/testkern/x86_64-unknown-uefi/release/ultar-kern.efi
+fi
 PROGS="ultar-init ultar-tontreiber ultar-usbtreiber ultar-zufallsquelle"
 # shellcheck disable=SC2046
 source tools/kern-test/gate-bin.sh; gate_bin treiber-prozess "${CARGO_TARGET_DIR:-target}" $(printf -- '-p %s ' $PROGS)
@@ -26,13 +35,13 @@ mkdir "$W/d"
 # the shipped service files (their rights, windows and users); only where the program lies is the test's
 for s in tontreiber usbtreiber zufallsquelle; do sed 's#^exec = "/usr/bin/#exec = "/bin/#' "rootfs/etc/ultar/services/$s.toml" > "$W/d/$s.toml"; done
 sed -i 's/^restart = .*/restart = "never"/' "$W/d/tontreiber.toml"
-sed -i '1i args = ["--dma-fehler", "2000"]' "$W/d/zufallsquelle.toml"
+sed -i '1i args = ["--dma-fehler", "2000", "--pause-ms", "2500"]' "$W/d/zufallsquelle.toml"
 cat > "$W/d/pruefer.toml" <<'T'
 exec = "/bin/busybox"
 args = ["sh", "-c", "/bin/busybox sleep 140; /bin/busybox cat /proc/ultar/pci-griffe /sys/kernel/ultar/devices > /dev/console; echo PRUEFER-ENDE > /dev/console"]
 restart = "never"
 T
-mcopy -o -i "$W/esp.img" "$W/treiberprozess" ::/ultar/ && mcopy -o -i "$W/esp.img" "$W/init.toml" ::/etc/ultar/ \
+mcopy -o -i "$W/esp.img" "$TESTKERN" ::/EFI/BOOT/BOOTX64.EFI && mcopy -o -i "$W/esp.img" "$W/treiberprozess" ::/ultar/ && mcopy -o -i "$W/esp.img" "$W/init.toml" ::/etc/ultar/ \
   && mcopy -o -i "$W/esp.img" "$W"/d/*.toml ::/dienste/ && for p in $PROGS; do mcopy -o -i "$W/esp.img" "$BIN/$p" ::/bin/ || exit 1; done \
   || { echo "TREIBER-PROZESS: FEHLER (image)"; exit 1; }
 RP="-device pcie-root-port,bus=pcie.0"
@@ -54,6 +63,7 @@ has "kein treiberprozess nach 60 s, kerntreiber gen-intel-eth uebernimmt"; want 
 name 8086:10d3 | grep -q "gen-intel-eth bound ok"; want "the e1000e works with the kernel's driver" $?
 [ "$(grep -acE "exit zufallsquelle pid=[0-9]+ signal=9" "$LOG")" -ge 3 ] && has "kerntreiber virtio-rng uebernimmt"; want "a process that dies every time: the kernel took the device" $?
 name 1af4:1044 | grep -q "virtio-rng bound ok"; want "virtio-rng works with the kernel's driver" $?
+has "\[testfehler\] geraet 8086:2668 toetet: ausgeloest"; want "the sound driver was killed after a minute" $?
 has "sein treiberprozess ist seit 60 s weg"; want "a driver that worked and is gone: said so" $?
 name 8086:2668 | grep -q " benutzermodus " && ! has "kerntreiber gen-hda uebernimmt"; want "and the kernel did not take its device" $?
 grep -aqE "^treiberprozess 0000:[0-9a-f:.]+ arbeitet ab [1-9]" "$LOG"; want "the USB driver worked all the time" $?

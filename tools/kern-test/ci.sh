@@ -252,7 +252,8 @@ tor "NETZ-TREIBER (igb)" 22 braucht=kern,programme -- netz_karte igb
 # the HDA sound card (sound both ways over the sound bridge, 440 Hz in what the card played); the virtio-gpu screen (the
 # console on the kernel's picture memory, a mode change); a disk (the block bridge and the processor on loan, with one
 # processor and with two; virtio-blk, NVMe, AHCI). Each with the counter-check without VT-d
-tor USB-TREIBER 130 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
+tor USB-TREIBER 130 braucht=kern,programme -- env TEILE=rest bash tools/kern-test/usb-treiber.sh
+tor "USB-TREIBER (ton)" 25 allein braucht=kern,programme -- env TEILE=ton USB_TREIBER_LOG=out/usb-treiber-ton.log bash tools/kern-test/usb-treiber.sh
 tor TON-TREIBER 27 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
 tor ANZEIGE-TREIBER 34 braucht=kern,programme -- bash tools/kern-test/anzeige-treiber.sh
 tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
@@ -265,14 +266,14 @@ tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
 # one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
-tor PCI-HOTPLUG 400 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
-tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
+tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
-tor START-PLATTE 150 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
+tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
 # USB hot-plug events (a keyboard added and removed through the QEMU monitor gets its own event node); ultar-devd reads the
 # device tree and binds a driver package through it
 usb_hotplug() {

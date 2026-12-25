@@ -18,6 +18,8 @@ pub struct Phy {
     pub sram: BTreeMap<u16, u16>,
     /// Fail every transaction with an error status.
     pub broken: bool,
+    /// A C10 (ports A and B): no SRAM behind registers.
+    c10: bool,
     wr_addr: u16,
     wr_hi: u8,
     rd_addr: u16,
@@ -27,6 +29,13 @@ impl Phy {
     fn access(&mut self, lane: u8, cmd: u32, addr: u16, data: u8) -> u8 {
         use super::c20::sram;
         match cmd {
+            // the C10 takes the new values and clears the bit that said so
+            _ if self.c10 && cmd != port::M2P_READ => {
+                let kept = if addr == 0xc70 { data & !1 } else { data };
+                self.regs.insert((lane, addr), kept);
+                0
+            }
+            port::M2P_READ if self.c10 => self.regs.get(&(lane, addr)).copied().unwrap_or(0),
             port::M2P_READ => match addr {
                 sram::RD_DATA_H => (self.sram.get(&self.rd_addr).copied().unwrap_or(0) >> 8) as u8,
                 sram::RD_DATA_L => self.sram.get(&self.rd_addr).copied().unwrap_or(0) as u8,
@@ -55,7 +64,7 @@ impl Phy {
 
 /// Attaches a PHY to port `p` of `sim`.
 pub fn attach(sim: &mut Sim, p: u8) -> Rc<RefCell<Phy>> {
-    let phy = Rc::new(RefCell::new(Phy::default()));
+    let phy = Rc::new(RefCell::new(Phy { c10: port::is_c10(p), ..Phy::default() }));
     for lane in 0..2u8 {
         let ph = phy.clone();
         sim.on_write(
