@@ -5,20 +5,23 @@
 //! the blank between two groups is lost. Where the ink stands says it: a zero hangs in the middle
 //! of the line of digits, a dot lies on its ground, a colon is two of them, a slash leans. So the
 //! number is taken apart into its pieces of ink, and the digits the model read are dealt out to
-//! those that can be digits. Only when they come out even is the number put together anew – else
-//! it stays as it was read. (Tried on 135 drawn numbers, blurred and shrunk like photos: 67 right
-//! as the model read them, 115 this way.)
+//! those that can be digits. Only when they come out even is the number put together anew. What
+//! the model takes for each other because it looks alike in Latin the ink tells apart as well: the
+//! round five and the zero, the six and the seven.
 
+use crate::digits::{look_alike, zero};
+use crate::gaps::{sure_letter, Gap};
+use crate::ink::{Ink, Piece, ROWS};
 use crate::picture::{Picture, Strip};
 use crate::read::{self, Mark};
 use std::ops::Range;
 
-/// Rows the line is looked at in.
-const ROWS: usize = 48;
-/// A piece with less ink than this (fields) is a speck.
-const SPECK: usize = 4;
 /// A piece lower and narrower than this part of a digit is a zero or a sign.
 const SMALL: f32 = 0.42;
+/// A piece at least this high (parts of a digit) is no zero.
+const HIGH: f32 = 0.6;
+/// A foot this far along the width of a digit stands on its right.
+const RIGHT: f32 = 0.7;
 /// A stroke leans when its upper end stands so far to the right of its lower one (parts of a
 /// digit).
 const LEAN: f32 = 0.2;
@@ -28,100 +31,12 @@ const STROKE: f32 = 0.34;
 const FAR: f32 = 1.35;
 /// ... and so much of a digit is free between them.
 const FREE: f32 = 0.3;
+/// So much of a digit's height is cut out beside a digit that is read alone.
+const ROOM: f32 = 0.25;
 /// How sure a sign is that was told by its shape.
 const TOLD: f32 = 0.9;
-
-/// The ink of a part of a line.
-struct Ink {
-    columns: usize,
-    /// Column after column, each from the top.
-    on: Vec<bool>,
-}
-
-impl Ink {
-    /// The ink of `part` (from, to: parts of the line's length) of the line in `strip`.
-    fn of(picture: &Picture, strip: &Strip, part: (f32, f32)) -> Ink {
-        let step = strip.h / ROWS as f32;
-        let columns = ((part.1 - part.0) * strip.w / step).ceil().max(1.0) as usize;
-        let light = |i: usize| {
-            let along = part.0 * strip.w + ((i / ROWS) as f32 + 0.5) * step;
-            picture.light(strip.at(along, ((i % ROWS) as f32 + 0.5) * step))
-        };
-        let all: Vec<f32> = (0..columns * ROWS).map(light).collect();
-        let mut sorted = all.clone();
-        sorted.sort_by(f32::total_cmp);
-        let at = |part: f32| sorted[((sorted.len() - 1) as f32 * part) as usize];
-        // most of it is ground: the ink is on the other side
-        let (low, ground, high) = (at(0.02), at(0.5), at(0.98));
-        let dark = high - ground < ground - low;
-        let half = (low + high) / 2.0;
-        Ink {
-            columns,
-            on: all.iter().map(|v| (*v < half) == dark).collect(),
-        }
-    }
-
-    fn column(&self, x: usize) -> &[bool] {
-        &self.on[x * ROWS..(x + 1) * ROWS]
-    }
-
-    /// The columns of `x` that have ink in the row `y`: the first and the last.
-    fn row(&self, x: &Range<usize>, y: usize) -> Option<(usize, usize)> {
-        let mut there = x.clone().filter(|x| self.column(*x)[y]);
-        let first = there.next()?;
-        Some((first, there.next_back().unwrap_or(first)))
-    }
-
-    /// The pieces of ink from the left: what blank columns part.
-    fn pieces(&self) -> Vec<Piece> {
-        let inked = |x: &usize| self.column(*x).contains(&true);
-        let columns: Vec<bool> = (0..self.columns).map(|x| inked(&x)).collect();
-        let pieces = runs(&columns).into_iter().filter_map(|x| {
-            let rows: Vec<bool> = (0..ROWS).map(|y| self.row(&x, y).is_some()).collect();
-            let parts = runs(&rows);
-            let y = parts.first()?.start..parts.last()?.end;
-            (x.len() * y.len() >= SPECK).then_some(Piece { x, y, parts })
-        });
-        pieces.collect()
-    }
-
-    /// How far a thin stroke leans to the right at its upper end, in columns; `None`: it is none.
-    fn lean(&self, p: &Piece, widest: f32) -> Option<f32> {
-        let middle = |y: usize| {
-            let (a, b) = self.row(&p.x, y)?;
-            ((b - a + 1) as f32 <= widest).then_some((a + b) as f32 / 2.0)
-        };
-        let middles: Vec<f32> = p.y.clone().map(middle).collect::<Option<_>>()?;
-        let n = (middles.len() / 4).max(1);
-        let mean = |m: &[f32]| m.iter().sum::<f32>() / n as f32;
-        Some(mean(&middles[..n]) - mean(&middles[middles.len() - n..]))
-    }
-}
-
-/// Where `on` is on without a break.
-fn runs(on: &[bool]) -> Vec<Range<usize>> {
-    let mut found: Vec<Range<usize>> = Vec::new();
-    for (i, _) in on.iter().enumerate().filter(|(_, on)| **on) {
-        match found.last_mut().filter(|r| r.end == i) {
-            Some(run) => run.end = i + 1,
-            None => found.push(i..i + 1),
-        }
-    }
-    found
-}
-
-/// A piece of ink: its columns, its rows, and the rows without a break.
-struct Piece {
-    x: Range<usize>,
-    y: Range<usize>,
-    parts: Vec<Range<usize>>,
-}
-
-impl Piece {
-    fn middle(&self) -> f32 {
-        (self.x.start + self.x.end) as f32 / 2.0
-    }
-}
+/// The signs of the percentage: as large as a digit.
+const PERCENT: &str = "%\u{66a}";
 
 /// What a piece of ink is.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -146,13 +61,13 @@ fn band<'a>(pieces: impl Iterator<Item = &'a Piece> + Clone) -> Range<usize> {
 }
 
 /// What the pieces are, and how high a digit is; `None`: one of them is nothing known here.
-fn shapes(ink: &Ink, pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
+fn shapes(pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     let all = band(pieces.iter());
     let high = all.len() as f32;
     let slash = |p: &Piece| {
-        let long = p.y.len() as f32 >= 0.6 * high && p.parts.len() == 1;
+        let long = p.y.len() as f32 >= 0.6 * high && p.parts().len() == 1;
         let begins = p.y.start as f32 - all.start as f32 <= 0.3 * high;
-        let lean = ink.lean(p, STROKE * high).filter(|_| long && begins);
+        let lean = p.lean(STROKE * high).filter(|_| long && begins);
         lean.is_some_and(|l| l >= LEAN * high)
     };
     let leaning: Vec<bool> = pieces.iter().map(slash).collect();
@@ -162,11 +77,14 @@ fn shapes(ink: &Ink, pieces: &[Piece]) -> Option<(Vec<Shape>, f32)> {
     let shape = |(p, leaning): (&Piece, &bool)| {
         let (w, h) = (p.x.len() as f32 / high, p.y.len() as f32 / high);
         let middle = ((p.y.start + p.y.end) as f32 / 2.0 - band.start as f32) / high;
+        let begins = (p.y.start as f32 - band.start as f32) / high;
         let below = (p.y.end as f32 - band.end as f32) / high;
-        let dots = p.parts.iter().all(|r| r.len() as f32 <= 0.35 * high);
+        let parts = p.parts();
+        let dots = parts.iter().all(|r| r.len() as f32 <= 0.35 * high);
         Some(match () {
             () if *leaning => Shape::Slash,
-            () if p.parts.len() == 2 && w < 0.4 && dots && h < 0.85 => Shape::Colon,
+            () if parts.len() == 2 && w < 0.4 && dots => Shape::Colon,
+            () if begins >= 0.35 && below >= 0.15 => Shape::Comma,
             () if w >= SMALL || h >= SMALL => Shape::Digit,
             () if middle < 0.25 => return None,
             () if middle < 0.74 => Shape::Zero,
@@ -184,15 +102,14 @@ fn one_of(m: &Mark, chars: &str) -> bool {
 }
 
 /// The digits of `marks` for the pieces that are digits, in their order; `None`: they do not come
-/// out even. A one read where a slash stands is the slash. `at`: where a piece stands on the line.
-fn dealt<'a>(
-    marks: &'a [Mark],
-    shapes: &[Shape],
-    at: impl Fn(usize) -> f32,
-) -> Option<Vec<&'a Mark>> {
-    let is = |c: char| read::digit(c) && !"\u{660}\u{6f0}".contains(c) || "/-".contains(c);
+/// out even. The sign of the percentage is as large as a digit and counts as one, a letter between
+/// two numbers as well. A one read where a slash stands is the slash. `at`: where a piece stands on
+/// the line.
+fn dealt(marks: &[Mark], shapes: &[Shape], at: impl Fn(usize) -> f32) -> Option<Vec<Mark>> {
+    let digit = |c: char| read::digit(c) && !"\u{660}\u{6f0}".contains(c);
+    let is = |c: char| digit(c) || "/-".contains(c) || PERCENT.contains(c);
     let solid: Vec<&Mark> = (marks.iter())
-        .filter(|m| m.text.chars().all(is) && !m.text.is_empty())
+        .filter(|m| m.text.chars().all(is) && !m.text.is_empty() || sure_letter(m))
         .collect();
     let digits = shapes.iter().filter(|s| **s == Shape::Digit).count();
     let mut more = solid.len().checked_sub(digits)?;
@@ -200,7 +117,7 @@ fn dealt<'a>(
     let mut dealt = Vec::with_capacity(digits);
     for (i, shape) in shapes.iter().enumerate() {
         match shape {
-            Shape::Digit => dealt.push(left.next().filter(|m| !one_of(m, "/-"))?),
+            Shape::Digit => dealt.push(left.next().filter(|m| !one_of(m, "/-"))?.clone()),
             Shape::Slash => {
                 let next = (i + 1..shapes.len()).find(|j| shapes[*j] == Shape::Digit);
                 let nearer = |m: &Mark| {
@@ -220,20 +137,50 @@ fn dealt<'a>(
     left.next().is_none().then_some(dealt)
 }
 
+/// Every digit of `marks` on a piece of its own: a five is as round as the zero, but as high as
+/// the others - whether one is, `high` says. `None`: there are more digits or fewer than pieces,
+/// or another digit than the zero stands on a dot.
+fn paired(marks: &[Mark], shapes: &[Shape], high: impl Fn(usize) -> bool) -> Option<Vec<Mark>> {
+    let digits = |m: &&Mark| m.text.chars().all(|c| read::digit(c) || PERCENT.contains(c));
+    let mut read = marks.iter().filter(digits);
+    let mut paired = Vec::with_capacity(shapes.len());
+    for (i, shape) in shapes.iter().enumerate() {
+        match shape {
+            Shape::Digit => {
+                let mut mark = read.next()?.clone();
+                if zero(&mark) && high(i) {
+                    mark.text = "\u{665}".to_owned();
+                }
+                paired.push(mark);
+            }
+            Shape::Zero => drop(read.next().filter(|m| zero(m))?),
+            _ => {}
+        }
+    }
+    read.next().is_none().then_some(paired)
+}
+
 /// The number `marks` (its digits are those of Arabic) that stands in `part` of the line in
-/// `strip`: with the signs, zeros and blanks its ink shows.
-pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)) -> Vec<Mark> {
+/// `strip`: with the signs, zeros and blanks its ink shows; `None`: the two do not fit together.
+pub fn told(
+    marks: &[Mark],
+    picture: &Picture,
+    strip: &Strip,
+    part: (f32, f32),
+) -> Option<Vec<Mark>> {
     let ink = Ink::of(picture, strip, part);
     let pieces = ink.pieces();
     let on = |column: usize| part.0 + (part.1 - part.0) * column as f32 / ink.columns as f32;
-    let known = shapes(&ink, &pieces).filter(|_| pieces.len() > 1);
-    let Some((shapes, high)) = known else {
-        return marks;
+    let one = pieces.len() == 1;
+    let (shapes, high) = match &pieces[..] {
+        // (nothing beside it says how large a digit is here)
+        [digit] => (vec![Shape::Digit], digit.y.len() as f32),
+        _ => shapes(&pieces)?,
     };
     let middle = |i: usize| (on(pieces[i].x.start) + on(pieces[i].x.end)) / 2.0;
-    let Some(digits) = dealt(&marks, &shapes, middle) else {
-        return marks;
-    };
+    let high_one = |i: usize| pieces[i].y.len() as f32 >= HIGH * high;
+    let digits = dealt(marks, &shapes, middle);
+    let digits = digits.or_else(|| paired(marks, &shapes, high_one).filter(|_| !one))?;
     let blanks = blanks(&pieces, &shapes, high);
     let mut digits = digits.into_iter();
     let mut out = Vec::with_capacity(pieces.len());
@@ -252,10 +199,11 @@ pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)
             });
         }
         out.push(match shape {
-            Shape::Digit => match digits.next() {
-                Some(m) => mark(&m.text, m.sure),
-                None => return marks,
-            },
+            Shape::Digit => {
+                let digit = digits.next()?;
+                let own = six(&digit, piece).or_else(|| look_alike(&digit.text));
+                mark(own.unwrap_or(&digit.text), digit.sure)
+            }
             Shape::Zero => mark("\u{660}", TOLD),
             Shape::Dot => mark(".", TOLD),
             Shape::Colon => mark(":", TOLD),
@@ -263,7 +211,38 @@ pub fn told(marks: Vec<Mark>, picture: &Picture, strip: &Strip, part: (f32, f32)
             Shape::Slash => mark("/", TOLD),
         });
     }
-    out
+    Some(out)
+}
+
+/// Where the digits of the number in `gap` of the line in `strip` stand that are no zeros, each cut
+/// out alone (parts of the line's length); none: its ink shows shapes nobody knows.
+pub fn digits(picture: &Picture, strip: &Strip, gap: &Gap) -> Vec<(f32, f32)> {
+    let ink = Ink::of(picture, strip, gap.ink);
+    let pieces = ink.pieces();
+    let Some((shapes, high)) = shapes(&pieces) else {
+        return Vec::new();
+    };
+    let on = |column: f32| {
+        gap.ink.0 + (gap.ink.1 - gap.ink.0) * column / ink.columns as f32
+    };
+    // at most half of the way to the piece beside it
+    let room = |from: usize, to: usize| ((to as f32 - from as f32) / 2.0).clamp(0.0, ROOM * high);
+    let place = |i: usize| {
+        let x = &pieces[i].x;
+        let left = i.checked_sub(1).map_or(ROOM * high, |l| room(pieces[l].x.end, x.start));
+        let right = pieces.get(i + 1).map_or(ROOM * high, |r| room(x.end, r.x.start));
+        let (from, to) = (on(x.start as f32 - left), on(x.end as f32 + right));
+        (from.max(0.0), to.min(1.0))
+    };
+    let digits = (0..pieces.len()).filter(|i| shapes[*i] == Shape::Digit);
+    digits.map(place).collect()
+}
+
+/// A six that was read as a seven (it looks like the one of Latin): the foot of the seven of
+/// Arabic stands in its middle, that of the six on its right.
+fn six(digit: &Mark, piece: &Piece) -> Option<&'static str> {
+    let seven = one_of(digit, "\u{667}\u{6f7}");
+    (seven && piece.foot() >= RIGHT).then_some("\u{666}")
 }
 
 /// The pieces with a blank before them: digits farther from the one before than digits stand here.
@@ -278,7 +257,7 @@ fn blanks(pieces: &[Piece], shapes: &[Shape], high: f32) -> Vec<usize> {
     let Some(usual) = usual.get(usual.len().saturating_sub(1) / 2).copied() else {
         return Vec::new();
     };
-    let free = |i: usize| (pieces[i].x.start - pieces[i - 1].x.end) as f32;
+    let free = |i: usize| pieces[i].x.start as f32 - pieces[i - 1].x.end as f32;
     let blank = |i: &usize| far(*i) >= FAR * usual && free(*i) >= FREE * high;
     pairs.into_iter().filter(blank).collect()
 }
@@ -291,7 +270,8 @@ mod tests {
     /// Digits stand from here to there.
     const DIGIT: (usize, usize) = (10, 34);
 
-    /// A line of one kind of piece after the other, drawn from the left: `d` a digit, `0` a zero,
+    /// A line of one kind of piece after the other, drawn from the left: `d` a digit, `6` one that
+    /// has its foot on the right, `0` a zero,
     /// `.`, `:`, `,` and `/` the signs, a blank a blank. `ground`, `ink`: how light they are.
     fn drawn(line: &str, ground: u8, ink: u8) -> (Picture, Strip) {
         let (w, h) = (line.len() * 20 + 10, ROWS);
@@ -306,6 +286,10 @@ mod tests {
             let x = 10 + i * 20;
             match c {
                 'd' => fill(x..x + 12, top..ground),
+                '6' => {
+                    fill(x..x + 12, top..top + 4);
+                    fill(x + 9..x + 12, top..ground);
+                }
                 '0' => fill(x + 3..x + 9, 19..25),
                 '.' => fill(x + 3..x + 7, ground - 4..ground),
                 ',' => fill(x + 3..x + 7, ground - 4..ground + 6),
@@ -344,12 +328,13 @@ mod tests {
 
     fn told_as(line: &str, marks: &[(&str, usize)]) -> String {
         let (picture, strip) = drawn(line, 245, 20);
-        let one = told(read(marks, line), &picture, &strip, (0.0, 1.0));
+        let one = told(&read(marks, line), &picture, &strip, (0.0, 1.0));
         // light letters on dark ground are read alike
         let (picture, strip) = drawn(line, 30, 230);
-        let other = told(read(marks, line), &picture, &strip, (0.0, 1.0));
-        assert_eq!(read::seen(&one), read::seen(&other));
-        read::seen(&one)
+        let other = told(&read(marks, line), &picture, &strip, (0.0, 1.0));
+        let [one, other] = [one, other].map(|told| told.map(|marks| read::seen(&marks)));
+        assert_eq!(one, other);
+        one.unwrap_or_default()
     }
 
     #[test]
@@ -382,6 +367,9 @@ mod tests {
     fn a_wider_gap_is_a_blank() {
         let read = [("٥", 0), ("١", 1), ("٢", 3), ("٣", 4), ("٤", 5)];
         assert_eq!(told_as("dd ddd", &read), "٥١ ٢٣٤");
+        // ... and around a letter between two numbers
+        let read = [("١", 0), ("٣", 1), ("و", 3), ("٢", 5), ("٤", 6)];
+        assert_eq!(told_as("dd d dd", &read), "١٣ و ٢٤");
         // beside a sign there is none
         assert_eq!(
             told_as("dd. dd", &[("٥", 0), ("١", 1), ("٢", 4), ("٣", 5)]),
@@ -390,10 +378,44 @@ mod tests {
     }
 
     #[test]
-    fn what_does_not_come_out_even_stays_as_it_was_read() {
-        // a digit more than there are pieces, one less, and a single piece
-        assert_eq!(told_as("dd", &[("٥", 0), ("١", 1), ("٢", 1)]), "٥١٢");
-        assert_eq!(told_as("ddd", &[("٥", 0), ("١", 1)]), "٥١");
+    fn every_digit_of_a_number_can_be_cut_out_alone() {
+        let line = "0d.dd";
+        let (picture, strip) = drawn(line, 245, 20);
+        let gap = Gap {
+            marks: 0..0,
+            ink: (0.0, 1.0),
+            cut: (0.0, 1.0),
+            blank: (None, None),
+        };
+        // (12 wide, 20 apart; the zero and the dot are known by their shape)
+        let w = (line.len() * 20 + 10) as f32;
+        let found = digits(&picture, &strip, &gap);
+        assert_eq!(found.len(), 3, "{found:?}");
+        for (place, at) in found.iter().zip([30.0, 70.0, 90.0]) {
+            let (from, to) = (place.0 * w, place.1 * w);
+            assert!(from < at && from > at - 8.0 && to > at + 12.0 && to < at + 20.0, "{found:?}");
+        }
+    }
+
+    #[test]
+    fn what_does_not_come_out_even_is_not_told() {
+        // a digit more than there are pieces, one less
+        assert_eq!(told_as("dd", &[("٥", 0), ("١", 1), ("٢", 1)]), "");
+        assert_eq!(told_as("ddd", &[("٥", 0), ("١", 1)]), "");
         assert_eq!(told_as("d", &[("٥", 0)]), "٥");
+    }
+
+    #[test]
+    fn a_five_is_no_zero_and_a_six_no_seven() {
+        // "٥٥٫٦١": the round five was read as a zero, which is a dot
+        let read = [("٠", 0), ("٠", 1), ("٦", 3), ("١", 4)];
+        assert_eq!(told_as("dd,dd", &read), "٥٥٫٦١");
+        assert_eq!(told_as("d0", &[("٠", 0), ("٠", 1)]), "٥٠");
+        // ... but another digit on a dot, or a zero too many, is none of that
+        assert_eq!(told_as("d00", &[("٥", 0), ("٠", 1), ("٧", 2)]), "");
+        assert_eq!(told_as("dd", &[("٠", 0), ("٠", 1), ("٠", 1)]), "");
+        // the foot on the right: a six; `d` stands on its whole width
+        assert_eq!(told_as("6", &[("٧", 0)]), "٦");
+        assert_eq!(told_as("d6", &[("٧", 0), ("٧", 1)]), "٧٦");
     }
 }

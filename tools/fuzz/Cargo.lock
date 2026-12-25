@@ -1490,16 +1490,16 @@ name = "ultar-sprache"
 version = "0.9.10"
 
 [[package]]
+name = "ultar-subpictures"
+version = "0.9.10"
+
+[[package]]
 name = "ultar-sys"
 version = "0.9.10"
 dependencies = [
  "rustix",
  "ultar-sysfilter",
 ]
-
-[[package]]
-name = "ultar-subpictures"
-version = "0.9.10"
 
 [[package]]
 name = "ultar-sysfilter"

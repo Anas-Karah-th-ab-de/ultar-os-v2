@@ -105,10 +105,10 @@ impl App {
             data::next_number(rows, &field, &prefix),
         ];
         let number = |n: &String| n.strip_prefix(&prefix)?.parse::<u64>().ok();
-        let mut next = highest.iter().filter_map(number).max().unwrap_or(1);
-        for row in rows.iter_mut().filter(|r| !r.contains_key(&field)) {
+        let first = highest.iter().filter_map(number).max().unwrap_or(1);
+        let without = rows.iter_mut().filter(|r| !r.contains_key(&field));
+        for (next, row) in (first..).zip(without) {
             row.insert(field.clone(), format!("{prefix}{next}"));
-            next += 1;
         }
     }
 
