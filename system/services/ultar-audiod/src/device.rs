@@ -390,11 +390,13 @@ pub mod fake {
         pub room: Option<usize>,
         /// The card is gone.
         pub gone: bool,
-        /// The microphones that run now, and how often one was switched on.
+        /// The microphones that run now.
         pub listens: Listen,
+        /// How often one was switched on.
         pub listened: u32,
-        /// The output is stopped, and how often it was.
+        /// The output is stopped.
         pub rests: bool,
+        /// How often it was.
         pub rested: u32,
     }
 

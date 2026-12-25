@@ -4,7 +4,7 @@
 use ultar_i18n::calendar::{Date, Weekday};
 use ultar_i18n::datefmt::{self, ClockStyle, MonthNames};
 use ultar_i18n::session::reading;
-use ultar_i18n::{Arg, Lang, Translator};
+use ultar_i18n::{Arg, Translator};
 
 /// Wall-clock time: milliseconds since the epoch and the zone's offset.
 pub trait Clock: Send + Sync {
@@ -206,6 +206,7 @@ pub fn hijri_line(date: Date, tr: &Translator) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ultar_i18n::Lang;
 
     /// 22 November 2026, 16:52 UTC (a Sunday).
     pub const BOARD_TIME_MS: u64 = 1_795_366_320_000;
