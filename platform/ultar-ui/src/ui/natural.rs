@@ -31,6 +31,20 @@ impl Ui {
         Ok(widths)
     }
 
+    /// The width (points) the list of the select `id` needs to show its options in full.
+    pub(crate) fn popup_width(&mut self, id: NodeId) -> u16 {
+        let Ok(select) = self.select(id).cloned() else {
+            return 0;
+        };
+        let mut cx = MeasureCx {
+            res: self.res.get_mut(),
+            env: &self.env,
+            tr: &self.tr,
+            mode: self.mode,
+        };
+        select.popup_width(&mut cx).ceil() as u16
+    }
+
     /// How much the children of the row `id` with `gap` between them lack of the room inside its
     /// `padding`; 0: all of them are inside.
     pub fn row_lacks(&mut self, id: NodeId, padding: f32, gap: f32) -> f32 {
