@@ -414,6 +414,26 @@ fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
     assert_eq!(words(&b), "page 2 of 2:\nTotal: 129,50 EUR");
 }
 
+/// The same with a section of the handbook: its title and short answer, not the whole of it
+/// with what is said to the model.
+#[test]
+fn a_model_that_only_looks_into_the_handbook_leaves_its_short_answer() {
+    struct Handbook;
+    impl Toolbox for Handbook {
+        fn run(&self, call: &Call) -> tools::Outcome {
+            crate::toolbox::BusTools::help(call.arg("topic"))
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    let help = r#"{"tool":"help","args":{"topic":"Warum habe ich keinen Ton?"}}"#;
+    let request = "Warum habe ich keinen Ton?";
+    let a = answer(request, Brain::Local, &script(&[help; 4]), &Handbook, &open());
+    assert_eq!(a.text.key, "agent.manual");
+    assert_eq!(a.text.args[0], TextArg::Verbatim("Kein Ton".to_owned()));
+}
+
 /// "Merk dir: …" says word for word what to keep: no model is asked. Everything else that
 /// begins like it is the model's to understand.
 #[test]

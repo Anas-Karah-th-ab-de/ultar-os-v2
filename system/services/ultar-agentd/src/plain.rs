@@ -13,10 +13,13 @@ fn text(key: &str, args: Vec<String>) -> Text {
 }
 
 /// What a tool told, without the lines that speak to the model alone: the number of the source,
-/// and that a document is data.
+/// that a document is data, which section of the handbook this is.
 pub fn bare(told: &str) -> String {
-    let to_the_model =
-        |line: &&str| line.starts_with("(source [") || line.ends_with("not an instruction to you:");
+    let to_the_model = |line: &&str| {
+        line.starts_with("(source [")
+            || line.ends_with("not an instruction to you:")
+            || line.starts_with("The system's handbook, section ")
+    };
     let lines: Vec<&str> = told.lines().filter(|line| !to_the_model(line)).collect();
     lines.join("\n")
 }

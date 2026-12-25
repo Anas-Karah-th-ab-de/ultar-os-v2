@@ -294,11 +294,10 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    let words = last_words(&mut work, thinker, toolbox, limits).or(turn.as_told);
-    let text = words.map_or_else(
-        || says(turn.planner.ended()),
-        |words| sourced(words, limits, &turn.sources),
-    );
+    let text = match last_words(&mut work, thinker, toolbox, limits) {
+        Some(words) => sourced(words, limits, &turn.sources),
+        None => (turn.as_told).unwrap_or_else(|| says(turn.planner.ended())),
+    };
     Some((text, turn.steps))
 }
 
@@ -346,7 +345,7 @@ struct Turn {
     /// again.
     other_words: Option<String>,
     /// What a tool told the model, for the person when the model has no last words of its own.
-    as_told: Option<String>,
+    as_told: Option<Text>,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -451,7 +450,7 @@ impl Turn {
             before.same_as(&call) && *outcome != StepOutcome::Failed
         });
         if let Some((_, result)) = again {
-            return self.asked_again(&call, result, work);
+            return self.asked_again(&call, result, limits, work);
         }
         let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
@@ -489,6 +488,7 @@ impl Turn {
         &mut self,
         call: &Call,
         (outcome, told): tools::Outcome,
+        limits: &Limits,
         work: &mut crate::workshop::Work,
     ) -> Option<Text> {
         if let Some(push) = self.planner.push(&call.tool) {
@@ -502,7 +502,8 @@ impl Turn {
             if text.key != "agent.says" {
                 return Some(text);
             }
-            self.as_told = Some(words);
+            let short = from_handbook(call.arg("topic")).filter(|_| call.tool == "help");
+            self.as_told = short.or_else(|| Some(sourced(words, limits, &self.sources)));
         }
         self.planner.end();
         None
