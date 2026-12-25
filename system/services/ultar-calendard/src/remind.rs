@@ -115,7 +115,7 @@ fn words(due: &Due, now: i64, here: Zone) -> Text {
             }
         }
     };
-    let text = Text::key(format!("calendar.reminder.{key}"));
+    let text = Text::key(&format!("calendar.reminder.{key}"));
     args.into_iter().fold(text, Text::with)
 }
 

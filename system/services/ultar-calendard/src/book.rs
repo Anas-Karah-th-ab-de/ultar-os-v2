@@ -242,14 +242,14 @@ impl Book {
             if event.uid.is_empty() {
                 event.uid = uid();
             }
-            match self.events.iter_mut().find(|(_, e)| e.uid == event.uid) {
-                Some((_, old)) => {
-                    event.reminder = event.reminder.or(old.reminder);
-                    *old = event;
-                    out.changed += 1;
-                }
-                None if matches!(self.insert(event), CalendarOutcome::Done(_)) => out.added += 1,
-                None => out.refused += 1,
+            if let Some((_, old)) = self.events.iter_mut().find(|(_, e)| e.uid == event.uid) {
+                event.reminder = event.reminder.or(old.reminder);
+                *old = event;
+                out.changed += 1;
+            } else if matches!(self.insert(event), CalendarOutcome::Done(_)) {
+                out.added += 1;
+            } else {
+                out.refused += 1;
             }
         }
         out
