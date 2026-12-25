@@ -11,14 +11,8 @@ use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Label, RadioGroup, RadioLayout, Scroll, Select, Text, TextField};
 
-/// Height of the dialog's title, buttons, padding and margins (points).
-const CHROME: f32 = 224.0;
-/// Least height of the choices in a low window; they scroll.
-const LEAST: f32 = 160.0;
-/// Height of all choices, with a password and without one.
-const LOCKING: f32 = 556.0;
-const OPEN: f32 = 404.0;
-/// How they are laid out: the scrollbar has its own room at the end.
+/// How the choices are laid out: they scroll in a low window, and the scrollbar has its own room
+/// at the end.
 const BODY: Flex = Flex::column().gap(Space::S12).padding(Padding {
     end: Some(Space::S12),
     ..Padding::NONE
@@ -42,11 +36,9 @@ fn muted(ui: &mut Ui, parent: NodeId, key: &'static str) -> Result<(), UiError> 
 
 /// Adds the choices.
 pub fn body(ui: &mut Ui, b: &mut Built, dialog: NodeId, p: &Packing) -> Result<(), UiError> {
-    let most = if p.format.locks() { LOCKING } else { OPEN };
-    let high = (ui.size().h - CHROME).clamp(LEAST, most);
     let choices = Label::key("files.pack.choices");
     let scroll = Scroll::new().flex(BODY).name(choices);
-    let body = ui.add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?;
+    let body = ui.add(dialog, scroll)?;
     b.sheet = Some(body);
     let field = name(ui, b, body, p)?;
     b.rename = Some(field);

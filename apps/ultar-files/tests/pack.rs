@@ -140,6 +140,41 @@ fn there_and_back(
 }
 
 #[test]
+fn small_files_come_out_again_too() {
+    let out = std::env::var_os("ULTAR_PACK_OUT").map(std::path::PathBuf::from);
+    for format in PackFormat::ALL {
+        for word in [None, Some("Ultar 9.8b")] {
+            if word.is_some() && !format.locks() {
+                continue;
+            }
+            let root = Root::new();
+            root.write("documents/Brief/عقد.txt", b"Guten Tag\n");
+            let how = How {
+                format,
+                password: word.map(str::to_owned),
+                part: None,
+            };
+            let docs = loc(AreaId::Documents, &[]);
+            let sources = [loc(AreaId::Documents, &["Brief"])];
+            let name = format!("klein-{}{}", word.is_some(), format.ending());
+            let report = run(&root, |job, fs| {
+                pack(job, fs, &sources, (&docs, &name), &how)
+            });
+            assert_eq!(report.done.len(), 1, "{how:?} {report:?}");
+            let archive = loc(AreaId::Documents, &[&name]);
+            let report = run(&root, |job, fs| extract_with(job, fs, &archive, word));
+            assert!(report.failed.is_empty(), "{how:?} {report:?}");
+            let back = format!("documents/klein-{}/Brief/عقد.txt", word.is_some());
+            assert_eq!(std::fs::read(root.path(&back)).unwrap(), b"Guten Tag\n");
+            if let Some(out) = &out {
+                let from = root.path(&format!("documents/{name}"));
+                std::fs::copy(from, out.join(&name)).unwrap();
+            }
+        }
+    }
+}
+
+#[test]
 fn a_password_locks_the_content_and_in_7z_the_names_too() {
     for (format, hides) in [(PackFormat::Zip, false), (PackFormat::SevenZ, true)] {
         let root = filled();
@@ -356,6 +391,7 @@ fn the_question_fits_and_a_kind_without_passwords_has_no_field_for_one() {
         for (screen, size) in [
             ("", Size::new(1280.0, 860.0)),
             ("-handy", Size::new(390.0, 844.0)),
+            ("-niedrig", Size::new(832.0, 456.0)),
         ] {
             let mut app = asked(&root, lang, size, &["Reise"]);
             for format in 0..PackFormat::ALL.len() {
@@ -375,19 +411,19 @@ fn the_question_fits_and_a_kind_without_passwords_has_no_field_for_one() {
     }
 }
 
-/// The buttons are inside the window, the last choice is inside the scrolling part, and that part
-/// is no higher than its content needs.
+/// The buttons are inside the window below the choices; those are all in view, or scroll when the
+/// window is low.
 fn fits(app: &ultar_files::App, what: &str) {
     let rect = |t: Target| app.ui.rect(node(app, &t)).unwrap();
     let ok = rect(Target::DialogOk);
     let size = app.ui.size();
-    assert!(ok.x >= 0.0 && ok.x + ok.w <= size.w && ok.y + ok.h <= size.h, "{what}: {ok:?}");
+    let inside = ok.x >= 0.0 && ok.x + ok.w <= size.w && ok.y + ok.h <= size.h;
+    assert!(inside, "{what}: {ok:?}");
     let sheet = app.ui.rect(app.built().sheet.unwrap()).unwrap();
+    assert!(sheet.y >= 0.0 && sheet.y + sheet.h <= ok.y, "{what}: {sheet:?} {ok:?}");
     let part = rect(Target::Pack(Field::Part));
-    let hint = 64.0;
-    let left = sheet.y + sheet.h - (part.y + part.h);
-    assert!(left >= -1.0, "{what}: the last choice is cut off by {left}");
-    assert!(left <= hint + 40.0, "{what}: {left} points are empty");
+    let whole = part.y + part.h <= sheet.y + sheet.h;
+    assert_eq!(whole, size.h > 500.0, "{what}: {part:?} in {sheet:?}");
 }
 
 /// Writes the picture of the window.
