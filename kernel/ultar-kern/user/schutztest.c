@@ -97,6 +97,38 @@ static void wx_zaehlen(void) {
     check("w^x: Selbstpruefung ok", strstr(buf, "pruefung ok)") != NULL);
 }
 
+/* ---- Schutzseite unter dem Kernstapel: gilt sie auch in den Seitentabellen, mit denen ein Systemaufruf dieses
+   Programms läuft? Ein Programm mit Seiten unter 2 GiB (dieses hier) hat eigene Kopien der Seitenverzeichnisse des
+   Kerns; dort fehlte sie bis zum 25.12.2026, ein übergelaufener Kernstapel schrieb in fremden Speicher. Jeder Faden
+   und jeder Prozess hat seinen eigenen Stapel. Den Überlauf selbst prüft panik-test.sh. */
+static int kernstapel_geschuetzt(void) {
+    char buf[4096];
+    int fd = open("/proc/ultar/sicherheit", O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    buf[n > 0 ? n : 0] = 0;
+    return strstr(buf, "\nkernstapel schutzseite gilt\n") != NULL;
+}
+static void *stapel_faden(void *arg) {
+    int *gut = arg;
+    for (int i = 0; i < 20; i++) {
+        *gut += kernstapel_geschuetzt();
+        usleep(1000);
+    }
+    return NULL;
+}
+static void kernstapel(void) {
+    pthread_t t[4];
+    int gut[4] = {0}, st = -1, alle = 0;
+    check("Kernstapel: Schutzseite gilt im Systemaufruf", kernstapel_geschuetzt());
+    for (int i = 0; i < 4; i++) pthread_create(&t[i], NULL, stapel_faden, &gut[i]);
+    for (int i = 0; i < 4; i++) pthread_join(t[i], NULL), alle += gut[i];
+    check("Kernstapel: auch in vier Faeden, je 20-mal", alle == 80);
+    pid_t c = fork();
+    if (c == 0) _exit(kernstapel_geschuetzt() ? 0 : 1);
+    check("Kernstapel: auch im Kind (fork)", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+}
+
 /* ---- SMAP/SMEP-Verstöße mit Absicht (Plan 3.4): der Kern liest eine Benutzerseite ohne stac bzw. springt in
    eine ausführbare Benutzerseite. Mit Schutz fängt er den Seitenfehler, meldet ihn und läuft weiter (Ergebnis 1);
    ohne SMAP gelingt das Lesen (0), ohne SMEP verweigert er den Sprung (ENODEV) – beides rot. */
@@ -715,6 +747,7 @@ int main(int argc, char **argv) {
     }
     cpu_schutz();
     wx_zaehlen();
+    kernstapel();
     smap_smep();
     kpti();
     grenzen();

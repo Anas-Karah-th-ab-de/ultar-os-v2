@@ -1415,6 +1415,7 @@ fn run_one() -> Option<bool> {
     // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1881,6 +1882,8 @@ pub fn bury() {
         let files = core::mem::take(&mut *GRAVE.lock());
         drop(files);
     }
+    // descriptors on their way to nobody (pipe/left.rs)
+    crate::pipe::settle();
     // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
     crate::filemap::settle();
 }
@@ -2351,7 +2354,11 @@ pub fn on_syscall(f: &mut TrapFrame) {
     // process): the scheduler clears the mark when the call blocks or the thread ends
     crate::percpu::me().zuteilfehler = inject as u64;
     lend::note_call(nr);
+    crate::testfehler::im_aufruf();
     crate::syscall::dispatch(f, allowed);
+    if !lend::active() {
+        crate::pipe::settle();
+    }
     lend::note_call(u64::MAX);
     crate::percpu::me().zuteilfehler = 0;
     let run = crate::arch::rdtsc().wrapping_sub(t2);
