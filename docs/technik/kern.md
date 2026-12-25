@@ -196,7 +196,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 |---|---|
 | Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
 | `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
-| Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`); auf ext2 und ext3 und nach 60 Stromausfällen ohne Befund: QEMU/KVM, 25.12.2026 |
+| ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
 | Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
 | Ordner beobachten, Daten weiterreichen, `capget`: dieselben Prüfungen bestehen unverändert unter Linux 6.18 | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremdtest`); Gerät offen |
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
@@ -205,6 +205,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
+| Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 
 ## Grenzen
 

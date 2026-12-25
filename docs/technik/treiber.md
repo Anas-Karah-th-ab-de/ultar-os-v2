@@ -134,7 +134,7 @@ Vier Teile sind gebaut, aber ab Werk aus; jeder hat einen Entwicklerschalter. Ge
 
 | Schalter | Wirkung | Belegt mit |
 |---|---|---|
-| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Gerät, 25.12.2026, zweimal: Ein Gast meldet sich mit WPA3 an, holt eine Seite aus dem Internet und kommt weder ins eigene Netz noch auf das Gerät. WPA2: Linux (`tools/geraet-netz/zugangspunkt-hwsim.py`) |
+| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Gerät, 25.12.2026: Ein Gast meldet sich mit WPA3 an und tauscht Daten aus (zwei Läufe); er holt eine Seite aus dem Internet und kommt weder ins eigene Netz noch auf das Gerät. WPA2: Linux (`tools/geraet-netz/zugangspunkt-hwsim.py`) |
 | `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026); für das Gerät fehlen zwei Zugangspunkte (OFFEN-PLAN 4.3d) |
 | `developer.wifi_power_save` | die Station schläft zwischen den Baken | Gerät, 25.12.2026: Die Firmware nimmt es an, 20 von 20 Antworten, wach wie schlafend |
 | `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Gerät, 25.12.2026 (`netz-geraet.sh land`) |
