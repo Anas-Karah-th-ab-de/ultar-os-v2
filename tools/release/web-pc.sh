@@ -52,7 +52,8 @@ echo "== sound output ultaraudiosink"
 filter=()
 if [ -n "${FILTER_LISTS:-}" ]; then
   echo "== tracking filter from $FILTER_LISTS"
-  (cd "$here" && cargo build -q --release -p ultar-web --bin ultar-web-filter)
+  # (without the browser's own features: the translator needs neither Tor nor the bus, whose build takes minutes)
+  (cd "$here" && cargo build -q --release --locked -p ultar-web --no-default-features --bin ultar-web-filter)
   # shellcheck disable=SC2086
   said=$("$here/target/release/ultar-web-filter" "$work/filter.json" $FILTER_LISTS); echo "$said"
   rules=${said#rules=}; rules=${rules%% *}
