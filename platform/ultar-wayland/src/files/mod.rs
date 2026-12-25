@@ -198,8 +198,8 @@ impl Files {
         self.given.load(Ordering::Relaxed)
     }
 
-    /// The program ended: what it saved goes into the person's files, then it is over. `cut`: it was
-    /// ended, what it wrote last may be half a file.
+    /// The program ended: what it saved goes into the person's files, then it is over. `cut`: it
+    /// was ended, what it wrote last may be half a file.
     pub fn finish(self, cut: bool) {
         self.cut.store(cut, Ordering::Relaxed);
         drop(self.stop);
