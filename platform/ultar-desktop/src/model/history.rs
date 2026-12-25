@@ -85,7 +85,15 @@ impl History {
         self.unsaved |= self.entries != before;
     }
 
-    /// Whether [`Self::file_used`] changed the entries since the last call.
+    /// Forgets the opened files (`privacy.file_history` off); the rest stays.
+    pub fn forget_files(&mut self) {
+        let before = self.entries.len();
+        self.entries.retain(|e| !matches!(e, Record::File(..)));
+        self.unsaved |= self.entries.len() != before;
+    }
+
+    /// Whether [`Self::file_used`] or [`Self::forget_files`] changed the entries since the last
+    /// call.
     pub fn take_unsaved(&mut self) -> bool {
         std::mem::take(&mut self.unsaved)
     }

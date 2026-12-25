@@ -201,8 +201,17 @@ fn the_internal_right_device_nodes_is_kept_only_by_the_seat_service() {
     assert!(!seat.confinement.root_on_linux);
     assert!(ServiceSpec::parse(file, "a").is_err());
     assert_eq!(DEVICE_NODE_SERVICES, ["seat"]);
-    assert_eq!(RIGHT_NAMES.len(), 18);
+    assert_eq!(RIGHT_NAMES.len(), 19);
     assert_eq!(ALL_RIGHTS, (1 << RIGHT_NAMES.len()) - 1);
+}
+
+#[test]
+fn the_internal_right_device_consent_is_kept_only_by_the_device_service() {
+    let file = "exec = \"/usr/bin/a\"\nuser = 804\nrights = [\"device_consent\"]\n";
+    let devd = ServiceSpec::parse(file, "devd").unwrap();
+    assert_eq!(devd.confinement.rights, 1 << 18);
+    assert!(ServiceSpec::parse(file, "seat").is_err());
+    assert_eq!(DEVICE_CONSENT_SERVICES, ["devd"]);
 }
 
 #[test]

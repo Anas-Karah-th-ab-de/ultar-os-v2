@@ -12,7 +12,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use ultar_bus::messages::filepick::{Choice, Picked, Purpose};
 use ultar_bus::messages::launcher::{
-    InstanceState as S, Pick, PickReply, Role, SaveBegin, SaveEnd, ShowFile, ERROR_INVALID,
+    FileOffer, InstanceState as S, Pick, PickReply, Role, SaveBegin, SaveEnd, ShowFile,
+    ERROR_INVALID,
 };
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
@@ -289,6 +290,44 @@ fn an_app_that_works_with_paths_learns_the_place_only_in_its_own_areas() {
     assert!(file.write_all(b"x").is_err(), "for reading only");
     let (answer, ..) = choose(Purpose::Edit, "", "documents/gone.docx");
     assert!(answer.is_err());
+}
+
+/// It offers what it opened or saves for "continue on another device" (OFFEN-PLAN 6.4): the file
+/// by its place and its open descriptor, and the place the person chose to save at before the file
+/// is there – nothing outside its areas, no place nobody chose.
+#[test]
+fn an_app_that_works_with_paths_offers_what_it_shows_by_its_place() {
+    let desk = Desk::new("offer-path");
+    let grants = "[permissions]\nfiles = [\"documents:rw\"]\n\
+                  bus = [\"launcher.pick\", \"launcher.file_offer\"]\n";
+    desk.app("office-suite", grants, (true, true));
+    let office = desk.client("app.office-suite");
+    joined(|| ask(&office, Purpose::Folder).err());
+    let offer = |place: &str, file: Option<&PathBuf>| {
+        let call = FileOffer {
+            service: "system.mesh".into(),
+            draft: None,
+            place: Some(place.to_owned()),
+        };
+        let file = file.map(|path| std::fs::File::open(path).unwrap());
+        let fds: Vec<_> = file.iter().map(|file| file.as_fd()).collect();
+        let offered = office.call_with_fds(&call, &fds, WAIT);
+        offered.ok().map(|(offer, _)| offer.name)
+    };
+    let new = "files://documents/New.docx";
+    assert_eq!(offer(new, None), None, "nobody chose it");
+    let start = (Purpose::Save, new);
+    let (answer, ..) = desk.chooses(&office, start, "documents/New.docx");
+    assert!(answer.unwrap().0.path.is_some());
+    assert_eq!(offer(new, None).as_deref(), Some("New.docx"));
+    let letter = desk.write("documents/a letter.docx", b"letter");
+    let place = "files://documents/a%20letter.docx";
+    let named = offer(place, Some(&letter));
+    assert_eq!(named.as_deref(), Some("a letter.docx"));
+    assert_eq!(offer(place, None), None, "no file, no choice");
+    assert_eq!(offer(new, Some(&letter)), None, "another file than it says");
+    let picture = desk.write("media-pictures/a.png", b"picture");
+    assert_eq!(offer("files://media-pictures/a.png", Some(&picture)), None);
 }
 
 /// The app reads the file it got and saves into it, whole; another file of the same folder is not

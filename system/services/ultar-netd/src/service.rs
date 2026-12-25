@@ -1,6 +1,7 @@
 //! The network service: state from the kernel, radio switches, the bus side.
 
 use crate::choice::Choice;
+use crate::hotspot::Sharing;
 use crate::internet::{self, Target};
 use crate::metric::Mode;
 use crate::wired::{self, Fixed};
@@ -8,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    AppRules, Forget, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, Rates,
-    RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetIpv4, SetIpv6, SetRule, SetWifi, SetWiredSignIn,
-    TryIpv4, WifiRadio, Wired, SERVICE,
+    AppRules, Forget, HotspotPassword, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState,
+    Rates, RatesReply, RevertIpv4, RulesReply, SetAirplane, SetAppRule, SetHotspot, SetIpv4,
+    SetIpv6, SetRule, SetWifi, SetWiredSignIn, TryIpv4, WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -76,8 +77,10 @@ pub struct NetService {
     six: more::Six,
     /// The sign-in at a cable (802.1X).
     cable: more::Cables,
-    /// When the settings service may be asked again (`None`: at once).
-    ask_settings: Option<Instant>,
+    /// The devices behind one of the cards that use this one's internet.
+    hotspot: Sharing,
+    /// What follows the settings.
+    follow: more::Follow,
 }
 
 fn outcome(result: Result<(), HalError>) -> NetOutcome {
@@ -96,8 +99,9 @@ impl NetService {
             barrier: crate::firewall::Barrier::new(&root),
             six: more::Six::load(&root, &state_dir),
             policy: rules::Policy::load(&root, &state_dir),
-            ask_settings: None,
+            follow: more::Follow::default(),
             cable: more::Cables::load(&state_dir),
+            hotspot: Sharing::load(&state_dir),
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
@@ -126,6 +130,7 @@ impl NetService {
 
     /// Where `resolv.conf` is written (`--run`; `None`: not written).
     pub fn with_run_dir(mut self, run: Option<PathBuf>) -> Self {
+        self.follow.chip = crate::chip::Chip::new(run.as_deref());
         self.wifi.run_dir = run;
         self
     }
@@ -166,6 +171,9 @@ impl NetService {
             let _ = request.respond::<Rates>(|_| Ok(RatesReply { rates }));
             return;
         }
+        if request.method() == HotspotPassword::METHOD {
+            return self.hotspot_password(request);
+        }
         if request.method() == AppRules::METHOD {
             let _ = request.respond::<AppRules>(|_| Ok(self.app_rules()));
             return;
@@ -188,7 +196,11 @@ impl NetService {
             .collect();
         let wifi_present = list.iter().any(|i| i.wireless) || !wlan.is_empty();
         let wifi_on = wifi_present && wlan.iter().all(|r| !r.soft && !r.hard);
-        let wired = list.iter().find(|i| !i.wireless && i.up).map(|i| Wired {
+        // (a cable with guests is none this device is connected with)
+        let guests: Vec<&str> =
+            list.iter().filter(|i| hotspot::guests(i)).map(|i| i.name.as_str()).collect();
+        let cable = |i: &&Interface| !i.wireless && i.up && !guests.contains(&i.name.as_str());
+        let wired = list.iter().find(cable).map(|i| Wired {
             speed_mbit: i.speed_mbit,
         });
         let wifi_present = wifi_present || self.wifi.present();
@@ -207,7 +219,7 @@ impl NetService {
         let online = ethernet
             .iter()
             .chain(wifi_link.iter())
-            .any(|l| l.state == LinkState::Connected);
+            .any(|l| l.state == LinkState::Connected && !guests.contains(&l.name.as_str()));
         let internet = self.choice.internet(online);
         NetState {
             wifi_present,
@@ -259,6 +271,9 @@ impl NetService {
         {
             return NetOutcome::NoDevice;
         }
+        if self.hotspot.holds(&c.interface) {
+            return NetOutcome::Failed; // (its address is the one its guests know)
+        }
         match self.interfaces.set_ipv4(&c.interface, &request) {
             Ok(()) => {
                 self.fixed.note(&c.interface, &c.config);
@@ -273,7 +288,8 @@ impl NetService {
     /// Fixed addresses the kernel does not hold (after a restart, a re-plugged card) go back.
     fn keep_fixed(&mut self) {
         let list = self.interfaces.list();
-        for (name, config) in &self.fixed.entries {
+        let free = |e: &&(String, _)| !self.hotspot.holds(&e.0);
+        for (name, config) in self.fixed.entries.iter().filter(free) {
             let lost = list
                 .iter()
                 .any(|i| &i.name == name && i.ipv4.as_ref().is_some_and(|v| !v.fixed));
@@ -308,6 +324,7 @@ impl NetService {
         let wired_dns: Vec<String> = four.chain(six).collect();
         let names = local.iter().filter(|i| i.wireless).map(|i| i.name.clone());
         self.wifi.several.local = names.collect();
+        self.follow_hotspot(&list, chosen.as_deref(), bus);
         let (own, refused) = self.follow_rules(&list);
         self.wifi.names(wired_dns, own, bus);
         if refused {
@@ -350,6 +367,7 @@ impl Service for NetService {
         }
         self.wifi.start(bus);
         self.start_cables(bus);
+        self.start_hotspot(bus);
         self.keep_fixed();
         self.store_fixed(bus);
         self.choice.start();
@@ -420,6 +438,9 @@ impl Service for NetService {
             m if m == SetIpv6::METHOD => request.decode::<SetIpv6>().map(|c| self.set_ipv6(&c)),
             m if m == SetWiredSignIn::METHOD => (request.decode::<SetWiredSignIn>())
                 .map(|c| self.set_wired_sign_in(c.sign_in, bus)),
+            m if m == SetHotspot::METHOD => {
+                request.decode::<SetHotspot>().map(|c| self.set_hotspot(c))
+            }
             _ => return self.other_request(request, bus),
         };
         match result {
@@ -438,6 +459,7 @@ impl Service for NetService {
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
         self.read_settings(bus);
+        self.follow.chip.note();
         self.follow_ipv6(bus);
         self.follow_cables();
         if self.trial_due(Instant::now()) {
@@ -454,6 +476,8 @@ impl Service for NetService {
 mod trial;
 #[path = "service_more.rs"]
 mod more;
+#[path = "service_hotspot.rs"]
+mod hotspot;
 #[path = "service_rules.rs"]
 mod rules;
 pub use rules::AppIds;

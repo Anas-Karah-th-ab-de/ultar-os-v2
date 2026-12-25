@@ -105,6 +105,7 @@ fn output(hal: u32, internal: bool) -> BackendOutput {
             },
         },
         modes: vec![mode(1280, 800), mode(1024, 768), mode(800, 600)],
+        ..BackendOutput::default()
     }
 }
 

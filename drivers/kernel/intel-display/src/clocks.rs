@@ -124,6 +124,23 @@ pub fn set_cdclk<H: Hw>(hw: &mut H, p: &CdclkPoint) -> Result<()> {
     Ok(())
 }
 
+/// The display clock past its PLL (half the 38.4 MHz reference), while no pipe runs and the core goes to rest.
+const BYPASS: CdclkPoint = CdclkPoint {
+    khz: 19_200,
+    ratio: 0,
+    waveform: 0,
+};
+
+/// Turns the display clock's PLL off; no DBUF slice has power any more.
+pub fn cdclk_off<H: Hw>(hw: &mut H) -> Result<()> {
+    pmdemand(hw, &BYPASS, 0)?;
+    hw.rmw(DE_PLL_ENABLE, DE_PLL_ON, 0);
+    hw.wait_clear(DE_PLL_ENABLE, DE_PLL_LOCK, 1000)?;
+    hw.write(CDCLK_SQUASH_CTL, squash_ctl(&BYPASS));
+    hw.write(CDCLK_CTL, cdclk_ctl(&BYPASS));
+    Ok(())
+}
+
 /// Tells the power controller what the display uses: `pipes`, `phys`, `plls` and the fastest
 /// port clock (MHz). Without it, after a cold start it plans for an idle display (seen as a FIFO
 /// underrun on the hardware).

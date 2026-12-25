@@ -136,6 +136,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     if !d.overview.sources.history {
         d.overview.history.clear();
     }
+    if !d.overview.sources.opened_files {
+        d.overview.history.forget_files();
+    }
     d.places.shortcuts = crate::model::places::load(state, user);
     d.places.wallpaper = crate::model::wallpaper::Picture::load(state, user).map(Arc::new);
     d.overview.helper.figure.at = crate::model::figure::load(state, user);

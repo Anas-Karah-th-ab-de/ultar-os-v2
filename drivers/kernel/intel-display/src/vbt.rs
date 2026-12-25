@@ -23,6 +23,8 @@ pub struct Output {
     pub ddc_pin: u8,
     /// Fixed socket or USB-C socket (Type-C ports).
     pub wiring: Wiring,
+    /// The panel built into the device (eDP): always there, with a power sequence and a light of its own.
+    pub panel: bool,
 }
 
 /// Offset of the child-device byte with `dp_usb_type_c` (bit 0, BDB 195+) and `tbt` (bit 1,
@@ -49,6 +51,7 @@ fn wiring_of(child: &[u8], bdb_version: u16) -> Wiring {
 const DEVICE_TYPE_DISPLAYPORT_OUTPUT: u16 = 1 << 2;
 const DEVICE_TYPE_TMDS_DVI_SIGNALING: u16 = 1 << 4;
 const DEVICE_TYPE_NOT_HDMI_OUTPUT: u16 = 1 << 11;
+const DEVICE_TYPE_INTERNAL_CONNECTOR: u16 = 1 << 12;
 
 fn u16_at(d: &[u8], at: usize) -> Result<u16> {
     d.get(at..at + 2)
@@ -131,6 +134,7 @@ pub fn outputs(vbt: &[u8]) -> Result<Vec<Output>> {
             hdmi,
             ddc_pin: child[19],
             wiring: wiring_of(child, version),
+            panel: dp && device_type & DEVICE_TYPE_INTERNAL_CONNECTOR != 0,
         });
     }
     Ok(out)
@@ -241,31 +245,47 @@ mod tests {
                     dp: true,
                     hdmi: false,
                     ddc_pin: 3,
-                    wiring: Wiring::TypeC
+                    wiring: Wiring::TypeC,
+                    panel: false
                 },
                 Output {
                     port: 4,
                     dp: true,
                     hdmi: false,
                     ddc_pin: 4,
-                    wiring: Wiring::TypeC
+                    wiring: Wiring::TypeC,
+                    panel: false
                 },
                 Output {
                     port: 5,
                     dp: false,
                     hdmi: true,
                     ddc_pin: 5,
-                    wiring: Wiring::Legacy
+                    wiring: Wiring::Legacy,
+                    panel: false
                 },
                 Output {
                     port: 6,
                     dp: true,
                     hdmi: true,
                     ddc_pin: 6,
-                    wiring: Wiring::Legacy
+                    wiring: Wiring::Legacy,
+                    panel: false
                 },
             ]
         );
+    }
+
+    /// The usual type of a laptop's panel (`DEVICE_TYPE_eDP`, 0x1806 with the "internal" bit) on port A.
+    #[test]
+    fn the_panel_of_a_laptop_is_told_from_a_monitor() {
+        let mut v = beelink_vbt();
+        let first = 48 + 22 + 3 + 4 + 3 + 5 + 120;
+        v[first + 2..first + 4].copy_from_slice(&0x1806u16.to_le_bytes());
+        v[first + 16] = 10;
+        let o = outputs(&v).unwrap();
+        assert_eq!((o[0].port, o[0].dp, o[0].hdmi, o[0].panel), (0, true, false, true));
+        assert!(o[1..].iter().all(|o| !o.panel));
     }
 
     #[test]

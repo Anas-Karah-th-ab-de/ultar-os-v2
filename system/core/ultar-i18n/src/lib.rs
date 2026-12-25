@@ -15,6 +15,7 @@
 //! * text direction and logical layout sides ([`Direction`], [`Side`]),
 //! * numbers that always use Western digits 0–9 ([`numbers`]),
 //! * Gregorian and Hijri calendar helpers ([`calendar`], [`datefmt`]),
+//! * how the person reads dates, times and numbers (`session`, with the `std` feature),
 //! * Arabic text utilities for search and sorting ([`arabic`], [`collation`]),
 //! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature).
 //!
@@ -55,6 +56,8 @@ mod parser;
 pub mod pattern;
 pub mod plural;
 pub mod registry;
+#[cfg(feature = "std")]
+pub mod session;
 #[cfg(feature = "std")]
 pub mod tooling;
 pub mod translator;

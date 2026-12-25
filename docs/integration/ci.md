@@ -94,14 +94,16 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 `tore.py`). Fünf Jobs sind Läufe dieser Tabelle: `kernel-teile` (`KERN_TEIL=1..5`), `installer`, `vmware-input` (`--lauf eingabe`), `apps-kern` (`--lauf apps`),
 im Job `test` `--lauf test`. `ci.sh --tor NAME…` fährt einzelne Tore, `--liste` und `--plan` zeigen Tabelle und Aufteilung.
 
-- **Nebeneinander:** ein Job fährt mehrere Tore zugleich (drei ab zehn Prozessoren, zwei ab sechs, höchstens eins je 6 GiB freiem Speicher;
+- **Nebeneinander:** ein Job fährt mehrere Tore zugleich (fünf ab 16 Prozessoren, drei ab zehn, zwei ab sechs, höchstens eins je 6 GiB freiem Speicher;
   `KERN_NEBEN`, Variable `ULTAR_KERN_NEBEN`). Jedes hat ein eigenes Testabbild (`$IMG`), einen eigenen `$TMPDIR` und ein eigenes Protokoll; ein Tor mit
   `allein` misst Zeit und läuft zuletzt, wenn sonst nichts läuft.
 - **Fünf gleich lange Teile:** `tore.py` verteilt nach den Sekunden der Tabelle, auf jedem Rechner gleich; der Sammel-Job nennt Tore, deren Dauer von der
   Tabelle stark abweicht.
 - **Vorbau:** Kern, Lader, sieben Laborkerne, alle Programme, VMware-Abbild, Linux- und Windows-Bereich baut `vorbau.sh` je einmal, nebeneinander. Mit `ULTAR_VORBAU_LAGER`
   (eigene Runner: `~/.cache/ultar-ci-vorbau`) liegen die Stücke je Rechner unter dem Quellbaum und den Werkzeugen; der nächste Job nimmt sie nach
-  Vergleich der SHA-256-Liste, ein zweiter, der dasselbe will, wartet statt zu bauen. Vier Bäume bleiben liegen.
+  Vergleich der SHA-256-Liste, ein zweiter, der dasselbe will, wartet statt zu bauen. Vier Bäume bleiben liegen. Die Programme bauen in drei
+  Zielordnern nebeneinander (Abbild, Prüfprogramme, Programme für den Rechner selbst): nacheinander waren es 14 Minuten je Rechner. Scheitert ein
+  Stück, stehen die Fehler des Übersetzers vorn, nicht das Ende der Ausgabe.
 - **Kein stilles Überspringen:** in der CI ist rot, wem ein Werkzeug fehlt, wer einen Teil von sich überspringt (`skip`, außer mit `darf=` benannt), wer
   ohne Urteilszeile endet, und in voller Tiefe wer abgeschaltet ist. `TORE: … gelaufen, … ausgelassen, … nicht gelaufen` zählt je Job;
   `kern-teile.sh` prüft über alle Teile, dass jedes Tor genau einmal gelaufen ist, und fehlt das Protokoll eines Teils, ist es rot. Vorher sagte ein
@@ -125,13 +127,30 @@ Protokolle unter `gegenprobe/<TOR>/ausgabe.txt`. Passt eine Zeile nicht mehr zum
   der eigene. Was der Rechner schon hat (Rust, Pakete), lädt niemand mehr.
 - **Tore:** scheitert eines an der Umgebung (75, Ladefehler im Protokoll, unter 1 GiB frei, KVM weg), läuft es einmal neu; scheitert es wieder, steht
   `FAIL NAME: UMGEBUNG, nicht der Code: …` da. Rot ist es trotzdem. `stabilitaet.py` zählt solche Läufe in einer eigenen Spalte.
+- **Zeitmaße:** „Frame budgets“ läuft über `messen` (`umgebung.sh`): rot neben anderer Arbeit (Last über der Hälfte der Prozessoren) heißt warten und noch einmal
+  messen, dreimal höchstens, dann 75 und `UMGEBUNG: … kein Urteil über den Code`; rot auf einem ruhigen Rechner gilt sofort. Die Grenzen (8 und 16 ms) sind
+  unverändert. Anlass: Lauf 51703965365, dasselbe Bild 5, 9 und 13 ms bei Last 40 auf 16 Prozessoren.
 - **Falscher Runner:** `runner-prep.sh` prüft zuerst Betriebssystem, KVM und `sudo`, `bau-rechner.sh` den Signierrechner; die Meldung „Falscher Runner für diesen
   Job“ mit Rechner und Grund steht nach Sekunden da, vor jeder Installation.
+
+### Ein roter Lauf nennt alles (seit 25.12.2026)
+
+Jede weitere Runde kostet einen Zug rund eine Stunde; darum hört ein Lauf nicht beim ersten Fehler auf.
+
+- `gate` und `test` fahren jeden Schritt, auch hinter einem roten.
+- Clippy sieht alle Kisten: `CARGO_BUILD_WARNINGS=deny` mit `--keep-going` statt `-D warnings`. Vorher endete der Lauf bei den ersten Kisten mit einem
+  Hinweis, und alles, was sie braucht, blieb ungeprüft (Lauf 51703965456: vier Stellen gezeigt, sieben gab es).
+- `testlauf.sh`: übersetzt eine Kiste nicht, startet `cargo test` keinen einzigen Test. Jetzt stehen dann alle Übersetzungsfehler da, und die Tests der
+  übrigen Kisten laufen; was die kaputte braucht, steht als `not tested, it needs …` rot dabei.
+
+- **Lock-Dateien:** `tools/ci/sperrdateien.sh` (Job `gate`) verlangt, dass jede `Cargo.lock` des Baums zu ihrer `Cargo.toml` und den Kisten daneben passt. Eine neue
+  Abhängigkeit einer gemeinsamen Kiste ändert auch die Dateien der Arbeitsbereiche außerhalb (Browser-Engine, Server, Kern, Fuzzing); vergessen fiel das erst in
+  späteren Jobs auf, nacheinander.
 
 ### Protokolle
 
 `tools/ci/protokolle.sh` sammelt sie für das Artefakt (14 Tage). Ein rotes Tor liegt vollständig unter `tore/<TOR>/`: `ausgabe.txt` und
-`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`) oder abgebrochen wurde. `tore/ergebnis.json` nennt je
+`protokolle/` mit allem, was sein Skript geschrieben hat, auch wenn es seinen Arbeitsordner löscht (`tor-shim/rm`), nur eine Datei aus `mktemp` ohne Endung hat oder abgebrochen wurde. `tore/ergebnis.json` nennt je
 Tor Zustand, Grund und Dauer. Ein grüner Job kürzt jede Datei auf ihre letzten 4 MiB.
 
 ### Kleiner Platz
@@ -263,6 +282,11 @@ eigener Rechner fiele nicht auf.
   zwölf Pull Requests (der erste über vier Stunden) auf fünf Runner, jeder mit eigenem Kern-Lauf.
 - **Kein Internet in den Netz-Toren (22.12.2026):** `nettest` fragt den DNS-Server nach `localhost`; bis dahin wurde
   `USB-TREIBER` bei einem Netzausfall rot (`github.com` nicht auflösbar, Lauf 51066153034).
+- **Namensdienst des Prüfrechners (25.12.2026, OFFEN-PLAN 7.35 r):** QEMU reicht die Namensfragen des Gastes an den
+  Namensdienst des Wirts weiter; ist der weg (WSL, 23.12.2026, zwei Minuten), bekommt der Gast keine Antwort, ohne dass
+  am Kern etwas falsch ist. `tools/kern-test/namensdienst.sh` fragt ihn während jedes Laufs alle zwei Sekunden selbst.
+  Wiederholt wird **einmal**, und nur, wenn er in dieser Zeit nachweislich weg war und nichts anderes als Namensfragen
+  fehlschlug; das zweite Ergebnis zählt. Genutzt von `netz-e2e.sh`, `netz-treiber.sh`, `usb-treiber.sh`, `usb-net-e2e.sh`.
 - **Schnelle Spur (Pull Requests, seit 17.12.2026):** Ausgabe `tiefe` des Jobs `changes` – `schnell` für einen
   Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
   setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,
@@ -308,7 +332,11 @@ eigener Rechner fiele nicht auf.
   mit `always()` und ist rot bei `failure` oder `cancelled` irgendeines Jobs. Seit 10.12.2026
   verlangt der Branch-Schutz von `main` genau diesen einen Check (Quelle GitHub Actions, „up to date“ aus, Admins
   dürfen vorbei; setzt nur der Inhaber).
-@@DAUER@@
+- **Dauer eines Zugs:** vorher 77 bis 90 Minuten (elf volle Läufe vom 23./24.12.2026). Der erste volle Lauf des Umbaus (51703965456, 25.12.2026) brauchte 79 Minuten
+  bis zum letzten Tor, unter den ungünstigsten Umständen: alle Lager und Zielordner leer, server1 mit Last 30 bis 50 durch andere Arbeit, ab der 41. Minute ein
+  zweiter Lauf auf denselben Runnern. Je Job in Minuten: Kern-Tore 47 (35 davon Bau), 14, 31 (27 davon ein rotes Tor, das auf Antworten wartete), 24 und 5;
+  VMware-Eingabe 38 (vorher zwei Jobs, zusammen 72), Installer 25, System-Apps 18, Abbilder 16, 46 (GitHub) und 26. Ein Zug auf gefüllten Zielordnern ist noch nicht
+  gemessen; das Modell sagt 44 Minuten, mit eigenem kleinen Runner 34. Engpass sind die fünf Plätze, die sich acht QEMU-Jobs mit den langen Bauten teilen.
 - **Grenze – Vertrauen:** die Auswahl trifft das Skript aus dem Pull Request selbst; ein Pull Request kann seine
   eigene CI ändern (wie vorher auch `ci.yml`). Schutz ist die Durchsicht und der volle Lauf auf `main`.
 - **Grenze – neue Lesewege:** liest Code künftig Dateien eines anderen Bereichs (z. B. ein Test unter `apps/` eine
@@ -316,8 +344,12 @@ eigener Rechner fiele nicht auf.
 
 ## Prüfung
 
-- `python3 tools/ci/betroffen.py --selbsttest` (Schritt im Job `gate`) – 22 Fälle (darunter #66, #71, #56, #49, #68) und jeder
-  Workspace-Ordner fällt in den Bereich „Crate“: `BETROFFEN-SELBSTTEST: ALLES OK` (10.12.2026).
+- `python3 tools/ci/betroffen.py --selbsttest` (Schritt im Job `gate`) – 51 Fälle (darunter #66, #71, #56, #49, #68) und jeder
+  Workspace-Ordner fällt in den Bereich „Crate“: `BETROFFEN-SELBSTTEST: ALLES OK` (Linux 25.12.2026).
+- Welle 4 (24./25.12.2026, **Linux**): Selbsttests `tore.py` (116 Tore), `gegenprobe.py --pruefen` (104 Fehler, jeder übersetzt), `test-vorbau.sh`,
+  `test-umgebung.sh`, `test-baupfad.sh`, `testlauf.sh`, `testdeckung.py`, `binaerdateien.py`: ohne Befund; je Selbsttest mindestens eine Gegenprobe rot.
+  **QEMU** (Teile 1 bis 5 auf einem Rechner mit QEMU 11.0.3, Stand 26ef44549, dazu einzelne Tore auf server1): zeigte Tore, die seit dem Umbau
+  oder durch andere Zweige rot waren; behoben sind sie in `offen/w4-kette`, Liste im Verlauf der Zweige. **Nicht gelaufen:** `gegenprobe.yml` als Ganzes.
 - `python3 tools/ci/betroffen.py --dateien <pfad>…` zeigt die Auswahl für beliebige Pfade.
 - Nachgerechnet an den Merge-Commits von #40–#69 (10.12.2026): nur `gate` bei #40, #65, #66, #69; sieben von zehn
   Jobs bei #54, #56 (Kern); fünf bei #68 (Doku + `apps-e2e.sh`); alle bei Lockdatei-Updates (#48–#63).

@@ -5,7 +5,7 @@ pub use super::followed::FOLLOWED;
 use crate::model::quick::{PowerMode, RemovableMedia};
 use crate::model::Desktop;
 use ultar_bus::messages::settings::SettingValue;
-use ultar_i18n::datefmt::ClockStyle;
+use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
 use ultar_ui::ui::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
@@ -21,7 +21,7 @@ pub const THEME_PACK: &str = keys::THEME_PACK;
 
 /// Puts a setting's value into the state.
 pub fn apply_setting(d: &mut Desktop, key: &str, value: &SettingValue) {
-    if apply_look(d, key, value) || apply_pref(d, key, value) {
+    if apply_look(d, key, value) || apply_reading(d, key, value) || apply_pref(d, key, value) {
         return;
     }
     match (key, value) {
@@ -84,6 +84,22 @@ fn apply_look(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
     true
 }
 
+/// How the person reads dates, times and numbers (`ultar_i18n::session`): the whole shell
+/// writes them so from the next frame on; `true` when the key was one of them.
+fn apply_reading(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
+    let mut reading = session::reading();
+    let SettingValue::Text(word) = value else {
+        return Reading::KEYS.contains(&key);
+    };
+    if !reading.apply(key, word) {
+        return false;
+    }
+    session::read_as(reading);
+    d.prefs.clock.style = reading.clock;
+    d.prefs.week_start = reading.week;
+    true
+}
+
 /// The language, the look and the bar's clock and icons (`model::prefs`); `true` when the
 /// key was one of them.
 fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
@@ -94,18 +110,8 @@ fn apply_pref(d: &mut Desktop, key: &str, value: &SettingValue) -> bool {
                 d.lang = lang;
             }
         }
-        ("datetime.clock_format", SettingValue::Text(t)) => {
-            p.clock.style = if t == "h12" {
-                ClockStyle::H12
-            } else {
-                ClockStyle::H24
-            };
-        }
         ("datetime.timezone.name", SettingValue::Text(t)) => {
             p.zone = ultar_i18n::tz::valid(t).then(|| t.clone());
-        }
-        ("region.first_weekday", SettingValue::Text(t)) => {
-            p.week_start = ultar_i18n::calendar::WeekStart::parse(t);
         }
         ("bar.clock.show_seconds", SettingValue::Flag(on)) => p.clock.seconds = *on,
         ("bar.clock.show_weekday", SettingValue::Flag(on)) => p.clock.weekday = *on,

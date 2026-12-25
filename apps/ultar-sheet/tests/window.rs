@@ -154,8 +154,8 @@ fn a_real_damaged_file_and_a_real_workbook_open_from_a_uri() {
     assert_eq!(rep.sheet, "Sheet2");
     assert_eq!(rep.cell, "C5");
     assert_eq!(
-        rep.uri.as_deref(),
-        Some("files://documents/%D8%AD%D8%B3%D8%A7%D8%A8%D8%A7%D8%AA.xlsx#sheet=Sheet2&cell=C5")
+        rep.uri,
+        "files://documents/%D8%AD%D8%B3%D8%A7%D8%A8%D8%A7%D8%AA.xlsx#sheet=Sheet2&cell=C5"
     );
     // formulas of the file are calculated
     a.core.show_sheet(0);

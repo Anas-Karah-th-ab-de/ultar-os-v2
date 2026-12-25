@@ -120,6 +120,27 @@ def umgebungsfehler(text, muster):
     return m and text[text.rfind("\n", 0, m.start()) + 1:].split("\n", 1)[0].strip()[:200]
 
 
+def fehlerstellen(text, hoechstens=80):
+    """The errors in the output of a failed build, each up to its empty line: behind them may come thousands of lines of
+    warnings, and then the end of the output does not say what is wrong."""
+    aus, drin = [], False
+    for z in text.splitlines():
+        drin = bool(re.match(r"(error|FAIL)\b", z)) or drin and bool(z.strip())
+        if drin:
+            aus.append(z)
+    return "\n".join(aus[:hoechstens])
+
+
+def protokoll(pfad, name):
+    """Whether a file left by a gate's script is something to read: by its name, or a text from `mktemp`, which has none."""
+    if not 0 < os.path.getsize(pfad) < 64 << 20:
+        return False
+    if re.search(r"(^|[.-])(log|txt|out|err|json|md)([.-]|$)|^log", name):
+        return True
+    with open(pfad, "rb") as f:
+        return name.startswith("tmp.") and b"\0" not in f.read(65536)
+
+
 def rechnerfehler(ort, kvm):
     """What the computer itself lacks right now, "" when nothing: looked at, not read out of a protocol."""
     frei = shutil.disk_usage(ort).free >> 20
@@ -182,6 +203,8 @@ class Laeufer:
         with open(aus, "ab") as f:
             p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env=umgebung, cwd=WURZEL, start_new_session=True)
         self.prozesse.add(p)
+        if self.ende:   # the end came while it started: abbruch() did not see it yet
+            self.beenden(p, 5)
         try:
             return p.wait(timeout=frist)
         except subprocess.TimeoutExpired:
@@ -219,7 +242,7 @@ class Laeufer:
         zustand = GRUEN if ok else (UMGEBUNG if rc == 75 or umgebungsfehler(text, self.muster) else ROT)
         self.bauten[stueck] = {"name": stueck, "zustand": zustand, "sekunden": round(time.time() - t)}
         zeile = next((z for z in reversed(text.splitlines()) if z.strip()), "")
-        print(zeile if ok else f"FAIL  VORBAU {stueck}: {text[-6000:]}", flush=True)
+        print(zeile if ok else f"FAIL  VORBAU {stueck}:\n{fehlerstellen(text)}\n{text[-6000:]}", flush=True)
         return ok
 
     def pruefen(self, tor):
@@ -258,7 +281,7 @@ class Laeufer:
             for basis, _, dateien in os.walk(tmp):
                 for d in dateien:
                     pfad = os.path.join(basis, d)
-                    if re.search(r"(^|[.-])(log|txt|out|err|json|md)([.-]|$)|^log", d) and not os.path.islink(pfad) and os.path.getsize(pfad) < 64 << 20:
+                    if not os.path.islink(pfad) and protokoll(pfad, d):
                         ziel = os.path.join(logs, os.path.relpath(pfad, tmp))
                         os.makedirs(os.path.dirname(ziel), exist_ok=True)
                         shutil.copyfile(pfad, ziel)
@@ -408,8 +431,9 @@ def platz_zahl():
         return 1    # pure emulation takes the processors itself
     n = len(os.sched_getaffinity(0))
     frei = int(re.search(r"^MemAvailable:\s+(\d+)", open("/proc/meminfo").read(), re.M).group(1)) >> 20
-    # a machine of a gate has up to 4 GiB, some gates run two; the shares are laid out for three (verteilen)
-    return max(1, min(3 if n >= 10 else 2 if n >= 6 else 1, frei // 6))
+    # a machine of a gate has up to 4 GiB, some gates run two; the shares are laid out for three (verteilen). A gate waits
+    # more than it computes: one alone took 0.4 to 0.85 processors on the average of 23 and 24 December 2026
+    return max(1, min(5 if n >= 16 else 3 if n >= 10 else 2 if n >= 6 else 1, frei // 6))
 
 
 def teil_von(tore, lauf, teile, teil):

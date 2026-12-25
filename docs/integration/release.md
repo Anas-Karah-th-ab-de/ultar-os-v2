@@ -265,10 +265,11 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
 (PRE-PRODUCTION-READY P7.6, P7.7, P4.10):
 
 * `cargo deny check advisories bans sources` with `deny.toml`: known security advisories and yanked
-  crates fail the job; only registries and git sources named there are allowed. Three advisories are
+  crates fail the job; only registries and git sources named there are allowed. Five advisories are
   ignored with a written reason each (RUSTSEC-2023-0071 `rsa` via `tor`, no fix upstream;
   RUSTSEC-2026-0620 `curve25519-dalek` 4.x, AVX-512 path only on nightly; RUSTSEC-2026-0206
-  `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
+  `rustybuzz` unmaintained; since 2026-12-25 RUSTSEC-2026-0543 `chrono` and RUSTSEC-2026-0555 `chrono-tz`, unmaintained,
+  the types of `rrule` and `icalendar` in the calendar). Remove an entry as soon as a fixed version can be used.
 * `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate of the workspace, the kernel, the
   loader and the browser's engine host against the allowed list (our own crates are skipped, except that the kernel
   and the loader refuse a GPL crate of ours too) and writes a CycloneDX 1.5 SBOM (`out/supply-chain/ultar-os.cdx.json`).
@@ -280,7 +281,8 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   (`rust-kisten.txt`: every crate and every distinct text; `UEBERSICHT.txt` and `teile/`: the catalogue; `glibc/`,
   `busybox/`: from the build computer's packages). The firmware scripts put Intel's texts into `/lib/firmware`, from
   the firmware tree or the distribution's package documentation, and refuse without one (`tools/vm/test-firmware.sh`).
-  `LICENCE_TEXTS=1` (release builds) stops the build when a text is missing.
+  A text that is missing stops every image build (`tools/vm/lizenztexte.sh`, since 2026-12-25; before that only release builds,
+  the others went on with one warning line). `LICENCE_TEXTS=0` goes on, for an image nobody gets.
 * The SBOM of a delivery (`deliver.yml`) also names the single packages: of the build computer what goes into the image
   (glibc, BusyBox, firmware, compiler: `--baurechner`), every Ubuntu package of a runtime area with its source package and the
   licences of its copyright file (`--bereich <tree>`), the pinned sources of the Android runtime (`--android <SOURCES>`);
@@ -461,7 +463,11 @@ finding (`--selbsttest` in every CI run), so a changed workflow cannot slip past
 | `tag` | nothing runs; the owner's one command |
 
 Each stage writes `out/trockenlauf/<stage>.txt`, all together `ergebnis.json`; the last line says `TROCKENLAUF: ALLES OK`, `OFFEN (…)` or `FEHLER (…)`.
-@@TROCKEN@@
+
+Evidence (24/25 December 2026, Linux, build computer, throw-away keys): `nummer`, `tag`, `release` (417 s, eight files, text 98,876 of at most 125,000
+characters), `lieferung` (784 s, 15 files) and `pflichten` (1,873 s with the image; eight open duties named) passed at 5f898b68b. `signierkette` failed in its
+first run: the signing service runs as `nobody` and could not enter a scratch folder below `/root` (`sign-chain-staging.sh` now chooses one it can enter,
+6daf7dfab); the same steps passed as the job "Signing chain" of CI run 51703965456. Not run yet: `abnahme` and `tor`.
 
 ### Release and recall (OFFEN-PLAN 7.29 f)
 

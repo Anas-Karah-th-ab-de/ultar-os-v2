@@ -7,6 +7,7 @@ use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
 use ultar_bus::messages::settings::SettingValue;
+use ultar_i18n::session::{self, Reading};
 use ultar_look::keys;
 use ultar_ui::event::{Action, Event, Response};
 use ultar_ui::tokens::SizeClass;
@@ -86,6 +87,7 @@ impl App {
         app.state.compact = app.ui.size_class() == SizeClass::Compact;
         update::load_page(&mut app.state, &mut app.ports);
         app.follow_access();
+        app.follow_reading();
         view::build(&mut app.ui, &app.state, &mut app.view)?;
         app.read_effective();
         app.seen_lang = app.stored_text(LANG_KEY);
@@ -142,6 +144,7 @@ impl App {
     /// direction: the whole window is built again). A new theme, accent or pack is drawn on
     /// the tree as it is: the page, the sub-page, the focus and the scroll stay (rule R4).
     fn follow_look(&mut self) -> bool {
+        self.follow_reading();
         self.follow_appearance(false);
         let stored = self.stored_text(LANG_KEY);
         if stored == self.seen_lang {
@@ -156,6 +159,18 @@ impl App {
             }
             _ => false,
         }
+    }
+
+    /// The window writes dates, times and numbers as the settings say from now on
+    /// (`ultar_i18n::session`).
+    fn follow_reading(&self) {
+        let mut reading = session::reading();
+        for key in Reading::KEYS {
+            if let Some(SettingValue::Text(word)) = self.stored(key) {
+                reading.apply(key, word);
+            }
+        }
+        session::read_as(reading);
     }
 
     /// A language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10): the window speaks
@@ -403,6 +418,7 @@ impl App {
         update::load_panels(&mut self.state, &mut self.ports);
         self.read_effective();
         self.follow_access();
+        self.follow_reading();
         if packs && self.follow_packs() {
             return self.apply(Outcome {
                 rebuild_all: true,

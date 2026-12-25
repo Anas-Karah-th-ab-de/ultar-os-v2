@@ -144,6 +144,11 @@ impl Notes {
         gone
     }
 
+    /// The accounts `names` were removed: nothing waits for them any more.
+    pub fn removed(&mut self, names: &[String]) {
+        self.away.retain(|name, _| !names.contains(name));
+    }
+
     fn allow(&mut self, sender: &str, now_ms: u64) -> bool {
         if !self.rate.contains_key(sender) && self.rate.len() >= MAX_SENDERS {
             self.rate
@@ -378,6 +383,10 @@ mod tests {
         assert_eq!(n.dismiss(chat, "app.chat", false), NoteOutcome::Done);
         assert_eq!(n.person(Some("omar")), [early, call]);
         assert_eq!(ids(&n), [update, later, his]);
+        // her account is removed: nothing of hers waits any more
+        n.removed(&["amal".to_owned()]);
+        assert_eq!(n.person(Some("amal")), [later, his]);
+        assert_eq!(ids(&n), [update]);
     }
 
     #[test]

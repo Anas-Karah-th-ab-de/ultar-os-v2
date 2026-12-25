@@ -28,7 +28,7 @@ identity = "system.mesh"
 register = ["mesh"]
 publish = ["mesh.state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note"]
 call = ["launcher.list"]
-subscribe = ["llm.state", "session.state"]
+subscribe = ["llm.state", "session.state", "account.removed"]
 
 [[rule]]
 identity = "system.launcher"
@@ -355,8 +355,10 @@ fn a_call_rings_is_answered_on_the_desk_talks_both_ways_and_hangs_up_from_each_s
         .commands()
         .iter()
         .any(|c| matches!(c, Command::Answer(_))));
-    assert_eq!(a.tap.calls().0, 1, "the phone's voice is bridged");
-    assert_eq!(b.tap.calls().0, 1, "the desk's sound device is taken");
+    // the phone's voice is bridged, and the desk's sound device is taken – on its own, a moment
+    // after the phone knew of the answer
+    let taken = || (a.tap.calls().0, b.tap.calls().0);
+    assert!(wait_until(WAIT, || taken() == (1, 1)), "{:?}", taken());
 
     voice_both_ways(&a, &b);
     the_desk_hangs_up(&a, &b, offer);

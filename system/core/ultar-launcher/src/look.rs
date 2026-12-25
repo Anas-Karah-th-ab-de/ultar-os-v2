@@ -1,8 +1,11 @@
-//! The person's look for every app (`region.language`, `region.format.date`, the time zone and
-//! the look of `ultar-look`: the theme in effect, accent colour, text size, theme pack): the
-//! launcher reads it at start and follows `settings.changed` ([`crate::follow`]), and hands it
-//! to each app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`,
-//! `ULTAR_DATE_ORDER`, `ULTAR_ZONE` (`datetime.timezone.name`) and `ULTAR_THEME_PACK`. An app
+//! The person's look for every app (`region.language`, the time zone, how they read dates and
+//! numbers and the look of `ultar-look`: the theme in effect, accent colour, text size, theme
+//! pack): the launcher reads it at start and follows `settings.changed` ([`crate::follow`]), and
+//! hands it to each app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`,
+//! `ULTAR_FONT_SIZE`, `ULTAR_ZONE` (`datetime.timezone.name`), `ULTAR_THEME_PACK` and the
+//! variables of `ultar_i18n::session` (order of day, month and year, names of the months, Hijri
+//! date, signs in numbers, first day of the week, 12 or 24 hours), and whether videos show their
+//! captions and opened files are remembered ([`SWITCHES`]). An app
 //! started after the person changed the language or the theme opens in it – nothing waits for a
 //! new start of the system. The theme is the one in effect (`auto` is resolved by the settings
 //! service), never the choice. Only known words, tags, zone names and numbers in range pass;
@@ -10,17 +13,32 @@
 //! environment takes no free text).
 
 use ultar_bus::messages::settings::SettingValue;
+use ultar_i18n::session::Reading;
 use ultar_look::keys;
 
 /// The settings that make the look.
-pub const KEYS: [&str; 7] = [
+pub const KEYS: [&str; 14] = [
     "region.language",
-    "region.format.date",
     "datetime.timezone.name",
     keys::THEME_EFFECTIVE,
     keys::ACCENT,
     keys::FONT_SIZE,
     keys::THEME_PACK,
+    Reading::KEYS[0],
+    Reading::KEYS[1],
+    Reading::KEYS[2],
+    Reading::KEYS[3],
+    Reading::KEYS[4],
+    Reading::KEYS[5],
+    SWITCHES[0].0,
+    SWITCHES[1].0,
+];
+
+/// Switches an app is told as `on` or `off`: videos show their captions by themselves, and the
+/// files the person opened are remembered.
+pub const SWITCHES: [(&str, &str); 2] = [
+    ("accessibility.captions", "ULTAR_CAPTIONS"),
+    ("privacy.file_history", "ULTAR_FILE_HISTORY"),
 ];
 
 /// Where theme packs live (`<dir>/<id>/theme.toml`): the person's, installed from the Store,
@@ -51,21 +69,17 @@ fn is_language(tag: &str) -> bool {
     ["ar", "en"].contains(&tag) || ultar_i18n::langinfo::valid_tag(tag)
 }
 
-/// Orders of a numeric date of the schema (`ultar_i18n::datefmt::DateOrder`).
-const DATE_ORDERS: [&str; 3] = ["dmy", "mdy", "ymd"];
-
 /// The look in effect (`None`: the schema's default, nothing is handed over).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Look {
     lang: Option<String>,
-    date_order: Option<&'static str>,
     zone: Option<String>,
+    /// Dates, times and numbers, once the settings service told one of them.
+    reading: Option<Reading>,
     /// Theme, accent, text size and pack, once the settings service told one of them.
     look: Option<ultar_look::Look>,
-}
-
-fn known(list: &'static [&'static str], word: &str) -> Option<&'static str> {
-    list.iter().copied().find(|w| *w == word.trim())
+    /// Those of [`SWITCHES`] the settings service told.
+    switches: [Option<bool>; SWITCHES.len()],
 }
 
 impl Look {
@@ -78,11 +92,17 @@ impl Look {
             ("datetime.timezone.name", SettingValue::Text(t)) => {
                 self.zone = Some(t.clone()).filter(|t| ultar_i18n::tz::valid(t));
             }
-            ("region.format.date", SettingValue::Text(t)) => {
-                self.date_order = known(&DATE_ORDERS, t);
+            (k, SettingValue::Text(word)) if Reading::KEYS.contains(&k) => {
+                self.reading.get_or_insert_with(Default::default).apply(k, word);
             }
             (k, v) if keys::is_followed(k) => {
                 self.look.get_or_insert_with(Default::default).apply(k, v);
+            }
+            (k, SettingValue::Flag(on)) => {
+                let Some(at) = SWITCHES.iter().position(|(key, _)| *key == k) else {
+                    return false;
+                };
+                self.switches[at] = Some(*on);
             }
             _ => return false,
         }
@@ -109,11 +129,16 @@ impl Look {
                 push("ULTAR_THEME_PACK", &file);
             }
         }
-        if let Some(order) = self.date_order {
-            push("ULTAR_DATE_ORDER", order);
-        }
         if let Some(zone) = &self.zone {
             push(ultar_i18n::tz::SESSION_ZONE, zone);
+        }
+        for (name, word) in self.reading.iter().flat_map(Reading::env) {
+            push(name, word);
+        }
+        for ((_, name), on) in SWITCHES.iter().zip(self.switches) {
+            if let Some(on) = on {
+                push(name, if on { "on" } else { "off" });
+            }
         }
         env
     }
@@ -143,7 +168,8 @@ mod tests {
         assert!(look.env().contains(&dated));
         // free text never reaches an environment
         look.on_changed("region.format.date", &text("ymd\nLD_PRELOAD=/x"));
-        assert!(!look.env().iter().any(|(k, _)| k == "ULTAR_DATE_ORDER"));
+        assert!(look.env().contains(&dated), "kept");
+        assert!(look.env().iter().all(|(_, v)| !v.contains('\n')));
         look.on_changed("region.language", &text("de\nLD_PRELOAD=/x"));
         look.on_changed(keys::THEME_EFFECTIVE, &text("light\nLD_PRELOAD=/x"));
         let env = look.env();
@@ -174,6 +200,40 @@ mod tests {
             assert!(look.env().is_empty(), "{bad:?}");
         }
         assert!(!look.env().iter().any(|(k, _)| k == "TZ"), "never TZ");
+    }
+
+    #[test]
+    fn dates_and_numbers_are_handed_over_as_the_person_reads_them() {
+        let mut look = Look::default();
+        let text = |t: &str| SettingValue::Text(t.into());
+        for (key, word) in Reading::KEYS.into_iter().zip([
+            "alternative",
+            "gregorian",
+            "comma",
+            "sunday",
+            "h12",
+            "mdy",
+        ]) {
+            assert!(KEYS.contains(&key), "{key} is followed");
+            assert!(look.on_changed(key, &text(word)));
+        }
+        let given = [
+            ("ULTAR_MONTH_NAMES", "alternative"),
+            ("ULTAR_CALENDAR", "gregorian"),
+            ("ULTAR_NUMBERS", "comma"),
+            ("ULTAR_FIRST_WEEKDAY", "sunday"),
+            ("ULTAR_CLOCK", "h12"),
+            ("ULTAR_DATE_ORDER", "mdy"),
+        ];
+        let given = given.map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(look.env(), given);
+        look.on_changed("region.calendar", &text("x\nLD_PRELOAD=/x"));
+        assert_eq!(look.env(), given, "a word nobody knows changes nothing");
+        assert!(look.on_changed("accessibility.captions", &SettingValue::Flag(false)));
+        assert!(look.on_changed("privacy.file_history", &SettingValue::Flag(true)));
+        let told = [("ULTAR_CAPTIONS", "off"), ("ULTAR_FILE_HISTORY", "on")];
+        let told = told.map(|(k, v)| (k.to_owned(), v.to_owned()));
+        assert_eq!(look.env()[given.len()..], told);
     }
 
     #[test]

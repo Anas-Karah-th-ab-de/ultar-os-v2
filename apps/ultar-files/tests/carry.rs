@@ -282,7 +282,12 @@ fn a_folder_that_somebody_else_changes_is_shown_as_it_is() {
     until(&mut app, "neu.txt", true);
     node(&app, &Target::Item("neu.txt".into()));
     assert_eq!(app.state.selected, ["b.txt"], "what is marked stays marked");
-    std::fs::remove_file(root.path("documents/a.txt")).unwrap();
+    // so quickly after the last change that the folder's time is the same
+    let folder = root.path("documents");
+    let time = std::fs::metadata(&folder).unwrap().modified().unwrap();
+    std::fs::remove_file(folder.join("a.txt")).unwrap();
+    let times = std::fs::FileTimes::new().set_modified(time);
+    std::fs::File::open(&folder).unwrap().set_times(times).unwrap();
     until(&mut app, "a.txt", false);
     // nothing changes: nothing is built again
     let builds = app.builds();

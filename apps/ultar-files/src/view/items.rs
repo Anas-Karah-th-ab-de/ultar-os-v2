@@ -29,11 +29,7 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
             (true, true) => (IconId::Bin, "files.empty.trash"),
             (true, false) => (IconId::KindFolder, "files.empty.folder"),
         };
-        ui.add_sized(
-            main,
-            EmptyState::new(icon, Label::key(key)),
-            Sizing::grow(1),
-        )?;
+        super::nothing(ui, main, EmptyState::new(icon, Label::key(key)))?;
         return Ok(());
     }
     match s.look.view {
@@ -259,7 +255,7 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         items.insert(at, send);
     }
     // one item of the person's areas for an app or a paired device (OFFEN-PLAN 9.5)
-    if let Some(share) = super::outer::share_entry(s) {
+    if let Some(share) = super::shared::entry(s) {
         let at = items.len() - 1;
         items.insert(at, share);
     }
@@ -275,7 +271,8 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
 
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
 /// there) and one entry per paired device that keeps files (the selected files and the files
-/// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
+/// of the selected folders go there; a device not connected now is greyed out) – `None` while
+/// there is nowhere to send to, so nothing in the menu does nothing.
 pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
@@ -305,6 +302,21 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
         return None;
     }
     Some(entry(Command::SendToDevice).submenu(Menu::new(items)))
+}
+
+/// The menu behind "More" of a phone's toolbar: that of the folder's background, which a full
+/// folder leaves no room to press on, and how the items are shown.
+pub fn more_menu(s: &State) -> Menu {
+    let mut menu = folder_menu(s);
+    if !s.in_trash() {
+        let list = s.look.view == ViewMode::List;
+        let list = entry(Command::List).checked(list).separated();
+        menu.items.push(list);
+    }
+    if !s.in_trash() && !s.folder.area.is_outer() {
+        menu.items.push(entry(Command::Hidden).checked(s.sides.over.hidden));
+    }
+    menu
 }
 
 /// The menu of the folder background.

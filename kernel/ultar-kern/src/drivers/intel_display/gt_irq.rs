@@ -77,6 +77,20 @@ pub fn setup(dev: &mut Device) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// The GT leaves operation: its interrupts off, the device's message off, the handler without registers.
+pub fn release(dev: &mut Device) {
+    if !ON.swap(false, Ordering::Relaxed) {
+        return;
+    }
+    irq::disable(&mut dev.mmio);
+    let (b, d, f) = dev.pci;
+    if let Some(cap) = msi_cap(dev.pci) {
+        let head = crate::pci::read32(b, d, f, cap);
+        crate::pci::write32(b, d, f, cap, head & !(1 << 16));
+    }
+    crate::apic::without_interrupts(|| *REGS.lock() = None);
+}
+
 /// The interrupt handler (interrupts are off).
 pub fn on_interrupt() {
     let Some(mut guard) = REGS.try_lock() else {

@@ -20,7 +20,8 @@
 //!   server (`--audio`) is opened only while such a call runs.
 //! * The ringtone of an incoming call plays through the sound server (`--audio`, a stream of
 //!   class `ring` opened while a call rings); how calls ring (`call.prefs`) is kept in
-//!   `call-prefs` beside `--log`.
+//!   `call-prefs` beside `--log`. Both are the person's in front (`session.state`): from the
+//!   first sign-in on they lie in `people/<account>` below that folder.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -185,18 +186,18 @@ fn run(a: &Args) -> Result<(), Msg> {
         lines.push(Box::new(UltarLine::new(Box::new(backend), None)));
     }
     let audio = audio_route(&bus, modem, muted);
-    let mut session = Session::new(lines, audio, Box::new(SystemClock::default()));
-    if let Some(log) = &a.log {
-        if session.with_log_file(log) > 0 {
-            eprintln!("{}", text(Msg::BadLog, &a.lang));
-        }
-    }
-    // the ringtone goes to the sound server (class `ring`); how calls ring is kept beside the log
-    let prefs = a.log.as_ref().map(|l| l.with_file_name("call-prefs"));
+    let session = Session::new(lines, audio, Box::new(SystemClock::default()));
+    // the ringtone goes to the sound server (class `ring`)
     let ringer = ultar_call::ring::stream_sink(audio_socket(a));
     let mut service = Service::new(bus, session, DEFAULT_TICK)
         .map_err(|_| Msg::NoBus)?
-        .with_ringer(Some(ringer), prefs);
+        .with_ringer(Some(ringer), None);
+    // the list of calls and how calls ring: each person's in a folder of their own
+    if let Some(folder) = a.log.as_ref().and_then(|log| log.parent()) {
+        if service.keep_below(folder) > 0 {
+            eprintln!("{}", text(Msg::BadLog, &a.lang));
+        }
+    }
     if a.mesh_calls || a.mesh_guest {
         service = service.with_mesh_relay(mesh_relay(a, &path, &bridge)?);
     }

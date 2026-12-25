@@ -16,6 +16,8 @@ pub(in super::super) struct Built {
     pub(in super::super) devtab: u64,
     /// Every domain id in use (shared first): invalidated when a unit switches on.
     pub(in super::super) dids: Vec<u16>,
+    /// Requester ids with an entry of their own in the device table: named when a unit switches on.
+    pub(in super::super) reqs: Vec<u16>,
     /// Devices with a domain of their own.
     pub(in super::super) own: usize,
     /// Range edges the table check walked.
@@ -66,13 +68,15 @@ pub(in super::super) fn build(
     };
     let mut dids = alloc::vec![ultar_iommu::SHARED_DOMAIN];
     dids.extend(domains.iter().map(|d| d.did));
+    let reqs = domains.iter().filter(|d| d.ctx != 0).map(|d| requester(hw::devid(d.bus, d.dev, d.func))).collect();
     let n = domains.len();
     *DOMAINS.lock() = domains;
     *SHARED.lock() = (shared, space_of(&all_unity));
     LEVELS.store(levels, Ordering::Relaxed);
+    super::super::neu::note(DOMAIN_IDS, 0);
     let ram = ram_regions(boot);
     let ranges = normalized(ram.iter().copied().chain(all_unity.iter().copied()).collect(), levels);
-    Some(Built { devtab, dids, own: n, edges, ranges, ram_n: ram.len(), unity: regions.len(), top_mib: crate::mem::top(boot) >> 20 })
+    Some(Built { devtab, dids, reqs, own: n, edges, ranges, ram_n: ram.len(), unity: regions.len(), top_mib: crate::mem::top(boot) >> 20 })
 }
 
 /// One domain per device of the scan with the unity regions for it (by its own id or the id its
@@ -96,7 +100,7 @@ fn device_domains(
         );
         let slpt = build_slpt(&own, levels)?;
         let space = space_of(&own);
-        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, space, driver: None }, own));
+        out.push((Domain { bus: d.bus, dev: d.dev, func: d.func, did, slpt, ctx: 0, want: [0; 4], space, driver: None }, own));
     }
     Some(out)
 }
@@ -145,7 +149,8 @@ fn device_table(shared: u64, domains: &mut [Domain], remap: bool) -> Option<u64>
         } else {
             hw::Interrupts::Pass
         };
-        write_dte(req, hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq));
+        d.want = hw::dte(Some((d.slpt, hw::LEVELS)), d.did, irq);
+        write_dte(req, d.want);
         d.ctx = devtab + req as u64 * hw::DTE_BYTES;
     }
     Some(devtab)

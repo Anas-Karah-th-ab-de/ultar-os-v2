@@ -78,18 +78,18 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
-def wide_words(png, box):
-    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+def wide_words(png, box, times=3):
+    """The words of a strip of the screen (as `screen_text.words`), three `times` as large, English only."""
     from PIL import Image, ImageOps
     x0, y0, _, _ = box
     strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
-    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
+    strip.resize((strip.width * times, strip.height * times)).save(png + ".row.png")
     out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
                          capture_output=True, text=True, timeout=120).stdout
     found = []
     for f in (line.split("\t") for line in out.splitlines()[1:]):
         if len(f) == 12 and f[11].strip():
-            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            x, y, w, h = (int(v) // times for v in f[6:10])
             found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
     return found
 
@@ -112,13 +112,16 @@ class Machine(vmin.Vm):
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
         kvm = os.access("/dev/kvm", os.R_OK | os.W_OK)
+        # the data disk without the host's flushes: its image was made a moment ago, and the machine's first flush would make
+        # a busy host write all its gigabytes at once (the kernel gives up a request after 10 s); what the machine wrote
+        # is there for the next one all the same
         args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "kvm" if kvm else "tcg", "-cpu", "max",
                 "-m", os.environ.get("MEM", "3072"), "-smp", os.environ.get("SMP", "4"), "-display", "none",
                 "-no-reboot", "-vga", "std",
                 "-drive", f"if=pflash,format=raw,readonly=on,file={vmin.CODE}",
                 "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
                 "-drive", f"file={img},if=none,id=b,format=raw,snapshot=on", "-device", "virtio-blk-pci,drive=b",
-                "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
+                "-drive", f"file={disk},if=none,id=c,format=raw,cache=unsafe", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
                 "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
@@ -297,7 +300,7 @@ class Machine(vmin.Vm):
 
     def scroll(self, notches):
         """The wheel, over the middle of the screen."""
-        self.move(self.size[0] * 2 // 5, self.size[1] // 2)  # (the side bar is at the right)
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (the side bar is at the left)
         for _ in range(notches):
             for down in (True, False):
                 self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
@@ -690,7 +693,7 @@ def buttons(s, x0, x1, y0, y1):
 
 def press(m, name, which):
     """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
-    it (from the bar's end, which is at the left: this session reads from the right)."""
+    it (from the bar's end, which is at the right: a window reads in the direction of its language)."""
     s = m.shot(name)
     green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
@@ -700,8 +703,18 @@ def press(m, name, which):
     found = buttons(s, left + 4, right - 4, low - 60, low - 8)
     if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[min(which, 1)]
-    m.click((x0 + x1) // 2 if which < 2 else x1 + 80, y)
+    x0, x1, y = found[-1 - min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x0 - 80, y)
+
+
+def press_beside(m, name, phrase):
+    """The button at the end of the row in which `phrase` stands (tesseract makes signs of the frame around it)."""
+    row = m.row_of(name, phrase)
+    found = buttons(m.shot(name), 0, m.size[0], row[1], row[3]) if row else []
+    if not found:
+        raise Fehler(f"no button beside “{phrase}” (read: {m.read(name)[:300]})")
+    x0, x1, y = found[-1]
+    m.click((x0 + x1) // 2, y)
 
 
 def save_as(m, name, file):
@@ -794,10 +807,10 @@ def pick_setting(m):
     rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
     if not rows:
         raise Fehler("the row “Model location” is not read")
-    x0, y0, _, y1 = rows[-1]
-    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(x0)]
-    card = next((x for x in range(x0 - 1, 0, -1) if line[x] != line[-1]), 0)  # the left edge of the row's card
-    found = buttons(s, card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))
+    _, y0, x1, y1 = rows[-1]
+    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(s.w)]
+    card = next((x for x in range(x1, s.w) if line[x] != line[x1]), s.w)  # the right edge of the row's card
+    found = buttons(s, x1 + 8, card - 4, y0 - 10, min(s.h, y1 + 34))
     if not found:
         raise Fehler("no button in the row “Model location”")
     m.click((found[0][0] + found[0][1]) // 2, found[0][2])
@@ -1330,7 +1343,7 @@ def shop_update(m):
     stick(m, "neu")
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
         raise Fehler("the app's data are gone after the update")
@@ -1344,7 +1357,7 @@ def shop_refused(m):
     stick(m, "falsch", page_open=True)
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["1.2.0"], 60)
-    m.click_word("laden-aktualisieren", "Update")
+    press_beside(m, "laden-aktualisieren", "From 1")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)
     if version(m) != "1.1.0":
@@ -1751,6 +1764,7 @@ def main():
         for app, run in AUSWAHL.items() if "auswahl" in parts else []:
             step(m, "auswahl", app, lambda: run(m))
             m.ask("stop files")
+            m.ask("stop editor")  # (its window must not stand in the next part when this one failed)
             m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
         for app in ids if "zweites" in parts else []:
             if app in ZWEITES:
@@ -1839,17 +1853,18 @@ def main():
 
         machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
         machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
-    if "kamera" in parts:
-        cam = Camera(prefix, "iso")
+    # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
+    for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
+        cam = Camera(f"{prefix}-{way}", way)
 
-        def watch(m):
+        def watch(m, cam=cam, name=name):
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            step(m, "kamera", "camera", lambda: camera(m, cam))
+            step(m, name, "camera", lambda: camera(m, cam))
 
         try:
-            machine("kamera", "/data/kamera", "/apptest", watch, " --dienste", cam.args())
+            machine(name, "/data/" + name, "/apptest", watch, " --dienste", cam.args())
         finally:
             cam.end()
     if "rechte" in parts:

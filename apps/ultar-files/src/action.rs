@@ -21,6 +21,10 @@ pub enum Target {
     TrashPlace,
     /// `files.search`.
     Search,
+    /// A phone's toolbar: shows the search field, or puts it away again.
+    SearchOpen,
+    /// A phone's toolbar: the button with the menu of the folder.
+    More,
     /// `files.newfolder`.
     NewFolder,
     /// Grid / list switch.
@@ -105,6 +109,8 @@ pub enum Target {
     Share(usize),
     /// "Stop sharing" beside share `index`.
     Unshare(usize),
+    /// "Copy again" beside share `index`: the app gets the item as it is now.
+    ShareAgain(usize),
     /// A field of the question "Pack…" (`files.pack`).
     Pack(crate::packing::Field),
     /// The room of a side: what is let go there goes into its folder (`true`: the other side).
@@ -168,6 +174,8 @@ pub enum Command {
     Hidden,
     /// Pack the selected items: ask for the kind of archive, a password, parts.
     Pack,
+    /// Show the items as a list, or as tiles again.
+    List,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -183,7 +191,7 @@ pub const SHOW_IN_FOLDER: u32 = 900;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 26] = [
+    pub const ALL: [Command; 27] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -210,6 +218,7 @@ impl Command {
         Command::ShareWith,
         Command::Hidden,
         Command::Pack,
+        Command::List,
     ];
 
     /// Menu item id.
@@ -251,6 +260,7 @@ impl Command {
             Command::ShareWith => "files.cmd.share",
             Command::Hidden => "files.cmd.hidden",
             Command::Pack => "files.cmd.pack",
+            Command::List => "files.cmd.list",
         }
     }
 }

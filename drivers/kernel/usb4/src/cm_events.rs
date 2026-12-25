@@ -1,7 +1,8 @@
-//! The connection manager's reactions: hot plug and unplug, the PCIe switch, stopping.
+//! The connection manager's reactions: hot plug and unplug, stopping.
 
-use crate::chan::{Cfg, Notice};
+use crate::chan::{Cfg, Chan, Clock, Notice};
 use crate::cm::Cm;
+use crate::nhi::{Dma, Link, Regs};
 use crate::regs::kind;
 use crate::route::Route;
 use crate::tunnel::{Kind, Tunnel};
@@ -62,7 +63,7 @@ impl Cm {
     }
 
     /// Tears down tunnels matching `pick`; routers in `gone` are not written.
-    fn drop_where(
+    pub(crate) fn drop_where(
         &mut self,
         c: &mut impl Cfg,
         pick: impl Fn(&Tunnel) -> bool,
@@ -90,18 +91,7 @@ impl Cm {
 
     /// A router and everything below it is gone.
     fn remove(&mut self, c: &mut impl Cfg, top: Route) {
-        let below = |r: Route| {
-            let mut x = r;
-            loop {
-                if x == top {
-                    return true;
-                }
-                match x.parent() {
-                    Some((p, _)) => x = p,
-                    None => return false,
-                }
-            }
-        };
+        let below = |r: Route| r.is_below(top);
         let gone: Vec<Route> = self.routers.keys().copied().filter(|&r| below(r)).collect();
         self.drop_where(c, |t| gone.iter().any(|&r| t.touches(r)), &below);
         for r in gone {
@@ -114,34 +104,17 @@ impl Cm {
         }
     }
 
-    /// Turns PCIe tunnels on (builds them for every router) or off.
-    pub fn set_pcie(&mut self, c: &mut impl Cfg, on: bool) {
-        self.policy.pcie = on;
-        if !on {
-            self.drop_where(c, |t| t.kind == Kind::Pcie, &|_| false);
-            return;
-        }
-        let children: Vec<Route> = self
-            .routers
-            .keys()
-            .copied()
-            .filter(|&r| r != Route::HOST)
-            .collect();
-        for ch in children {
-            if let Some((parent, p)) = ch.parent() {
-                self.simple_tunnel(
-                    c,
-                    Kind::Pcie,
-                    (parent, p),
-                    ch,
-                    (kind::PCIE_DOWN, kind::PCIE_UP),
-                );
-            }
-        }
-    }
-
     /// Tears down every tunnel (driver stops).
     pub fn stop(&mut self, c: &mut impl Cfg) {
         self.drop_where(c, |_| true, &|_| false);
+    }
+
+    /// Takes the domain behind a host interface down: every tunnel, then the rings. `true`: the interface confirmed that
+    /// its rings are off (or is gone), so their memory may go back.
+    pub fn shut_down<R: Regs, M: Dma, C: Clock>(&mut self, c: &mut Chan<Link<R, M>, C>) -> bool {
+        if !c.t.away() {
+            self.stop(c);
+        }
+        c.t.stop()
     }
 }

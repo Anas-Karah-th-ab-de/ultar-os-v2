@@ -18,7 +18,7 @@ use ultar_hal_gfx::fbdev::FbDev;
 use ultar_hal_gfx::kms::Kms;
 use ultar_hal_gfx::uevent::UeventSocket;
 use ultar_hal_gfx::GfxError;
-use ultar_surface::proto::{OutputIdentity, OutputMode};
+use ultar_surface::proto::{OutputIdentity, OutputMode, OutputPicture};
 
 /// Which display backend to open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,6 +181,20 @@ impl HalBackend {
             internal: d.internal,
             identity,
             modes,
+            picture: self.picture(id, edid.as_ref()),
+        }
+    }
+
+    /// Brightness from the driver, colours and HDR from the display's own data.
+    fn picture(&self, id: DisplayId, edid: Option<&edid::EdidInfo>) -> OutputPicture {
+        let level = self.display.brightness(id).ok();
+        OutputPicture {
+            brightness: level.map(ultar_hal::Level::permille),
+            primaries: edid.and_then(|e| e.primaries),
+            gamma_centi: edid.map_or(0, |e| e.gamma_centi),
+            hdr_display: edid.is_some_and(|e| e.hdr_pq),
+            // frames go out in XRGB8888 on every backend there is: 8 bits show PQ in bands
+            hdr_plane: false,
         }
     }
 }
@@ -205,6 +219,11 @@ impl Backend for HalBackend {
 
     fn set_power(&mut self, hal: u32, on: bool) -> Result<(), HalError> {
         self.display.set_power(DisplayId(hal), on)
+    }
+
+    fn set_brightness(&mut self, hal: u32, permille: u16) -> Result<(), HalError> {
+        let level = ultar_hal::Level::from_permille(permille)?;
+        self.display.set_brightness(DisplayId(hal), level)
     }
 
     fn present(&mut self, hal: u32, frame: &Image, damage: &[Rect]) -> Result<(), HalError> {

@@ -36,9 +36,14 @@ impl Bench {
         let raw = browser_end.try_clone().unwrap();
         let script = Arc::new(Mutex::new(Script::default()));
         let link = HostLink::from_socket(host_end).unwrap();
+        let mut host = Host::new(Fake::new(script.clone(), false), link, downloads);
+        let mut browser = RemoteEngine::with_socket(OwnedFd::from(browser_end));
+        // as in the browser: nothing is asked of a host before it said what it speaks
+        host.greet().unwrap();
+        browser.wait_ready(Duration::from_secs(5)).unwrap();
         Bench {
-            host: Host::new(Fake::new(script.clone(), false), link, downloads),
-            browser: RemoteEngine::with_socket(OwnedFd::from(browser_end)),
+            host,
+            browser,
             raw,
             script,
         }

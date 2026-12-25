@@ -451,8 +451,11 @@ fn a_call_that_waits_for_nothing_reaches_its_service() {
         app.tell(&get(key)).unwrap();
     }
     // nobody offers this one: nobody hears of it either
-    app.tell(&ultar_bus::messages::mesh::SetActivity { activity: None })
-        .unwrap();
+    let nothing = ultar_bus::messages::mesh::SetActivity {
+        activity: None,
+        window: None,
+    };
+    app.tell(&nothing).unwrap();
     assert!(started.elapsed() < Duration::from_millis(500), "it waited");
     for wanted in ["a", "bb"] {
         let request = endpoint.recv_timeout(WAIT).unwrap();

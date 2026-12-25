@@ -17,7 +17,8 @@
  *     interpreter is this program (`spawntest --script …`), which only compares what it got.
  *  6. a chain of processes that each end with their parent (PR_SET_PDEATHSIG): the end of the first ends
  *     all of them, however long the chain is, and the machine goes on.
- * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program. */
+ * Prints "SPAWNTEST: ALLES OK" when everything holds. `spawntest sleep <ms>` is the child program,
+ * `spawntest kette <n>` part 6 alone with n processes. */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
@@ -25,9 +26,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sched.h>
 #include <signal.h>
 #include <sys/file.h>
+#include <sys/mount.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -63,6 +67,25 @@ static void vfork_exec(const char *self) {
     check(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0, "child ran to its end");
 }
 
+/* The files of a process are closed before its parent hears of its end: a child ends with the lock, and
+ * right after waitpid the parent takes it. Until 25.12.2026 they were closed a little later, by whichever
+ * processor came to its scheduler first (seen on a machine with 16 processors). */
+#define ROUNDS 2000
+static void free_after_wait(const char *path, int fd) {
+    int held = 0, other = 0;
+    char what[128];
+    for (int i = 0; i < ROUNDS; i++) {
+        pid_t pid = fork();
+        if (pid == 0) _exit(flock(open(path, O_RDWR), LOCK_EX | LOCK_NB) == 0 ? 0 : 1);
+        int st = 0;
+        if (waitpid(pid, &st, 0) != pid || st != 0) other++;
+        if (flock(fd, LOCK_EX | LOCK_NB) != 0) held++;
+        flock(fd, LOCK_UN);
+    }
+    snprintf(what, sizeof what, "%d times: free as soon as waitpid gave the holder (%d times not, %d times other)", ROUNDS, held, other);
+    check(held == 0 && other == 0, what);
+}
+
 static void locks(void) {
     const char *path = "/tmp/spawntest.lock";
     int fd = open(path, O_CREAT | O_RDWR, 0600);
@@ -87,6 +110,8 @@ static void locks(void) {
     waitpid(pid, &st, 0);
     check(WIFEXITED(st) && WEXITSTATUS(st) == 0, "other process takes the free lock");
     check(flock(fd, LOCK_EX | LOCK_NB) == 0, "lock free again after its holder ended");
+    flock(fd, LOCK_UN);
+    free_after_wait(path, fd);
     close(fd);
 }
 
@@ -244,25 +269,50 @@ static int script_args(int argc, char **argv) {
     return n == argc ? 0 : 100;
 }
 
+/* The scripts lie in a tmpfs of their own: in the /tmp that all processes share the kernel makes no links
+ * (OFFEN-PLAN 3.13). Without the right for a namespace of its own (Linux, no root) it is a plain folder. */
+#define ORDNER "/tmp/st-eigen"
+
 static void scripts(const char *self) {
     char line[320], here[64];
     snprintf(line, sizeof line, "#! %s --script a  b \nrest\n", self);
-    program("/tmp/st-script", line);
-    program("/tmp/st-outer", "#!/tmp/st-script outer\n");
-    program("/tmp/st-none", "#! \n");
-    program("/tmp/st-circle", "#!/tmp/st-circle\n");
-    unlink("/tmp/st-name");
-    check(symlink("st-script", "/tmp/st-name") == 0, "Skript: Verweis angelegt");
-    check(start("/tmp/st-script", "--script a  b|/tmp/st-script|x|one two|$") == 0, "Skript: der Rest der Zeile ist ein Argument");
-    check(start("/tmp/st-name", "--script a  b|/tmp/st-name|x|one two|$") == 0, "Skript über einen Verweis: $0 ist der Name des Aufrufs");
-    check(getcwd(here, sizeof here) && chdir("/tmp") == 0, "Skript: Ordner gewechselt");
+    program(ORDNER "/st-script", line);
+    program(ORDNER "/st-outer", "#!" ORDNER "/st-script outer\n");
+    program(ORDNER "/st-none", "#! \n");
+    program(ORDNER "/st-circle", "#!" ORDNER "/st-circle\n");
+    unlink(ORDNER "/st-name");
+    check(symlink("st-script", ORDNER "/st-name") == 0, "Skript: Verweis angelegt");
+    check(start(ORDNER "/st-script", "--script a  b|" ORDNER "/st-script|x|one two|$") == 0, "Skript: der Rest der Zeile ist ein Argument");
+    check(start(ORDNER "/st-name", "--script a  b|" ORDNER "/st-name|x|one two|$") == 0, "Skript über einen Verweis: $0 ist der Name des Aufrufs");
+    check(getcwd(here, sizeof here) && chdir(ORDNER) == 0, "Skript: Ordner gewechselt");
     check(start("./st-name", "--script a  b|./st-name|x|one two|$") == 0, "Skript mit relativem Namen: $0 bleibt relativ");
     check(chdir(here) == 0, "Skript: zurück");
-    check(start("/tmp/st-outer", "--script a  b|/tmp/st-script|outer|/tmp/st-outer|x|one two|$") == 0, "Skript, dessen Interpreter ein Skript ist");
-    check(start("/tmp/st-none", "") == -ENOEXEC, "Skript ohne Interpreter: ENOEXEC");
-    check(start("/tmp/st-circle", "") == -ELOOP, "Skript, das sich selbst nennt: ELOOP");
-    unlink("/tmp/st-script"); unlink("/tmp/st-outer"); unlink("/tmp/st-none"); unlink("/tmp/st-circle"); unlink("/tmp/st-name");
+    check(start(ORDNER "/st-outer", "--script a  b|" ORDNER "/st-script|outer|" ORDNER "/st-outer|x|one two|$") == 0, "Skript, dessen Interpreter ein Skript ist");
+    check(start(ORDNER "/st-none", "") == -ENOEXEC, "Skript ohne Interpreter: ENOEXEC");
+    check(start(ORDNER "/st-circle", "") == -ELOOP, "Skript, das sich selbst nennt: ELOOP");
+    unlink(ORDNER "/st-script"); unlink(ORDNER "/st-outer"); unlink(ORDNER "/st-none"); unlink(ORDNER "/st-circle"); unlink(ORDNER "/st-name");
 }
+
+static void in_own_folder(const char *self) {
+    int st = 0, before = failures;
+    mkdir(ORDNER, 0755);
+    fflush(stdout);
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (unshare(CLONE_NEWNS) == 0) (void)!mount("tmpfs", ORDNER, "tmpfs", 0, NULL);
+        scripts(self);
+        _exit(failures - before);
+    }
+    check(waitpid(pid, &st, 0) == pid && WIFEXITED(st), "Skripte: im eigenen Ordner");
+    failures += WEXITSTATUS(st);
+    rmdir(ORDNER);
+}
+
+/* How long the chain is. Each end nested in the one before takes 220 to 330 bytes of the 128 KiB
+ * kernel stack: without the bound of the kernel (`ENDING_MAX` in proc.rs) 600 processes stop the
+ * machine, 400 do not (measured 25.12.2026). Twice what is needed, so the test still sees it when a
+ * level takes less. */
+#define CHAIN 1200
 
 /* every process of the chain starts the next one and waits; each asked to end with its parent. The write end of
  * the pipe is held by all of them: end of file once the last one is gone. */
@@ -306,6 +356,11 @@ int main(int argc, char **argv) {
         return 0;
     }
     setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc == 3 && strcmp(argv[1], "kette") == 0) {
+        chain(atoi(argv[2]));
+        printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
+        return failures != 0;
+    }
     /* The kernel self test starts programs with a bare name as argv[0]; exec needs a path. */
     char self[256];
     char here[128];
@@ -320,8 +375,8 @@ int main(int argc, char **argv) {
     locks();
     descriptions();
     groups();
-    scripts(self);
-    chain(400);
+    in_own_folder(self);
+    chain(CHAIN);
     printf(failures ? "SPAWNTEST: FEHLER (%d)\n" : "SPAWNTEST: ALLES OK\n", failures);
     return failures != 0;
 }

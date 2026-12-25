@@ -50,7 +50,8 @@ fn work(fs: &Ext4, rounds: usize) -> History {
         fs.write_file(&name, &content(i)).unwrap();
         if i % 3 == 0 {
             fs.mkdir(&format!("ordner/unter{i}")).unwrap();
-            fs.symlink(&format!("ordner/link{i}"), "irgendwohin").unwrap();
+            fs.symlink(&format!("ordner/link{i}"), "irgendwohin", (0, 0))
+                .unwrap();
         }
         if i % 4 == 1 {
             // the save of an editor: a new file, renamed over the old one

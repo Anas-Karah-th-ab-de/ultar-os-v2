@@ -9,9 +9,9 @@ ABBILD_KISTEN="ultar-init ultar-luks ultar-unlock ultar-busd ultar-logd ultar-se
   ultar-displayd ultar-accountd ultar-call ultar-screend ultar-pkg ultar-foreign ultar-camerad \
   ultar-wayland ultar-sound ultar-sshd ultar-ident ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber \
   ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber ultar-taskd \
-  ultar-folderwatch ultar-eapd ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf \
+  ultar-folderwatch ultar-eapd ultar-apptestd ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf \
   ultar-doc ultar-sheet ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks \
-  ultar-tasks ultar-manual ultar-update ultar-installer-ui"
+  ultar-tasks ultar-calendar ultar-manual ultar-update ultar-installer-ui"
 abbild_programme() {
   # trim-paths, C/C++ prefix maps, BAUPFAD_RUSTFLAGS; once (make-vmware.sh has them already)
   [ -n "${BAUPFAD_RUSTFLAGS:-}" ] || { source scripts/baupfad.sh; baupfad_umgebung; }

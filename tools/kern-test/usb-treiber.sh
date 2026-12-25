@@ -70,7 +70,9 @@ for _ in 1 2 3 4 5; do
   LISTENER=
 done
 [ -n "$LISTENER" ] || { echo "FAIL  usb-treiber: no free port for the host listener"; exit 1; }
-trap 'kill $LISTENER 2>/dev/null; rm -rf "$SCRATCH"' EXIT
+# (an outage of this machine's name service does not count against the kernel, OFFEN-PLAN 7.35 r)
+source tools/kern-test/namensdienst.sh; dns_watch "$SCRATCH"
+trap 'kill $LISTENER $DNS_WATCH 2>/dev/null; rm -rf "$SCRATCH"' EXIT
 source tools/kern-test/gate-bin.sh; gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-usbtreiber
 gate_bin usb-treiber "${USB_TREIBER_TARGET:-$SCRATCH/target}" -p ultar-call --example pcmtest
 cp "$IMG" "$SCRATCH/esp.img"
@@ -116,10 +118,10 @@ hub 2 "USBPROZ-PRUEFE: ALLES OK"
 hub 1 "USBPROZ-ABSTURZ: ALLES OK"
 # a USB network adapter as the only network card: the frames of the kernel's stack go through the
 # driver process (QEMU's adapter offers RNDIS first and CDC-ECM second; the driver takes the standard class)
-NETZ=1 SMP="${SMP:-2}" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+dns_run "$LOG.netz" env NETZ=1 SMP="${SMP:-2}" timeout 1500 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
   '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
-  "/bin/usbproz absturz" "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe" > "$LOG.netz" 2>&1 || true
+  "/bin/usbproz absturz" "$START" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" "zeige /proc/ultar/pci-griffe"
 netz() { # <count> <text>
   local n; n=$(grep -acF -- "$2" "$LOG.netz" || true)
   if [ "$n" = "$1" ]; then echo "ok    usb-treiber netz: $2 (x$n)"; else echo "FAIL  usb-treiber netz: $2 (x$n, erwartet $1)"; fail=1; fi
@@ -130,9 +132,9 @@ netz 3 "NETTEST: ALLES OK"
 netz 1 "USBPROZ-ABSTURZ: ALLES OK"
 netz 1 "netz eth0 verbunden"
 # the same adapter over RNDIS: what a phone that shares its connection speaks
-NETZ=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+dns_run "$LOG.rndis" env NETZ=1 SMP="${SMP:-2}" timeout 1200 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
   "$START -- --rndis-zuerst" "?netzadapter eth" "/bin/nettest treiberprozess $PORT" \
-  '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT" > "$LOG.rndis" 2>&1 || true
+  '!device_del unet' "?geraet weg" '!device_add $KARTE' "?netzadapter eth" "/bin/nettest treiberprozess $PORT"
 for pair in "2:(rndis)" "2:NETTEST: ALLES OK" "0:(cdc-ecm)"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.rndis" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber rndis: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber rndis: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
@@ -151,10 +153,14 @@ QARGS="-audiodev wav,id=snd,path=$SCRATCH/usb.wav -device $KARTE_TON" SMP="${SMP
   '!device_del ton' "?tonkarte abgemeldet" "!device_add $KARTE_TON" "?tonkarte pcm-usb0" "$PCM_USB" \
   "/bin/usbproz absturz" "$START" "?tonkarte pcm-usb0" "$PCM_USB" "zeige /proc/ultar/pci-griffe" > "$LOG.ton" 2>&1 || true
 for pair in "3:-> /dev/ultar/pcm-usb0 (nur ausgabe, treiberprozess, tonbruecke)" "3:PCM: ALLES OK" \
-    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK" "3:usbtreiber: tonkarte laeuft: ausgabe 48000 hz"; do
+    "1:-> tonkarte abgemeldet" "1:USBPROZ-ABSTURZ: ALLES OK"; do
   n=$(grep -acF -- "${pair#*:}" "$LOG.ton" || true)
   if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber ton: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber ton: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
 done
+# pcmtest opens the output twice in every run (first by itself, then with the input): between the two the driver may see no
+# gap, so each of the three runs starts it once or twice
+n=$(grep -acF -- "usbtreiber: tonkarte laeuft: ausgabe 48000 hz" "$LOG.ton" || true)
+if [ "$n" -ge 3 ] && [ "$n" -le 6 ]; then echo "ok    usb-treiber ton: ausgabe gestartet (x$n)"; else echo "FAIL  usb-treiber ton: ausgabe gestartet (x$n, erwartet 3 bis 6)"; fail=1; fi
 python3 - "$SCRATCH/usb.wav" <<'PY' || fail=1
 import math, os, struct, sys
 raw = open(sys.argv[1], "rb").read() if os.path.exists(sys.argv[1]) else b""

@@ -1,6 +1,6 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-23 (Super+P through the display service; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
+Status: 2026-12-25 (one person at a time: a shell for each person, the question before leaving, the sign-in; branch `offen/w4-personen`, Linux) / 2026-12-23 (Super+P through the display service; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
@@ -111,12 +111,12 @@ disabled with its reason; an answer other than done becomes the shell's banner
 | `qs.wifi.list`, join dialog | `net.networks/known/join/disconnect/forget`, topic `net.wifi` | works (round 3): networks page + join dialog (`view/wifi.rs`, `shell/network.rs`), also in the phone's sheet; `net.networks` (15 s), `net.join` (30 s) and `vpn.set` run on a worker (`app/desktop/slow.rs`), the loop never waits; disabled with the reason without a Wi-Fi device the service drives |
 | `qs.volume`, `qs.output` | `audio.set_volume`, `audio.outputs` + `set_output` (menu) | works; disabled without a device / volume control |
 | `qs.shot` | `capture.screenshot` | works |
-| `qs.power` | `power.suspend/restart/off` (from `power.actions`), `session.sign_out`; switch user = lock screen | works |
+| `qs.power` | `power.suspend/restart/off` (from `power.actions`), `session.sign_out`, `session.switch_user` (only with a second account; the lock screen shows everybody who may sign in) | works; with apps open the shell asks first ("Leaving the session") |
 | `note.action`, `note.dismiss` | `notify.posted` v2 `actions` → `notify.invoke`; `notify.dismiss`, topic `notify.dismissed` | works |
 | `cal.event` | `calendar.day` (on open, day change, `calendar.changed`) → opens `calendar://event/<id>` in `org.ultar.calendar` | shown; no package is the Calendar app, so while the launcher lists none the appointments are disabled with the reason `desk.reason.no_calendar_app`; adding, changing, removing appointments (`calendar.add`/`remove`) has no surface in the shell |
 | `shell.drive` | `volumes.state` tiles, only `kind` usb/card (built-in disks stay in Files › Other places), named by label or kind + size; a notice only for `plugged` drives → opens the uri in Files; menu `volumes.eject` | works |
 | `lock.media`, `lock.power` | `media.previous/play_pause/next`, `power.off` (when `power.actions` allows it without an administrator) | works |
-| `login.user` | every account; after the password check `session.signed_in {user}` (not `account.session`) | works |
+| `login.user` | every account, while nobody is signed in: a locked session is its owner's ("Others sign in after … has signed out"); where the accounts are not listed (`users.list_on_login` off) a field for the name takes their place, and an unknown name is answered like a wrong password; after the password check `session.signed_in {user}` (not `account.session`), "Getting the files ready …" until it answers | works |
 | `login.access` | `settings.accessibility`, `settings.set_accessibility` (round 3, lead decision) | works: menu of four switches (`lock/access.rs`); the narrow right accepts only `accessibility.*` with the schema's types, every other key `PermissionDenied` (settingsd `server/accessibility.rs`, test `tests/accessibility.rs`); `system.lock` has no `settings.set`/`get` |
 | `qs.vpn`, `qs.vpn.list` | `vpn.state`, `vpn.set` | works (round 3): last used on/off, none set up → `settings://network/vpn`, the connections page; disabled with the reason without TUN (`NoTun`, the Ultar kernel today) |
 | `lock.sos`, `qs.mobile` | telephony, modem | disabled with the reason (or absent) – as written for round 3. `qs.mesh` and the helper have their services since (`mesh-handoff.md`, `ultar-agentd.md`); the state per element is in the matrix |
@@ -184,11 +184,30 @@ installs (`tools/vm/make-vmware.sh` `APPS`).
 
 ### Leaving the session (2026-12-24)
 
-Signing out, restarting and switching off end every app. The shell asks the windows to close first, exactly as their
+Signing out, switching users, restarting and switching off end every app. For the first two the shell names the open apps and
+asks (`shell/leave.rs`, `view/leave.rs`; "Cancel" has the focus, Escape does the same; without an open app it happens at once).
+Then, for all four, it asks the windows to close first, exactly as their
 close button does (`model/leave.rs`, `app/desktop/effects.rs` `leave`): an app with unsaved work shows its own question
 and keeps its window. With the last window gone the call is made. When windows stay longer than 3 s, a notice names up
 to three of them and offers "Stay" and "Continue anyway"; without an answer nothing happens. Before, the apps ended
 without being asked. Test `tests/leave.rs` (real compositor and bus, Linux; counter-test red), `model::leave`.
+
+### A shell for each person (2026-12-25, OFFEN-PLAN 1.6, `architecture/adr-personen.md`)
+
+For each person who comes in front `ultar-desktop` starts its shell anew, with its connections to the compositor and the bus
+(`app/desktop/person.rs`): notices, "Recent", searches, the names of files, the helper's sheet and the places of windows went
+with the shell before. While nobody is in front it is nobody's shell and looks at no folder. Its own files lie in
+`<state>/<account>/`; a removed account's go with `account.removed`. The phone's shell does the same (`ultar-mobile`
+`program/person.rs`), also with the arrangement of its home screen.
+
+The shell says whose desktop it shows once the bar and the background are drawn (`shell.person`, only the lock screen takes it).
+After the right password the lock screen asks the session service (`session.signed_in`), which answers when the launcher put the
+person's files in place, and then waits for that word (`LockState::may_lift`): up to 3 s for a shell that does not come, and for
+as long as it takes while the shell still shows somebody else's desktop. If the files cannot be put in place the screen stays
+with the reason. A mere lock changes nothing of all this: the same person comes back to the same shell.
+
+Tests (Linux): `tests/leave.rs`, `tests/e2e_person.rs` (real compositor, locked; three changes of persons), `ultar-lock-core`
+`session::tests`, `ultar-mobile` `tests/sign_out.rs` and `tests/persons`.
 
 A change of a setting that could not be written (`settings.write_state`) is said by a notice that stays until the value
 is on the disk (`model/notes.rs` `unsaved`); the Settings app says it on every page.

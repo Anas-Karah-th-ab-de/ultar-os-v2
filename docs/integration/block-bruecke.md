@@ -304,6 +304,13 @@ gewinnt also gegen eine ältere Kopie in einem gleichzeitig offenen Deskriptor. 
 Datei (`ofile::Node`), nicht zu ihrem Pfad: gespeichert wird unter dem Namen, den sie dann hat, und nicht mehr, wenn sie
 gelöscht oder ersetzt wurde (`kernel-ext4.md`, „Ein Deskriptor steht für die Datei“).
 
+Wer die Datei öffnet, während sie so gespeichert wird, liest vom Dateisystem noch die Bytes von vorher. Seit der Umstellung vom
+24.12.2026 bekamen nur Beschreibungen, die schon vor dem Speichern offen waren, die neuen; ein Programm, das gleich nach dem Ende
+des abbildenden Prozesses öffnete, las nach dem Vergessen des Objekts Nullen, und hätte es geschrieben, wären die Bytes der Abbildung
+verloren gewesen (`START-PLATTE` mit zwei Kernen auf dem G1, drei von drei Fällen, 25.12.2026). Jetzt sucht `Node::store_mapped` die
+offene Datei nach dem Speichern und zählt vorher weiter (`stored_mappings`); `open` vergleicht den Zähler, nachdem die Datei eingetragen
+ist, und liest noch einmal, wenn er sich bewegt hat. Eine von beiden Seiten sieht die andere immer.
+
 Prüfung: `plattenproz abbild /data/m.bin 4` (ein Kind schreibt 4 MB über `MAP_SHARED` und endet ohne `msync`
 und `munmap`) in `start-platte.sh`; die Datei muss gelesen und auf der Platte wie geschrieben stehen.
 Lokal unter TCG grün (18.12.2026, virtio und AHCI, je ein und zwei Kerne). Das Skript baut ein behaltenes

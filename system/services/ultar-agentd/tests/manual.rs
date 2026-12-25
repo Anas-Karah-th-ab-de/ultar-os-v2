@@ -65,7 +65,7 @@ fn no_section_names_a_fixed_version_of_the_system() {
         let parts: Vec<&str> = word.trim_matches('.').split('.').collect();
         let small = |p: &&str| p.parse::<u16>().is_ok_and(|n| n < 1000);
         // (the last part of a date is a year, an address has four)
-        parts.len() == 3 && parts.iter().all(|p| small(&p))
+        parts.len() == 3 && parts.iter().all(small)
     };
     for (lang, text) in SOURCES {
         let mut words = text.split(|c: char| !c.is_ascii_digit() && c != '.');
@@ -127,7 +127,8 @@ fn every_app_of_the_image_has_its_section() {
 }
 
 /// Typical questions of people, in their words, and the section that answers them.
-const GERMAN: [(&str, &str); 18] = [
+const GERMAN: [(&str, &str); 19] = [
+    ("Wie lege ich einen zweiten Benutzer an?", "people"),
     (
         "Kannst du mir eine App für meine Kundentermine bauen?",
         "workshop-wish",
@@ -150,7 +151,8 @@ const GERMAN: [(&str, &str); 18] = [
     ("Bildschirm schwarz", "fix-display"),
     ("Was ist gerade auf meinem Bildschirm?", "helper-screen"),
 ];
-const ENGLISH: [(&str, &str); 18] = [
+const ENGLISH: [(&str, &str); 19] = [
+    ("how do I switch to another user", "people"),
     (
         "Can you build me an app for my customer appointments?",
         "workshop-wish",
@@ -173,7 +175,8 @@ const ENGLISH: [(&str, &str); 18] = [
     ("can I print a pdf", "app-pdf"),
     ("explain what is on my screen", "helper-screen"),
 ];
-const ARABIC: [(&str, &str); 18] = [
+const ARABIC: [(&str, &str); 19] = [
+    ("كيف أضيف مستخدمًا آخر", "people"),
     ("هل يمكنك بناء تطبيق لمواعيد عملائي؟", "workshop-wish"),
     ("لماذا لا يوجد صوت؟", "fix-sound"),
     ("الواي فاي لا يتصل", "fix-wifi"),

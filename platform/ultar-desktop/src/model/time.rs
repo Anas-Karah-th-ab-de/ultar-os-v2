@@ -2,8 +2,9 @@
 //! the lock screen's date with its Hijri date. Digits are always 0–9 (DESKTOP-SPEC §3).
 
 use ultar_i18n::calendar::{Date, Weekday};
-use ultar_i18n::datefmt::{self, ClockStyle};
-use ultar_i18n::{Arg, Translator};
+use ultar_i18n::datefmt::{self, ClockStyle, MonthNames};
+use ultar_i18n::session::reading;
+use ultar_i18n::{Arg, Lang, Translator};
 
 /// Wall-clock time: milliseconds since the epoch and the zone's offset.
 pub trait Clock: Send + Sync {
@@ -67,8 +68,15 @@ impl LocalTime {
     }
 }
 
-fn month_key(kind: &str, month: u8) -> String {
-    format!("desk.month.{kind}.{month}")
+/// The short name of a month in the bar: `Nov.`, `تشرين الثاني`. The other Arabic names
+/// (`region.month_names`) are short themselves.
+fn short_month(month: u8, tr: &Translator) -> String {
+    let other = tr.lang().is_arabic_script() && reading().months == MonthNames::Alternative;
+    let key = match other {
+        true => format!("cal.month.alt.{month}"),
+        false => format!("desk.month.bar.{month}"),
+    };
+    tr.t(&key).into_owned()
 }
 
 fn weekday_key(kind: &str, day: Weekday) -> String {
@@ -80,7 +88,7 @@ fn weekday_key(kind: &str, day: Weekday) -> String {
 pub fn bar_lines(t: LocalTime, style: ClockStyle, tr: &Translator) -> (String, String) {
     let time = datefmt::format_time(t.hour, t.minute, style, tr);
     let weekday = tr.t(&weekday_key("bar", t.date.weekday())).into_owned();
-    let month = tr.t(&month_key("bar", t.date.month())).into_owned();
+    let month = short_month(t.date.month(), tr);
     let day = i64::from(t.date.day());
     let date = tr.t_args(
         "desk.bar.date",
@@ -111,7 +119,7 @@ pub fn bar_lines_with(
     let mut date = match (clock.date, clock.weekday) {
         (true, true) => full,
         (true, false) => {
-            let month = tr.t(&month_key("bar", t.date.month())).into_owned();
+            let month = short_month(t.date.month(), tr);
             let line = tr.t_args(
                 "desk.bar.date",
                 &[
@@ -165,7 +173,7 @@ fn time_with_seconds(t: LocalTime, style: ClockStyle, tr: &Translator) -> String
 /// `21 جمادى الآخرة 1448`).
 pub fn lock_lines(t: LocalTime, tr: &Translator) -> (String, String) {
     let weekday = datefmt::weekday_name(t.date.weekday(), tr);
-    let month = tr.t(&month_key("long", t.date.month())).into_owned();
+    let month = datefmt::month_name(t.date.month(), MonthNames::default(), tr);
     let date = tr.t_args(
         "lock.date",
         &[
@@ -178,9 +186,10 @@ pub fn lock_lines(t: LocalTime, tr: &Translator) -> (String, String) {
     (date, hijri_line(t.date, tr))
 }
 
-/// `21 جمادى الآخرة 1448` (empty outside the Hijri calendar's range).
+/// `21 جمادى الآخرة 1448` (empty outside the Hijri calendar's range, and for a person who
+/// reads the Gregorian one only, `region.calendar`).
 pub fn hijri_line(date: Date, tr: &Translator) -> String {
-    let Ok(h) = date.to_hijri() else {
+    let Some(Ok(h)) = reading().hijri.then(|| date.to_hijri()) else {
         return String::new();
     };
     let month = datefmt::hijri_month_name(h.month(), tr);
@@ -197,7 +206,6 @@ pub fn hijri_line(date: Date, tr: &Translator) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ultar_i18n::Lang;
 
     /// 22 November 2026, 16:52 UTC (a Sunday).
     pub const BOARD_TIME_MS: u64 = 1_795_366_320_000;

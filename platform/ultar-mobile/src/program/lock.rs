@@ -12,6 +12,7 @@ use super::shown::Shown;
 use super::{local_now, now_ms, screen_size, zone_offset, Options, ProgramError};
 use crate::click::Click;
 use crate::model::apps;
+use crate::model::time::LocalTime;
 use crate::model::Mobile;
 use crate::view::{self, lock::Cover, Built};
 use std::sync::mpsc::channel;
@@ -96,19 +97,21 @@ impl LockProgram {
             ThemeKind::Dark
         };
         let mut look = super::look::Follow::starting(theme);
+        let mut state = LockState {
+            owner: options.user.clone(),
+            ..LockState::default()
+        };
         if let Some(l) = link.as_ref() {
-            l.read_look(&mut look);
+            l.read_settings(&mut look, &mut state.prefs);
         }
         let mut env = PaintEnv::new(options.lang, theme);
-        look.put(&mut env);
+        let mut tr = crate::i18n::translator_or_keys(options.lang);
+        look.put(&mut env, &mut tr);
         Ok(LockProgram {
             host,
-            state: LockState {
-                owner: options.user.clone(),
-                ..LockState::default()
-            },
+            state,
             env,
-            tr: crate::i18n::translator_or_keys(options.lang),
+            tr,
             link,
             surface: None,
             built: Built::default(),
@@ -162,8 +165,8 @@ impl LockProgram {
             return Ok(());
         };
         let mut notes = link.poll_notes();
-        if link.poll_look(&mut self.look) {
-            self.look.put(&mut self.env);
+        if link.poll_settings(&mut self.look, &mut self.state.prefs) {
+            self.look.put(&mut self.env, &mut self.tr);
             notes = true;
         }
         if let Some(f) = link.poll_facts() {
@@ -341,6 +344,12 @@ impl LockProgram {
         Ok(())
     }
 
+    /// The local time in the zone of the settings (`datetime.timezone.name`).
+    fn now(&self) -> Option<LocalTime> {
+        let fallback = zone_offset(super::tz::DEFAULT);
+        local_now(self.state.prefs.offset_s(now_ms(), fallback))
+    }
+
     /// Takes the typed secret out of the field (the field is wiped) and checks it.
     fn submit(&mut self) -> Result<(), ProgramError> {
         let (Some(id), Some(field)) = (self.surface, self.built.password) else {
@@ -351,8 +360,7 @@ impl LockProgram {
         };
         let secret = Secret::new(ui.text(field).unwrap_or_default().to_owned());
         let _ = ui.set_text(field, "");
-        let minute = local_now(zone_offset(super::tz::DEFAULT))
-            .map_or(12 * 60, |t| u16::from(t.hour) * 60 + u16::from(t.minute));
+        let minute = self.now().map_or(12 * 60, LocalTime::minute_of_day);
         let effect = self.state.submit(secret, now_ms(), minute);
         self.effect(effect)?;
         self.show()
@@ -416,7 +424,7 @@ impl LockProgram {
         let all = apps::system_apps();
         let waiting = self.link.as_ref().map(LockLink::waiting).unwrap_or_default();
         let cover = Cover {
-            now: local_now(zone_offset(super::tz::DEFAULT)),
+            now: self.now(),
             waiting,
             torch: self.cover.torch,
             apps: &all,

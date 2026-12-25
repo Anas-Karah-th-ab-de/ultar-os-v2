@@ -8,6 +8,7 @@
 
 pub mod calls;
 pub mod idmaps;
+pub mod links;
 pub mod mount;
 pub mod net;
 pub mod path;

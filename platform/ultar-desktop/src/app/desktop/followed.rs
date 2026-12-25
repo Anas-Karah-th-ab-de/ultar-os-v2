@@ -3,9 +3,12 @@
 use ultar_look::keys;
 
 /// Settings the bar follows.
-pub const FOLLOWED: [&str; 49] = [
+pub const FOLLOWED: [&str; 53] = [
     "region.language",
     "region.first_weekday",
+    "region.month_names",
+    "region.calendar",
+    "region.format.numbers",
     keys::THEME_EFFECTIVE,
     keys::THEME_PACK,
     keys::ACCENT,
@@ -37,6 +40,7 @@ pub const FOLLOWED: [&str; 49] = [
     "search.source.commands",
     "search.source.characters",
     "search.history",
+    "privacy.file_history",
     "search.arabic_variants",
     "notifications.do_not_disturb",
     "display.night_light.enabled",

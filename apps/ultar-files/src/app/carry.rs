@@ -26,6 +26,11 @@ const EVERY: Duration = Duration::from_secs(1);
 /// work, and a file system that keeps no time for its folders does not say that they are gone.
 const LOOKS: u8 = 10;
 
+/// A folder changed at most so many seconds ago is listed once more: another change in the same
+/// tick of its file system's clock (some milliseconds, on a stick two seconds) leaves its time as
+/// it is.
+const FRESH: i64 = 3;
+
 /// When a folder was changed last: seconds, and the part below.
 type Stamp = (i64, i64);
 
@@ -33,6 +38,8 @@ type Stamp = (i64, i64);
 struct Watch {
     /// The folder shown, the one of the other side, and their times when they were listed.
     seen: Option<([Option<Loc>; 2], [Option<Stamp>; 2])>,
+    /// One of them had changed only just then ([`FRESH`]).
+    fresh: bool,
     /// Nothing is looked at before.
     next: Option<Instant>,
     /// So many times more it is listed whatever its time says.
@@ -124,7 +131,12 @@ impl App {
 
     /// The folder is about to be listed: only what changes after this is news.
     pub(super) fn looked_at(&mut self) {
-        self.between.watch.seen = Some(self.stamps());
+        let seen = self.stamps();
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = since.map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+        let lately = |t: &Option<Stamp>| t.is_some_and(|(at, _)| (now - at).abs() <= FRESH);
+        self.between.watch.fresh = seen.1.iter().any(lately);
+        self.between.watch.seen = Some(seen);
     }
 
     /// The entries of the folders shown.
@@ -146,13 +158,12 @@ impl App {
             return false;
         }
         self.between.watch.next = Some(now + EVERY);
-        let wanted = self.between.watch.looks > 0;
+        let wanted = self.between.watch.looks > 0 || self.between.watch.fresh;
         if !wanted && self.between.watch.seen.as_ref() == Some(&self.stamps()) {
             return false;
         }
         self.between.watch.looks = self.between.watch.looks.saturating_sub(1);
         let before = self.entries();
-        self.read_selection();
         self.reload();
         // a large folder that changes all the time takes a tenth of the time, not all of it
         let pause = (now.elapsed() * 10).max(EVERY);

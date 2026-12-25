@@ -90,6 +90,7 @@ mod paging;
 mod panik;
 mod percpu;
 mod pci;
+mod pcie;
 mod perm;
 mod pipe;
 mod proc;
@@ -98,6 +99,7 @@ mod procfs;
 mod rawpart;
 mod verity;
 mod vpn;
+mod weiter;
 mod route;
 mod rtnl;
 mod genl;
@@ -115,6 +117,7 @@ mod slab;
 mod socket;
 mod sockopt;
 mod syscall;
+mod takt;
 mod testfehler;
 mod trap;
 mod trybuf;
@@ -195,6 +198,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { kpti::firmware_phase(image, st) };
     // SAFETY: as above (owner's choice for machines without VT-d, \ultar\dma-schutz, iommu.rs).
     unsafe { iommu::firmware_phase(image, st) };
+    // SAFETY: as above (the port the system was started through stays open, pcie/aussen.rs).
+    unsafe { efi::startweg::firmware_phase(image, st) };
     // SAFETY: as above (devices for driver processes, \ultar\treiberprozess, drivers/mod.rs).
     unsafe { drivers::firmware_phase(image, st) };
     // SAFETY: firmware phase; `st` is what the firmware passed (record of the last kernel stop, panik.rs).
@@ -325,6 +330,8 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     let devs = pci::scan();
     kprintln!("[pci] {} Gerät(e) gefunden", devs.len());
+    devices::acpi::init(boot.rsdp);
+    let devs = pcie::aussen::keep_out(devs);
     wachhund::init(&devs);
     bootslot::report_trial();
     // DMA-Schutz (VT-d) einschalten, bevor die Treiber mit DMA beginnen
@@ -335,6 +342,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
+    pcie::start();
     grafik::ersatz_einrichten();
     // disk controllers handed to a driver process: the driver the kernel carries starts now,
     // before the disks are read (proc/carried.rs)
@@ -403,10 +411,12 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)
 pub fn sicherheit_text() -> alloc::string::String {
     alloc::format!(
-        "prozessor {}\nnx {}\n{}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\nkonsole {}\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
+        "prozessor {}\nnx {}\n{}\nkernstapel schutzseite {}\n{}\naslr an (programme, lader, stapel, mmap, heap)\ndma-schutz (vt-d) {}\nunterbrechungs-umleitung {}\nnetz von aussen: {}\nping-antwort {}\nverworfen {}\nzufall chacha20-drbg {} ({})\ntcp-folgenummern zufaellig (drbg)\nports zufaellig\nkonsole {}\ngrenzen: sockets 4096, halboffen 64/port, empfangspuffer 256k, arp 256\n",
         cpuschutz::kurz(),
         if cpuschutz::nx_an() { "an" } else { "AUS (CPU ohne NX)" },
         paging::wx::text(),
+        // of the thread that reads this, in the tables its system call runs with
+        paging::guard_holds().map_or("- (kein Programm fragt)", |h| if h { "gilt" } else { "FEHLT" }),
         kaslr::text(),
         { if iommu::active() && iommu::faults() > 0 { "an (DMA-Fehler gemeldet)" } else { iommu::state_text() } },
         iommu::ir::text(),

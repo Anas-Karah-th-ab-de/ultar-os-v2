@@ -131,3 +131,29 @@ pub(super) fn brightness_row(
     cx.act_sized(pair, slider, Sizing::grow(1), Act::DisplayBrightness)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultar_bus::messages::display_service::PROFILE_OWN;
+
+    #[test]
+    fn the_displays_own_colours_are_named_in_the_persons_language() {
+        let mut d = DisplayEntry::default();
+        d.caps.profiles = vec![PROFILE_OWN.into(), "Dell calibrated".into()];
+        d.profile = "Dell calibrated".into();
+        let choices = profile_choices(&d);
+        assert_eq!(choices.selected, 2);
+        assert_eq!(
+            choices.labels,
+            [
+                k("app.settings.display.profile.auto"),
+                k("app.settings.display.profile.own"),
+                Label::data("Dell calibrated"),
+            ]
+        );
+        // a profile that was removed: automatic
+        d.profile = "gone".into();
+        assert_eq!(profile_choices(&d).selected, 0);
+    }
+}

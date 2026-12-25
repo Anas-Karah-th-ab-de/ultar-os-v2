@@ -34,7 +34,7 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 | Bildschirm | Inhalt |
 |---|---|
 | Sperrbildschirm | Datum, Punktmatrix-Uhr, Hijri-Datum; wartende Mitteilungen nur mit App-Name (nie Kennung) und Anzahl (Inhalt verborgen); Entsperren; Notruf (`call.emergency`, ohne Nummer) wenn das Funknetz ihn tragen kann (`call.state`); Zeile „Verschlüsselt · Startkette geprüft“ nur wenn `security.state` beides belegt; nach oben wischen = Anmeldung |
-| Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück |
+| Anmeldung | Bild und Name, Feld für Kennwort oder PIN mit Fehler und Wartezeit, Entsperren, Kennwort ↔ PIN, Zurück. Ist niemand angemeldet, stehen die anderen Konten zur Wahl darunter; an einer gesperrten Sitzung sagt eine Zeile, dass andere sich erst nach dem Abmelden anmelden (25.12.2026, OFFEN-PLAN 1.6, `architecture/adr-personen.md`) |
 | Statusleiste | Uhr; Schild (Warnfarbe) nur wenn `security.state` Aufmerksamkeit braucht; Netz/Mobilfunk (`modem.summary`)/WLAN/Akku; am Ende bleibt der Platz der Aufnahme-Punkte frei – die Punkte zeichnet der Compositor (`Request::SensorMarks`, Kamera grün, Mikrofon orange, Bildschirm blau) |
 | Startbildschirm | Suche oben; Ultar-Zeichen, Punktmatrix-Uhr mit Datum und Hijri-Datum; Karten „Als Nächstes“ und „Gerät“; App-Raster mit 4 Spalten in **Seiten** mit Punkten, in der Reihenfolge der Person, mit **Ordnern** (Name, bis 16 Apps, höchstens 6); Favoritenzeile (Dock, 4 Apps, Telefon am Ende); Knopf „Alle Apps“ neben den Punkten; **Langdruck** auf eine App = Menü: Öffnen, zu den Favoriten / aus den Favoriten, nach vorn / nach hinten, neuer Ordner, in einen Ordner, aus dem Ordner; **Ziehen** einer App (Raster, Favoritenzeile, offener Ordner) verschiebt sie an den Ort, auf den sie fällt; Wisch von der Unterkante = Zuletzt verwendet |
 | Schnelleinstellungen | Uhrzeit und Datum, Einstellungen, Ein/Aus-Menü; „Wer nimmt auf“ (App-Name, nie Kennung, mit „Beenden“) und Sicherheitszeile nur bei belegtem Zustand; große Kacheln WLAN (Pfeil → **WLAN-Liste im selben Blatt**, Modell `ultar-netui`: Liste, Verbinden, Kennwort mit Fehlergrund, Trennen, Zustände laden/leer/aus/kein Adapter), mobile Daten, Verbund; runde Schalter (Bluetooth, Flugmodus, Nicht stören, **Dunkel/Hell** über `ultar-look`, Nachtlicht, Energiesparen, Standort, VPN, Taschenlampe) – nur Kacheln mit Fähigkeit; Helligkeit und Lautstärke mit Wert, nur wenn einstellbar; Mitteilungen |
@@ -59,6 +59,17 @@ Compositor – das Ziehen nutzt die Zieh-Ziele des Toolkits (`Ui::set_drop_targe
 App startet beim Ziehen nicht. „Details“ (Store) und „Entfernen“ im Menü fehlen (OFFEN-PLAN 11.15).
 Die Schnellkachel „Mobile Daten“ schaltet über `modem.set_data` (belegt in `tests/e2e.rs`).
 
+Reihen einer Seite (seit 25.12.2026, `src/view/fit.rs`, OFFEN-PLAN 7.35 g): so viele, wie zwischen den Karten und der
+Favoritenzeile stehen, höchstens vier. Das wird am gebauten Bild gemessen, nicht aus der Bildschirmhöhe angenommen:
+Datum in zwei Zeilen, Akku-Karte und große Schrift brauchen Platz. Passt eine Reihe mehr hinein, wenn die Zellen
+80 statt 96 Punkte hoch sind und die Abstände 8 statt 12, steht der Bildschirm enger (Tafel `CompactHomeLow`,
+Entwurf Welle 4, Freigabe des Inhabers steht aus). Bis dahin lag die Favoritenzeile mit einer vollen Seite unter der
+Navigationsleiste (360 × 760) oder unter dem Bildschirmrand (360 × 820). Ein Hinweis über der Leiste (Vorschlag des
+Assistenten, Meldung des Verbunds) zählt mit: solange er steht, hat die Seite weniger Reihen, und wo daneben nicht eine
+stünde, weichen die zwei Karten – vorher lagen seine Knöpfe neben einer vollen Seite unter der Leiste. Prüfung
+`tests/home_heights.rs`: elf Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Favorit und die
+Antwort auf einen Vorschlag werden getroffen, die Fläche ohne Leisten hat dieselben Reihen.
+
 ## Woher die Daten kommen (Bus)
 
 | Was | Quelle |
@@ -77,7 +88,7 @@ Die Schnellkachel „Mobile Daten“ schaltet über `modem.set_data` (belegt in 
 | Mitteilungen | `notify.list`, `notify.posted`, `notify.dismissed`; löschen `notify.dismiss` |
 | Nächster Termin | `calendar.day`, neu bei `calendar.changed` |
 | CPU, RAM | `ultar-hal-system::load` |
-| Ein/Aus | `power.restart`, `power.off`, `lock.lock` |
+| Ein/Aus | `power.restart`, `power.off`, `lock.lock`; „Abmelden“ (`session.sign_out`), wenn noch jemand ein Konto hat – es nennt vorher die offenen Apps. Danach beginnt für die nächste Person eine eigene Hülle (`program/person.rs`) |
 
 ## Geräteverbund (Weitergeben)
 

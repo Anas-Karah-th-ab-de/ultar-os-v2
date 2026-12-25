@@ -1,7 +1,11 @@
-//! Where the pictures come from: the kernel's camera node. One read is one JPEG picture;
+//! Where the pictures come from: the kernel's camera node. One read is one picture;
 //! the node has one opener at a time; opening starts the camera and closing stops it.
+//!
+//! Every reader of this service gets JPEG. A camera with MJPEG gives that itself; the uncompressed pictures of one without
+//! (YUY2, NV12 behind the head of `ultar_uvc::raw`) are compressed here, once for all readers.
 
 use crate::proto::{Mode, Status, MAX_FRAME};
+use jpeg_encoder::{ColorType, Encoder};
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read};
 use std::os::unix::fs::OpenOptionsExt;
@@ -15,6 +19,9 @@ const BUSY: i32 = 16;
 const NO_DEVICE: i32 = 19;
 /// `ENOSPC`: a picture larger than the buffer was dropped by the kernel.
 const TOO_LARGE: i32 = 28;
+
+/// Quality of the JPEG made of an uncompressed picture (as good as the cameras' own).
+const QUALITY: u8 = 85;
 
 /// Why the camera could not be opened.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -83,14 +90,24 @@ impl NodeCamera {
     }
 }
 
+/// What the node gave, as a complete JPEG; `None`: nothing an app could show.
+fn complete(given: &[u8]) -> Option<Vec<u8>> {
+    let Some(raw) = ultar_uvc::raw::read(given) else {
+        return ultar_mjpeg::with_tables(given);
+    };
+    let mut jpeg = Vec::with_capacity(given.len() / 8);
+    Encoder::new(&mut jpeg, QUALITY)
+        .encode(&raw.ycbcr(), raw.width, raw.height, ColorType::Ycbcr)
+        .ok()?;
+    (jpeg.len() <= MAX_FRAME).then_some(jpeg)
+}
+
 impl Source for NodeCamera {
     fn take(&mut self) -> Taken {
         match self.node.read(&mut self.buf) {
             Ok(0) => Taken::Nothing,
-            // not a JPEG: nothing an app could show, and nothing is handed on unread
-            Ok(n) => {
-                ultar_mjpeg::with_tables(&self.buf[..n]).map_or(Taken::Nothing, Taken::Picture)
-            }
+            // neither a JPEG nor a whole uncompressed picture: nothing is handed on unread
+            Ok(n) => complete(&self.buf[..n]).map_or(Taken::Nothing, Taken::Picture),
             Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {
                 Taken::Nothing
             }
@@ -142,6 +159,36 @@ mod tests {
         assert_eq!(camera.take(), Taken::Nothing, "nothing new");
         assert_eq!(NodeCamera::open(&text).unwrap().take(), Taken::Nothing);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_uncompressed_picture_becomes_a_jpeg_with_its_colours() {
+        use ultar_uvc::{raw, Kind};
+        // 32 by 16: the left half red (Y 81, U 90, V 240), the right half white
+        let (w, h) = (32u16, 16u16);
+        let pair = |x: usize| if x < 8 { [81, 90, 81, 240] } else { [235, 128, 235, 128] };
+        let row: Vec<u8> = (0..16).flat_map(pair).collect();
+        let yuy2 = [&raw::head(Kind::Yuy2, w, h)[..], &row.repeat(16)].concat();
+        let light: Vec<u8> = (0..32).map(|x| if x < 16 { 81 } else { 235 }).collect();
+        let colour: Vec<u8> = (0..16)
+            .flat_map(|x| if x < 8 { [90, 240] } else { [128, 128] })
+            .collect();
+        let head = raw::head(Kind::Nv12, w, h);
+        let nv12 = [&head[..], &light.repeat(16), &colour.repeat(8)].concat();
+        for picture in [yuy2, nv12] {
+            let jpeg = complete(&picture).unwrap();
+            assert_eq!(ultar_mjpeg::with_tables(&jpeg).as_deref(), Some(&jpeg[..]), "complete");
+            let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&jpeg[..]));
+            let rgb = decoder.decode().unwrap();
+            assert_eq!(decoder.dimensions(), Some((32, 16)));
+            let at = |x: usize, y: usize| {
+                <[u8; 3]>::try_from(&rgb[(y * 32 + x) * 3..][..3]).unwrap()
+            };
+            let near = |a: [u8; 3], b: [u8; 3]| a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 6);
+            assert!(near(at(4, 8), [254, 0, 0]), "{:?}", at(4, 8));
+            assert!(near(at(27, 3), [255, 255, 255]), "{:?}", at(27, 3));
+            assert_eq!(complete(&picture[..picture.len() - 1]), None, "not whole");
+        }
     }
 
     #[test]

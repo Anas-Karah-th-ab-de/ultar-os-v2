@@ -25,14 +25,20 @@ const NAME: TextSpec = TextSpec::new(TypeSize::S13)
 /// The text of the status button (the battery level).
 pub(super) const LEVEL: TextSpec = TextSpec::new(TypeSize::S13);
 
-/// The app cell of a phone: the icon in its box, the name below, centred.
+/// The app cell of a phone: the icon in its box, the name below, centred; a lower cell than its own
+/// height stands closer around them.
 pub(super) fn paint_cell(
     p: &mut Painter<'_>,
     cx: &PaintCx<'_>,
     rect: Rect,
     (name, icon): (&Label, IconId),
 ) {
-    let inset = Space::S8.points();
+    let inset = if rect.h < CELL_HEIGHT {
+        Space::S4
+    } else {
+        Space::S8
+    };
+    let inset = inset.points();
     let side = CELL_ICON_BOX;
     let tile = Rect::new(rect.x + (rect.w - side) / 2.0, rect.y + inset, side, side);
     super::app_symbol::paint(p, tile, icon);

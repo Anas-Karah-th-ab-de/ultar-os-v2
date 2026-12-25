@@ -53,6 +53,68 @@ fn checksum(b: &[u8]) -> u8 {
     0u8.wrapping_sub(b.iter().fold(0u8, |a, x| a.wrapping_add(*x)))
 }
 
+/// The command interface of a monitor (I2C address 0x37): what it got, how it answers.
+#[derive(Default)]
+pub struct FakeMonitor {
+    /// Whole messages, in order.
+    pub got: Vec<Vec<u8>>,
+    /// It takes a message in this many further steps (each asked for by a status request).
+    pub slow: u8,
+    /// It answers with at most this many octets at a time (0: as many as asked for).
+    pub piece: usize,
+    pending: u8,
+    read: usize,
+}
+
+impl FakeMonitor {
+    /// The answer to the last question: brightness of 100, as last set (50 at first).
+    fn answer(&self) -> [u8; 11] {
+        let set = self.got.iter().rev().find(|m| m.len() == 7);
+        let mut b = [0x6e, 0x88, 2, 0, 0x10, 0, 0, 100, 0, set.map_or(50, |m| m[5]), 0];
+        b[10] = b[..10].iter().fold(0x50, |a, x| a ^ x);
+        b
+    }
+
+    /// One message of the I2C kind for it.
+    fn turn(&mut self, cmd: u8, msg: &[u8], len: usize) -> Vec<u8> {
+        match cmd & !I2C_MOT {
+            aux::I2C_WRITE_STATUS => self.status(),
+            aux::I2C_WRITE => self.write(&msg[4..]),
+            _ if len > 0 => self.next(len),
+            _ => {
+                self.read = 0;
+                vec![0]
+            }
+        }
+    }
+
+    fn write(&mut self, data: &[u8]) -> Vec<u8> {
+        (self.pending, self.read) = (self.slow, 0);
+        self.got.push(data.to_vec());
+        if self.pending > 0 { vec![0, 1] } else { vec![0] }
+    }
+
+    fn status(&mut self) -> Vec<u8> {
+        self.pending = self.pending.saturating_sub(1);
+        let len = self.got.last().map_or(0, |m| m.len() as u8);
+        // the last step but one is a defer: still busy
+        match self.pending {
+            0 => vec![0],
+            1 => vec![0x80],
+            n => vec![0, len.saturating_sub(n)],
+        }
+    }
+
+    fn next(&mut self, len: usize) -> Vec<u8> {
+        let n = if self.piece == 0 { len } else { len.min(self.piece) };
+        let all = self.answer();
+        let mut r = vec![0u8];
+        r.extend_from_slice(&all[self.read..(self.read + n).min(all.len())]);
+        self.read += n;
+        r
+    }
+}
+
 /// A DisplayPort sink behind the simulated AUX channel of one port.
 pub struct FakeSink {
     /// DPCD contents.
@@ -70,6 +132,8 @@ pub struct FakeSink {
     pub fail_rate: Option<u8>,
     /// Lane counts the source asked for (DPCD 0x101 writes), in order.
     pub lane_requests: Vec<u8>,
+    /// What answers at the monitor's command address; `None`: nothing.
+    pub monitor: Option<FakeMonitor>,
     i2c_offset: usize,
 }
 
@@ -86,6 +150,7 @@ impl FakeSink {
             fail_lanes: None,
             fail_rate: None,
             lane_requests: Vec::new(),
+            monitor: None,
             i2c_offset: 0,
         }));
         let s2 = sink.clone();
@@ -129,6 +194,9 @@ impl FakeSink {
         let cmd = msg[0] >> 4;
         let addr = ((msg[0] as usize & 0xf) << 16) | (msg[1] as usize) << 8 | msg[2] as usize;
         let len = msg.get(3).map_or(0, |l| *l as usize + 1);
+        if addr == 0x37 && cmd & 0x8 == 0 {
+            return self.monitor.as_mut().map_or(vec![0x40], |m| m.turn(cmd, msg, len));
+        }
         match cmd {
             NATIVE_READ => {
                 let mut r = vec![0u8];

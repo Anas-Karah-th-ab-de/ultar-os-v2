@@ -443,6 +443,8 @@ pub struct Proc {
     pub tune: crate::prio::Tune,
     /// Kernstapel noch in Benutzung (erst danach freigeben)
     pub on_cpu: bool,
+    /// the process ended and its files are still being closed ([`bury`]): not yet for its parent ([`Proc::ended`])
+    pub closing: bool,
     /// Frist eines wiederholten poll/select/epoll_wait: (Aufrufstelle, Frist in ms)
     pub poll_dl: Option<(u64, u64)>,
     pub g: Shared<Group>,
@@ -487,6 +489,16 @@ pub struct Proc {
 }
 
 impl Proc {
+    /// The status of a process its parent can take: it ended, has left its kernel stack, and its files are closed.
+    /// As on Linux a parent finds a lock its child held free, and a pipe it wrote to ended, once `wait` gave it the
+    /// child (until 25.12.2026 only after some core had passed its scheduler).
+    pub fn ended(&self) -> Option<i32> {
+        match self.state {
+            State::Zombie(status) if !self.on_cpu && !self.closing => Some(status),
+            _ => None,
+        }
+    }
+
     // Infallible (K-07, kept on purpose): only `end_group` takes the space, and only once no thread of
     // the group runs or stands on its kernel stack any more; the callers act for the calling thread
     // (`with`, a trap of the thread itself), whose group is therefore alive.
@@ -1163,13 +1175,23 @@ fn kill_vordergrund() {
     }
 }
 
+/// When the service manager was started (ms since the start of the kernel; 0: not yet).
+static INIT_SINCE: AtomicU64 = AtomicU64::new(0);
+
+/// See [`INIT_SINCE`].
+pub fn init_since() -> u64 {
+    INIT_SINCE.load(Ordering::Relaxed)
+}
+
 /// Programm als PID 1 starten (ultar-init), wenn sonst nichts läuft (Hintergrund-Dienste ausgenommen)
 pub fn spawn_init(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, String> {
     if vordergrund_aktiv() || PROCS.lock().iter().any(|p| p.pid == 1) {
         return Err(String::from("es laufen noch Prozesse"));
     }
     // not every right: what its services keep and what it needs itself (SECURITY-AUDIT K-11)
-    spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)
+    let pid = spawn_as(path, argv, envp, Some(1), crate::groups::SYSTEM, Rights::INIT)?;
+    INIT_SINCE.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
+    Ok(pid)
 }
 
 /// Start a program from the kernel itself in resource group `res`: programs of the kernel console
@@ -1234,6 +1256,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         quit: false,
         tune: Default::default(),
         on_cpu: false,
+        closing: false,
         poll_dl: None,
         g: Shared::new(g),
         link: crate::isolation::pid::PidLink::new(crate::isolation::pid::PidNs::initial(), pid),
@@ -1415,6 +1438,7 @@ fn run_one() -> Option<bool> {
     // `sched_ctx` is this core's own slot, where `ultar_back` finds the scheduler stack again.
     let _ = unsafe { ultar_resume(fp as *mut TrapFrame, sched_ctx()) };
     crate::arch::kernel_cr3();
+    crate::paging::hide_guard();
     let (ran, in_kernel) = crate::acct::off();
     crate::paging::mark::clear();
     let me = core::mem::replace(&mut crate::percpu::me().current, 0);
@@ -1429,7 +1453,7 @@ fn run_one() -> Option<bool> {
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
             // a leader that ended itself has left its stack: now its parent can take it
-            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && matches!(p.state, State::Zombie(_)));
+            left = Some(p.ppid).filter(|pp| *pp != 0 && p.pid == p.tgid && p.ended().is_some());
             p.booked(ran, in_kernel);
             if p.state == State::Running(cpu) {
                 p.make_ready();
@@ -1869,8 +1893,8 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
-/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`).
-static GRAVE: Mutex<Vec<Vec<Option<Fd>>>> = Mutex::new(Vec::new());
+/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`), with the group.
+static GRAVE: Mutex<Vec<(u64, Vec<Option<Fd>>)>> = Mutex::new(Vec::new());
 static GRAVE_SET: AtomicBool = AtomicBool::new(false);
 
 /// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
@@ -1878,9 +1902,20 @@ static GRAVE_SET: AtomicBool = AtomicBool::new(false);
 /// process lock and never on a processor on loan (its owner holds locks of the file system).
 pub fn bury() {
     if GRAVE_SET.swap(false, Ordering::AcqRel) {
-        let files = core::mem::take(&mut *GRAVE.lock());
-        drop(files);
+        let ended = core::mem::take(&mut *GRAVE.lock());
+        for (tgid, files) in ended {
+            drop(files);
+            // (what travelled in a socket of the group goes before its parent hears of the end, too)
+            crate::pipe::settle();
+            let mut ps = PROCS.lock();
+            if let Some(p) = ps.iter_mut().find(|p| p.pid == tgid) {
+                p.closing = false;
+            }
+            tell_parent(&mut ps, tgid);
+        }
     }
+    // descriptors on their way to nobody (pipe/left.rs)
+    crate::pipe::settle();
     // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
     crate::filemap::settle();
 }
@@ -1927,9 +1962,11 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
-        if !fds.is_empty() {
-            crate::heap::kernel(|| GRAVE.lock().push(fds));
+        if !fds.is_empty() || crate::pipe::any_left() {
+            crate::heap::kernel(|| GRAVE.lock().push((tgid, fds)));
             GRAVE_SET.store(true, Ordering::Release);
+            // (its parent hears of the end when they are closed)
+            ps.iter_mut().filter(|t| t.pid == tgid).for_each(|t| t.closing = true);
         }
         drop(space);
     }
@@ -1956,9 +1993,10 @@ fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
     // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
     // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
-    // signal that never comes again – the parent is told when the stack is left (`run_one`).
-    if let Some((pp, on_cpu)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.on_cpu)) {
-        if pp != 0 && !on_cpu {
+    // signal that never comes again – the parent is told when the stack is left (`run_one`), and when
+    // the files are closed (`bury`).
+    if let Some((pp, ended)) = ps.iter().find(|t| t.pid == tgid).map(|t| (t.ppid, t.ended().is_some())) {
+        if pp != 0 && ended {
             crate::signal::send_locked(ps, pp, 0, crate::signal::SIGCHLD);
         }
     }
@@ -2347,13 +2385,7 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if !allowed {
         crate::isolation::sysfilter::refused(me, nr);
     }
-    // allocation failures are injected only inside this call (never in page faults, never for another
-    // process): the scheduler clears the mark when the call blocks or the thread ends
-    crate::percpu::me().zuteilfehler = inject as u64;
-    lend::note_call(nr);
-    crate::syscall::dispatch(f, allowed);
-    lend::note_call(u64::MAX);
-    crate::percpu::me().zuteilfehler = 0;
+    carry_out(f, allowed, inject);
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), nr, run);
     crate::oom::after_syscall(res, before);
@@ -2372,6 +2404,20 @@ pub fn on_syscall(f: &mut TrapFrame) {
     if before != u64::MAX && crate::groups::memory(res) > before {
         brake(f, res);
     }
+}
+
+/// The call itself. Allocation failures are injected only inside it (never in page faults, never for another
+/// process): the scheduler clears the mark when the call blocks or the thread ends.
+fn carry_out(f: &mut TrapFrame, allowed: bool, inject: bool) {
+    crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(f.rax);
+    crate::testfehler::im_aufruf();
+    crate::syscall::dispatch(f, allowed);
+    if !lend::active() {
+        crate::pipe::settle();
+    }
+    lend::note_call(u64::MAX);
+    crate::percpu::me().zuteilfehler = 0;
 }
 
 /// Before a system call of a thread of group `g`: what can be taken back goes if memory is short

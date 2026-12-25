@@ -37,7 +37,8 @@ extra_process = true
 # launcher.file_offer_arm), save into it whole or not at all (launcher.save_begin,
 # save_end), and have a new file it does not write removed again (launcher.file_discard).
 # print.*: the print dialog; the job's data goes over as the read end of a pipe (fd:).
-bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end",
+# mesh.set_activity: the text and the line the person is at, to go on with it on another device.
+bus         = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "mesh.set_activity",
                "fd:launcher.file_offer", "fd:launcher.file_discard", "fd:launcher.save_begin",
                "print.printers", "print.add", "print.remove", "print.print", "print.discover", "fd:print.print"]
 # The user's places: open and save text files (the cell binds each at /areas/<name>).

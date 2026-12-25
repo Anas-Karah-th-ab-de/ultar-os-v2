@@ -333,6 +333,10 @@ pub use signin::*;
 mod cards;
 pub use cards::*;
 
+#[path = "net_hotspot.rs"]
+mod hotspot;
+pub use hotspot::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;

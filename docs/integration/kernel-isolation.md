@@ -264,8 +264,9 @@ ViewTag   { ns id, ns epoch, root id }  // identity of a view, stored in every d
 * Deviation from Linux, deliberate: `chroot`, `pivot_root`, `setns(mnt)` set cwd to `/` of the new view
   (on Linux a stale cwd outside the new root is the classic chroot escape; here cwd is a V path and can never
   point outside, resetting it only avoids a silently re-interpreted cwd).
-* Symbolic links: `symlink(2)`/`symlinkat(2)` work on tmpfs mounts (elsewhere `EPERM` as before, nothing
-  changes in the legacy tree; the host's shared `/tmp` keeps `EPERM` – decided 2026-12-10, OFFEN-PLAN 3.13).
+* Symbolic links: `symlink(2)`/`symlinkat(2)` work on tmpfs mounts and, since 2026-12-25, for an app in its own data
+  on a disk, where only the app follows them (`zell-chown.md`, "Links of an app"); elsewhere `EPERM` as before, nothing
+  changes in the legacy tree; the host's shared `/tmp` keeps `EPERM` – decided 2026-12-10, OFFEN-PLAN 3.13.
   A program that needs links in its scratch folder runs under `eigentmp` (`kernel/ultar-kern/user/eigentmp.c`):
   own mount namespace, a tmpfs at `/tmp/eigentmp` as `TMPDIR`, then exec – the link tests of `handover.rs` and
   `files_gate.rs` on the device (`eigentmp --pruefen` in `ci.sh`). `readlink`, `lstat`, `O_NOFOLLOW`, `unlink`, `rename` handle them. For a
@@ -397,8 +398,12 @@ base for paths; a namespace handle is only usable with `MOUNT`). A launcher clos
 * Bind mounts: not recursive; single files onto files since `docs/integration/zell-chown.md`; `MS_MOVE`, shared propagation → `EINVAL`; no device/disk
   file systems inside a namespace (`ENODEV`). A process that keeps `MOUNT` can remount a read-only bind
   read-write – a cell must drop `MOUNT` (the tests do).
-* Symbolic links can only be created on tmpfs; hard links still `EPERM`.
+* Symbolic links are created on tmpfs, by the install cell and by an app in its own data (`zell-chown.md`) only.
 * `/proc` is bound to the reader's pid namespace, not to the mounter's (design §2.3).
+* A descriptor gives no more than the mount it was opened below: opened once more through `/proc/self/fd/N`, a file of a
+  read-only bind stays read-only (`EROFS`; until 2026-12-24 a cell could write to it that way), and `/proc/self/fd/N/name`
+  leads into the folder with the same checks as the folder itself. `noexec` holds for files of every size (until then not for
+  those the kernel does not hold in memory, from 64 MiB on).
 * `LOAD_DRIVER` guards the driver control files (`kernel-device-interfaces.md`); `SET_TIME` guards setting the
   clock (built 2026-12-03, checked by `zelltest`).
 * Not tested: nested pid namespaces deeper than one level and the 8-level limit; the 256-mount limit;

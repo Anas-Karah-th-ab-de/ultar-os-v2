@@ -111,11 +111,11 @@ impl View {
         let (from, n) = self.around(lba, buf.len())?;
         let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
         if n * SECTOR == buf.len() as u64 {
-            dev.read(self.first + from, buf)?;
+            crate::diskstat::read(dev.as_mut(), self.inner, self.first + from, buf)?;
             return self.crypt(false, from, buf);
         }
         let mut whole = buffer((n * SECTOR) as usize).ok_or_else(|| String::from("no memory"))?;
-        dev.read(self.first + from, &mut whole)?;
+        crate::diskstat::read(dev.as_mut(), self.inner, self.first + from, &mut whole)?;
         self.crypt(false, from, &mut whole)?;
         let skip = ((lba - from) * SECTOR) as usize;
         buf.copy_from_slice(&whole[skip..skip + buf.len()]);
@@ -136,11 +136,13 @@ impl View {
         }
         whole[skip..skip + data.len()].copy_from_slice(data);
         self.crypt(true, from, &mut whole)?;
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.write(self.first + from, &whole)
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::write(dev.as_mut(), self.inner, self.first + from, &whole)
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::flush(dev.as_mut(), self.inner)
     }
 }
 
@@ -254,12 +256,15 @@ pub fn text() -> String {
     })
 }
 
-/// `auf <name> <offset> <block> <key in hex>`: opens the volume and mounts what is in it.
+/// `auf <name> <offset> <block> <key in hex>`: opens the volume and mounts what is in it. `zu <name>`: closes it.
 pub fn control(text: &str) -> core::result::Result<(), i64> {
     if crate::cred::current().euid() != VOLUMED_ID {
         return Err(-EACCES);
     }
     let words: Vec<&str> = text.split_ascii_whitespace().collect();
+    if let ["zu", name] = words[..] {
+        return crate::heap::kernel(|| shut(name));
+    }
     let ["auf", name, off, block, hex] = words[..] else { return Err(-EINVAL) };
     let (off, block): (u64, u64) = (off.parse().map_err(|_| -EINVAL)?, block.parse().map_err(|_| -EINVAL)?);
     if off % SECTOR != 0 || !matches!(block, 512 | 4096) || !matches!(hex.len(), 64 | 128) {
@@ -279,6 +284,16 @@ pub fn control(text: &str) -> core::result::Result<(), i64> {
     let xts = xts.ok_or(-EINVAL)?;
     // the view, its place in the list and the mounts outlive the caller: kernel memory
     crate::heap::kernel(|| open(name, off / SECTOR, block / SECTOR, xts))
+}
+
+/// Whoever opened the volume leaves: everything mounted of it is unmounted as by `umount`, and with the last mount its
+/// key is overwritten ([`settle`]). `EBUSY`: one of its files is open, and it stays open.
+fn shut(name: &str) -> core::result::Result<(), i64> {
+    let index = DRIVES.lock().iter().find(|d| d.name == name).ok_or(-ENOENT)?.open.as_ref().map(|o| o.0);
+    for at in index.map(crate::fs::fs_late::places_on).unwrap_or_default() {
+        crate::fs::fs_late::unmount(&at)?;
+    }
+    Ok(())
 }
 
 fn open(name: &str, skip: u64, step: u64, xts: Xts) -> core::result::Result<(), i64> {

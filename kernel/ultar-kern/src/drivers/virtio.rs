@@ -170,6 +170,38 @@ impl Transport {
         Ok(Queue { size, desc, avail, used, notify: self.notify + noff * self.notify_mul as u64, idx, last_used: 0, free_head: 0, writable: vec![0; size as usize], out: vec![None; size as usize] })
     }
 
+    /// The entries of the message-interrupt table for a change of the configuration and for queue `idx` (virtio 1.2
+    /// §4.1.5.1.2), before the queue is set up. `false`: the device did not take them.
+    pub fn vectors(&self, config: u16, idx: u16, queue: u16) -> bool {
+        let c = self.common;
+        w16(c + 16, config);
+        w16(c + 22, idx);
+        w16(c + 26, queue);
+        r16(c + 16) == config && r16(c + 26) == queue
+    }
+
+    /// Tells the device its queue `q` again after a reset and [`Transport::negotiate`]: empty, in its old pages.
+    pub fn again(&self, q: &mut Queue) -> crate::driver::Result<()> {
+        let c = self.common;
+        w16(c + 22, q.idx);
+        if r16(c + 24) < q.size {
+            return Err(alloc::format!("Warteschlange {} fehlt", q.idx));
+        }
+        w16(c + 24, q.size);
+        for page in [q.desc, q.avail, q.used] {
+            // SAFETY: a ring page of this queue (`dma_alloc`); the device was reset and uses none of them.
+            unsafe { core::ptr::write_bytes(page as *mut u8, 0, PAGE as usize) };
+        }
+        (q.last_used, q.free_head) = (0, 0);
+        q.writable.fill(0);
+        q.out.fill(None);
+        w64(c + 32, q.desc);
+        w64(c + 40, q.avail);
+        w64(c + 48, q.used);
+        w16(c + 28, 1);
+        Ok(())
+    }
+
     /// Device reset (status 0): the device stops using every queue. `false`: it did not confirm.
     pub fn reset(&self) -> bool {
         w8(self.common + 20, 0);
@@ -233,6 +265,10 @@ impl Queue {
         for page in [self.desc, self.avail, self.used] {
             crate::iommu::dma_free(page, 1);
         }
+    }
+    /// Head of the next chain [`Queue::submit`] makes.
+    pub fn next(&self) -> u16 {
+        self.free_head
     }
     /// Kette von Puffern einstellen; liefert den Kopf-Index
     pub fn submit(&mut self, bufs: &[Buf]) -> u16 {

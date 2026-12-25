@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, DesktopBottom:1, DesktopTop:2, HelperMemory:1, HelperModelSheet:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -129,7 +129,7 @@ note = "click proven; geometry/colour differences listed in design/conformance/k
 status = "ok"
 impl = "platform/ultar-ui/src/widgets/tabs.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:8"
+boards = "Bricks:8, TasksPerformance:4, TasksPerformancePhone:4"
 note = "click/arrows (RTL mirrored)/Home/End ok; tabs as wide as their labels, strip 327.6 (board 327.7)"
 
 [action."sheet.close"]
@@ -1230,35 +1230,35 @@ note = "new settingsd key display.auto_brightness"
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/app_home.rs + src/model/home.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/{clicks,arrange}.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactHome:7"
+boards = "CompactHome:7, CompactHomeLow:16"
 note = "tap starts the app full screen (compositor phone mode); long press: menu Open, favourites, move earlier/later, new folder, into/out of a folder (kept per person); moving by dragging, Details in the Store and Remove app are not in the phone shell (Store/Settings)"
 
 [action."mobile.apps"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/home.rs + src/view/all.rs + src/app_home.rs"
 test = "platform/ultar-mobile/tests/arrange.rs"
-boards = "CompactHome:1"
+boards = "CompactHome:1, CompactHomeLow:1"
 note = "the button beside the page dots opens All apps (every app by name, also favourites and folders); a swipe up on home still opens the search"
 
 [action."mobile.home"]
 status = "different"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/app.rs + platform/ultar-compositor/src/state/phone.rs"
 test = "platform/ultar-mobile/tests/clicks.rs + platform/ultar-compositor/tests/phone_mode.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "ultar-mobile: navigation bar with home, back and recent apps on every screen instead of the gesture bar; the compositor edge gestures of phone mode stay"
 
 [action."mobile.search"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/search.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactHome:1"
+boards = "CompactHome:1, CompactHomeLow:1"
 note = "finds apps as one types; the on-screen keyboard is the input method's"
 
 [action."mobile.status"]
 status = "ok"
 impl = "platform/ultar-mobile/src/view/bars.rs + src/view/quick.rs + src/app.rs"
 test = "platform/ultar-mobile/tests/clicks.rs"
-boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
+boards = "CompactApps:1, CompactDisplay:1, CompactHelperMemory:1, CompactHelperModel:1, CompactHome:1, CompactHomeLow:1, CompactManual:1, CompactMeshIncoming:1, CompactMeshSend:1, CompactQuick:1, CompactSettings:1, CompactStore:1, CompactStoreApp:1"
 note = "tap or swipe down from the top opens the quick settings; tap again or swipe up closes"
 
 [action."qs.mobile"]
@@ -2495,3 +2495,77 @@ boards = "PrintKey:1"
 note = "Entwurf Welle 4"
 
 # medien-w4: Ende
+
+# personen-w4: Anfang – Entwurf Welle 4, Freigabe des Inhabers steht aus (Tafeln in design/entwuerfe/personen.py)
+[action."desk.leave.cancel"]
+status = "ok"
+impl = "platform/ultar-desktop/src/view/leave.rs, platform/ultar-desktop/src/shell/leave.rs"
+test = "platform/ultar-desktop/tests/leave.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; has the focus, Escape does the same"
+
+[action."desk.leave.confirm"]
+status = "ok"
+impl = "platform/ultar-desktop/src/shell/leave.rs, platform/ultar-desktop/src/model/leave.rs, system/core/ultar-launcher/src/people"
+test = "platform/ultar-desktop/tests/{leave,leave_windows,e2e_person}.rs, tools/personen-e2e/tests/personen_e2e.rs"
+boards = "LeaveSession:1"
+note = "Entwurf Welle 4; without open apps nobody is asked; the windows are asked to close first"
+
+[action."login.name"]
+status = "ok"
+impl = "platform/ultar-desktop/src/lock/view.rs (heading), platform/ultar-desktop/src/app/lock_carry.rs, platform/ultar-lock-core/src/session.rs (asks_name, name_typed)"
+test = "platform/ultar-desktop/tests/e2e_session.rs, platform/ultar-lock-core/src/session.rs"
+boards = "LoginByName:1"
+note = "Entwurf Welle 4; only while the accounts are not listed (users.list_on_login)"
+
+[action."mobile.power.cancel"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/app.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.power.signout"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/quick.rs, platform/ultar-mobile/src/model/session.rs"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignOut:1"
+note = "Entwurf Welle 4; only where somebody else has an account"
+
+[action."mobile.signin.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/lib.rs (back)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:1"
+note = "Entwurf Welle 4"
+
+[action."mobile.signin.user"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/signin.rs, platform/ultar-lock-core/src/session.rs (offers_people)"
+test = "platform/ultar-mobile/tests/sign_out.rs"
+boards = "CompactSignIn:2"
+note = "Entwurf Welle 4; a locked session offers nobody else"
+# personen-w4: Ende
+
+[action."mobile.page"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (dots), src/view/fit.rs (rows of a page)"
+test = "platform/ultar-mobile/tests/home_heights.rs, platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHomeLow:2"
+note = "Entwurf Welle 4; the pages follow the rows that stand above the favourites"
+
+[action."mobile.recents"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/view/recents.rs"
+test = "platform/ultar-mobile/tests/clicks.rs, platform/ultar-mobile/tests/e2e.rs"
+boards = "CompactHomeLow:1"
+note = "Entwurf Welle 4; the navigation bar every screen has"
+
+[action."mobile.back"]
+status = "ok"
+impl = "platform/ultar-mobile/src/view/bars.rs (nav), src/app.rs"
+test = "platform/ultar-mobile/tests/clicks.rs"
+boards = "CompactHomeLow:1"
+note = "Entwurf Welle 4; the navigation bar every screen has"
+
+# leistung-w4: Ende

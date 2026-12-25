@@ -5,7 +5,6 @@ use crate::driver::{Driver, NetDev, Result, NET};
 use crate::iommu::{dma_alloc, dma_free};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -21,6 +20,8 @@ const F_SPEED_DUPLEX: u64 = 1 << 63;
 const HDR: usize = 12;
 const RXN: u16 = 16;
 const BUFSZ: u64 = 2048;
+/// How long the device may take for one frame; then it is reset and set up again (`devices/recover.rs`).
+const SEND_MS: u64 = 1000;
 
 struct Nic {
     name: String,
@@ -34,6 +35,8 @@ struct Nic {
     /// device configuration (virtio-net config space) and the features taken
     cfg: u64,
     features: u64,
+    /// A frame whose wait ran out: the device may still read `txbuf`, nothing is sent before it was reset.
+    stuck: bool,
 }
 
 impl Driver for Drv {
@@ -66,9 +69,9 @@ impl Driver for Drv {
         rx.kick();
         let txbuf = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
         let mut nl = NET.lock();
-        let name = format!("eth{}", nl.len());
+        let name = crate::driver::net_name(&nl);
         crate::kprintln!("[virtio-net] {name}: MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-        nl.push(Box::new(Nic { name, mac, rx, tx, rxpages: pages, rxbufs, txbuf, cfg: t.device, features: f }));
+        nl.push(Box::new(Nic { name, mac, rx, tx, rxpages: pages, rxbufs, txbuf, cfg: t.device, features: f, stuck: false }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -125,6 +128,9 @@ impl NetDev for Nic {
         if frame.len() + HDR > 4096 {
             return Err("Rahmen zu groß".into());
         }
+        if self.stuck {
+            return Err("Senden: Karte steht".into());
+        }
         // SAFETY: `txbuf` is this NIC's own DMA page; HDR + frame fits in 4096 (checked above), and the
         // previous send completed (`wait`) before this one writes the page.
         unsafe {
@@ -133,8 +139,14 @@ impl NetDev for Nic {
         }
         self.tx.submit(&[Buf { addr: self.txbuf, len: (HDR + frame.len()) as u32, write: false }]);
         self.tx.kick();
-        self.tx.wait(1000).ok_or("Senden: Zeitüberschreitung")?;
+        if self.tx.wait(SEND_MS).is_none() {
+            self.stuck = true;
+            return Err("Senden: Zeitüberschreitung".into());
+        }
         Ok(())
+    }
+    fn stuck(&mut self, _now: u64) -> bool {
+        self.stuck
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
         let (head, len) = self.rx.poll()?;

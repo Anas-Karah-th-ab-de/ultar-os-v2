@@ -500,6 +500,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
+name = "ultar-acpi"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-brand"
 version = "0.9.10"
 
@@ -532,6 +536,10 @@ version = "0.9.8"
 dependencies = [
  "ultar-ip6",
 ]
+
+[[package]]
+name = "ultar-hda"
+version = "0.1.0"
 
 [[package]]
 name = "ultar-integritaet"
@@ -576,6 +584,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-ixgbe"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-kern"
 version = "0.9.8"
 dependencies = [
@@ -584,6 +596,7 @@ dependencies = [
  "linked_list_allocator",
  "sha2",
  "spin",
+ "ultar-acpi",
  "ultar-brand",
  "ultar-cpu-schutz",
  "ultar-dl3",
@@ -591,6 +604,7 @@ dependencies = [
  "ultar-ext4",
  "ultar-fatw",
  "ultar-firewall",
+ "ultar-hda",
  "ultar-integritaet",
  "ultar-intel-display",
  "ultar-intel-gt",
@@ -599,10 +613,13 @@ dependencies = [
  "ultar-ip6",
  "ultar-iwl",
  "ultar-iwl-pcie",
+ "ultar-ixgbe",
  "ultar-krypto-ni",
  "ultar-loader",
  "ultar-lvm",
+ "ultar-nat",
  "ultar-ntfs",
+ "ultar-pcie",
  "ultar-ringe",
  "ultar-slots",
  "ultar-sysfilter",
@@ -610,6 +627,7 @@ dependencies = [
  "ultar-uac",
  "ultar-usb4",
  "ultar-usbnetz",
+ "ultar-uvc",
  "ultar-verity",
  "ultar-zeiger",
  "ultar-zufall",
@@ -635,12 +653,23 @@ name = "ultar-lvm"
 version = "0.9.8"
 
 [[package]]
+name = "ultar-nat"
+version = "0.9.8"
+dependencies = [
+ "ultar-tcp",
+]
+
+[[package]]
 name = "ultar-ntfs"
 version = "0.9.8"
 dependencies = [
  "binrw",
  "ntfs",
 ]
+
+[[package]]
+name = "ultar-pcie"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-ringe"
@@ -668,6 +697,10 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-usbnetz"
+version = "0.9.8"
+
+[[package]]
+name = "ultar-uvc"
 version = "0.9.8"
 
 [[package]]

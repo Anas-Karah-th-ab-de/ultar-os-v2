@@ -106,11 +106,24 @@ impl Launcher {
         Some(if cells == Ok(true) { shown } else { host.to_owned() })
     }
 
-    /// The areas the installed app `caller` may write, and `removable` for the drives.
-    pub(crate) fn writable_places(&self, caller: &str) -> Vec<String> {
+    /// What the signed manifest of the installed app `caller` says under `files`.
+    fn declared_files(&self, caller: &str) -> Vec<String> {
         let id = caller.strip_prefix("app.").and_then(|i| AppId::new(i).ok());
         let manifest = id.and_then(|id| lock(&self.core).manifest(&id).ok());
-        let files = manifest.map(|m| m.files).unwrap_or_default();
+        manifest.map(|m| m.files).unwrap_or_default()
+    }
+
+    /// The person's areas the installed app `caller` has itself, and `removable` for the drives.
+    pub(crate) fn own_places(&self, caller: &str) -> Vec<String> {
+        let files = self.declared_files(caller);
+        let areas = areas::declared(&files).into_iter().map(|(name, _)| name);
+        let drives = areas::wants_drives(&files).then(|| areas::DRIVES.to_owned());
+        areas.chain(drives).collect()
+    }
+
+    /// The areas the installed app `caller` may write, and `removable` for the drives.
+    pub(crate) fn writable_places(&self, caller: &str) -> Vec<String> {
+        let files = self.declared_files(caller);
         let mut places: Vec<String> = (areas::declared(&files).into_iter())
             .filter(|(name, writable)| *writable && name != "trash")
             .map(|(name, _)| name)

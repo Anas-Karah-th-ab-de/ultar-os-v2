@@ -3,7 +3,8 @@
 //! put in while the system runs is asked for by itself, once (OFFEN-PLAN 9.9b); a partition of
 //! another system in the computer only when the person wants it (9.6a), and it is mounted
 //! read-only. The key derivation and the bytes are [`crate::crypt`]; both run on a helper
-//! thread.
+//! thread. What one person opened is open for nobody else: when they leave it is closed again
+//! (OFFEN-PLAN 1.6).
 
 use std::collections::BTreeSet;
 use std::time::Duration;
@@ -36,6 +37,8 @@ pub(crate) struct Locked {
     pub(crate) asking: Option<String>,
     /// Drives that were asked for by themselves since they were put in.
     offered: BTreeSet<String>,
+    /// Somebody else is in front now: what is open is closed.
+    closing: bool,
 }
 
 /// Asks the person in front for a drive's password; `None`: cancelled or nobody there.
@@ -92,6 +95,34 @@ impl VolumeService {
         if let Some(name) = self.just_put_in() {
             self.ejected.crypt.offered.insert(name.clone());
             self.unlock(&kern_id(&name), bus);
+        }
+    }
+
+    /// `session.state` came: when somebody else is in front than before, or nobody, what is open
+    /// was opened by another person. (After a crash nobody knows by whom: it is closed as well.)
+    pub(crate) fn person_told(&mut self) {
+        if self.memory.person != self.user {
+            self.memory.person.clone_from(&self.user);
+            self.ejected.crypt.closing = true;
+        }
+    }
+
+    /// Closes what the person before opened; a drive whose files are still in use is tried
+    /// again with the next look.
+    pub(crate) fn close_opened(&mut self, bus: &Bus<'_, Self>) {
+        if !self.ejected.crypt.closing {
+            return;
+        }
+        self.see_encrypted();
+        let locked = &mut self.ejected.crypt;
+        locked.closing = false;
+        for drive in locked.seen.iter().filter(|e| e.open) {
+            // (the next person is not asked for it by itself)
+            locked.offered.insert(drive.name.clone());
+            match self.drives.close_encrypted(&drive.name) {
+                Ok(()) => bus.log(Record::new(Level::Info, "volumed.closed")),
+                Err(_) => locked.closing = true,
+            }
         }
     }
 
@@ -152,13 +183,15 @@ impl VolumeService {
             size_bytes: drive.bytes,
             purpose: DriveSecret::Open,
         };
-        let drives = self.drives.clone();
+        let (drives, asker) = (self.drives.clone(), self.user.clone());
         let started = bus.later(move |client| {
             let ended = ask_and_open(client, &drives, &drive.name, question);
             if let Some(Err(why)) = ended {
                 let _ = client.call(&jobs::unlock_post(why), CALL_TIME);
             }
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                // (who typed the password left while the key was derived)
+                service.ejected.crypt.closing |= service.user != asker;
                 service.unlocked(ended, bus);
             })
         });

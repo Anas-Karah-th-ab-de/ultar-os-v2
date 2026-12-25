@@ -1,14 +1,17 @@
 //! End-to-end run of the desktop session with the shipped definitions: `ultar-init` (not
-//! PID 1) starts the log service, the bus, the seat helper, the authentication service, the
-//! compositor, the lock screen, the system dialogs and the desktop shell from the **shipped
-//! service files** (paths moved below a work directory; `manual` and `editions` dropped so that
-//! they start at once). Before that a test account gets its password through
-//! `ultar-authd passwd` on standard input. The run checks that every service runs as its own
-//! user, then prints `DESKTOP-TREIBER: BEREIT` and keeps the session up for `--hold` seconds:
+//! PID 1) starts the log service, the bus, the seat helper, the authentication, account and
+//! session services, the compositor, the lock screen, the system dialogs and the desktop shell
+//! from the **shipped service files** (paths moved below a work directory; `manual` and
+//! `editions` dropped so that they start at once). The lock lifts only when the session service
+//! lets the person in (`session.signed_in`) and the shell shows that person's desktop
+//! (`shell.person`). Before that a test account gets its password through `ultar-authd passwd`
+//! on standard input. The run checks that every service runs as its own user, then prints
+//! `DESKTOP-TREIBER: BEREIT` and keeps the session up for `--hold` seconds:
 //! the host (`tools/kern-test/desktop-qemu.py`) locks with Super+L, types the password through
 //! the virtual keyboard and judges screenshots. The call service runs with a stand-in modem
 //! (`modemdoppel`, tools/phone-e2e): console lines `modem <command>` go to it, so that the host can
-//! let the phone ring while the session is locked. The console line `sperre toeten` ends the lock
+//! let the phone ring while the session is locked. The launcher's part in signing in is a stand-in
+//! too (no app runs here, so nobody's files are put in place). The console line `sperre toeten` ends the lock
 //! screen's process with SIGKILL (OFFEN-PLAN 4.16): `SPERRE: beendet pid=<n>`, then `SPERRE: wieder da pid=<n>
 //! nach <ms> ms` when ultar-init has started it again. Last line `DESKTOP-TREIBER: ENDE` or
 //! `DESKTOP-TREIBER: FEHLER <what>`.
@@ -25,11 +28,14 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::init::{Exit, ServiceState, ServiceStatus, Status};
-use ultar_bus::{Client, ClientOptions};
+use ultar_bus::messages::launcher::{
+    PersonEnd, PersonEnded, PersonFront, PersonOutcome, PersonReply,
+};
+use ultar_bus::{Client, ClientOptions, ErrorCode};
 use ultar_hal_system::seat_nodes;
 
 /// The services of the session and the user each must run as (rootfs/etc/ultar/ids.toml).
-const SERVICES: [(&str, &str, u32); 9] = [
+const SERVICES: [(&str, &str, u32); 11] = [
     (
         "logd",
         include_str!("../../../rootfs/etc/ultar/services/logd.toml"),
@@ -49,6 +55,16 @@ const SERVICES: [(&str, &str, u32); 9] = [
         "authd",
         include_str!("../../../rootfs/etc/ultar/services/authd.toml"),
         813,
+    ),
+    (
+        "accountd",
+        include_str!("../../../rootfs/etc/ultar/services/accountd.toml"),
+        818,
+    ),
+    (
+        "sessiond",
+        include_str!("../../../rootfs/etc/ultar/services/sessiond.toml"),
+        820,
     ),
     (
         "compositor",
@@ -77,7 +93,7 @@ const SERVICES: [(&str, &str, u32); 9] = [
     ),
 ];
 /// Configuration files the services read, by their name below `/etc/ultar/`.
-const ETC: [(&str, &str); 3] = [
+const ETC: [(&str, &str); 4] = [
     (
         "bus-policy.toml",
         include_str!("../../../rootfs/etc/ultar/bus-policy.toml"),
@@ -89,6 +105,10 @@ const ETC: [(&str, &str); 3] = [
     (
         "devd-seat.toml",
         include_str!("../../../rootfs/etc/ultar/devd-seat.toml"),
+    ),
+    (
+        "ids.toml",
+        include_str!("../../../rootfs/etc/ultar/ids.toml"),
     ),
 ];
 /// The test account.
@@ -115,6 +135,7 @@ impl Run {
         text.replace("/run/ultar/", &format!("{work}/run/"))
             .replace("/data/ultar/", &format!("{work}/data/"))
             .replace("/etc/ultar/", &format!("{work}/etc/"))
+            .replace("\"/home\"", &format!("\"{work}/home\""))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
 
@@ -143,6 +164,7 @@ impl Run {
     fn layout(&self) -> std::io::Result<PathBuf> {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services)?;
+        std::fs::create_dir_all(self.at("home"))?;
         for (name, text, _) in SERVICES {
             let mut service = self.service(text);
             if name == "compositor" {
@@ -366,6 +388,34 @@ fn modem(run: &Run) -> Result<Child, String> {
     Ok(child)
 }
 
+/// The launcher's part when somebody signs in or leaves: the session service asks it to put the
+/// person's files in place first. There are no apps and no files of theirs here.
+fn launcher(run: &Run) -> Result<(), String> {
+    let options = ClientOptions {
+        connect_retry_for: WAIT,
+        ..ClientOptions::named("desktoptest-launcher")
+    };
+    let bus = Client::connect(&run.at("run/bus/launcher.sock"), options)
+        .map_err(|e| format!("launcher socket {e}"))?;
+    let service = bus
+        .register("launcher")
+        .map_err(|e| format!("launcher {e}"))?;
+    std::thread::spawn(move || {
+        let _connected = bus;
+        while let Ok(request) = service.recv() {
+            let _ = match request.method() {
+                "person_front" => request.respond::<PersonFront>(|_| {
+                    let outcome = PersonOutcome::Done;
+                    Ok(PersonReply { outcome })
+                }),
+                "person_end" => request.respond::<PersonEnd>(|_| Ok(PersonEnded::default())),
+                _ => request.fail(ErrorCode::UnknownMethod),
+            };
+        }
+    });
+    Ok(())
+}
+
 /// How often the host ended the lock screen: so many restarts of it are not a fault.
 static KILLED: AtomicU32 = AtomicU32::new(0);
 
@@ -435,6 +485,7 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
         .and_then(|admin| {
             wait_running(&admin)?;
             seat_nodes(run)?;
+            launcher(run)?;
             let mut modem = modem(run)?;
             println!("DESKTOP-TREIBER: BEREIT");
             relay_acks(run.ack());

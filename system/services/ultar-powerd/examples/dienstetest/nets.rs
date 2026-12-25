@@ -215,9 +215,11 @@ fn apps(desk: &Desk<'_>) -> Result<(), String> {
     desk.rule(first(NetworkRole::Backup))?;
     desk.sees("the other cable carries the internet", OTHER, ["tcp", FAR], "b")?;
     desk.sees("the app's names stay in its network", APP, ["name", ONLY_A], "kein Name 3")?;
+    // (said, not left to the choice: of two equal networks either may carry the internet)
     set(AppNetworks::Any)?;
-    desk.rule(first(NetworkRole::Auto))?;
-    desk.sees("the app as before", APP, ["name", NAME], "198.51.100.77")
+    desk.rule(first(NetworkRole::Internet))?;
+    desk.sees("the app as before", APP, ["name", NAME], "192.0.2.77")?;
+    desk.rule(first(NetworkRole::Auto))
 }
 
 /// The checks.

@@ -23,9 +23,19 @@ impl MediaApp {
         }
         let first = self.subs.tracks.is_empty();
         self.subs.tracks.extend(found);
-        let track = if first { Some(0) } else { self.subs.track };
+        let track = match first {
+            true => self.subs.by_itself(self.subs.tracks.len()),
+            false => self.subs.track,
+        };
         self.choose_track(track)?;
         Ok(true)
+    }
+
+    /// The person wants no captions by themselves (`accessibility.captions` off, handed over by
+    /// the app launcher): a video starts without them, the menu still offers every track.
+    pub fn hide_captions(&mut self) -> Result<(), UiError> {
+        self.subs.hidden = true;
+        self.choose_track(None)
     }
 
     /// The subtitle line for the time played, as text (`None`: none is shown now).

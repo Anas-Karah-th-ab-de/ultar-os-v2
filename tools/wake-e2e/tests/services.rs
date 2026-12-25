@@ -111,8 +111,8 @@ fn a_call_in_the_moment_a_service_leaves_is_answered() {
 fn the_screen_service_runs_only_for_a_device_that_may_look() {
     let mut world = World::new("screend", "system.screend", &["system.mesh"]);
     let bus = world.socket("system.screend");
-    let (root, screen) = (world.at("root"), world.at("no-compositor.sock"));
-    world.start("ultar-screend", &["--bus", &bus, "--root", &root, "--compositor", &screen]);
+    let screen = world.at("no-compositor.sock");
+    world.start("ultar-screend", &["--bus", &bus, "--compositor", &screen]);
     let mesh_service = world.client("system.mesh");
     std::thread::sleep(Duration::from_secs(1));
     assert!(world.lines("start").is_empty(), "it does not start with the system");
@@ -265,7 +265,8 @@ fn the_mesh_runs_while_it_is_on() {
         uri: Some("files:pictures".into()),
         file: None,
     };
-    app.tell(&SetActivity { activity: Some(activity) }).unwrap();
+    let (activity, window) = (Some(activity), Some(1));
+    app.tell(&SetActivity { activity, window }).unwrap();
     world.started(2);
     world.woken_by("by=app.files service=mesh");
     world.rests(2);

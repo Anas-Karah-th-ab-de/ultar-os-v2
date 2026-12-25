@@ -16,6 +16,7 @@
 //! | [`paper`], [`print`] | a sheet as pages, the print dialog |
 //! | [`agent`], [`helper`] | what the assistant may do in the window and with a file (`--helper`) |
 //! | [`app`] | the window: tool bar, formula bar, grid, tabs, dialogs |
+//! | [`continued`] | what the device mesh is told, for "continue on another device" |
 //! | [`place`], [`i18n`] | `files://` URIs and the app's texts |
 
 #![forbid(unsafe_code)]
@@ -28,6 +29,7 @@ pub mod ask;
 pub mod book;
 mod build;
 pub mod cmd;
+pub mod continued;
 pub mod core;
 pub mod draw;
 pub mod file;

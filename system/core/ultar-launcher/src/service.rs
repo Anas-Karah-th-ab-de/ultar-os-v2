@@ -182,7 +182,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         | "rollback" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
-        "person_front" | "person_end" => admins.holds(caller, SESSION_METHOD),
+        "person_front" | "person_end" | "person_none" => admins.holds(caller, SESSION_METHOD),
         "person_remove" => admins.holds(caller, PEOPLE_METHOD),
         "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
             admins.allows_files(caller)
@@ -427,7 +427,7 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         "rollback" => crate::record::rollback(request, launcher, None),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
-        "person_front" | "person_end" | "person_remove" => {
+        "person_front" | "person_end" | "person_none" | "person_remove" => {
             return crate::people::answer(request, launcher);
         }
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
@@ -438,6 +438,11 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
                 launcher.refused(&caller);
                 let _ = request.fail(ErrorCode::PermissionDenied);
                 return;
+            }
+            if method == "file_offer" {
+                let own = launcher.own_places(&caller);
+                launcher.handover.answer_offer(request, &own);
+                return launcher.say_used();
             }
             let start = |uri: &str, own| start_picker(launcher, &caller, (uri, own));
             launcher.handover.answer(request, &start);

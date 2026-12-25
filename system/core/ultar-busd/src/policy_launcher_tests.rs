@@ -79,8 +79,11 @@ fn only_the_session_service_says_whose_files_are_in_place() {
         // the administrator at the command line holds launcher.* (root's own tool)
         let root = who.as_str() == "system.admin";
         for (caller, calls) in [
-            ("system.sessiond", ["person_front", "person_end", "session"]),
-            ("system.accountd", ["person_remove", "people", "people"]),
+            (
+                "system.sessiond",
+                &["person_front", "person_end", "person_none", "session"][..],
+            ),
+            ("system.accountd", &["person_remove", "people"]),
         ] {
             for call in calls {
                 let may = policy.may_call(&who, "launcher", call);
@@ -213,10 +216,10 @@ fn only_the_mesh_redeems_and_only_apps_ask_the_picker() {
     for app in ["app.editor", "app.media", "app.stranger", "app.acme.notes"] {
         assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
         for call in ["file_offer", "file_ticket", "pick_ticket", "pick_place"] {
-            let editors = app == "app.editor" && call == "file_offer";
+            let offers = ["app.editor", "app.media"].contains(&app) && call == "file_offer";
             assert_eq!(
                 policy.may_call(&id(app), "launcher", call),
-                editors,
+                offers,
                 "{app} {call}"
             );
         }
@@ -254,6 +257,7 @@ fn a_ticket_for_sending_a_file_is_made_for_the_persons_choice_and_redeemed_by_th
         "app.doc",
         "app.sheet",
         "app.pdf",
+        "app.media",
         "app.settings",
         "app.stranger",
     ];
@@ -326,8 +330,11 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
         for call in ["save_begin", "file_discard"] {
             assert!(policy.may_pass_fd(&app, "launcher", call), "{app} {call}");
         }
-        assert!(!policy.may_call(&app, "launcher", "file_offer"), "{app}");
-        for call in ["save_end", "file_offer", "pick"] {
+        // (only the media player among them: what it plays goes on on another device)
+        let plays = app == id("app.media");
+        assert_eq!(policy.may_call(&app, "launcher", "file_offer"), plays);
+        assert_eq!(policy.may_pass_fd(&app, "launcher", "file_offer"), plays);
+        for call in ["save_end", "pick"] {
             assert!(!policy.may_pass_fd(&app, "launcher", call), "{app} {call}");
         }
     }

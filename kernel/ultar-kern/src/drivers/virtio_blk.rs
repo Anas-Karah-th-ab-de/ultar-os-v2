@@ -7,42 +7,85 @@ use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
+use ultar_ringe::neustart::Versuche;
 
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
 struct Disk {
     name: String,
+    /// The device, to set it up again.
+    dev: PciDev,
     q: Queue,
     sectors: u64,
     /// DMA-Seite: Kopf (16 B) + Status (1 B); Daten in eigener Seite
     req: u64,
     data: u64,
-    /// Head of a request whose wait ran out: the device still owns `req` and `data` until it
-    /// completes, so no new request is placed before that (`settle`).
-    late: Option<u16>,
+    /// A request ran out: the device still owns `req` and `data`, and nothing is sent before it was reset.
+    haengt: bool,
+    versuche: Versuche,
 }
 
 /// How long one request may take. A busy host can hold a request for seconds; the limit only
 /// bounds a device that hangs.
 const REQUEST_MS: u64 = 10_000;
+const T_IN: u32 = 0;
+const T_OUT: u32 = 1;
 
 impl Disk {
-    /// Waits for a request that ran out earlier; until it has completed the buffers stay the device's.
-    fn settle(&mut self) -> Result<()> {
-        if let Some(head) = self.late {
-            self.q.wait_for(head, REQUEST_MS).ok_or("Gerät antwortet nicht (frühere Anfrage offen)")?;
-            self.late = None;
+    /// The device does not answer: reset it – confirmed, it uses no buffer any more (virtio 1.2 §2.1) – and set it
+    /// up again with an empty queue; at most three times in ten minutes. Without a confirmed reset every access
+    /// fails and touches no buffer (as `nvme/start.rs`, OFFEN-PLAN 7.18).
+    fn neustart(&mut self) -> Result<()> {
+        if !self.versuche.noch_einmal(crate::arch::uptime_ms()) {
+            return Err("virtio-blk: keine Antwort".into());
         }
+        let t = Transport::new(&self.dev)?;
+        if !t.reset() {
+            return Err("Gerät bestätigt das Rücksetzen nicht".into());
+        }
+        t.negotiate(0)?;
+        t.again(&mut self.q)?;
+        t.ready();
+        self.haengt = false;
+        crate::kprintln!("[virtio-blk] {}: keine Antwort, neu gestartet", self.name);
         Ok(())
     }
-    /// Waits for request `head`; on a timeout it stays marked as outstanding.
-    fn complete(&mut self, head: u16) -> Result<()> {
-        if self.q.wait_for(head, REQUEST_MS).is_none() {
-            self.late = Some(head);
-            return Err("Zeitüberschreitung".into());
+
+    /// One request of `n` bytes (at most the 16 pages of `data`) from `sector` on; for a write (`put`) its data are
+    /// placed first. A device that does not answer is restarted, and the request given once more.
+    fn anfrage(&mut self, typ: u32, sector: u64, n: u32, put: Option<&[u8]>) -> Result<()> {
+        for versuch in 0..2 {
+            if self.haengt {
+                self.neustart()?;
+            }
+            // SAFETY: `req` is this disk's own DMA page (`probe`), `data` its 16 pages, and a chunk is at most 64 KiB; the
+            // header (16 bytes) and the status byte at 16 lie in `req`. No request is in flight: the last one completed,
+            // or the device was reset since.
+            unsafe {
+                if let Some(p) = put {
+                    core::ptr::copy_nonoverlapping(p.as_ptr(), self.data as *mut u8, p.len());
+                }
+                core::ptr::write_volatile(self.req as *mut u32, typ);
+                core::ptr::write_volatile((self.req + 4) as *mut u32, 0);
+                core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
+                core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
+            }
+            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: typ == T_IN }, Buf { addr: self.req + 16, len: 1, write: true }]);
+            self.q.kick();
+            if self.q.wait_for(head, REQUEST_MS).is_some() {
+                // SAFETY: the status byte in the request page, written by the device for the completed request.
+                return match unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) } {
+                    0 => Ok(()),
+                    st => Err(format!("{} (Status {st})", if typ == T_IN { "Lesefehler" } else { "Schreibfehler" })),
+                };
+            }
+            self.haengt = true;
+            if versuch == 1 {
+                break;
+            }
         }
-        Ok(())
+        Err("Zeitüberschreitung".into())
     }
 }
 
@@ -64,7 +107,7 @@ impl Driver for Drv {
         let mut bl = BLOCK.lock();
         let name = crate::driver::disk_name(format!("vd{}", (b'a' + bl.len() as u8) as char));
         crate::kprintln!("[virtio-blk] {name}: {} MB", sectors / 2048);
-        bl.push(Box::new(Disk { name, q, sectors, req, data, late: None }));
+        bl.push(Box::new(Disk { name, dev: d.clone(), q, sectors, req, data, haengt: false, versuche: Versuche::default() }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -98,54 +141,14 @@ impl BlockDev for Disk {
     }
     fn read(&mut self, lba: u64, buf: &mut [u8]) -> Result<()> {
         for (i, chunk) in buf.chunks_mut(64 * 1024).enumerate() {
-            let n = chunk.len() as u32;
-            let sector = lba + i as u64 * 128;
-            self.settle()?;
-            // SAFETY: `req` is this disk's own DMA page (`probe`); the header (16 bytes) and the status
-            // byte at 16 lie in it, and no request is in flight (`complete`/`settle` waited for it).
-            unsafe {
-                core::ptr::write_volatile(self.req as *mut u32, 0); // VIRTIO_BLK_T_IN
-                core::ptr::write_volatile((self.req + 4) as *mut u32, 0);
-                core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
-                core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
-            }
-            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: true }, Buf { addr: self.req + 16, len: 1, write: true }]);
-            self.q.kick();
-            self.complete(head)?;
-            // SAFETY: the status byte in the request page, written by the device for the completed request.
-            let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
-            if st != 0 {
-                return Err(format!("Lesefehler (Status {st})"));
-            }
+            self.anfrage(T_IN, lba + i as u64 * 128, chunk.len() as u32, None)?;
             // SAFETY: a chunk is at most 64 KiB = the 16 DMA pages of `data`; the request completed.
             unsafe { core::ptr::copy_nonoverlapping(self.data as *const u8, chunk.as_mut_ptr(), chunk.len()) };
         }
         Ok(())
     }
     fn write(&mut self, lba: u64, buf: &[u8]) -> Result<()> {
-        for (i, chunk) in buf.chunks(64 * 1024).enumerate() {
-            let n = chunk.len() as u32;
-            let sector = lba + i as u64 * 128;
-            self.settle()?;
-            // SAFETY: as in `read`: at most 64 KiB into the 16 pages of `data`, header and status in
-            // `req`; no request is in flight after `settle`.
-            unsafe {
-                core::ptr::copy_nonoverlapping(chunk.as_ptr(), self.data as *mut u8, chunk.len());
-                core::ptr::write_volatile(self.req as *mut u32, 1); // VIRTIO_BLK_T_OUT
-                core::ptr::write_volatile((self.req + 4) as *mut u32, 0);
-                core::ptr::write_volatile((self.req + 8) as *mut u64, sector);
-                core::ptr::write_volatile((self.req + 16) as *mut u8, 0xff);
-            }
-            let head = self.q.submit(&[Buf { addr: self.req, len: 16, write: false }, Buf { addr: self.data, len: n, write: false }, Buf { addr: self.req + 16, len: 1, write: true }]);
-            self.q.kick();
-            self.complete(head)?;
-            // SAFETY: as in `read`.
-            let st = unsafe { core::ptr::read_volatile((self.req + 16) as *const u8) };
-            if st != 0 {
-                return Err(format!("Schreibfehler (Status {st})"));
-            }
-        }
-        Ok(())
+        buf.chunks(64 * 1024).enumerate().try_for_each(|(i, chunk)| self.anfrage(T_OUT, lba + i as u64 * 128, chunk.len() as u32, Some(chunk)))
     }
     /// No feature is negotiated, VIRTIO_BLK_F_FLUSH included: without it the device works
     /// write-through (virtio block device, write cache rules), so a completed write is
