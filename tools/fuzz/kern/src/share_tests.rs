@@ -272,6 +272,23 @@ fn a_bound_holds_for_all_processors_together_and_ends_at_once() {
 }
 
 #[test]
+fn a_bound_on_the_group_above_leaves_the_weights_below_as_they_are() {
+    for n in [1, 2, 4] {
+        let mut m = Machine::new(n);
+        share::set_max(TOP, 50_000, 100_000).unwrap();
+        m.busy(A, n + 1);
+        m.busy(B, 1);
+        m.run(300);
+        let [a, b] = m.measure(3000, [A, B]);
+        // half of the common time, or all that one processor has of it: a period stopped is nothing it missed
+        let part = 1500 / n.max(2) as u64;
+        let whole = a + b > 1400 && a + b < 1600;
+        assert!(whole && b * 100 > part * 85, "{n} processors: {a} {b} of {part}");
+        share::set_max(TOP, NO_LIMIT, 100_000).unwrap();
+    }
+}
+
+#[test]
 fn the_members_of_a_group_stand_beside_its_groups_like_one_of_them() {
     for n in [1, 2, 4] {
         let mut m = Machine::new(n);
