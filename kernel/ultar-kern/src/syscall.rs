@@ -2535,6 +2535,10 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
         (Ok(o), Ok(n)) => (o, n),
         (Err(e), _) | (_, Err(e)) => return e,
     };
+    // (what is to be linked first, as on Linux: without it, it does not matter what the new name is)
+    if link_at(&ol).is_none() && fs::stat(&ol.host).is_none() {
+        return -ENOENT;
+    }
     if nl.mount_point || fs::stat(&nl.host).is_some() || link_at(&nl).is_some() {
         return -EEXIST;
     }
@@ -2547,10 +2551,8 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     if link_at(&ol).is_some() {
         return -EPERM;
     }
-    match fs::stat(&ol.host) {
-        Some((0, _)) => {}
-        Some(_) => return -EPERM,
-        None => return -ENOENT,
+    if !matches!(fs::stat(&ol.host), Some((0, _))) {
+        return -EPERM;
     }
     if let Err(e) = crate::perm::check(&ol.host, crate::perm::R).and_then(|_| crate::perm::may_create(&nl.host)) {
         return e;

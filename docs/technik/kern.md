@@ -16,7 +16,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
 | Rechte und Zellen | `isolation/` | 20 Rechte-Bits, Namensräume, Systemaufruf-Filter |
-| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`), was hinter einem Namen steht, auch darüber hinaus (`ext4/names.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
 | Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
 | Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
@@ -97,6 +97,11 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`ext4/inodes.rs`, N-157, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist
   bei der Suche nach einem freien Platz ein Block nicht lesbar, meldet der Kern ihn einmal und nimmt die nächste Gruppe. Prüfung: Tor
   GEBRAUCHT, `tools/fuzz/kern` (dort beginnt fast jede Schreibprüfung auf einer gebrauchten Platte).
+- **Namen im Speicher:** Welche Datei hinter einem Namen steht, oder dass es ihn nicht gibt, weiß der Kern für höchstens 4096 Namen je
+  Dateisystem (`ext4/names.rs`, seit 25.12.2026). Er vergisst sie alle, wenn eine Änderung zurückgenommen wird, das Journal ausfällt oder
+  nachgeholt wird, jemand am Dateisystem vorbei schreibt oder der Maschine der Speicher ausgeht. Ein neuer oder gelöschter Name liest von
+  der Platte nur den Block des Ordners, den er ändert (davor alle). Prüfung: `fdtest namen` (Tor GROSSDATEI),
+  `tools/fuzz/kern`.
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,

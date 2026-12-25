@@ -1065,6 +1065,15 @@ neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["GROSSDATEI"]
+fehler = "a name that was taken from a folder still stands for its file in the kernel's memory"
+datei = "kernel/ultar-kern/src/ext4/times.rs"
+alt = '''        self.name_unknown(dino, name);
+        let ino = self.take_entry(dino, name)?;'''
+neu = '''        let ino = self.take_entry(dino, name)?;'''
+rot = 'FAIL  GROSSDATEI \(names in two views of a folder\)'
+
+[[probe]]
 tor = ["RECHTETEST-EXT4"]
 fehler = "the owner of a file is not written to the disk"
 datei = "kernel/ultar-kern/src/ext4.rs"

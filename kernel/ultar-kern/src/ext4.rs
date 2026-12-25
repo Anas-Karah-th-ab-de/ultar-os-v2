@@ -15,6 +15,7 @@ mod inline;
 mod inodes;
 mod journal;
 mod map;
+mod names;
 mod paths;
 mod spool;
 mod times;
@@ -148,6 +149,8 @@ pub struct Layout {
 
 #[derive(Clone)]
 pub struct Inode {
+    /// Its number.
+    no: u64,
     pub mode: u16,
     pub size: u64,
     pub flags: u32,
@@ -403,7 +406,7 @@ impl Ext4 {
             block.copy_from_slice(&i[40..100]);
             let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
             let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
-            Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid }
+            Inode { no: ino, mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid }
         })
     }
 
@@ -1102,6 +1105,7 @@ impl Ext4 {
             put16(&mut dblk, o + 0x2E, free >> 16);
         }
         if dir {
+            self.folder_gone(ino);
             let d = Self::gd_field(&dblk, o, 16, 0x30, wide, 16).saturating_sub(1);
             put16(&mut dblk, o + 16, d & 0xffff);
             if wide {
@@ -1405,7 +1409,7 @@ impl Ext4 {
         let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
+        if let Some((b, _)) = self.first_with(&dir, |blk| dirent::slot(blk, end, need))? {
             let mut blk = self.block(b)?;
             // records come from the disk: the slot lies inside the block (a record 12 bytes past a
             // block without checksum tail had the new entry written past it – a kernel stop, K-07)
@@ -1442,15 +1446,12 @@ impl Ext4 {
         // (index blocks hold no name: their records are empty or `.`/`..`)
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
-            let mut blk = self.block(b)?;
-            if let Some(ino) = inline::cut_entry(&mut blk, end, name.as_bytes()) {
-                self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-                self.put_block(b, &blk)?;
-                return Ok(ino);
-            }
-        }
-        Err(NOT_FOUND)
+        let (b, _) = self.first_with(&dir, |blk| dirent::find(blk, end, name.as_bytes()))?.ok_or(NOT_FOUND)?;
+        let mut blk = self.block(b)?;
+        let ino = inline::cut_entry(&mut blk, end, name.as_bytes()).ok_or(READ_FAILED)?;
+        self.dir_tail_csum(&sb, dino, &draw, &mut blk);
+        self.put_block(b, &blk)?;
+        Ok(ino)
     }
 
     /// The folder at `path`, whose entries are about to be changed. It was one when the path was checked; a file may have
