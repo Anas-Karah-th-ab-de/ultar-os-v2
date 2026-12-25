@@ -220,6 +220,16 @@ fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
     }
 }
 
+/// The start of the work on `request`; a note that may answer it is pointed to, never told.
+fn begin(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> crate::workshop::Work {
+    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let open = tools::find("recall").is_some_and(|t| limits.closes(t).is_none());
+    if open && toolbox.may_recall(request) {
+        work.add(planner::KEPT);
+    }
+    work
+}
+
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
 /// one more try (the caller falls back to the smallest help).
 pub(crate) fn with_model(
@@ -228,12 +238,8 @@ pub(crate) fn with_model(
     toolbox: &dyn Toolbox,
     limits: &Limits,
 ) -> Option<(Text, Vec<Step>)> {
-    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let mut work = begin(request, toolbox, limits);
     let mut turn = Turn::new(limits);
-    let open = |tool: &str| tools::find(tool).is_some_and(|t| limits.closes(t).is_none());
-    if open("recall") && toolbox.may_recall(request) {
-        work.add(planner::KEPT);
-    }
     let mut taken = 0;
     // an answer the planner sent back once
     let mut said: Option<String> = None;
