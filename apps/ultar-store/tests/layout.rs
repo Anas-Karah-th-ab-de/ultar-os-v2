@@ -18,6 +18,7 @@ use ultar_ui::audit;
 use ultar_ui::geom::Rect;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{A11yNode, Role};
+use ultar_ui::widgets::Label;
 use ultar_ui::{Lang, Size};
 
 const LANGS: [Lang; 3] = [Lang::Ar, Lang::En, Lang::De];
@@ -80,8 +81,8 @@ fn percent(percent: Option<f32>) -> StoreEvent {
     }
 }
 
-/// `media` 1.4.2 is installed, 1.4.1 kept; the person asks to go back.
-fn going_back() -> Store {
+/// The page of `media`: 1.4.2 is installed, 1.4.1 kept.
+fn with_versions() -> Store {
     let mut store = with_long_texts(ready_store());
     store.installed.push(InstalledApp {
         id: "media".into(),
@@ -103,7 +104,12 @@ fn going_back() -> Store {
         ],
         rollback: Some("1.4.1".into()),
     }));
-    acted(store, &[StoreAction::Rollback("media".into())])
+    store
+}
+
+/// The same; the person asks to go back.
+fn going_back() -> Store {
+    acted(with_versions(), &[StoreAction::Rollback("media".into())])
 }
 
 fn screens() -> Vec<(&'static str, Store)> {
@@ -196,5 +202,34 @@ fn a_button_says_that_it_prepares_until_the_first_part_begins() {
         assert!(texts.contains(want), "{lang:?}: {texts}");
         let store_loads = scene.ui.translator().t("store.state.loading").into_owned();
         assert!(!texts.contains(&store_loads), "{lang:?}: {texts}");
+    }
+}
+
+/// VM, 25.12.2026: the way back was as wide as the page, its arrow in the middle, and the titles
+/// "Permissions in plain words" and "Versions" touched the edge of their cards.
+#[test]
+fn the_way_back_begins_the_line_and_a_title_stands_above_its_rows() {
+    for lang in LANGS {
+        let mut scene = Scene::new(with_versions(), lang, ThemeKind::Dark, WIDE);
+        let tr = |l: Label, scene: &Scene| l.resolve(scene.ui.translator()).into_owned();
+        let back = tr(Label::key("store.aria.back"), &scene);
+        let title = tr(Label::key("store.versions"), &scene);
+        let version = Label::key_with("store.versions.version", &[("version", "1.4.2")]);
+        let row = tr(version, &scene);
+        let tree = scene.ui.a11y_tree();
+        let named = |n: &&A11yNode| n.name.clone().map(|l| tr(l, &scene)).as_ref() == Some(&back);
+        let button = tree.iter().find(named).expect("the way back").rect;
+        assert!(button.w < 64.0, "{lang:?}: {button:?}");
+        let (_, drawn) = audit::record(|| scene.render());
+        let start = |text: &str| {
+            let found = drawn.texts.iter().find(|t| t.text == text);
+            let line = found.expect(text).lines[0];
+            match lang {
+                Lang::Ar => line.right(),
+                _ => line.x,
+            }
+        };
+        let (title, row) = (start(&title), start(&row));
+        assert!((title - row).abs() < 1.0, "{lang:?}: title at {title}, rows at {row}");
     }
 }
