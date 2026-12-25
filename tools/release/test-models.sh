@@ -152,4 +152,12 @@ cp "$T/w1/mini-q4.gguf" "$T/hf/unsloth/Qwen3-1.7B-GGUF/Qwen3-1.7B-Q4_K_M.gguf"; 
 abgelehnt "eine andere Lizenz als vereinbart" "Lizenz beim Anbieter" \
   env ULTAR_WURZEL="$W" ULTAR_MODELLQUELLE="$GANZ" "${MO[@]}" quellen klein  # der Ersatz nennt überall Apache-2.0, whisper ist MIT
 grep -q '^repo = "unsloth/Qwen3-1.7B-GGUF"$' "$W/tools/release/models/klein-qwen3-1.7b.quelle.toml" || fail "Quelle der Stufe klein"
+# was die Stufen liefern, ist auch das, was das Gerät empfiehlt: dieselbe Datei, dieselbe Ablage
+python3 -I - tools/release/modelle.py system/services/ultar-llm/src/models/catalog.rs <<'P' || fail "Stufen und Katalog nennen verschiedene Modelle"
+import re, runpy, sys
+stufen = runpy.run_path(sys.argv[1])["STUFEN"]
+katalog = re.findall(r'hf_repo: "([^"]+)",\s+hf_file: "([^"]+)"', open(sys.argv[2], encoding="utf-8").read())
+fehlt = [d[1:3] for s in stufen.values() for d in s[3] if d[0] == "chat" and tuple(d[1:3]) not in katalog]
+sys.exit(f"nicht im Katalog: {fehlt}" if fehlt or len(stufen) != 2 else 0)
+P
 echo "TEST-MODELS: OK"

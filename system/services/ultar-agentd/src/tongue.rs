@@ -4,7 +4,8 @@
 //! language ([`crate::workshop::Work::next_ask`]). The session then takes the system's own
 //! sentence for what was done or read, or lets the model say it once more.
 
-use crate::{manual, msg};
+use crate::manual;
+use crate::msg::manual as msg;
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
