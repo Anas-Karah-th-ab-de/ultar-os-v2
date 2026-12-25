@@ -101,7 +101,8 @@ MSI-X-Tabelle, die nie abgebildet wird (jetzt `UPCI_REG_READ/WRITE`), und die Sa
 | ping | ICMP-Echo-Sockets wie Linux: `SOCK_DGRAM`/`IPPROTO_ICMP` für jeden Benutzer, `SOCK_RAW`/`IPPROTO_ICMP` nur für root; beide senden nur Echo-Anfragen und bekommen nur Antworten auf eigene Anfragen (`kernel/ultar-kern/src/socket/icmp.rs`). QEMU/TCG 10.12.2026 (`nettest`). busybox-`ping` kennt nur den Roh-Socket: ohne root `permission denied (are you root?)` (so gewollt). Als root hing er am Gerät nach der ersten Antwort – es fehlte der Zeitgeber `setitimer` (4.3j, behoben; QEMU belegt) |
 | Trennen und neu verbinden | Abbau in der Reihenfolge des Linux-Treibers; Beitritt über eine bestehende Verbindung; nach Neustart von `netd`; verliert der Zugangspunkt die Verbindung (verpasste Baken, Neustart des Zugangspunkts), endet sie sauber und ein gespeichertes Netz kommt von selbst zurück |
 | Einstellungen | `netd` meldet `net.wifi` = verbunden mit Netzname, Signal, Adresse, Router (Weg der Einstellungen-App) |
-| Dienst endet | schließt `netd` seinen nl80211-Socket, endet die Verbindung (wie Linux bei `SOCKET_OWNER`) |
+| Dienst endet | schließt `netd` seinen nl80211-Socket, enden Verbindung und eigenes Netz (wie Linux bei `SOCKET_OWNER`). Bis 25.12.2026 galt das nur, solange noch ein anderes Programm einen solchen Socket offen hatte; allein lief das Netz weiter. Jetzt sieht die Netzabfrage immer nach, und vor jedem Befehl auch der Kern, damit das Ende nie das Netz des neu gestarteten Dienstes trifft (`tools/fuzz/kern/src/wlan_tests.rs`, am Wirt geprüft) |
+| Rechte | Befehle an die Karte nimmt der Kern nur von Programmen mit `net_admin` an (sonst `EPERM`), auch das Lesen der Netze ringsum und des Zugangspunkts der Verbindung: beides verrät den Ort. Frei ist nur `GET_INTERFACE`. Eine Zelle mit eigenem Netz sieht keine WLAN-Karte (`ENODEV`). Bis 25.12.2026 wurde hier gar kein Recht geprüft (am Wirt geprüft, mit Gegenprobe) |
 
 ### WPA/WPA2 gemischt
 

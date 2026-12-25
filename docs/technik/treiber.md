@@ -31,8 +31,10 @@ Antwortet ein NVMe-, AHCI- oder xHCI-Gerät nicht in der Frist, startet der Kern
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
-Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte
-belegt sind; jeder hat einen Entwicklerschalter:
+Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
+an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+
+Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
 
 | Schalter | Wirkung | Belegt mit |
 |---|---|---|

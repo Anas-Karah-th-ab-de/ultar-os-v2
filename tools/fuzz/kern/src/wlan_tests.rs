@@ -12,11 +12,14 @@ use ultar_iwl::regulatory::{Channel, Rules};
 
 const NL80211: u16 = 28;
 const GET_WIPHY: u8 = 1;
+const GET_INTERFACE: u8 = 5;
 const SET_INTERFACE: u8 = 6;
 const START_AP: u8 = 15;
 const SET_POWER_SAVE: u8 = 61;
 const GET_POWER_SAVE: u8 = 62;
 const VENDOR: u8 = 103;
+const EPERM: i32 = -1;
+const ENODEV: i32 = -19;
 const EINVAL: i32 = -22;
 const EOPNOTSUPP: i32 = -95;
 
@@ -78,6 +81,7 @@ fn ask(command: u8, attrs: &[Vec<u8>]) -> (Vec<Vec<u8>>, i32) {
         .drain(..)
         .flatten()
         .collect();
+    netlink::close(fd as u64);
     let (mut parts, mut result, mut d) = (Vec::new(), i32::MIN, &all[..]);
     while d.len() >= 16 {
         let len = u32::from_le_bytes(d[..4].try_into().unwrap()) as usize;
@@ -203,15 +207,60 @@ fn a_vendor_command_of_somebody_else_is_refused() {
 }
 
 #[test]
+fn only_who_manages_the_network_commands_the_card() {
+    use crate::isolation::calls::HOLDS;
+    use std::sync::atomic::Ordering::Relaxed;
+    let _one = world(None);
+    CARD.lock().link = Some(([2, 0, 0, 0, 0, 9], 36, -50));
+    HOLDS.store(false, Relaxed);
+    // which card there is may everybody know, as on Linux
+    let (cards, result) = ask(GET_INTERFACE, &[]);
+    assert_eq!((cards.len(), result), (1, 0));
+    // everything else is refused, the networks around and the access point in use too
+    for command in (0..=255).filter(|c| *c != GET_INTERFACE) {
+        assert_eq!(ask(command, &[word(93, 1)]), (vec![], EPERM), "command {command}");
+    }
+    assert_eq!(wlan::wished(), Default::default());
+    assert!(CARD.lock().link.is_some(), "still connected");
+    HOLDS.store(true, Relaxed);
+    assert_eq!(ask(SET_POWER_SAVE, &[word(93, 1)]).1, 0);
+}
+
+#[test]
+fn a_cell_sees_no_card() {
+    let _one = world(None);
+    netlink::isolation::net::NS.store(7, std::sync::atomic::Ordering::Relaxed);
+    for command in 0..=255 {
+        assert_eq!(ask(command, &[]), (vec![], ENODEV), "command {command}");
+    }
+}
+
+/// A program that makes the card an access point on `mhz` and ends.
+fn start(mhz: u32) -> i32 {
+    assert_eq!(ask(SET_INTERFACE, &[word(5, 3)]).1, 0);
+    let beacon = [attr(14, &[0x80; 60]), attr(15, &[48, 2, 1, 0])].concat();
+    ask(START_AP, &[word(38, mhz), word(12, 100), word(13, 2), beacon]).1
+}
+
+#[test]
 fn a_network_begins_only_where_it_may() {
     let _one = world(Some(germany()));
-    assert_eq!(ask(SET_INTERFACE, &[word(5, 3)]).1, 0);
-    let start = |mhz: u32| {
-        let beacon = [attr(14, &[0x80; 60]), attr(15, &[48, 2, 1, 0])].concat();
-        ask(START_AP, &[word(38, mhz), word(12, 100), word(13, 2), beacon]).1
-    };
     // nobody asks for the country: 1 to 11
     assert_eq!([2412, 2462, 2467, 5180, 5260].map(start), [0, 0, EINVAL, EINVAL, EINVAL]);
     assert_eq!(vendor(COUNTRY_ON), 0);
     assert_eq!([2412, 2467, 5180, 5260, 5745, 5500].map(start), [0, 0, 0, EINVAL, EINVAL, EINVAL]);
+}
+
+#[test]
+fn a_network_ends_with_the_program_that_began_it() {
+    let _one = world(None);
+    CARD.lock().link = Some(([2, 0, 0, 0, 0, 9], 1, -50));
+    assert_eq!(start(2412), 0);
+    // it has closed its socket, and no other program has one
+    genl::poll();
+    assert_eq!(CARD.lock().link, None, "the guest is gone");
+    // the card is a station again
+    let beacon = [attr(14, &[0x80; 60]), attr(15, &[48, 2, 1, 0])].concat();
+    let again = ask(START_AP, &[word(38, 2412), word(12, 100), word(13, 2), beacon]);
+    assert_eq!(again.1, -95);
 }

@@ -143,6 +143,25 @@ pub mod isolation {
         }
     }
 
+    /// `isolation/rights.rs`: the one right `genl.rs` asks for.
+    pub mod rights {
+        /// A right.
+        pub struct Rights;
+        impl Rights {
+            /// To manage the network.
+            pub const NET_ADMIN: Rights = Rights;
+        }
+    }
+
+    /// `isolation/calls.rs`: whether the calling process holds it.
+    pub mod calls {
+        use core::sync::atomic::{AtomicBool, Ordering};
+        pub(crate) static HOLDS: AtomicBool = AtomicBool::new(true);
+        pub fn holds(_: super::rights::Rights) -> bool {
+            HOLDS.load(Ordering::Relaxed)
+        }
+    }
+
     /// `isolation/links.rs`: whose links on a disk belong to an app.
     pub mod links {
         /// The user ids of apps begin at 20000 (`rootfs/etc/ultar/ids.toml`).
@@ -435,6 +454,7 @@ pub fn reset(
         if host { 0 } else { 7 },
         core::sync::atomic::Ordering::Relaxed,
     );
+    isolation::calls::HOLDS.store(true, core::sync::atomic::Ordering::Relaxed);
     // closing every descriptor ends the sockets of the last run (rtnl drops dead ones itself)
     syscall_proc::PROC.lock().fds.clear();
     syscall_proc::MEMORY.lock().clear();
@@ -443,6 +463,13 @@ pub fn reset(
 /// Puts `bytes` at address 0x1000 of the caller's memory (for `setsockopt`).
 pub fn set_memory(bytes: &[u8]) {
     *syscall_proc::MEMORY.lock() = bytes.to_vec();
+}
+
+/// Closes descriptor `fd`.
+pub fn close(fd: u64) {
+    if let Some(slot) = syscall_proc::PROC.lock().fds.get_mut(fd as usize) {
+        *slot = None;
+    }
 }
 
 /// The queue behind descriptor `fd`.
