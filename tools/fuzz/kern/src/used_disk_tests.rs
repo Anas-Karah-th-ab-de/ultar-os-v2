@@ -8,6 +8,7 @@ use crate::writer_tests::{e2fsck, mkfs, on_disk, scratch, ONE};
 use crate::Ext4;
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::process::Command;
 
 /// A number of `n` bytes in `b` at `at`.
 fn num(b: &[u8], at: usize, n: usize) -> u64 {
@@ -47,16 +48,26 @@ fn groups(img: &[u8]) -> (u64, u64, Vec<Group>) {
     (bs, num(sb, 40, 4), (0..n).map(group).collect())
 }
 
-/// The blocks of `img` that mke2fs did not write: bitmaps that are said to be missing, and the part of
-/// each table no inode of which was ever used.
-fn never_written(img: &[u8]) -> Vec<u64> {
-    let (bs, ipg, all) = groups(img);
-    let per = bs / num(img, 1024 + 88, 2);
+/// The blocks of the image `at` that mke2fs did not write: bitmaps that are said to be missing, the part
+/// of each table no inode of which was ever used, and every free block.
+fn never_written(at: &Path) -> Vec<u64> {
+    let img = std::fs::read(at).unwrap();
+    let (bs, ipg, all) = groups(&img);
+    let per = bs / num(&img, 1024 + 88, 2);
     let mut out = Vec::new();
     for g in all {
         out.extend((g.flags & 2 != 0).then_some(g.blocks));
         out.extend((g.flags & 1 != 0).then_some(g.inodes));
         out.extend(g.table + (ipg - g.unused).div_ceil(per)..g.table + ipg / per);
+    }
+    let said = Command::new("dumpe2fs").arg(at).output().unwrap().stdout;
+    let said = String::from_utf8(said).unwrap();
+    let free = said
+        .lines()
+        .filter_map(|l| l.strip_prefix("  Free blocks: "));
+    for run in free.flat_map(|l| l.split(", ")).filter(|r| !r.is_empty()) {
+        let (first, last) = run.split_once('-').unwrap_or((run, run));
+        out.extend(first.parse::<u64>().unwrap()..=last.parse().unwrap());
     }
     out
 }
@@ -125,14 +136,17 @@ fn a_new_group_of_a_used_disk_takes_inodes() {
     let img = mkfs(&dir, &LAZY, "32M", None);
     let bytes = std::fs::read(&img).unwrap();
     let (_, ipg, all) = groups(&bytes);
-    let never = never_written(&bytes);
-    assert!(never.len() > 500 && all.iter().filter(|g| g.flags & 1 != 0).count() > 20);
+    let never = never_written(&img);
+    assert!(never.len() > 20_000 && all.iter().filter(|g| g.flags & 1 != 0).count() > 20);
     used(bytes, &never);
     let fs = Ext4::probe(0, 0).unwrap();
     assert!(fs.open_rw());
     let n = ipg as usize * 12;
     assert!(n > 900);
     fill(&fs, "", n);
+    fs.write_file("gross", &vec![7; (5 << 20) + 300]).unwrap();
+    let node = fs.lookup("gross").unwrap().1;
+    assert!(fs.read(&node, 6 << 20) == vec![7; (5 << 20) + 300]);
     // given back and taken again: a block of the table that is empty once more
     for i in (200..900).filter(|i| i % 100 != 0) {
         fs.unlink(&format!("ordner-{}/{i}", i / 100)).unwrap();
@@ -176,8 +190,7 @@ fn a_group_that_cannot_be_read_is_passed_over() {
     fill(&fs, "dann-", ipg * 8);
     fs.write_file("gross", &vec![7; 6 << 20]).unwrap();
     let node = fs.lookup("gross").unwrap().1;
-    let back = fs.read(&node, 6 << 20);
-    assert!(back.len() == 6 << 20 && back.iter().all(|b| *b == 7));
+    assert!(fs.read(&node, 7 << 20) == vec![7; 6 << 20]);
     assert!(fs.settle());
     assert_eq!(*TORN.lock(), marked, "nobody wrote there");
     TORN.lock().clear();
