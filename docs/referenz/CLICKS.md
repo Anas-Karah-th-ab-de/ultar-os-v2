@@ -3684,7 +3684,7 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
 | 9 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
 
-## BackupHome (13)
+## BackupHome (15)
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
@@ -3696,13 +3696,37 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | Entwurf Welle 4 |
 | 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | Entwurf Welle 4 |
 | 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | Entwurf Welle 4 |
-| 9 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
-| 10 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
-| 11 | Minimize | `win.min` | Minimises the window. | §5.2 |
-| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
-| 13 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 9 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 10 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 11 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 12 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 13 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
 
-## CompactBackup (12)
+## BackupRemove (17)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | إزالة | `backup.others.forget` | Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay. | Entwurf Welle 4 |
+| 2 | إبقاء | `backup.others.keep` | Nothing is removed (has the focus; Escape does the same). | Entwurf Welle 4 |
+| 3 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 4 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 5 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 6 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | Entwurf Welle 4 |
+| 7 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 8 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | Entwurf Welle 4 |
+| 9 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | Entwurf Welle 4 |
+| 10 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | Entwurf Welle 4 |
+| 11 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 12 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 13 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 14 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 15 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactBackup (14)
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
@@ -3714,10 +3738,12 @@ Entwurf Welle 4, Freigabe des Inhabers steht aus: Tafeln in `design/entwuerfe/` 
 | 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | Entwurf Welle 4 |
 | 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | Entwurf Welle 4 |
 | 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | Entwurf Welle 4 |
-| 9 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
-| 10 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+| 9 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 10 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | Entwurf Welle 4 |
+| 11 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | Entwurf Welle 4 |
+| 12 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | Entwurf Welle 4 |
+| 13 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 14 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 
 ## BackupVersions (9)
 

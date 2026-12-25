@@ -190,7 +190,13 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen.
   die früheren Fassungen, wie sie waren.
 - **Zurückholen:** immer ein ganzer Bereich in einen neuen Ordner der Dokumente; überschrieben wird nichts.
 - **Mehrere Geräte an einer Sicherung:** Jedes hat eine zufällige Kennung in seinen Fassungen (`Kept::device`) und räumt nur die
-  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht; die bleiben, bis jemand die Sicherung löscht.
+  eigenen auf. Ein neues Gerät verdrängt die Fassungen eines verlorenen nicht. Daneben steht, verschlüsselt wie der Rest, der Name,
+  den die Person dem Gerät gab (`sharing.device_name`).
+- **Andere Geräte:** Liegen Fassungen anderer Geräte in der Sicherung, stehen sie auf der ersten Seite: Name, Zahl, Zeitraum, Größe
+  der neuesten. „Entfernen“ fragt nach, löscht genau diese Fassungen (nie eine des eigenen Geräts) und gibt den Platz sofort frei.
+  Solange ein anderer Lauf an derselben Sicherung ist, geht es nicht; bricht es ab, räumt der nächste Lauf den Rest weg
+  (`Kept::uncleared`). Fassungen von vor dem 25.12.2026 haben keinen Namen und heißen „Gerät ohne Namen“; ein neu eingerichtetes
+  Gerät findet dort auch seine eigenen früheren. Tafeln: Entwurf, Freigabe des Inhabers steht aus.
 
 Netzfreigabe und Ultar-Konto als Ziel fehlen.
 

@@ -70,9 +70,33 @@ backup.area.desktop = Schreibtisch
 backup.area.downloads = Downloads
 backup.area.home = Persönlicher Ordner
 backup.area.other = Anderer Ordner
+backup.others = Andere Geräte
+backup.others.what = Die Fassungen anderer Geräte bleiben, bis du sie entfernst. Wurde dieses Gerät neu eingerichtet, stehen seine früheren auch hier.
+backup.others.nameless = Gerät ohne Namen
+backup.others.span = {from} bis {to}
+backup.others.sized = {count ->
+    [one] 1 Fassung vom {when}, {size}
+   *[other] {count} Fassungen vom {when}, zuletzt {size}
+}
+backup.others.has = {count ->
+    [one] 1 Fassung vom {when}
+   *[other] {count} Fassungen vom {when}
+}
+backup.others.remove = Entfernen
+backup.others.ask = Fassungen von {device} entfernen?
+backup.others.ask_what = {count ->
+    [one] 1 Fassung vom {when} wird gelöscht. Daraus lässt sich dann nichts mehr zurückholen. Die Fassungen dieses Geräts bleiben.
+   *[other] {count} Fassungen vom {when} werden gelöscht. Daraus lässt sich dann nichts mehr zurückholen. Die Fassungen dieses Geräts bleiben.
+}
+backup.others.keep = Behalten
+backup.others.gone = {count ->
+    [one] 1 Fassung entfernt
+   *[other] {count} Fassungen entfernt
+}
 backup.versions.title = Dateien zurückholen
 backup.versions.which = Fassung
 backup.versions.size = {size}
+backup.versions.of = {size}, von {device}
 backup.versions.folder = Was
 backup.versions.where = Die Dateien kommen in einen neuen Ordner in deinen Dokumenten. Was dort liegt, bleibt, wie es ist.
 backup.versions.go = Zurückholen
@@ -82,6 +106,7 @@ backup.run.open = Sicherung wird geöffnet
 backup.run.run = Dateien werden gesichert
 backup.run.restore = Dateien werden zurückgeholt
 backup.run.check = Sicherung wird geprüft
+backup.run.forget = Fassungen werden entfernt
 backup.run.bar = Fortschritt
 backup.run.what = Lass das Laufwerk angeschlossen und dieses Fenster offen.
 backup.run.stop = Abbrechen

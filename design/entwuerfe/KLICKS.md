@@ -1,10 +1,10 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**139 Tafeln, davon 139 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**140 Tafeln, davon 140 als Entwurf: die Freigabe durch den Inhaber steht aus** (die am 21.12.2026 freigegebenen Tafeln stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/referenz/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **139 Tafeln, 2555 klickbare Elemente**, davon 300 neue Aktionen.
+Gesamt: **140 Tafeln, 2576 klickbare Elemente**, davon 303 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -149,8 +149,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | [BuilderNameTaken](vorschau/BuilderNameTaken.png) | 11.13 | App-Builder · hell · Englisch: der Name gehört auf diesem Gerät schon der App einer anderen Person; angeboten wird ein anderer, unter dem sie daneben eingebaut wird (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 8 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupStart](vorschau/BackupStart.png) | 11.23 | Datensicherung · dunkel · Arabisch: noch keine; einrichten oder eine öffnen, die schon auf einem Laufwerk liegt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 5 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk und Passphrase, zweimal; ein eben eingestecktes Laufwerk erscheint von selbst (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; ohne Laufwerk sind die drei Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 13 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
-| [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 12 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupHome](vorschau/BackupHome.png) | 11.23 | Datensicherung · hell · Englisch: wie es steht, was gesichert wird und wann von selbst; „Andere Geräte“ steht nur da, wenn ihre Fassungen in der Sicherung liegen; ohne Laufwerk sind die Knöpfe aus und eine Zeile sagt, welches fehlt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 15 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [BackupRemove](vorschau/BackupRemove.png) | 11.23 | Datensicherung · dunkel · Arabisch: Rückfrage, bevor die Fassungen eines anderen Geräts gehen; entfernt wird nur, was hier genannt ist (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 17 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
+| [CompactBackup](vorschau/CompactBackup.png) | 11.23 | Handy · dunkel · Arabisch: dieselbe Seite (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 14 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupVersions](vorschau/BackupVersions.png) | 11.23 | Datensicherung · dunkel · Arabisch: Fassung und Bereich wählen; was zurückkommt, überschreibt nichts (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 9 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 | [BackupRunning](vorschau/BackupRunning.png) | 11.23 | Datensicherung · hell · Englisch: ein Lauf mit Fortschritt; wer das Fenster dabei schließt, wird gefragt (Entwurf Welle 4, Freigabe des Inhabers steht aus) | 6 | Entwurf Welle 4, Freigabe des Inhabers steht aus; gebaut |
 
@@ -3349,7 +3350,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## BackupHome (13)
+## BackupHome (15)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -3361,13 +3362,37 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 6 | Bring files back | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 7 | Check | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 8 | Settings | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
+| 9 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | Remove | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | Set up another backup | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | Open an existing one | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 15 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## CompactBackup (12)
+## BackupRemove (17)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | إزالة | `backup.others.forget` | Removes these versions and what only they needed: the drive has the room again. The versions of this device and of the others stay. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 2 | إبقاء | `backup.others.keep` | Nothing is removed (has the focus; Escape does the same). | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 3 | المستندات | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 4 | الصور | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 5 | الفيديو | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 6 | المجلد الشخصي | `backup.area` | This area is backed up or left out, from the next version on. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 7 | انسخ الآن | `backup.now` | Adds a version with everything that is chosen; only what is new goes to the drive. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 8 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 9 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 14 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 15 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
+
+## CompactBackup (14)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
@@ -3379,10 +3404,12 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/referenz/CLICKS.md`
 | 6 | استعادة ملفات | `backup.versions` | Lists the versions, to bring files back. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 7 | فحص | `backup.check` | Reads the whole backup and compares it with its checksums. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
 | 8 | الإعدادات | `backup.settings` | Opens Settings at "Backup": how often, when, how many versions. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 9 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 10 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 9 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 10 | إزالة | `backup.others.remove` | Asks whether what this other device has in the backup shall go. Off while the drive is away or the background program is at it. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 11 | إعداد نسخة أخرى | `backup.setup` | Leads to a new backup: the drive and the passphrase. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 12 | فتح نسخة موجودة | `backup.other` | Leads to a backup that is on a drive already; its passphrase opens it on this device too. | NEU (11.23, Definition im Entwurf, Freigabe offen) |
+| 13 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 14 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## BackupVersions (9)
 

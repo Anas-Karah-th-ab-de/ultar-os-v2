@@ -13,7 +13,7 @@ use ultar_backup::places::Places;
 use ultar_backup::plan::Plan;
 use ultar_backup::secret::Secret;
 use ultar_backup::store::Store;
-use ultar_backup::vault::{found, Fault, Vault, FOLDER};
+use ultar_backup::vault::{found, Fault, Vault, Version, FOLDER};
 
 const WORDS: &str = "ein langer Satz am Abend";
 
@@ -279,6 +279,152 @@ fn a_new_device_leaves_the_versions_of_a_lost_one() {
         panic!("nothing back")
     };
     assert_eq!(files(&to)[0].1, noise(3_000_000, 7));
+}
+
+/// Three devices at one backup, each with a file of 3 MB nobody else has; the third, `new`, is the
+/// one that is there still.
+struct Three {
+    w: World,
+    places: Places,
+    new: Store,
+}
+
+impl Three {
+    fn new(name: &str) -> Three {
+        let w = World::new(name);
+        let (areas, drives) = (w.dir.join("areas"), w.dir.clone());
+        let places = Places { areas, drives };
+        let mut three = Three {
+            w,
+            places,
+            new: Store("weg".into()),
+        };
+        for (i, device) in ["laptop", "werkstatt", "tablet"].iter().enumerate() {
+            three.new = Store(three.w.dir.join(device));
+            let gross = noise(3_000_000, i as u64 + 40);
+            three.w.write("media-pictures/gross.bin", &gross);
+            let (passphrase, called) = (Secret::new(WORDS), "Stick".to_owned());
+            if i == 0 {
+                let create = Order::Create {
+                    drive: three.w.dir.join("stick"),
+                    called,
+                    passphrase,
+                };
+                three.run(create).unwrap();
+                continue;
+            }
+            let unlock = Order::Unlock {
+                dir: three.places.backups().remove(0),
+                called,
+                passphrase,
+            };
+            three.run(unlock).unwrap();
+            three.run(Order::Run).unwrap();
+        }
+        three
+    }
+
+    /// Does `order` at the device that is there still.
+    fn run(&self, order: Order) -> Result<Outcome, Fault> {
+        let called = self.new.0.file_name().unwrap().to_str().unwrap();
+        let plan = Plan {
+            keep: 5,
+            called: called.to_owned(),
+            ..Plan::default()
+        };
+        order.run(&self.new, &self.places, &plan, meter())
+    }
+
+    fn versions(&self) -> Vec<Version> {
+        match self.run(Order::List).unwrap() {
+            Outcome::Versions(versions) => versions,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Bytes the backup takes on the drive.
+    fn size(&self) -> usize {
+        let files = files(&self.w.dir.join("stick"));
+        files.iter().map(|(_, bytes)| bytes.len()).sum()
+    }
+
+    fn vault(&self) -> Vault {
+        let (kept, dir) = (self.new.read(), self.places.backups().remove(0));
+        Vault::open(&dir, kept.key.show(), meter()).unwrap()
+    }
+}
+
+#[test]
+fn only_the_versions_that_were_chosen_go_and_the_drive_has_the_room_again() {
+    let t = Three::new("others");
+    let others = t.new.read().others;
+    let names: Vec<&str> = others.iter().map(|o| o.called.as_str()).collect();
+    assert_eq!(names, ["werkstatt", "laptop"], "the one of last time first");
+    let versions = t.versions();
+    assert_eq!(versions.len(), 3);
+    let own = versions.iter().find(|v| v.called == "tablet").unwrap();
+    let laptop = &others[1];
+    assert_eq!(laptop.ids.len(), 1);
+    assert!(laptop.bytes > 2_900_000 && laptop.from == laptop.to);
+    // the person chose the laptop; this device's own version and one that is gone are no choice
+    let before = t.size();
+    let ids = [laptop.ids[0].clone(), own.id.clone(), "0".repeat(64)];
+    assert_eq!(t.run(Order::Forget(ids.to_vec())), Ok(Outcome::Gone(1)));
+    let left = t.versions();
+    assert!(left.iter().all(|v| v.called != "laptop") && left.len() == 2);
+    let freed = before - t.size();
+    assert!(freed > 2_900_000, "only {freed} bytes are free again");
+    let kept = t.new.read();
+    assert_eq!((kept.others.len(), kept.uncleared), (1, false));
+    assert_eq!(t.run(Order::Check), Ok(Outcome::Whole));
+    // the file of the workshop is there as it was
+    let back = Order::Restore {
+        version: others[0].ids[0].clone(),
+        folder: t.w.area("media-pictures"),
+        to: "alt".into(),
+    };
+    let Ok(Outcome::Back(to)) = t.run(back) else {
+        panic!("nothing back")
+    };
+    assert_eq!(files(&to)[0].1, noise(3_000_000, 41));
+}
+
+#[test]
+fn a_removal_waits_for_others_and_the_next_run_makes_up_for_one_that_broke_off() {
+    let t = Three::new("broken-off");
+    let laptop = t.new.read().others[1].ids.clone();
+    // somebody else on this device is at the same backup
+    let somebody = t.vault();
+    let busy = t.run(Order::Forget(laptop.clone()));
+    assert_eq!(busy, Err(Fault::Busy));
+    assert_eq!((t.versions().len(), t.new.read().uncleared), (3, false));
+    drop(somebody);
+    // the versions are gone, then the device lost its power
+    let before = t.size();
+    t.new.change(|k| k.uncleared = true).unwrap();
+    assert_eq!(t.vault().forget(&laptop), Ok(1));
+    assert!(before - t.size() < 100_000, "what they needed is there still");
+    t.run(Order::Run).unwrap();
+    assert!(before - t.size() > 2_900_000, "the next run cleared it away");
+    let kept = t.new.read();
+    assert_eq!((kept.others.len(), kept.uncleared), (1, false));
+    assert_eq!(t.run(Order::Check), Ok(Outcome::Whole));
+}
+
+#[test]
+fn a_device_with_a_new_name_goes_on_from_its_last_version() {
+    let w = World::new("renamed");
+    let vault = Vault::create(&w.vault(), WORDS, meter()).unwrap();
+    let key = vault.key();
+    let first = vault.of("a1b2c3d4", "laptop").run(&w.folders(), 10);
+    let first = first.unwrap();
+    assert_eq!((first.changed, first.version.files), (4, 4));
+    assert_eq!(first.version.called, "laptop");
+    let vault = Vault::open(&w.vault(), key.show(), meter()).unwrap();
+    let second = vault.of("a1b2c3d4", "kueche").run(&w.folders(), 10);
+    let second = second.unwrap();
+    assert_eq!(second.version.called, "kueche");
+    assert_eq!(second.changed, 0, "no file was read anew");
 }
 
 #[test]

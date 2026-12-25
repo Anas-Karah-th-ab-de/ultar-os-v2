@@ -6,21 +6,21 @@
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.max"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."win.close"]
 status = "ok"
 impl = "platform/ultar-compositor/src/decor.rs + state/grabs.rs:225"
 test = "platform/ultar-compositor/tests/design_conformance.rs"
-boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
+boards = "Account:1, AssistantCloud:1, AssistantCloudKey:1, AssistantCloudLight:1, AssistantDid:1, AssistantReach:1, BackupHome:1, BackupRemove:1, BackupRunning:1, BackupSetup:1, BackupStart:1, BackupVersions:1, DesktopBottom:1, DesktopTop:2, DocSpell:1, EditorSaving:1, HelperMemory:1, HelperModelSheet:1, KitImport:1, KitScan:1, Main:2, ManualReader:1, MeshDevice:1, MeshIncoming:1, MeshPairJoin:1, MeshPairShow:1, MeshSend:1, PhoneDial:1, PhoneInCall:1, PhoneIncoming:1, SettingsDisplay:1, SettingsDisplayLight:1, SettingsDrivers:1, SettingsMesh:1, SettingsMeshLight:1, SheetSpell:1, Store:1, TasksPerformance:1, Toasts:2, WindowMenu:3"
 note = "32x32 r8, 4 gap/inset, y 4 as on the boards (round 5)"
 
 [action."settings.search"]
@@ -2297,7 +2297,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:4, CompactBackup:4"
+boards = "BackupHome:4, BackupRemove:4, CompactBackup:4"
 note = "Entwurf Welle 4"
 
 [action."backup.back"]
@@ -2311,7 +2311,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; damage is told: apps/ultar-backup/tests/vault.rs"
 
 [action."backup.folder"]
@@ -2339,14 +2339,35 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; by itself: apps/ultar-backup/src/service.rs"
 
 [action."backup.other"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.forget"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4; only what was chosen goes: apps/ultar-backup/tests/vault.rs"
+
+[action."backup.others.keep"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupRemove:1"
+note = "Entwurf Welle 4"
+
+[action."backup.others.remove"]
+status = "ok"
+impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/others.rs"
+test = "apps/ultar-backup/tests/window.rs"
+boards = "BackupHome:2, BackupRemove:2, CompactBackup:2"
 note = "Entwurf Welle 4"
 
 [action."backup.place"]
@@ -2374,14 +2395,14 @@ note = "Entwurf Welle 4; own way back, apps/ultar-backup/src/back.rs"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4; launcher.start settings://backup with the token of the press"
 
 [action."backup.setup"]
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupStart:1, BackupHome:1, CompactBackup:1"
+boards = "BackupStart:1, BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4"
 
 [action."backup.stop"]
@@ -2402,7 +2423,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-backup/src/app.rs, apps/ultar-backup/src/app/view.rs"
 test = "apps/ultar-backup/tests/window.rs"
-boards = "BackupHome:1, CompactBackup:1"
+boards = "BackupHome:1, BackupRemove:1, CompactBackup:1"
 note = "Entwurf Welle 4"
 
 [action."backup.words"]

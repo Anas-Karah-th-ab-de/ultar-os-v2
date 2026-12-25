@@ -23,8 +23,9 @@ multi_window = false
 
 [permissions]
 # When to back up (settings.get, settings.changed: the four keys backup.* only the person changes,
-# in Settings), what the drives are called and when one is put in (volumes.state). The button
-# "Settings" opens the page backup (launcher.start).
+# in Settings) and what the person calls this device (sharing.device_name: it stands, encrypted, in
+# the versions, so that another device can say whose they are); what the drives are called and when
+# one is put in (volumes.state). The button "Settings" opens the page backup (launcher.start).
 bus         = ["settings.get", "hears:settings.changed", "hears:volumes.state", "launcher.start"]
 # The files to back up are only read. documents:rw: what is brought back comes into a new folder
 # there; removable:rw: the drive the backup lies on.
