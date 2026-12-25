@@ -50,7 +50,8 @@ paket() {
 an() {
   [ -s "$O/keys/probe.ed25519" ] || ende "FEHLER nicht unterschrieben ($O/keys)"
   laeuft && ende ALLES OK
-  chown -R 0 "$O/keys"; chmod 755 "$O/keys"; chmod 644 "$O/keys/"* "$O"/media/PROBE/ultar-models/*
+  # (der Dienst liest als eigener Benutzer; Schlüssel, die andere ändern dürfen, zählen nicht)
+  chown -R 0 "$O/keys" "$O/media"; chmod -R go-w,a+rX "$O/keys" "$O/media"
   uinit stop modeld; sleep 2
   start-stop-daemon -S -b -m -p "$O/pid" -c $WER:$WER -x /usr/bin/ultar-modeld -- --bus /run/ultar/bus/modeld.sock --media "$O/media" \
     --trusted "$O/keys" --models "$O/models" --log-socket /run/ultar/log/modeld.sock
