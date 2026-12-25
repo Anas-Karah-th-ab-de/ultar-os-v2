@@ -29,7 +29,7 @@ const WAIT: Duration = Duration::from_secs(2);
 pub fn question(device: &ExternalDevice) -> Post {
     let title = match device.name.as_str() {
         "" => Text::key("devd.external.title.unnamed"),
-        name => Text::key("devd.external.title").with(TextArg::Verbatim(name.to_owned())),
+        name => Text::key("devd.external.title").with(TextArg::name(name)),
     };
     let button = |id: &str| Action {
         id: id.to_owned(),

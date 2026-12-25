@@ -132,7 +132,7 @@ impl Bild {
             if i == 0 {
                 self.cv.rrect(x, y, tw, th, 16, if gewaehlt { GOLD2 } else { GOLD });
             } else {
-                self.cv.frame(x, y, tw, th, 16, if gewaehlt { GOLD2 } else { LINE }, CARD, if gewaehlt { 2 } else { 1 });
+                self.cv.frame((x, y, tw, th), 16, (if gewaehlt { GOLD2 } else { LINE }, CARD), if gewaehlt { 2 } else { 1 });
             }
             let farbe = if i == 0 { DARK } else { TEXT };
             self.cv.text_c(x + tw / 2, y + th / 2 - 14, s(text), Canvas::passend(s(text), 2, tw - 28), farbe);
@@ -201,9 +201,8 @@ pub fn ende(zeigen: bool) -> ! {
             taste_war = m.2;
             letzte = m;
         }
-        match wahl.map(|i| TASTEN[i].1) {
-            Some(a) => a.tun(),
-            None => {}
+        if let Some(i) = wahl {
+            TASTEN[i].1.tun();
         }
         // ein Bildschirm, der erst jetzt kommt oder die Größe wechselt
         let t = crate::arch::uptime_ms();

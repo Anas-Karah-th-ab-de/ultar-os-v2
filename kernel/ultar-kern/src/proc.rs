@@ -72,6 +72,8 @@ pub enum FdKind {
     UnixSock(Arc<UnixSocket>),
     /// epoll: beobachtete (fd, Ereignisse, Daten)
     Epoll(Arc<Mutex<Vec<(i32, u32, u64)>>>),
+    /// inotify: what it watches and what it has to tell (notify.rs)
+    Inotify(Arc<crate::notify::Inotify>),
     /// eventfd: Zähler, Semaphor-Modus
     EventFd(Arc<Mutex<u64>>, bool),
     /// timerfd: (nächster Ablauf in ms seit Start, Intervall in ms; 0 = aus)
@@ -208,6 +210,7 @@ impl Fd {
             }
             FdKind::UnixSock(s) => FdKind::UnixSock(s.clone()),
             FdKind::Epoll(e) => FdKind::Epoll(e.clone()),
+            FdKind::Inotify(i) => FdKind::Inotify(i.clone()),
             FdKind::RawPart(r) => FdKind::RawPart(r.clone()),
             FdKind::EventFd(c, sem) => FdKind::EventFd(c.clone(), *sem),
             FdKind::TimerFd(t) => FdKind::TimerFd(t.clone()),
@@ -253,7 +256,7 @@ impl Drop for Fd {
             }
             // a thread of the same process may wait for the descriptor that closes: it looks again
             // (and finds the number closed), as with the pipes and sockets above
-            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
+            FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_) => crate::waitkey::keys_of(&self.kind, 0, |k| k.changed(crate::kernspeed::Src::Close)),
             // a writer closes, or the last description of the path: what was written is stored
             // (the content is shared, so no older copy can be put back)
             FdKind::File { of, write, .. } if *write || of.last() => {
@@ -554,6 +557,7 @@ impl Proc {
     /// [`MAX_FDS`], `-ENOMEM` (12) if the table cannot grow.
     pub fn add_fd(&mut self, fd: Fd, min: usize) -> i64 {
         let grenze = (self.g.rlim.weich(crate::rlimit::NOFILE) as usize).min(MAX_FDS);
+        let ns = self.g.iso.mnt.id();
         let fds = &mut self.g.fds;
         let mut i = min;
         loop {
@@ -567,6 +571,7 @@ impl Proc {
                 fds.resize_with(i + 1, || None);
             }
             if fds[i].is_none() {
+                crate::notify::given(&fd, ns);
                 fds[i] = Some(fd);
                 // (a wait of this process that names this number while nothing was open under it
                 // looks again)
@@ -578,7 +583,10 @@ impl Proc {
     }
 }
 
-pub static PROCS: Mutex<Vec<Box<Proc>>> = Mutex::new(Vec::new());
+/// The process table. Boxed on purpose: it grows and shrinks by thousands of entries ([`trim_table`]) and moves pointers
+/// then, not processes; one run of memory for all of them would be megabytes long.
+pub type Procs = Vec<Box<Proc>>;
+pub static PROCS: Mutex<Procs> = Mutex::new(Vec::new());
 /// Arbeitsverzeichnis der Kern-Konsole (`cd`); neue Programme starten dort. Leer = "/".
 pub static SHELL_CWD: Mutex<String> = Mutex::new(String::new());
 static NEXT_PID: AtomicU64 = AtomicU64::new(1);
@@ -867,7 +875,7 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         // the file's part of the segment (offset and size from the file: lies whole inside it)
         let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
         let (off, filesz) = (u64le(p, 8), file.len());
-        if base == 0 && crate::paging::low_window(va, va.saturating_add(memsz)).is_none() {
+        if base == 0 && sp.low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
         // addresses and sizes come from the file: a relocatable program must stay in the upper user
@@ -905,8 +913,8 @@ const OUTSIDE_USER: &str = "Programmadresse außerhalb des Benutzerfensters";
 
 /// How far the break of a program bound to fixed addresses may grow from `brk`: inside the window its segments
 /// lie in, and inside the first one alone – what lies above it stays free for `MAP_32BIT`.
-fn fixed_brk_limit(brk: u64) -> u64 {
-    match crate::paging::low_window(brk, brk) {
+fn fixed_brk_limit(sp: &AddrSpace, brk: u64) -> u64 {
+    match sp.low_window(brk, brk) {
         Some(w) if brk > USER_LOW_END => w.1.min(brk + (256 << 20)),
         _ => USER_LOW_END,
     }
@@ -937,7 +945,10 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         3 => lay.pie,
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
-    let mut sp = AddrSpace::new().ok_or(NO_MEMORY)?;
+    // bound to an address that only a view of its own has (`paging/sicht.rs`): it gets one
+    let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
+    let own_view = typ == 2 && parts.any(|p| crate::paging::only_own_view(u64le(p, 16), u64le(p, 16).saturating_add(u64le(p, 40))));
+    let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
     let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
@@ -958,7 +969,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     }
     // the break of a relocated program starts at a random distance above it (as Linux' `arch_randomize_brk`)
     let brk = ((top + 4095) & !4095) + if base == 0 { 0 } else { lay.brk_off };
-    let brk_limit = if base == 0 { fixed_brk_limit(brk) } else { brk + (1 << 30) };
+    let brk_limit = if base == 0 { fixed_brk_limit(&sp, brk) } else { brk + (1 << 30) };
 
     // Stapel: 256 KB sofort, Rest wächst bei Bedarf
     let mut a = stack_top - 256 * 1024;
@@ -1055,6 +1066,7 @@ pub fn spawn(path: &str, argv: Vec<String>, envp: Vec<String>) -> Result<u64, St
 /// gets `Rights::DEVELOPER`, not every right).
 ///
 /// `ids`: the id window of the rights over other users (`cred::IdWindow`); `None`: all ids.
+#[cfg(feature = "ferntest")]
 pub fn spawn_hintergrund(path: &str, argv: Vec<String>, envp: Vec<String>, rights: Rights, ids: Option<(u32, u32)>) -> Result<u64, String> {
     spawn_hintergrund_als(path, argv, envp, rights, ids, 0)
 }
@@ -1355,7 +1367,7 @@ fn run_one() -> Option<bool> {
         };
         // the first ready thread of each class (`prio::ahead`); every 16th pick takes the one that had no
         // processor for the longest time, whatever its class and group, so nobody waits for ever
-        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed) % 16 == 0;
+        let fair = PICKS[cpu].fetch_add(1, Ordering::Relaxed).is_multiple_of(16);
         let mut first: [Option<usize>; 3] = [None; 3];
         for i in 0..ps.len() {
             if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
@@ -1930,7 +1942,7 @@ static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
-fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
     let me = current();
     // An end that follows from an end that follows … (a chain of processes that asked to end with their parent):
@@ -1987,7 +1999,7 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
 
 /// The children of the group that ends have no parent any more; each that asked for it (`PR_SET_PDEATHSIG`) learns
 /// of the end.
-fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn leave_children(ps: &mut Procs, tgid: u64) {
     for i in 0..ps.len() {
         if ps[i].ppid != tgid {
             continue;
@@ -2002,7 +2014,7 @@ fn leave_children(ps: &mut Vec<Box<Proc>>, tgid: u64) {
 
 /// If the group that just ended was pid 1 of a pid namespace: close the namespace and kill every
 /// other process in it (and in namespaces nested below).
-fn end_pid_namespace(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+fn end_pid_namespace(ps: &mut Procs, tgid: u64) {
     let Some(ns) = ps.iter().find(|t| t.pid == tgid).map(|t| t.link.ns().clone()) else { return };
     if ns.is_initial() || ns.init_global() != tgid || ns.is_dead() {
         return;
@@ -2073,7 +2085,7 @@ pub fn kill_resource_group(g: u16) -> usize {
 }
 
 /// Gruppe von außen beenden (Signal)
-pub fn kill_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
+pub fn kill_group(ps: &mut Procs, tgid: u64, status: i32) {
     // trifft es die eigene Gruppe mitten in einem Systemaufruf (z. B. abort() → kill(getpid(), SIGABRT)),
     // nicht sofort freigeben: der laufende Aufruf braucht den Adressraum noch – beendet wird beim Rücksprung
     let me = current();
@@ -2178,10 +2190,9 @@ pub fn on_timer(f: &mut TrapFrame) {
         crate::drivers::gen_xhci::dl3::mirror(false);
         between::instead();
     }
-    // Zeitscheibe 20 ms (jeder zweite Takt dieses Kerns); a fast timer (`apic::fast_timer`) ticks
-    // many times in those 10 ms: the first tick counts
+    // Zeitscheibe 20 ms (jeder zweite Takt); a fast timer (`apic::fast_timer`) ticks often in 10 ms: the first counts
     let window = crate::arch::uptime_ms() / 10;
-    if window % 2 != 0 || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
+    if !window.is_multiple_of(2) || SLICE[cpu % SLICE.len()].swap(window, Ordering::Relaxed) == window {
         return;
     }
     let (others, sig) = {
@@ -2312,7 +2323,7 @@ pub fn on_fault(f: &mut TrapFrame, v: u64) {
         }
     }
     fatal_log(f, v, cr2);
-    exit_current(sig as i32);
+    exit_current(sig);
 }
 
 /// The page the running thread needs at `cr2`: put in place in a reserved range or on the main stack
@@ -2515,7 +2526,7 @@ fn overrun_report(rsp: u64, lo: u64) {
         }
         a += 8;
     }
-    seen.sort_unstable_by(|x, y| y.1.cmp(&x.1));
+    seen.sort_unstable_by_key(|e| core::cmp::Reverse(e.1));
     for e in seen.iter().take(14).filter(|e| e.1 > 0) {
         crate::kprintln!("[mem]   {:#x} x{}", e.0, e.1);
     }

@@ -134,7 +134,7 @@ pub fn offender(has_processes: Option<&dyn Fn(u16) -> bool>) -> Option<u16> {
     let mut consider = |g: u16, share: u64| {
         let ratio = (memory(g) as u128) << 20;
         let ratio = ratio / share as u128;
-        if best.map_or(true, |(r, b)| ratio > r || ratio == r && g > b) {
+        if best.is_none_or(|(r, b)| ratio > r || ratio == r && g > b) {
             best = Some((ratio, g));
         }
     };
@@ -143,7 +143,7 @@ pub fn offender(has_processes: Option<&dyn Fn(u16) -> bool>) -> Option<u16> {
     }
     for branch in [APPS, CELLS] {
         for_children(branch, |g| {
-            if has_processes.map_or(true, |f| f(g)) {
+            if has_processes.is_none_or(|f| f(g)) {
                 consider(g, share);
             }
         });

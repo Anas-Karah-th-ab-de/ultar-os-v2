@@ -26,7 +26,7 @@ id = "devices"
 [app.permissions.reason]
 ar = "يتّصل فقط بأجهزتك المرتبطة عبر خدمة الربط"
 en = "Reaches only your linked devices through the mesh service"
-de = "Erreicht nur Ihre gekoppelten Geräte über den Verbund-Dienst"
+de = "Erreicht nur deine gekoppelten Geräte über den Verbund-Dienst"
 [[app.permissions]]
 id = "network.none"
 [app.permissions.reason]

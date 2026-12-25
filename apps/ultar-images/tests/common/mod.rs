@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_images::app::{Command, ImagesApp, Shown};
+use ultar_images::reader::{Reader, FLAG};
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::snapshot;
@@ -81,6 +82,32 @@ pub fn window(root: &Root, uri: Option<&str>, lang: Lang, size: Size) -> ImagesA
     let mut app = ImagesApp::with(ui(lang, size), root.0.clone(), uri, true).unwrap();
     app.ui.layout();
     app
+}
+
+/// The reader the program has: each file in a process apart.
+pub fn apart() -> Reader {
+    Reader::apart(PathBuf::from(env!("CARGO_BIN_EXE_ultar-images")))
+}
+
+/// A window on the picture `name` that `reader` reads, off this thread.
+pub fn on(root: &Root, name: &str, reader: Reader) -> ImagesApp {
+    let uri = format!("files://media-pictures/{name}");
+    ImagesApp::new(ui(Lang::En, WIDE), root.0.clone(), Some(&uri), reader).unwrap()
+}
+
+/// How many helper processes this test process has: the one that is ready for the next file, and
+/// those at work.
+pub fn helpers() -> usize {
+    let own = std::process::id().to_string();
+    let entries = std::fs::read_dir("/proc").unwrap().flatten();
+    let of_mine = entries.filter(|e| {
+        let status = std::fs::read_to_string(e.path().join("status")).unwrap_or_default();
+        let parent = status.lines().find_map(|l| l.strip_prefix("PPid:"));
+        let line = std::fs::read(e.path().join("cmdline")).unwrap_or_default();
+        let line = String::from_utf8_lossy(&line).into_owned();
+        parent.is_some_and(|p| p.trim() == own) && line.contains(FLAG)
+    });
+    of_mine.count()
 }
 
 /// Activates `node`.

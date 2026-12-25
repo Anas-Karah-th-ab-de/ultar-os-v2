@@ -117,8 +117,8 @@ rot = 'FAIL  FDTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "a time given to a file that is open is gone when it is closed: what is unpacked or copied is of today"
 datei = "kernel/ultar-kern/src/perm/times.rs"
-alt = '    crate::ofile::settle(host)?;'
-neu = '    let _ = crate::ofile::settle;'
+alt = '    crate::ofile::settle(host, by)?;'
+neu = '    let _ = (crate::ofile::settle, by);'
 rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
@@ -159,6 +159,38 @@ fehler = "a record lock of one process does not stop another (two writers in one
 datei = "kernel/ultar-kern/src/reclock/table.rs"
 alt = '.filter(|l| l.meets(ask.from, ask.to))'
 neu = '.filter(|l| l.meets(ask.from, ask.to) && l.from > l.to)'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a cell that watches a folder hears of it after it was moved to where the cell cannot see it"
+datei = "kernel/ultar-kern/src/notify.rs"
+alt = '!self.view.confined() || self.view.view_of(host).is_some()'
+neu = '!self.view.confined() || !host.is_empty()'
+rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a cell hears which files others only read in a folder all of them have"
+datei = "kernel/ultar-kern/src/notify.rs"
+alt = 'ns.is_none_or(|ns| !self.view.confined() || self.view.ns() == ns)'
+neu = 'ns.is_none_or(|ns| ns < u64::MAX)'
+rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "whoever watches a file is told of its end while somebody still writes into it"
+datei = "kernel/ultar-kern/src/notify.rs"
+alt = '.filter(|n| Arc::strong_count(n) > 1)'
+neu = '.filter(|n| Arc::strong_count(n) > 99)'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "splice: what does not fit into the target is lost"
+datei = "kernel/ultar-kern/src/syscall/splice.rs"
+alt = '    from.give_back(&bytes[taken.min(bytes.len())..]);'
+neu = '    from.give_back(&[]);'
 rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
@@ -847,9 +879,25 @@ rot = 'exec: a caught signal acts by default afterwards'
 tor = ["WINE-KERN"]
 fehler = "an occupied address wish answers with the wrong error"
 datei = "kernel/ultar-kern/src/vmplace.rs"
-alt = 'return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EEXIST });'
-neu = 'return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EINVAL });'
+alt = 'return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EEXIST });'
+neu = 'return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EINVAL });'
 rot = 'MAP_FIXED_NOREPLACE: occupied -> EEXIST'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program that insists on 0x140000000 gets no view of its own"
+datei = "kernel/ultar-kern/src/vmplace.rs"
+alt = 'if p.space().own_view() || p.space().is_multi() {'
+neu = 'if !p.space().own_view() || p.space().is_multi() {'
+rot = 'FEHLER 0x140000000: 256 MiB'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "every program has a view of its own and pays for it in every system call"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;'
+neu = 'let mut sp = AddrSpace::new(own_view || typ == 2).ok_or(NO_MEMORY)?;'
+rot = 'FEHLER missing: ok     it begins without a view'
 
 [[probe]]
 tor = ["FOREIGN-APP-KERN"]
@@ -1037,6 +1085,32 @@ datei = "kernel/ultar-kern/src/crypt.rs"
 alt = 'crate::diskstat::flush(self.dev, self.disk).map_err(|_| ultar_integritaet::Plattenfehler)'
 neu = 'Ok(())'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["STROMAUSFALL"]
+fehler = "the journal's commit block is written over like data, with a flush of the checksums' own"
+datei = "kernel/ultar-kern/src/ext4/journal.rs"
+alt = 'super::wr_with(crate::driver::write_new, self.disk, commit_at, &commit[..512])'
+neu = 'super::wr_with(crate::driver::write_dev, self.disk, commit_at, &commit[..512])'
+rot = 'FAIL  start 1: [0-9.]+ flushes per new file'
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "a commit names the files of an area before their bytes are on the disk"
+datei = "kernel/ultar-kern/src/ext4/journal.rs"
+alt = '''        // body and data first; this also makes the changes before this one durable
+        self.flush_disk()?;'''
+neu = '''        // body and data first; this also makes the changes before this one durable'''
+rot = 'FAIL  '
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "after a cut between the two renames nobody gives the old area its name back"
+datei = "system/core/ultar-foreign/src/component/place.rs"
+alt = '    if !missing(&current) || !area_ok(&old) {'
+neu = '    if !missing(&current) || !area_ok(&old) || old.is_absolute() {'
+stuecke = ["programme"]
+rot = 'FAIL  AUSPACKEN: '
 
 [[probe]]
 tor = ["FREMD-PLATTEN"]

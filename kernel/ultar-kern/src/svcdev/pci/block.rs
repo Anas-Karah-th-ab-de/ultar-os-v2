@@ -159,7 +159,7 @@ impl Platte {
     /// A request of the disk's own driver (a kernel path in its thread): the thread that would answer
     /// is this one. It failed after ANSWER_MS before and held the block layer that long; now at once,
     /// with what the thread was doing.
-    fn from_driver(&self, op: u64, lba: u64) -> bool {
+    fn asked_by_driver(&self, op: u64, lba: u64) -> bool {
         let s = &self.0;
         let me = proc::current();
         if me == 0 || me != s.pid.load(Ordering::Acquire) {
@@ -232,7 +232,7 @@ impl Platte {
             return Err("datentraeger abgezogen".into());
         }
         // the disk's own driver asks (a kernel path in its thread): nobody can answer (OFFEN-PLAN 7.28)
-        if self.from_driver(op, lba) {
+        if self.asked_by_driver(op, lba) {
             return Err("treiberprozess fragt sich selbst".into());
         }
         let holder = self.holder_or_revive();
@@ -279,7 +279,7 @@ impl Platte {
 
     fn range(&self, lba: u64, len: usize) -> Result<()> {
         let end = lba.checked_add((len / SECTOR) as u64);
-        if len % SECTOR != 0 || end.is_none_or(|e| e > self.0.sectors) {
+        if !len.is_multiple_of(SECTOR) || end.is_none_or(|e| e > self.0.sectors) {
             return Err("ausserhalb des datentraegers".into());
         }
         Ok(())
@@ -407,7 +407,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     s.pid.store(proc::current(), Ordering::Release);
     s.stuck.store(false, Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
-    crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, sectors * SECTOR as u64 >> 20);
+    crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, (sectors * SECTOR as u64) >> 20);
     s.nr as i64
 }
 

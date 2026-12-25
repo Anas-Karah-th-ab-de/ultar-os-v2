@@ -213,8 +213,11 @@ pub fn open(which: usize, full: bool) -> Result<u64, CamError> {
     started.map(|_| id)
 }
 
+/// What [`snapshot`] copies: slot, contexts and speed ([`Cam::ctx`]), layout, number of pages.
+type Snapshot = (u32, (u64, u64, u32), Layout, usize);
+
 /// The camera's state copied out (the list lock is not held across control transfers).
-fn snapshot(id: u64) -> Option<(u32, (u64, u64, u32), Layout, usize)> {
+fn snapshot(id: u64) -> Option<Snapshot> {
     CAMS.lock().iter().find(|c| c.id == id).map(|c| {
         let mut layout = c.layout.clone();
         if c.full {

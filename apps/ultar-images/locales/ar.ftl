@@ -20,7 +20,8 @@ images.error.denied = لا تملك إذنًا لهذا الملف.
 images.error.unsupported = صيغة الصورة هذه غير مدعومة.
 images.error.too_large = الصورة كبيرة جدًا.
 images.error.damaged = الملف تالف.
-images.error.endless = الرسم معقّد جدًا ولا يمكن عرضه.
+images.error.broke_off = انقطعت قراءة الملف. ربما يكون تالفًا أو كبيرًا جدًا.
+images.error.endless = الصورة معقّدة جدًا ولا يمكن عرضها.
 images.error.stopped = أُلغي فتح الصورة.
 images.text = نص
 images.black = حجب
@@ -58,6 +59,7 @@ images.show.end = إنهاء عرض الشرائح
 images.show.time = مدة عرض الصورة
 images.show.none = لا توجد صورة يمكن عرضها
 images.show.seconds = {count ->
+    [zero] لا ثوانٍ
     [one] ثانية واحدة
     [two] ثانيتان
     [few] {count} ثوانٍ

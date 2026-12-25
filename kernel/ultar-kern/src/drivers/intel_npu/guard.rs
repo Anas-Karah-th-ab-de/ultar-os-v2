@@ -108,6 +108,7 @@ pub fn text() -> &'static str {
 }
 
 /// Sets the word a person chose (`auto`, `on`, `off`) for the next start.
+#[allow(dead_code)] // no setting offers it yet; kept, see docs/referenz/WARNUNGEN.md
 pub fn choose(word: &str) -> Result<(), &'static str> {
     let w = Word::choice(word).ok_or("words: auto, on, off")?;
     if write(w) {

@@ -27,7 +27,7 @@ id = "files"
 [app.permissions.reason]
 ar = "يفتح ملفات الصوت والفيديو في الأماكن التي سمحت بها، للتشغيل فقط"
 en = "Opens your sound and video files in the places you allowed, to play only"
-de = "Öffnet Ihre Ton- und Videodateien an den freigegebenen Orten, nur zum Abspielen"
+de = "Öffnet deine Ton- und Videodateien an den freigegebenen Orten, nur zum Abspielen"
 [[app.permissions]]
 id = "network.none"
 [app.permissions.reason]

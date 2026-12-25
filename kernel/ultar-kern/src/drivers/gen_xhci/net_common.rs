@@ -66,8 +66,7 @@ pub(super) struct InEp {
 impl InEp {
     pub fn new(dma: crate::iommu::DmaDev, dci: u32) -> Option<InEp> {
         let mut bufs = [0u64; TDS];
-        let mut n = 0;
-        for b in &mut bufs {
+        for (n, b) in bufs.iter_mut().enumerate() {
             let Some(p) = dma_alloc(dma, 1) else {
                 for x in &bufs[..n] {
                     free_dma_page(*x);
@@ -75,7 +74,6 @@ impl InEp {
                 return None;
             };
             *b = p;
-            n += 1;
         }
         Some(InEp { dci, bufs, trb: [0; TDS] })
     }

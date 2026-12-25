@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::filepick::{split_asker, split_places, split_request, Purpose};
 use ultar_bus::{Client as Bus, ClientOptions};
-use ultar_files::fs::Fs;
+use ultar_files::fs::{pictures, Fs};
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
 use ultar_files::service::front::Fronted;
 use ultar_files::service::places::BusPlaces;
@@ -241,6 +241,13 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads pictures, without rights
+    if std::env::args().nth(1).as_deref() == Some(pictures::FLAG) {
+        return pictures::serve();
+    }
+    if let Ok(own) = std::env::current_exe() {
+        pictures::read_apart(own);
+    }
     match parse(std::env::args().skip(1)) {
         Ok(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,

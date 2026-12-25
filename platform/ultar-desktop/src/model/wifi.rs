@@ -10,7 +10,8 @@ use ultar_bus::messages::net::{JoinOutcome, NetworkInfo, WifiPhase};
 use ultar_bus::messages::vpn::{VpnState, VpnStatus, VpnUnavailable};
 pub use ultar_netui::join::Joining;
 pub use ultar_netui::wifi::{
-    bars, click, connected_ssid, listed, NetworkClick, Wifi, MAX_KNOWN, MAX_NETWORKS, MAX_SSID,
+    bars, click, connected_ssid, listed, shown_name, NetworkClick, Wifi, MAX_KNOWN, MAX_NETWORKS,
+    MAX_SSID,
 };
 use ultar_netui::wifi::{network_line, tile_phase, NetworkLine, TilePhase};
 

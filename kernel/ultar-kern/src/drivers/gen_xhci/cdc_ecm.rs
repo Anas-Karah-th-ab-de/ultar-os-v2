@@ -148,12 +148,8 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
             let t = rd8(nic.intr_buf, 1);
             match t {
                 0x00 => nic.link = rd16(nic.intr_buf, 2) != 0,
-                0x2a => {
-                    // 4 Byte Upstream + 4 Byte Downstream (Bit/s), Little-Endian
-                    if rd16(nic.intr_buf, 6) >= 8 {
-                        nic.speed = rd32(nic.intr_buf, 12) / 1_000_000;
-                    }
-                }
+                // 4 Byte Upstream + 4 Byte Downstream (Bit/s), Little-Endian
+                0x2a if rd16(nic.intr_buf, 6) >= 8 => nic.speed = rd32(nic.intr_buf, 12) / 1_000_000,
                 _ => {}
             }
         }

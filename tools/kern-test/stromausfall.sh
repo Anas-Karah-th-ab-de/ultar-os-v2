@@ -3,8 +3,8 @@
 # marks behind an NVMe controller with a volatile write cache; QEMU logs every write and every flush
 # (blklogwrites). stromausfall.py then builds the states a power cut can leave – any selection of what was not
 # flushed – and every one must be readable to the last sector and, its journal replayed, without any finding of
-# e2fsck (OFFEN-PLAN 7.35 a). Two of them are started again: every file
-# reads, no block refused, and writing goes on.
+# e2fsck (OFFEN-PLAN 7.35 a). One of them is started twice: every file reads, no block refused, and writing goes on –
+# a new small file with fsync costs two flushes there, checksums or not (7.35 b).
 # ZUSTAENDE=60: number of states. KERN_ESP=<image>: another kernel (counter-check with an older one).
 # Needs: mke2fs, e2fsck, python3, QEMU with blklogwrites, the image from `IMG=1 scripts/build-kern.sh`.
 set -euo pipefail
@@ -22,7 +22,8 @@ python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/luks.img"
 cp "$W/disk.img" "$W/vorher.img"
 cp "${KERN_ESP:-out/ultar-kern-esp.img}" "$W/esp.img"
 mdel -i "$W/esp.img" ::/bin/ultar-compositor-testclient 2>/dev/null || true
-mcopy -o -i "$W/esp.img" "$TOOL" ::/bin/ultar-luks
+gcc -O2 -static -o "$W/schreibtempo" tools/kern-test/schreibtempo.c
+mcopy -o -i "$W/esp.img" "$TOOL" "$W/schreibtempo" ::/bin/
 cat > "$W/arbeit.sh" <<'EOS'
 b=/bin/busybox
 cd /data
@@ -43,6 +44,7 @@ cat > "$W/lesen.sh" <<'EOS'
 b=/bin/busybox
 for f in $($b find /data -type f); do $b cat $f > /dev/null || echo "NICHT LESBAR $f"; done
 $b dd if=/dev/zero of=/data/danach bs=4096 count=50 conv=fsync 2>/dev/null && echo DANACH-GESCHRIEBEN
+/bin/schreibtempo neu /data
 $b cat /proc/ultar/integritaet
 EOS
 mcopy -o -i "$W/esp.img" "$W/arbeit.sh" "$W/lesen.sh" ::/bin/
@@ -64,6 +66,9 @@ for n in 1 2; do
     timeout 400 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "%120" "/bin/busybox sh /bin/lesen.sh" > "$W/log2" 2>&1 || true
   grep -aq "^manipuliert 0" "$W/log2" && grep -aq "^DANACH-GESCHRIEBEN" "$W/log2" && ! grep -aq "^NICHT LESBAR" "$W/log2" \
     || { echo "FAIL  start $n after the power cut"; tail -20 "$W/log2"; fail=1; }
+  f=$(tr -d '\r' < "$W/log2" | sed -n 's/^TEMPO flush4k \([0-9.]*\) .*/\1/p')
+  if awk "BEGIN { exit !(\"$f\" != \"\" && $f + 0 >= 1.9 && $f + 0 < 2.5) }"; then echo "ok    start $n: $f flushes per new file with fsync"
+  else echo "FAIL  start $n: ${f:-no} flushes per new file with fsync (two: before and after the commit block)"; fail=1; fi
 done
 cat "$W/log1" "$W/log2" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || exit 1

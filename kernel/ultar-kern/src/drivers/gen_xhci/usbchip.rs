@@ -184,7 +184,7 @@ impl NetDev for Karte {
         let rufe = self.rufe;
         if let Some(hc) = controllers().as_mut().and_then(|all| all.iter_mut().find(|h| h.index == self.hc_index)) {
             let nachsehen = self.nic(|n| {
-                let ohne = n.meldung.is_none() && rufe % OHNE_MELDUNG == 0;
+                let ohne = n.meldung.is_none() && rufe.is_multiple_of(OHNE_MELDUNG);
                 core::mem::take(&mut n.nachsehen) || ohne
             });
             if nachsehen == Some(true) {

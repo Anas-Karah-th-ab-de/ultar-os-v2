@@ -99,7 +99,7 @@ impl Editor {
         let name = self.doc.name().unwrap_or_default();
         match self.doc.save() {
             Ok(()) => {
-                self.message = Some(Label::key_with("editor.saved", &[("name", &name)]));
+                self.message = Some(Label::key_seen("editor.saved", &[("name", &name)]));
                 self.titled()?;
                 self.status()?;
                 self.go_on(then)
@@ -137,7 +137,7 @@ impl Editor {
         match self.doc.save_copy() {
             Ok(()) => {
                 let copy = self.doc.name().unwrap_or_default();
-                let said = Label::key_with("editor.outside.copied", &[("name", &copy)]);
+                let said = Label::key_seen("editor.outside.copied", &[("name", &copy)]);
                 self.message = Some(said);
                 self.titled()?;
                 self.rebuild()?;
@@ -165,7 +165,7 @@ impl Editor {
         match result {
             Ok(()) => {
                 let shown = self.doc.name().unwrap_or_default();
-                self.message = Some(Label::key_with("editor.saved", &[("name", &shown)]));
+                self.message = Some(Label::key_seen("editor.saved", &[("name", &shown)]));
                 self.titled()?;
                 self.rebuild()?;
                 self.go_on(then)

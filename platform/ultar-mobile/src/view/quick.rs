@@ -92,7 +92,7 @@ fn state(m: &Mobile, t: Toggle) -> Label {
     }
     let on = m.quick.is_on(t);
     match (t, on, &m.quick.network) {
-        (Toggle::Wifi, true, Some(net)) => Label::data(net),
+        (Toggle::Wifi, true, Some(net)) => Label::name(net),
         (Toggle::Wifi, true, None) => Label::key("mobile.qs.not_connected"),
         (_, true, _) => Label::key("mobile.qs.on"),
         (_, false, _) => Label::key("mobile.qs.off"),

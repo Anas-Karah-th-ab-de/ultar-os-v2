@@ -70,7 +70,7 @@ fn tiles_page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError>
 fn add_tile(view: &mut View, row: NodeId, tile: &Tile, svc: &Services) -> Result<(), UiError> {
     let state = match (tile.avail, quick::tile_data(tile, svc)) {
         (Avail::Disabled(reason), _) => Label::key(quick::short_reason(reason)),
-        (Avail::Ready, Some(data)) => Label::data(&data),
+        (Avail::Ready, Some(data)) => Label::name(&data),
         (Avail::Ready, None) => Label::key(tile.detail),
     };
     let name = Label::key(tile.id.name_key());

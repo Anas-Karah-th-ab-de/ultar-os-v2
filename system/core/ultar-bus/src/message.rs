@@ -95,12 +95,20 @@ pub fn decode_versioned<T: Message>(version: u16, payload: &[u8]) -> Result<T, B
 /// One argument of a translatable text.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum TextArg {
-    /// Text inserted verbatim (names, numbers typed by a user, file names).
+    /// Text inserted verbatim (names – [`TextArg::name`] –, numbers typed by a user).
     Verbatim(String),
     /// A number the renderer formats for the user's locale.
     Number(i64),
     /// Another i18n key that is translated before it is inserted.
     Key(String),
+}
+
+impl TextArg {
+    /// The name of a file, a drive, a device, a person: whoever chose it does not decide how the
+    /// sentence is read in which it stands ([`ultar_i18n::plain_name`]).
+    pub fn name(name: &str) -> Self {
+        Self::Verbatim(ultar_i18n::plain_name(name).into_owned())
+    }
 }
 
 /// A user-visible string as i18n key plus arguments – never finished text.
@@ -162,6 +170,14 @@ mod tests {
                 found: 5
             })
         ));
+    }
+
+    #[test]
+    fn a_name_in_a_text_hides_nothing() {
+        let verbatim = |name: &str| TextArg::Verbatim(name.to_owned());
+        let strange = TextArg::name("K\u{202E}CITS\u{200B}\u{7}");
+        assert_eq!(strange, verbatim("K\u{FFFD}CITS\u{FFFD}\u{FFFD}"));
+        assert_eq!(TextArg::name("هاتف أحمد"), verbatim("هاتف أحمد"));
     }
 
     #[test]

@@ -77,7 +77,7 @@ pub fn incoming(note: &NoteRemote, locked: bool) -> Option<Post> {
     if locked && note.hide_on_locked {
         return None;
     }
-    let from = TextArg::Verbatim(cut(&note.from_name, MAX_TITLE));
+    let from = TextArg::name(&cut(&note.from_name, MAX_TITLE));
     let (title, body) = if locked {
         (text_of("desk.note.mirror.locked", vec![from]), Body::Empty)
     } else {

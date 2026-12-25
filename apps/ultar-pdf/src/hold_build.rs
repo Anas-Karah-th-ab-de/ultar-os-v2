@@ -34,7 +34,7 @@ impl App {
     fn held_label(&self, id: FieldId, what: What) -> Label {
         let marks = &self.doc.marks;
         let named = |name: Option<&String>, key: &str| match name.filter(|n| !n.is_empty()) {
-            Some(n) => Label::data(n),
+            Some(n) => Label::name(n),
             None => Label::key(key),
         };
         match what {

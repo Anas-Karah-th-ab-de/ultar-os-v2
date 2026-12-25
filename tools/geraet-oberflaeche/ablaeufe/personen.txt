@@ -47,9 +47,17 @@ root rm -rf /data/ultar/appdata/backup /media/*/Ultar-Backup*; rm -f /media/*/pe
 app backup
 foto anfang
 klick =Sicherung einrichten
+# (die Felder stehen erst im großen Fenster auf dem Bildschirm)
+taste super+hoch
+warte Was gesichert wird :: 60
+# der Stick steht unter seinem Namen da (#-1: nicht das Symbol auf dem Schreibtisch), keine Startpartition und keine Platte von Ubuntu
+klick =ULTAR-PRUEF #-1
+fehlt nvme0n1
+fehlt usb0-
+fehlt Festplatte
+foto laufwerk
+rolle 0.5 0.6 5
 warte Passphrase wiederholen :: 60
-# die letzte Partition des Sticks ist die große; ihr Name steht über der Größe
-klick frei #-1
 klick =Passphrase @0,30
 text Birnen im Mai 2026
 klick Passphrase wiederholen @0,30

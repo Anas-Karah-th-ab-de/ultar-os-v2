@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- KM Code Craft · Ultar OS – test app of tools/kern-test/android-kern.sh: its name and its text stand in its resources, in
+     three languages; its window must carry the name in the language of the device (OFFEN-PLAN 2.23). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="tech.codecraft.ultar.sprachprobe"
+    android:versionCode="1"
+    android:versionName="1.0">
+    <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="33" />
+    <application android:label="@string/name">
+        <activity android:name=".Main" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

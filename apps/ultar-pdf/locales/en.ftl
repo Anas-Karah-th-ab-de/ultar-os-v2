@@ -15,6 +15,7 @@ pdf.fit_page = Fit page
 pdf.rotate = Rotate
 pdf.page.field = Page number
 pdf.page.count = of {pages}
+pdf.page.failed = This page cannot be shown
 pdf.panel.pages = Pages
 pdf.panel.outline = Outline
 pdf.search = Search

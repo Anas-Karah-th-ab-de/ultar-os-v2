@@ -33,7 +33,7 @@ const HIDDEN: u32 = 2 | 32;
 const LOCKED: u32 = 64 | 128;
 
 /// What kind of field the reader can fill.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FieldKind {
     Text,
     Check,
@@ -44,7 +44,7 @@ pub enum FieldKind {
 }
 
 /// One option of a [`FieldKind::Choice`] field.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FieldOption {
     /// What the file keeps as the field's value.
     pub value: String,
@@ -53,7 +53,7 @@ pub struct FieldOption {
 }
 
 /// A form field on a page.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FormField {
     pub id: FieldId,
     pub page: usize,
@@ -77,7 +77,7 @@ pub struct FormField {
 }
 
 /// A note (`/Text` annotation) on a page: where its icon is and what it says.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NoteMark {
     /// Its object (`None`: written into the page itself, or locked – it stays).
     pub id: Option<FieldId>,
@@ -87,7 +87,7 @@ pub struct NoteMark {
 }
 
 /// The fields and notes of a document.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PageMarks {
     pub fields: Vec<FormField>,
     pub notes: Vec<NoteMark>,

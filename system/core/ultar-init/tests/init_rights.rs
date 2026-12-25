@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use ultar_init::spec::{ServiceSpec, ALL_RIGHTS, RIGHT_NAMES};
 
 /// Init's set: every right with who needs it.
-const INIT_RIGHTS: [(&str, &str); 18] = [
+const INIT_RIGHTS: [(&str, &str); 19] = [
     ("mount", "init mounts the start's file systems (boot.rs); launcher, foreign and volumed keep it"),
     ("net_admin", "netd (addresses, firewall state) and btd keep it"),
     ("kill_any", "the launcher keeps it to end apps that run as other users"),
@@ -30,6 +30,7 @@ const INIT_RIGHTS: [(&str, &str); 18] = [
     ("device_nodes", "seat keeps it for the input and display nodes"),
     ("device_handle", "zufallsquelle, netztreiber, usbtreiber, tontreiber and anzeigetreiber keep it to drive their PCI device from user mode (svcdev/pci.rs)"),
     ("device_consent", "devd keeps it to pass on which USB4 devices a person allowed PCIe"),
+    ("late_files", "foreign keeps it for the cell that unpacks a Linux area into linux.new"),
 ];
 
 /// What init does with its rights itself, beside handing them on. Not `load_driver`: the kernel

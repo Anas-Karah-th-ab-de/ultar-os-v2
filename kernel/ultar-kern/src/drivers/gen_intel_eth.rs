@@ -231,7 +231,7 @@ impl NetDev for Nic {
     }
     fn speed_mbit(&self) -> Option<u32> {
         let s = r(self.mmio, STATUS);
-        (s & 2 != 0).then(|| match (s >> 6) & 3 {
+        (s & 2 != 0).then_some(match (s >> 6) & 3 {
             0 => 10,
             1 => 100,
             _ => 1000,

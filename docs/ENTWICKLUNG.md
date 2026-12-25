@@ -1,6 +1,6 @@
 # Entwicklung
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Menschen wie KI-Agenten
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Menschen wie KI-Agenten
 
 ## In zehn Minuten arbeitsfähig
 
@@ -17,6 +17,8 @@ Für den Kern zusätzlich:
 ```bash
 sudo apt install rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools
 tools/kern-test/ci.sh                          # Kern bauen, in QEMU starten, prüfen
+rustup component add rust-src                  # einmal, für den nächsten Schritt
+tools/ci/kern-clippy.sh                        # Clippy für Kern, Lader und Treiberkisten
 ```
 
 Ein Abbild für eine virtuelle Maschine baut `tools/vm/make-vmware.sh`.
@@ -39,6 +41,7 @@ Außer der Markierungszeile pusht niemand ohne Auftrag des Inhabers.
 |---|---|
 | Abhängigkeiten nur nach unten | `ultar-check layers` |
 | Kein Text im Code; Texte über Sprachschlüssel, Arabisch zuerst | `ultar-check text`, i18n-Prüfung |
+| Deutsche Texte sagen „du“, klein geschrieben, nie „Sie“ oder „Ihr“, auch nicht als Fürwort am Satzanfang. Die Website sagt „Sie“, Ultar Office bisher auch | i18n-Prüfung (`ultar-i18n-check`), Tests für Handbuch und Store-Texte |
 | Keine Abstürze durch `unwrap` oder `expect` außerhalb von Tests | `ultar-check unwrap` |
 | `unsafe` nur mit `// SAFETY:` und Begründung | `ultar-check` |
 | Dateien höchstens 600 Zeilen, Warnung ab 400 | `ultar-check size` |
@@ -58,8 +61,8 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 | Job in `.github/workflows/ci.yml` | Prüft |
 |---|---|
 | `gate` | Format, Regeln, Dokumente, Sperren der Veröffentlichung; läuft immer |
-| `test` | Clippy (den Kern noch nicht, OFFEN-PLAN 7.36), Tests, Sprachkataloge |
-| `own-crates` | Teile außerhalb des Arbeitsbereichs: Konto-Server, Browserkern, Paketbauer, Dienst der Sprachmodelle |
+| `test` | Clippy, auch für Kern, Lader und Treiberkisten (`tools/ci/kern-clippy.sh`); Tests, Sprachkataloge |
+| `own-crates` | Teile außerhalb des Arbeitsbereichs, mit Clippy (`tools/ci/eigene-kisten.sh`): Konto-Server, Browserkern, Paketbauer; dazu der Dienst der Sprachmodelle |
 | `kernel`, `kernel-teile` | Kern in QEMU: Treiber, Rechte, Zellen, Startkette, Angriffe |
 | `installer` | grafische Installation von Anfang bis Ende |
 | `vmware-input` | Abbild mit nachgebildeter Eingabe bedienen |
@@ -68,7 +71,7 @@ Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
 | `supply-chain`, `sign-chain-staging` | Lizenzen, Meldungen, SBOM; Signierkette mit Wegwerfschlüsseln |
 | `static-aarch64` | statischer Bau für ARM |
 | `reproducible`, `reproducible-image` | bitgleiche Bauten |
-| `fuzz` | Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
+| `fuzz` | Clippy des Fuzz-Projekts, Zufallseingaben gegen Parser, 19 Ziele (`tools/fuzz`); nachts länger, gefundene Eingaben laufen danach immer mit |
 
 Weitere Workflows: `stabilitaet.yml` (nachts fünf Wiederholungen), `gegenprobe.yml` (sonntags: jedes Tor des Kerns muss auf einen
 eingebauten Fehler rot werden), `android-kern.yml` (von Hand: Android-App auf dem Kern in QEMU), `ui-budgets.yml` (Bildzeiten),

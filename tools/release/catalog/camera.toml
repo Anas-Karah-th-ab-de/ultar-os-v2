@@ -39,10 +39,10 @@ id = "camera"
 [app.permissions.reason]
 ar = "يعرض صورة الكاميرا بعد إذنك في نافذة النظام"
 en = "Shows the camera's picture after you allow it in the system dialog"
-de = "Zeigt das Bild der Kamera, nachdem Sie es im Systemdialog erlaubt haben"
+de = "Zeigt das Bild der Kamera, nachdem du es im Systemdialog erlaubt hast"
 [[app.permissions]]
 id = "microphone"
 [app.permissions.reason]
 ar = "يسجّل صوت الفيديو فقط بعد إذنك في نافذة النظام؛ بدونه يُسجَّل الفيديو بلا صوت"
 en = "Records the sound of a video only after you allow it in the system dialog; without that the video is silent"
-de = "Nimmt den Ton eines Videos nur auf, nachdem Sie es im Systemdialog erlaubt haben; sonst ohne Ton"
+de = "Nimmt den Ton eines Videos nur auf, nachdem du es im Systemdialog erlaubt hast; sonst ohne Ton"

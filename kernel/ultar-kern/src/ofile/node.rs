@@ -134,6 +134,13 @@ impl Node {
     }
 }
 
+/// Nobody has it open or mapped any more: who watches it hears that when its name is gone, too.
+impl Drop for Node {
+    fn drop(&mut self) {
+        crate::notify::node_gone(self);
+    }
+}
+
 type Table = Vec<(String, Weak<Node>)>;
 
 fn find(nodes: &Table, path: &str, dir: bool) -> Option<Arc<Node>> {

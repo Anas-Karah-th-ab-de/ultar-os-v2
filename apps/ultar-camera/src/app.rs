@@ -268,9 +268,9 @@ fn found(code: &Code) -> Label {
     match code.leads() {
         Leads::Pair(join) => Label::key_with("camera.pair.found", &[("code", &spaced(&join.code))]),
         Leads::Net(net) if net.joinable() => {
-            Label::key_with("camera.net.found", &[("name", &net.ssid)])
+            Label::key_seen("camera.net.found", &[("name", &net.ssid)])
         }
-        Leads::Net(net) => Label::key_with("camera.net.unsupported", &[("name", &net.ssid)]),
+        Leads::Net(net) => Label::key_seen("camera.net.unsupported", &[("name", &net.ssid)]),
         Leads::Web(_) | Leads::Nowhere => match bar_name(code.kind) {
             Some(kind) => {
                 let text = code.shown();
@@ -408,7 +408,7 @@ impl CameraApp {
             }
             Notice::Opening(host) => Label::key_with("camera.open.opening", &[("host", host)]),
             Notice::NotOpened => Label::key("camera.open.failed"),
-            Notice::Joining(name) => Label::key_with("camera.net.opening", &[("name", name)]),
+            Notice::Joining(name) => Label::key_seen("camera.net.opening", &[("name", name)]),
             Notice::NoSwitch => Label::key("camera.next.failed"),
             Notice::Recording(secs) => {
                 let time = format!("{:02}:{:02}", secs / 60, secs % 60);

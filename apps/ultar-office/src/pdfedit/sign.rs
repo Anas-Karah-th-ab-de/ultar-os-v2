@@ -14,6 +14,7 @@
 use super::raw;
 use super::sigfield;
 use super::{EditError, FieldId, Section, Tail};
+use crate::pdf::Whole;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef};
 use hayro::hayro_syntax::Pdf;
 use sha2::{Digest, Sha256};
@@ -46,8 +47,8 @@ pub struct Signing<'a> {
 
 /// Writes the signature update of `bytes` with an invisible field of its own on page `page`
 /// (from 0).
-pub fn prepare(
-    bytes: &Arc<Vec<u8>>,
+pub fn prepare<B: Whole>(
+    bytes: &Arc<B>,
     page: usize,
     who: &Signing<'_>,
 ) -> Result<Prepared, EditError> {
@@ -65,14 +66,14 @@ pub fn prepare(
     sec.object(ObjRef::new(field, 0), body.as_bytes());
     super::set_annots(&mut sec, &pdf, page, &[field], &[])?;
     acro_form(&mut sec, &pdf, &tail, Some(field))?;
-    close(bytes, &tail, sec)
+    close((**bytes).as_ref(), &tail, sec)
 }
 
 /// Writes the signature update of `bytes` into the document's empty signature field `field`.
 /// `look` is what the page shows there: content stream operators in the field's box (origin
 /// at its lower left, in points; see [`super::SignatureField::size`]).
-pub fn prepare_field(
-    bytes: &Arc<Vec<u8>>,
+pub fn prepare_field<B: Whole>(
+    bytes: &Arc<B>,
     field: FieldId,
     who: &Signing<'_>,
     look: &[u8],
@@ -83,7 +84,7 @@ pub fn prepare_field(
     sec.object(ObjRef::new(sig, 0), &signature_dict(who, &more));
     sigfield::fill(&mut sec, &pdf, field, sig, look)?;
     acro_form(&mut sec, &pdf, &tail, None)?;
-    close(bytes, &tail, sec)
+    close((**bytes).as_ref(), &tail, sec)
 }
 
 /// The new file: `bytes`, the section, its cross-reference, and the numbers of `/ByteRange`.
@@ -230,6 +231,21 @@ impl Prepared {
     /// The prepared file (the room still zeros).
     pub fn bytes(&self) -> &[u8] {
         &self.bytes
+    }
+
+    /// The file and its room, for [`Prepared::of`] in another process.
+    pub fn parts(self) -> (Vec<u8>, (usize, usize)) {
+        (self.bytes, self.hole)
+    }
+
+    /// The file `bytes` that was prepared in another process; `None`: there is no empty room
+    /// for a signature at `hole`.
+    pub fn of(bytes: Vec<u8>, hole: (usize, usize)) -> Option<Prepared> {
+        let (open, after) = hole;
+        let room = bytes.get(open..after)?.strip_prefix(b"<")?;
+        let room = room.strip_suffix(b">")?;
+        let empty = room.len() == 2 * SIG_SPACE && room.iter().all(|b| *b == b'0');
+        empty.then_some(Prepared { bytes, hole })
     }
 }
 

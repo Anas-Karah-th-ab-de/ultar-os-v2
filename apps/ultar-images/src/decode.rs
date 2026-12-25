@@ -7,10 +7,13 @@
 //! the file itself is not changed.
 
 use crate::place::ReadError;
+use image::DynamicImage;
 use std::borrow::Cow;
-use std::io::{Cursor, Read};
+use std::io::{self, Cursor, Read, Write};
+use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
+use ultar_apart::{Kept, Room};
 
 /// Largest picture file read.
 pub const MAX_FILE: u64 = 96 << 20;
@@ -18,6 +21,25 @@ pub const MAX_FILE: u64 = 96 << 20;
 pub const MAX_EDGE: u32 = 16_384;
 /// Most pixels of a picture (64 megapixels: 256 MiB as RGBA).
 pub const MAX_PIXELS: u64 = 64_000_000;
+
+/// Where pixels lie.
+enum Pixels {
+    /// They were made here.
+    Own(Vec<u8>),
+    /// The helper that read the file wrote them ([`crate::reader`]).
+    Kept(Kept),
+}
+
+impl Deref for Pixels {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Pixels::Own(bytes) => bytes,
+            Pixels::Kept(bytes) => bytes,
+        }
+    }
+}
 
 /// A decoded picture: straight-alpha RGBA, rows top to bottom. A part cut out of it
 /// ([`Picture::part`]) shares its pixels: cutting costs no memory, also with a large picture.
@@ -27,7 +49,7 @@ pub struct Picture {
     pub width: u32,
     /// Height in pixels.
     pub height: u32,
-    pixels: Arc<Vec<u8>>,
+    pixels: Arc<Pixels>,
     /// The byte its first pixel starts at, and the bytes from one row to the next.
     first: usize,
     across: usize,
@@ -54,10 +76,35 @@ impl Picture {
         (width > 0 && height > 0 && rgba.len() as u64 == len).then_some(Picture {
             width,
             height,
-            pixels: Arc::new(rgba),
+            pixels: Arc::new(Pixels::Own(rgba)),
             first: 0,
             across: width as usize * 4,
         })
+    }
+
+    /// The pictures of these widths and heights that a helper wrote into `room`, one after the
+    /// other; `None`: there cannot be such pictures, or not so many.
+    pub(crate) fn kept(sizes: &[(u32, u32)], room: Room) -> Option<Vec<Picture>> {
+        let mut firsts = Vec::new();
+        let mut all = 0usize;
+        for (width, height) in sizes {
+            let edges = 1..=MAX_EDGE;
+            if !edges.contains(width) || !edges.contains(height) {
+                return None;
+            }
+            firsts.push(all);
+            let long = u64::from(*width) * u64::from(*height) * 4;
+            all = all.checked_add(usize::try_from(long).ok()?)?;
+        }
+        let pixels = Arc::new(Pixels::Kept(room.keep(all).ok()?));
+        let picture = |((width, height), first): (&(u32, u32), usize)| Picture {
+            width: *width,
+            height: *height,
+            pixels: pixels.clone(),
+            first,
+            across: *width as usize * 4,
+        };
+        Some(sizes.iter().zip(firsts).map(picture).collect())
     }
 
     /// The pixel `x`, `y` (inside the picture): red, green, blue, opacity.
@@ -76,8 +123,9 @@ impl Picture {
 
     /// All its pixels, one row after the other.
     pub fn rgba(&self) -> Cow<'_, [u8]> {
-        if self.pixels.len() == self.width as usize * self.height as usize * 4 {
-            return Cow::Borrowed(&self.pixels);
+        if self.across == self.width as usize * 4 {
+            let long = self.across * self.height as usize;
+            return Cow::Borrowed(&self.pixels[self.first..self.first + long]);
         }
         Cow::Owned(self.rows().flatten().copied().collect())
     }
@@ -111,16 +159,42 @@ pub fn read_file(mut file: impl Read) -> Result<Vec<u8>, ReadError> {
     Ok(bytes)
 }
 
-/// Decodes a picture file, a drawing on the calling thread.
+/// Decodes a picture file.
 pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
-    decode_with(bytes, &crate::svg::decode)
+    let mut rgba = Vec::new();
+    let (width, height) = write_rgba(bytes, &mut rgba)?;
+    Picture::new(width, height, rgba).ok_or(ReadError::Damaged)
 }
 
-/// Decodes a picture file; `paint` paints it when it is a drawing.
-pub fn decode_with(
-    bytes: &[u8],
-    paint: &dyn Fn(&[u8]) -> Result<Picture, ReadError>,
-) -> Result<Picture, ReadError> {
+/// Rows of a picture made and written at once.
+const ROWS: u32 = 64;
+
+/// The pixels of `image` as RGBA, some rows at a time: a large picture is never there twice.
+fn write_rows(image: &DynamicImage, out: &mut impl Write) -> io::Result<()> {
+    let (width, height) = (image.width(), image.height());
+    match image {
+        DynamicImage::ImageRgba8(pixels) => out.write_all(pixels.as_raw()),
+        DynamicImage::ImageRgb8(pixels) => {
+            let some = width as usize * ROWS as usize;
+            let mut rows = vec![255; some * 4];
+            for from in pixels.as_raw().chunks(some * 3) {
+                for (to, rgb) in rows.chunks_exact_mut(4).zip(from.chunks_exact(3)) {
+                    to[..3].copy_from_slice(rgb);
+                }
+                out.write_all(&rows[..from.len() / 3 * 4])?;
+            }
+            Ok(())
+        }
+        // (greys, 16 bits for each colour)
+        _ => (0..height).step_by(ROWS as usize).try_for_each(|y| {
+            let rows = image.crop_imm(0, y, width, ROWS.min(height - y));
+            out.write_all(rows.into_rgba8().as_raw())
+        }),
+    }
+}
+
+/// Decodes a picture file and writes its pixels to `out` (RGBA, row by row); its size.
+pub(crate) fn write_rgba(bytes: &[u8], out: &mut impl Write) -> Result<(u32, u32), ReadError> {
     let reader = || {
         image::ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
@@ -128,7 +202,10 @@ pub fn decode_with(
     };
     if reader()?.format().is_none() {
         if crate::svg::is_drawing(bytes) {
-            return paint(bytes);
+            let drawing = crate::svg::decode(bytes)?;
+            let written = out.write_all(&drawing.rgba());
+            written.map_err(|_| ReadError::TooLarge)?;
+            return Ok((drawing.width, drawing.height));
         }
         return Err(ReadError::Unsupported);
     }
@@ -152,11 +229,10 @@ pub fn decode_with(
     // is shown as stored
     let orientation = image::ImageDecoder::orientation(&mut decoder)
         .unwrap_or(image::metadata::Orientation::NoTransforms);
-    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| error_of(&e))?;
+    let mut decoded = DynamicImage::from_decoder(decoder).map_err(|e| error_of(&e))?;
     decoded.apply_orientation(orientation);
-    let rgba = decoded.into_rgba8();
-    let (width, height) = rgba.dimensions();
-    Picture::new(width, height, rgba.into_raw()).ok_or(ReadError::Damaged)
+    write_rows(&decoded, out).map_err(|_| ReadError::TooLarge)?;
+    Ok((decoded.width(), decoded.height()))
 }
 
 /// Most bytes the pictures of an animation take together (as RGBA); a larger one stands still.

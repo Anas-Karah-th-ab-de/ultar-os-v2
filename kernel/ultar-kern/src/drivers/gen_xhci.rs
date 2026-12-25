@@ -259,7 +259,6 @@ static HC: Mutex<Vec<Hc>> = Mutex::new(Vec::new());
 pub fn hold() -> impl Sized {
     shared::all()
 }
-static NEXT_HC: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 impl Hc {
     /// The transfer ring of endpoint `dci` of `slot`; `None` once the device is gone (unplugged:
@@ -370,6 +369,7 @@ impl Hc {
     }
 
     /// Steuerübertragung auf Endpunkt 0
+    #[allow(clippy::too_many_arguments)] // the fields of a setup packet, in the order of the USB standard
     fn control(&mut self, slot: u32, rt: u8, req: u8, value: u16, index: u16, len: u16, buf: u64) -> Option<usize> {
         let setup = rt as u64 | (req as u64) << 8 | (value as u64) << 16 | (index as u64) << 32 | (len as u64) << 48;
         let input = rt & 0x80 != 0;
@@ -520,7 +520,7 @@ fn hid_chars(u: u8, shift: bool, altgr: bool, ctrl: bool) -> Vec<char> {
         55 => if shift { if de { ':' } else { '>' } } else { '.' },
         56 => if de { if shift { '_' } else { '-' } } else if shift { '?' } else { '/' },
         100 => if de { if altgr { '|' } else if shift { '>' } else { '<' } } else { '\\' },
-        79 | 80 | 81 | 82 => {
+        79..=82 => {
             v.extend(['\x1b', '[', ['C', 'D', 'B', 'A'][(u - 79) as usize]]);
             return v;
         }
@@ -715,7 +715,7 @@ fn set_up(hc: &mut Hc, lage: Lage, speed: u32, slot: u32) -> core::result::Resul
     let (vid, pid) = (u16::from_le_bytes([dd[8], dd[9]]), u16::from_le_bytes([dd[10], dd[11]]));
     // Konfigurationen lesen (USB-Netz in QEMU und manche Tether bieten zwei: RNDIS + CDC-ECM):
     // höchstens zwei, jede Kennung mit ihrem rohen Deskriptor und ihren Schnittstellen.
-    let num_cfg = (dd[17] as usize).max(1).min(2);
+    let num_cfg = (dd[17] as usize).clamp(1, 2);
     let mut configs: Vec<(u8, Vec<u8>, Vec<Desc>)> = Vec::new();
     for ci in 0..num_cfg {
         hc.control(slot, 0x80, 6, 0x0200 | ci as u16, 0, 9, buf).ok_or("Konfiguration fehlt")?;

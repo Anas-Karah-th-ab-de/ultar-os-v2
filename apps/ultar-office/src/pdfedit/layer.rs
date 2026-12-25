@@ -4,6 +4,7 @@
 
 use super::{begin, raw, EditError, Section, Tail};
 use crate::hidden::{self, HiddenLine};
+use crate::pdf::Whole;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, ObjectIdentifier};
 use hayro::hayro_syntax::Pdf;
@@ -13,8 +14,8 @@ use std::sync::Arc;
 const LEVELS: usize = 64;
 
 /// The document `bytes` with hidden text on some of its pages (from 0).
-pub fn lay_text(
-    bytes: &Arc<Vec<u8>>,
+pub fn lay_text<B: Whole>(
+    bytes: &Arc<B>,
     pages: &[(usize, Vec<HiddenLine>)],
 ) -> Result<Vec<u8>, EditError> {
     let (tail, pdf, mut sec) = begin(bytes)?;
@@ -25,7 +26,7 @@ pub fn lay_text(
     for (page, lines) in pages {
         lay(&mut sec, &pdf, *page, lines, font, opening)?;
     }
-    finish(bytes, sec, &tail)
+    finish((**bytes).as_ref(), sec, &tail)
 }
 
 /// The file with the section at its end.

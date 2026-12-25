@@ -327,7 +327,7 @@ fn announce(b: &Bound, i: usize, arg: u64) {
         "[pci-griff] {} -> /dev/ultar/{} ({}, treiberprozess, tonbruecke)",
         b.dev.id(),
         match (i, arg & ATTACH_NO_OUTPUT != 0) {
-            (HDA, _) => alloc::format!("pcm"),
+            (HDA, _) => String::from("pcm"),
             (_, false) => alloc::format!("pcm-usb{}", i - USB),
             _ => alloc::format!("mic-usb{}", i - USB),
         },

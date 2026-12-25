@@ -20,6 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
+use ultar_pdf::apart;
 use ultar_pdf::app::{App, Out};
 use ultar_pdf::edit_sign::{BusSigner, SignPort};
 use ultar_pdf::keys::{self, Context};
@@ -240,6 +241,13 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads a document, without rights
+    if std::env::args().nth(1).as_deref() == Some(apart::FLAG) {
+        return apart::serve();
+    }
+    if let Ok(own) = std::env::current_exe() {
+        apart::read_apart(own, apart::Times::USUAL);
+    }
     // the helper's door instead of the window (manifest `[service]`)
     if ultar_bus::doc_service::wanted() {
         let args = std::env::args().skip(1);
