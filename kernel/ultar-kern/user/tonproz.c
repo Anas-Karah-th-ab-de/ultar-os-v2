@@ -6,13 +6,15 @@
 //                     sound bridge; nobody else gets the controller meanwhile
 //   tonproz absturz   SIGKILL the driver: the node stays, without driver (/proc/ultar/pci-griffe),
 //                     opening it gives ENODEV, and the controller is free again
+//   tonproz liste <node> <key=value>…   /proc/ultar/ton says all of this about the sound node, to a
+//                     program with the right `sound` only
 //   tonproz anzeige-warte [WxH]   wait until the display driver (ultar-anzeigetreiber) shows WxH (or
 //                     any mode) and has sent pictures over the display bridge
 //   tonproz anzeige-absturz   the same as absturz for the display driver (ultar-anzeigetreiber): its picture
 //                     memory stays without driver, the device is free again
 //
-// Verdict lines: "TONPROZ-WARTE: ALLES OK" / "TONPROZ-ABSTURZ: ALLES OK" / "TONPROZ-ANZEIGE-WARTE: ALLES OK" /
-// "TONPROZ-ANZEIGE: ALLES OK".
+// Verdict lines: "TONPROZ-WARTE: ALLES OK" / "TONPROZ-ABSTURZ: ALLES OK" / "TONPROZ-LISTE: ALLES OK" /
+// "TONPROZ-ANZEIGE-WARTE: ALLES OK" / "TONPROZ-ANZEIGE: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -21,6 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 static int fails;
@@ -86,6 +89,39 @@ static long second_bind(void) {
     return w == 0 ? r : -2000;
 }
 
+#define LISTE "/proc/ultar/ton"
+#define PR_RIGHTS_DROP 0x554c5201UL
+#define R_SOUND (1UL << 12)
+
+/* What the kernel says of the node argv[0], line by line; then the same question without the right. */
+static int liste(int argc, char **argv) {
+    static char b[8192];
+    char head[64];
+    int n = readf(LISTE, b, sizeof b);
+    CHECK(n > 0, LISTE " can be read (%d bytes)", n);
+    snprintf(head, sizeof head, "[%s]\n", argv[0]);
+    char *at = n > 0 ? strstr(b, head) : NULL;
+    CHECK(at, "it has the node %s", argv[0]);
+    char *end = at ? strstr(at + 1, "\n[") : NULL;
+    if (end) end[1] = 0;
+    for (int i = 1; i < argc; i++) {
+        char line[200];
+        snprintf(line, sizeof line, "\n%s\n", argv[i]);
+        CHECK(at && strstr(at, line), "%s: %s", argv[0], argv[i]);
+    }
+    pid_t p = fork();
+    if (p == 0) {
+        long dropped = syscall(SYS_prctl, PR_RIGHTS_DROP, R_SOUND, 0, 0, 0);
+        int fd = open(LISTE, O_RDONLY);
+        _exit(dropped == 0 && fd < 0 && errno == ENOENT ? 0 : 1);
+    }
+    int st = -1;
+    waitpid(p, &st, 0);
+    CHECK(p > 0 && st == 0, "without the right `sound` there is no such file");
+    printf(fails ? "TONPROZ-LISTE: %d FEHLER\n" : "TONPROZ-LISTE: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 2 && !strcmp(argv[1], "warte")) {
@@ -119,6 +155,7 @@ int main(int argc, char **argv) {
         printf(fails ? "TONPROZ-ABSTURZ: %d FEHLER\n" : "TONPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
+    if (argc >= 3 && !strcmp(argv[1], "liste")) return liste(argc - 2, argv + 2);
     if (argc >= 2 && !strcmp(argv[1], "anzeige-warte")) {
         /* the display driver shows the mode argv[2] (or any) and has sent a picture */
         char want[64], b[1024];
@@ -148,6 +185,6 @@ int main(int argc, char **argv) {
         printf(fails ? "TONPROZ-ANZEIGE: %d FEHLER\n" : "TONPROZ-ANZEIGE: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "tonproz warte | absturz | anzeige-absturz\n");
+    fprintf(stderr, "tonproz warte | absturz | liste <node> | anzeige-absturz\n");
     return 2;
 }

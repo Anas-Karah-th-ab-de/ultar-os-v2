@@ -7,8 +7,9 @@ use ultar_i18n::{Lang, Part, Translator};
 use ultar_ui::widgets::Label;
 
 /// The parts whose texts the app shows: its own and those of the services (settingsd, devd,
-/// accountd, update, the test mode, the helper). Arabic and English are built in (an app's cell sees no service catalog
-/// folder, and a page must never show a raw key); other languages come from their packs.
+/// accountd, update, the test mode, the helper). Arabic and English are built in (an app's cell
+/// sees no service catalog folder, and a page must never show a raw key); other languages come
+/// from their packs.
 pub const PARTS: [Part; 7] = [
     ultar_i18n::part!(),
     ultar_i18n::part!(

@@ -36,8 +36,8 @@ subscribe = ["session.state", "settings.person", "account.removed", "llm.state",
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llm.complete_stream", "llmcloud.complete",
-        "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off", "settings.get", "settings.set",
-        "settings.list"]
+        "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off",
+        "settings.get", "settings.set", "settings.list"]
 
 [[rule]]
 identity = "system.stand_in"

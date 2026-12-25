@@ -49,7 +49,7 @@ fn do_it_on_the_card_over_the_desktop_reaches_the_helper() {
     let button = do_it(&mut w);
     w.picture("suggestion-card.png");
     w.click(button);
-    assert_eq!(w.told.recv_timeout(LIMIT).unwrap(), (7, true));
+    assert_eq!(w.told(), (7, true));
     w.until("the card away", |w| cards(w) == 0);
 }
 
@@ -64,7 +64,7 @@ fn do_it_in_the_list_behind_the_clock_reaches_the_helper_when_the_card_is_gone()
     assert!(w.golden().is_empty());
     w.click(over_the_desktop);
     w.pump(500);
-    assert!(w.told.try_recv().is_err(), "nobody clicked a button");
+    assert!(!w.was_told(), "nobody clicked a button");
     // it waits in the list, with its buttons, and only there
     w.chord(LIST.0, LIST.1);
     w.until("the list", |w| w.seen.lock().unwrap().0 == Open::Calendar);
@@ -73,7 +73,7 @@ fn do_it_in_the_list_behind_the_clock_reaches_the_helper_when_the_card_is_gone()
     let apart = (button.1 - over_the_desktop.1).abs();
     assert!(apart > 100.0, "{button:?} {over_the_desktop:?}");
     w.click(button);
-    assert_eq!(w.told.recv_timeout(LIMIT).unwrap(), (7, true));
+    assert_eq!(w.told(), (7, true));
     w.pump(500);
     assert!(w.golden().is_empty(), "the card is still in the list");
 }

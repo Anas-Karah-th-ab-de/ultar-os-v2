@@ -8,7 +8,9 @@
 //!   of an HDA codec speak;
 //! * [`digital`]: the codec's side – which pin, which converter, what they are told so that a stream reaches the
 //!   monitor, and how it is let go of. Generic over [`digital::Codec`] (one verb, one answer): the kernel driver
-//!   `gen-hda` asks a real codec, the tests one made of memory that also answers wrongly.
+//!   `gen-hda` asks a real codec, the tests one made of memory that also answers wrongly;
+//! * [`pins`]: what the built-in codec has behind a pin (speakers, a socket), for the name a person reads. The sound
+//!   driver process (`ultar-tontreiber`) reads it with the same code.
 //!
 //! Sources: Intel's High Definition Audio Specification 1.0a with its HDMI and DisplayPort additions (open), CTA-861
 //! (audio blocks of an EDID). No GPL code was read for it.
@@ -24,3 +26,4 @@ extern crate alloc;
 
 pub mod digital;
 pub mod eld;
+pub mod pins;

@@ -18,8 +18,8 @@ use ultar_ui::widgets::Tone;
 /// not list them).
 pub fn load(state: &mut State, ports: &mut Ports) {
     let sound = &mut state.status.sound;
-    sound.outputs = ports.status.devices(false).ok();
-    sound.inputs = ports.status.devices(true).ok();
+    sound.outputs = ports.status.sound_outputs().ok();
+    sound.inputs = ports.status.microphones().ok();
     sound.apps = ports.status.app_streams().ok();
     sound.routes = ports.status.sound_routes().ok();
 }
@@ -28,11 +28,14 @@ pub fn load(state: &mut State, ports: &mut Ports) {
 /// page is open (what the service does not answer now stays as it was).
 pub fn follow(state: &mut State, ports: &mut Ports) {
     let sound = &mut state.status.sound;
-    if let Ok(outputs) = ports.status.devices(false) {
+    if let Ok(outputs) = ports.status.sound_outputs() {
         sound.outputs = Some(outputs);
     }
-    if let Ok(inputs) = ports.status.devices(true) {
+    if let Ok(inputs) = ports.status.microphones() {
         sound.inputs = Some(inputs);
+    }
+    if let Ok(routes) = ports.status.sound_routes() {
+        sound.routes = Some(routes);
     }
     if let Ok(apps) = ports.status.app_streams() {
         sound.apps = Some(apps);
@@ -43,7 +46,8 @@ pub fn follow(state: &mut State, ports: &mut Ports) {
 fn route(sound: &SoundView, act: Act, i: usize) -> Option<AudioCall> {
     let routes = sound.routes.clone().unwrap_or_default();
     let outputs = sound.outputs.as_deref().unwrap_or_default();
-    let inputs = sound.inputs.as_deref().unwrap_or_default();
+    let inputs = sound.inputs.as_ref();
+    let inputs = inputs.map_or(&[][..], |r| r.inputs.as_slice());
     Some(match act {
         Act::SoundCallOutput => {
             let output = picked(outputs, routes.call_output.as_deref(), i);
@@ -92,13 +96,14 @@ pub fn owns(act: Act) -> bool {
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     use ActionKind::{Selected, Toggled, ValueChanged};
     let sound = &c.state.status.sound;
+    let mics = sound.inputs.as_ref();
     let call = match (act, kind) {
         (Act::SoundOutput, Selected(i)) => match sound.outputs.as_ref().and_then(|o| o.get(i)) {
             Some(o) => AudioCall::Output(o.id.clone()),
             None => return Outcome::default(),
         },
         (Act::SoundInput, Selected(0)) => AudioCall::Input(String::new()),
-        (Act::SoundInput, Selected(i)) => match sound.inputs.as_ref().and_then(|o| o.get(i - 1)) {
+        (Act::SoundInput, Selected(i)) => match mics.and_then(|r| r.inputs.get(i - 1)) {
             Some(o) => AudioCall::Input(o.id.clone()),
             None => return Outcome::default(),
         },

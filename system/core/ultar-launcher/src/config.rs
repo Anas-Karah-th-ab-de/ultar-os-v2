@@ -109,6 +109,7 @@ struct RawAppPaths {
     ident_secret: Option<String>,
     image_keys: Option<String>,
     image_apps: Option<String>,
+    name_servers: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -149,6 +150,7 @@ impl RawPaths {
                     .unwrap_or_else(crate::ident::default_secret),
                 image_keys: optional("image_keys", self.apps.image_keys)?,
                 image_apps: optional("image_apps", self.apps.image_apps)?,
+                names: optional("name_servers", self.apps.name_servers)?,
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -240,6 +242,10 @@ pub struct AppPaths {
     pub image_keys: Option<PathBuf>,
     /// The image's app directory (`image_apps`, `/usr/lib/ultar/apps`): see `image_keys`.
     pub image_apps: Option<PathBuf>,
+    /// The folder where the network service keeps `resolv.conf` (`name_servers`; `ultar-netd
+    /// --run`), bound read-only in the cell of a native app granted the network: it asks the
+    /// servers of the network the device is in now. `None`: it gets a copy at its start.
+    pub names: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).

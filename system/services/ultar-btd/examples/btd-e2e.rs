@@ -10,8 +10,9 @@
 //! LE advertising reports and a scan response): `bluetooth.state` follows the devices
 //! while the scan runs (`found`, `devices_revision`), `bluetooth.devices` lists each one
 //! once with its name and latest signal, and the desktop's Bluetooth page (the quick
-//! settings, built from what the bus said) shows them. Last line: `BT: ALLES OK` or
-//! `BT: FEHLER <what>`.
+//! settings, built from what the bus said) shows them. At rest btd sleeps (its wake-ups,
+//! OFFEN-PLAN 4.2b), and `bluetooth.set` switches it off – the node is free – and on again.
+//! Last line: `BT: ALLES OK` or `BT: FEHLER <what>`.
 //!
 //! ```text
 //! btd-e2e --bin DIR --work DIR
@@ -24,9 +25,10 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use ultar_btd::runner::Uinput;
 use ultar_btd::stack::hid::{InputEvent, InputKind, InputSink};
-use ultar_bus::messages::bluetooth::{BluetoothState, BtOutcome, Device, Devices, Scan};
+use ultar_bus::messages::bluetooth::{BluetoothState, BtOutcome, Device, Devices, Scan, Set};
 use ultar_bus::messages::init::{ServiceState, Status};
-use ultar_bus::{Client, ClientOptions};
+use ultar_bus::{Client, ClientOptions, TypedSubscription};
+use ultar_hal_linux::bluetooth::{ultar_nodes, RawNode};
 
 macro_rules! shipped {
     ($name:literal) => {
@@ -58,6 +60,21 @@ fn wait<T>(what: &str, mut f: impl FnMut() -> Option<T>) -> Result<T, String> {
         }
         std::thread::sleep(Duration::from_millis(200));
     }
+}
+
+/// The newest state the service published, once it `fits`.
+fn state_is(
+    states: &TypedSubscription<BluetoothState>,
+    what: &str,
+    fits: impl Fn(&BluetoothState) -> bool,
+) -> Result<BluetoothState, String> {
+    wait(what, || {
+        let mut last = None;
+        while let Ok(Some(v)) = states.try_recv() {
+            last = Some(v);
+        }
+        last.filter(&fits)
+    })
 }
 
 struct Run {
@@ -182,6 +199,60 @@ fn input_through_btd_sink(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// How often `ultar-btd` was woken since it started: the counter `geraet-treiber.sh` reads on the
+/// device.
+fn wakes(root: &Path) -> Result<u64, String> {
+    let table = std::fs::read_to_string(root.join("proc/ultar/rechenzeit"))
+        .map_err(|e| format!("wake-ups: {e}"))?;
+    let of = |line: &str| {
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let named = words.get(7) == Some(&"ultar-btd");
+        named.then(|| words[4].parse::<u64>().ok()).flatten()
+    };
+    let all: Vec<u64> = table.lines().filter_map(of).collect();
+    match all.is_empty() {
+        true => Err("wake-ups: ultar-btd is not listed".into()),
+        false => Ok(all.iter().sum()),
+    }
+}
+
+/// While nobody wants anything the service sleeps (OFFEN-PLAN 4.2b: 1324 wake-ups in 60 s on the
+/// device, 25.12.2026).
+fn rests(root: &Path) -> Result<(), String> {
+    const REST: Duration = Duration::from_secs(20);
+    std::thread::sleep(Duration::from_secs(2));
+    let before = wakes(root)?;
+    std::thread::sleep(REST);
+    let woken = wakes(root)? - before;
+    if woken > REST.as_secs() {
+        return Err(format!("{woken} wake-ups in {REST:?} at rest"));
+    }
+    println!("BT: at rest: {woken} wake-ups in {REST:?}");
+    Ok(())
+}
+
+/// The Ultar kernel has no radio switches: btd is the switch. Off, it lets the controller go; on,
+/// it sets it up again.
+fn switch_through_btd(
+    shell: &Client,
+    states: &TypedSubscription<BluetoothState>,
+    node: &Path,
+) -> Result<(), String> {
+    let set = |on| match shell.call(&Set { on }, Duration::from_secs(5)) {
+        Ok(r) if r.outcome == BtOutcome::Done => Ok(()),
+        other => Err(format!("bluetooth.set {on}: {other:?}")),
+    };
+    set(false)?;
+    let off = |s: &BluetoothState| s.present && !s.on && !s.devices_supported;
+    state_is(states, "switched off", off)?;
+    drop(wait("the node free", || RawNode::open(node).ok())?);
+    set(true)?;
+    let on = |s: &BluetoothState| s.present && s.on && s.devices_supported;
+    state_is(states, "switched on", on)?;
+    println!("BT: switch: off ({node:?} free) and on again");
+    Ok(())
+}
+
 /// What the scan must find: (id, name, LE, last RSSI).
 const FOUND: [(&str, &str, bool, i8); 4] = [
     ("11:22:33:44:55:A1", "Telefon A", false, -72),
@@ -192,8 +263,8 @@ const FOUND: [(&str, &str, bool, i8); 4] = [
 
 /// A scan through the service: found devices while it runs, each once, named, latest signal.
 fn scan_through_btd(
-    shell: &ultar_bus::Client,
-    sub: &ultar_bus::TypedSubscription<BluetoothState>,
+    shell: &Client,
+    states: &TypedSubscription<BluetoothState>,
 ) -> Result<(BluetoothState, Vec<Device>), String> {
     let reply = shell
         .call(&Scan { on: true }, Duration::from_secs(5))
@@ -202,12 +273,8 @@ fn scan_through_btd(
         return Err(format!("bluetooth.scan {:?}", reply.outcome));
     }
     // published while the scan runs: scanning, all found
-    let live = wait("found devices published while scanning", || {
-        let mut last = None;
-        while let Ok(Some(v)) = sub.try_recv() {
-            last = Some(v);
-        }
-        last.filter(|s| s.scanning && usize::from(s.found) == FOUND.len())
+    let live = state_is(states, "found devices published while scanning", |s| {
+        s.scanning && usize::from(s.found) == FOUND.len()
     })?;
     let mut last_list = Vec::new();
     let list = wait("the devices with names and latest signal", || {
@@ -295,31 +362,29 @@ fn test(run: &Run) -> Result<(), String> {
             .map(|s| s.1);
         println!("BT: services running, btd as uid {btd_uid:?}");
         let shell = run.client("run/bus/system.shell.sock")?;
-        let sub = shell
+        let states = shell
             .subscribe::<BluetoothState>()
             .map_err(|e| format!("subscribe {e}"))?;
-        let state = wait("controller set up by btd", || {
-            let mut last = None;
-            while let Ok(Some(v)) = sub.try_recv() {
-                last = Some(v);
-            }
-            last.filter(|s| s.present && s.devices_supported)
+        let state = state_is(&states, "controller set up by btd", |s| {
+            s.present && s.devices_supported
         })?;
         println!(
             "BT: bluetooth.state present={} on={} devices_supported={}",
             state.present, state.on, state.devices_supported
         );
-        let nodes = ultar_hal_linux::bluetooth::ultar_nodes(root);
+        let nodes = ultar_nodes(root);
         let node = nodes.first().ok_or("no controller node")?;
-        match ultar_hal_linux::bluetooth::RawNode::open(node) {
+        match RawNode::open(node) {
             Err(e) if e.raw_os_error() == Some(16) => {
                 println!("BT: {node:?} held by btd (second opener: EBUSY)")
             }
             other => return Err(format!("second opener of {node:?}: {:?}", other.err())),
         }
-        let (live, list) = scan_through_btd(&shell, &sub)?;
+        rests(root)?;
+        let (live, list) = scan_through_btd(&shell, &states)?;
         page_shows(live, list)?;
-        input_through_btd_sink(root)
+        input_through_btd_sink(root)?;
+        switch_through_btd(&shell, &states, node)
     })();
     let pid = rustix::process::Pid::from_raw(init.id() as i32).ok_or("pid")?;
     let _ = rustix::process::kill_process(pid, rustix::process::Signal::TERM);

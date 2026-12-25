@@ -6,7 +6,7 @@
 
 mod helper_world;
 
-use helper_world::{World, H, LIMIT, W};
+use helper_world::{World, H, W};
 use std::sync::atomic::Ordering;
 use ultar_bus::messages::agent::{Card, CardState, Progress};
 use ultar_desktop::model::{time::Clock, Open};
@@ -61,7 +61,7 @@ fn an_answer_after_the_sheet_is_closed_is_a_banner() {
 fn the_sheet_makes_room_for_the_window_that_asks_the_person() {
     let mut w = typed();
     w.key(MUTE[4]);
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    assert_eq!(w.asked(), "mute");
     w.pump(300);
     assert_eq!(w.seen.lock().unwrap().0, Open::Helper, "nobody asks yet");
     let waiting = Progress::Waiting("send_file".into());
@@ -84,7 +84,7 @@ fn the_screen_glows_from_the_request_until_the_answer() {
     w.until("the glow", |w| {
         w.comp.state.glow() == Some(ColorRole::Accent)
     });
-    assert_eq!(w.asked.recv_timeout(LIMIT).unwrap(), "mute");
+    assert_eq!(w.asked(), "mute");
     let card = |state| Card {
         id: 5,
         state,

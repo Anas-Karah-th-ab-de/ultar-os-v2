@@ -37,9 +37,9 @@ pub struct World {
     pub answers: Arc<AtomicBool>,
     shell: Option<std::thread::JoinHandle<()>>,
     pub helper: Client,
-    pub asked: Receiver<String>,
+    asked: Receiver<String>,
     /// What became of the helper's cards: the number and "Do it" or not.
-    pub told: Receiver<(u64, bool)>,
+    told: Receiver<(u64, bool)>,
     _broker: Broker,
 }
 
@@ -175,6 +175,32 @@ impl World {
             self.pump(5);
         }
         self.pump(80);
+    }
+
+    /// What the helper is asked. The compositor goes on meanwhile: Enter may be on its way still.
+    pub fn asked(&mut self) -> String {
+        self.next("asked", |w| w.asked.try_recv().ok())
+    }
+
+    /// What became of the helper's card: its number, and whether it was "Do it".
+    pub fn told(&mut self) -> (u64, bool) {
+        self.next("told", |w| w.told.try_recv().ok())
+    }
+
+    /// Whether the helper heard of its card since the last look.
+    pub fn was_told(&self) -> bool {
+        self.told.try_recv().is_ok()
+    }
+
+    fn next<T>(&mut self, what: &str, mut take: impl FnMut(&World) -> Option<T>) -> T {
+        let start = Instant::now();
+        loop {
+            if let Some(it) = take(self) {
+                return it;
+            }
+            assert!(start.elapsed() < LIMIT, "never {what}");
+            self.pump(5);
+        }
     }
 
     /// Where the only popup stands: the figure.

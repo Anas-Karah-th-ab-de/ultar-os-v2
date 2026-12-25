@@ -2,14 +2,15 @@
 //! `ultar-audiod` with two sound nodes (files), Settings as the caller, a call and a music
 //! player on their sockets. The call is heard in the headset's node, the music in the default
 //! one; the choice survives a restart; only the policy's callers may change it. What was chosen
-//! is used as soon as it is plugged in, not only when it is there at the start.
+//! is used as soon as it is plugged in, not only when it is there at the start, and wherever it
+//! is plugged in: the device is known, not its socket (OFFEN-PLAN 4.24).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ultar_audio_stream::{Class, Direction, Hello, Stream};
 use ultar_bus::messages::audio::{
-    AudioOutcome, Inputs, Output, Outputs, Routes, RoutesReply, SetAppOutput, SetCallDevice,
-    SetOutput, SetVolume,
+    AudioOutcome, AudioState, Inputs, Output, Outputs, Routes, RoutesReply, SetAppOutput,
+    SetCallDevice, SetOutput, SetVolume,
 };
 use ultar_bus::Call;
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -37,6 +38,7 @@ call = ["audio.play"]
 
 [[rule]]
 identity = "app.settings"
+subscribe = ["audio.state"]
 call = ["audio.outputs", "audio.inputs", "audio.routes", "audio.set_output", "audio.set_call_device", "audio.set_app_output", "audio.set_volume"]
 "#;
 
@@ -72,19 +74,14 @@ impl Bench {
     /// Starts the daemon (again) with the sound nodes `nodes`.
     fn run(&mut self, nodes: &[&str]) {
         self.daemon = None;
-        for old in ["pcm", "pcm-usb0", "mic-usb0"] {
-            let _ = std::fs::remove_file(self.node.with_file_name(old));
-        }
-        // a file as a node is written from its beginning again
-        for name in nodes {
-            std::fs::write(self.node.with_file_name(name), b"").unwrap();
-        }
+        self.plug(nodes);
         let _ = std::fs::remove_dir_all(&self.sockets);
         std::fs::create_dir_all(&self.sockets).unwrap();
         let args = [
             ("--state", self.world.subdir("state")),
             ("--root", self.world.subdir("root")),
             ("--device", self.node.clone()),
+            ("--cards", self.node.with_file_name("ton")),
             ("--policy", self.world.policy_file()),
             ("--stream-dir", self.sockets.clone()),
         ];
@@ -108,6 +105,49 @@ impl Bench {
         assert!(wait_until(WAIT, all), "every card");
     }
 
+    /// Exactly `nodes` are there; a file as a node is written from its beginning again.
+    fn plug(&self, nodes: &[&str]) {
+        for old in ["pcm", "pcm-usb0", "pcm-usb1", "mic-usb0"] {
+            let _ = std::fs::remove_file(self.node.with_file_name(old));
+        }
+        for name in nodes {
+            std::fs::write(self.node.with_file_name(name), b"").unwrap();
+        }
+    }
+
+    /// The built-in card and the headsets `usb`, as the kernel says it: node, socket, name and
+    /// serial number.
+    fn headsets(&self, usb: &[[&str; 4]]) -> Vec<String> {
+        let mut said = "[pcm]\nspielt=ja\nnimmt_auf=ja\nausgang=lautsprecher\n".to_owned();
+        let mut nodes = vec!["pcm"];
+        for [node, socket, name, serial] in usb {
+            said +=
+                &format!("[{node}]\nspielt=ja\nnimmt_auf=ja\nkennung=0b0e:0301\nort={socket}\n");
+            said += &format!("name={name}\nserie={serial}\n");
+            nodes.push(*node);
+        }
+        std::fs::write(self.node.with_file_name("ton"), said).unwrap();
+        self.plug(&nodes);
+        nodes.into_iter().map(str::to_owned).collect()
+    }
+
+    /// Starts the daemon (again) with the headsets `usb`.
+    fn run_headsets(&mut self, usb: &[[&str; 4]]) {
+        let nodes = self.headsets(usb);
+        let nodes: Vec<&str> = nodes.iter().map(String::as_str).collect();
+        self.run(&nodes);
+    }
+
+    /// The output in use, as soon as it `is` what is expected.
+    fn used(&self, is: &dyn Fn(&Output) -> bool) -> Output {
+        let used = || {
+            let outputs = self.ask(&Outputs {}).outputs;
+            outputs.into_iter().find(|o| o.active).unwrap()
+        };
+        assert!(wait_until(WAIT, || is(&used())), "{:?}", used());
+        used()
+    }
+
     fn sock(&self, who: &str) -> PathBuf {
         self.sockets.join(format!("{who}.sock"))
     }
@@ -115,6 +155,13 @@ impl Bench {
     fn ask<C: Call>(&self, message: &C) -> C::Reply {
         let settings = self.world.client("app.settings");
         settings.call(message, Duration::from_secs(5)).unwrap()
+    }
+
+    /// What the service says of the output in use.
+    fn state(&self) -> AudioState {
+        let settings = self.world.client("app.settings");
+        let states = settings.subscribe::<AudioState>().unwrap();
+        states.recv_timeout(WAIT).unwrap()
     }
 
     fn call_in(&self, output: Option<&str>) -> AudioOutcome {
@@ -282,4 +329,75 @@ fn a_microphone_records_as_soon_as_it_is_plugged_in() {
     in_use("mic0", || b.ask(&Inputs {}).inputs);
     // (the service looks for new cards every five seconds)
     assert!(wait_until(WAIT, || recorded(&b)), "the new microphone");
+}
+
+/// The headset somebody chose is the one in use again in whatever socket it comes back, with its
+/// volume, for calls too, and not the other one that took its node's number; while it is gone the
+/// settings call it by its name (OFFEN-PLAN 4.24).
+#[test]
+fn the_chosen_headset_is_known_again_in_another_socket() {
+    let mut b = Bench::start("routes-again");
+    let jabra = |node, socket| [node, socket, "Jabra Link 380", "S-1"];
+    let other = ["pcm-usb0", "1-2", "Jabra Link 380", "S-2"];
+    b.run_headsets(&[jabra("pcm-usb0", "1-2")]);
+    let id = b.ask(&Outputs {}).outputs[1].id.clone();
+    assert!(
+        !id.contains("S-1"),
+        "a serial number is nobody's business: {id}"
+    );
+    let done = |outcome| assert_eq!(outcome, AudioOutcome::Done);
+    done(b.ask(&SetOutput { id: id.clone() }).outcome);
+    done(b.ask(&SetVolume { percent: 35 }).outcome);
+    done(b.call_in(Some(&id)));
+
+    b.headsets(&[]);
+    b.used(&|o| o.id == "card0");
+    let absent = b.ask(&Routes {}).absent;
+    assert_eq!(
+        (absent.len(), absent[0].name.own.as_str()),
+        (1, "Jabra Link 380")
+    );
+
+    // another one of the same kind in its socket, with the number its node had
+    b.headsets(&[other, jabra("pcm-usb1", "2-1.4")]);
+    let again = b.used(&|o| o.id != "card0");
+    assert_ne!(again.id, id, "another socket");
+    assert_eq!(again.name.number, 2, "two that read the same");
+    let routes = b.ask(&Routes {});
+    assert_eq!(routes.call_output.as_ref(), Some(&again.id));
+    assert!(routes.absent.is_empty());
+    let state = b.state();
+    assert_eq!(state.output_id.as_ref(), Some(&again.id));
+    assert_eq!((state.output, state.volume_percent), (again.name, 35));
+
+    // moved while the device was off
+    b.run_headsets(&[other, jabra("pcm-usb1", "1-3")]);
+    let after = b.used(&|o| o.id.ends_with("@1-3"));
+    assert_eq!(b.state().volume_percent, 35, "after {}", after.id);
+
+    // gone again: its name moved along with it
+    b.headsets(&[other]);
+    b.used(&|o| o.id == "card0");
+    assert_eq!(b.ask(&Routes {}).absent[0].name.own, "Jabra Link 380");
+}
+
+/// Two headsets nothing tells apart, as cheap ones are: the one that stays is not taken for the
+/// chosen one that was pulled out; what comes back is.
+#[test]
+fn a_twin_that_stays_is_not_the_one_that_was_pulled_out() {
+    let mut b = Bench::start("routes-twin");
+    let twin = |node, socket| [node, socket, "USB Headset", "000000000001"];
+    let stays = twin("pcm-usb1", "1-3");
+    b.run_headsets(&[twin("pcm-usb0", "1-2"), stays]);
+    let outputs = b.ask(&Outputs {}).outputs;
+    let id = outputs[1].id.clone();
+    assert!(id.ends_with("@1-2"), "{outputs:?}");
+    let numbers: Vec<u8> = outputs.iter().map(|o| o.name.number).collect();
+    assert_eq!(numbers, [0, 0, 2]);
+    assert_eq!(b.ask(&SetOutput { id }).outcome, AudioOutcome::Done);
+
+    b.headsets(&[stays]);
+    b.used(&|o| o.id == "card0");
+    b.headsets(&[stays, twin("pcm-usb0", "1-4")]);
+    b.used(&|o| o.id.ends_with("@1-4"));
 }
