@@ -17,7 +17,7 @@ use ultar_web::privacy::gate::sites::{Sites, Why};
 fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tree = b.ui_mut().a11y_tree();
     let tr = b.ui().translator();
-    let said = tree.into_iter().flat_map(|n| [n.name, n.description]);
+    let said = tree.into_iter().flat_map(|n| [n.name, n.value]);
     let said = said.flatten().map(|l| l.resolve(tr).into_owned());
     said.collect()
 }
