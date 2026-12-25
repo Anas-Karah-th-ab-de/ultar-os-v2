@@ -101,6 +101,17 @@ impl Chrome {
     /// What the window says of the protection changes in place: the engine can be ready with its
     /// list while the person types.
     pub(super) fn show_protection(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
+        if !self.is_compact() {
+            self.swap_shield(ui, view)?;
+        }
+        if let Some(note) = self.built.note {
+            ui.set_label(note, start_note(view))?;
+        }
+        self.built.protection = view.protection;
+        Ok(())
+    }
+
+    fn swap_shield(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
         let focused = ui.focused() == Some(self.shield);
         ui.remove(self.shield)?;
         self.shield = ui.add(self.toolbar, view.protection.button())?;
@@ -109,10 +120,6 @@ impl Chrome {
         if focused {
             let _ = ui.focus(self.shield);
         }
-        if let Some(note) = self.built.note {
-            ui.set_label(note, start_note(view))?;
-        }
-        self.built.protection = view.protection;
         Ok(())
     }
 }

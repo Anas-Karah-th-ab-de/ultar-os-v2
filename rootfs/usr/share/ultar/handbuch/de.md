@@ -238,7 +238,7 @@ Jede App und jeder Katalog ist signiert; was nicht stimmt oder widerrufen ist, w
 ## app-browser · Browser
 <!-- such: browser, internet, webseite, surfen, tab, tabs, privat, inkognito browser, download, herunterladen, suchmaschine, verlauf, lesezeichen -->
 
-Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Neu laden und Stopp sind in der Leiste. Strg+T öffnet einen Tab, Strg+W schließt ihn, Strg+Tab wechselt; Mittelklick schließt einen Tab.
+Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Neu laden und Stopp sind in der Leiste. In einem schmalen Fenster und am Handy steht dort nur Zurück; alles andere ist im Menü daneben (drei Punkte). Strg+T öffnet einen Tab, Strg+W schließt ihn, Strg+Tab wechselt; Mittelklick schließt einen Tab. Haben nicht alle Tabs Platz, zeigt der Pfeil neben ihnen die ganze Liste.
 
 - Privater Modus: nichts wird im Verlauf gespeichert; erteilte Rechte gelten nur bis zum Schließen.
 - Das Schild-Symbol zeigt Schutz und Rechte der Seite. Will eine Seite Kamera, Mikrofon oder Standort, fragt das System in seinem eigenen Fenster.
