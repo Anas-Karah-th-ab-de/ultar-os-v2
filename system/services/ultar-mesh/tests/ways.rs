@@ -77,6 +77,17 @@ fn both(d: &[&mut Dev]) -> bool {
     paired(d[0], d[1]) && paired(d[1], d[0])
 }
 
+/// The two are coupled, and still are a moment later: a channel that one of them gives up again at
+/// once is none.
+fn coupled(first: &mut Dev, second: &mut Dev) {
+    until(&mut [first, second], "coupled at both ends", both);
+    let end = Instant::now() + Duration::from_secs(1);
+    until(&mut [first, second], "a moment later", |_| {
+        Instant::now() >= end
+    });
+    assert!(both(&[first, second]), "the channel did not last");
+}
+
 /// Whether each of the two says that it reaches the other one through the relay.
 fn relayed(a: &Dev, b: &Dev) -> [bool; 2] {
     let says = |x: &Dev, y: &Dev| {
@@ -102,7 +113,7 @@ fn comes_back(tag: &str, cut: bool) {
     drop(second);
     let mut second = dev(&dir, "second", DeviceKind::Phone, Some(keys));
     at_relay(&dir, &relay, "second", 2, &mut second);
-    until(&mut [&mut first, &mut second], "coupled at both ends", both);
+    coupled(&mut first, &mut second);
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -136,7 +147,7 @@ fn a_device_whose_network_went_is_met_again_in_the_local_network() {
     std::mem::forget(second);
     let mut second = dev(&d, "second", DeviceKind::Phone, Some(keys));
     second.net.connect(addr(&first));
-    until(&mut [&mut first, &mut second], "coupled at both ends", both);
+    coupled(&mut first, &mut second);
     std::fs::remove_dir_all(d).unwrap();
 }
 
