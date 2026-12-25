@@ -15,6 +15,10 @@ use ultar_i18n::{Lang, Translator};
 
 /// The tool.
 pub const TEST_APP: &str = "test_app";
+/// Told once the service took the wish.
+pub const ASKED: &str = "an administrator is asked in the system dialog now; after the yes the \
+     test runs by itself and its result stands in Settings, Sharing, Test your application; \
+     test_app with an empty address tells it later";
 /// How long the service may take to look the name up.
 const LOOK_UP: Duration = Duration::from_secs(30);
 /// Findings told to the model at most.
@@ -85,12 +89,7 @@ impl BusTools<'_> {
             ..StartTest::default()
         };
         match self.client.call(&wish, LOOK_UP) {
-            Ok(Started::Asked) => done(
-                true,
-                "an administrator is asked in the system dialog now; after the yes the test runs \
-                 by itself and its result stands in Settings, Sharing, Test your application; \
-                 test_app with an empty address tells it later",
-            ),
+            Ok(Started::Asked) => done(true, ASKED),
             Ok(Started::Refused(why)) => done(false, &words(&why, &english())),
             Err(_) => done(false, "this device has no test mode"),
         }

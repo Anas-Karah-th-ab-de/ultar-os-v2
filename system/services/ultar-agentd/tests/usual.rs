@@ -129,7 +129,7 @@ fn on_device<R>(
         stop: Arc::new(AtomicBool::new(false)),
         audit: ultar_agentd::audit::Audit::to_logd(&log.path),
         undo: None,
-        vain: Default::default(),
+        sofar: Default::default(),
     };
     act(&tools, &told)
 }

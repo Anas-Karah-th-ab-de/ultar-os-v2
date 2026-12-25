@@ -159,6 +159,8 @@ fn sourced(words: String, limits: &Limits, sources: &Sources) -> Text {
 /// What a finished tool call tells the person without further words of a model.
 pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
+    // (the test mode changes nothing either; it only needs the permission to act)
+    let reads = reads || call.tool == crate::toolbox_apptest::TEST_APP;
     if let Some(key) = tools::fixed_answer(&told) {
         says(key)
     } else if reads && outcome == StepOutcome::Done {
@@ -432,6 +434,7 @@ impl Turn {
         if let Some(words) = self.other_words.take() {
             return Some(sourced(words, limits, &self.sources));
         }
+        call = toolbox.mend(call);
         // after data from outside, a change is confirmed by the person first
         call.tainted = self.tainted;
         // A small model asks for the same thing again instead of answering: the result it

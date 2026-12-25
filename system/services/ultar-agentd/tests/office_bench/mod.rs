@@ -333,10 +333,15 @@ pub fn changing(b: &Bench) -> Vec<Vec<String>> {
 /// Asks with the model saying all of `script`, one line for each turn; waits first until the
 /// helper thinks with a model.
 pub fn ask_all(b: &Bench, script: &[String]) -> Answer {
+    ask_about(b, "my document", script)
+}
+
+/// The same with the person's words.
+pub fn ask_about(b: &Bench, words: &str, script: &[String]) -> Answer {
     let mut answer = None;
     assert!(wait_until(WAIT, || {
         *b.seen.script.lock().unwrap() = script.to_vec();
-        answer = call(&b.shell, &Ask::new("my document")).ok();
+        answer = call(&b.shell, &Ask::new(words)).ok();
         answer.as_ref().is_some_and(|a| !a.steps.is_empty())
     }));
     answer.unwrap()
