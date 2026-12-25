@@ -10,6 +10,8 @@
 //!                         fault, "Kernel-Stapel übergelaufen"), nothing below is written
 //! `testfehler kstapel-aufruf` – the next system call of a program does the same with the stack it runs on, in the
 //!                         address space of the program (`paging/guard.rs`, `show`)
+//! `testfehler planer`   – the stack the first core's scheduler loop stays on does the same: the console's commands
+//!                         run on it
 //! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
 //!                         machine (`wachhund.rs`)
 //! `testfehler schleife` – this core turns in the kernel for ever, its interrupts on (`ferntest.rs`, heartbeat)
@@ -44,6 +46,7 @@ pub fn ausloesen(art: &str) -> bool {
         "panik" => crate::stop(format_args!("panicked at testfehler: Kernel-Panik auf Bestellung")),
         "kstapel" => kstapel(),
         "kstapel-aufruf" => !IM_AUFRUF.swap(true, Relaxed),
+        "planer" => planer(),
         "wachhund" => wachhund(),
         "schleife" => schleife(),
         _ => false,
@@ -106,6 +109,12 @@ pub fn kstapel() -> ! {
     let unten = s.as_ptr() as u64;
     crate::kprintln!("[test] Kernel-Stapel {unten:#x}..{:#x}: laeuft ueber sein unteres Ende", unten + s.len() as u64);
     ueberlaufen(unten + 256)
+}
+
+/// Runs the stack this command came on over its bottom: the one of this core's scheduler loop.
+pub fn planer() -> ! {
+    crate::kprintln!("[test] Stapel des Planers auf Kern {}: laeuft ueber sein unteres Ende", crate::percpu::id());
+    ueberlaufen(crate::arch::stack_pointer())
 }
 
 /// Fills the stack downwards from `ab` until something stops it.

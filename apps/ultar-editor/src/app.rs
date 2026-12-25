@@ -89,6 +89,7 @@ struct Bar {
     /// Undo and redo.
     steps: [Option<NodeId>; 2],
     find: Option<NodeId>,
+    spell: Option<NodeId>,
     print: Option<NodeId>,
 }
 
@@ -112,7 +113,7 @@ struct Tools {
     /// Find and replace.
     find: Find,
     /// The spelling check (F7).
-    spell: spell::Spelling,
+    spell: ultar_spelling::Spelling,
     /// Another device's entry on the clipboard (the menu says "Paste from …").
     paste_from: Option<PasteFrom>,
     /// The print dialog (Ctrl+P).
@@ -285,9 +286,9 @@ impl Editor {
                 Some(ui.add(bar, plain("editor.redo"))?),
             ],
             find: Some(ui.add(bar, plain("editor.find"))?),
+            spell: Some(ui.add(bar, plain("editor.spell"))?),
             print: None,
         };
-        self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
         if self.tools.print.offered() {
             self.nodes.bar.print = Some(ui.add(bar, plain("print.open"))?);
         }
@@ -427,6 +428,11 @@ impl Editor {
         !self.asking() && self.ui.focused().is_some() && self.ui.focused() == self.nodes.text
     }
 
+    /// How far one turn of the wheel moves the text, in points.
+    pub fn wheel_turn(&mut self) -> f32 {
+        self.view.wheel_turn()
+    }
+
     /// A pointer event (the widgets saw it too): caret, selection and scrolling in the text.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
         if self.asking() {
@@ -448,8 +454,8 @@ impl Editor {
             Event::Scroll { pos, lines } => {
                 if self.ui.rect(node).is_some_and(|r| r.contains(pos)) {
                     let rows = self.rows();
-                    let total = self.doc.lines();
-                    self.view.scroll(lines.round() as isize * 3, total, rows);
+                    let (total, by) = (self.doc.lines(), self.view.wheel(lines));
+                    self.view.scroll(by, total, rows);
                     self.draw_text()?;
                 }
                 return Ok(());
@@ -513,7 +519,7 @@ impl Editor {
                 self.after(Effect::Open)?;
             } else if node == n.find {
                 self.after(Effect::Find(false))?;
-            } else if node == self.nodes.finder.spell.open {
+            } else if node == n.spell {
                 self.after(Effect::Spell)?;
             } else if node == n.print {
                 self.after(Effect::Print)?;

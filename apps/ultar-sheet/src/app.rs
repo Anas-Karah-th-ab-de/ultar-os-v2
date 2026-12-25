@@ -97,6 +97,8 @@ pub(crate) struct Pointer {
     pub mods: Modifiers,
     /// The last click (for a double click).
     pub last_click: Option<(Instant, (u32, u32))>,
+    /// The part of a row the wheel turned beside the whole ones.
+    pub turned: f32,
 }
 
 /// What keeps the window's files and title up to date.
@@ -123,11 +125,13 @@ pub(crate) struct Waiting {
     /// What the picker was asked for and has not answered yet.
     pub picking: Option<crate::ask::Picking>,
     /// The picked workbook that is being read.
-    pub reading: Option<std::sync::mpsc::Receiver<crate::ask::ReadPick>>,
+    pub reading: Option<std::sync::mpsc::Receiver<crate::pick::ReadPick>>,
     /// The save into a handed-over file that is under way (`crate::saving`).
     pub saves: ultar_pick::Saves<crate::ask::Then>,
     /// How that save stores the workbook.
     pub storing: Option<(crate::file::Format, crate::file::Saved)>,
+    /// The spelling check (`crate::spell`).
+    pub spell: ultar_spelling::Spelling,
 }
 
 /// Seconds between two copies for crash recovery.
@@ -155,6 +159,7 @@ impl SheetApp {
                 drag: crate::input::Drag::None,
                 mods: Modifiers::NONE,
                 last_click: None,
+                turned: 0.0,
             },
             upkeep: Upkeep {
                 recovery,
@@ -245,6 +250,7 @@ impl SheetApp {
                 book.stamp = o.stamp;
                 book.lossy = o.lossy;
                 self.core = Core::new(book);
+                self.waiting.spell.set_skipped(Vec::new());
                 self.waiting.saves.forget();
                 let dir = self.upkeep.recovery.dir().to_owned();
                 self.upkeep.recovery = Recovery::new(&dir, Some(&path));

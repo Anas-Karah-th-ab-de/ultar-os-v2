@@ -182,6 +182,7 @@ store.cancel.go = Cancel the install
 
 store.perm.files = Files
 store.perm.network = Network
+store.perm.network.local = Devices in the home network
 store.perm.network.none = No internet
 store.perm.printing = Printing
 store.perm.camera = Camera

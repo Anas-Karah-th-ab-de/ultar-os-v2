@@ -171,7 +171,8 @@ impl CalendarApp {
         // a sheet that opens or closes sets the focus itself
         if dialog == self.nodes.dialog.is_some() {
             if let Some(node) = focus.and_then(|t| self.nodes.node(&t)) {
-                self.ui.focus(node)?;
+                // (it may be disabled now)
+                let _ = self.ui.focus(node);
             }
         }
         Ok(())

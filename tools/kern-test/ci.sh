@@ -222,7 +222,7 @@ tor VIRTIO-GPU 19 aus=VIRTIO_GPU braucht=kern -- bash tools/kern-test/virtio-gpu
 tor OHNE-BILDSCHIRM 113 braucht=kern,programme -- env SITZUNG=1 bash tools/kern-test/ohne-bildschirm.sh
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): a panic halts the other cores, keeps its record and
 # restarts; a series of stops stays down; stack overruns caught; a hanging kernel restarted by the TCO watchdog
-tor PANIK-TEST 260 aus=PANIK_TEST braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
+tor PANIK-TEST 330 aus=PANIK_TEST werkzeug=mke2fs braucht=kern,kern-panik -- bash tools/kern-test/panik-test.sh
 # the laboratory's remote test never needs a hand at the machine (ferntest.rs)
 tor FERNTEST-ENDE 310 aus=FERNTEST_ENDE braucht=kern,kern-ferntest -- bash tools/kern-test/ferntest-ende.sh
 
@@ -252,7 +252,8 @@ tor "NETZ-TREIBER (igb)" 22 braucht=kern,programme -- netz_karte igb
 # the HDA sound card (sound both ways over the sound bridge, 440 Hz in what the card played); the virtio-gpu screen (the
 # console on the kernel's picture memory, a mode change); a disk (the block bridge and the processor on loan, with one
 # processor and with two; virtio-blk, NVMe, AHCI). Each with the counter-check without VT-d
-tor USB-TREIBER 130 braucht=kern,programme -- bash tools/kern-test/usb-treiber.sh
+tor USB-TREIBER 130 braucht=kern,programme -- env TEILE=rest bash tools/kern-test/usb-treiber.sh
+tor "USB-TREIBER (ton)" 25 allein braucht=kern,programme -- env TEILE=ton USB_TREIBER_LOG=out/usb-treiber-ton.log bash tools/kern-test/usb-treiber.sh
 tor TON-TREIBER 27 allein braucht=kern,programme -- bash tools/kern-test/ton-treiber.sh
 tor ANZEIGE-TREIBER 34 braucht=kern,programme -- bash tools/kern-test/anzeige-treiber.sh
 tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-treiber.sh
@@ -265,14 +266,14 @@ tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
 # one that is killed for good, one that dies at every start, one without a service; the kernel's driver as the way back (7.24)
-tor PCI-HOTPLUG 400 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
-tor TREIBER-PROZESS 180 braucht=kern,programme -- bash tools/kern-test/treiber-prozess.sh
+tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tools/kern-test/pci-hotplug.sh
+tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
 tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
-tor START-PLATTE 150 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
+tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
 # USB hot-plug events (a keyboard added and removed through the QEMU monitor gets its own event node); ultar-devd reads the
 # device tree and binds a driver package through it
 usb_hotplug() {
@@ -353,6 +354,9 @@ tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmde
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
   -- env DEB= MEM=2700 WAIT=1200 bash tools/kern-test/foreign-e2e.sh
+# … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
+tor "FOREIGN-FENSTER (Windows)" 700 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh
@@ -407,6 +411,12 @@ tor DESKTOP 105 braucht=kern,programme -- bash tools/kern-test/desktop-e2e.sh
 # disk, restarted, measured
 tor APPS 390 lauf=apps aus=APPS_E2E frist=9000 braucht=kern,programme -- bash tools/kern-test/apps-e2e.sh
 tor APPS-FUNKTION 600 lauf=apps aus=APPS_FUNKTION frist=9000 werkzeug=tesseract braucht=kern,programme -- bash tools/kern-test/apps-funktion.sh
+# … and what the desktop shell adds to them: the clipboard's history, the window menu, a second display with picture and bar
+tor "APPS-FUNKTION (huelle)" 150 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=huelle SHOTS=out/apps-funktion-huelle/bild bash tools/kern-test/apps-funktion.sh
+# … and “Remote view” with a second device: two machines on one cable, paired; asked, declined, allowed, seen, typed into
+tor "APPS-FUNKTION (fern)" 200 lauf=apps aus=APPS_FUNKTION werkzeug=tesseract braucht=kern,programme \
+  -- env PARTS=fern MEM=2048 SHOTS=out/apps-funktion-fern/bild bash tools/kern-test/apps-funktion.sh
 # The display and account services (keep-or-revert across service crashes); every page of the Settings app on the real settings
 # service in three languages; the services behind the shell (power, session, notifications, calendar, audio; power off via init)
 tor SVC 14 braucht=kern,programme -- bash tools/kern-test/svc-e2e.sh

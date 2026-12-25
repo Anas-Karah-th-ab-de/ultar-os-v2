@@ -225,6 +225,7 @@ pub(crate) fn security(s: Security) -> WifiSecurity {
 
 fn info(s: &Seen) -> NetworkInfo {
     let b = s.bss.bssid;
+    let signs_in = s.security == Security::Enterprise && crate::wifi::sign_in::possible(&s.bss);
     NetworkInfo {
         ssid: String::from_utf8_lossy(&s.ssid).into_owned(),
         bssid: format!(
@@ -235,7 +236,8 @@ fn info(s: &Seen) -> NetworkInfo {
         frequency_mhz: s.bss.freq_mhz,
         security: security(s.security),
         known: s.known,
-        joinable: s.security.joinable(),
+        // a company's network with its sign-in (`net.join_sign_in`), any other with a password
+        joinable: s.security.joinable() || signs_in,
         connected: s.connected,
     }
 }
@@ -442,6 +444,22 @@ mod tests {
         let i = info(&list[0]);
         assert_eq!(i.bssid, "02:00:00:00:00:60");
         assert!(i.joinable);
+        // a company's network is offered only in a way this device speaks: 802.1X with SHA-1 keys,
+        // or SHA-256 keys and protected management frames, not Suite B (192 bits)
+        let company = |akm: u8| {
+            let mut s = seen(b"eduroam", -5000, Security::Enterprise);
+            let ccmp = [0x00, 0x0f, 0xac, 4];
+            let mut rsn = vec![1, 0];
+            rsn.extend(ccmp);
+            rsn.extend([1, 0]);
+            rsn.extend(ccmp);
+            let protects = if akm == 5 { 0x80 } else { 0 };
+            rsn.extend([1, 0, 0x00, 0x0f, 0xac, akm, protects, 0]);
+            s.bss.ies = [vec![48, rsn.len() as u8], rsn].concat();
+            info(&s)
+        };
+        assert_eq!(company(1).security, WifiSecurity::Enterprise);
+        assert!(company(1).joinable && company(5).joinable && !company(12).joinable);
         assert_eq!(security(Security::Legacy), WifiSecurity::Legacy);
         assert_eq!(net_outcome(JoinOutcome::WrongPassword), NetOutcome::Failed);
         assert_eq!(net_outcome(JoinOutcome::Connected), NetOutcome::Done);

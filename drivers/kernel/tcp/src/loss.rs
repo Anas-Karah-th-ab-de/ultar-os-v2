@@ -43,6 +43,15 @@ impl Flight {
         let (from, to) = (size((self.una, b.0)), size((self.una, b.1)));
         0 < from && from < to && to <= self.bytes()
     }
+
+    /// `at`, or the oldest byte if the flight has left `at` behind or it was never set.
+    fn within(&self, at: u32) -> u32 {
+        if size((self.una, at)) > self.bytes() {
+            self.una
+        } else {
+            at
+        }
+    }
 }
 
 /// Pieces that went out again while the data in flight ended at the same place.
@@ -60,7 +69,7 @@ struct Round {
 const ROUNDS: usize = 16;
 
 /// See the module text. The sequence numbers lie within the flight or count as its beginning
-/// ([`Loss::settle`]).
+/// ([`Flight::within`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Loss {
     pub cong: Congestion,
@@ -111,9 +120,7 @@ impl Loss {
     /// Sequence numbers the flight has left behind (or that were never set) stand at its beginning.
     fn settle(&mut self, f: &Flight) {
         for p in [&mut self.repeated, &mut self.lost_to] {
-            if size((f.una, *p)) > f.bytes() {
-                *p = f.una;
-            }
+            *p = f.within(*p);
         }
         if self.repeated == f.una {
             self.count = 0;
@@ -123,10 +130,10 @@ impl Loss {
     /// Calls `take` for each piece not reported, the lowest first, with whether it counts as lost.
     fn pieces(&self, f: &Flight, mut take: impl FnMut(Block, bool)) {
         let (mut above, mut ranges) = (self.reported.bytes(), self.reported.all().len());
-        let mut at = f.una;
+        let (mut at, lost_to) = (f.una, f.within(self.lost_to));
         for r in self.reported.all().iter().copied().chain([(f.end, f.end)]) {
-            let split = match before(at, self.lost_to) {
-                true if before(self.lost_to, r.0) => self.lost_to,
+            let split = match before(at, lost_to) {
+                true if before(lost_to, r.0) => lost_to,
                 true => r.0,
                 false => at,
             };
@@ -144,13 +151,13 @@ impl Loss {
 
     /// Bytes believed to be on the path: sent, not reported, not lost, and what went out again.
     pub fn pipe(&self, f: &Flight) -> u32 {
-        let mut n = 0;
+        let (mut n, repeated) = (0, f.within(self.repeated));
         self.pieces(f, |b, lost| {
             if !lost {
                 n += size(b);
             }
-            if before(b.0, self.repeated) {
-                n += size((b.0, if before(b.1, self.repeated) { b.1 } else { self.repeated }));
+            if before(b.0, repeated) {
+                n += size((b.0, if before(b.1, repeated) { b.1 } else { repeated }));
             }
         });
         n.saturating_sub(self.left)
@@ -168,10 +175,10 @@ impl Loss {
         if !self.cong.recovering() {
             return None;
         }
-        let mut hole = None;
+        let (mut hole, repeated) = (None, f.within(self.repeated));
         self.pieces(f, |b, lost| {
-            if lost && hole.is_none() && before(self.repeated, b.1) {
-                hole = Some((if before(b.0, self.repeated) { self.repeated } else { b.0 }, b.1));
+            if lost && hole.is_none() && before(repeated, b.1) {
+                hole = Some((if before(b.0, repeated) { repeated } else { b.0 }, b.1));
             }
         });
         let (from, to) = hole?;

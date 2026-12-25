@@ -8,6 +8,7 @@ pub mod banners;
 pub mod bar;
 pub mod bluetooth;
 pub mod calendar;
+pub mod clips;
 pub mod desk;
 pub mod dock;
 pub mod figure;
@@ -304,6 +305,16 @@ pub enum Target {
     LeaveConfirm,
     /// The same question: stay.
     LeaveCancel,
+    /// The clipboard's history: paste this entry (its number).
+    Clip(u32),
+    /// The clipboard's history: pin this entry, or take its pin away.
+    ClipPin(u32),
+    /// The clipboard's history: forget this entry.
+    ClipForget(u32),
+    /// The clipboard's history: forget all that is not pinned.
+    ClipsClear,
+    /// The clipboard's history: switch it on.
+    ClipsOn,
 }
 
 /// A built tree and what its nodes mean.

@@ -53,6 +53,16 @@ impl Device {
         self.hotplug.update(mask, modes)
     }
 
+    /// What the DisplayPort sink on `port` can do; the built-in panel may have link rates of its own.
+    pub(super) fn caps_of(&mut self, port: u8) -> Option<dpcd::Caps> {
+        let ver = self.plat.display_ver;
+        if self.is_panel(port) {
+            modeset::read_panel_caps(&mut self.mmio, port, ver).ok()
+        } else {
+            modeset::read_caps(&mut self.mmio, port, ver).ok()
+        }
+    }
+
     /// Reads connection, DPCD and EDID of output `o`.
     pub fn probe(&mut self, o: Output) -> Probe {
         let ver = self.plat.display_ver;
@@ -75,7 +85,7 @@ impl Device {
             };
             aux::power_on(&mut self.mmio, o.port);
             self.panel_answers(o);
-            pr.caps = modeset::read_caps(&mut self.mmio, o.port, ver).ok();
+            pr.caps = self.caps_of(o.port);
             if pr.caps.is_some() {
                 pr.edid = self.read_edid(|hw, seg, off, buf| {
                     aux::i2c_read(hw, o.port, ver, 0x50, seg, off, buf)

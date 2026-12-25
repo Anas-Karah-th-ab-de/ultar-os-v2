@@ -26,18 +26,25 @@ WAIT = float(os.environ.get("WAIT", "1800"))
 # a pixel belongs to the window, not to its shadow, when it differs this much from the empty screen
 EDGE = 24
 
+# The keys that answer a Windows question about text that is not saved: its first button („Yes“) has the keyboard; on to
+# „No“, and pressed. (The word itself, with its underlined letter, is too small for the recogniser.)
+KEYS_NO = ("tab", "spc")
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
-# and a word in it, whether it takes text, and the button that answers the question about text that is not saved.
+# and a word in it, whether it takes text, the answer to its question about text that is not saved (a button, or keys),
+# and what it says before its window comes (`says`).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
     "npp": {"words": ["File", "Edit", "Search", "Encoding"], "menu": ("Search", "Replace"), "text": True,
-            "answer": "No"},
+            "answer": KEYS_NO},
+    # WINDOWS=1: Wine's own editor
+    "notepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Search", "Replace"), "text": True,
+                "answer": KEYS_NO},
     "7z": {"words": ["File", "Edit", "Favorites", "Extract"], "menu": ("Tools", "Options"), "text": False,
            "answer": None},
     # X11=1: an editor of the old kind (Motif) that knows only X11
     "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
-                  "answer": "No"},
+                  "answer": "No", "says": "DEV eins zwei drei vier"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
@@ -204,10 +211,12 @@ def appears(m, program, seconds):
 
 
 def typed(m, program, box):
-    """Text typed into the window stands in it."""
+    """Text typed into the window stands in it (the first layout is the Arabic one: switched as a person does it)."""
     m.click((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
     m.pump(1)
     if program["text"]:
+        m.key("meta_l+spc")
+        m.pump(0.5)
         m.type(MARK)
         m.wait(f"“{MARK}” does not stand in the window", lambda: stands(m, "2-text", box, MARK), 60)
         note("eingabe", f"“{MARK}” typed and read in the window")
@@ -218,7 +227,7 @@ def menu(m, program):
     title, entry = program["menu"]
     before = m.shot("3-vorher")
     m.click_word("3-vorher", title)
-    m.says("3-menue", [entry], 30)
+    m.says("3-menue", [entry], 90)
     m.key("esc")
     m.key("esc")
     m.wait("the menu stayed", lambda: m.change(before, m.shot("3-nachher"))[0] < 0.01, 20)
@@ -238,13 +247,36 @@ def pulled(m, box):
     return box
 
 
+def answered(m, answer):
+    """The question answered: with the keys given, or by pressing the button with exactly these words (a short word alone
+    on the wide button of an old program is read only at some sizes and places, and as scattered text)."""
+    _, png = m.picture("6-frage")
+    if isinstance(answer, tuple):
+        for key in answer:
+            m.key(key)
+            m.pump(0.5)
+        return
+    box = m.frame("6-frage")
+    want = answer.split()
+    for times in (3, 5, 2):
+        for y in range(box[1] + 40, box[3] - 30, 10):
+            found = [(w.strip("|[]()_.,").replace("\u2019", "'"), b)
+                     for w, b, _ in af.wide_words(png, (box[0], y, box[2], min(y + 50, box[3])), times, 11)]
+            for i in range(len(found) - len(want) + 1):
+                part = found[i:i + len(want)]
+                if [w for w, _ in part] == want:
+                    m.click((part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2)
+                    return
+    raise Fehler(f"no button “{answer}” (read: {m.read('6-frage')[:300]})")
+
+
 def closed(m, program, box):
     """The program's own close button; it ends and its window is gone."""
     note("zelle", cell(m))
     m.click(box[2] - 18, box[1] + 18)
     if program["answer"] and program["text"]:
         m.pump(3)
-        m.click_text("6-frage", program["answer"])
+        answered(m, program["answer"])
     at = m.tell("zu")
     answer = m.reply(rb"FOREIGN-APP: ZU ([^\r\n]*)", 120, at).group(1).decode()
     if not answer.startswith("ended"):
@@ -265,6 +297,9 @@ def main():
         app = install(m, file)
         # a Windows program installs itself at its first start: the prefix, then its own installer
         box = appears(m, program, 2400 if name.endswith((".msi", ".exe")) else 900)
+        if "says" in program:
+            m.reply(b"FOREIGN-APP: AUS " + program["says"].encode(), 30)
+            note("sagt", program["says"])
         if program["words"]:
             typed(m, program, box)
             if program["menu"]:

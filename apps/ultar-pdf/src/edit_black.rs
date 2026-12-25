@@ -132,7 +132,9 @@ impl App {
         if tap {
             drawn.black.pop();
             let hit = drawn.black.iter();
-            let hit = hit.clone().position(|(q, r)| *q == page && holds(r, p, 0.0));
+            let hit = hit
+                .clone()
+                .position(|(q, r)| *q == page && holds(r, p, 0.0));
             if let Some(i) = hit {
                 drawn.black.remove(i);
             } else if let Some(text) = self.doc.text(page) {

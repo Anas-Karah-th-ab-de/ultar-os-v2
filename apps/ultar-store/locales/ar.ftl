@@ -199,6 +199,7 @@ store.cancel.go = ألغِ التثبيت
 # الصلاحيات بلغة واضحة (تُقرأ أسماؤها من مفاتيح الكتالوج عند الحاجة)
 store.perm.files = الملفات
 store.perm.network = الشبكة
+store.perm.network.local = أجهزة الشبكة المنزلية
 store.perm.network.none = بلا إنترنت
 store.perm.printing = الطباعة
 store.perm.camera = الكاميرا

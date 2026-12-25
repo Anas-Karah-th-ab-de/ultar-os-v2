@@ -16,6 +16,11 @@ pub const fn is_tc(port: u8) -> bool {
     port >= PORT_TC1 && port <= PORT_TC4
 }
 
+/// Whether `port` has a C10 PHY (A and B; every Type-C port has a C20).
+pub const fn is_c10(port: u8) -> bool {
+    port < 2
+}
+
 /// Type-C index 0..=3 of a Type-C port.
 pub const fn tc_index(port: u8) -> u8 {
     port - PORT_TC1

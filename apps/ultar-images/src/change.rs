@@ -111,7 +111,12 @@ pub fn black(picture: &Picture, marks: &[[(f32, f32); 4]]) -> Picture {
     for mark in marks {
         let range = |v: fn(&(f32, f32)) -> f32, long: u32| {
             let all = mark.map(|p| v(&p));
-            let low = all.iter().copied().fold(f32::MAX, f32::min).floor().max(0.0) as u32;
+            let low = all
+                .iter()
+                .copied()
+                .fold(f32::MAX, f32::min)
+                .floor()
+                .max(0.0) as u32;
             let high = all.iter().copied().fold(0.0, f32::max).ceil() as u32;
             low..high.min(long)
         };

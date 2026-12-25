@@ -49,6 +49,8 @@ sheet.row_del = − صف
 sheet.col_add = + عمود
 sheet.col_del = − عمود
 sheet.find = بحث
+sheet.spell = الإملاء
+sheet.spell.cell = {sheet}، الخلية {cell}
 sheet.extend = توسيع التحديد
 
 sheet.formula = شريط الصيغة

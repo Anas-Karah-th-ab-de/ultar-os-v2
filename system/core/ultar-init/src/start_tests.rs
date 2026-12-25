@@ -121,7 +121,13 @@ fn a_tree_left_by_a_root_service_is_handed_over() {
     std::fs::create_dir_all(base.join("sub")).unwrap();
     std::fs::write(base.join("sub/file"), "x").unwrap();
     std::os::unix::fs::symlink("/etc/passwd", base.join("link")).unwrap();
-    adopt_tree(&base, 65534, 65534).unwrap();
+    // (a folder that keeps its owners: the Linux area of the service for foreign apps)
+    std::fs::create_dir_all(base.join("area/usr")).unwrap();
+    let kept = base.join("area");
+    adopt_tree(&base, (65534, 65534), std::slice::from_ref(&kept)).unwrap();
+    for untouched in [kept.clone(), kept.join("usr")] {
+        assert_eq!(std::fs::metadata(untouched).unwrap().uid(), 0);
+    }
     assert_eq!(
         std::fs::metadata(base.join("sub/file")).unwrap().uid(),
         65534

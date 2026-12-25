@@ -1,0 +1,236 @@
+# Tafeln Welle 4, zweiter Teil des Bereichs Hülle (ober.py): Browser – Bibliothek und Tresor (11.8), Kalender (11.14, 11.23a),
+# Verlauf der Zwischenablage (11.14), die Leiste „Sichern unter“ (11.18). Jede Tafel ist gebaut, die Texte sind die der
+# gebauten Oberfläche (ober.said). Die Tafeln stehen in ober.BOARDS; aufgerufen von entwuerfe.py.
+import b14
+import ober
+from gen import *
+from b7 import panel
+from ober import begin_, board, done_, said, stack, value, W, H
+
+ober.NEW.update({
+    'browser.library.tab': ('Bookmarks or history (Ctrl+Shift+O, Ctrl+H).', '11.8'),
+    'browser.library.search': ('Shows only pages with this in their name or address, while typing.', '11.8'),
+    'browser.library.open': ('Opens the page here; with the middle button or Ctrl in a new tab.', '11.8'),
+    'browser.library.more': ('Open in a new tab, copy address, rename (bookmark), delete; deleting can be undone.', '11.8'),
+    'browser.library.span': ('The period “Delete” is about: the last hour, today, everything.', '11.8'),
+    'browser.library.forget': ('Deletes the history of the chosen period.', '11.8'),
+    'browser.library.close': ('Closes the library; the page is there again.', '11.8'),
+    'browser.vault.user': ('The user name of the login for this page.', '11.8'),
+    'browser.vault.password': ('The password; the eye shows it.', '11.8'),
+    'browser.vault.make': ('Fills in a password of 20 characters.', '11.8'),
+    'browser.vault.save': ('Writes the login into the vault (KeePass, KDBX 4); a file another program changed is not overwritten.', '11.8'),
+    'browser.vault.cancel': ('Nothing is written.', '11.8'),
+    'browser.vault.master': ('The master password of the new vault, twice; at least 12 characters.', '11.8'),
+    'browser.vault.create': ('Makes the vault, a KeePass file kept by the browser.', '11.8'),
+    'calendar.month': ('The month before or after.', '11.14'),
+    'calendar.day': ('Shows this day and what comes after it; the arrow keys go from day to day.', '11.14'),
+    'calendar.today': ('Back to today.', '11.14'),
+    'calendar.new': ('Opens the form for a new event on the chosen day.', '11.14'),
+    'calendar.files': ('Open a calendar file, or save all events as one (.ics).', '11.23a'),
+    'calendar.event': ('Opens the event.', '11.14'),
+    'calendar.event.edit': ('Opens the form; a repeating event first asks which ones are meant.', '11.14'),
+    'calendar.event.remove': ('Deletes the event; “Undo” brings it back.', '11.14'),
+    'calendar.event.export': ('Saves this event as a file (.ics).', '11.23a'),
+    'calendar.event.close': ('Closes the event.', '11.14'),
+    'calendar.which.one': ('Only this event of the series.', '11.14'),
+    'calendar.which.all': ('All events of the series.', '11.14'),
+    'calendar.which.cancel': ('Nothing is changed.', '11.14'),
+    'calendar.form.field': ('Title, start, end, place, note; a wrong time says so below the field.', '11.14'),
+    'calendar.form.all_day': ('The event has no times.', '11.14'),
+    'calendar.form.repeat': ('Never, every day, week, two weeks, month, year; one from a file stays as it was.', '11.14'),
+    'calendar.form.reminder': ('When the notification comes.', '11.14'),
+    'calendar.form.save': ('Saves the event.', '11.14'),
+    'calendar.form.cancel': ('Closes the form; what was typed asks first.', '11.14'),
+    'calendar.file.take': ('Adds the events of the file, changes those that are there already, deletes those that were called off.', '11.23a'),
+    'calendar.file.cancel': ('Nothing is added.', '11.23a'),
+    'clipboard.entry': ('Puts this entry back into the clipboard and pastes it into the window behind.', '11.14'),
+    'clipboard.pin': ('Keeps the entry when the history is cleared and over a restart of the session; again: lets it go.', '11.14'),
+    'clipboard.forget': ('Deletes this entry.', '11.14'),
+    'clipboard.clear': ('Deletes every entry that is not pinned.', '11.14'),
+    'files.pick.name': ('The name of the file to be saved; the end of the name is not marked.', '11.18'),
+    'files.pick.save': ('Saves here; a file of this name asks “Replace?”.', '11.18'),
+})
+
+
+# ---------- Browser ----------
+def browser(title, address, overlay):
+    """The browser's window with one tab and what lies over the page."""
+    tab = (f'<div style="height: {tgt}; display: flex; align-items: center; border-radius: {r_ctl}; background: {t.surface}; border: {HAIR} solid {t.ctl}; box-sizing: border-box">'
+           f'<button role="tab" aria-selected="true"{act("browser.tab", title)} style="height: 100%; padding: 0 {s3}; font-weight: {w6}">{tx(title)}</button>{ibtn(L("إغلاق علامة التبويب", "Close tab"), "close", "browser.tabclose")}</div>')
+    tabs = f'<div role="tablist" aria-label="{L("علامات التبويب", "Tabs")}" style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s1}; padding: 0 {s2}; background: {t.raised}; border-bottom: {HAIR} solid {t.line}">{tab}{ibtn(L("علامة تبويب جديدة", "New tab"), "plus", "browser.newtab")}</div>'
+    bar = (f'<div style="height: {s7}; flex: none; display: flex; align-items: center; gap: {s2}; padding: 0 {s3}; border-bottom: {HAIR} solid {t.line}">'
+           + ibtn(L('رجوع', 'Back'), 'back', 'browser.back') + ibtn(L('تقدّم', 'Forward'), 'forward', 'browser.forward', state='disabled') + ibtn(L('إعادة التحميل', 'Reload'), 'reload', 'browser.reload')
+           + field(L('ابحث أو اكتب عنواناً', 'Search or enter address'), 'browser.address', value=address, icon='secure', show_label=False, direction='ltr')
+           + ibtn(L('التنزيلات', 'Downloads'), 'download', 'browser.downloads') + ibtn(L('قائمة المتصفح', 'Browser menu'), 'more', 'browser.menu') + '</div>')
+    page = f'<div aria-hidden="true" style="flex: 1; padding: {s6}; display: flex; flex-direction: column; gap: {s3}">' + ''.join(f'<div style="height: {s3}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (40, 86, 78, 90, 52)) + '</div>'
+    return appwindow('Ultar Browser', f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column">{tabs}{bar}{page}</div>', overlay=overlay)
+
+
+def at_end(label, inner, width, full):
+    """What the browser lays over its page at the end side: the library over the whole height, the vault below its button."""
+    place = 'inset-block: 0; inset-inline-end: 0' if full else f'top: {g(26)}; inset-inline-end: {g(24)}'
+    return (f'<section role="dialog" aria-label="{plain(label)}" style="position: absolute; {place}; z-index: 3; width: {g(width)}; padding: {s5}; box-sizing: border-box; border-radius: {r_card}; background: {t.surface}; '
+            f'border: {HAIR} solid {t.line}; box-shadow: {t.shadow}; display: flex; flex-direction: column; gap: {s3}">{h2(label)}{inner}</section>')
+
+
+def page_row(name, address):
+    return (f'<div style="min-height: {ROW_MIN}; display: flex; align-items: center; gap: {s2}"><button{act("browser.library.open", name)} style="flex: 1; min-width: 0; padding: {s1} {s2}; text-align: start; border-radius: {r_ctl}">'
+            f'<span style="display: block; font-weight: {w6}">{tx(name)}</span><span style="display: block; font-size: {f12}; color: {t.mute}">{ltr(address)}</span></button>{ibtn(web("library.row", name=name), "more", "browser.library.more")}</div>')
+
+
+def web(key, **values):
+    return said('web', 'web.' + key, **values)
+
+
+@board('11.8')
+def BrowserLibrary():
+    begin_('BrowserLibrary')
+    tab = lambda label, on: (f'<button role="tab" aria-selected="{"true" if on else "false"}"{act("browser.library.tab", label)} style="height: {tgt}; padding: 0 {s3}; border-bottom: {RING} solid {t.acctext if on else "transparent"}; '  # noqa: E731
+                             f'font-weight: {w6 if on else w4}; color: {t.text if on else t.mute}">{label}</button>')
+    tabs = f'<div role="tablist" aria-label="{web("library.title")}" style="display: flex; border-bottom: {HAIR} solid {t.line}">{tab("الإشارات", False)}{tab("السجل", True)}</div>'
+    body = (tabs + f'<div>{searchbox(web("library.search"), "browser.library.search")}</div>' + sub(web('library.today')) + page_row('مكتبة المدينة', 'https://bibliothek.example/') + page_row('Ultar OS', 'https://code-craft.tech/ultar')
+            + sub(web('library.yesterday')) + page_row('الطقس في حلب', 'https://wetter.example/aleppo') + sub(web('library.earlier')) + page_row('وصفات الشتاء', 'https://rezepte.example/winter') + '<div style="flex: 1"></div>'
+            + ober.ends(select(web('library.span.hour'), web('library.span'), 'browser.library.span'), button(web('library.forget'), 'browser.library.forget', 'danger'), '<span style="flex: 1"></span>', button(L('إغلاق', 'Close'), 'browser.library.close')))
+    done_('Ultar OS – ' + web('library.title'), browser('code-craft.tech', 'code-craft.tech', at_end(web('library.title'), body, 110, True)),
+          'Browser, Bibliothek (Strg+H, Strg+Umschalt+O) · dunkel · Arabisch: Lesezeichen und Verlauf in einem Blatt am Ende des Fensters, Suche, Menü je Zeile, der Verlauf eines Zeitraums löschbar')
+
+
+@board('11.8')
+def BrowserVaultSave():
+    begin_('BrowserVaultSave', 'light', False)
+    inner = (sub('bank.example') + field(web('vault.user'), 'browser.vault.user', value='mona@post.example', direction='ltr', width='100%') + field(web('vault.password'), 'browser.vault.password', value='••••••••••••••••••••', kind='password', direction='ltr', width='100%')
+             + button(web('vault.make'), 'browser.vault.make', height=tgt) + sub(web('vault.made')) + ober.ends(button(web('vault.cancel'), 'browser.vault.cancel', 'quiet'), button(web('vault.save'), 'browser.vault.save', 'primary')))
+    done_('Ultar OS – save a login', browser('bank.example', 'https://bank.example/', at_end(web('vault.title'), inner, 100, False)),
+          'Browser, Kennwörter: eine Anmeldung für diese Seite sichern · hell · Englisch: Name, Kennwort (auch erzeugt), geschrieben in den Tresor (KeePass); nur auf verschlüsselten Seiten')
+
+
+@board('11.8')
+def BrowserVaultNew():
+    begin_('BrowserVaultNew')
+    inner = (sub(web('vault.new.text')) + field(web('vault.master'), 'browser.vault.master', kind='password', direction='ltr', width='100%', state='focus') + field(web('vault.again'), 'browser.vault.master', kind='password', direction='ltr', width='100%', state='error', error=web('vault.err.differ'))
+             + ober.ends(button(web('vault.cancel'), 'browser.vault.cancel', 'quiet'), button(web('vault.create'), 'browser.vault.create', 'primary')))
+    done_('Ultar OS – ' + web('vault.new.title'), browser('bank.example', 'https://bank.example/', at_end(web('vault.new.title'), inner, 100, False)),
+          'Browser, Kennwörter: neuer Tresor · dunkel · Arabisch: Hauptkennwort zweimal, was es bedeutet steht darüber, ein Fehler steht unter seinem Feld')
+
+
+# ---------- Kalender ----------
+def cal(key, **values):
+    return said('calendar', 'calendar.' + key, **values)
+
+
+def month(chosen=22):
+    """The month: November 2026, the week from Saturday (Arabic) or Monday."""
+    name = L('تشرين الثاني 2026', 'November 2026')
+    heads = ('س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج') if cx.rtl else ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+    first = 1 if cx.rtl else 6     # days of October before the first of November
+    cells = ''.join(f'<div role="columnheader" style="height: {tgt}; display: flex; align-items: center; justify-content: center; font-size: {f12}; color: {t.mute}">{h}</div>' for h in heads)
+    for i in range(35):
+        n = i - first + 1
+        now, day = 1 <= n <= 30, (n if 1 <= n <= 30 else (31 + n if n < 1 else n - 30))
+        on, dot = now and n == chosen, now and n in (3, 12, 22, 24, 26)
+        mark = f'<span style="position: absolute; bottom: {s1}; width: {s1}; height: {s1}; border-radius: {r_round}; background: {t.onacc if on else t.acctext}"></span>' if dot else ''
+        cells += (f'<button role="gridcell"{act("calendar.day", str(day))} aria-label="{day}" aria-selected="{"true" if on else "false"}" style="position: relative; height: {touch}; border-radius: {r_ctl}; display: flex; align-items: center; justify-content: center; '
+                  f'background: {t.acc if on else "transparent"}; color: {t.onacc if on else (t.text if now else t.mute)}; font-weight: {w7 if on else w4}">{day}{mark}</button>')
+    head = (f'<div style="display: flex; align-items: center; gap: {s1}"><div style="flex: 1">{h2(name, f16)}{sub("جمادى الآخرة 1448 هـ") if cx.rtl else ""}</div>{ibtn(cal("prev"), "back", "calendar.month")}{ibtn(cal("next"), "forward", "calendar.month")}</div>')
+    return f'<div style="width: {g(80)}; flex: none; display: flex; flex-direction: column; gap: {s3}">{head}<div role="grid" aria-label="{name}" style="display: grid; grid-template-columns: repeat(7, 1fr); gap: {s1}">{cells}</div><div>{button(cal("today"), "calendar.today", "quiet")}</div></div>'
+
+
+def event(when, title, more=''):
+    return (f'<button{act("calendar.event", title)} style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s4}; text-align: start; border-top: {HAIR} solid {t.line}">'
+            f'<span style="width: {g(26)}; flex: none; color: {t.mute}">{tx(when)}</span><span style="flex: 1"><span style="display: block; font-weight: {w5}">{tx(title)}</span>{sub(more) if more else ""}</span></button>')
+
+
+def day(title, *events):
+    return card(f'<div style="padding: {s3} {s4}; font-weight: {w6}">{tx(title)}</div>' + ''.join(events))
+
+
+def agenda():
+    team, dentist = L('اجتماع فريق التصميم', 'Design team meeting'), L('موعد طبيب الأسنان', 'Dentist')
+    span = lambda a, b: cal('from_to', **{'from': a, 'to': b})  # noqa: E731
+    return (day(cal('today_is', date=L('الأحد 22 تشرين الثاني', 'Sunday, 22 November')), event(span('10:00', '11:00'), team, L('قاعة 2', 'Room 2')), event(span('17:30', '18:00'), dentist))
+            + day(L('الثلاثاء 24 تشرين الثاني', 'Tuesday, 24 November'), event(cal('all_day'), L('عيد ميلاد منى', "Mona's birthday"))) + day(L('الخميس 26 تشرين الثاني', 'Thursday, 26 November'), event(span('9:30', '12:00'), L('ورشة', 'Workshop'))))
+
+
+def calendar(overlay=''):
+    head = f'<div style="display: flex; align-items: center; gap: {s2}"><div style="flex: 1">{h1(L("الأحد 22 تشرين الثاني", "Sunday, 22 November"))}</div>{button(cal("new"), "calendar.new", "primary", icon="plus")}{ibtn(cal("more"), "more", "calendar.files")}</div>'
+    body = f'<main style="flex: 1; display: flex; gap: {s5}; padding: {s5}; box-sizing: border-box">{month()}<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: {s3}">{head}{agenda()}</div></main>'
+    return appwindow(said('calendar', 'app.calendar.name'), body, overlay=overlay)
+
+
+@board('11.14')
+def Calendar():
+    begin_('Calendar')
+    done_('Ultar OS – ' + said('calendar', 'app.calendar.name'), calendar(), 'Kalender · dunkel · Arabisch: Monat (mit Hidschra-Monat und Woche nach der Region), daneben der gewählte Tag und was danach kommt; am Handy untereinander')
+
+
+@board('11.14')
+def CalendarEvent():
+    begin_('CalendarEvent', 'light', False)
+    live = stack(value(cal('repeats_until', how=cal('repeat.weekly'), day='18 December 2026')), f'<div>{cal("field.reminder")}: {cal("remind.minutes", count=15)}</div>', f'<div>{cal("field.place")}: Room 2</div>', gap=s2)
+    dlg = dialog('Design team meeting', cal('span.day', **{'day': 'Sunday, 22 November', 'from': '10:00', 'to': '11:00'}),
+                 button(cal('export'), 'calendar.event.export', 'quiet') + button(cal('remove'), 'calendar.event.remove', 'danger') + button(cal('edit'), 'calendar.event.edit') + button(cal('close'), 'calendar.event.close', 'primary'), live=live, width=140)
+    done_('Ultar OS – Calendar: an event', calendar(dlg), 'Kalender, ein Termin · hell · Englisch: wann, wie oft, Erinnerung, Ort, Notiz; ändern, löschen (mit „Rückgängig“), als Datei sichern')
+
+
+@board('11.14')
+def CalendarSeries():
+    begin_('CalendarSeries')
+    title = 'اجتماع فريق التصميم'
+    dlg = dialog(cal('which.remove'), cal('which.text', name=title, day='الأحد 22 تشرين الثاني'),
+                 button(cal('cancel'), 'calendar.which.cancel') + button(cal('which.all'), 'calendar.which.all', 'danger') + button(cal('which.one'), 'calendar.which.one', 'danger'))
+    done_('Ultar OS – ' + cal('which.remove'), calendar(dlg), 'Kalender, Serie löschen · dunkel · Arabisch: nur dieser Termin oder alle; dieselbe Frage beim Ändern')
+
+
+@board('11.14')
+def CalendarForm():
+    begin_('CalendarForm', 'light', False)
+    wide = lambda label, v='', **more: field(label, 'calendar.form.field', value=v, width='100%', **more)  # noqa: E731
+    pair = lambda *parts: f'<div style="display: flex; gap: {s3}">' + ''.join(f'<div style="flex: 1">{p}</div>' for p in parts) + '</div>'  # noqa: E731
+    named = lambda key, chosen, a: f'<div style="display: flex; flex-direction: column; gap: {s1}"><span style="font-size: {f12}; font-weight: {w5}">{cal(key)}</span>{select(chosen, cal(key), a)}</div>'  # noqa: E731
+    live = stack(wide(cal('field.title'), 'Workshop', state='focus'), checkrow(cal('field.all_day'), 'calendar.form.all_day', False), pair(wide(cal('field.from'), '26.11.2026'), wide(cal('field.from_time'), '9:30')),
+                 pair(wide(cal('field.to'), '26.11.2026'), wide(cal('field.to_time'), '8:00', state='error', error=cal('fault.end'))), pair(named('field.repeat', cal('repeat.never'), 'calendar.form.repeat'), named('field.reminder', cal('remind.hours', count=1), 'calendar.form.reminder')),
+                 wide(cal('field.place')), wide(cal('field.note')), gap=s3)
+    dlg = dialog(cal('form.new'), '', button(cal('cancel'), 'calendar.form.cancel') + button(cal('keep'), 'calendar.form.save', 'primary'), live=live, width=140)
+    done_('Ultar OS – Calendar: new event', calendar(dlg), 'Kalender, neuer Termin · hell · Englisch: Titel, ganztägig, Beginn und Ende, Wiederholung, Erinnerung, Ort, Notiz; ein Ende vor dem Beginn sagt es unter dem Feld')
+
+
+@board('11.23a')
+def CalendarFile():
+    begin_('CalendarFile')
+    rows = ''.join(row(name, when, '', last) for name, when, last in (('ورشة', 'الخميس 26 تشرين الثاني، 9:30–12:00', False), ('عشاء الفريق', 'الجمعة 27 تشرين الثاني، 20:00', True)))
+    live = stack(value(cal('file.from', name='leila@firma.example')), card(rows, label=cal('file.events')), hint('info', cal('file.cancelled', count=1)), gap=s3)
+    dlg = dialog(cal('file.title', name='einladung.ics'), '', button(cal('cancel'), 'calendar.file.cancel') + button(cal('file.apply'), 'calendar.file.take', 'primary'), live=live, width=140)
+    done_('Ultar OS – ' + cal('read'), calendar(dlg), 'Kalender, Datei .ics öffnen (auch eine Einladung aus „Dateien“ oder dem Browser) · dunkel · Arabisch: wer sie schickt, was darin steht, was abgesagt ist; erst „Übernehmen“ ändert den Kalender')
+
+
+# ---------- 11.14: Verlauf der Zwischenablage ----------
+def clip(icon, name, line, pinned=False):
+    desk = lambda key, **v: said('desk', 'desk.clips.' + key, **v)  # noqa: E731
+    pin = ibtn(desk('unpin' if pinned else 'pin', name=name), 'pin' if 'pin' in ICONS else 'star', 'clipboard.pin', active=pinned)
+    return (f'<li style="min-height: {ROW_MIN}; display: flex; align-items: center; gap: {s2}"><button{act("clipboard.entry", name)} style="flex: 1; min-width: 0; padding: {s2}; text-align: start; border-radius: {r_ctl}; display: flex; align-items: center; gap: {s3}">'
+            f'<span style="display: inline-flex; color: {t.mute}">{ic(icon)}</span><span style="flex: 1; min-width: 0"><span style="display: block; font-weight: {w5}">{tx(name)}</span>{sub(line)}</span></button>{pin}{ibtn(desk("forget", name=name), "trash", "clipboard.forget")}</li>')
+
+
+@board('11.14')
+def ClipboardHistory():
+    begin_('ClipboardHistory')
+    desk = lambda key, **v: said('desk', 'desk.clips.' + key, **v)  # noqa: E731
+    head = f'<div style="display: flex; align-items: center; gap: {s3}"><div style="flex: 1">{h2(desk("title"))}</div>{button(desk("clear"), "clipboard.clear", "quiet")}</div>'
+    entries = clip('kind-text', 'العنوان: شارع النيل 12، حلب', '14:07') + clip('kind-image', desk('picture', width=1280, height=800), '13:52') + clip('kind-text', 'mona@post.example', desk('pinned_at', time='أمس'), True)
+    window_ = window(40, 20, 200, 130, S()['editor'], f'<div style="flex: 1; padding: {s4}">{tx("رسالة إلى المكتب")}</div>')
+    done_('Ultar OS – ' + desk('title'), window_ + sheet(desk('title'), head + f'<ul role="list" style="display: flex; flex-direction: column">{entries}</ul>', 96) + bottombar(running=(('editor', 1),), active='editor'),
+          'Hülle, Verlauf der Zwischenablage (Super+V) · dunkel · Arabisch: was zuletzt kopiert wurde, Kennwörter nie; ein Eintrag wird ins Fenster dahinter eingefügt; anheften, löschen, leeren; in den Einstellungen abschaltbar')
+
+
+# ---------- 11.18: „Sichern unter“ ----------
+@board('11.18')
+def FilesPickSave():
+    begin_('FilesPickSave', 'light', False)
+    pick = lambda key, **v: said('files', 'files.pick.' + key, **v)  # noqa: E731
+    names = [('kind-folder', 'Contracts'), ('kind-text', 'Letter.docx'), ('kind-sheet', 'Budget.xlsx')]
+    grid = ''.join(f'<div style="width: {g(28)}; padding: {s3}; display: flex; flex-direction: column; align-items: center; gap: {s2}; color: {t.mute}">{ic(i)}<span style="color: {t.text}">{n}</span></div>' for i, n in names)
+    foot = (f'<div role="group" aria-label="{pick("title.save")}" style="padding: {s3} {s4}; background: {t.raised}; border-top: {HAIR} solid {t.line}; display: flex; flex-direction: column; gap: {s2}">'
+            f'<div style="font-weight: {w6}">{pick("save", place="Documents")}</div>{sub(pick("for_save", app="Text editor"))}'
+            f'<div style="display: flex; align-items: center; gap: {s2}">{field(pick("name"), "files.pick.name", value="Letter to the office.txt", show_label=False, state="focus")}{button(pick("cancel"), "files.pick.cancel")}{button(pick("save_here"), "files.pick.save", "primary")}</div></div>')
+    body = f'<div style="flex: 1; min-width: 0; display: flex; flex-direction: column"><div style="flex: 1; padding: {s4}; display: flex; flex-wrap: wrap; align-content: flex-start; gap: {s2}">{grid}</div>{foot}</div>'
+    done_('Ultar OS – ' + pick('title.save'), appwindow('Documents', body), 'Dateien als Dialog „Sichern unter“ · hell · Englisch: das Feld für den Namen und beide Knöpfe stehen in jeder Fensterbreite in einer Reihe unter dem Ordner')

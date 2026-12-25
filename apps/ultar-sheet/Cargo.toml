@@ -25,6 +25,9 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-office = { path = "../ultar-office" }
 # The print dialog the apps share (docs/archiv/integration/ultar-print.md).
 ultar-printing = { path = "../ultar-printing" }
+# The spelling check the writing apps share (F7).
+ultar-spelling = { path = "../ultar-spelling" }
 
 [dev-dependencies]
+spellbook = "=0.4.2"
 ultar-ui = { path = "../../platform/ultar-ui" }

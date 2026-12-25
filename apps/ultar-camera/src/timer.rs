@@ -36,7 +36,7 @@ impl Timer {
 }
 
 /// The full seconds until `due`, as they are counted aloud: 3, 2, 1 – and 0 when it is time.
-pub fn left(due: Instant, now: Instant) -> u64 {
+pub fn seconds_to(due: Instant, now: Instant) -> u64 {
     let rest = due.saturating_duration_since(now);
     rest.as_secs() + u64::from(rest.subsec_nanos() > 0)
 }
@@ -106,7 +106,7 @@ mod tests {
     fn the_seconds_are_counted_down_to_nothing() {
         let start = Instant::now();
         let end = due(Timer::Three, start);
-        let at = |ms| left(end, start + Duration::from_millis(ms));
+        let at = |ms| seconds_to(end, start + Duration::from_millis(ms));
         let counted = [at(0), at(1), at(1000), at(2001), at(2999)];
         assert_eq!(counted, [3, 3, 2, 1, 1]);
         assert_eq!([at(3000), at(9000)], [0, 0]);

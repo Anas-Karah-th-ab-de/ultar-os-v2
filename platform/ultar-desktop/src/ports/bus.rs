@@ -236,6 +236,7 @@ mod launcher_ids {
             output: OutputId::default(),
             workspace: 0,
             waiting: false,
+            on_top: false,
         }
     }
 

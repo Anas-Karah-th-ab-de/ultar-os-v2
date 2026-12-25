@@ -23,6 +23,9 @@ groups = [836]
 # 0755: the desktop shell reads the programs' icons in /data/ultar/foreign/icons; the
 # Linux area and the state stay the service's (the inbox is 0700, state.toml 0600).
 public_dirs = ["/data/ultar/foreign"]
+# The Linux area belongs to root and the users of its packages; handed to the service at the next start of the device
+# (as the rest of the folder is), dpkg could write nothing there any more: every installation after a restart failed
+owners_kept = ["/data/ultar/foreign/linux", "/data/ultar/foreign/linux.new", "/data/ultar/foreign/linux.old"]
 # right mount: the namespaces and views of its two cells (inspection, installation)
 # right set_id: nobody in the inspection cell, root of the installation cell
 # right cell_chown: only for the installation cell, which keeps it alone: dpkg gives the

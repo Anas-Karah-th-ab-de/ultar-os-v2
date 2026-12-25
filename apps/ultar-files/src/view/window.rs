@@ -224,7 +224,9 @@ fn two_sides(
 }
 
 /// The picker's bar: what is asked for and where the person is, what the asking app gets,
-/// Cancel, Choose. On a phone the text, the name and the buttons stand below each other.
+/// Cancel, Choose. To save, the name and the buttons stand in a row below the words, which take
+/// more room in some languages than a small window has beside them; on a phone all of it stands
+/// below each other.
 fn pick_bar(
     ui: &mut Ui,
     b: &mut Built,
@@ -232,26 +234,35 @@ fn pick_bar(
     s: &State,
     (pick, compact): (&crate::pick::Pick, bool),
 ) -> Result<(), UiError> {
-    let flex = match compact {
+    let save = pick.purpose == ultar_bus::messages::filepick::Purpose::Save;
+    let below = compact || save;
+    let side = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let flex = match below {
         true => Flex::column().gap(Space::S8).cross(CrossAlign::Stretch),
-        false => Flex::row().gap(Space::S12).cross(CrossAlign::Center),
+        false => side,
     };
     let bar = Card::bar(BarEdge::Top).flex(flex.padding(Padding::all(Space::S12)));
     let bar = ui.add_sized(main, bar, Sizing::AUTO)?;
-    let save = pick.purpose == ultar_bus::messages::filepick::Purpose::Save;
     let fill = |yes: bool| if yes { Sizing::grow(1) } else { Sizing::AUTO };
-    // beside the field of "Save as" the words take the room they need, else all there is
-    let words = ui.add_sized(bar, Flex::column().gap(Space::S4), fill(!save && !compact))?;
+    let words = ui.add_sized(bar, Flex::column().gap(Space::S4), fill(!below))?;
     pick_words(ui, words, s, pick)?;
-    if save {
+    let name = |ui: &mut Ui, b: &mut Built, parent: NodeId| {
         let field = TextField::new(Label::key("files.pick.name")).text(&pick.name);
-        let field = ui.add_sized(bar, field, fill(!compact))?;
+        let field = ui.add_sized(parent, field, fill(!compact))?;
         b.mark(field, Target::PickName);
-    }
-    let row = match compact {
-        true => ui.add(bar, Flex::row().gap(Space::S8))?,
-        false => bar,
+        Ok::<_, UiError>(())
     };
+    if save && compact {
+        name(ui, b, bar)?;
+    }
+    let row = match (compact, save) {
+        (true, _) => ui.add(bar, Flex::row().gap(Space::S8))?,
+        (false, true) => ui.add(bar, side)?,
+        (false, false) => bar,
+    };
+    if save && !compact {
+        name(ui, b, row)?;
+    }
     let cancel = Button::new(Label::key("files.pick.cancel"));
     let cancel = ui.add_sized(row, cancel, fill(compact))?;
     b.mark(cancel, Target::PickCancel);

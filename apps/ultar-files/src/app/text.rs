@@ -32,7 +32,11 @@ impl App {
     /// Who reads the text in pictures (`None`: nobody does on this device).
     pub fn set_text_reader(&mut self, reader: Option<Arc<Reader>>) {
         let scan = Scan::default();
-        let scan = if self.inline_work { scan.at_once() } else { scan };
+        let scan = if self.inline_work {
+            scan.at_once()
+        } else {
+            scan
+        };
         let mut card = Card::new(scan);
         card.set_reader(reader);
         self.between.text.card = card;

@@ -8,7 +8,7 @@ mod handover_world;
 use handover_world::{Picked, Purpose, PASS};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::launcher::{FileUsed, Role, Start};
+use ultar_bus::messages::launcher::{FileOffer, FileUsed, Role, Start};
 use ultar_bus::{Broker, BusError, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_launcher::service::{self, Admins};
 use ultar_service::{Lifecycle, StopCause};
@@ -23,8 +23,13 @@ pass_fd = ["launcher.pick"]
 
 [[rule]]
 identity = "app.*"
-call = ["launcher.pick"]
+call = ["launcher.pick", "launcher.file_offer"]
+pass_fd = ["launcher.file_offer"]
 publish = ["files.picked"]
+
+[[rule]]
+identity = "system.mesh"
+call = ["launcher.files"]
 
 [[rule]]
 identity = "system.shell"
@@ -33,7 +38,8 @@ subscribe = ["launcher.file_used"]
 "#;
 
 /// The launcher with file areas and apps: `viewer` and `writer` open files, `game` does not (it
-/// may still ask for one), Files shows places. `writer` and `game` keep running.
+/// may still ask for one), Files shows places. `writer` and `game` keep running. `writer` has the
+/// documents itself, `viewer` to look only.
 fn launcher(world: &mut common::World) -> Arc<ultar_launcher::launcher::Launcher> {
     let areas = world.path("areas");
     let text = format!(
@@ -46,9 +52,10 @@ fn launcher(world: &mut common::World) -> Arc<ultar_launcher::launcher::Launcher
     let launcher = world.open(&text);
     let opens = "[open]\nschemes = [\"files\"]\n";
     let asks = "[permissions]\nbus = [\"launcher.pick\"]\n";
-    let both = format!("{asks}{opens}");
+    let both = format!("{asks}files = [\"documents:rw\"]\n{opens}");
+    let looks = format!("[permissions]\nfiles = [\"documents\"]\n{opens}");
     for (id, args, extra) in [
-        ("viewer", "info", opens),
+        ("viewer", "info", looks.as_str()),
         ("files", "info", opens),
         ("writer", "run", &both),
         ("game", "run", asks),
@@ -76,7 +83,7 @@ fn desk(world: &mut common::World) -> Desk {
             fixed("system.launcher"),
         )
         .listen(&world.path("system.shell.sock"), fixed("system.shell"));
-    for app in ["app.files", "app.writer", "app.game"] {
+    for app in ["app.files", "app.writer", "app.viewer", "app.game"] {
         broker = broker.listen(&world.path(&format!("{app}.sock")), fixed(app));
     }
     let broker = broker.start().unwrap();
@@ -212,6 +219,34 @@ fn only_an_app_that_opens_files_puts_what_was_chosen_into_recent() {
     for app in ["game", "writer"] {
         start(&desk.shell, app, None);
         choose(&world, &out, app);
+    }
+    assert_eq!(
+        desk.used.recv_timeout(common::WAIT).unwrap(),
+        report("writer")
+    );
+    assert!(desk.used.recv_timeout(Duration::from_millis(300)).is_err());
+    desk.close();
+}
+
+/// A new document an app saved by name in an area it has itself: nobody handed it over, the app
+/// shows it. An app that may only look there goes through folders on its own: nothing is said.
+#[test]
+fn a_document_an_app_saved_in_its_own_area_goes_into_recent() {
+    let mut world = common::World::new("used-own");
+    let desk = desk(&mut world);
+    start(&desk.shell, "writer", None);
+    let path = world.path("areas/documents/Bericht 1.txt");
+    let offer = FileOffer {
+        service: "system.mesh".into(),
+        draft: None,
+        place: Some("files://documents/Bericht%201.txt".into()),
+    };
+    for app in ["app.viewer", "app.writer"] {
+        let file = std::fs::File::open(&path).unwrap();
+        let fd = std::os::fd::AsFd::as_fd(&file);
+        client(&world, app)
+            .call_with_fds(&offer, &[fd], common::WAIT)
+            .unwrap();
     }
     assert_eq!(
         desk.used.recv_timeout(common::WAIT).unwrap(),

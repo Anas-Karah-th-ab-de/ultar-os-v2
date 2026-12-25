@@ -32,9 +32,14 @@ fn reply(m: &[u8], last: u8) -> Vec<u8> {
 impl Played {
     /// `lies`: before the right answer comes one with another number and one to another question.
     fn start(last: u8, lies: bool) -> Played {
-        let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+        // (another program may have the same number for TCP: then the next one)
+        let (udp, tcp) = loop {
+            let udp = UdpSocket::bind("127.0.0.1:0").unwrap();
+            if let Ok(tcp) = TcpListener::bind(udp.local_addr().unwrap()) {
+                break (udp, tcp);
+            }
+        };
         let address = udp.local_addr().unwrap();
-        let tcp = TcpListener::bind(address).unwrap();
         let asked: Arc<Mutex<Vec<(String, SocketAddr)>>> = Arc::default();
         let note = asked.clone();
         std::thread::spawn(move || {

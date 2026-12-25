@@ -8,8 +8,12 @@ use super::copy::{Job, Report};
 use super::volumes::{Volumes, FIRST};
 use super::zst::Packed;
 use super::{Entry, Fs, FsError, Kind, Loc, MAX_DEPTH};
+use flate2::{read::DeflateEncoder, Compression};
+use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
+use sevenz_rust2::{EncoderConfiguration, EncoderMethod};
 use std::fs::File;
 use std::io::{Error, ErrorKind, Read};
+use std::os::unix::fs::FileExt;
 use std::time::{Duration, SystemTime};
 
 /// A kind of archive Files makes.
@@ -91,10 +95,47 @@ impl Read for Input<'_, '_> {
     }
 }
 
+/// A file goes into an archive.
+struct Item<'a> {
+    path: &'a str,
+    entry: &'a Entry,
+    /// Packing it again would save nothing ([`packed_already`]): it goes in as it is.
+    dense: bool,
+}
+
+/// How many pieces of a file are tried, and how long each is.
+const TRIED: (u64, usize) = (8, 64 << 10);
+/// Smaller files are packed without a try.
+const TRY_FROM: u64 = 1 << 20;
+
+/// Whether `file` is packed already, like films, photos and archives: pieces from all over it are
+/// tried with a fast packer, and less than one part in 32 saved is not worth the time (7z takes
+/// half an hour for 3 GB of films).
+fn packed_already(file: &File, size: u64) -> bool {
+    if size < TRY_FROM {
+        return false;
+    }
+    let (pieces, len) = TRIED;
+    let mut piece = vec![0; len];
+    let (mut read, mut small) = (0, 0);
+    for i in 0..pieces {
+        let Ok(n) = file.read_at(&mut piece, size / pieces * i) else {
+            return false;
+        };
+        let mut tried = DeflateEncoder::new(&piece[..n], Compression::fast());
+        let Ok(packed) = std::io::copy(&mut tried, &mut std::io::sink()) else {
+            return false;
+        };
+        read += n as u64;
+        small += packed;
+    }
+    small >= read - read / 32
+}
+
 /// An archive being written.
 trait Packer {
     fn folder(&mut self, path: &str, entry: &Entry) -> std::io::Result<()>;
-    fn file(&mut self, path: &str, entry: &Entry, input: &mut dyn Read) -> std::io::Result<()>;
+    fn file(&mut self, item: &Item<'_>, input: &mut dyn Read) -> std::io::Result<()>;
     /// The list of everything is written.
     fn finish(self: Box<Self>) -> std::io::Result<Volumes>;
 }
@@ -149,9 +190,12 @@ impl Packer for Zip {
         done.map_err(of_zip)
     }
 
-    fn file(&mut self, path: &str, entry: &Entry, input: &mut dyn Read) -> std::io::Result<()> {
-        let options = zip_options(entry, self.password.as_deref());
-        self.zip.start_file(path, options).map_err(of_zip)?;
+    fn file(&mut self, item: &Item<'_>, input: &mut dyn Read) -> std::io::Result<()> {
+        let mut options = zip_options(item.entry, self.password.as_deref());
+        if item.dense {
+            options = options.compression_method(zip::CompressionMethod::Stored);
+        }
+        self.zip.start_file(item.path, options).map_err(of_zip)?;
         std::io::copy(input, &mut self.zip).map(|_| ())
     }
 
@@ -160,10 +204,17 @@ impl Packer for Zip {
     }
 }
 
-struct SevenZ(sevenz_rust2::ArchiveWriter<Volumes>);
+struct SevenZ {
+    to: sevenz_rust2::ArchiveWriter<Volumes>,
+    /// What locks the archive, with a password.
+    lock: Option<AesEncoderOptions>,
+}
 
 /// The dictionary of a 7z archive: its packer takes about eleven times as much memory.
 const DICTIONARY: u32 = 8 << 20;
+/// The key comes from hashing the password 2^19 times, as 7-Zip does it (the crate alone: 2^8
+/// times, which makes guessing two thousand times as cheap).
+const HASHED: u8 = 19;
 
 fn of_7z(e: sevenz_rust2::Error) -> Error {
     match e {
@@ -179,15 +230,30 @@ fn changed(entry: &Entry) -> SystemTime {
 
 impl SevenZ {
     fn new(to: Volumes, password: Option<&str>) -> std::io::Result<SevenZ> {
-        use sevenz_rust2::encoder_options::{AesEncoderOptions, Lzma2Options};
-        let mut writer = sevenz_rust2::ArchiveWriter::new(to).map_err(of_7z)?;
-        let mut packing = Lzma2Options::from_level(5);
-        packing.set_dictionary_size(DICTIONARY);
-        // with a password the list of names is locked too
-        let lock = password.map(|p| AesEncoderOptions::new(p.into()).into());
-        let methods = lock.into_iter().chain([packing.into()]);
-        writer.set_content_methods(methods.collect());
-        Ok(SevenZ(writer))
+        let to = sevenz_rust2::ArchiveWriter::new(to).map_err(of_7z)?;
+        let lock = password.map(|p| AesEncoderOptions {
+            num_cycles_power: HASHED,
+            ..AesEncoderOptions::new(p.into())
+        });
+        Ok(SevenZ { to, lock })
+    }
+
+    /// How what comes next goes in: packed, or as it is; with a password locked, each time from a
+    /// start of its own, so that two files that begin alike do not look alike.
+    fn next(&mut self, dense: bool) {
+        let mut methods: Vec<EncoderConfiguration> = Vec::new();
+        if let Some(lock) = &self.lock {
+            let iv = AesEncoderOptions::new(lock.password.clone()).iv;
+            methods.push(AesEncoderOptions { iv, ..lock.clone() }.into());
+        }
+        if !dense {
+            let mut packing = Lzma2Options::from_level(5);
+            packing.set_dictionary_size(DICTIONARY);
+            methods.push(packing.into());
+        } else if methods.is_empty() {
+            methods.push(EncoderConfiguration::new(EncoderMethod::COPY));
+        }
+        self.to.set_content_methods(methods);
     }
 }
 
@@ -212,20 +278,23 @@ fn dated(mut e: sevenz_rust2::ArchiveEntry, entry: &Entry) -> sevenz_rust2::Arch
 impl Packer for SevenZ {
     fn folder(&mut self, path: &str, entry: &Entry) -> std::io::Result<()> {
         let e = dated(sevenz_rust2::ArchiveEntry::new_directory(path), entry);
-        let done = self.0.push_archive_entry::<&[u8]>(e, None);
+        let done = self.to.push_archive_entry::<&[u8]>(e, None);
         done.map(|_| ()).map_err(of_7z)
     }
 
-    fn file(&mut self, path: &str, entry: &Entry, input: &mut dyn Read) -> std::io::Result<()> {
-        let e = dated(sevenz_rust2::ArchiveEntry::new_file(path), entry);
+    fn file(&mut self, item: &Item<'_>, input: &mut dyn Read) -> std::io::Result<()> {
+        let e = sevenz_rust2::ArchiveEntry::new_file(item.path);
         // (an empty file has no packed bytes at all)
-        let input = (entry.size > 0).then_some(input);
-        let done = self.0.push_archive_entry(e, input);
+        let input = (item.entry.size > 0).then_some(input);
+        self.next(item.dense);
+        let done = self.to.push_archive_entry(dated(e, item.entry), input);
         done.map(|_| ()).map_err(of_7z)
     }
 
-    fn finish(self: Box<Self>) -> std::io::Result<Volumes> {
-        self.0.finish()
+    fn finish(mut self: Box<Self>) -> std::io::Result<Volumes> {
+        // with a password the list of names is locked too
+        self.next(false);
+        self.to.finish()
     }
 }
 
@@ -253,9 +322,10 @@ impl Packer for TarZst {
         self.0.append_data(&mut head, path, std::io::empty())
     }
 
-    fn file(&mut self, path: &str, entry: &Entry, input: &mut dyn Read) -> std::io::Result<()> {
-        let mut head = TarZst::head(entry, tar::EntryType::Regular, 0o644);
-        self.0.append_data(&mut head, path, input)
+    fn file(&mut self, item: &Item<'_>, input: &mut dyn Read) -> std::io::Result<()> {
+        // (its packer leaves a dense block as it is by itself)
+        let mut head = TarZst::head(item.entry, tar::EntryType::Regular, 0o644);
+        self.0.append_data(&mut head, item.path, input)
     }
 
     fn finish(self: Box<Self>) -> std::io::Result<Volumes> {
@@ -306,12 +376,18 @@ impl Pack<'_, '_> {
                 }
             }
             Kind::File => {
+                let file = self.fs.open_read(loc)?;
+                let item = Item {
+                    path,
+                    entry: &entry,
+                    dense: packed_already(&file, entry.size),
+                };
                 let mut input = Input {
-                    file: self.fs.open_read(loc)?,
+                    file,
                     job: self.job,
                     rest: entry.size,
                 };
-                let done = self.to.file(path, &entry, &mut input);
+                let done = self.to.file(&item, &mut input);
                 self.job.check()?;
                 done.map_err(|e| FsError::from_io(&e))?;
             }

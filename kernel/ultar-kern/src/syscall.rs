@@ -316,7 +316,7 @@ pub(crate) fn locate(dirfd: i64, path: &str, follow: bool) -> Result<Loc, i64> {
 }
 
 /// Number under which the calling thread sees the kernel-wide thread number `global` (0: not visible).
-fn shown(p: &Proc, global: u64) -> i64 {
+pub(crate) fn shown(p: &Proc, global: u64) -> i64 {
     p.link.ns().local(global).unwrap_or(0) as i64
 }
 
@@ -342,6 +342,14 @@ enum Res {
     /// `writev` delivered this many bytes (in this round) and must wait for room: the same call is
     /// repeated unchanged, it skips what earlier rounds delivered (`io_done`), its result is the sum
     PartialSame(u64, Wait),
+}
+
+/// What a call for a file lock answers: done, or again when a lock went.
+fn locked(a: crate::flock::Answer) -> Res {
+    match a {
+        crate::flock::Answer::Val(v) => Res::Val(v),
+        crate::flock::Answer::Wait(seen) => Res::Block(Wait::Net(seen)),
+    }
 }
 
 /// Error number of a refused request for memory.
@@ -616,11 +624,10 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         },
         62 => Res::Val(sys_kill(a[0] as i32 as i64, a[1])),
         63 => Res::Val(sys_uname(a[0])),
+        // F_GETLK, F_SETLK, F_SETLKW and the same for a description (F_OFD_)
+        72 if matches!(a[1], 5..=7 | 36..=38) => locked(crate::reclock::sys_lock(a[0], a[1], a[2])),
         72 => Res::Val(sys_fcntl(a[0], a[1], a[2])),
-        73 => match crate::flock::sys_flock(a[0], a[1]) {
-            crate::flock::Answer::Val(v) => Res::Val(v),
-            crate::flock::Answer::Wait(seen) => Res::Block(Wait::Net(seen)),
-        },
+        73 => locked(crate::flock::sys_flock(a[0], a[1])),
         79 => Res::Val(sys_getcwd(a[0], a[1])),
         80 => Res::Val(sys_chdir(a[0])),
         83 => Res::Val(sys_mkdir(-100, a[0], a[1])),
@@ -1888,7 +1895,10 @@ fn sys_fsync(fd: u64) -> i64 {
 /// `close`: a written file is stored first, and an error doing so is the result (ofile/durable.rs).
 pub(crate) fn sys_close(fd: u64) -> i64 {
     match with(|p| p.g.fds.get_mut(fd as u32 as usize).and_then(Option::take)).flatten() {
-        Some(f) => crate::ofile::close(f),
+        Some(f) => {
+            crate::reclock::closing(&f);
+            crate::ofile::close(f)
+        }
         None => -EBADF,
     }
 }
@@ -2311,12 +2321,12 @@ fn rename_link(ol: &Loc, nl: &Loc, target: &str) -> i64 {
         crate::ofile::removed(&nl.host);
     });
     let made = if tmp {
-        crate::isolation::tmpfs::symlink(&nl.host, target)
+        crate::isolation::tmpfs::symlink(&nl.host, target).then_some(()).ok_or(-EEXIST)
     } else {
         fs::disk_symlink(&nl.host, target, owner)
     };
-    if !made {
-        return -EEXIST;
+    if let Err(e) = made {
+        return e;
     }
     if tmp {
         crate::perm::moved(&ol.host, &nl.host);
@@ -2840,6 +2850,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
         }
     })
     .unwrap_or(-EBADF);
+    replaced.iter().for_each(crate::reclock::closing);
     drop(replaced);
     r
 }
@@ -2905,17 +2916,6 @@ fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
                 Some(cap) => cap as i64,
                 None => -16,
             }
-        }
-        // F_GETLK / F_OFD_GETLK: record locks are not kept (F_SETLK/F_SETLKW always succeed), so
-        // nothing ever conflicts – the answer must say so (`l_type = F_UNLCK`). Before, the caller's
-        // own request came back unchanged, i.e. "someone holds this lock": SQLite in WAL mode then
-        // waited for a holder that did not exist, and a page's localStorage blocked the page
-        // (YouTube in the browser with its profile on disk, G1 16.12.2026).
-        5 | 36 => {
-            if with(|p| p.fd(fd).is_none()).unwrap_or(true) {
-                return -EBADF;
-            }
-            if put(arg, &2u16.to_le_bytes()) { 0 } else { -EFAULT }
         }
         _ => 0,
     }
@@ -5106,6 +5106,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         closed
     })
     .unwrap_or_default();
+    closed.iter().for_each(crate::reclock::closing);
     drop(closed);
     // this core works in the new address space from here on; the old one goes when no core uses it
     if let Some(sp) = with(|p| p.g.space.clone()).flatten() {

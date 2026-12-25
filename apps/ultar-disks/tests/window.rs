@@ -13,10 +13,12 @@ use ultar_bus::messages::volumes::{
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::Fake;
 use ultar_i18n::Lang;
+use ultar_ui::canvas::{Canvas, PixelFormat};
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
-use ultar_ui::Size;
+use ultar_ui::{Point, Size};
 
 #[test]
 fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
@@ -136,6 +138,31 @@ fn every_button_is_inside_the_window() {
             &format!("disks-{}-{}-ejected.png", lang.code(), size.w as u32),
         );
     }
+}
+
+/// As the program does it: the window the compositor opens on a screen of 1280 × 800 is lower
+/// than the question; the button is pressed with the pointer, and every step is painted.
+#[test]
+fn the_question_opens_under_the_pointer_in_a_low_window() {
+    let (w, h) = (768, 456);
+    let (mut app, _) = open(Lang::En, Size::new(w as f32, h as f32));
+    let mut canvas = Canvas::new(w, h, PixelFormat::Bgrx8).unwrap();
+    app.ui.paint(&mut canvas);
+    let button = app.button(&Target::Format("sdb1".into())).unwrap();
+    let r = app.ui.rect(button).unwrap();
+    let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let button = PointerButton::Primary;
+    for event in [
+        Event::PointerMove { pos },
+        Event::PointerDown { pos, button },
+        Event::PointerUp { pos, button },
+    ] {
+        let actions = app.ui.handle(event).actions;
+        app.actions(actions).unwrap();
+        app.ui.paint(&mut canvas);
+    }
+    assert_eq!(app.asking(), Some("sdb1"));
+    assert_eq!(app.ui.focused(), app.button(&Target::Name));
 }
 
 #[test]

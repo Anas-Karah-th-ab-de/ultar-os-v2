@@ -78,6 +78,12 @@ impl Wifi {
         click(self.networks.as_deref().unwrap_or_default(), ssid)
     }
 
+    /// Whether the network `ssid` asks for a sign-in with a name (802.1X).
+    pub fn asks_sign_in(&self, ssid: &str) -> bool {
+        let mut around = self.networks.iter().flatten();
+        around.any(|n| n.ssid == ssid && n.security == WifiSecurity::Enterprise)
+    }
+
     /// Whether `n` is saved (the access point says so, or `net.known` lists its name).
     pub fn is_saved(&self, n: &NetworkInfo) -> bool {
         n.known || self.known.contains(&n.ssid)
@@ -91,6 +97,8 @@ pub enum NetworkClick {
     Join(String),
     /// Ask for the password first.
     AskPassword(String, WifiSecurity),
+    /// Ask for the sign-in (802.1X: a company's or a university's network) – Settings does.
+    AskSignIn(String),
     /// Leave it (it is the connected one).
     Disconnect,
     /// Nothing: the network cannot be joined (the row says why).
@@ -126,6 +134,8 @@ pub fn click(networks: &[NetworkInfo], ssid: &str) -> NetworkClick {
         NetworkClick::Nothing
     } else if n.known || n.security == WifiSecurity::Open {
         NetworkClick::Join(n.ssid.clone())
+    } else if n.security == WifiSecurity::Enterprise {
+        NetworkClick::AskSignIn(n.ssid.clone())
     } else {
         NetworkClick::AskPassword(n.ssid.clone(), n.security)
     }
@@ -136,7 +146,7 @@ pub fn click(networks: &[NetworkInfo], ssid: &str) -> NetworkClick {
 pub enum NetworkLine {
     /// It is the connected one.
     Connected,
-    /// This release cannot join it (WPA3 only, enterprise, WEP).
+    /// This device cannot join it (WEP, ways of 802.1X it does not speak).
     Unsupported,
     /// Saved, without password.
     SavedOpen,

@@ -187,7 +187,7 @@ pub struct RightsTable {
 }
 
 /// Manifest name of each right.
-pub const PERMISSION_NAMES: [(&str, Rights); 13] = [
+pub const PERMISSION_NAMES: [(&str, Rights); 14] = [
     ("ui.shell", Rights::SHELL),
     ("ui.input-method", Rights::INPUT_METHOD),
     ("ui.lock-screen", Rights::LOCK_SCREEN),
@@ -198,6 +198,7 @@ pub const PERMISSION_NAMES: [(&str, Rights); 13] = [
     ("ui.call-screen", Rights::CALL_SCREEN),
     ("ui.client-header", Rights::CLIENT_HEADER),
     ("ui.clipboard-bridge", Rights::CLIPBOARD_BRIDGE),
+    ("ui.clipboard-history", Rights::CLIPBOARD_HISTORY),
     ("ui.remote-input", Rights::REMOTE_INPUT),
     ("ui.screen-reader", Rights::SCREEN_READER),
     ("ui.sight", Rights::SIGHT),

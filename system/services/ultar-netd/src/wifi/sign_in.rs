@@ -23,6 +23,12 @@ pub const START_AFTER_MS: u64 = 1_500;
 /// How a join with a sign-in went.
 pub type SignInAnswer = (JoinOutcome, Option<SignInProblem>);
 
+/// Whether this device can sign in at `bss` (it speaks one of its ways): the network is offered
+/// with `net.join_sign_in`.
+pub(crate) fn possible(bss: &Bss) -> bool {
+    mgmt_of(bss).is_some()
+}
+
 /// The key management this device uses at `bss` (`None`: only in ways it does not speak).
 pub(super) fn mgmt_of(bss: &Bss) -> Option<KeyMgmt> {
     let rsn = ie::find_raw(&bss.ies, ie::RSN)?;

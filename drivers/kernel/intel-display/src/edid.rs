@@ -42,6 +42,14 @@ pub struct Info {
     pub vendor: [u8; 3],
 }
 
+/// Bits per colour the monitor names (EDID 1.4, digital input); `None`: it says nothing.
+pub fn colour_bits(e: &[u8]) -> Option<u8> {
+    let new = (*e.get(18)?, *e.get(19)?) >= (1, 4);
+    let input = *e.get(20)?;
+    let code = input >> 4 & 7;
+    (new && input & 0x80 != 0 && (1..=6).contains(&code)).then_some(4 + 2 * code)
+}
+
 /// Decodes one 18-byte detailed timing descriptor (`None` for display descriptors).
 pub fn detailed_timing(d: &[u8]) -> Option<(Timing, (u32, u32))> {
     let clock10k = u16::from_le_bytes([*d.first()?, *d.get(1)?]) as u32;
@@ -196,6 +204,24 @@ mod tests {
     use super::*;
     use crate::dp::sink::test_edid;
     use crate::sim::fhd;
+
+    #[test]
+    fn colour_bits_only_where_the_monitor_names_them() {
+        let mut e = crate::dp::sink::test_edid();
+        assert_eq!((e[18], e[19], colour_bits(&e)), (1, 4, None));
+        for (input, bits) in [(0x90, Some(6)), (0xa5, Some(8)), (0xb0, Some(10)), (0xe0, Some(16))] {
+            e[20] = input;
+            assert_eq!(colour_bits(&e), bits);
+        }
+        // reserved code, analogue input, EDID 1.3 (the bits mean something else), too short
+        e[20] = 0xf0;
+        assert_eq!(colour_bits(&e), None);
+        e[20] = 0x10;
+        assert_eq!(colour_bits(&e), None);
+        (e[19], e[20]) = (3, 0x90);
+        assert_eq!(colour_bits(&e), None);
+        assert_eq!(colour_bits(&e[..20]), None);
+    }
 
     #[test]
     fn parses_the_test_monitor() {

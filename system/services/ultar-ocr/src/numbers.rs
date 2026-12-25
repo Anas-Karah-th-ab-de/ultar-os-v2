@@ -464,12 +464,8 @@ mod tests {
             read,
             line(&[("9", 1.0, 0.5), ("،", 0.9, 0.6), ("9", 1.0, 0.7)]),
         ];
-        read[0].extend(line(&[
-            (",", 1.0, 0.6),
-            ("9", 1.0, 0.7),
-            ("0", 1.0, 0.8),
-            (".", 0.5, 0.95),
-        ]));
+        read[0].extend(line(&[(",", 1.0, 0.6), ("9", 1.0, 0.7)]));
+        read[0].extend(line(&[("0", 1.0, 0.8), (".", 0.5, 0.95)]));
         let put_in = put(marks, gap, read, |m| m);
         assert_eq!(text(&put_in), "غ: 19,90 €");
         // an Arabic comma between digits is the sign of the decimals

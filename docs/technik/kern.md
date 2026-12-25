@@ -46,7 +46,7 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
 - Unter jedem Kernstapel liegt eine Seite ohne Zugriff, auch in den Tabellen der Programme (`paging/guard.rs`): Ein Überlauf hält den
-  Kern geordnet an. Ausnahme: Der Planer des ersten Prozessors läuft auf dem Stapel der Firmware, der keine solche Seite hat.
+  Kern geordnet an. Der erste Prozessor wechselt dafür nach dem Start vom Stapel der Firmware auf einen eigenen (`main.rs`, `weiter`).
 
 ## Prozesse, Speicher und Rechenzeit
 
@@ -83,6 +83,9 @@ Ein Kennungsfenster begrenzt `set_id`, `kill_any` und `file_admin` zusätzlich a
 Andere Kerne halten an, der Grund kommt in die UEFI-Variable `UltarAbsturz`, nach 10 Sekunden folgt der Neustart. Nach drei Stopps in
 Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
+Hängt der erste Prozessor, startet der Wachhund des Chipsatzes das Gerät nach 60 bis 120 Sekunden neu (`wachhund.rs`). Als Lebenszeichen gelten
+der Zeitgeber und jede fertige Anfrage an eine Platte: Eine große Datei auf einem langsamen Stick ist kein Hänger.
+
 ## Belegt und offen
 
 | Aussage | Beleg |
@@ -95,7 +98,7 @@ Folge bleibt das Gerät stehen. Der Grund steht danach in `/proc/ultar/absturz`.
 
 ## Grenzen
 
-- Keine ladbaren Module, kein ARM64, kein Schlafzustand. Satzsperren mit `fcntl` wirken nicht.
+- Keine ladbaren Module, kein ARM64, kein Schlafzustand.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
 

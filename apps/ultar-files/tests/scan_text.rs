@@ -40,7 +40,12 @@ fn read() -> Vec<TextLine> {
         sure: 95,
         ..TextLine::default()
     };
-    let lines = [("Tee", 10, 20), ("3,50", 420, 21), ("Kaffee", 10, 70), ("4,20", 420, 70)];
+    let lines = [
+        ("Tee", 10, 20),
+        ("3,50", 420, 21),
+        ("Kaffee", 10, 70),
+        ("4,20", 420, 70),
+    ];
     lines.map(line).to_vec()
 }
 
@@ -99,7 +104,12 @@ fn the_text_of_a_picture_is_shown_and_copied() {
         let item = node(&app, &Target::Item("Beleg.png".into()));
         click(&mut app, item);
         let item = node(&app, &Target::Item("Beleg.png".into()));
-        click_with(&mut app, item, Modifiers::default(), PointerButton::Secondary);
+        click_with(
+            &mut app,
+            item,
+            Modifiers::default(),
+            PointerButton::Secondary,
+        );
         let menu = ultar_files::view::item_menu(&app.state).items;
         let mut usable = menu.iter().filter(|i| !i.disabled);
         let at = usable.position(|i| i.id == Command::ScanText.id());

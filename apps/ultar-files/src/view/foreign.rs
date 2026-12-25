@@ -12,7 +12,7 @@ use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Checkbox, InfoBar, Label, Progress, Row, Scroll, Text, Tone};
 
 /// Height of a dialog's title, buttons, padding and margins around the list (points).
-const CHROME: f32 = 224.0;
+const CHROME: f32 = 192.0;
 /// Least and most height of the list of facts and choices.
 const MIN_LIST: f32 = 160.0;
 const MAX_LIST: f32 = 520.0;
@@ -86,7 +86,10 @@ fn ready(
     let warning = InfoBar::new(Tone::Warning, Label::key("files.foreign.unchecked"))
         .message(Label::key("files.foreign.unchecked_hint"));
     ui.add(scroll, warning)?;
-    facts(ui, scroll, i)?;
+    // what it is in one line, then what it may use: that is what the person decides, and a new
+    // window on a small screen shows it without scrolling; every fact in full comes last
+    let what = Label::data(&summary(ui, i));
+    ui.add(scroll, Text::new(what))?;
     muted(ui, scroll, Label::key("files.foreign.may_use"))?;
     let net = sheet.choices.network == NetworkChoice::Internet;
     let internet = Checkbox::new(Label::key("files.foreign.internet"), net)
@@ -107,7 +110,18 @@ fn ready(
         let id = ui.add(scroll, Checkbox::new(Label::key(key), on).wide())?;
         b.mark(id, Target::ForeignFolder(word.to_owned()));
     }
-    Ok(())
+    muted(ui, scroll, Label::key("files.foreign.details"))?;
+    facts(ui, scroll, i)
+}
+
+/// What it is in one line: its kind, its size, its own name and version (the file's words apart
+/// from ours, whatever their direction).
+fn summary(ui: &Ui, i: &Inspected) -> String {
+    let tr = ui.translator();
+    let kind = tr.t(foreign::kind_key(i.source)).into_owned();
+    let size = ultar_i18n::units::format_size(i.size_bytes, tr);
+    let name = ultar_ui::text::isolate(format!("{} {}", i.name, i.version).trim());
+    [kind, size, name].join(" · ")
 }
 
 /// What the file says about itself (its own words, as data).

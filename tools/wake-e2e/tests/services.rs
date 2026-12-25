@@ -386,8 +386,8 @@ fn the_clock_wakes_the_drive_service_and_the_warning_is_given_once() {
     let others = ["system.notifyd", "system.settingsd"];
     let mut world = World::new("volumed", "system.volumed", &others);
     world.clock = "10s";
-    // every disk is "almost full": the person set the limit to 100 percent
-    let _settings = storage_settings(&world, 100);
+    // the disk is almost full: a tenth of it is free, the person set the limit to 30 percent
+    let _settings = storage_settings(&world, 30);
     let notes = world.client("system.notifyd");
     let posted = notes.register("notify").unwrap();
     let count = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
@@ -402,6 +402,8 @@ fn the_clock_wakes_the_drive_service_and_the_warning_is_given_once() {
     });
     let bus = world.socket("system.volumed");
     let (root, media, run) = (world.at("root"), world.at("own-media"), world.at("run"));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(Path::new(&root).join(".space"), "64000000000 6400000000").unwrap();
     let args = [
         "--bus",
         &bus,

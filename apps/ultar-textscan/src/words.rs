@@ -10,7 +10,7 @@ pub fn words(line: &TextLine) -> Vec<HiddenWord> {
     let chars: Vec<char> = line.text.chars().collect();
     let n = chars.len().max(1) as f32;
     let rtl = from_the_right(std::slice::from_ref(line)); // physical
-    // without the places of the characters they are spread evenly
+                                                          // without the places of the characters they are spread evenly
     let known = line.places.len() == chars.len();
     let middle = |i: usize| match (known, rtl) {
         (true, _) => f32::from(line.places[i]) / f32::from(u16::MAX),
@@ -79,7 +79,10 @@ pub fn corners_of(line: &TextLine, word: &HiddenWord, more: f32) -> [(f32, f32);
     let (long, high) = line.size();
     let ((x, y), (cos, sin)) = (line.middle(), line.way());
     let more = more * high;
-    let (a, b) = ((word.from - 0.5) * long - more, (word.to - 0.5) * long + more);
+    let (a, b) = (
+        (word.from - 0.5) * long - more,
+        (word.to - 0.5) * long + more,
+    );
     let v = high / 2.0 + more;
     let corners = [(a, -v), (b, -v), (b, v), (a, v)];
     corners.map(|(u, v)| (x + u * cos - v * sin, y + u * sin + v * cos))

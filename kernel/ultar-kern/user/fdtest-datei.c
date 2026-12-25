@@ -3,6 +3,7 @@
 // tools/kern-test/ext4-gross.sh).
 //   - flock: lies on the file (found under its new name after a rename, not on what took the old name),
 //     belongs to the open description (dup, fork, close), is shared or not, waits,
+//   - fcntl: record locks (fdtest-bereich.c),
 //   - MAP_SHARED: stored where the file is by then, nowhere when it was removed or replaced; seen by who
 //     has the file open; a file that was cut stays cut; fsync stores what a mapping changed,
 //   - statfs: of the disk the file lies on now,
@@ -427,6 +428,7 @@ static void at_once(void) {
 void files(const char *dir) {
     if (chdir(dir) != 0) return check(0, "the working directory of part 8");
     locks();
+    record_locks();
     mappings();
     file_systems(dir);
     nowhere();

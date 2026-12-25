@@ -483,9 +483,9 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
     Some(kind)
 }
 
-pub use super::launcher_jobs::*;
 pub use super::launcher_opening::*;
 pub use super::launcher_own::{office_suite_of_uri, system_app_of_uri, OFFICE_SUITE};
+pub use super::{launcher_ask::*, launcher_jobs::*};
 pub use super::{launcher_files::*, launcher_history::*, launcher_people::*, launcher_places::*};
 pub use super::{launcher_sleep::*, launcher_space::*, launcher_used::*};
 

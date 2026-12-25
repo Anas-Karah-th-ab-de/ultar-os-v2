@@ -92,7 +92,7 @@ r end ok
 shift
 exec "$@"
 "#,
-        folders = foreign::folders::PROBE,
+        folders = [foreign::folders::PROBE, foreign::devnames::PROBE].concat(),
         secret = secret.display()
     )
 }
@@ -400,6 +400,7 @@ fn in_its_cell(s: &Scene, uid: u32) {
     );
     cell_isolation(&probe, uid);
     cell_environment(&probe);
+    foreign::devnames::check(&probe);
     println!("FOREIGN: cell ok (uid {uid})");
 }
 

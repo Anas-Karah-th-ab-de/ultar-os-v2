@@ -13,9 +13,7 @@ use ultar_netui::wifi::shown_name;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{
-    Button, ButtonVariant, Checkbox, Dialog, InfoBar, Label, TextField, Tone,
-};
+use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, InfoBar, Label, TextField, Tone};
 
 /// Longest password (64 hex digits).
 pub const MAX_PASSWORD: usize = 64;

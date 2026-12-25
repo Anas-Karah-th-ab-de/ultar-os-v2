@@ -254,6 +254,9 @@ pub fn parse(bytes: &[u8]) -> Result<Manifest, ManifestError> {
 /// Wine names the person's folders after the user (`C:\users\wine`): it keeps the name it takes
 /// where there is none, as in the area's template and in every prefix made before the cell had a
 /// user database.
+///
+/// GTK programs keep their settings in a file of their own home: their usual place, `dconf`, wants a
+/// session bus that no cell has, and what the person chose there was gone at the next start.
 pub fn environment(lang: &str, program: &str) -> Vec<(String, String)> {
     let windows = program.ends_with("/ultar-wine-app");
     let user = if windows { "wine" } else { "app" };
@@ -273,6 +276,7 @@ pub fn environment(lang: &str, program: &str) -> Vec<(String, String)> {
         ("MOZ_ENABLE_WAYLAND", "1"),
         ("LIBGL_ALWAYS_SOFTWARE", "1"),
         ("NO_AT_BRIDGE", "1"),
+        ("GSETTINGS_BACKEND", "keyfile"),
         ("LANG", locale),
         ("LC_ALL", locale),
         ("USER", user),
@@ -427,6 +431,8 @@ mod tests {
         assert!(env.contains(&("LANG".into(), "de_DE.UTF-8".into())));
         assert!(env.contains(&("WAYLAND_DISPLAY".into(), "wayland-0".into())));
         assert!(env.contains(&("USER".into(), "app".into())));
+        // (no session bus in a cell: `dconf` would forget every setting)
+        assert!(env.contains(&("GSETTINGS_BACKEND".into(), "keyfile".into())));
         let env = environment("xx", "/usr/lib/ultar/wine/ultar-wine-app");
         assert!(env.contains(&("LANG".into(), "ar_SY.UTF-8".into())));
         assert!(

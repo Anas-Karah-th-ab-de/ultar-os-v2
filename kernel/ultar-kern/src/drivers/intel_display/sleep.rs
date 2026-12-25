@@ -184,6 +184,9 @@ pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
     if dev.keeps(rt.port) {
         return Err(String::from("the built-in panel stays on (word licht)"));
     }
+    if !dev.comes_back(&rt) {
+        return Err(String::from("the driver cannot light this mode on this socket: the screen stays on"));
+    }
     let plane = rt.plane.ok_or("the plane of the screen is not known")?;
     ASLEEP.lock().push(Asleep {
         idx,

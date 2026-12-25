@@ -16,5 +16,6 @@ pub fn translator(lang: Lang) -> Translator {
     let mut tr = Translator::new(lang);
     let _ = tr.add_part(&PART);
     ultar_printing::i18n::add_to(&mut tr);
+    ultar_spelling::i18n::add_to(&mut tr);
     tr
 }

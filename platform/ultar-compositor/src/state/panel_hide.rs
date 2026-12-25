@@ -10,7 +10,7 @@
 //! the lock screen and everything else above panels), so the usual `PointerEnter` tells the
 //! shell to show the panel again.
 //!
-//! Whenever the work area of the primary output changes (a panel is hidden, shown, gets its
+//! Whenever the work area of a display changes (a panel is hidden, shown, gets its
 //! first content or goes), maximised and snapped windows are asked to fill the new area –
 //! once per change, never per frame.
 
@@ -27,8 +27,8 @@ pub const HIDDEN_EDGE: i32 = 1;
 pub struct PanelHide {
     /// The hidden panels (only existing panel surfaces of shell clients).
     panels: Vec<SurfaceKey>,
-    /// The primary output's work area at the last layout.
-    work: Option<Rect>,
+    /// The displays' work areas at the last layout.
+    work: Vec<Rect>,
 }
 
 impl State {
@@ -69,7 +69,7 @@ impl State {
         let Role::Panel { edge, .. } = self.surface(key)?.role else {
             return None;
         };
-        let screen = self.layout.primary()?.logical_rect();
+        let screen = self.layer_output(key)?.logical_rect();
         Some(super::layers::panel_strip(
             screen,
             edge,
@@ -136,16 +136,16 @@ impl State {
         self.sync_work_area();
     }
 
-    /// Lays the windows out again if the primary output's work area is not the one they
-    /// were last laid out for. Called when a panel changes, never per frame.
+    /// Lays the windows out again if the work areas are not those they were last laid out
+    /// for. Called when a panel changes, never per frame.
     pub(super) fn sync_work_area(&mut self) {
-        let Some(work) = self.layout.primary().map(|o| self.work_area(o.id)) else {
-            return;
-        };
-        if self.session.shell.hide.work == Some(work) {
+        let work: Vec<Rect> = (self.layout.enabled())
+            .map(|o| self.work_area(o.id))
+            .collect();
+        if work.is_empty() || self.session.shell.hide.work == work {
             return;
         }
-        self.session.shell.hide.work = Some(work);
+        self.session.shell.hide.work = work;
         self.fit_windows_to_work_area();
     }
 
