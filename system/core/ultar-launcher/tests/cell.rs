@@ -200,3 +200,49 @@ fn a_granted_store_app_needs_the_barrier() {
         Err(LaunchError::Platform(Feature::NetGuard))
     ));
 }
+
+/// An app that runs on while the device goes to another network asks that one's name servers, not
+/// those of the network it was started in (N-164); one without the network sees none at all.
+#[test]
+fn a_running_app_sees_the_name_servers_of_the_next_network() {
+    if !root() {
+        eprintln!("name server test skipped: real cells need root");
+        return;
+    }
+    let mut world = World::new("names");
+    let collector = Collector::listen(&world.path("out.sock"));
+    let net = world.path("net");
+    std::fs::create_dir(&net).unwrap();
+    // as the network service does it: a new file in the place of the old one
+    let network = |server: &str| {
+        let new = net.join(".new");
+        std::fs::write(&new, format!("nameserver {server}\n")).unwrap();
+        std::fs::rename(&new, net.join("resolv.conf")).unwrap();
+    };
+    network("192.0.2.1");
+    let tree = world.fake_group_tree();
+    let text = world.config_text(&["net-guard"], Some(&tree));
+    let launcher = world.open(&format!("{text}name_servers = \"{}\"\n", net.display()));
+    for (app, permissions) in [
+        ("store.net", "[permissions]\nnetwork = \"ask\"\n"),
+        ("store.tool", ""),
+    ] {
+        let package = world.package_args(app, &["names"], permissions, false);
+        launcher.install(&package).unwrap();
+    }
+    launcher
+        .set_permission("store.net", "network", true)
+        .unwrap();
+    for app in ["store.net", "store.tool"] {
+        launcher.start(app, Role::Ui, None).unwrap();
+    }
+    let seen = |app: &str, server: &str| {
+        let line = format!("NAMES [{server}]");
+        assert!(collector.wait_for(app, &line).is_some(), "{app}: {line}");
+    };
+    seen("app-store_net", "192.0.2.1");
+    seen("app-store_tool", "");
+    network("198.51.100.1");
+    seen("app-store_net", "198.51.100.1");
+    assert_eq!(collector.of("app-store_tool"), ["NAMES []"]);
+}

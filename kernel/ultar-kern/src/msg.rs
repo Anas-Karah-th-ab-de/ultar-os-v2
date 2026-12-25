@@ -47,6 +47,10 @@ pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String 
 pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
     alloc::format!("Datenträger {disk}: Journal nicht schreibbar – ab jetzt nur lesen")
 }
+/// A block that a search for a free place needs cannot be read: its group is passed over until the next mount.
+pub fn ext4_block_skipped(disk: usize, block: u64) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Block {block} nicht lesbar – dort kommt nichts Neues hin")
+}
 /// The session is not running: what the keys do (also on the serial line, `startseite::ende`).
 pub const SESSION_END_KEYS: &str = "[sitzung] keine Sitzung: 1 = neu starten, 2 = ausschalten";
 /// PID 1 ended while its services still ran: they are ended too, the session starts again.

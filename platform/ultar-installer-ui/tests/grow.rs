@@ -73,6 +73,30 @@ impl ultar_integritaet::Platte for Mem<'_> {
     }
 }
 
+/// The segment through its marks. What the installation did not write cannot be read on a disk that was
+/// in use; e2fsck finds it as zeros, and must not miss anything.
+fn through_marks(
+    integ: &ultar_integritaet::Integritaet,
+    xts: &ultar_luks::Sectors,
+    bytes: &mut Vec<u8>,
+) -> Vec<u8> {
+    let mut plain = vec![0u8; (integ.sektoren() * 512) as usize];
+    let xts = ultar_luks::pruefsumme::Xts(xts);
+    let mut left_out = 0;
+    for (n, sector) in (0..).zip(plain.chunks_exact_mut(512)) {
+        match integ.lesen(&mut Mem(bytes), &xts, n, sector, &mut []) {
+            Ok(()) => {}
+            Err(ultar_integritaet::Fehler::Manipuliert(_)) => {
+                sector.fill(0);
+                left_out += 1;
+            }
+            Err(e) => panic!("sector {n}: {e:?}"),
+        }
+    }
+    assert!(left_out > 0, "the disk was not in use");
+    plain
+}
+
 /// The data file system as an image file (decrypted when `pass` is given).
 fn data_image(dir: &Path, tgt: &Path, plan: &Plan, pass: Option<&str>) -> PathBuf {
     let t = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
@@ -86,19 +110,7 @@ fn data_image(dir: &Path, tgt: &Path, plan: &Plan, pass: Option<&str>) -> PathBu
         let head: [u8; 512] = bytes[..512].try_into().unwrap();
         match ultar_luks::pruefsumme::oeffnen(&opened.key, &head) {
             // P3.6: the segment with checksums per block (the default): through the marks
-            Some(integ) => {
-                let mut plain = vec![0u8; (integ.sektoren() * 512) as usize];
-                integ
-                    .lesen(
-                        &mut Mem(&mut bytes),
-                        &ultar_luks::pruefsumme::Xts(&xts),
-                        0,
-                        &mut plain,
-                        &mut [],
-                    )
-                    .expect("every mark matches");
-                bytes = plain;
-            }
+            Some(integ) => bytes = through_marks(&integ, &xts, &mut bytes),
             None => xts.decrypt(0, &mut bytes),
         }
     }
@@ -157,6 +169,7 @@ fn check(name: &str, pass: Option<&str>) {
         .unwrap()
         .set_len(260 * MIB)
         .unwrap();
+    old_bytes(&tgt, 260 * MIB);
     let plan = installed(&src, &tgt, pass);
     let t = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
     let Fill::Copy((f, l)) = t.fill else {

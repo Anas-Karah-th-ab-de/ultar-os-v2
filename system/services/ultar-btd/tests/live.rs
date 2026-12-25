@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_btd::runner::{Stack, Transport};
+use ultar_btd::runner::{Stack, Transport, Wait, Waker};
 use ultar_btd::stack::hci::op;
 use ultar_btd::stack::hid::NoInput;
 use ultar_btd::stack::host::{Cmd, Config};
@@ -65,6 +65,18 @@ impl Transport for Script {
         Ok(None)
     }
 
+    // (what comes is the answer to what was written: nothing arrives while the stack waits)
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        if let Some(p) = self.read(Duration::ZERO)? {
+            return Ok(Wait::Packet(p));
+        }
+        Ok(if waker.wait(timeout)? {
+            Wait::Woken
+        } else {
+            Wait::Timeout
+        })
+    }
+
     fn write(&mut self, p: &[u8]) -> std::io::Result<()> {
         let mut inbox = self.inbox.lock().unwrap();
         let opcode = u16::from_le_bytes([p[1], p[2]]);
@@ -110,6 +122,7 @@ fn found_devices_reach_the_snapshot_while_the_scan_runs() {
         dir.join("bonds"),
         Box::new(NoInput),
         Config::default(),
+        Box::new(|| {}),
     )
     .unwrap();
     until("ready", || stack.snapshot().ready);

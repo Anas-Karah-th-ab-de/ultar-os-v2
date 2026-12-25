@@ -87,6 +87,11 @@ impl Host {
         self.back.waiting = wanted;
     }
 
+    /// When the controller that refused is asked again.
+    pub(crate) fn pause_ends(&self) -> Option<u64> {
+        Some(self.back.pause).filter(|t| *t > self.now)
+    }
+
     /// The bonds changed: the controller's identity keys are to follow.
     pub(crate) fn keys_changed(&mut self) {
         self.back.keys_told = false;

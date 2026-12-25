@@ -7,7 +7,7 @@ mod desk;
 use desk::{event, private, Desk, Peer};
 use ultar_btd::stack::bonds::{Bond, Kind};
 use ultar_btd::stack::hci::{op, Addr};
-use ultar_btd::stack::host::{Cmd, Up};
+use ultar_btd::stack::host::{Cmd, Up, CONNECT_MS};
 use ultar_btd::stack::smp::Ask;
 
 const IDENTITY: Addr = Addr {
@@ -43,8 +43,8 @@ fn advertises(kind: u8, a: Addr) -> Vec<u8> {
     event(0x3E, &[&head[..], &data, &[0xC4]].concat())
 }
 
-/// Pairs with the keyboard that has the address `on_air`.
-fn pair(desk: &mut Desk, on_air: Addr) {
+/// The person picks the keyboard that has the address `on_air` and is asked: the question.
+fn asked(desk: &mut Desk, on_air: Addr) -> u32 {
     desk.host.command(Cmd::Scan(true)).unwrap();
     desk.later(1);
     desk.host.packet(&advertises(1, on_air));
@@ -55,9 +55,28 @@ fn pair(desk: &mut Desk, on_air: Addr) {
         Up::Ask { token, ask, .. } => (*ask == Ask::Consent).then_some(*token),
         _ => None,
     });
-    let (token, accept) = (token.expect("the person is asked"), true);
+    token.expect("the person is asked")
+}
+
+/// Pairs with the keyboard that has the address `on_air`.
+fn pair(desk: &mut Desk, on_air: Addr) {
+    let (token, accept) = (asked(desk, on_air), true);
     desk.host.command(Cmd::Answer { token, accept }).unwrap();
     desk.later(0);
+}
+
+/// 4.2b: while the question stands the stack sleeps. Until 25.12.2026 the time an attempt to
+/// connect has (15 s) stayed due after the device had long been there, and the thread ran without
+/// a pause.
+#[test]
+fn a_person_who_takes_their_time_is_waited_for_asleep() {
+    let mut desk = Desk::new(&[]);
+    let (token, accept) = (asked(&mut desk, IDENTITY), true);
+    desk.later(CONNECT_MS + 1);
+    desk.later(20_000);
+    desk.host.command(Cmd::Answer { token, accept }).unwrap();
+    desk.later(0);
+    assert_eq!(desk.host.bonds.list.len(), 1, "it is paired all the same");
 }
 
 #[test]

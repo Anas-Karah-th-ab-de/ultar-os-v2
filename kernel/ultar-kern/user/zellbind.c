@@ -5,7 +5,9 @@
 //
 // Part 1, binds of single files: device nodes (null, zero, urandom, tty), a host file read-only and
 // writable, the node of a host Unix socket; the kind must match (ENOTDIR); remount and umount of a file
-// mount point; a mount point cannot be removed or renamed (EBUSY), so the bound host entry stays.
+// mount point; a mount point cannot be removed or renamed (EBUSY), so the bound host entry stays. Then a
+// folder in which the host puts a new file in the place of an old one, as the network service does with the
+// name servers: a cell that runs on sees the new one, read-only, through a link too, and can tell that it changed.
 // Part 2, the right CELL_CHOWN: cell root without FILE_ADMIN changes owner and group on the cell's own
 // writable mounts – never through the copied host tree, never on a read-only mount, never through a
 // descriptor of an entry outside them, never outside a cell; set-id bits never appear in a cell. The same
@@ -44,6 +46,7 @@
 #define OUTSIDE T "/outside"     // seen read-only by the cell
 #define CELL T "/cell"           // the cell's own tmpfs
 #define VIEW T "/view"           // mount points of the area and of the read-only tree
+#define NAMES T "/names"         // the folder of the name servers
 
 static int fails;
 
@@ -193,6 +196,38 @@ static void file_binds(void) {
     DENIED(umount2(CELL "/neu", 0), EINVAL, "Aushängen: keine Einhängung -> EINVAL");
 }
 
+static int replaced(const char *text) {
+    return put(NAMES "/.new", text, 0644) == 0 && rename(NAMES "/.new", NAMES "/resolv.conf") == 0;
+}
+
+// a cell beside a host that goes on: `go` and `there` keep the two in step
+static void live_folder(void) {
+    int go[2], there[2];
+    char c;
+    CHECK(mkdir(NAMES, 0755) == 0 && replaced("eins") && pipe(go) == 0 && pipe(there) == 0, "Vorbereitung: Ordner der Namensserver");
+    pid_t pid = fork();
+    if (pid == 0) {
+        struct stat a, b;
+        fails = 0;
+        CHECK(unshare(CLONE_NEWNS) == 0 && mount("tmpfs", CELL, "tmpfs", MS_NOSUID | MS_NODEV, "size=65536,mode=0755") == 0 &&
+                  mkdir(CELL "/names", 0755) == 0 && bind_at(NAMES, CELL "/names", MS_RDONLY) == 0 &&
+                  symlink("names/resolv.conf", CELL "/resolv.conf") == 0,
+              "Ordner-Bind: der Ordner schreibgeschützt in der Zelle, ein Verweis hinein");
+        CHECK(!strcmp(text_of(CELL "/resolv.conf"), "eins") && stat(CELL "/resolv.conf", &a) == 0, "Ordner-Bind: die Zelle liest die Datei");
+        int ok = write(there[1], "1", 1) == 1 && read(go[0], &c, 1) == 1;
+        CHECK(ok && !strcmp(text_of(CELL "/resolv.conf"), "zwei"), "Ordner-Bind: die laufende Zelle sieht die neue Datei an derselben Stelle");
+        // (what the C library looks at before it reads the servers again; the size is the same)
+        CHECK(stat(CELL "/resolv.conf", &b) == 0 && (a.st_ino != b.st_ino || a.st_mtim.tv_sec != b.st_mtim.tv_sec || a.st_mtim.tv_nsec != b.st_mtim.tv_nsec),
+              "Ordner-Bind: stat zeigt, dass es eine andere ist");
+        DENIED(open(CELL "/names/x", O_WRONLY | O_CREAT, 0644), EROFS, "Ordner-Bind: die Zelle legt nichts hinein");
+        _exit(fails > 100 ? 100 : fails);
+    }
+    struct pollfd p = {.fd = there[0], .events = POLLIN};
+    int ok = poll(&p, 1, 15000) == 1 && replaced("zwei") && write(go[1], "1", 1) == 1, st = 0;
+    CHECK(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && ok, "Zelle (Ordner-Bind) endet normal");
+    fails += WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
 // ------------------------------------------------------------------ part 2: chown in a cell
 
 // chown/fchown by a process outside a cell that keeps CELL_CHOWN but not FILE_ADMIN
@@ -322,6 +357,7 @@ int main(void) {
     CHECK(!strcmp(text_of(HOSTFILE), "HOST-DATA") && access("/dev/null", F_OK) == 0 && access(HOSTSOCK, F_OK) == 0,
           "Wirt: gebundene Einträge stehen noch (kein unlink/rename durch die Zelle)");
 
+    live_folder();
     sub(host_side);
     sub(cell_chown);
     CHECK(owner_is(AREA "/f", APT, 65534) && owner_is(AREA "/partial", APT, 0), "Wirt: die Besitzer im Linux-Bereich sind die der Zelle");

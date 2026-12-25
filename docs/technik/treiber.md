@@ -93,11 +93,34 @@ Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gesp
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
 der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
 
+Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
+Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
+Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
+gibt es die Datei nicht, weil sie Seriennummern nennt. Die Wahl und die Lautstärke gehören dem Gerät, nicht der Buchse: Kennung und Seriennummer
+machen es wieder erkennbar, bei Geräten ohne Seriennummer dazu der Anschluss. Den Text setzt `ultar_i18n::sound::sound_name` in der Sprache der
+Person zusammen; was niemand sieht, ist darin zu sehen (`plain_name`). Bluetooth-Kopfhörer gibt es noch nicht (4.2c). Beleg: QEMU/KVM, 25.12.2026
+(Tore USB-TON-E2E, TON-TREIBER, USB-TREIBER); am Gerät offen.
+
+Manche USB-Karten kommen stumm oder ohne Verstärkung an; Linux stellt das von außen (`alsactl`). Hier öffnet der Treiber den Weg einmal beim
+Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens 20 dB. Eine Ausgabe behält
+ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt dieselben, und was die Person dort
+stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem nachgebauten stummen Mikrofon, beide Treiber
+(`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026. Am Gerät offen: Das eingebaute Mikrofon des G1 lieferte am 25.12.2026 nur Nullen,
+vermutlich deshalb; mit dieser Fassung ist es noch nicht gemessen.
+
 ## WLAN (Intel BE200)
 
 Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Code (`drivers/kernel/iwl`, `iwl-pcie`); über Netze,
 Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
 an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
+
+Schützt der Zugangspunkt seine Verwaltungsrahmen (PMF, bei WPA3 immer), fragt ihn der Treiber, ob er diese Station noch kennt (SA Query,
+`iwl-pcie/src/sa_query.rs`): wenn eine ungeschützte Abmeldung ankommt, und von selbst, wenn vier Sekunden lang Daten hinausgehen und nichts
+zurückkommt, höchstens alle zehn Sekunden. Kommt eine Sekunde lang keine Antwort, endet die Verbindung, und `ultar-netd` meldet sich neu an.
+Der Anlass war ein Zugangspunkt, der ohne Abmeldung neu startete: Die Karte galt am Gerät 65 Sekunden lang als verbunden, und nichts kam durch
+(N-165, 25.12.2026). Beendet wird eine stille Verbindung nur bei einem Zugangspunkt, der zu Beginn auf eine solche Frage geantwortet hat; einer,
+der es nie tut, behält seine Stationen. Ohne PMF gibt es die Frage nicht, dort gilt die Abmeldung sofort, mit der ein Zugangspunkt Daten einer
+fremden Station beantwortet. Beleg: Tests an der nachgebildeten Karte, 25.12.2026; der Lauf am Gerät steht aus (`ablaeufe/wlan.txt`, `neustart`).
 
 Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
 
@@ -128,6 +151,16 @@ klassisch und LE. Gekoppelt wird nur, was die Person auswählt und im Systemdial
 Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Funk nichts anderes zu tun, wartet deshalb der Controller mit
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
+
+In Ruhe wacht der ganze Dienst seltener als einmal je Sekunde auf: Der Stapel wartet auf Paket, Wunsch oder Frist und meldet dem Dienst, wenn sich
+etwas geändert hat, höchstens alle 500 ms. Jeder Weg zum Controller (`runner::Transport`), auch eine Hülle um einen anderen, muss selbst auf beides
+warten. Zwei Regeln hängen daran. Jede Frist steht in `Host::next_due` und ist nach einem Takt vorbei; bliebe eine stehen, liefe der Stapel ohne Pause
+(`tests/desk` sieht nach jedem Schritt nach). Und nach dem Schlaf stellt der Thread zuerst die Uhr des Stapels (`Host::at`), dann reicht er weiter,
+was ihn geweckt hat; sonst begänne eine Suche in der Vergangenheit und wäre gleich zu Ende.
+
+Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus heißt, er setzt den Controller zurück und schließt ihn.
+Beleg für Ruhe und Schalter: Ultar-Kern in QEMU/KVM mit nachgebautem Controller (`bt-e2e.sh`), 25.12.2026: 11 Weckungen in 20 s Ruhe, ein Dienst
+vom Nachmittag 433; aus (der Knoten ist frei) und wieder an.
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
@@ -169,7 +202,7 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
-| USB-Tongeräte heißen in den Einstellungen alle „USB Audio …“, zwei Headsets sind nicht zu unterscheiden; unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen

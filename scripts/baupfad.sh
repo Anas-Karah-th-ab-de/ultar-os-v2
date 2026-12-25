@@ -51,5 +51,9 @@ baupfad_umgebung() {
   [ "$real" = "$home" ] || map="$map -ffile-prefix-map=$real=/cargo"
   export RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_TRIM_PATHS=true CARGO_PROFILE_RELEASE_TRIM_PATHS=all
   export CFLAGS="${CFLAGS:+$CFLAGS }$map" CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }$map"
+  # ggml (llama.cpp) puts a compiler cache in front of the compiler when it finds one. The cache server of the computer
+  # compiles then, as whoever started it: root's build on the CI computer was compiled by the runner's user and failed
+  # ("opening dependency file: Permission denied", 25.12.2026). What is delivered is compiled by its own build.
+  export CMAKE_C_COMPILER_LAUNCHER=/usr/bin/env CMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/env
   BAUPFAD_RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--strip-all"
 }

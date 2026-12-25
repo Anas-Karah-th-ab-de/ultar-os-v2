@@ -7,7 +7,8 @@
 //! behind a webcam stayed without a driver).
 //!
 //! * Plugged in: the descriptors are read (`ultar_uac::desc`), a class 2.0 card is asked for the
-//!   rates of its clocks (RANGE, `ultar_uac::v2`), and the card is announced.
+//!   rates of its clocks (RANGE, `ultar_uac::v2`), one that starts muted or at no volume is opened
+//!   (`ultar_uac::units`), and the card is announced.
 //! * While a program holds a direction of the node (it plays, it records): that isochronous
 //!   endpoint is configured, its alternate setting selected, the rate set where the card has a
 //!   control for it, and [`TDS`] transfers stay queued. Without sound to play a packet carries
@@ -29,10 +30,11 @@ use ultar_hal_pci::{Held, MAX_SOUND_IO};
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
-use ultar_uac::v2;
-use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
+use ultar_uac::{units, v2, SYSTEM_FRAME, SYSTEM_RATE};
 use ultar_usbtreiber::{iso_interval, trb, Event};
 
+#[path = "ton_name.rs"]
+mod name;
 #[path = "ton_ort.rs"]
 mod ort;
 
@@ -303,18 +305,25 @@ impl Sound {
 }
 
 impl Usb<'_> {
-    /// RANGE of the sampling frequency control of a class 2.0 clock: the raw answer.
-    fn clock_ranges(&mut self, d: &mut UsbDevice, clock: &v2::Clock) -> Option<Vec<u8>> {
-        let req = v2::range_request(clock);
-        // the answer lands in the device's page (one page; the request asks for less)
+    /// One class request with its data; what the card answers (nothing to data towards it).
+    fn class_request(
+        &mut self,
+        d: &mut UsbDevice,
+        req: v2::Request,
+        data: &[u8],
+    ) -> Option<Vec<u8>> {
+        // both pass through the device's page
+        self.c.a.write(d.buf, &data[..data.len().min(PAGE)]);
         let got = self.control(d, req)?.min(usize::from(req.4)).min(PAGE);
-        let mut answer = vec![0u8; got];
+        let mut answer = vec![0u8; if req.0 & 0x80 != 0 { got } else { 0 }];
         self.c.a.read(d.buf, &mut answer).then_some(answer)
     }
 
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
-        let layout = desc::layout_with(cd, |clock| self.clock_ranges(d, clock))?;
+        let ask = |clock: &v2::Clock| self.class_request(d, v2::range_request(clock), &[]);
+        let layout = desc::layout_with(cd, ask)?;
+        let opened = units::open_ways(cd, &layout, |req, data| self.class_request(d, req, data));
         let taken: Vec<u8> = self
             .devs
             .iter()
@@ -331,6 +340,7 @@ impl Usb<'_> {
             Ok(n) => n,
             Err(e) => return Some(format!("tonkarte (nicht angemeldet: {e})")),
         };
+        self.sound_name(d, no);
         // the kernel chooses the node's number; its name as the kernel gives it
         let node = format!("{}-usb{node}", if plays > 0 { "pcm" } else { "mic" });
         d.sound = Some(Sound {
@@ -342,7 +352,7 @@ impl Usb<'_> {
             refused: Held::default(),
         });
         Some(format!(
-            "tonkarte {node} (ausgabe {plays} hz, eingabe {records} hz, 0: keine)"
+            "tonkarte {node} (ausgabe {plays} hz, eingabe {records} hz, 0: keine; {opened})"
         ))
     }
 
@@ -481,18 +491,15 @@ impl Usb<'_> {
         // class 2.0: the selector on the way, then the clock's rate (a refusal keeps its rate)
         if let Some(clock) = ch.alt.clock {
             if let Some((req, pin)) = v2::selector_request(&clock) {
-                self.c.a.write(d.buf, &[pin]);
-                self.control(d, req);
+                self.class_request(d, req, &[pin]);
             }
             if clock.programmable {
-                self.c.a.write(d.buf, &v2::rate_bytes(ch.rate));
-                self.control(d, v2::set_rate_request(&clock));
+                self.class_request(d, v2::set_rate_request(&clock), &v2::rate_bytes(ch.rate));
             }
         } else if ch.alt.rate_control {
             // a card that refuses keeps the rate its descriptor names
-            self.c.a.write(d.buf, &desc::rate_bytes(ch.rate));
             let req = (0x22, SET_CUR, SAMPLING_FREQ, ch.alt.ep as u16, 3);
-            self.control(d, req);
+            self.class_request(d, req, &desc::rate_bytes(ch.rate));
         }
         Ok(dir)
     }
