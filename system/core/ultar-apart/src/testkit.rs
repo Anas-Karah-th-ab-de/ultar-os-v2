@@ -26,7 +26,7 @@ impl StandIn {
         let mut cases = String::new();
         for (before, start) in starts.iter().enumerate() {
             let does = match start {
-                Start::Dies => "head -c 4 >/dev/null; kill -SEGV $$",
+                Start::Dies => "head -c 4; kill -SEGV $$",
                 Start::Hangs => "exec sleep 600",
                 Start::Works => continue,
             };
