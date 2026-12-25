@@ -380,3 +380,36 @@ fn a_model_that_asks_for_the_same_again_gets_the_result_as_the_answer() {
     let b = answer("devices", Brain::Local, &model, &Notes::default(), &open());
     assert_eq!((b.steps.len(), b.text.key.as_str()), (1, "agent.says"));
 }
+
+/// Test device, 25.12.2026: "how much is it in rechnung-mai.pdf" was answered with what the tool
+/// had told the model, its instruction included.
+#[test]
+fn what_a_tool_tells_the_model_is_put_into_words_for_the_person() {
+    struct Reader;
+    impl Toolbox for Reader {
+        fn run(&self, call: &Call) -> tools::Outcome {
+            let told = crate::toolbox_docs::NOTICE.to_owned() + "page 2 of 2:\nTotal: 129,50 EUR";
+            assert_eq!(call.tool, "file_read");
+            (StepOutcome::Done, told)
+        }
+        fn audit(&self, _: &crate::audit::Entry) -> bool {
+            true
+        }
+    }
+    let read = r#"{"tool":"file_read","args":{"place":"files://documents/rechnung-mai.pdf"}}"#;
+    let ask = |lines: &[&'static str]| {
+        let question = "How much is it in rechnung-mai.pdf?";
+        answer(question, Brain::Local, &script(lines), &Reader, &open())
+    };
+    let words = |a: &Answer| match &a.text.args[0] {
+        TextArg::Verbatim(words) => words.clone(),
+        other => panic!("{other:?}"),
+    };
+    let a = ask(&[read, read, r#"{"say":"129,50 EUR, on page 2 [1]."}"#]);
+    assert_eq!(a.text.key, "agent.says_sources");
+    assert_eq!((words(&a).as_str(), a.steps.len()), ("129,50 EUR, on page 2 [1].", 1));
+    // a model without words even then: what was read, without what is for the model
+    let b = ask(&[read; 4]);
+    assert_eq!(b.text.key, "agent.says_sources");
+    assert_eq!(words(&b), "page 2 of 2:\nTotal: 129,50 EUR");
+}
