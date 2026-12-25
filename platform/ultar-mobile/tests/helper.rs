@@ -152,19 +152,19 @@ fn a_proposal_is_a_notice_at_home_and_is_answered_once() {
         shown.contains("Files") && shown.contains("Not now"),
         "{shown}"
     );
-    let yes = tap(&mut a, &Click::HelperProposal(true));
+    let yes = tap(&mut a, &Click::HelperProposal(7, true));
     assert_eq!(yes, vec![Effect::AnswerProposal(7, true)]);
     assert!(
-        a.built().node(&Click::HelperProposal(true)).is_none(),
+        a.built().node(&Click::HelperProposal(7, true)).is_none(),
         "gone"
     );
     // on its page it stands under the field, and in the quiet only there
     m.quick.set(Toggle::Dnd, true);
     let a = app(Lang::En, ThemeKind::Light, m.clone());
-    assert!(a.built().node(&Click::HelperProposal(false)).is_none());
+    assert!(a.built().node(&Click::HelperProposal(7, false)).is_none());
     m.go(Screen::Helper);
     let mut a = app(Lang::En, ThemeKind::Light, m);
-    let no = tap(&mut a, &Click::HelperProposal(false));
+    let no = tap(&mut a, &Click::HelperProposal(7, false));
     assert_eq!(no, vec![Effect::AnswerProposal(7, false)]);
 }
 

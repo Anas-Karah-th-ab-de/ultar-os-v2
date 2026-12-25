@@ -6,8 +6,9 @@
 //! Until 25.12.2026 the parent heard before: `waitpid` returned, and the lock of the dead process still held, or the
 //! file it had written was not there yet.
 
-use super::{tell_parent, Fd, PROCS};
+use super::{list, Fd, Proc, PROCS};
 use crate::memfd::MemObj;
+use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -27,6 +28,8 @@ struct Ended {
 static GRAVE: Mutex<Vec<Ended>> = Mutex::new(Vec::new());
 /// Whether [`GRAVE`] holds something.
 static SET: AtomicBool = AtomicBool::new(false);
+/// A child that ended is in the table, and nobody takes it ([`tell_parent`]).
+static UNWANTED: AtomicBool = AtomicBool::new(false);
 /// How long the end of the machine waits for what other processors are storing.
 const LAST_MS: u64 = 10_000;
 
@@ -45,6 +48,24 @@ fn push(e: Ended) {
     SET.store(true, Ordering::Release);
 }
 
+/// The parent of the process `tgid` hears of its end (`SIGCHLD`) once it can take it ([`Proc::ended`]); one that waits in
+/// `vfork` or `wait4` is woken by the scheduler. A leader that ends itself still stands on its kernel stack (`on_cpu`), and
+/// `wait4` does not take it yet: told then, a parent on another core could look, find nothing to take and wait for a
+/// signal that never comes again. So the parent is told when the stack is left (`run_one`), and when the files are
+/// closed ([`bury`]).
+///
+/// A parent that ignores `SIGCHLD` or set `SA_NOCLDWAIT` takes none of its children, as on Linux: from now on the child
+/// belongs to nobody, the next pass of a scheduler clears it away, and a `wait` that has none left ends with `ECHILD`.
+/// Until 25.12.2026 they stayed in the process list as long as the parent ran (`httpd`, one for every request).
+pub(super) fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
+    let ended = ps.iter().find(|p| p.pid == tgid && p.ended().is_some());
+    let Some(parent) = ended.map(|p| p.ppid).filter(|p| *p != 0) else { return };
+    if !crate::signal::child_ended(ps, parent) {
+        ps.iter_mut().filter(|p| p.pid == tgid).for_each(|p| p.ppid = 0);
+        UNWANTED.store(true, Ordering::Release);
+    }
+}
+
 /// Closes and stores what ended groups left behind. Called by the scheduler of every core before it picks a thread,
 /// and before the machine is switched off – never under the process lock and never on a processor on loan (its owner
 /// holds locks of the file system).
@@ -58,6 +79,9 @@ pub fn bury() {
     // descriptors on their way to nobody (pipe/left.rs), and what removed groups left (groups/tree.rs)
     crate::pipe::settle();
     crate::groups::settle();
+    if UNWANTED.swap(false, Ordering::AcqRel) {
+        list::reap_orphans();
+    }
 }
 
 fn finish(mut e: Ended) {

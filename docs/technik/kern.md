@@ -16,7 +16,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
 | Rechte und Zellen | `isolation/` | 19 Rechte-Bits, Namensräume, Systemaufruf-Filter |
-| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`) |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
 | Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
 | Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
@@ -59,6 +59,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
 - Was ein Programm über eine geteilte Abbildung in eine Datei schreibt, speichert der Kern aus einem Objekt je Datei
   (`filemap.rs`). Das Elternteil erfährt vom Ende eines Prozesses erst, wenn dessen Dateien gespeichert und seine Sperren frei sind.
+- Kinder eines Programms, das `SIGCHLD` ignoriert oder `SA_NOCLDWAIT` setzt, verschwinden mit ihrem Ende aus der Prozessliste, und `wait`
+  endet mit `ECHILD`, wenn alle weg sind (`proc/grave.rs`, seit 25.12.2026; davor blieben sie stehen). Prüfung: `spawntest`.
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
@@ -145,7 +147,6 @@ bedient er auch beim Warten auf einen anderen Faden seines Programms weiter (`pr
 | Speichert ein Faden lange, belegen die anderen Fäden seines Programms ihre Prozessoren mit Warten (N-137) | OFFEN-PLAN 3.32 |
 | Wartet der erste Prozessor auf die Sperre der Dateisysteme, stehen Zeiger und Netz bis zu 0,7 s (N-138) | OFFEN-PLAN 3.30 |
 | Ein stummes USB-Gerät hält den ersten Prozessor beim Einrichten 6 bis 11 s auf (N-139) | OFFEN-PLAN 4.23 |
-| Beendete Kinder eines Programms, das `SIGCHLD` ignoriert, bleiben in der Prozessliste (N-141) | OFFEN-PLAN 3.31 |
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte: rund 15 ms je kleine Datei, der Baustein für Linux-Programme brauchte so 522 s (QEMU/KVM, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Jeder Zugriff auf eine Datei sucht ihren Pfad von der Wurzel an | OFFEN-PLAN 3.33 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |

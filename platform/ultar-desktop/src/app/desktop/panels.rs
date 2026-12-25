@@ -346,14 +346,14 @@ impl DesktopApp {
         }
         self.side.scanned = Some(now);
         let files = crate::model::desk_files::list(&dir);
-        let places = &mut self.shell.d.places;
-        if files == places.files {
+        if files == self.shell.d.places.files {
             return Ok(());
         }
-        if matches!(places.selected, Some(DeskItem::File(_))) {
-            places.selected = None;
+        let open = self.shell.d.open;
+        self.shell.following(|s| s.d.places.files = files);
+        if self.shell.d.open != open {
+            self.rebuild(Outcome::surfaces())?;
         }
-        places.files = files;
         self.sync_background()
     }
 

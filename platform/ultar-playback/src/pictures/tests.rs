@@ -5,7 +5,6 @@ use crate::source::Bytes;
 use std::sync::Arc;
 use ultar_subpictures::MAX_PIXELS;
 
-static GO: AtomicBool = AtomicBool::new(false);
 const WHITE: [u8; 4] = [255, 255, 255, 255];
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 
@@ -59,7 +58,7 @@ fn blu_ray_file() -> Vec<u8> {
 
 #[test]
 fn a_blu_rays_lines_are_shown_in_their_time_and_place() {
-    let track = sup_track(&source(blu_ray_file()), &GO).unwrap();
+    let track = sup_track(&source(blu_ray_file()), &Effort::default()).unwrap();
     assert_eq!(track.len(), 3, "the set that clears the screen is no line");
     for (now, wanted) in [
         (0, None),
@@ -95,13 +94,13 @@ fn a_line_stays_as_long_as_its_disc_says() {
         (1000, blu_ray(canvas, Some((&spots, (3, 7))))),
         (91_000, blu_ray(canvas, None)),
     ];
-    let track = sup_track(&source(sup(&sets)), &GO).unwrap();
+    let track = sup_track(&source(sup(&sets)), &Effort::default()).unwrap();
     assert_eq!(track.time(0), Some((ms(1000), ms(91_000))));
     let line = |stop| dvd(&spots, (3, 7), stop);
     let (packets, places) = sub(&[(0, 0, line(None)), (0, 0, line(Some(879)))]);
     let lines = [(1000, places[0]), (91_000, places[1])];
     let index = idx((720, 576), &[("de", 0, &lines)]);
-    let track = &idx_tracks(&index, &source(packets), &GO)[0];
+    let track = &idx_tracks(&index, &source(packets), &Effort::default())[0];
     assert_eq!(track.time(0), Some((ms(1000), ms(6000))));
     assert_eq!(track.time(1).unwrap().1.as_secs(), 101);
 }
@@ -131,7 +130,7 @@ fn packets_of_other_languages_are_left_out() {
         }
     }
     let index = idx((720, 576), &[("de", 0, &[(0, 0)]), ("ar", 1, &[(0, 2048)])]);
-    let tracks = idx_tracks(&index, &source(mixed), &GO);
+    let tracks = idx_tracks(&index, &source(mixed), &Effort::default());
     for (track, line) in tracks.iter().zip(&lines) {
         let whole = vobsub::draw(line, &vobsub::Head::read(&index));
         assert!(whole.is_some() && track.draw(0) == whole, "{track:?}");
@@ -151,7 +150,7 @@ fn an_object_stays_for_the_whole_epoch() {
     moved[15..19].copy_from_slice(&[0, 50, 0, 60]);
     moved.extend([0, 1, 0, 1, 0, 6, 0, 2]);
     let file = sup(&[(0, first), (1000, vec![(0x16, moved), (0x80, vec![])])]);
-    let track = sup_track(&source(file), &GO).unwrap();
+    let track = sup_track(&source(file), &Effort::default()).unwrap();
     let drawn = track.draw(track.at(ms(1000)).unwrap()).unwrap();
     let patch = &drawn.patches[0];
     assert_eq!(
@@ -185,7 +184,7 @@ fn a_dvds_lines_come_out_of_their_packets() {
         ],
     );
     let file = source(packets);
-    let tracks = idx_tracks(&index, &file, &GO);
+    let tracks = idx_tracks(&index, &file, &Effort::default());
     let names: Vec<&str> = tracks.iter().map(|t| t.language.as_str()).collect();
     assert_eq!(names, ["de", "ar"]);
     let (german, arabic) = (&tracks[0], &tracks[1]);
@@ -205,7 +204,7 @@ fn a_dvds_lines_come_out_of_their_packets() {
     assert_eq!(arabic.time(0), Some((ms(1000), ms(6000))));
     is_framed(&arabic.draw(1).unwrap(), (5, 6), (8, 4), red);
     // without its text: the first language, in greys
-    let alone = sub_track(&file, &GO).unwrap();
+    let alone = sub_track(&file, &Effort::default()).unwrap();
     assert_eq!((alone.len(), alone.time(0)), (2, german.time(0)));
     let patch = &alone.draw(0).unwrap().patches[0];
     assert_eq!((patch.x, patch.y), (60, 500));
@@ -220,13 +219,15 @@ fn what_is_no_subtitle_file_gives_nothing() {
         vec![0; 4096],
         b"no subtitles".to_vec(),
     ] {
-        assert!(sup_track(&source(data.clone()), &GO).is_none());
-        assert!(sub_track(&source(data.clone()), &GO).is_none());
+        let (file, effort) = (source(data), Effort::default());
+        assert!(sup_track(&file, &effort).is_none());
+        assert!(sub_track(&file, &effort).is_none());
         let index = idx((720, 576), &[("de", 0, &[(0, 0), (1, u64::MAX)])]);
-        assert!(idx_tracks(&index, &source(data), &GO).is_empty());
+        assert!(idx_tracks(&index, &file, &effort).is_empty());
     }
-    let stop = AtomicBool::new(true);
-    assert!(sup_track(&source(blu_ray_file()), &stop).is_none());
+    let effort = Effort::default();
+    effort.stop();
+    assert!(sup_track(&source(blu_ray_file()), &effort).is_none());
 }
 
 /// Pictures that claim more than a film can show are not drawn, and cost nothing.
@@ -238,7 +239,7 @@ fn sizes_are_looked_at_before_anything_is_drawn() {
         let mut contents: Vec<Vec<u8>> = pieces.iter().map(|p| p.1.clone()).collect();
         change(&mut contents);
         let pieces = pieces.iter().map(|p| p.0).zip(contents).collect();
-        let track = sup_track(&source(sup(&[(0, pieces)])), &GO).unwrap();
+        let track = sup_track(&source(sup(&[(0, pieces)])), &Effort::default()).unwrap();
         track.draw(0)
     };
     assert!(set(&|_| {}).is_some());
@@ -291,9 +292,9 @@ fn damaged_files_never_crash() {
                 },
         );
         let file = source(data);
-        let mut tracks = idx_tracks(&index, &file, &GO);
-        tracks.extend(sup_track(&file, &GO));
-        tracks.extend(sub_track(&file, &GO));
+        let mut tracks = idx_tracks(&index, &file, &Effort::default());
+        tracks.extend(sup_track(&file, &Effort::default()));
+        tracks.extend(sub_track(&file, &Effort::default()));
         for track in tracks {
             for n in 0..track.lines.len().min(8) {
                 let Some(shown) = track.draw(n) else { continue };
@@ -317,7 +318,7 @@ const FILM: &[u8] = include_bytes!("../testdata/pictures.mkv");
 
 #[test]
 fn both_kinds_come_out_of_a_matroska_file() {
-    let found = crate::mkv::subtitle_tracks(&source(FILM.to_vec()), &GO);
+    let found = crate::mkv::subtitle_tracks(&source(FILM.to_vec()), &Effort::default());
     let tracks: Vec<Track> = found
         .into_iter()
         .map(|t| match t {

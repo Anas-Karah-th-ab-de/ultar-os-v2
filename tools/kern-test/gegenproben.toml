@@ -147,6 +147,14 @@ rot = 'FAIL  FDTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
+datei = "kernel/ultar-kern/src/proc/grave.rs"
+alt = 'if !crate::signal::child_ended(ps, parent) {'
+neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+rot = 'FAIL  SPAWNTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "in the cell of a foreign program one user's program signals another user's"
 datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
@@ -1078,6 +1086,14 @@ datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
 alt = "if self.locked() || !own || !self.user_action(client, serial) {"
 neu = "if self.locked() || own || !self.user_action(client, serial) {"
 rot = 'FUNKTION huelle verlauf: FEHLER not pasted'
+
+[[probe]]
+tor = ["APPS-FUNKTION (huelle)"]
+fehler = "nobody hears that an app fell"
+datei = "system/core/ultar-launcher/src/unexpected.rs"
+alt = "if key.1 != Role::Ui || !fell(exit) {"
+neu = "if key.1 == Role::Ui || !fell(exit) {"
+rot = 'FUNKTION huelle absturz: FEHLER not on the screen'
 
 [[probe]]
 tor = ["APPS-FUNKTION (fern)"]

@@ -521,3 +521,35 @@ fn every_language_theme_and_size_shows_the_whole_dialog() {
         }
     }
 }
+
+/// The document is laid out between the press on a button and the release: the click counts.
+#[test]
+fn a_button_that_is_held_outlives_what_a_thread_finished() {
+    let mut w = Window::desk(vec![office()]);
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let make = move || {
+        let _ = wait.lock().unwrap().recv();
+        Ok(document(2))
+    };
+    let paper = Paper::made("Letter", Arc::new(make));
+    w.printing.open(&mut w.ui, paper).expect("opens");
+    let start = Instant::now();
+    while !w.shows("print.more_name") {
+        w.printing.poll(&mut w.ui).expect("poll");
+        assert!(start.elapsed() < LIMIT);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let more = w.rect(Role::Button, &Label::key("print.more_name"));
+    let (pos, button) = (more.unwrap().center(), PointerButton::Primary);
+    w.send(Event::PointerDown { pos, button });
+    go.send(()).unwrap();
+    std::thread::sleep(Duration::from_millis(300));
+    w.printing.poll(&mut w.ui).expect("poll");
+    assert!(w.printing.busy(), "it waits");
+    w.send(Event::PointerUp { pos, button });
+    assert!(!w.settled());
+    w.click("print.print");
+    assert!(w.settled());
+    assert_eq!(w.jobs()[0].0.copies, 2);
+}

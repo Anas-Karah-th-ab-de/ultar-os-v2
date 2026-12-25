@@ -27,6 +27,13 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
   anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
   (`stop_grace_ms`); bringt sie gerade eine Datei in die der Person zurück, wartet der Starter bis zu 60 s (`instances/stop.rs`).
+- **Eine App, die von selbst endet,** ein Absturz oder ein Fehler beim Start, wird der Person gesagt: „… wurde unerwartet beendet“ mit
+  „Erneut öffnen“; hatte sie noch kein Fenster gezeigt: „… konnte nicht geöffnet werden“, ebenso, wenn der Starter sie gar nicht startet
+  (Tafel `AppFell`; `unexpected.rs`). Höchstens einmal je App und Minute, und nicht bei einem gewollten Ende: Code 0, `SIGTERM`, Abmelden,
+  „Beenden“ in „Aufgaben“ oder ein geschlossenes Fenster. Welche App Fenster hat und welches die Person gerade schließt, erfährt der Starter
+  vom Compositor über die Hülle (`shell.windows`, `windows.rs`). Bei einem Windows-Programm, das offen war, zählt nur ein Signal: Seine
+  Endcodes sagen nichts. Eine Android-App beendet sich auch selbst mit `SIGKILL`; reicht ihr der Speicher nicht, sagt das ihr Dienst
+  (Linux, 25.12.2026).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
   gezeigt. Ein Gerät ohne Konto schreibt weiter dorthin (Linux, 25.12.2026).
@@ -123,6 +130,7 @@ Gerätepaket in QEMU/KVM; am Gerät offen (OFFEN-PLAN 9.12).
 |---|---|
 | Untertitel als Text | Spuren in MP4 und MKV oder eine Datei daneben (`.srt`, `.vtt`, `.ass`, `.ssa`); die Zeile steht unter dem Film |
 | Untertitel als Bilder | Blu-ray (PGS: Spur in MKV oder `.sup`) und DVD (VobSub: Spur in MKV oder `.idx` mit `.sub`). `platform/ultar-subpictures` liest sie ohne fremden Code; ein Bild hat höchstens 4096 Punkte je Seite und 4 Millionen im Ganzen. Sie liegen an der Stelle der Scheibe über dem Film, in kleinen Fenstern größer. Suchen und Malen laufen neben dem Fenster |
+| Grenze der Arbeit | Alle Spuren eines Films und die Dateien daneben teilen sich bei der Suche eine Summe (`effort.rs`): Jeder Schritt und jedes gelesene oder ausgepackte Byte kostet etwas, zusammen höchstens zehn Sekunden Rechenzeit. Ist sie verbraucht, endet die Suche, und was bis dahin gefunden ist, steht zur Wahl. Ein Film von drei Stunden mit 32 Spuren braucht weniger als die Hälfte. Das Lesen einer Zeile hat eine eigene Grenze (eine halbe Sekunde) |
 | Bild des Films | Form, Drehung und Farben sagt der H.264-Strom oder der Kopf der Spur, und so wird der Film gezeigt: von DVD breiter als seine Punkte, vom hochkant gehaltenen Handy aufrecht (`shape.rs`, `look.rs`). Bis Full HD bleibt jeder Punkt, 4K wird halbiert; das Fenster glättet beim Verkleinern und Vergrößern |
 | Wiedergabeliste | rollt für sich: ab 640 Punkten Breite an der Seite, sonst unter dem Spieler. In einem Ordner mit Hunderten Dateien zeigt sie die 200 um die laufende |
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
@@ -318,7 +326,7 @@ lesen darf, obwohl seine eigene Umaske streng ist.
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Eine Android-App mit der echten Laufzeit: Der Lauf mit dem Gerätepaket fand zwei Kernfehler (N-119, N-120), sie sind behoben; der Lauf danach steht aus | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
-| Linux-Programme mit Qt 6 bleiben beim ersten Malen stehen (N-144); die Behebung ist gebaut, ihr Lauf steht aus | OFFEN-PLAN 2.20 |
+| Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
 | Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
 | Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
 | Drucken: nur gegen einen Ersatzdrucker geprüft | OFFEN-PLAN 11.20 |

@@ -177,6 +177,11 @@ const FOREIGN: (&str, &str) = (
     "foreign",
     include_str!("../../../../rootfs/etc/ultar/services/foreign.toml"),
 );
+/// Behind the desktop shell itself (`--huelle`): what is told to the person.
+const NOTICES: (&str, &str) = (
+    "notifyd",
+    include_str!("../../../../rootfs/etc/ultar/services/notifyd.toml"),
+);
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (

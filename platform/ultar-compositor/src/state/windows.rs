@@ -10,6 +10,10 @@ use ultar_surface::proto::{Configure, Event, OutputId, Role, WindowState};
 
 /// Share of the work area a new window gets when the app has no wish.
 const NEW_WINDOW_SHARE: (i32, i32) = (3, 5);
+/// How long an app that was asked to close a window is taken to be closing it: time to ask "Save
+/// the changes?" and to save. What the launcher makes of an end within it: `ultar-launcher`,
+/// `windows.rs`.
+const CLOSING_MS: u64 = 60_000;
 
 /// Where a system dialog stands on the phone: it covers the work area under its trusted title bar
 /// and shows its question as a sheet from the bottom edge (docs/archiv/ui/mesh.md §2.4). The work
@@ -499,6 +503,9 @@ impl State {
 
     /// Asks the app to close the window (title bar close, Alt+F4).
     pub fn request_close(&mut self, key: SurfaceKey) {
+        if let Some(i) = self.window_index(key) {
+            self.windows[i].place.closing_until = self.now + CLOSING_MS;
+        }
         self.send(
             key.client,
             Event::CloseRequested {

@@ -58,6 +58,13 @@ pub(crate) struct ToastInput {
     focus_return: Option<NodeId>,
 }
 
+impl ToastInput {
+    /// Whether a press went down on a button of a toast.
+    pub(crate) fn is_pressed(&self) -> bool {
+        self.press.is_some()
+    }
+}
+
 impl Ui {
     /// Shows a toast at the bottom of the surface. A toast with the same identifier is
     /// replaced; beyond three the oldest goes (it reports `ToastClosed` with the next event).

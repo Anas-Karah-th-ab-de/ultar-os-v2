@@ -1,11 +1,12 @@
 # Tafeln Welle 4, zweiter Teil des Bereichs Hülle (ober.py): Browser – Bibliothek und Tresor (11.8), Adresse im Heimnetz (2.10b), Kalender (11.14, 11.23a),
-# Verlauf der Zwischenablage (11.14), die Leiste „Sichern unter“ (11.18). Jede Tafel ist gebaut, die Texte sind die der
+# Verlauf der Zwischenablage (11.14), eine App, die von selbst endet, die Leiste „Sichern unter“ (11.18). Jede Tafel ist gebaut, die Texte sind die der
 # gebauten Oberfläche (ober.said). Die Tafeln stehen in ober.BOARDS; aufgerufen von entwuerfe.py.
 import b14
 import ober
 from gen import *
 from b3 import settings
 from b7 import panel
+from b8 import banner
 from ober import begin_, board, done_, said, stack, value, W, H
 
 ober.NEW.update({
@@ -49,6 +50,7 @@ ober.NEW.update({
     'clipboard.forget': ('Deletes this entry.', '11.14'),
     'clipboard.clear': ('Deletes every entry that is not pinned.', '11.14'),
     'win.beside': ('This window fills the free half beside the docked one and has the keys; Escape or a click elsewhere leaves the half free.', '11.12'),
+    'note.again': ('Opens the app again; the notice goes.', '11.12'),
     'files.pick.name': ('The name of the file to be saved; the end of the name is not marked.', '11.18'),
     'files.pick.save': ('Saves here; a file of this name asks “Replace?”.', '11.18'),
 })
@@ -350,6 +352,22 @@ def WindowBeside():
     docked = window(0, 0, 180, 211, 'Letter to the office.txt', f'<div style="flex: 1; padding: {s4}">Dear Mona,</div>')
     done_('Ultar OS – ' + title, docked + ask + bottombar(running=(('editor', 1), ('files', 1), ('browser', 1), ('settings', 1)), active='editor'),
           'Hülle: ein Fenster ist an eine Hälfte angedockt (an den Rand gezogen oder Super+Pfeil), in der freien Hälfte stehen die anderen Fenster · hell · Englisch: ein Klick oder Eingabe füllt die Hälfte, Escape lässt sie frei; in den Einstellungen abschaltbar')
+
+
+# ---------- eine App endet von selbst ----------
+@board('11.12')
+def AppFell():
+    begin_('AppFell')
+    says = lambda key, **v: said('launcher', 'launcher.fell.' + key, **v)  # noqa: E731
+    now = L('الآن', 'now')
+
+    def card(icon, app, title, why, again):
+        name = says(title, arg0=app)
+        return banner(icon, app, now, name, says(why + '.why'), button(says(again), 'note.again', 'primary', name=f'{name}: {says(again)}'))
+    cards = card('browser', S()['browser'], 'crashed', 'crashed', 'again') + card('editor', S()['editor'], 'not_opened', 'ended', 'retry')
+    stack_ = f'<ul role="list" aria-label="{L("إشعارات جديدة", "New notifications")}" style="position: absolute; top: {s4}; inset-inline-end: {s4}; z-index: 6; display: flex; flex-direction: column; gap: {s2}">{cards}</ul>'
+    done_('Ultar OS – ' + says('crashed', arg0=S()['browser']), stack_ + bottombar(running=(('files', 1),)),
+          'Hülle, Mitteilungen des Starters · dunkel · Arabisch: eine App ist abgestürzt, eine andere hat sich beendet, bevor ihr Fenster erschien; der Knopf öffnet sie wieder. Höchstens eine je App und Minute, keine bei gewolltem Ende')
 
 
 # ---------- 11.18: „Sichern unter“ ----------

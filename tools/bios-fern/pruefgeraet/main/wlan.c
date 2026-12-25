@@ -11,8 +11,10 @@
 //   SUCHE <name>                   ist das Netz in der Luft? gefunden=1 kanal=… signal=…
 //   HOLE http://<wirt>[:port]/<weg>    eine Seite abrufen: status=200 bytes=… ms=… titel=…
 //   RUF <adresse> <port> [text]    Verbindung aufbauen, Text schicken: verbunden=1 ms=… antwort=…
+//   SEITEN [NEU]                   welcher Gast welche Seite wie oft geholt hat: „.2 example.com/bild 3“ | von vorn zählen
 //   STAND                          (was nicht gelang, steht ebenso in der Antwort, etwa verbunden=0; FEHLER heißt: der Befehl war falsch)
-// Seiten des eigenen Netzes: /null/<n> liefert n Byte Nullen, POST schluckt alles, jede andere nennt sich selbst.
+// Seiten des eigenen Netzes: /null/<n> liefert n Byte Nullen, POST schluckt alles, jede andere nennt sich selbst. Jede darf von überall gelesen
+// werden (Access-Control-Allow-…, auch auf eine Vorfrage): hält etwas eine fremde Seite davon ab, dann der Browser.
 #include "pruefgeraet.h"
 #include "dhcpserver/dhcpserver.h"
 #include "esp_event.h"
@@ -68,8 +70,49 @@ static void ereignis(void *egal, esp_event_base_t wer, int32_t was, void *d) {
 
 // ---- was es im eigenen Netz gibt ----
 
+static struct { int mal; uint8_t gast; char ziel[56]; } buch[14];
+static int daneben;  // Seiten, für die im Buch kein Platz mehr war
+
+// die Anfrage ins Buch eintragen und jedem erlauben, die Antwort zu lesen
+static void eintragen(httpd_req_t *r) {
+  struct sockaddr_in6 wer = {0};
+  socklen_t l = sizeof wer;
+  char wirt[24] = "", ziel[sizeof buch[0].ziel];
+  uint8_t gast = 0;
+  if (!getpeername(httpd_req_to_sockfd(r), (void *)&wer, &l)) gast = wer.sin6_family == AF_INET6 ? ((const uint8_t *)&wer.sin6_addr)[15] : ((const uint8_t *)&((const struct sockaddr_in *)&wer)->sin_addr)[3];
+  httpd_req_get_hdr_value_str(r, "Host", wirt, sizeof wirt);
+  snprintf(ziel, sizeof ziel, "%s%s%.24s", r->method == HTTP_GET ? "" : r->method == HTTP_POST ? "POST " : "OPTIONS ", wirt, r->uri);
+  int i = 0;
+  while (i < (int)(sizeof buch / sizeof *buch) && buch[i].mal && (buch[i].gast != gast || strcmp(buch[i].ziel, ziel))) i++;
+  if (i == (int)(sizeof buch / sizeof *buch)) daneben++;
+  else {
+    if (!buch[i].mal) buch[i].gast = gast, memcpy(buch[i].ziel, ziel, sizeof ziel);
+    buch[i].mal++;
+  }
+  httpd_resp_set_hdr(r, "Access-Control-Allow-Origin", "*");
+  httpd_resp_set_hdr(r, "Access-Control-Allow-Private-Network", "true");
+}
+
+static const char *buch_lesen(const char *rest, char *aus, size_t n) {
+  if (!strcmp(rest, "NEU")) return memset(buch, 0, sizeof buch), daneben = 0, NULL;
+  if (*rest) return "SEITEN oder SEITEN NEU";
+  int p = snprintf(aus, n, " daneben=%d", daneben);
+  for (int i = 0; i < (int)(sizeof buch / sizeof *buch) && buch[i].mal && p < (int)n; i++) p += snprintf(aus + p, n - p, " | .%d %s %d", buch[i].gast, buch[i].ziel, buch[i].mal);
+  return NULL;
+}
+
+// die Vorfrage eines Browsers: ja, jeder darf
+static esp_err_t vorfrage(httpd_req_t *r) {
+  eintragen(r);
+  httpd_resp_set_hdr(r, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  httpd_resp_set_hdr(r, "Access-Control-Allow-Headers", "*");
+  httpd_resp_set_status(r, "204 No Content");
+  return httpd_resp_send(r, NULL, 0);
+}
+
 static esp_err_t seite(httpd_req_t *r) {
   char wirt[64] = "", h[640];
+  eintragen(r);
   httpd_req_get_hdr_value_str(r, "Host", wirt, sizeof wirt);
   const int n = snprintf(h, sizeof h, "<!doctype html><html lang=de><meta charset=utf-8><title>Prüfgerät</title><body style='font:28px sans-serif;margin:2em'>"
     "<h1>Ultar-Prüfgerät</h1><p>Selbst gebaut (ESP32-S3), hier ist kein Internet.<p>Gefragt: %s<p>Seite %d</body></html>\n", wirt, ++seiten);
@@ -80,9 +123,10 @@ static esp_err_t seite(httpd_req_t *r) {
 
 static esp_err_t nullen(httpd_req_t *r) {
   static const char LEER[4096];
-  char kopf[128];
+  char kopf[160];
   uint32_t rest = strtoul(r->uri + strlen("/null/"), NULL, 10);
-  int n = snprintf(kopf, sizeof kopf, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: %lu\r\n\r\n", (unsigned long)rest);
+  eintragen(r);
+  int n = snprintf(kopf, sizeof kopf, "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nAccess-Control-Allow-Origin: *\r\nContent-Length: %lu\r\n\r\n", (unsigned long)rest);
   if (httpd_send(r, kopf, n) != n) return ESP_FAIL;
   for (; rest; rest -= n, geliefert += n)
     if ((n = httpd_send(r, LEER, rest < sizeof LEER ? rest : sizeof LEER)) <= 0) return ESP_FAIL;
@@ -93,6 +137,7 @@ static esp_err_t schlucken(httpd_req_t *r) {
   static char weg[4096];
   const int64_t seit = ms();
   size_t rest = r->content_len;
+  eintragen(r);
   for (int n; rest; rest -= n, geschluckt += n)
     if ((n = httpd_req_recv(r, weg, rest < sizeof weg ? rest : sizeof weg)) <= 0) return ESP_FAIL;
   snprintf(weg, sizeof weg, "%u Bytes in %lld ms\n", (unsigned)r->content_len, ms() - seit);
@@ -146,7 +191,7 @@ static void auskunft(void *egal) {
 }
 
 static bool dienste(void) {
-  static const httpd_uri_t WEGE[] = {{"/null/*", HTTP_GET, nullen, NULL}, {"/*", HTTP_GET, seite, NULL}, {"/*", HTTP_POST, schlucken, NULL}};
+  static const httpd_uri_t WEGE[] = {{"/null/*", HTTP_GET, nullen, NULL}, {"/*", HTTP_GET, seite, NULL}, {"/*", HTTP_POST, schlucken, NULL}, {"/*", HTTP_OPTIONS, vorfrage, NULL}};
   httpd_config_t c = HTTPD_DEFAULT_CONFIG();
   httpd_handle_t h;
   c.uri_match_fn = httpd_uri_match_wildcard;
@@ -367,6 +412,7 @@ static const char *wlan_befehl(const char *z, char *aus, size_t n) {
   if (!strcmp(wort, "NETZ")) return netz_nennen(rest);
   if (!strcmp(wort, "GAST") || !strcmp(wort, "SUCHE")) return gast_sein(rest, wort[0] == 'S', aus, n);
   if (!strcmp(wort, "STAND")) return jetzt == PUNKT ? stand_punkt(aus, n) : jetzt == GAST ? stand_gast(aus, n) : (void)snprintf(aus, n, " aus"), NULL;
+  if (!strcmp(wort, "SEITEN")) return buch_lesen(rest, aus, n);
   if (!strcmp(wort, "RUF") || !strcmp(wort, "HOLE")) return jetzt == STILL ? "WLAN ist aus" : wort[0] == 'R' ? ruf(rest, aus, n) : hole(rest, aus, n);
   return einstellen(wort, rest);
 }

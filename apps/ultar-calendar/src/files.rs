@@ -64,6 +64,9 @@ impl Files {
                 Effect::Close => closes = true,
             }
         }
+        if app.ui.is_busy() {
+            return Ok(closes);
+        }
         while let Some(picked) = self.picker.take() {
             match picked {
                 Picked::Open(kept, name) => {

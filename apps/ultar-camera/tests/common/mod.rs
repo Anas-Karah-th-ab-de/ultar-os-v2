@@ -12,7 +12,7 @@ use ultar_camera::frame::Frame;
 use ultar_camera::source::{Fault, Source};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
-use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui};
@@ -197,6 +197,16 @@ pub fn act_at(app: &mut CameraApp, node: NodeId, kind: ActionKind, now: Instant)
 
 pub fn press(app: &mut CameraApp, key: &str) {
     act(app, key, ActionKind::Activated);
+}
+
+/// Presses the button `key` with the pointer; the way to let go of it.
+pub fn hold(app: &mut CameraApp, key: &str) -> Event {
+    let node = find(app, key).unwrap_or_else(|| panic!("no {key}"));
+    app.ui.layout();
+    let pos = app.ui.rect(node).unwrap().center();
+    let button = PointerButton::Primary;
+    app.ui.handle(Event::PointerDown { pos, button });
+    Event::PointerUp { pos, button }
 }
 
 pub fn choose(app: &mut CameraApp, key: &str, index: usize) {

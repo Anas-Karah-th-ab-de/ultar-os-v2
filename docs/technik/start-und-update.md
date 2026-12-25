@@ -108,6 +108,7 @@ Prüfgerät ein, ein ESP32-S3 (`tools/bios-fern/pruefgeraet`). Sein USB steckt i
 | `WLAN ART wpa2\|wpa3\|gemischt`, `KANAL <1-13> [40]`, `PUNKT <0-9>`, `LEISTUNG <2-20>` | Schutz; Kanal und Breite; andere Kennung (BSSID); dBm |
 | `WLAN GAST <kennwort> <name>`, `WLAN SUCHE <name>` | tritt einem fremden Netz bei; sieht nach, ob es in der Luft ist |
 | `WLAN HOLE <adresse>`, `WLAN RUF <adresse> <port> [text]`, `WLAN STAND` | lädt eine Seite; baut eine Verbindung auf; Gäste, Zähler, Zustand |
+| `WLAN SEITEN [NEU]` | welcher Gast welche Seite wie oft geholt hat; von vorn zählen. Seine Seiten erlauben jedem, sie zu lesen: Hält etwas eine fremde Webseite davon ab, ist es der Browser |
 
 `pruefgeraet/bauen.sh` baut die Firmware mit ESP-IDF 5.5, `esptool` spielt sie auf. Einstellung und Kopplungen überstehen einen Neustart. Kennwörter
 tippt das Prüfgerät nicht; das seines WLAN ist ein Wegwerfkennwort. Sein Zugangspunkt beantwortet jeden Namen mit sich selbst: Für den Gast sieht das

@@ -10,8 +10,9 @@
 //! the list of the person before, never their clean-up in somebody else's folder. The
 //! launcher owns the file areas, so this work is its own –
 //! the volume service handles untrusted USB file systems and must not reach the areas.
-//! Where cells are put to sleep it also takes the two reports the light sleep needs
-//! (`shell.windows`, `audio.streams`: [`crate::sleep`]).
+//! From the shell it hears which apps have windows (`shell.windows`: whether an app that ends
+//! was closed, [`crate::windows`]); where cells are put to sleep this and `audio.streams` say
+//! which ([`crate::sleep`]).
 //! Without the bus the launcher still starts apps on request; only the defaults stay at
 //! the schema's, no autostart happens and nothing is cleaned.
 
@@ -223,7 +224,7 @@ pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycl
             let alive = drain(&users, |u| {
                 uids = u.users.into_iter().map(|u| (u.name, u.uid)).collect();
             }) && alive;
-            let alive = reports.as_mut().is_none_or(|r| r.take(&client, &launcher)) && alive;
+            let alive = reports.take(&client, &launcher) && alive;
             if !alive {
                 break;
             }
@@ -232,10 +233,8 @@ pub fn serve_by(clock: Clock, socket: PathBuf, launcher: Arc<Launcher>, lifecycl
             }
             lifecycle.wait_for_timeout(State::Stopping, POLL);
         }
-        if reports.is_some() {
-            // nobody listens any more: nothing is known, nothing sleeps
-            launcher.sleep_forget();
-        }
+        // nobody listens any more: nothing is known, nothing sleeps
+        launcher.sleep_forget();
         session.close();
     }
 }

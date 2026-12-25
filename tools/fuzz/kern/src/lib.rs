@@ -59,6 +59,9 @@ mod find_tests;
 #[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
 #[rustfmt::skip]
 mod asked;
+/// What paths name, kept until the file system changes.
+#[cfg(test)]
+mod paths_tests;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
 mod hold_tests;
