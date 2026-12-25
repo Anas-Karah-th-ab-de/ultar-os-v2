@@ -76,6 +76,14 @@ fn fell(exit: Exit) -> bool {
     !matches!(exit, Exit::Code(0 | 143) | Exit::Signal(15))
 }
 
+/// Whether `app`, which was in use, crashed. A program for Windows says with its code whatever
+/// it likes, also when the person quits it: only a signal is a crash there (128 and its number,
+/// as the program around it says).
+fn crashed(app: &AppId, exit: Exit) -> bool {
+    let signal = matches!(exit, Exit::Signal(_) | Exit::Code(129..=192));
+    signal || !app.as_str().starts_with("foreign.exe-")
+}
+
 /// What to say when an app was not started; `None`: who asked says it, or nobody needs to hear.
 fn refused(error: LaunchError) -> Option<Word> {
     match error {
@@ -141,6 +149,7 @@ impl Launcher {
         };
         match (fate, exit) {
             (None, _) => {}
+            (Some(Fate::Crashed), _) if !crashed(app, exit) => {}
             (Some(Fate::Crashed), _) => self.tell(app, Word::Crashed),
             (Some(Fate::NeverOpened), Exit::Setup(_)) => self.tell(app, Word::NotStarted),
             (Some(Fate::NeverOpened), _) => self.tell(app, Word::Ended),
