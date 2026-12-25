@@ -161,23 +161,24 @@ echo "== 13 Ein Gerät verlässt das Haus und kommt zurück"
 # einfach tot, und die Verbindung zum Relais auch
 zweiter_weg 3 && dienst_stop 3 && dienst_start 3 $UEBERALL:8080 && im_netz || aufbau "geraet3 mit zwei Anschlüssen"
 seit() { echo "$(($(date +%s) - $1)) s"; }
-getrennt() { grep -c verbund_disconnected "$T/srv/log"; }
-offen() { echo $(($(grep -c verbund_connected "$T/srv/log") - $(getrennt))); }
-vorher=$(offen); von=$(date +%s); ip link set k3 down
+anmeldungen() { grep -c verbund_connected "$T/srv/log"; }
+von=$(date +%s); ip link set k3 down
 a=$(warte 90 sieht 1 3 gekoppelt relais && warte 30 sieht 3 1 gekoppelt relais && seit $von)
-von=$(date +%s); ip link set k3 up
+draussen=$(anmeldungen); von=$(date +%s); ip link set k3 up
 b=$(warte 90 sieht 1 3 gekoppelt direkt && warte 30 sieht 3 1 gekoppelt direkt && seit $von)
 [[ -n "$a" && -n "$b" ]] && ergebnis unterwegs OK "nach $a über das Relais erreicht, daheim nach $b wieder direkt" \
   || ergebnis unterwegs FEHLER "unterwegs: ${a:-nicht erreicht}, daheim: ${b:-nicht direkt}; $(sag 1 geraete; echo "von 3 aus:"; sag 3 geraete)"
 
-echo "== 14 Hundert Sekunden Stille"
-# der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais. In Schritt 13
-# starben zwei Verbindungen von geraet3, ohne sich abzumelden: beim Weggehen die übers Heimnetz, beim Heimkommen die von
-# draußen (der Rechner schickt sie nun übers Heimnetz). Gemessen wird erst, wenn der Server beide aufgegeben hat
-ruhig() { [ "$(offen)" -le "$vorher" ]; }
-von=$(date +%s); warte 200 ruhig && echo "       tote Verbindungen aufgegeben nach $(seit $von)" || echo "       $(($(offen) - vorher)) tote Verbindungen stehen noch"
-v=$(getrennt); sleep 100; n=$(getrennt)
-[ "$n" = "$v" ] && wieder_da && ergebnis stille OK "kein Gerät verlor das Relais, alle sind gekoppelt" || ergebnis stille FEHLER "$((n - v)) Verbindungen zum Relais endeten"
+echo "== 14 Zwei Minuten Stille"
+# Der Server trennt, wen er 90 s lang nicht hört: ein Gerät, dem niemand schreibt, bleibt trotzdem am Relais. Wen er
+# trennt, der meldet sich gleich wieder an – gezählt werden deshalb die Anmeldungen. Das Ende einer Verbindung zählt
+# nicht: die toten aus den Schritten davor gibt er erst jetzt auf. Geraet3 meldet sich vorher von daheim neu an
+am_relais() { in_raum srv curl -s http://127.0.0.1:8080/v1/verbund/statistik | grep -o '"verbindungen":[0-9]*' | tr -dc 0-9; }
+wieder_daheim() { [ "$(anmeldungen)" -gt "$draussen" ]; }
+warte 30 wieder_daheim || echo "       geraet3 hat sich von daheim nicht neu angemeldet"
+v=$(anmeldungen); da=$(am_relais); sleep 120; n=$(anmeldungen); noch=$(am_relais)
+[ "$n" = "$v" ] && [ "$noch" = "$da" ] && wieder_da && ergebnis stille OK "alle $da blieben am Relais, alle sind gekoppelt" \
+  || ergebnis stille FEHLER "$((n - v)) neue Anmeldungen, am Relais $noch statt $da"
 
 echo "== $ok bestanden, $fehl fehlgeschlagen; Server: $(in_raum srv curl -s http://127.0.0.1:8080/v1/verbund/statistik)"
 if [ $fehl -eq 0 ] && [ $ok -eq 20 ]; then echo "VERBUND-CHAOS: ALLES OK"; else echo "VERBUND-CHAOS: FEHLER"; exit 1; fi
