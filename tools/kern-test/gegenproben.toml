@@ -257,8 +257,8 @@ rot = 'FAIL  scheduler stack of another core: 40 KiB of it stay what they were'
 tor = ["PANIK-TEST"]
 fehler = "a system call that stores a large file on a slow disk lets the watchdog run out"
 datei = "kernel/ultar-kern/src/wachhund.rs"
-alt = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) {'
-neu = 'if crate::percpu::id() == 0 && now >= NEXT.load(Ordering::Relaxed) && now == 0 {'
+alt = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE.load(Ordering::Relaxed)) < REQUEST_MS {'
+neu = 'if now >= NEXT.load(Ordering::Relaxed) && now.saturating_sub(DONE.load(Ordering::Relaxed)) < REQUEST_MS && now == 0 {'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: the machine was not restarted meanwhile'
 
