@@ -169,6 +169,8 @@ pub enum DialogPurpose {
     NetIpv4(usize),
     /// A fixed IPv6 address for wired interface `n` (address with prefix, router, DNS).
     NetIpv6(usize),
+    /// Name and password of the Wi-Fi for guests.
+    NetShare,
     /// "Do this?" before the fix in `State::fix` (problem solver).
     Fix,
     /// "New routine: when does it run?" (the trigger, a folder for the folder trigger).

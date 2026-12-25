@@ -1,6 +1,6 @@
 # WLAN (Intel BE200) auf dem Ultar-Kern
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
+Stand: 25.12.2026 (Zugangspunkt, Zweig `offen/w4-netz`: Linux an der nachgebildeten Karte, an keiner echten gelaufen) / 11.12.2026 · geprüft gegen `main` 5f25456e + Zweig `claude/project-thread-sommgv` · Beleg: Gerät (01./02.12.2026: Suche, WPA2, WPA3, WPA2/WPA3 gemischt, DHCP, 40 MHz; 10.12.2026: WPA2 an `Code-Craft-tech` und DHCP; 10.12.2026 abends mit PR #87: Datenpfad – 1 GiB Download über `wlan0`, eingehende Verbindungen gehen nicht, 4.3l); Station wach und Empfangszähler (4.3l): Unit-Tests, Kernbau, am Gerät nicht
 
 ## Zweck
 
@@ -209,6 +209,28 @@ Befund am Gerät (10.12.2026, 4.3h): Anmeldung und DHCP gingen, danach `tx refus
   blieb der Funk sekundenlang weg, Baken und der Schlüsselwechsel des Zugangspunkts gingen verloren.
 * Verbindungsverlust wie Linux erst bei 19 verpassten Baken in Folge, davon 6 ohne jeden Empfang, und nie
   während einer Suche.
+
+### Zugangspunkt (4.3f)
+
+Gebaut am 25.12.2026, **an keiner echten Karte gelaufen** und deshalb ab Werk aus (Einstellung `developer.wifi_hotspot`). Die
+Karte ist Station oder Zugangspunkt, nie beides: solange ihr Netz in der Luft ist, sucht und verbindet sie sich nicht.
+
+* **Wer was tut** (Aufteilung wie bei hostapd): `ultar-netd/src/wifi/host.rs` führt das Netz über nl80211 – Kanalwahl, Bake,
+  Beitritt, Handschlag, Schlüssel, Abschied; wer 5 min nichts von sich hören lässt, wird verabschiedet. Die Regeln dazu sind
+  `ultar-netproto/src/ap/` und `wpa/{authenticator,sae_host}.rs`, ohne Sockets und Uhr. Der Kern (`genl/host.rs`) nimmt
+  `SET_INTERFACE`, `START_AP`, `STOP_AP`, `FRAME`, `NEW/SET/DEL_STATION`, `NEW_KEY`, `SET_KEY`, `GET_STATION` an und meldet
+  `FRAME`, `UNEXPECTED_FRAME`, `CONTROL_PORT_FRAME` und `DISCONNECT`; der Treiber (`iwl/src/ap.rs`, `iwl-pcie/src/host.rs`)
+  sendet die Bake, führt je Gast eine Warteschlange und Schlüssel und bündelt mit Block Ack.
+* **Anmeldung:** WPA3 (SAE) und WPA2 im selben Netz, Paar- und Gruppenschlüssel CCMP, geschützte Verwaltungsrahmen für WPA3.
+* **Schutz im Treiber, nicht im Dienst:** Daten gehen nur an und von Gästen, deren Handschlag fertig ist, nur entschlüsselt, jede
+  Paketnummer einmal; ein Rahmen an alle geht nie im Klartext hinaus; ein Rahmen von einem Gast an einen anderen fällt weg.
+* **Kanäle:** 1 bis 11 mit 20 MHz, die überall erlaubt sind; genommen wird der leiseste von 1, 6 und 11. Bei 5 GHz sagt die Karte
+  ohne Landesregel nein (4.3e): die Wahl „5 GHz“ meldet dann `no_access_point`.
+* **Belegt:** die eigene Station dieses Systems tritt dem Netz bei – WPA3, WPA2, falsches Kennwort bleibt draußen, stiller Gast
+  geht (`ultar-netd` `wifi::host`, 6 Tests); Befehle, Warteschlangen, Schlüssel und Rahmen an der nachgebildeten Karte
+  (`ultar-iwl` `tests_ap.rs`, `ultar-iwl-pcie` `host/tests.rs`, 8 Tests). Aufbau der Befehle nach den Kopfdateien des
+  Linux-Treibers (`iwlwifi/fw/api`, `mld`; GPL-2.0 oder BSD-3-Clause nach Wahl), eigener Code.
+* **Gerätelauf:** `tools/geraet-netz/netz-geraet.sh hotspot` (Prüfung, unten).
 
 ### Grenzen
 
