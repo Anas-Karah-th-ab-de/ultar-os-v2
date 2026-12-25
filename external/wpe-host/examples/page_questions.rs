@@ -57,12 +57,15 @@ body{{margin:0}} *{{position:absolute;box-sizing:border-box}}
 <input id=t value="Text" style="left:300px;top:160px;width:200px;height:30px"
  oninput="document.title='t:'+this.value">
 <textarea id=a style="left:300px;top:200px;width:200px;height:70px"
- onfocus="document.title='at a:'" oninput="document.title='a:'+JSON.stringify(this.value)"></textarea>
+ onfocus="document.title='at a:'"
+ oninput="document.title='a:'+JSON.stringify(this.value)"></textarea>
 <form onsubmit="document.title='sent';return false">
 <input id=b style="left:300px;top:290px;width:200px;height:30px"
- onfocus="document.title='at b:'" oninput="document.title='b:'+JSON.stringify(this.value)"></form>
+ onfocus="document.title='at b:'"
+ oninput="document.title='b:'+JSON.stringify(this.value)"></form>
 <div id=c contenteditable style="left:10px;top:240px;width:250px;height:100px"
- onfocus="document.title='at c:'" oninput="document.title='c:'+JSON.stringify(this.innerText)"></div>
+ onfocus="document.title='at c:'"
+ oninput="document.title='c:'+JSON.stringify(this.innerText)"></div>
 <script>
 window.onload=function(){{setTimeout(function(){{
  alert('A1'); var c=confirm('C1'); var p=prompt('P1','vor');
