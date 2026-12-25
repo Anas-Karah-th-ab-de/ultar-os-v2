@@ -92,12 +92,14 @@ fn table(
     shown: &[usize],
 ) -> Result<(), UiError> {
     let rows = rows_of(ui, &s.items, shown, s.outside.date_order);
-    let mut t = Table::new(
-        Label::key("files.items"),
-        COLUMNS.iter().map(|c| Label::key(*c)).collect(),
-    )
-    .multi()
-    .rows(rows);
+    let columns = COLUMNS.iter().map(|c| Label::key(*c)).collect();
+    let t = Table::new(Label::key("files.items"), columns).rows(rows);
+    // a checkbox in each row (`files.select`, board FilesChecks): several items are marked
+    // without a keyboard; a choice for an app takes one
+    let mut t = match s.outside.pick {
+        None => t.checks(),
+        Some(_) => t.multi(),
+    };
     let key = [
         crate::model::SortKey::Name,
         crate::model::SortKey::Size,
@@ -130,6 +132,7 @@ fn table(
         .collect();
     ui.set_selected_rows(id, &marked)?;
     ui.set_context_menu(id, Some(item_menu(s)))?;
+    ui.set_draggable(id, !s.in_trash() && !s.folder.area.is_outer())?;
     Ok(())
 }
 
@@ -240,10 +243,11 @@ pub fn item_menu(s: &State) -> Menu {
 /// The entries of the item menu after the editing ones: archives, "Send to ▸", "Share with ▸",
 /// formatting a drive.
 fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
-    // an archive is unpacked into a new folder; anything can be packed into a zip
+    // an archive is unpacked into a new folder; anything can be packed, into a zip at once
     let one_archive =
         matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
     let at = items.len() - 1;
+    items.insert(at, entry(Command::Pack));
     items.insert(at, entry(Command::Compress).separated());
     if one_archive {
         items.insert(at, entry(Command::Peek));
@@ -259,6 +263,10 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
         let at = items.len() - 1;
         items.insert(at, share);
     }
+    if s.selected.is_empty() {
+        let hidden = entry(Command::Hidden).checked(s.sides.over.hidden);
+        items.push(hidden.separated());
+    }
     // in the folder of a removable drive: erase and format it
     if crate::update_jobs::drive_shown(s).is_some() {
         items.push(entry(Command::Format).separated());
@@ -272,7 +280,7 @@ pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
         .map(|i| {
-            let label = Label::key_with("files.place.drive", &[("name", &s.drives[i].name)]);
+            let label = Label::data(&s.drives[i].name);
             MenuItem::new(crate::action::SEND_DRIVE + i as u32, label).icon(IconId::Usb)
         })
         .collect();

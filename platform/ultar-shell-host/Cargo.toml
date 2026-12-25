@@ -13,3 +13,5 @@ path = "src/lib.rs"
 [dependencies]
 ultar-ui = { path = "../ultar-ui", default-features = false }
 ultar-surface = { path = "../ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+ultar-bus = { path = "../../system/core/ultar-bus" }

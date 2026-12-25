@@ -3,6 +3,7 @@
 
 pub mod call;
 mod consent;
+mod drive;
 pub mod handoff;
 mod secret;
 pub mod view;

@@ -307,6 +307,17 @@ mobile.dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelösch
 mobile.dialog.forget.all = Alle Notizen und Aufgaben vergessen?
 mobile.dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
 mobile.dialog.forget.yes = Vergessen
+mobile.dialog.drive.open = „{drive}“ entsperren
+mobile.dialog.drive.open.text = Dieses Laufwerk ist verschlüsselt. Sein Kennwort öffnet es.
+mobile.dialog.drive.password = Kennwort des Laufwerks
+mobile.dialog.drive.unlock = Entsperren
+mobile.dialog.drive.new = Kennwort für „{drive}“ festlegen
+mobile.dialog.drive.new.text = Alles auf dem Laufwerk wird verschlüsselt. Ohne das Kennwort kann es niemand lesen, auch du nicht.
+mobile.dialog.drive.new_password = Neues Kennwort
+mobile.dialog.drive.repeat = Kennwort wiederholen
+mobile.dialog.drive.encrypt = Verschlüsseln
+mobile.dialog.drive.short = Mindestens {count} Zeichen
+mobile.dialog.drive.different = Die beiden Kennwörter sind verschieden
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = Assistent

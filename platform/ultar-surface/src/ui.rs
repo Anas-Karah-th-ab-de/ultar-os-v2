@@ -44,6 +44,8 @@ pub struct UiWindow {
 
 #[path = "ui_app_input.rs"]
 mod app_input;
+#[path = "ui_drag.rs"]
+pub mod drag;
 #[path = "ui_look.rs"]
 pub mod look;
 #[path = "ui_text_input.rs"]
@@ -294,7 +296,8 @@ impl UiWindow {
             }
             self.offer_text(cut)?;
         }
-        if self.ui.take_paste() {
+        self.ask_for_drop()?;
+        if self.ui.take_paste() && !self.app.drags.reading() {
             self.pasting = Some(Vec::new());
             self.app.paste = false;
             self.client.send(&Request::ReadSelection {
@@ -366,7 +369,7 @@ impl UiWindow {
     }
 
     fn handle(&mut self, event: &Event) -> Result<Vec<Action>, ClientError> {
-        if self.send_offered(event)? || self.note_origin(event) {
+        if self.dragged(event)? || self.send_offered(event)? || self.note_origin(event) {
             return Ok(Vec::new());
         }
         let own = self.pasted(event).or_else(|| self.looked(event));

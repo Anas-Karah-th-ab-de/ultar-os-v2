@@ -45,26 +45,35 @@ fn folder(dir: &Path) -> bool {
     made.is_ok() || std::fs::symlink_metadata(dir).is_ok_and(|m| m.is_dir())
 }
 
-/// Where the person in front (`user`) keeps what lay in `file` for the device as a whole until
-/// people were told apart: the file of the same name in their own folder beside it. The first
-/// person in front takes the old file over – several people shared it until then, from then on
-/// it is only theirs. While nobody ever was in front (a device without accounts) it stays
-/// `file`; with nobody in front later, or without a folder, it is `None`: nothing is kept.
-pub fn own_file(file: &Path, user: Option<&str>) -> Option<PathBuf> {
-    let people = file.parent()?.join(PEOPLE);
+/// Where the person in front (`user`) keeps things below a service's folder `state`: their own
+/// folder, made when it is missing. What lay in `state` for the device as a whole until people
+/// were told apart (`before`, by name) goes to the first person in front – several people
+/// shared it until then, from then on it is only theirs. While nobody ever was in front (a
+/// device without accounts) it is `state` itself; with nobody in front later, or without a
+/// folder, it is `None`: nothing is kept.
+pub fn own_folder(state: &Path, user: Option<&str>, before: &[&str]) -> Option<PathBuf> {
+    let people = state.join(PEOPLE);
     let first = std::fs::symlink_metadata(&people).is_err();
     let Some(user) = user else {
-        return first.then(|| file.to_owned());
+        return first.then(|| state.to_owned());
     };
     let own = people.join(user);
     if !is_account(user) || !folder(&people) || !folder(&own) {
         return None;
     }
-    let theirs = own.join(file.file_name()?);
     if first {
-        let _ = std::fs::rename(file, &theirs);
+        for name in before {
+            let _ = std::fs::rename(state.join(name), own.join(name));
+        }
     }
-    Some(theirs)
+    Some(own)
+}
+
+/// [`own_folder`] for a service that keeps one file: the one of the person in front.
+pub fn own_file(file: &Path, user: Option<&str>) -> Option<PathBuf> {
+    let name = file.file_name()?;
+    let own = own_folder(file.parent()?, user, &[name.to_str()?])?;
+    Some(own.join(name))
 }
 
 #[cfg(test)]

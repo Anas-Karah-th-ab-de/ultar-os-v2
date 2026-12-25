@@ -28,7 +28,11 @@ pub struct AppEntry {
 /// How full the device's own storage or a mounted drive is.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Drive {
-    /// Label (or the kernel name); empty for the device's own storage.
+    /// The device's own storage.
+    pub own: bool,
+    /// USB drive, memory card or built-in disk.
+    pub kind: volumes::DriveKind,
+    /// The drive's label; empty when it has none.
     pub name: String,
     /// Size in bytes.
     pub total_bytes: u64,
@@ -301,6 +305,8 @@ impl SystemPort for BusSystem {
     fn drives(&mut self) -> PortResult<Vec<Drive>> {
         let reply = call(&self.client, &volumes::Usage {}, CALL_TIMEOUT)?;
         let drive = |s: volumes::Space| Drive {
+            own: s.id == volumes::INTERNAL,
+            kind: s.kind,
             name: s.name,
             total_bytes: s.total_bytes,
             free_bytes: s.free_bytes,

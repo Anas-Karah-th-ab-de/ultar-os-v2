@@ -56,6 +56,8 @@ python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
 cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"
 python3 tools/kern-test/rar_satz.py "$WORK/apptest/daten/downloads" >/dev/null
+python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/gross.rar" 256 >/dev/null
+python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/mega.rar" 512 8 >/dev/null
 size=$(( $(du -sm "$WORK/bin" | cut -f1) + 256 ))
 truncate -s "${size}M" "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"

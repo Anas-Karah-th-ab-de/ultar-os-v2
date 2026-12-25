@@ -262,7 +262,12 @@ impl Picker {
     /// The launcher's answer; `None`: the person chose nothing.
     fn call(bus: &Client, purpose: Purpose, start: String) -> Option<Picked> {
         let wait = Duration::from_secs(PICK_CALL_SECONDS);
-        let Ok((reply, mut fds)) = bus.call_with_fds(&Pick { purpose, start }, &[], wait) else {
+        let ask = Pick {
+            purpose,
+            start,
+            by_path: false,
+        };
+        let Ok((reply, mut fds)) = bus.call_with_fds(&ask, &[], wait) else {
             return Some(Picked::Failed);
         };
         let name = reply.name?;

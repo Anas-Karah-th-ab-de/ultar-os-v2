@@ -23,6 +23,8 @@ mod vault;
 mod vault_keep;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
+#[cfg(feature = "bus")]
+pub use handoff::BusFiles;
 pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};

@@ -10,6 +10,7 @@ mod behaviour;
 mod capture;
 mod clip_origin;
 mod cursor;
+mod drag;
 mod event;
 mod event_codec;
 mod front_window;
@@ -40,6 +41,7 @@ pub use behaviour::{
 pub use capture::CAPTURE_MASKED;
 pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
+pub use drag::DragEvent;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use front_window::FrontWindow;
 pub use helper_sign::{Glow, HelperSign};

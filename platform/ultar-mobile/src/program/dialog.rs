@@ -221,7 +221,7 @@ impl DialogProgram {
     }
 
     fn action(&mut self, node: NodeId, kind: &ActionKind) -> Vec<DialogEffect> {
-        let field = self.built.password == Some(node);
+        let field = [self.built.password, self.built.again].contains(&Some(node));
         let click = match (self.built.click(node), kind) {
             (Some(click), ActionKind::Activated) => click,
             (None, ActionKind::Submitted) if field => DialogClick::Authenticate,
@@ -247,8 +247,16 @@ impl DialogProgram {
             let _ = ui.set_text(field, "");
             return self.dialogs.submit_passkey(&text).unwrap_or_default();
         }
-        let secret = Secret::new(ui.text(field).unwrap_or_default().to_owned());
-        let _ = ui.set_text(field, "");
+        let mut take = |field: NodeId| {
+            let text = ui.text(field).unwrap_or_default().to_owned();
+            let _ = ui.set_text(field, "");
+            Secret::new(text)
+        };
+        let secret = take(field);
+        if self.dialogs.drive_password_wanted().is_some() {
+            let again = self.built.again.map(&mut take).unwrap_or_default();
+            return self.dialogs.submit_drive_password(secret, &again);
+        }
         self.dialogs.submit_password(secret, now_ms())
     }
 
@@ -270,6 +278,7 @@ impl DialogProgram {
                 .dialogs
                 .wrong_until
                 .map_or(0, |t| t.saturating_sub(now).div_ceil(1000) + 1);
+            let wrong = wrong + u64::from(self.dialogs.drive_problem.map_or(0, |p| p.1));
             (e.id, remaining, self.dialogs.checking, wrong)
         })
     }

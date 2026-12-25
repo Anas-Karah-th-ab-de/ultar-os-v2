@@ -176,6 +176,7 @@ pub const QUESTION_PARTS: [ultar_i18n::Part; 9] = [
     super::settings::PART,
     super::ssh::PART,
     super::tasks::PART,
+    super::volumes_disks::PART,
 ];
 
 /// Key prefix of the text of an action subject (`agent.action.<tool>`).

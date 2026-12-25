@@ -2,135 +2,21 @@
 //! that a drive is formatted only after the question – and a built-in disk never.
 #![allow(clippy::unwrap_used)]
 
+mod kit;
+
+use kit::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 use ultar_bus::messages::volumes::{
-    DriveKind, Ejected, FileSystem, Formatting, Mounted, Space, VolumesState, INTERNAL,
+    DriveKind, Ejected, FileSystem, Formatting, Mounted, VolumesState, INTERNAL,
 };
 use ultar_disks::app::{DisksApp, Target};
-use ultar_disks::port::{Drives, Fake};
+use ultar_disks::port::Fake;
 use ultar_i18n::Lang;
-use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_ui::ui::Ui;
 use ultar_ui::Size;
-
-/// The fake, shared with the test so that it can see what was asked.
-struct Shared(Rc<RefCell<Fake>>);
-
-impl Drives for Shared {
-    fn changed(&mut self) -> Option<VolumesState> {
-        self.0.borrow_mut().changed()
-    }
-    fn usage(&mut self) -> Option<Vec<Space>> {
-        self.0.borrow_mut().usage()
-    }
-    fn eject(&mut self, id: &str) -> Option<bool> {
-        self.0.borrow_mut().eject(id)
-    }
-    fn mount(&mut self, id: &str) -> bool {
-        self.0.borrow_mut().mount(id)
-    }
-    fn format(&mut self, id: &str, name: &str, wipe: bool, fs: FileSystem) -> bool {
-        self.0.borrow_mut().format(id, name, wipe, fs)
-    }
-}
-
-fn drive(id: &str, name: &str, internal: bool) -> Mounted {
-    Mounted {
-        id: id.into(),
-        name: name.into(),
-        uri: format!("file:///media/{name}"),
-        internal,
-        ..Mounted::default()
-    }
-}
-
-/// A memory card the person ejected and left in.
-fn card() -> Ejected {
-    Ejected {
-        id: "sdc1".into(),
-        name: "CARD".into(),
-        internal: false,
-        kind: DriveKind::Card,
-    }
-}
-
-fn state(mounted: Vec<Mounted>, ejected: Vec<Ejected>) -> VolumesState {
-    VolumesState {
-        mounted,
-        ejected,
-        formatting: Vec::new(),
-    }
-}
-
-fn space(id: &str, total: u64, free: u64) -> Space {
-    Space {
-        id: id.into(),
-        name: String::new(),
-        total_bytes: total,
-        free_bytes: free,
-    }
-}
-
-fn open(lang: Lang, size: Size) -> (DisksApp, Rc<RefCell<Fake>>) {
-    let fake = Rc::new(RefCell::new(Fake::default()));
-    fake.borrow_mut().states.push_back(state(
-        vec![
-            drive("sdb1", "STICK", false),
-            drive("kern:nvme0-2048", "Windows", true),
-        ],
-        vec![],
-    ));
-    fake.borrow_mut().spaces = Some(vec![
-        space(INTERNAL, 256 << 30, 100 << 30),
-        space("sdb1", 32 << 30, 8 << 30),
-    ]);
-    let ui = Ui::new(
-        PaintEnv::new(lang, ThemeKind::Dark),
-        InputMode::Pointer,
-        size,
-        ultar_disks::i18n::translator(lang),
-    )
-    .unwrap();
-    let app = DisksApp::new(ui, Box::new(Shared(fake.clone()))).unwrap();
-    (app, fake)
-}
-
-/// Chooses option `i` of a radio group of the question.
-fn choose(app: &mut DisksApp, target: Target, i: usize) {
-    let node = app.button(&target).unwrap_or_else(|| panic!("{target:?}"));
-    let kind = ActionKind::Selected(i);
-    app.actions(vec![Action { node, kind }]).unwrap();
-}
-
-/// Types `text` as the new name.
-fn name(app: &mut DisksApp, text: &str) {
-    let node = app.button(&Target::Name).unwrap();
-    app.ui.set_text(node, text).unwrap();
-    let kind = ActionKind::TextChanged;
-    app.actions(vec![Action { node, kind }]).unwrap();
-}
-
-fn press(app: &mut DisksApp, target: Target) {
-    let node = app.button(&target).unwrap_or_else(|| panic!("{target:?}"));
-    let kind = ActionKind::Activated;
-    app.actions(vec![Action { node, kind }]).unwrap();
-}
-
-const WIDE: Size = Size::new(900.0, 600.0);
-
-/// With `ULTAR_DISKS_SHOTS=<dir>`: the window as a picture.
-fn shot(app: &mut DisksApp, file: &str) {
-    if let Ok(dir) = std::env::var("ULTAR_DISKS_SHOTS") {
-        let img = ultar_ui::snapshot::Image::from_canvas(
-            &ultar_ui::snapshot::render(&mut app.ui).unwrap(),
-        );
-        let png = img.encode_png().unwrap();
-        ultar_ui::snapshot::write_atomic(&std::path::Path::new(&dir).join(file), &png).unwrap();
-    }
-}
 
 #[test]
 fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
@@ -154,15 +40,8 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
     press(&mut app, Target::Format("sdb1".into()));
     choose(&mut app, Target::Erase, 1);
     press(&mut app, Target::Go);
-    assert_eq!(
-        fake.borrow().formatted,
-        [(
-            "sdb1".to_owned(),
-            "STICK".to_owned(),
-            true,
-            FileSystem::ExFat
-        )]
-    );
+    let erased = asked("STICK", true, FileSystem::ExFat);
+    assert_eq!(fake.borrow().formatted, [erased]);
     assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.formatting"));
     assert_eq!(
         app.drives().len(),
@@ -177,7 +56,7 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
     press(&mut app, Target::Format("sdb1".into()));
     press(&mut app, Target::Go);
     assert!(
-        !fake.borrow().formatted[1].2,
+        !fake.borrow().formatted[1].wipe,
         "format only does not overwrite everything"
     );
 }
@@ -204,7 +83,7 @@ fn ejecting_says_how_it_went() {
 }
 
 #[test]
-fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
+fn every_button_is_inside_the_window() {
     for (lang, size) in [
         (Lang::Ar, Size::new(360.0, 640.0)),
         (Lang::De, Size::new(360.0, 640.0)),
@@ -221,12 +100,16 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
             Target::Name,
             Target::FileSystem,
             Target::Erase,
+            Target::Encrypt,
         ];
         for target in targets {
             let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
             // the name and the choices scroll inside the question: only their width
             // must fit; the buttons stay on the screen
-            let scrolls = matches!(target, Target::Name | Target::FileSystem | Target::Erase);
+            let scrolls = matches!(
+                target,
+                Target::Name | Target::FileSystem | Target::Erase | Target::Encrypt
+            );
             assert!(
                 r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && (scrolls || r.y + r.h <= size.h + 0.5),
                 "{lang:?} {target:?} {r:?}"
@@ -253,6 +136,10 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
             &format!("disks-{}-{}-ejected.png", lang.code(), size.w as u32),
         );
     }
+}
+
+#[test]
+fn without_a_service_the_window_says_so() {
     let ui = Ui::new(
         PaintEnv::new(Lang::En, ThemeKind::Dark),
         InputMode::Pointer,
@@ -363,6 +250,8 @@ fn an_ejected_drive_is_mounted_again_from_its_card() {
     let stick_ejected = Ejected {
         id: "sdb1".into(),
         name: "STICK".into(),
+        label: "STICK".into(),
+        kind: DriveKind::Usb,
         ..Ejected::default()
     };
     fake.borrow_mut().states.push_back(state(
@@ -426,15 +315,8 @@ fn the_format_question_takes_name_file_system_and_way() {
     assert!(app.ui.error(field).is_none());
     choose(&mut app, Target::Erase, 1);
     press(&mut app, Target::Go);
-    assert_eq!(
-        fake.borrow().formatted,
-        [(
-            "sdb1".to_owned(),
-            "صور الرحلة".to_owned(),
-            true,
-            FileSystem::ExFat
-        )]
-    );
+    let erased = asked("صور الرحلة", true, FileSystem::ExFat);
+    assert_eq!(fake.borrow().formatted, [erased]);
     // "Cancel" writes nothing
     fake.borrow_mut()
         .states
@@ -464,6 +346,7 @@ fn the_per_cent_of_a_running_format_and_in_the_background() {
             wipe: true,
             percent,
         }],
+        ..VolumesState::default()
     };
     fake.borrow_mut().states.push_back(running(64));
     assert!(app.poll().unwrap());

@@ -82,6 +82,7 @@ web.crashed = Diese Seite funktioniert nicht mehr. Neu laden, um es erneut zu ve
 web.engine-gone = Die Seiten-Engine ist beendet; der Browser zeigt keine Seiten mehr, bis er neu gestartet wird
 web.offline.no_tor = Seiten lassen sich nicht öffnen: Die geschützte Verbindung (Tor) ist nicht gestartet, und ohne sie wird keine Seite geladen. Browser neu öffnen.
 web.offline.no_engine = Seiten lassen sich nicht anzeigen: Die Seiten-Engine ist nicht gestartet. Browser neu öffnen.
+web.handoff.failed = Die Datei ließ sich nicht im Ordner zeigen.
 web.handoff.missing = Die App Dateien ist nicht installiert.
 web.engine.lost = Die Seiten-Engine wurde beendet. Browser neu öffnen.
 web.reader.failed = Die Seite ließ sich nicht öffnen

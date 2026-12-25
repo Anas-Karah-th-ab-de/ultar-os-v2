@@ -212,7 +212,9 @@ pub fn follow_volumes(
                     Err(BusError::Lagged(_)) => continue,
                     Err(_) => return,
                 };
-                seen.retain(|id| volumes.mounted.iter().any(|m| &m.id == id));
+                // (an update may lie on an Ultar medium, whose partitions no shell shows)
+                let all = || volumes.mounted.iter().chain(&volumes.boot);
+                seen.retain(|id| all().any(|m| &m.id == id));
                 let (offline, notify) = {
                     let s = lock(&settings);
                     (s.offline_usb, s.notify)
@@ -221,13 +223,13 @@ pub fn follow_volumes(
                     run_state.change(|k| k.drives.clone_from(&seen));
                     continue;
                 }
-                for drive in &volumes.mounted {
+                for drive in all() {
                     if seen.contains(&drive.id) {
                         continue;
                     }
                     seen.push(drive.id.clone());
                     if notify && has_bundle(&drive.uri, &roots) {
-                        poster.post(&usb_offer(&drive.name));
+                        poster.post(&usb_offer(&drive.label));
                     }
                 }
                 run_state.change(|k| k.drives.clone_from(&seen));

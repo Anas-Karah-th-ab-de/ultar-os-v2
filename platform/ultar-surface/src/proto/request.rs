@@ -195,6 +195,14 @@ pub enum Request {
         /// Wanted type.
         mime: String,
     },
+    /// Whether the client would take a drop where the pointer drags data over its surface
+    /// (`proto::drag`); an answer that comes too late changes nothing.
+    AcceptDrag {
+        /// The surface the data is dragged over.
+        surface: SurfaceId,
+        /// It would.
+        accept: bool,
+    },
     /// A text field got or lost the keyboard focus (shows the on-screen
     /// keyboard).
     TextInput {
@@ -602,6 +610,7 @@ impl Request {
             Request::Tree(tree) => tree.opcode(),
             Request::Places(places) => places.opcode(),
             Request::HelperSign(_) => super::helper_sign::REQUEST_OPCODE,
+            Request::AcceptDrag { .. } => super::drag::REQUEST_OPCODE,
             _ => 0,
         }
     }
@@ -718,6 +727,9 @@ impl Request {
             }
             Request::ReadDrop { mime } => {
                 w.str(mime, MAX_MIME);
+            }
+            Request::AcceptDrag { surface, accept } => {
+                w.u32(surface.0).bool(*accept);
             }
             Request::TextInput {
                 surface,
