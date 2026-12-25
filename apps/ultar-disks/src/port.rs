@@ -18,8 +18,11 @@ const DISKS_TIMEOUT: Duration = Duration::from_secs(30);
 pub trait Drives {
     /// The mounted and the ejected drives when they changed since the last call.
     fn changed(&mut self) -> Option<VolumesState>;
-    /// How full the device's own storage and the drives are (`None`: no answer).
-    fn usage(&mut self) -> Option<Vec<Space>>;
+    /// Asks how full the device's own storage and the drives are; it comes with
+    /// [`Drives::usage`].
+    fn ask_usage(&mut self);
+    /// How full they are, once the service answered; `Some(None)`: it did not.
+    fn usage(&mut self) -> Option<Option<Vec<Space>>>;
     /// Ejects a drive: `Some(true)` done, `Some(false)` busy, `None` refused.
     fn eject(&mut self, id: &str) -> Option<bool>;
     /// Mounts an ejected drive again.
@@ -37,12 +40,42 @@ pub trait Drives {
     fn change(&mut self, wish: &ChangeDisk) -> ChangeOutcome;
 }
 
+/// An answer that is waited for on a thread of its own: a drive that is slow holds up the
+/// service, never the window.
+struct Awaited<T>(Option<Receiver<Option<T>>>);
+
+impl<T: Send + 'static> Awaited<T> {
+    /// Has `work` ask, unless an answer is still waited for.
+    fn ask(&mut self, name: &str, work: impl FnOnce() -> Option<T> + Send + 'static) {
+        if self.0.is_some() {
+            return;
+        }
+        let (answer, answered) = channel();
+        let thread = std::thread::Builder::new().name(name.into());
+        let asked = thread.spawn(move || {
+            let _ = answer.send(work());
+        });
+        self.0 = asked.ok().map(|_| answered);
+    }
+
+    /// The answer, once it is there.
+    fn take(&mut self) -> Option<Option<T>> {
+        let answer = match self.0.as_ref()?.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        self.0 = None;
+        Some(answer)
+    }
+}
+
 /// The drive service over the bus.
 pub struct BusDrives {
     bus: Client,
     state: Option<TypedSubscription<VolumesState>>,
-    /// The answer that is waited for: the window goes on meanwhile.
-    disks: Option<Receiver<Option<Vec<Disk>>>>,
+    spaces: Awaited<Vec<Space>>,
+    disks: Awaited<Vec<Disk>>,
 }
 
 impl BusDrives {
@@ -52,7 +85,8 @@ impl BusDrives {
         BusDrives {
             bus,
             state,
-            disks: None,
+            spaces: Awaited(None),
+            disks: Awaited(None),
         }
     }
 }
@@ -67,14 +101,17 @@ impl Drives for BusDrives {
         last
     }
 
-    fn usage(&mut self) -> Option<Vec<Space>> {
-        match self.bus.call(&Usage {}, TIMEOUT) {
-            Ok(reply) => Some(reply.places),
-            Err(e) => {
-                eprintln!("ultar-disks: volumes.usage: {e}");
-                None
-            }
-        }
+    fn ask_usage(&mut self) {
+        let bus = self.bus.clone();
+        self.spaces.ask("usage", move || {
+            let reply = bus.call(&Usage {}, TIMEOUT);
+            let told = reply.map_err(|e| eprintln!("ultar-disks: volumes.usage: {e}"));
+            told.ok().map(|r| r.places)
+        });
+    }
+
+    fn usage(&mut self) -> Option<Option<Vec<Space>>> {
+        self.spaces.take()
     }
 
     fn eject(&mut self, id: &str) -> Option<bool> {
@@ -102,26 +139,15 @@ impl Drives for BusDrives {
     }
 
     fn ask_disks(&mut self) {
-        if self.disks.is_some() {
-            return;
-        }
-        let (bus, (answer, answered)) = (self.bus.clone(), channel());
-        let ask = move || {
+        let bus = self.bus.clone();
+        self.disks.ask("disks", move || {
             let reply = bus.call(&Disks {}, DISKS_TIMEOUT);
-            let _ = answer.send(reply.ok().map(|r| r.disks));
-        };
-        let thread = std::thread::Builder::new().name("disks".into());
-        self.disks = thread.spawn(ask).ok().map(|_| answered);
+            reply.ok().map(|r| r.disks)
+        });
     }
 
     fn disks(&mut self) -> Option<Option<Vec<Disk>>> {
-        let answer = match self.disks.as_ref()?.try_recv() {
-            Ok(answer) => answer,
-            Err(TryRecvError::Empty) => return None,
-            Err(TryRecvError::Disconnected) => None,
-        };
-        self.disks = None;
-        Some(answer)
+        self.disks.take()
     }
 
     fn change(&mut self, wish: &ChangeDisk) -> ChangeOutcome {
@@ -151,6 +177,10 @@ pub struct Fake {
     pub states: std::collections::VecDeque<VolumesState>,
     /// The answer of `usage`.
     pub spaces: Option<Vec<Space>>,
+    /// It takes its time with that answer.
+    pub slow: bool,
+    /// How often it was asked for it, and whether it owes one.
+    pub measured: (u32, bool),
     /// Drives that answer "busy".
     pub busy: Vec<String>,
     /// Ids ejected.
@@ -172,8 +202,13 @@ impl Drives for Fake {
         self.states.pop_front()
     }
 
-    fn usage(&mut self) -> Option<Vec<Space>> {
-        self.spaces.clone()
+    fn ask_usage(&mut self) {
+        self.measured = (self.measured.0 + 1, true);
+    }
+
+    fn usage(&mut self) -> Option<Option<Vec<Space>>> {
+        let due = !self.slow && std::mem::take(&mut self.measured.1);
+        due.then(|| self.spaces.clone())
     }
 
     fn eject(&mut self, id: &str) -> Option<bool> {

@@ -16,8 +16,9 @@ use ultar_web::engine::EngineEvent;
 fn texts(b: &mut Browser<TestEngine>) -> Vec<String> {
     let tree = b.ui_mut().a11y_tree();
     let tr = b.ui().translator();
-    let names = tree.into_iter().filter_map(|n| n.name);
-    names.map(|l| l.resolve(tr).into_owned()).collect()
+    let said = tree.into_iter().flat_map(|n| [n.name, n.description]);
+    let said = said.flatten().map(|l| l.resolve(tr).into_owned());
+    said.collect()
 }
 
 fn says(b: &mut Browser<TestEngine>, key: &str) -> bool {

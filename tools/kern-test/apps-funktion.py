@@ -384,6 +384,21 @@ class Machine(vmin.Vm):
             self.pump(0.1)
         self.pump(0.5)
 
+    def roll(self, name):
+        """One notch of the wheel, until the list has moved and rests: a loaded machine rolls late, and a place read
+        before that is another one at the click (“ext4” was “Format only” by then, 25.12.2026). At its end it stays."""
+        self.move(self.size[0] * 3 // 5, self.size[1] // 2)  # (what lies under it changes its look: before, not after)
+        self.pump(0.5)
+        last, moved, end = self.shot(name), False, time.time() + 6
+        self.scroll(1)
+        while time.time() < end:
+            now = self.shot(name)
+            still = self.change(last, now)[0] < 0.01  # (a caret that blinks is less)
+            if moved and still:
+                return
+            moved, last = moved or not still, now
+            self.pump(0.3)
+
     def roll_to(self, name, phrase, most=15):
         """Rolls, a notch at a time, until `phrase` can be read in the middle of the screen: its place."""
         w, h = self.size
@@ -392,7 +407,7 @@ class Machine(vmin.Vm):
             at = place_of(wide_words(png, (w // 4, h // 4, w * 3 // 4, h * 3 // 4)), phrase)
             if at:
                 return at
-            self.scroll(1)
+            self.roll(name)
         at = self.find(name, phrase)
         if at is None:
             raise Fehler(f"“{phrase}” does not come up by rolling (read: {self.read(name)[:300]})")
