@@ -3,7 +3,7 @@
 //! sees an old one. One copy per picture (socket to buffer); the buffer is handed over, not
 //! copied again.
 
-use crate::proto::{self, Item, Mode, Status};
+use crate::proto::{self, Answer, Ask, Item, Status};
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
@@ -18,6 +18,8 @@ pub const ANSWER_WAIT: Duration = Duration::from_secs(6);
 struct Slot {
     /// The newest picture not taken yet.
     newest: Option<Vec<u8>>,
+    /// How many cameras there are, as last told (0: not asked for).
+    cameras: u8,
     /// The stream ended (`Ok`: the connection went away).
     ended: Option<Status>,
 }
@@ -42,25 +44,40 @@ pub struct Stream {
 }
 
 impl Stream {
-    /// Connects to the service's socket `path` and asks for pictures of `mode`. The answer
-    /// is the service's: `Err(status)` when it refused (not allowed, in use, no camera).
-    pub fn open(path: &Path, mode: Mode) -> Result<Stream, Status> {
-        let mut sock = UnixStream::connect(path).map_err(|_| Status::Failed)?;
+    /// Connects to the service's socket `path` and asks for pictures: a size (`Mode`: of the
+    /// first camera) or an [`Ask`]. The answer is the service's: `Err(status)` when it refused
+    /// (not allowed, in use, no camera).
+    pub fn open(path: &Path, ask: impl Into<Ask>) -> Result<Stream, Status> {
+        Stream::choose(path, ask).map_err(|refused| refused.status)
+    }
+
+    /// Like [`Stream::open`]; a refusal tells how many cameras there are too (when asked for).
+    pub fn choose(path: &Path, ask: impl Into<Ask>) -> Result<Stream, Answer> {
+        let failed = Answer {
+            status: Status::Failed,
+            cameras: 0,
+        };
+        let mut sock = UnixStream::connect(path).map_err(|_| failed)?;
         let _ = sock.set_read_timeout(Some(ANSWER_WAIT));
-        match proto::greet(&mut sock, mode) {
-            Ok(Status::Ok) => {}
-            Ok(refused) => return Err(refused),
-            Err(_) => return Err(Status::Failed),
+        let answer = proto::greet(&mut sock, ask).map_err(|_| failed)?;
+        if answer.status != Status::Ok {
+            return Err(answer);
         }
         let _ = sock.set_read_timeout(None);
-        let reader = sock.try_clone().map_err(|_| Status::Failed)?;
+        let reader = sock.try_clone().map_err(|_| failed)?;
         let shared = Arc::new(Shared::default());
+        shared.slot().cameras = answer.cameras;
         let feed = shared.clone();
         std::thread::Builder::new()
             .name("camstream".into())
             .spawn(move || read_all(reader, &feed))
-            .map_err(|_| Status::Failed)?;
+            .map_err(|_| failed)?;
         Ok(Stream { shared, sock })
+    }
+
+    /// How many cameras there are now (0: not asked for).
+    pub fn cameras(&self) -> u8 {
+        self.shared.slot().cameras
     }
 
     /// The newest picture since the last call (a complete JPEG), without waiting.
@@ -100,6 +117,7 @@ fn read_all(mut sock: UnixStream, shared: &Shared) {
                 shared.slot().newest = Some(p);
                 shared.ready.notify_all();
             }
+            Ok(Item::Cameras(n)) => shared.slot().cameras = n,
             Ok(Item::End(status)) => break status,
             Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break Status::Ok,
@@ -112,6 +130,7 @@ fn read_all(mut sock: UnixStream, shared: &Shared) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proto::Mode;
     use std::io::{Read, Write};
     use std::os::unix::net::UnixListener;
 
@@ -129,8 +148,8 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut hello = [0u8; proto::HEAD];
             s.read_exact(&mut hello).unwrap();
-            assert_eq!(proto::parse_hello(&hello), Some(Mode::Full));
-            s.write_all(&proto::answer(Status::Ok)).unwrap();
+            assert_eq!(proto::parse_hello(&hello), Some(Mode::Full.into()));
+            s.write_all(&proto::answer(Status::Ok, 0)).unwrap();
             for p in [b"one".as_slice(), b"two"] {
                 s.write_all(&proto::frame_head(p.len()).unwrap()).unwrap();
                 s.write_all(p).unwrap();
@@ -154,7 +173,7 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut hello = [0u8; proto::HEAD];
             s.read_exact(&mut hello).unwrap();
-            s.write_all(&proto::answer(Status::Busy)).unwrap();
+            s.write_all(&proto::answer(Status::Busy, 0)).unwrap();
         });
         assert_eq!(Stream::open(&path, Mode::Small).err(), Some(Status::Busy));
         server.join().unwrap();
@@ -162,6 +181,45 @@ mod tests {
             Stream::open(Path::new("/nonexistent/camera.sock"), Mode::Small).err(),
             Some(Status::Failed)
         );
+        let _ = std::fs::remove_file(path);
+    }
+    /// A reader that asks for the second camera is told how many there are: with the answer,
+    /// while the stream runs (one was plugged in or out) and with a refusal.
+    #[test]
+    fn the_number_of_cameras_is_told_and_followed() {
+        let path = socket("count");
+        let listener = UnixListener::bind(&path).unwrap();
+        let second = Ask {
+            mode: Mode::Full,
+            camera: 1,
+            count: true,
+        };
+        let server = std::thread::spawn(move || {
+            let greeted = |answer: [u8; proto::HEAD]| {
+                let (mut s, _) = listener.accept().unwrap();
+                let mut hello = [0u8; proto::HEAD];
+                s.read_exact(&mut hello).unwrap();
+                s.write_all(&answer).unwrap();
+                (s, proto::parse_hello(&hello))
+            };
+            let (mut s, asked) = greeted(proto::answer(Status::Ok, 2));
+            assert_eq!(asked, Some(second));
+            s.write_all(&proto::cameras(3)).unwrap();
+            s.write_all(&proto::frame_head(1).unwrap()).unwrap();
+            s.write_all(b"p").unwrap();
+            let refused = greeted(proto::answer(Status::NoCamera, 1));
+            drop((s, refused));
+        });
+        let stream = Stream::open(&path, second).unwrap();
+        assert!(stream.cameras() >= 2, "with the answer");
+        assert_eq!(stream.wait(Duration::from_secs(5)), Some(b"p".to_vec()));
+        assert_eq!(stream.cameras(), 3, "told before the picture");
+        let none = Answer {
+            status: Status::NoCamera,
+            cameras: 1,
+        };
+        assert_eq!(Stream::choose(&path, second).err(), Some(none));
+        server.join().unwrap();
         let _ = std::fs::remove_file(path);
     }
 }

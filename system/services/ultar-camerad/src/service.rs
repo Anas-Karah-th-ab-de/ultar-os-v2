@@ -209,9 +209,12 @@ impl CameraService {
 
     fn log_event(event: &Event, bus: &Bus<'_, Self>) {
         let record = match event {
-            Event::Started { app, mode } => Record::new(Level::Info, "camerad.stream_started")
-                .id_or_invalid("app", app)
-                .flag("full", *mode == crate::proto::Mode::Full),
+            Event::Started { app, mode, camera } => {
+                Record::new(Level::Info, "camerad.stream_started")
+                    .id_or_invalid("app", app)
+                    .flag("full", *mode == crate::proto::Mode::Full)
+                    .count("camera", u64::from(*camera) + 1)
+            }
             Event::Ended { app, why } => Record::new(Level::Info, "camerad.stream_ended")
                 .id_or_invalid("app", app)
                 .word("why", why.word()),
@@ -528,6 +531,7 @@ mod tests {
         let started = |app: &str| Event::Started {
             app: app.into(),
             mode: Mode::Full,
+            camera: 0,
         };
         let ended = |app: &str| Event::Ended {
             app: app.into(),
