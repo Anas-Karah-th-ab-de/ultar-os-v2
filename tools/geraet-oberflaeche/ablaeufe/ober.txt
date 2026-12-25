@@ -164,6 +164,7 @@ klick Hauptkennwort wiederholen @0,28
 text Probe-Tresor-2026
 foto tresor-neu
 klick =Anlegen
+warte Anmeldung für diese Seite sichern :: 180
 klick Anmeldung für diese Seite sichern
 warte =Benutzername :: 60
 text probe
@@ -190,6 +191,9 @@ taste strg+a
 taste strg+c
 pause 1
 # der Editor bleibt offen: bis 25.12. ging mit ihm, was er kopiert hat
+oeffne settings://sharing/developer
+# bis 25.12. öffnete der erste Aufruf nur „Freigaben“
+pause 5
 oeffne settings://sharing/developer
 warte Erlaubte Schlüssel :: 60
 klick Schlüssel erlauben
