@@ -13,7 +13,7 @@ use ultar_i18n::session::{clock, reading};
 use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
@@ -108,32 +108,7 @@ fn notes_column(
     let column = view
         .ui
         .add_sized(row, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    // ("Benachrichtigungen" and both controls do not fit beside each other: the last goes below)
-    let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
-    let head = view.ui.add(column, row.wrap())?;
-    view.ui.add_sized(
-        head,
-        heading(Label::key("desk.cal.notes"), TypeSize::S17),
-        Sizing::grow(1),
-    )?;
-    view.ui.add(head, small(Label::key("desk.cal.dnd")))?;
-    let dnd = view
-        .ui
-        .add(head, Switch::new(Label::key("desk.cal.dnd"), d.values.dnd))?;
-    view.mark(dnd, Target::Dnd);
-    if !d.presence.settings {
-        view.ui.set_disabled(dnd, true)?;
-        view.ui
-            .set_tooltip(dnd, Some(Label::key("desk.reason.no_settings")))?;
-    }
-    let clear = Button::new(Label::key("desk.cal.clear")).variant(ButtonVariant::Quiet);
-    let clear = view.ui.add(head, clear)?;
-    view.mark(clear, Target::ClearAll);
-    if d.notes.list().is_empty() {
-        view.ui.set_disabled(clear, true)?;
-        view.ui
-            .set_tooltip(clear, Some(Label::key("desk.cal.no_notes")))?;
-    }
+    notes_head(view, column, d)?;
     if d.notes.can_undo(today.now_ms) {
         let undo = Button::new(Label::key("desk.cal.undo")).variant(ButtonVariant::Quiet);
         let undo = view.ui.add(column, undo)?;
@@ -145,6 +120,37 @@ fn notes_column(
         return Ok(());
     }
     grouped_notes(view, column, d, today, tr)
+}
+
+/// The heading and, at the end of its line, "Do not disturb" and "Clear"; below it where they do
+/// not fit beside each other ("Benachrichtigungen").
+fn notes_head(view: &mut View, column: NodeId, d: &Desktop) -> Result<(), UiError> {
+    let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let head = view
+        .ui
+        .add(column, row.wrap().main(MainAlign::SpaceBetween))?;
+    view.ui
+        .add(head, heading(Label::key("desk.cal.notes"), TypeSize::S17))?;
+    let ends = view.ui.add(head, row)?;
+    view.ui.add(ends, small(Label::key("desk.cal.dnd")))?;
+    let dnd = view
+        .ui
+        .add(ends, Switch::new(Label::key("desk.cal.dnd"), d.values.dnd))?;
+    view.mark(dnd, Target::Dnd);
+    if !d.presence.settings {
+        view.ui.set_disabled(dnd, true)?;
+        view.ui
+            .set_tooltip(dnd, Some(Label::key("desk.reason.no_settings")))?;
+    }
+    let clear = Button::new(Label::key("desk.cal.clear")).variant(ButtonVariant::Quiet);
+    let clear = view.ui.add(ends, clear)?;
+    view.mark(clear, Target::ClearAll);
+    if d.notes.list().is_empty() {
+        view.ui.set_disabled(clear, true)?;
+        view.ui
+            .set_tooltip(clear, Some(Label::key("desk.cal.no_notes")))?;
+    }
+    Ok(())
 }
 
 /// The notifications grouped by app (DESKTOP-SPEC §5.3): the app's name (and how many) above
