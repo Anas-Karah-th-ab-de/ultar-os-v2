@@ -1,6 +1,7 @@
 # Zwei Tongeräte (8.2c) und das Mikrofon in Ruhe (4.1a). Das Headset ist das selbst gebaute Prüfgerät (ESP32-S3, tools/bios-fern/pruefgeraet) am USB:
-# es misst, was im Kopfhörer ankommt (`esp TON STAND`: Pegel je Seite, Höhe), und spricht einen Dauerton ins Mikrofon. Die Musik des Laufs ist ein Ton
-# von 523 Hz; kommt er im Kopfhörer an, ist es diese Musik. Was die Lautsprecher spielen, hört hier niemand: belegt ist, dass es nicht im Kopfhörer ist.
+# es misst, was im Kopfhörer ankommt (`esp TON STAND`: Pegel je Seite, Höhe, Aussetzer), und spricht einen Dauerton ins Mikrofon. Die Musik des Laufs
+# ist ein Ton von 523 Hz; kommt er im Kopfhörer an, ist es diese Musik. Was die Lautsprecher spielen, hört hier niemand: belegt ist, dass es nicht im
+# Kopfhörer ist. `still=` (Millisekunden ohne Ton je halbe Sekunde) ist am Gerät 0; auf einem vollen Rechner setzt der Ton in der Probe-VM aus.
 # Ein Gespräch gibt es ohne Modem nicht, dafür nur die Wahl des Geräts. `pcmtest` (ultar-call, Beispiel) liegt in /data/geraet oder
 # /data/ultar/entwickler-heim/geraet.
 == da Headset stecken: Ausgabe und Mikrofon kommen dazu, die Ausgabe in Gebrauch bleibt
