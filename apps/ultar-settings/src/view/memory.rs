@@ -2,8 +2,10 @@
 //! notes and tasks the helper keeps because the person asked it to, each with "Change" (one
 //! line in place) and "Forget"; "Forget all" for both lists. Forgetting asks first. The words
 //! are the person's own data and are shown as text; the helper itself cannot change this list.
+//! How near each entry is shows the picture of rings beside the lists (`memory_rings.rs`).
 //! On Settings › Assistant a section leads here.
 
+use super::memory_rings::{self, ring_of};
 use super::{k, muted, section, shell, spec, Cx};
 use crate::action::Act;
 use crate::state::State;
@@ -15,7 +17,7 @@ use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::{size, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Badge, Button, ButtonVariant, IconButton, InfoBar, Label, Row, Text, TextField, Tone,
+    Badge, Button, ButtonVariant, Card, IconButton, InfoBar, Label, Row, Text, TextField, Tone,
 };
 
 /// Width of the column of hints beside the lists (board: 96 grid units of 4).
@@ -36,6 +38,8 @@ pub struct Shown {
     pub done: bool,
     /// A task: when it is due.
     pub due: Option<u64>,
+    /// A note: when the helper last needed it.
+    pub used: Option<u64>,
 }
 
 /// The entries in the order of the page: the notes, then the tasks (the numbers of
@@ -56,6 +60,7 @@ pub fn entries(list: &MemoryList) -> Vec<Shown> {
         at: n.at,
         done: false,
         due: None,
+        used: n.used,
     });
     let tasks = list.tasks.iter().map(|t| Shown {
         kind: MemoryKind::Task,
@@ -64,6 +69,7 @@ pub fn entries(list: &MemoryList) -> Vec<Shown> {
         at: t.at,
         done: t.done,
         due: t.due,
+        used: None,
     });
     notes.chain(tasks).collect()
 }
@@ -80,7 +86,13 @@ fn meta(e: &Shown, tr: &Translator) -> Label {
         (MemoryKind::Task, false, Some(due)) => {
             Label::key_with("app.settings.memory.task.due", &[("when", &day(due, tr))])
         }
-        _ => Label::key_with("app.settings.memory.kept", &[("when", &kept)]),
+        _ => match e.used {
+            Some(used) => {
+                let both = [("when", kept.as_str()), ("used", &day(used, tr))];
+                Label::key_with("app.settings.memory.kept_used", &both)
+            }
+            None => Label::key_with("app.settings.memory.kept", &[("when", &kept)]),
+        },
     }
 }
 
@@ -144,19 +156,15 @@ fn entry(cx: &mut Cx<'_>, card: NodeId, i: usize, e: &Shown, last: bool) -> Resu
     Ok(())
 }
 
+/// One list with the entries `mine`, each with its number on the page.
 fn list(
     cx: &mut Cx<'_>,
     parent: NodeId,
-    all: &[Shown],
+    mine: &[(usize, &Shown)],
     kind: MemoryKind,
     keys: (&str, &str),
 ) -> Result<(), UiError> {
     let (card, _) = section(cx.ui, parent, Sizing::AUTO, k(keys.0), Some(k(keys.1)))?;
-    let mine: Vec<(usize, &Shown)> = all
-        .iter()
-        .enumerate()
-        .filter(|(_, e)| e.kind == kind)
-        .collect();
     if mine.is_empty() {
         let none = match kind {
             MemoryKind::Note => "app.settings.memory.notes.none",
@@ -209,9 +217,37 @@ fn hints(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
     let asks = InfoBar::new(Tone::Info, k("app.settings.memory.hint.asks"))
         .message(k("app.settings.memory.hint.asks.sub"));
     cx.ui.add(parent, asks)?;
-    let shared = InfoBar::new(Tone::Warning, k("app.settings.memory.hint.shared"))
-        .message(k("app.settings.memory.hint.shared.sub"));
-    cx.ui.add(parent, shared)?;
+    let own = InfoBar::new(Tone::Info, k("app.settings.memory.hint.own"))
+        .message(k("app.settings.memory.hint.own.sub"));
+    cx.ui.add(parent, own)?;
+    Ok(())
+}
+
+/// Both lists, or only what is on the chosen ring at `now` (a list with nothing on it is left
+/// out then).
+fn lists(cx: &mut Cx<'_>, parent: NodeId, all: &[Shown], now: u64) -> Result<(), UiError> {
+    let notes = ("app.settings.memory.notes", "app.settings.memory.notes.sub");
+    let tasks = ("app.settings.memory.tasks", "app.settings.memory.tasks.sub");
+    let ring = cx.state.status.helper.ring;
+    let on = |e: &Shown| ring.is_none_or(|ring| ring_of(e, now) == ring);
+    if let Some(ring) = ring.filter(|_| shell::compact(cx.ui)) {
+        // (the rings are below, off the screen)
+        memory_rings::only(cx, parent, ring)?;
+    }
+    let mut any = false;
+    for (kind, keys) in [(MemoryKind::Note, notes), (MemoryKind::Task, tasks)] {
+        let every = all.iter().enumerate();
+        let mine: Vec<(usize, &Shown)> = every.filter(|(_, e)| e.kind == kind && on(e)).collect();
+        if ring.is_none() || !mine.is_empty() {
+            any = true;
+            list(cx, parent, &mine, kind, keys)?;
+        }
+    }
+    if !any {
+        let card = cx.ui.add(parent, Card::new())?;
+        let none = Row::new(k("app.settings.memory.ring.none")).last();
+        cx.ui.add(card, none)?;
+    }
     Ok(())
 }
 
@@ -229,12 +265,9 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         let bar = InfoBar::new(Tone::Info, k("app.settings.memory.nowhere"));
         return cx.ui.add(content, bar).map(|_| ());
     }
-    let compact = shell::compact(cx.ui);
-    let notes = ("app.settings.memory.notes", "app.settings.memory.notes.sub");
-    let tasks = ("app.settings.memory.tasks", "app.settings.memory.tasks.sub");
+    let (compact, now) = (shell::compact(cx.ui), memory_rings::now());
     if compact {
-        list(cx, content, &all, MemoryKind::Note, notes)?;
-        list(cx, content, &all, MemoryKind::Task, tasks)?;
+        lists(cx, content, &all, now)?;
         if !all.is_empty() {
             let all_ = Button::new(k("app.settings.memory.forget_all"))
                 .variant(ButtonVariant::Danger)
@@ -246,18 +279,20 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
                 Sizing::grow(1).with_height(touch),
                 Act::MemoryForgetAll,
             )?;
+            memory_rings::card(cx, content, &all, now)?;
         }
         return Ok(());
     }
     let columns = Flex::row().gap(Space::S16).cross(CrossAlign::Start);
     let columns = cx.ui.add(content, columns)?;
-    let lists = cx
-        .ui
-        .add_sized(columns, Flex::column().gap(Space::S16), Sizing::grow(1))?;
-    list(cx, lists, &all, MemoryKind::Note, notes)?;
-    list(cx, lists, &all, MemoryKind::Task, tasks)?;
+    let column = Flex::column().gap(Space::S16);
+    let column = cx.ui.add_sized(columns, column, Sizing::grow(1))?;
+    lists(cx, column, &all, now)?;
     let side = Flex::column().gap(Space::S12);
     let side = cx.ui.add_sized(columns, side, Sizing::width(HINTS_WIDTH))?;
+    if !all.is_empty() {
+        memory_rings::card(cx, side, &all, now)?;
+    }
     hints(cx, side)
 }
 

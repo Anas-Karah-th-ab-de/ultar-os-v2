@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use std::collections::BTreeSet;
+use ultar_bus::{Text, TextArg};
 use ultar_mobile::click::Click;
 use ultar_mobile::model::apps::App;
 use ultar_mobile::{Effect, Look, MobileApp};
@@ -83,6 +84,39 @@ fn the_favourites_row_stands_above_the_navigation_bar_on_every_phone() {
                 let at = a.ui().rect(node).unwrap().center();
                 assert_eq!(tap_at(&mut a, at), [Effect::Launch(first)], "{what}");
             }
+        }
+    }
+}
+
+/// A notice above the bar is seen whole and answered there on every phone, and the apps keep
+/// their places: the two cards make room for it. Until 2026-12-25 the home screen pushed it below
+/// the screen's edge on every phone with a full page.
+#[test]
+fn a_notice_stands_above_the_navigation_bar_and_takes_no_app_away() {
+    let phones = [(360.0, 640.0), (360.0, 760.0), (360.0, 820.0), (412.0, 915.0)];
+    let text = Text::key("agent.suggest.start_usual");
+    let text = text.with(TextArg::Verbatim("Arbeit am Morgen".into()));
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        for (w, h) in phones {
+            let what = format!("{lang:?} {w} × {h}");
+            let mut a = full(lang, Size::new(w, h), true);
+            let apps = a.per_page();
+            a.model.status.helper.proposed = Some((7, text.clone()));
+            a.rebuild().unwrap();
+            assert_eq!(a.per_page(), apps, "{what}");
+            let dock = a.built().dock.unwrap();
+            let dock = a.ui().rect(dock).unwrap().bottom();
+            for yes in [true, false] {
+                let node = a.built().node(&Click::HelperProposal(yes)).unwrap();
+                let at = a.ui().rect(node).unwrap();
+                assert!(at.y >= dock && at.bottom() <= h - NAV, "{what}: {at:?}");
+            }
+            dump(&mut a, &format!("home-notice-{lang:?}-{w}x{h}"));
+            let yes = a.built().node(&Click::HelperProposal(true)).unwrap();
+            let at = a.ui().rect(yes).unwrap().center();
+            assert_eq!(tap_at(&mut a, at), [Effect::AnswerProposal(7, true)]);
+            assert!(a.built().beside.cards.is_some(), "{what}: the cards are back");
+            assert_eq!(a.per_page(), apps, "{what}");
         }
     }
 }

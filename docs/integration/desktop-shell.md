@@ -304,5 +304,5 @@ password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.pass
 
 - see OFFEN-PLAN 1.1b – `vmware-input-e2e` run `usb-xga`: high contrast after a restart, fixed 2026-12-22/23, no red run since.
 - see OFFEN-PLAN 7.4 – the call band above the lock screen against the real call service.
-- see OFFEN-PLAN 5.4 – the helper's cards and the phone sheet.
+- see OFFEN-PLAN 5.4 – the owner's approval of the boards (glow, figure, proposal), both seen on the device.
 - see OFFEN-PLAN 1.9.

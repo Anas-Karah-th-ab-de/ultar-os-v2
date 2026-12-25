@@ -88,8 +88,19 @@ pub struct Built {
     pub folder_name: Option<NodeId>,
     /// The favourites row (an app dragged onto its free part becomes a favourite).
     pub dock: Option<NodeId>,
+    /// What else takes room on the home screen.
+    pub beside: Beside,
     /// Dot-matrix pictures to paint after layout: the node and the time.
     pub clocks: Vec<(NodeId, String)>,
+}
+
+/// What stands on the home screen beside the grid and the favourites row ([`fit`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Beside {
+    /// The row of the two cards.
+    pub cards: Option<NodeId>,
+    /// The lowest notice above the navigation bar.
+    pub notice: Option<NodeId>,
 }
 
 impl Built {

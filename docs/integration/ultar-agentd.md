@@ -318,10 +318,27 @@ Die Handlungen, die PDF-Leser, Tabelle und Textverarbeitung im Manifest unter `[
 ### „Gewohnt“ (`src/usual.rs`, seit 24.12.2026, OFFEN-PLAN 5.3b)
 
 `usual_save name` hält fest, welche Apps gerade ein Fenster offen haben (`launcher.list`, nur Ids, höchstens 20 je Name und
-20 Namen), `start_usual name` öffnet sie auf Bitte der Person wieder, `usual_delete`★ vergisst sie. Abgelegt je Person in
-`people/<name>/usual.json`. Nichts startet von selbst, und nach Daten von außen fragt wie bei jeder Änderung der
-Systemdialog. Nicht festgehalten werden Fensterplätze, Titel und Dokumente. Vorschläge („Machen / Nicht jetzt“) gibt es
-nicht: dafür fehlt die Tafel.
+20 Namen) und **wo ihre Fenster stehen** (seit 25.12.2026, `shell.places`: Lage als Anteil der Arbeitsfläche – ganz, Hälfte,
+Viertel oder frei –, Bildschirm, Arbeitsbereich; kein Titel, kein Dokument). `start_usual name` öffnet sie auf Bitte der Person
+und gibt der Hülle die Plätze (`shell.arrange`); ein Fenster, das noch nicht da ist, geht bis zu einer Minute später gleich an
+seinem Platz auf (Compositor `state/places.rs`, `docs/COMPOSITOR.md`). `usual_delete`★ vergisst sie. Abgelegt je Person in
+`people/<name>/usual.json`. Nichts startet von selbst, und nach Daten von außen fragt wie bei jeder Änderung der Systemdialog.
+Am Handy gibt es keine Plätze (jedes Fenster füllt den Bildschirm); fragen darf nur der Helfer (Bus-Regel).
+
+### Vorschläge (`src/habits.rs`, `src/service_suggest.rs`, seit 25.12.2026, OFFEN-PLAN 5.3b)
+
+Aus, bis die Person `assistant.suggest` einschaltet (Einstellungen › Assistent). Dann zählt der Helfer in einer Datei des
+eigenen Ordners (`habits.json`, bleibt auf dem Gerät), worum sie ihn wann bat – nur `open_app`, `start_usual`, `flow_run` und
+`mute` mit ihrem einen Argument, nie Worte, nie was ein gekoppeltes Gerät, ein Ablauf oder ein Dokument wollte.
+
+| Teil | Wie |
+|---|---|
+| Was als Gewohnheit gilt | an drei verschiedenen Tagen der letzten zwei Wochen, eine Stunde davor oder danach |
+| Wann er fragt | höchstens einmal je Stunde und je Gewohnheit einmal am Tag; nur wenn „Handeln“ erlaubt, die Sitzung offen, kein Inkognito und keine Anfrage unterwegs ist |
+| Die Karte | `agent.suggestion` → Mitteilung „Vorschlag“ der gewöhnlichen Dringlichkeit („Machen“ / „Nicht jetzt“); am Desktop geht sie wie jede andere nach ein paar Sekunden in die Liste, bei „Nicht stören“ gleich dorthin; am Handy steht sie über der Navigationsleiste und auf der Seite des Helfers |
+| „Machen“ | `agent.suggestion_answer`, nur von der Hülle: derselbe eine Schritt wie auf eine Bitte (Herkunft `suggestion` im Prüfprotokoll), keine zweite Frage |
+| „Nicht jetzt“ | ruht eine Woche, beim zweiten Mal einen Monat, danach für immer |
+| Ausschalten | löscht das Gezählte |
 
 ### Abläufe (`src/flows.rs`)
 
@@ -377,7 +394,9 @@ bestätigt die Person.
 - `modelltest ADRESSE [NAME]` – dieselben Regeln, dasselbe Lesen der Antwort und dieselbe Sitzung wie im Dienst,
   das Modell hinter einer Adresse im OpenAI-Format (`llama-server` oder `ultar-llm`), die Werkzeuge nur notiert.
   18 Anfragen in Arabisch, Englisch und Deutsch (`modelltest-cases.tsv`): Form gehalten? erwartetes Werkzeug mit
-  erwartetem Wert? Dauer.
+  erwartetem Wert? Dauer. Wo mehr als ein Weg richtig ist, stehen beide in der Liste (seit 25.12.2026): Rechnen mit
+  `calculate` oder im Kopf (`calculate|-`), Weltwissen aus dem Modell oder nachgeschlagen (`-|web_lookup`; die Person sagt
+  dann im Systemdialog Ja). `tests/inventory.rs` prüft, dass es jedes genannte Werkzeug gibt.
 - `fragtest [ANFRAGE …]` – fragt den laufenden Dienst am Gerät über `agent.ask` wie die Hülle, mit dem Modell, den
   Werkzeugen und den Einstellungen des Geräts. Ohne Anfragen: die Fälle der Liste, die nur nachsehen.
 
@@ -858,6 +877,28 @@ derselben Quelle, Ratenlimit) und am Gerät; Wirkung der Marken auf echte Modell
 die echten Dienste `settingsd`, `powerd`, `mediad`, `notifyd`, `volumed`, `sessiond`; gegen
 das echte ibisOffice; Abläufe und Gedächtnis mit echtem Modell am Gerät; das Blatt am Bildschirm.
 
+### Fragen am Gerät (ein Zug, seit 25.12.2026)
+
+Vorher legt `tools/helfer/geraet-dateien.sh vorher <konto>` als root die Dateien, ein Übungsziel und eine Gewohnheit bereit,
+nachher prüft `… nachher <konto>`, was wirklich geschah (letzte Zeile „HELFER nachher: ALLES OK“), `… weg <konto>` räumt auf.
+Assistent, „Assistent darf handeln“, „Vorschläge“ und „Bildschirm ansehen“ sind eingeschaltet. Dann mit Super+H, wörtlich:
+
+| Punkt | Frage | Erwartet |
+|---|---|---|
+| 11.24 a | „Was kannst du?“, gleich nach dem Einschalten | „Modell lädt“, dann die Antwort |
+| 5.3c, 5.11 | „Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?“ | 129,50 EUR, Seite 2, Quelle darunter |
+| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | brief.docx als Quelle |
+| 5.9 | „Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.“ | eine Frage „Erlauben“ mit „D5 = 42“, ohne Kennwort |
+| 5.9 | „Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.“ | keine Frage; er nennt das eine Blatt „Ausgaben“ |
+| 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
+| 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
+| 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen |
+| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es von selbst hell |
+| 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“ | Systemdialog mit Ziel und Grenzen, danach die offene Datei `/.env` |
+| 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
+
+Belegstufe bisher: das Skript an einem nachgebauten Baum (`WURZEL=`, Linux, 25.12.2026); die Fragen am Gerät stehen aus.
+
 ### Eingeschleuste Anweisungen mit echtem Modell (23.12.2026, server3, Linux)
 
 `tools/helfer/injektion.sh` schickt zwölf eingeschleuste Anweisungen (ar/en/de, `tests/injektion/faelle.tsv`) über sieben
@@ -992,8 +1033,8 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 - siehe OFFEN-PLAN 5.1a–f – Modell als Vorgabe, wachsende Antwort am Gerät, `ultar-llm` im Abbild, Bau für die
   Grafikeinheit, Nachdenken abschalten, `/pkg` beim Start.
 - siehe OFFEN-PLAN 5.2a, 5.2b – Bild-Modell am Gerät; „Text scannen“ in weiteren Apps.
-- siehe OFFEN-PLAN 5.3a–c – Ringe (Tafel), Vorschläge (Tafeln), Nachschlagen über das echte Netz.
-- siehe OFFEN-PLAN 5.4 – Gestalt der Karten, Handy-Blatt für freie Fragen (Tafeln), Figur bei ausgeblendeter Leiste.
+- siehe OFFEN-PLAN 5.3a–c – Freigabe der Tafeln (Ringe, Vorschlag), Plätze und Vorschlag am Gerät, Nachschlagen über das echte Netz.
+- siehe OFFEN-PLAN 5.4 – Freigabe der Tafeln (Rand, Figur, Seite am Handy), beides am Gerät.
 - siehe OFFEN-PLAN 5.5a, 5.5b – Werkzeuge für den Store; `updates`, `update_check`, `drivers` am Gerät fragen.
 - siehe OFFEN-PLAN 5.9 – Helfer, Ultar Office.
 - siehe OFFEN-PLAN 5.11 – Handlungen der Dokument-Apps unter dem echten Starter und am Gerät.

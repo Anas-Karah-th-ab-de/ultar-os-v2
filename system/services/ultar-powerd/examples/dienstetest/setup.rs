@@ -36,8 +36,9 @@ pub const SERVICES: [(&str, &str); 18] = [
     ("apptestd", shipped!("apptestd")),
     ("taskd", shipped!("taskd")),
 ];
-/// Services that sleep until a call wakes them (`wake` in their definition).
-pub const ASLEEP: [&str; 4] = ["calendard", "eapd", "apptestd", "taskd"];
+/// Services that sleep until a call wakes them (`wake` in their definition). The calendar is none
+/// of them: the first word of the session service (nobody is in front) wakes it with the system.
+pub const ASLEEP: [&str; 3] = ["eapd", "apptestd", "taskd"];
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const IDS: &str = include_str!("../../../../../rootfs/etc/ultar/ids.toml");
 

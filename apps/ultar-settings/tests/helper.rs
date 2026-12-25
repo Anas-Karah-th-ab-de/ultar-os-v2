@@ -180,7 +180,7 @@ fn what_the_helper_may_do_follows_its_switch_on_the_open_page() {
         panel.items.len() - 1
     };
     // low enough that the switch has to be scrolled to
-    let size = content_size(1440.0, 420.0);
+    let size = content_size(1440.0, 300.0);
     let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "assistant");
     let says = |app: &App, on: bool| {
         let (yes, no) = ("app.settings.helper.acts.on", "app.settings.helper.acts.off");

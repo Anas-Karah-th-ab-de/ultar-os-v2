@@ -536,6 +536,25 @@ fn two_questions_are_the_only_ways_to_the_dialog() {
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));
 }
 
+/// The lists of the model test (`examples/modelltest*.tsv`) name tools the helper has, and the
+/// right way of today: until 2026-12-25 a sum done with `calculate` counted as wrong there.
+#[test]
+fn the_lists_of_the_model_test_name_the_tools_of_today() {
+    let lists = [
+        include_str!("../examples/modelltest-cases.tsv"),
+        include_str!("../examples/modelltest-schwer.tsv"),
+    ];
+    for line in lists.iter().flat_map(|l| l.lines()) {
+        let [request, tools, _] = line.split('\t').collect::<Vec<_>>()[..] else {
+            panic!("three columns: {line}");
+        };
+        for tool in tools.split('|') {
+            let known = tool == "-" || TOOLS.iter().any(|t| t.name == tool);
+            assert!(known, "{request}: {tool:?}");
+        }
+    }
+}
+
 /// Media, power, session and notifications answer only callers the shipped rules mark as
 /// part of the system. Without that mark a tool passes the bus and is refused by the
 /// service – which a stand-in never shows.

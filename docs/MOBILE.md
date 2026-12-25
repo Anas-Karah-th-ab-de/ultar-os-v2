@@ -1,6 +1,6 @@
 # Handy-Oberfläche (`platform/ultar-mobile`)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja (Fassung vom 25.11.2026; Pfade wie `src/model/` meinen `platform/ultar-mobile/`)
+Stand: 25.12.2026 (Helfer, Karten über der Navigationsleiste, Tastatur in den Blättern: Zweig `offen/w4-ayo`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja (Fassung vom 25.11.2026; Pfade wie `src/model/` meinen `platform/ultar-mobile/`)
 
 Das Handy hat eine **eigene Oberfläche**, getrennt von der des Desktops
 (`platform/ultar-desktop`). Kein Oberflächen-Code der einen steckt in der anderen. Gemeinsam sind nur
@@ -41,6 +41,7 @@ Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`,
 | Zuletzt verwendet | neueste zuerst, öffnen oder schließen, „Alle schließen“ |
 | Suche | Zurück, Suchfeld, passende Apps im Raster |
 | Alle Apps | jede App nach Namen (auch die in Favoriten und Ordnern), Tipp startet sie, Zurück |
+| Helfer (seit 25.12.2026, Entwurf Welle 4, Freigabe des Inhabers steht aus) | Seite mit dem Gespräch dieser Sitzung (Frage, Schritte, wachsende Antwort, Quellen), Feld mit „Senden“/„Stopp“, drei Beispiele, die Zeile zu den Einstellungen; ohne Modell steht dort, wie man eins bekommt. Erreichbar über die Figur, den Knopf neben der Suche und die App „Assistent“ |
 
 Gesten: von der Statusleiste nach unten = Schnelleinstellungen, auf dem Startbildschirm nach oben = Suche,
 seitlich = Seiten (Arabisch in Leserichtung). Kacheln richten sich nach der Hardware: ohne Modem keine
@@ -66,6 +67,20 @@ Datum in zwei Zeilen, Akku-Karte und große Schrift brauchen Platz. Passt eine R
 Entwurf Welle 4, Freigabe des Inhabers steht aus). Bis dahin lag die Favoritenzeile mit einer vollen Seite unter der
 Navigationsleiste (360 × 760) oder unter dem Bildschirmrand (360 × 820); Prüfung `tests/home_heights.rs`: elf
 Größen von 360 × 640 bis 430 × 932, drei Sprachen, mit und ohne Akku, ein Favorit wird getroffen.
+
+### Helfer (seit 25.12.2026, OFFEN-PLAN 5.4, 5.3b)
+
+- **Figur** (`program/figure.rs`): ein eigenes Popup der Statusleiste über Startbildschirm und Apps, nur solange der
+  Assistent an ist und `assistant.figure` es sagt; ziehen verschiebt sie, der Platz bleibt je Person (`<state>/<konto>/figure`),
+  ein Tipp öffnet die Seite, auf der Seite selbst steht sie nicht.
+- **Randleuchten**: `Request::HelperSign`, solange er zuhört oder arbeitet (`assistant.glow`, `docs/COMPOSITOR.md` §2c).
+- **Vorschlag**: eine Karte über der Navigationsleiste jeder Seite („Machen“ / „Nicht jetzt“), bei „Nicht stören“ nur auf der
+  Seite des Helfers. Auf dem Startbildschirm machen ihr die zwei Karten „Als Nächstes“ und „Gerät“ Platz, nie die Apps
+  (`src/view/fit.rs`); dasselbe gilt für ein Angebot des Verbunds. Vorher stand jede solche Karte bei voller Seite unter dem
+  Bildschirmrand und war nicht zu treffen (`tests/home_heights.rs`, `a_notice_stands_above_the_navigation_bar…`).
+- **Tastatur**: Suche, Seite des Helfers und das WLAN-Kennwort bitten den Compositor um die Tasten, sobald ein Feld den Fokus
+  hat (`program/sheet.rs`, `Request::ShellFocus`); ein Druck auf die Bildschirmtastatur nimmt sie dem Blatt nicht. Beides
+  belegt `tests/helper_e2e.rs` mit echtem Compositor und Bus, Finger und Tasten.
 
 ## Woher die Daten kommen (Bus)
 

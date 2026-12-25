@@ -231,6 +231,7 @@ pub fn notice(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiErr
         return Ok(());
     };
     let card = b.add(root, Card::new().floating().flex(bubble()), Sizing::AUTO)?;
+    b.built.beside.notice = Some(card);
     proposal(b, card, text)
 }
 

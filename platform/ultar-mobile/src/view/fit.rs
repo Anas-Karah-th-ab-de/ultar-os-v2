@@ -3,11 +3,13 @@
 //! is higher with a date in two lines, with a battery, with large text. Until 2026-12-25 the number
 //! came from the height of the screen alone, and with a full page the favourites row lay under the
 //! navigation bar on a phone of 360 × 760 and below the screen's edge on one of 360 × 820
-//! (OFFEN-PLAN 7.35 g).
+//! (OFFEN-PLAN 7.35 g). A notice above the navigation bar (an offer of the mesh, a proposal of the
+//! helper) takes its room from the two cards, not from the apps: until then it stood below the
+//! screen's edge, its buttons out of reach.
 
 use super::{metrics, Built};
 use ultar_ui::tokens::Space;
-use ultar_ui::ui::Ui;
+use ultar_ui::ui::{NodeId, Ui};
 
 /// Most rows of a page.
 const MOST: usize = 4;
@@ -25,6 +27,8 @@ pub struct Fit {
     pub rows: usize,
     /// Shorter cells and smaller gaps.
     pub close: bool,
+    /// The two cards are there.
+    pub cards: bool,
 }
 
 impl Default for Fit {
@@ -32,6 +36,7 @@ impl Default for Fit {
         Fit {
             rows: 1,
             close: true,
+            cards: true,
         }
     }
 }
@@ -83,7 +88,13 @@ impl Fit {
     /// The most rows that stand in `room` points (as it is with the wide gaps); as many rows
     /// stand wide rather than close. One row is always there.
     fn within(room: f32) -> Fit {
-        let of = |rows| [false, true].map(|close| Fit { rows, close });
+        let of = |rows| {
+            [false, true].map(|close| Fit {
+                rows,
+                close,
+                cards: true,
+            })
+        };
         let mut all = (1..=MOST).rev().flat_map(of);
         all.find(|f| f.height() <= room + spared(f.close))
             .unwrap_or_default()
@@ -94,10 +105,25 @@ impl Fit {
         let (grid, dock) = (built.grid?, built.dock?);
         ui.layout();
         let (grid, dock) = (ui.rect(grid)?, ui.rect(dock)?);
-        // (rows that do not fit push the favourites row down, too few leave the grid room)
-        let lowest = ui.size().h - metrics::nav() - Space::S8.points();
-        let room = grid.h - (dock.bottom() - lowest).max(0.0);
-        Some(Fit::within(room - spared(built.fit.close)))
+        let rect = |node: Option<NodeId>| node.and_then(|n| ui.rect(n));
+        // (rows that do not fit push what stands below them down, too few leave the grid room)
+        let below = dock.bottom() + Space::S8.points();
+        let end = rect(built.beside.notice).map_or(below, |n| n.bottom());
+        let bar = ui.size().h - metrics::nav();
+        let room = grid.h - (end - bar).max(0.0) - spared(built.fit.close);
+        let fit = Fit::within(room);
+        let cards = rect(built.beside.cards).map_or(0.0, |c| c.h + built.fit.gap().points());
+        let notice = end - below;
+        if cards == 0.0 || fit == Fit::within(room + notice) {
+            return Some(Fit {
+                cards: built.fit.cards,
+                ..fit
+            });
+        }
+        Some(Fit {
+            cards: false,
+            ..Fit::within(room + cards.min(notice))
+        })
     }
 }
 

@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-25 (`CaptureWindow`, `ViewerInput`, right `ui.remote-input`; branch `offen/w4-verbund`, Linux) / 2026-12-24 (§2b dragging between windows; §2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-25 (§2c places of the windows and signs of the helper, §7 keyboard of a sheet of the shell; branch `offen/w4-ayo`, Linux) / 2026-12-25 (`CaptureWindow`, `ViewerInput`, right `ui.remote-input`; branch `offen/w4-verbund`, Linux) / 2026-12-24 (§2b dragging between windows; §2a operating trees; § `CaptureMasked`: password fields, `FrontWindow`) / 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -154,6 +154,25 @@ Files: `state/tree.rs` (looks), `state/reader.rs` (screen reader, keys); tests `
 
 Files: `state/transfer/drag.rs`; tests `tests/drag_windows.rs`.
 
+## 2c. Places of the windows, signs of the helper (OFFEN-PLAN 5.3b, 5.4)
+
+Requests of the shell alone (`Rights::SHELL`).
+
+* **Places** (`proto::places`; `Ask` opcode 84 → event `Places` 58, `Put` 85): where each window stands, bottom to top – app id,
+  part of the work area (full, docked half or quarter, or free in 1/10 000 of it), display (0 = the main one), workspace. No
+  title. A minimised window tells where it comes back to; system dialogs and file choices have no place. `Put` moves the
+  window of an app that is in front, or keeps the place for its next window for a minute: that one opens there, not first
+  in the middle. While locked nothing is told and nothing moves; on the phone every window fills the screen.
+  The shell offers them as `shell.places`/`shell.arrange` to the helper only ("your usual", `integration/ultar-agentd.md`).
+* **Signs of the helper** (`HelperSign`, 86): `Glow(Off | Listens | Works)` is a still light along the edges of every display
+  (12 points, fading inwards, accent colour; listening in the colour of listening), drawn above the windows and never while
+  locked or while a system dialog is open – around that one only the system's own frame shows. It costs one redraw when it
+  comes and one when it goes. `Figure(surface)` names the popup that is the helper's figure: it stays where it is while its
+  panel is hidden in place (`SetPanelHidden`), at the desktop with the bar that hides by itself.
+
+Files: `state/places.rs`, `state/helper_sign.rs`; tests `tests/window_places.rs`, `tests/helper_sign.rs`, shell side
+`ultar-desktop/tests/e2e_places.rs`, `ultar-mobile/tests/helper_e2e.rs`.
+
 ## 3. Buffers and the kernel
 
 Two transports, chosen by the compositor in `Welcome`:
@@ -290,6 +309,10 @@ damage, no waiting callbacks, no ping or transfer deadline → `poll` without ti
   else the focused surface. Repeats and the release go to the surface that got the press with the character of the active layout: **Arabic (PC 101) first**, English second, German (QWERTZ, AltGr `@ € { [ ] } \ ~ |`) on request,
   digits 0–9 in both, lam-alef keys as `Text`. Ctrl/Alt/Super chords report the Latin letter
   (Ctrl+C stays Ctrl+C in Arabic).
+* A **sheet of the shell** (popup of a panel) gets keys only after `ShellFocus{surface}` (0 gives them back); without it neither
+  the keyboard nor the on-screen keyboard reaches a field there. A press outside the sheet, the lock or a hidden bar take
+  them back (`ShellFocusLost`); a press on the on-screen keyboard (`Role::InputPanel`) does not – it types into the sheet
+  (`tests/ime_keyboard.rs`; until 2026-12-25 it did, and on the phone no sheet ever asked for the keys).
 * Touch: each contact belongs to the surface it went down on; decorations by touch behave like the
   primary button.
 * IME hook (`platform/ultar-ime`): a focused text field sends `TextInput{enabled, purpose}`; the
