@@ -162,7 +162,7 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
 - **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
-@@ANREDE@@
+  Allein in den Regeln am Anfang ging es dem kleinen Modell verloren.
 
 ### Einlesen auf der Grafikeinheit
 

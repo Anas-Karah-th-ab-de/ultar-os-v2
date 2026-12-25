@@ -11,11 +11,13 @@ use crate::action::Act;
 use crate::i18n::label;
 use crate::state::flows::{TriggerKind, TRIGGERS};
 use crate::state::State;
+use std::borrow::Cow;
 use ultar_bus::messages::agent_flows::{FlowInfo, FlowStuck, FlowTrigger};
 use ultar_dialog_core::named;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -58,10 +60,10 @@ pub(super) fn opened(state: &State, n: usize, tr: &Translator) -> Spec {
     let say = |text: &ultar_bus::Text| label(text, tr).resolve(tr).into_owned();
     let steps = flow.map_or_else(String::new, |f| named::steps(&f.steps, &say));
     let (kind, arg) = flow.map_or(("manual", String::new()), |f| trigger_parts(&f.trigger));
-    let name = flow.map_or("", |f| f.name.as_str());
+    let name = flow.map_or(Cow::Borrowed(""), |f| plain_name(&f.name));
     let text = Label::key_with(
         format!("app.settings.flows.open.text.{kind}"),
-        &[("name", name), ("steps", &steps), ("arg", &arg)],
+        &[("name", &name), ("steps", &steps), ("arg", &arg)],
     );
     let text = match flow.and_then(|f| f.stuck.as_ref()) {
         Some(at) => Label::data(&format!("{}\n\n{}", text.resolve(tr), stand(at, tr))),
@@ -114,7 +116,7 @@ fn flow_row(
     if let Some(at) = &f.stuck {
         sub = format!("{sub}\n{}", stand(at, cx.tr));
     }
-    let shown: String = f.name.chars().take(60).collect();
+    let shown: String = plain_name(&f.name).chars().take(60).collect();
     let mut row = Row::new(Label::data(&shown)).sublabel(Label::data(&sub));
     if last {
         row = row.last();

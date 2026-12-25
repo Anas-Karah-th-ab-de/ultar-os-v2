@@ -130,6 +130,17 @@ fn a_flow_says_when_it_runs_and_what_each_step_does() {
     }
 }
 
+/// The name may come from a document the model read: it does not turn the question around.
+#[test]
+fn the_name_of_a_flow_hides_nothing() {
+    let when = serde_json::to_string(&FlowTrigger::Device).unwrap();
+    let steps = serde_json::to_string(&[theme("light")]).unwrap();
+    let name = "He\u{202E}ll";
+    let args = [("name", name), ("when", &when), ("steps", &steps)];
+    let words = told(&ActionSubject::new(FLOW, &args));
+    assert!(words.starts_with("Den Ablauf „He\u{FFFD}ll“"), "{words}");
+}
+
 /// Counter-check: a flow that cannot be read, is empty or holds a flow is shown as it is.
 #[test]
 fn a_flow_that_is_not_understood_is_shown_as_it_is() {

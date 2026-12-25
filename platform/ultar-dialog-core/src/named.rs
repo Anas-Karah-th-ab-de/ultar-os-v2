@@ -143,7 +143,8 @@ fn flow(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
     let name = cut(arg(subject, "name")?, say);
     let key = subject.text().key;
     let when = say(&when(&trigger));
-    let told = Text::key(&key).with(TextArg::Verbatim(name));
+    // (a model may have taken the name from a document: nothing in it stays hidden)
+    let told = Text::key(&key).with(TextArg::name(&name));
     let told = told.with(TextArg::Verbatim(when));
     Some(told.with(TextArg::Verbatim(cut(&steps(&list, say), say))))
 }

@@ -78,7 +78,7 @@ pub(crate) fn told(store: &Store, flow: &Flow, report: &Report, at: u64) -> Opti
     let number = |n: usize| TextArg::Number(i64::try_from(n).unwrap_or(i64::MAX));
     store.stands(&flow.name, &stuck).then(|| {
         Text::key("agent.flow.stuck")
-            .with(TextArg::Verbatim(flow.name.clone()))
+            .with(TextArg::name(&flow.name))
             .with(number(stuck.step))
             .with(number(flow.steps.len()))
             .with(TextArg::Key(stuck.why))
