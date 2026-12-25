@@ -12,9 +12,10 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   warte <text> [:: s]    bis der Text da ist (15 s), sonst Fehler       weg <text> [:: s]   bis er verschwunden ist
   klick <text> [#n]      auf den n-ten Fund (von oben, #-1: den letzten) klicken; `klick <text> [#n] @dx,dy` versetzt in Pixeln; doppelklick, rechts ebenso
                          `klick <text> >0.96` auf der Höhe des Textes bei 96 % der Bildschirmbreite (der Schalter am Ende seiner Zeile)
+                         `klick <text> ~<name>` von mehreren Funden den, der einem `ort` am nächsten liegt (der Knopf auf der Karte mit diesem Namen)
                          `=text` (überall, wo Text gesucht wird): die ganze gelesene Zeile muss so lauten, z. B. `klick =OK`
   tippe x y              auf die Stelle (Anteile 0..1)    ziehe x1 y1 x2 y2 [ms]    rolle x y n
-  ziehe <text> => <text> [:: ms]   mit gedrückter Taste vom ersten Text zum zweiten (800 ms), beide wie bei `klick` (#n, @dx,dy, >0.96)
+  ziehe <text> => <text> [:: ms]   mit gedrückter Taste vom ersten Text zum zweiten (800 ms), beide wie bei `klick` (#n, ~name, @dx,dy, >0.96)
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
@@ -177,8 +178,11 @@ def warte(phrase, s=15, weg=False):
         if time.time() - t > s and blick > 2: raise Fehler(f"„{phrase}“ {'ist noch da' if weg else 'erschien nicht'} nach {s} s")
         time.sleep(0.5)
 def punkt(arg):   # wo der n-te Fund steht, in Anteilen des Bildschirms
-    m = re.match(r"(.*?)(?: #(-?\d+))?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
+    m = re.match(r"(.*?)(?: #(-?\d+)| ~\w+)?(?: @(-?\d+),(-?\d+))?(?: >(0?\.\d+))?$", arg); ph, n = m[1], int(m[2] or 1)
     f = warte(ph, 12)
+    if k := re.search(r" ~(\w+)", arg[len(ph):]):
+        if k[1] + "y" not in MERK: raise Fehler(f"kein ort {k[1]}")
+        x, y = (float(MERK[k[1] + a]) for a in "xy"); f = sorted(f, key=lambda o: (abs(o[1] - y) // 8, abs(o[0] - x)))
     n = len(f) + 1 + n if n < 0 else n
     if not 0 < n <= len(f): raise Fehler(f"„{ph}“ nur {len(f)}-mal da, gesucht #{n}")
     if not GR[0]: foto(None)

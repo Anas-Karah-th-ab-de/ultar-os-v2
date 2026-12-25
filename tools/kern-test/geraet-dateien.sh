@@ -1,6 +1,6 @@
 #!/bin/sh
 # "Files", its picker, Ultar Office, the text recognition and the drives at the installed device (OFFEN-PLAN 5.2b, 9.1, 9.2a,
-# 9.2d, 9.3, 9.4, 9.8a, 9.8b, 9.9c, 9.18): lays the files the steps need into the documents of the person who is signed in, and
+# 9.2d, 9.3, 9.4, 9.8a, 9.8b, 9.9b, 9.9c, 9.13, 9.18): lays the files the steps need into the documents of the person who is signed in, and
 # says afterwards whether the steps did what they should. The steps: tools/geraet-oberflaeche/ablaeufe/dateien.txt, or by hand as
 # in docs/archiv/integration/ultar-files.md, "Am Gerät". Run in a shell of the device (root, busybox).
 #   sh geraet-dateien.sh vorbereiten <directory with gross.rar, mega.rar, foto.jpg, scan.pdf, Ultar-Wordprobe.docx>
@@ -8,6 +8,7 @@
 #   sh geraet-dateien.sh pruefen [number …]   every line begins with "OK", the last one is "GERAET-DATEIEN: ALLES OK"; "--": not
 #                                      done yet. With numbers only those
 #   sh geraet-dateien.sh platten <directory of the program platten>   a fingerprint of how every disk is divided (reads only)
+#   sh geraet-dateien.sh stick <what>  the one partition of the test stick that may be lost, see below
 #   sh geraet-dateien.sh weg           takes the folder "Geraetepruefung" away again
 A=/data/ultar/areas/documents D=/data/ultar/areas/documents/Geraetepruefung rot=0 offen=0
 [ -r /proc/ultar/geraet ] && [ -d $A ] || { echo "kein Ultar-Kern oder niemand angemeldet"; exit 1; }
@@ -115,10 +116,93 @@ p52b() {
     [ $n = 5 ] && ok "5.2b $f: alle fuenf Zeilen gelesen" || nein "5.2b $f: $n von 5 Zeilen: $(tr '\n' '|' < $t | head -c 200)"
   done
 }
-platten() { # the drive service's own code reads them (examples/platten of ultar-volumed); nothing is written
-  l=$("$1/platten" liste 2>&1 | grep -E '^PLATTE|^  teil')
+# <directory>: takes `platten` (examples/platten of ultar-volumed) to where the user of the drive service reaches it
+W=/data/geraet-dateien-stick PL=/sys/kernel/ultar/platten
+holen() {
+  rm -rf $W; mkdir $W && chmod 755 $W && cp "$1/platten" $W/ && chmod 755 $W/platten || { echo "platten fehlt in $1"; exit 1; }
+}
+p() { $W/platten "$@" 2>&1; }
+platten() { # the drive service's own code reads them; nothing is written
+  W=$W-liste; holen "$1"; l=$(p liste | grep -E '^PLATTE|^  teil'); rm -rf $W
   [ -n "$l" ] || { echo "FEHLER  $1/platten sagt nichts"; exit 1; }
   echo "$l"; echo "PLATTEN $(echo "$l" | grep -c '^PLATTE') $(echo "$l" | sha256sum | cut -c1-16)"
+}
+
+# 9.9b, 9.9d, 9.13: the steps in the window "Datenträger" touch only what is called PROBE there, and that is the one partition
+# with the file `ultar-probestick` in its top folder (as for geraet-stick.sh). EVERYTHING ON IT IS LOST.
+#   stick anfang <directory of platten>   takes it when exactly one drive carries the file, can be pulled and is in a GPT; calls it
+#                                         PROBE and writes down all the others: how they lie and what files they hold. After a
+#                                         run that was cut off it first makes the partition what it was
+#   stick ist <pattern>    waits up to a minute until its line in the list of the drive service looks like that
+#   stick schreibt|liest <word>   a file of the person on it
+#   stick marke            the marker again, after it was formatted
+#   stick fremd <image>    lays a partition over it that another system encrypted (fremd-luks.sh)
+#   stick ende             it is a FAT drive with the marker again, has its old name, and all the others are as they were
+teil() { p liste | awk -v d="$u" -v s="$mib" '$1 == "PLATTE" { hier = ($2 == d) } hier && $1 == "teil" && $2 == s'; }
+andere() {
+  p liste | awk -v d="$u" -v s="$mib" '$1 == "PLATTE" { hier = ($2 == d); print $2, $4 }
+    $1 == "teil" && !(hier && ($2 == s || $4 == "Free")) { $6 = $7 = ""; print }'
+  for o in /media/"$u"-*; do
+    [ "$o" = "/media/$n" ] || find "$o" -type f -exec stat -c '%n %s %Y' {} \; 2> /dev/null | sort
+  done
+}
+unberuehrt() { # [seconds]: all others are as they were; a change of the table takes them away for a moment
+  i=0; until andere > $W/jetzt; cmp -s $W/andere $W/jetzt || [ $i -ge "${1:-0}" ]; do i=$((i + 2)); sleep 2; done
+  cmp -s $W/andere $W/jetzt || { nein "etwas anderes hat sich geaendert:"; diff $W/andere $W/jetzt | head -n 20; return 1; }
+}
+marke() { : > "/media/$n/ultar-probestick" && sync && ok "die Kennung ist wieder da" || nein "die Kennung laesst sich nicht schreiben"; }
+stick_zurueck() { # after a run that was cut off: the same place and size, FAT32, with the marker and the old name
+  read -r n u mib gross < $W/wer
+  unberuehrt 20 || { echo "Es steckt nicht der Stick, an dem ein Lauf abbrach ($W): nichts geschehen"; exit 1; }
+  if [ ! -f "/media/$n/ultar-probestick" ]; then
+    case "$(teil)" in *" Free "*) ;; *) p weg "$u" "$mib" ;; esac
+    p anlegen "$u" "$mib" "$gross" fat32 PROBE; marke
+  fi
+  stick_ende; [ $rot = 0 ] || exit 1
+}
+stick_anfang() {
+  [ ! -r $W/wer ] || stick_zurueck
+  n=; k=0; for d in /media/*; do [ -f "$d/ultar-probestick" ] && { n=${d#/media/}; k=$((k + 1)); }; done
+  [ $k = 1 ] || { echo "$k Laufwerke mit der Datei ultar-probestick, gebraucht wird genau eines"; exit 1; }
+  u=$(sed -n "s/^ort $n \([^ ]*\)$/\1/p" $PL); mib=$((${n##*-} / 2048))
+  grep -q "^platte ${u:-?} .* wechsel frei$" $PL && [ "$n" = "$u-$((mib * 2048))" ] \
+    || { echo "$n ist keine Partition eines Sticks, nichts geschehen"; exit 1; }
+  holen "$1"
+  case "$(p liste | grep "^PLATTE $u ")" in *" frei Gpt "*) ;; *) echo "$u hat keine GPT, nichts geschehen"; exit 1 ;; esac
+  gross=$(teil | awk '{ print $3 }'); [ "${gross:-0}" -ge 1100 ] || { echo "$n ist zu klein (${gross:-?} MiB, noetig 1100)"; exit 1; }
+  teil | sed 's/^[^[]*\[\(.*\)\] \[[^]]*\]$/\1/' > $W/name; andere > $W/andere; echo "$n $u $mib $gross" > $W/wer
+  case "$(p umbenennen "$u" "$mib" PROBE)" in *"Ok(Done)") ;; *) echo "liess sich nicht PROBE nennen"; exit 1 ;; esac
+  k=$(p liste | grep -c '\[PROBE\]'); [ "$k" = 1 ] || { echo "$k Partitionen heissen PROBE, nichts weiter"; exit 1; }
+  echo "STICK BEREIT: $n, $(wc -l < $W/andere) Zeilen ueber alle anderen notiert"
+}
+stick_ende() {
+  case "$(teil)" in *" $gross Files Fat eingehaengt "*) ok "wieder ein FAT-Laufwerk mit $gross MiB" ;; *) nein "am Ende: $(teil)" ;; esac
+  p umbenennen "$u" "$mib" "$(cat $W/name)" > /dev/null
+  unberuehrt 20 && ok "alle anderen Partitionen liegen, wie sie lagen, und ihre Dateien auch"
+  [ -f "/media/$n/ultar-probestick" ] || nein "ultar-probestick fehlt"
+  [ $rot = 1 ] || rm -rf $W
+}
+stick_fremd() {
+  cp "$1" $W/fremd.img && chmod 644 $W/fremd.img && [ $(($(stat -c %s $W/fremd.img) >> 20)) -lt "$gross" ] || { nein "$1 fehlt oder ist zu gross"; return; }
+  for o in $(sed -n "s/^ort \([^ ]*\) $u$/\1/p" $PL); do p zu "$o" > /dev/null; done
+  case "$(p abbild "$u" "$mib" $W/fremd.img)" in *"Ok("*) ok "eine fremde verschluesselte Partition liegt an ihrer Stelle" ;; *) nein "nicht geschrieben" ;; esac
+  rm -f $W/fremd.img
+}
+stick() {
+  was=$1; shift; [ "$was" = anfang ] && { stick_anfang "$@"; return; }
+  read -r n u mib gross < $W/wer || { echo "erst: stick anfang"; exit 1; }
+  case $was in
+  ist) i=0; until teil | grep -Eq "$1"; do i=$((i + 1)); [ $i -lt 30 ] || break; sleep 2; done
+    teil | grep -Eq "$1" && ok "$(teil)" || nein "gesucht $1, da ist: $(teil)" ;;
+  schreibt) case "$(p person "/media/$n" "$1")" in *"Ok(\"$1\")") ok "eine Person schreibt „$1“ darauf" ;; *) nein "schreiben geht nicht" ;; esac ;;
+  liest) i=0; until [ -f "/media/$n/person.txt" ] || [ $i -ge 30 ]; do i=$((i + 1)); sleep 2; done
+    [ "$(inhalt "/media/$n/person.txt")" = "$1" ] && ok "ihre Datei ist da: $1" || nein "person.txt: $(inhalt "/media/$n/person.txt")" ;;
+  marke) marke ;;
+  fremd) stick_fremd "$1" ;;
+  ende) stick_ende ;;
+  *) nein "stick $was?" ;;
+  esac
+  [ $rot = 0 ] && echo "STICK: OK" || { echo "STICK: FEHLER"; exit 1; }
 }
 
 case "${1:-}" in
@@ -131,8 +215,10 @@ pruefen)
   [ $rot = 0 ] || { echo "GERAET-DATEIEN: FEHLER"; exit 1; }
   [ $offen = 0 ] && echo "GERAET-DATEIEN: ALLES OK" || echo "GERAET-DATEIEN: $offen Schritte noch offen, sonst OK" ;;
 platten) platten "${2:-.}" ;;
+stick) shift; stick "$@" ;;
 weg)
   rm -rf $D /data/geraet-dateien.brief
-  usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places; echo "weg: $D" ;;
-*) sed -n '2,14p' "$0"; exit 2 ;;
+  usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places; echo "weg: $D"
+  [ ! -r $W/wer ] || stick_zurueck ;;
+*) sed -n '2,15p' "$0"; exit 2 ;;
 esac

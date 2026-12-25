@@ -107,10 +107,14 @@ pause 1
 klick datei-4.txt
 taste strg+2
 pause 1
-foto nebeneinander
+# (das Kästchen steht vor dem Namen; die angeklickte Datei wieder ab, zwei andere an)
+klick datei-4.txt @-62,0
+klick datei-1.txt @-62,0
+klick datei-2.txt @-62,0
+foto angekreuzt
 ziehe datei-1.txt => Dieser Ordner ist leer @0,80 :: 1500
-warte datei-1.txt :: 20
-root? 1 Dateien von Fenster zu Fenster :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.4
+weg Dieser Ordner ist leer :: 20
+root? 2 Dateien von Fenster zu Fenster :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.4
 foto gezogen
 root cd /data/ultar/areas/documents/Geraetepruefung/2-Ziehen/dort && echo von aussen > von-aussen.txt && chown $(stat -c %u:%g .) von-aussen.txt
 warte von-aussen.txt :: 20
@@ -311,6 +315,80 @@ pause 1
 foto unten
 neu
 root? {vorher} :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platten /data/ultar/entwickler-heim/geraet
+
+==! stick Prüfstick: mit Kennwort formatieren, auswerfen, entsperren, wieder FAT32 (9.9b, 9.9d); LÖSCHT eine Partition
+# Vorher auf GENAU EINER Partition des Sticks, die leer werden darf (ab 1,1 GB): `: > /media/<ort>/ultar-probestick`. Nur sie wird angefasst; wie
+# alle anderen liegen und welche Dateien sie haben, vergleicht das Skript vorher und nachher. Passt etwas nicht, geschieht nichts. Nach einem
+# abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war.
+root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+app disks
+warte =Partitionen :: 30
+taste super+hoch
+warte =PROBE :: 30
+foto laufwerke
+ort probe =PROBE
+klick Formatieren… ~probe
+warte =„PROBE“ formatieren? :: 15
+klick =ext4
+klick Mit Kennwort verschlüsseln
+foto frage
+klick =Formatieren #-1
+warte Kennwort für „PROBE“ festlegen :: 30
+text Birne-Regal-7
+taste tab
+text Birne-Regal-7
+foto neues-kennwort
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt geheim
+warte verschlüsselt :: 30
+ort probe =PROBE
+klick =Auswerfen ~probe
+warte ausgeworfen :: 30
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks -'
+foto ausgeworfen
+klick =Einhängen
+warte Kennwort des Laufwerks :: 30
+text Falsches-Wort-1
+taste enter
+pause 8
+foto falsches-wort
+text Birne-Regal-7
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest geheim
+foto offen
+ort probe =PROBE
+klick Formatieren… ~probe
+warte =„PROBE“ formatieren? :: 15
+da Sein Schlüssel wird vernichtet
+klick =FAT32
+klick Mit Kennwort verschlüsseln
+foto wieder-fat32
+klick =Formatieren #-1
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Fat eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
+
+==! stick-teile Prüfstick: Partition löschen, anlegen, mit Dateien vergrößern, umbenennen, verschlüsselt anlegen (9.13); LÖSCHT eine Partition
+# Vorher wie bei „stick“. Was geändert wird, steht im Titel der Frage und wird dort geprüft; danach bestätigt das Prüfkonto im Systemdialog.
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+app disks
+warte =Partitionen :: 30
+taste super+hoch
+klick =Partitionen
+warte Zustand :: 60
+rolle 0.5 0.6 30
+pause 1
+ort probe =PROBE
+klick =PROBE >0.97
+klick =Löschen…
+warte =„PROBE“ löschen? :: 10
+klick =Löschen #-1
+warte Verwalter :: 30
+foto verwalter
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 
 == weg Aufräumen
 root sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh weg; rm -rf /data/ultar/entwickler-heim/dateien /data/ultar/appdata/editor/.local
