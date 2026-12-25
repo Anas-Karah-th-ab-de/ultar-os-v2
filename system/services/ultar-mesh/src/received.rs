@@ -23,7 +23,9 @@ pub(crate) struct Received {
     pub(crate) file: Option<transfer::Incoming>,
     pub(crate) state: OfferState,
     pub(crate) deadline: Instant,
-    /// The compositor's token for the person's press on Accept.
+    /// The person here asked for it (a file of a paired device, opened in Files).
+    pub(crate) fetched: bool,
+    /// The compositor's token for the person's press on Accept, or for that double click.
     pub(crate) token: Option<u64>,
 }
 
@@ -32,21 +34,17 @@ impl Node {
         vec![send(peer, Frame::Answer { id, accept: false })]
     }
 
-    /// Whether `peer`'s offer `id` may be asked about here (`Some(fetched)`): its right,
-    /// room for the file, a fitting place, not too many open. A file this device asked for (a
-    /// paired device as a place in Files) needs no right of the other device to send here and
-    /// is taken without a question (`fetched`) – the person here asked for it.
+    /// Whether an offer of `peer` may be asked about here: its right, room for the file, a
+    /// fitting place, not too many open. A file this device asked for (`fetched`: a paired
+    /// device as a place in Files) needs no right of the other device to send here.
     fn admits(
-        &mut self,
+        &self,
         peer: &str,
-        id: u64,
         app: &str,
         file: Option<&FileMeta>,
         uri: Option<&str>,
-        now: Instant,
-    ) -> Option<bool> {
-        let fetched =
-            app.is_empty() && file.is_some() && self.offers.fetches.take_announced(peer, id, now);
+        fetched: bool,
+    ) -> bool {
         let right = if app.is_empty() {
             Right::Files
         } else {
@@ -55,11 +53,7 @@ impl Node {
         let open = self.offers.received.values().filter(|r| r.peer == peer);
         let stores = file.is_none() || self.config.capabilities.contains(&Capability::Files);
         let uri_fine = uri.is_none_or(handoff::uri_ok);
-        let ok = (fetched || self.allows(peer, right))
-            && stores
-            && uri_fine
-            && open.count() < MAX_PENDING;
-        ok.then_some(fetched)
+        (fetched || self.allows(peer, right)) && stores && uri_fine && open.count() < MAX_PENDING
     }
 
     pub(crate) fn on_offer(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
@@ -75,10 +69,12 @@ impl Node {
         else {
             return Vec::new();
         };
-        let (Some(stage), Some(fetched)) = (
-            handoff::stage_from(&stage),
-            self.admits(peer, id, &app, file.as_ref(), uri.as_deref(), now),
-        ) else {
+        let plain = app.is_empty() && file.is_some();
+        let fetch = plain.then(|| self.offers.fetches.take_announced(peer, id, now));
+        let fetch = fetch.flatten();
+        let fetched = fetch.is_some();
+        let fine = self.admits(peer, &app, file.as_ref(), uri.as_deref(), fetched);
+        let Some(stage) = handoff::stage_from(&stage).filter(|_| fine) else {
             return Self::refuse(peer, id);
         };
         self.offers.next += 1;
@@ -109,10 +105,12 @@ impl Node {
                 file: None,
                 state: OfferState::Asked,
                 deadline: now + Duration::from_secs(ASK_SECONDS),
-                token: None,
+                fetched,
+                token: fetch.and_then(|f| f.token),
             },
         );
         if fetched {
+            // taken without a question: the person here asked for it
             return self.answer(local, true, now).1;
         }
         vec![Effect::Incoming(incoming)]
@@ -125,11 +123,11 @@ impl Node {
         std::mem::replace(&mut got.token, token)
     }
 
-    /// Whether `offer` is something the person had open in an app on the other device, not a
-    /// file sent as such.
+    /// Whether `offer` is something the person had open in an app on the other device or opened
+    /// in Files here, not a file sent as such.
     pub(crate) fn goes_on(&self, offer: u64) -> bool {
         let got = self.offers.received.get(&offer);
-        got.is_some_and(|got| !got.app.is_empty())
+        got.is_some_and(|got| got.fetched || !got.app.is_empty())
     }
 
     /// The person answered the incoming offer `offer`.

@@ -33,6 +33,10 @@ pub enum Fault {
     OtherDigest,
     /// The right names, but keys of somebody else.
     OtherAuthority,
+    /// No fault: a new certificate of its own below the same authority; its own certificate
+    /// comes alone.
+    Renewed,
+    Alone,
     /// Its certificate is meant for something else, for nothing in particular, or out of date.
     OtherPurpose,
     NoPurpose,
@@ -137,7 +141,7 @@ pub fn answer(question: &[u8], fault: Fault, now: u64) -> Vec<u8> {
         return seq(&[seq(&[der::unsigned(&[2])])]);
     }
     let root = key(if fault == Fault::OtherAuthority { 5 } else { 3 });
-    let own = key(4);
+    let own = key(if fault == Fault::Renewed { 8 } else { 4 });
     let purpose = match fault {
         Fault::OtherPurpose => CODE_SIGNING,
         _ => tsp::TIME_STAMPING,
@@ -158,7 +162,11 @@ pub fn answer(question: &[u8], fault: Fault, now: u64) -> Vec<u8> {
         meant,
     );
     let info = info(question, fault, now);
-    let token = token(info, &certificate, own, fault);
+    let above = match fault {
+        Fault::Alone => Vec::new(),
+        _ => authority_of(&root, now),
+    };
+    let token = token(info, (&certificate, &above), own, fault);
     let mut out = seq(&[seq(&[der::unsigned(&[0])]), token]);
     if fault == Fault::More {
         out.push(0);
@@ -166,8 +174,14 @@ pub fn answer(question: &[u8], fault: Fault, now: u64) -> Vec<u8> {
     out
 }
 
-/// The CMS `ContentInfo` around `info`, signed by `own`, whose certificate is `certificate`.
-fn token(info: Vec<u8>, certificate: &[u8], own: SigningKey, fault: Fault) -> Vec<u8> {
+/// The CMS `ContentInfo` around `info`, signed by `own`, whose certificate is `certificate`;
+/// that of the authority `above` comes along.
+fn token(
+    info: Vec<u8>,
+    (certificate, above): (&[u8], &[u8]),
+    own: SigningKey,
+    fault: Fault,
+) -> Vec<u8> {
     let mut named = Sha256::digest(certificate).to_vec();
     named[0] ^= u8::from(fault == Fault::OtherCertificate);
     let ess = seq(&[seq(&[seq(&[tlv(der::OCTET_STRING, &named)])])]);
@@ -208,7 +222,7 @@ fn token(info: Vec<u8>, certificate: &[u8], own: SigningKey, fault: Fault) -> Ve
         der::unsigned(&[3]),
         der::set_of(vec![sha256]),
         seq(&[der::oid(&tsp::TST_INFO), content]),
-        tlv(0xa0, certificate),
+        tlv(0xa0, &[certificate, above].concat()),
         der::set_of(vec![signer]),
     ]);
     let signed_data = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02];

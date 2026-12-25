@@ -1,95 +1,68 @@
-//! The provider of time stamps the owner of the device has entered
-//! (`/etc/ultar/timestamp.toml`): its address, for the service that asks it, and the
-//! authority its certificates have to lead to, for the service that judges the answer. Both
-//! are empty as Ultar OS is delivered: signatures then carry no time stamp and nothing is
-//! asked anywhere.
+//! What is kept of a person's provider of time stamps. The person enters its address in the
+//! settings ([`PROVIDER_SETTING`](ultar_bus::messages::docsign::PROVIDER_SETTING)); as Ultar OS
+//! is delivered none is entered, signatures then carry no time stamp and nobody is asked. The
+//! authority the provider's first answer led to is kept here, one file per person beside their
+//! key (`<account>.stamp`): an answer that leads elsewhere is not taken until the person enters
+//! the provider anew.
 
+use crate::keys::valid_account;
 use crate::tsp::Trust;
-use std::path::Path;
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+use ultar_svckit::store::{self, StoreError};
 
-/// Longest file read: the settings, a certificate.
-const MAX_FILE: u64 = 64 * 1024;
-/// Longest address.
-const MAX_URL: usize = 2048;
-
-/// A provider.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Provider {
-    /// Where it takes requests (`http://…` or `https://…`).
-    pub url: String,
-    /// The file with the authority's certificate (DER).
-    pub authority: std::path::PathBuf,
+/// The file's content.
+#[derive(Serialize, Deserialize)]
+struct Kept {
+    address: String,
+    authority: Vec<u8>,
 }
 
-fn read(path: &Path) -> Option<Vec<u8>> {
-    let small = std::fs::metadata(path).ok()?.len() <= MAX_FILE;
-    small.then(|| std::fs::read(path).ok()).flatten()
+/// The authorities of the persons' providers below one directory.
+pub struct Authorities {
+    dir: PathBuf,
 }
 
-impl Provider {
-    /// The provider in the file at `path`; `None` when none is entered or the file is not in
-    /// order (then there are no time stamps, never unchecked ones).
-    pub fn read(path: &Path) -> Option<Provider> {
-        let text = String::from_utf8(read(path)?).ok()?;
-        Provider::parse(&text)
+/// What is kept cannot be read: no answer can be judged by it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Damaged;
+
+impl Authorities {
+    /// They are kept below `dir`.
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
     }
 
-    /// The provider in the text of such a file.
-    pub fn parse(text: &str) -> Option<Provider> {
-        let table: toml::Table = text.parse().ok()?;
-        let entry = |key: &str| table.get(key).and_then(|v| v.as_str()).unwrap_or_default();
-        let (url, authority) = (entry("url").trim(), entry("authority").trim());
-        let web = url.starts_with("https://") || url.starts_with("http://");
-        let plain = url.len() <= MAX_URL && url.bytes().all(|b| b.is_ascii_graphic());
-        (web && plain && !authority.is_empty()).then(|| Provider {
-            url: url.to_owned(),
-            authority: authority.into(),
-        })
+    fn path(&self, account: &str) -> Option<PathBuf> {
+        valid_account(account).then(|| self.dir.join(format!("{account}.stamp")))
     }
 
-    /// The authority, when its certificate can be read.
-    pub fn trust(&self) -> Option<Trust> {
-        Trust::new(read(&self.authority)?)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_provider_needs_an_address_and_an_authority() {
-        let of = |url: &str, authority: &str| {
-            Provider::parse(&format!("url = \"{url}\"\nauthority = \"{authority}\"\n"))
-        };
-        let good = of("https://stamp.example/tsr", "/etc/ultar/stamp.der").unwrap();
-        assert_eq!(good.url, "https://stamp.example/tsr");
-        assert!(
-            of("http://stamp.example", "/a").is_some(),
-            "the answer is signed"
-        );
-        for (url, authority) in [
-            ("", ""),
-            ("", "/a"),
-            ("https://stamp.example", ""),
-            ("ftp://stamp.example", "/a"),
-            ("https://stamp.example/a b", "/a"),
-        ] {
-            assert_eq!(of(url, authority), None, "{url} {authority}");
+    /// The authority known of the provider at `address`; `None` before its first time stamp.
+    pub fn of(&self, account: &str, address: &str) -> Result<Option<Trust>, Damaged> {
+        let path = self.path(account).ok_or(Damaged)?;
+        match store::load::<Kept>(&path) {
+            Ok(kept) if kept.address == address => {
+                Trust::new(kept.authority).map(Some).ok_or(Damaged)
+            }
+            // another provider than before
+            Ok(_) | Err(StoreError::Missing) => Ok(None),
+            Err(_) => Err(Damaged),
         }
-        assert_eq!(Provider::parse("url = 5"), None);
-        assert_eq!(Provider::parse("not a table"), None);
     }
 
-    #[test]
-    fn the_delivered_file_names_nobody() {
-        let file = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../rootfs/etc/ultar/timestamp.toml"
-        );
-        let text = std::fs::read_to_string(file).unwrap();
-        let table: toml::Table = text.parse().unwrap();
-        assert_eq!(table.len(), 2);
-        assert_eq!(Provider::read(Path::new(file)), None);
+    /// Keeps the authority of the provider at `address`; `false` when it cannot be written.
+    pub fn keep(&self, account: &str, address: &str, authority: &Trust) -> bool {
+        let kept = Kept {
+            address: address.to_owned(),
+            authority: authority.certificate().to_vec(),
+        };
+        let path = self.path(account);
+        path.is_some_and(|path| store::save(&path, &kept).is_ok())
+    }
+
+    /// Forgets what is known of the person's provider (`true`: something was).
+    pub fn forget(&self, account: &str) -> bool {
+        let path = self.path(account);
+        path.is_some_and(|path| std::fs::remove_file(path).is_ok())
     }
 }

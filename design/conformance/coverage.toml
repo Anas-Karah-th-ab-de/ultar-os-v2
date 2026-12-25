@@ -3237,7 +3237,7 @@ note = "Entwurf Welle 4; a file among the places of the app brings its folder an
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_build.rs (edit_click)"
 test = "apps/ultar-pdf/tests/{edit,hold}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfSignField:1, PdfStamped:1"
 note = "Entwurf Welle 4"
 
 [action."pdf.hold"]
@@ -3286,7 +3286,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_save.rs (save)"
 test = "apps/ultar-pdf/tests/{edit,hold,leave}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
 note = "Entwurf Welle 4"
 
 [action."pdf.sign.cancel"]
@@ -3307,7 +3307,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-pdf/src/edit_sign.rs (sign_field), apps/ultar-office/src/pdfedit/sigfield.rs"
 test = "apps/ultar-pdf/tests/hold.rs, apps/ultar-office/src/pdfedit/sigfield_tests.rs"
-boards = "PdfSignField:1"
+boards = "PdfSignField:1, PdfStamped:1"
 note = "Entwurf Welle 4"
 
 [action."pdf.sign.name"]
@@ -3321,7 +3321,7 @@ note = "Entwurf Welle 4"
 status = "ok"
 impl = "apps/ultar-pdf/src/edit.rs (undo_change)"
 test = "apps/ultar-pdf/tests/{edit,hold}.rs"
-boards = "PdfHeld:1, PdfHeldPhone:1"
+boards = "PdfHeld:1, PdfHeldPhone:1, PdfStamped:1"
 note = "Entwurf Welle 4"
 
 [action."print.add"]
@@ -3414,6 +3414,13 @@ impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dia
 test = "system/services/ultar-print/tests/secure.rs, platform/ultar-mobile/tests/dialog_clicks.rs, platform/ultar-desktop/tests/test_langs.rs"
 boards = "PrintKey:1"
 note = "Entwurf Welle 4"
+
+[action."privacy.time_stamp"]
+status = "ok"
+impl = "system/core/ultar-settingsd (seed privacy) + apps/ultar-settings/src/service/bus.rs + system/services/ultar-docsign (provider.rs)"
+test = "apps/ultar-settings/tests/security_page.rs, system/services/ultar-docsign/tests/stamp.rs"
+boards = "SettingsTimeStamp:1"
+note = "Entwurf Welle 4; delivered empty"
 
 [action."sheet.losses.ok"]
 status = "ok"

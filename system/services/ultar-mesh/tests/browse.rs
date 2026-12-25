@@ -85,7 +85,7 @@ fn a_fetched_file_arrives_without_a_question_and_an_unasked_one_does_not() {
     assert!(w.nodes[0].set_rights(&pc, &[]).0);
     let now = w.now;
     let effects = w.nodes[0]
-        .fetch(&pc, &["Fotos".into(), "a.png".into()], now)
+        .fetch(&pc, &["Fotos".into(), "a.png".into()], None, now)
         .unwrap();
     w.run(0, effects);
     let Some(Effect::FetchServe { peer, id, path }) = w.take(1).pop() else {

@@ -4,6 +4,7 @@
 
 use super::CONFIRM_SECONDS;
 use crate::schema::{Panel, Risk, Scope, SettingDef, TextFormat};
+use ultar_bus::messages::docsign::PROVIDER_SETTING;
 use ultar_profile::Capability;
 
 pub(super) fn notifications() -> Vec<SettingDef> {
@@ -178,6 +179,9 @@ pub(super) fn privacy() -> Vec<SettingDef> {
         SettingDef::flag("privacy.auto_clean.trash", P, false),
         SettingDef::flag("privacy.auto_clean.temp", P, false),
         SettingDef::int("privacy.auto_clean.after_days", P, (1, 365, 1), 30),
+        // Digital signatures carry a time stamp of this provider; delivered empty: none (OFFEN-PLAN
+        // 11.3, the signing service asks it).
+        SettingDef::text(PROVIDER_SETTING, P, TextFormat::Web, ""),
     ]);
     defs
 }
