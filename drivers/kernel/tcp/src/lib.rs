@@ -69,6 +69,20 @@ pub fn ack_known(ack: u32, una: u32, nxt: u32, window: u32) -> bool {
     !before(nxt, ack) && !before(ack, una.wrapping_sub(window))
 }
 
+/// The widest window a peer ever announced: so old may an acknowledgement of it be ([`ack_known`],
+/// `MAX.SND.WND` in RFC 5961 §5.2, `max_window` in Linux). Not the one of now: a segment that was
+/// overtaken while the peer's window closed is a real one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Widest(u32);
+
+impl Widest {
+    /// Whether the peer, whose window is `window` now, can have sent `ack`.
+    pub fn knows(&mut self, ack: u32, una: u32, nxt: u32, window: u32) -> bool {
+        self.0 = self.0.max(window).max(65_535);
+        ack_known(ack, una, nxt, self.0)
+    }
+}
+
 /// Whether an empty segment at `seq` wants an answer: it stands one before what comes next
 /// (`rcv_nxt`). So asks a peer whether we still live (keep-alive, RFC 9293 §3.8.4), and so it sends
 /// its SYN-ACK or its FIN again when our acknowledgement was lost.

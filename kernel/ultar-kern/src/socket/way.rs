@@ -21,6 +21,7 @@ pub(super) struct Way {
     trip: RoundTrip,
     /// up to where we acknowledged last
     told: u32,
+    widest: ultar_tcp::Widest,
 }
 
 impl Way {
@@ -32,7 +33,7 @@ impl Way {
         // reads how long this device runs, and a peer that still remembers an earlier connection
         // sees no older time
         let stamps = offers.then(|| Stamps::new(cookie(peer, 0, 0, u64::MAX)));
-        let way = Way { loss, report: Report::default(), stamps, trip: RoundTrip::default(), told: 0 };
+        let way = Way { loss, report: Report::default(), stamps, trip: RoundTrip::default(), told: 0, widest: Default::default() };
         Some(crate::heap::kernel(|| Box::new(way)))
     }
 }
@@ -82,10 +83,10 @@ impl Sock {
 
     /// Whether a segment with `flags` that acknowledges `ack` comes from somebody who does not know
     /// where this connection stands: a SYN, or none or no possible acknowledgement (RFC 5961 §4, §5).
-    pub(super) fn strange(&self, flags: u8, ack: u32) -> bool {
+    pub(super) fn strange(&mut self, flags: u8, ack: u32) -> bool {
         let stands = !matches!(self.st, Tcp::SynSent | Tcp::SynRcvd | Tcp::Closed);
-        let window = self.peer_win.max(65_535);
-        let known = ultar_tcp::ack_known(ack, self.snd_una, self.snd_nxt, window);
+        let (una, nxt, window) = (self.snd_una, self.snd_nxt, self.peer_win);
+        let known = self.way.as_deref_mut().is_none_or(|w| w.widest.knows(ack, una, nxt, window));
         stands && (flags & (SYN | ACK) != ACK || !known)
     }
 
