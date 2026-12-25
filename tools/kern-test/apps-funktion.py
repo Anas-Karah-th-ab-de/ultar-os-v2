@@ -1495,10 +1495,13 @@ def foreign_script(m):
     """The way onto a device without Files' window (tools/foreign/geraet-einbau.sh), for the package just removed."""
     m.must("sh cp /data/ultar/areas/downloads/mousepad.deb /tmp/mousepad.deb")
     m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/mousepad.deb > /tmp/einbau.txt 2>&1 &")
-    m.says("fremd-skript", ["Administrator permission", "comes from another system"], 90)
+    said = lambda: m.sh("cat /tmp/einbau.txt")
+    try:
+        m.says("fremd-skript", ["Administrator permission", "comes from another system"], 180)
+    except Fehler as e:
+        raise Fehler(f"{e} (the script: {' / '.join(x.strip() for x in said()[-4:])})") from e
     m.type(PASSWORD)
     m.key("ret")
-    said = lambda: m.sh("cat /tmp/einbau.txt")
     m.wait("the script did not end", lambda: any(x.startswith("GERAET-EINBAU:") for x in said()), 900)
     if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, PAD):
         raise Fehler(f"the script: {' / '.join(said()[-3:])}")

@@ -24,6 +24,8 @@ const APPS_BUS: &str = "/run/ultar/appbus/bus.sock";
 const ANSWER: Duration = Duration::from_secs(180);
 /// Somebody types the password, then the package manager works.
 const JOB: Duration = Duration::from_secs(1800);
+/// The service does one thing at a time: a program just removed still leaves the Linux area.
+const BUSY: Duration = Duration::from_secs(300);
 
 /// The word after `name`, both taken out of `words`.
 fn take(words: &mut Vec<String>, name: &str) -> Option<String> {
@@ -93,9 +95,15 @@ fn install(bus: &Client, path: &str) -> Result<Vec<String>, String> {
         from: InstallFrom::File(path.into()),
         choices: found.suggested,
     };
-    match bus.call(&install, ANSWER).map_err(said)?.outcome {
-        InstallOutcome::Started(job) => end_of(&steps, job),
-        other => Err(format!("{other:?}")),
+    let until = Instant::now() + BUSY;
+    loop {
+        match bus.call(&install, ANSWER).map_err(said)?.outcome {
+            InstallOutcome::Started(job) => return end_of(&steps, job),
+            InstallOutcome::Busy if Instant::now() < until => {
+                std::thread::sleep(Duration::from_secs(2));
+            }
+            other => return Err(format!("{other:?}")),
+        }
     }
 }
 
