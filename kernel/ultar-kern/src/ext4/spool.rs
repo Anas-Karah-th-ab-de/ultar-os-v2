@@ -15,15 +15,17 @@
 //! A file with holes, with blocks that were allocated but never written, or with blocks beyond its end
 //! is opened the same way (OFFEN-PLAN 3.9): holes read as zeros, a write into one takes blocks for it –
 //! reserved like those at the end, named by the tree when the file is finished. Blocks without content
-//! are given back at that moment.
+//! are given back at that moment. A file without extents (ext2, ext3) too: what is called tree here are
+//! its blocks of numbers then (`map.rs`). One that was only overwritten keeps its tree.
 //!
 //! The arithmetic (runs, block boundaries) is `ultar-ext4`, tested on the host.
 
-use super::{le32, now_secs, put16, put32, Ext4, WResult, NOT_DIR, NO_DIR};
-use crate::msg::{EXT4_CHANGED, EXT4_INLINE, EXT4_NOT_DENSE, EXT4_READ};
+use super::map::{INLINE, SEALED};
+use super::{now_secs, put32, Ext4, WResult, NOT_DIR, NO_DIR};
+use crate::msg::{EXT4_CHANGED, EXT4_NOT_FILE, EXT4_READ, EXT4_SEALED};
 use alloc::vec::Vec;
 use ultar_ext4::sparse::{placed, put_runs, sparse_plan};
-use ultar_ext4::{append_plan, map_blocks, new_runs, push_run, span, Extent, Plan, Runs, HOLE};
+use ultar_ext4::{append_plan, map_blocks, new_runs, push_run, span, Plan, Runs, HOLE};
 
 /// A file that is read and written piece by piece: its inode and its block runs in file order.
 pub struct Spool {
@@ -32,20 +34,32 @@ pub struct Spool {
     blocks: u64,
     /// The first `kept` blocks are the content of an existing file: they are never given back.
     kept: u64,
-    /// Size of that existing file when it was opened.
-    old_size: u64,
+    /// That file as it was opened (`None`: a new one).
+    was: Option<Was>,
     /// Its partly filled last block: the next piece starts with that block's bytes and fills
     /// it in place.
     tail: Option<u64>,
-    /// What that file was, when it has holes or blocks without content (else `runs` still tells).
-    sparse: Option<(Plan, Runs)>,
     /// New blocks that went into its holes.
     filled: Runs,
     /// Keeps the blocks of that file from others when it is removed meanwhile.
     _hold: Option<super::hold::Hold>,
 }
 
+/// An existing file as it was opened. Its blocks, those of its tree among them, are held (`hold.rs`): nobody gets
+/// them meanwhile, so a map somebody else wrote since has another root.
+struct Was {
+    size: u64,
+    root: [u8; 60],
+    /// Its blocks without content.
+    spare: Runs,
+}
+
 impl Spool {
+    /// The file with inode `ino` and the runs `runs`, `blocks` blocks: none of them an existing file's.
+    fn new(ino: u64, runs: Runs, blocks: u64) -> Spool {
+        Spool { ino, runs, blocks, kept: 0, was: None, tail: None, filled: Runs::new(), _hold: None }
+    }
+
     /// The blocks taken since the file was opened.
     fn added(&self) -> Runs {
         let mut new = new_runs(&self.runs, self.kept);
@@ -79,8 +93,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         let ino = match self.entries(&d).ok_or(super::READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1) {
-            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err(super::IS_DIR),
-            Some(i) => i,
+            Some(i) => self.may_replace(i)?,
             None => {
                 self.can_add(dino)?;
                 let i = self.new_inode(0o100644, false)?;
@@ -91,35 +104,37 @@ impl Ext4 {
                 i
             }
         };
-        if le32(&self.get_raw(ino)?, 32) & 0x1000_0000 != 0 {
-            return Err(EXT4_INLINE);
+        if u64::from(self.inode(ino).ok_or(EXT4_READ)?.flags) & SEALED != 0 {
+            return Err(EXT4_SEALED);
         }
-        Ok(Spool { ino, runs: Vec::new(), blocks: 0, kept: 0, old_size: 0, tail: None, sparse: None, filled: Runs::new(), _hold: None })
+        Ok(Spool::new(ino, Runs::new(), 0))
     }
 
-    /// The regular file with inode `ino`: size, plan and the blocks that hold nothing of it. Files without
-    /// extents, with inline data, encrypted or with verity data are refused.
-    fn whole(&self, ino: u64) -> WResult<(u64, Plan, Runs)> {
+    /// The regular file with inode `ino`: its plan and what it was. One that is encrypted or has verity data is
+    /// refused (and one whose bytes lie in its inode: never a large one).
+    fn whole(&self, ino: u64) -> WResult<(Plan, Was)> {
         let node = self.inode(ino).ok_or(EXT4_READ)?;
-        let refused = 0x1000_0000 | 0x10_0000 | 0x800;
-        if node.mode & 0xF000 != 0x8000 || node.flags & 0x80000 == 0 || node.flags & refused != 0 {
-            return Err(EXT4_NOT_DENSE);
+        if node.mode & 0xF000 != 0x8000 {
+            return Err(EXT4_NOT_FILE);
         }
-        let mut found = Vec::new();
-        self.extents(&node.block, &mut found);
-        let leaves: Vec<Extent> = found.iter().map(|e| Extent { file_block: e.0, disk_block: e.1, blocks: e.2, uninit: e.3 }).collect();
-        if let Ok(plan) = append_plan(node.size, self.bs, &leaves) {
-            return Ok((node.size, plan, Runs::new()));
+        if u64::from(node.flags) & (SEALED | INLINE) != 0 {
+            return Err(EXT4_SEALED);
         }
-        let (plan, spare) = sparse_plan(node.size, self.bs, &leaves).map_err(|_| EXT4_NOT_DENSE)?;
-        Ok((node.size, plan, spare))
+        // blocks beyond its end too: they are given back
+        let leaves = self.mapped_to(&node, u64::MAX).ok_or(EXT4_READ)?;
+        let (plan, spare) = match append_plan(node.size, self.bs, &leaves) {
+            Ok(plan) => (plan, Runs::new()),
+            Err(_) => sparse_plan(node.size, self.bs, &leaves).map_err(|_| EXT4_READ)?,
+        };
+        Ok((plan, Was { size: node.size, root: node.block, spare }))
     }
 
     /// Opens the existing file at `path` to be read piece by piece and to grow at its end.
     /// Nothing is written until the first [`Ext4::spool_append`].
     pub fn spool_open(&self, path: &str) -> WResult<Grown> {
         let (ino, _) = self.lookup(path).ok_or(NO_DIR)?;
-        let (size, plan, spare) = self.whole(ino)?;
+        let (plan, was) = self.whole(ino)?;
+        let tree = self.get_raw(ino).ok().and_then(|raw| self.data_and_tree(&raw)).ok_or(EXT4_READ)?.1;
         let tail = match plan.tail_block {
             Some(b) => {
                 let mut bytes = self.read_blocks(b, 1).ok_or(EXT4_READ)?;
@@ -129,26 +144,16 @@ impl Ext4 {
             // the last block is a hole: its bytes are written like new ones
             None => alloc::vec![0; plan.tail_bytes as usize],
         };
-        let hold = self.hold(placed(&plan.runs).into_iter());
-        let (blocks, tail_block) = (plan.blocks, plan.tail_block);
-        let holes = !spare.is_empty() || blocks < size.div_ceil(self.bs) || plan.runs.iter().any(|r| r.0 == HOLE);
-        let sparse = holes.then(|| (plan.clone(), spare));
-        let spool = Spool { ino, runs: plan.runs, blocks, kept: blocks, old_size: size, tail: tail_block, sparse, filled: Runs::new(), _hold: Some(hold) };
+        let hold = self.hold(placed(&plan.runs).into_iter().chain(tree));
+        let size = was.size;
+        let spool = Spool { kept: plan.blocks, was: Some(was), tail: plan.tail_block, _hold: Some(hold), ..Spool::new(ino, plan.runs, plan.blocks) };
         Ok(Grown { spool, size, tail })
     }
 
     /// Whether the existing file of `sp` is still what [`Ext4::spool_open`] found: no other
     /// writer replaced it since (its kept blocks would belong to someone else then).
     fn unchanged(&self, sp: &Spool) -> bool {
-        let Ok((size, plan, spare)) = self.whole(sp.ino) else { return false };
-        if let Some(was) = &sp.sparse {
-            return size == sp.old_size && plan == was.0 && spare == was.1;
-        }
-        let mut kept = Vec::new();
-        for (start, len) in map_blocks(&sp.runs, 0, sp.kept).unwrap_or_default() {
-            push_run(&mut kept, start, len);
-        }
-        size == sp.old_size && plan.blocks == sp.kept && plan.runs == kept && spare.is_empty()
+        sp.was.as_ref().is_none_or(|was| self.inode(sp.ino).is_some_and(|now| now.size == was.size && now.block == was.root))
     }
 
     /// Writes the next whole blocks of the file (`data.len()` is a multiple of the block size,
@@ -183,7 +188,7 @@ impl Ext4 {
     /// leaves old or new bytes per sector. What goes into a hole is part of the file when it is finished.
     pub fn spool_overwrite(&self, sp: &mut Spool, pos: u64, data: &[u8]) -> WResult<()> {
         // its blocks would belong to someone else when another writer replaced the file
-        if sp.kept > 0 && !self.unchanged(sp) {
+        if !self.unchanged(sp) {
             return Err(EXT4_CHANGED);
         }
         // at most 1 MiB of blocks at a time
@@ -244,15 +249,15 @@ impl Ext4 {
     pub fn truncate(&self, path: &str, len: u64) -> WResult<()> {
         let (ino, node) = self.lookup(path).ok_or(NO_DIR)?;
         if len > node.size {
-            return Err(EXT4_NOT_DENSE);
+            return Err(EXT4_CHANGED);
         }
-        let (_, plan, spare) = self.whole(ino)?;
+        let (plan, was) = self.whole(ino)?;
         // (a last block without a place on the disk is not in the plan and stays a hole)
         let keep = len.div_ceil(self.bs).min(plan.blocks);
         let kept: Vec<(u64, u64)> = map_blocks(&plan.runs, 0, keep).unwrap_or_default();
         self.op(|| {
             let mut raw = self.get_raw(ino)?;
-            let old_tree = self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default();
+            let old_tree = self.data_and_tree(&raw).ok_or(EXT4_READ)?.1;
             let leaves = self.put_inode_runs(ino, &mut raw, &kept, len)?;
             if let Err(e) = self.put_inode(ino, &mut raw) {
                 let _ = self.free_new(&leaves);
@@ -260,37 +265,18 @@ impl Ext4 {
             }
             // the file is complete: blocks that cannot be given back stay marked used
             let _ = self.free_runs(&placed(&new_runs(&plan.runs, keep)));
-            let _ = self.free_runs(&spare);
+            let _ = self.free_runs(&was.spare);
             let _ = self.free_runs(&old_tree);
             Ok(())
         })?;
         // the bytes behind the new end in its last block: zero for whoever maps it
         let last = map_blocks(&kept, len / self.bs, 1).and_then(|r| r.first().copied());
         if !len.is_multiple_of(self.bs) && last.is_some_and(|r| r.0 != HOLE) {
-            let mut sp = Spool { ino, runs: kept, blocks: keep, kept: 0, old_size: 0, tail: None, sparse: None, filled: Runs::new(), _hold: None };
+            let mut sp = Spool::new(ino, kept, keep);
             let zeros = alloc::vec![0u8; (self.bs - len % self.bs) as usize];
             self.spool_overwrite(&mut sp, len, &zeros)?;
         }
         Ok(())
-    }
-
-    /// The extent tree over `runs`, size, block count and times into the raw inode;
-    /// the blocks of the new tree.
-    fn put_inode_runs(&self, ino: u64, raw: &mut [u8], runs: &[(u64, u64)], len: u64) -> WResult<Vec<(u64, u64)>> {
-        let (root, leaves) = self.extent_tree(ino, raw, runs)?;
-        raw[40..100].copy_from_slice(&root);
-        let flags = (le32(raw, 32) | 0x80000) & !0x1000;
-        put32(raw, 32, flags);
-        put32(raw, 4, len);
-        put32(raw, 108, len >> 32);
-        let blocks = placed(runs).iter().map(|r| r.1).sum::<u64>();
-        let sectors = (blocks + leaves.len() as u64) * self.bs / 512;
-        put32(raw, 0x1C, sectors);
-        put16(raw, 0x74, sectors >> 32);
-        let now = now_secs();
-        put32(raw, 0x0C, now);
-        put32(raw, 0x10, now);
-        Ok(leaves)
     }
 
     /// Reads `out.len()` bytes from byte `pos` of the pieces written so far (and of the
@@ -327,16 +313,29 @@ impl Ext4 {
     /// times. Gives the blocks the inode no longer needs (the old content of a replaced file;
     /// only the old tree blocks and the blocks without content of a file that grew).
     fn spool_inode(&self, sp: &Spool, len: u64) -> WResult<Vec<(u64, u64)>> {
-        if sp.kept > 0 && !self.unchanged(sp) {
+        if !self.unchanged(sp) {
             return Err(EXT4_CHANGED);
         }
         let mut raw = self.get_raw(sp.ino)?;
-        let mut old = if sp.kept > 0 { self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default() } else { self.inode_blocks(&raw) };
-        if let Some((_, spare)) = sp.sparse.as_ref().filter(|_| sp.kept > 0) {
-            old.extend_from_slice(spare);
-        }
+        self.empty_inline(&mut raw)?;
+        let added = sp.added();
+        let old = match &sp.was {
+            // overwritten where it is: the tree stays, only the times change (it was written anew by every `fsync`)
+            Some(was) if added.is_empty() && was.size == len && was.spare.is_empty() => {
+                put32(&mut raw, 0x0C, now_secs());
+                put32(&mut raw, 0x10, now_secs());
+                self.put_inode(sp.ino, &mut raw)?;
+                return Ok(Runs::new());
+            }
+            Some(was) => {
+                let mut old = self.data_and_tree(&raw).ok_or(EXT4_READ)?.1;
+                old.extend_from_slice(&was.spare);
+                old
+            }
+            None => self.inode_blocks(&raw),
+        };
         // the new blocks are taken on the disk now, right before the tree and the inode name them
-        self.commit_runs(&sp.added())?;
+        self.commit_runs(&added)?;
         let leaves = self.put_inode_runs(sp.ino, &mut raw, &sp.runs, len)?;
         if let Err(e) = self.put_inode(sp.ino, &mut raw) {
             let _ = self.free_new(&leaves);
@@ -368,6 +367,12 @@ impl Ext4 {
                 Err(e)
             }
         }
+    }
+
+    /// Whether `path` still names the file `sp` writes: whoever writes one without holding its name asks before
+    /// [`Ext4::spool_finish`] (its inode may be another file's by then).
+    pub fn spool_named(&self, sp: &Spool, path: &str) -> bool {
+        self.lookup(path).is_some_and(|(ino, _)| ino == sp.ino)
     }
 
     /// Gives the new pieces of an unfinished spool back (never the blocks of an existing file):

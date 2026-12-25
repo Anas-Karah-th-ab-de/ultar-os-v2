@@ -55,6 +55,10 @@ pub enum Body {
 pub const MAX_ACTIONS: usize = 3;
 /// Longest action id (`[a-z0-9_]`).
 pub const MAX_ACTION_ID: usize = 32;
+/// Id of the button that opens the app a notification belongs to ([`Post::app_id`]): the
+/// shell shows the app's window or starts the app, as a tap on its icon does (an app held by
+/// the light sleep goes on by that), and tells the sender like any other button.
+pub const OPEN_APP: &str = "open_app";
 /// Name of the service on the bus.
 pub const SERVICE: &str = "notify";
 

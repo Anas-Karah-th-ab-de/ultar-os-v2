@@ -148,7 +148,7 @@ PROGRAMS="$PROGRAMS ultar-foreign ultar-camerad"
 # ultar-llm-bus when the person switches the helper on and a model lies in /data/ultar/models. With
 # LLM_GPU_DIR=<dir from scripts/build-ultar-llm-gpu.sh> the build for the graphics unit comes along too
 # NPU_DIR=<dir from scripts/build-npu-dienste.sh> the NPU builds of ultar-voiced and ultar-ocrd come along too
-# (/usr/lib/ultar/llm-gpu); the service hands over to it where the package grafik-laufzeit is installed.
+# (/usr/lib/ultar/llm-gpu); the service hands over to it where there is a graphics unit and its runtime (GPU_RUNTIME).
 # LLM_AVX2_DIR=<dir from scripts/build-ultar-llm-avx2.sh>: the static build for processors with AVX2
 # (/usr/lib/ultar/llm-avx2); the service hands over to it where processor and kernel can (OFFEN-PLAN 3.17).
 PROGRAMS="$PROGRAMS ultar-llm"
@@ -208,7 +208,7 @@ fi
 # launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
 # tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
 source tools/vm/system-apps.sh
-system_apps "$LANG_CODE" "$EDITION"
+system_apps "" "$EDITION"   # no language: the launcher gives each app the person's
 APPS=$SYSTEM_APPS
 if [ -z "${BIN:-}" ]; then
   # ULTAR_BAUPFAD_TARGET=<dir>: these programs in a target directory of their own. On a runner that keeps target/
@@ -248,6 +248,22 @@ mkdir -p "$R"/{bin,sbin,usr/bin,usr/lib/ultar/drivers,usr/lib/ultar/apps,etc/ult
 if [ -n "${LLM_GPU_DIR:-}" ]; then
   [ -x "$LLM_GPU_DIR/ultar-llm" ] || fail "LLM_GPU_DIR: no ultar-llm in $LLM_GPU_DIR"
   mkdir -p "$R/usr/lib/ultar/llm-gpu" && cp "$LLM_GPU_DIR"/* "$R/usr/lib/ultar/llm-gpu/"
+fi
+# GPU_RUNTIME=<shipped copy of the package grafik-laufzeit> with GPU_RUNTIME_LICENSES=<its licence texts, one folder per
+# part> (both from tools/release/office-teile.sh): what that build runs with – its loader and C library, the Vulkan
+# loader, Mesa's Intel driver – in the checked system image; the kernel shows the folder at /pkg (fs.rs, packages)
+if [ -n "${GPU_RUNTIME:-}" ]; then
+  P=$R/usr/lib/ultar/pkg/grafik-laufzeit; mkdir -p "$P/lib" "$P/share/vulkan" "$R/usr/share/ultar/lizenzen/grafik-laufzeit"
+  for f in ld-linux-x86-64.so.2 lib{c,m}.so.6 lib{dl,resolv,drm}.so.2 libpthread.so.0 lib{rt,z,vulkan}.so.1 libvulkan_intel.so; do
+    install -m 0755 "$(readlink -f "$GPU_RUNTIME/lib/$f")" "$P/lib/$f" && strip --strip-unneeded "$P/lib/$f" || fail "GPU_RUNTIME: $f"
+  done
+  cp -r "$GPU_RUNTIME/share/vulkan/icd.d" "$P/share/vulkan/" || fail "GPU_RUNTIME: no driver description"
+  for f in $(readelf -d "$P"/lib/* "$R/usr/lib/ultar/llm-gpu/ultar-llm" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | sort -u); do
+    [ -e "$P/lib/$f" ] || [ -e "$R/usr/lib/ultar/llm-gpu/$f" ] || fail "GPU_RUNTIME: $f is needed and not there"
+  done
+  for part in glibc zlib libdrm vulkan-loader mesa llvm; do
+    cp -r "${GPU_RUNTIME_LICENSES:?}/$part" "$R/usr/share/ultar/lizenzen/grafik-laufzeit/" || fail "GPU_RUNTIME_LICENSES: $part"
+  done
 fi
 if [ -n "${LLM_AVX2_DIR:-}" ]; then
   [ -x "$LLM_AVX2_DIR/ultar-llm" ] || fail "LLM_AVX2_DIR: no ultar-llm in $LLM_AVX2_DIR"

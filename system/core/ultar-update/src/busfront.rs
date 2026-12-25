@@ -1,5 +1,5 @@
-//! Puts the update service on the bus: request dispatch, the worker for long operations, and
-//! the progress topic.
+//! Puts the update service on the bus: request dispatch, the worker for long operations, the
+//! progress topic, and the end of the service when nobody needs it ([`crate::rest`]).
 
 use crate::bootctl::BootControl;
 use crate::contract::{
@@ -7,11 +7,13 @@ use crate::contract::{
     Network, Offline, PolicyMessage, Progress, Status,
 };
 use crate::error::UpdateError;
+use crate::rest::Rest;
 use crate::service::{Core, Job, Publish};
 use std::path::PathBuf;
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::Arc;
-use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
+use std::time::{Duration, Instant};
+use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
 
 /// Publishes state changes on `update.progress`.
 pub struct BusPublisher(pub Client);
@@ -93,9 +95,23 @@ pub fn dispatch<B: BootControl>(core: &Core<B>, request: IncomingRequest, jobs: 
     }
 }
 
+/// The longest wait for a call: so often a running operation is looked at, whose end begins the
+/// quiet.
+const LOOK: Duration = Duration::from_secs(30);
+
 /// Serves requests from `endpoint` until the bus connection ends. Long operations run on one
 /// worker thread, one at a time; quick calls are answered on the calling thread meanwhile.
 pub fn serve<B: BootControl + 'static>(core: Arc<Core<B>>, endpoint: ServiceEndpoint) {
+    serve_while_needed(core, endpoint, None);
+}
+
+/// Like [`serve`], but ends when nobody needed the service for the quiet of `rest`: `true` when
+/// it ended that way (its name is given back, nothing runs and nothing can begin any more).
+pub fn serve_while_needed<B: BootControl + 'static>(
+    core: Arc<Core<B>>,
+    endpoint: ServiceEndpoint,
+    rest: Option<Rest>,
+) -> bool {
     let (jobs, queue) = sync_channel::<Job>(1);
     let worker_core = core.clone();
     let worker = std::thread::Builder::new()
@@ -105,12 +121,48 @@ pub fn serve<B: BootControl + 'static>(core: Arc<Core<B>>, endpoint: ServiceEndp
                 let _ = worker_core.run(job);
             }
         });
-    while let Ok(request) = endpoint.recv() {
-        dispatch(&core, request, &jobs);
-    }
+    let left = match rest {
+        Some(rest) => until_quiet(&core, endpoint, rest, &jobs),
+        None => {
+            while let Ok(request) = endpoint.recv() {
+                dispatch(&core, request, &jobs);
+            }
+            false
+        }
+    };
     drop(jobs);
     if let Ok(handle) = worker {
         let _ = handle.join();
+    }
+    left
+}
+
+fn until_quiet<B: BootControl>(
+    core: &Core<B>,
+    mut endpoint: ServiceEndpoint,
+    mut rest: Rest,
+    jobs: &SyncSender<Job>,
+) -> bool {
+    loop {
+        let wait = rest.quiet.wait(LOOK, Instant::now());
+        match endpoint.recv_timeout(wait) {
+            Ok(request) => {
+                rest.quiet.used(Instant::now());
+                dispatch(core, request, jobs);
+            }
+            Err(BusError::Timeout) => {}
+            Err(_) => return false,
+        }
+        let due = rest.quiet.due(Instant::now());
+        if core.is_busy() || (due && core.window_would_pass()) {
+            rest.quiet.used(Instant::now());
+        } else if due {
+            match rest.leave(core, endpoint, |late| dispatch(core, late, jobs)) {
+                None => return true,
+                Some(kept) => endpoint = kept,
+            }
+            rest.quiet.used(Instant::now());
+        }
     }
 }
 

@@ -34,7 +34,7 @@ pub fn send_locked(ps: &mut Vec<Box<Proc>>, tgid: u64, tid: u64, sig: u64) -> bo
     }
     let Some(lead) = ps.iter().find(|p| p.tgid == tgid && !matches!(p.state, State::Zombie(_) | State::Dead)) else { return false };
     let act = lead.g.sigact[sig as usize];
-    crate::waitkey::Key::SIGNAL.changed(crate::kernspeed::Src::Signal);
+    crate::waitkey::Key::signals(tgid).changed(crate::kernspeed::Src::Signal);
     // von allen Fäden gesperrt: nur vormerken (z. B. für signalfd), keine Standardaktion. A signal for one
     // thread waits at that thread: glibc's raise()/abort() block every signal around tgkill and
     // unblock afterwards – the signal must then reach the caller, not the group's first thread
@@ -82,8 +82,9 @@ fn interrupt(p: &mut Proc, restart: bool) {
                 p.frame.rax = if done > 0 { done } else { (-4i64) as u64 };
             }
         }
-        Wait::Vfork(_) => return,
-        Wait::Sleep(_) | Wait::Futex(_, _) | Wait::Signal => p.frame.rax = (-4i64) as u64,
+        // (its call is done and has its result: the signal comes when it goes on)
+        Wait::Vfork(_) | Wait::Brake(_) => return,
+        Wait::Sleep(_) | Wait::Futex(..) | Wait::Signal => p.frame.rax = (-4i64) as u64,
     }
     p.make_ready();
 }
@@ -91,9 +92,11 @@ fn interrupt(p: &mut Proc, restart: bool) {
 /// Strg+C: SIGINT an alle Gruppen
 pub fn interrupt_all() {
     let mut ps = PROCS.lock();
-    let groups: Vec<u64> = ps.iter().filter(|p| p.pid == p.tgid && !matches!(p.state, State::Zombie(_) | State::Dead)).map(|p| p.tgid).collect();
-    for g in groups {
-        send_locked(&mut ps, g, 0, SIGINT);
+    for i in 0..ps.len() {
+        if ps[i].pid == ps[i].tgid && !matches!(ps[i].state, State::Zombie(_) | State::Dead) {
+            let g = ps[i].tgid;
+            send_locked(&mut ps, g, 0, SIGINT);
+        }
     }
 }
 

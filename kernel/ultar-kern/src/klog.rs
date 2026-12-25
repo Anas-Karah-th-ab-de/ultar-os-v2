@@ -44,6 +44,19 @@ pub fn dump(mut f: impl FnMut(&[u8])) {
     })
 }
 
+/// All of the log, oldest first, as text for `/proc/ultar/protokoll` (a byte that is none is shown as `?`).
+/// `None`: no memory for it.
+pub fn text() -> Option<alloc::vec::Vec<u8>> {
+    let mut v = crate::mem::try_with_capacity(N)?;
+    dump(|b| v.extend_from_slice(b));
+    let mut at = 0;
+    while let Err(e) = core::str::from_utf8(&v[at..]) {
+        at += e.valid_up_to();
+        v[at] = b'?';
+    }
+    Some(v)
+}
+
 /// Position of the next byte in the log (bytes recorded since the start).
 pub fn stand() -> u64 {
     // SAFETY: a plain read of a counter only the console lock's holder changes.

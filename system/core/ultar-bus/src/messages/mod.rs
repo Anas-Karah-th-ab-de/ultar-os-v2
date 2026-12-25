@@ -188,6 +188,7 @@ mod launcher_jobs;
 mod launcher_opening;
 mod launcher_own;
 mod launcher_places;
+mod launcher_sleep;
 mod launcher_space;
 pub mod llm;
 pub mod llm_cloud;

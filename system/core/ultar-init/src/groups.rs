@@ -10,8 +10,13 @@
 //! run without groups – reported once. Where the tree is there, a limit
 //! the service file names must be applied: a missing `memory.*` or
 //! `pids.*` file or a refused write refuses the start (fail closed). Only a
-//! controller the kernel does not have at all (`cpu.*`, `io.*` on the
-//! Ultar kernel) is skipped and reported.
+//! controller the kernel does not have at all (`io.*` on the Ultar kernel) is
+//! skipped and reported.
+//!
+//! What a service file can name: `memory.max` (refused beyond it), `memory.high`
+//! (slowed down from there on, never ended for it), `pids.max`, `cpu.weight` (share
+//! of a busy machine beside the other services, 1 to 10000, 100 where nothing is
+//! set) and `cpu.max` (`"<µs> <period in µs>"` of processor time at most).
 
 use crate::spec::Slice;
 use std::collections::BTreeMap;
@@ -241,6 +246,33 @@ mod tests {
         assert_eq!(
             tree.prepare(Slice::System, "logd", &wanted),
             Err(GroupError::Unsupported("memory.max".into()))
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn processor_time_and_the_brake_are_written_as_the_service_file_says() {
+        let root = fake_tree("cpu", true);
+        let dir = root.join("system/logd");
+        for file in ["cpu.max", "memory.high"] {
+            std::fs::write(dir.join(file), "").unwrap();
+        }
+        let wanted = limits(&[
+            ("cpu.max", "50000 100000"),
+            ("cpu.weight", "200"),
+            ("memory.high", "40M"),
+        ]);
+        let tree = GroupTree::detect(&root);
+        let prepared = tree.prepare(Slice::System, "logd", &wanted).unwrap();
+        assert!(prepared.unwrap().skipped.is_empty());
+        for (file, value) in &wanted {
+            assert_eq!(&std::fs::read_to_string(dir.join(file)).unwrap(), value);
+        }
+        // the brake is a memory file: without it the service does not start unbraked
+        std::fs::remove_file(dir.join("memory.high")).unwrap();
+        assert_eq!(
+            tree.prepare(Slice::System, "logd", &wanted),
+            Err(GroupError::Unsupported("memory.high".into()))
         );
         std::fs::remove_dir_all(root).unwrap();
     }
