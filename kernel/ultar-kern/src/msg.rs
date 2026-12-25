@@ -63,7 +63,7 @@ pub fn session_given_up(max: u32) -> alloc::string::String {
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
-pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – Programme mit festen Adressen dort (Wine) starten nicht";
+pub const WINDOW_CLOSED: &str = "[speicher] Fenster 0x7c000000-0x80000000: Firmware oder Bildspeicher liegt dort – wer diese Adressen verlangt (Wine), bekommt sie in einer eigenen Sicht";
 /// Status line: the third low window (room below 2 GiB for the Android runtime).
 pub fn big_window(open: bool, low_mb: u64) -> alloc::string::String {
     let state = if open { "frei" } else { "zu (unter 4 GiB Speicher oder belegt)" };

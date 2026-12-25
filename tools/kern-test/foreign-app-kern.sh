@@ -89,8 +89,8 @@ OVERLAY="${OVERLAY:-}" bash tools/kern-test/foreign-platte.sh "$WORK/disk.img" f
 LOG="${LOG:-$WORK/foreign-app-kern.log}"
 if [ "${HAND:-0}" = 1 ]; then
   SHOT="${SHOT:-out/foreign-fenster/${name%%[-.]*}}"; mkdir -p "$(dirname "$SHOT")"
-  # Wine needs 0x7c000000-0x80000000: with 2.75 GiB and more QEMU's firmware lies there (kern-wine.md; the boot line says it)
-  case "$name" in *.msi | *.exe) export MEM="${MEM:-2700}" ;; esac
+  # (Wine needs 0x7c000000-0x80000000, where QEMU's firmware lies from 2.75 GiB on: it has them there in a view of its own,
+  # OFFEN-PLAN 2.22; with MEM=2700 the window is open to all, as in foreign-e2e.sh)
   timeout "${LIMIT:-5400}" python3 tools/kern-test/foreign-fenster.py "$WORK/esp.img" "$WORK/disk.img" "$SHOT" \
     "/data/$name" > "$LOG" 2>&1 || true
   grep -aE "^FENSTER " "$LOG" || true
