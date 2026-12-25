@@ -14,6 +14,7 @@ mod hold;
 mod inline;
 mod journal;
 mod map;
+mod paths;
 mod spool;
 mod tree;
 pub use spool::Spool;
@@ -91,10 +92,12 @@ pub fn disk_written(disk: usize, lba: u64, bytes: usize, sector_size: usize) {
 /// volume): drops the whole metadata cache.
 pub fn cache_clear() {
     CACHE.lock().clear();
+    paths::forget_all();
 }
 
 /// The machine is short of memory (`groups/reclaim.rs`): the metadata cache gives all it holds back. The bytes.
 pub fn cache_drop() -> u64 {
+    paths::forget_all();
     let mut c = CACHE.lock();
     let n = c.stats().bytes as u64;
     c.clear();
@@ -110,8 +113,9 @@ static ALLOC_BITMAPS: core::sync::atomic::AtomicU64 = core::sync::atomic::Atomic
 pub fn cache_text() -> String {
     let s = CACHE.lock().stats();
     let relaxed = core::sync::atomic::Ordering::Relaxed;
+    let paths = paths::text();
     alloc::format!(
-        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n",
+        "zwischenspeicher eintraege {} bytes {} grenze {} treffer {} fehlgriffe {} verworfen_schreiben {} verdraengt {}\nzuteilung aufrufe {} bitmaps {}\n{paths}",
         s.entries, s.bytes, CACHE_LIMIT, s.hits, s.misses, s.dropped, s.evicted, ALLOC_CALLS.load(relaxed), ALLOC_BITMAPS.load(relaxed)
     )
 }
@@ -119,6 +123,7 @@ pub fn cache_text() -> String {
 impl Drop for Ext4 {
     fn drop(&mut self) {
         CACHE.lock().drop_owner(self.id);
+        paths::gone(self.id);
     }
 }
 
@@ -134,6 +139,7 @@ pub struct Layout {
     pub hold: hold::Hold,
 }
 
+#[derive(Clone)]
 pub struct Inode {
     pub mode: u16,
     pub size: u64,
@@ -502,12 +508,16 @@ impl Ext4 {
         if name.is_empty() {
             return self.lookup("");
         }
-        let (_, parent) = self.lookup(dir)?;
-        if !parent.is_dir() {
-            return None;
-        }
-        let ino = self.find(&parent, name).ok()??;
-        Some((ino, self.inode(ino)?))
+        self.known(false, path, || {
+            let (_, parent) = self.lookup(dir)?;
+            if !parent.is_dir() {
+                return Some(None);
+            }
+            match self.find(&parent, name).ok()? {
+                Some(ino) => Some(Some((ino, self.inode(ino)?))),
+                None => Some(None),
+            }
+        })
     }
 
     /// Target, owner and group of the symbolic link at `path`; `None` if its last component is not a link.
@@ -528,6 +538,12 @@ impl Ext4 {
     /// ([`Ext4::plain`]) and one that belongs to an app: who may follow that is for the path walk to say, which knows
     /// who asks (`isolation/links.rs`)
     pub fn lookup(&self, path: &str) -> Option<(u64, Inode)> {
+        let path = path.trim_matches('/');
+        self.known(true, path, || self.last_step(path).map(Some).or_else(|| self.walk(path)))
+    }
+
+    /// The whole way from the root to `path`. `None`: part of it could not be read.
+    fn walk(&self, path: &str) -> Option<paths::Found> {
         let mut comps: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
         comps.reverse();
         let mut stack: Vec<u64> = vec![2];
@@ -547,16 +563,20 @@ impl Ext4 {
                 continue;
             }
             if !cur.1.is_dir() {
-                return None;
+                return Some(None);
             }
-            let ino = self.find(&cur.1, &c).ok()??;
+            let Some(ino) = self.find(&cur.1, &c).ok()? else { return Some(None) };
             let node = self.inode(ino)?;
             if node.is_link() {
                 links += 1;
                 if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {
-                    return None;
+                    return Some(None);
                 }
                 let t = self.link_target(&node);
+                // (every link names something: this one could not be read)
+                if t.is_empty() {
+                    return None;
+                }
                 if t.starts_with('/') {
                     stack.truncate(1);
                     cur = (2, self.inode(2)?);
@@ -569,7 +589,7 @@ impl Ext4 {
             stack.push(ino);
             cur = (ino, node);
         }
-        Some(cur)
+        Some(Some(cur))
     }
 }
 
