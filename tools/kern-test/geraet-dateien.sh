@@ -9,8 +9,8 @@
 #                                      done yet. With numbers only those
 #   sh geraet-dateien.sh platten <directory of the program platten>   a fingerprint of how every disk is divided (reads only)
 #   sh geraet-dateien.sh stick <what>  the one partition of the test stick that may be lost, see below
-#   sh geraet-dateien.sh weg           takes the folder "Geraetepruefung" away again
-A=/data/ultar/areas/documents D=/data/ultar/areas/documents/Geraetepruefung rot=0 offen=0
+#   sh geraet-dateien.sh weg           takes the folder "Dateiprobe" away again
+A=/data/ultar/areas/documents D=/data/ultar/areas/documents/Dateiprobe rot=0 offen=0
 [ -r /proc/ultar/geraet ] && [ -d $A ] || { echo "kein Ultar-Kern oder niemand angemeldet"; exit 1; }
 ok() { echo "OK      $*"; }
 nein() { echo "FEHLER  $*"; rot=1; }
@@ -36,19 +36,19 @@ vorbereiten() {
   cp "$Q/foto.jpg" "$Q/scan.pdf" $D/6-Text/
   chown -R "$wem" $D; find $D -type d -exec chmod 2770 {} \;; find $D -type f -exec chmod 660 {} \;
   sha256sum $D/1-Auswahl/brief.docx | cut -c1-64 > /data/geraet-dateien.brief
-  sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Geraetepruefung"
+  sync; echo "VORBEREITET: $(find $D -type f | wc -l) Dateien, $(du -sm $D | cut -f1) MB in Dokumente › Dateiprobe"
 }
 
-# 9.1: Settings has the folder that was chosen in the window of Files (the shell's socket: the settings of the person)
+# 9.1: Settings has the folder that was chosen in the window of Files (the settings of the person who is signed in)
 p91() {
-  s=$(usettings --lang en --socket /run/ultar/bus/desktop.sock get search.file_places 2>&1)
-  case "$s" in *Geraetepruefung*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
+  s=$(usettings --lang en --socket /run/ultar/bus/system.sock get search.file_places 2>&1)
+  case "$s" in *Dateiprobe*) ok "9.1 Einstellungen haben den gewaehlten Ordner: $s" ;; *) fehlt "9.1 Orte fuer die Dateisuche: ${s:-leer}" ;; esac
 }
 # 9.2a: the editor changed the file it was given, "Save as" made a new one, and the one beside it is as it was
 p92a() {
   case "$(inhalt $D/1-Auswahl/auswahl.txt)" in
     'gewaehlt 4711') fehlt "9.2a der Editor hat auswahl.txt nicht geaendert" ;;
-    'gewaehlt 4711 neu'*) ok "9.2a der Editor hat genau die gewaehlte Datei geaendert" ;;
+    'gewaehlt 4711neu'*) ok "9.2a der Editor hat genau die gewaehlte Datei geaendert" ;;
     *) nein "9.2a auswahl.txt: $(head -c 60 $D/1-Auswahl/auswahl.txt)" ;; esac
   [ "$(inhalt $D/1-Auswahl/andere.txt)" = nicht ] || nein "9.2a die andere Datei hat sich geaendert"
   case "$(inhalt $D/1-Auswahl/auswahl-zwei.txt)" in
@@ -133,10 +133,12 @@ platten() { # the drive service's own code reads them; nothing is written
 #   stick anfang <directory of platten>   takes it when exactly one drive carries the file, can be pulled and is in a GPT; calls it
 #                                         PROBE and writes down all the others: how they lie and what files they hold. After a
 #                                         run that was cut off it first makes the partition what it was
+#   stick gross|modell     its size in MiB; how "Datenträger" calls the stick (the title of a question names it)
 #   stick ist <pattern>    waits up to a minute until its line in the list of the drive service looks like that
 #   stick schreibt|liest <word>   a file of the person on it
 #   stick marke            the marker again, after it was formatted
 #   stick fremd <image>    lays a partition over it that another system encrypted (fremd-luks.sh)
+#   stick zurueck          deletes it and makes it a FAT drive with the marker again (what the next `anfang` does after a cut)
 #   stick ende             it is a FAT drive with the marker again, has its old name, and all the others are as they were
 teil() { p liste | awk -v d="$u" -v s="$mib" '$1 == "PLATTE" { hier = ($2 == d) } hier && $1 == "teil" && $2 == s'; }
 andere() {
@@ -153,7 +155,7 @@ unberuehrt() { # [seconds]: all others are as they were; a change of the table t
 marke() { : > "/media/$n/ultar-probestick" && sync && ok "die Kennung ist wieder da" || nein "die Kennung laesst sich nicht schreiben"; }
 stick_zurueck() { # after a run that was cut off: the same place and size, FAT32, with the marker and the old name
   read -r n u mib gross < $W/wer
-  unberuehrt 20 || { echo "Es steckt nicht der Stick, an dem ein Lauf abbrach ($W): nichts geschehen"; exit 1; }
+  unberuehrt 20 || { echo "Es steckt nicht der Stick, an dem ein Lauf abbrach: nichts geschehen (soll das so sein: rm -r $W)"; exit 1; }
   if [ ! -f "/media/$n/ultar-probestick" ]; then
     case "$(teil)" in *" Free "*) ;; *) p weg "$u" "$mib" ;; esac
     p anlegen "$u" "$mib" "$gross" fat32 PROBE; marke
@@ -192,6 +194,8 @@ stick() {
   was=$1; shift; [ "$was" = anfang ] && { stick_anfang "$@"; return; }
   read -r n u mib gross < $W/wer || { echo "erst: stick anfang"; exit 1; }
   case $was in
+  gross) echo "$gross" ;;
+  modell) m=$(p liste | sed -n "s/^PLATTE $u .* \[\(.*\)\]$/\1/p"); [ -n "$m" ] && echo "$m" || nein "der Stick nennt sein Modell nicht" ;;
   ist) i=0; until teil | grep -Eq "$1"; do i=$((i + 1)); [ $i -lt 30 ] || break; sleep 2; done
     teil | grep -Eq "$1" && ok "$(teil)" || nein "gesucht $1, da ist: $(teil)" ;;
   schreibt) case "$(p person "/media/$n" "$1")" in *"Ok(\"$1\")") ok "eine Person schreibt „$1“ darauf" ;; *) nein "schreiben geht nicht" ;; esac ;;
@@ -200,6 +204,7 @@ stick() {
   marke) marke ;;
   fremd) stick_fremd "$1" ;;
   ende) stick_ende ;;
+  zurueck) rm -f "/media/$n/ultar-probestick"; stick_zurueck ;;
   *) nein "stick $was?" ;;
   esac
   [ $rot = 0 ] && echo "STICK: OK" || { echo "STICK: FEHLER"; exit 1; }
@@ -218,7 +223,7 @@ platten) platten "${2:-.}" ;;
 stick) shift; stick "$@" ;;
 weg)
   rm -rf $D /data/geraet-dateien.brief
-  usettings --lang en --socket /run/ultar/bus/desktop.sock reset search.file_places; echo "weg: $D"
+  usettings reset search.file_places; echo "weg: $D"
   [ ! -r $W/wer ] || stick_zurueck ;;
 *) sed -n '2,15p' "$0"; exit 2 ;;
 esac
