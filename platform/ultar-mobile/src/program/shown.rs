@@ -96,8 +96,8 @@ impl Shown {
             }
         }
         let ask = Control::Part("ask");
-        let typing = old.nodes(&ask).next().is_some_and(|field| old.ui.focused() == Some(field));
-        if let Some(field) = self.nodes(&ask).next().filter(|_| typing) {
+        let (was, now) = (old.nodes(&ask).next(), self.nodes(&ask).next());
+        if let Some(field) = now.filter(|_| was.is_some() && old.ui.focused() == was) {
             let _ = self.ui.focus(field);
         }
     }
