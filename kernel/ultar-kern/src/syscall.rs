@@ -1800,9 +1800,8 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if loc.confined && kernel_tree(&path) {
                 return -EPERM;
             }
-            let parent = fs::normalize(&path, "..");
-            if !matches!(fs::stat(&parent), Some((1, _))) {
-                return -ENOENT;
+            if let Err(e) = folder_of(&path) {
+                return e;
             }
             // nothing can be created in the kernel's control trees; elsewhere the RAM tree may be full
             if path.starts_with("/proc/") || crate::groups::files::is_tree(&path) {
@@ -2633,19 +2632,32 @@ pub(crate) fn sys_ftruncate(fd: u64, len: u64) -> i64 {
 
 fn sys_mkdir(dirfd: i64, path: u64, mode: u64) -> i64 {
     let Some(p) = ustr(path) else { return -EFAULT };
-    match locate(dirfd, &p, false) {
-        // an existing entry first, as on Linux: `mkdir -p` of a directory on a read-only mount succeeds
-        Ok(loc) if fs::stat(&loc.host).is_some() => -EEXIST,
-        Ok(loc) if loc.read_only => -EROFS,
-        Ok(loc) if loc.confined && kernel_tree(&loc.host) => -EPERM,
-        Ok(loc) if fs::stat(&loc.host).is_none() && crate::perm::may_create(&loc.host).is_err() => -EACCES,
-        Ok(loc) => match fs::mkdir_res(&loc.host) {
-            Ok(()) => {
-                crate::perm::created(&loc.host, crate::perm::S_IFDIR, mode as u32);
-                0
-            }
-            Err(e) => e,
-        },
+    let loc = match locate(dirfd, &p, false) {
+        Ok(loc) => loc,
+        Err(e) => return e,
+    };
+    // an existing entry first, as on Linux: `mkdir -p` of a directory on a read-only mount succeeds
+    if fs::stat(&loc.host).is_some() {
+        return -EEXIST;
+    }
+    if loc.read_only {
+        return -EROFS;
+    }
+    if loc.confined && kernel_tree(&loc.host) {
+        return -EPERM;
+    }
+    // (in memory a directory was made below a missing one, which was there only as long as it; 25.12.2026)
+    if let Err(e) = folder_of(&loc.host) {
+        return e;
+    }
+    if crate::perm::may_create(&loc.host).is_err() {
+        return -EACCES;
+    }
+    match fs::mkdir_res(&loc.host) {
+        Ok(()) => {
+            crate::perm::created(&loc.host, crate::perm::S_IFDIR, mode as u32);
+            0
+        }
         Err(e) => e,
     }
 }

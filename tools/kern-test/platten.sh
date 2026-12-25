@@ -86,6 +86,8 @@ cat "$T/kopf.sh" - > "$T/zwei.sh" <<EOS
 echo ZWEI FERTIG
 EOS
 cat > "$T/drei.sh" <<'EOS'
+# (an installed device has /data; without its data disk it is not there, and nothing can be copied to it)
+/bin/busybox mkdir -p /data
 for d in /media/*; do [ -f $d/ultar-probestick-ganz ] && m=$d; done
 /bin/busybox sh $m/geraet-laufwerke.sh $m
 sync
