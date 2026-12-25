@@ -50,13 +50,14 @@ impl Tab {
     }
 }
 
-/// The columns of the process table, in their order.
-pub const PROCESS_COLUMNS: [&str; 5] = [
+/// The columns of the process table, in their order (a narrow window leaves out the last one).
+pub const PROCESS_COLUMNS: [&str; 6] = [
     "tasks.col.name",
     "tasks.col.owner",
     "tasks.col.cpu",
     "tasks.col.memory",
     "tasks.col.pid",
+    "tasks.col.disk",
 ];
 
 /// The columns of the service table.
@@ -95,6 +96,11 @@ pub fn owner(owner: &Owner) -> Label {
     }
 }
 
+/// Bytes per second the disks move for a process, both ways.
+fn disk(p: &Process) -> u64 {
+    p.read_per_s.saturating_add(p.written_per_s)
+}
+
 /// Sorts `processes` by column `column` (see [`PROCESS_COLUMNS`]). Equal ones stand by name and
 /// then by pid, whichever way the column is sorted: a list of idle processes does not turn.
 pub fn sort_processes(processes: &mut [Process], column: usize, ascending: bool) {
@@ -105,6 +111,7 @@ pub fn sort_processes(processes: &mut [Process], column: usize, ascending: bool)
             1 => a.owner.cmp(&b.owner),
             2 => a.cpu_permille.cmp(&b.cpu_permille),
             3 => a.memory_bytes.cmp(&b.memory_bytes),
+            5 => disk(a).cmp(&disk(b)),
             _ => a.pid.cmp(&b.pid),
         };
         let order = if ascending { order } else { order.reverse() };
@@ -188,28 +195,40 @@ pub fn filtered<'a>(processes: &'a [Process], filter: &str) -> Vec<&'a Process> 
         .collect()
 }
 
-/// The rows of the process table and their keys: the pid, and the name in the upper half – the
-/// selection never goes over to another program that got the pid.
-pub fn process_rows(rows: &[Row], tr: &Translator) -> (Vec<Vec<Label>>, Vec<u64>) {
+/// The rows of the process table (its first `columns` cells) and their keys: the pid, and the
+/// name in the upper half – the selection never goes over to another program that got the pid.
+pub fn process_rows(
+    rows: &[Row],
+    columns: usize,
+    tr: &Translator,
+) -> (Vec<Vec<Label>>, Vec<u64>) {
     let cells = |row: &Row| {
         let p = &row.process;
-        let (cpu, memory) = if row.ended {
-            (Label::key("tasks.process.ended"), Label::data(""))
+        let nothing = || Label::data("");
+        let (cpu, memory, moved) = if row.ended {
+            (Label::key("tasks.process.ended"), nothing(), nothing())
         } else {
-            let memory = format_size(p.memory_bytes, tr);
+            let moved = match disk(p) {
+                0 => nothing(),
+                bytes => Label::data(&rate(bytes, tr)),
+            };
             (
                 Label::data(&percent(p.cpu_permille, tr)),
-                Label::data(&memory),
+                Label::data(&format_size(p.memory_bytes, tr)),
+                moved,
             )
         };
         let pid = ultar_i18n::numbers::format_uint(u64::from(p.pid), tr.lang());
-        vec![
+        let mut cells = vec![
             Label::data(&p.name),
             owner(&p.owner),
             cpu,
             memory,
             Label::data(&pid),
-        ]
+            moved,
+        ];
+        cells.truncate(columns);
+        cells
     };
     let key = |row: &Row| {
         let name = name_key(&row.process.name, false);

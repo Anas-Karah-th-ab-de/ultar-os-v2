@@ -62,6 +62,7 @@ pub(super) fn describe_widget(widget: &Widget) -> Option<(Role, Option<Label>, O
         }
         Widget::Badge(w) => (Role::Badge, named(&w.label), None),
         Widget::Progress(w) => (Role::Progress, named(&w.name), w.value.map(percent)),
+        Widget::Graph(w) => (Role::Image, named(&w.name), Some(w.value.clone())),
         Widget::Checkbox(w) => (Role::Checkbox, named(&w.label), None),
         Widget::RadioGroup(_) | Widget::Tabs(_) | Widget::Arrangement(_) => {
             return describe_choice(widget)
