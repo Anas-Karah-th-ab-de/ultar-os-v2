@@ -159,7 +159,7 @@ warte Kopplungscode eines Geräts :: 15
 foto code
 klick =Koppeln
 warte Der gescannte QR-Code gehört zu :: 30
-da Kopple nur, wenn du dieses Gerät vor dir hast
+da Kopple nur, wenn
 foto frage
 klick =Koppeln #-1
 warte Meine gekoppelten Geräte :: 20
