@@ -2,11 +2,12 @@
 # The scripts a person runs on a device, first in the emulator (OFFEN-PLAN 3.9, 7.35, 9.9d, 9.10d): geraet-platte.sh with an
 # empty data disk and a minute of constant load, geraet-stick.sh with a stick that carries the marker – and beside it one that
 # does not, which stays as it is, byte for byte. A script that is wrong costs a trip to the machine. On the host then: e2fsck of
-# the data disk, fsck of the stick, the marker is on it again.
+# the data disk, fsck of the stick, the marker is on it again. First what reads the protocol of a remote test (3.25).
 # Needs: mke2fs, e2fsck, mkfs.fat, fsck.fat, mtools, gcc (static), python3, the image from `IMG=1 scripts/build-kern.sh`.
 # FORMATIEREN=<static example `formatieren`>: not built here.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
+python3 -I tools/kern-test/ferntest_lesen.py --selbsttest | tail -1 | grep -q "ALLES OK" || { echo "FAIL  GERAET-SKRIPTE (ferntest_lesen.py)"; exit 1; }
 IMG="${IMG:-out/ultar-kern-esp.img}"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 LOG="${GERAET_LOG:-$T/log}"
