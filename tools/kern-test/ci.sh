@@ -314,14 +314,17 @@ tor SYSFUZZ 83 frist=900 braucht=kern -- bash tools/kern-test/sysfuzz.sh
 # 500 MiB (OFFEN-PLAN 3.16)
 tor FORK-KOPIE 60 braucht=kern -- bash tools/kern-test/fork-kopie.sh
 tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
-# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB
-grenztest() {
-  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest" > "$TMPDIR/grenz.log" 2>&1 || true
+# Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
+# shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
+grenztest() { # MiB [part]
+  MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
   erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
+grenztest_allein() { SMP=1 grenztest 1024 anteile; }
+tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 
 # ---- programs of other systems ----
 

@@ -491,6 +491,14 @@ alt = '|v| v.checked_add(n).filter(|&v| v <= max)'
 neu = '|v| v.checked_add(n).filter(|&v| v <= max.max(NO_LIMIT - 1))'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
+[[probe]]
+tor = ["GRENZTEST (ein Prozessor)"]
+fehler = "a group that comes back is not put where the others stand: it takes the processor alone until it caught up"
+datei = "kernel/ultar-kern/src/groups/share.rs"
+alt = 'line.clock.fetch_max(at, Relaxed);'
+neu = 'line.clock.fetch_max(at & 0, Relaxed);'
+rot = 'FAIL  .*GRENZTEST: ALLES OK'
+
 # ---- programs of other systems ----
 
 [[probe]]
@@ -586,8 +594,8 @@ rot = 'FAIL  MEHRKERN'
 tor = ["LUKS2-Interop"]
 fehler = "every password opens the volume"
 datei = "system/core/ultar-luks/src/keyslot.rs"
-alt = 'Ok(!want.is_empty() && got.iter().zip(&want).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0)'
-neu = 'Ok(!want.is_empty() && !got.is_empty())'
+alt = 'Ok(same(&got, &want))'
+neu = 'Ok(got.len() == want.len())'
 rot = 'FEHLER: falsches Passwort angenommen'
 
 [[probe]]
