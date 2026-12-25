@@ -154,6 +154,31 @@ root? PERSONEN entfernt: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/gerae
 foto entfernt
 root ls -la /data/ultar/people /data/ultar/areas/documents
 
+== 11.13 Gebaute App: einbauen, Tabelle einlesen, scannen, ablegen
+# ohne großes Sprachmodell baut made_app die App aus derselben Vorlage, die der Helfer nimmt; am G1 zuerst den Helfer bitten:
+# „Bau mir eine App für mein Lager“ (Ablauf ayo) – hier zählt alles danach. Ohne Kamera sagt die App, dass keine da ist.
+anmelden
+root! test -f /data/ultar/areas/documents/personen-lager.csv || sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh vorher
+root for a in $(ulaunch list | awk -F'\t' '$1 ~ /^local\./ {print $1}' | sort -u); do ulaunch uninstall $a; done; rm -rf /data/ultar/probe-bau /tmp/made.txt; find /data/ultar/areas/documents -maxdepth 1 -name '*.xlsx' -exec rm {} +
+root? ^da$ :: [ -x /data/ultar/entwickler-heim/geraet/made_app ] && echo da || echo "made_app fehlt: cargo build --release --target x86_64-unknown-linux-musl -p ultar-appbuilder --example made_app"
+# a) einmal ablehnen: sie steht danach nicht da
+root (mkdir -p /data/ultar/probe-bau/1; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager" $(find /usr /data/ultar/apps -name ultar-appkit-run 2>/dev/null | head -1) /data/ultar/probe-bau/1 de) >/tmp/made.txt 2>&1 </dev/null &
+warte Diese App hat dieses Gerät selbst gebaut :: 120
+foto einbau-frage
+klick Abbrechen
+root? MADE-APP: FEHLER :: for i in $(seq 30); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
+root? ^nicht da$ :: ulaunch list | grep -q '^local\.' && echo da || echo nicht da
+# dann noch einmal, mit dem Kennwort eines Verwalters
+root (mkdir -p /data/ultar/probe-bau/2; /data/ultar/entwickler-heim/geraet/made_app stock "Mein Lager" $(find /usr /data/ultar/apps -name ultar-appkit-run 2>/dev/null | head -1) /data/ultar/probe-bau/2 de) >/tmp/made.txt 2>&1 </dev/null &
+warte Diese App hat dieses Gerät selbst gebaut :: 120
+kennwort
+root? MADE-APP: local :: for i in $(seq 60); do grep MADE-APP /tmp/made.txt && break; sleep 1; done; cat /tmp/made.txt
+merke app (local\.\S+) :: cat /tmp/made.txt
+app {app}
+pause 5
+foto app
+lies
+
 == aufraeumen Alles wieder weg
 anmelden
 root! sh /data/ultar/entwickler-heim/geraet/geraet-personen.sh weg; usettings reset backup.enabled; usettings reset backup.schedule; rm -rf /data/ultar/appdata/editor/.local /data/ultar/appdata/backup /media/*/Ultar-Backup
