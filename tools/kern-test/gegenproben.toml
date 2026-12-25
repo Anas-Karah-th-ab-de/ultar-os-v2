@@ -935,6 +935,14 @@ neu = 'Ok(())'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["STROMAUSFALL"]
+fehler = "the journal's commit block is written over like data, with a flush of the checksums' own"
+datei = "kernel/ultar-kern/src/ext4/journal.rs"
+alt = 'super::wr_with(crate::driver::write_new, self.disk, commit_at, &commit[..512])'
+neu = 'super::wr_with(crate::driver::write_dev, self.disk, commit_at, &commit[..512])'
+rot = 'FAIL  start 1: [0-9.]+ flushes per new file'
+
+[[probe]]
 tor = ["AUSPACKEN"]
 fehler = "a commit names the files of an area before their bytes are on the disk"
 datei = "kernel/ultar-kern/src/ext4/journal.rs"

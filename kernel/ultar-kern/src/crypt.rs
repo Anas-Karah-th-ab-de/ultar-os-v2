@@ -208,13 +208,27 @@ impl Mapping {
     }
 
     pub fn read(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<()> {
+        self.checked(bl, lba, buf)?.map_err(integ_error)
+    }
+
+    /// See [`crate::driver::read_torn`].
+    pub fn read_torn(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<bool> {
+        match self.checked(bl, lba, buf)? {
+            Ok(()) => Ok(true),
+            Err(ultar_integritaet::Fehler::Manipuliert(_)) => Ok(false),
+            Err(e) => Err(integ_error(e)),
+        }
+    }
+
+    /// Reads and decrypts; the inner answer is that of the checksums, if the segment has them.
+    fn checked(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<core::result::Result<(), ultar_integritaet::Fehler>> {
         if let Some(integ) = &self.integ {
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
             let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
-            return integ.lesen(&mut Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, xts, lba, buf, &mut scratch).map_err(integ_error);
+            return Ok(integ.lesen(&mut Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, xts, lba, buf, &mut scratch));
         }
         let at = self.place(lba, buf.len())?;
         let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
@@ -222,7 +236,7 @@ impl Mapping {
         let xts = self.xts.lock();
         let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
         xts.entschluesseln(lba, buf);
-        Ok(())
+        Ok(Ok(()))
     }
 
     /// Writes the sectors from `lba` on; `new`: see [`crate::driver::write_new`].

@@ -1,4 +1,4 @@
-use super::journal::{keep_crc, replay, Refused, Super};
+use super::journal::{keep_crc, replay, Block, Refused, Super};
 use std::collections::BTreeMap;
 
 fn crc(mut c: u32, data: &[u8]) -> u32 {
@@ -55,8 +55,18 @@ fn write(
 type Replayed = (Result<(u32, u64), Refused>, BTreeMap<u64, Vec<u8>>);
 
 fn run(s: &Super, log: &[Vec<u8>]) -> Replayed {
+    run_with(s, log, &[], None)
+}
+
+/// The same with torn blocks, and one the disk refuses.
+fn run_with(s: &Super, log: &[Vec<u8>], torn: &[u32], failed: Option<u32>) -> Replayed {
     let mut home = BTreeMap::new();
-    let r = replay(s, crc, &mut |b| log.get(b as usize).cloned(), &mut |b, d| {
+    let mut read = |b: u32| match log.get(b as usize) {
+        _ if torn.contains(&b) => Block::Torn,
+        Some(data) if failed != Some(b) => Block::Read(data.clone()),
+        _ => Block::Failed,
+    };
+    let r = replay(s, crc, &mut read, &mut |b, d| {
         home.insert(b, d.to_vec());
         Some(())
     });
@@ -113,6 +123,44 @@ fn a_damaged_journal_writes_nothing() {
 }
 
 /// A revoke record (Linux writes them) keeps older copies of a block away, not newer ones.
+/// Where the power went while the last transaction was written, any of its blocks may be torn, and its
+/// commit block: the journal ends before it. In one that has its commit block a torn block is damage,
+/// also when it is the descriptor and nothing says any more how long it is; and a disk that refuses is
+/// no end.
+#[test]
+fn a_torn_end_is_the_end_and_a_torn_middle_is_damage() {
+    for incompat in [0, 2, 0x10, 0x10 | 2] {
+        let s = sup(incompat);
+        let mut log = vec![vec![0u8; BS]; 40];
+        let first = [(3, block(1)), (4, block(2))];
+        let first = first.each_ref().map(|(b, d)| (*b, d.as_slice()));
+        let at = write(&s, &mut log, s.start, 7, &first, true);
+        let end = write(&s, &mut log, at, 8, &[(3, &block(5)), (6, &block(6))], false);
+        let last: Vec<u32> = (0..4).map(|k| s.after(at, k)).collect();
+        assert_eq!(last[3], end);
+        // nothing of the second transaction counts, whatever of it is torn
+        for torn in 0..16u32 {
+            let torn: Vec<u32> = (0..4).filter(|k| torn & 1 << k != 0).map(|k| last[k]).collect();
+            let (r, home) = run_with(&s, &log, &torn, None);
+            assert_eq!(r, Ok((8, 2)), "{incompat}: {torn:?}");
+            assert_eq!(home, BTreeMap::from([(3, block(1)), (4, block(2))]));
+        }
+        // the disk refuses the place of its descriptor, or one that is looked at behind a torn one
+        assert_eq!(run_with(&s, &log, &[], Some(last[0])).0, Err(Refused::Device));
+        assert_eq!(run_with(&s, &log, &last[..1], Some(last[2])).0, Err(Refused::Device));
+        // with its commit block the second one counts: now a torn block of it is damage
+        log[end as usize] = s.format(crc).commit(8, 1);
+        assert_eq!(run(&s, &log).0, Ok((9, 3)));
+        for k in 0..3 {
+            let (r, home) = run_with(&s, &log, &last[k..=k], None);
+            assert_eq!((r, home.len()), (Err(Refused::Damaged), 0), "{incompat}: block {k}");
+        }
+        // so is one of the first: the second says that it was whole
+        assert_eq!(run_with(&s, &log, &[s.start], None).0, Err(Refused::Damaged));
+        assert_eq!(run_with(&s, &log, &[s.after(at, 39 - 1)], None).0, Err(Refused::Damaged));
+    }
+}
+
 #[test]
 fn a_revoked_block_is_not_written_from_older_transactions() {
     let s = sup(1);

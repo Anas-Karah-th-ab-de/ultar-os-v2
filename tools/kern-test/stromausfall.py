@@ -3,10 +3,11 @@
    stromausfall.py <vorher.img> <protokoll> <Verzeichnis> <ultar-luks> <Kennwort> <Segmentanfang> <nutzbare Bytes> [Zustände]
 
    Geprüft wird, dass alles lesbar ist, was zu etwas gehört (jede Marke passt: `ultar-luks decrypt --weiter`; unlesbar
-   dürfen nur freie Blöcke sein: solche einer Datei, die beim Abbruch noch niemand eingetragen hatte, `put_new` in
-   ext4/journal.rs), und dass e2fsck nach dem Nachholen des Journals keinen einzigen Befund hat.
+   dürfen nur Blöcke sein, mit denen noch nichts rechnete: freie einer Datei, die beim Abbruch noch niemand
+   eingetragen hatte, und das Ende des Journals; `put_new` und `commit_now` in ext4/journal.rs), und dass e2fsck nach
+   dem Nachholen des Journals keinen einzigen Befund hat.
    Umgebung: SAAT=1, BEHALTEN=<Datei> (ein Zustand bleibt dort liegen, zum Starten: einer mit halb
-   geschriebenem Superblock, sonst der letzte)."""
+   geschriebenem Superblock, sonst der letzte mit unlesbarem Journalende, sonst der letzte)."""
 import os, random, re, shutil, subprocess, sys
 from schreibprotokoll import Protokoll
 
@@ -24,7 +25,7 @@ klar = os.path.join(d, "klar.img")
 # die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
 eintraege = len(protokoll.eintraege)
 stellen = sorted(set(rnd.sample(range(1, eintraege + 1), min(zahl, eintraege))))
-unlesbar = unsauber = kaputt = zerrissen = nachgeholt = frei_unlesbar = 0
+unlesbar = unsauber = kaputt = zerrissen = nachgeholt = frei_unlesbar = journal_unlesbar = 0
 arten = {}
 
 
@@ -38,6 +39,12 @@ def freie(bild):
             a, _, e = b.partition("-")
             frei.update(range(int(a), int(e or a) + 1))
     return int(re.search(r"^Block size: +(\d+)$", t, re.M).group(1)), frei
+
+
+def journal(bild):
+    """Die Blöcke des Journals im Abbild"""
+    t = subprocess.run(["debugfs", "-R", "blocks <8>", bild], capture_output=True, text=True, errors="replace").stdout
+    return {int(b) for b in t.split()}
 
 
 for stelle, offen in protokoll.zustaende(stellen, fest, zustand, rnd):
@@ -59,10 +66,15 @@ for stelle, offen in protokoll.zustaende(stellen, fest, zustand, rnd):
     if schlecht:
         groesse_b, frei = freie(klar)
         bloecke = {s * 512 // groesse_b for lauf in schlecht for s in lauf}
-        frei_unlesbar += not bloecke - frei
-        if bloecke - frei:
+        am_ende = bloecke & journal(klar)
+        bloecke -= frei | am_ende
+        frei_unlesbar += not bloecke
+        if am_ende:
+            journal_unlesbar += 1
+            shutil.copyfile(zustand, os.path.join(d, "journalende.img"))
+        if bloecke:
             unlesbar += 1
-            print(f"UNLESBAR  {wo}: Blöcke in Gebrauch: {sorted(bloecke - frei)[:12]}")
+            print(f"UNLESBAR  {wo}: Blöcke in Gebrauch: {sorted(bloecke)[:12]}")
     r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
     if r.returncode or j.returncode > 1:
         unsauber += 1
@@ -89,11 +101,11 @@ for stelle, offen in protokoll.zustaende(stellen, fest, zustand, rnd):
             kaputt += 1
             print(f"KAPUTT    {wo}: e2fsck -y stellt das Dateisystem nicht her: {r.stdout.strip()[-300:]}")
 if os.environ.get("BEHALTEN"):
-    z = os.path.join(d, "zerrissen.img")
-    shutil.copyfile(z if os.path.exists(z) else zustand, os.environ["BEHALTEN"])
+    da = [os.path.join(d, z) for z in ("zerrissen.img", "journalende.img") if os.path.exists(os.path.join(d, z))]
+    shutil.copyfile(da[0] if da else zustand, os.environ["BEHALTEN"])
 for z, k in sorted(arten.items(), key=lambda x: -x[1]):
     print(f"  e2fsck {k:3}x {z}")
 print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
       f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar; {nachgeholt} mit offenem Journal, "
-      f"{frei_unlesbar} mit unlesbaren Sektoren nur in freien Blöcken")
+      f"{frei_unlesbar} mit unlesbaren Sektoren, auf die nichts zeigt ({journal_unlesbar} davon am Ende des Journals)")
 sys.exit(1 if unlesbar or unsauber or kaputt else 0)
