@@ -128,10 +128,15 @@ Ein klassisches Gerät ruft den Rechner an, ein LE-Gerät wirbt nur. Hat der Fun
 seiner Annahmeliste auf die gekoppelten Eingabegeräte (`stack/back.rs`); der Dienst schläft dabei. Was die Person trennt, bleibt getrennt, bis sie
 es wieder verbindet oder Bluetooth neu startet. Ein Gerät, das seinen Schlüssel verloren hat, wird nicht weiter gerufen.
 
-In Ruhe wacht der ganze Dienst wenige Male je Minute auf: Der Stapel wartet auf Paket, Wunsch oder Frist und meldet dem Dienst, wenn sich etwas
-geändert hat, höchstens alle 500 ms. Jeder Weg zum Controller (`runner::Transport`), auch eine Hülle um einen anderen, muss selbst auf beides warten;
-`tests/process.rs` zählt das Aufwachen des echten Programms. Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus
-heißt, er setzt den Controller zurück und schließt ihn.
+In Ruhe wacht der ganze Dienst seltener als einmal je Sekunde auf: Der Stapel wartet auf Paket, Wunsch oder Frist und meldet dem Dienst, wenn sich
+etwas geändert hat, höchstens alle 500 ms. Jeder Weg zum Controller (`runner::Transport`), auch eine Hülle um einen anderen, muss selbst auf beides
+warten. Zwei Regeln hängen daran. Jede Frist steht in `Host::next_due` und ist nach einem Takt vorbei; bliebe eine stehen, liefe der Stapel ohne Pause
+(`tests/desk` sieht nach jedem Schritt nach). Und nach dem Schlaf stellt der Thread zuerst die Uhr des Stapels (`Host::at`), dann reicht er weiter,
+was ihn geweckt hat; sonst begänne eine Suche in der Vergangenheit und wäre gleich zu Ende.
+
+Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus heißt, er setzt den Controller zurück und schließt ihn.
+Beleg für Ruhe und Schalter: Ultar-Kern in QEMU/KVM mit nachgebautem Controller (`bt-e2e.sh`), 25.12.2026: 11 Weckungen in 20 s Ruhe, ein Dienst
+vom Nachmittag 433; aus (der Knoten ist frei) und wieder an.
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
