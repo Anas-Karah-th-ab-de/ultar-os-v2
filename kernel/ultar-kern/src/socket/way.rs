@@ -80,6 +80,15 @@ impl Sock {
         options::segment(stamp, &blocks[..n], (mss as usize).saturating_sub(data))
     }
 
+    /// Whether a segment with `flags` that acknowledges `ack` comes from somebody who does not know
+    /// where this connection stands: a SYN, or none or no possible acknowledgement (RFC 5961 §4, §5).
+    pub(super) fn strange(&self, flags: u8, ack: u32) -> bool {
+        let stands = !matches!(self.st, Tcp::SynSent | Tcp::SynRcvd | Tcp::Closed);
+        let window = self.peer_win.max(65_535);
+        let known = ultar_tcp::ack_known(ack, self.snd_una, self.snd_nxt, window);
+        stands && (flags & (SYN | ACK) != ACK || !known)
+    }
+
     /// Whether a segment with the options `o` is one from an old round of the sequence numbers
     /// (PAWS); of a current one the time is remembered. `place`: where it begins and ends.
     pub(super) fn outdated(&mut self, o: &Options, place: (u32, u32)) -> bool {

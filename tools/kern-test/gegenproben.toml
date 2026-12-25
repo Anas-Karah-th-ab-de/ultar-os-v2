@@ -550,6 +550,14 @@ neu = 'seq.wrapping_add(1) == rcv_nxt && seq == rcv_nxt'
 rot = "FEHLER .*question whether anybody is there"
 
 [[probe]]
+tor = ["TCP-VERLUST"]
+fehler = "forged data that hits the window gets into the connection, whatever its segment acknowledges"
+datei = "drivers/kernel/tcp/src/lib.rs"
+alt = '!before(nxt, ack) && !before(ack, una.wrapping_sub(window))'
+neu = 'window > 0 || !before(nxt, ack) && !before(ack, una.wrapping_sub(window))'
+rot = 'FEHLER .*forged data between.*every byte arrived'
+
+[[probe]]
 tor = ["KARTEN-E2E"]
 fehler = "an app bound to one network goes out over the other"
 datei = "kernel/ultar-kern/src/karten.rs"

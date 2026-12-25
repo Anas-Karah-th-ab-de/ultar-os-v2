@@ -1015,9 +1015,9 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
     // found above under the same lock: present (dropped like an unknown segment otherwise)
     let Some(s) = ss.get_mut(&id) else { return };
     let end = seq.wrapping_add(data.len() as u32 + u32::from(fl & SYN != 0) + u32::from(fl & FIN != 0));
-    if fl & RST == 0 && s.outdated(&opts, (seq, end)) {
-        // a segment from an old round (PAWS): dropped; one that carries something is answered (RFC
-        // 7323 §5.3 R1)
+    if fl & RST == 0 && (s.strange(fl, ack) || s.outdated(&opts, (seq, end))) {
+        // a segment of somebody who does not know the connection or from an old round (PAWS):
+        // dropped; one that carries something is answered (RFC 7323 §5.3 R1)
         if !data.is_empty() || fl & (SYN | FIN) != 0 {
             tcp_out(s, s.snd_nxt, ACK, &[]);
         }

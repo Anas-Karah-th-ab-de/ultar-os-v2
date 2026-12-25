@@ -60,6 +60,13 @@ pub fn ack_fits(ack: u32, una: u32, nxt: u32) -> bool {
     ack.wrapping_sub(una) <= nxt.wrapping_sub(una)
 }
 
+/// Whether somebody who knows the connection can acknowledge `ack`: nothing that was never sent
+/// (`nxt`), and nothing more than a window older than the oldest byte in flight (`una`, RFC 5961
+/// §5.2). Who forges a segment with data has to hit this as well as the place of the data.
+pub fn ack_known(ack: u32, una: u32, nxt: u32, window: u32) -> bool {
+    !before(nxt, ack) && !before(ack, una.wrapping_sub(window))
+}
+
 /// Whether an empty segment at `seq` wants an answer: it stands one before what comes next
 /// (`rcv_nxt`). So asks a peer whether we still live (keep-alive, RFC 9293 §3.8.4), and so it sends
 /// its SYN-ACK or its FIN again when our acknowledgement was lost.

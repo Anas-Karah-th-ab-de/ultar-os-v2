@@ -249,6 +249,14 @@ fn a_window_counts_only_with_an_acknowledgement_of_what_is_in_flight() {
 }
 
 #[test]
+fn an_acknowledgement_nobody_can_make_is_found_out() {
+    let (una, nxt) = (u32::MAX - 10, 20);
+    let known = |ack| crate::ack_known(ack, una, nxt, 100);
+    assert!([una, 0, 20, una - 100].iter().all(|&a| known(a)));
+    assert!([21, una - 101, 1 << 30, 1 << 31, 3 << 30].iter().all(|&a| !known(a)));
+}
+
+#[test]
 fn a_question_whether_we_live_stands_one_before_what_comes_next() {
     assert!(crate::asks_again(999, 1000) && crate::asks_again(u32::MAX, 0));
     assert!(!crate::asks_again(1000, 1000) && !crate::asks_again(998, 1000));

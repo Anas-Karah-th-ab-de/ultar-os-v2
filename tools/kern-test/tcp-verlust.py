@@ -8,8 +8,9 @@ data segments are dropped by rule, always the same ones. Nothing of the computer
 Measured per transfer: MB/s, segments lost on the way, segments sent again, pauses above 300 ms (a retransmission timeout).
 Right is: SACK, timestamps and the window scale are agreed; eight holes in one window cost less than four round trips; with one
 percent loss hardly a segment is sent again that was not lost, and nothing waits for a timeout – sending and receiving. A segment
-somebody forged does not stop a connection; one whose server speaks first survives a lost end of the handshake and Linux'
-question whether anybody is still there (keep-alive). URTEIL=0 only measures (an old kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
+somebody forged does not stop a connection, and its data does not get into one; a connection whose server speaks first survives
+a lost end of the handshake and Linux' question whether anybody is still there (keep-alive). URTEIL=0 only measures (an old
+kernel). Last line `TCP-VERLUST: ALLES OK` or `TCP-VERLUST: FEHLER …`."""
 import fcntl
 import heapq
 import importlib.util
@@ -43,19 +44,20 @@ def segment(f):
     return struct.unpack(">HH", t[:4]), struct.unpack(">I", t[4:8])[0], read_options(t[20:head]), t[13], len(t) - head
 
 
-def forged(f):
-    """The segment in `f` as somebody sends it who knows the ports of the connection and not where it stands: a billion
-    behind, without data, its time a billion ahead."""
+def forged(f, seq, ack, clock, data=b""):
+    """The segment in `f` as somebody sends it who knows the ports of the connection and not where it stands: its numbers
+    are so far off, and it has other data or none."""
     begin = 14 + (f[14] & 15) * 4
     size = (f[begin + 12] >> 4) * 4
     head, t = bytearray(f[14:begin]), bytearray(f[begin:begin + size])
     time_at = t.index(b"\x08\x0a", 20) + 2
-    for at, far in ((4, -1 << 30), (time_at, 1 << 30)):
+    for at, far in ((4, seq), (8, ack), (time_at, clock)):
         struct.pack_into(">I", t, at, struct.unpack_from(">I", t, at)[0] + far & 0xffffffff)
-    struct.pack_into(">H", head, 2, len(head) + size)
+    t += data
+    struct.pack_into(">H", head, 2, len(head) + len(t))
     head[10:12] = t[16:18] = b"\0\0"
     head[10:12] = struct.pack(">H", dhcp.checksum(bytes(head)))
-    t[16:18] = struct.pack(">H", dhcp.checksum(bytes(head[12:20]) + struct.pack(">HH", 6, size) + bytes(t)))
+    t[16:18] = struct.pack(">H", dhcp.checksum(bytes(head[12:20]) + struct.pack(">HH", 6, len(t)) + bytes(t)))
     return bytes(f[:14] + head + t)
 
 
@@ -96,15 +98,21 @@ class Way:
 
 
 class Forger(Way):
-    """The tenth segment from Linux comes a second time, from somebody else."""
+    """After the tenth segment from Linux comes one from somebody else: a billion behind, its time a billion ahead."""
 
-    seen = 0
+    seen, numbers = 0, (-1 << 30, 0, 1 << 30)
 
     def adds(self, up, f):
         self.seen += not up and self.port in segment(f)[0]
         if self.seen == 10 and not up:
             self.seen += 1
-            return forged(f)
+            return forged(f, *self.numbers)
+
+
+class Stuffer(Forger):
+    """This one hits the window: other data for a place ten segments ahead. What it acknowledges is a guess."""
+
+    numbers = (14480, 1 << 30, 0, b"X" * 1000)
 
 
 class Greeting(Way):
@@ -357,6 +365,7 @@ def main():
             down, _ = run(m, cable, "receiving, 1 % lost", False, 16384, share(10, 2))
             right(down.sacks > 0 and down.again <= down.lost * 1.25 + 10, "Linux sends again what was lost")
             run(m, cable, "sending, one forged segment between", True, 1536, never, Forger)
+            run(m, cable, "receiving, forged data between", False, 1536, never, Stuffer)
             right(hear(m, cable, False), "Linux' question whether anybody is there is answered")
             right(hear(m, cable, True), "Linux gets the end of the handshake when it asks again")
             run(m, cable, "sending, 5 % lost", True, 2048, share(50, 3))
