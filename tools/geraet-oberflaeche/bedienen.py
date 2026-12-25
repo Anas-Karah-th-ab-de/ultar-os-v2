@@ -207,11 +207,13 @@ def golden(png):   # die gefüllten Knöpfe und ob der rechte Rand leuchtet
     return list(knoepfe(b, 2)), r - bl > 40
 def steht(zl, *worte): return any(suche(w, zl) for w in worte)
 BLATT, FRAGT = ("Was ist auf dem Bildschirm", "Erst nach deiner Erlaubnis", "Inkognito"), ("Das System fragt dich", "=Erlauben", "=Bestätigen")
-def fertig(s=900):   # „Senden“ ist erst wieder golden, wenn die Antwort ganz da ist; ein Systemdialog schließt das Blatt, Super+H zeigt es wieder
+def fertig(s=900, nach=0):   # „Senden“ ist erst wieder golden, wenn die Antwort ganz da ist; ein Systemdialog schließt das Blatt, Super+H zeigt es wieder
     t = time.time(); RAND.clear()
     while time.time() - t < float(s):
         png = foto(None); zl = tesseract_zeilen(png); kn, hell = golden(png); RAND.append(hell)   # die Texterkennung des Geräts lässt die Blätter der Hülle aus
-        if steht(zl, *FRAGT): return time.time() - t
+        if steht(zl, *FRAGT):   # die eben beantwortete Frage (`nach`) geht nicht sofort weg
+            if time.time() - t >= nach: return time.time() - t
+            time.sleep(1); continue
         if not steht(zl, *BLATT): bef("taste super+h"); time.sleep(1.5); continue
         if any(a < x < c and b < y < d for x, y, _ in suche("Senden", zl) for a, b, c, d in kn): return time.time() - t
         time.sleep(1)
@@ -288,7 +290,7 @@ def lauf(datei, marken):
                 f = funde(r); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("frage", "bild"): sag(f"   {w} {r} -> {frage(r, 'enter' if w == 'frage' else 'super+shift+h'):.0f} s")
-            elif w == "fertig": sag(f"   fertig nach {fertig(r or 900):.0f} s")
+            elif w == "fertig": sag(f"   fertig nach {fertig(r or 900, 20):.0f} s")
             elif w in ("rand", "gold"):
                 if w == "rand": time.sleep(1.5)
                 kn, hell = golden(foto(None)); u = [float(x) for x in r.split()]
