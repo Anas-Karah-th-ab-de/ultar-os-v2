@@ -64,7 +64,8 @@ eigenen Namensdienst des Geräts und für die Geräte an seinem Hotspot. Eine Ap
 Eine App mit Netz fragt selbst. Ihre Zelle sieht den Ordner `/run/ultar/net` nur zum Lesen, und `/etc/resolv.conf` führt hinein
 (`name_servers` in `launcher.toml`): So fragt sie auch dann die Server des neuen Netzes, wenn sie beim Wechsel schon lief. Eine App ohne Netz
 und eine App aus einem anderen System sehen den Ordner nicht.
-Beleg: Prüfprogramme des Dienstes (`service_names_tests.rs`) und des Starters (`tests/cell.rs`), Linux, 25.12.2026; Gerät offen.
+Beleg: Prüfprogramme des Dienstes (`service_names_tests.rs`) und des Starters (`tests/cell.rs`: eine laufende App fragt nach dem Wechsel den
+neuen Server), Linux, 25.12.2026; Gerät offen.
 
 ## Einen Dienst anlegen
 
