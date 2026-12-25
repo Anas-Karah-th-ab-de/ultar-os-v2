@@ -27,7 +27,10 @@ identity = "system.sessiond"
 register = ["session"]
 publish = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
-call = ["auth.users", "lock.lock", "account.session", "account.users_list", "settings.get", "notify.post", "launcher.person_front", "launcher.person_end"]
+call = [
+    "auth.users", "lock.lock", "account.session", "account.users_list", "settings.get",
+    "notify.post", "launcher.person_front", "launcher.person_end",
+]
 
 [[rule]]
 identity = "system.launcher"

@@ -203,7 +203,10 @@ fn rights_and_shares_are_each_persons_own() {
         let reply = seat.launcher.set_permission("store.good", "network", true);
         assert!(reply.unwrap().granted);
     };
-    let granted = |seat: &Seat| seat.launcher.permissions("store.good").unwrap().declared[0].granted;
+    let granted = |seat: &Seat| {
+        let permissions = seat.launcher.permissions("store.good").unwrap();
+        permissions.declared[0].granted
+    };
     grant(&seat);
     let brief = seat.world.path("areas/documents/brief.txt");
     std::fs::write(brief, b"for the other device").unwrap();
@@ -221,7 +224,7 @@ fn rights_and_shares_are_each_persons_own() {
     assert_eq!(seat.launcher.person_front(&anas()), P::Done);
     assert!(granted(&seat));
     assert_eq!(seat.launcher.share_list().len(), 1);
-    // an app somebody installs while another is away starts for them with what an installation gives
+    // an app somebody installs while another is away: she has what an installation gives
     seat.launcher.uninstall("store.good", false).unwrap();
     seat.launcher.install(&game).unwrap();
     grant(&seat);

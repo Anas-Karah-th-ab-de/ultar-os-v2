@@ -7,7 +7,7 @@
 //! ultar-launcher-testapp run                   print "TESTAPP running", then wait to be stopped
 //! ultar-launcher-testapp window                as `info`, then wait to be stopped (one second with the URI trash:///short)
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
-//! ultar-launcher-testapp notes                 write a note (URI trash:///note-<x>), say which it finds, then wait
+//! ultar-launcher-testapp notes                 write a note (trash:///note-<x>), say what it finds
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
 //!                               [--person-files DIR] [--see-processes]

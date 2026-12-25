@@ -109,11 +109,10 @@ impl Launcher {
         core.clean = core.clean.for_another();
         let file = core.people.shares_file(&core.config.paths.state_dir);
         self.places.follow(file);
-        if core.people.whole() {
-            if let (Some(root), Some(group)) = (&core.config.paths.areas_root, core.config.areas_group)
-            {
-                crate::areas::ensure(root, group);
-            }
+        let areas = core.config.paths.areas_root.as_ref();
+        let areas = areas.filter(|_| core.people.whole());
+        if let (Some(root), Some(group)) = (areas, core.config.areas_group) {
+            crate::areas::ensure(root, group);
         }
         if core.write_rights_or_withdraw().is_err() {
             self.logger
