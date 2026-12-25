@@ -162,8 +162,7 @@ fn key_card(ui: &mut Ui, root: NodeId, s: &State) -> Result<(), UiError> {
         };
         ui.add(
             card,
-            Text::new(Label::key_with(what, &[("file", &file)]))
-                .color(ColorRole::TextMuted),
+            Text::new(Label::key_with(what, &[("file", &file)])).color(ColorRole::TextMuted),
         )?;
     }
     Ok(())

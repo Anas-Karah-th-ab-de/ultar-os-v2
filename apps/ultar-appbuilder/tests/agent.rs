@@ -433,7 +433,10 @@ fn the_helper_makes_an_app_from_a_template_and_extends_it() {
     let dir = b.documents().join("Apps/meine-aufgaben");
     let manifest = std::fs::read_to_string(dir.join("ultar-app.toml")).unwrap();
     // no area of the person: what it writes goes where they choose, through the picker
-    assert!(manifest.contains("files       = [\"app:data:rw\"]"), "{manifest}");
+    assert!(
+        manifest.contains("files       = [\"app:data:rw\"]"),
+        "{manifest}"
+    );
     assert!(manifest.contains("network     = \"none\"") && manifest.contains("\"launcher.pick\""));
     let built = b
         .helper

@@ -268,7 +268,13 @@ mod tests {
         }
         // nothing else changes, and an app of another system gets no camera by its name
         let local = store.of(&id("local.lager"));
-        assert_eq!(Profile { camera: false, ..local }, store);
+        assert_eq!(
+            Profile {
+                camera: false,
+                ..local
+            },
+            store
+        );
         let foreign = ProfileName::Foreign.profile();
         assert_eq!(foreign.of(&id("local.lager")), foreign);
     }

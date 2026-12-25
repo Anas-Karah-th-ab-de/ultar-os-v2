@@ -32,7 +32,11 @@ fn every_template_is_admitted_and_may_do_what_it_declares() {
         let checked = project::check(&made).unwrap();
         let text = std::fs::read(checked.manifest()).unwrap();
         let manifest = Manifest::parse(&text).unwrap();
-        assert!(manifest.id.as_str().starts_with("local."), "{}", manifest.id.as_str());
+        assert!(
+            manifest.id.as_str().starts_with("local."),
+            "{}",
+            manifest.id.as_str()
+        );
         let profile = ProfileName::Standard.profile();
         assert_eq!(profile.admit(&manifest), Ok(()), "{id}");
         cameras += usize::from(manifest.camera);

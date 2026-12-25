@@ -264,13 +264,18 @@ impl BackupApp {
             Ok(Outcome::Backed(done)) => {
                 let files = done.version.files as i64;
                 self.home();
-                self.say(Tone::Success, Label::key_count("backup.done", "count", files));
+                self.say(
+                    Tone::Success,
+                    Label::key_count("backup.done", "count", files),
+                );
             }
             Ok(Outcome::Versions(mut versions)) => {
                 // the areas in the order they are shown everywhere
                 let place = |f: &PathBuf| AREAS.iter().position(|a| area_of(f) == Some(*a));
                 for version in &mut versions {
-                    version.folders.sort_by_key(|f| place(f).unwrap_or(AREAS.len()));
+                    version
+                        .folders
+                        .sort_by_key(|f| place(f).unwrap_or(AREAS.len()));
                 }
                 self.versions = versions;
                 self.form = Form::default();
@@ -349,9 +354,9 @@ impl BackupApp {
 
     fn leave_out(&mut self, area: &'static str, out: bool) -> Result<(), UiError> {
         let kept = self.store.change(|k| {
-            k.left_out.retain(|a| a != area);
+            k.skipped.retain(|a| a != area);
             if out {
-                k.left_out.push(area.to_owned());
+                k.skipped.push(area.to_owned());
             }
         });
         match kept {

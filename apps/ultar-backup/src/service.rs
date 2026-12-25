@@ -26,7 +26,7 @@ pub const APP_ID: &str = "org.ultar.backup";
 const LONG: i64 = 60 * 60;
 /// Pause after a run that did not work.
 const AGAIN: i64 = 60 * 60;
-/// Pause while the window is at it.
+/// Pause while the window is at it, and until a drive that was told of is looked for again.
 const BUSY: i64 = 60;
 /// Pause between two reminders.
 const REMIND: i64 = 3 * 24 * 60 * 60;
@@ -79,8 +79,13 @@ pub fn look(kept: &Kept, known: &Known, there: bool, now: i64, rest: i64, zone: 
     let days = last.map_or(0, |last| (now - last) / (24 * 60 * 60));
     Look {
         remind: late.then(|| Note::Overdue(days, kept.drive.clone())),
-        // (a drive that is away wakes the program when it comes)
-        wait: (from - now).clamp(1, LONG),
+        wait: match from > now {
+            true => (from - now).min(LONG),
+            // due, but the drive is away: it wakes the program when it comes
+            false if known.drives.is_empty() => LONG,
+            // another one is there, or this one is still being mounted
+            false => BUSY,
+        },
         ..nothing
     }
 }
@@ -212,9 +217,18 @@ mod tests {
         let at = |kept: &Kept, there, rest| look(kept, &hour, there, NOW, rest, 0);
         assert!(at(&kept(3601), true, 0).run);
         assert_eq!(at(&kept(3000), true, 0).wait, 600, "not yet");
-        assert!(!at(&kept(3601), false, 0).run, "no drive");
+        let away = at(&kept(3601), false, 0);
+        assert!(!away.run, "no drive");
+        assert_eq!(away.wait, LONG, "it sleeps until one comes");
+        let mut other = hour.clone();
+        other.drives.insert("KAMERA".into(), Default::default());
+        assert_eq!(look(&kept(3601), &other, false, NOW, 0, 0).wait, BUSY);
         let resting = at(&kept(3601), true, NOW + 60);
-        assert_eq!((resting.run, resting.wait), (false, 60), "a run just failed");
+        assert_eq!(
+            (resting.run, resting.wait),
+            (false, 60),
+            "a run just failed"
+        );
         // nothing without a backup, before the settings are known, or when it is switched off
         assert!(!at(&Kept::default(), true, 0).run);
         let mut early = hour.clone();
@@ -250,6 +264,9 @@ mod tests {
         assert_eq!(late.body, Body::Localized(connect));
         assert_eq!(late.actions[0].id, OPEN_APP);
         let full = post_for(&Note::Failed(Fault::Full));
-        assert_eq!(full.body, Body::Localized(Text::key("desk.note.backup.full")));
+        assert_eq!(
+            full.body,
+            Body::Localized(Text::key("desk.note.backup.full"))
+        );
     }
 }

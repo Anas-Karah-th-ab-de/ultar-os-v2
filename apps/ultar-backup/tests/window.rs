@@ -141,7 +141,9 @@ fn back(world: &World) -> Vec<(String, Vec<String>)> {
     let documents = world.documents();
     let folders = names(&documents).into_iter();
     let folders = folders.filter(|n| documents.join(n).is_dir());
-    folders.map(|n| (n.clone(), names(&documents.join(&n)))).collect()
+    folders
+        .map(|n| (n.clone(), names(&documents.join(&n))))
+        .collect()
 }
 
 #[test]
@@ -156,7 +158,10 @@ fn a_backup_is_made_and_the_files_come_back_beside_the_ones_there_are() {
     let error = |app: &BackupApp, t| app.ui.error(app.node(t).unwrap()).is_some();
     assert!(app.job().is_none() && error(&app, Target::Words));
     write(&mut app, Target::Words, WORDS);
-    assert!(!error(&app, Target::Words), "typing takes the complaint away");
+    assert!(
+        !error(&app, Target::Words),
+        "typing takes the complaint away"
+    );
     write(&mut app, Target::Again, "drei Birnen im Mal");
     click(&mut app, Target::Go);
     assert!(app.job().is_none() && error(&app, Target::Again));
@@ -166,7 +171,10 @@ fn a_backup_is_made_and_the_files_come_back_beside_the_ones_there_are() {
     assert!(wait(&mut app));
     assert_eq!((app.page(), said(&app)), (Page::Home, Some("backup.done")));
     let kept = w.store("data").read();
-    assert_eq!(kept.last.as_ref().map(|l| (l.files, l.unread)), Some((2, 0)));
+    assert_eq!(
+        kept.last.as_ref().map(|l| (l.files, l.unread)),
+        Some((2, 0))
+    );
     assert_eq!(kept.drive, "STICK");
     let file = std::fs::read_to_string(w.0.join("data/backup.json")).unwrap();
     assert!(!file.contains("Birnen"), "the passphrase is not kept");
@@ -227,8 +235,12 @@ fn what_is_left_out_is_not_backed_up_and_without_the_drive_nothing_is_offered() 
     let w = World::new("less");
     let mut app = w.open("data", Lang::En, WIDE);
     set_up(&mut app);
-    tell(&mut app, Target::Area("media-pictures"), ActionKind::Toggled(false));
-    assert_eq!(w.store("data").read().left_out, ["media-pictures"]);
+    tell(
+        &mut app,
+        Target::Area("media-pictures"),
+        ActionKind::Toggled(false),
+    );
+    assert_eq!(w.store("data").read().skipped, ["media-pictures"]);
     click(&mut app, Target::Now);
     assert!(wait(&mut app));
     assert_eq!(w.store("data").read().last.unwrap().files, 1);

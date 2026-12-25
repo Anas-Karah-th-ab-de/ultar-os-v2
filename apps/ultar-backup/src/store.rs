@@ -36,7 +36,7 @@ pub struct Kept {
     /// What the drive was called when it was there last.
     pub drive: String,
     /// The areas the person left out.
-    pub left_out: Vec<String>,
+    pub skipped: Vec<String>,
     /// The last run that made a version.
     pub last: Option<Last>,
     /// Why the run after it made none (a text key of the app).

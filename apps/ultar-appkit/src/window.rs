@@ -494,9 +494,7 @@ fn note_label(note: &Note) -> Label {
         Note::Failed => Label::key("appkit.run.note.failed"),
         Note::Added(n) => Label::key_count("appkit.run.note.added", "count", *n as i64),
         Note::NoSheet => Label::key("appkit.run.note.no_sheet"),
-        Note::NoColumn(names) => {
-            Label::key_with("appkit.run.note.no_column", &[("fields", names)])
-        }
+        Note::NoColumn(names) => Label::key_with("appkit.run.note.no_column", &[("fields", names)]),
         Note::NewCode(code) => Label::key_with("appkit.run.note.new_code", &[("code", code)]),
         Note::Camera(fault) => Label::key(match fault {
             CameraFault::Missing => "appkit.run.scan.missing",

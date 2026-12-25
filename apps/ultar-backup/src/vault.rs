@@ -16,9 +16,9 @@ use crate::secret::Secret;
 use bytesize::ByteSize;
 use rustic_core::repofile::{MasterKey, SnapshotFile};
 use rustic_core::{
-    BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LimitOption,
-    OpenStatus, PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository,
-    RepositoryOptions, RusticError, RusticProgress, SnapshotOptions,
+    BackupOptions, CheckOptions, ConfigOptions, Credentials, KeyOptions, LimitOption, OpenStatus,
+    PathList, Progress, ProgressBars, ProgressType, PruneOptions, Repository, RepositoryOptions,
+    RusticError, RusticProgress, SnapshotOptions,
 };
 use std::io;
 use std::path::{Path, PathBuf};

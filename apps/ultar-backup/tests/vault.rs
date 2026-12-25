@@ -20,13 +20,21 @@ impl World {
     fn new(name: &str) -> World {
         let dir = std::env::temp_dir().join(format!("ultar-backup-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for d in ["areas/documents/Briefe", "areas/media-pictures", "stick", "back"] {
+        for d in [
+            "areas/documents/Briefe",
+            "areas/media-pictures",
+            "stick",
+            "back",
+        ] {
             std::fs::create_dir_all(dir.join(d)).unwrap();
         }
         let world = World { dir };
         world.write("documents/Briefe/an Öğretmen.txt", b"geheim: Kontostand");
         world.write("documents/leer.txt", b"");
-        world.write("documents/\u{0631}\u{0633}\u{0627}\u{0644}\u{0629}.txt", "سلام".as_bytes());
+        world.write(
+            "documents/\u{0631}\u{0633}\u{0627}\u{0644}\u{0629}.txt",
+            "سلام".as_bytes(),
+        );
         world.write("media-pictures/gross.bin", &noise(3_000_000, 7));
         world
     }
@@ -101,7 +109,10 @@ fn every_version_comes_back_as_it_was() {
     let key = vault.key();
     assert_eq!(vault.versions().unwrap(), []);
     let first = vault.run(&w.folders(), 10).unwrap();
-    assert_eq!((first.changed, first.unread, first.version.files), (4, 0, 4));
+    assert_eq!(
+        (first.changed, first.unread, first.version.files),
+        (4, 0, 4)
+    );
     assert!(first.added > 2_900_000, "{first:?}");
     let before = files(&w.area("documents"));
     w.write("documents/leer.txt", b"nicht mehr leer");
@@ -117,12 +128,18 @@ fn every_version_comes_back_as_it_was() {
     let ids: Vec<&str> = versions.iter().map(|v| v.id.as_str()).collect();
     assert_eq!(ids, [&second.version.id, &first.version.id], "newest first");
     assert_eq!(versions[1].folders, w.folders());
-    other().restore(ids[1], &w.area("documents"), &w.back("alt")).unwrap();
+    other()
+        .restore(ids[1], &w.area("documents"), &w.back("alt"))
+        .unwrap();
     assert_eq!(files(&w.back("alt")), before);
-    other().restore(ids[0], &w.area("documents"), &w.back("neu")).unwrap();
+    other()
+        .restore(ids[0], &w.area("documents"), &w.back("neu"))
+        .unwrap();
     assert_eq!(files(&w.back("neu")), files(&w.area("documents")));
     let pictures = w.area("media-pictures");
-    other().restore(ids[0], &pictures, &w.back("bilder")).unwrap();
+    other()
+        .restore(ids[0], &pictures, &w.back("bilder"))
+        .unwrap();
     assert_eq!(files(&w.back("bilder")), files(&pictures));
     assert_eq!(other().check(), Ok(()));
 }
@@ -174,8 +191,13 @@ fn a_run_that_is_ended_leaves_the_versions_as_they_were() {
     let next = open().run(&w.folders(), 10).unwrap();
     assert_eq!(next.version.files, 5);
     let names = files(&w.dir.join("stick"));
-    assert!(names.iter().all(|(n, _)| n.extension().is_none()), "a .part is left");
-    open().restore(&next.version.id, &w.area("media-pictures"), &w.back("x")).unwrap();
+    assert!(
+        names.iter().all(|(n, _)| n.extension().is_none()),
+        "a .part is left"
+    );
+    open()
+        .restore(&next.version.id, &w.area("media-pictures"), &w.back("x"))
+        .unwrap();
     assert_eq!(files(&w.back("x")), files(&w.area("media-pictures")));
 }
 
@@ -190,12 +212,19 @@ fn the_oldest_versions_go_and_the_others_stay_whole() {
         w.write("media-pictures/gross.bin", &noise(2_000_000, i + 20));
         made.push(open().run(&w.folders(), 3).unwrap().version.id);
     }
-    let left: Vec<String> = open().versions().unwrap().into_iter().map(|v| v.id).collect();
+    let left: Vec<String> = open()
+        .versions()
+        .unwrap()
+        .into_iter()
+        .map(|v| v.id)
+        .collect();
     let newest: Vec<String> = made.iter().rev().take(3).cloned().collect();
     assert_eq!(left, newest);
     assert_eq!(open().check(), Ok(()));
     let oldest = &newest[2];
-    open().restore(oldest, &w.area("media-pictures"), &w.back("alt")).unwrap();
+    open()
+        .restore(oldest, &w.area("media-pictures"), &w.back("alt"))
+        .unwrap();
     assert_eq!(files(&w.back("alt"))[0].1, noise(2_000_000, 22));
 }
 
@@ -217,7 +246,11 @@ fn damage_a_full_or_missing_drive_and_unreadable_files_are_told() {
     let id = &first.version.id;
     let pictures = w.area("media-pictures");
     let back = open().unwrap().restore(id, &pictures, &w.back("x"));
-    assert_eq!(back, Err(Fault::Damaged), "a damaged file is not brought back");
+    assert_eq!(
+        back,
+        Err(Fault::Damaged),
+        "a damaged file is not brought back"
+    );
     assert!(!w.back("x").exists(), "nothing half stays");
     // the drive was pulled out
     std::fs::rename(w.dir.join("stick"), w.dir.join("weg")).unwrap();
@@ -225,7 +258,9 @@ fn damage_a_full_or_missing_drive_and_unreadable_files_are_told() {
     std::fs::rename(w.dir.join("weg"), w.dir.join("stick")).unwrap();
     // a place that exists already is never written into
     std::fs::create_dir(w.back("da")).unwrap();
-    let there = open().unwrap().restore(id, &w.area("documents"), &w.back("da"));
+    let there = open()
+        .unwrap()
+        .restore(id, &w.area("documents"), &w.back("da"));
     assert_eq!(there, Err(Fault::Files));
     assert_eq!(files(&w.back("da")), []);
     // a file nobody may read is counted (root reads everything: nothing to see then)
@@ -243,7 +278,10 @@ fn dates_programs_and_links_come_back_too() {
     let w = World::new("dates");
     let day = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
     let times = std::fs::FileTimes::new().set_modified(day);
-    let (letter, tool) = (w.area("documents/leer.txt"), w.area("documents/werkzeug.sh"));
+    let (letter, tool) = (
+        w.area("documents/leer.txt"),
+        w.area("documents/werkzeug.sh"),
+    );
     w.write("documents/werkzeug.sh", b"#!/bin/sh");
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o750)).unwrap();
     std::os::unix::fs::symlink("leer.txt", w.area("documents/verweis")).unwrap();
@@ -256,10 +294,16 @@ fn dates_programs_and_links_come_back_too() {
     let open = || Vault::open(&w.vault(), key.show(), meter()).unwrap();
     let how_far = meter();
     let vault = Vault::open(&w.vault(), key.show(), how_far.clone()).unwrap();
-    vault.restore(&done.version.id, &w.area("documents"), &w.back("neu")).unwrap();
+    vault
+        .restore(&done.version.id, &w.area("documents"), &w.back("neu"))
+        .unwrap();
     let meta = |name: &str| std::fs::symlink_metadata(w.back("neu").join(name)).unwrap();
     assert_eq!(meta("leer.txt").modified().unwrap(), day);
-    assert_eq!(meta("Briefe").modified().unwrap(), day, "the folder's, not today's");
+    assert_eq!(
+        meta("Briefe").modified().unwrap(),
+        day,
+        "the folder's, not today's"
+    );
     assert!(meta("werkzeug.sh").permissions().mode() & 0o100 != 0);
     assert!(meta("leer.txt").permissions().mode() & 0o111 == 0);
     let link = std::fs::read_link(w.back("neu/verweis")).unwrap();
@@ -284,7 +328,9 @@ fn an_empty_folder_comes_back_empty() {
     let folders = [w.area("documents"), w.area("home")];
     let done = vault.run(&folders, 10).unwrap();
     let vault = Vault::open(&w.vault(), key.show(), meter()).unwrap();
-    vault.restore(&done.version.id, &w.area("home"), &w.back("leer")).unwrap();
+    vault
+        .restore(&done.version.id, &w.area("home"), &w.back("leer"))
+        .unwrap();
     assert_eq!(files(&w.back("leer")), []);
     // a device without a single file yet
     let vault = Vault::open(&w.vault(), key.show(), meter()).unwrap();
