@@ -1,0 +1,6 @@
+# nur zum Suchen (nicht einchecken in misch)
+== k Kamera am Kern
+root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera
+root /data/ultar/entwickler-heim/geraet/kameratest /dev/ultar/kamera-voll
+foto schirm
+lies
