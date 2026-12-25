@@ -17,6 +17,8 @@ Für den Kern zusätzlich:
 ```bash
 sudo apt install rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools
 tools/kern-test/ci.sh                          # Kern bauen, in QEMU starten, prüfen
+rustup component add rust-src                  # einmal, für den nächsten Schritt
+tools/ci/kern-clippy.sh                        # Clippy für Kern, Lader und Treiberkisten
 ```
 
 Ein Abbild für eine virtuelle Maschine baut `tools/vm/make-vmware.sh`.
