@@ -131,12 +131,28 @@ pub fn uri_of_entry(entry: &str) -> Option<String> {
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Recents {
     pub entries: Vec<String>,
+    /// The person wants no such list (`privacy.file_history`).
+    off: bool,
+}
+
+/// Whether the app launcher said that opened files are not remembered (`privacy.file_history`).
+fn history_off() -> bool {
+    std::env::var("ULTAR_FILE_HISTORY").is_ok_and(|word| word == "off")
 }
 
 impl Recents {
     /// Reads the saved list below `data` (missing or broken → empty).
     pub fn load(data: &Path) -> Recents {
+        Recents::load_as(data, history_off())
+    }
+
+    /// The same; `off`: there is no list, and the one kept before is deleted.
+    fn load_as(data: &Path, off: bool) -> Recents {
         let file = data.join(RECENT_FILE);
+        if off {
+            let _ = std::fs::remove_file(file);
+            return Recents { off, ..Recents::default() };
+        }
         let text = std::fs::read_to_string(file).unwrap_or_default();
         let entries = text
             .lines()
@@ -145,7 +161,7 @@ impl Recents {
             .take(MAX_RECENT)
             .map(str::to_owned)
             .collect();
-        Recents { entries }
+        Recents { entries, off }
     }
 
     /// Remembers `entry` at the front, without duplicates, at most [`MAX_RECENT`].
@@ -161,10 +177,13 @@ impl Recents {
     /// Remembers `entry` in the list below `data` and shows the list as it is then: another
     /// window (a process of its own, OFFEN-PLAN 2.7) may have added files since it was read.
     pub fn remember(&mut self, data: &Path, entry: &str) {
+        if self.off {
+            return;
+        }
         // one window after the other; without locks the last one wins, as before
         let turn = std::fs::File::create(data.join(".recents.lock"));
         let _turn = turn.inspect(|f| drop(f.lock()));
-        let kept = Recents::load(data);
+        let kept = Recents::load_as(data, false);
         if !kept.entries.is_empty() {
             *self = kept;
         }
@@ -273,6 +292,10 @@ mod tests {
         r.remember(&d, "files://documents/c.pdf");
         assert_eq!(r.entries.len(), 3);
         assert_eq!(Recents::load(&d).entries, r.entries);
+        // the person wants no list: the one kept before goes, and nothing new comes into it
+        let mut none = Recents::load_as(&d, true);
+        none.remember(&d, "files://documents/d.pdf");
+        assert!(none.entries.is_empty() && !d.join(RECENT_FILE).exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 

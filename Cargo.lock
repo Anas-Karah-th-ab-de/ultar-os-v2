@@ -6864,6 +6864,7 @@ dependencies = [
  "ultar-pick",
  "ultar-sessiond",
  "ultar-settings",
+ "ultar-settingsd",
  "ultar-store",
  "ultar-surface",
  "ultar-ui",
@@ -9477,6 +9478,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-calendar"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-ical",
+ "ultar-pick",
+ "ultar-place",
+ "ultar-surface",
+ "ultar-ui",
+]
+
+[[package]]
 name = "ultar-calendard"
 version = "0.9.10"
 dependencies = [
@@ -10401,6 +10415,7 @@ dependencies = [
  "ultar-hal",
  "ultar-hal-linux",
  "ultar-hal-netlink",
+ "ultar-i18n",
  "ultar-netproto",
  "ultar-service",
  "ultar-svckit",
@@ -10731,6 +10746,7 @@ version = "0.9.10"
 dependencies = [
  "serde",
  "ultar-bus",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]

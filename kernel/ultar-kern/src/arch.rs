@@ -452,6 +452,7 @@ pub unsafe fn hwp_an() {
     // = performance (only where CPUID reports that field: bit 10)
     crate::paging::wrmsr(IA32_HWP_REQUEST, lowest | (highest << 8));
     HWP_MAX.fetch_max(highest, Ordering::Relaxed);
+    crate::takt::begins(l6);
 }
 
 /// gesetzte Prozessor-Schutzbits (für Anzeige und /proc/ultar/sicherheit)

@@ -14,7 +14,9 @@ use ultar_i18n::Translator;
 use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
-use ultar_ui::tokens::{size, ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{size, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Brick, BrickKind, Button, ButtonVariant, Icon, IconButton, Label, RadioGroup, Slider,
@@ -321,6 +323,11 @@ fn modes_page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError>
     let group = RadioGroup::new(Label::key("desk.qs.power_mode"), options).selected(current);
     let id = view.ui.add(card, group)?;
     view.mark(id, Target::PowerModeChoice(d.values.power));
+    if d.values.saves_itself() {
+        let why = Text::new(Label::key("desk.power.saves_itself.why"));
+        let why = why.spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap));
+        view.ui.add(card, why.color(ColorRole::TextMuted))?;
+    }
     if !d.presence.settings {
         // The modes are shown; choosing one needs the settings service.
         view.ui
@@ -362,6 +369,30 @@ mod tests {
         let view = tiles(&d);
         let node = view.node(&Target::AccessSettings).expect("button");
         assert!(view.ui.is_disabled(node));
+    }
+
+    /// At a low battery the device saves by itself (`power.state`): the tile and the page say so,
+    /// the person's choice stays marked.
+    #[test]
+    fn the_energy_tile_says_when_the_device_saves_by_itself() {
+        let mut d = Desktop::new(Lang::En);
+        d.presence.settings = true;
+        d.values.saving = true;
+        let look = Look::new(Lang::En, ThemeKind::Dark);
+        let tr = crate::i18n::translator(Lang::En).unwrap();
+        let says = |d: &Desktop, key: &str| {
+            let size = Size::new(420.0, 760.0);
+            let (mut view, _) = build(d, QuickPage::PowerModes, look, size, &tr).unwrap();
+            let wanted = Label::key(key);
+            let tree = view.ui.a11y_tree();
+            tree.iter().any(|n| n.name.as_ref() == Some(&wanted))
+        };
+        let why = "desk.power.saves_itself.why";
+        assert!(d.values.saves_itself() && says(&d, why));
+        d.values.power = PowerMode::Saver;
+        assert!(!d.values.saves_itself() && !says(&d, why), "the person chose to save");
+        (d.values.power, d.values.saving) = (PowerMode::Balanced, false);
+        assert!(!says(&d, why));
     }
 
     #[test]

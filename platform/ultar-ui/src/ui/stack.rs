@@ -36,8 +36,8 @@ pub(super) fn measure_stack(
     Size::new(width.min(avail.max(0.0)), h + flex.padding.block_sum())
 }
 
-/// Inline offset of a child of width `w` in the stack's box.
-fn main_offset(align: MainAlign, free: f32) -> f32 {
+/// Inline offset of what leaves `free` points in its box.
+pub(super) fn main_offset(align: MainAlign, free: f32) -> f32 {
     match align {
         MainAlign::Start | MainAlign::SpaceBetween => 0.0,
         MainAlign::Center => free / 2.0,

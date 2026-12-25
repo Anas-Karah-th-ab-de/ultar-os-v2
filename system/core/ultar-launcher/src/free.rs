@@ -108,6 +108,8 @@ pub(crate) struct Removal {
     device: u64,
     left: usize,
     bytes: u64,
+    /// Only files last written before then go (seconds since 1970).
+    before: Option<u64>,
 }
 
 impl Removal {
@@ -117,12 +119,25 @@ impl Removal {
             device: root.device,
             left,
             bytes: 0,
+            before: None,
         }
+    }
+
+    /// Leaves every file that was written at `cutoff` or later (seconds since 1970) where it
+    /// is, and the folders that hold one.
+    pub(crate) fn written_before(self, cutoff: u64) -> Self {
+        let before = Some(cutoff);
+        Self { before, ..self }
     }
 
     /// Removes the directory `name` of `root` with everything in it; `true`: it is gone.
     pub(crate) fn named(&mut self, root: &Root, name: &str) -> bool {
         c_name(name).is_some_and(|name| self.tree(&root.fd, &name, 0))
+    }
+
+    /// Removes the entry `name` of `root`, whatever it is; `true`: it is gone.
+    pub(crate) fn any(&mut self, root: &Root, name: &str) -> bool {
+        c_name(name).is_some_and(|name| self.entry(&root.fd, &name, 0))
     }
 
     /// The bytes of the files removed so far.
@@ -170,6 +185,10 @@ impl Removal {
         let kind = FileType::from_raw_mode(stat.st_mode);
         if kind == FileType::Directory {
             return self.tree(dir, name, depth + 1);
+        }
+        let written = u64::try_from(stat.st_mtime).unwrap_or(u64::MAX);
+        if self.before.is_some_and(|cutoff| written >= cutoff) {
+            return false;
         }
         let gone = unlinkat(dir, name, AtFlags::empty()).is_ok();
         if gone && kind == FileType::RegularFile {

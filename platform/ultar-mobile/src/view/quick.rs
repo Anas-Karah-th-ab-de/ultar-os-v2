@@ -64,13 +64,13 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
     )?;
     let col = b.flex(row, Flex::column(), Sizing::grow(1))?;
     if let Some(now) = m.now {
+        let tr = b.ui.translator().clone();
         let spec = TextSpec::title(TypeSize::S28).weight(Weight::Bold);
         b.add(
             col,
-            Text::new(Label::data(&now.clock())).spec(spec),
+            Text::new(Label::data(&now.clock(&tr))).spec(spec),
             Sizing::AUTO,
         )?;
-        let tr = b.ui.translator().clone();
         b.add(col, small(Label::data(&now.date_line(&tr))), Sizing::AUTO)?;
     }
     let end = b.flex(row, Flex::row().gap(Space::S4), Sizing::AUTO)?;
