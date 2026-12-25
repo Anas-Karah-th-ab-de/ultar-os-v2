@@ -31,6 +31,8 @@ nachahmen, bedienen oder mitlesen.
 - Jede Fläche hat Zustände für leer, lädt, Inhalt, Fehler, kein Recht und offline.
 - Arabisch von rechts nach links ist der erste Testfall.
 - Ein Schalter, der nichts bewirkt, wird nicht angeboten.
+- Ein Fenster kommt nur mit dem Zeichen der Person nach vorn (Klick, Taste, oder die Hülle bürgt mit `shell.sign`). Ohne Zeichen geht es
+  hinter dem benutzten auf, und die Leiste trägt einen goldenen Punkt an der App; ist kein Fenster in Gebrauch, bekommt es die Tastatur.
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 
 ## Entwurf und Umsetzung abgleichen
