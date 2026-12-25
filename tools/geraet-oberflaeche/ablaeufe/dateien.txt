@@ -253,6 +253,9 @@ root? GERAET-TEXT: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text
 root? gekoppelt|Pruefhandy :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
 oeffne files://documents/Dateiprobe
 warte 5-Freigeben :: 30
+# (im großen Fenster steht die ganze Leiste an der Seite da)
+taste super+hoch
+pause 1
 rechts 5-Freigeben
 klick Freigeben für
 pause 1
@@ -275,6 +278,8 @@ root? ^leer$ :: f=$(find /data/ultar -name shares -type f | head -n 1); grep -q 
 root! ls -d /data/ultar/appdata/foreign.*
 oeffne files://documents/Dateiprobe/5-Freigeben
 warte liste.txt :: 30
+taste super+hoch
+pause 1
 rechts liste.txt
 klick Freigeben für
 pause 1
