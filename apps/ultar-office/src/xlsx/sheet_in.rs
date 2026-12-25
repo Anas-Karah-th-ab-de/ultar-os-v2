@@ -41,6 +41,15 @@ impl Room {
     }
 }
 
+/// What the text that comes next belongs to.
+#[derive(Clone, Copy, PartialEq)]
+enum Inside {
+    Nothing,
+    /// The value of the cell (`<v>`) or its text (`<t>`).
+    Value,
+    Formula,
+}
+
 /// The state while the events of one sheet go by.
 struct SheetReader<'a> {
     sh: Sheet,
@@ -56,9 +65,7 @@ struct SheetReader<'a> {
     shared: Option<u32>,
     /// The shared formulas so far: the cell that spells one out, and its text.
     shares: HashMap<u32, ((u32, u32), String)>,
-    in_v: bool,
-    in_f: bool,
-    in_is_t: bool,
+    inside: Inside,
     next_col: u32,
     row_no: u32,
     style_idx: Option<u32>,
@@ -123,27 +130,28 @@ impl SheetReader<'_> {
             }
             b"pane" if attr(e, b"state").as_deref() == Some("frozen") => self.pane(e),
             b"c" => self.cell(e, empty),
-            b"v" if !empty => self.in_v = true,
+            b"v" | b"t" if !empty => self.inside = Inside::Value,
             b"f" => {
-                self.in_f = !empty;
+                self.inside = if empty {
+                    Inside::Nothing
+                } else {
+                    Inside::Formula
+                };
                 self.formula = Some(String::new());
                 let shared = attr(e, b"t").as_deref() == Some("shared");
                 let number = attr(e, b"si").and_then(|v| v.parse().ok());
                 self.shared = number.filter(|_| shared);
             }
-            b"t" if !empty => self.in_is_t = true,
             b"col" => self.cols(e),
             _ => {}
         }
     }
 
     fn text(&mut self, s: &str) {
-        if self.in_v || self.in_is_t {
-            self.val.push_str(s);
-        } else if self.in_f {
-            if let Some(f) = self.formula.as_mut() {
-                f.push_str(s);
-            }
+        match (self.inside, self.formula.as_mut()) {
+            (Inside::Value, _) => self.val.push_str(s),
+            (Inside::Formula, Some(formula)) => formula.push_str(s),
+            _ => {}
         }
     }
 
@@ -224,9 +232,7 @@ impl SheetReader<'_> {
 
     fn close(&mut self, name: &[u8]) -> Result<(), String> {
         match name {
-            b"v" => self.in_v = false,
-            b"f" => self.in_f = false,
-            b"t" => self.in_is_t = false,
+            b"v" | b"t" | b"f" => self.inside = Inside::Nothing,
             b"row" => self.row_no += 1,
             b"c" => return self.end_cell(),
             _ => {}
@@ -252,9 +258,7 @@ pub(super) fn read_sheet(
         formula: None,
         shared: None,
         shares: HashMap::new(),
-        in_v: false,
-        in_f: false,
-        in_is_t: false,
+        inside: Inside::Nothing,
         next_col: 0,
         row_no: 0,
         style_idx: None,
