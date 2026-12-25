@@ -40,6 +40,21 @@ pause 1
 foto rechtsklick
 da Hintergrund ändern
 esp BT K esc
+== klick Getrennt und mit einem Klick wieder verbunden
+anmelden
+esp BT AN
+app settings settings://bluetooth
+warte zum Verbinden klicken :: 30
+klick Ultar-Pruef-Funk
+warte zum Trennen klicken :: 30
+esp BT STAND
+foto verbunden
+klick Ultar-Pruef-Funk
+warte zum Verbinden klicken :: 30
+pause 15
+da zum Verbinden klicken
+klick Ultar-Pruef-Funk
+warte zum Trennen klicken :: 30
 == weg Ausgeschaltet, wieder an: verbindet sich von selbst; ohne Abschied verstummt: ebenso
 anmelden
 app settings settings://bluetooth
