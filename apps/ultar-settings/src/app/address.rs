@@ -7,6 +7,7 @@ use crate::action::Act;
 use crate::error::AppError;
 use crate::state::SubPage;
 use crate::update::{self, Outcome};
+use ultar_bus::messages::net::NetCode;
 
 impl App {
     /// Takes a pairing the camera read from a QR code (the launcher's `ULTAR_OPEN_URI`): the
@@ -24,8 +25,22 @@ impl App {
         self.apply(out)
     }
 
+    /// Takes a Wi-Fi network the camera read from a QR code: the dialog asks the person, nothing
+    /// is joined before the yes. The password goes straight into the dialog's field; the state
+    /// never holds it.
+    pub fn offer_network(&mut self, net: &NetCode) -> Result<(), AppError> {
+        let out = update::offer_network(&mut self.state, net);
+        let asked = out.dialog;
+        self.apply(out)?;
+        let field = self.view.dialog_fields.last().copied();
+        if let Some(field) = field.filter(|_| asked && !net.password.is_empty()) {
+            let _ = self.ui.set_text(field, net.password.expose());
+        }
+        Ok(())
+    }
+
     /// An address asked for while the window is open (`launcher.opening`): its page, and a pairing
-    /// it names. An address without a known page changes nothing.
+    /// or a network it names. An address without a known page changes nothing.
     pub fn open_address(&mut self, uri: Option<&str>) -> Result<(), AppError> {
         let Some((uri, area)) = uri.and_then(|u| Some((u, crate::areas::area_of_uri(u)?))) else {
             return Ok(());
@@ -42,6 +57,9 @@ impl App {
         };
         self.apply(out)?;
         self.open_page(update::pages::of_uri(uri))?;
+        if let Some(net) = NetCode::from_link(uri) {
+            return self.offer_network(&net);
+        }
         match ultar_bus::messages::mesh::PairJoin::from_link(uri) {
             Some(join) => self.offer_pairing(join),
             None => Ok(()),
