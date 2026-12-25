@@ -24,10 +24,10 @@ da =An
 foto an
 root? true :: usettings get assistant.act
 == 11.24a Erste Frage nach dem Einschalten: das Laden zählt nicht als Denkzeit
-root! usettings set assistant.enabled true && usettings set assistant.act true
+root! usettings set assistant.enabled false; sleep 3; usettings set assistant.enabled true && usettings set assistant.act true
 frage Was kannst du? :: 1500
 foto antwort
-lies
+lies bild
 fehlt diesmal nicht geantwortet
 helfer? agent\.audit\.request.*brain=local
 == dateien Dokumente, Übungsziel, Gewohnheit
@@ -36,7 +36,7 @@ root? FEHLER GESAMT: 0 :: sh /data/ultar/entwickler-heim/geraet/geraet-helfer.sh
 == 5.3c Betrag und Seite aus einer Rechnung, mit Quelle
 frage Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?
 foto antwort
-lies
+lies bild
 da 129,50
 da Quellen
 helfer? tool=(file_read|file_search|find_documents|office_read) .*outcome=done

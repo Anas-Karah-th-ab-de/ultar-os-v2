@@ -22,7 +22,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
                          danach steht {name} in jedem Schritt dafür, auch auf dem anderen Gerät
   esp <befehl>           Prüfgerät (tools/bios-fern: USB-Kamera, Tastatur, Maus, Bluetooth) am bedienenden PC: `esp U 1`, `esp BT T hallo`;
                          `esp J <bild>` legt ein Bild vor seine Linse (neben dem Ablauf oder ein `foto` dieses Laufs)
-  frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s)
+  frage <text> [:: s]    den Helfer fragen (Super+H) und warten, bis er fertig ist oder das System fragt (900 s); das Blatt bleibt offen
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: tool=… outcome=…) müssen passen; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
@@ -188,10 +188,14 @@ def neu():
     root("for a in $(ulaunch list | awk '$5 != \"service\" && $6 == \"running\" {print $1}'); do ulaunch stop $a; done; true"); bef("taste esc"); time.sleep(0.6)
 def frage(r):
     t, _, s = r.partition(" :: "); ende = time.time() + float(s or 900)
-    bef("taste esc"); time.sleep(0.4); root("date +%s000 > /tmp/frage-seit"); bef("taste super+h"); warte("Was ist auf dem Bildschirm", 25)
+    root("date +%s000 > /tmp/frage-seit")
+    for v in range(4):   # Super+H schließt ein offenes Blatt, Esc hält eine laufende Anfrage an: nur öffnen, wenn keines da ist
+        if funde("Was ist auf dem Bildschirm", tesseract_zeilen(foto(None))): break
+        bef("taste super+h"); time.sleep(1.5)
+    else: raise Fehler("das Blatt des Helfers geht nicht auf")
     bef("text " + t); time.sleep(0.3); bef("taste enter"); time.sleep(2.5); beginn = time.time()
     while True:
-        zl = zeilen()
+        zl = tesseract_zeilen(foto(None))   # die Texterkennung des Geräts lässt die Blätter der Hülle aus
         if not any(funde(p, zl) for p in ("Denkt nach", "Sprachmodell wird geladen")): return time.time() - beginn
         if time.time() > ende: raise Fehler(f"der Helfer denkt noch nach {s or 900} s")
         time.sleep(1)
@@ -252,7 +256,7 @@ def lauf(datei, marken):
                 o = schritte().strip(); gut = bool(re.search(r, o)) == (w == "helfer?")
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:200] for l in o.splitlines()[-12:]))
                 if not gut: erg[ab] = "FEHLER"
-            elif w == "lies": sag("\n".join("      " + l[4] for l in zeilen()))
+            elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))
             elif w == "neu": neu()
             elif w == "esp": esp(r, os.path.dirname(os.path.abspath(datei)))
             elif w == "lege": lege(r); sag(f"   lege {r}")
