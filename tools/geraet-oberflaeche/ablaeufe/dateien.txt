@@ -193,17 +193,20 @@ warte Diese Art kennt kein Kennwort :: 10
 klick =Packen #-1
 warte Das Archiv wurde erstellt :: 120
 foto gepackt
+# (es entpackt eines nach dem anderen: Solange eines läuft, tut ein zweiter Doppelklick nichts)
 doppelklick reise-zip.zip
-root? ^da$ :: for i in $(seq 90); do [ -d /data/ultar/areas/documents/Dateiprobe/4-Packen/reise-zip/Reise ] && echo da && break; sleep 1; done
+warte in einen neuen Ordner entpackt :: 120
+weg in einen neuen Ordner entpackt :: 30
 doppelklick reise-tar.tar.zst
-root? ^da$ :: for i in $(seq 90); do [ -d /data/ultar/areas/documents/Dateiprobe/4-Packen/reise-tar/Reise ] && echo da && break; sleep 1; done
+warte in einen neuen Ordner entpackt :: 120
+weg in einen neuen Ordner entpackt :: 30
 doppelklick reise-sieben.7z.001
 warte Kennwort des Archivs :: 30
 text Birne-Regal-7
 foto kennwort
 taste enter
-root? ^da$ :: for i in $(seq 90); do [ -d /data/ultar/areas/documents/Dateiprobe/4-Packen/reise-sieben/Reise ] && echo da && break; sleep 1; done
-root? GERAET-DATEIEN: ALLES OK :: sleep 5; sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8b
+warte in einen neuen Ordner entpackt :: 300
+root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8b
 foto entpackt
 
 == 5.2b Text aus einem Foto („Text scannen“ in Dateien) und aus einer eingescannten Seite („Text erkennen“ im PDF-Leser)
