@@ -86,6 +86,21 @@ mit einem Schlüssel und Fernsteuerung; Aufträge laufen dabei als root. Danach 
 Handgriffe am Schreibtisch fährt `tools/geraet-oberflaeche/bedienen.py` nach einer Liste (`ablaeufe/*.txt`): Es klickt nach Text, den die
 Texterkennung des Geräts liest, tippt und urteilt je Schritt. Dieselbe Liste läuft vorher in einer VM mit dem Gerätepaket.
 
+Fehlt am Gerät eine Kamera, eine Bluetooth-Tastatur oder die Hand für das Firmware-Menü, springt ein selbst gebautes Prüfgerät ein, ein ESP32-S3
+(`tools/bios-fern/pruefgeraet`). Sein USB steckt im Gerät, seine serielle Leitung am PC, der es mit `tools/bios-fern/esp.ps1` steuert; im Ablauf heißt
+der Schritt `esp <befehl>`. Fertige Abläufe: `kamera.txt`, `bluetooth.txt`.
+
+| Befehl | Wirkung |
+|---|---|
+| `T <text>`, `K <taste+taste>`, `M <dx> <dy>`, `C`, `D`, `W`, `P` | tippen, Tasten, Maus, Rad (US-Belegung); `P` antwortet nur |
+| `U 0`, `U 1`, `U 2` | am USB: nur Tastatur und Maus; dazu eine Kamera mit Mikrofon (MJPEG); dieselbe nur mit unkomprimierten Bildern |
+| `J <bild.jpg>`, `J 0` | Bild vor die Linse (`tools/bios-fern/bild.py` macht es aus Text, Ziffern oder einem Foto); Testbild mit laufender Nummer |
+| `BT AN`, `BT AUS`, `BT WEG` | LE-Tastatur mit Maus: an, aus, ohne Abschied verstummt |
+| `BT ART tastatur\|einfach`, `BT PIN <zahl>`, `BT VERGISS`, `BT STAND`, `BT T …` | koppeln mit Zahl oder nur mit Rückfrage; Kopplungen löschen; Stand; tippen wie oben |
+
+`pruefgeraet/bauen.sh` baut die Firmware mit ESP-IDF 5.5, `esptool` spielt sie auf. Einstellung und Kopplungen überstehen einen Neustart. Kennwörter
+tippt das Prüfgerät nicht.
+
 ## Vertiefung im Archiv
 
 [A/B-Start und Formate](../archiv/integration/boot-ab.md) · [Secure Boot](../archiv/integration/secure-boot.md) ·

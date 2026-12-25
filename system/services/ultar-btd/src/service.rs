@@ -232,14 +232,11 @@ impl BtService {
                     PairPhase::Failed
                 };
                 self.pairing = Some(Pairing { id, phase });
-                bus.log(Record::new(
-                    Level::Info,
-                    if reason == 0 {
-                        "btd.paired"
-                    } else {
-                        "btd.pair_failed"
-                    },
-                ));
+                bus.log(match reason {
+                    0 => Record::new(Level::Info, "btd.paired"),
+                    _ => Record::new(Level::Info, "btd.pair_failed")
+                        .count("reason", u64::from(reason)),
+                });
             }
         }
         for q in questions {
