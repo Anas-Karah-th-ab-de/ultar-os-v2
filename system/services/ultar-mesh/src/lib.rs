@@ -15,6 +15,7 @@
 
 mod acting;
 pub mod activities;
+mod announce;
 mod apps;
 pub mod arrived;
 pub mod audio_link;
