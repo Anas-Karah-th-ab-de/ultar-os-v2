@@ -135,7 +135,7 @@ fn rust_fields(structure: &str) -> Vec<String> {
 #[test]
 fn the_c_layer_and_its_rust_declarations_agree() {
     let (c, rust) = (c_functions(), rust_functions());
-    assert_eq!(c.len(), 30, "every function of the header was read: {c:#?}");
+    assert_eq!(c.len(), 32, "every function of the header was read: {c:#?}");
     assert_eq!(c, rust);
     for structure in ["UwEvent", "UwConfig", "UwFrame"] {
         let fields = c_fields(structure);
@@ -179,5 +179,5 @@ fn the_event_kinds_have_the_numbers_of_the_c_layer() {
     let c = c_kinds();
     assert_eq!(c.first(), Some(&("NONE".to_string(), 0)), "0 is no event");
     assert_eq!(c[1..], rust_kinds());
-    assert_eq!(c.len(), 19);
+    assert_eq!(c.len(), 20);
 }

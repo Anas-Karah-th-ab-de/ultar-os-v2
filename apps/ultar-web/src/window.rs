@@ -404,7 +404,7 @@ impl Surface {
         let mut timeout = wakes.min().map_or(IDLE, |w| w.min(IDLE));
         // the system dialog's answer comes on a thread of its own: look for it often while the
         // person is asked (OFFEN-PLAN 7.11)
-        if browser.asking().is_some() {
+        if browser.waits() {
             timeout = timeout.min(ASKING);
         }
         let spec = Timespec {

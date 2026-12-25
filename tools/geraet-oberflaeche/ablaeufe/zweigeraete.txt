@@ -143,7 +143,9 @@ warte Reiseplan :: 60
 rechts Reiseplan
 klick Freigeben für
 pause 1
-klick =Arbeitsplatz #-1
+# (der erste Eintrag im Untermenü; „arbeitsplatz“ steht auch in der Seitenleiste)
+taste runter
+taste enter
 pause 2
 foto b-freigegeben
 ziel a
@@ -163,7 +165,9 @@ ziel b
 rechts Reiseplan
 klick Freigeben für
 pause 1
-klick =Arbeitsplatz #-1
+# (der erste Eintrag im Untermenü; „arbeitsplatz“ steht auch in der Seitenleiste)
+taste runter
+taste enter
 pause 2
 ziel a
 neu
@@ -312,6 +316,11 @@ app settings settings://mesh
 warte Ende-zu-Ende :: 60
 taste super+hoch
 pause 1
+# (steht „Anrufe“ noch von einem abgebrochenen Lauf da, erst wieder aus)
+wenn Anrufe :: klick Ende-zu-Ende @0,-40
+wenn Was dieses Gerät darf :: klick Anrufe und Ton >0.9615
+wenn Was dieses Gerät darf :: klick Zurück zum Verbund
+pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
 klick Anrufe und Ton >0.9615
@@ -321,6 +330,10 @@ ziel b
 app settings settings://mesh
 warte Ende-zu-Ende :: 60
 taste super+hoch
+pause 1
+wenn Anrufe :: klick Ende-zu-Ende @0,-40
+wenn Was dieses Gerät darf :: klick Anrufe und Ton >0.9615
+wenn Was dieses Gerät darf :: klick Zurück zum Verbund
 pause 1
 klick Ende-zu-Ende @0,-40
 warte Was dieses Gerät darf :: 20
@@ -340,7 +353,8 @@ warte Im Gespräch mit Samer :: 20
 da Der Ton läuft über Arbeitsplatz
 pause 5
 foto b-gespraech
-klick =Auflegen
+# (rechts neben „Stumm“ steht „Auflegen“, neben „Annehmen“ steht „Ablehnen“)
+klick =Stumm @103,0
 weg Im Gespräch mit Samer :: 20
 ziel a
 # (gehoert: Rahmen von 20 ms aus dem Mikrofon von b; aus der Leitung kam die Melodie)
@@ -359,7 +373,7 @@ root? aufgelegt hier :: tail -1 /tmp/anruf.log
 root (/data/ultar/entwickler-heim/leitung/anrufleitung /run/ultar/bus/calld.sock Samer 6 > /tmp/anruf.log 2>&1 < /dev/null &)
 ziel b
 warte Eingehender Anruf von Samer :: 30
-klick Annehmen #-1 @-135,0
+klick Annehmen #-1 @119,0
 weg Eingehender Anruf von Samer :: 15
 ziel a
 root? abgelehnt :: sleep 1; tail -1 /tmp/anruf.log

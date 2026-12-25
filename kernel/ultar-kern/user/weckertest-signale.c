@@ -93,6 +93,15 @@ static void *catcher(void *set) {
     return (void *)(long)(sigwait(set, &s) == 0 ? s : -1);
 }
 
+/* blocks a signal that the others let through, then takes it */
+static void *own_signal(void *ready) {
+    sigset_t set;
+    sigemptyset(&set), sigaddset(&set, SIGUSR2);
+    pthread_sigmask(SIG_BLOCK, &set, NULL);
+    pthread_barrier_wait(ready);
+    return catcher(&set);
+}
+
 /* A thread takes the signals it blocks itself (sigwait and its relatives): ART, the runtime of Android apps, keeps one
  * for it and ended at its start with "sigwait failed" (OFFEN-PLAN 3.1, 25.12.2026). */
 void signals_taken(void (*check)(const char *, int)) {
@@ -123,6 +132,13 @@ void signals_taken(void (*check)(const char *, int)) {
     kill(getpid(), SIGQUIT);
     pthread_join(t, &got);
     check("sigwait in einem Faden: das Signal an den Prozess", (long)got == SIGQUIT);
+    pthread_barrier_t ready;
+    pthread_barrier_init(&ready, NULL, 2);
+    pthread_create(&t, NULL, own_signal, &ready);
+    pthread_barrier_wait(&ready);
+    pthread_kill(t, SIGUSR2);
+    pthread_join(t, &got);
+    check("sigwait: ein Signal an den Faden, der es sperrt; die anderen lassen es durch", (long)got == SIGUSR2);
     sigaction(SIGALRM, &sa, NULL);
     rang = 0;
     alarm(1);

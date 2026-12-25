@@ -294,6 +294,7 @@ dialog.permission.notifications = Benachrichtigungen
 dialog.permission.phone = Telefon
 dialog.permission.screen_share = Bildschirm teilen
 dialog.permission.site = Die Seite {arg0} fragt danach. Die Entscheidung gilt nur für diese Seite im Browser.
+dialog.permission.local_site = Der Browser möchte {arg0} in deinem Heimnetz öffnen. „Einmal erlauben“ gilt, bis du den Browser schließt. Seiten aus dem Internet erreichen dein Heimnetz auch danach nicht.
 dialog.permission.text = Die App bittet um diese Berechtigung. Sie lässt sich später in den Einstellungen ändern.
 dialog.permission.title = „{app}“ {what} verwenden lassen?
 dialog.system = System

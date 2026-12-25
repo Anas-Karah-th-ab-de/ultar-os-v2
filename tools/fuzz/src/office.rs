@@ -24,6 +24,8 @@ const FILE: u8 = 2;
 /// Most parts of a package, and most formulas worked out in a sheet.
 const PARTS: usize = 64;
 const FORMULAS: usize = 50;
+/// Largest part of a seed: hundreds of styles nobody uses would only be carried along.
+const LARGEST: usize = 32 << 10;
 /// A day of 2026, for `TODAY()`.
 const NOW: f64 = 46_381.5;
 
@@ -103,7 +105,8 @@ fn taken_apart(kind: u8, file: &[u8]) -> Vec<u8> {
         let Ok(mut part) = zip.by_index(i) else {
             continue;
         };
-        if part.read_to_end(&mut content).is_err() || std::str::from_utf8(&content).is_err() {
+        let read = part.read_to_end(&mut content).is_ok() && content.len() <= LARGEST;
+        if !read || std::str::from_utf8(&content).is_err() {
             continue;
         }
         let Ok(name) = part.name() else {

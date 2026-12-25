@@ -15,7 +15,9 @@ use ultar_bus::{Broker, Client, ClientOptions, Identity, Policy, TokenIdentity};
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::{BusDrives, Drives};
 use ultar_i18n::Lang;
+use ultar_ui::event::{Event, PointerButton};
 use ultar_ui::widgets::Label;
+use ultar_ui::Point;
 
 /// The keys of the texts in the window.
 fn says(app: &mut DisksApp, wanted: &str) -> bool {
@@ -45,6 +47,33 @@ fn the_window_goes_on_while_the_drives_are_measured() {
     assert_eq!(fake.borrow().measured.0, 3);
     app.poll().unwrap();
     assert!(!app.waits() && !app.poll().unwrap(), "and nothing more");
+}
+
+/// As after "Mount": the name of the stick comes a moment later, and the person presses
+/// "Eject" already. The click counts; the name is shown once the button is let go.
+#[test]
+fn a_click_counts_although_the_service_tells_something_meanwhile() {
+    let (mut app, fake) = open(Lang::En, WIDE);
+    app.ui.layout();
+    let eject = app.button(&Target::Eject("sdb1".into())).unwrap();
+    let r = app.ui.rect(eject).unwrap();
+    let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    let button = PointerButton::Primary;
+    let does = |app: &mut DisksApp, event| {
+        let actions = app.ui.handle(event).actions;
+        app.actions(actions).unwrap();
+    };
+    does(&mut app, Event::PointerMove { pos });
+    does(&mut app, Event::PointerDown { pos, button });
+    let told = vec![drive("sdb1", "PHOTOS", false)];
+    fake.borrow_mut().states.push_back(state(told, vec![]));
+    assert!(!app.poll().unwrap(), "not while the button is held");
+    app.refresh().unwrap();
+    assert_eq!(app.drives()[0].label, "STICK");
+    does(&mut app, Event::PointerUp { pos, button });
+    assert_eq!(fake.borrow().ejected, ["sdb1"], "the click counts");
+    assert!(app.poll().unwrap(), "what was told is not lost");
+    assert_eq!(app.drives()[0].label, "PHOTOS");
 }
 
 #[test]

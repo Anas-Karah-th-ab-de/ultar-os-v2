@@ -36,12 +36,14 @@ const RING_SIZE: u16 = 16;
 const POLL_EVERY_US: u64 = 20_000;
 /// Opt-in file on the start partition (FAT path).
 const FAT_PATH: &str = "ultar/usb4";
-/// Look for the opt-in file this long after start (ms).
+/// Look for the opt-in file at most this often (ms), and for this long after the start.
+const OPTIN_EVERY_MS: u64 = 500;
 const OPTIN_WINDOW_MS: u64 = 60_000;
 
 static DOMAINS: Mutex<Vec<Domain>> = Mutex::new(Vec::new());
 static LAST_POLL: AtomicU64 = AtomicU64::new(0);
 static OPTIN_DONE: AtomicBool = AtomicBool::new(false);
+static NEXT_OPTIN: AtomicU64 = AtomicU64::new(0);
 /// Domains are to run ([`start`], [`stop`]): one that is bound later starts at once.
 static WANTED: AtomicBool = AtomicBool::new(false);
 
@@ -367,19 +369,25 @@ pub fn poll() {
     super::usb4_consent::poll(&mut doms);
 }
 
+/// Starts the domains when the start partition says so. The look reads two folders from the disk, and it runs in the
+/// timer interrupt of the first processor and in every call on a socket: only now and then, and never behind somebody
+/// who has a file or a disk. Until 25.12.2026 it came every 20 ms for the first minute, on every machine: keys, pointer
+/// and network stood still for each piece of a large file that was loaded meanwhile.
 fn optin() {
-    if OPTIN_DONE.load(Ordering::Relaxed) {
+    let now = crate::arch::uptime_ms();
+    if OPTIN_DONE.load(Ordering::Relaxed) || now < NEXT_OPTIN.load(Ordering::Relaxed) {
         return;
     }
-    if crate::arch::uptime_ms() > OPTIN_WINDOW_MS {
-        OPTIN_DONE.store(true, Ordering::Relaxed);
+    NEXT_OPTIN.store(now + OPTIN_EVERY_MS, Ordering::Relaxed);
+    if !crate::fs::at_rest() {
         return;
     }
-    let Some(b) = crate::fs::fat_read_any(FAT_PATH) else {
+    let found = crate::fs::fat_read_any(FAT_PATH);
+    if found.is_none() && now <= OPTIN_WINDOW_MS {
         return;
-    };
+    }
     OPTIN_DONE.store(true, Ordering::Relaxed);
-    if b.split(|c| c.is_ascii_whitespace()).find(|w| !w.is_empty()) == Some(b"on") {
+    if found.unwrap_or_default().split(|c| c.is_ascii_whitespace()).find(|w| !w.is_empty()) == Some(b"on") {
         for l in start() {
             kprintln!("[usb4] start (opt-in): {l}");
         }

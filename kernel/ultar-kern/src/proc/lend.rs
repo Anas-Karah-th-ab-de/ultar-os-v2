@@ -128,7 +128,8 @@ fn set_fields(v: &[u64; 11]) {
 enum Step {
     /// The thread ran on this core.
     Ran,
-    /// It runs on another core, or the process table is busy: look again at once.
+    /// It runs on another core, or has to (this one cannot be lent now), or the process table is busy: look
+    /// again at once.
     Elsewhere,
     /// It waits (for its device): nothing to do until something happens.
     Blocked,
@@ -342,7 +343,7 @@ fn step(pid: u64, end: u64) -> Step {
         };
         // the waiting thread's mark is put aside; the driver's is taken as the scheduler takes it
         let mark = crate::paging::mark::park();
-        if !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
+        if mark.waits() || !ps[i].g.space.as_ref().map(crate::paging::mark::try_take).unwrap_or(false) {
             crate::paging::mark::unpark(mark);
             return Step::Elsewhere;
         }

@@ -23,6 +23,14 @@ impl Pages {
         }
     }
 
+    /// The pages of a gate that leads to one address in the home network ([`super::home`]).
+    pub fn of_home(tr: &Translator) -> Pages {
+        Pages {
+            local: page(tr, "web.refused.outside"),
+            ..Pages::new(tr)
+        }
+    }
+
     /// What is said for `refusal`.
     pub(super) fn of(&self, refusal: &Refusal) -> &str {
         match refusal {
