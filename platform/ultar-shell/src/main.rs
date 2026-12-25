@@ -486,13 +486,6 @@ fn main() {
         }
         return;
     }
-    // Ton für den Ultar-Verbund (Mithören/Durchsage): 16 kHz, Mono, 16 Bit, roh über stdout/stdin
-    if a.len() == 2 && a[1] == "--mic-roh" {
-        std::process::exit(mic::roh_cli());
-    }
-    if a.len() == 2 && a[1] == "--ton-roh" {
-        std::process::exit(audio::roh_cli());
-    }
     if a.len() == 2 && a[1] == "--beep" {
         std::process::exit(audio::test_cli());
     }
@@ -503,7 +496,7 @@ fn main() {
         return;
     }
     let t0 = Instant::now();
-    // --virtuell [BxH]: ohne Anzeigegerät zeichnen (Gerät ohne Bildschirm, bedient über den Ultar-Verbund)
+    // --virtuell [BxH]: ohne Anzeigegerät zeichnen (Gerät ohne Bildschirm)
     let virtuell = a
         .iter()
         .position(|x| x == "--virtuell")
@@ -517,7 +510,7 @@ fn main() {
             match display::Display::open() {
                 Ok(d) => break d,
                 Err(e) if t0.elapsed() > Duration::from_secs(15) => {
-                    // kein Bildschirm: virtuell weiterlaufen – das Gerät bleibt über den Verbund sicht- und bedienbar
+                    // kein Bildschirm: virtuell weiterlaufen, bis eines da ist
                     eprintln!("ultar-shell: kein Bildschirm ({e}) – virtueller Bildschirm");
                     let (w, h) = fern::virtuell_groesse(None);
                     break display::Display::virtuell(w, h);
@@ -527,7 +520,6 @@ fn main() {
         },
     };
     let mut naechste_suche = Instant::now() + Duration::from_secs(30);
-    let mut geste = fern::Geste::default();
     println!("ultar-shell: {} {}x{}", disp.name, disp.w, disp.h);
 
     let (tx, rx) = std::sync::mpsc::channel();
@@ -684,7 +676,7 @@ fn main() {
         };
         let mut evs = input.wait(wait_ms.min(60_000) as u16, rfd.as_fd());
         alive();
-        // Fernbedienung (Ultar-Verbund): Eingaben kommen logisch 0..1 → in physische Lage umrechnen
+        // Fernbedienung (`fern.rs`): Eingaben kommen logisch 0..1 → in physische Lage umrechnen
         for e in fern::eingaben() {
             let phys = |u: f32, v: f32| match rot {
                 90 => (1.0 - v, u),
@@ -726,8 +718,6 @@ fn main() {
                 }
                 fern::Steuer::Oeffne(n, l) => app.remote_open(&n, l.as_deref()),
                 fern::Steuer::Helfer(t) => app.remote_helfer(t),
-                fern::Steuer::Datei(p) => app.remote_datei(p),
-                fern::Steuer::Browser(u) => app.launch = Some(u),
             }
             redraw = true;
         }
@@ -770,36 +760,11 @@ fn main() {
             redraw = true;
         }
 
-        if !evs.is_empty() {
-            fern::bedient();
-        }
         let mut i = 0;
         while i < evs.len() {
             let ev = evs[i];
             i += 1;
             last_input = Instant::now();
-            // Weitergeben-Geste (lange halten, dann nach oben wischen): Datei/App an ein anderes Gerät
-            if !asleep {
-                let logisch = match ev {
-                    Ev::Down(u, v) => {
-                        let (x, y) = map(u, v);
-                        Ev::Down(x / lw as f32, y / lh as f32)
-                    }
-                    Ev::Move(u, v) => {
-                        let (x, y) = map(u, v);
-                        Ev::Move(x / lw as f32, y / lh as f32)
-                    }
-                    x => x,
-                };
-                if geste.ereignis(&logisch) {
-                    ptr = Ptr::default();
-                    app.weitergeben_oeffnen();
-                    redraw = true;
-                }
-                if geste.ausgeloest && matches!(ev, Ev::Move(..) | Ev::Up) {
-                    continue; // Rest dieser Berührung gehört der Geste
-                }
-            }
             if asleep {
                 // erste Berührung weckt nur auf
                 if !matches!(ev, Ev::Down(..) | Ev::Move(..)) {

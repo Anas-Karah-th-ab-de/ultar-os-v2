@@ -189,6 +189,8 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
             accept: r.bool()?,
         },
         super::capture::CAPTURE_MASKED => super::capture::decode(r)?,
+        super::remote::CAPTURE_WINDOW => super::remote::decode_capture(r)?,
+        super::remote::VIEWER_INPUT => super::remote::decode_input(r)?,
         58 => Request::ConfigureLook {
             lang: super::LookLang::decode(r)?,
             light: r.bool()?,

@@ -1164,6 +1164,25 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 
 /// Room a resource group keeps for reading when one of its processes writes a file (`write_file`).
 const ROOM_KEEP: u64 = 32 << 20;
+/// What the group's programs keep besides a file's buffer that grows ([`crowds`]).
+const ROOM_LEFT: u64 = 16 << 20;
+/// Files up to this size (settings, state, most documents) stay in memory while there is any room.
+const FILE_SMALL: u64 = 4 << 20;
+
+/// Whether a write of `n` bytes into the open file `of` goes to its disk although the buffer could take it:
+/// the writer's group would keep too little. A buffer that grows is copied into one of twice the size, so
+/// both count. Before, a file stayed in memory up to [`ROOM_KEEP`] however small the group was: the launcher
+/// (64 MiB) stood 0.5 MiB below its limit while it unpacked a package of 160 MiB (24.12.2026) – the next page
+/// one of its threads touched could have ended it, and every app with it.
+fn crowds(of: &crate::ofile::OpenFile, append: bool, n: u64) -> bool {
+    let len = of.len();
+    if len < FILE_SMALL {
+        return false;
+    }
+    let room = crate::groups::room(crate::heap::context());
+    let grows = append || of.pos().saturating_add(n) > len;
+    grows && room < (2 * len).saturating_add(n).saturating_add(ROOM_LEFT) || len >= ROOM_KEEP && room < ROOM_KEEP.saturating_add(n)
+}
 
 /// A write into the open file `of` (`append`: at its end, else at the description's position, which moves
 /// behind it); its mappings see the bytes, too. A file larger than memory holds goes to its disk
@@ -1187,7 +1206,7 @@ fn write_bytes_of(of: &crate::ofile::OpenFile, append: bool, data: &[u8]) -> Res
     // otherwise the file took the last of the group, and the writer's next read failed with
     // ENOMEM (the Store joining the pieces of the Windows component, 659 MB, G1 18.12.2026);
     // small files (settings, state) stay in memory as before
-    if of.len() >= ROOM_KEEP && crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
+    if crowds(of, append, data.len() as u64) {
         if let Some(r) = of.spool_write(append, data, 0) {
             return r;
         }
@@ -1637,7 +1656,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 return if tgid == proc::current_group() { crate::ofile::reopen(n, flags) } else { -EACCES };
             }
         }
-        if acc != 0 && (path == crate::firewall::FILE || path == "/proc/ultar/verbund") && !rights.has(Rights::NET_ADMIN) {
+        if acc != 0 && path == crate::firewall::FILE && !rights.has(Rights::NET_ADMIN) {
             return -EACCES;
         }
     }

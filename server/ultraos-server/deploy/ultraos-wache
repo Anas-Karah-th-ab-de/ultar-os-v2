@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# ultraos-wache – sieht nach dem Server (Zeitgeber ultraos-wache.timer, alle 5 Minuten). Je Prüfung eine Zeile
+# „WACHE <Name> OK|FEHLER <Text>“, am Ende „WACHE: ALLES OK“ (Ende 0) oder „WACHE: <n> …“ (Ende 1, `systemctl --failed`):
+#   server      `admin status`: Datenbank, Platz auf der Platte, Anteil von 5xx und 429, offene Verbindungen
+#   aussen      die öffentliche Adresse antwortet (durch Proxy und Zertifikat hindurch)
+#   zertifikat  läuft nicht in den nächsten ZERT_TAGE Tagen ab
+#   sicherung   die letzte ist jünger als SICHERUNG_STUNDEN
+# Steht ein Befund zweimal hintereinander, oder ist er wieder weg, bekommt der Befehl MELDEN den Text auf der Eingabe
+# (Mail, Nachrichtendienst – Sache des Betreibers); ohne ihn steht es nur im Journal. Von selbst geht nichts hinaus.
+# Einstellungen in /etc/ultraos/betrieb.env: ADMIN, SICHERUNGEN(_HIER) wie bei ultraos-sicherung, dazu
+#   OEFFENTLICH=https://ultar.code-craft.tech, ZERT_TAGE=14, SICHERUNG_STUNDEN=30, MELDEN=<Befehl>
+set -uo pipefail
+B=${BETRIEB:-/etc/ultraos/betrieb.env}; [ ! -r "$B" ] || . "$B"
+ADMIN=${ADMIN:-/usr/local/bin/ultraos-admin}; OEFFENTLICH=${OEFFENTLICH-https://ultar.code-craft.tech}
+HIER=${SICHERUNGEN_HIER:-${SICHERUNGEN:-/var/lib/ultraos/sicherungen}}
+Z=${STATE_DIRECTORY:-${ZUSTAND:-/var/lib/ultraos-wache}}; mkdir -p "$Z"
+befunde=()
+sagt() { # name befund ("" = gut) text
+  if [ -z "$2" ]; then printf 'WACHE %-10s OK     %s\n' "$1" "$3"; return; fi
+  printf 'WACHE %-10s FEHLER %s\n' "$1" "$2"; befunde+=("$1: $2")
+}
+# shellcheck disable=SC2086 # ADMIN ist ein Befehl mit Wörtern
+aus=$($ADMIN status 2>&1); rc=$?
+zahl() { local z; z=$(sed -n "s/^  $1=//p" <<< "$aus"); echo "${z:-0}"; }
+if [ $rc = 0 ]; then
+  sagt server "" "$(zahl answers_5min) Antworten in 5 min, $(zahl failed_5min) mit 5xx, $(zahl limited_5min) mit 429, $(zahl connections) Verbindungen, $(($(zahl disk_free) / 1073741824)) GiB frei"
+else
+  sagt server "$(grep -v '^  [a-z_0-9]*=' <<< "$aus" | sed 's/^ *//' | paste -sd' ')" ""
+fi
+if [ -n "$OEFFENTLICH" ]; then
+  grund=$(curl -fsS --max-time 20 -o /dev/null "$OEFFENTLICH/v1/health" 2>&1) && grund=
+  sagt aussen "$grund" "$OEFFENTLICH antwortet"
+  if [[ "$OEFFENTLICH" == https://* ]]; then
+    ort=${OEFFENTLICH#https://}; ort=${ort%%/*}; name=${ort%:*}; [[ "$ort" == *:* ]] || ort=$ort:443
+    zert=$(timeout 20 openssl s_client -connect "$ort" -servername "$name" < /dev/null 2>/dev/null | openssl x509 2>/dev/null)
+    ende=$(openssl x509 -noout -enddate <<< "$zert" 2>/dev/null | cut -d= -f2)
+    if [ -z "$ende" ]; then sagt zertifikat "nicht lesbar ($ort)" ""
+    elif openssl x509 -noout -checkend $((${ZERT_TAGE:-14} * 86400)) <<< "$zert" > /dev/null; then sagt zertifikat "" "gültig bis $ende"
+    else sagt zertifikat "läuft ab: $ende" ""; fi
+  fi
+fi
+if [ -n "$HIER" ]; then
+  jung=$(find "$HIER" -mindepth 2 -maxdepth 2 -name backup.json -mmin "-$((${SICHERUNG_STUNDEN:-30} * 60))" 2>/dev/null | sort | tail -1)
+  if [ -n "$jung" ]; then sagt sicherung "" "$(dirname "$jung")"; else sagt sicherung "keine aus den letzten ${SICHERUNG_STUNDEN:-30} Stunden in $HIER" ""; fi
+fi
+jetzt=$(printf '%s\n' "${befunde[@]}"); touch "$Z/zuletzt" "$Z/gemeldet"
+# der Name zählt, nicht die Zahl im Text: sonst wäre jede Änderung ein neuer Befund
+namen() { cut -d: -f1 | sort -u | paste -sd' '; }
+n=$(namen <<< "$jetzt"); zuletzt=$(cat "$Z/zuletzt"); gemeldet=$(cat "$Z/gemeldet"); printf '%s\n' "$n" > "$Z/zuletzt"
+if [ "$n" != "$gemeldet" ] && [ "$n" = "$zuletzt" ]; then
+  text="Ultar-Server ($(hostname)): ${jetzt:-alles wieder in Ordnung}"
+  if [ -z "${MELDEN:-}" ] || "$MELDEN" <<< "$text"; then printf '%s\n' "$n" > "$Z/gemeldet"; fi
+fi
+[ ${#befunde[@]} = 0 ] && { echo "WACHE: ALLES OK"; exit 0; }
+echo "WACHE: ${#befunde[@]} Befund(e)"; exit 1

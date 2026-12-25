@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-24 (`store.search` for the helper, branch `offen/w3-helfer`, Linux) · 2026-12-24 (temporary files of the apps in the space dialog 2.6a, branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-24 (texts and questions that were cut off, branch `offen/w4-verbund`, Linux tests; installing and removing seen on a device) · 2026-12-24 (`store.search` for the helper, branch `offen/w3-helfer`, Linux) · 2026-12-24 (temporary files of the apps in the space dialog 2.6a, branch `offen/w3-verbund`, Linux tests) · 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -162,12 +162,16 @@ Behaviour notes:
   intact (same scroll model: the tree is rebuilt from the same state).
 - **`store.install`**: Install → primary button turns into the progress ring
   with the running part and its percent as the label ("Downloading… N%", then
-  "Installing… N%"; the loading text while there is no number), Cancel next to
-  it → afterwards Open + Remove. The app's tile and row show the same label in
-  the status pill.
+  "Installing… N%"; "Preparing…" until the first part begins, `view::running_label`),
+  Cancel next to it → afterwards Open + Remove. The app's tile and row show the part with
+  its percent in the status pill ("Installing…" while there is no number).
   Nothing extra is asked when the rights are only those shown on the page.
-- **`store.remove`** asks first (keep data / delete data / cancel); Escape and
+- **`store.remove`** asks first (keep data / delete data / cancel, one below the other: side
+  by side they were wider than the question, and Cancel fell out of it); Escape and
   Enter take the safe way out.
+- **Texts:** a paragraph breaks into lines (`view::muted`, `view::paragraph`), the summary on a card and
+  names take one line and end in "…" (`view::one_line`). `TextSpec` alone cuts without a sign: a text of the
+  Store with a size of its own uses one of these three.
 - **One operation at a time:** the worker does one command after the other; while an installation, update or
   removal runs, the buttons that would start another one (Install, Update, Update all, a package file's Install,
   Remove) are shown disabled with the reason (`store.app.busy`, on the app page as a line; `Store::busy`,
@@ -399,7 +403,16 @@ conformance run; `design/conformance/coverage.toml` names the proving test per
 action.
 
 `tools/release/check-staging.sh` installs and starts every staged package through the launcher code.
-Not run: anything of the Store on a device.
+
+**On a device** (2026-12-24, package 9018, seen by the main session): loading with its percent (15 %), Cancel while
+loading (afterwards "Install" again), the sizes (8.3 MB to load, 17.5 MB installed), installing and removing with the
+system dialog, the card "Versions" (0.9.0 installed, or removed and not kept). Not seen on a device: the surface "not
+enough space" and going back to a kept version.
+Four findings of the same run, fixed on 2026-12-24 (Linux): the question before removing ran out of its dialog, the
+button said "Loading the store…" while it prepared, a long description ended at the window's edge, card texts ended
+without "…". `tests/layout.rs` draws every page, state and question in ar, en and de at 1280, 960 and 360 points with
+long texts and audits it (`ultar_ui::audit`: nothing cut; every control inside the window and its question);
+counter-check with the views of before: 178 findings, both tests red.
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the page of an app that is not installed shows the
   catalogue's download size (`size_download`) when it names no installed size (`tests/flow.rs`
   `the_app_page_shows_the_download_size_of_the_catalogue`; without a size the dash stays). The step of the CI with
@@ -412,7 +425,7 @@ Not run: anything of the Store on a device.
 ## Open
 
 - see OFFEN-PLAN 2.6a – Store and launcher.
-- see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
+- see OFFEN-PLAN 2.6b – on the device: a full device (loading with per cent, cancel and sizes were seen on 2026-12-24).
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.13.
 - see OFFEN-PLAN 2.14 – the phone shell's button on the update notification.

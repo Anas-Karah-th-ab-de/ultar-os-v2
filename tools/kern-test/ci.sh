@@ -415,6 +415,11 @@ for lauf in usb ps2 usb-hd usb-xga bt; do
   tor "VMWARE-INPUT-E2E ($lauf)" "$([ "$lauf" = bt ] && echo 100 || echo 610)" lauf=eingabe aus=VMWARE_INPUT frist=3600 werkzeug=tesseract \
     braucht=abbild,programme -- eingabe "$lauf"
 done
+# The image without the device mesh (OFFEN-PLAN 6.6), made of the same programs, looked into, started and driven once. It needs
+# the ordinary image only so that both are not built at once: make-vmware.sh works in one folder
+ohne_verbund() { BIN=$GATE_BIN bash tools/vm/abbild-ohne-verbund.sh; }
+tor ABBILD-OHNE-VERBUND 900 lauf=eingabe aus=VMWARE_INPUT frist=4500 werkzeug=tesseract,debugfs \
+  braucht=abbild,kern-verity,lader,programme -- ohne_verbund
 
 # ---- the run ----
 

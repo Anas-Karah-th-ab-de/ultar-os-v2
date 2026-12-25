@@ -10,9 +10,8 @@ use std::fmt;
 use std::time::{Duration, Instant};
 use ultar_surface::client::{Client, ClientError, Window, WindowConfig};
 use ultar_surface::proto::{Configure, Event, Modifiers as WireModifiers, Request};
-use ultar_surface::ui::{device_size, translate};
+use ultar_surface::ui::{device_size, Contacts};
 use ultar_ui::canvas::{Canvas, PixelFormat};
-use ultar_ui::geom::Point;
 use ultar_ui::{Direction, Size};
 
 /// Default compositor socket.
@@ -81,7 +80,7 @@ struct Surface {
     client: Client,
     window: Window,
     canvas: Option<Canvas>,
-    pointer: Point,
+    contacts: Contacts,
     started: Instant,
     /// The kind of the text field the compositor was told is typed in.
     text_input: Option<u8>,
@@ -288,13 +287,6 @@ impl Surface {
             browser.text(text)?;
             return Ok(());
         }
-        if let Event::PointerEnter { .. } | Event::PointerMotion { .. } = &event {
-            if let Some(ultar_ui::event::Event::PointerMove { pos }) =
-                translate(&event, self.pointer)
-            {
-                self.pointer = pos;
-            }
-        }
         if let Event::Key {
             code,
             state,
@@ -309,10 +301,10 @@ impl Surface {
                 modifiers: modifier_bits(modifiers),
                 pressed: state != 0,
             };
-            browser.key(key, translate(&event, self.pointer))?;
+            browser.key(key, self.contacts.translate(&event))?;
             return Ok(());
         }
-        if let Some(ui_event) = translate(&event, self.pointer) {
+        if let Some(ui_event) = self.contacts.translate(&event) {
             browser.pointer(ui_event)?;
         }
         Ok(())
@@ -405,7 +397,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         client,
         window,
         canvas: None,
-        pointer: Point::new(0.0, 0.0),
+        contacts: Contacts::default(),
         started: Instant::now(),
         text_input: None,
         clip: Clip::default(),

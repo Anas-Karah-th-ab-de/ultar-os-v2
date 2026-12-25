@@ -13,13 +13,16 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::Duration;
 use ultar_bus::messages::filepick::{split_asker, split_places, split_request, Purpose};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
+use ultar_files::service::front::Fronted;
 use ultar_files::window::turn;
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
@@ -172,10 +175,15 @@ fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
     }
 }
 
-/// The app's services on the bus.
-fn bus_ports(bus: Bus) -> Ports {
+/// The window; the launcher port asks it for a token while the app works.
+type Shared = Rc<RefCell<UiWindow>>;
+
+/// The app's services on the bus; what is opened from `window` comes up with the keyboard.
+fn bus_ports(bus: Bus, window: &Shared) -> Ports {
+    let window = window.clone();
+    let buy = move || window.try_borrow_mut().ok()?.activation_token().ok()?;
     Ports {
-        launcher: Box::new(BusLauncher(bus.clone())),
+        launcher: Box::new(Fronted::new(BusLauncher(bus.clone()), buy)),
         foreign: Box::new(BusForeign::new(bus.clone())),
         pick: Box::new(BusPick(bus.clone())),
         mesh: Box::new(ultar_files::service::bus::BusMesh::new(bus.clone())),
@@ -208,20 +216,21 @@ fn run(o: Options) -> Result<(), String> {
         .filter(|_| !o.desktop)
         .and_then(|u| split_request(split_asker(split_places(u).0).0).1)
         .map(|(_, ticket)| ticket);
-    let mut window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
+    let window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
+    let window = Rc::new(RefCell::new(window));
     let mesh = bus.clone();
-    let ports = bus_ports(bus);
+    let ports = bus_ports(bus, &window);
     let mode = if o.desktop { Mode::Desk } else { Mode::Window };
-    let ui = std::mem::replace(window.ui_mut(), empty_ui(env, o.lang)?);
+    let ui = std::mem::replace(window.borrow_mut().ui_mut(), empty_ui(env, o.lang)?);
     let fs = Fs::open(&o.areas);
     let mut app = start_app(ui, fs, o.areas, ports, (mode, o.uri.as_deref()))?;
-    std::mem::swap(window.ui_mut(), &mut app.ui);
+    std::mem::swap(window.borrow_mut().ui_mut(), &mut app.ui);
     let mut reported = None;
     loop {
         if !o.desktop {
             report_folder(&mesh, &app, &title, &mut reported);
         }
-        if !turn(&mut window, &mut app, POLL).map_err(|e| e.to_string())? {
+        if !turn(&window, &mut app, POLL).map_err(|e| e.to_string())? {
             return Ok(());
         }
     }

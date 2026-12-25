@@ -55,9 +55,23 @@ fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
 
 struct Device {
     world: World,
-    _daemon: Daemon,
+    daemon: Daemon,
+    args: Vec<String>,
     shell: Client,
     started: mpsc::Receiver<Start>,
+}
+
+fn start(world: &World, args: &[String]) -> Daemon {
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    world.spawn(env!("CARGO_BIN_EXE_ultar-mesh"), "system.mesh", &args)
+}
+
+impl Device {
+    /// The service is ended like by a fault and started again, as the service manager does it.
+    fn start_again(&mut self) {
+        self.daemon.crash();
+        self.daemon = start(&self.world, &self.args);
+    }
 }
 
 fn launcher(world: &World) -> mpsc::Receiver<Start> {
@@ -113,11 +127,13 @@ fn device(tag: &str, name: &str, port: u16, peer: Option<u16>) -> Device {
     if let Some(peer) = &peer {
         args.extend(["--peer", peer]);
     }
-    let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-mesh"), "system.mesh", &args);
+    let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
+    let daemon = start(&world, &args);
     let shell = world.client("system.shell");
     Device {
         world,
-        _daemon: daemon,
+        daemon,
+        args,
         shell,
         started,
     }
@@ -227,6 +243,40 @@ fn two_services_pair_and_hand_a_document_over() {
     assert_eq!(seen, all);
 }
 
+/// The mesh is as the person left it when its service starts again: switched on, the paired device
+/// is back without a word from anybody (before, it was off after every start of the device and
+/// after every fault); switched off, nothing listens.
+#[test]
+fn the_switch_and_the_pairing_stand_after_a_restart() {
+    let (port_a, port_b) = (free_port(), free_port());
+    let mut b = device("meshr-b", "Desk", port_b, None);
+    let a = device("meshr-a", "Phone", port_a, Some(port_b));
+    let peer = switch_on(&a, &b);
+    report_document(&a);
+    pair_and_send(&a, &b, &peer);
+    let states = a.shell.subscribe::<MeshState>().unwrap();
+    b.start_again();
+    let (mut gone, mut back) = (false, false);
+    assert!(
+        wait_until(WAIT, || {
+            while let Ok(Some(state)) = states.try_recv() {
+                let desk = state.peers.iter().find(|p| p.id == peer);
+                gone |= desk.is_some_and(|p| !p.reachable);
+                back = gone && desk.is_some_and(|p| p.reachable && p.paired);
+            }
+            back
+        }),
+        "gone: {gone}"
+    );
+    let off = SetEnabled { enabled: false };
+    assert_eq!(call(&b.shell, &off).unwrap(), Done { ok: true });
+    b.start_again();
+    let targets = call(&b.shell, &ultar_bus::messages::mesh::HandoffTargets);
+    assert_eq!(targets.unwrap().targets, []);
+    let port = std::net::TcpStream::connect(("127.0.0.1", port_b));
+    assert!(port.is_err(), "it was switched off");
+}
+
 /// The system dialog of a device: answers every question with `accept` and records it.
 fn system_dialog(d: &Device, accept: bool) -> mpsc::Receiver<AskHandoff> {
     let (tx, asked) = mpsc::channel();
@@ -234,7 +284,7 @@ fn system_dialog(d: &Device, accept: bool) -> mpsc::Receiver<AskHandoff> {
         .serve("system.sysdialog", "sysdialog", move |request| {
             if let Ok(question) = request.decode::<AskHandoff>() {
                 let _ = tx.send(question);
-                let _ = request.reply(&HandoffDecision { accept });
+                let _ = request.reply(&HandoffDecision::plain(accept));
             }
         });
     asked

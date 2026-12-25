@@ -841,7 +841,9 @@ def _settings_areas():
     home = re.search(r'pub const HOME: &str = "([a-z_]+)";', src).group(1)
     groups = re.search(r"pub const GROUPS: \[Group; \d+\] = \[(.*?)\n\];", src, re.S).group(1)
     areas = [a for block in re.findall(r"areas: &\[(.*?)\]", groups, re.S) for a in re.findall(r'"([a-z_]+)"', block)]
-    return [a for a in [home] + areas if a not in SETTINGS_HIDDEN]
+    # an image without the device mesh has no page for it (OHNE_VERBUND=1, ohne-verbund.sh)
+    hidden = SETTINGS_HIDDEN + (["mesh"] if os.environ.get("OHNE_VERBUND") == "1" else [])
+    return [a for a in [home] + areas if a not in hidden]
 
 
 SETTINGS_AREAS = _settings_areas()

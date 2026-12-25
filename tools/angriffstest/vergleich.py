@@ -38,7 +38,6 @@ UDP_PROBES = (
     # mDNS answers a "legacy unicast" question (source port not 5353) with a unicast reply (RFC 6762 6.7)
     (5353, "mDNS", bytes.fromhex("000000000001000000000000" "095f7365727669636573" "075f646e732d7364" "045f756470" "056c6f63616c00" "000c0001")),
     (5355, "LLMNR", bytes.fromhex("43210000000100000000000005756c7461720000010001")),
-    (47800, "Ultar-Verbund (alt)", b"probe"),
     (47810, "Ultar-Verbund", b"probe"),
 )
 # closed UDP ports that a host without a filter answers with ICMP "port unreachable"

@@ -110,8 +110,8 @@ impl ultar_files::service::LauncherPort for Shared {
     ) -> Result<(), ultar_files::service::PortError> {
         self.0.borrow_mut().open(app, uri, t)
     }
-    fn start(&mut self, app: &str) -> Result<(), ultar_files::service::PortError> {
-        self.0.borrow_mut().start(app)
+    fn start(&mut self, app: &str, t: Option<u64>) -> Result<(), ultar_files::service::PortError> {
+        self.0.borrow_mut().start(app, t)
     }
 }
 

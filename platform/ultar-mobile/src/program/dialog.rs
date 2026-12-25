@@ -17,12 +17,13 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::time::Duration;
 use ultar_bus::messages::auth::{Outcome, Secret};
+use ultar_bus::messages::mesh_dialog::HandoffDecision;
 use ultar_bus::IncomingRequest;
-use ultar_dialog_core::{DialogEffect, Dialogs, Question};
+use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
 use ultar_i18n::Translator;
 use ultar_shell_host::{Host, HostEvent};
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{Role, SurfaceId};
+use ultar_surface::proto::{Event, Role, SurfaceId};
 use ultar_ui::event::{ActionKind, Key};
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -139,6 +140,8 @@ impl DialogProgram {
         }
         let late = self.dialogs.tick(now_ms());
         self.run_effects(late);
+        let offer = self.dialogs.token_late(now_ms());
+        self.answer_offer(offer);
         self.show()?;
         self.host.draw()?;
         Ok(())
@@ -183,6 +186,12 @@ impl DialogProgram {
     fn run_one(&mut self, effect: DialogEffect) {
         let link = self.link.as_ref();
         match effect {
+            // what opens after a yes takes the keyboard with the token for this press
+            DialogEffect::Reply(id, Answer::Handoff(d))
+                if d.accept && self.host.request_activation().is_ok_and(|asked| asked) =>
+            {
+                self.dialogs.hold(id, d, now_ms());
+            }
             DialogEffect::Reply(id, answer) => {
                 if let Some(call) = self.calls.remove(&id) {
                     reply(call, answer);
@@ -206,6 +215,15 @@ impl DialogProgram {
         }
     }
 
+    /// The answer to an accepted offer that waited for the compositor's token.
+    fn answer_offer(&mut self, offer: Option<(u64, HandoffDecision)>) {
+        if let Some((id, decision)) = offer {
+            if let Some(call) = self.calls.remove(&id) {
+                reply(call, Answer::Handoff(decision));
+            }
+        }
+    }
+
     fn event(&mut self, event: HostEvent) {
         let effects = match event {
             HostEvent::Action(_, action) => self.action(action.node, &action.kind),
@@ -213,6 +231,11 @@ impl DialogProgram {
             HostEvent::Resized(..) => {
                 // Built again for the new size.
                 self.shown_as = None;
+                Vec::new()
+            }
+            HostEvent::Compositor(Event::ActivationToken { token }) => {
+                let offer = self.dialogs.token(token);
+                self.answer_offer(offer);
                 Vec::new()
             }
             _ => Vec::new(),

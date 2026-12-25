@@ -162,7 +162,6 @@ fn ar_befehl(c: &str) -> Option<&'static str> {
         "قراءه" | "اقرا" => "lesen",
         "شبكه" | "الشبكه" => "netz",
         "عنوان" => "ipfest",
-        "اتحاد" | "شبكه_الاجهزه" => "verbund",
         "ملفات" | "الملفات" | "قائمه" => "ls",
         "اعرض" | "عرض" => "zeige",
         "شغل" | "تشغيل" => "start",
@@ -240,7 +239,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("صوت [هرتز] [مللي]  نغمة اختبار الصوت        (ton)");
             kprintln!("أقراص / أقسام 0   الأقراص والأقسام          (platten, partitionen)");
             kprintln!("شبكة / نبض <ip>   حالة الشبكة               (netz, ping)");
-            kprintln!("اتحاد تشغيل|إيقاف  اتحاد أجهزة Ultar        (verbund)");
             kprintln!("ملفات [مسار]      محتوى المجلد             (ls)");
             kprintln!("اعرض <ملف>        عرض ملف                  (zeige)");
             kprintln!("انتقل <مجلد>      تغيير المجلد             (cd)");
@@ -264,7 +262,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
             kprintln!("netz          Netzwerk-Zustand;  dhcp;  ping <ip>;  ipfest <a.b.c.d/nn> [router]");
             kprintln!("firewall [offen [tcp|udp] <port> [nutzer <uid>] | zu [tcp|udp] <port> | sperre|entsperre [tcp|udp] <port>|ziel <a.b.c.d[/n]> | ping an|aus]  Brandmauer (Standard: eingehend alles zu);  sicherheit;  iommu [probe|quarantaene|grenze|fehlertest|umleitung eigen|fremd|alt]");
             kprintln!("gruppen       Gruppen: Speicher und Prozesse je Gruppe, Grenzen, Schutzregeln");
-            kprintln!("verbund [an|aus]  Ultar-Verbund: Schalter und Geräte im Netz (auch /proc/ultar/verbund)");
             kprintln!("dateien [pfad]  Dateibaum (FAT der Startpartition + RAM);  zeige <datei>");
             kprintln!("start <programm> [argumente]  Linux-Programm (statisch, x86_64) starten – auch direkt: busybox sh");
             kprintln!("init [pfad]   ultar-init als PID 1 starten (Dienste aus /etc/ultar/services)");
@@ -527,19 +524,6 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         // resource groups: use, limits and the dynamic rules (same text as /proc/ultar/gruppen)
         "gruppen" => kprint!("{}", crate::groups::files::table().unwrap_or_default()),
-        "verbund" => {
-            match args.first().copied() {
-                Some("an") => crate::verbund::schalten(true),
-                Some("aus") => crate::verbund::schalten(false),
-                _ => {}
-            }
-            crate::socket::poll();
-            let g = crate::verbund::geraete();
-            kprintln!("Ultar-Verbund {} – {} Gerät(e) im Netz", if crate::verbund::aktiv() { "AN" } else { "AUS" }, g.len());
-            for x in g {
-                kprintln!("  {}  {:<16} {:<8} {} Port {}  {}/{} Kerne frei", x.kennung, x.name, x.ausgabe, ip(x.ip), x.port, x.frei, x.kerne);
-            }
-        }
         "ping" => {
             let Some(dst) = args.first().and_then(|s| crate::net::parse_ip(s)) else { return kprintln!("ping <a.b.c.d>") };
             match crate::net::ping(crate::net::active_nic(), dst) {

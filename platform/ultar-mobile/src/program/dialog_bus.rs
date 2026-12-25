@@ -9,7 +9,7 @@ use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
-use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
+use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::{AskPrint, PrintAnswer};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
@@ -228,7 +228,7 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
             accept: true,
             passkey: Some(n),
         }),
-        Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
+        Answer::Handoff(decision) => call.reply(&decision),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
         Answer::Forget(forget) => call.reply(&ForgetReply { forget }),

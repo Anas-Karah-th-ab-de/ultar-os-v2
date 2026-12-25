@@ -81,7 +81,7 @@ fn a_file_chosen_in_files_arrives_through_both_launchers_also_after_one_crashed(
     };
     assert!(call(&b.shell, &yes).unwrap().ok);
     arrives(&b, "bericht.pdf", &bytes);
-    assert_eq!(b.opened("files"), "files://downloads/bericht.pdf");
+    b.opened("files", "files://downloads/bericht.pdf");
     assert_eq!(b.downloads(), ["bericht.pdf"], "no part file is left");
 
     // the launcher there ends hard and starts again: the next file arrives as well, beside the
@@ -97,22 +97,9 @@ fn a_file_chosen_in_files_arrives_through_both_launchers_also_after_one_crashed(
     arrives(&b, "bericht.pdf", &bytes);
 }
 
-#[test]
-fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
-    let (a, b, desk) = two("weiter");
-    let letter = a.write("documents/brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
-    let uri = "files://documents/brief.txt#line=2".to_owned();
-    let start = Start {
-        app: "editor".into(),
-        role: Role::Ui,
-        activation_token: None,
-        uri: Some(uri.clone()),
-        new_window: false,
-    };
-    assert!(call(&a.shell, &start).unwrap().opened);
-    assert_eq!(a.opened("editor"), uri);
-    // the editor shows it: offers the open file and reports it
-    let open = std::fs::File::open(&letter).unwrap();
+/// The editor of `a` shows the file at `path` (`uri`): it offers the open file and reports it.
+fn shows(a: &Device, path: &std::path::Path, uri: &str) {
+    let open = std::fs::File::open(path).unwrap();
     let offer = FileOffer {
         service: MESH.to_owned(),
     };
@@ -121,11 +108,33 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
         activity: Some(Activity {
             app: "editor".into(),
             title: "brief.txt".into(),
-            uri: Some(uri),
+            uri: Some(uri.to_owned()),
             file: Some(offered.unwrap().0.offer),
         }),
     };
     assert!(call(&a.editor, &report).unwrap().ok);
+}
+
+/// The person of `a` opens the file in the editor.
+fn open_in_editor(a: &Device, uri: &str) {
+    let start = Start {
+        app: "editor".into(),
+        role: Role::Ui,
+        activation_token: None,
+        uri: Some(uri.to_owned()),
+        new_window: false,
+    };
+    assert!(call(&a.shell, &start).unwrap().opened);
+    a.opened("editor", uri);
+}
+
+#[test]
+fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
+    let (a, b, desk) = two("weiter");
+    let letter = a.write("documents/brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
+    let uri = "files://documents/brief.txt#line=2";
+    open_in_editor(&a, uri);
+    shows(&a, &letter, uri);
     let incoming = b.shell.subscribe::<HandoffIncoming>().unwrap();
     let progress = a.shell.subscribe::<HandoffProgress>().unwrap();
     let over = HandoffSend {
@@ -140,19 +149,28 @@ fn the_document_open_in_the_editor_goes_on_in_the_editor_of_the_other_device() {
     }));
     // without the person's gesture the launcher hands nothing over
     assert_eq!(call(&a.shell, &over).unwrap(), SendOutcome::NoActivity);
-    call(&a.shell, &FileOfferArm).unwrap();
-    let SendOutcome::Offered { target, .. } = call(&a.shell, &over).unwrap() else {
-        panic!("not offered");
-    };
-    assert_eq!((target.device, target.stage), (desk, Stage::State));
-    let asked = b.accept(&incoming);
-    assert_eq!(
-        (asked.app.as_str(), asked.title.as_str()),
-        ("editor", "brief.txt")
-    );
-    assert_eq!(b.opened("editor"), "files://downloads/brief.txt#line=2");
-    arrives(&b, "brief.txt", b"Liebe Leserin,\nzweite Zeile\n");
-    assert!(wait_until(WAIT, || {
-        matches!(progress.try_recv(), Ok(Some(p)) if p.state == OfferState::Opened)
-    }));
+    // the second time the editor there runs already: the letter opens in a further window of it
+    // and this device hears "opened" as well (before 2.7: "failed", although the file had arrived)
+    let second = ("brief (2).txt", "brief%20%282%29.txt");
+    for (name, in_uri) in [("brief.txt", "brief.txt"), second] {
+        call(&a.shell, &FileOfferArm).unwrap();
+        let SendOutcome::Offered { target, .. } = call(&a.shell, &over).unwrap() else {
+            panic!("not offered");
+        };
+        assert_eq!((&target.device, target.stage), (&desk, Stage::State));
+        let asked = b.accept(&incoming);
+        assert_eq!(
+            (asked.app.as_str(), asked.title.as_str()),
+            ("editor", "brief.txt")
+        );
+        b.opened("editor", &format!("files://downloads/{in_uri}#line=2"));
+        arrives(&b, name, b"Liebe Leserin,\nzweite Zeile\n");
+        let mut end = None;
+        assert!(wait_until(WAIT, || {
+            let said = progress.try_recv().ok().flatten().map(|p| p.state);
+            end = said.filter(|s| !matches!(s, OfferState::Asked | OfferState::Accepted));
+            end.is_some()
+        }));
+        assert_eq!(end, Some(OfferState::Opened), "{name}");
+    }
 }

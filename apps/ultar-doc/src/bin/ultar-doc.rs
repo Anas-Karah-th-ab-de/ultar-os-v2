@@ -160,6 +160,7 @@ fn turn(
         Ok::<(), ultar_ui::ui::UiError>(())
     })();
     TEXT_FOCUSED.store(app.text_focused(), Ordering::Relaxed);
+    window.set_typing(app.text_focused()); // the on-screen keyboard, once a finger was there
     app.tick(started.elapsed());
     let out = app.take_out();
     std::mem::swap(window.ui_mut(), &mut app.ui);

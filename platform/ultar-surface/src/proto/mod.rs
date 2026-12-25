@@ -21,6 +21,7 @@ mod look;
 mod marks;
 mod outputs;
 mod places;
+mod remote;
 mod request;
 mod request_decode;
 mod shell;
@@ -58,6 +59,7 @@ pub use outputs::{
 pub use places::{
     Dock, PlacesRequest, Spot, WindowPlace, MAX_PLACES, MAX_PLACE_DISPLAYS, WHOLE,
 };
+pub use remote::{ViewerInput, MAX_VIEWER_TEXT};
 pub use request::Request;
 use shell::PICKER_FRAME;
 pub use shell::{

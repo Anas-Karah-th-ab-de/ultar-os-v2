@@ -684,6 +684,11 @@ A file of 32 MiB or more written at its end while the group has less than 32 MiB
 (`ROOM_KEEP`, `syscall.rs::write_file`), not only once the group is full: otherwise the file took the last of the
 group and the writer's next read failed with `ENOMEM`. Found on G1 18.12.2026: the Store downloaded the Windows
 component (659 MB) in 8-MiB pieces at 2.3–3.3 MB/s and failed joining them with „file not readable/writable“.
+Since 2026-12-24 a file of 4 MiB or more that grows goes to its disk as soon as its buffer's next doubling would leave
+the group less than 16 MiB (`crowds`, `syscall.rs`), and a run of new blocks is written from where it is (`put_run`,
+`ext4.rs`): its copy, up to 32 MiB, was charged without being asked for. Found while the launcher (64 MiB) unpacked a
+package of 160 MiB (`tools/kern-test/launcher-e2e.sh`): its group stood at 82 MiB, without the copy still 0.5 MiB below
+the limit – a page touched by another thread at that moment could have ended the launcher and with it every app.
 The buffer that encrypts a write to `ultar-data` (`crypt.rs`, `buffer`) is charged to the kernel, one at a time and as
 large as one transfer. Until 2026-12-23 it was the writer's: `ultar-updated` (`memory.max` 96 MiB) held a 64 MiB piece
 of the bundle, was refused 1 to 2 MiB more and got `EIO` (`[ext4] … no memory`): on an encrypted device no update could
