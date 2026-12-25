@@ -243,10 +243,13 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 * Published through the portal with the real signing service (`result.json` `ok=true`): Store apps on 2026-12-02
   (store-0.8.0) and 2026-12-03 (store-0.8.2 and one more), system update 0.9.0 (rollback index 9000) on 2026-12-03,
   components `foreign.linux-programs`, `foreign.windows-programs`, `foreign.android-apps` on 2026-12-03.
+* The public store read like a device reads it (`tools/release/live-check.sh`, 2026-12-25, from Linux, reading only): catalogue
+  signature good, all 18 packages loaded and equal to their digests – `office-suite` 0.8.10, `km-code-craft.appbuilder` 0.9.0, `browser`,
+  `doc`, `sheet`, `files`, `editor`, `phone` 0.8.0, `store` 0.8.2, `settings` 0.7.1, `terminal` 0.9.0, `camera` 0.2.0, `tasks`, `pdf`,
+  `remote`, `images`, `media`, `disks` 0.1.0 (OFFEN-PLAN 2.1a).
 
 ## Open
 
-* see OFFEN-PLAN 2.1a – the package set of 2026-12-04 (16 apps and `ultar-office-suite`) is not published.
 * see OFFEN-PLAN 2.1b – the agent that removes the ZIPs is not installed on the server yet.
 * see OFFEN-PLAN 2.5c – the WPE bundle of the PC (the Servo bundle of 2.5a was removed on 2026-12-21).
 * see OFFEN-PLAN 2.16.
