@@ -10,8 +10,10 @@ use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::collections::HashMap;
 
-/// Longest formula put together here (Excel's own limit).
+/// Longest formula put together here (Excel's own limit), so also the longest text of a name.
 const MAX_FORMULA: usize = 8192;
+/// Most tables of one sheet that are read. Whoever made the file says how often each is named.
+const MAX_TABLES: usize = 256;
 
 /// A table: where it lies and what its columns are called.
 struct Table {
@@ -110,7 +112,8 @@ impl Names {
         walk(&workbook, &mut begin, &mut |_, text| {
             // (Excel's own, a print area: no formula names them)
             let named = open.borrow_mut().take();
-            if let Some((name, sheet)) = named.filter(|(n, _)| !n.starts_with("_xlnm.")) {
+            let named = named.filter(|(n, _)| !n.starts_with("_xlnm."));
+            if let Some((name, sheet)) = named.filter(|_| text.len() <= MAX_FORMULA) {
                 let there = defined.entry(name).or_default();
                 there.push((sheet, text.to_owned()));
             }
@@ -132,6 +135,9 @@ impl Names {
             }
         };
         walk(&rels.unwrap_or_default(), &mut take, &mut |_, _| {});
+        parts.sort();
+        parts.dedup();
+        parts.truncate(MAX_TABLES);
         for part in parts {
             let x = read_zip_entry(bytes, &part).unwrap_or_default();
             self.tables.extend(table(&x, sheet));
