@@ -287,7 +287,7 @@ fehlt Diese Seite funktioniert nicht mehr
 root? ^1 Seiten, 1 verschlüsselt, 0 aus dem Internet$ :: sh /data/ultar/entwickler-heim/browser-probe/browser/gegenueber.sh stand
 taste f10
 klick Schutz und Berechtigungen dieser Seite
-warte niemand bürgt für das Gerät :: 30
+warte niemand bürgt :: 30
 foto blatt
 
 == zeitstempel Ein Zeitstempel-Anbieter ohne TLS wird angenommen, und es steht dabei, was geschehen kann (11.3)
