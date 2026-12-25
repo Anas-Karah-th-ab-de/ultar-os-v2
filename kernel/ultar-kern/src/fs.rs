@@ -238,6 +238,9 @@ fn floor_files(exts: &[(String, crate::ext4::Ext4, String)]) -> [Option<Vec<u8>>
     ["/ultar/update/state/rollback.a", "/ultar/update/state/rollback.b"].map(|p| x.lookup(p).filter(|(_, i)| !i.is_dir() && i.size <= 128).map(|(_, i)| x.read(&i, 128)))
 }
 
+/// Stands for the name a partition of an MBR does not have; never the system's root.
+const MBR_PART: &str = "mbr";
+
 /// Dateisysteme suchen und einhängen: ext4 `ultar-compat` (Ubuntu) als /, `ultar-data` als /data,
 /// FAT-Startpartition als /boot/efi – ohne ext4 wird FAT selbst zu /.
 pub fn mount() {
@@ -276,6 +279,10 @@ pub fn mount() {
                         cands.push((first, name, (last + 1).saturating_sub(first)));
                     }
                 }
+            } else {
+                // without a GPT an MBR names the partitions: a stick or a card as shops sell it. Until 2026-12-25 one
+                // that was put in before the start was not mounted at all, only one put in later (`fs_late::starts`)
+                cands.extend(fs_late::mbr(disk).into_iter().map(|(first, sectors)| (first, String::from(MBR_PART), sectors)));
             }
         }
         for (p, name, sectors) in cands {
@@ -350,7 +357,7 @@ pub fn mount() {
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
         // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
         // with ext4 is their drive below /media (fs_rw::writable), never the system
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::writable(e.1.disk, e.1.part)))
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && e.0 != MBR_PART && !fs_rw::writable(e.1.disk, e.1.part)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();

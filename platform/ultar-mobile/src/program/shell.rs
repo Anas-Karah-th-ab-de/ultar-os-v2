@@ -243,7 +243,7 @@ impl ShellProgram {
                     Point::new(0.0, self.screen.h / 2.0)
                 };
                 let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-                let per = view::per_page(self.screen.h);
+                let per = self.per_page();
                 let at = (from, self.screen.h);
                 let (changed, effects) = apply_swipe(&mut self.model, at, delta, rtl, per);
                 self.effects(&effects);
@@ -357,7 +357,7 @@ impl ShellProgram {
             return false;
         };
         let rtl = self.env.direction == ultar_i18n::Direction::Rtl;
-        let per = view::per_page(self.screen.h);
+        let per = self.per_page();
         if let Some(changed) = crate::app_home::drop(&mut self.model, built, drag, rtl, per) {
             return changed;
         }
@@ -451,7 +451,7 @@ impl ShellProgram {
             return crate::app_helper::example(&mut self.model, i, &self.tr);
         }
         let mut effects = Vec::new();
-        let per = view::per_page(self.screen.h);
+        let per = self.per_page();
         let changed = apply_click(&mut self.model, click, per, &mut effects);
         self.effects(&effects);
         changed
@@ -533,6 +533,12 @@ impl ShellProgram {
         self.put(self.s.home, bg, b);
         self.show_sheet()?;
         self.show_watched()
+    }
+
+    /// Apps on a page of the home screen's grid, as it was built last.
+    fn per_page(&self) -> usize {
+        let home = self.built.get(&self.s.home);
+        home.map(|b| b.fit).unwrap_or_default().per_page()
     }
 
     fn put(&mut self, id: SurfaceId, ui: Ui, built: Built) {

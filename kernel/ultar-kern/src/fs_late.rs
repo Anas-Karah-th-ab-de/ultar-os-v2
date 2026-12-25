@@ -58,7 +58,7 @@ pub fn own(disk: usize, p: u64) -> bool {
 
 /// The primary partitions of an MBR in sector 0 (`0x55aa`), without empty, protective (`0xee`) and
 /// extended (`0x05`, `0x0f`, `0x85`) entries.
-fn mbr(disk: usize) -> Vec<(u64, u64)> {
+pub fn mbr(disk: usize) -> Vec<(u64, u64)> {
     let Some(s) = rd(disk, 0, 1).filter(|s| s.len() >= 512 && s[510] == 0x55 && s[511] == 0xaa) else { return Vec::new() };
     mbr_entries(&s[446..510])
 }
