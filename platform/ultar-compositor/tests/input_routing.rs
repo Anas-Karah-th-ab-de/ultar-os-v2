@@ -8,12 +8,16 @@ use ultar_compositor::Config;
 use ultar_hal::{InputEventKind, PointerButton};
 use ultar_surface::proto::{Event, Request, WindowState};
 
-/// A and B map one after the other; nothing was clicked yet.
-fn two_new_windows() -> (ultar_compositor::Compositor, Peer, Peer) {
+/// A and B map one after the other, B because the person `asked` for it or by itself; nothing was
+/// clicked yet.
+fn two_new_windows(asked: bool) -> (ultar_compositor::Compositor, Peer, Peer) {
     let mut comp = compositor(test_config(), &[(1280, 800)]);
     let mut a = Peer::hello(&mut comp);
     let mut b = Peer::hello(&mut comp);
     a.window(&mut comp, 1, 0xff0000);
+    if asked {
+        person_asks(&mut comp);
+    }
     b.window(&mut comp, 1, 0x0000ff);
     a.pump(&mut comp);
     b.pump(&mut comp);
@@ -22,7 +26,7 @@ fn two_new_windows() -> (ultar_compositor::Compositor, Peer, Peer) {
 
 /// Two windows; the user clicked into B (B has the focus).
 fn two_windows() -> (ultar_compositor::Compositor, Peer, Peer) {
-    let (mut comp, mut a, mut b) = two_new_windows();
+    let (mut comp, mut a, mut b) = two_new_windows(true);
     let c = comp.state.windows[1].content();
     click(
         &mut comp,
@@ -38,20 +42,24 @@ fn two_windows() -> (ultar_compositor::Compositor, Peer, Peer) {
 
 #[test]
 fn windows_map_cascade_and_only_the_first_takes_the_focus() {
-    let (mut comp, mut a, mut b) = two_new_windows();
+    let (mut comp, mut a, mut b) = two_new_windows(false);
     let wins: Vec<_> = comp.state.windows.iter().filter(|w| w.mapped).collect();
     assert_eq!(wins.len(), 2);
     assert_ne!(wins[0].frame, wins[1].frame);
-    // B opened without a user action on B: it is shown, inactive.
-    assert_eq!(comp.state.focus.map(|k| k.client), Some(wins[0].key.client));
+    // B opened without the person's sign: it is shown behind A, inactive.
+    assert_eq!(comp.state.focus, Some(wins[1].key));
+    let key_a = wins[1].key;
+    assert_ne!(wins[0].key, key_a);
     assert!(!b
         .take()
         .iter()
         .any(|e| matches!(e, Event::KeyboardFocus { focused: true, .. })));
     a.take();
-    // A click moves the focus.
-    let f = comp.state.windows[1].frame;
-    click(&mut comp, f64::from(f.x + f.w / 2), f64::from(f.y + 10));
+    // A click on what shows of it moves the focus and brings it to the front.
+    let f = comp.state.windows[0].content();
+    let (x, y) = (f64::from(f.max_x() - 5), f64::from(f.max_y() - 5));
+    click(&mut comp, x, y);
+    assert_eq!(comp.state.windows[0].key, key_a);
     a.pump(&mut comp);
     b.pump(&mut comp);
     let focus_a: Vec<_> = a
@@ -62,7 +70,7 @@ fn windows_map_cascade_and_only_the_first_takes_the_focus() {
     assert_eq!(
         focus_a.last(),
         Some(&Event::KeyboardFocus {
-            surface: comp.state.windows[0].key.surface,
+            surface: key_a.surface,
             focused: false
         })
     );

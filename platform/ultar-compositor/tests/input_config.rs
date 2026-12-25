@@ -465,6 +465,7 @@ fn per_window_languages_are_remembered_and_forgotten() {
     let mut w1 = Peer::hello(&mut comp);
     w1.window(&mut comp, 1, 0x00ff00);
     let mut w2 = Peer::hello(&mut comp);
+    person_asks(&mut comp);
     w2.window(&mut comp, 2, 0x0000ff);
     w1.pump(&mut comp);
     w2.pump(&mut comp);

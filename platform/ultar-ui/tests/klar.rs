@@ -119,9 +119,9 @@ fn what_waits_is_a_gold_point_on_the_top_corner_at_the_end() {
             let button = IconButton::new(IconId::Workspaces, Label::data("recent"));
             ui.add(root, button.calling(calls))
         };
-        let r = ui.rect(node.unwrap()).unwrap();
         let mut canvas = Canvas::new(200, 120, PixelFormat::Rgba8).unwrap();
         ui.paint_all(&mut canvas);
+        let r = ui.rect(node.unwrap()).unwrap();
         let (mx, my) = (r.x + r.w / 2.0, r.y + r.h / 2.0);
         let all = (r.y as i32..r.bottom() as i32)
             .flat_map(|y| (r.x as i32..r.right() as i32).map(move |x| (x, y)));

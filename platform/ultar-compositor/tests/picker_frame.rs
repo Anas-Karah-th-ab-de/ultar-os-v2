@@ -298,6 +298,7 @@ fn on_the_phone_an_app_in_the_background_gets_no_picker() {
     let mut app = Peer::hello_as(&mut comp, APP);
     app.window(&mut comp, 1, 0xff0000);
     let mut other = Peer::hello_as(&mut comp, OTHER);
+    person_asks(&mut comp);
     other.window(&mut comp, 7, 0x00ff00);
     let (mut files, _) = picker(&mut comp, FILES, TICKET);
     assert!(told_to_close(&mut files, &mut comp));
