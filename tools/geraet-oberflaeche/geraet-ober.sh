@@ -184,7 +184,7 @@ nachher() {
   folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
   folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
   folge 1.9 "Leiste geändert und für die Person gespeichert" "leiste [0-9a-f]"
-  echo "Emoji auf der Probeseite: $(grep -o 'url:/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
+  gleich 1.5 "Emoji auf der Probeseite in Farbe" farbig "$(grep -o 'url:/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
   echo "Leiste: $(cut -c1-200 "$BAR" 2>/dev/null)"
   echo "Verlauf:"; cat "$V"
 }

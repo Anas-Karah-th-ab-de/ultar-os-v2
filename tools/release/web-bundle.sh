@@ -147,6 +147,8 @@ cat > "$root/etc/fonts/fonts.conf" <<'XML'
   <alias binding="same"><family>Helvetica</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
   <alias binding="same"><family>Times New Roman</family><prefer><family>Noto Serif</family><family>DejaVu Serif</family></prefer></alias>
   <alias binding="same"><family>system-ui</family><prefer><family>Noto Sans</family><family>DejaVu Sans</family></prefer></alias>
+  <!-- (the PC image links the system's emoji to share/fonts/emoji: tools/vm/make-vmware.sh) -->
+  <alias binding="same"><family>emoji</family><prefer><family>Noto Color Emoji</family></prefer></alias>
 </fontconfig>
 XML
 
