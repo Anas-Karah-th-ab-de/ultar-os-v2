@@ -91,7 +91,7 @@ pub fn back_up(
 ) -> Result<Done, Fault> {
     let _turn = store.turn()?;
     let kept = store.read();
-    let run = || {
+    let run = || -> Result<_, Fault> {
         let (dir, _) = places.backup(&kept.name).ok_or(Fault::Drive)?;
         let folders = places.folders(&kept.skipped);
         let vault = || Vault::open(&dir, kept.key.show(), meter.clone());
