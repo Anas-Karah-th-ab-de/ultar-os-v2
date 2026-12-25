@@ -347,3 +347,58 @@ fn a_removed_persons_files_go_or_are_handed_on() {
     assert_eq!(seat.launcher.person_front(&leila()), P::Done);
     assert!(!seat.exists("areas/documents/brief.txt"));
 }
+
+/// A file somebody's app wrote long ago, as the user the app is.
+fn long_ago(seat: &Seat, at: &str, text: &str) {
+    let path = seat.world.path(at);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(&path, text).unwrap();
+    let file = std::fs::File::options().write(true).open(&path).unwrap();
+    let age = std::time::Duration::from_secs(40 * 86_400);
+    file.set_modified(std::time::SystemTime::now() - age)
+        .unwrap();
+    if common::root() {
+        std::os::unix::fs::chown(&path, Some(20_001), None).unwrap();
+    }
+}
+
+/// The clean-ups a person switched on take what their apps wrote and nothing of anybody else.
+#[test]
+fn a_clean_up_takes_only_the_old_files_of_the_person_in_front() {
+    let seat = Seat::new("people-clean");
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = since.unwrap().as_secs();
+    let record = format!("[Trash Info]\nPath=x\nDeletionDate={}\n", now - 40 * 86_400);
+    let old = |of: &str| {
+        long_ago(&seat, &format!("areas/downloads/{of}.iso"), "old");
+        long_ago(&seat, &format!("areas/trash/files/{of}"), "old");
+        long_ago(&seat, &format!("areas/trash/info/{of}.trashinfo"), &record);
+    };
+    let clean = |uid| {
+        let downloads = seat.launcher.clean_downloads_due(uid, now);
+        (downloads, seat.launcher.auto_clean_due(uid, now).0)
+    };
+    seat.launcher.person_front(&anas());
+    old("his");
+    seat.launcher.person_front(&leila());
+    old("hers");
+    assert_eq!(clean(1002), (0, 0), "off until she wants it");
+    for key in ["storage.clean_downloads", "privacy.auto_clean.trash"] {
+        seat.launcher.follow_setting(key, &SettingValue::Flag(true));
+    }
+    assert_eq!(clean(1000), (0, 0), "he is not in front");
+    assert_eq!(clean(1002), (1, 1));
+    for at in [
+        "downloads/{}.iso",
+        "trash/files/{}",
+        "trash/info/{}.trashinfo",
+    ] {
+        let at = |of: &str| at.replace("{}", of);
+        assert!(seat.exists(&format!("people/1000/areas/{}", at("his"))));
+        assert!(!seat.exists(&format!("areas/{}", at("hers"))));
+    }
+    // she left: nothing goes until somebody is in front again
+    old("hers");
+    seat.launcher.person_end();
+    assert_eq!(clean(1002), (0, 0));
+}

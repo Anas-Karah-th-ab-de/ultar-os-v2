@@ -417,3 +417,24 @@ fn a_video_shows_its_still_picture_and_ok_on_the_remote_plays_it() {
         "the video plays to its end"
     );
 }
+
+/// The browser counts the wheel and a finger in pixels of the page.
+#[test]
+fn the_page_goes_as_far_as_the_wheel_or_the_finger_says() {
+    let mut e = engine();
+    let base = serve(vec![(
+        "/long",
+        "text/html",
+        format!("<p>{}</p>", "word ".repeat(9000)).into_bytes(),
+    )]);
+    let tab = e.create_tab(false).unwrap();
+    e.resize(tab, 640, 400, 1.0).unwrap();
+    e.load(tab, &format!("{base}/long")).unwrap();
+    wait(&mut e);
+    let (x, y, dx) = (10.0, 10.0, 0.0);
+    for (dy, at) in [(48.0, 48.0), (30.0, 78.0), (-70.0, 8.0), (-20.0, 0.0)] {
+        let input = PointerInput::Scroll { x, y, dx, dy };
+        e.pointer(tab, input).unwrap();
+        assert_eq!(e.tabs[&tab].scroll, at);
+    }
+}

@@ -21,8 +21,10 @@ impl DisksApp {
                 Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
             )?;
         }
-        // the choices scroll between the title and the buttons when the window is low
-        let high = (self.ui.size().h - CHROME).clamp(CHROME, BODY_MAX);
+        // the choices scroll between the title and the warning when the window is low; what is
+        // lost stands right above the button in any window
+        let room = self.ui.size().h - CHROME - LOST;
+        let high = room.clamp(BODY_MIN, BODY_MAX);
         let scroll = Scroll::new().flex(BODY);
         let body = self
             .ui
@@ -41,6 +43,7 @@ impl DisksApp {
             .add(body, Text::new(hint).color(ColorRole::TextMuted))?;
         self.name_error(field, ask.name_error())?;
         self.choices(body, ask, compact)?;
+        self.warning(dialog, ask, room < BODY_MAX)?;
         let row = self.ui.add(
             dialog,
             Flex::row().wrap().gap(Space::S8).main(MainAlign::End),
@@ -117,20 +120,21 @@ impl DisksApp {
             .sublabel(Label::key("disks.format.encrypt_what"));
         let encrypt = self.ui.add(body, encrypt)?;
         self.buttons.push((encrypt, Target::Encrypt));
-        self.warning(body, ask, compact)
+        Ok(())
     }
 
     /// What is lost; of an encrypted drive the key too, so that nobody reads its old content.
-    fn warning(&mut self, body: NodeId, ask: &Ask, compact: bool) -> Result<(), UiError> {
+    /// `short`: without the note on flash drives, where the choices need the room.
+    fn warning(&mut self, dialog: NodeId, ask: &Ask, short: bool) -> Result<(), UiError> {
         let name = self.name_of(&ask.id);
         let lost = Label::key_with("disks.format.lost", &[("name", &name)]);
         let mut warn = InfoBar::new(Tone::Danger, lost);
         if ask.locked {
             warn = warn.message(Label::key("disks.format.key_lost"));
-        } else if !compact {
+        } else if !short {
             warn = warn.message(Label::key("disks.confirm.flash"));
         }
-        self.ui.add(body, warn)?;
+        self.ui.add(dialog, warn)?;
         Ok(())
     }
 

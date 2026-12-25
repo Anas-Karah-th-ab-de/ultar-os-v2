@@ -67,13 +67,52 @@ appkit.run.search = بحث
 appkit.run.all = الكل
 appkit.run.code = الرمز
 appkit.run.find = ابحث
+appkit.run.scan = مسح بالكاميرا
+appkit.run.scan.hold = أمسك الرمز ثابتًا أمام الكاميرا.
+appkit.run.scan.picture = صورة الكاميرا
+appkit.run.scan.stop = إلغاء
+appkit.run.scan.missing = لا توجد كاميرا موصولة.
+appkit.run.scan.busy = يستخدم تطبيق آخر الكاميرا الآن.
+appkit.run.scan.denied = لا يُسمح لهذا التطبيق باستخدام الكاميرا.
+appkit.run.scan.broken = الكاميرا لا تستجيب.
 appkit.run.amount = الكمية
 appkit.run.in = إدخال
 appkit.run.out = إخراج
 appkit.run.delete = حذف
 appkit.run.delete_sure = هل تريد الحذف فعلًا؟
 appkit.run.export = حفظ كجدول
-appkit.run.import_later = استيراد جدول يأتي في إصدار لاحق.
+appkit.run.import = قراءة جدول
+appkit.run.import.title = قراءة جدول
+appkit.run.import.none = لا إدخالات جديدة.
+appkit.run.import.new = {count ->
+    [zero] لا إدخالات جديدة.
+    [one] إدخال جديد واحد.
+    [two] إدخالان جديدان.
+    [few] {count} إدخالات جديدة.
+    [many] {count} إدخالًا جديدًا.
+   *[other] {count} إدخال جديد.
+}
+appkit.run.import.known = {count ->
+    [zero] لا إدخالات موجودة مسبقًا.
+    [one] إدخال واحد موجود مسبقًا ويبقى كما هو.
+    [two] إدخالان موجودان مسبقًا ويبقيان كما هما.
+    [few] {count} إدخالات موجودة مسبقًا وتبقى كما هي.
+    [many] {count} إدخالًا موجودًا مسبقًا وتبقى كما هي.
+   *[other] {count} إدخال موجود مسبقًا وتبقى كما هي.
+}
+appkit.run.import.unfit = هذه الأسطر لا تناسب الحقول ولن تُضاف: {lines}
+appkit.run.import.unused = لا حقل في التطبيق لهذه الأعمدة: {columns}
+appkit.run.import.over = {count ->
+    [zero] لا أسطر زائدة.
+    [one] سطر واحد زائد: يحفظ التطبيق 20000 إدخال على الأكثر.
+    [two] سطران زائدان: يحفظ التطبيق 20000 إدخال على الأكثر.
+    [few] {count} أسطر زائدة: يحفظ التطبيق 20000 إدخال على الأكثر.
+    [many] {count} سطرًا زائدًا: يحفظ التطبيق 20000 إدخال على الأكثر.
+   *[other] {count} سطر زائد: يحفظ التطبيق 20000 إدخال على الأكثر.
+}
+appkit.run.import.take = إضافة
+appkit.run.import.leave = إلغاء
+appkit.run.import.close = إغلاق
 appkit.run.fn.count = الإدخالات
 appkit.run.fn.sum = المجموع
 appkit.run.fn.average = المتوسط
@@ -94,6 +133,17 @@ appkit.run.note.sure = اضغط حذف مرة أخرى لإزالة الإدخا
 appkit.run.note.unfit = يرجى التحقق من «{field}»: مفقود أو غير مناسب.
 appkit.run.note.no_row = اختر إدخالًا أولًا.
 appkit.run.note.not_enough = لا توجد هذه الكمية في المخزون، أو الكمية ليست رقمًا.
-appkit.run.note.written = حُفظ في مستنداتك: {file}
+appkit.run.note.written = حُفظ: {file}
 appkit.run.note.no_code = لا يوجد إدخال بهذا الرمز.
-appkit.run.note.failed = لم ينجح ذلك. ربما لا يُسمح لهذا التطبيق بحفظ المستندات.
+appkit.run.note.failed = لم ينجح ذلك. لم يُحفظ شيء.
+appkit.run.note.added = {count ->
+    [zero] لم يُضف أي إدخال.
+    [one] أُضيف إدخال واحد.
+    [two] أُضيف إدخالان.
+    [few] أُضيفت {count} إدخالات.
+    [many] أُضيف {count} إدخالًا.
+   *[other] أُضيف {count} إدخال.
+}
+appkit.run.note.no_sheet = لا يوجد في هذا الملف جدول يمكن قراءته.
+appkit.run.note.no_column = لا عمود مناسب. يجب أن يحمل السطر الأول أسماء كهذه: {fields}
+appkit.run.note.new_code = لا إدخال يحمل الرمز {code}. وُضع في النموذج لإدخال جديد.

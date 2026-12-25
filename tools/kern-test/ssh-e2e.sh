@@ -34,7 +34,7 @@ bad()  { echo "FAIL  $1"; fail=1; }
 
 # 1. static ultar-sshd (reines Rust, läuft auf dem Ultar-Kern wie auf dem Handy)
 source tools/kern-test/gate-bin.sh; gate_bin SSH "${CARGO_TARGET_DIR:-target}" -p ultar-sshd
-USSH="$BIN/ultar-sshd"
+USSH="$BIN/ultar-sshd"; export ULTAR_SSHD="$USSH"
 
 # 2. fresh TEST key pair – never a real key, regenerated every run
 KEY=$OUT/ssh-e2e-test_ed25519

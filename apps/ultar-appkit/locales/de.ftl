@@ -67,13 +67,40 @@ appkit.run.search = Suchen
 appkit.run.all = Alle
 appkit.run.code = Code
 appkit.run.find = Finden
+appkit.run.scan = Mit der Kamera scannen
+appkit.run.scan.hold = Halten Sie den Code ruhig vor die Kamera.
+appkit.run.scan.picture = Bild der Kamera
+appkit.run.scan.stop = Abbrechen
+appkit.run.scan.missing = Es ist keine Kamera angeschlossen.
+appkit.run.scan.busy = Eine andere App benutzt die Kamera gerade.
+appkit.run.scan.denied = Diese App darf die Kamera nicht benutzen.
+appkit.run.scan.broken = Die Kamera antwortet nicht.
 appkit.run.amount = Menge
 appkit.run.in = Zugang
 appkit.run.out = Abgang
 appkit.run.delete = Löschen
 appkit.run.delete_sure = Wirklich löschen?
 appkit.run.export = Als Tabelle speichern
-appkit.run.import_later = Das Einlesen einer Tabelle kommt in einer späteren Fassung.
+appkit.run.import = Tabelle einlesen
+appkit.run.import.title = Tabelle einlesen
+appkit.run.import.none = Keine neuen Einträge.
+appkit.run.import.new = {count ->
+    [one] 1 neuer Eintrag.
+   *[other] {count} neue Einträge.
+}
+appkit.run.import.known = {count ->
+    [one] 1 Eintrag gibt es schon; er bleibt, wie er ist.
+   *[other] {count} Einträge gibt es schon; sie bleiben, wie sie sind.
+}
+appkit.run.import.unfit = Diese Zeilen passen nicht zu den Feldern und bleiben weg: {lines}
+appkit.run.import.unused = Für diese Spalten hat die App kein Feld: {columns}
+appkit.run.import.over = {count ->
+    [one] 1 Zeile ist zu viel: Die App führt höchstens 20000 Einträge.
+   *[other] {count} Zeilen sind zu viel: Die App führt höchstens 20000 Einträge.
+}
+appkit.run.import.take = Übernehmen
+appkit.run.import.leave = Abbrechen
+appkit.run.import.close = Schließen
 appkit.run.fn.count = Einträge
 appkit.run.fn.sum = Summe
 appkit.run.fn.average = Durchschnitt
@@ -94,6 +121,13 @@ appkit.run.note.sure = Drücken Sie noch einmal auf Löschen, um den Eintrag zu 
 appkit.run.note.unfit = Bitte „{field}“ prüfen: fehlt oder passt nicht.
 appkit.run.note.no_row = Bitte zuerst einen Eintrag wählen.
 appkit.run.note.not_enough = So viel ist nicht auf Lager, oder die Menge ist keine Zahl.
-appkit.run.note.written = In Ihren Dokumenten gespeichert: {file}
+appkit.run.note.written = Gespeichert: {file}
 appkit.run.note.no_code = Kein Eintrag hat diesen Code.
-appkit.run.note.failed = Das hat nicht geklappt. Diese App darf eventuell keine Dokumente speichern.
+appkit.run.note.failed = Das hat nicht geklappt. Es wurde nichts gespeichert.
+appkit.run.note.added = {count ->
+    [one] 1 Eintrag übernommen.
+   *[other] {count} Einträge übernommen.
+}
+appkit.run.note.no_sheet = In dieser Datei steht keine Tabelle, die sich lesen lässt.
+appkit.run.note.no_column = Keine Spalte passt. In der ersten Zeile müssen Namen wie diese stehen: {fields}
+appkit.run.note.new_code = Kein Eintrag hat den Code {code}. Er steht schon im Formular für einen neuen Eintrag.

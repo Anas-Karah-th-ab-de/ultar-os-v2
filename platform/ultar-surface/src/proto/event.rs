@@ -436,12 +436,20 @@ pub enum Event {
         /// Where, logical points of the desktop.
         y: i32,
     },
+    /// The person docked a window to one half of its display and nothing fills the other one
+    /// (sent to clients with the shell right; `proto::beside`).
+    FreeHalf {
+        /// Window id of `WindowsChanged`.
+        window: u32,
+        /// The free half.
+        half: super::beside::Half,
+    },
 }
 
 impl Event {
     /// The highest opcode this library knows. A later compositor may send more: a client
     /// passes them over.
-    pub const LAST: u16 = super::window_menu::EVENT_OPCODE;
+    pub const LAST: u16 = super::beside::EVENT_OPCODE;
 
     /// Opcode on the wire.
     pub fn opcode(&self) -> u16 {
@@ -495,6 +503,7 @@ impl Event {
             Event::Tree(tree) => tree.opcode(),
             Event::Places(_) => super::places::EVENT_OPCODE,
             Event::WindowMenu { .. } => super::window_menu::EVENT_OPCODE,
+            Event::FreeHalf { .. } => super::beside::EVENT_OPCODE,
         }
     }
 

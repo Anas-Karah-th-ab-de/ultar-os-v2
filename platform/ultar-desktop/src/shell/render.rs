@@ -1,6 +1,7 @@
 //! From the shell's state to widget trees: the bar and the one popup that is open.
 
 use super::Shell;
+use crate::model::beside::Half;
 use crate::model::time;
 use crate::model::Open;
 use crate::view::{self, bar::BarText, calendar::Today, Look, Target, View};
@@ -232,6 +233,7 @@ fn other_popup(s: &Shell, look: Look, screen: Size) -> Result<Option<Popup>, UiE
     match s.d.open {
         Open::DeskMenu(..) | Open::ItemMenu(..) | Open::Rename(_) => desk_popup(s, look, screen),
         Open::WindowMenu(_, x, y) => window_popup(s, look, (x, y)),
+        Open::Beside(half) => beside_popup(s, look, half),
         Open::None => Ok(None),
         _ => {
             let anchor = super::shapes::menu_anchor(s, look, screen);
@@ -254,6 +256,21 @@ fn window_popup(s: &Shell, look: Look, at: (i32, i32)) -> Result<Option<Popup>, 
     let mut popup = sheet(v, p);
     popup.offset.0 += (here.x - main.x).round() as i32;
     popup.offset.1 += (here.y + here.h - main.y - main.h).round() as i32;
+    Ok(Some(popup))
+}
+
+/// The windows for a free half, in its middle: placed as on a display that is just the half, then
+/// moved from the main display's bar to it.
+fn beside_popup(s: &Shell, look: Look, half: Half) -> Result<Option<Popup>, UiError> {
+    let corner = ultar_ui::geom::Point::new(half.corner.0 as f32, half.corner.1 as f32);
+    let Some((_, main)) = super::window_menu::display_at(&s.d.outputs, corner) else {
+        return Ok(None);
+    };
+    let (v, p) = view::beside::build(&s.d, half, look, &s.tr)?;
+    let mut popup = sheet(v, p);
+    let bar = main.y + main.h - ultar_ui::tokens::size::BAR_HEIGHT;
+    popup.offset.0 += (corner.x - main.x).round() as i32;
+    popup.offset.1 += (corner.y + half.size.1 as f32 - bar).round() as i32;
     Ok(Some(popup))
 }
 

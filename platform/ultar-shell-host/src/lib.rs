@@ -215,6 +215,10 @@ impl<T: Tree> Host<T> {
         let wait = wakes.chain([timeout]).flatten().min();
         let mut out = Vec::new();
         if let Some(event) = self.client.next_event(wait)? {
+            // the clocks first: a finger that comes down now has not rested since the last event
+            let now = self.now_ms();
+            let trees = self.surfaces.values_mut().map(|s| s.view.ui_mut());
+            trees.for_each(|ui| ui.advance_to(now));
             self.handle(&event, &mut out)?;
         }
         let now = self.now_ms();
@@ -230,9 +234,6 @@ impl<T: Tree> Host<T> {
         }
         self.field_edits(&mut out)?;
         self.announce_text_fields()?;
-        for s in self.surfaces.values_mut() {
-            s.tell_tree(&mut self.client)?;
-        }
         self.draw()?;
         Ok(out)
     }
@@ -261,9 +262,11 @@ impl<T: Tree> Host<T> {
         Ok(())
     }
 
-    /// Paints every surface that changed.
+    /// Paints every surface that changed; before that the screen reader is told (once it is
+    /// painted nothing shows any more that it did).
     pub fn draw(&mut self) -> Result<(), ClientError> {
         for s in self.surfaces.values_mut() {
+            s.tell_tree(&mut self.client)?;
             s.draw(&mut self.client)?;
         }
         Ok(())

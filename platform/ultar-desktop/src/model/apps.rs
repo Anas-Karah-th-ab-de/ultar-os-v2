@@ -175,6 +175,13 @@ fn media_base_apps() -> Vec<AppInfo> {
             IconId::Chip,
             Category::System,
         ),
+        // the person's files on a drive, encrypted (apps/ultar-backup)
+        base(
+            "org.ultar.backup",
+            "desk.app.backup",
+            IconId::Backup,
+            Category::System,
+        ),
         // the handbook to read (apps/ultar-manual, board ManualReader)
         base(
             "org.ultar.manual",

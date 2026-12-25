@@ -91,7 +91,8 @@ fn planned_paragraphs_are_marked_alike_in_every_language() {
             );
         }
     }
-    assert!(de.iter().filter(|s| s.has_planned()).count() >= 20);
+    // the marks are read at all; how many there are falls with every plan that is built
+    assert!(de.iter().any(|s| s.has_planned()));
 }
 
 /// The handbook goes to a model as data between markers made of `<<<` and `>>>`
@@ -118,7 +119,7 @@ fn every_app_of_the_image_has_its_section() {
         .filter_map(|entry| entry.split(':').next())
         .collect();
     // doc and sheet left the image with Ultar Office (OF-1); office comes with its own delivery
-    assert_eq!(apps.len(), 16, "{apps:?}");
+    assert_eq!(apps.len(), 17, "{apps:?}");
     let de = ids("de");
     for app in apps {
         let id = format!("app-{app}");

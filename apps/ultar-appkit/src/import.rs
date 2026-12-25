@@ -5,6 +5,7 @@
 use crate::data::{self, Row};
 use crate::plan::{id_of, Field, FieldKind, Plan, Screen, Stock, Table, Use};
 use ultar_office::sheet::Workbook;
+use ultar_office::style::{excel_date, is_date};
 
 /// Most rows read from a sheet.
 pub const MAX_ROWS: usize = 20_000;
@@ -215,20 +216,49 @@ pub fn from_grid(name: &str, grid: &[Vec<String>]) -> Option<(Plan, Vec<Row>)> {
     Some((plan_for(name, table), rows))
 }
 
-/// An app from the first sheet of a workbook that holds anything (formulas as their values).
-pub fn from_workbook(name: &str, book: &Workbook) -> Option<(Plan, Vec<Row>)> {
+/// The first sheet of a workbook that holds anything, as texts: cells as they were typed (a code
+/// keeps its leading zeros), formulas as their values, days as `2026-12-25`.
+pub fn grid_of(book: &Workbook) -> Option<Vec<Vec<String>>> {
     let (index, sheet) = book
         .sheets
         .iter()
         .enumerate()
         .find(|(_, s)| !s.cells.is_empty())?;
     let (rows, cols) = sheet.extent();
-    let grid: Vec<Vec<String>> = (0..rows.min(MAX_ROWS as u32 + 50))
-        .map(|r| {
-            (0..cols.min(crate::plan::MAX.1 as u32))
-                .map(|c| book.value(index, r, c).text())
-                .collect()
-        })
-        .collect();
-    from_grid(name, &grid)
+    let text = |r: u32, c: u32| {
+        let raw = sheet.get(r, c);
+        if raw.starts_with('=') {
+            return book.value(index, r, c).text();
+        }
+        // (the mark of a text that looks like a number)
+        if let Some(text) = raw.strip_prefix('\'') {
+            return text.to_owned();
+        }
+        let day = is_date(&sheet.style(r, c).num_fmt);
+        let serial = day.then(|| raw.parse().ok()).flatten();
+        serial.and_then(excel_date).map_or_else(
+            || raw.to_owned(),
+            |(y, m, d)| format!("{y:04}-{m:02}-{d:02}"),
+        )
+    };
+    let cols = cols.min(crate::plan::MAX.1 as u32);
+    let row = |r| (0..cols).map(|c| text(r, c)).collect();
+    Some((0..rows.min(MAX_ROWS as u32 + 50)).map(row).collect())
+}
+
+/// The workbook in the bytes of a file (`name` ends in `.csv`: delimited text in the encoding it
+/// has, else `.xlsx`); `None`: it holds no sheet that can be read.
+pub fn book_from(bytes: &[u8], name: &str) -> Option<Workbook> {
+    if !name.to_lowercase().ends_with(".csv") {
+        return ultar_office::xlsx::read(bytes).ok();
+    }
+    let (text, _, _) = ultar_office::code::decode(bytes);
+    let mut book = Workbook::new();
+    book.sheets = vec![ultar_office::sheet::read_csv(&text)];
+    Some(book)
+}
+
+/// An app from the first sheet of a workbook that holds anything.
+pub fn from_workbook(name: &str, book: &Workbook) -> Option<(Plan, Vec<Row>)> {
+    from_grid(name, &grid_of(book)?)
 }

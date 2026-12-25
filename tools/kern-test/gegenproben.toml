@@ -696,6 +696,15 @@ neu = '''    let _ = uid;
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["RECHTETEST-EXT4"]
+fehler = "the data disk follows a link that takes the place of a folder, out of the cell of a package (N-56)"
+datei = "kernel/ultar-kern/src/ext4.rs"
+alt = 'if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {'
+neu = 'if links > 40 || crate::isolation::links::of_an_app(node.uid) {'
+rot = 'FEHLER Zeiger: anstelle eines Ordners gelegt'
+umgebung = { SMP = "4" }
+
+[[probe]]
 tor = ["MEHRKERN"]
 fehler = "the other processors keep the translations of a page that was taken away"
 datei = "kernel/ultar-kern/src/apic.rs"
@@ -742,6 +751,14 @@ datei = "kernel/ultar-kern/src/bigfile.rs"
 alt = 'crate::fs::foreign_read(mount, rel, first * PAGE, &mut out)?;'
 neu = 'crate::fs::foreign_read(mount, rel, first * PAGE & 0x7fff_ffff, &mut out)?;'
 rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
+
+[[probe]]
+tor = ["SICHERUNG"]
+fehler = "a damaged backup is told to be whole"
+datei = "apps/ultar-backup/src/vault.rs"
+alt = 'self.told(found.is_ok())'
+neu = 'self.told(found.is_ok()).or(Ok(()))'
+rot = 'FAIL  SICHERUNG: alles.log'
 
 [[probe]]
 tor = ["STICK-SCHREIBEN"]

@@ -218,7 +218,10 @@ impl State {
                 Some(SnapTarget::Maximize) => {
                     self.set_window_state(i, WindowState::Maximized, None)
                 }
-                Some(SnapTarget::Snap(s)) => self.set_window_state(i, WindowState::Normal, Some(s)),
+                Some(SnapTarget::Snap(s)) => {
+                    self.set_window_state(i, WindowState::Normal, Some(s));
+                    self.offer_free_half(i);
+                }
                 None => {}
             }
         } else {

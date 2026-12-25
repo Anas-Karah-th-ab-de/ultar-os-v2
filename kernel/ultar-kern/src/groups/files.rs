@@ -337,7 +337,18 @@ fn table_row(g: u16, s: &mut Text) {
 
 /// The whole tree with the dynamic rules as text (`/proc/ultar/gruppen`, console command `gruppen`). `None`: no
 /// memory for it.
+///
+/// Many small texts go into it, and a small object is never refused: in a full group they carried the reader over its
+/// limit and ended it (`grenztest listen`). While it is put together they are the kernel's; the finished text is the
+/// reader's and can be refused.
 pub fn table() -> Option<String> {
+    let whole = crate::heap::kernel(whole_table)?;
+    let mut s = Text::new();
+    let _ = s.write_str(&whole);
+    s.done()
+}
+
+fn whole_table() -> Option<String> {
     let mib = |v: u64| v >> 10;
     let (lingering, lingering_bytes) = super::lingering();
     let mut s = Text::new();

@@ -6,14 +6,27 @@ use crate::engine::{DownloadId, FrameDamage, TabId, WebEngine};
 use crate::model::downloads::State;
 use std::time::Instant;
 use ultar_ui::canvas::Canvas;
+use ultar_ui::finger::{Finger, Rested};
 use ultar_ui::geom::PixelRect;
 
 /// The page area: what the engine was told about it and what came from it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct PageView {
     /// The tab and the size the engine was told last (device pixels).
     pub(super) size: Option<(TabId, u32, u32)>,
+    /// The finger on it.
+    pub(super) finger: Finger,
     film: super::film::Film,
+}
+
+impl Default for PageView {
+    fn default() -> PageView {
+        PageView {
+            size: None,
+            finger: Finger::new(Rested::OpensMenu),
+            film: super::film::Film::default(),
+        }
+    }
 }
 
 impl<E: WebEngine> Browser<E> {

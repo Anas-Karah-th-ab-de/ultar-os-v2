@@ -522,8 +522,17 @@ impl Ext4 {
         node.is_link().then(|| (self.link_target(&node), node.uid, node.gid))
     }
 
-    /// Pfad (relativ zur Wurzel dieses Dateisystems) auflösen, Verknüpfungen folgen – except one that belongs to
-    /// an app: who may follow that is for the path walk to say, which knows who asks (`isolation/links.rs`)
+    /// The disk on which cells make links: the path walk alone follows them, in the view of who asks
+    /// (`isolation/path.rs`), and hands over a path without any. One that takes the place of a folder after the walk
+    /// leads nowhere then – the installation cell of a package could reach the whole disk through it.
+    pub fn plain(mut self) -> Ext4 {
+        self.form.plain = true;
+        self
+    }
+
+    /// Pfad (relativ zur Wurzel dieses Dateisystems) auflösen, Verknüpfungen folgen – except on the data disk
+    /// ([`Ext4::plain`]) and one that belongs to an app: who may follow that is for the path walk to say, which knows
+    /// who asks (`isolation/links.rs`)
     pub fn lookup(&self, path: &str) -> Option<(u64, Inode)> {
         let mut comps: Vec<String> = path.split('/').filter(|s| !s.is_empty()).map(String::from).collect();
         comps.reverse();
@@ -550,7 +559,7 @@ impl Ext4 {
             let node = self.inode(e.1)?;
             if node.is_link() {
                 links += 1;
-                if links > 40 || crate::isolation::links::of_an_app(node.uid) {
+                if links > 40 || self.form.plain || crate::isolation::links::of_an_app(node.uid) {
                     return None;
                 }
                 let t = self.link_target(&node);

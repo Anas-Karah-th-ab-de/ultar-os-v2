@@ -116,8 +116,8 @@ impl State {
         match key {
             code::ENTER | code::KP_ENTER | code::SPACE => self.end_hold(true),
             code::ESC => self.end_hold(false),
-            code::LEFT => self.step_hold(-1, 0),
-            code::RIGHT => self.step_hold(1, 0),
+            code::LEFT => self.step_hold(-1, 0), // physical
+            code::RIGHT => self.step_hold(1, 0), // physical
             code::UP => self.step_hold(0, -1),
             code::DOWN => self.step_hold(0, 1),
             _ => {}

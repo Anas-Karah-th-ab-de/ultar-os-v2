@@ -109,13 +109,15 @@ None of them works while the screen is locked.
 > Planned: screenshots of a part of the screen.
 
 ## windows · Using windows
-<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone -->
+<!-- such: window, maximise, maximize, minimise, minimize, close, move, snap, title bar, full screen, window gone, finger, touch screen, touch, scroll -->
 
 Every window has a title bar at the top with minimise, maximise and close. A double click on the title bar maximises or restores. Alt+F4 closes the window; if the app has unsaved changes, it asks first.
 
 Drag a window to the edge of the screen and it settles there (half or in a corner); Super+arrow key does the same. You bring a minimised window back with Alt+Tab, through the overview (Super+Tab) or with Super+Shift+M. Snapping at the edge can be switched off under Settings › Windows and workspaces.
 
 A right click on the title bar or Alt+Space opens the menu of the window. “Move” and “Resize” work with the arrow keys there (Enter confirms, Esc puts the window back where it was). “Always on top” keeps the window above the others. The menu also puts it on another workspace, on all of them, or on another display.
+
+With a finger, on a phone or a touch screen: a tap is a click, and the content goes with the finger. You mark text by resting the finger for a moment and then dragging; on a web page a resting finger opens the menu.
 
 ## quick-settings · Quick settings, notifications and calendar
 <!-- such: quick settings, tiles, notifications, do not disturb, calendar, appointments, events, clock, date -->
@@ -276,6 +278,8 @@ The word processor writes and formats documents: bold, italic, underlined, struc
 - Open: .docx, .txt and .md. An .odt file is refused with the reason.
 - Save as .docx; export as PDF (Arabic and pictures too).
 - Find and replace (finds Arabic without vowel marks too); undo takes a replace back in one step.
+- Spelling with F7: goes once through the whole document, tables too, with suggestions; "Ignore" skips the word everywhere, the formatting stays.
+- Saving runs in the background, "Saving" is shown below meanwhile; on a slow drive the window closes only after that.
 - Closing or "New" with unsaved changes asks first. After a crash the app offers the automatically saved version.
 
 Known limit: exchange with Word or LibreOffice is only tested with rebuilt files; complex documents may look different. Careful: if another program changed the file meanwhile, "Save" overwrites that change without asking.
@@ -289,6 +293,8 @@ The spreadsheet opens .xlsx and .csv (UTF-8 and Windows-1256, the separator is r
 
 - Enter and Tab go to the next cell; copy, paste, fill, insert or delete rows and columns, sort (Arabic by the alphabet), add sheets.
 - Find and replace across all sheets.
+- Spelling with F7 across all sheets; formulas and numbers are left out.
+- Saving runs in the background, "Saving" is shown below meanwhile.
 - An Arabic sheet runs from right to left, the arrow keys follow.
 - Unsaved changes survive a crash and are offered again.
 
@@ -395,6 +401,24 @@ Tasks shows what runs on the computer and how busy it is.
 The "Processes" tab lists every process with its owner, CPU and memory; the search and a click on a column help you find one. "End" is there only for apps: it asks first and closes the app like its window. Processes of the system cannot be ended here. "Performance" shows processor, memory, graphics, network and the space on the drives. Under "Services" you can start, stop or restart system services – only after confirming with the administrator password, and never the protected services of the system. "Startup" shows what starts with the system and what starts only when needed.
 
 > Planned: load per processor core, drive throughput and history graphs.
+
+## app-backup · Backup
+<!-- such: backup, back up, save data, copy, restore data, data backup, bring files back, deleted file, earlier version, passphrase -->
+
+The Backup app puts your files on a drive, encrypted: documents, pictures, videos, music, desktop, downloads and your home folder. Earlier versions are kept in case something was deleted or overwritten.
+
+1. Connect a USB stick or a hard disk and open "Backup".
+2. "Set up a backup": choose the drive and enter a passphrase twice, at least 10 characters. Write it down and keep it apart from the drive: without it the backup is lost, nobody can reset it.
+3. "Back up now" adds a new version. What you untick is not backed up.
+4. By itself: Settings › Backup – every hour, every day or every week, and how many versions are kept. If the drive is not connected, the backup runs as soon as it is back; after some days a notification reminds you.
+5. "Bring files back": choose the version and the area. The files go to a new folder in your documents; what is there stays as it is.
+6. "Check" reads the whole backup and says whether it is whole.
+
+On another device, "Open an existing one" opens the same backup with the passphrase. The format is open (restic): another computer can read it with the passphrase too.
+
+Known limit: files are backed up, not the data of apps, programs or settings. A whole area always comes back. This is tested on Linux; it has not run on the device with a real stick yet.
+
+> Planned: backup to the Ultar account and to a network share.
 
 ## app-manual · Handbook
 <!-- such: handbook app, read the handbook, reading view, read the manual, sections -->
@@ -608,9 +632,11 @@ Tell the helper which app you need, for example "an app for my customer appointm
 2. If something is missing, say so: the helper extends the app step by step. Every step is checked; if it does not fit, nothing changes and the helper tells you why. "Take that back" undoes the last change.
 3. Build and install for testing: both ask you first in the system dialog.
 
-The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) only when you allow it the Documents folder. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
+The app runs like any other in its own cell, without network; its entries stay in its own data area, and it saves documents (PDF, spreadsheet) where you choose in the Files window. The helper puts apps together only from finished, tested parts: lists, tables, forms, search, filters, sums, stock movements, calendar, documents. What no part can do, it tells you honestly.
 
-Known limit: this is tested on Linux (templates, extending, building, the app's window); it has not run on the device yet. The package is signed with this device's developer key, which an administrator must mark as trusted once. Importing a spreadsheet into an app that already runs and scanning with the camera come later; you can type a code.
+In the running app, "Read a sheet" reads a spreadsheet you choose (xlsx, ods or csv): it knows the columns by their names, what is there already stays, and before you take it over you see how many entries are new and which lines do not fit. "Scan with the camera" reads a bar code or QR code; the first time the system asks whether the app may use the camera. If the code is there already, its entry is shown, otherwise a new one with this code.
+
+Known limit: this is tested on Linux (templates, extending, building, the app's window, importing a sheet, scanning a code with a simulated camera); it has not run on the device yet. The package carries the key of this device: it installs here once an administrator confirms it; other devices do not accept it. You can also type a code.
 
 ## foreign · Apps from other systems
 <!-- such: linux app, deb, ubuntu package, windows program, exe, msi, android app, apk, foreign app, wine -->
@@ -667,13 +693,6 @@ Ultar OS protects you through isolation, signatures and your consent: every app 
 - The developer access (SSH) is off; switched on, the system asks before it starts (Settings › Sharing).
 
 Secure Boot with own keys is prepared. Known limit: on real hardware the start chain is still being tested.
-
-## backup · Backup
-<!-- such: backup, back up, save data, copy, restore data, data backup -->
-
-Today you back up important files yourself: copy them in Files to a USB stick or another drive, or send them to a paired device.
-
-> Planned: backup under Settings › Backup, also as an encrypted copy in the Ultar account. The page is prepared but has no effect yet and is therefore empty.
 
 ## fix-general · What to do when something goes wrong
 <!-- such: problem, error, does not work, doesn't work, not working, broken, trouble, crash, hangs, stuck -->

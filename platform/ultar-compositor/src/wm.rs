@@ -144,14 +144,14 @@ pub fn keyboard_snap(
 }
 
 /// The frame of a new window of content size `w × h` (plus `title` points
-/// of title bar): centred in the work area, cascaded by `index`, never
-/// larger than the work area.
+/// of title bar): centred in the work area, cascaded by `index` as far as
+/// it stays inside, never larger than the work area.
 pub fn place_new(work: Rect, w: i32, h: i32, title: i32, index: usize) -> Rect {
     let fw = w.clamp(1, work.w.max(1));
     let fh = (h + title).clamp(1, work.h.max(1));
     let step = title.max(1) * (index % 8) as i32;
-    let x = work.x + (work.w - fw) / 2 + step;
-    let y = work.y + (work.h - fh) / 2 + step;
+    let x = (work.x + (work.w - fw) / 2 + step).min(work.max_x() - fw);
+    let y = (work.y + (work.h - fh) / 2 + step).min(work.max_y() - fh);
     constrain(Rect::new(x, y, fw, fh), work, title)
 }
 
@@ -323,6 +323,9 @@ mod tests {
         assert_eq!(first, Rect::new(560, 192, 800, 640));
         let second = place_new(WORK, 800, 600, 40, 1);
         assert_eq!(second.x, first.x + 40);
+        // (a large one, late in the cascade, still lies inside)
+        let large = place_new(WORK, 1800, 900, 40, 7);
+        assert_eq!((large.max_x(), large.max_y()), (1920, 1024));
         let huge = place_new(WORK, 5000, 5000, 40, 0);
         assert!(WORK.contains_rect(&huge));
         let off = constrain(Rect::new(-5000, -100, 400, 300), WORK, 40);

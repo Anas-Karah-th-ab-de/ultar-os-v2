@@ -390,6 +390,7 @@ files.pack.tar.what = Am schnellsten, für Linux und Ultar-Geräte
 files.pack.password = Kennwort (freiwillig)
 files.pack.repeat = Kennwort wiederholen
 files.pack.differ = Die beiden Kennwörter sind verschieden.
+files.pack.letters = Manche Programme öffnen eine ZIP nur mit englischen Buchstaben und Ziffern im Kennwort; 7z nimmt jedes. Noch einmal „Packen“ macht trotzdem eine ZIP.
 files.pack.lock.zip = Ohne das Kennwort lässt sich das Archiv nicht mehr öffnen. Die Namen der Dateien bleiben lesbar; 7z verbirgt auch sie.
 files.pack.lock.seven = Ohne das Kennwort lässt sich das Archiv nicht mehr öffnen. Auch die Namen der Dateien sind verborgen.
 files.pack.lock.none = Diese Art kennt kein Kennwort. Dafür ZIP oder 7z wählen.

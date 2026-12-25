@@ -127,12 +127,16 @@ static int full_group(void) {
     out->room = calls();
     out->refused = 0;
     int got = 0;
+    /* room for the small objects a call leaves behind (an open file): those are never refused - a program whose
+     * group they carry over its limit is ended, as ever. None of the lists fits in there. Set aside before the
+     * group is filled: giving back the last pieces of the filling left up to 512 KiB, whatever the rest was made of
+     * (2 of 12 calls refused, CI run 51762113224). */
+    char *aside = mmap(NULL, SMALL, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_POPULATE, -1, 0);
+    if (aside == MAP_FAILED) return 41;
     for (size_t size = MB; size >= 4096; size /= 2)
         while (got < 512 && (mine[got] = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_POPULATE, fd, 0)) != MAP_FAILED) len[got++] = size;
     out->full = got > 0 && got < 512 && errno == ENOMEM;
-    /* room for the small objects a call leaves behind (an open file): those are never refused – a program whose
-     * group they carry over its limit is ended, as ever. None of the lists fits in there. */
-    for (size_t room = 0; room < SMALL && got > 0; room += len[got]) got--, munmap(mine[got], len[got]);
+    munmap(aside, SMALL);
     calls();
     out->done = 1;
     for (int i = 0; i < got; i++) munmap(mine[i], len[i]);

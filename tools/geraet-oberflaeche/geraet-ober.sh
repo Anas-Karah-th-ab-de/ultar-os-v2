@@ -1,11 +1,12 @@
 #!/bin/sh
 # Oberfläche am Gerät: legt eine Probeseite und Dateien bereit, sieht nebenher zu und sagt nachher, was geschah
-# (OFFEN-PLAN 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
+# (OFFEN-PLAN 1.5, 1.9, 2.10b, 7.6a, 7.10a, 11.1, 11.8, 11.12, 11.14). Zu den Klicks dazwischen: docs/archiv/integration/ultar-web.md, „On the device“.
 # Läuft in Ultar als root, nur busybox; die Person muss angemeldet sein (ihre Dateien liegen dann in /data/ultar/areas):
 #
 #   sh geraet-ober.sh vorher <konto>     Dateien, Probeseite http://127.0.0.1:8096/, Zuschauer
 #   sh geraet-ober.sh aussen <konto>     ein anderes Programm schreibt in die offene Textdatei (11.1)
 #   sh geraet-ober.sh nachher <konto>    je Punkt OK oder FEHLER, letzte Zeile „OBER nachher: ALLES OK“
+#   sh geraet-ober.sh sprache <konto>    ohne Handgriff: spricht der Bildschirmleser, sind die farbigen Emoji da (1.5)
 #   sh geraet-ober.sh weg <konto>        räumt alles weg
 #
 # WURZEL=<ordner>: ein nachgebauter Baum statt des Geräts (Probe des Skripts).
@@ -13,10 +14,11 @@ R=${WURZEL:-}; WAS=${1:-}; P=${2:-}; F=0; IP=127.0.0.1:8096
 A=$R/data/ultar/areas; D=$A/documents; W=$R/data/ultar/ober-probe; V=$W/verlauf
 SSH=$R/data/ultar/entwickler/authorized_keys; CAM=$R/data/ultar/camerad/people/$P/apps
 WEB=$R/data/ultar/appdata/browser; BAR=$R/data/ultar/desktop/$P/bar.json
+TERMINE=$R/data/ultar/calendar/people/$P; PKG=$R/usr/lib/ultar/pkg/espeak-ng/bin/espeak-ng
 KEY=AAAAC3NzaC1lZDI1NTE5AAAAICvYc9VDJeQqNPKSLFUyXB/HGbgfmFdE/VQlZLkOwNEU
 ok() { echo "OK          $*"; }
 nein() { echo "FEHLER      $*"; F=$((F + 1)); }
-[ -n "$P" ] || { echo "Aufruf: vorher|aussen|nachher|weg <konto>"; exit 2; }
+[ -n "$P" ] || { echo "Aufruf: vorher|aussen|nachher|sprache|weg <konto>"; exit 2; }
 
 lege() { # <name> [<rechte>]: von der Eingabe in die Dokumente der Person
   cat >"$D/$1" || { nein "$1 nicht angelegt"; return; }
@@ -35,6 +37,8 @@ stand() {
   hat "$IP" "$(browser history.tsv)" && echo "besuch da" || echo "besuch weg"
   t=$(browser '*.kdbx'); [ -n "$t" ] && echo "tresor $(sha256sum "$t" | cut -c1-12)" || echo "tresor weg"
   [ -f "$BAR" ] && echo "leiste $(sha256sum "$BAR" | cut -c1-12)" || echo "leiste ohne"
+  grep -rqs 'Probe-Termin' "$TERMINE" && echo "termin da" || echo "termin weg"
+  case "$(usettings get appearance.wallpaper.mode 2>/dev/null)" in *custom*) echo "hintergrund eigen" ;; *) echo "hintergrund system" ;; esac
 }
 
 zuschauer() { # läuft höchstens zwei Stunden nebenher
@@ -44,6 +48,20 @@ zuschauer() { # läuft höchstens zwei Stunden nebenher
     cmp -s "$W/alt" "$W/neu" && continue
     grep -vxFf "$W/alt" "$W/neu" | sed "s/^/$(date +%H:%M:%S) /" >>"$V"; mv "$W/neu" "$W/alt"
   done
+}
+
+sprache() { # die Sprachausgabe läuft genau so lange, wie sie zu hören ist (der Ton geht nur knapp vor dem Ohr her)
+  if [ -x "$PKG" ]; then ok "1.5 Sprachausgabe im Abbild"; else nein "1.5 ${PKG#"$R"} fehlt"; return; fi
+  if [ -s "$R/usr/share/ultar/lizenzen/espeak-ng/COPYING" ]; then ok "1.5 ihr Lizenztext"; else nein "1.5 ihr Lizenztext fehlt"; fi
+  if [ -n "$(find "$R/usr/share/ultar/fonts/Zsye" -type f -size +100 2>/dev/null)" ]; then ok "1.5 farbige Emoji im Abbild"
+  else nein "1.5 farbige Emoji fehlen (fonts/Zsye)"; fi
+  usettings set accessibility.screen_reader true >/dev/null || { nein "1.5 der Bildschirmleser lässt sich nicht einschalten"; return; }
+  n=0; i=0
+  while [ $i -lt 10 ]; do pidof espeak-ng >/dev/null && n=$((n + 1)); i=$((i + 1)); sleep 1; done
+  usettings reset accessibility.screen_reader >/dev/null
+  if [ $n -ge 2 ]; then ok "1.5 gesprochen: in $n von 10 Sekunden"; else nein "1.5 in $n von 10 Sekunden gesprochen"; fi
+  i=0; while pidof espeak-ng >/dev/null && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
+  if pidof espeak-ng >/dev/null; then nein "1.5 die Sprachausgabe bleibt übrig"; else ok "1.5 danach still"; fi
 }
 
 ende() { # Zuschauer und Probeserver eines früheren Laufs
@@ -58,6 +76,7 @@ vorher() {
   printf 'Diese Datei ist schreibgeschützt.\n' | lege ober-fest.txt 440
   printf 'Probe eins\n' | lege probe-eins.txt; printf 'Probe zwei, laengere.\n' | lege probe-zwei.txt
   printf 'ssh-ed25519 %s ober-probe\n' "$KEY" | lege ober-schluessel.txt
+  printf '😀 🐈 🇸🇾 🍐\n' | lege ober-emoji.txt; : | lege ober-verlauf.txt
   base64 -d >"$W/www/probe-bild.png" <<'E'
 iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAU0lEQVR42u3XMQ0AIAwEQJQwIwJNyEETspBQmhBYLvn5e1vbUvsIs2YLc6unAAEBAQEBJU
 Evh530AAEBAQEBZUG2PRAQEBCQv8z5AQQEBAT0FbQBLntfl2uC5RYAAAAASUVORK5CYII=
@@ -161,6 +180,9 @@ nachher() {
   t=$(browser '*.kdbx'); [ -n "$t" ] && t=$(od -An -tx1 -N 12 "$t" | tr -d ' \n' | cut -c1-16,21-24)
   gleich 11.8 "Tresor angelegt (KeePass 4)" 03d9a29a67fb4bb50400 "$t"
   folge 11.8 "eine Anmeldung im Tresor gesichert" "tresor [0-9a-f]" "tresor [0-9a-f]"
+  gleich 11.14 "aus dem Verlauf der Zwischenablage eingefügt" zweieins "$(cat "$D/ober-verlauf.txt" 2>/dev/null)"
+  folge 11.14 "Termin angelegt und wieder gelöscht" "termin da" "termin weg"
+  folge 11.12 "eigenes Hintergrundbild, danach wieder das des Systems" "hintergrund eigen" "hintergrund system"
   folge 1.9 "Leiste geändert und für die Person gespeichert" "leiste [0-9a-f]"
   echo "Emoji auf der Probeseite: $(grep -o 'url:/m/emoji/[a-z]*' "$W/seite.log" 2>/dev/null | tail -1 | cut -d/ -f4)"
   echo "Leiste: $(cut -c1-200 "$BAR" 2>/dev/null)"
@@ -172,9 +194,10 @@ case "$WAS" in
   zuschauer) zuschauer; exit 0 ;;
   aussen) printf 'Zeile eins\nZeile zwei\nvon aussen\n' >"$D/ober-text.txt" && ok "ober-text.txt von außen geändert" ;;
   nachher) nachher ;;
+  sprache) sprache ;;
   weg) ende; rm -rf "$W"
     rm -f "$D"/ober-*.txt "$D"/probe-eins.txt "$D"/probe-zwei.txt; ok "weggeräumt" ;;
-  *) echo "Aufruf: vorher|aussen|nachher|weg <konto>"; exit 2 ;;
+  *) echo "Aufruf: vorher|aussen|nachher|sprache|weg <konto>"; exit 2 ;;
 esac
 echo "FEHLER GESAMT: $F"
 [ $F = 0 ] && echo "OBER $WAS: ALLES OK"
