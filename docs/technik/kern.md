@@ -201,6 +201,9 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
+| Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an (N-157) | – |
+| Einen Ordner, in dem ein Programm einen Socket angelegt hat, kann der Kern nicht umbenennen: `EXDEV` (N-158) | – |
+| `statfs` meldet nie, dass ein Laufwerk nur lesbar ist (N-159) | OFFEN-PLAN 11.23 |
 
 ## Prüfen
 

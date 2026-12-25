@@ -86,11 +86,7 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-16 | mittel | Kennwortrest auf dem Installationsstick, Gegenprobe am Gerät | 7.32 |
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
-| N-137 | mittel | Speichert ein Faden lange, belegen andere Fäden des Programms ihre Prozessoren mit Warten | 3.32 |
-| N-138 | niedrig | Neben einem langsamen Stick stehen Zeiger und Netz bis zu 0,7 s | 3.30 |
-| N-139 | niedrig | Ein stummes USB-Gerät hält den Rechner beim Einrichten 6 bis 11 s auf | 4.23 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
-| N-151 | hoch | Ein zweiter Stick während eines langsamen Schreibens oder eine unter Last abgezogene USB-Netzkarte kann das Gerät anhalten | in Arbeit |
 | N-156 | niedrig bis mittel | Bluetooth lässt sich nicht ausschalten | in Arbeit |
 | N-157 | hoch | Auf einer schon benutzten Platte nimmt die Datenpartition nach 32 768 Dateien und Ordnern nichts Neues mehr an | in Arbeit |
 | N-158 | hoch | Der Wechsel der Person scheitert, wenn eine App einen Socket in ihren Daten hinterlassen hat, etwa Ultar Office | in Arbeit |
@@ -111,9 +107,8 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen ist N-148; in Arbeit sind N-137 bis N-139, N-151 und N-156 bis N-163. N-46 ist
-behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
-der Lauf am Gerät.
+Offen ist N-148; in Arbeit sind N-156 bis N-163. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
 **Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 48 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.

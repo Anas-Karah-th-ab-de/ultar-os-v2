@@ -38,10 +38,10 @@ Grund, der zählt, in Alltagssprache (`engine/certificate.rs`; Tafeln `BrowserCe
 dieses Geräts falsch, für einen anderen Namen, abgelaufen, unbekannter Aussteller, fälschbar. „Zurück“ hat den Fokus und führt zur Seite
 davor, sonst zur Startseite.
 
-Einen Weg an der Karte vorbei gibt es nicht, auch keinen versteckten: Wer auf dem Weg zur Seite mitliest, erzeugt genau dieses Bild. Die Person
-kann beides nicht unterscheiden, und wer die Warnung wegklicken könnte, täte es gerade dann. Beheben kann es nur, wer die Seite betreibt. Geräte
-im Heimnetz sind ein anderer Fall ([unten](#seiten-im-heimnetz)). Ob ein Zertifikat zurückgezogen ist, erfährt die Engine nur, wenn die Seite es selbst mitschickt
-(OCSP-Stapling); beim Aussteller nachzufragen, verriete ihm, welche Seite die Person öffnet.
+Einen Weg an der Karte vorbei gibt es nicht, auch keinen versteckten: Wer auf dem Weg zur Seite mitliest, erzeugt genau dieses Bild. Die
+Person kann beides nicht unterscheiden, und wer die Warnung wegklicken könnte, täte es gerade dann. Beheben kann es nur, wer die Seite
+betreibt. Geräte im Heimnetz sind ein anderer Fall ([unten](#seiten-im-heimnetz)). Ob ein Zertifikat zurückgezogen ist, erfährt die Engine
+nur, wenn die Seite es selbst mitschickt (OCSP-Stapling); beim Aussteller nachzufragen, verriete ihm, welche Seite die Person öffnet.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/certificate.rs`; mit dem echten WebKit `tools/release/web-check.sh`: unbekannter Aussteller,
 anderer Name, abgelaufen, zurückgezogen, falsche Uhr; keine Anfrage kam an); am Gerät offen (OFFEN-PLAN 2.25).
 
