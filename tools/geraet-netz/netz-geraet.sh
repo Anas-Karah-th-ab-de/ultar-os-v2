@@ -10,6 +10,8 @@
 #                                        (oder zu <ip>), Schalter zurück; rund 60 s
 #   netz-geraet.sh beitritte <name> [n]  n-mal (48) in dasselbe WLAN, jedes Mal neu und bis zur Adresse (4.3b); Kennwort in WLAN_KENNWORT,
 #                                        Programm wlan-beitreten neben dem Skript; rund 5 min
+#   netz-geraet.sh woher kabel|wlan      http://example.com laden, bis die Seite über dieses Netz kommt (höchstens 2 min); wlan heißt: Das
+#                                        selbst gebaute Prüfgerät ist der Zugangspunkt und antwortet für jeden Namen selbst (8.2b)
 #   netz-geraet.sh sperre <server-ip>    VPN-Sperre ohne Tunnel 5 s an und wieder aus (8.5): in der Zeit geht nichts hinaus
 #                                        als ins eigene Netz – nicht über eine SSH-Sitzung von weiter weg starten
 # Jede Zeile „netz-geraet: …“ ist ein Ergebnis; am Ende steht „netz-geraet: FERTIG <teil>“.
@@ -102,6 +104,20 @@ beitritte() {
   if [ "$gut" = "$2" ]; then sag "Beitritte OK"; else sag "Beitritte FEHLER"; fi
 }
 
+woher() {
+  i=0
+  while [ $i -lt 20 ]; do
+    case "$(busybox wget -q -T 5 -O - http://example.com/ 2>/dev/null)" in
+      *"Selbst gebaut"*) w=wlan ;;
+      *"Example Domain"*) w=kabel ;;
+      *) w=nichts ;;
+    esac
+    [ $w = "$1" ] && { sag "Seite kam über $w OK"; return; }
+    i=$((i + 1)); sleep 2
+  done
+  sag "Seite kam über $w, nicht über $1 FEHLER"
+}
+
 sperre() {
   vor=$(head -1 $V); echo "nur $1 51820" > $V; sag "Stand $(head -1 $V)"
   busybox wget -q -T 3 -O /dev/null http://1.1.1.1/ && sag "Internet trotz Sperre FEHLER" || sag "Internet gesperrt OK"
@@ -114,8 +130,9 @@ case "${1:-}" in
   sparen) sparen "${2:-}" ;;
   tempo) [ $# -ge 2 ] || exit 2; tempo "$2" "${3:-}" ;;
   sperre) [ $# = 2 ] || exit 2; sperre "$2" ;;
+  woher) [ $# = 2 ] || exit 2; woher "$2" ;;
   beitritte) [ $# -ge 2 ] || exit 2; beitritte "$2" "${3:-48}" ;;
   hotspot) hotspot "${2:-60}" "${3:-}" ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,19p' "$0"; exit 2 ;;
 esac
 sag "FERTIG $1"

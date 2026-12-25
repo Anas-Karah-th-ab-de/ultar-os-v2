@@ -38,8 +38,8 @@ esp? gaeste=1 gast=192\.168\.77\. :: WLAN STAND
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 root? ^[\s\S]*wlan0 link_changes ruhig[^\n]*OK :: sh /data/geraet-netz/netz-geraet.sh lesen | grep -v ' bss '
 root? ja$ :: k=$(grep -l '^address=[1-9]' /sys/class/net/eth*/ultar_ipv4 | head -1); w=/sys/class/net/wlan0/ultar_ipv4; a=$(sed -n 's/^metric=//p' $k); b=$(sed -n 's/^metric=//p' $w); grep -h '^address=' $k $w; echo "Kabel $a, WLAN $b"; [ "$a" -lt "$b" ] && echo ja
-root? Example Domain :: busybox wget -q -T 10 -O - http://example.com/ | grep -o '<h1>[^<]*'
-root? Ultar-Pr :: busybox wget -q -T 10 -O - http://192.168.77.1/ | grep -o '<h1>[^<]*'
+root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
+root? Selbst gebaut :: busybox wget -q -T 10 -O - http://192.168.77.1/ | grep -o 'Selbst gebaut[^<]*'
 == 4.3l Eine Verbindung von außen über WLAN: das Prüfgerät ruft die Fernsitzung (2222) an der Adresse von wlan0 an
 root! grep -q '^state connected' /sys/kernel/ultar/wlan || WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
 merke adresse address=(192\.168\.77\.\d+) :: cat /sys/class/net/wlan0/ultar_ipv4
@@ -80,23 +80,63 @@ esp WLAN STAND
 root? 24 von 24 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 24
 root? 24 von 24 :: WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen sh /data/geraet-netz/netz-geraet.sh beitritte Ultar-Pruef-WLAN 24
 esp WLAN STAND
-== 8.2b Regeln je Netz: das Kabel nur für eigene Geräte, dann trägt das WLAN das Internet; danach wieder wie vorher
+== 8.2b Regeln je Netz und Netze je App: wer das Internet trägt, sagt die Seite selbst
+# Das Kabel wird Reserve, nicht „Nur eigene Geräte“: Der Rechner, der hier bedient, käme sonst vielleicht nicht mehr heran.
 anmelden
 esp WLAN AN
 root! for i in $(seq 40); do grep -q '^address=192.168.77' /sys/class/net/wlan0/ultar_ipv4 && exit 0; sleep 1; done; WLAN_MERKEN=1 WLAN_KENNWORT=nur-zum-pruefen /data/geraet-netz/wlan-beitreten /run/ultar/bus/desktop.sock Ultar-Pruef-WLAN
+root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
 app settings settings://network/rules
 warte Wem es gehört :: 30
 da Kabel eth
-foto vorher
+klick Automatisch
+klick Nur als Reserve
+warte Nur solange kein anderes :: 10
+foto kabel-reserve
+root? kam über wlan OK :: sh /data/geraet-netz/netz-geraet.sh woher wlan
+klick Kabel eth #-1
+klick WLAN „Ultar
+warte Das beste Netz trägt :: 10
 klick Automatisch
 klick Nur eigene Geräte
 warte Nie für das Internet :: 10
-foto nur-eigene
-root? Ultar-Pr :: for i in $(seq 20); do busybox wget -q -T 5 -O - http://example.com/ | grep -o '<h1>Ultar-Pr[^<]*' && break; sleep 2; done
-klick Nur eigene Geräte
+foto wlan-nur-eigene
+root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
+klick Nur eigene
 klick Automatisch
 warte Das beste Netz trägt :: 10
-root? Example Domain :: for i in $(seq 20); do busybox wget -q -T 5 -O - http://example.com/ | grep -o '<h1>Example[^<]*' && break; sleep 2; done
+klick WLAN „Ultar #-1
+klick Kabel eth
+warte Nur solange kein anderes :: 10
+klick Nur als Reserve
+klick Automatisch
+warte Das beste Netz trägt :: 10
+app settings settings://apps
+warte Installierte Apps :: 30
+klick Alle Netze
+klick Nur best
+warte Ist keines davon verbunden :: 10
+klick WLAN „Ultar
+foto wahl
+klick =Speichern
+warte Nur: WLAN :: 10
+app browser http://example.com/
+warte hier ist kein Internet :: 60
+foto browser-ueber-wlan
+root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
+esp WLAN AUS
+root! for i in $(seq 40); do grep -q '^address=192.168.77' /sys/class/net/wlan0/ultar_ipv4 || exit 0; sleep 1; done; exit 1
+taste f5
+pause 12
+fehlt hier ist kein Internet
+fehlt Example Domain
+foto browser-ohne-netz
+root? kam über kabel OK :: sh /data/geraet-netz/netz-geraet.sh woher kabel
+app settings settings://apps
+warte Installierte Apps :: 30
+klick Nur best
+klick Alle Netze
+weg Nur: WLAN :: 10
 == 4.3f Die Karte als Zugangspunkt: das Prüfgerät sieht das Netz in der Luft und meldet sich mit dem Kennwort an
 # Das Prüfprogramm vergibt keine Adressen; das zeigt erst 8.1. Vorher das gemerkte Netz vergessen, wie es eine Person tut.
 anmelden
@@ -118,26 +158,49 @@ anmelden
 esp WLAN AUS
 root! usettings --socket /run/ultar/bus/system.sock set developer.wifi_hotspot true
 app settings settings://network
-warte Internet teilen :: 30
-ort titel Internet teilen
-rolle 0.6 0.6 8
-warte Beim Start einschalten :: 10
-foto aus
-klick Anschluss für die Gäste >0.9
+warte Getaktete Verbindung :: 30
+taste super+hoch
 pause 1
-klick WLAN (wlan0)
+rolle 0.6 0.6 12
+warte Anschluss für die Gäste :: 10
+foto aus
+wenn Kabel (eth :: klick Kabel (eth
+klick WLAN (wlan0) #-1
+taste esc
 warte WLAN für Gäste :: 10
-klick =Ändern
+klick Ändern
 warte Was du leer lässt :: 10
 text Ultar-Teilen
 taste tab
 text probe-teilen-27
 taste enter
 warte Ultar-Teilen :: 10
-klick =Teilen
-warte Gäste kommen ins Internet :: 60
+klick =Teilen >0.9615
+warte Gäste kommen ins Internet, aber nicht :: 60
 foto an
-esp? beigetreten=1 adresse=1\d+\.\d+\.\d+\.\d+ :: WLAN GAST probe-teilen-27 Ultar-Teilen
+esp? beigetreten=1 adresse=(?!0\.)\d+\.\d+\.\d+\.\d+ :: WLAN GAST probe-teilen-27 Ultar-Teilen
 esp? status=200 .*titel=Example Domain :: WLAN HOLE http://example.com/
+# nicht ins Netz des Gastgebers und nicht auf ihn selbst
+merke router gateway=(\S+) :: cat $(grep -l '^gateway=' /sys/class/net/eth*/ultar_ipv4 | head -1)
+merke selbst address=(\d+\.\d+\.\d+\.\d+) :: cat /sys/class/net/wlan0/ultar_ipv4
+esp? keine Verbindung :: WLAN RUF {router} 80
+esp? keine Verbindung :: WLAN RUF {selbst} 2222
 warte Ultar-Pruef-Gast :: 20
 foto gast
+esp WLAN AUS
+klick =Teilen >0.9615
+pause 3
+foto wieder-aus
+root usettings --socket /run/ultar/bus/system.sock reset developer.wifi_hotspot
+root? state (idle|scanning) :: for i in $(seq 20); do sleep 1; grep -E '^state (idle|scanning)' /sys/kernel/ultar/wlan && break; done
+== ende Netz vergessen, Regeln wie vorher, Prüfgerät still
+anmelden
+esp WLAN AUS
+app settings settings://wifi
+warte Verfügbare Netze :: 30
+wenn =Vergessen :: klick =Vergessen
+esp WLAN NETZ nur-zum-pruefen Ultar-Pruef-WLAN
+esp WLAN PUNKT 0
+esp WLAN KANAL 6
+esp WLAN AUS
+root grep -h -E '^(metric|internet|address)=' /sys/class/net/*/ultar_ipv4
