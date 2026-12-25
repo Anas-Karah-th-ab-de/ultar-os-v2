@@ -39,7 +39,7 @@ pub enum Picking {
 pub struct SignInView {
     /// The Wi-Fi network (`None`: a cable).
     pub ssid: Option<String>,
-    /// What was said so far; the password only lives in its field.
+    /// What was said so far, the password too: all of it goes with the dialog.
     pub sign_in: SignIn,
     /// The names of the chosen files: authority, certificate, key.
     pub files: [Option<String>; 3],

@@ -98,9 +98,11 @@ fn setup(tag: &str) -> Setup {
         count: AtomicUsize::new(0),
         last: Mutex::new(None),
     });
-    let endpoint = client(&world, "dialog.sock").register("sysdialog").unwrap();
+    let asked = client(&world, "dialog.sock");
+    let endpoint = asked.register("sysdialog").unwrap();
     let answers = Arc::clone(&dialog);
     std::thread::spawn(move || {
+        let _open = asked; // (the service is there as long as its connection)
         endpoint.run(|request| {
             let _ = request.respond::<AskPermission>(|ask| {
                 *answers.last.lock().unwrap() = Some(ask);

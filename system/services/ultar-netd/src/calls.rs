@@ -445,8 +445,8 @@ mod tests {
         let i = info(&list[0]);
         assert_eq!(i.bssid, "02:00:00:00:00:60");
         assert!(i.joinable);
-        // a company's network is offered only in a way this device speaks: 802.1X with SHA-1 or
-        // SHA-256 keys, not Suite B (192 bits)
+        // a company's network is offered only in a way this device speaks: 802.1X with SHA-1 keys,
+        // or SHA-256 keys and protected management frames, not Suite B (192 bits)
         let company = |akm: u8| {
             let mut s = seen(b"eduroam", -5000, Security::Enterprise);
             let ccmp = [0x00, 0x0f, 0xac, 4];
@@ -454,7 +454,8 @@ mod tests {
             rsn.extend(ccmp);
             rsn.extend([1, 0]);
             rsn.extend(ccmp);
-            rsn.extend([1, 0, 0x00, 0x0f, 0xac, akm, 0, 0]);
+            let protects = if akm == 5 { 0x80 } else { 0 };
+            rsn.extend([1, 0, 0x00, 0x0f, 0xac, akm, protects, 0]);
             s.bss.ies = [vec![48, rsn.len() as u8], rsn].concat();
             info(&s)
         };

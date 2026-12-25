@@ -8,6 +8,7 @@ use super::{k, muted, View};
 use crate::action::{Act, NetAct};
 use crate::state::net::{KeyFile, SignInField, SignInView};
 use crate::state::State;
+use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::SignInMethod;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::Space;
@@ -58,7 +59,8 @@ fn text_of(s: &SignInView, field: SignInField) -> &str {
         SignInField::Identity => Some(&s.sign_in.identity),
         SignInField::Domain => s.sign_in.domain.as_ref(),
         SignInField::Outer => s.sign_in.outer.as_ref(),
-        SignInField::Password => None,
+        // (hidden in its field, as it was typed; it goes with the dialog)
+        SignInField::Password => return s.sign_in.password.as_ref().map_or("", Secret::expose),
     };
     text.map_or("", String::as_str)
 }
@@ -120,7 +122,7 @@ pub(super) fn open(
     for (i, field) in fields(method).into_iter().enumerate() {
         let name = k(field_key(field));
         let widget = match field {
-            SignInField::Password => TextField::password(name),
+            SignInField::Password => TextField::password(name).text(text_of(s, field)),
             _ => TextField::new(name)
                 .direction(TextDirection::Ltr)
                 .text(text_of(s, field)),
