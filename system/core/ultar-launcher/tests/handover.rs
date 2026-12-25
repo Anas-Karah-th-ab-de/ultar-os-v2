@@ -407,12 +407,14 @@ fn a_file_is_sent_only_against_the_ticket_of_the_persons_choice() {
 
 #[test]
 fn a_ticket_whose_time_is_over_gives_nothing() {
-    let w = world_with("ticket-old", PASS, Some(Duration::from_millis(60)));
+    // long enough that a slow device redeems the fresh one in time
+    let life = Duration::from_millis(1500);
+    let w = world_with("ticket-old", PASS, Some(life));
     w.write("documents/a.txt", b"chosen");
     let fresh = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
     assert!(w.redeem(&fresh.ticket).is_ok());
     let old = w.ticket("/areas/documents/a.txt", "system.mesh").unwrap();
-    std::thread::sleep(Duration::from_millis(150));
+    std::thread::sleep(life + Duration::from_millis(200));
     assert!(refused(w.redeem(&old.ticket), ERROR_INVALID));
 }
 

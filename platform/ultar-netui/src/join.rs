@@ -3,7 +3,7 @@
 //! the password step shows why it failed, the password step opens, or a notice).
 
 use crate::wifi::Wifi;
-use ultar_bus::messages::net::{JoinOutcome, WifiSecurity};
+use ultar_bus::messages::net::{JoinOutcome, NetCode, WifiSecurity};
 
 /// The join of a network that needs a password (the surface shows its password step).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub struct Joining {
     pub failed: Option<JoinOutcome>,
     /// A hidden network: the name and the security are typed and chosen in the step.
     pub hidden: bool,
+    /// A code the person scanned named the network and its password.
+    pub offered: bool,
 }
 
 impl Joining {
@@ -32,6 +34,7 @@ impl Joining {
             busy: false,
             failed: None,
             hidden: false,
+            offered: false,
         }
     }
 
@@ -83,6 +86,20 @@ impl Wifi {
     /// Opens the password step of `ssid`.
     pub fn ask_password(&mut self, ssid: &str, security: WifiSecurity) {
         self.joining = Some(Joining::new(ssid, security));
+    }
+
+    /// Opens the step of a network a scanned code names (`settings://wifi/join?…`): the person
+    /// sees which one it is and says yes. The surface puts the password of the code into the
+    /// field; it is not kept here. `false` while another join runs.
+    pub fn ask_offered(&mut self, net: &NetCode) -> bool {
+        if self.join_running().is_some() {
+            return false;
+        }
+        let mut j = Joining::new(&net.ssid, net.security);
+        j.hidden = net.hidden;
+        j.offered = !net.password.is_empty();
+        self.joining = Some(j);
+        true
     }
 
     /// Closes the password step without joining.
@@ -177,6 +194,10 @@ impl Wifi {
             Some(j) if j.ssid == ssid => {
                 j.busy = false;
                 j.failed = Some(outcome);
+                // said to be open, and it is not: the step asks for the password
+                if retry_password(outcome) && j.security == WifiSecurity::Open {
+                    j.security = WifiSecurity::Wpa2Personal;
+                }
                 Joined::Failed
             }
             _ if matches!(

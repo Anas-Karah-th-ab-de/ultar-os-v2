@@ -872,7 +872,7 @@ call      = ["calendar.range", "calendar.get", "calendar.put", "calendar.skip", 
 [[rule]]
 # apps/ultar-camera/ultar-app.toml
 identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+call      = ["camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
 
 [[rule]]
 # apps/ultar-disks/ultar-app.toml

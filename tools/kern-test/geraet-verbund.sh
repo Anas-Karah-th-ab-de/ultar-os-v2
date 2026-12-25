@@ -5,7 +5,8 @@
 # Die Prüfungen selbst (tools/kern-test/verbund-proben.sh) laufen gegen /usr/bin/ultar-launcher und /usr/bin/ultar-mesh: zwei
 # Geräte mit eigenem Bus unter den ausgelieferten Regeln, eigenen Ordnern auf der Datenplatte und einer eigenen Gruppe unter
 # „cells“. Das laufende System, seine Apps und Daten bleiben unberührt. Dauer etwa 5 min, danach nichts übrig.
-#   6.1a, 6.1b  Speichern über den Starter, zweimal nacheinander; Verweise werden abgelehnt (braucht eine Platte, die sie anlegt)
+#   6.1a, 6.1b  Speichern über den Starter, zweimal nacheinander; Verweise werden abgelehnt. Der Kern lässt sie auf einer Platte
+#               nur aus einer Zelle heraus anlegen: das macht „zellverweis“ aus dem Archiv
 #   6.1c        eine Datei durch beide Starter, auch nach einem Absturz; „Dort weitermachen“ mit der offenen Datei
 #   6.5a, 6.5b  Rechenaufgaben in echten Zellen, zwei zugleich; eine von einem gekoppelten Gerät
 #   6.10        kopierter Text und ein Bild von Fenster zu Fenster über zwei echte Compositoren
@@ -23,7 +24,7 @@ rm -rf $W; mkdir -p $W/t && chmod 755 $W $W/t && tar xzf "$P" -C $W || { nein "k
 [ -d $C ] && mkdir -p $C/geraet-verbund/cells
 lauf() { # <Nummern> <Programm> <mindestens so viele Prüfungen> [Schalter…]
   nr=$1 p=$2 soll=$3; shift 3; t0=$(cut -d. -f1 /proc/uptime)
-  TMPDIR=$W/t ULTAR_TEST_PROGRAMS=$PR ULTAR_TEST_HELPER=$PR/ultar-launcher ULTAR_JOBS_TREE=$C/geraet-verbund \
+  TMPDIR=$W/t ULTAR_TEST_PROGRAMS=$PR ULTAR_TEST_HELPER=$PR/ultar-launcher ULTAR_TEST_LINK=$W/zellverweis ULTAR_JOBS_TREE=$C/geraet-verbund \
     timeout -s KILL 300 $W/$p "$@" --nocapture > $W/aus 2>&1
   k=$(sed -n 's/^test result: ok\. \([0-9]*\) passed; 0 failed.*/\1/p' $W/aus); d=$(($(cut -d. -f1 /proc/uptime) - t0))
   if [ "${k:-0}" -ge "$soll" ] && ! grep -qE "NOT CHECKED|NICHT GEPR" $W/aus; then echo "OK      $nr $p: $k Prüfungen in $d s"; n=$((n + k))

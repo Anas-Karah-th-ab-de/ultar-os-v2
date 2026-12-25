@@ -310,6 +310,10 @@ impl Store {
     pub fn event(&mut self, ev: StoreEvent) -> Vec<Command> {
         match ev {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
+            StoreEvent::Held(held) => {
+                self.page.held = held;
+                Vec::new()
+            }
             StoreEvent::Installed(list) => {
                 self.installed = list;
                 Vec::new()
@@ -318,23 +322,8 @@ impl Store {
                 self.set_runtime(area);
                 Vec::new()
             }
-            StoreEvent::Phase { app, phase } => {
-                if let Some(op) = self.operation.as_mut() {
-                    if let Some(s) = op.states.get_mut(&app) {
-                        *s = OpState::Running(None);
-                        op.phase = Some(phase);
-                    }
-                }
-                Vec::new()
-            }
-            StoreEvent::Progress { app, percent } => {
-                if let Some(op) = self.operation.as_mut() {
-                    if let Some(s) = op.states.get_mut(&app) {
-                        *s = OpState::Running(percent);
-                    }
-                }
-                Vec::new()
-            }
+            StoreEvent::Phase { app, phase } => self.goes_on(&app, None, Some(phase)),
+            StoreEvent::Progress { app, percent } => self.goes_on(&app, percent, None),
             StoreEvent::OperationDone { app, result } => self.operation_done(app, result),
             StoreEvent::FreeItems(items, required, available) => {
                 self.apply_free_items(items, required, available)
@@ -436,6 +425,24 @@ impl Store {
                 vec![Command::ReloadInstalled]
             }
         }
+    }
+
+    /// The operation on an app got further: how much of it is done, or a new phase of it.
+    fn goes_on(
+        &mut self,
+        app: &str,
+        percent: Option<f32>,
+        phase: Option<crate::component::OpPhase>,
+    ) -> Vec<Command> {
+        if let Some(op) = self.operation.as_mut() {
+            if let Some(state) = op.states.get_mut(app) {
+                *state = OpState::Running(percent);
+                if phase.is_some() {
+                    op.phase = phase;
+                }
+            }
+        }
+        Vec::new()
     }
 
     /// The outcome of an operation: success, no-space (free list), or reason.

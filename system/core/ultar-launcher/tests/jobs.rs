@@ -25,6 +25,7 @@ use ultar_bus::{
 use ultar_launcher::service::{self, Admins};
 use ultar_launcher::{LaunchError, Launcher};
 use ultar_service::{Lifecycle, StopCause};
+use ultar_svckit::testkit::link;
 
 const MESH: &str = "system.mesh";
 
@@ -315,14 +316,7 @@ fn what_is_not_a_program_of_the_folder_is_refused() {
     let folder = world.path("jobs");
     std::fs::write(folder.join("open"), "#!/bin/sh\necho no\n").unwrap();
     std::fs::set_permissions(folder.join("open"), std::fs::Permissions::from_mode(0o777)).unwrap();
-    // The Ultar kernel lets the host make a link only in a tmpfs: where the folder lies
-    // elsewhere there is no link to refuse (`sh` is then refused as missing).
-    let linked = std::os::unix::fs::symlink("/bin/sh", folder.join("sh"));
-    if ultar_sys::ultar_rights().is_ok() && linked.is_err() {
-        eprintln!("jobs-folder: link NOT CHECKED – {linked:?}");
-    } else {
-        linked.unwrap();
-    }
+    link(Path::new("/bin/sh"), &folder.join("sh"));
     for name in ["open", "sh", "missing"] {
         let refused = launcher.job_run(MESH, &job(1, name, &[]));
         assert_eq!(refused, Err(LaunchError::NotDeclared), "{name}");

@@ -1,16 +1,21 @@
 //! The password dialog of a Wi-Fi network: which network, the password (shown while its
 //! button is held), "save and connect automatically", Cancel and Connect. A try that failed
 //! shows its reason at the field; when the password was the cause the button says "Type
-//! again". The password lives only in the field until the one `net.join` call.
+//! again". The password lives only in the field until the one `net.join` call. A network a
+//! scanned code names is asked about here too: with its password in the field, or – an open
+//! one – without a field, and then Cancel has the focus.
 
 use super::{k, muted, View};
 use crate::action::Act;
 use crate::state::State;
+use ultar_bus::messages::net::WifiSecurity;
 use ultar_netui::wifi::shown_name;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, TextField};
+use ultar_ui::widgets::{
+    Button, ButtonVariant, Checkbox, Dialog, InfoBar, Label, TextField, Tone,
+};
 
 /// Longest password (64 hex digits).
 pub const MAX_PASSWORD: usize = 64;
@@ -30,16 +35,27 @@ pub(super) fn open(
         Dialog::new(k("app.settings.wifi.join.title")).flex(Flex::column().gap(Space::S16));
     let id = ui.add(parent, dialog)?;
     view.dialog = Some(id);
-    let text = Label::key_with("app.settings.wifi.join.text", &[("name", &name)]);
-    muted(ui, id, text)?;
-    let field = TextField::password(k("app.settings.wifi.join.password"))
-        .labelled()
-        .max_len(MAX_PASSWORD);
-    let field = ui.add(id, field)?;
-    view.page.add(field, Act::DialogField(0));
-    view.dialog_fields.push(field);
+    let open = j.security == WifiSecurity::Open;
+    let text = match (open, j.offered) {
+        (true, _) => "app.settings.wifi.join.open",
+        (false, true) => "app.settings.wifi.join.code",
+        (false, false) => "app.settings.wifi.join.text",
+    };
+    muted(ui, id, Label::key_with(text, &[("name", &name)]))?;
     let reason = j.failed.map(|o| Label::key(super::wifi::join_error_key(o)));
-    ui.set_error(field, reason)?;
+    if open {
+        if let Some(reason) = reason {
+            ui.add(id, InfoBar::new(Tone::Danger, reason))?;
+        }
+    } else {
+        let field = TextField::password(k("app.settings.wifi.join.password"))
+            .labelled()
+            .max_len(MAX_PASSWORD);
+        let field = ui.add(id, field)?;
+        view.page.add(field, Act::DialogField(0));
+        view.dialog_fields.push(field);
+        ui.set_error(field, reason)?;
+    }
     let remember = Checkbox::new(k("app.settings.wifi.join.remember"), j.remember)
         .sublabel(k("app.settings.wifi.join.remember.sub"));
     let remember = ui.add(id, remember)?;
@@ -59,5 +75,5 @@ pub(super) fn open(
     ui.set_default_action(id, Some(ok))?;
     ui.set_cancel_action(id, Some(cancel))?;
     ui.open_dialog(id)?;
-    ui.focus(field)
+    ui.focus(view.dialog_fields.first().copied().unwrap_or(cancel))
 }

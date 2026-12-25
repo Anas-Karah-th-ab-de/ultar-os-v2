@@ -17,26 +17,12 @@ pub use ultar_launcher::handover::{Handover, PART_PREFIX};
 pub use ultar_mesh::file_gate::{FileGate, LauncherGate};
 pub use ultar_mesh::inbox::ChosenFolder;
 pub use ultar_mesh::node::Effect;
+pub use ultar_svckit::testkit::link;
 
 pub const PHONE: (DeviceKind, &[&str]) = (DeviceKind::Phone, &[]);
 pub const PC: (DeviceKind, &[&str]) = (DeviceKind::Desktop, &[]);
 pub const PASS: &str =
     "pass_fd  = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\"]";
-
-/// Makes the link `at` → `target` for a test that checks links are refused. Where the
-/// file system forbids links (the device's volatile tree gives `EPERM`), the test does
-/// not pass silently: it stops with „NICHT GEPRÜFT“ and says how to run it on a tree
-/// that allows links (`TMPDIR` on the data disk; `docs/OFFEN-PLAN.md` 6.1b).
-pub fn link(target: &std::path::Path, at: &std::path::Path) {
-    if let Err(e) = std::os::unix::fs::symlink(target, at) {
-        panic!(
-            "NICHT GEPRÜFT: kein Verweis in {} ({e}) – die Ablehnung von Verweisen ist so nicht \
-             belegt; den Test mit TMPDIR auf der Datenplatte wiederholen (z. B. TMPDIR=/data/tmp)",
-            at.parent()
-                .map_or_else(String::new, |p| p.display().to_string())
-        );
-    }
-}
 
 /// The launcher's side of one device: the person's areas, the broker, and the mesh's
 /// way to the launcher.

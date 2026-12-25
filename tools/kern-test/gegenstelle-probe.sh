@@ -22,7 +22,7 @@ tisch geraete | grep -q "^Pruefhandy .* gekoppelt direkt" && ok "Tisch sieht Pru
 handy datei; n=$(cat "$L"/inbox/* 2>/dev/null | grep -c "Prüfhandy"); [ "$n" = 1 ] && ok "die Datei liegt beim Tisch" || nein "keine Datei beim Tisch"
 handy ablage kopierter Text
 handy abweisen; sleep 3
-tisch abgewiesen | grep -q "^Pruefhandy Withdrawn" && ok "der Tisch nennt den Grund: $(tisch abgewiesen)" || nein "kein Grund beim Tisch ($(tisch abgewiesen); $(tisch geraete))"
+tisch abgewiesen | grep -q "^Pruefhandy Withdrawn" && ok "der Tisch nennt den Grund: $(tisch abgewiesen)" || { nein "kein Grund beim Tisch ($(tisch abgewiesen); $(tisch geraete))"; tail -n 8 "$L/log" "$T/handy/log" | cut -c1-200; }
 handy aus; [ ! -d "$T/handy" ] && ok "nichts übrig" || nein "es bleibt etwas übrig"
 kill $p2 $p1 2>/dev/null; tail -n 3 "$L/log"; rm -rf "$L" "$T/aus"
 [ $rot = 0 ] && echo "GEGENSTELLE: ALLES OK" || echo "GEGENSTELLE: FEHLER"

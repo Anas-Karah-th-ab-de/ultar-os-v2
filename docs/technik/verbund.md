@@ -24,6 +24,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Netz | Port 47810 (UDP zum Finden, TCP für den Kanal), nur offen, solange der Verbund an ist |
 | Andere Netze | Relais des Konto-Servers leitet nur verschlüsselte Daten weiter |
 | Identität | Verbundschlüssel an den Geräteschlüssel gebunden; die Beglaubigung gilt 90 Tage und erneuert sich von selbst, eine Kopie auf einem fremden Rechner wird abgewiesen |
+| Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
 
 ## Was zwischen den Geräten geht
@@ -55,7 +56,9 @@ Bis zum 25.12.2026 galten 14 von 15 Unterschriften unter einem Kanal nicht; das 
 cargo test -p ultar-mesh
 cargo test -p view-e2e                # Fernansicht mit zwei Geräten
 tools/kern-test/verbund-zwei.sh       # zwei Maschinen in QEMU
-tools/kern-test/geraet-verbund.sh     # am Gerät, ohne zweites Gerät
+tools/verbund-chaos/chaos.sh          # fünf Geräte und der Server unter Störungen, 20 Prüfungen
+tools/kern-test/geraet-verbund.sh     # auf einem Gerät: Verbund, Starter, Zwischenablage ohne Handgriff
+tools/kern-test/geraet-gegenstelle.sh # auf einem Gerät: ein zweites Gerät zum Koppeln, Senden, Abweisen
 ```
 
 ## Vertiefung im Archiv

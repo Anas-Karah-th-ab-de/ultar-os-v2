@@ -54,7 +54,8 @@ import dateien as _dateien   # Welle 4: verschlüsselte Laufwerke, Datenträger,
 import verbund as _verbund   # Welle 4: Fernansicht, Weitermachen mit einem Entwurf, Anrufe am Rechner (6.4, 6.7, 6.8)
 import netz as _netz   # Welle 4: Internet teilen (8.1)
 import ayo as _ayo   # Welle 4: Helfer – Ringe, Vorschlag, Rand, Figur, Handy, Erlauben, fremde Stimme, Prüfmodus (5.2a … 5.16)
-MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _ayo)
+import kamera as _kamera   # Welle 4: Kamera – Zoom, Selbstauslöser, mehrere Kameras, Codes (9.11)
+MODULES = (_medien, _personen, _leistung, _dateien, _verbund, _netz, _ayo, _kamera)
 WAVE4 = {n: m for m in MODULES for n in m.BOARDS}   # board -> its module
 for _m in MODULES:
     assert not set(NEW) & set(_m.NEW), sorted(set(NEW) & set(_m.NEW))

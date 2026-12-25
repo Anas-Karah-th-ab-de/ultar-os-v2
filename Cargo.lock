@@ -9544,6 +9544,7 @@ dependencies = [
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
+ "ultar-codes",
  "ultar-i18n",
  "ultar-mjpeg",
  "ultar-surface",
