@@ -118,6 +118,7 @@ fn a_rule_that_never_comes_is_seen_and_costs_little() {
 
 #[test]
 fn an_old_series_has_the_same_days_from_wherever_it_is_looked_at() {
+    let day = |d: Date| day_of(d).unwrap();
     for (first, rule) in [
         (date(1999, 1, 31), "FREQ=MONTHLY"),
         (date(1999, 8, 31), "FREQ=MONTHLY;INTERVAL=5"),
