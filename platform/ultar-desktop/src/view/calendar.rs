@@ -108,10 +108,9 @@ fn notes_column(
     let column = view
         .ui
         .add_sized(row, Flex::column().gap(Space::S12), Sizing::grow(1))?;
-    let head = view.ui.add(
-        column,
-        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
-    )?;
+    // ("Benachrichtigungen" and both controls do not fit beside each other: the last goes below)
+    let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+    let head = view.ui.add(column, row.wrap())?;
     view.ui.add_sized(
         head,
         heading(Label::key("desk.cal.notes"), TypeSize::S17),
