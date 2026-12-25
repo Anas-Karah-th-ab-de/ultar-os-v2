@@ -34,6 +34,11 @@ pub mod script;
 #[rustfmt::skip]
 pub mod loader;
 
+/// What a futex call does to a second word (`syscall/futexop.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/syscall/futexop.rs"]
+#[rustfmt::skip]
+pub mod futexop;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
