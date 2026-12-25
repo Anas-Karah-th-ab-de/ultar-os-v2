@@ -84,11 +84,12 @@ warte App entfernen
 klick =App entfernen
 warte App entfernen?
 foto frage
-klick =Entfernen #-1
-warte Kennwort von :: 60
-kennwort
-warte wurde entfernt :: 120
-root? ^weg$ :: ulaunch list | grep -q foreign.apk || echo weg
+# (das Erste ist die Überschrift der Frage, das Zweite ihr Knopf)
+klick =App entfernen #2
+weg App entfernen?
+root? ^weg$ :: for i in $(seq 60); do ulaunch list | grep -q foreign.apk || break; sleep 2; done; ulaunch list | grep -q foreign.apk || echo weg
+warte Installierte Apps
+foto danach
 == bereich Linux-Bereich dieses Stands statt des eingebauten (2.19)
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/linux.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
 root for i in $(seq 280); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
