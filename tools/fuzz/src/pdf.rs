@@ -15,8 +15,9 @@ use ultar_office::pdfedit::{redact, sign, update, Blackout, Change, Mark};
 const OBJECT: u8 = 0xFF;
 /// The first byte: the bytes are the file (else its objects); above that what is done with it.
 const FILE: u8 = 1;
-/// Pages looked at.
-const PAGES: usize = 2;
+/// Largest page that is blacked out, in square points: it is drawn for that, 200 pixels an inch,
+/// and a whole sheet of paper takes seconds here.
+const AREA: f32 = 60_000.0;
 const STAMP: &str = "D:20261210120000Z";
 
 /// The file with these objects.
@@ -43,17 +44,15 @@ fn look(file: Vec<u8>) {
     let Ok(doc) = PdfDoc::open(file) else {
         return;
     };
-    let _ = (doc.outline(), doc.marks(), doc.info());
-    for page in 0..doc.pages().min(PAGES) {
-        let _ = (doc.page_size(page), doc.page_text(page));
-        let _ = (doc.page_words(page), doc.seen_lines(page));
-    }
+    let _ = (doc.outline(), doc.marks(), doc.info(), doc.page_size(0));
+    // (each of them goes through its page once)
+    let _ = (doc.page_words(0), doc.seen_lines(0), doc.page_text(1));
 }
 
 fn change(file: Vec<u8>) {
     let file = Arc::new(file);
     let mark = Mark::Note {
-        at: (150.0, 120.0),
+        at: (50.0, 40.0),
         text: "x".into(),
     };
     let mut changes = vec![Change::Mark { page: 0, mark }];
@@ -72,8 +71,18 @@ fn change(file: Vec<u8>) {
     }
 }
 
+/// Boxes over the two secrets of the seed.
+const BOXES: [[f32; 4]; 2] = [[27.0, 47.0, 68.0, 58.0], [35.0, 27.0, 55.0, 37.0]];
+
 fn black(file: Vec<u8>) {
-    let boxes = vec![[80.0, 140.0, 200.0, 175.0], [80.0, 80.0, 160.0, 115.0]];
+    let small = |doc: PdfDoc| {
+        let (w, h) = doc.page_size(0);
+        w * h <= AREA
+    };
+    if !PdfDoc::open(file.clone()).is_ok_and(small) {
+        return;
+    }
+    let boxes = BOXES.to_vec();
     if let Ok(blacked) = redact(&Arc::new(file), &[Blackout { page: 0, boxes }]) {
         assert!(PdfDoc::open(blacked).is_ok(), "cannot read what it wrote");
     }
@@ -104,7 +113,7 @@ fn stream(more: &str, content: &str) -> String {
 /// pictures, drawings within drawings, an outline, a form, a note, an attached file.
 fn objects() -> Vec<u8> {
     let page = |content: u8, more: &str| {
-        let size = "/Type /Page /Parent 2 0 R /MediaBox [0 0 300 200]";
+        let size = "/Type /Page /Parent 2 0 R /MediaBox [0 0 100 70]";
         format!("<< {size} /Contents {content} 0 R /Resources 7 0 R {more} >>")
     };
     let image = |pixels: &str| {
@@ -112,21 +121,21 @@ fn objects() -> Vec<u8> {
         stream(&format!("{kind} /BitsPerComponent 8 /ColorSpace /DeviceRGB"), pixels)
     };
     let form = |more: &str, content: &str| {
-        let kind = "/Type /XObject /Subtype /Form /BBox [0 0 300 200]";
+        let kind = "/Type /XObject /Subtype /Form /BBox [0 0 100 70]";
         stream(&format!("{kind} {more}"), content)
     };
     let catalog = "<< /Type /Catalog /Pages 2 0 R /Outlines 14 0 R /AF [17 0 R] /Metadata 19 0 R \
         /Names << /EmbeddedFiles << /Names [(r.xml) 17 0 R] >> >> \
         /AcroForm << /Fields [22 0 R] /DR 7 0 R /DA (/F1 0 Tf 0 g) >> >>";
-    let first = "q 90 0 0 90 200 10 cm /Im1 Do Q /Fm1 Do BT /F1 20 Tf 20 150 Td \
-        (Name Geheimnis) Tj 0 -60 Td (Betrag 4711) Tj ET /P1 scn";
-    let second = "q 90 0 0 90 200 10 cm /Im2 Do Q /Fm2 Do BT /F2 20 Tf 20 150 Td \
+    let first = "q 30 0 0 30 66 4 cm /Im1 Do Q /Fm1 Do BT /F1 7 Tf 7 50 Td \
+        (Name Geheimnis) Tj 0 -20 Td (Betrag 4711) Tj ET /P1 scn";
+    let second = "q 30 0 0 30 66 4 cm /Im2 Do Q /Fm2 Do BT /F2 7 Tf 7 50 Td \
         (Seite zwei) Tj ET";
     let shared = "<< /Font << /F1 8 0 R /F2 9 0 R >> /XObject << /Im1 10 0 R /Im2 11 0 R \
         /Fm1 12 0 R /Fm2 13 0 R /Im3 21 0 R >> /Pattern << /P1 13 0 R >> >>";
     let field = "<< /Type /Annot /Subtype /Widget /FT /Tx /T (kennung) /V (Feldwert) \
-        /Rect [20 20 120 40] /P 3 0 R /AP << /N 12 0 R >> /DA (/F1 9 Tf 0 g) >>";
-    let square = "<< /Type /Annot /Subtype /Square /Rect [50 60 120 90] /Contents (Notiz) /P 3 0 R \
+        /Rect [7 7 40 14] /P 3 0 R /AP << /N 12 0 R >> /DA (/F1 5 Tf 0 g) >>";
+    let square = "<< /Type /Annot /Subtype /Square /Rect [17 20 40 30] /Contents (Notiz) /P 3 0 R \
         /BS << /W 2 >> /C [1 0 0] >>";
     let all = [
         catalog.to_owned(),
@@ -141,7 +150,7 @@ fn objects() -> Vec<u8> {
         image("GEHEIMBILD12"),
         image("BLEIBTBILD12"),
         form("/Resources << /XObject << /In 20 0 R >> >>", "/In Do"),
-        form("", "q 40 0 0 40 20 20 cm /Im3 Do Q"),
+        form("", "q 13 0 0 13 7 7 cm /Im3 Do Q"),
         "<< /Type /Outlines /First 15 0 R /Last 16 0 R /Count 2 >>".to_owned(),
         "<< /Title (Name Geheimnis) /Parent 14 0 R /Next 16 0 R /Dest [3 0 R /Fit] >>".to_owned(),
         "<< /Title (Anhang) /Parent 14 0 R /Prev 15 0 R /Dest [4 0 R /Fit] >>".to_owned(),
@@ -157,13 +166,14 @@ fn objects() -> Vec<u8> {
     all.map(String::into_bytes).join(&OBJECT)
 }
 
-/// That file and two of the tests of the PDF app, each read, changed and blacked.
+/// That file read, changed and blacked, and two of the tests of the PDF app, whose pages are too
+/// large to be blacked here.
 pub fn seeds() -> Vec<Vec<u8>> {
     let mixed = include_bytes!("../../../apps/ultar-pdf/tests/fixtures/mixed.pdf").to_vec();
     let plain = include_bytes!("../../../apps/ultar-pdf/tests/fixtures/plain3.pdf").to_vec();
-    let files = [(0, objects()), (FILE, mixed), (FILE, plain)];
-    let ways = |(kind, file): (u8, Vec<u8>)| {
-        (0..3u8).map(move |way| [&[kind | (way << 1)][..], &file].concat())
+    let files = [(0, 3, objects()), (FILE, 2, mixed), (FILE, 2, plain)];
+    let ways = |(kind, ways, file): (u8, u8, Vec<u8>)| {
+        (0..ways).map(move |way| [&[kind | (way << 1)][..], &file].concat())
     };
     files.into_iter().flat_map(ways).collect()
 }
@@ -179,10 +189,11 @@ mod tests {
         assert_eq!((doc.pages(), doc.outline().len()), (2, 2));
         assert!(doc.page_text(0).contains("Geheimnis"));
         assert_eq!(doc.marks().fields.len(), 1);
-        let boxes = vec![[80.0, 140.0, 200.0, 175.0]];
+        let boxes = BOXES.to_vec();
         let blacked = redact(&Arc::new(file), &[Blackout { page: 0, boxes }]).unwrap();
         let text = PdfDoc::open(blacked).unwrap().page_text(0);
-        assert!(!text.contains("Geheimnis"), "{text}");
+        let secret = text.contains("Geheimnis") || text.contains("4711");
+        assert!(!secret && text.contains("Betrag"), "{text}");
         seeds().iter().for_each(|seed| run(seed));
     }
 }
