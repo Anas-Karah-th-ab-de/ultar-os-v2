@@ -25,6 +25,7 @@ use ultar_tcp::window::Scale;
 pub use ultar_firewall::Ip;
 use ultar_tcp::MSS;
 
+pub mod alive;
 mod arp;
 pub mod eapol;
 mod family;
@@ -117,6 +118,8 @@ pub struct Sock {
     /// the segment being timed: (sequence number its acknowledgement reaches, sent at ms); none
     /// while a repetition is out (Karn: an answer to a repeated segment measures nothing)
     timed: Option<(u32, u64)>,
+    /// keep-alive and the user timeout, as the program set them (`socket/alive.rs`)
+    alive: ultar_tcp::alive::Alive,
 }
 
 impl Sock {
@@ -160,6 +163,7 @@ impl Sock {
             way: None,
             ack_due: false,
             timed: None,
+            alive: Default::default(),
         }
     }
 
@@ -943,6 +947,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                     c.ns = ss[&lid].ns;
                     c.guard = ss[&lid].guard;
                     (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
+                    c.alive = ss[&lid].alive.child(crate::arch::uptime_ms());
                     c.rcv_nxt = seq.wrapping_add(1);
                     c.way = way::Way::new(src, true);
                     c.agree(&opts, raw);
@@ -985,6 +990,7 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
                         c.ns = ss[&lid].ns;
                         c.guard = ss[&lid].guard;
                         (c.uid, c.app) = (ss[&lid].uid, ss[&lid].app);
+                        c.alive = ss[&lid].alive.child(c.last_tx);
                         if !data.is_empty() && c.take(data) {
                             c.rcv_nxt = seq.wrapping_add(data.len() as u32);
                             tcp_out(&mut c, ack, ACK, &[]);
@@ -1023,8 +1029,11 @@ fn tcp_in(ns: u64, nic: Option<usize>, src: Ip, dst: Ip, seg: &[u8]) {
         }
         return;
     }
+    if fl & RST == 0 {
+        s.alive.hears(crate::arch::uptime_ms());
+    }
     let old_win = s.peer_win;
-    // (an acknowledgement that was overtaken, or never could be one, says nothing about the window now)
+    // (one that was overtaken, or never could be one, says nothing about the window now)
     if fl & ACK != 0 && ultar_tcp::ack_fits(ack, s.snd_una, s.snd_nxt) {
         s.peer_win = s.scale.peer_window(win, fl & SYN != 0);
     }
@@ -1221,14 +1230,11 @@ fn retransmit() {
         if s.udp || matches!(s.st, Tcp::Closed | Tcp::Listen) {
             continue;
         }
-        let pending = s.st == Tcp::SynSent || s.st == Tcp::SynRcvd || !s.unacked.is_empty() || (s.fin_sent && s.snd_una != s.snd_nxt);
-        if !pending || now < s.last_tx + (s.rto() << s.tries.min(5)).min(RTO_BACKOFF_MAX) {
+        let step = s.step(now);
+        if matches!(step, alive::Step::Nothing) {
             continue;
         }
-        s.timed = None;
-        s.tries += 1;
-        s.last_tx = now;
-        if s.tries > 8 {
+        if matches!(step, alive::Step::End) {
             s.err = -ETIMEDOUT;
             s.st = Tcp::Closed;
             s.fin_rcvd = true;

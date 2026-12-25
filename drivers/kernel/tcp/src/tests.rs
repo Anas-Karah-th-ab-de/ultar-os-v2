@@ -256,6 +256,16 @@ fn an_acknowledgement_nobody_can_make_is_found_out() {
     assert!([21, una - 101, 1 << 30, 1 << 31, 3 << 30].iter().all(|&a| !known(a)));
 }
 
+/// Half a megabyte was acknowledged while the window of the peer closed: a segment it sent before,
+/// with data, is overtaken and comes now. It is a real one.
+#[test]
+fn an_overtaken_acknowledgement_counts_while_the_window_closes() {
+    let (mut widest, una, nxt) = (crate::Widest::default(), 500_000, 500_001);
+    assert!(!widest.knows(una - 100_000, una, nxt, 0), "never had such a window");
+    assert!(widest.knows(una, una, nxt, 1 << 20) && widest.knows(0, una, nxt, 0));
+    assert!(!widest.knows(una.wrapping_sub((1 << 20) + 1), una, nxt, 0));
+}
+
 #[test]
 fn a_question_whether_we_live_stands_one_before_what_comes_next() {
     assert!(crate::asks_again(999, 1000) && crate::asks_again(u32::MAX, 0));
