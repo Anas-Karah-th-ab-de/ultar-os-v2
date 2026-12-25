@@ -10,9 +10,9 @@
 //! does, the values of form fields (text, check boxes, radio buttons, single choices), an
 //! annotation put elsewhere on its page or into another size ([`place`]), and a note, a
 //! drawing or a highlight taken off its page (the file keeps it in its earlier revision, as
-//! every incremental update does). A digital signature (PAdES) is its own last update
-//! ([`sign`]). Encrypted files are refused: their strings and streams would have to be
-//! encrypted as well.
+//! every incremental update does). A page that is a picture gets hidden text to be searched
+//! ([`lay_text`]). A digital signature (PAdES) is its own last update ([`sign`]). Encrypted
+//! files are refused: their strings and streams would have to be encrypted as well.
 //!
 //! Points come in the coordinates the reader uses for a page (PDF points, origin at the
 //! lower left of the shown page, y up – [`crate::pdf::Word`]); they are taken back into the
@@ -20,6 +20,7 @@
 
 mod annot;
 mod form;
+mod layer;
 pub mod place;
 #[cfg(test)]
 mod place_tests;
@@ -32,6 +33,7 @@ pub mod sign;
 mod tests;
 
 pub use form::{marks, FieldKind, FieldOption, FormField, NoteMark, PageMarks};
+pub use layer::lay_text;
 pub use place::{Piece, PieceKind};
 pub use sigfield::SignatureField;
 
@@ -155,15 +157,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
         let drop = gone.remove(&page).unwrap_or_default();
         set_annots(&mut sec, &pdf, page, &add, &drop)?;
     }
-    let mut out = Vec::with_capacity(bytes.len() + sec.out.len() + 512);
-    out.extend_from_slice(bytes);
-    if tail.stream {
-        sec.xref_stream(&tail)?;
-    } else {
-        sec.xref_table(&tail);
-    }
-    out.extend_from_slice(&sec.out);
-    Ok(out)
+    layer::finish(bytes, sec, &tail)
 }
 
 /// A page point (the reader's coordinates) in user space.

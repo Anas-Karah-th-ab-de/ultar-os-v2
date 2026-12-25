@@ -28,8 +28,13 @@ pub struct OcrService {
 pub fn line(l: &Line, size: (usize, usize)) -> TextLine {
     let place = l.strip.bounds(size.0 as f32, size.1 as f32);
     let degrees = l.strip.turn.to_degrees().rem_euclid(360.0);
+    let blanks = l.text.chars().take_while(|c| c.is_whitespace()).count();
+    let text = l.text.trim().to_owned();
+    let places = l.places.iter().skip(blanks).take(text.chars().count());
+    let share = |v: &f32| (v.clamp(0.0, 1.0) * f32::from(u16::MAX)).round() as u16;
     TextLine {
-        text: l.text.trim().to_owned(),
+        places: places.map(share).collect(),
+        text,
         x: place.x as u32,
         y: place.y as u32,
         w: place.w as u32,

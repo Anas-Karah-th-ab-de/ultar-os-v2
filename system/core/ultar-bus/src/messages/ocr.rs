@@ -53,6 +53,9 @@ pub struct TextLine {
     pub turn: u16,
     /// Height of the line across the way it runs (0: that of the rectangle).
     pub high: u32,
+    /// Where each character of `text` stands on the line: its middle, from the end the line is seen
+    /// from left to right (0) to the other (65535). Empty: not known.
+    pub places: Vec<u16>,
 }
 
 impl TextLine {
@@ -123,7 +126,7 @@ impl TextLine {
 
     /// Whether the line is written from the right: `Some(true)` with Arabic letters, `None` without
     /// any letters.
-    fn from_the_right(&self) -> Option<bool> {
+    fn starts_right(&self) -> Option<bool> {
         let arabic = |c: char| matches!(c as u32, 0x0620..=0x064A | 0x066E..=0x06D3);
         match self.text.chars().any(arabic) {
             true => Some(true),
@@ -134,7 +137,7 @@ impl TextLine {
 
 /// Whether the text of `lines` is written from the right: more of them Arabic than not.
 pub fn from_the_right(lines: &[TextLine]) -> bool {
-    let sides = lines.iter().filter_map(TextLine::from_the_right);
+    let sides = lines.iter().filter_map(TextLine::starts_right);
     sides.map(|right| if right { 1i64 } else { -1 }).sum::<i64>() > 0
 }
 

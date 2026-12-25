@@ -220,8 +220,8 @@ impl PdfDoc {
         Some((w, h, out))
     }
 
-    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen).
-    fn page_glyphs(&self, i: usize) -> Vec<G> {
+    /// Roh-Glyphen einer Seite (für Zeilen und Wort-Rahmen); `seen_only`: nur sichtbarer Text.
+    fn page_glyphs(&self, i: usize, seen_only: bool) -> Vec<G> {
         let Some(page) = self.pdf.pages().get(i) else {
             return Vec::new();
         };
@@ -235,7 +235,10 @@ impl PdfDoc {
             page.xref(),
             InterpreterSettings::default(),
         );
-        let mut dev = TextDev::default();
+        let mut dev = TextDev {
+            seen_only,
+            ..TextDev::default()
+        };
         interpret_page(page, &mut ctx, &mut dev);
         dev.glyphs
     }
@@ -250,7 +253,13 @@ impl PdfDoc {
 
     /// Zeilen einer Seite in Lesereihenfolge mit Wort-Rahmen.
     pub fn page_lines(&self, i: usize) -> Vec<Line> {
-        arrange(self.page_glyphs(i))
+        arrange(self.page_glyphs(i, false))
+    }
+
+    /// Wie [`Self::page_lines`], aber nur, was auf der Seite zu sehen ist (nicht die verborgene
+    /// Textschicht eines eingescannten Blattes).
+    pub fn seen_lines(&self, i: usize) -> Vec<Line> {
+        arrange(self.page_glyphs(i, true))
     }
 
     /// Gliederung (Lesezeichen) in Lesereihenfolge: Zielseite, Titel und Tiefe; Unterpunkte
@@ -362,7 +371,7 @@ impl PdfDoc {
 
     /// Text einer Seite in Lesereihenfolge (Zeilen von oben nach unten)
     pub fn page_text(&self, i: usize) -> String {
-        layout(self.page_glyphs(i))
+        layout(self.page_glyphs(i, false))
     }
 
     /// Ganzer Text (mit Seitenmarken "--- Seite n ---")

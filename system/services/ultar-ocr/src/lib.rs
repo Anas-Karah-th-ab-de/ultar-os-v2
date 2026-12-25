@@ -46,6 +46,8 @@ pub const LATIN_MODEL: (&str, &str) = ("read-la.onnx", "read-la.txt");
 pub struct Line {
     /// The text in reading order.
     pub text: String,
+    /// Where each character of it stands: its middle, as a part of the strip's length (0..=1).
+    pub places: Vec<f32>,
     /// Where the line is in the picture, and which way it runs.
     pub strip: Strip,
     /// How sure the reading is (0..=1, mean over the characters).
@@ -71,8 +73,20 @@ const DOUBT: f32 = 0.8;
 /// ... and that is taken when it is this much surer.
 const CLEARER: f32 = 0.1;
 
-/// A line read: its text in reading order and how sure it is.
-type Reading = (String, f32);
+/// A line read: its text in reading order, where its characters stand, and how sure it is.
+struct Reading {
+    text: String,
+    places: Vec<f32>,
+    sure: f32,
+}
+
+impl Reading {
+    /// `marks` as they are read in an Arabic line (one without Arabic letters stays as it is).
+    fn ordered(marks: &[read::Mark], sure: f32) -> Reading {
+        let (text, places) = read::in_reading_order(marks);
+        Reading { text, places, sure }
+    }
+}
 
 impl Engine {
     /// Loads the models from `dir`.
@@ -130,19 +144,18 @@ impl Engine {
         let (seen, sure) = (read::seen(&marks), read::sure(&marks));
         if seen.chars().any(read::arabic_letter) {
             let marks = self.with_numbers(picture, strip, marks)?;
-            let text = read::reading_order(&read::seen(&marks));
-            return Ok((text, sure));
+            return Ok(Reading::ordered(&marks, sure));
         }
         let Some(latin) = self.latin.as_mut() else {
-            return Ok((read::reading_order(&seen), sure));
+            return Ok(Reading::ordered(&marks, sure));
         };
         let again = latin.read(picture, strip)?;
         // a line without Arabic letters is taken from the model that knows Latin best
         let as_sure = read::sure(&again);
         if as_sure >= sure - LATIN_BONUS {
-            return Ok((read::seen(&again), as_sure));
+            return Ok(Reading::ordered(&again, as_sure));
         }
-        Ok((read::reading_order(&seen), sure))
+        Ok(Reading::ordered(&marks, sure))
     }
 
     /// Whether the page is upside down: its longest lines are read with little certainty, and from
@@ -156,13 +169,13 @@ impl Engine {
         longest.sort_by(|a, b| b.0.w.total_cmp(&a.0.w));
         longest.truncate(ASKED);
         let mean = |sum: f32| sum / longest.len().max(1) as f32;
-        let sure = mean(longest.iter().map(|(_, r)| r.1).sum());
+        let sure = mean(longest.iter().map(|(_, r)| r.sure).sum());
         if longest.is_empty() || sure >= DOUBT {
             return Ok(false);
         }
         let mut other = 0.0;
         for (strip, _) in &longest {
-            other += self.read(picture, strip.flipped())?.1;
+            other += self.read(picture, strip.flipped())?.sure;
         }
         Ok(mean(other) > sure + CLEARER)
     }
@@ -181,19 +194,24 @@ impl Engine {
             }
             page += std::f32::consts::PI;
         }
-        read.retain(|(_, (text, sure))| *sure >= MIN_SURE && !text.trim().is_empty());
+        read.retain(|(_, r)| r.sure >= MIN_SURE && !r.text.trim().is_empty());
         let right = from_the_right(&read);
         let read = lay::in_order(read, page, right, |(strip, _)| *strip);
-        let line = |(strip, (text, sure))| Line { text, strip, sure };
+        let line = |(strip, r): (Strip, Reading)| Line {
+            text: r.text,
+            places: r.places,
+            strip,
+            sure: r.sure,
+        };
         Ok(read.into_iter().map(line).collect())
     }
 }
 
 /// Whether the page is written from the right: more of its lines Arabic than Latin.
 fn from_the_right(read: &[(Strip, Reading)]) -> bool {
-    let side = |(_, (text, _)): &(Strip, Reading)| match text.chars().any(read::arabic_letter) {
+    let side = |(_, r): &(Strip, Reading)| match r.text.chars().any(read::arabic_letter) {
         true => Some(1i32),
-        false => text.chars().any(char::is_alphabetic).then_some(-1),
+        false => r.text.chars().any(char::is_alphabetic).then_some(-1),
     };
     read.iter().filter_map(side).sum::<i32>() > 0
 }
@@ -211,8 +229,12 @@ mod tests {
             h: 1.0,
         });
         let page = |lines: &[&str]| -> Vec<(Strip, Reading)> {
-            let read = |text: &&str| (strip, ((*text).to_owned(), 0.9));
-            lines.iter().map(read).collect()
+            let read = |text: &&str| Reading {
+                text: (*text).to_owned(),
+                places: Vec::new(),
+                sure: 0.9,
+            };
+            lines.iter().map(|text| (strip, read(text))).collect()
         };
         assert!(from_the_right(&page(&["\u{627}\u{644}\u{627}\u{633}\u{645}", "19,90"])));
         assert!(!from_the_right(&page(&["Name", "19,90"])));

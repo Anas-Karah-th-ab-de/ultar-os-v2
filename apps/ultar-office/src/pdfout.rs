@@ -7,6 +7,8 @@
 //! is in [`crate::pdf`]. Coordinates are in point with the origin at the top left of a page
 //! (the writer flips them).
 
+use crate::hidden::{self, HiddenLine};
+use hayro::kurbo::Affine;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
@@ -48,6 +50,8 @@ pub struct Page {
     packed: Option<Vec<u8>>,
     fonts: BTreeSet<usize>,
     images: BTreeSet<usize>,
+    /// It holds text nobody sees ([`Page::hidden`]).
+    hidden: bool,
 }
 
 /// A document under construction.
@@ -67,6 +71,9 @@ struct TtfInfo {
     metrics: u16,
     hmtx: (usize, usize),
 }
+
+/// The font of the hidden text in the resources of a page.
+const HIDDEN: &str = "H";
 
 fn be16(d: &[u8], at: usize) -> Option<u16> {
     Some(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]))
@@ -219,6 +226,13 @@ impl Page {
         );
     }
 
+    /// Text nobody sees: what stands on a picture of the page, to be searched and copied.
+    pub fn hidden(&mut self, lines: &[HiddenLine]) {
+        self.hidden = true;
+        let ops = hidden::draw(lines, HIDDEN, Affine::IDENTITY);
+        self.content.push_str(&ops);
+    }
+
     pub fn size(&self) -> (f32, f32) {
         (self.w, self.h)
     }
@@ -290,6 +304,7 @@ impl Pdf {
             packed: None,
             fonts: BTreeSet::new(),
             images: BTreeSet::new(),
+            hidden: false,
         });
         self.pages.len() - 1
     }
@@ -358,6 +373,8 @@ impl Pdf {
         let font_ids: Vec<usize> = (0..self.fonts.len()).map(|_| take(&mut next, 5)).collect();
         let image_ids: Vec<usize> = (0..self.images.len()).map(|_| take(&mut next, 1)).collect();
         let page_ids: Vec<usize> = (0..self.pages.len()).map(|_| take(&mut next, 2)).collect();
+        let hidden = self.pages.iter().any(|p| p.hidden);
+        let hidden = hidden.then(|| take(&mut next, hidden::OBJECTS));
         w.object(catalog, &format!("<< /Type /Catalog /Pages {tree} 0 R >>"));
         let kids: Vec<String> = page_ids.iter().map(|p| format!("{p} 0 R")).collect();
         w.object(
@@ -379,12 +396,22 @@ impl Pdf {
         for (im, id) in self.images.iter().zip(&image_ids) {
             write_image(&mut w, im, *id);
         }
+        for (i, (dict, data)) in hidden.into_iter().flat_map(hidden_font).enumerate() {
+            let id = hidden.unwrap_or(0) + i;
+            match data {
+                Some(data) => w.stream(id, &dict, &data, false),
+                None => w.object(id, &format!("<< {dict} >>")),
+            }
+        }
         for (p, id) in self.pages.iter().zip(&page_ids) {
-            let res_f: String = p
+            let mut res_f: String = p
                 .fonts
                 .iter()
                 .map(|&i| format!("/F{i} {} 0 R ", font_ids[i]))
                 .collect();
+            if let Some(font) = hidden.filter(|_| p.hidden) {
+                let _ = write!(res_f, "/{HIDDEN} {font} 0 R ");
+            }
             let res_i: String = p
                 .images
                 .iter()
@@ -405,6 +432,10 @@ impl Pdf {
         }
         w.trailer(catalog, info)
     }
+}
+
+fn hidden_font(first: usize) -> [hidden::FontObject; hidden::OBJECTS] {
+    hidden::font(first as u32)
 }
 
 fn take(next: &mut usize, n: usize) -> usize {
