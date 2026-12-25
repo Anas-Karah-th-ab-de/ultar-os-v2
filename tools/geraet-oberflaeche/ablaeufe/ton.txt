@@ -98,8 +98,7 @@ esp U 0
 pause 12
 foto musik-ohne-headset
 esp U 3
-pause 12
-esp TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
 foto musik-mit-headset
 neu
 app settings settings://sound
