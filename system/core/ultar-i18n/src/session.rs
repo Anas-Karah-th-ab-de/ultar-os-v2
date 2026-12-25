@@ -92,7 +92,9 @@ impl Reading {
             ("region.first_weekday", day) => self.week = WeekStart::parse(day).or(self.week),
             ("datetime.clock_format", "h24") => self.clock = ClockStyle::H24,
             ("datetime.clock_format", "h12") => self.clock = ClockStyle::H12,
-            ("region.format.date", order) => self.date = DateOrder::parse(order).unwrap_or(self.date),
+            ("region.format.date", order) => {
+                self.date = DateOrder::parse(order).unwrap_or(self.date);
+            }
             (key, _) => return Reading::KEYS.contains(&key),
         }
         true
@@ -293,7 +295,8 @@ mod tests {
             numbers: NumberSigns::Comma,
             ..Reading::default()
         });
-        assert_eq!((ar.t("cal.month.2"), en.t("cal.month.2")), ("فبراير".into(), "February".into()));
+        assert_eq!(ar.t("cal.month.2"), "فبراير");
+        assert_eq!(en.t("cal.month.2"), "February");
         assert_eq!(ar.t_args("cal.month.12", &[]), "ديسمبر");
         assert_eq!(ar.t("cal.month.alt.2"), "فبراير");
         assert_eq!(format_fixed(12345, 1, Lang::Ar), "1.234,5");

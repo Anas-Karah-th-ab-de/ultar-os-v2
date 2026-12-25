@@ -665,7 +665,7 @@ rot = 'FAIL  (CRYPTTEST|plain text on the disk|e2fsck in the volume)'
 tor = ["STROMAUSFALL"]
 fehler = "the marks of the checksums are written without waiting for the disk's cache"
 datei = "kernel/ultar-kern/src/crypt.rs"
-alt = 'self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)'
+alt = 'crate::diskstat::flush(self.dev, self.disk).map_err(|_| ultar_integritaet::Plattenfehler)'
 neu = 'Ok(())'
 rot = 'FAIL  '
 
@@ -700,6 +700,14 @@ datei = "system/services/ultar-volumed/src/format.rs"
 alt = '.total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));'
 neu = '.total_sectors(u32::try_from(size / 512 + 4096).unwrap_or(u32::MAX));'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GERAET-SKRIPTE"]
+fehler = "a stick with an MBR that is there at the start is not mounted (9.10d)"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'cands.extend(fs_late::mbr(disk).into_iter()'
+neu = 'cands.extend(fs_late::mbr(disk).into_iter().filter(|_| n == 0)'
+rot = 'FAIL  geraet-stick.sh'
 
 [[probe]]
 tor = ["PLATTEN"]

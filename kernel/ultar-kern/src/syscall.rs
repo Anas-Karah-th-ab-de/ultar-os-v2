@@ -4911,6 +4911,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             quit: false,
             tune: p.tune.inherit(),
             on_cpu: false,
+            closing: false,
             poll_dl: None,
             g,
             link,
@@ -5155,10 +5156,7 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
     if !ps.iter().any(|c| mine(&c)) {
         return Res::Val(-ECHILD);
     }
-    let ended = ps.iter().enumerate().find_map(|(i, c)| match c.state {
-        State::Zombie(st) if mine(&c) && !c.on_cpu => Some((i, st)),
-        _ => None,
-    });
+    let ended = ps.iter().enumerate().filter(|(_, c)| mine(c)).find_map(|(i, c)| Some((i, c.ended()?)));
     if let Some((i, st)) = ended {
         let c = ps.remove(i);
         proc::took_child(&mut ps, &c);

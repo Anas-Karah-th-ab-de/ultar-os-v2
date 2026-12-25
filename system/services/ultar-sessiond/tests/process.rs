@@ -10,7 +10,7 @@ use ultar_bus::messages::account_local::{
 };
 use ultar_bus::messages::auth::{UserInfo, Users as AuthUsers, UsersReply as AuthReply};
 use ultar_bus::messages::launcher::{
-    PersonEnd, PersonEnded, PersonFront, PersonOutcome, PersonReply, PersonWanted,
+    PersonEnd, PersonEnded, PersonFront, PersonNone, PersonOutcome, PersonReply, PersonWanted,
 };
 use ultar_bus::messages::lock::{Lock, LockReply};
 use ultar_bus::messages::notify::{Post, PostReply};
@@ -29,7 +29,7 @@ publish = ["session.state"]
 subscribe = ["account.users", "settings.changed", "launcher.person_wanted"]
 call = [
     "auth.users", "lock.lock", "account.session", "account.users_list", "settings.get",
-    "notify.post", "launcher.person_front", "launcher.person_end",
+    "notify.post", "launcher.person_front", "launcher.person_end", "launcher.person_none",
 ]
 
 [[rule]]
@@ -98,6 +98,8 @@ struct Seen {
     /// What the launcher answers (`None`: done), and how long it takes.
     launcher: Option<PersonOutcome>,
     takes: Duration,
+    /// The credential store has no account.
+    empty: bool,
 }
 
 impl Seen {
@@ -150,6 +152,11 @@ fn serve_launcher(world: &World, seen: &Arc<Mutex<Seen>>) {
                 let outcome = s.launcher.unwrap_or(PersonOutcome::Done);
                 Ok(PersonReply { outcome })
             }),
+            "person_none" => r.respond::<PersonNone>(|_| {
+                s.asked.push("none".into());
+                let outcome = PersonOutcome::Done;
+                Ok(PersonReply { outcome })
+            }),
             _ => r.respond::<PersonEnd>(|_| {
                 s.asked.push("end".into());
                 Ok(PersonEnded { ended: 2, left: 0 })
@@ -170,10 +177,12 @@ fn setup_without_launcher(tag: &str) -> (World, Arc<Mutex<Seen>>) {
         lock_ok: true,
         ..Seen::default()
     }));
-    world.serve("system.authd", "auth", |r| {
+    let s = seen.clone();
+    world.serve("system.authd", "auth", move |r| {
         let _ = r.respond::<AuthUsers>(|_| {
+            let known = if s.lock().unwrap().empty { 0 } else { 2 };
             Ok(AuthReply {
-                users: ["amal", "badr"]
+                users: ["amal", "badr"][..known]
                     .iter()
                     .map(|n| UserInfo {
                         name: (*n).into(),
@@ -404,6 +413,41 @@ fn the_launcher_hears_again_who_is_in_front() {
     std::thread::sleep(Duration::from_millis(500));
     assert!(seen.lock().unwrap().take_asked().is_empty());
     drop(lock);
+    assert_eq!(daemon.terminate(), Some(0));
+}
+
+/// Apps belong to somebody's session: while nobody is signed in the launcher starts none. Only a
+/// device without any account – where nobody could sign in – lets it start them all the same.
+#[test]
+fn only_a_device_without_any_account_starts_apps_without_a_person() {
+    let (world, seen) = setup("none");
+    let mut daemon = start(&world);
+    let asked = |wait: u64| {
+        std::thread::sleep(Duration::from_millis(wait));
+        seen.lock().unwrap().take_asked()
+    };
+    // nobody signed in, the accounts are said, or only the credential store has one
+    let accountd = world.client("system.accountd");
+    accountd.publish(&accounts(&["badr", "amal"])).unwrap();
+    assert_eq!(asked(700), [""; 0]);
+    accountd.publish(&accounts(&[])).unwrap();
+    assert_eq!(asked(700), [""; 0]);
+    // no store has any
+    seen.lock().unwrap().empty = true;
+    let mut nobody = accounts(&[]);
+    nobody.auto_login_possible = true;
+    accountd.publish(&nobody).unwrap();
+    assert!(wait_until(WAIT, || !seen.lock().unwrap().asked.is_empty()));
+    assert_eq!(asked(300), ["none"]);
+    // the launcher started again
+    world.client("system.launcher").publish(&PersonWanted {}).unwrap();
+    assert!(wait_until(WAIT, || !seen.lock().unwrap().asked.is_empty()));
+    assert_eq!(asked(300), ["none"]);
+    // the first account is made: from the next start on somebody has to sign in
+    seen.lock().unwrap().empty = false;
+    accountd.publish(&accounts(&["badr"])).unwrap();
+    world.client("system.launcher").publish(&PersonWanted {}).unwrap();
+    assert_eq!(asked(700), [""; 0]);
     assert_eq!(daemon.terminate(), Some(0));
 }
 

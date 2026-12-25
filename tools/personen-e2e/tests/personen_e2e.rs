@@ -102,7 +102,13 @@ impl Device {
 fn what_one_person_leaves_the_next_never_finds() {
     let mut d = Device::new("change");
     assert!(d.lock.is_locked() && d.lock.in_front().is_none());
-    // nobody signed in yet: what lies there (an update brought it) is the first administrator's
+    // nobody signed in yet: no app starts, whoever asks; what lies there (an update brought it)
+    // is the first administrator's
+    let nobody = |d: &Device| {
+        let opened = d.open_notes("");
+        matches!(opened, Err(BusError::Remote(ErrorCode::Service(17))))
+    };
+    assert!(nobody(&d));
     d.writes("anas");
     d.comes("anas");
     assert_eq!(d.owner().as_deref(), Some("anas"));
@@ -114,12 +120,11 @@ fn what_one_person_leaves_the_next_never_finds() {
     d.lock.lock();
     assert_eq!(d.sign_in("leila"), Some(SignInError::OtherUser));
     assert!(d.lock.is_locked() && d.app_runs(), "his app goes on");
+    assert_eq!(d.notes(""), ["note-anas"], "and starts anew behind the lock");
     d.comes("anas");
     // he signs out: his app ends, and while nobody is in front none starts
     d.leaves();
-    assert!(!d.app_runs());
-    let nobody = d.open_notes("").unwrap_err();
-    assert!(matches!(nobody, BusError::Remote(ErrorCode::Service(17))), "{nobody:?}");
+    assert!(!d.app_runs() && nobody(&d));
     // she comes: nothing of his is there, in no place and for no app
     d.comes("leila");
     assert_eq!(d.owner(), None);

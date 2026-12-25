@@ -400,6 +400,10 @@ base for paths; a namespace handle is only usable with `MOUNT`). A launcher clos
   read-write – a cell must drop `MOUNT` (the tests do).
 * Symbolic links are created on tmpfs, by the install cell and by an app in its own data (`zell-chown.md`) only.
 * `/proc` is bound to the reader's pid namespace, not to the mounter's (design §2.3).
+* A descriptor gives no more than the mount it was opened below: opened once more through `/proc/self/fd/N`, a file of a
+  read-only bind stays read-only (`EROFS`; until 2026-12-24 a cell could write to it that way), and `/proc/self/fd/N/name`
+  leads into the folder with the same checks as the folder itself. `noexec` holds for files of every size (until then not for
+  those the kernel does not hold in memory, from 64 MiB on).
 * `LOAD_DRIVER` guards the driver control files (`kernel-device-interfaces.md`); `SET_TIME` guards setting the
   clock (built 2026-12-03, checked by `zelltest`).
 * Not tested: nested pid namespaces deeper than one level and the 8-level limit; the 256-mount limit;

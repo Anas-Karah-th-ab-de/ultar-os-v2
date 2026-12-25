@@ -111,11 +111,11 @@ impl View {
         let (from, n) = self.around(lba, buf.len())?;
         let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
         if n * SECTOR == buf.len() as u64 {
-            dev.read(self.first + from, buf)?;
+            crate::diskstat::read(dev.as_mut(), self.inner, self.first + from, buf)?;
             return self.crypt(false, from, buf);
         }
         let mut whole = buffer((n * SECTOR) as usize).ok_or_else(|| String::from("no memory"))?;
-        dev.read(self.first + from, &mut whole)?;
+        crate::diskstat::read(dev.as_mut(), self.inner, self.first + from, &mut whole)?;
         self.crypt(false, from, &mut whole)?;
         let skip = ((lba - from) * SECTOR) as usize;
         buf.copy_from_slice(&whole[skip..skip + buf.len()]);
@@ -136,11 +136,13 @@ impl View {
         }
         whole[skip..skip + data.len()].copy_from_slice(data);
         self.crypt(true, from, &mut whole)?;
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.write(self.first + from, &whole)
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::write(dev.as_mut(), self.inner, self.first + from, &whole)
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()
+        let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+        crate::diskstat::flush(dev.as_mut(), self.inner)
     }
 }
 

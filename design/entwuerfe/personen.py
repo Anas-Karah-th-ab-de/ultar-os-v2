@@ -14,6 +14,7 @@ W, H = 360, 225       # weit (Desktop 1440 × 900)
 NEW = {
     'desk.leave.cancel': ('Nothing ends and the session stays (has the focus; Escape does the same).', '1.6'),
     'desk.leave.confirm': ('Every app is asked to close its windows, one with unsaved work asks its own question first. Then the session ends; whoever signs in next finds only their own files, app data, settings and notifications.', '1.6'),
+    'login.name': ('Who signs in, typed: only where the accounts are not listed (setting "Show users at sign-in"), several people have one and nobody is signed in. The name of the account or the one shown for it; Enter leads to the password. A name nobody has is answered like a wrong password.', '1.6'),
     'mobile.power.signout': ('In the power menu of the phone, only where somebody else has an account: names the open apps and asks. After the second press they end and the sign-in offers everybody with an account.', '1.6'),
     'mobile.power.cancel': ('Closes the question; nothing ends.', '1.6'),
     'mobile.signin.user': ('Chooses who signs in. Offered only while nobody is signed in: a locked session belongs to its owner until they sign out.', '1.6'),
@@ -86,6 +87,14 @@ def LoginOpening():
     done_('Ultar OS – تسجيل الدخول', W, H, centred('تسجيل الدخول', brand() + people + password('كلمة مرور ليلى', '••••••••', 'ليلى', g(84)) + button('تسجيل الدخول', 'login.submit', 'primary', state='loading')
           + sub('يجري تجهيز الملفات …')) + corner_tools(),
           'Anmeldebildschirm · dunkel · Arabisch: nach dem Abmelden stehen alle Konten da; erst wenn Dateien und App-Daten der neuen Person liegen, geht der Schirm auf – misslingt das, bleibt er mit dem Grund stehen')
+
+
+@board('1.6')
+def LoginByName():
+    begin_('LoginByName', 'light', True)
+    name = f'<div style="width: {g(84)}">{field("اسم المستخدم", "login.name", value="ليلى")}</div>'
+    done_('Ultar OS – تسجيل الدخول', W, H, centred('تسجيل الدخول', brand() + name + password('كلمة المرور', '', '', g(84)) + button('تسجيل الدخول', 'login.submit', 'primary') + button('استخدام الرمز PIN', 'login.method', 'quiet')) + corner_tools(),
+          'Anmeldebildschirm · hell · Arabisch: sind die Konten nicht gelistet (Einstellung „Benutzer bei der Anmeldung zeigen“ aus), tippt man den Namen; „PIN“ steht immer da und verrät nichts')
 
 
 # ---------- Handy ----------

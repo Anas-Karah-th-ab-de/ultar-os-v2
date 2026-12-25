@@ -79,8 +79,11 @@ fn only_the_session_service_says_whose_files_are_in_place() {
         // the administrator at the command line holds launcher.* (root's own tool)
         let root = who.as_str() == "system.admin";
         for (caller, calls) in [
-            ("system.sessiond", ["person_front", "person_end", "session"]),
-            ("system.accountd", ["person_remove", "people", "people"]),
+            (
+                "system.sessiond",
+                &["person_front", "person_end", "person_none", "session"][..],
+            ),
+            ("system.accountd", &["person_remove", "people"]),
         ] {
             for call in calls {
                 let may = policy.may_call(&who, "launcher", call);
