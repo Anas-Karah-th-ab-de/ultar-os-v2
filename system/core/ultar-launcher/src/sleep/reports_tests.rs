@@ -298,6 +298,7 @@ fn a_lost_broker_and_a_report_that_is_no_set_forget_everything() {
     // a list no shell makes (not sorted): nothing is known any more
     let wrong = ShellWindows {
         apps: vec!["b".into(), "a".into()],
+        ..ShellWindows::default()
     };
     shell.publish(&wrong).unwrap();
     heard(&launcher, 0);
