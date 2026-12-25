@@ -40,6 +40,8 @@ struct Desk {
     links: Vec<Option<Addr>>,
     key: u8,
     refuse: bool,
+    /// The devices ask for encryption themselves as soon as they are connected.
+    eager: bool,
     commands: Vec<u16>,
     ups: Vec<Up>,
 }
@@ -69,6 +71,7 @@ impl Desk {
             links: vec![],
             key: 0,
             refuse: false,
+            eager: false,
             commands: vec![],
             ups: vec![],
         };
@@ -156,6 +159,10 @@ impl Desk {
         p.extend_from_slice(&a.bytes);
         p.extend_from_slice(&[0x18, 0, 0, 0, 0xF4, 1, 0]);
         self.host.packet(&event(0x3E, &p));
+        if self.eager {
+            let security_request = [2, handle, 0x20, 6, 0, 2, 0, 6, 0, 0x0B, 0x0D];
+            self.host.packet(&security_request);
+        }
         true
     }
 
@@ -174,6 +181,10 @@ impl Desk {
         self.later(0);
     }
 
+    fn said(&self, opcode: u16) -> usize {
+        self.commands.iter().filter(|c| **c == opcode).count()
+    }
+
     fn waits_for(&self, who: &[Addr]) -> bool {
         self.attempt == Some(None) && self.list == who
     }
@@ -187,12 +198,14 @@ fn a_paired_keyboard_comes_back_after_a_restart_and_each_time_it_was_away() {
     desk.later(60_000);
     assert_eq!(desk.commands.len(), said, "waiting costs nothing");
     assert_eq!(desk.host.next_due(), None, "and nothing is due");
+    desk.eager = true;
     for _ in 0..3 {
         desk.comes(KEYBOARD);
         assert!(desk.host.connected(&KEYBOARD) && desk.attempt.is_none());
         desk.goes(KEYBOARD);
         assert!(!desk.host.connected(&KEYBOARD) && desk.waits_for(&[KEYBOARD]));
     }
+    assert_eq!(desk.said(op::LE_START_ENCRYPTION), 3, "asked for once each");
     // a second one is waited for while the first one is there
     desk.host.bonds.put(bond(MOUSE, true, Kind::Mouse));
     desk.comes(KEYBOARD);
@@ -255,18 +268,15 @@ fn a_device_without_its_key_and_a_controller_that_refuses_do_not_run_in_circles(
     desk.comes(KEYBOARD);
     desk.later(60_000);
     assert!(!desk.host.connected(&KEYBOARD) && desk.attempt.is_none());
-    let tried = |d: &Desk| {
-        let made = d.commands.iter().filter(|c| **c == op::LE_CREATE_CONNECTION);
-        made.count()
-    };
-    assert_eq!(tried(&desk), 1);
+    assert_eq!(desk.said(op::LE_CREATE_CONNECTION), 1);
     let bonds = [bond(MOUSE, true, Kind::Mouse)];
     let mut desk = Desk::new(&[]);
     desk.refuse = true;
     desk.host.bonds.list = bonds.to_vec();
     desk.later(1);
     desk.later(100);
-    assert_eq!(tried(&desk), 1, "not again at once");
+    let tried = desk.said(op::LE_CREATE_CONNECTION);
+    assert_eq!(tried, 1, "not again at once");
     desk.refuse = false;
     desk.later(20_000);
     assert!(desk.waits_for(&[MOUSE]), "but later");
