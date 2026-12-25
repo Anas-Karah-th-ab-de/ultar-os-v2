@@ -182,10 +182,11 @@ fn a_sheet_is_asked_about_and_the_camera_has_a_way_back() {
         app.act(Act::Screen(1), &tr);
         let table = String::from("items");
         let sheet = Target::Act(Act::Bring(Bring::Sheet(table.clone())));
-        let scan = Target::Act(Act::Bring(Bring::Scan {
+        let code = Bring::Scan {
             table: table.clone(),
             field: "code".into(),
-        }));
+        };
+        let scan = Target::Act(Act::Bring(code.clone()));
         let mut ui = ui(lang);
         // without the rights there is no button that does nothing
         let built = window::build(&mut ui, &app).unwrap();
@@ -215,7 +216,7 @@ fn a_sheet_is_asked_about_and_the_camera_has_a_way_back() {
             assert_eq!(click(&mut ui, &built, node), Some(target));
         }
         app.intake.rows = None;
-        app.act(Act::Bring(Bring::Scan { table: "items".into(), field: "code".into() }), &tr);
+        app.act(Act::Bring(code), &tr);
         let built = window::build(&mut ui, &app).unwrap();
         assert!(built.picture.is_some());
         let back = Target::Act(Act::Bring(Bring::EndScan));

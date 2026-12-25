@@ -199,9 +199,7 @@ fn typed_text(text: &str) -> String {
 fn sheet_cell(kind: FieldKind, value: &str) -> String {
     let read = match kind {
         FieldKind::Number | FieldKind::Money => data::number(value).map(data::plain),
-        FieldKind::Date => {
-            data::date(value).map(|(y, m, d)| data::plain(to_excel_date(y, m, d)))
-        }
+        FieldKind::Date => data::date(value).map(|(y, m, d)| data::plain(to_excel_date(y, m, d))),
         _ => None,
     };
     read.unwrap_or_else(|| typed_text(value))

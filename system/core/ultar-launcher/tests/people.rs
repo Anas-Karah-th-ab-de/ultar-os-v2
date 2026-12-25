@@ -388,7 +388,11 @@ fn a_clean_up_takes_only_the_old_files_of_the_person_in_front() {
     }
     assert_eq!(clean(1000), (0, 0), "he is not in front");
     assert_eq!(clean(1002), (1, 1));
-    for at in ["downloads/{}.iso", "trash/files/{}", "trash/info/{}.trashinfo"] {
+    for at in [
+        "downloads/{}.iso",
+        "trash/files/{}",
+        "trash/info/{}.trashinfo",
+    ] {
         let at = |of: &str| at.replace("{}", of);
         assert!(seat.exists(&format!("people/1000/areas/{}", at("his"))));
         assert!(!seat.exists(&format!("areas/{}", at("hers"))));

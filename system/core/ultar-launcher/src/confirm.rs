@@ -244,9 +244,7 @@ pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
         let caller = request.caller().to_owned();
         let asking = |change: &Change| ask(&launcher, &caller, change);
         let _ = match request.method() {
-            "install" | "install_made" => {
-                crate::record::install(request, &launcher, Some(&asking))
-            }
+            "install" | "install_made" => crate::record::install(request, &launcher, Some(&asking)),
             "uninstall" => crate::record::uninstall(request, &launcher, Some(&asking)),
             "rollback" => crate::record::rollback(request, &launcher, Some(&asking)),
             _ => request.fail(ErrorCode::UnknownMethod),

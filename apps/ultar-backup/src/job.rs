@@ -88,7 +88,7 @@ pub fn back_up(
     let kept = store.read();
     let run = || {
         let (dir, _) = places.backup(&kept.name).ok_or(Fault::Drive)?;
-        let folders = places.folders(&kept.left_out);
+        let folders = places.folders(&kept.skipped);
         Vault::open(&dir, kept.key.show(), meter)?.run(&folders, plan.keep)
     };
     let done = run();
@@ -196,7 +196,9 @@ impl Job {
         let work = move || {
             let _ = tell.send(what.run(&store, &places, &plan, how_far));
         };
-        let _ = std::thread::Builder::new().name("backup".into()).spawn(work);
+        let _ = std::thread::Builder::new()
+            .name("backup".into())
+            .spawn(work);
         Job {
             order,
             meter,

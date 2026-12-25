@@ -32,8 +32,8 @@ pub mod plan;
 pub mod program;
 pub mod report;
 pub mod run;
-pub mod templates;
 #[cfg(feature = "gui")]
 pub mod scan;
+pub mod templates;
 #[cfg(feature = "gui")]
 pub mod window;

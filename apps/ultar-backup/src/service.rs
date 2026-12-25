@@ -214,7 +214,11 @@ mod tests {
         assert_eq!(at(&kept(3000), true, 0).wait, 600, "not yet");
         assert!(!at(&kept(3601), false, 0).run, "no drive");
         let resting = at(&kept(3601), true, NOW + 60);
-        assert_eq!((resting.run, resting.wait), (false, 60), "a run just failed");
+        assert_eq!(
+            (resting.run, resting.wait),
+            (false, 60),
+            "a run just failed"
+        );
         // nothing without a backup, before the settings are known, or when it is switched off
         assert!(!at(&Kept::default(), true, 0).run);
         let mut early = hour.clone();
@@ -250,6 +254,9 @@ mod tests {
         assert_eq!(late.body, Body::Localized(connect));
         assert_eq!(late.actions[0].id, OPEN_APP);
         let full = post_for(&Note::Failed(Fault::Full));
-        assert_eq!(full.body, Body::Localized(Text::key("desk.note.backup.full")));
+        assert_eq!(
+            full.body,
+            Body::Localized(Text::key("desk.note.backup.full"))
+        );
     }
 }
