@@ -3,6 +3,7 @@
 //! places. The service takes a JPEG of bounded size, so a large picture is sent smaller and
 //! the places are scaled back. No input/output here but the encoder.
 
+use crate::change;
 use crate::decode::Picture;
 use ultar_bus::messages::ocr::{TextLine, MAX_PICTURE, MAX_SIDE};
 
@@ -61,27 +62,12 @@ pub fn prepare(picture: &Picture) -> Option<(Vec<u8>, f32)> {
     None
 }
 
-/// The picture at `w` × `h` on white (the mean of the pixels each new pixel covers, up to
-/// 3 × 3).
+/// The picture at `w` × `h` on white.
 pub(crate) fn on_paper(picture: &Picture, w: u32, h: u32) -> image::RgbImage {
-    let taps = (picture.width / w.max(1)).clamp(1, 3);
-    image::RgbImage::from_fn(w, h, |x, y| {
-        let (mut sum, mut n) = ([0u32; 3], 0u32);
-        for j in 0..taps {
-            for i in 0..taps {
-                let sx = ((x * taps + i) as u64 * u64::from(picture.width) / u64::from(w * taps))
-                    .min(u64::from(picture.width - 1)) as usize;
-                let sy = ((y * taps + j) as u64 * u64::from(picture.height) / u64::from(h * taps))
-                    .min(u64::from(picture.height - 1)) as usize;
-                let at = (sy * picture.width as usize + sx) * 4;
-                let a = u32::from(picture.rgba[at + 3]);
-                for (c, total) in sum.iter_mut().enumerate() {
-                    *total += (u32::from(picture.rgba[at + c]) * a + 255 * (255 - a)) / 255;
-                }
-                n += 1;
-            }
-        }
-        image::Rgb([(sum[0] / n) as u8, (sum[1] / n) as u8, (sum[2] / n) as u8])
+    let small = change::smaller(picture, w, h);
+    image::RgbImage::from_fn(small.width, small.height, |x, y| {
+        let [r, g, b, a] = small.pixel(x, y).map(u32::from);
+        image::Rgb([r, g, b].map(|c| ((c * a + 255 * (255 - a)) / 255) as u8))
     })
 }
 

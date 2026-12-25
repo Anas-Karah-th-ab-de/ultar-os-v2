@@ -10,15 +10,11 @@ use ultar_ui::Point;
 impl ImagesApp {
     /// A touch on the picture: one finger moves it, two zoom it around the point between them.
     pub fn touch(&mut self, event: Event) -> Result<(), UiError> {
-        if self.print.is_open() {
+        if self.elsewhere(event)? {
             return Ok(());
         }
         if let Event::TouchDown { pos, .. } = event {
-            let r = self.rect();
-            let inside = r.is_some_and(|r| {
-                pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
-            });
-            if !inside {
+            if !self.inside(pos) {
                 return Ok(());
             }
             self.text.pressed = Some(pos);
@@ -50,7 +46,8 @@ impl ImagesApp {
                 Ok(())
             }
             Gesture::PinchMove { start, dist } => {
-                let (Some((zoom, point)), Some(at)) = (self.hands.pinch, self.hands.touches.middle()) else {
+                let (pinch, middle) = (self.hands.pinch, self.hands.touches.middle());
+                let (Some((zoom, point)), Some(at)) = (pinch, middle) else {
                     return Ok(());
                 };
                 let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
@@ -66,18 +63,53 @@ impl ImagesApp {
         }
     }
 
+    /// Whether `pos` lies on the picture.
+    fn inside(&mut self, pos: Point) -> bool {
+        self.rect().is_some_and(|r| {
+            pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
+        })
+    }
+
+    /// A dialog, the slide show or the frame of a cut takes `event`; `false`: it is meant for
+    /// the picture.
+    fn elsewhere(&mut self, event: Event) -> Result<bool, UiError> {
+        if self.print.is_open() || self.asks() {
+            return Ok(true);
+        }
+        if self.showing() {
+            return self.show_event(event).map(|()| true);
+        }
+        if self.cutting() {
+            return self.cut_event(event).map(|()| true);
+        }
+        Ok(false)
+    }
+
     /// A key the widgets did not use.
     pub fn key(&mut self, event: Event) -> Result<(), UiError> {
         let Event::Key { key, modifiers } = event else {
             return Ok(());
         };
-        if self.print.is_open() {
+        if self.print.is_open() || self.asks() {
             return Ok(());
         }
-        if modifiers.ctrl && matches!(key, Key::Char('p' | 'P')) {
-            return self.command(Command::Print);
+        if self.showing() {
+            return self.show_key(key);
         }
-        if modifiers.ctrl || modifiers.alt {
+        if self.cutting() {
+            return self.cut_key(key, modifiers);
+        }
+        if modifiers.ctrl {
+            let command = match key {
+                Key::Char('p' | 'P') => Command::Print,
+                Key::Char('o' | 'O') => Command::Open,
+                Key::Char('s' | 'S') => Command::Save,
+                Key::Char('z' | 'Z') => Command::Undo,
+                _ => return Ok(()),
+            };
+            return self.command(command);
+        }
+        if modifiers.alt {
             return Ok(());
         }
         // the arrow towards the end of the line is "next": right in English, left in Arabic
@@ -93,6 +125,9 @@ impl ImagesApp {
             Key::Char('1') => Command::Actual,
             Key::Char('r' | 'R') => Command::Turn,
             Key::Char('t' | 'T') => Command::Text,
+            Key::Char('c' | 'C') => Command::Cut,
+            Key::F(5) => Command::Show,
+            Key::Escape => Command::Stop,
             _ => return Ok(()),
         };
         self.command(command)
@@ -100,25 +135,20 @@ impl ImagesApp {
 
     /// Pointer input: dragging moves a picture larger than the window, the wheel zooms.
     pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        if self.print.is_open() {
+        if self.elsewhere(event)? {
             return Ok(());
         }
-        let inside = |app: &mut ImagesApp, pos: Point| {
-            app.rect().is_some_and(|r| {
-                pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
-            })
-        };
         match event {
             Event::PointerDown {
                 pos,
                 button: PointerButton::Primary,
-            } if inside(self, pos) => {
+            } if self.inside(pos) => {
                 self.hands.drag = Some(pos);
                 self.text.pressed = Some(pos);
             }
             Event::PointerMove { pos } => {
-                let (Some(from), Some(size), Some(area)) = (self.hands.drag, self.size(), self.area())
-                else {
+                let (from, area) = (self.hands.drag, self.area());
+                let (Some(from), Some(size), Some(area)) = (from, self.size(), area) else {
                     return Ok(());
                 };
                 let s = self.ui.env().scale;
@@ -133,7 +163,7 @@ impl ImagesApp {
                 return self.text_click(pos);
             }
             Event::PointerLeave => self.hands.drag = None,
-            Event::Scroll { pos, lines } if inside(self, pos) && lines != 0.0 => {
+            Event::Scroll { pos, lines } if self.inside(pos) && lines != 0.0 => {
                 let command = if lines < 0.0 {
                     Command::ZoomIn
                 } else {
