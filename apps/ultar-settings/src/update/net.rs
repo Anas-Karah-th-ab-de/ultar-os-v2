@@ -38,7 +38,6 @@ pub fn follow(state: &mut State, ports: &mut Ports) {
     let more = &mut state.status.lines.more;
     more.cable = ports.net.cable().ok();
     more.vpn = ports.net.vpn().ok();
-    more.share.state = ports.net.hotspot().ok();
 }
 
 /// Handles a click.

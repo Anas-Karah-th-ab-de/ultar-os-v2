@@ -16,10 +16,12 @@ pub mod fields;
 pub mod files;
 pub mod form;
 pub mod i18n;
+pub mod now;
 pub mod port;
 pub mod sheet;
 pub mod view;
 
-pub use app::{CalendarApp, Effect, Now};
+pub use app::{CalendarApp, Effect};
 pub use form::Form;
+pub use now::Now;
 pub use sheet::Sheet;

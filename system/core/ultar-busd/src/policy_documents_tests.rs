@@ -97,7 +97,6 @@ fn the_print_service_gets_exactly_its_part() {
     let printd = id("system.printd");
     assert!(policy.may_register(&printd, "print"));
     assert!(policy.may_call(&printd, "sysdialog", "print"));
-    // the person's print defaults (printing.*); it changes no setting
     assert!(policy.may_call(&printd, "settings", "get"));
     for (service, method) in [
         ("sysdialog", "authenticate"),

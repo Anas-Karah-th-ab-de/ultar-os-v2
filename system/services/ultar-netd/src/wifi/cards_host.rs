@@ -29,6 +29,8 @@ pub(super) struct Own {
     failed: Option<NoHost>,
     /// The person switched the radio off.
     radio_off: bool,
+    /// The cards move on to better access points (one that comes later does, too).
+    pub(super) roaming: bool,
 }
 
 impl Own {
@@ -131,6 +133,12 @@ impl Cards {
                 self.on(i, |c| c.command(Command::Radio(on), now));
             }
         }
+    }
+
+    /// Whether the cards move on to better access points of their network.
+    pub(super) fn roaming(&mut self, on: bool) {
+        self.own.roaming = on;
+        self.cores.iter_mut().for_each(|c| c.roam.on = on);
     }
 
     /// The network goes on.

@@ -905,7 +905,12 @@ rot = 'FAIL  .*outside'
 tor = ["TREIBER-PROZESS"]
 fehler = "a process that dies at every start is given its time again and again, and its device stays without a driver"
 datei = "drivers/kernel/ringe/src/prozess.rs"
-alt = 'let seit = if self.gearbeitet || self.erstmals == 0 { self.frei } else { self.erstmals };'
+alt = '''
+let seit = if self.gearbeitet || self.erstmals == 0 {
+            self.frei
+        } else {
+            self.erstmals
+        };'''
 neu = 'let seit = self.frei;'
 rot = 'FAIL  treiber-prozess: a process that dies every time'
 

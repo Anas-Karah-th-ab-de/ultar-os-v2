@@ -25,7 +25,6 @@ fn page_key(sub: SubPage) -> Option<&'static str> {
         SubPage::HelperFlows => "app.settings.flows.page",
         SubPage::NetRules => "app.settings.net.rules",
         SubPage::NetVpn => "app.settings.net.vpn",
-        SubPage::NetShare => "app.settings.net.share",
     })
 }
 

@@ -12,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
 use ultar_bus::messages::print::{AddOutcome, Connection, Format, PrintJob, PrintOutcome};
+use ultar_bus::Client;
 use ultar_svckit::testkit::WAIT;
 
 const PDF: &[u8] = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF\n";
@@ -93,14 +94,9 @@ fn folder(name: &str) -> PathBuf {
     dir
 }
 
-#[test]
-fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
-    let dir = folder("ersatzdrucker");
-    let printer = Printer::start(&dir, "0", &[]);
-    let r = rig("printd-ersatz");
-    r.accept.store(true, Ordering::SeqCst);
-    let pdf = r.world.client("app.pdf");
-    let AddOutcome::Added(added) = add(&pdf, &printer.address) else {
+/// Adds the printer, which says what it can; its number.
+fn added(pdf: &Client, printer: &Printer) -> u32 {
+    let AddOutcome::Added(added) = add(pdf, &printer.address) else {
         panic!("added");
     };
     assert!(added.secure && added.color && added.duplex && added.short_edge);
@@ -109,10 +105,20 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
         ("Ersatzdrucker Ultar", vec![300])
     );
     assert_eq!(added.formats, [Format::Pdf, Format::PwgRaster]);
+    added.id
+}
+
+#[test]
+fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
+    let dir = folder("ersatzdrucker");
+    let printer = Printer::start(&dir, "0", &[]);
+    let r = rig("printd-ersatz");
+    r.accept.store(true, Ordering::SeqCst);
+    let pdf = r.world.client("app.pdf");
     let job = PrintJob {
         ranges: vec![(1, 1)],
         color: false,
-        ..job(added.id)
+        ..job(added(&pdf, &printer))
     };
     assert_eq!(print(&pdf, &job, PDF), PrintOutcome::Sent { job: 1 });
     let got = printer.says("Auftrag 1 ");
@@ -126,6 +132,7 @@ fn the_printer_that_is_a_program_takes_jobs_and_says_what_it_got() {
 
     let drawn = PrintJob {
         format: Format::PwgRaster,
+        ranges: Vec::new(),
         ..job.clone()
     };
     let data: &'static [u8] = raster(2).leak();

@@ -222,7 +222,7 @@ impl Wlan {
 
     fn dispatch(&mut self, raw: &[u8]) {
         let Some(p) = rx::packet(raw) else { return };
-        if self.datapath_notif(&p) {
+        if self.datapath_notif(&p) || self.beacon_sent(&p) {
             return;
         }
         if p.is(cmd::notif::RX_MPDU) {

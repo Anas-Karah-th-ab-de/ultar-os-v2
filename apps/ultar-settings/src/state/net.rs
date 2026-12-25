@@ -1,10 +1,8 @@
 //! What Settings › Network shows beside the connection itself: the rules per network and per app
-//! (OFFEN-PLAN 8.2b, 3.18), the sign-in at a network (8.5), the VPN and sharing the internet (8.1).
+//! (OFFEN-PLAN 8.2b, 3.18), the sign-in at a network (8.5) and the VPN.
 
-use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    AppNetworks, AppRulesReply, Hotspot, LinkState, NetState, NetworkId, NetworkRule, SignIn,
-    WiredSignIn,
+    AppNetworks, AppRulesReply, LinkState, NetState, NetworkId, NetworkRule, SignIn, WiredSignIn,
 };
 use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::Text;
@@ -68,16 +66,7 @@ pub enum SignInField {
     Outer,
 }
 
-/// Sharing the internet.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ShareView {
-    /// `net.hotspot` (`None`: the service does not tell it).
-    pub state: Option<Hotspot>,
-    /// What a guest types, while the person wants to see it.
-    pub password: Option<Secret>,
-}
-
-/// Rules, sign-in, VPN and sharing.
+/// Rules, sign-in and VPN.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct NetMore {
     /// `net.rules` (`None`: the service knows none).
@@ -94,8 +83,6 @@ pub struct NetMore {
     pub cable: Option<WiredSignIn>,
     /// `vpn.state` (`None`: no such service).
     pub vpn: Option<VpnState>,
-    /// Sharing the internet.
-    pub share: ShareView,
     /// The file being chosen: its ticket, and for what.
     pub picking: Option<(String, Picking)>,
 }

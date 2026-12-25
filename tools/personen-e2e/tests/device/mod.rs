@@ -394,11 +394,11 @@ fn set_password(dir: &Path, name: &str, password: &str) {
     assert!(child.wait().unwrap().success(), "no password for {name}");
 }
 
-/// Starts `service` with the paths of the device; it says what it says in `log/<service>`.
-fn spawn(dir: &Path, service: &str) -> Child {
+/// The arguments of `service` with the paths of the device.
+fn args_of(dir: &Path, service: &str) -> Vec<String> {
     let at = |path: &str| dir.join(path).display().to_string();
     let bus = |name: &str| at(&format!("run/bus/{name}"));
-    let args: Vec<String> = match service {
+    match service {
         "ultar-busd" => {
             let listen = IDENTITIES.iter().flat_map(|name| {
                 let socket = format!("{}={name}", bus(name));
@@ -442,14 +442,18 @@ fn spawn(dir: &Path, service: &str) -> Child {
             "--state".into(),
             at("run/session"),
         ],
-    };
+    }
+}
+
+/// Starts `service` with the paths of the device; it says what it says in `log/<service>`.
+fn spawn(dir: &Path, service: &str) -> Child {
     let log = std::fs::File::options()
         .create(true)
         .append(true)
-        .open(at(&format!("log/{service}")));
+        .open(dir.join("log").join(service));
     let mut command = Command::new(programs().join(service));
     command
-        .args(args)
+        .args(args_of(dir, service))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(log.unwrap());

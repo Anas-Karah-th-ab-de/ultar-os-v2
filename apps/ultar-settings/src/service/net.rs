@@ -1,6 +1,6 @@
 //! The network service beside the connection itself, the VPN service, for Settings › Network and
 //! Apps: the rules per network and per app (OFFEN-PLAN 8.2b), the sign-in of a Wi-Fi network or a
-//! cable (802.1X, 8.5), the tunnels, sharing the internet (8.1). Over the bus ([`BusNet`]) and for
+//! cable (802.1X, 8.5), the tunnels. Over the bus ([`BusNet`]) and for
 //! tests ([`FakeNet`], `net_fake.rs`). A password or a key goes from its field or file into the
 //! one call as a [`Secret`].
 
@@ -9,8 +9,8 @@ use super::bus::{call, Retained, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    AppRule, AppRules, AppRulesReply, Hotspot, HotspotPassword, JoinSignIn, JoinSignInReply,
-    NetworkRule, Rules, SetAppRule, SetHotspot, SetRule, SetWiredSignIn, SignIn, WiredSignIn,
+    AppRule, AppRules, AppRulesReply, JoinSignIn, JoinSignInReply, NetworkRule, Rules, SetAppRule,
+    SetRule, SetWiredSignIn, SignIn, WiredSignIn,
 };
 use ultar_bus::messages::vpn::{self, ImportOutcome, VpnOutcome, VpnState};
 use ultar_bus::{Client, Text};
@@ -46,12 +46,6 @@ pub trait NetPort {
     fn vpn_set(&mut self, name: &str, on: bool) -> PortResult<()>;
     /// `vpn.remove`.
     fn vpn_remove(&mut self, name: &str) -> PortResult<()>;
-    /// `net.hotspot`.
-    fn hotspot(&mut self) -> PortResult<Hotspot>;
-    /// `net.set_hotspot`.
-    fn set_hotspot(&mut self, set: SetHotspot) -> PortResult<()>;
-    /// `net.hotspot_password`: what a guest types (`None`: none was ever set).
-    fn hotspot_password(&mut self) -> PortResult<Option<Secret>>;
 }
 
 /// The services over the bus.
@@ -60,7 +54,6 @@ pub struct BusNet {
     sign_in: Asking<JoinSignInReply>,
     cable: Retained<WiredSignIn>,
     vpn: Retained<VpnState>,
-    hotspot: Retained<Hotspot>,
 }
 
 impl BusNet {
@@ -70,7 +63,6 @@ impl BusNet {
             sign_in: Asking::default(),
             cable: Retained::new(&client),
             vpn: Retained::new(&client),
-            hotspot: Retained::new(&client),
             client,
         }
     }
@@ -158,17 +150,5 @@ impl NetPort for BusNet {
             name: name.to_owned(),
         };
         Self::vpn_done(call(&self.client, &remove, SLOW_TIMEOUT)?)
-    }
-
-    fn hotspot(&mut self) -> PortResult<Hotspot> {
-        self.hotspot.get()
-    }
-
-    fn set_hotspot(&mut self, set: SetHotspot) -> PortResult<()> {
-        super::connect::net_done(call(&self.client, &set, SLOW_TIMEOUT)?)
-    }
-
-    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
-        Ok(call(&self.client, &HotspotPassword {}, CALL_TIMEOUT)?.password)
     }
 }

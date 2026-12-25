@@ -308,15 +308,9 @@ mod tests {
         );
     }
 
-    /// Every class has a driver service whose device window covers it (the shipped service files).
-    #[test]
-    fn jede_klasse_hat_einen_dienst_mit_fenster() {
-        let ordner = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../rootfs/etc/ultar/services"
-        );
-        // (service, a device of the class, its entry in the window)
-        let belegt = [
+    /// (service, a device of the class, its entry in the window)
+    fn belegt() -> [(&'static str, Geraet, &'static str); 14] {
+        [
             ("netztreiber", g(0x1af4, 0x1041, (2, 0, 0)), "1af4:1041"),
             ("netztreiber-e1000", E1000E, "8086:fffc"),
             ("netztreiber-igb", g(0x8086, 0x10c9, (2, 0, 0)), "8086:fffb"),
@@ -359,9 +353,18 @@ mod tests {
                 g(0x1af4, 0x1044, (0xff, 0, 0)),
                 "1af4:1044",
             ),
-        ];
+        ]
+    }
+
+    /// Every class has a driver service whose device window covers it (the shipped service files).
+    #[test]
+    fn jede_klasse_hat_einen_dienst_mit_fenster() {
+        let ordner = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../rootfs/etc/ultar/services"
+        );
         let mut gesehen = 0;
-        for (dienst, geraet, fenster) in belegt {
+        for (dienst, geraet, fenster) in belegt() {
             let datei = std::fs::read_to_string(format!("{ordner}/{dienst}.toml")).expect(dienst);
             let zeile = datei
                 .lines()

@@ -155,3 +155,9 @@ pub fn session(bus: &Path, stop: &Arc<AtomicBool>) -> (Client, Arc<Session>) {
     });
     (client, session)
 }
+
+/// The user id of this process, as the compositor sees it.
+pub fn my_uid() -> u32 {
+    let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
+    ultar_compositor::server::peer_of(&a).uid
+}

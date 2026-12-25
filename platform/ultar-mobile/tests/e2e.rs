@@ -8,8 +8,8 @@
 mod persons;
 mod stand_ins;
 
-use stand_ins::{auth, services};
-use std::os::unix::net::{UnixListener, UnixStream};
+use stand_ins::{auth, my_uid, services};
+use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -40,11 +40,6 @@ const GEHEIM1: [u16; 7] = [34, 18, 35, 18, 23, 50, 2];
 fn now_ms() -> u64 {
     let since = std::time::SystemTime::UNIX_EPOCH.elapsed();
     since.map_or(0, |d| d.as_millis() as u64)
-}
-
-fn my_uid() -> u32 {
-    let (a, _b) = UnixStream::pair().unwrap();
-    ultar_compositor::server::peer_of(&a).uid
 }
 
 /// What the test sees of the programs' threads.

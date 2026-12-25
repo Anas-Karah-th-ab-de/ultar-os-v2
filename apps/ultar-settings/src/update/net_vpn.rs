@@ -1,17 +1,13 @@
-//! The VPN and sharing the internet (Settings › Network): a tunnel is added from its WireGuard file –
-//! chosen in Files, read, handed to the VPN service, which checks it and keeps its key –, switched
-//! and removed; the hotspot is switched, named and given its password. The guests' password is
-//! read only while the person wants to see it.
+//! The VPN (Settings › Network): a tunnel is added from its WireGuard file – chosen in Files,
+//! read, handed to the VPN service, which checks it and keeps its key –, switched and removed.
 
-use super::{ask, close, dialog_error, fields, net, Ctl, Outcome};
+use super::{ask, close, net, Ctl, Outcome};
 use crate::action::NetAct;
 use crate::service::{PortResult, Ports};
 use crate::state::net::Picking;
 use crate::state::{DialogPurpose, State};
-use crate::view::net_share::BANDS;
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::filepick::Choice;
-use ultar_bus::messages::net::{HotspotPhase, HotspotSettings, SetHotspot};
 use ultar_bus::messages::vpn::{ImportOutcome, MAX_NAME};
 use ultar_bus::{Text, TextArg};
 use ultar_ui::event::ActionKind;
@@ -21,12 +17,10 @@ use ultar_ui::widgets::Tone;
 const MAX_CONF: u64 = 64 * 1024;
 /// How often another name is tried when a tunnel of the name exists.
 const TRIES: usize = 9;
-/// Longest name of a hotspot in bytes (802.11).
-const MAX_SSID: usize = 32;
 
 /// Handles a click.
 pub(super) fn handle(c: &mut Ctl<'_>, act: NetAct, kind: ActionKind) -> Outcome {
-    use ActionKind::{Activated, Selected, Toggled};
+    use ActionKind::{Activated, Toggled};
     match (act, kind) {
         (NetAct::VpnImport, Activated) => net::choose(c, Picking::Vpn),
         (NetAct::VpnSwitch(n), Toggled(on)) => match tunnel(c.state, n) {
@@ -37,22 +31,6 @@ pub(super) fn handle(c: &mut Ctl<'_>, act: NetAct, kind: ActionKind) -> Outcome 
             None => Outcome::default(),
         },
         (NetAct::VpnRemove(n), Activated) => ask(c.state, DialogPurpose::VpnRemove(n)),
-        (NetAct::Share, Toggled(on)) => {
-            let set = SetHotspot {
-                on,
-                ..SetHotspot::default()
-            };
-            let result = c.ports.net.set_hotspot(set);
-            changed(c, result)
-        }
-        (NetAct::ShareLan, Toggled(on)) => share(c, |s| s.lan = on),
-        (NetAct::ShareAtStart, Toggled(on)) => share(c, |s| s.at_start = on),
-        (NetAct::ShareBand, Selected(i)) => match BANDS.get(i) {
-            Some(&band) => share(c, |s| s.band = band),
-            None => Outcome::default(),
-        },
-        (NetAct::SharePassword, Activated) => password(c),
-        (NetAct::ShareEdit, Activated) => ask(c.state, DialogPurpose::ShareEdit),
         _ => Outcome::default(),
     }
 }
@@ -153,71 +131,6 @@ pub(super) fn picked(state: &mut State, ports: &mut Ports, choice: &Choice) -> O
         rebuild: true,
         toast: Some(import_said(added)),
         ..Outcome::default()
-    }
-}
-
-/// Changes how the hotspot is to be; whether it is on stays.
-fn share(c: &mut Ctl<'_>, change: impl FnOnce(&mut HotspotSettings)) -> Outcome {
-    let Some(hotspot) = c.state.status.lines.more.share.state.clone() else {
-        return Outcome::default();
-    };
-    let mut settings = hotspot.settings;
-    change(&mut settings);
-    let set = SetHotspot {
-        on: hotspot.phase != HotspotPhase::Off,
-        settings: Some(settings),
-        password: None,
-    };
-    let result = c.ports.net.set_hotspot(set);
-    changed(c, result)
-}
-
-/// Shows what a guest types, or hides it again.
-fn password(c: &mut Ctl<'_>) -> Outcome {
-    let share = &mut c.state.status.lines.more.share;
-    if share.password.take().is_some() {
-        return Outcome::rebuild();
-    }
-    match c.ports.net.hotspot_password() {
-        Ok(Some(password)) => {
-            share.password = Some(password);
-            Outcome::rebuild()
-        }
-        Ok(None) => Outcome::toast(Tone::Info, "app.settings.net.share.password.none"),
-        Err(e) => Outcome::error(&e),
-    }
-}
-
-/// "Save" of the hotspot's name and password (an empty password: as before).
-pub(super) fn edit_ok(c: &mut Ctl<'_>) -> Outcome {
-    let typed = fields(c);
-    let field = |i: usize| typed.get(i).map_or("", String::as_str);
-    let (name, password) = (field(0).trim().to_owned(), field(1));
-    if name.len() > MAX_SSID || name.chars().any(char::is_control) {
-        return dialog_error(c.state, Text::key("app.settings.net.share.error.name"));
-    }
-    let typeable = password.bytes().all(|b| (0x20..=0x7e).contains(&b));
-    if !password.is_empty() && !((8..=63).contains(&password.len()) && typeable) {
-        return dialog_error(c.state, Text::key("app.settings.net.share.error.password"));
-    }
-    let password = Some(password.to_owned()).filter(|p| !p.is_empty());
-    let Some(hotspot) = c.state.status.lines.more.share.state.clone() else {
-        return close(c.state);
-    };
-    let set = SetHotspot {
-        on: hotspot.phase != HotspotPhase::Off,
-        settings: Some(HotspotSettings {
-            ssid: name,
-            ..hotspot.settings
-        }),
-        password: password.map(Secret::new),
-    };
-    c.state.status.lines.more.share.password = None;
-    close(c.state);
-    let result = c.ports.net.set_hotspot(set);
-    Outcome {
-        dialog: true,
-        ..changed(c, result)
     }
 }
 

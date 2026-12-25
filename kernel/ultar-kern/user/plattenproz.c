@@ -143,7 +143,13 @@ static int change(const char *path, unsigned long mb, int hangs) {
         if (after <= 1 || after == before) usleep(100000);
     }
     CHECK(after > 1 && after != before, "another process serves the disk now (%d)", (int)after);
-    if (hangs) CHECK(kill(before, 0) != 0 && rmdir(GROUP) == 0, "the one that hung is gone");
+    /* (its memory goes after its handle: with two processors a moment after the other one took over) */
+    int gone = !hangs;
+    for (int i = 0; i < 50 && !gone; i++) {
+        gone = kill(before, 0) != 0 && rmdir(GROUP) == 0;
+        if (!gone) usleep(100000);
+    }
+    if (hangs) CHECK(gone, "the one that hung is gone");
     fd = open(path, O_RDONLY);
     done = 0;
     bad = fd < 0;

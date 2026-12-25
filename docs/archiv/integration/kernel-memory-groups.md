@@ -399,7 +399,10 @@ within the two other classes the scheduler divides the time by the group tree.
   and a background thread never ran.
 * **Bound.** `cpu.max` gives a group so many µs of processor time – of all cores together – in every period. Who used
   it up stands still until the next period; what a thread took beyond it (it runs to its next timer tick) is taken off
-  the next periods, so the bound holds on average however many cores there are. A thread of a group that stands still
+  the next periods, so the bound holds on average however many cores there are. The groups below it stand still with
+  their clocks and go on by weight. (Until 2026-12-25 each of them was taken for back in every period and lost what it
+  was behind: a group of one process beside one of five got a sixth of their common time on four cores in place of a
+  quarter; `share_tests.rs` shows it on the host, `grenztest anteile` measures it.) A thread of a group that stands still
   can be ended at once. Not on `/` and the four branches: a bound on `system` could stand in the way of whoever would
   take it off again.
 * **Cost.** The scheduler looked at every thread already (which address spaces run elsewhere); the clocks are kept in

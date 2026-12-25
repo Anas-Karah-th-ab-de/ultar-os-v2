@@ -2,7 +2,7 @@ use super::*;
 use crate::pdf::PdfDoc;
 
 /// A PDF from object bodies (numbered from 1) with a classic cross-reference table.
-pub(super) fn classic(objects: &[&str]) -> Vec<u8> {
+pub(crate) fn classic(objects: &[&str]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {

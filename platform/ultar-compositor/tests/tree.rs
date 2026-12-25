@@ -322,14 +322,12 @@ fn watch(p: &mut Peer, comp: &mut Compositor, keys: u8) {
     p.pump(comp);
 }
 
-/// The app says that its window shows one button.
-fn button(p: &mut Peer, comp: &mut Compositor, tree: u32, (id, name): (u64, &str)) {
-    let rect = Rect::new(0, 0, 40, 10);
-    let nodes = vec![node(id, TreeRole::Button, name, rect)];
-    tell(p, comp, tree, nodes);
+/// A tree of one button.
+fn button(id: u64, name: &str) -> Vec<TreeNode> {
+    vec![node(id, TreeRole::Button, name, Rect::new(0, 0, 40, 10))]
 }
 
-/// The reader presses a node.
+/// The reader presses `node` of `tree`.
 fn act(reader: &mut Peer, comp: &mut Compositor, tree: u32, node: u64) {
     reader.send(&Request::Tree(TreeRequest::Act {
         tree,
@@ -340,9 +338,8 @@ fn act(reader: &mut Peer, comp: &mut Compositor, tree: u32, node: u64) {
     reader.pump(comp);
 }
 
-/// What the app was asked to do.
-fn acted(p: &mut Peer, comp: &mut Compositor) -> Option<(u64, TreeAction)> {
-    p.pump(comp);
+/// What `p` was told to do last.
+fn acted(p: &mut Peer) -> Option<(u64, TreeAction)> {
     p.take().into_iter().find_map(|e| match e {
         Event::Tree(TreeEvent::Act { node, act, .. }) => Some((node, act)),
         _ => None,
@@ -357,41 +354,48 @@ fn the_screen_reader_follows_the_keys_and_every_change() {
     watch(&mut reader, &mut comp, 0);
     let (first, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(!change, "at once");
-    button(&mut p, &mut comp, first, (1, "Sichern"));
+    tell(&mut p, &mut comp, first, button(1, "Sichern"));
     let one = got(&mut reader, &mut comp);
     assert_eq!(names(&one.trees[0]), ["Sichern"]);
     assert_eq!((one.trees[0].ask, one.trees[0].tree), (0, first));
     // the next one is wanted after a pause, and only when it changed
-    let pause = Duration::from_millis(ultar_compositor::state::READER_MS + 10);
-    std::thread::sleep(pause);
+    std::thread::sleep(Duration::from_millis(
+        ultar_compositor::state::READER_MS + 10,
+    ));
     let (second, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(change && second > first);
-    std::thread::sleep(pause);
+    std::thread::sleep(Duration::from_millis(
+        ultar_compositor::state::READER_MS + 10,
+    ));
     assert_eq!(wanted(&mut p, &mut comp), None, "one question at a time");
-    let idle = comp.state.next_deadline();
-    assert_eq!(idle, None, "an idle screen costs nothing");
+    assert_eq!(
+        comp.state.next_deadline(),
+        None,
+        "an idle screen costs nothing"
+    );
 
     // a system dialog takes the keys: the reader is there too, but the press is the person's
     let mut dialog = Peer::hello_as(&mut comp, DIALOG);
     dialog.send(&Request::Tree(TreeRequest::Tell));
     dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     let (tree, _) = wanted(&mut dialog, &mut comp).unwrap();
-    button(&mut dialog, &mut comp, tree, (9, "Erlauben"));
+    tell(&mut dialog, &mut comp, tree, button(9, "Erlauben"));
     let there = got(&mut reader, &mut comp);
     assert_eq!(there.trees[0].window.kind, TreeSurface::Dialog);
     act(&mut reader, &mut comp, tree, 9);
-    let asked = acted(&mut dialog, &mut comp);
-    assert_eq!(asked, Some((9, TreeAction::Focus)));
+    dialog.pump(&mut comp);
+    assert_eq!(acted(&mut dialog), Some((9, TreeAction::Focus)));
     // a node of the window that had the keys before is not under the cursor any more
     act(&mut reader, &mut comp, first, 1);
-    assert_eq!(acted(&mut p, &mut comp), None);
+    p.pump(&mut comp);
+    assert_eq!(acted(&mut p), None);
     drop(dialog);
     let (tree, change) = wanted(&mut p, &mut comp).unwrap();
     assert!(!change, "back to the window at once");
-    button(&mut p, &mut comp, tree, (1, "Sichern"));
+    tell(&mut p, &mut comp, tree, button(1, "Sichern"));
     act(&mut reader, &mut comp, tree, 1);
-    let asked = acted(&mut p, &mut comp);
-    assert_eq!(asked, Some((1, TreeAction::Press)));
+    p.pump(&mut comp);
+    assert_eq!(acted(&mut p), Some((1, TreeAction::Press)));
 }
 
 #[test]

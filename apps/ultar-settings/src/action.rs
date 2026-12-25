@@ -155,6 +155,20 @@ pub enum Act {
     NetIpv6(usize),
     /// Network page: an automatic IPv6 address again for wired interface `n`.
     NetIpv6Auto(usize),
+    /// Network page: sharing the internet on or off.
+    NetShare,
+    /// Network page: the port the guests are at.
+    NetSharePort,
+    /// Network page: guests may reach this device's network.
+    NetShareLan,
+    /// Network page: sharing starts with the device.
+    NetShareStart,
+    /// Network page: the band of the guests' Wi-Fi.
+    NetShareBand,
+    /// Network page: name and password of the guests' Wi-Fi.
+    NetShareWifi,
+    /// Network page: the password of the guests' Wi-Fi is shown, or hidden again.
+    NetSharePassword,
     /// Sound page: the output.
     SoundOutput,
     /// Sound page: the volume of the output.
@@ -477,7 +491,6 @@ impl Act {
             Act::OpenPage(SubPage::NotifyApp(_)) => "notifications.app",
             Act::OpenPage(SubPage::NetRules) => "network.rules",
             Act::OpenPage(SubPage::NetVpn) => "network.vpn",
-            Act::OpenPage(SubPage::NetShare) => "network.sharing",
             Act::Net(act) => act.id(),
             Act::AppRevoke(..) => "apps.permission",
             Act::NotifyApp(_) => "notifications.app.set",
@@ -493,6 +506,13 @@ impl Act {
             Act::CloudTokens => "assistant.cloud.tokens",
             Act::NetIpv6(_) => "network.ipv6.fixed",
             Act::NetIpv6Auto(_) => "network.ipv6.auto",
+            Act::NetShare => "network.share",
+            Act::NetSharePort => "network.share.port",
+            Act::NetShareLan => "network.share.lan",
+            Act::NetShareStart => "network.share.start",
+            Act::NetShareBand => "network.share.band",
+            Act::NetShareWifi => "network.share.wifi",
+            Act::NetSharePassword => "network.share.password",
             Act::SoundCallOutput => "sound.call.output",
             Act::SoundCallInput => "sound.call.input",
             Act::SoundAppOutput(_) => "sound.app.output",

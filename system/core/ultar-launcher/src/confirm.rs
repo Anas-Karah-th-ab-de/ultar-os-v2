@@ -289,33 +289,34 @@ mod tests {
         said
     }
 
-    /// Every kind of question about "Space Game" (`acme.game`), and how its English text begins.
-    fn about_the_game() -> [(Change, &'static str); 6] {
+    /// The questions about an app, and how each begins in English.
+    fn questions() -> [(Change, &'static str); 6] {
         let (app, version) = (|| game("acme.game"), || "2.0".to_owned());
+        let install = Change::Install {
+            app: app(),
+            version: version(),
+        };
+        let widen = Change::Widen {
+            app: app(),
+            version: version(),
+        };
+        let rollback = Change::Rollback {
+            app: app(),
+            version: version(),
+        };
         let remove = |keep_data| Change::Remove {
             app: app(),
             keep_data,
         };
+        let share = Change::ShareFolder {
+            app: app(),
+            folder: "Letters".into(),
+        };
         [
+            (install, "Install “Space Game” (acme.game) in version 2.0 "),
+            (widen, "Update “Space Game” (acme.game) to version 2.0."),
             (
-                Change::Install {
-                    app: app(),
-                    version: version(),
-                },
-                "Install “Space Game” (acme.game) in version 2.0 ",
-            ),
-            (
-                Change::Widen {
-                    app: app(),
-                    version: version(),
-                },
-                "Update “Space Game” (acme.game) to version 2.0.",
-            ),
-            (
-                Change::Rollback {
-                    app: app(),
-                    version: version(),
-                },
+                rollback,
                 "Take “Space Game” (acme.game) back to version 2.0,",
             ),
             (
@@ -327,10 +328,7 @@ mod tests {
                 "Remove “Space Game” (acme.game) together with its data.",
             ),
             (
-                Change::ShareFolder {
-                    app: app(),
-                    folder: "Letters".into(),
-                },
+                share,
                 "Share the folder “Letters” with “Space Game” (acme.game),",
             ),
         ]
@@ -340,15 +338,12 @@ mod tests {
     #[test]
     fn every_question_names_the_app_first_and_its_id_behind_it() {
         let english = ultar_bus::messages::launcher::PART.en;
-        let changes = about_the_game();
-        for (change, text) in &changes {
-            let said = said(change, english);
-            assert!(said.starts_with(text), "{said}");
-        }
         let german = include_str!("../../ultar-bus/locales/launcher/de.ftl");
-        for texts in [ultar_bus::messages::launcher::PART.ar, german] {
-            for (change, _) in &changes {
-                let said = said(change, texts);
+        for (change, text) in questions() {
+            let first = said(&change, english);
+            assert!(first.starts_with(text), "{first}");
+            for texts in [ultar_bus::messages::launcher::PART.ar, german] {
+                let said = said(&change, texts);
                 let name = said.find("Space Game").expect("the name");
                 assert!(said[name..].contains(" (acme.game)"), "{said}");
             }

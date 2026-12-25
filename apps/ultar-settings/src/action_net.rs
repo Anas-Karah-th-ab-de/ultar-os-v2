@@ -37,18 +37,6 @@ pub enum NetAct {
     VpnSwitch(usize),
     /// Remove tunnel `n`.
     VpnRemove(usize),
-    /// Share the internet.
-    Share,
-    /// The guests reach the own network too.
-    ShareLan,
-    /// Share it from the start.
-    ShareAtStart,
-    /// The band of the hotspot.
-    ShareBand,
-    /// Show the guests' password, or hide it.
-    SharePassword,
-    /// Name and password of the hotspot (a dialog).
-    ShareEdit,
 }
 
 impl NetAct {
@@ -70,12 +58,6 @@ impl NetAct {
             Self::VpnImport => "network.vpn.import",
             Self::VpnSwitch(_) => "network.vpn.switch",
             Self::VpnRemove(_) => "network.vpn.remove",
-            Self::Share => "network.share",
-            Self::ShareLan => "network.share.lan",
-            Self::ShareAtStart => "network.share.at_start",
-            Self::ShareBand => "network.share.band",
-            Self::SharePassword => "network.share.password",
-            Self::ShareEdit => "network.share.edit",
         }
     }
 }

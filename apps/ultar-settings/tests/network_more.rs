@@ -7,12 +7,10 @@ mod pages_world;
 
 use common::*;
 use pages_world::*;
-use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::filepick::{Choice, Picked};
 use ultar_bus::messages::launcher::AskRightReply;
 use ultar_bus::messages::net::{
-    AddressMethod, AppNetworks, AppRulesReply, Hotspot, HotspotCard, HotspotGuest, HotspotPhase,
-    HotspotProblem, HotspotSettings, Internet, LinkState, NetLink, NetState, NetworkId,
+    AddressMethod, AppNetworks, AppRulesReply, Internet, LinkState, NetLink, NetState, NetworkId,
     NetworkRole, NetworkRule, NetworkTrust,
 };
 use ultar_bus::messages::vpn::{VpnProfile, VpnState, VpnStatus};
@@ -156,7 +154,6 @@ fn the_vpn_has_only_names_and_the_pages_are_translated_everywhere() {
             let mut w = world.borrow_mut();
             let more = &mut w.system.connect.rules.net;
             more.vpn = Some(vpn(&["office"]));
-            more.hotspot = Some(hotspot(HotspotPhase::On));
             let of = |name: &str| NetworkRule::automatic(NetworkId::Wired(name.into()));
             more.rules = Some(vec![NetworkRule {
                 metric: Some(20),
@@ -171,7 +168,6 @@ fn the_vpn_has_only_names_and_the_pages_are_translated_everywhere() {
         for (page, name) in [
             (SubPage::NetRules, "netzregeln"),
             (SubPage::NetVpn, "vpn"),
-            (SubPage::NetShare, "teilen"),
         ] {
             let mut app = open(&world, lang, page);
             assert_eq!(untranslated(&mut app), Vec::<String>::new(), "{lang:?}");
@@ -199,7 +195,7 @@ fn without_rules_in_the_service_the_page_offers_none() {
     let world = world();
     world.borrow_mut().system.connect.rules.net = NetWorld::default();
     let app = tall(&world, Lang::En, "network", 1300.0);
-    for page in [SubPage::NetRules, SubPage::NetVpn, SubPage::NetShare] {
+    for page in [SubPage::NetRules, SubPage::NetVpn] {
         assert!(app.view.node(Act::OpenPage(page)).is_none(), "{page:?}");
     }
     let app = tall(&world, Lang::En, "apps", 1300.0);
@@ -362,76 +358,4 @@ fn a_tunnel_comes_from_its_file_and_goes_after_a_question() {
     press(&mut app, net(NetAct::VpnRemove(1)));
     press(&mut app, Act::DialogOk);
     assert_eq!(names(&world), ["office"]);
-}
-
-fn hotspot(phase: HotspotPhase) -> Hotspot {
-    Hotspot {
-        phase,
-        settings: HotspotSettings {
-            ssid: "Büro".into(),
-            ..HotspotSettings::default()
-        },
-        internet: true,
-        guests: vec![HotspotGuest {
-            name: Some("Telefon".into()),
-            address: "10.42.0.17".into(),
-            mac: "aa:bb:cc:00:11:22".into(),
-        }],
-        cards: vec![HotspotCard {
-            interface: "wlan0".into(),
-            wireless: true,
-        }],
-        ..Hotspot::default()
-    }
-}
-
-#[test]
-fn the_hotspot_is_switched_named_and_says_why_it_waits() {
-    let world = world();
-    {
-        let mut w = world.borrow_mut();
-        let more = &mut w.system.connect.rules.net;
-        more.hotspot = Some(hotspot(HotspotPhase::Off));
-        more.password = Some(Secret::new("apfel-birne-7".into()));
-    }
-    let mut app = open(&world, Lang::En, SubPage::NetShare);
-    toggle(&mut app, net(NetAct::Share), true);
-    assert_eq!(last(&world), "net.set_hotspot true None");
-    let page = said(&mut app);
-    assert!(page.contains("Telefon") && page.contains("10.42.0.17"), "{page}");
-
-    // the password only while the person wants to see it
-    assert!(!page.contains("apfel-birne-7"));
-    press(&mut app, net(NetAct::SharePassword));
-    assert!(said(&mut app).contains("apfel-birne-7"));
-    press(&mut app, net(NetAct::SharePassword));
-    assert!(!said(&mut app).contains("apfel-birne-7"));
-
-    press(&mut app, net(NetAct::ShareEdit));
-    type_field(&mut app, 1, "zu kurz");
-    press(&mut app, Act::DialogOk);
-    let short = "app.settings.net.share.error.password".to_owned();
-    assert_eq!(dialog_error(&app), Some(short));
-    type_field(&mut app, 0, "Kiosk");
-    type_field(&mut app, 1, "lang genug 12");
-    press(&mut app, Act::DialogOk);
-    assert!(app.state.dialog.is_none());
-    {
-        let w = world.borrow();
-        let more = &w.system.connect.rules.net;
-        assert_eq!(more.hotspot.as_ref().unwrap().settings.ssid, "Kiosk");
-        assert_eq!(more.password.as_ref().unwrap().expose(), "lang genug 12");
-        assert!(!w.log.join("\n").contains("lang genug"), "never in a log");
-    }
-    toggle(&mut app, net(NetAct::ShareLan), true);
-    choose(&mut app, net(NetAct::ShareBand), 1);
-    toggle(&mut app, net(NetAct::ShareAtStart), true);
-    let settings = world.borrow().system.connect.rules.net.hotspot.clone().unwrap().settings;
-    assert!(settings.lan && settings.at_start && settings.ssid == "Kiosk");
-
-    let mut waits = hotspot(HotspotPhase::Waiting);
-    waits.problem = Some(HotspotProblem::InUse);
-    world.borrow_mut().system.connect.rules.net.hotspot = Some(waits);
-    app.poll().unwrap();
-    assert!(said(&mut app).contains("carries the internet itself"));
 }

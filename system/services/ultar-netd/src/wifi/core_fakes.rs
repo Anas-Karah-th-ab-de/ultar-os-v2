@@ -82,6 +82,17 @@ impl Ap {
     }
 }
 
+/// What WPA3 needs of the driver and of the access point.
+#[derive(Default)]
+pub struct SaeSide {
+    /// The driver can send authentication frames (WPA3 possible).
+    pub can: bool,
+    /// The access point does not answer authentication frames.
+    pub silent: bool,
+    /// The access point's side of a running exchange and its confirm.
+    pub running: Option<(Sae, Vec<u8>)>,
+}
+
 #[derive(Default)]
 pub struct Air {
     pub aps: Vec<Ap>,
@@ -93,12 +104,7 @@ pub struct Air {
     pub connects: usize,
     pub disconnects: usize,
     pub done: bool,
-    /// The driver can send authentication frames (WPA3 possible).
-    pub sae: bool,
-    /// The access point does not answer authentication frames.
-    pub sae_silent: bool,
-    /// The access point's side of a running SAE exchange and its confirm.
-    pub sae_ap: Option<(Sae, Vec<u8>)>,
+    pub sae: SaeSide,
     /// Every RSN element the station sent: in an association request, in message 2.
     pub rsn_sent: Vec<Vec<u8>>,
     /// The server behind an access point with a sign-in.
@@ -107,6 +113,9 @@ pub struct Air {
     pub probed: Vec<Vec<u8>>,
     /// The kernel has no station (its driver started again and lost the link silently).
     pub station_gone: bool,
+    /// How the station hears its access point (`None`: -45 dBm).
+    pub dbm: Option<i8>,
+    pub scans: usize,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -138,10 +147,10 @@ impl Air {
             let Ok(SaeStep::Send { body, .. }) = sae.receive(1, 0, &data[4..]) else {
                 panic!("the station's commit");
             };
-            self.sae_ap = Some((sae, body));
+            self.sae.running = Some((sae, body));
             (1, 0, commit)
         } else {
-            let (mut sae, confirm) = self.sae_ap.take().unwrap();
+            let (mut sae, confirm) = self.sae.running.take().unwrap();
             match sae.receive(2, 0, &data[4..]) {
                 Ok(SaeStep::Done { pmk, .. }) => {
                     ap.pmk = Some(*pmk.expose());
@@ -294,6 +303,7 @@ impl WifiDriver for FakeAir {
     fn trigger_scan_for(&mut self, i: u32, ssids: &[Vec<u8>]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
         air.probed = ssids.to_vec();
+        air.scans += 1;
         air.events.push_back(WifiEvent::ScanDone(i));
         Ok(())
     }
@@ -311,10 +321,10 @@ impl WifiDriver for FakeAir {
     }
     fn authenticate(&mut self, _: u32, to: &Bss, _: &[u8], data: &[u8]) -> Result<(), NetError> {
         let mut air = self.0.lock().unwrap();
-        if !air.sae {
+        if !air.sae.can {
             return Err(NetError::Unavailable);
         }
-        if !air.sae_silent {
+        if !air.sae.silent {
             air.sae_answer(to.bssid, data);
         }
         Ok(())
@@ -351,8 +361,9 @@ impl WifiDriver for FakeAir {
         Ok(())
     }
     fn signal(&mut self, _: u32, _: [u8; 6]) -> Result<Option<i8>, NetError> {
-        let gone = self.0.lock().unwrap().station_gone;
-        (!gone).then_some(Some(-45)).ok_or(NetError::Kernel(107))
+        let a = self.0.lock().unwrap();
+        let dbm = a.dbm.unwrap_or(-45);
+        (!a.station_gone).then_some(Some(dbm)).ok_or(NetError::Kernel(107))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Ok(self.0.lock().unwrap().events.pop_front())
@@ -370,6 +381,8 @@ pub struct Net {
     /// The kernel runs DHCP (as on Ultar); `kernel_lease` is what it holds.
     pub kernel: bool,
     pub kernel_lease: Option<Lease>,
+    /// How often the address was taken away.
+    pub taken: usize,
 }
 
 pub struct FakeIp(pub Arc<Mutex<Net>>);
@@ -420,7 +433,9 @@ impl IpLayer for FakeIp {
         Ok(())
     }
     fn deconfigure(&mut self, _: &str) -> Result<(), NetError> {
-        self.0.lock().unwrap().configured = None;
+        let mut n = self.0.lock().unwrap();
+        n.configured = None;
+        n.taken += 1;
         Ok(())
     }
     fn fd(&self) -> Option<std::os::fd::BorrowedFd<'_>> {

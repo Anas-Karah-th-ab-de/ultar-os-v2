@@ -15,6 +15,7 @@ pub mod driver;
 mod flags;
 mod handshake;
 pub mod host;
+pub mod roam;
 mod join;
 mod link;
 mod sae_join;

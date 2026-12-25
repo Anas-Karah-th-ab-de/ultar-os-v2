@@ -5,8 +5,8 @@ use super::{NetPort, PortError, PortResult};
 use crate::service::fake::Shared;
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
-    AppNetworks, AppRule, AppRulesReply, Hotspot, HotspotPhase, JoinOutcome, JoinSignIn,
-    JoinSignInReply, NetworkRule, SetHotspot, SignIn, SignInPhase, WiredSignIn,
+    AppNetworks, AppRule, AppRulesReply, JoinOutcome, JoinSignIn, JoinSignInReply, NetworkRule,
+    SignIn, SignInPhase, WiredSignIn,
 };
 use ultar_bus::messages::vpn::{ConfProblem, ImportOutcome, VpnProfile, VpnState, VpnStatus};
 
@@ -31,10 +31,6 @@ pub struct NetWorld {
     pub cable: Option<WiredSignIn>,
     /// `vpn.state`.
     pub vpn: Option<VpnState>,
-    /// `net.hotspot`.
-    pub hotspot: Option<Hotspot>,
-    /// What a guest types.
-    pub password: Option<Secret>,
 }
 
 impl FakeNet {
@@ -174,28 +170,5 @@ impl NetPort for FakeNet {
             n.vpn.as_mut()?.profiles.retain(|p| p.name != name);
             Some(())
         })
-    }
-
-    fn hotspot(&mut self) -> PortResult<Hotspot> {
-        self.with(|n| n.hotspot.clone())
-    }
-
-    fn set_hotspot(&mut self, set: SetHotspot) -> PortResult<()> {
-        self.change(format!("net.set_hotspot {} {:?}", set.on, set.settings))?;
-        self.with(|n| {
-            let hotspot = n.hotspot.as_mut()?;
-            hotspot.phase = if set.on { HotspotPhase::On } else { HotspotPhase::Off };
-            if let Some(settings) = set.settings {
-                hotspot.settings = settings;
-            }
-            if set.password.is_some() {
-                n.password = set.password;
-            }
-            Some(())
-        })
-    }
-
-    fn hotspot_password(&mut self) -> PortResult<Option<Secret>> {
-        self.with(|n| n.hotspot.is_some().then(|| n.password.clone()))
     }
 }

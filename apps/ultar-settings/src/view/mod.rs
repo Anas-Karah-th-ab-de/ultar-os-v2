@@ -216,7 +216,6 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::NoService, _) => panel::no_service(cx, content),
         (PageKind::Status(_), SubPage::NetRules) => net_rules::build(cx, content),
         (PageKind::Status(_), SubPage::NetVpn) => net_vpn::build(cx, content),
-        (PageKind::Status(_), SubPage::NetShare) => net_share::build(cx, content),
         (PageKind::Status(kind), _) => status::build(cx, content, kind),
         (PageKind::Foreign, SubPage::ForeignApp) => foreign::app(cx, content),
         (PageKind::Foreign, _) => foreign::build(cx, content),

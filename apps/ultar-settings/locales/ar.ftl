@@ -1614,46 +1614,6 @@ app.settings.net.vpn.no_conf = هذا الملف ليس نفق WireGuard.
 app.settings.net.vpn.bad_line = في السطر {arg0} من الملف خطأ.
 app.settings.net.vpn.too_many = لا مكان لمزيد من الأنفاق. أزل واحداً أولاً.
 app.settings.net.vpn.not_saved = تعذّر حفظ النفق.
-app.settings.net.share = مشاركة الإنترنت
-app.settings.net.share.sub = تستخدم أجهزة أخرى إنترنت هذا الجهاز، ولا تصل إلى خدماته ولا ملفاته.
-app.settings.net.share.entry.sub = شبكة واي فاي خاصة لأجهزة أخرى
-app.settings.net.share.open = الإعداد والتشغيل
-app.settings.net.share.hotspot = شبكة واي فاي خاصة
-app.settings.net.share.switch = مشاركة الإنترنت
-app.settings.net.share.off = متوقفة
-app.settings.net.share.on.none = تعمل، ولا جهاز متصلاً بعد
-app.settings.net.share.starting = يجري التشغيل
-app.settings.net.share.name = الاسم
-app.settings.net.share.name.own = اسم هذا الجهاز
-app.settings.net.share.password = كلمة المرور
-app.settings.net.share.hidden = مخفيّة
-app.settings.net.share.show = إظهار
-app.settings.net.share.hide = إخفاء
-app.settings.net.share.password.none = تُنشأ كلمة المرور عند التشغيل أول مرة.
-app.settings.net.share.band = النطاق
-app.settings.net.share.band.sub = يصل 2.4 غيغاهرتز أبعد، و5 غيغاهرتز أسرع
-app.settings.net.share.band.24 = 2.4 غيغاهرتز
-app.settings.net.share.band.5 = 5 غيغاهرتز
-app.settings.net.share.lan = الشبكة الخاصة أيضاً
-app.settings.net.share.lan.sub = يصل الضيوف أيضاً إلى أجهزة شبكتك، كالطابعة
-app.settings.net.share.at_start = التشغيل عند البدء
-app.settings.net.share.at_start.sub = وإلا انتهت المشاركة عند إيقاف الجهاز
-app.settings.net.share.edit = الاسم وكلمة المرور
-app.settings.net.share.edit.text = كلمة المرور من 8 إلى 63 محرفاً. وإن تُركت فارغة بقيت كما هي.
-app.settings.net.share.error.name = الاسم طويل (32 محرفاً على الأكثر).
-app.settings.net.share.error.password = تحتاج كلمة المرور إلى 8 حتى 63 محرفاً لاتينياً.
-app.settings.net.share.guests = الأجهزة المتصلة
-app.settings.net.share.guests.none = لا شيء بعد
-app.settings.net.share.guest.unnamed = جهاز بلا اسم
-app.settings.net.share.no_internet = لا إنترنت في هذا الجهاز نفسه الآن.
-app.settings.net.share.no_service = لا تستطيع خدمة الشبكة المشاركة هنا.
-app.settings.net.share.problem.no_card = لا توجد هنا بطاقة واي فاي تستطيع فتح شبكة خاصة.
-app.settings.net.share.problem.in_use = هذه البطاقة تحمل الإنترنت نفسه الآن. صِل الجهاز بكابل فيعمل.
-app.settings.net.share.problem.other_router = يوزّع موجّه العناوين على هذا الكابل فعلاً.
-app.settings.net.share.problem.no_cable = لا كابل موصولاً.
-app.settings.net.share.problem.radio_off = الواي فاي متوقف أو وضع الطيران مُشغَّل.
-app.settings.net.share.problem.no_access_point = لا تستطيع هذه البطاقة فتح شبكة خاصة على هذا النطاق.
-app.settings.net.share.problem.refused = رفضت بطاقة الواي فاي. أوقف الواي فاي ثم شغّله.
 app.settings.apps.networks.name = شبكات {app}
 app.settings.apps.networks.any = كل الشبكات
 app.settings.apps.networks.unmetered = بلا حدّ بيانات
@@ -1673,11 +1633,40 @@ app.settings.net.rules.count = { $count ->
     [many] لـ { $count } شبكة قواعد خاصة
    *[other] لـ { $count } شبكة قواعد خاصة
 }
-app.settings.net.share.on = { $count ->
-    [zero] تعمل، ولا جهاز متصلاً بعد
-    [one] تعمل، وجهاز واحد متصل
-    [two] تعمل، وجهازان متصلان
-    [few] تعمل، و{ $count } أجهزة متصلة
-    [many] تعمل، و{ $count } جهازاً متصلاً
-   *[other] تعمل، و{ $count } جهاز متصل
-}
+app.settings.net.share = مشاركة الإنترنت
+app.settings.net.share.sub = تستخدم أجهزة أخرى اتصال هذا الجهاز.
+app.settings.net.share.switch = المشاركة
+app.settings.net.share.off = متوقفة
+app.settings.net.share.starting = لحظة: يتحقق الجهاز من أن المنفذ غير مستخدم.
+app.settings.net.share.on = تعمل. يصل الضيوف إلى الإنترنت، لا إلى شبكتك ولا إلى هذا الجهاز.
+app.settings.net.share.on.lan = تعمل. يصل الضيوف إلى الإنترنت وإلى شبكتك، لا إلى هذا الجهاز.
+app.settings.net.share.offline = تعمل، لكن هذا الجهاز نفسه غير متصل بالإنترنت الآن.
+app.settings.net.share.no_card = يحتاج هذا الجهاز لذلك إلى منفذ شبكة ثانٍ.
+app.settings.net.share.in_use = يأتي اتصالك أنت بالإنترنت عبر هذا المنفذ. اختر منفذًا آخر.
+app.settings.net.share.other_router = يوزّع موجِّه العناوين على هذا الكابل أصلًا. لا مشاركة هنا.
+app.settings.net.share.no_cable = صِل كابلًا، وتبدأ المشاركة بعدها من تلقاء نفسها.
+app.settings.net.share.radio_off = الواي فاي مُطفأ. شغِّله، وتبدأ المشاركة بعدها من تلقاء نفسها.
+app.settings.net.share.no_access_point = لا تستطيع بطاقة الواي فاي هذه تقديم شبكة خاصة بها هنا، أو ليس في هذا النطاق.
+app.settings.net.share.refused = لم ينجح ذلك. أوقف المشاركة ثم شغِّلها مجددًا.
+app.settings.net.share.port = منفذ الضيوف
+app.settings.net.share.port.sub = صِل به الجهاز الآخر، أو يتصل هو عبر الواي فاي.
+app.settings.net.share.port.cable = كابل ({ $interface })
+app.settings.net.share.port.wifi = واي فاي ({ $interface })
+app.settings.net.share.lan = افتح شبكتك أيضًا
+app.settings.net.share.lan.sub = يصل الضيوف عندئذٍ إلى الطابعة والأجهزة الأخرى لديك.
+app.settings.net.share.start = التشغيل عند بدء الجهاز
+app.settings.net.share.start.sub = وإلا تنتهي المشاركة عند إيقاف الجهاز.
+app.settings.net.share.wifi = واي فاي للضيوف
+app.settings.net.share.wifi.default = يختار هذا الجهاز الاسم وكلمة المرور.
+app.settings.net.share.wifi.show = إظهار كلمة المرور
+app.settings.net.share.wifi.hide = إخفاء كلمة المرور
+app.settings.net.share.wifi.edit = تغيير…
+app.settings.net.share.wifi.text = ما تتركه فارغًا يبقى كما هو. على الأجهزة المتصلة أن تتصل من جديد بعد ذلك.
+app.settings.net.share.wifi.password = كلمة مرور جديدة
+app.settings.net.share.wifi.error = تحتاج كلمة المرور إلى 8 حتى 63 حرفًا لاتينيًا أو رقمًا أو رمزًا.
+app.settings.net.share.band = نطاق التردد
+app.settings.net.share.band.auto = تلقائي
+app.settings.net.share.band.ghz24 = ‏2.4 غيغاهرتز
+app.settings.net.share.band.ghz5 = ‏5 غيغاهرتز
+app.settings.net.share.nobody = لم يتصل أي جهاز بعد.
+app.settings.net.share.guest = جهاز بلا اسم

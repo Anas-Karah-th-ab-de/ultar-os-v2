@@ -191,6 +191,7 @@ fn run(o: Options) -> Result<(), AppError> {
         ports(&bus, documents, clipboard.clone(), &window),
         o.area.min(AREAS.len() - 1),
     )?;
+    app.marked_area_in_view();
     if o.without_mesh {
         app.leave_out_mesh()?;
     }
