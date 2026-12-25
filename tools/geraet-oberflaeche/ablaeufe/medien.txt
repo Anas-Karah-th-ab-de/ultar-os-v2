@@ -20,7 +20,8 @@ warte Untertitel als Bild :: 8
 foto film
 pause 9
 root? OK +9\.7a Film bis zum Ende :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
-== 9.12 Zuschneiden, Speichern, Hintergrund, Diaschau
+== 9.12 Zuschneiden, Speichern, Diaschau, Hintergrund
+root rm -f /data/ultar/areas/media-pictures/Ultar-Textprobe\ *
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
 warte Rechnung Nr :: 20
 klick Rechnung Nr
@@ -34,36 +35,30 @@ weg Ganzes Bild
 taste strg+s
 warte Datei speichern
 foto speichern
-lies
-taste enter
+# „Speichern“ liegt rechts neben „Abbrechen“ (die Eingabetaste reicht erst ab 8a871943f)
+klick Abbrechen @124,0
 weg Ultar fragt
-pause 2
-foto gespeichert
-lies
-== hintergrund Hintergrund
-root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
-warte Rechnung Nr :: 20
-klick Mehr
-pause 1
-foto mehr
-lies
-klick Als Hintergrund
-pause 3
-foto hintergrund
-lies
-== diaschau
-root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
-warte Rechnung Nr :: 20
-klick Rechnung Nr
+root? OK +9\.12 Zuschnitt als neue Datei :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+klick Ultar-Textprobe
 taste f5
+pause 4
+foto diaschau-1
+lies
 pause 6
-foto a
-pause 6
-foto b
+foto diaschau-2
 taste esc
 pause 1
-foto c
-== 11.4 Word
+klick Mehr
+warte Als Hintergrund
+foto mehr
+klick Als Hintergrund
+warte Das Bild ist jetzt der Hintergrund
+taste super+d
+pause 1
+foto hintergrund
+root? OK +9\.12 eigenes Bild als Hintergrund :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+root? picture :: B=/run/ultar/bus/system.sock; usettings --socket $B set appearance.wallpaper.mode picture; usettings --socket $B get appearance.wallpaper.mode
+== 11.4 Word, Excel, PowerPoint: öffnen, ändern, speichern; Ablehnung
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf word
 warte Hier steht der alte Text :: 60
 foto word
@@ -72,8 +67,35 @@ taste strg+ende
 text  Ultar war hier
 taste strg+s
 pause 3
-foto word-geaendert
+foto word-danach
 root? OK +11\.4 Word :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
 taste alt+f4
+weg Ultar-Wordprobe
+== excel
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf excel
+warte Ultar-Excelprobe.xlsx :: 60
+pause 4
+foto excel
+lies
+klick 700
+text 4711
+taste enter
+pause 1
+da 4796
+taste strg+s
 pause 3
-foto word-zu
+foto excel-danach
+root? OK +11\.4 Excel :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+taste alt+f4
+weg Ultar-Excelprobe
+== powerpoint
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf powerpoint
+warte Ultar-Powerpointprobe.pptx :: 60
+pause 4
+foto powerpoint
+lies
+== ablehnen
+root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf ablehnen
+warte Ultar Office kann diese Datei nicht :: 20
+foto ablehnung
+root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
