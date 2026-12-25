@@ -181,7 +181,9 @@ def esp(was, neben):
         if not b: raise Fehler("kein Bild " + was[2:])
         if not b.endswith(".jpg"): subprocess.run([sys.executable, f"{hier}/../bios-fern/bild.py", "datei", b, AUS + "/linse.jpg"], check=True); b = AUS + "/linse.jpg"
         was = "J " + pc(b)
-    r = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was], capture_output=True, timeout=90)
+    c = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", pc(f"{hier}/../bios-fern/esp.ps1"), was]
+    try: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)
+    except subprocess.TimeoutExpired: r = subprocess.run(c, capture_output=True, stdin=subprocess.DEVNULL, timeout=40)   # der Übergang vom WSL zu Windows hängt selten einmal
     o = r.stdout.decode("utf-8", "replace").split("\n")[0].strip(); sag("   esp " + was[:2] + o[o.find(" -> "):] if was[:2] == "J " else "   esp " + o)
     if r.returncode: raise Fehler("esp: " + o[-160:])
 def neu():
