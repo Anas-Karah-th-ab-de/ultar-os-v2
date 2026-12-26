@@ -10,11 +10,13 @@ use ultar_bus::messages::auth::UserInfo;
 use ultar_lock_core::{LockState, Stage};
 use ultar_mobile::app_leave::{self, look, CLOSE_MS};
 use ultar_mobile::click::Click;
+use ultar_mobile::model::apps::App;
 use ultar_mobile::model::{Mobile, Screen, WinAction, Window};
 use ultar_mobile::view::{self, build_lock, lock::Cover, Built, Part};
 use ultar_mobile::{Effect, MobileApp};
 use ultar_ui::tokens::ThemeKind;
-use ultar_ui::widgets::Label;
+use ultar_ui::ui::{NodeId, Ui};
+use ultar_ui::widgets::{Label, Widget};
 use ultar_ui::Lang;
 
 /// The quick settings with the power menu open; `accounts` people have an account.
@@ -77,6 +79,53 @@ fn the_open_apps_are_named_before_they_end() {
     }
 }
 
+/// The line of `sheet` that says `name`: what stands before the name, and the name.
+fn line_of(ui: &Ui, sheet: NodeId, name: &Label) -> Option<(NodeId, NodeId)> {
+    let is_it = |w: &Widget| matches!(w, Widget::Text(t) if t.label == *name);
+    let lines = ui.children(sheet).iter().map(|row| ui.children(*row));
+    let mut pairs = lines.filter_map(|line| match line {
+        [symbol, text] => Some((*symbol, *text)),
+        _ => None,
+    });
+    pairs.find(|(_, text)| ui.widget(*text).is_some_and(is_it))
+}
+
+/// The question before signing out: each app that ends has its symbol before its name, on one
+/// line with it.
+#[test]
+fn the_apps_that_end_are_shown_with_their_symbols() {
+    let open = ["org.ultar.files", "org.ultar.browser", "org.ultar.editor"];
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let mut m = sample(false);
+        m.status.session.front = Some(Some("leila".into()));
+        m.status.session.accounts = 2;
+        m.windows = open.iter().zip(1..).map(|(app, id)| window(id, app)).collect();
+        m.go(Screen::Quick);
+        let mut a = app(lang, ThemeKind::Dark, m);
+        tap(&mut a, &Click::Power);
+        tap(&mut a, &Click::SignOut);
+        a.ui().advance_to(10_000);
+        let named = ultar_mobile::model::session::open_apps(&a.model);
+        let named: Vec<App> = named.iter().map(|id| a.model.app(id).unwrap().clone()).collect();
+        assert_eq!(named.len(), open.len());
+        let sheet = a.ui().open_dialog_node().expect("the question");
+        for app in named {
+            let name = Label::key(app.key.expect("named by the shell"));
+            let ui = a.ui();
+            let (symbol, text) = line_of(ui, sheet, &name).unwrap_or_else(|| panic!("{name:?}"));
+            let is_its = |w: &Widget| matches!(w, Widget::Icon(i) if i.icon == app.icon);
+            assert!(ui.widget(symbol).is_some_and(is_its), "{lang}: {name:?}");
+            let (s, t) = (ui.rect(symbol).unwrap(), ui.rect(text).unwrap());
+            assert!((s.center().y - t.center().y).abs() < 1.0, "{lang}: one line");
+            let before = match lang == Lang::Ar {
+                true => s.x >= t.right(),
+                false => s.right() <= t.x,
+            };
+            assert!(before, "{lang}: {s:?} {t:?}");
+        }
+    }
+}
+
 fn window(id: u32, app: &str) -> Window {
     Window {
         id,
@@ -131,7 +180,7 @@ fn what_ends_the_apps_waits_for_each_of_them() {
 /// offers both ways; staying ends nothing, "anyway" does.
 #[test]
 fn the_strip_names_the_app_and_offers_both_ways() {
-    use ultar_ui::{audit, paint::PaintEnv, tokens::InputMode, ui::Ui, Size};
+    use ultar_ui::{audit, paint::PaintEnv, tokens::InputMode, Size};
     for lang in [Lang::Ar, Lang::De, Lang::En] {
         let mut a = menu(2, false, lang);
         a.model.windows = vec![window(1, "org.ultar.editor")];

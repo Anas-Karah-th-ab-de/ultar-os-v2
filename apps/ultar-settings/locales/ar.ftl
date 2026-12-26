@@ -1444,6 +1444,7 @@ app.settings.net.ipv6.error.router = عنوان الموجّه غير صالح.
 app.settings.net.ipv6.error.dns = خوادم الأسماء: أربعة عناوين IPv6 على الأكثر.
 
 # Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+app.settings.reader.title = قارئ الشاشة
 app.settings.reader.no_voice = لا يوجد صوت لقارئ الشاشة على هذا الجهاز
 app.settings.reader.no_voice.sub = لم تُثبَّت حزمة النطق (espeak-ng). بدونها لا يُسمع شيء عند تشغيل قارئ الشاشة.
 app.settings.reader.keys = مفاتيح قارئ الشاشة

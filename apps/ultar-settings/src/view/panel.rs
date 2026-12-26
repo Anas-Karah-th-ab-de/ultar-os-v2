@@ -119,8 +119,13 @@ pub fn generic(cx: &mut Cx<'_>, content: NodeId, id: &str) -> Result<(), UiError
         }
         return Ok(());
     }
-    let card = cx.ui.add(content, Card::new())?;
-    rows(cx, card, id, &shown)
+    let is_reader = |row: &(usize, ItemInfo)| super::reader::is_own(&row.1.key);
+    let (reader, others): (Vec<_>, Vec<_>) = shown.into_iter().partition(is_reader);
+    if !others.is_empty() {
+        let card = cx.ui.add(content, Card::new())?;
+        rows(cx, card, id, &others)?;
+    }
+    super::reader::rows(cx, content, id, &reader)
 }
 
 /// The rows of `keys` of panel `id` on a page of their own (those its page would show), in the
@@ -140,7 +145,7 @@ pub(crate) fn rows_of(
     rows(cx, card, id, &shown)
 }
 
-fn rows(
+pub(super) fn rows(
     cx: &mut Cx<'_>,
     card: NodeId,
     id: &str,

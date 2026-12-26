@@ -96,7 +96,7 @@ fn background(cx: &mut Cx<'_>, content: NodeId, apps: &[AppEntry]) -> Result<(),
         let row = cx.ui.add(card, row)?;
         if matches!(app.rest, Some((Rest::Throttled, _))) {
             let badge = Badge::new(k("app.settings.apps.rest.badge")).tone(Tone::Warning);
-            cx.ui.add(row, badge)?;
+            cx.ui.add(row, badge.with_icon())?;
         }
     }
     Ok(())

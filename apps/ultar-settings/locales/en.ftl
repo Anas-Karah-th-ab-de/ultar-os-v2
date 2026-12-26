@@ -1417,6 +1417,7 @@ app.settings.net.ipv6.error.router = The router's address is not valid.
 app.settings.net.ipv6.error.dns = Name servers: at most four IPv6 addresses.
 
 # Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+app.settings.reader.title = Screen reader
 app.settings.reader.no_voice = The screen reader has no voice on this device
 app.settings.reader.no_voice.sub = The speech output (package espeak-ng) is not installed. Without it nothing is heard, even with the screen reader on.
 app.settings.reader.keys = Keys of the screen reader

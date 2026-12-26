@@ -1,12 +1,12 @@
-//! What the Accessibility page says of the screen reader besides its rows (draft board
-//! *SettingsScreenReader*, OFFEN-PLAN 1.5): that this device has no speech output, and the
-//! reader's own keys.
+//! What the Accessibility page says of the screen reader (board *SettingsScreenReader*,
+//! OFFEN-PLAN 1.5): its rows in a card of their own, that this device has no speech output, and
+//! the reader's own keys.
 
 use super::{k, section, Cx};
+use ultar_bus::messages::settings::ItemInfo;
 use ultar_ui::layout::Sizing;
-use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{InfoBar, Label, Row, Text, Tone};
+use ultar_ui::widgets::{Badge, InfoBar, Row, Tone};
 
 /// The keys of the reader (all with Ctrl+Alt but the last): the text key of what they do and
 /// the names of the keys (data: they are printed on the keyboard).
@@ -22,6 +22,26 @@ const KEYS: [(&str, &str); 10] = [
     ("app.settings.reader.key.help", "H"),
     ("app.settings.reader.key.switch", "Super + Alt + S"),
 ];
+
+/// Whether the setting `key` is one of the reader's.
+pub(super) fn is_own(key: &str) -> bool {
+    key == ultar_bus::messages::reader::SETTING || key.starts_with("accessibility.reader_")
+}
+
+/// The card of the reader's rows, under its name.
+pub(super) fn rows(
+    cx: &mut Cx<'_>,
+    content: NodeId,
+    panel: &str,
+    own: &[(usize, ItemInfo)],
+) -> Result<(), UiError> {
+    if own.is_empty() {
+        return Ok(());
+    }
+    let title = k("app.settings.reader.title");
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, title, None)?;
+    super::panel::rows(cx, card, panel, own)
+}
 
 /// Above the rows: there is nothing that could speak on this device.
 pub(super) fn voice(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
@@ -52,8 +72,7 @@ pub(super) fn keys(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             row = row.last();
         }
         let row = cx.ui.add(card, row)?;
-        let key = Text::new(Label::data(key)).color(ColorRole::TextMuted);
-        cx.ui.add(row, key)?;
+        cx.ui.add(row, Badge::key_cap(key))?;
     }
     Ok(())
 }
