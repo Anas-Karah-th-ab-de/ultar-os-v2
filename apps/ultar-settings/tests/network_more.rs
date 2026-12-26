@@ -207,11 +207,7 @@ fn without_rules_in_the_service_the_page_offers_none() {
     assert!(app.view.node(net(NetAct::AppNetworks(0))).is_none());
 }
 
-<<<<<<< HEAD
 /// Board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
-=======
-/// Draft board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
->>>>>>> fb91c4e16
 /// what the arrow opens is the arrow's name.
 #[test]
 fn the_way_to_a_page_says_how_things_stand() {
@@ -241,11 +237,7 @@ fn the_way_to_a_page_says_how_things_stand() {
     assert!(places(&mut app, &none)[0].h > 30.0);
 }
 
-<<<<<<< HEAD
 /// Board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
-=======
-/// Draft board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
->>>>>>> fb91c4e16
 /// of the network has the choice and the switch.
 #[test]
 fn every_app_has_a_card_with_a_line_for_each_permission() {
@@ -290,7 +282,6 @@ fn every_app_has_a_card_with_a_line_for_each_permission() {
             }
         }
         shot(&mut app, &format!("ober-apps-karten-{}", lang.code()));
-<<<<<<< HEAD
         // a phone has room for the choice and the switch as well
         let mut app = phone(&world, lang, "apps", 1500.0);
         for act in [net(NetAct::AppNetworks(0)), Act::AppRevoke(0, 0)] {
@@ -298,8 +289,6 @@ fn every_app_has_a_card_with_a_line_for_each_permission() {
             assert!(at.x >= 16.0 && at.right() <= 344.0, "{lang:?}: {act:?}");
         }
         shot(&mut app, &format!("ober-apps-karten-handy-{}", lang.code()));
-=======
->>>>>>> fb91c4e16
     }
 }
 

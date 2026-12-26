@@ -121,11 +121,7 @@ fn one_card_has_nothing_to_choose_and_a_starting_app_appears() {
     assert!(app.view.node(Act::SoundApp(1)).is_some(), "without a click");
 }
 
-<<<<<<< HEAD
 /// Board *SettingsSoundRoutes*: the apps before the calls, volume and output of an app in one
-=======
-/// Draft board *SettingsSoundRoutes*: the apps before the calls, volume and output of an app in one
->>>>>>> fb91c4e16
 /// line with its name; on a phone the output below the volume.
 #[test]
 fn an_app_has_one_line_and_the_apps_stand_before_the_calls() {
