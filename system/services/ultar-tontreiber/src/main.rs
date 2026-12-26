@@ -40,36 +40,10 @@ pub trait Card {
     fn played(&self) -> u64;
     /// Where output and input are ([`ultar_tontreiber::place`]), as of the last looks.
     fn place(&self) -> [u64; 4];
-}
-
-impl Card for hda::Controller<'_> {
-    fn alive(&self) -> bool {
-        hda::Controller::alive(self)
-    }
-    fn acknowledge(&self) {
-        hda::Controller::acknowledge(self)
-    }
-    fn play(&mut self, on: bool) {
-        hda::Controller::play(self, on)
-    }
-    fn record(&mut self, on: bool) {
-        hda::Controller::record(self, on)
-    }
-    fn out_room(&mut self) -> usize {
-        hda::Controller::out_room(self)
-    }
-    fn out_write(&mut self, data: &[u8]) {
-        hda::Controller::out_write(self, data)
-    }
-    fn in_read(&mut self, out: &mut [u8]) -> usize {
-        hda::Controller::in_read(self, out)
-    }
-    fn played(&self) -> u64 {
-        self.out.pos.hw
-    }
-    fn place(&self) -> [u64; 4] {
-        let inn = self.inn.as_ref().map(|s| s.pos).unwrap_or_default();
-        ultar_tontreiber::place(self.out.pos, inn)
+    /// Follows what was plugged into the card's socket and what somebody chose (`chosen`: bits of
+    /// `ultar_hda::ways::Chosen`); what the card is now, when that changed.
+    fn ends(&mut self, _chosen: u16) -> Option<String> {
+        None
     }
 }
 
@@ -199,7 +173,10 @@ fn serve(
         if mask & 1 != 0 {
             c.acknowledge();
         }
-        let mut held = dev.snd_held()?;
+        let (mut held, chosen) = dev.snd_state()?;
+        if let Some(about) = c.ends(chosen) {
+            name(dev, &about);
+        }
         held.records &= input;
         running.follow(c, held, moved)?;
         if held.any() {
@@ -211,6 +188,13 @@ fn serve(
             continue;
         }
         mask = dev.wait().map_err(|e| fail("warten", e))?;
+    }
+}
+
+/// The kernel says of the card what `about` says; without it the card has no name, and plays.
+fn name(dev: &Device, about: &str) {
+    if let Err(e) = dev.snd_name_n(0, about) {
+        say(&format!("karte ohne namen: {e}"));
     }
 }
 
@@ -242,6 +226,28 @@ fn run_ac97(dev: &Device, at: ultar_hal_pci::Address) -> io::Result<()> {
     r
 }
 
+/// The line that names what is driven.
+fn bound(at: &ultar_hal_pci::Address, c: &codec::Hda<'_>) -> String {
+    let (ways, streams) = (&c.ways, c.c.streams);
+    let input = match (&ways.inn, ways.adc) {
+        (Some(side), Some(adc)) => format!("pin {} -> adc {adc}", side.pin()),
+        _ => "keiner".into(),
+    };
+    format!(
+        "{:02x}:{:02x}.{} hda gebunden: codec {} {:04x}:{:04x}, ausgang pin {} <- dac {}, eingang {input}, stroeme {}/{}",
+        at.bus,
+        at.dev,
+        at.func,
+        c.c.codec,
+        ways.id >> 16,
+        ways.id & 0xffff,
+        ways.out.pin(),
+        ways.dac,
+        streams.0,
+        streams.1
+    )
+}
+
 fn run() -> io::Result<()> {
     let Some((dev, at, ac97)) = bind()? else {
         return Ok(());
@@ -249,33 +255,15 @@ fn run() -> io::Result<()> {
     if ac97 {
         return run_ac97(&dev, at);
     }
-    let mut c = hda::Controller::open(&dev).map_err(|e| fail("hda", e))?;
-    let ways = c.ways().map_err(|e| fail("codec", e))?;
-    let input = ways.adc.is_some();
-    // one MSI for every stream; the handle has no line interrupts
+    let c = hda::Controller::open(&dev).map_err(|e| fail("hda", e))?;
+    let mut c = codec::Hda::new(c).map_err(|e| fail("codec", e))?;
+    let input = c.records();
+    // one MSI for every stream and for what the codec says; the handle has no line interrupts
     dev.interrupt_msi().map_err(|e| fail("unterbrechung", e))?;
-    c.interrupts_on();
+    c.c.interrupts_on();
     dev.snd_attach(input).map_err(|e| fail("tonbruecke", e))?;
-    if let Err(e) = dev.snd_name_n(0, &ways.about) {
-        say(&format!("karte ohne namen: {e}"));
-    }
-    say(&format!(
-        "{:02x}:{:02x}.{} hda gebunden: codec {} {:04x}:{:04x}, ausgang pin {} <- dac {}, eingang {}, stroeme {}/{}",
-        at.bus,
-        at.dev,
-        at.func,
-        c.codec,
-        ways.id >> 16,
-        ways.id & 0xffff,
-        ways.pin,
-        ways.dac,
-        match (ways.way_in, ways.adc) {
-            (Some(p), Some(a)) => format!("pin {p} -> adc {a}"),
-            _ => "keiner".into(),
-        },
-        c.streams.0,
-        c.streams.1
-    ));
+    name(&dev, &c.ways.about());
+    say(&bound(&at, &c));
     let mut moved = Moved::default();
     let r = serve(&dev, &mut c, (input, false), &mut moved);
     say(&format!(

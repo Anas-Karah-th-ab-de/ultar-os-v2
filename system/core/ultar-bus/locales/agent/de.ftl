@@ -17,8 +17,8 @@ agent.tells.now = Es ist {arg0}. Heute ist {arg1}, der {arg2}. {arg3} {arg4}.
 agent.tells.battery = Akkustand: {arg0} %
 agent.tells.battery_charging = Akkustand: {arg0} %, wird geladen
 agent.tells.no_battery = Dieses Gerät hat keinen Akku.
-agent.tells.sound = Lautstärke: {arg0} %
-agent.tells.sound_muted = Stumm geschaltet (Lautstärke {arg0} %)
+agent.tells.sound = Lautstärke: {arg0} % · Ausgabe: {arg1}
+agent.tells.sound_muted = Stumm geschaltet (Lautstärke {arg0} %) · Ausgabe: {arg1}
 agent.tells.apps = Installierte Apps: {arg0}
 agent.tells.storage = Freier Platz:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

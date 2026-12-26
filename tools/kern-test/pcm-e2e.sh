@@ -67,4 +67,10 @@ check_wav "$WORK/out.wav" 0
 #    the card plays it on the right one too
 run "wav,id=snd,path=$WORK/mono.wav" "--output-only --mono" $((base + 2))
 check_wav "$WORK/mono.wav" 1
+# 4. the switch between the speakers and the socket (/dev/ultar/pcm-weg, OFFEN-PLAN 4.25): wrong letters are refused;
+#    QEMU's codec has one way out, and that plays on whatever is chosen
+if [ "$base" = 1 ]; then
+  run "wav,id=snd,path=$WORK/weg.wav" "--output-only --weg" 4
+  check_wav "$WORK/weg.wav" 0
+fi
 echo "ok    PCM: ALLES OK"

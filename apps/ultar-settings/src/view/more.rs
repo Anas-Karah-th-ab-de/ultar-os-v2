@@ -125,7 +125,7 @@ fn apps(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
-/// One app (draft board *SettingsAppNetworks*): its name, below it a line for each permission it
+/// One app (board *SettingsAppNetworks*): its name, below it a line for each permission it
 /// asks for.
 fn app_card(cx: &mut Cx<'_>, content: NodeId, n: usize, app: &AppEntry) -> Result<(), UiError> {
     let (card, _) = section(

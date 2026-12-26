@@ -28,7 +28,7 @@ gen.ROOT = OUT
 os.makedirs(OUT, exist_ok=True)
 for f in glob.glob(os.path.join(OUT, '*.dc.html')):
     os.remove(f)
-import medien, dateien, texterkennung, werkstatt, leistung, ayo, browser
+import medien, dateien, texterkennung, werkstatt, leistung, ayo, browser, ton
 NAMES = gen.order[FIRST:]
 
 # ---------- checks: the ones of the approved boards ----------

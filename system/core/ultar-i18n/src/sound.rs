@@ -8,24 +8,34 @@ use crate::pattern::Arg;
 use crate::translator::Translator;
 use crate::unseen::plain_name;
 
+/// What a device is, by the words of the bus contract, and its catalog key.
+const KINDS: [(&str, &str); 13] = [
+    ("speakers", "sound.speakers"),
+    ("headphones", "sound.headphones"),
+    ("line_out", "sound.line_out"),
+    ("digital_out", "sound.digital_out"),
+    ("hdmi", "sound.hdmi"),
+    ("displayport", "sound.displayport"),
+    ("microphone", "sound.microphone"),
+    ("built_in_microphone", "sound.built_in_microphone"),
+    ("microphone_socket", "sound.microphone_socket"),
+    ("line_in", "sound.line_in"),
+    ("usb_headset", "sound.usb_headset"),
+    ("usb_microphone", "sound.usb_microphone"),
+    ("usb_speakers", "sound.usb_speakers"),
+];
+
 /// Catalog key of what a device is.
 fn kind_key(kind: &str) -> &'static str {
-    match kind {
-        "speakers" => "sound.speakers",
-        "headphones" => "sound.headphones",
-        "line_out" => "sound.line_out",
-        "digital_out" => "sound.digital_out",
-        "hdmi" => "sound.hdmi",
-        "displayport" => "sound.displayport",
-        "microphone" => "sound.microphone",
-        "built_in_microphone" => "sound.built_in_microphone",
-        "microphone_socket" => "sound.microphone_socket",
-        "line_in" => "sound.line_in",
-        "usb_headset" => "sound.usb_headset",
-        "usb_microphone" => "sound.usb_microphone",
-        "usb_speakers" => "sound.usb_speakers",
-        _ => "sound.other",
-    }
+    let known = KINDS.iter().find(|(word, _)| *word == kind);
+    known.map_or("sound.other", |(_, key)| key)
+}
+
+/// The catalog key of a device that is called `name` in the language of `tr` for what it is, not by
+/// a name of its own: to say it in another language.
+pub fn key_of(name: &str, tr: &Translator) -> Option<&'static str> {
+    let mut keys = KINDS.iter().map(|(_, key)| *key);
+    keys.find(|key| tr.t(key) == name)
 }
 
 /// What a device says, everything in it to be seen; nothing when there is nothing to read in it.
@@ -107,6 +117,17 @@ mod tests {
             name(Lang::De, "headphones", "", "", 0),
             "Kopfhöreranschluss"
         );
+    }
+
+    #[test]
+    fn a_device_without_a_name_can_be_said_in_another_language() {
+        let english = Translator::new(Lang::En);
+        let told = |kind: &str, own: &str| name(Lang::En, kind, own, "", 0);
+        let key = key_of(&told("headphones", ""), &english);
+        assert_eq!(key, Some("sound.headphones"));
+        let of_its_own = told("displayport", "VX3218");
+        assert_eq!(of_its_own, "DisplayPort: VX3218");
+        assert_eq!(key_of(&of_its_own, &english), None);
     }
 
     #[test]

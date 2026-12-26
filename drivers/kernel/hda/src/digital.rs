@@ -11,6 +11,11 @@ use alloc::vec::Vec;
 pub trait Codec {
     /// Sends `verb` (20 bits) to `node`; its answer, `None`: none came.
     fn ask(&mut self, node: u8, verb: u32) -> Option<u32>;
+
+    /// Lets `ms` milliseconds pass.
+    fn pause(&mut self, ms: u32) {
+        let _ = ms;
+    }
 }
 
 /// Most plugs looked at.
@@ -53,7 +58,7 @@ pub struct Sense {
     pub eld: bool,
 }
 
-fn parameter(c: &mut impl Codec, node: u8, id: u32) -> Option<u32> {
+pub(crate) fn parameter(c: &mut impl Codec, node: u8, id: u32) -> Option<u32> {
     c.ask(node, 0xf_0000 | id)
 }
 
@@ -63,7 +68,7 @@ pub fn vendor(c: &mut impl Codec) -> Option<u32> {
 }
 
 /// The audio group and its nodes (first, one after the last).
-fn group(c: &mut impl Codec) -> Option<(u8, u16, u16)> {
+pub(crate) fn group(c: &mut impl Codec) -> Option<(u8, u16, u16)> {
     let range = |v: u32| ((v >> 16 & 0xff) as u16, (v & 0xff) as u16);
     let (first, n) = range(parameter(c, 0, 4)?);
     let audio = (first..(first + n).min(256))

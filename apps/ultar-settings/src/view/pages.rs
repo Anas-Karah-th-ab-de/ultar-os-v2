@@ -35,7 +35,7 @@ pub(crate) fn head(
     Ok(())
 }
 
-/// The card on the area's page that leads to `page` (draft board *SettingsNetworkMore*): its title,
+/// The card on the area's page that leads to `page` (board *SettingsNetworkMore*): its title,
 /// below it how things stand, and the arrow that opens it (`open` is the arrow's name).
 pub(crate) fn entry(
     cx: &mut Cx<'_>,

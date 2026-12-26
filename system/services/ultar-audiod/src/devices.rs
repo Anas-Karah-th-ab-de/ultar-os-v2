@@ -2,12 +2,15 @@
 //! choice that stays with its device when that is plugged in again ([`crate::cards`]).
 
 use crate::cards::{self, NodeCard, Nodes};
+use crate::ends;
 use crate::inputs::{self, Choice};
 use crate::nodecards::{master_gain, BUILT_IN};
 use crate::service::AudioService;
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::audio::{AudioOutcome, DeviceName, InputsReply, Output};
+use ultar_bus::messages::audio::{
+    card_of, one_of_each_card, AudioOutcome, DeviceName, InputsReply, Output,
+};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
 
@@ -36,7 +39,7 @@ impl Followed {
     }
 
     /// The cards that are there now.
-    fn look(&self, now: Instant) -> Vec<NodeCard> {
+    pub(crate) fn look(&self, now: Instant) -> Vec<NodeCard> {
         let cards = self.nodes.cards();
         *self.list.borrow_mut() = (Some(now), cards.clone());
         cards
@@ -70,7 +73,7 @@ impl AudioService {
     /// The id of the output in use if it is not the default card.
     fn other_output(&self) -> Option<String> {
         let active = self.mixer.outputs().into_iter().find(|o| o.active)?;
-        (active.id != BUILT_IN).then_some(active.id)
+        (card_of(&active.id) != BUILT_IN).then_some(active.id)
     }
 
     /// The outputs with their names, the one in use marked.
@@ -96,15 +99,22 @@ impl AudioService {
         all
     }
 
-    /// Volume and mute as a gain for the outputs beside the one in use, where the sound server
-    /// applies them.
+    /// Volume and mute as a gain for the cards beside the one in use, where the sound server
+    /// applies them: those of the output a card plays through now.
     pub(crate) fn other_gains(&self, outputs: &[Output]) -> Vec<(String, u16)> {
         let gain = |id: &str| {
             let (percent, muted) = self.mixer.level_of(id)?;
-            Some((id.to_owned(), master_gain(percent, muted)))
+            Some((card_of(id).to_owned(), master_gain(percent, muted)))
         };
-        let others = outputs.iter().filter(|o| self.software_volume && !o.active);
+        let others = one_of_each_card(outputs).into_iter();
+        let others = others.filter(|o| self.software_volume && !o.active);
         others.filter_map(|o| gain(&o.id)).collect()
+    }
+
+    /// `id` as it is in use now: of a card the end it plays through (`side` 0) or hears (1).
+    pub(crate) fn in_use(&self, id: &str, side: usize) -> String {
+        let cards = self.followed.as_ref().map(|f| f.cards(Instant::now()));
+        ends::in_use(&cards.unwrap_or_default(), id, side)
     }
 
     /// The microphones with their names, the one in use marked.
@@ -130,6 +140,9 @@ impl AudioService {
         if !id.is_empty() && f.nodes.input(id).is_none() {
             return AudioOutcome::Invalid;
         }
+        if !self.turn([None, Some(id)]) {
+            return AudioOutcome::Failed;
+        }
         let chosen = (!id.is_empty()).then(|| id.to_owned());
         f.choice.set(chosen.clone());
         // kept in the state file by `request` (`save`) before the answer goes out
@@ -147,6 +160,7 @@ impl AudioService {
         let seen = std::mem::replace(&mut f.seen, now.iter().map(|c| c.id.clone()).collect());
         let mut came: Vec<NodeCard> = now.clone();
         came.retain(|c| !seen.contains(&c.id));
+        let new = came.iter().any(|c| c.id == BUILT_IN);
         // what somebody chose goes before what only has a volume
         let saved = self.mixer.saved();
         let mut kept: Vec<String> = saved.output.iter().chain(&saved.input).cloned().collect();
@@ -173,6 +187,7 @@ impl AudioService {
                 bus.log(Record::new(Level::Warn, "audiod.not_saved"));
             }
         }
+        self.keep_ends(&now, new, bus);
         let devices = [self.output_list(), self.input_list()].concat();
         self.routes.note_names(&devices);
     }

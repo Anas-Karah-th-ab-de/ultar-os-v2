@@ -32,7 +32,7 @@ pub fn brightness_width() -> f32 {
     5.0 * Space::S48.points()
 }
 
-/// Width of the volume of an app (draft board: 224 = 7 × 32).
+/// Width of the volume of an app (board: 224 = 7 × 32).
 pub fn app_volume_width() -> f32 {
     7.0 * Space::S32.points()
 }

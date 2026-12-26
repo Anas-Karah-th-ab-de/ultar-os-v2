@@ -79,7 +79,7 @@ nachahmen, bedienen oder mitlesen.
 - Der Bildschirmleser sagt von einer Wahlkarte alles, was darauf steht: Name, Hinweis und was die Wahl bewirkt. Bis zum 26.12.2026 fehlte der
   zweite Satz; wer nichts sieht, erfuhr nicht, dass „Ganzen Datenträger verwenden“ alles löscht (`ultar-ui/tests/w9_board_bricks.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
-  `design/entwuerfe`: 13 Tafeln (26.12.2026).
+  `design/entwuerfe`: 16 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 

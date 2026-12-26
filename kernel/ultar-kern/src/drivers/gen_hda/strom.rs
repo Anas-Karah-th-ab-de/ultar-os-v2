@@ -23,8 +23,8 @@ const LEAD: u64 = 9600;
 /// Most a writer may run ahead (200 ms).
 const AHEAD: u64 = 38_400;
 /// Stream tags (any number 1..15; output and input count separately).
-const TAG_OUT: u8 = 1;
-const TAG_IN: u8 = 2;
+pub(super) const TAG_OUT: u8 = 1;
+pub(super) const TAG_IN: u8 = 2;
 
 /// Where the sound of the open streams is, in frames since the node was opened (`PCM_POSITION`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -202,17 +202,14 @@ impl Hda {
     /// `again`: the card was set up anew under the program that holds them.
     pub(super) fn pcm_start(&mut self, dirs: Dirs, again: bool) {
         let run = |r: &mut Ring, tag| if again { r.again(tag) } else { r.start(tag) };
+        self.look_at_sockets();
+        self.carry();
         if dirs.plays() {
-            let _ = self.cmd(self.dac, 0x2_0000 | FORMAT as u32);
-            let _ = self.cmd(self.dac, 0x7_0600 | (TAG_OUT as u32) << 4);
             run(&mut self.out, TAG_OUT);
         }
-        if let Some(adc) = self.adc.filter(|_| dirs.records()) {
-            let _ = self.cmd(adc, 0x2_0000 | FORMAT as u32);
-            let _ = self.cmd(adc, 0x7_0600 | (TAG_IN as u32) << 4);
-            if let Some(r) = self.inn.as_mut() {
-                run(r, TAG_IN);
-            }
+        let records = dirs.records() && self.records();
+        if let Some(r) = self.inn.as_mut().filter(|_| records) {
+            run(r, TAG_IN);
         }
     }
 
@@ -227,10 +224,16 @@ impl Hda {
     }
 
     pub(super) fn pcm_write(&mut self, data: &[u8]) -> usize {
+        if self.said() {
+            self.look_at_sockets();
+        }
         self.out.write(data)
     }
 
     pub(super) fn pcm_read(&mut self, out: &mut [u8]) -> usize {
+        if self.said() {
+            self.look_at_sockets();
+        }
         self.inn.as_mut().map_or(0, |r| r.read(out))
     }
 
@@ -250,68 +253,5 @@ impl Hda {
             (r.hw, r.sw)
         });
         Position::of_rings(self.out.place(), inn)
-    }
-
-    /// Way into the input: an audio input (ADC) and a pin with input (microphone first, then
-    /// line in, then any) – the input amplifiers on the way at 0 dB, not muted.
-    pub(super) fn ein_einrichten(&mut self, fg: u8) -> Option<(u8, u8)> {
-        let knoten = self.param(fg, 0x04).ok()?;
-        let (start, anzahl) = ((knoten >> 16) as u8, knoten as u8);
-        let mut adcs = alloc::vec::Vec::new();
-        for nid in start..start.saturating_add(anzahl) {
-            if (self.param(nid, 0x09).unwrap_or(0) >> 20) & 0xf == 1 {
-                adcs.push(nid);
-            }
-        }
-        for want in [0xa, 0x8, 0xff] {
-            for &adc in &adcs {
-                let mut weg = alloc::vec::Vec::new();
-                if self.suche_ein(adc, 5, want, &mut weg) {
-                    let pin = *weg.last()?;
-                    for &n in &weg {
-                        self.laut(n, fg);
-                    }
-                    // the ADC's own input amplifiers (laut() handles mixers and selectors)
-                    if self.param(adc, 0x09).unwrap_or(0) & (1 << 1) != 0 {
-                        let a = self.param(adc, 0x0d).or_else(|_| self.param(fg, 0x0d)).unwrap_or(0);
-                        let n = self.verbindungen(adc).len().clamp(1, 16) as u32;
-                        for i in 0..n {
-                            let _ = self.cmd(adc, 0x3_0000 | 0x7000 | i << 8 | (a & 0x7f));
-                        }
-                    }
-                    // pin: input on; a microphone gets its bias (VRef 80 %)
-                    let vref = if want == 0xa { 0x04 } else { 0 };
-                    let _ = self.cmd(pin, 0x7_0700 | 0x20 | vref);
-                    return Some((adc, pin));
-                }
-            }
-        }
-        None
-    }
-
-    /// Depth search from an ADC towards an input pin of device kind `want` (`0xff`: any).
-    fn suche_ein(&mut self, nid: u8, tiefe: u8, want: u32, weg: &mut alloc::vec::Vec<u8>) -> bool {
-        let typ = (self.param(nid, 0x09).unwrap_or(0xf0_0000) >> 20) & 0xf;
-        weg.push(nid);
-        if typ == 4 {
-            let input = self.param(nid, 0x0c).unwrap_or(0) & (1 << 5) != 0;
-            let cfg = self.cmd(nid, 0xF_1C00).unwrap_or(0);
-            let kind = (cfg >> 20) & 0xf;
-            if input && cfg >> 30 != 1 && (want == 0xff || kind == want) {
-                return true;
-            }
-        } else if tiefe > 0 && typ != 0 {
-            let c = self.verbindungen(nid);
-            for (i, &n) in c.iter().enumerate() {
-                if self.suche_ein(n, tiefe - 1, want, weg) {
-                    if c.len() > 1 && typ != 2 {
-                        let _ = self.cmd(nid, 0x7_0100 | i as u32);
-                    }
-                    return true;
-                }
-            }
-        }
-        weg.pop();
-        false
     }
 }

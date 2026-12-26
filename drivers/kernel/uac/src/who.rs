@@ -14,15 +14,10 @@ pub const MAX_CHARS: usize = 64;
 /// Longest report taken from a driver process (bytes).
 pub const MAX_REPORT: usize = 2048;
 /// What a report may say; any other line is left out.
-const KEYS: [&str; 7] = [
-    "kennung",
-    "ort",
-    "hersteller",
-    "name",
-    "serie",
-    "ausgang",
-    "eingang",
-];
+const KEYS: [&str; 5] = ["kennung", "ort", "hersteller", "name", "serie"];
+/// The two sides of the built-in card, and what may follow them (`ultar_hda::ways::Ways::about`).
+const SIDES: [&str; 2] = ["ausgang", "eingang"];
+const OF_A_SIDE: [&str; 5] = ["", "-fest", "-buchse", "-steckt", "-nutzt"];
 /// English (United States), the language almost every device has its strings in.
 const ENGLISH: u16 = 0x0409;
 /// Descriptor type of a string.
@@ -118,8 +113,12 @@ pub fn report(dd: &[u8], place: &str, [maker, name, serial]: &[String; 3]) -> St
 /// places below its controller; which controller that is (`at`) goes in front.
 pub fn checked(report: &str, at: &str) -> String {
     let mut out = String::new();
+    let of_a_side = |key: &str| {
+        let mut rest = SIDES.iter().filter_map(|s| key.strip_prefix(s));
+        rest.any(|r| OF_A_SIDE.contains(&r))
+    };
     for (key, value) in report.lines().filter_map(|l| l.split_once('=')) {
-        if KEYS.contains(&key) {
+        if KEYS.contains(&key) || of_a_side(key) {
             let value = line(value.chars());
             out += &if key == "ort" {
                 format!("ort={at}-{value}\n")
@@ -227,6 +226,12 @@ mod tests {
         assert_eq!(
             checked(said, "0"),
             "kennung=1:2\nname=A\u{FFFD}B\nausgang=lautsprecher\n"
+        );
+        let ends = "ausgang=kopfhoerer\nausgang-fest=lautsprecher\nausgang-buchse=kopfhoerer\n\
+                    ausgang-steckt=ja\nausgang-nutzt=buchse\neingang=\neingang-nutzt=fest\n";
+        assert_eq!(
+            checked(&format!("{ends}ausgang-x=1\nausgan=2\n"), "0"),
+            ends
         );
         assert_eq!(
             checked(&format!("name={}", "x".repeat(500)), "0").len(),

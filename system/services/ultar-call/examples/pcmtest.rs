@@ -6,7 +6,8 @@
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
 //! nothing; `--sekunden=N`: plays that long instead of 2 s; `--neustart`: the card stands still and is started again
 //! meanwhile, it plays fewer frames, but its places never go back; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
-//! – the card must play it on both – and switches it off again).
+//! – the card must play it on both – and switches it off again; `--weg`: before the tone the letters of
+//! `/dev/ultar/pcm-weg`, the switch between the speakers and the socket, right ones and wrong ones).
 //! `pcmtest NODE --nur-aufnehmen`: records alone and says how loud it was. Verdict line: `MIKROFON: ALLES OK`,
 //! or `MIKROFON: STUMM` (frames came, all of them zero; a microphone that works hears its own noise).
 
@@ -123,6 +124,7 @@ fn main() {
     }
     directions(&node, output_only).unwrap_or_else(|what| stop(&what));
     let mut f = open_streams(&node);
+    ends_switch(has("--weg")).unwrap_or_else(|what| stop(&what));
     if mono {
         mono_switch(b"1");
     }
@@ -288,6 +290,27 @@ fn mono_switch(byte: &[u8]) {
         println!("PCM: FEHLER mono switch {}: {e}", node.display());
         std::process::exit(1);
     }
+}
+
+/// The switch between the ends of the card: letters that mean nothing are refused (`EINVAL`), the
+/// others are taken, also by a card that has no socket to go to.
+fn ends_switch(asked: bool) -> Result<(), String> {
+    let say = |letters: &[u8]| {
+        let mut node = std::fs::OpenOptions::new();
+        let node = node.write(true).open("/dev/ultar/pcm-weg");
+        let took = node.and_then(|mut f| f.write(letters));
+        took.map_err(|e| e.raw_os_error().unwrap_or(0))
+    };
+    let wrong = [&b"2"[..], b"3-", b"-x"].map(|l| (l, Err(22)));
+    let right = [&b"2-"[..], b"-2", b"11", b"00"].map(|l| (l, Ok(2)));
+    for (letters, expected) in wrong.into_iter().chain(right).filter(|_| asked) {
+        let took = say(letters);
+        if took != expected {
+            let letters = String::from_utf8_lossy(letters);
+            return Err(format!("pcm-weg {letters}: {took:?}, not {expected:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// 1 s of 440 Hz, 48 kHz 16 bit stereo (`left_only`: the right channel silent; louder, as

@@ -9,38 +9,6 @@ fn the_command_word_packs_codec_node_and_verb() {
 }
 
 #[test]
-fn connection_lists_resolve_ranges_and_stop_at_their_length() {
-    // short form: 3 entries 0x02 0x03 0x0c in one answer
-    let short = connections(3, |i| (i == 0).then_some(0x000c_0302));
-    assert_eq!(short, vec![2, 3, 0x0c]);
-    // range: 0x02, then "up to 0x05"
-    let range = connections(2, |_| Some(0x0000_8502));
-    assert_eq!(range, vec![2, 3, 4, 5]);
-    // long form: two 16-bit entries per answer
-    let long = connections(0x80 | 3, |i| {
-        Some(if i == 0 { 0x0011_0010 } else { 0x0000_0012 })
-    });
-    assert_eq!(long, vec![0x10, 0x11, 0x12]);
-    // a codec that stops answering ends the list
-    assert_eq!(
-        connections(8, |i| (i == 0).then_some(0x0403_0201)),
-        vec![1, 2, 3, 4]
-    );
-    // a range downwards or a hostile length never loops or grows without bound
-    assert_eq!(connections(2, |_| Some(0x0000_8105)), vec![5, 1]);
-    assert!(connections(0x7f, |_| Some(0xffff_ffff)).len() <= 64);
-}
-
-#[test]
-fn output_pins_rank_speaker_headphones_line() {
-    assert_eq!(output_rank(0x4010_0000), None);
-    assert_eq!(output_rank(0x9017_0110), Some(0)); // speaker, fixed
-    assert_eq!(output_rank(0x0221_1020), Some(1)); // headphones, jack
-    assert_eq!(output_rank(0x0101_4010), Some(2)); // line out
-    assert_eq!(output_rank(0x01a1_9020), Some(3)); // microphone
-}
-
-#[test]
 fn ring_sizes_take_the_largest_the_controller_offers() {
     assert_eq!(ring_size(0x40), (2, 256));
     assert_eq!(ring_size(0x60), (2, 256));

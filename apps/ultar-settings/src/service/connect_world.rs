@@ -36,6 +36,8 @@ pub struct ConnectWorld {
     pub joins: Vec<FakeJoin>,
     /// Outputs (`None`: the call fails).
     pub outputs: Option<Vec<Output>>,
+    /// Nobody chose the one in use.
+    pub output_automatic: bool,
     /// Microphones (`None`: the call fails).
     pub inputs: Option<InputsReply>,
     /// `net.ipv4_trial` (`None`: the service does not tell it).

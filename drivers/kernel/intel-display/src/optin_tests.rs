@@ -140,19 +140,37 @@ fn only_buffers_nothing_shows_are_released() {
 }
 
 #[test]
-fn unproven_functions_are_off_until_named() {
-    assert_eq!(More::read(b""), More::default());
-    let some = More::read(b"  grafik ton\r\n fliegen");
-    assert!(some.has(More::SOUND) && some.has(More::GROUND));
-    assert!(!some.has(More::LIGHT) && !some.has(More::SAVING));
+fn what_a_machine_has_proven_is_on_without_a_word() {
+    let on = |bytes: &[u8]| -> Vec<&str> {
+        let more = More::read(bytes);
+        let named = More::WORDS.iter().filter(|w| more.has(w.1));
+        named.map(|w| w.0).collect()
+    };
+    assert_eq!(on(b""), ["ton"]);
+    assert_eq!(on(b"  grafik\r\n fliegen"), ["ton", "grafik"]);
+    assert_eq!(on(b"ton sparen"), ["ton", "sparen"], "a file from before");
+    // off for every start; the last word counts
+    assert_eq!(on(b"-ton"), [""; 0]);
+    assert_eq!(on(b"licht -ton\n"), ["licht"]);
+    assert_eq!(on(b"-ton +ton"), ["ton"]);
+    assert_eq!(on(b"-licht -fliegen --ton - \xff"), ["ton"]);
+}
+
+#[test]
+fn a_word_with_a_sign_switches_at_run_time() {
+    let some = More::read(b"grafik");
     let less = some.after("-ton").unwrap();
     assert!(!less.has(More::SOUND) && less.has(More::GROUND));
     assert_eq!(less.after("+ton"), Some(some));
-    for bad in ["ton", "+fliegen", "+", "", "*ton"] {
+    for bad in ["ton", "+fliegen", "+", "-", "", "*ton", "+-ton", "--ton"] {
         assert_eq!(some.after(bad), None, "{bad}");
     }
-    assert_eq!(More::from_bits(some.bits() | 0xf0), some);
+    assert_eq!(More::from_bits(some.bits() | 0xe0), some);
     for (word, what) in More::WORDS {
-        assert_eq!(More::from_bits(what.bits()), what, "{word} survives the kernel's variable");
+        assert_eq!(
+            More::from_bits(what.bits()),
+            what,
+            "{word} survives the kernel's variable"
+        );
     }
 }

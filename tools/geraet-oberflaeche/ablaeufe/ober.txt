@@ -486,11 +486,15 @@ anmelden
 merke buchse ausgang=(\S+) :: cat /proc/ultar/ton || echo ausgang=unbekannt
 app settings settings://sound
 warte Lautstärke :: 60
+# (spielt gerade der Bildschirm, steht die eingebaute Karte nur in der offenen Liste)
+klick Ausgabegerät @640,0
+pause 1
 gilt {buchse} = lautsprecher :: da Lautsprecher
 gilt {buchse} = kopfhoerer :: da Kopfhöreranschluss
 gilt {buchse} = line-out :: da Audioausgang
 fehlt USB Audio
 foto ton
+taste esc
 
 == urteil Das Skript urteilt über alles, dann aufräumen
 # nur nach einem ganzen Lauf der Liste sinnvoll: einzelne Abschnitte melden sonst „nicht gemacht“

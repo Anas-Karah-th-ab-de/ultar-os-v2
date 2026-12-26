@@ -6,15 +6,21 @@
 //! number, or two that have the same, by where it is plugged in as well. So the id has both,
 //! `usb-046d-0a8f-1b2c3d4e@1-2.1`, and [`again`] finds the device when it comes back somewhere
 //! else. The serial number itself stays here: it tells one computer from every other.
+//!
+//! The built-in card is two while something is in its socket: its speakers and its microphone
+//! (`card0`), and what is plugged in (`card0-buchse`; [`crate::ends`], OFFEN-PLAN 4.25).
+//!
+//! The first card plays where nobody chose any ([`Nodes::cards`]): the built-in one, but a monitor
+//! while nobody would hear that (OFFEN-PLAN 4.12).
 
 use crate::nodecards::{BUILT_IN, DISPLAY};
 use std::path::{Path, PathBuf};
-use ultar_bus::messages::audio::{DeviceKind, DeviceName};
-use ultar_hal_linux::sound::node::{self, Described};
+use ultar_bus::messages::audio::{DeviceKind, DeviceName, SOCKET};
+use ultar_hal_linux::sound::node::{self, Described, Ends};
 
 /// Node of the built-in card and of a monitor's speakers.
-const BUILT_IN_NODE: &str = "pcm";
-const DISPLAY_NODE: &str = "pcm-bild";
+pub(crate) const BUILT_IN_NODE: &str = "pcm";
+pub(crate) const DISPLAY_NODE: &str = "pcm-bild";
 /// Most cards listed.
 const MAX_CARDS: usize = 16;
 /// Longest place in an id.
@@ -31,6 +37,9 @@ pub struct NodeCard {
     pub plays: Option<DeviceName>,
     /// What it is called where it records (`None`: it only plays).
     pub records: Option<DeviceName>,
+    /// Whether it is what its card plays through and records through: of the speakers and the
+    /// socket of the built-in card one is not.
+    pub used: [bool; 2],
 }
 
 impl NodeCard {
@@ -90,30 +99,65 @@ fn usb_name(d: &Described) -> DeviceName {
     }
 }
 
-/// The card behind `name`; `None`: no sound node of a device.
-fn card(name: &str, said: &[Described]) -> Option<NodeCard> {
+fn plays_to(word: &str) -> DeviceKind {
+    match word {
+        "kopfhoerer" => DeviceKind::Headphones,
+        "line-out" => DeviceKind::LineOut,
+        "digital" => DeviceKind::DigitalOut,
+        _ => DeviceKind::Speakers,
+    }
+}
+
+fn hears(word: &str) -> DeviceKind {
+    match word {
+        "mikrofon" => DeviceKind::BuiltInMicrophone,
+        "mikrofon-buchse" => DeviceKind::MicrophoneSocket,
+        "line-in" => DeviceKind::LineIn,
+        _ => DeviceKind::Microphone,
+    }
+}
+
+/// The built-in card, and what is in its socket while something is (or nobody can tell). What it
+/// plays through now comes first.
+fn built_in(d: &Described) -> Vec<NodeCard> {
+    let one = |id: &str, [out, inn]: [Option<&str>; 2], used| NodeCard {
+        id: id.to_owned(),
+        node: BUILT_IN_NODE.to_owned(),
+        plays: out.filter(|_| d.plays).map(|w| plays_to(w).into()),
+        records: inn.filter(|_| d.records).map(|w| hears(w).into()),
+        used,
+    };
+    let [out, inn] = &d.ends;
+    let alone = |ends: &Ends| ends.fixed.is_empty();
+    let own = |ends: &Ends| alone(ends) || ends.used.0;
+    let words = [
+        Some(if alone(out) { &*d.plays_to } else { &out.fixed }),
+        Some(if alone(inn) { &*d.hears } else { &inn.fixed }),
+    ];
+    let mut all = vec![one(BUILT_IN, words, [own(out), own(inn)])];
+    let words = [out, inn].map(|ends| {
+        let there = !alone(ends) && ends.plugged != Some(false);
+        there.then_some(&*ends.socket)
+    });
+    if words != [None; 2] {
+        let id = format!("{BUILT_IN}{SOCKET}");
+        let used = [0, 1].map(|side| words[side].is_some() && d.ends[side].used.1);
+        all.push(one(&id, words, used));
+    }
+    all.sort_by_key(|c| !c.used[0]);
+    all
+}
+
+/// The card behind `name`; none: no sound node of a device.
+fn cards_of(name: &str, said: &[Described]) -> Vec<NodeCard> {
     let unsaid = Described {
         plays: !name.starts_with("mic-"),
         records: name != DISPLAY_NODE,
         ..Described::default()
     };
     let d = said.iter().find(|d| d.node == name).unwrap_or(&unsaid);
-    let (id, plays, records) = match name {
-        BUILT_IN_NODE => {
-            let plays = match d.plays_to.as_str() {
-                "kopfhoerer" => DeviceKind::Headphones,
-                "line-out" => DeviceKind::LineOut,
-                "digital" => DeviceKind::DigitalOut,
-                _ => DeviceKind::Speakers,
-            };
-            let hears = match d.hears.as_str() {
-                "mikrofon" => DeviceKind::BuiltInMicrophone,
-                "mikrofon-buchse" => DeviceKind::MicrophoneSocket,
-                "line-in" => DeviceKind::LineIn,
-                _ => DeviceKind::Microphone,
-            };
-            (BUILT_IN.to_owned(), plays.into(), hears.into())
-        }
+    let (id, called) = match name {
+        BUILT_IN_NODE => return built_in(d),
         DISPLAY_NODE => {
             let monitor = DeviceName {
                 kind: match d.plays_to.as_str() {
@@ -122,16 +166,20 @@ fn card(name: &str, said: &[Described]) -> Option<NodeCard> {
                 },
                 ..DeviceName::called(&d.name)
             };
-            (DISPLAY.to_owned(), monitor.clone(), monitor)
+            (DISPLAY.to_owned(), monitor)
         }
-        usb => (usb_id(d, usb_number(usb)?), usb_name(d), usb_name(d)),
+        usb => match usb_number(usb) {
+            Some(number) => (usb_id(d, number), usb_name(d)),
+            None => return Vec::new(),
+        },
     };
-    Some(NodeCard {
+    vec![NodeCard {
         id,
         node: name.to_owned(),
-        plays: d.plays.then_some(plays),
-        records: d.records.then_some(records),
-    })
+        plays: d.plays.then(|| called.clone()),
+        records: d.records.then_some(called),
+        used: [true; 2],
+    }]
 }
 
 /// The number of each of `names` among those before it that read the same (0: the first of them).
@@ -163,8 +211,9 @@ impl Nodes {
         Nodes { report, ..self }
     }
 
-    /// The cards that are there: the built-in one, a monitor, those on USB by their numbers,
-    /// first the ones that play.
+    /// The cards that are there, first the one that plays where nobody chose any: the built-in one,
+    /// or a monitor while nobody hears that – it has no speakers, and nothing is plugged in. Behind
+    /// both those on USB by their numbers, first the ones that play.
     pub fn cards(&self) -> Vec<NodeCard> {
         let dir = self.node.parent().and_then(|d| std::fs::read_dir(d).ok());
         let names = dir.into_iter().flatten().flatten();
@@ -173,11 +222,14 @@ impl Nodes {
             .filter(|n| usb_number(n).is_some() || n == DISPLAY_NODE)
             .collect();
         names.sort_by_key(|n| (n != DISPLAY_NODE, !n.starts_with("pcm"), n.clone()));
+        let said = self.described();
         if self.node.exists() {
-            names.insert(0, BUILT_IN_NODE.to_owned());
+            let card = said.iter().find(|d| d.node == BUILT_IN_NODE);
+            let unheard = card.is_some_and(|d| d.ends[0].empty == Some(true));
+            let monitor = names.first().is_some_and(|n| n == DISPLAY_NODE);
+            names.insert(usize::from(unheard && monitor), BUILT_IN_NODE.to_owned());
         }
-        let said = node::described(&self.report);
-        let cards = names.iter().filter_map(|n| card(n, &said));
+        let cards = names.iter().flat_map(|n| cards_of(n, &said));
         let mut cards: Vec<NodeCard> = cards.take(MAX_CARDS).collect();
         let read: Vec<DeviceName> = cards.iter().map(NodeCard::name).collect();
         for (c, number) in cards.iter_mut().zip(numbers(&read)) {
@@ -186,6 +238,11 @@ impl Nodes {
             }
         }
         cards
+    }
+
+    /// What the kernel says of its sound nodes.
+    pub(crate) fn described(&self) -> Vec<Described> {
+        node::described(&self.report)
     }
 
     fn path(&self, card: &NodeCard) -> PathBuf {
@@ -240,6 +297,7 @@ pub fn again<'a>(old: &str, came: &'a [NodeCard]) -> Option<&'a NodeCard> {
 pub fn guessed(id: &str) -> DeviceName {
     match id {
         BUILT_IN => DeviceKind::Speakers.into(),
+        socket if socket.ends_with(SOCKET) => DeviceKind::Headphones.into(),
         DISPLAY => DeviceKind::Hdmi.into(),
         mic if mic.starts_with("mic") => DeviceKind::UsbMicrophone.into(),
         usb if usb.starts_with("usb") => DeviceKind::UsbHeadset.into(),

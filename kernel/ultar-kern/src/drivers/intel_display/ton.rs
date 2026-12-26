@@ -1,41 +1,52 @@
 //! Sound beside the picture (OFFEN-PLAN 4.12): tells the display engine which picture takes sound along
 //! (`ultar_intel_display::audio`) and the sound driver what the monitor plays (`gen_hda/bild.rs` asks [`sink`]).
 //!
-//! Off until the word `ton` is named (`\ultar\intel-display-mehr`, or `+ton` at run time: `guard::choose`) – no
-//! machine has proven it yet. [`poll`] follows the screens: it switches sound on once a picture runs; whoever ends a
-//! picture ends its sound first ([`Device::sound_off`]).
+//! On unless `-ton` stands in `\ultar\intel-display-mehr` (at run time `-ton` and `+ton`: `guard::choose`). The clock between
+//! the two halves runs from the driver's start, before the sound controller looks for its codecs
+//! ([`Device::sound_power`]). Then [`poll`] follows the screens: it switches sound on once a picture runs, and off when its
+//! cable is pulled; whoever ends a picture ends its sound first ([`Device::sound_off`]).
 
 use super::device::Device;
 use super::hdmi::is_hdmi;
 use super::{guard, sleep, DEVICE};
 use alloc::string::String;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_hda::eld::{Eld, Plug};
 use ultar_intel_display::audio::{self, Out};
 use ultar_intel_display::optin::More;
-use ultar_intel_display::regs;
+use ultar_intel_display::{cdclk, regs, tc};
 
 /// A picture that takes sound along.
 #[derive(Clone, Debug)]
 struct Playing {
+    /// Another one each time a sound starts.
+    serial: u64,
     pipe: u8,
     port: u8,
     out: Out,
     eld: Eld,
+    /// Nobody was at the port when it was looked at last.
+    missed: bool,
 }
 
 static PLAYING: Mutex<Vec<Playing>> = Mutex::new(Vec::new());
-/// Counts what starts and ends: a number seen before means the same monitor.
 static SERIAL: AtomicU64 = AtomicU64::new(1);
-/// The clock between the two halves runs.
-static POWERED: AtomicBool = AtomicBool::new(false);
+/// The display clock (kHz) the clock between the two halves was set up for; 0: that one does not run.
+static CLOCK: AtomicU32 = AtomicU32::new(0);
+/// How often that one was started.
+static STARTS: AtomicU32 = AtomicU32::new(0);
 
-/// A monitor that plays sound: (its serial number, the port, what it plays).
+/// A monitor that plays sound: (the serial number of its sound, the port, what it plays). Of two the one that was first.
 pub fn sink() -> Option<(u64, u8, Eld)> {
     let playing = PLAYING.lock();
-    playing.first().map(|p| (SERIAL.load(Ordering::Relaxed), p.port, p.eld.clone()))
+    playing.first().map(|p| (p.serial, p.port, p.eld.clone()))
+}
+
+/// While the clock between the two halves runs: which start of it this is. With each the display's codec comes up anew.
+pub fn clock() -> Option<u32> {
+    (CLOCK.load(Ordering::Relaxed) != 0).then(|| STARTS.load(Ordering::Relaxed))
 }
 
 /// Line for `/proc/ultar/anzeige`: `ton-bild=<name>`, nothing without a monitor that plays.
@@ -48,11 +59,45 @@ fn wanted() -> bool {
 }
 
 impl Device {
-    /// The clock between display engine and sound controller; before the controller looks for its codecs.
+    /// The clock between display engine and sound controller: at the driver's start, before the controller looks for its
+    /// codecs, and again when the display core had no power. It follows the display clock. Without a picture nothing here
+    /// has power for certain; then it waits for one.
     pub(super) fn sound_power(&mut self) {
-        if wanted() && self.plat.can_modeset() && !POWERED.swap(true, Ordering::Relaxed) {
-            let clock = self.boot.cdclk_khz.unwrap_or(192_000);
-            audio::power(&mut self.mmio, self.plat.display_ver, clock);
+        if !wanted() || !self.plat.can_modeset() || !self.pipes.iter().any(|r| r.active) {
+            return;
+        }
+        let ver = self.plat.display_ver;
+        let clock = cdclk::read(&mut self.mmio, ver).or(self.boot.cdclk_khz).unwrap_or(192_000);
+        match CLOCK.load(Ordering::Relaxed) {
+            0 => {
+                audio::power(&mut self.mmio, ver, clock);
+                STARTS.fetch_add(1, Ordering::Relaxed);
+            }
+            before if before != clock => audio::stamps(&mut self.mmio, ver, clock),
+            _ => return,
+        }
+        CLOCK.store(clock, Ordering::Relaxed);
+    }
+
+    /// A monitor is at the port of a running picture.
+    fn there(&mut self, port: u8) -> bool {
+        let wiring = self.wiring_of(port);
+        self.is_panel(port) || tc::lit_fate(&mut self.mmio, port, wiring) == tc::Fate::Keep
+    }
+
+    /// The sound of a monitor whose cable was pulled ends, also where its picture runs on (the only screen). Seen twice: a
+    /// monitor may let go for a moment.
+    fn end_pulled(&mut self) {
+        let mut gone = Vec::new();
+        for s in PLAYING.lock().iter_mut() {
+            let missed = !self.there(s.port);
+            if missed && s.missed {
+                gone.push(s.pipe);
+            }
+            s.missed = missed;
+        }
+        for p in gone {
+            self.sound_off(p);
         }
     }
 
@@ -64,7 +109,6 @@ impl Device {
             at.map(|i| playing.remove(i))
         };
         let Some(s) = ended else { return };
-        SERIAL.fetch_add(1, Ordering::Relaxed);
         let frames = regs::pipe(p, regs::FRMCOUNT);
         audio::off(&mut self.mmio, p, s.out, |hw| super::mmio::next_frame(hw, frames));
         crate::kprintln!("[intel-display] pipe {p}: sound off");
@@ -84,44 +128,47 @@ impl Device {
                 true => (Plug::Hdmi, Out::Hdmi(rt.timing.clock)),
                 false => (Plug::DisplayPort, Out::DisplayPort),
             };
-            if let Some(eld) = Eld::of_edid(edid.as_deref().unwrap_or_default(), plug).filter(Eld::plays) {
-                return Some(Playing { pipe, port: rt.port, out, eld });
+            let eld = Eld::of_edid(edid.as_deref().unwrap_or_default(), plug).filter(Eld::plays);
+            if let Some(eld) = eld.filter(|_| self.there(rt.port)) {
+                let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+                return Some(Playing { serial, pipe, port: rt.port, out, eld, missed: false });
             }
         }
         None
     }
 }
 
-/// From `devices::poll`, about twice a second: a picture that runs gets its sound. Never waits for a mode set.
+/// From `devices::poll`, about twice a second: a picture that runs gets its sound, a pulled cable ends it. Never waits for a
+/// mode set.
 pub fn poll() {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let now = crate::arch::uptime_ms();
-    if !wanted() || now < NEXT.load(Ordering::Relaxed) {
+    if now < NEXT.load(Ordering::Relaxed) {
         return;
     }
     NEXT.store(now + 500, Ordering::Relaxed);
     let Some(mut g) = DEVICE.try_lock() else { return };
-    let Some(dev) = g.as_mut().filter(|d| d.plat.can_modeset() && !sleep::resting()) else { return };
+    // (asked under the lock, under which `-ton` ends every sound)
+    let Some(dev) = g.as_mut().filter(|d| wanted() && d.plat.can_modeset() && !sleep::resting()) else { return };
     dev.sound_power();
+    dev.end_pulled();
     let Some(s) = dev.silent() else { return };
     let frames = regs::pipe(s.pipe, regs::FRMCOUNT);
     audio::on(&mut dev.mmio, s.pipe, s.out, |hw| super::mmio::next_frame(hw, frames));
     crate::kprintln!("[intel-display] pipe {} port {}: sound to {:?}, {:?}", s.pipe, s.port, s.eld.name, s.out);
     PLAYING.lock().push(s);
-    SERIAL.fetch_add(1, Ordering::Relaxed);
 }
 
 /// The display core loses its power, and the clock between the two halves with it.
 pub(super) fn core_off() {
-    POWERED.store(false, Ordering::Relaxed);
+    CLOCK.store(0, Ordering::Relaxed);
 }
 
-/// `-ton`: every sound ends, the pictures stay.
+/// `-ton`: every sound ends, the pictures stay (and the clock, which nobody hears).
 pub(super) fn switched_off() {
     if let Some(dev) = DEVICE.lock().as_mut() {
         for p in 0..dev.plat.pipes {
             dev.sound_off(p);
         }
     }
-    POWERED.store(false, Ordering::Relaxed);
 }

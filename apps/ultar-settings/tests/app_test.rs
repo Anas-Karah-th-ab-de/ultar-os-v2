@@ -162,7 +162,7 @@ fn bars(app: &App) -> Vec<f32> {
     found
 }
 
-/// Draft board *SettingsAppTest*: the fields and "Test" in one line, the journal in the head of the
+/// Board *SettingsAppTest*: the fields and "Test" in one line, the journal in the head of the
 /// card, at the end of each find how much it matters. On a phone the fields stand one below another.
 #[test]
 fn the_page_is_laid_out_as_drawn() {

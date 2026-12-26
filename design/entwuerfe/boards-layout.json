@@ -103,5 +103,12 @@
   "w": 360,
   "h": 800,
   "title": "Browser, alle Tabs (Knopf neben den Tabs, sobald nicht alle Platz haben) · hell · Englisch: ein Tipp zeigt den Tab, der Knopf am Ende der Zeile schließt ihn, die Liste bleibt offen; „Neuer Tab“ bleibt immer im Fenster (OFFEN-PLAN 2.10b)"
+ },
+ "SettingsSoundOutput.dc.html": {
+  "x": 6320,
+  "y": 5492,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Ton · dunkel · Arabisch: „Automatisch“ ist beim Ausgabegerät der erste Eintrag, wie beim Mikrofon, und nennt das Gerät, das gerade spielt; ohne Kopfhörer und ohne eigene Lautsprecher ist das der Bildschirm (OFFEN-PLAN 4.12)"
  }
 }
