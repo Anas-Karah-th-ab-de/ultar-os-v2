@@ -23,8 +23,8 @@
 //! somebody types or points stays (the reading happens at the tick); it is not switched off by
 //! deliveries any more.
 //!
-//! Switched on only with the kernel feature `xhci-irq` (off until a device run shows the second
-//! design does not freeze: `docs/OFFEN-PLAN.md` 4.7b).
+//! The kernel feature `xhci-irq` switches it, on by default since the device ran three hours with it
+//! (26.12.2026: 770 000 interrupts, 909 reports delivered, 43 read shortly before theirs, none missed).
 
 use super::{r32, w32};
 use crate::pci::PciDev;

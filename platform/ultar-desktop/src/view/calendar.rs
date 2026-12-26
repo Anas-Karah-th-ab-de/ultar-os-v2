@@ -2,6 +2,7 @@
 //! disturb" and "clear all" at the start, the month with its Hijri month, the day grid and
 //! today's appointments at the end.
 
+use super::fitted::{fit, part, Part};
 use super::geometry::{self, Placement, CALENDAR_WIDTH};
 use super::{Look, Target, View};
 use crate::model::calendar::{self, Month};
@@ -78,8 +79,10 @@ pub fn build(
             let row = view
                 .ui
                 .add(card, Flex::row().gap(Space::S24).cross(CrossAlign::Start))?;
-            notes_column(view, row, d, today, tr)?;
-            calendar_column(view, row, d, today, look, tr)
+            let notes = notes_column(view, row, d, today, tr)?;
+            let events = calendar_column(view, row, d, today, look, tr)?;
+            // eight long notifications, or a full day, are higher than the screen
+            fit(view, (card, screen), [notes, events])
         },
     )
 }
@@ -98,13 +101,14 @@ fn small(label: Label) -> Text {
         .color(ColorRole::TextMuted)
 }
 
+/// Gives what scrolls when there is too much: the notifications, not the heads above them.
 fn notes_column(
     view: &mut View,
     row: NodeId,
     d: &Desktop,
     today: Today,
     tr: &Translator,
-) -> Result<(), UiError> {
+) -> Result<Option<Part>, UiError> {
     let column = view
         .ui
         .add_sized(row, Flex::column().gap(Space::S12), Sizing::grow(1))?;
@@ -142,9 +146,11 @@ fn notes_column(
     if d.notes.list().is_empty() {
         let empty = EmptyState::new(IconId::Bell, Label::key("desk.cal.no_notes"));
         view.ui.add(column, empty)?;
-        return Ok(());
+        return Ok(None);
     }
-    grouped_notes(view, column, d, today, tr)
+    let groups = part(view, column, Flex::column().gap(Space::S12))?;
+    grouped_notes(view, groups.content, d, today, tr)?;
+    Ok(Some(groups))
 }
 
 /// The notifications grouped by app (DESKTOP-SPEC §5.3): the app's name (and how many) above
@@ -225,7 +231,7 @@ fn events(
     d: &Desktop,
     today: Date,
     tr: &Translator,
-) -> Result<(), UiError> {
+) -> Result<Option<Part>, UiError> {
     let shown = shown_day(d, today);
     let key = (shown.year() as u16, shown.month(), shown.day());
     let list = match &d.svc.day {
@@ -236,22 +242,21 @@ fn events(
                 _ => "desk.cal.no_events",
             };
             view.ui.add(column, small(Label::key(none)))?;
-            return Ok(());
+            return Ok(None);
         }
     };
     let openable = d
         .catalog
         .iter()
         .any(|a| a.id == crate::model::apps::CALENDAR);
-    let items = view
-        .ui
-        .add(column, List::new().name(Label::key("desk.cal.events")))?;
+    let items = List::new().name(Label::key("desk.cal.events"));
+    let items = part(view, column, items)?;
     for e in list {
         let time = clock(e.start_minute, tr);
         let item = ListItem::new(Label::data(&e.title))
             .sublabel(Label::data(&time))
             .icon(IconId::Clock);
-        let id = view.ui.add(items, item)?;
+        let id = view.ui.add(items.content, item)?;
         view.mark(id, Target::Event(e.id));
         if !openable {
             view.ui.set_disabled(id, true)?;
@@ -259,7 +264,7 @@ fn events(
                 .set_tooltip(id, Some(Label::key("desk.reason.no_calendar_app")))?;
         }
     }
-    Ok(())
+    Ok(Some(items))
 }
 
 fn day_grid(d: &Desktop, today: Today, look: Look, tr: &Translator) -> (DayGrid, Month) {
@@ -310,7 +315,7 @@ fn calendar_column(
     today: Today,
     look: Look,
     tr: &Translator,
-) -> Result<(), UiError> {
+) -> Result<Option<Part>, UiError> {
     let column = view.ui.add_sized(
         row,
         Flex::column().gap(Space::S12),

@@ -294,8 +294,8 @@ impl State {
                     None => p.content,
                 })
                 .collect();
-            let content = scene[at].content;
-            let seen = |n: &TreeNode| visible(n, content, asked.scope, &covers);
+            let place = (self.whole(&scene[at]), scene[at].content);
+            let seen = |n: &TreeNode| visible(n, place, asked.scope, &covers);
             nodes
                 .into_iter()
                 .filter(seen)
@@ -327,7 +327,7 @@ impl State {
         let window = self.window_index(key).map(|i| &self.windows[i]);
         let area = match window {
             Some(w) => w.content(),
-            None => self.layer_rect(key)?,
+            None => self.layer_whole(key)?,
         };
         let output = self.window_output(area)?;
         let kind = match surface.role {
@@ -426,17 +426,17 @@ impl State {
     }
 }
 
-/// `node` of a window with its content at `content` can be seen on the screen: in view, inside
-/// the content, in the scope, and its middle not under one of `covers`.
-fn visible(node: &TreeNode, content: Rect, scope: Scope, covers: &[Rect]) -> bool {
+/// `node` of a surface whose content goes to `whole` and is seen in `content` can be seen on the
+/// screen: in view, inside the content, in the scope, and its middle not under one of `covers`.
+fn visible(node: &TreeNode, (whole, content): (Rect, Rect), scope: Scope, covers: &[Rect]) -> bool {
     if node.states.has(TreeStates::OFFSCREEN) {
         return false;
     }
     let r = node.rect;
     let side = |v: u32| v.min(1 << 20) as i32;
     let place = Rect::new(
-        content.x.saturating_add(r.x),
-        content.y.saturating_add(r.y),
+        whole.x.saturating_add(r.x),
+        whole.y.saturating_add(r.y),
         side(r.width),
         side(r.height),
     );

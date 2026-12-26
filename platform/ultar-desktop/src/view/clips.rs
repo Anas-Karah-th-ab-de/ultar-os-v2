@@ -1,4 +1,4 @@
-//! The clipboard's history (Super+V, draft board *ClipboardHistory*, OFFEN-PLAN 11.14): above the
+//! The clipboard's history (Super+V, board *ClipboardHistory*, OFFEN-PLAN 11.14): above the
 //! bar at the end side what was copied last, pinned entries first. A click or Enter pastes an
 //! entry where the person was typing; beside each one its pin and "Forget". The list scrolls.
 

@@ -1,7 +1,7 @@
 //! Keyboard (layouts; the shortcuts of DESKTOP-SPEC §5.4 are in `shortcuts.rs`) and touch
 //! routing.
 
-use super::input::{fixed, BTN_PRIMARY};
+use super::input::BTN_PRIMARY;
 use super::{State, SurfaceKey};
 use crate::decor::Part;
 use crate::keymap::{self, Layout as KeyLayout, Output as KeyOutput};
@@ -184,9 +184,10 @@ impl State {
         if self.edge_begin(super::phone::Contact::Touch(id), lx, ly) {
             return;
         }
+        let (lx, ly) = self.touched((lx, ly));
         let hit = self.hit_test(lx, ly);
         self.shell_press(hit.map(|h| h.0));
-        let Some((key, part, content)) = hit else {
+        let Some((key, part, _)) = hit else {
             return;
         };
         if part != Part::Content {
@@ -210,10 +211,9 @@ impl State {
         }
         self.pointer.touches.insert(id, key);
         let serial = self.user_serial(key.client);
-        let (sx, sy) = (
-            fixed(lx - f64::from(content.x)),
-            fixed(ly - f64::from(content.y)),
-        );
+        let Some((sx, sy)) = self.point_on(key, (lx, ly)) else {
+            return;
+        };
         self.send(
             key.client,
             Event::TouchDown {
@@ -234,22 +234,15 @@ impl State {
         let Some(&key) = self.pointer.touches.get(&id) else {
             return;
         };
+        let (lx, ly) = self.touched((lx, ly));
         if key.client == u32::MAX {
             self.pointer_to(lx, ly);
             self.pointer.hidden = true;
             return;
         }
-        let content = match self.window_index(key) {
-            Some(i) => self.windows[i].content(),
-            None => match self.layer_rect(key) {
-                Some(r) => r,
-                None => return,
-            },
+        let Some((sx, sy)) = self.point_on(key, (lx, ly)) else {
+            return;
         };
-        let (sx, sy) = (
-            fixed(lx - f64::from(content.x)),
-            fixed(ly - f64::from(content.y)),
-        );
         self.send(
             key.client,
             Event::TouchMove {
@@ -265,7 +258,9 @@ impl State {
         if self.edge_end(super::phone::Contact::Touch(id)) {
             return;
         }
-        let Some(key) = self.pointer.touches.remove(&id) else {
+        let key = self.pointer.touches.remove(&id);
+        self.finger_up();
+        let Some(key) = key else {
             return;
         };
         if key.client == u32::MAX {
@@ -284,6 +279,7 @@ impl State {
     pub(super) fn touch_cancel(&mut self) {
         self.edge_cancel();
         let keys: Vec<SurfaceKey> = self.pointer.touches.drain().map(|(_, k)| k).collect();
+        self.finger_up();
         let mut done = Vec::new();
         for key in keys {
             if key.client == u32::MAX {

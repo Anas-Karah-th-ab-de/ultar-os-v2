@@ -1,7 +1,6 @@
 //! The password of an encrypted drive as a sheet of the phone (OFFEN-PLAN 9.9b): one field to
-//! open a drive, two for a new password; the same texts as the desktop's dialog. Draft of
-//! wave 4 (`design/entwuerfe`, CompactDriveUnlock and CompactDrivePassword); the owner's
-//! approval is outstanding.
+//! open a drive, two for a new password; the same texts as the desktop's dialog. Boards
+//! CompactDriveUnlock and CompactDrivePassword.
 
 use super::sheet::Sheet;
 use super::DialogClick;

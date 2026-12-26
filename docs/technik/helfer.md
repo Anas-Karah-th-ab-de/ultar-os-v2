@@ -58,7 +58,7 @@ flowchart LR
 | Handy | Seite mit dem Gespräch von oben nach unten und dem Feld darunter; sie zeigt das Ende, bis die Person zurückblättert, und die Bildschirmtastatur verdeckt das Feld nicht. Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs`, Compositor `state/sheets.rs` |
 | Prüfmodus | nur Ziele, die eine verwaltende Person als eigene bestätigt; liest nur, mit Grenzen, Abbruch und Protokoll; der Prüfer läuft in einer Zelle ohne Kernrecht und Netz | `ultar-apptestd` |
 
-Die Tafeln dieser Teile sind Entwürfe (`design/entwuerfe/ayo.py`, 25.12.2026); die Freigabe des Inhabers steht aus.
+Die Tafeln dieser Teile sind freigegeben (25.12.2026), außer der des Randes (`HelperGlow`, ohne Urteil).
 
 ## Text aus Bildern
 

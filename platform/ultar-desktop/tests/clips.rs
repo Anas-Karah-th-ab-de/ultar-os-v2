@@ -1,4 +1,4 @@
-//! The clipboard's history (Super+V, OFFEN-PLAN 11.14, draft board *ClipboardHistory*): what the
+//! The clipboard's history (Super+V, OFFEN-PLAN 11.14, board *ClipboardHistory*): what the
 //! sheet shows and what its clicks and keys do.
 
 mod common;

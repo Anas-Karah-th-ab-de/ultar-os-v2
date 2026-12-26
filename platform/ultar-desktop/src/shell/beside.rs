@@ -1,4 +1,4 @@
-//! The free half beside a docked window (`windows.snap_suggest`, OFFEN-PLAN 11.12, draft board
+//! The free half beside a docked window (`windows.snap_suggest`, OFFEN-PLAN 11.12, board
 //! *WindowBeside*): the person docked a window to one half, and in the middle of the other one
 //! stand the windows that could fill it. The chosen one does; Escape or a click elsewhere
 //! leaves the half free.

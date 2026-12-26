@@ -56,6 +56,7 @@ mod ip6;
 mod karten;
 mod isolation;
 mod itimer;
+mod ptimer;
 mod power;
 mod tpm;
 mod sprache;

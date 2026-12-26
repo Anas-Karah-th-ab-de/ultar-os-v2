@@ -1,4 +1,4 @@
-//! The sign-in at a network that asks for a name (802.1X, OFFEN-PLAN 8.5; draft board *SettingsSignIn*): a
+//! The sign-in at a network that asks for a name (802.1X, OFFEN-PLAN 8.5; board SettingsSignIn): a
 //! company's Wi-Fi from the list of networks, and a cable from the rules of the network.
 mod common;
 mod groups_world;
@@ -182,6 +182,28 @@ fn a_companys_wifi_is_joined_with_name_and_password_and_a_known_server() {
         !log.contains("geheim") && !format!("{:?}", sent(&world)).contains("geheim"),
         "{log}"
     );
+}
+
+#[test]
+fn cancel_keeps_nothing_and_a_sign_in_is_remembered_only_on_request() {
+    let world = world();
+    let mut app = tall(&world, Lang::En, "wifi", 1300.0);
+    press(&mut app, Act::WifiJoin(0));
+    type_field(&mut app, 0, "anna@uni.example");
+    type_field(&mut app, 1, "geheim-genug");
+    press(&mut app, Act::DialogCancel);
+    assert!(app.state.dialog.is_none() && sent(&world).is_empty());
+    press(&mut app, Act::WifiJoin(0));
+    let typed = [0, 1].map(|n: usize| app.ui.text(app.view.dialog_fields[n]).unwrap());
+    assert_eq!(typed, ["", ""], "the next question starts anew");
+    type_field(&mut app, 0, "anna@uni.example");
+    type_field(&mut app, 1, "geheim-genug");
+    type_field(&mut app, 2, "radius.uni.example");
+    toggle(&mut app, net(NetAct::SignInRemember), false);
+    press(&mut app, Act::DialogOk);
+    let (_, sign_in, remember) = sent(&world).pop().unwrap();
+    assert_eq!(sign_in.identity, "anna@uni.example");
+    assert!(!remember, "not by itself the next time");
 }
 
 #[test]

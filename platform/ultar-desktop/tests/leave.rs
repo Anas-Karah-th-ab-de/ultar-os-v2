@@ -1,5 +1,5 @@
 //! Signing out and switching users end the person's apps (OFFEN-PLAN 1.6): the shell names the
-//! open ones and asks first (board LeaveSession, draft of wave 4).
+//! open ones and asks first (board LeaveSession).
 
 mod common;
 

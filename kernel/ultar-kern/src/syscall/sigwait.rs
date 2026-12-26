@@ -24,7 +24,7 @@ pub(super) fn sys_sigtimedwait(set: u64, info: u64, limit: u64, size: u64) -> Re
     }
     // read before the look: a signal sent right after it still ends the wait
     let seen = crate::waitkey::Key::signals(proc::current_group()).seen();
-    let sig = take_signal(set & !NEVER);
+    let (sig, timer) = take_signal(set & !NEVER);
     if sig == 0 {
         return match poll_wait(ms, 0, seen) {
             Res::Val(_) => Res::Val(-EAGAIN),
@@ -35,6 +35,10 @@ pub(super) fn sys_sigtimedwait(set: u64, info: u64, limit: u64, size: u64) -> Re
     if info != 0 {
         let mut b = vec![0u8; 128];
         b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
+        timer.iter().for_each(|t| t.fill_siginfo(&mut b));
+        if let Some(kid) = told_child(sig) {
+            kid.siginfo(&mut b);
+        }
         put(info, &b);
     }
     Res::Val(sig as i64)

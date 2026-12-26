@@ -188,7 +188,7 @@ web.menu.zoom_percent = {percent} %
 
 web.paste.cut = Der Text war zu lang: Nur sein Anfang wurde eingefügt.
 
-# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+# Bibliothek: Lesezeichen und Verlauf verwalten
 web.menu.history_all = Ganzer Verlauf …
 web.menu.bookmarks_all = Lesezeichen verwalten …
 web.library.title = Bibliothek
@@ -217,7 +217,7 @@ web.library.span.today = Heute
 web.library.span.all = Ganzer Verlauf
 web.library.forget = Löschen
 
-# Kennwörter sichern (Entwurf Welle 4)
+# Kennwörter sichern
 web.vault.file_name = Kennwörter
 web.vault.err.old = Diese Datei hat ein älteres Format als KDBX 4 und lässt sich lesen, aber nicht beschreiben. Sichere sie einmal in KeePassXC als KDBX 4.
 web.vault.err.foreign = Die Datei enthält etwas, das beim Sichern verloren ginge. Es wurde nichts geändert.
