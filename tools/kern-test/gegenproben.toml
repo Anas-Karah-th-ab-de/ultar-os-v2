@@ -2006,3 +2006,11 @@ datei = "kernel/ultar-kern/src/groups/high.rs"
 alt = 'reclaim::take(x, used - bound);'
 neu = '// reclaim::take(x, used - bound);'
 rot = 'FAIL they go before it is slowed down at memory.high'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a process that ends moves the event descriptors it shared, and edge-triggered epoll tells of the last event again"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '            d.kind = FdKind::Null;'
+neu = '            let _ = &d.kind;'
+rot = 'FAIL  FDTEST: ALLES OK'

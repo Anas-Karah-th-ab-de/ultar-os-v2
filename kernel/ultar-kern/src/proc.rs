@@ -2057,6 +2057,11 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
         // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
         // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
+        // (none of its threads waits for them any more, and nothing happened to them: another process that has them, too, does
+        // not hear of it – its edge-triggered `epoll_wait` told of the last event once more)
+        for d in fds.iter_mut().flatten().filter(|d| matches!(d.kind, FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_))) {
+            d.kind = FdKind::Null;
+        }
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
         let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();
