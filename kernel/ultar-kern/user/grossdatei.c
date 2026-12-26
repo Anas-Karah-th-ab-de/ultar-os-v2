@@ -554,15 +554,18 @@ static int tight(const char *path, long mb, long more) {
   long held = number_in(GROUP "/memory.current", "") / MB;
   if (!more) more = number_in("/proc/meminfo", "MemFree:") / 1024 - 180;
   unsigned char *own = mmap(0, more * MB, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-  long t0 = ms_now();
+  long t0 = ms_now(), away = t0 - ms_of(CLOCK_THREAD_CPUTIME_ID);
   if (own == MAP_FAILED) return 4;
   for (long i = 0; i < more * MB; i += 4096) own[i] = 1;
-  long ms = ms_now() - t0;
-  printf("GROSSDATEI: (%ld MiB with %ld MiB of the file read, then %ld MiB more in %ld ms)\n", held, mb, more, ms);
-  // a reader slowed down at memory.high needs many times this; a busy host alone took 3048 ms for 855 MiB (CI 25.12.2026)
-  int ok = held >= mb && ms < 3000 + 5 * more && same(fd, 0, 16 * (uint64_t)MB, 0);
+  long now = ms_now(), ms = now - t0;
+  away = now - ms_of(CLOCK_THREAD_CPUTIME_ID) - away;
+  printf("GROSSDATEI: (%ld MiB with %ld MiB of the file read, then %ld MiB more in %ld ms, %ld of them off the processor)\n", held, mb, more, ms, away);
+  // who is slowed down at memory.high stands still, many times this long; how fast the pages come is the host's affair
+  // (847 MiB took 7376 and 8585 ms on a busy one, run 51892017010, and counted as slowed down)
+  int slowed = away >= 3000 + 5 * more, whole = same(fd, 0, 16 * (uint64_t)MB, 0);
+  if (held < mb || slowed || !whole) printf("GROSSDATEI: FEHLER %s\n", held < mb ? "the file's pages were not there" : slowed ? "slowed down" : "the file reads differently");
   fflush(stdout);
-  return ok ? 0 : 1;
+  return held < mb || slowed || !whole;
 }
 static int in_group(const char *path, long mb, long more) {
   int st = -1;
