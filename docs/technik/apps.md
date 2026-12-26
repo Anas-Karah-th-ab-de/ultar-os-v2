@@ -307,6 +307,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 | Feste Adressen | Besteht ein Programm auf einer Adresse, an der in der gemeinsamen Sicht der Speicher der Maschine liegt, gibt ihm der Kern eine eigene Sicht ([Kern](kern.md), „Feste Adressen“). Damit starten auch 64-Bit-Programme für Windows ohne Umzugsdaten (`0x140000000`), und es stört nicht mehr, wenn die Firmware ein Fenster unter 2 GiB belegt |
 | Startabbild von Android | Die Java-Bibliotheken und das Gerüst liegen übersetzt im Baustein (`boot.art`, `api-impl.odex`; `android-ultar/boot-image.sh`), mit ihm signiert und nur lesbar. Beim Start wird nichts mehr übersetzt; der Bau des Bausteins bricht ab, wenn die Laufzeit das Abbild nicht nimmt |
+| Android-Fassung | Android 9 für Apps, die für Android 9 oder neuer gebaut sind, sonst die älteste, die sie zulassen. Fragmente einer App erfahren erst dann, dass sie läuft, wenn sie läuft (`android-ultar/apply.py`, geprüft von `check.py` und `check_lifecycle.py`) |
 | Name und Sprache einer Android-App | im Fenstertitel der Name der App statt ihres Pakets; ihre Texte kommen in der Sprache des Geräts (`ultar-apk-run` reicht sie an die Laufzeit) |
 | Speicher | höchstens 1 GiB, für Android-Apps 2 GiB: Laufzeit, Oberfläche und deren Bibliotheken belegen 870 MiB, bevor die App beginnt, und GTKs Bildleser starten nur, solange 200 MiB frei sind |
 
@@ -321,7 +322,7 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 |---|---|
 | Dateifenster: Bis zum Paket mit 71386f356 bekam am Ultar-Kern kein Linux- und kein Windows-Programm das Dateifenster des Systems, sondern sein eigenes mit einem leeren Ordner; wer es abbrach, ließ ein GTK-4-Programm oder eine Android-App hängen (326b77a3d). Behoben; am Gerät steht der Durchgang mit einem Paket danach aus | OFFEN-PLAN 9.6d |
 | Der Android-Baustein im Store ist noch der alte: Damit übersetzt jede App ihr Startabbild bei jedem Start (24 bis 27 Sekunden), spricht Englisch und trägt den Namen ihres Pakets. Der neue ist gebaut und geprüft; signieren muss ihn der Freigabe-Server | OFFEN-PLAN 2.23 |
-| Von fremden Android-Apps lief bisher eine, ein kleines Spiel; größere sind nicht geprüft. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
+| Von fremden Android-Apps liefen bisher vier kleine: ein Spiel (Gerät), eine Bilderliste mit androidx, ein Lagesensor- und ein Tipptest (QEMU/KVM, 26.12.2026). Damit solche mit androidx laufen, braucht es den nächsten Baustein. Eine App, die mit Compose zeichnet, zeigt ein leeres Fenster. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
 | Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
