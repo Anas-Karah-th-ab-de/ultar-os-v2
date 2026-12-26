@@ -127,6 +127,9 @@ static int check(const char *dir, const char *path) {
   line(written(fd) && all(fd, 120 * MB + 1, 7, 0xa5) && all(fd, 40 * MB + 4096, 1, 0x5a), "what was written into it");
   line(beside(fd) && all(fd, SIZE, 10000, 0) && all(fd, SIZE + MORE - 9, 9, 0), "zeros where nothing was");
   line(put(fd, 60 * MB, sizeof mine) && all(fd, 60 * MB, sizeof mine, 0xa5) && all(fd, 60 * MB + sizeof mine, 4096, 0), "written on");
+  uint64_t end = SIZE + MORE, more = 3 * MB + 7;
+  line(fallocate(fd, 0, end, more) == 0 && size_of(fd) == end + more && all(fd, end - 9, 10000, 0) && all(fd, end + more - 9000, 9000, 0), "it grows once more");
+  line(put(fd, end + 2 * MB, sizeof mine) && all(fd, end + 2 * MB, sizeof mine, 0xa5) && all(fd, end + 2 * MB - 5000, 5000, 0) && written(fd), "and takes what is written there");
   line(close(fd) == 0 && unlink(path) == 0, "removed");
   char other[600];
   snprintf(other, sizeof other, "%s-leer", path);
