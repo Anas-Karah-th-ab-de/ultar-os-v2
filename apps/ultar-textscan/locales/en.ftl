@@ -13,6 +13,7 @@ textscan.again = Try again
 textscan.close = Close
 textscan.copied = Copied
 textscan.error.service = Text recognition is not available on this device.
+textscan.error.resting = Text recognition crashed several times and is taking a break. Try again in five minutes.
 textscan.error.models = The recognition models are not installed.
 textscan.error.busy = Text recognition is busy. Try again in a moment.
 textscan.error.failed = The text could not be read.

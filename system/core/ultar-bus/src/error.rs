@@ -46,6 +46,9 @@ pub enum ErrorCode {
     BadPayload,
     /// Service-defined failure code (meaning is part of the service contract).
     Service(u32),
+    /// The service does not run and cannot be started now: it crashed again and again and rests
+    /// for some minutes, or the system is shutting down.
+    ServiceDown,
 }
 
 impl fmt::Display for ErrorCode {

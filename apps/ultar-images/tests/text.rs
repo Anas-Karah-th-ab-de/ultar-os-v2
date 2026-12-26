@@ -228,6 +228,7 @@ fn no_text_and_every_failure_are_said() {
     assert!(app.text_button(TextCommand::Close).is_some());
     for error in [
         TextError::NoService,
+        TextError::Resting,
         TextError::NoModels,
         TextError::Busy,
         TextError::Failed,

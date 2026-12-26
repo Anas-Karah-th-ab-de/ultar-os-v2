@@ -17,6 +17,7 @@ textscan.again = إعادة المحاولة
 textscan.close = إغلاق
 textscan.copied = تم النسخ
 textscan.error.service = التعرّف على النص غير متاح على هذا الجهاز.
+textscan.error.resting = توقّف التعرّف على النص عدة مرات بشكل غير متوقّع، وهو متوقّف مؤقتًا. حاول مرة أخرى بعد خمس دقائق.
 textscan.error.models = نماذج التعرّف غير مثبّتة.
 textscan.error.busy = التعرّف على النص مشغول. حاول بعد لحظة.
 textscan.error.failed = تعذّرت قراءة النص.

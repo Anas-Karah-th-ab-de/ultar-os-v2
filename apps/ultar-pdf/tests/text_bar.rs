@@ -139,6 +139,7 @@ fn the_bar_says_why_nothing_was_read() {
     for (answer, key) in [
         (Err(TextError::NoModels), "textscan.error.models"),
         (Err(TextError::NoService), "textscan.error.service"),
+        (Err(TextError::Resting), "textscan.error.resting"),
         (Ok(Vec::new()), "pdf.text.none"),
     ] {
         let (read, _) = service(answer);

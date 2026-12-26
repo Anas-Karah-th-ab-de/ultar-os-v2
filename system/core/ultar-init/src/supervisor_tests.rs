@@ -66,8 +66,8 @@ fn supervisor(dir: &std::path::Path, specs: Vec<ServiceSpec>) -> Supervisor {
     )
 }
 
-/// Reaps only this supervisor's children (tests run in parallel).
-fn reap_own(sup: &mut Supervisor) {
+/// Reaps only this supervisor's children (tests run in parallel); for it they ended at `now`.
+fn reap_own(sup: &mut Supervisor, now: Instant) {
     for status in sup.status() {
         if status.pid == 0 {
             continue;
@@ -78,7 +78,7 @@ fn reap_own(sup: &mut Supervisor) {
             Ok(WaitStatus::Signaled(_, signal, _)) => Exit::Signal(signal as i32),
             _ => continue,
         };
-        sup.on_exit(status.pid, exit, Instant::now());
+        sup.on_exit(status.pid, exit, now);
     }
 }
 
@@ -102,7 +102,7 @@ fn drive(sup: &mut Supervisor, mut done: impl FnMut(&Supervisor) -> bool) -> boo
                 }
             }
         }
-        reap_own(sup);
+        reap_own(sup, Instant::now());
     }
     false
 }

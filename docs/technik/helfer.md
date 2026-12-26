@@ -77,7 +77,8 @@ Gezählt an je 300 gezeichneten Zeilen mit einer Zahl darin, hell und dunkel, je
 25.12.2026): 298 ohne Fehler, 288, wenn alle Ziffern arabisch-indisch sind. Eine ٠ allein zwischen zwei Wörtern ist nur ein Punkt und
 geht verloren.
 
-Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
+Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz. Stürzt er an Bildern
+mehrmals hintereinander ab, macht er fünf Minuten Pause, und die Apps sagen das ([Dienste](dienste-und-bus.md#schlafen-und-wecken)).
 
 Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz.
 

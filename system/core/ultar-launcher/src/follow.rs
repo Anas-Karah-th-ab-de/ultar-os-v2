@@ -89,7 +89,10 @@ impl Unread {
 fn comes_later(code: ErrorCode) -> bool {
     matches!(
         code,
-        ErrorCode::UnknownService | ErrorCode::ServiceBusy | ErrorCode::ServiceGone
+        ErrorCode::UnknownService
+            | ErrorCode::ServiceBusy
+            | ErrorCode::ServiceGone
+            | ErrorCode::ServiceDown
     )
 }
 

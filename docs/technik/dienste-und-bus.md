@@ -40,7 +40,14 @@ Zwanzig Dienste schlafen, solange sie niemand braucht, darunter Updates, Laufwer
 
 Wer ruhen will, sichert vorher, was der nächste Lauf wissen muss, und hält sich mit `in_use` wach, solange er gebraucht wird. Eine Meldung,
 die nur mit ihrem Sender gilt (`Topic::WITH_SENDER`), nimmt der Bus mit dessen Verbindung zurück.
-Beleg: Linux mit echtem `ultar-init` (`tools/wake-e2e`); auf dem Ultar-Kern ruhen Bluetooth, Medien, Aufgaben und Laufwerke und
+Nach einem Absturz startet ein Dienst neu, nach Pausen, die von 200 ms auf 30 s wachsen. Endet er zehnmal hintereinander binnen zehn
+Sekunden nach dem Start mit einem Fehler, gibt `ultar-init` ihn auf. Was ein Auslöser weckt, weckt der nächste Auslöser nach fünf Minuten
+wieder (`CRASH_REST`), für einen Versuch; ein guter Lauf beendet die Reihe. Bis dahin erfährt ein Aufrufer sofort, dass der Dienst ruht
+(`ErrorCode::ServiceDown`, nicht „unbekannt“), und die App kann es sagen, wie bei der Texterkennung. Ein Treiberprozess
+(`restart = "driver"`) startet nach derselben Pause von selbst, jeder andere Dienst erst, wenn ihn jemand startet.
+Beleg dafür: Linux, 26.12.2026 (`supervisor_wake_tests.rs`, `wake_tests.rs`); auf dem Kern und am Gerät offen.
+
+Beleg fürs Schlafen: Linux mit echtem `ultar-init` (`tools/wake-e2e`); auf dem Ultar-Kern ruhen Bluetooth, Medien, Aufgaben und Laufwerke und
 antworten nach dem Wecken (QEMU/KVM, Tor DIENSTE), am Gerät acht Dienste (`geraet-dienste.sh`); alles 25.12.2026.
 
 ## Mehrere Personen
