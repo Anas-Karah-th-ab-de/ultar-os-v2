@@ -6,8 +6,8 @@
 use crate::action::{Command, StoreAction, StoreEvent};
 use crate::error::{BackendError, StoreError};
 use crate::state::{
-    default_free_entries, Area, FreeEntry, FreeSpace, InstalledApp, OpKind, OpState, Operation,
-    Store, Surface,
+    default_free_entries, starts_selected, Area, FreeEntry, FreeSpace, InstalledApp, OpKind,
+    OpState, Operation, Store, Surface,
 };
 
 impl Store {
@@ -170,7 +170,7 @@ impl Store {
             }
             StoreAction::Cancel => match self.operation.take() {
                 Some(op) => {
-                    self.free.entries.clear();
+                    self.free = FreeSpace::default();
                     self.update_queue.clear();
                     vec![Command::CancelOp { kind: op.kind }]
                 }
@@ -183,7 +183,7 @@ impl Store {
     /// The surface actions: retry, log, offline sources and freeing space.
     fn act_surfaces(&mut self, action: StoreAction) -> Vec<Command> {
         match action {
-            StoreAction::Retry => vec![Command::ReloadCatalog],
+            StoreAction::Retry => self.load_again(),
             StoreAction::Log => match &self.last_error {
                 Some(e) => vec![Command::SaveLog {
                     report: self.report_text(e),
@@ -222,7 +222,7 @@ impl Store {
                     .map(|o| o.kind)
                     .unwrap_or(OpKind::Install);
                 self.operation = None;
-                self.free.entries.clear();
+                self.free = FreeSpace::default();
                 vec![Command::CancelOp { kind }]
             }
             StoreAction::InstallFile(path) => {
@@ -237,6 +237,15 @@ impl Store {
             // Handled one level up; unreachable here.
             _ => Vec::new(),
         }
+    }
+
+    /// `store.retry`: the server may take its time to answer, so the press is seen at once –
+    /// unless an installation runs, whose progress would be hidden.
+    fn load_again(&mut self) -> Vec<Command> {
+        if !self.busy() {
+            self.surface = Surface::Loading;
+        }
+        vec![Command::ReloadCatalog]
     }
 
     /// Starts an install/update if the catalogue carries the package file and
@@ -311,6 +320,10 @@ impl Store {
     pub fn event(&mut self, ev: StoreEvent) -> Vec<Command> {
         match ev {
             StoreEvent::CatalogLoaded(loaded) => self.catalog_loaded(loaded),
+            StoreEvent::Reached(reached) => {
+                self.catalog.unreached = !reached;
+                Vec::new()
+            }
             StoreEvent::Held(held) => {
                 self.page.held = held;
                 Vec::new()
@@ -330,7 +343,7 @@ impl Store {
                 let _ = freed;
                 match resumed {
                     Some(app) => {
-                        self.free.entries.clear();
+                        self.free = FreeSpace::default();
                         self.begin_op(OpKind::Install, &app)
                     }
                     None => Vec::new(),
@@ -375,8 +388,18 @@ impl Store {
         Vec::new()
     }
 
+    /// The launcher has not said yet what can be freed, and that takes longer than a moment: the
+    /// board's lines stand in for its answer. `true`: the page changed.
+    pub fn free_items_late(&mut self) -> bool {
+        let late = self.free.awaited && self.free.entries.is_empty();
+        if late {
+            self.free.entries = default_free_entries();
+        }
+        late
+    }
+
     /// Replaces the free list with the launcher's numbers, keeping the user's
-    /// selection per item id (a new item starts selected, like the board).
+    /// selection per item id (a new item starts as the board draws it).
     fn apply_free_items(
         &mut self,
         items: Vec<FreeEntry>,
@@ -390,8 +413,7 @@ impl Store {
                 let selected = previous
                     .iter()
                     .find(|s| s.id == f.id)
-                    .map(|s| s.selected)
-                    .unwrap_or(true);
+                    .map_or_else(|| starts_selected(&f.id), |s| s.selected);
                 FreeEntry {
                     id: f.id,
                     size: f.size,
@@ -401,6 +423,7 @@ impl Store {
             .collect();
         self.free.required = required;
         self.free.available = available;
+        self.free.awaited = false;
         Vec::new()
     }
 
@@ -485,9 +508,7 @@ impl Store {
                 }
                 self.free.required = required;
                 self.free.available = available;
-                if self.free.entries.is_empty() {
-                    self.free.entries = default_free_entries();
-                }
+                self.free.awaited = true;
                 let needs = self.needs(&app);
                 vec![Command::FreeItems {
                     for_app: Some(app),

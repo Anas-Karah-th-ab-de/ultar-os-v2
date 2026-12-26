@@ -13,6 +13,8 @@ calendar.read = Kalenderdatei öffnen …
 calendar.write = Alle Termine als Datei sichern …
 calendar.today_is = Heute, {date}
 calendar.tomorrow_is = Morgen, {date}
+calendar.near = {weekday}, {day}. {month}
+calendar.spoken = {when}, {title}
 calendar.count = {count ->
     [one] 1 Termin
    *[other] {count} Termine
@@ -32,12 +34,15 @@ calendar.span.at = {day}, {from}
 calendar.span.day = {day}, {from}–{to}
 calendar.span.over = {day}, {from} bis {last}, {to}
 calendar.zone = Zeiten in {zone}
+calendar.event.reminder = Erinnerung: {when}
+calendar.event.place = Ort: {text}
+calendar.event.note = Notiz: {text}
 
 calendar.close = Schließen
 calendar.cancel = Abbrechen
 calendar.edit = Bearbeiten
 calendar.remove = Löschen
-calendar.export = Als Datei sichern …
+calendar.export = In Datei sichern …
 calendar.undo = Rückgängig
 calendar.removed = Der Termin ist gelöscht.
 calendar.saved_file = Die Datei ist gesichert.
@@ -70,6 +75,8 @@ calendar.field.to = Ende
 calendar.field.to_time = Uhrzeit des Endes
 calendar.field.repeat = Wiederholen
 calendar.field.ends = Serie endet
+calendar.field.until = Letzter Tag
+calendar.field.month = Im Monat auswählen
 calendar.field.reminder = Erinnerung
 calendar.field.place = Ort
 calendar.field.note = Notiz
@@ -110,7 +117,8 @@ calendar.remind.weeks = {count ->
 calendar.fault.title = Gib einen Titel ein.
 calendar.fault.time = Der Beginn ist keine Uhrzeit. Schreibe sie wie 9:30.
 calendar.fault.end = Das Ende ist keine Uhrzeit oder liegt vor dem Beginn.
-calendar.fault.here = Uhrzeit prüfen
+calendar.fault.end_day = Das Ende liegt vor dem Beginn oder mehr als ein Jahr danach.
+calendar.fault.day = Das ist kein Tag. Schreibe ihn wie {day}.
 calendar.fault.until = Die Serie endet, bevor sie beginnt.
 calendar.fault.other = So lässt sich der Termin nicht sichern. Kürze die Texte.
 

@@ -115,7 +115,7 @@ fn install_waits_when_a_requirement_is_missing() {
         id: "linux".into(),
         version: "0.1".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     let cmds = s.act(StoreAction::Install("ff".into()));
     assert_eq!(cmds.len(), 1);
@@ -140,6 +140,9 @@ fn no_space_shows_the_free_list_and_go_continues() {
         }]
     );
     assert_eq!(s.free.required, Some(900));
+    // nothing stands in for the launcher's answer until it takes long
+    assert!(s.free.entries.is_empty() && s.free.awaited);
+    assert!(s.free_items_late());
     assert_eq!(s.free.entries.len(), 3);
     assert!(
         s.free.entries[0].selected && s.free.entries[1].selected && !s.free.entries[2].selected
@@ -256,7 +259,7 @@ fn catalogue_ready_then_installed_refresh() {
         id: "a".into(),
         version: "1".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }]));
     assert!(cmds.is_empty());
     assert!(s.is_installed("a"));

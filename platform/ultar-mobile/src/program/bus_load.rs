@@ -32,6 +32,14 @@ enum Part {
 /// The service is not on the bus (yet).
 struct Missing;
 
+/// Nobody offers the called service now: it is not on the bus (yet), or rests after crashes.
+pub(super) fn nobody_there(error: &BusError) -> bool {
+    let BusError::Remote(code) = error else {
+        return false;
+    };
+    matches!(code, ErrorCode::UnknownService | ErrorCode::ServiceDown)
+}
+
 /// What is still to be asked.
 #[derive(Debug, Default)]
 pub(super) struct Start {
@@ -91,11 +99,11 @@ impl Link {
         self.start.missing.len() < asked
     }
 
-    /// The answer to `call`: `Err` only when nobody offers the service, `None` when it could not
-    /// answer (it is not asked again: a call to it may take its whole time).
+    /// The answer to `call`: `Err` only when nobody offers the service now, `None` when it could
+    /// not answer (it is not asked again: a call to it may take its whole time).
     fn said<C: Call>(&self, call: &C) -> Result<Option<C::Reply>, Missing> {
         match self.client.call(call, CALL) {
-            Err(BusError::Remote(ErrorCode::UnknownService)) => Err(Missing),
+            Err(error) if nobody_there(&error) => Err(Missing),
             other => Ok(other.ok()),
         }
     }

@@ -183,7 +183,7 @@ fn store_install_progress_ring_then_open_remove() {
         id: "media".into(),
         version: "1.0.0".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     s.rebuild();
     assert!(s
