@@ -55,7 +55,9 @@ PROGRAMS = {
     "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None, "keys": ("ret", "down", "ret"),
                        "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
-    # asks for a file; nobody here can choose one, and the app must hear of that
+    # they ask for a file; nobody here can choose one, and the program must hear of that (`then`: what it says after a press)
+    "dateidialog": {"words": ["Press", "to", "open", "file"], "menu": None, "text": False, "answer": None,
+                    "then": "DATEIDIALOG: cancelled", "title": {"en": "File dialog"}},
     "dateiprobe": {"words": {"en": ["Open", "file", "Save"], "de": ["Datei", "öffnen", "speichern"]},
                    "menu": None, "text": False, "answer": None, "title": {"en": "File sample", "de": "Dateiprobe"}},
     "sprachprobe": {"words": {"en": ["This", "app", "speaks", "English"], "de": ["Diese", "App", "spricht", "Deutsch"]},
@@ -195,6 +197,9 @@ def answers(m, program, box):
     for key in program.get("keys", ()):
         m.pump(1)
         m.key(key)
+    if (then := program.get("then")):
+        m.reply(rb"FOREIGN-APP: AUS [^\r\n]*" + then.encode(), 60)
+        note("antwort", f"the program said “{then}”")
     known = "title" in program
     try:
         m.wait("nothing changed after a press", lambda: m.change(before, m.shot("2-eingabe"))[0] > 0.005, 60 if known else 10)
