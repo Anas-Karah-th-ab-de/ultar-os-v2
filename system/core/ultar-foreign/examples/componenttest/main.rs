@@ -27,7 +27,7 @@ mod refusals;
 
 use area::component;
 use device::{job_folder, Device};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_foreign::component::{self as service, Found};
