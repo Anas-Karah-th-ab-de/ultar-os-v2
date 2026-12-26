@@ -138,6 +138,7 @@ store.installed.header = Auf diesem Gerät installiert
 
 store.nospace.title = Nicht genug Platz zum Installieren von „{name}“
 store.nospace.sizes = Nötig: {required} · Frei: {available}
+store.nospace.sizes.least = Nötig: mindestens {required} · Frei: {available}
 store.free.heading = Was frei werden kann
 store.free.item.trash = Papierkorb
 store.free.item.temp = Temporäre Dateien

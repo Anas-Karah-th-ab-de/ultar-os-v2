@@ -7,6 +7,18 @@ use crate::manifest::Manifest;
 use crate::programs::{self, Staged};
 use ultar_pkg::{PayloadLimits, StreamedPackage};
 
+/// Refuses `streamed` when the device has no room for its programs ([`crate::space`]). Asked
+/// before the person is, so that nobody confirms what cannot be installed, and once more
+/// before unpacking.
+pub(super) fn room_for(config: &Config, streamed: &StreamedPackage) -> Result<(), PackageError> {
+    let Some(root) = &config.paths.apps.programs_root else {
+        return Ok(());
+    };
+    let unpacked = streamed.unpacked_hint();
+    let unpacked = unpacked.unwrap_or_else(|| streamed.payload_len());
+    crate::space::room(root, unpacked, config.install_reserve)
+}
+
 /// The second pass: the payload of `streamed` unpacked from the file for `id` – after the
 /// device was asked for room – and only kept if these were the bytes the signature covers.
 /// `None`: the launcher keeps no programs.
@@ -19,10 +31,7 @@ pub(super) fn unpack(
     let Some(root) = &config.paths.apps.programs_root else {
         return Ok(None);
     };
-    let unpacked = streamed
-        .unpacked_hint()
-        .unwrap_or_else(|| streamed.payload_len());
-    crate::space::room(root, unpacked, config.install_reserve)?;
+    room_for(config, streamed)?;
     programs::stage_with(root, id, |dest| {
         streamed.unpack_payload_watched(dest, PayloadLimits::APP, &mut |done, of| {
             report.unpacked(done, of)
