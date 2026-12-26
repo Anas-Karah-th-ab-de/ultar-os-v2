@@ -1050,7 +1050,15 @@ fehler = "the answer to a program whose file window was cancelled names no list:
 datei = "platform/ultar-wayland/src/files/portal.rs"
 alt = 'w.entry().text("uris").signature("as").texts(uris)'
 neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
-rot = "dialog: FEHLER .*'cancelled'"
+rot = "dialog: FEHLER .*\\['Choose a file in'\\] .*DATEIDIALOG: asked\\)"
+
+[[probe]]
+tor = ["APPS-FUNKTION (fremd, Windows)"]
+fehler = "the bridge does not take the question of a Windows program for one: its file window never comes"
+datei = "platform/ultar-wayland/src/files/slips.rs"
+alt = '"open" => Purpose::Edit,'
+neu = '"opened" => Purpose::Edit,'
+rot = 'dialog-windows: FEHLER .*Choose a file in'
 
 [[probe]]
 tor = ["FOREIGN (Windows)"]
