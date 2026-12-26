@@ -198,7 +198,7 @@ fn the_helper_learns_where_a_window_stands_and_has_it_there_again() {
         frame.is_some_and(|f| (f.x, f.w) == (640, 640))
     };
     w.until("it stands on the right half", half);
-    assert_eq!(w.call(Places {}).windows, [right.clone()]);
+    assert_eq!(w.call(Places {}).windows, std::slice::from_ref(&right));
     // closed, and opened again: it opens there
     files.0.store(true, Ordering::SeqCst);
     w.join(files.1);

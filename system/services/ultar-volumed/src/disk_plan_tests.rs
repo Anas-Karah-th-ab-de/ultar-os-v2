@@ -72,7 +72,7 @@ fn a_change_must_fit_the_disk_as_it_is() {
         (6 * GIB, 63 * MIB),  // too small
         (6 * GIB, 4 * GIB),   // over the end
         (GIB, GIB),           // taken
-        (u64::MAX & !MIB, 2 * GIB),
+        (!MIB, 2 * GIB),
     ] {
         let wish = create(start, size, "x", ext4);
         assert_eq!(plan(wish), Err(ChangeOutcome::Invalid), "{start} {size}");

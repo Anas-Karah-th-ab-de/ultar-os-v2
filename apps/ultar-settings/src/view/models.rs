@@ -95,7 +95,7 @@ fn job(cx: &mut Cx<'_>, card: NodeId, state: &ModelState) -> Result<(), UiError>
 fn about(p: &Pack, tr: &Translator) -> String {
     let tier = format!("app.settings.models.tier.{}", p.tier);
     let tier = Some(tr.t(&tier)).filter(|said| *said != tier);
-    let size = Some(gigabytes(p.size)).filter(|_| p.size > 0);
+    let size = (p.size > 0).then(|| gigabytes(p.size));
     let licence = Some(p.licence.clone()).filter(|l| !l.is_empty());
     let known = [size, tier.map(|t| t.into_owned()), licence];
     known.into_iter().flatten().collect::<Vec<_>>().join(" · ")
