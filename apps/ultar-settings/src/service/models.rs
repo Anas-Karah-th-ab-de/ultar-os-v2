@@ -100,7 +100,9 @@ impl ModelsPort for FakeModels {
 
     fn install(&mut self, id: &str, lang: Lang) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
-        world.log.push(format!("model.install {id} {}", lang.code()));
+        world
+            .log
+            .push(format!("model.install {id} {}", lang.code()));
         let state = world
             .system
             .helper

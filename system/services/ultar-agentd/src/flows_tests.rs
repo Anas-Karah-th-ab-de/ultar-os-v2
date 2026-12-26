@@ -436,5 +436,8 @@ fn a_flow_from_before_is_still_read() {
     let old = format!(r#"{{"name":"Old","trigger":{{"Every":5}},"steps":{steps}}}"#);
     let old: Flow = serde_json::from_str(&old).unwrap();
     assert!(old.enabled && old.shown.is_empty());
-    assert_eq!(old.as_shown(), [ActionSubject::new("mute", &[("on", "true")])]);
+    assert_eq!(
+        old.as_shown(),
+        [ActionSubject::new("mute", &[("on", "true")])]
+    );
 }

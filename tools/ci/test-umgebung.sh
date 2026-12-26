@@ -45,7 +45,13 @@ mkdir "$W/out"; rm() { echo x >> "$W/rufe"; [ "$(wc -l < "$W/rufe")" -lt 3 ] || 
 soll "a folder filled again and again until the build gives up" 0 3 - ordner_weg "$W/out"
 mkdir "$W/out"; rm() { echo x >> "$W/rufe"; }
 soll "a folder that stays" 1 31 - ordner_weg "$W/out"
-unset -f rm sleep
+# files of root that appear after the first look are taken over before the next attempt
+find() { echo "$1/of-root"; }; sudo() { echo "$*" >> "$W/uebernommen"; }; : > "$W/uebernommen"
+mkdir -p "$W/out"; rm() { echo x >> "$W/rufe"; [ "$(wc -l < "$W/rufe")" -lt 3 ] || command rm "$@"; }
+soll "a folder in which root still writes" 0 3 - ordner_weg "$W/out"
+if [ "$(grep -c "chown -hR .* $W/out" "$W/uebernommen")" = 2 ]; then echo "ok    taken over before each new attempt"
+else echo "FAIL  taken over $(wc -l < "$W/uebernommen") times instead of twice"; schlecht=1; fi
+unset -f rm sleep find sudo
 
 # what a protocol says: a failed download, and the same words about the system under test
 while IFS=$'\t' read -r erwartet zeile; do

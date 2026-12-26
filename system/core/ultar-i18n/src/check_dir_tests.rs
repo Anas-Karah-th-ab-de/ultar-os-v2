@@ -105,7 +105,11 @@ fn a_word_the_system_does_not_use_is_a_finding_in_german_only() {
     };
     for (de, word, instead) in [
         ("a = Wählen Sie eine Datei\n", "Sie", "du"),
-        ("a = Frag einen Administrator\n", "Administrator", "Verwalter"),
+        (
+            "a = Frag einen Administrator\n",
+            "Administrator",
+            "Verwalter",
+        ),
     ] {
         let report = texts(de, "a = Choose a file\n");
         assert_eq!(report.problems.len(), 1);

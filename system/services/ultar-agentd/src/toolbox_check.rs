@@ -79,7 +79,9 @@ pub(crate) fn no_setting(panels: &[PanelInfo], key: &str, value: &str) -> String
                 keys"
             .to_owned();
     }
-    let near = near.iter().map(|(_, i)| format!("{} [{}]", i.key, accepted(&i.kind)));
+    let near = near
+        .iter()
+        .map(|(_, i)| format!("{} [{}]", i.key, accepted(&i.kind)));
     let near = near.collect::<Vec<_>>().join(", ");
     format!("no such setting; nothing was changed; settings with a name like it: {near}")
 }
@@ -204,8 +206,11 @@ impl BusTools<'_> {
             Err((_, why)) if why == AWAY => None,
             meant => meant.map_err(|(_, why)| why)?,
         };
-        let (runs, named) = device.as_ref().map_or((&call, &call), |d| (&d.call, &d.shown));
-        self.refused_before_dialog(tool, runs).map_err(|(_, why)| why)?;
+        let (runs, named) = device
+            .as_ref()
+            .map_or((&call, &call), |d| (&d.call, &d.shown));
+        self.refused_before_dialog(tool, runs)
+            .map_err(|(_, why)| why)?;
         let subject = self.subject(tool, named);
         Ok((call, subject))
     }
