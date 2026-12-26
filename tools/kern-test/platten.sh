@@ -182,7 +182,7 @@ sagt zwei "^ultar /media/nvme[^ ]+-819200 exfat ro" "what another one made is on
 sagt zwei "^PLATTEN: person /media/nvme[^ ]+-2048 sechs Ok" "a person writes on the first"
 sagt zwei "^PLATTEN: person /media/nvme[^ ]+-819200 acht Err" "and not on the second"
 sagt zwei "^PLATTEN: entsperren usb[^ ]+ falsch Err\(Password\)" "a wrong password opens nothing"
-sagt zwei "^PLATTEN: entsperren usb[^ ]+ $WORT Ok\(\(\)\)" "the right one opens the stick after the restart"
+sagt zwei "^PLATTEN: entsperren usb[^ ]+ $WORT Ok\(\"Geheim\"\)" "the right one opens the stick after the restart, and it has its name"
 sagt zwei "^fuenf" "and the file from before is there"
 sagt zwei "^PLATTEN: loeschen nvme[^ ]+ bloecke Ok\(Done\)" "the NVMe disk erases itself"
 sagt zwei "^PLATTEN: loeschen [^ ]+ ueberschreiben Ok\(Done\)" "the ATA disk is overwritten"

@@ -360,7 +360,7 @@ klick Mit Kennwort verschlüsseln
 foto frage
 ort knopf =Abbrechen
 klick Formatieren ~knopf
-# (die Tabulatortaste geht erst auf das Auge im ersten Feld, und was man dann tippt, landet wieder darin)
+# (geklickt: Bis zum 26.12.2026 ging die Tabulatortaste erst auf das Auge im ersten Feld, und was man dann tippte, landete wieder darin)
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
 klick Kennwort wiederholen @0,30
