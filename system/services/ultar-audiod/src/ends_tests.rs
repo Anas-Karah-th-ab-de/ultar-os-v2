@@ -149,6 +149,7 @@ fn a_side_follows_the_end_that_is_wanted() {
         socket: "kopfhoerer".into(),
         plugged,
         used,
+        empty: None,
     };
     let (own, socket) = (
         ends(Some(true), (true, false)),
@@ -175,4 +176,38 @@ fn a_change_is_noticed_once_and_not_asked_for_all_the_time() {
     assert!(!f.moved(start + FOLLOW / 2), "too early");
     assert!(f.moved(start + FOLLOW));
     assert!(!f.moved(start + FOLLOW * 2), "no news");
+}
+
+/// A small computer without speakers: its socket, and a monitor that comes and goes.
+#[test]
+fn a_monitor_that_comes_or_goes_is_noticed_as_fast() {
+    const MONITOR: &str = "[pcm-bild]\nspielt=ja\nausgang=displayport\n";
+    let b = Bench::new("follower-monitor");
+    let at = |card: &str, monitor: &str| {
+        b.nodes(&[format!("ausgang=kopfhoerer\n{card}"), monitor.into()])
+    };
+    let mut now = Instant::now();
+    let mut moved = |f: &mut Follower, after: Duration| {
+        now += after;
+        f.moved(now)
+    };
+    let (empty, plugged) = ("ausgang-leer=ja\n", "ausgang-leer=nein\n");
+    let mut f = Follower::new(at(empty, ""));
+    assert!(!moved(&mut f, FOLLOW), "the first look");
+    for (card, monitor, what) in [
+        (empty, MONITOR, "it came"),
+        (plugged, MONITOR, "headphones"),
+        (plugged, "", "it went"),
+    ] {
+        at(card, monitor);
+        assert!(moved(&mut f, FOLLOW), "{what}");
+        assert!(!moved(&mut f, FOLLOW), "no news");
+    }
+    // a card that tells nothing: a monitor is noticed no later than by the service, its end at once
+    let mut f = Follower::new(at("", ""));
+    assert!(!moved(&mut f, FOLLOW));
+    at("", MONITOR);
+    assert!(!moved(&mut f, FOLLOW) && moved(&mut f, TICK));
+    at("", "");
+    assert!(moved(&mut f, FOLLOW));
 }

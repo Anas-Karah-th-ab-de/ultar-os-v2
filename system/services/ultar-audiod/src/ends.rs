@@ -3,15 +3,18 @@
 //! follows what is plugged in; it uses the other end when somebody chooses that
 //! (`/dev/ultar/pcm-weg`), until something is plugged in or pulled out. What was chosen before that
 //! is over then, here as well. Calls and apps are given the card, whichever end is in use.
+//!
+//! [`Follower`]: what decides where the sound goes is looked at more often while something plays –
+//! what is plugged in, and whether a monitor plays, which comes and goes with its picture.
 
-use crate::cards::{NodeCard, Nodes, BUILT_IN_NODE};
+use crate::cards::{NodeCard, Nodes, BUILT_IN_NODE, DISPLAY_NODE};
 use crate::nodecards::BUILT_IN;
 use crate::service::{AudioService, TICK};
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{card_of, AudioOutcome};
-use ultar_hal_linux::sound::node::Ends;
+use ultar_hal_linux::sound::node::{Described, Ends};
 use ultar_svckit::Bus;
 
 /// The kernel's switch between the ends, beside the card's node: two letters, for what plays and
@@ -20,8 +23,8 @@ const SWITCH: &str = "pcm-weg";
 /// Longest time the card's driver may take to follow a choice, and how often it is looked at.
 const PATIENCE: Duration = Duration::from_millis(500);
 const LOOK: Duration = Duration::from_millis(5);
-/// How often the sound server looks where the card plays while there is something to play: a volume
-/// that was right for the speakers is not for the ears.
+/// How often the sound server looks where the sound goes while there is something to play: a volume
+/// that was right for the speakers is not for the ears, and music goes on where somebody hears it.
 const FOLLOW: Duration = Duration::from_millis(100);
 
 /// What is to play and what to hear: ids; empty: what is plugged in decides, `None`: as it is.
@@ -38,14 +41,13 @@ fn follows(ends: &Ends, id: Option<&str>) -> bool {
     ends.used == wanted
 }
 
-impl Nodes {
-    /// The ends of the built-in card, out and in.
-    fn ends(&self) -> [Ends; 2] {
-        let mut said = self.described().into_iter();
-        let card = said.find(|d| d.node == BUILT_IN_NODE);
-        card.map(|d| d.ends).unwrap_or_default()
-    }
+/// The ends of the built-in card, out and in.
+fn ends(said: &[Described]) -> [Ends; 2] {
+    let card = said.iter().find(|d| d.node == BUILT_IN_NODE);
+    card.map(|d| d.ends.clone()).unwrap_or_default()
+}
 
+impl Nodes {
     /// Tells the card's driver; `false`: there is no such switch.
     fn tell(&self, wish: Wish<'_>) -> bool {
         let letters = wish.map(|id| match id {
@@ -62,7 +64,7 @@ impl Nodes {
     /// The built-in card plays and hears as `wish` says from now on. `false`: it does not.
     fn turn(&self, wish: Wish<'_>) -> bool {
         let done = || {
-            let ends = self.ends();
+            let ends = ends(&self.described());
             ends.iter().zip(wish).all(|(e, id)| follows(e, id))
         };
         if done() {
@@ -87,10 +89,11 @@ pub(crate) fn in_use(cards: &[NodeCard], id: &str, side: usize) -> String {
     cards.iter().find(same).map_or(id, |c| &c.id).to_owned()
 }
 
-/// Looks on the sound server's own thread whether the built-in card plays elsewhere than before.
+/// Looks on the sound server's own thread whether the sound belongs elsewhere than before.
 pub(crate) struct Follower {
     nodes: Nodes,
-    seen: Option<[Ends; 2]>,
+    /// The ends of the built-in card, and whether a monitor plays.
+    seen: Option<([Ends; 2], bool)>,
     next: Instant,
 }
 
@@ -103,17 +106,20 @@ impl Follower {
         }
     }
 
-    /// Something was plugged in or pulled out since the last look.
+    /// Something was plugged in or pulled out since the last look, or a monitor came or went.
     pub(crate) fn moved(&mut self, now: Instant) -> bool {
         if now < self.next {
             return false;
         }
-        let ends = self.nodes.ends();
-        // (a card without a socket is asked again in case another one took its place)
-        let socket = ends.iter().any(|e| !e.fixed.is_empty());
-        self.next = now + if socket { FOLLOW } else { TICK };
-        let before = self.seen.replace(ends.clone());
-        before.is_some_and(|b| b != ends)
+        let said = self.nodes.described();
+        let monitor = said.iter().any(|d| d.node == DISPLAY_NODE);
+        let seen = (ends(&said), monitor);
+        // (what can tell nothing of all that is asked again in case something else took its place)
+        let tells = |e: &Ends| !e.fixed.is_empty() || e.empty.is_some();
+        let soon = monitor || seen.0.iter().any(tells);
+        self.next = now + if soon { FOLLOW } else { TICK };
+        let before = self.seen.replace(seen.clone());
+        before.is_some_and(|b| b != seen)
     }
 }
 

@@ -9,6 +9,9 @@
 //!
 //! The built-in card is two while something is in its socket: its speakers and its microphone
 //! (`card0`), and what is plugged in (`card0-buchse`; [`crate::ends`], OFFEN-PLAN 4.25).
+//!
+//! The first card plays where nobody chose any ([`Nodes::cards`]): the built-in one, but a monitor
+//! while nobody would hear that (OFFEN-PLAN 4.12).
 
 use crate::nodecards::{BUILT_IN, DISPLAY};
 use std::path::{Path, PathBuf};
@@ -17,7 +20,7 @@ use ultar_hal_linux::sound::node::{self, Described, Ends};
 
 /// Node of the built-in card and of a monitor's speakers.
 pub(crate) const BUILT_IN_NODE: &str = "pcm";
-const DISPLAY_NODE: &str = "pcm-bild";
+pub(crate) const DISPLAY_NODE: &str = "pcm-bild";
 /// Most cards listed.
 const MAX_CARDS: usize = 16;
 /// Longest place in an id.
@@ -208,8 +211,9 @@ impl Nodes {
         Nodes { report, ..self }
     }
 
-    /// The cards that are there: the built-in one, a monitor, those on USB by their numbers,
-    /// first the ones that play.
+    /// The cards that are there, first the one that plays where nobody chose any: the built-in one,
+    /// or a monitor while nobody hears that – it has no speakers, and nothing is plugged in. Behind
+    /// both those on USB by their numbers, first the ones that play.
     pub fn cards(&self) -> Vec<NodeCard> {
         let dir = self.node.parent().and_then(|d| std::fs::read_dir(d).ok());
         let names = dir.into_iter().flatten().flatten();
@@ -218,10 +222,13 @@ impl Nodes {
             .filter(|n| usb_number(n).is_some() || n == DISPLAY_NODE)
             .collect();
         names.sort_by_key(|n| (n != DISPLAY_NODE, !n.starts_with("pcm"), n.clone()));
-        if self.node.exists() {
-            names.insert(0, BUILT_IN_NODE.to_owned());
-        }
         let said = self.described();
+        if self.node.exists() {
+            let card = said.iter().find(|d| d.node == BUILT_IN_NODE);
+            let unheard = card.is_some_and(|d| d.ends[0].empty == Some(true));
+            let monitor = names.first().is_some_and(|n| n == DISPLAY_NODE);
+            names.insert(usize::from(unheard && monitor), BUILT_IN_NODE.to_owned());
+        }
         let cards = names.iter().flat_map(|n| cards_of(n, &said));
         let mut cards: Vec<NodeCard> = cards.take(MAX_CARDS).collect();
         let read: Vec<DeviceName> = cards.iter().map(NodeCard::name).collect();

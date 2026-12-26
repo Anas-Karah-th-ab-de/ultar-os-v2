@@ -2,7 +2,8 @@
 //! the built-in card as files – its node, its switch, the kernel's report –, a stand-in for the
 //! card's driver, Settings as the caller and a music player. Headphones take the sound over while
 //! it plays, with a volume of their own; what somebody chose holds until something is plugged in
-//! or pulled out, and across a restart.
+//! or pulled out, and across a restart. And a computer without speakers (OFFEN-PLAN 4.12): its
+//! monitor plays while nothing is plugged in, and comes and goes with its picture.
 
 use std::fs::OpenOptions;
 use std::io::Read;
@@ -48,12 +49,47 @@ struct Card {
     plugged: [bool; 2],
     /// `1`: what is built in, `2`: the socket, else what is plugged in decides.
     wish: [u8; 2],
+    /// It has sockets only, one for each side.
+    bare: bool,
+    /// A monitor beside it plays.
+    monitor: bool,
+}
+
+/// A computer without speakers.
+const BARE: Card = Card {
+    plugged: [false; 2],
+    wish: [0; 2],
+    bare: true,
+    monitor: false,
+};
+
+fn word(yes: bool) -> &'static str {
+    if yes {
+        "ja"
+    } else {
+        "nein"
+    }
 }
 
 impl Card {
     fn report(self) -> String {
-        let word = |yes| if yes { "ja" } else { "nein" };
-        let mut said = "[pcm]\nspielt=ja\nnimmt_auf=ja\n".to_owned();
+        let own = "[pcm]\nspielt=ja\nnimmt_auf=ja\n";
+        let sides = if self.bare {
+            let empty = word(!self.plugged[0]);
+            format!("ausgang=kopfhoerer\neingang=mikrofon-buchse\nausgang-leer={empty}\n")
+        } else {
+            self.sides()
+        };
+        let monitor = if self.monitor {
+            "[pcm-bild]\nspielt=ja\nnimmt_auf=nein\nausgang=displayport\nname=VX3218\n"
+        } else {
+            ""
+        };
+        [own, &sides, monitor].concat()
+    }
+
+    fn sides(self) -> String {
+        let mut said = String::new();
         let sides = [
             ("ausgang", "lautsprecher", "kopfhoerer"),
             ("eingang", "mikrofon", "mikrofon-buchse"),
@@ -98,12 +134,12 @@ fn write_report(dir: &std::path::Path, card: Card) {
 }
 
 impl Driver {
-    fn start(dir: PathBuf) -> Driver {
-        write_report(&dir, Card::default());
+    fn start(dir: PathBuf, card: Card) -> Driver {
+        write_report(&dir, card);
         std::fs::write(dir.join("pcm-weg"), b"").unwrap();
         let mut driver = Driver {
             dir: dir.clone(),
-            card: Arc::default(),
+            card: Arc::new(Mutex::new(card)),
             told: Arc::default(),
             follows: Arc::new(AtomicBool::new(true)),
             stop: Arc::default(),
@@ -151,6 +187,19 @@ impl Driver {
         write_report(&self.dir, *card);
     }
 
+    /// The monitor has a picture and plays, or its cable is pulled.
+    fn monitor(&self, there: bool) {
+        let node = self.dir.join("pcm-bild");
+        if there {
+            std::fs::write(node, b"").unwrap();
+        } else {
+            std::fs::remove_file(node).unwrap();
+        }
+        let mut card = self.card.lock().unwrap();
+        card.monitor = there;
+        write_report(&self.dir, *card);
+    }
+
     /// The machine was started anew: it knows of no choice.
     fn anew(&self) {
         let mut card = self.card.lock().unwrap();
@@ -181,6 +230,10 @@ struct Bench {
 
 impl Bench {
     fn start(tag: &str) -> Bench {
+        Bench::with(tag, Card::default())
+    }
+
+    fn with(tag: &str, card: Card) -> Bench {
         let who = [
             "system.audiod",
             "system.settingsd",
@@ -191,7 +244,7 @@ impl Bench {
         let dir = world.subdir("snd");
         std::fs::write(dir.join("pcm"), b"").unwrap();
         let mut bench = Bench {
-            driver: Driver::start(dir),
+            driver: Driver::start(dir, card),
             world,
             daemon: None,
         };
@@ -305,6 +358,14 @@ impl Drop for Music {
     }
 }
 
+/// Waits until the level `v` is played to `node`: soon, not only when the service looks the next
+/// time.
+fn soon(node: &std::path::Path, v: i16, what: &str) {
+    let start = std::time::Instant::now();
+    assert!(wait_until(WAIT, || level(node, v)), "{what}: {v}");
+    assert!(start.elapsed() < Duration::from_secs(2), "{what}: late");
+}
+
 /// Whether the last sound in the file `node` has the level `v`.
 fn level(node: &std::path::Path, v: i16) -> bool {
     let bytes = std::fs::read(node).unwrap();
@@ -335,16 +396,8 @@ fn headphones_take_the_sound_over_with_their_own_volume() {
     std::fs::write(&node, b"").unwrap();
 
     b.driver.plug([true, false]);
-    let heard = std::time::Instant::now();
     // (70 percent, felt evenly: 0.49)
-    assert!(
-        wait_until(WAIT, || level(&same, 4_410)),
-        "the headphones' volume"
-    );
-    assert!(
-        heard.elapsed() < Duration::from_secs(2),
-        "not only at the next look"
-    );
+    soon(&same, 4_410, "the headphones' volume");
     b.plays(&["card0-buchse", "card0"]);
     let state = b.state();
     let said = (state.output.kind, state.volume_percent);
@@ -443,4 +496,79 @@ fn calls_are_given_the_card_whichever_end_is_in_use() {
     assert_eq!(b.choose("usb0"), AudioOutcome::Done);
     b.plays(&["usb0", "card0-buchse", "card0"]);
     assert_eq!(b.driver.told(), [""; 0]);
+}
+
+/// Which card plays without a choice, while music plays: the monitor until headphones are plugged in.
+#[test]
+fn a_monitor_plays_while_nobody_hears_the_computer() {
+    let b = Bench::with("ends-monitor", BARE);
+    b.plays(&["card0"]);
+    let (own, monitor) = (b.driver.dir.join("pcm"), b.driver.dir.join("pcm-bild"));
+    let music = Music::start(&b);
+    soon(&own, 4_410, "there is nothing else");
+    b.driver.monitor(true);
+    soon(&monitor, 4_410, "it came");
+    b.plays(&["bild", "card0"]);
+    let state = b.state();
+    let called = (state.output.kind, state.output.own.as_str());
+    assert_eq!(called, (DeviceKind::DisplayPort, "VX3218"));
+    b.hears(&["card0"], true);
+    assert_eq!(
+        b.ask(&SetVolume { percent: 100 }).outcome,
+        AudioOutcome::Done
+    );
+    soon(&monitor, 9_000, "its volume");
+
+    // (a card nobody plays to is emptied: what is in it then is new)
+    std::fs::write(&own, b"").unwrap();
+    b.driver.plug([true, false]);
+    soon(&own, 4_410, "headphones, with their volume");
+    b.plays(&["card0", "bild"]);
+    std::fs::write(&monitor, b"").unwrap();
+    b.driver.plug([false, false]);
+    soon(&monitor, 9_000, "they were pulled out");
+    // its cable is pulled, and plugged in again
+    std::fs::write(&own, b"").unwrap();
+    b.driver.monitor(false);
+    soon(&own, 4_410, "the picture went");
+    b.plays(&["card0"]);
+    b.driver.monitor(true);
+    soon(&monitor, 9_000, "it is back");
+    drop(music);
+}
+
+#[test]
+fn what_somebody_chose_goes_before_the_monitor() {
+    let mut b = Bench::with("ends-monitor-choice", BARE);
+    b.driver.monitor(true);
+    b.plays(&["bild", "card0"]);
+    assert_eq!(b.choose("card0"), AudioOutcome::Done);
+    b.plays(&["card0", "bild"]);
+    let music = Music::start(&b);
+    b.driver.monitor(false);
+    b.plays(&["card0"]);
+    b.driver.monitor(true);
+    b.plays(&["card0", "bild"]);
+    drop(music);
+    b.run();
+    b.plays(&["card0", "bild"]);
+    // the monitor itself: also with headphones in the socket, and again when it comes back
+    assert_eq!(b.choose("bild"), AudioOutcome::Done);
+    let music = Music::start(&b);
+    b.driver.plug([true, false]);
+    b.driver.monitor(false);
+    b.plays(&["card0"]);
+    b.driver.monitor(true);
+    b.plays(&["bild", "card0"]);
+    drop(music);
+    assert_eq!(b.driver.told(), [""; 0], "there is one way only");
+}
+
+#[test]
+fn speakers_of_its_own_play_beside_a_monitor() {
+    let b = Bench::start("ends-monitor-speakers");
+    b.driver.monitor(true);
+    b.plays(&["card0", "bild"]);
+    b.driver.plug([true, false]);
+    b.plays(&["card0-buchse", "card0", "bild"]);
 }

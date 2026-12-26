@@ -44,7 +44,8 @@ pub fn position(fd: impl AsFd) -> rustix::io::Result<Position> {
     })
 }
 
-/// One direction of the built-in card where it has a socket beside its speakers or its microphone.
+/// The ends of one direction of the built-in card, as far as it has more than one or can tell what
+/// is plugged in.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Ends {
     /// What is there without the socket (`lautsprecher`, `line-out`, `mikrofon`); empty: there is
@@ -57,6 +58,9 @@ pub struct Ends {
     /// The one without the socket is in use, the socket is (both: nobody knows what is plugged in,
     /// and nobody chose).
     pub used: (bool, bool),
+    /// Nobody hears the card: it has no speakers of its own, and nothing is in any of its sockets.
+    /// `None`: it has some, or cannot tell.
+    pub empty: Option<bool>,
 }
 
 /// A sound node as the kernel describes it.
@@ -100,17 +104,17 @@ pub fn described(path: &Path) -> Vec<Described> {
 impl Ends {
     /// Takes `value` for what follows the side's name in the report.
     fn take(&mut self, what: &str, value: &str) {
+        let yes = match value {
+            "ja" => Some(true),
+            "nein" => Some(false),
+            _ => None,
+        };
         match what {
             "fest" => value.clone_into(&mut self.fixed),
             "buchse" => value.clone_into(&mut self.socket),
-            "steckt" => {
-                self.plugged = match value {
-                    "ja" => Some(true),
-                    "nein" => Some(false),
-                    _ => None,
-                }
-            }
+            "steckt" => self.plugged = yes,
             "nutzt" => self.used = (value != "buchse", value != "fest"),
+            "leer" => self.empty = yes,
             _ => {}
         }
     }
@@ -202,6 +206,7 @@ mod tests {
             socket: socket.into(),
             plugged,
             used,
+            empty: None,
         };
         let out = ends("lautsprecher", "kopfhoerer", Some(true), (false, true));
         let inn = ends("mikrofon", "mikrofon-buchse", Some(false), (true, false));
