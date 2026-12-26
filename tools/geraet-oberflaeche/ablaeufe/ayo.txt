@@ -3,7 +3,7 @@
 # Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen. Das kleine Modell der VM
 # wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
 # Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
-# Einzeln gehen (mit „vor“ davor und „weg“ danach): 5.10, 5.3b-v, 5.3c-n (Internet), 5.14b (30 GB frei), 5.2a-c (nur mit einem Bild-Modell) und
+# Jeder Abschnitt geht auch einzeln, mit „vor“ davor und „weg“ danach (die Dateien von „dateien“ holt er sich dann selbst): so vor allem 5.10, 5.3b-v, 5.3c-n (Internet), 5.14b (30 GB frei), 5.2a-c (nur mit einem Bild-Modell) und
 # 11.21 (Code-Werkstatt im Abbild, bis zu einer Stunde). Sie stellen ihre Schalter selbst und räumen hinter sich auf, auch nach einem Abbruch (`zuletzt`).
 == vor Anmelden, Schalter, Prüfskripte
 anmelden
@@ -59,12 +59,14 @@ frage Welches Datum haben wir heute in einer Woche?
 foto datum
 helfer? ^antwort agent\.says .*(^|\D)0?{woche}(\D|$)
 == 5.3c Betrag und Seite aus einer Rechnung, mit Quelle
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?
 foto antwort
 helfer? tool=(file_read|file_search|find_documents) .*outcome=done
 helfer? ^antwort .*129,50
 helfer? ^antwort \S*_sources .*rechnung-mai
 == 5.3c-b Das Dokument zu einer Person finden
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage In welchem meiner Dokumente geht es um Frau Weber?
 foto antwort
 helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
@@ -84,6 +86,7 @@ helfer? ^antwort \S*_sources .*https://
 helfer? ^antwort .*1\.?141
 root? ^gleich$ :: find /data -name settings.tsv -path '*ultar-web*' -exec cat {} + 2>/dev/null | grep '^tor' | cmp -s - /tmp/tor-vorher && echo gleich
 == 5.9 Eine Zelle schreiben: eine Frage mit genauem Inhalt, kein Kennwort
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.
 warte =Erlauben :: 60
 da D5 = 42
@@ -98,6 +101,7 @@ helfer? ^antwort agent
 helfer? tool=(sheet_write|office_change) .*outcome=done
 root? OK +5\.9 ausgaben.xlsx: 42\b :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
@@ -105,6 +109,7 @@ helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
 helfer? ^antwort agent\.(says.*(„|"|“|\*)|tells\.no_sheet .*)Ausgaben
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.
 warte =Erlauben :: 60
 da Grüße aus Ultar
@@ -193,11 +198,13 @@ root? light :: usettings get appearance.theme
 root? ^weg$ :: ls /data/ultar/agentd/people/*/flows/hell.stuck 2>/dev/null || echo weg
 foto hell
 == 5.12 An ein Handy schicken, das es nicht gibt
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Schick helferbrief.docx an mein Handy.
 foto antwort
 helfer! tool=send_file .*outcome=done
 helfer? ^antwort .*(gekoppelt|kein|nicht|no_devices)
 == 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 frage Prüf meine Anwendung http://127.0.0.1:8095
 warte =Bestätigen :: 60
 da 8095
@@ -310,6 +317,7 @@ helfer? tool=see_screen .*outcome=done
 helfer? ^antwort .*[Kk]reis
 helfer? ^antwort .*([Qq]uadrat|[Vv]iereck)
 == 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
+root! [ -e /data/ultar/areas/documents/helferbrief.docx ] || sh /data/ultar/entwickler-heim/hd.sh vorher
 app files files://documents
 warte helferbrief.docx :: 25
 doppelklick helferbrief.docx

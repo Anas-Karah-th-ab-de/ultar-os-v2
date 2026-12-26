@@ -230,7 +230,8 @@ mod tests {
         let mut new = talk(9);
         new.go_on(&old, false);
         assert_eq!(at(&new), end);
-        old.set_scroll_offset(list(&old), 40.0).unwrap();
+        let up = list(&old);
+        old.set_scroll_offset(up, 40.0).unwrap();
         let mut new = talk(9);
         new.go_on(&old, false);
         assert_eq!(at(&new), 40.0, "what comes does not pull it down");
