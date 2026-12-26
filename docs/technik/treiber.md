@@ -97,8 +97,8 @@ Vor jeder Karte hält `ultar-audiod` so viel Ton bereit, dass keine Lücke entst
 40 ms über das hinaus, was schon als Paket unterwegs ist; eine Karte, die trotzdem leer lief, bekommt mehr, bis 150 ms. Die Fäden eines Programms
 wechseln sich im Kern ab. Deshalb fragt der Dienst für Antworten höchstens zweimal je Sekunde nach den Karten, und die Seite Einstellungen › Ton fragt
 ihrerseits nicht öfter: Beides zusammen hielt den Tonfaden so oft auf, dass an einem USB-Headset zwei Drittel der Musik Stille waren (N-166, G1,
-25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät misst `ton.txt` nach jedem Umzug; mit der Behebung
-ist es dort noch nicht gelaufen.
+25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät war das Headset nach dem
+Umzug nicht mehr still (26.12.2026); die Messung über zehn Sekunden (`ton.txt`) steht aus.
 
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
@@ -112,8 +112,9 @@ Manche USB-Karten kommen stumm oder ohne Verstärkung an; Linux stellt das von a
 Anstecken (`drivers/kernel/uac`, `units.rs`): Stummschaltung aus, das Mikrofon auf die Mitte seiner Verstärkung, höchstens 20 dB. Eine Ausgabe behält
 ihre Lautstärke, außer sie steht ganz unten. Später fasst er die Regler nicht mehr an: Ein Knopf am Headset bewegt dieselben, und was die Person dort
 stellt, bleibt. Die automatische Verstärkung bleibt, wie das Gerät sie hat. Beleg: QEMU/KVM mit einem nachgebauten stummen Mikrofon, beide Treiber
-(`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026. Am Gerät offen: Das eingebaute Mikrofon des G1 lieferte am 25.12.2026 nur Nullen,
-vermutlich deshalb; mit dieser Fassung ist es noch nicht gemessen.
+(`TEILE=mikrofon tools/kern-test/usb-treiber.sh`), 25.12.2026. Am Gerät half das nicht: Das eingebaute Mikrofon des G1 (1d6b:a4a7)
+lieferte am 26.12.2026 auch mit aufgehobener Stummschaltung und 3002 fehlerfreien Übertragungen nur Nullen (OFFEN-PLAN 4.1a). Ob es unter Linux
+etwas liefert, wird gegengeprüft.
 
 ## WLAN (Intel BE200)
 
@@ -173,8 +174,8 @@ was ihn geweckt hat; sonst begänne eine Suche in der Vergangenheit und wäre gl
 
 Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus heißt, er setzt den Controller zurück und schließt ihn.
 Beleg für Ruhe und Schalter: Ultar-Kern in QEMU/KVM mit nachgebautem Controller (`bt-e2e.sh`), 25.12.2026: 11 Weckungen in 20 s Ruhe, ein Dienst
-vom Nachmittag 433; aus (der Knoten ist frei) und wieder an. Am Gerät wachte jener Dienst am 25.12.2026 1324-mal in 60 s auf; mit der Behebung
-ist es dort nicht gemessen (OFFEN-PLAN 4.2b).
+vom Nachmittag 433; aus (der Knoten ist frei) und wieder an. Am Gerät wachte jener Dienst am 25.12.2026 1324-mal in 60 s auf,
+mit der Behebung am 26.12.2026 noch 16-mal.
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
@@ -214,7 +215,8 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Ab Werk laufen nur Netzkarten als Prozess. Für jede weitere Klasse fehlt der Lauf am Gerät | OFFEN-PLAN 7.24 |
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
 | Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
-| Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
+| Die Kopie eines Bildes durch die Grafikeinheit und der Ton am Bildschirm scheiterten am Gerät (26.12.2026). Beides ist berichtigt, bleibt ab Werk aus und ist dort nicht wiederholt | OFFEN-PLAN 4.5a, 4.12 |
+| Abmelden und wieder anmelden ging am Gerät für KI-Einheit, USB4 und WLAN, je zehn Runden (26.12.2026). Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
 | Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
