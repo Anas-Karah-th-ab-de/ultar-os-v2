@@ -41,5 +41,7 @@ if grep -aq "SVC: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "kernel p
   echo "ok    SVC: ALLES OK (display and account services, every service ended with code 0)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^SVC" "$LOG"; fi
 else
-  echo "FAIL  SVC"; grep -aE "SVC|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  SVC"; grep -aE "SVC|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi
