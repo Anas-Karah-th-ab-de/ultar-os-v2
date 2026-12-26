@@ -19,8 +19,10 @@ const SIDE: f32 = 110.0 * Space::S4.points();
 /// Longest name of a disk that can be typed.
 const MAX_NAME: usize = 128;
 
-/// What is written anew, what stays and what holds afterwards: key, icon, badge.
-const PARTS: [(&str, IconId, Option<(Tone, IconId)>); 3] = [
+/// A line about a repair: its key, its icon and, where it has one, its badge.
+type Part = (&'static str, IconId, Option<(Tone, IconId)>);
+/// What is written anew, what stays and what holds afterwards.
+const PARTS: [Part; 3] = [
     ("new", IconId::Update, Some((Tone::Info, IconId::Update))),
     ("kept", IconId::Secure, Some((Tone::Success, IconId::Check))),
     ("after", IconId::Info, None),
@@ -64,7 +66,7 @@ pub(super) fn side(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
 fn line(
     cx: &mut Cx<'_>,
     card: NodeId,
-    (name, icon, badge): &(&str, IconId, Option<(Tone, IconId)>),
+    (name, icon, badge): &Part,
     last: bool,
 ) -> Result<(), UiError> {
     let flex = Flex::row()

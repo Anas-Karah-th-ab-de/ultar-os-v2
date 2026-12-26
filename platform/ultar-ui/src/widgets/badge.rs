@@ -7,7 +7,6 @@ use crate::icon::{IconId, QuarterTurns};
 use crate::paint::{Painter, TextSpec};
 use crate::text::{FontRole, TextAlign, Weight};
 use crate::tokens::{size, ColorRole, Radius, Space, TypeSize};
-use ultar_i18n::Direction;
 
 /// A badge. Its tone is carried by the optional icon and by its text, not by colour alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,7 +42,8 @@ impl Badge {
     }
 
     /// The key or keys `keys` as they are printed on the keyboard (board SettingsScreenReader): in
-    /// the font of code, from left to right in every language, in the edge of a control.
+    /// the font of code and the edge of a control; as data they run from left to right in every
+    /// language.
     pub fn key_cap(keys: &str) -> Badge {
         Badge {
             key: true,
@@ -112,7 +112,7 @@ impl Badge {
         let (edge, ink) = (p.color(ColorRole::ControlBorder), p.color(ColorRole::Text));
         p.stroke(rect, Some(Radius::Control), p.hairline(), edge);
         let text = self.label.resolve(cx.tr);
-        let layout = p.layout_directed(&text, KEY_TEXT, None, Direction::Ltr);
+        let layout = p.layout(&text, KEY_TEXT, None);
         let height = layout.height / p.env().scale;
         let at = style::centered(rect, Size::new(rect.w, height));
         p.text(&layout, at, TextAlign::Center, ink);
