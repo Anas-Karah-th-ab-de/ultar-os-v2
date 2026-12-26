@@ -9,7 +9,7 @@ use super::{DialogClick, Dialogs};
 use ultar_bus::messages::auth::{Method, MAX_SECRET};
 use ultar_bus::messages::sysdialog::{AskOwner, Authenticate, Doubt};
 use ultar_bus::Text as BusText;
-use ultar_dialog_core::shown::asked;
+use ultar_dialog_core::shown::{asked, Drives};
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{ButtonVariant, Label, TextField};
@@ -18,7 +18,11 @@ use ultar_ui::widgets::{ButtonVariant, Label, TextField};
 pub fn auth(b: &mut Sheet<'_>, d: &Dialogs, a: &Authenticate, now: u64) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let say = |text: &BusText| said(text, &tr);
-    let action = say(&asked(a, &say));
+    let drives = Drives {
+        told: &d.drives,
+        tr: &tr,
+    };
+    let action = say(&asked(a, drives, &say));
     let app = asker(&a.app_name, &tr);
     let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);

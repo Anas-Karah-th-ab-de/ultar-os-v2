@@ -8,6 +8,7 @@ use super::Dialogs;
 use crate::view::{Target, View};
 use ultar_bus::messages::auth::{Method, MAX_SECRET};
 use ultar_bus::messages::sysdialog::{AskOwner, Authenticate, Doubt};
+use ultar_dialog_core::shown::{asked, Drives};
 use ultar_i18n::Translator;
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::tokens::Space;
@@ -22,7 +23,8 @@ pub(super) fn auth(
     tr: &Translator,
 ) -> Result<NodeId, UiError> {
     let say = |text: &ultar_bus::Text| said(text, tr);
-    let action = say(&ultar_dialog_core::shown::asked(a, &say));
+    let told = &d.drives;
+    let action = say(&asked(a, Drives { told, tr }, &say));
     let app = asker_name(&a.app_name, tr);
     let text = Label::key_with("dialog.auth.text", &[("app", &app), ("action", &action)]);
     texts(view, Label::key("dialog.auth.title"), text)?;

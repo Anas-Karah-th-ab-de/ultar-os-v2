@@ -72,13 +72,15 @@ pub fn size_text(bytes: u64) -> String {
     format!("{}.{} GB", tenths / 10, tenths % 10)
 }
 
-/// The name of the drive a pack lies on (the folder below the mount points), or the server's.
-pub fn drive_of(found: &Found) -> String {
+/// Where a pack comes from: the server by its name, or the drive by its folder below the mount
+/// points. That one has the kernel's name (`usb0-2048`); the dialog says what the drive is called.
+pub fn origin(found: &Found) -> (&'static str, String) {
     if let Some(server) = found.server.as_deref().and_then(Server::new) {
-        return server.host().to_owned();
+        return ("server", server.host().to_owned());
     }
-    let drive = found.dir.parent().and_then(|d| d.file_name());
-    drive.map_or_else(|| "USB".to_owned(), |d| d.to_string_lossy().into_owned())
+    let folder = found.dir.parent().and_then(|d| d.file_name());
+    let folder = folder.map(|name| name.to_string_lossy().into_owned());
+    ("drive", folder.unwrap_or_default())
 }
 
 /// What the administrator confirms: pack (by its name in `lang`), size, licence, drive – shown
@@ -86,13 +88,14 @@ pub fn drive_of(found: &Found) -> String {
 pub fn subject(found: &Found, lang: &str) -> ActionSubject {
     let m = &found.manifest;
     let pack = packs::pack_of(m, ultar_modelpack::Fit::Addition, false);
+    let (whence, name) = origin(found);
     ActionSubject::new(
         CONFIRM_INSTALL,
         &[
             ("name", pack.name_in(lang)),
             ("size", &size_text(pack.size)),
             ("licence", &pack.licence),
-            ("drive", &drive_of(found)),
+            (whence, &name),
         ],
     )
 }

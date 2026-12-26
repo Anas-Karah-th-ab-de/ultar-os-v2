@@ -45,6 +45,9 @@ schemes     = ["store"]
 # rules; the window goes by the device's time zone) to install available app updates by
 # itself, and reads net.state to know whether the connection is metered. Exactly those
 # settings, nothing else.
+# It reads what the drives are called (volumes.state): the page "Offline sources" names a stick
+# as every other app does, and leaves out the partitions a computer starts from. It calls
+# nothing of the drive service.
 # Its background service (`ultar-store --service`) uses the same rule, reads updates.notify
 # and posts the update notification with the rights every app has (notify.post,
 # notify.take_invoked, topic notify.invoked: rule app.* above).
@@ -81,7 +84,7 @@ bus         = [
     "foreign.runtime_state",   # which runtime components are installed
     "foreign.runtime_update",  # hand a downloaded component to the service
                "offers:store", "hears:settings.changed", "hears:net.state", "hears:foreign.progress",
-               "hears:launcher.progress"]
+               "hears:launcher.progress", "hears:volumes.state"]
 # app:data – the saved error report and the verified catalogue cache;
 # downloads – the two files of a runtime component, where the service `foreign` looks for them;
 # removable – a stick with a signed catalogue (the page "Offline sources"), read-only

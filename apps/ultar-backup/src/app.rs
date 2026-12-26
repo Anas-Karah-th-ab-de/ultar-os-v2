@@ -247,9 +247,9 @@ impl BackupApp {
 
     /// The areas that are backed up.
     fn chosen_areas(&self) -> impl Iterator<Item = &'static str> + '_ {
-        let left_out = |a: &&str| self.seen.kept.skipped.iter().any(|s| s == a);
+        let skipped = |a: &&str| self.seen.kept.skipped.iter().any(|s| s == a);
         let areas = self.places.areas().into_iter();
-        areas.filter(move |a| !left_out(a))
+        areas.filter(move |a| !skipped(a))
     }
 
     /// What the chosen areas need where `offer` has too little room.

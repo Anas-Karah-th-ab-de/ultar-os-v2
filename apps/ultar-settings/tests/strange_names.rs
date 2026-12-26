@@ -101,9 +101,9 @@ fn headset_and_cards(world: &Shared, name: &str) {
 fn a_chosen_folder_hides_nothing() {
     let tr = ultar_settings::i18n::translator(Lang::De, None);
     let place = |name: &str| format!("/data/ultar/areas/documents/{name}");
-    let shown = place_text(&place("Karte\u{202E}gpj"), &tr);
+    let shown = place_text(&place("Karte\u{202E}gpj"), &[], &tr);
     assert_eq!(shown, "Dokumente › Karte\u{FFFD}gpj");
-    assert_eq!(place_text(&place("صور"), &tr), "Dokumente › صور");
+    assert_eq!(place_text(&place("صور"), &[], &tr), "Dokumente › صور");
     let shown = inbox_text("files://documents/Karte%E2%80%AEgpj", &tr);
     assert_eq!(shown, "Dokumente › Karte\u{FFFD}gpj");
 }

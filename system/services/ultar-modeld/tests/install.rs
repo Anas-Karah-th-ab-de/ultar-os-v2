@@ -129,6 +129,26 @@ fn a_damaged_part_is_never_installed_and_the_job_says_why() {
     assert!(!tmp.path().join("models/llm/klein-b.gguf").exists());
 }
 
+/// The question before an installation says where the pack lies: on a drive, by its folder – the
+/// system's dialog puts the drive's name there (`ultar-dialog-core`, argument `drive`) –, or on
+/// the server, by the server's name.
+#[test]
+fn the_question_tells_a_drive_from_the_server() {
+    use ultar_modeld::service::subject;
+    let tmp = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[6u8; 32]);
+    let trusted = key_dir(tmp.path(), &key);
+    stick_pack(tmp.path(), &key, "klein-o", 1000);
+    let store = Store::new(tmp.path().join("models"));
+    let seen = look(&tmp.path().join("media"), &trusted, &store, &device(), &[]);
+    let mut found = seen.found[0].clone();
+    let whence = subject(&found, "en").args.pop().unwrap();
+    assert_eq!(whence, ("drive".to_owned(), "usb0-2048".to_owned()));
+    found.server = Some("https://modelle.example/".to_owned());
+    let whence = subject(&found, "en").args.pop().unwrap();
+    assert_eq!(whence, ("server".to_owned(), "modelle.example".to_owned()));
+}
+
 #[test]
 fn a_pack_signed_by_another_key_is_refused() {
     let tmp = tempfile::tempdir().unwrap();
