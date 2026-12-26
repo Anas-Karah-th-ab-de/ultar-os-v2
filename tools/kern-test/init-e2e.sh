@@ -34,5 +34,7 @@ if grep -a "\[filter\].*verweigert" "$LOG" | head -5 | grep . ; then echo "Syste
 if grep -q "INIT: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -qiE "kernel panic|PANIK" "$LOG" && ! grep -aq "\[filter\].*verweigert" "$LOG"; then
   echo "ok    INIT: ALLES OK (every service ended with code 0)"
 else
-  echo "FAIL  INIT"; grep -aE "INIT:|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  INIT"; grep -aE "INIT:|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi
