@@ -26,6 +26,7 @@ fn sees(a: &Device, desk: &str) -> Vec<String> {
         path: Vec::new(),
     };
     let shown = call(&a.files, &look).unwrap();
+    assert!(shown.ok, "the other device did not answer");
     let items = shown.listing.items.into_iter();
     items.map(|i| i.name).collect()
 }

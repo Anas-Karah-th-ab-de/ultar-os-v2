@@ -186,7 +186,6 @@ impl MeshService {
 
     /// Does what is left for the host: tell the shell, open an app, publish the state.
     pub(crate) fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
-        // first of all: before anybody sees a device paired anew, what it had is over
         self.tell_partings(bus);
         let mut changed = false;
         for effect in effects {
@@ -229,7 +228,7 @@ impl MeshService {
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
-        let now = self.runtime.node.state();
+        let now = self.shown_state();
         self.last.late = false;
         if self.last.state.as_ref() != Some(&now) {
             bus.retain(&now);

@@ -3,9 +3,11 @@
 //! did, the devices stay written down ([`crate::trust`]): a launcher that does not run just now, a
 //! full disk or a new start of this service lose none.
 
+use crate::node::Effect;
 use crate::service::MeshService;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::PeerGone;
+use ultar_bus::messages::mesh::MeshState;
 use ultar_svckit::Bus;
 
 /// How long the launcher gets to answer.
@@ -33,12 +35,26 @@ impl MeshService {
         };
         let _ = bus.later(move |client| {
             let heard = client.call(&gone, ANSWER).is_ok();
-            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| {
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.launcher.partings_at = (!heard).then(|| Instant::now() + AGAIN);
                 if heard {
                     service.runtime.node.trust.told(partings);
+                    service.host(vec![Effect::Changed], bus);
                 }
             })
         });
+    }
+
+    /// The mesh as others see it. A device paired anew shows as paired once what it had is over:
+    /// nobody can share anything new with it before, which would end with the old.
+    pub(crate) fn shown_state(&self) -> MeshState {
+        let mut state = self.runtime.node.state();
+        if self.has_partings() {
+            let (ended, _) = self.runtime.node.trust.ended();
+            for peer in &mut state.peers {
+                peer.paired &= !ended.contains(&peer.id);
+            }
+        }
+        state
     }
 }
