@@ -54,12 +54,14 @@ impl AgentService {
         self.kept.as_ref().map(|kept| kept.habits.clone())
     }
 
-    /// `assistant.suggest` has this value now; off deletes what was counted.
+    /// `assistant.suggest` has this value now; off deletes what was counted, and the pause
+    /// between two cards with it: switched on again it starts anew.
     pub(super) fn suggest_switched(&mut self, on: bool, bus: &Bus<'_, Self>) {
         self.suggest.on = on;
         if !on {
             self.take_suggestion_back(bus);
             self.habits().iter().for_each(Habits::clear);
+            self.suggest.next_look = 0;
         }
     }
 

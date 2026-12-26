@@ -67,7 +67,8 @@ pub fn workshop_prompt(limits: &Limits) -> String {
 fn prompt_for(limits: &Limits, workshop: bool) -> String {
     let mut text = String::from(
         "You are the helper of this device. You answer in the language the person wrote in \
-         (Arabic when unsure). You can only act through these tools:\n",
+         (Arabic when unsure): in German with du, never Sie, in Arabic to one person. \
+         You can only act through these tools:\n",
     );
     let open = |t: &&crate::tools::Tool| {
         let there = !limits.missing.contains(&t.name);
@@ -336,6 +337,22 @@ pub fn said_so_far(answer: &str) -> Option<String> {
     // (a surrogate pair of which only the first half is there is left out)
     let said = read(&rest[..end]).or_else(|| read(rest[..end].rsplit_once("\\u")?.0))?;
     (!said.trim().is_empty()).then_some(said)
+}
+
+/// The sentence that tells the person why the model did not answer (5.1e).
+pub(crate) fn trouble_key(trouble: Trouble) -> &'static str {
+    match trouble {
+        Trouble::Missing => "agent.model.missing",
+        Trouble::Damaged => "agent.model.damaged",
+        Trouble::Memory => "agent.model.memory",
+        Trouble::Resting => "agent.model.resting",
+        Trouble::TooLong => "agent.model.too_long",
+        Trouble::Slow => "agent.model.slow",
+        Trouble::Gone => "agent.model.gone",
+        Trouble::Limit => "agent.model.limit",
+        // still loading after a start, busy, or not known more closely
+        Trouble::Other | Trouble::Stopped => "agent.model_silent",
+    }
 }
 
 #[cfg(test)]

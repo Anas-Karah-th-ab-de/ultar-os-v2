@@ -33,8 +33,10 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 rustix = { version = "1", default-features = false, features = ["std", "thread", "process", "mount", "fs"] }
-# the apps' symbols as raw pixels for the surfaces (src/symbol.rs); MIT/Apache-2.0, pure Rust
+# the apps' symbols as raw pixels for the surfaces (src/symbol.rs), read in a process apart;
+# MIT/Apache-2.0, pure Rust
 png = "0.17"
+ultar-apart = { path = "../ultar-apart" }
 # Android apps (src/apk): ZIP inflate, APK Signature Scheme v2/v3 (RSA, ECDSA P-256/P-384)
 miniz_oxide = "0.9"
 sha2 = { version = "0.11", features = ["oid"] }
@@ -44,5 +46,6 @@ p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8
 ecdsa = { version = "0.17", default-features = false, features = ["der", "std"] }
 
 [dev-dependencies]
+ultar-apart = { path = "../ultar-apart", features = ["testkit"] }
 ultar-brand = { path = "../ultar-brand" }
 ultar-svckit = { path = "../ultar-svckit", features = ["testkit"] }

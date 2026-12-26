@@ -54,7 +54,7 @@ impl BusTools<'_> {
     }
 
     /// The files called `name`, in the person's places and on the drives.
-    fn files_called(&self, name: &str) -> Result<Told, BusError> {
+    pub(crate) fn files_called(&self, name: &str) -> Result<Told, BusError> {
         let ask = FindFiles {
             name: name.to_owned(),
         };

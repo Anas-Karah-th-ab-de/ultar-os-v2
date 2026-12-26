@@ -2,7 +2,8 @@
 //! system dialog, the screen's text only as data, an answer also without a model.
 
 use super::*;
-use crate::toolbox_sight::{FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
+use crate::plain::tests::shown as in_words;
+use crate::toolbox_sight::{FRONT, NO_TEXT, PART_EMPTY, PICTURE, SCREEN_TEXT, UNDER};
 use crate::tools;
 use std::cell::RefCell;
 
@@ -74,10 +75,8 @@ fn without_a_model_the_screens_text_is_the_answer() {
         &allowed(),
     );
     assert_eq!(a.text.key, "agent.screen.text");
-    assert_eq!(
-        a.text.args,
-        vec![TextArg::Verbatim("Invoice 42\nTotal 17 EUR".into())]
-    );
+    let said = "Auf dem Bildschirm steht:\nInvoice 42\nTotal 17 EUR";
+    assert_eq!(in_words(&a.text, "de"), said);
     assert_eq!((a.steps.len(), a.steps[0].tool.as_str()), (1, "see_screen"));
     // a description by a model that sees pictures is left out of the plain text
     let both = screen(
@@ -85,7 +84,8 @@ fn without_a_model_the_screens_text_is_the_answer() {
         &format!("{SCREEN_TEXT}Invoice{FRONT}Bill (app office){PICTURE}a bill in the office app"),
     );
     let b = answer_screen("?", Brain::Minimal, &script(&[]), &both, &allowed());
-    assert_eq!(b.text.args, vec![TextArg::Verbatim("Invoice".into())]);
+    let said = "Auf dem Bildschirm steht:\nInvoice";
+    assert_eq!(in_words(&b.text, "de"), said);
     let empty = screen(StepOutcome::Done, NO_TEXT);
     let c = answer_screen("?", Brain::Minimal, &script(&[]), &empty, &allowed());
     assert_eq!(c.text.key, "agent.screen.empty");
@@ -124,4 +124,42 @@ fn the_model_gets_the_screen_only_as_data_and_does_not_look_again() {
     assert!(a.steps[1..]
         .iter()
         .all(|s| s.outcome == StepOutcome::NotAllowed));
+}
+
+/// A model that looks again and again and then says nothing: the person reads what the helper
+/// saw in their language, not the words for the model ("the screen shows this text: == the bar").
+#[test]
+fn what_was_seen_is_told_in_the_persons_words_when_the_model_finds_none() {
+    let look = |place: &'static str| {
+        let model = script(&[place; 6]);
+        let limits = Limits {
+            read_only: false,
+            ..allowed()
+        };
+        move |told: String| {
+            let shown = Told(told);
+            crate::session::answer("Was siehst du?", Brain::Local, &model, &shown, &limits)
+        }
+    };
+    let screen = look(r#"{"tool":"see_screen"}"#);
+    let a = screen(format!("{SCREEN_TEXT}== the bar\n[button] Papierkorb{FRONT}none"));
+    let said = "Auf dem Bildschirm steht:\nLeiste\nPapierkorb";
+    assert_eq!(in_words(&a.text, "de"), said);
+    let pointer = look(r#"{"tool":"see_part","args":{"where":"pointer"}}"#);
+    let b = pointer(format!("{UNDER}[button] Papierkorb"));
+    assert_eq!(in_words(&b.text, "de"), "Unter dem Mauszeiger: Papierkorb");
+    let part = look(r#"{"tool":"see_part","args":{"where":"0 0 50 50"}}"#);
+    let c = part(PART_EMPTY.to_owned());
+    assert_eq!(c.text.key, "agent.screen.part_empty");
+}
+
+/// Every look tells the same.
+struct Told(String);
+impl Toolbox for Told {
+    fn run(&self, _: &Call) -> tools::Outcome {
+        (StepOutcome::Done, self.0.clone())
+    }
+    fn audit(&self, _: &crate::audit::Entry) -> bool {
+        true
+    }
 }

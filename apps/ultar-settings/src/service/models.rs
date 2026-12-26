@@ -8,6 +8,7 @@ use super::{PortError, PortResult};
 use std::time::Duration;
 use ultar_bus::messages::model::{Install, ModelState, Phase, Refusal, Remove, Scan, Started};
 use ultar_bus::{Client, Text};
+use ultar_i18n::Lang;
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -15,12 +16,12 @@ const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 pub trait ModelsPort {
     /// The packs and the job (`Err`: no model-pack service on this device).
     fn state(&mut self) -> PortResult<ModelState>;
-    /// Installs a pack (the service asks an administrator first).
-    fn install(&mut self, id: &str) -> PortResult<()>;
+    /// Installs a pack (the service asks an administrator first, and names it in `lang`).
+    fn install(&mut self, id: &str, lang: Lang) -> PortResult<()>;
     /// Looks at the drives again.
     fn scan(&mut self) -> PortResult<()>;
-    /// Removes an installed pack (the service asks an administrator first).
-    fn remove(&mut self, id: &str) -> PortResult<()>;
+    /// Removes an installed pack (the service asks as for an installation).
+    fn remove(&mut self, id: &str, lang: Lang) -> PortResult<()>;
 }
 
 /// The message for a refused call.
@@ -66,18 +67,18 @@ impl ModelsPort for BusModels {
         self.state.get()
     }
 
-    fn install(&mut self, id: &str) -> PortResult<()> {
-        let id = id.to_owned();
-        started(call(&self.client, &Install { id }, CALL_TIMEOUT))
+    fn install(&mut self, id: &str, lang: Lang) -> PortResult<()> {
+        let (id, lang) = (id.to_owned(), lang.code().to_owned());
+        started(call(&self.client, &Install { id, lang }, CALL_TIMEOUT))
     }
 
     fn scan(&mut self) -> PortResult<()> {
         started(call(&self.client, &Scan {}, CALL_TIMEOUT))
     }
 
-    fn remove(&mut self, id: &str) -> PortResult<()> {
-        let id = id.to_owned();
-        started(call(&self.client, &Remove { id }, CALL_TIMEOUT))
+    fn remove(&mut self, id: &str, lang: Lang) -> PortResult<()> {
+        let (id, lang) = (id.to_owned(), lang.code().to_owned());
+        started(call(&self.client, &Remove { id, lang }, CALL_TIMEOUT))
     }
 }
 
@@ -97,9 +98,9 @@ impl ModelsPort for FakeModels {
             .ok_or(PortError::Unavailable)
     }
 
-    fn install(&mut self, id: &str) -> PortResult<()> {
+    fn install(&mut self, id: &str, lang: Lang) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
-        world.log.push(format!("model.install {id}"));
+        world.log.push(format!("model.install {id} {}", lang.code()));
         let state = world
             .system
             .helper
@@ -123,9 +124,9 @@ impl ModelsPort for FakeModels {
         Ok(())
     }
 
-    fn remove(&mut self, id: &str) -> PortResult<()> {
+    fn remove(&mut self, id: &str, lang: Lang) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
-        world.log.push(format!("model.remove {id}"));
+        world.log.push(format!("model.remove {id} {}", lang.code()));
         let state = world
             .system
             .helper

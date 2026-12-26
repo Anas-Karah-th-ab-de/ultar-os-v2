@@ -1,6 +1,6 @@
 # Nachweise je Kriterium
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsprüfer, Freigabe
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsprüfer, Freigabe
 
 Jede Zeile mit `PASS` nennt ihr automatisches Tor. `tools/ci/nachweise.py` prüft in der CI, dass es das Tor gibt und dass es im Lauf
 grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
@@ -15,7 +15,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Kernel | Jede `unsafe`-Stelle begründet | PARTIAL | `ultar-check all`; keine Zweitprüfung | – |
 | Speicher | Kein Speicher im Kern schreibbar und ausführbar | PASS | `tools/kern-test/ci.sh` (Prüfung `w+x-seiten 0`) | – |
 | Speicher | Dasselbe für Programme | PARTIAL | `schutztest`; der Code von Bibliotheken unter 64 KiB bleibt noch schreibbar | N-163 |
-| Speicher | SMEP, SMAP und KPTI erzwungen | PASS | `schutztest`, auch mit KPTI | – |
+| Speicher | SMEP, SMAP und KPTI erzwungen | PASS | `schutztest`, auch mit KPTI; am Gerät 25.12.2026 (KPTI dort nicht nötig) | – |
 | Speicher | Stapel geschützt | PASS | `panik-test.sh`, `stapeltest`: Kern-, Haupt- und Fadenstapel (25.12.2026); Gerät offen | – |
 | Speicher | Benutzerzeiger geprüft | PASS | `sysfuzz` | – |
 | Isolation | Prozesse, Rechte, Namensräume | PASS | `rechtetest`, `zelltest` | – |
@@ -32,9 +32,9 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Schlüssel | Offline, je Rolle, rotierbar, widerrufbar | PARTIAL | `test-wurzel.sh`; Verity-Unterschlüssel nicht eingeschaltet | V-02 |
 | Schlüssel | Signaturprüfung vollständig | PARTIAL | `startbild-signatur.sh`, Sperrliste in `apps-e2e.sh`; Lieferweg am Gerät offen | – |
 | Netz | Brandmauer geprüft | PASS | `angriff-test.sh` | – |
-| Netz | Netz je Dienst und App abschaltbar | PARTIAL | `zell-netz-e2e.sh`; Heimnetz je App schaltbar seit 25.12.2026, Gerät offen | – |
+| Netz | Netz je Dienst und App abschaltbar | PARTIAL | `zell-netz-e2e.sh`; am Gerät lenkt eine Regel das Internet vom Kabel ins WLAN und zurück (25.12.2026); Heimnetz je App dort offen | – |
 | Netz | Fernzugang abgesichert | PARTIAL | `ssh-e2e.sh`; je Verbindung ein eigener Prozess ohne Kernrechte, der aber den Wirtsschlüssel hält | V-15 |
-| Helfer | Nur freigegebene Handlungen mit Bestätigung | PASS | `system/services/ultar-agentd/tests/grant.rs` | – |
+| Helfer | Nur freigegebene Handlungen mit Bestätigung | PASS | `system/services/ultar-agentd/tests/grant.rs`; am Gerät 25.12.2026 (Tabelle und Brief erst nach der Frage geändert) | – |
 | Helfer | Kann eigene Rechte nicht erweitern | PASS | `system/core/ultar-settingsd/src/core/tests/helper.rs` | – |
 | Helfer | Schutz vor eingeschleusten Anweisungen | PARTIAL | `injektion.sh`, ein Modell | – |
 | Helfer | Protokoll vor jeder Änderung | PARTIAL | `system/services/ultar-agentd/tests/injection.rs`; Anker nicht automatisch nach außen | – |
@@ -49,7 +49,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Lieferkette | Bitgleiche Bauten | PASS | `tools/ci/reproduzierbar.sh` | – |
 | Wiederherstellung | Rückfall und Rettung getestet | PASS | `ab-test.sh`, `startbild.py` | – |
 | Dokumentation | Bedrohungen, Restrisiken, Nachweise | PARTIAL | SICHERHEIT.md, STAND.md; keine unabhängige Durchsicht | V-14 |
-| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; Laborabbild bestanden | – |
+| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; mit Laborabbildern Installation, Update und Rettung bestanden (24.12.2026), im Lauf am Schreibtisch rote Befunde ([STAND](../STAND.md#lauf-in-der-nacht-zum-26122026)) | N-157 bis N-169 |
 
 ## Pflegen
 

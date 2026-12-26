@@ -217,7 +217,8 @@ fn around(cx: &mut Cx<'_>, content: NodeId, page: WifiPage) -> Result<(), UiErro
         _ => {}
     }
     let again = Button::new(k("app.settings.wifi.rescan")).variant(ButtonVariant::Quiet);
-    cx.act(header, again, Act::WifiRescan)?;
+    let again = cx.act(header, again, Act::WifiRescan)?;
+    cx.ui.set_loading(again, cx.state.status.wifi.again)?;
     let others: Vec<NetworkInfo> = cx.state.status.wifi.others().into_iter().cloned().collect();
     if others.is_empty() {
         return cx

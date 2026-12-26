@@ -1,6 +1,6 @@
 # Apps und Programme anderer Systeme
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: App-Entwickler, Prüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: App-Entwickler, Prüfer
 
 ## Zweck
 
@@ -18,7 +18,8 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
 
-Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück.
+Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück. Dass Einstellungen, Editor und Ultar Office
+nur bekommen, was im Auswahlfenster gewählt ist, zeigte das Gerät am 26.12.2026 (`ablaeufe/dateien.txt`).
 
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
@@ -54,6 +55,9 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 Liste mit Rechten, erzeugt aus den Manifesten: [referenz/APPS.md](../referenz/APPS.md). Was ins Desktop-Abbild kommt, legt
 `tools/vm/system-apps.sh` fest; was der Store anbietet, `tools/release/apps.list`.
 
+Fremde Bilder und PDFs liest ein zweiter Prozess der App ohne Rechte. Welche Dateien das sind und was ein Absturz kostet:
+[SICHERHEIT.md](../SICHERHEIT.md#fremde-dateien).
+
 ### Browser
 
 WebKit in einem eigenen Prozess, Heimnetz, Zertifikate, Tracking-Schutz: eigenes Kapitel [Browser](browser.md).
@@ -65,7 +69,8 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
-Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFFEN-PLAN 11.14).
+Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
+QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
 ### Bilder
 
@@ -73,7 +78,7 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 | Teil | Umsetzung |
 |---|---|
-| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `apps/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter. Lässt sich kein zweiter Prozess starten, liest das Fenster selbst und schreibt das ins Protokoll |
+| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `system/core/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter. Lässt sich kein zweiter Prozess starten, liest das Fenster selbst und schreibt das ins Protokoll |
 | Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert. Seine Größe steht fest, bevor der Leser anfängt (256 MB für die Bildpunkte), und wächst nicht; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
 | Vorschaubilder in „Dateien“ | ebenso (`ultar-files`, `fs/pictures.rs`), auch Schnellansicht und „Text lesen“. Dort liest ein Prozess die Bilder eines Ordners nacheinander; ein Bild, das ihn beendet, bleibt ohne Vorschau, die nächsten haben ihre |
 | Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
@@ -82,7 +87,8 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`). Mit dem
 Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): anzeigen, nächstes Bild des Ordners, zwei kaputte
-Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las. Am Gerät offen (OFFEN-PLAN 9.12, 9.20).
+Dateien. Am Gerät, 25.12.2026 (`ablaeufe/medien.txt`): zuschneiden, speichern, Diaschau, Hintergrund und Text lesen, als noch das Fenster selbst
+las; mit dem zweiten Prozess dort offen (OFFEN-PLAN 9.20).
 
 ### PDF
 
@@ -91,7 +97,7 @@ Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las.
 
 | Teil | Umsetzung |
 |---|---|
-| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `apps/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben. Lässt sich kein zweiter Prozess starten, liest es selbst und schreibt das ins Protokoll |
+| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `system/core/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben. Lässt sich kein zweiter Prozess starten, liest es selbst und schreibt das ins Protokoll |
 | Eine Seite, an der er endet | weil er abstürzt, zu viel Speicher will (mehr als drei Viertel dessen, was die App hat) oder länger als 20 s rechnet: Sie bekommt ein Kreuz, der Vorleser sagt „Diese Seite kann nicht angezeigt werden“, und nach ihr wird nicht mehr gefragt. Ein neuer Prozess öffnet das Dokument und zeichnet die übrigen. Blättert die Person weiter, wartet die nächste Seite höchstens 3 s auf eine, die nicht fertig wird |
 | Eine Änderung, an der er endet | (Grenze: 5 Minuten) kommt nicht zustande, und das Fenster sagt es. Das Dokument und alles, was vorher eingetragen wurde, bleiben; Speichern braucht den Leser nicht |
 | Speicher | Dokument und neue Datei liegen im geteilten Speicher (`ultar_sys::memory`). Seine Größe steht fest, bevor der Leser anfängt, und wächst nicht: beim Anhängen 64 MB mehr als das Dokument. Der Prozess selbst darf keine Datei länger machen, als dieser Speicher ist. Die neue Datei gilt nur, wenn sie mit den alten Bytes beginnt (beim Schwärzen prüft der Leser sie, siehe unten) |
@@ -115,7 +121,7 @@ lebt, und die Seite danach steht nach höchstens 3 s da. Am Gerät offen (OFFEN-
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
-Fuzz-Ziel `subpictures` in `tools/fuzz`); Film und Untertitel mit dem Gerätepaket in QEMU/KVM; Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton und Untertiteln am Gerät, 25.12.2026 (`ablaeufe/medien.txt`).
 
 ### Drucken
 
@@ -158,7 +164,8 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, `ultar-settings --test 
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0). Kaputte und feindliche: Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten nur in QEMU/KVM, am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`). Zeiten am Gerät, 25.12.2026: Eine Tabelle mit
+100 000 Zeilen öffnet in 0,41 s (Vorgabe 10 s), die langsamste Taste braucht 1,1 ms, Speichern 1,42 s; das Dokument mit 112 Seiten blieb in allen Vorgaben.
 
 ### Dateien, Bilder, Medien und Drucken am Gerät prüfen
 
@@ -167,6 +174,10 @@ Die Handgriffe fährt `tools/geraet-oberflaeche/bedienen.py` nach `ablaeufe/medi
 root; die letzte Zeile ist „… ALLES OK“. Medien und Bilder schreiben dafür ins Protokoll, wie lange gespielt, wie viel Ton angenommen und wie viele
 Textzeilen gelesen wurden, nie einen Namen. Öffnen, Rollen, Tippen und Speichern von Dokument und Tabelle misst `geraet-medien.sh zeit` gegen die
 Vorgaben, mit Programmen ohne Bibliotheken aus `buero-zeit.sh proben`.
+
+Lauf vom 26.12.2026 am Gerät (`dateien.txt`): Auswahl, Ankreuzen, Ziehen, Änderungen von außen, ZIP packen und entpacken und Text aus einem
+nachgestellten Foto und einer Seite (1,1 s je Seite) bestanden. RAR ging nicht auf (N-169). 7z mit Kennwort und tar.zst sind dort gepackt, das
+Entpacken ist nicht belegt (OFFEN-PLAN 9.8b); „Dateien“ brauchte dabei höchstens 305 von 384 MiB.
 
 ## Eine App bauen
 
@@ -301,9 +312,8 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 | Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
-| Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
-| Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
-| Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
+| Am Gerät ist der Baustein für Linux-Programme eingebaut (aus dem Store, 253 MiB in 48 s, 25.12.2026). Der für Android scheiterte dort, weil die Platte keine Dateien mehr annahm (N-157, behoben), der für Windows fehlt; benutzt wurde dort noch kein Programm eines anderen Systems | OFFEN-PLAN 2.20, 2.21a |
+| Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen

@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_doc::{App, Out};
+use ultar_doc::{picture, App, Out};
 use ultar_i18n::Lang;
 use ultar_pick::{Continued, Picked, Picker, Purpose};
 use ultar_printing::{BusPrinter, PrintPort};
@@ -233,6 +233,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads the pictures of a document, without rights
+    if picture::HELPER.is_helper() {
+        return picture::serve();
+    }
+    picture::HELPER.here();
     // the helper's door instead of the window (manifest `[service]`)
     if ultar_bus::doc_service::wanted() {
         let args = std::env::args().skip(1);

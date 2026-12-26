@@ -6,6 +6,7 @@
 use crate::click::Click;
 use crate::contacts::{ContactsPort, NoContacts};
 use crate::model::{Model, Screen};
+use crate::picture::Reader;
 use crate::port::{CallPort, Host, PortError};
 use crate::text::{failure_key, translator};
 use crate::view::{self, Built};
@@ -89,10 +90,18 @@ pub struct PhoneApp<P: CallPort, H: Host> {
     pub(crate) pointer: Option<Point>,
     pub(crate) hold_start: Option<u64>,
     pub(crate) last_second: u64,
-    /// The newest pictures of a video call: the other side's and the own camera's.
-    pub(crate) remote: Option<Canvas>,
-    pub(crate) own: Option<Canvas>,
+    video: Video,
     late: Late,
+}
+
+/// The newest pictures of a video call, and who reads them.
+#[derive(Default)]
+struct Video {
+    /// The other side's.
+    remote: Option<Canvas>,
+    /// The own camera's.
+    own: Option<Canvas>,
+    reader: Reader,
 }
 
 /// What waits until the person lets go of what they hold.
@@ -128,8 +137,7 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             pointer: None,
             hold_start: None,
             last_second: 0,
-            remote: None,
-            own: None,
+            video: Video::default(),
             late: Late::default(),
         };
         app.model.set_state(state, 0);
@@ -265,18 +273,18 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         let fit = if own {
             let (w, h) = view::metrics::own_picture();
             let s = f64::from(self.ui.env().scale);
-            Some(((f64::from(w) * s) as usize, (f64::from(h) * s) as usize))
+            Some(((f64::from(w) * s) as u32, (f64::from(h) * s) as u32))
         } else {
             None
         };
-        let Some(canvas) = crate::picture::canvas(jpeg, fit) else {
+        let Some(canvas) = self.video.reader.canvas(jpeg, fit) else {
             return Ok(false);
         };
         let seen = if own {
-            self.own = Some(canvas);
+            self.video.own = Some(canvas);
             std::mem::replace(&mut self.model.pictures.own, true)
         } else {
-            self.remote = Some(canvas);
+            self.video.remote = Some(canvas);
             std::mem::replace(&mut self.model.pictures.other, true)
         };
         if seen {
@@ -303,10 +311,10 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
 
     /// Puts the newest pictures into their nodes.
     fn show_pictures(&mut self) -> Result<(), AppError> {
-        if let (Some(id), Some(c)) = (self.built.remote, &self.remote) {
+        if let (Some(id), Some(c)) = (self.built.remote, &self.video.remote) {
             self.ui.set_picture(id, c.clone())?;
         }
-        if let (Some(id), Some(c)) = (self.built.own, &self.own) {
+        if let (Some(id), Some(c)) = (self.built.own, &self.video.own) {
             self.ui.set_picture(id, c.clone())?;
         }
         Ok(())
@@ -322,11 +330,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         let ended_now = state.ended.as_ref().map(|c| c.id);
         let before = self.model.screen();
         self.model.set_state(state, now_ms);
-        if !self.model.pictures.other {
-            self.remote = None;
-        }
-        if !self.model.pictures.own {
-            self.own = None;
+        if self.model.pictures == Default::default() {
+            // no call: its pictures go, and the process that read them
+            self.video = Video::default();
         }
         if ended_before != ended_now {
             self.reload_log();

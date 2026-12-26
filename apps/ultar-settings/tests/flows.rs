@@ -8,12 +8,13 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::agent_flows::{FlowInfo, FlowTrigger};
+use ultar_bus::messages::agent_flows::{FlowInfo, FlowStuck, FlowTrigger};
 use ultar_bus::messages::filepick::{Choice, Picked, Purpose};
+use ultar_bus::Text;
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
-use ultar_settings::service::flows::FAKE_FOLDER_ID;
+use ultar_settings::service::flows::{step, FAKE_FOLDER_ID};
 use ultar_settings::state::{DialogPurpose, SubPage};
 use ultar_settings::App;
 use ultar_ui::event::{Action, ActionKind};
@@ -74,8 +75,9 @@ fn morning() -> FlowInfo {
         trigger: FlowTrigger::Daily { minute: 450 },
         on: true,
         agreed: true,
-        steps: vec!["set_volume percent=20".into()],
+        steps: vec![step("set_volume percent=20")],
         last: 0,
+        stuck: None,
     }
 }
 
@@ -217,4 +219,70 @@ fn a_time_routine_needs_a_time_and_words_the_helper_understands() {
     );
     press(&mut app, Act::FlowCancel);
     assert!(app.state.dialog.is_none());
+}
+
+/// Every text on the page and in its dialog, without the marks that keep a name's direction.
+fn texts(app: &mut App) -> String {
+    let tr = app.ui.translator().clone();
+    let tree = app.ui.a11y_tree();
+    let labels = tree.iter().flat_map(|n| [n.name.as_ref(), n.value.as_ref()]);
+    let labels = labels.flatten().map(|l| l.resolve(&tr).into_owned());
+    let shown = labels.collect::<Vec<_>>().join("\n");
+    shown.replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
+}
+
+/// What a step does stands there in words, and a routine that came to a stand says where and why
+/// (on the device it failed at every run and nothing said so, 25.12.2026).
+#[test]
+fn a_routine_says_what_it_does_and_where_it_came_to_a_stand() {
+    let theme = "setting_set key=appearance.theme value=light panel=appearance";
+    let light = FlowInfo {
+        steps: vec![step(theme), step("wifi on=false")],
+        stuck: Some(FlowStuck {
+            at: 1_798_232_900,
+            step: 1,
+            why: Text::key("agent.flow.why.unconfirmed"),
+        }),
+        ..morning()
+    };
+    let (_, mut app) = open(vec![light.clone()]);
+    let why = "Nobody agreed to this step.";
+    let page = texts(&mut app);
+    assert!(page.contains("Stopped at step 1") && page.contains(why), "{page}");
+    press(&mut app, Act::FlowOpen(0));
+    let dialog = texts(&mut app);
+    for wanted in ["1. Set Appearance › Theme to “Light”", "2. Switch Wi-Fi off", why] {
+        assert!(dialog.contains(wanted), "{wanted}: {dialog}");
+    }
+    assert!(!dialog.contains("setting_set") && !dialog.contains("key="));
+    // counter-check: nothing is wrong with it
+    let well = FlowInfo {
+        stuck: None,
+        ..light
+    };
+    let (_, mut app) = open(vec![well]);
+    assert!(!texts(&mut app).contains("Stopped"));
+}
+
+/// What the helper tells names this page; it opens by its address, and back leads to the Assistant.
+#[test]
+fn the_page_has_its_address() {
+    let world = board_world(1, true);
+    world.borrow_mut().system.helper.flows.flows = Some(vec![morning()]);
+    let size = content_size(1440.0, 900.0);
+    let mut app = app(&world, Lang::De, ThemeKind::Dark, size, "displays");
+    let at = |app: &mut App, uri: &str| {
+        app.open_address(Some(uri)).unwrap();
+        app.state.sub
+    };
+    assert_eq!(
+        at(&mut app, "settings://assistant/routines"),
+        SubPage::HelperFlows
+    );
+    assert!(app.view.node(Act::FlowToggle(0)).is_some());
+    press(&mut app, Act::FlowsBack);
+    assert_eq!(app.state.sub, SubPage::None);
+    let memory = at(&mut app, "settings://assistant/memory");
+    assert_eq!(memory, SubPage::HelperMemory);
+    assert_eq!(at(&mut app, "settings://assistant"), SubPage::None);
 }
