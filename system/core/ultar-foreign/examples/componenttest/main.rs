@@ -26,7 +26,7 @@ mod device;
 mod refusals;
 
 use area::component;
-use device::Device;
+use device::{job_folder, Device};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::{Failure, Step};
@@ -192,7 +192,7 @@ fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
         "the old area is not aside",
     );
     service::tidy(ctx, &service::leftovers(&ctx.layout));
-    std::fs::create_dir_all(dir).or_fail("inbox");
+    job_folder(dir);
     check(
         !ctx.layout.root.join("linux.old").exists(),
         "the old area stayed",
@@ -261,8 +261,7 @@ fn main() {
     };
     ctx.layout.ensure().or_fail("layout");
     let dir = ctx.layout.inbox().join("componenttest");
-    std::fs::create_dir_all(&dir).or_fail("inbox");
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
+    job_folder(&dir);
     if what.is_empty() {
         install(&ctx, &dir, &work, &secret);
     } else {
