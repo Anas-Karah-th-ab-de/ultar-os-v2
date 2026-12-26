@@ -51,5 +51,7 @@ restart     = "never"
 start       = "on-call"
 
 [limits]
-memory_mb   = 160
+# A limit, nothing is set aside: the window, and the process that reads the pictures of a document (src/picture.rs:
+# at most three quarters of this). Measured, address space of that process: a picture of 40 million pixels up to 423 MB.
+memory_mb   = 768
 cpu         = "foreground"

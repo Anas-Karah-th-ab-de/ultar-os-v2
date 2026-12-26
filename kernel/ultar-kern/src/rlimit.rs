@@ -5,7 +5,7 @@
 //! Durchgesetzt werden: `RLIMIT_NOFILE` (neue Deskriptoren, `EMFILE`), `RLIMIT_AS` (`mmap`, `brk`,
 //! `mremap`, `ENOMEM`), `RLIMIT_NPROC` (`fork`/`clone`, `EAGAIN`; uid 0 und `MANAGE_GROUPS`
 //! ausgenommen wie bei Linux), `RLIMIT_CPU` (`SIGXCPU` je Sekunde über dem weichen, `SIGKILL` am
-//! harten Wert), `RLIMIT_FSIZE` (Schreiben in Dateien: gekürzt, darüber `EFBIG` + `SIGXFSZ`),
+//! harten Wert), `RLIMIT_FSIZE` (Schreiben, auch in `memfd`: gekürzt, darüber `EFBIG` + `SIGXFSZ`),
 //! `RLIMIT_STACK` (Wachstum des Hauptstapels, höchstens [`crate::proc::STACK_MAX`]), seit SEC-7 auch
 //! `RLIMIT_FSIZE` bei `ftruncate`/`fallocate` (`EFBIG` + `SIGXFSZ`), `RLIMIT_NICE` (`setpriority`
 //! senken, `EACCES`) und `RLIMIT_RTPRIO` (Echtzeit-Klassen, `EPERM`) – die reinen Regeln in
@@ -215,6 +215,19 @@ pub fn fsize_laenge(jetzt: u64, neu: u64) -> Result<(), i64> {
     } else {
         Err(-27) // EFBIG
     }
+}
+
+/// `RLIMIT_FSIZE` beim Schreiben von `n` Bytes ab `start` durch den Aufrufer
+/// ([`regel::schreiben_kuerzen`]): wie viele gehen; an der Grenze `Err(-EFBIG)` und `SIGXFSZ`.
+pub fn fsize_schreiben(start: u64, n: usize) -> Result<usize, i64> {
+    let geht = crate::syscall::with(|p| {
+        let geht = regel::schreiben_kuerzen(p.g.rlim.weich(FSIZE), start, n);
+        if geht.is_none() {
+            p.pending |= 1 << (25 - 1); // SIGXFSZ
+        }
+        geht
+    });
+    geht.unwrap_or(Some(n)).ok_or(-27) // EFBIG
 }
 
 /// Größter Hauptstapel nach `RLIMIT_STACK` (nie über den beim `execve` freigehaltenen Raum hinaus,

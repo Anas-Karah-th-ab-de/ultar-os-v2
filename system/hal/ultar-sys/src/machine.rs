@@ -12,6 +12,8 @@ pub const GROUP_ROOT: &str = "/sys/fs/cgroup";
 const UPTIME: &str = "/proc/uptime";
 /// The kernel's command line.
 const CMDLINE: &str = "/proc/cmdline";
+/// What the kernel says about memory.
+const MEMORY: &str = "/proc/meminfo";
 
 /// The words of the kernel's command line (empty if it is not reported).
 pub fn kernel_arguments() -> Vec<String> {
@@ -29,10 +31,34 @@ pub fn uptime() -> Option<Duration> {
     (seconds.is_finite() && seconds >= 0.0).then(|| Duration::from_secs_f64(seconds))
 }
 
+/// The memory there is in bytes, if the kernel reports it: the machine's, and in a cell of the
+/// Ultar kernel what the app in it may take.
+pub fn memory() -> Option<u64> {
+    total(&std::fs::read_to_string(MEMORY).ok()?)
+}
+
+fn total(report: &str) -> Option<u64> {
+    let line = report.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+    let kib: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
+    kib.checked_mul(1024)
+}
+
 #[cfg(test)]
 mod tests {
+    use super::*;
+
     #[test]
     fn uptime_is_reported_on_linux() {
-        assert!(super::uptime().is_some_and(|up| up.as_secs_f64() > 0.0));
+        assert!(uptime().is_some_and(|up| up.as_secs_f64() > 0.0));
+    }
+
+    #[test]
+    fn the_memory_there_is_comes_from_the_kernels_report() {
+        let report = "MemTotal:         393216 kB\nMemFree:          300000 kB\n";
+        assert_eq!(total(report), Some(384 << 20));
+        for other in ["", "MemFree: 1 kB\n", "MemTotal: x kB\n", "MemTotal: 7\n"] {
+            assert_eq!(total(other), None, "{other}");
+        }
+        assert!(memory().is_some_and(|bytes| bytes > 1 << 20));
     }
 }

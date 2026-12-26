@@ -77,7 +77,7 @@ impl VideoIo for Cam {
         self.1 += 1;
         Some(video::bars(self.1))
     }
-    fn show(&mut self, _p: Picture) {
+    fn show(&mut self, _jpeg: Vec<u8>) {
         self.0.seen.fetch_add(1, Ordering::Relaxed);
     }
 }
