@@ -449,7 +449,10 @@ mod tests {
         store.save(&light, 1).unwrap();
         let words = |flow: &Flow, report: &Report| told(&store, flow, report, 9);
         // a change shows by itself, whatever its tool told the model
-        let changed = ran(StepOutcome::Done, "set; the system asks the person whether to keep it");
+        let changed = ran(
+            StepOutcome::Done,
+            "set; the system asks the person whether to keep it",
+        );
         assert_eq!(words(&light, &changed), None);
         let full = ran(StepOutcome::Done, "80 percent, charging false");
         let battery = words(&flow("battery"), &full).unwrap();

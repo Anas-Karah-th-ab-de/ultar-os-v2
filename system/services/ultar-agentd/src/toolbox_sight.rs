@@ -402,15 +402,24 @@ mod tests {
         let bar = window(Kind::Bar, "", vec![node("button", "Start")]);
         let desk = window(Kind::Desktop, "", vec![node("button", "Papierkorb")]);
         let one = told(&[bar.clone(), desk.clone()]);
-        assert_eq!(in_words(&one, "de"), "Leiste\nStart\nSchreibtisch\nPapierkorb");
-        assert_eq!(in_words(&one, "ar"), "الشريط\nStart\nسطح المكتب\nPapierkorb");
+        assert_eq!(
+            in_words(&one, "de"),
+            "Leiste\nStart\nSchreibtisch\nPapierkorb"
+        );
+        assert_eq!(
+            in_words(&one, "ar"),
+            "الشريط\nStart\nسطح المكتب\nPapierkorb"
+        );
         assert_eq!(in_words(&one, "en"), "Bar\nStart\nDesktop\nPapierkorb");
         // three screens: more names than there is room for, and still no word of the model
         let all = told(&[&bar, &desk, &bar, &desk, &bar, &desk].map(Clone::clone));
         let shown = in_words(&all, "de");
         assert_eq!(shown.matches("Papierkorb").count(), 3);
         assert_eq!(shown.matches("Schreibtisch").count(), 2);
-        assert!(!shown.contains("the ") && !shown.contains("{arg"), "{shown}");
+        assert!(
+            !shown.contains("the ") && !shown.contains("{arg"),
+            "{shown}"
+        );
     }
 
     #[test]

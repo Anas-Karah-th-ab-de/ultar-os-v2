@@ -15,7 +15,8 @@
 #       half of its processors) it waits, UMGEBUNG_RUHE seconds (10) thirty times at most, and measures again, three times
 #       in all. Red on a quiet computer comes back at once, red on one that is never quiet ends with 75.
 #   ordner_weg <folder>
-#       removes it, for a minute again and again; 1 when it is still there
+#       removes it, for a minute again and again; 1 when it is still there. What a cancelled build that runs as root
+#       still creates meanwhile goes over to this user each time (26.12.2026: three links of dpkg stayed)
 #   umgebungsfehler <file>
 #       prints the first line of a protocol that names a failed download and returns 0; 1 when there is none.
 # 75 (EX_TEMPFAIL) is how tore.py and the workflows know it: red as well, but with the words "Umgebung, nicht der Code".
@@ -64,6 +65,8 @@ ordner_weg() {
   for _ in $(seq 30); do
     rm -rf "$1" 2>/dev/null
     [ -e "$1" ] || return 0
+    [ -z "$(find "$1" -xdev ! -user "$(id -u)" -print -quit 2>/dev/null)" ] \
+      || sudo -n chown -hR "$(id -u):$(id -g)" "$1" 2>/dev/null
     sleep 2
   done
   rm -rf "$1"

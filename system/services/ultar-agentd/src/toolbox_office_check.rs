@@ -299,9 +299,15 @@ mod tests {
     fn a_made_up_tool_gets_the_nearest_names() {
         let told = no_tool("docx_append_text");
         assert!(told.contains("no tool docx_append_text") && told.contains("docx_insert_text"));
-        assert!(!told.contains("office_tools") && !told.contains("xlsx_"), "{told}");
+        assert!(
+            !told.contains("office_tools") && !told.contains("xlsx_"),
+            "{told}"
+        );
         for far in ["docx_make_coffee", "brew", "tea_text"] {
-            assert!(no_tool(far).ends_with("use office_tools to see them"), "{far}");
+            assert!(
+                no_tool(far).ends_with("use office_tools to see them"),
+                "{far}"
+            );
         }
     }
 

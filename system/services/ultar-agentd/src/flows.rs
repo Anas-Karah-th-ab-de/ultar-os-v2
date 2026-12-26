@@ -159,7 +159,9 @@ impl Step {
     /// The step as it is written: `tool arg=value …`.
     pub fn line(&self) -> String {
         let args: Vec<String> = self.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-        format!("{} {}", self.tool, args.join(" ")).trim().to_owned()
+        format!("{} {}", self.tool, args.join(" "))
+            .trim()
+            .to_owned()
     }
 }
 

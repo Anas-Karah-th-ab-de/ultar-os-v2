@@ -273,6 +273,14 @@ to = "system-core"
 # ultar-camstream: the camera service's stream protocol and reader (the one way to the camera)
 crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand", "system/core/ultar-mjpeg", "system/core/ultar-camstream"]
 
+# platform/ultar-dialog-core: only its words (`named`, `shown`): Settings names the steps of a routine and the drives in
+# them exactly as the system dialog did when the person agreed (OFFEN-PLAN 5.10). The crate has no view, no process and
+# gives no right: who may ask and answer a dialog is decided by the bus.
+[[allow]]
+from = "apps"
+to = "platform"
+crates = ["platform/ultar-dialog-core"]
+
 # The Store and the shell's overview search share one catalogue data model, parser and
 # signature check (system/core/ultar-catalog); the shell may not depend on the apps area,
 # so the catalogue lives in system/core and both use it (docs/archiv/integration/settings-wiring.md).

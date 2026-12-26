@@ -201,7 +201,12 @@ mod tests {
 
     #[test]
     fn words_go_to_the_end_when_no_other_place_is_named() {
-        for tool in ["docx_insert_text", PARAGRAPH, "docx_append_text", "docx_append"] {
+        for tool in [
+            "docx_insert_text",
+            PARAGRAPH,
+            "docx_append_text",
+            "docx_append",
+        ] {
             assert!(adds_words(tool), "{tool}");
         }
         for other in [

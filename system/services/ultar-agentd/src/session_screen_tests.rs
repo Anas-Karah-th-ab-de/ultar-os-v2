@@ -142,7 +142,9 @@ fn what_was_seen_is_told_in_the_persons_words_when_the_model_finds_none() {
         }
     };
     let screen = look(r#"{"tool":"see_screen"}"#);
-    let a = screen(format!("{SCREEN_TEXT}== the bar\n[button] Papierkorb{FRONT}none"));
+    let a = screen(format!(
+        "{SCREEN_TEXT}== the bar\n[button] Papierkorb{FRONT}none"
+    ));
     let said = "Auf dem Bildschirm steht:\nLeiste\nPapierkorb";
     assert_eq!(in_words(&a.text, "de"), said);
     let pointer = look(r#"{"tool":"see_part","args":{"where":"pointer"}}"#);

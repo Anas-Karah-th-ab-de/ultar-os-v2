@@ -234,7 +234,10 @@ fn sees_only_when_allowed(tool: &Tool) {
 fn what_is_open_and_what_is_closed_cannot_be_mixed_up() {
     let open = reach_told(&Limits::default());
     assert!(open.starts_with("you may act; areas open to you: "));
-    assert!(open.ends_with("; the person switched none of them off"), "{open}");
+    assert!(
+        open.ends_with("; the person switched none of them off"),
+        "{open}"
+    );
     let limits = Limits {
         off: vec![Area::Network],
         read_only: true,
