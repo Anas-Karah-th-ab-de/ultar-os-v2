@@ -9,7 +9,8 @@
 //! * For a **paired device** nothing is copied: the device's mesh asks
 //!   ([`Launcher::peer_list`], [`Launcher::peer_ticket`]) and gets what is shared with exactly
 //!   that device – listed one folder at a time, a file under a ticket that the mesh redeems
-//!   once (`launcher.file_send`).
+//!   once (`launcher.file_send`). When the pairing ends, the mesh says so and everybody's shares
+//!   for that device end ([`Launcher::peer_gone`]): paired again, it begins with nothing.
 //!
 //! The table is kept in the launcher's state (`shares`, one line per share, written
 //! atomically, `0600`).
@@ -107,6 +108,26 @@ impl Table {
             text.push('\n');
         }
         crate::atomic::write(file, text.as_bytes(), 0o600).is_ok()
+    }
+
+    /// Ends the shares for `devices`: how many there were, or `None` when that could not be
+    /// written – then they stay, so that memory and file say the same.
+    fn forget(&mut self, devices: &[String]) -> Option<usize> {
+        let theirs = |k: &Kept| {
+            let device = k.share.target.strip_prefix(TARGET_DEVICE);
+            device.is_some_and(|d| devices.iter().any(|gone| gone == d))
+        };
+        let rest: Vec<Kept> = (self.kept.iter().filter(|k| !theirs(k)).cloned()).collect();
+        let ended = self.kept.len() - rest.len();
+        if ended == 0 {
+            return Some(0);
+        }
+        let before = std::mem::replace(&mut self.kept, rest);
+        if self.save() {
+            return Some(ended);
+        }
+        self.kept = before;
+        None
     }
 }
 
@@ -305,6 +326,23 @@ impl Launcher {
         let app = kept.share.target.split_once(':').map_or("", |(_, a)| a);
         self.place_note("launcher.place.unshare", caller, app, false, saved);
         true
+    }
+
+    /// The pairing with `devices` ended, or was made anew: what anybody here shared with them
+    /// ends, in front or not. How many shares that were; an error: ask again later.
+    pub fn peer_gone(&self, caller: &str, devices: &[String]) -> Result<usize, Refusal> {
+        // nobody's shares change places meanwhile
+        let _files = self.turns.files();
+        let others = lock(&self.core).people.others_shares();
+        let mut all = vec![lock(&self.places.shares).forget(devices)];
+        for file in others {
+            all.push(Table::load(Some(file)).forget(devices));
+        }
+        let ended: Option<usize> = all.into_iter().sum();
+        for device in devices {
+            self.place_note("launcher.place.unshare", caller, device, false, ended.is_some());
+        }
+        ended.ok_or(Refusal::Storage)
     }
 
     /// The shares of `device` with the name each is shown under (unique among them).
