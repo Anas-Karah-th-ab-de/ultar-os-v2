@@ -39,6 +39,10 @@ neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer 
 die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
 
+Der USB-Controller meldet Eingaben selbst (`gen_xhci/irq.rs`, Merkmal `xhci-irq`, ab Werk an): Die Unterbrechung quittiert nur und weckt,
+abgeholt wird im Takt. Am G1 liefen so drei Stunden mit 770 000 Unterbrechungen, auch unter Dauerlast, ohne einen verpassten Bericht
+(26.12.2026; `/proc/ultar/geraet`, Zeile `xhci-irq`).
+
 ## Was ein präpariertes Gerät nicht mehr kann
 
 Ein Gerät kann alles behaupten, und mancher Code liest es, bevor die Person gefragt wird. Diese Grenzen gelten seit dem 25.12.2026:
@@ -227,7 +231,6 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 |---|---|
 | Ab Werk laufen nur Netzkarten als Prozess. Für jede weitere Klasse fehlt der Lauf am Gerät | OFFEN-PLAN 7.24 |
 | Alle Treiberprozesse zusammen liefen noch nie 24 Stunden | OFFEN-PLAN 7.31 |
-| Maus und Tastatur an USB fragt der Kern ab. Mit Unterbrechung lief das Gerät am 25.12.2026 40 Minuten ohne Einfrieren; der Schalter bleibt aus, bis ein zweiter Lauf die berichtigte Zählung bestätigt | OFFEN-PLAN 4.7b |
 | Die Kopie eines Bildes durch die Grafikeinheit und der Ton am Bildschirm scheiterten am Gerät (26.12.2026). Beides ist berichtigt, bleibt ab Werk aus und ist dort nicht wiederholt | OFFEN-PLAN 4.5a, 4.12 |
 | Abmelden und wieder anmelden ging am Gerät für KI-Einheit, USB4 und WLAN, je zehn Runden (26.12.2026). Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |

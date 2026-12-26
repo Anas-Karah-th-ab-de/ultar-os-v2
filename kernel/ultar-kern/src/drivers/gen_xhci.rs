@@ -1084,9 +1084,9 @@ impl Driver for Drv {
         }
         HC.lock().push(hc);
         disk::enter();
-        // Events are polled (timer tick, `irq::timer_pump`) unless the kernel is built with the feature
-        // `xhci-irq`: why the first design froze the Beelink on 04.12. and what the second one does
-        // differently stands in `irq.rs`; it stays off until it ran on the device (OFFEN-PLAN 4.7b).
+        // The controller announces events (feature `xhci-irq`, on by default); they are read at the timer
+        // tick (`irq::timer_pump`), as without it. Why the first design froze the Beelink on 04.12. and
+        // what the second one does differently stands in `irq.rs`.
         if USE_INTERRUPT {
             match irq::setup(d, op, rt) {
                 Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),
