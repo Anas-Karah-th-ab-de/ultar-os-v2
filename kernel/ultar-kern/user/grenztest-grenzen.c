@@ -48,9 +48,6 @@ static void memory_limit(void) {
     check("Abrechnung: nach dem Ende des Prozesses memory.current = 0 und pids.current = 0", num_at(G_MEM "/memory.current") == 0 && num_at(G_MEM "/pids.current") == 0);
 }
 
-/* 12 MiB in the file of this program that no start loads (`refused_calls` starts it) */
-__asm__(".section .ballast,\"\",@progbits\n .fill 12582912,1,0x5a\n .previous\n");
-
 /* child: in a group with 8 MiB, system calls that need more are refused with ENOMEM and the process lives */
 static int refused_calls(void) {
     if (put_text(G_MEM "/cgroup.procs", "0") != 0) return 40;
@@ -74,15 +71,19 @@ static int refused_calls(void) {
     int st = -1;
     check("Grenze 8 MiB: Kindprozess läuft und endet", k > 0 && waitpid(k, &st, 0) == k && WIFEXITED(st) && WEXITSTATUS(st) == 3);
     /* the kernel read a program whole before it looked at it: until 26.12.2026 this one got ENOMEM, and so did every
-     * program of 2 MiB once the free memory lay in pieces */
+     * program of 2 MiB once the free memory lay in pieces. (The gate puts it there: `hallo` with 12 MiB behind it.) */
+    if (access("/bin/lang", F_OK) != 0) {
+        say("       (ohne /bin/lang: der Start eines Programms mit langer Datei ist nicht geprüft)\n");
+        return fails ? 1 : 0;
+    }
     k = fork();
     if (k == 0) {
-        execl("/proc/self/exe", "grenztest", "gleich", (char *)0);
+        execl("/bin/lang", "lang", (char *)0);
         _exit(errno == ENOMEM ? 4 : 5);
     }
     st = -1;
     ok = k > 0 && waitpid(k, &st, 0) == k && WIFEXITED(st) && WEXITSTATUS(st) == 0;
-    check(pf("Grenze 8 MiB: ein Programm startet, dessen Datei länger ist (13 MiB; Status %d, 4: ENOMEM)", WIFEXITED(st) ? WEXITSTATUS(st) : -1), ok);
+    check(pf("Grenze 8 MiB: ein Programm startet, dessen Datei länger ist (12 MiB; Status %d, 4: ENOMEM)", WIFEXITED(st) ? WEXITSTATUS(st) : -1), ok);
     return fails ? 1 : 0;
 }
 
