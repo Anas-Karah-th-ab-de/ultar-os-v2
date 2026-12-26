@@ -338,7 +338,7 @@ impl RemoteEngine {
                 if let RecvAncillaryMessage::ScmRights(received) = message {
                     for fd in received {
                         if self.fds.len() >= MAX_PENDING_FDS {
-                            return Err(EngineError::Limit);
+                            return Err(EngineError::Disconnected);
                         }
                         self.fds.push_back(fd);
                     }
@@ -348,7 +348,7 @@ impl RemoteEngine {
                 return Err(EngineError::Disconnected);
             }
             if self.decoder.pending() + n > 4 * MAX_MESSAGE {
-                return Err(EngineError::Limit);
+                return Err(EngineError::Disconnected);
             }
             self.decoder.push(&data[..n]);
             got = true;
@@ -362,14 +362,17 @@ impl RemoteEngine {
         height: u32,
         stride: u32,
     ) -> Result<(), EngineError> {
-        let fd = self.fds.pop_front().ok_or(EngineError::Disconnected)?;
-        let file = File::from(fd);
+        let file = File::from(self.fds.pop_front().ok_or(EngineError::Disconnected)?);
+        if !self.tabs.contains(&tab) {
+            // (it was on its way when the tab was closed)
+            return Ok(());
+        }
         let size = u64::from(stride) * u64::from(height);
         // how much shared memory the host gave: a memory file, or an ashmem region on a kernel
         // without memory files (the TV box)
         let len = ultar_surface::shared::len(&file).map_err(EngineError::Io)?;
-        if size > MAX_BUFFER || len < size || !self.tabs.contains(&tab) {
-            return Err(EngineError::Limit);
+        if size > MAX_BUFFER || len < size {
+            return Err(EngineError::Disconnected);
         }
         let pixels = vec![0u8; size as usize];
         self.buffers.insert(
@@ -397,7 +400,8 @@ impl RemoteEngine {
         for y in d.y0..y1 {
             let start = y as usize * stride + d.x0 as usize * 4;
             let end = y as usize * stride + x1 as usize * 4;
-            let row = b.pixels.get_mut(start..end).ok_or(EngineError::Limit)?;
+            let row = b.pixels.get_mut(start..end);
+            let row = row.ok_or(EngineError::Disconnected)?;
             b.file
                 .read_exact_at(row, start as u64)
                 .map_err(EngineError::Io)?;
