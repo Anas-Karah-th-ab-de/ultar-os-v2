@@ -26,6 +26,7 @@ Alles, was Hardware, Netz, Konten oder Systemzustand betrifft, erledigt ein Dien
 5. Was selten gebraucht wird, startet durch einen Auslöser (`wake`) und endet nach Ruhe (`idle_stop`).
 6. Ein Dienst mit Netzkontakt läuft nie als root.
 7. Was ein Dienst für eine Person ablegt, liegt je Person getrennt, und er löscht es, wenn ihr Konto entfernt wird.
+8. Ein Dienst startet auch, wenn `/data` nichts annimmt (`EROFS`), und arbeitet mit dem weiter, was da ist.
 
 ## Schlafen und wecken
 
@@ -58,6 +59,44 @@ folgt `session.state` und hört `account.removed`. Ein Test in `ultar-busd` (`po
 Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 25.12.2026
 (anlegen, wechseln, getrennte Dateien, Konto entfernen mit „Dateien behalten“; ohne Anmeldung startet keine App). Lief vorher Ultar Office, scheiterte
 der Wechsel dort (N-158); behoben, am Gerät zu wiederholen (OFFEN-PLAN 1.6).
+
+## Wenn `/data` nichts annimmt
+
+Lässt sich das Dateisystem von `/data` nicht schreiben, ist es nur lesbar ([kern.md](kern.md)). Das System startet trotzdem bis zum
+Schreibtisch, damit die Person ihre Dateien retten kann. Seit 26.12.2026 (davor lag dort ein Ordner im Speicher, und was sie
+speicherte, war nach dem Neustart weg).
+
+`ultar-volumed` sagt es der Person (Meldung „Auf diesem Gerät lässt sich nichts mehr speichern“), beim Start und wenn es im Betrieb passiert,
+spätestens nach 15 Minuten. Der Schreibtisch holt beim Anmelden nach, was das System vorher gemeldet hat (`notify.list`).
+
+Zwingend schreiben wollten beim Start fünf Stellen; sie lassen es jetzt:
+
+| Stelle | Was sie beim Start schreibt | Was ohne das fehlt |
+|---|---|---|
+| `ultar-init` | Ordner und Rechte der Dienste | nichts, solange die Ordner da sind |
+| `ultar-settingsd` | Sperrdatei | nichts; sperrt die vorhandene Datei |
+| `ultar-updated` | Sperrdatei, Angaben zum laufenden System | nichts; ein neues System wird trotzdem bestätigt (die Marken liegen auf `ULTAR-BOOTCTL`) |
+| Starter | Einbau der System-Apps, Rechte ihrer Ordner | Eine neuere Fassung einer System-App kommt nicht hinein, die installierte bleibt |
+| `ultar-logd` | seinen Schlüssel, nur wenn keiner da ist | die Prüfkette; das Protokoll steht bis zum Neustart im Speicher |
+
+| Geht | Geht nicht |
+|---|---|
+| anmelden, wer zuletzt angemeldet war | die Person wechseln, Konten anlegen oder ändern |
+| Dateien öffnen und auf ein Laufwerk kopieren | Dateien auf dem Gerät ändern oder anlegen |
+| Apps benutzen, die installiert sind | Apps installieren, aktualisieren, entfernen |
+| Einstellungen ändern, bis zum Neustart | Einstellungen behalten |
+| | Updates laden, das Protokoll und Meldungen über den Neustart hinaus behalten |
+
+Ist auf der Datenpartition gar kein Dateisystem zu erkennen, oder wurde sie beim Start nicht entsperrt, legt `ultar-init` die Ordner der Dienste
+leer im Speicher an. Der Anmeldebildschirm kommt und sagt, dass sich die Konten nicht lesen lassen. Der Geräteverbund fehlt, weil sein
+Schlüssel fehlt, und Apps lassen sich nicht einbauen. Das Konto, das der Installer hinterlegt hat, bleibt auf `ULTAR-BOOTCTL` liegen, bis
+`/data` es annimmt.
+
+„Kein Konto“ und „Konten nicht lesbar“ sind zwei Antworten: Ist die Kontendatei beschädigt oder fehlt sie auf einer Platte, die nichts annimmt,
+antwortet `auth.users` mit dem Fehler `ERROR_UNREADABLE`, nie mit einer leeren Liste (seit 26.12.2026). Davor stand am Rechner „Auf diesem Gerät
+gibt es keinen Benutzer“, und ein Telefon öffnete seine Sperre, wie eines ohne Konto.
+
+Beleg: Tor DATEN-NUR-LESEN (QEMU/KVM: unbekanntes Merkmal, beschädigtes Journal, kein Dateisystem), 26.12.2026.
 
 ## Namen auflösen
 

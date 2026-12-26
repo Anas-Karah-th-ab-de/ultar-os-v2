@@ -76,6 +76,13 @@ pub fn read(path: &Path, kind: &str) -> Result<Option<String>, FileError> {
     Ok(Some(body.to_owned()))
 }
 
+/// Whether the disk of the folder `dir` takes nothing: it refuses the rights the folder has.
+pub fn only_read(dir: &Path) -> bool {
+    fs::metadata(dir)
+        .and_then(|meta| fs::set_permissions(dir, meta.permissions()))
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::ReadOnlyFilesystem)
+}
+
 /// Writes `body` to `path` atomically with its header; the file is readable by its owner
 /// only (`0600`).
 pub fn write(path: &Path, kind: &str, body: &str) -> Result<(), FileError> {

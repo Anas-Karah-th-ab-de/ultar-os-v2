@@ -2,12 +2,12 @@
 //! power, device capabilities). Without a bus every service part stays disabled.
 
 use crate::model::Desktop;
-use crate::ports::bus::BusPorts;
+use crate::ports::bus::{BusPorts, CALL_TIMEOUT};
 use crate::ports::SettingsPort;
 use std::path::Path;
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::devices::{Availability, Capabilities};
-use ultar_bus::messages::notify::Posted;
+use ultar_bus::messages::notify::{List, Posted};
 use ultar_bus::messages::power::{PowerProfile, PowerState};
 use ultar_bus::messages::settings::{Changed, SettingValue};
 use ultar_bus::messages::shell::{ShellPerson, ShellWindows};
@@ -84,6 +84,15 @@ impl Link {
                 d.presence.settings = true;
                 apply_setting(d, key, &value);
             }
+        }
+    }
+
+    /// Reads once what the system said before this shell was there ([`Notes::take_open`]).
+    ///
+    /// [`Notes::take_open`]: crate::model::notes::Notes::take_open
+    pub fn read_notes(&self, d: &mut Desktop, now: u64) {
+        if let Ok(open) = self.ports.client().call(&List {}, CALL_TIMEOUT) {
+            d.notes.take_open(open.notes, now);
         }
     }
 

@@ -264,6 +264,7 @@ pub fn mount() {
     let mut ntfss: Vec<(fs_ntfs::Ntfs, String)> = Vec::new();
     let mut rws: Vec<(fs_rw::Rw, String, &str, bool)> = Vec::new();
     let mut lukss: Vec<(usize, u64, u64)> = Vec::new();
+    let mut datas: Vec<usize> = Vec::new();
     let mut volumes: Vec<(String, crate::ext4::Ext4)> = Vec::new();
     // installer mode: only the medium's file systems; the target disks stay unmounted (they are
     // written as a whole through /dev/ultar/disk, rawpart.rs)
@@ -298,6 +299,9 @@ pub fn mount() {
             }
         }
         for (p, name, sectors) in cands {
+            if name == ultar_slots::layout::DATA_PART {
+                datas.push(disk);
+            }
             if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
                 exts.push((name, x, alloc::format!("{dname}:{p}")));
             } else if let Some(mut f) = try_fat(disk, p) {
@@ -320,6 +324,9 @@ pub fn mount() {
         }
     }
     let boot = crate::rawpart::boot_disk();
+    let vom_installer = crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed);
+    // there is a data partition: until it is mounted as `/data` – never, if it is damaged – nothing is taken for it into memory
+    fs_late::shut_data(!vom_installer && datas.iter().any(|&d| boot.is_none_or(|b| b == d)));
     // only the boot disk's data partition counts, before anything looks for one: the plain `ultar-data` of an
     // installation stick still plugged in kept the encrypted one closed, /data stayed in memory and the
     // first start's account was gone after the next restart (dry run of the device check, 2026-12-23)
@@ -343,11 +350,7 @@ pub fn mount() {
     // the slots' partitions are never mounted otherwise (raw access only, rawpart.rs)
     // the data partition's journal first: what is read from it below (the rollback floor) and later is
     // the state after the last change, not one from the middle (7.35 a)
-    if !crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed) {
-        if let Some(e) = exts.iter().find(|e| e.0 == ultar_slots::layout::DATA_PART) {
-            e.1.open_rw();
-        }
-    }
+    let data_rw = !vom_installer && exts.iter().find(|e| e.0 == ultar_slots::layout::DATA_PART).is_some_and(|e| e.1.open_rw());
     let floor = if crate::bootslot::slot().is_some() { floor_files(&exts) } else { [None, None] };
     let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s, floor));
     exts.retain(|e| !crate::rawpart::is_ab_name(&e.0));
@@ -360,7 +363,6 @@ pub fn mount() {
         m.push((String::from("/"), Mnt::Ext4(x, false)));
     }
     // ext4: ultar-compat (sonst erstes ext4 außer ultar-data) als /, ultar-data als /data, weitere unter /media
-    let vom_installer = crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed);
     let auf_installer = |w: &str| installer_platten.iter().any(|d| w.starts_with(d.as_str()));
     let legacy = crate::bootslot::slot().is_none() && !crate::bootslot::refused() && !crate::bootslot::rescue();
     let root_idx = exts
@@ -377,9 +379,11 @@ pub fn mount() {
         let (name, x, w) = exts.remove(i);
         root_platte = alloc::format!("{}:", w.split(':').next().unwrap_or(""));
         // a system image with a verity area stays unchanged (the installer copies it into slot A)
-        let rw = name.starts_with("ultar-") && !crate::verity::has_area(x.disk, x.part);
-        if rw {
-            x.open_rw();
+        let own = name.starts_with("ultar-") && !crate::verity::has_area(x.disk, x.part);
+        let rw = own && x.open_rw();
+        if own && !rw && datas.is_empty() {
+            // (an old installation without a data partition: `/data` is a folder of this one)
+            fs_late::shut_data(!vom_installer);
         }
         crate::kprintln!("[fs] ext4 auf {w} als /{}", if rw { "" } else { " (nur lesen)" });
         m.push((String::from("/"), Mnt::Ext4(x, rw)));
@@ -393,8 +397,7 @@ pub fn mount() {
         }
     } else if let Some(i) = exts.iter().position(|e| e.0 == "ultar-data") {
         let (_, x, w) = exts.remove(i);
-        crate::kprintln!("[fs] ext4 auf {w} als /data");
-        m.push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
+        m.push(data_mount(x, data_rw, &alloc::format!("auf {w} als")));
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
@@ -456,6 +459,9 @@ pub fn mount() {
     if m.is_empty() {
         crate::kprintln!("[fs] kein Dateisystem gefunden – nur RAM-Dateien");
     }
+    if fs_late::data_shut() && lukss.is_empty() && !m.iter().any(|(p, _)| p == "/data") {
+        crate::kprintln!("{}", crate::msg::DATA_UNKNOWN);
+    }
     drop(m);
     // busybox-Programme als /bin/<name> verfügbar machen
     for list in ["/bin/.applets", "/boot/efi/bin/.applets"] {
@@ -468,9 +474,20 @@ pub fn mount() {
 
 /// The opened encrypted data partition (crypt.rs) becomes `/data`.
 pub fn attach_data(x: crate::ext4::Ext4) {
-    x.open_rw();
-    crate::kprintln!("[fs] ext4 on ultar-data-crypt as /data");
-    MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x.plain(), true)));
+    let rw = x.open_rw();
+    let mount = data_mount(x, rw, "on ultar-data-crypt as");
+    MOUNTS.lock().push(mount);
+    fs_late::folders_of_init_go();
+}
+
+/// The data partition `x` as `/data` (`from`: where it lies, for the log); `rw`: it can be written
+/// ([`crate::ext4::Ext4::open_rw`]). If not – a feature nobody here knows, a journal that cannot be replayed –, `/data` is
+/// only read: whoever wants to write gets `EROFS`. (Until 26.12.2026 it was mounted as if it were written, and every file
+/// went into memory: "stored", gone at the next start.)
+fn data_mount(x: crate::ext4::Ext4, rw: bool, from: &str) -> (String, Mnt) {
+    fs_late::shut_data(!rw);
+    crate::kprintln!("[fs] ext4 {from} /data{}", if rw { "" } else { " (nur lesen)" });
+    (String::from("/data"), Mnt::Ext4(x.plain(), rw))
 }
 
 impl Fat {
@@ -664,20 +681,25 @@ impl Fat {
         d.write(lba, part).is_ok()
     }
 
+    /// Whether the file `rel` is written where it lies ([`Fat::overwrite_in_place`]).
+    fn in_place(&self, rel: &str) -> bool {
+        self.overwrite && self.lookup(rel).is_some_and(|(dir, ..)| !dir)
+    }
+
     /// [`Fat::overwrite`] for `data` of exactly the file's length, then the device flushed – only on
-    /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (the caller keeps
-    /// the RAM layer's copy); `Some(false)`: a write failed.
+    /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (nothing is stored);
+    /// `Some(false)`: a write failed.
     fn overwrite_in_place(&self, rel: &str, data: &[u8]) -> Option<bool> {
         if !self.overwrite {
             return None;
         }
-        // what follows stays in memory only: said, or a report on the medium ends without a word (G1, 23.12.2026)
+        // what follows is refused: said, or a report on the medium ends without a word (G1, 23.12.2026)
         let Some((dir, size, _)) = self.lookup(rel) else {
-            crate::kprintln!("[fs] {rel}: not found on the installation medium, kept in memory");
+            crate::kprintln!("[fs] {rel}: not found on the installation medium, not stored");
             return None;
         };
         if dir || size != data.len() as u64 {
-            crate::kprintln!("[fs] {rel}: {size} bytes on the installation medium, {} to write: kept in memory", data.len());
+            crate::kprintln!("[fs] {rel}: {size} bytes on the installation medium, {} to write: not stored", data.len());
             return None;
         }
         Some(self.overwrite(rel, data) && crate::driver::flush_dev(&mut BLOCK.lock(), self.disk).is_ok())
@@ -1480,7 +1502,7 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     if taken_out(path) {
         return Err(-EIO);
     }
-    if fs_late::only_read(path) {
+    if fs_late::takes_nothing(path) {
         return Err(-EROFS);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
@@ -1547,9 +1569,10 @@ pub fn fat_has(rel: &str) -> bool {
 pub fn mounts() -> Vec<(String, &'static str, bool)> {
     MOUNTS.lock().iter().filter(|(_, m)| !matches!(m, Mnt::Gone)).map(|(p, m)| {
         let (t, rw) = match m {
-            // read only – the start partition is written by the kernel itself, a removable drive's FAT is `Rw`. Said
-            // to be writable, the start partition of a built-in disk was a "USB drive" (G1, 24.12.2026)
-            Mnt::Fat(_) => ("vfat", !p.starts_with("/media/")),
+            // read only (`fs_late::takes_nothing`) – the start partition is written by the kernel itself, a removable
+            // drive's FAT is `Rw`. Said to be writable, the start partition of a built-in disk was a "USB drive"
+            // (G1, 24.12.2026)
+            Mnt::Fat(_) => ("vfat", p == "/"),
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),
@@ -1631,7 +1654,8 @@ fn make_dir(path: &str) -> Result<(), i64> {
     if let Some((i, rel)) = rw_target(path) {
         return with_rw(i, |x| x.mkdir(&rel)).unwrap_or(Err(-EIO));
     }
-    if let Some((i, rel)) = ext4_target(path) {
+    let of_init = fs_late::folder_of_init(path);
+    if let Some((i, rel)) = ext4_target(path).filter(|_| !of_init) {
         return match with_ext4(i, |x| x.mkdir(&rel)) {
             Some(Ok(())) => Ok(()),
             // a missing parent is the caller's everyday case (`mkdir -p` walks up on ENOENT): no line
@@ -1646,7 +1670,7 @@ fn make_dir(path: &str) -> Result<(), i64> {
     if taken_out(path) {
         return Err(-EIO);
     }
-    if fs_late::only_read(path) {
+    if !of_init && fs_late::takes_nothing(path) {
         return Err(-EROFS);
     }
     if tmpfs::store(&alloc::format!("{path}/"), Arc::new(Vec::new())) {

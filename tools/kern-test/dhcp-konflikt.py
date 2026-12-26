@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """The kernel's DHCP client in a network where the offered address is taken (OFFEN-PLAN 8.5): this script is the
 whole network of a QEMU machine – its card's frames come as UDP datagrams (`-netdev dgram`). It gives 192.0.2.50
-first, for which another device answers, then 192.0.2.51.
+first, for which another device answers, then 192.0.2.51. Then another router has the address of the one before, as when
+the box at home is replaced, or a person goes into a network whose box has the same address (every FRITZ!Box has).
 
    dhcp-konflikt.py <esp.img>
 
 Right is: the machine asks the network for .50 before it uses it (sender 0.0.0.0), declines it (DHCPDECLINE naming the
 address and the server) and never sends anything from it; it takes .51 after its questions stayed unanswered, and says
-so in /sys/class/net/<if>/ultar_ipv4. Last line `DHCP-KONFLIKT: ALLES OK` or `DHCP-KONFLIKT: FEHLER …`."""
+so in /sys/class/net/<if>/ultar_ipv4. It writes to the new router after half a minute, and at once when the cable was out.
+Last line `DHCP-KONFLIKT: ALLES OK` or `DHCP-KONFLIKT: FEHLER …`."""
 import os
 import re
 import socket
@@ -20,6 +22,8 @@ import time
 
 SERVER, TAKEN, FREE = "192.0.2.1", "192.0.2.50", "192.0.2.51"
 MY_MAC, OTHER_MAC = bytes.fromhex("020000000001"), bytes.fromhex("020000000050")
+ROUTERS = [MY_MAC, bytes.fromhex("020000000002"), bytes.fromhex("020000000003")]
+WRITES = f"/bin/busybox sh -c 'while :; do /bin/busybox ping -c 1 -W 1 {SERVER}; /bin/busybox sleep 1; done'"
 CODE, VARS = "/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"
 
 
@@ -36,7 +40,7 @@ def checksum(data):
 
 
 class Net:
-    """The other side of the cable: a DHCP server and a device that has TAKEN."""
+    """The other side of the cable: a DHCP server, which is the router too, and a device that has TAKEN."""
 
     def __init__(self):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -46,6 +50,7 @@ class Net:
         self.guest = free.getsockname()
         free.close()
         self.said, self.next, self.used = [], TAKEN, []
+        self.router, self.to = MY_MAC, []  # the router's hardware address; when a packet went to which one
         threading.Thread(target=self.run, daemon=True).start()
 
     def netdev(self):
@@ -63,6 +68,8 @@ class Net:
     def run(self):
         while True:
             f = self.sock.recv(65536)
+            if f[12:14] == b"\x08\x00":
+                self.to.append((time.time(), f[:6]))
             if f[12:14] == b"\x08\x06" and len(f) >= 42:
                 self.arp(f)
             elif f[12:14] == b"\x08\x00" and f[23] == 17:
@@ -76,7 +83,7 @@ class Net:
             return
         if sender == "0.0.0.0":
             self.say(f"probe {target}")
-        who = {TAKEN: OTHER_MAC, SERVER: MY_MAC}.get(target)
+        who = {TAKEN: OTHER_MAC, SERVER: self.router}.get(target)
         if who:
             self.send(f[6:12] + who + f[12:20] + b"\0\2" + who + ip(target) + f[22:32])
 
@@ -114,7 +121,45 @@ class Net:
         udp = struct.pack(">4H", 67, 68, 8 + len(m), 0) + m
         head = struct.pack(">BBHHHBBH4s4s", 0x45, 0, 20 + len(udp), 0, 0, 64, 17, 0, ip(SERVER), b"\xff" * 4)
         head = head[:10] + struct.pack(">H", checksum(head)) + head[12:]
-        self.send(b"\xff" * 6 + MY_MAC + b"\x08\x00" + head + udp)
+        self.send(b"\xff" * 6 + self.router + b"\x08\x00" + head + udp)
+
+    def first(self, mac, since, seconds):
+        """Waits at most `seconds` from `since` on for a packet to `mac`; how long it took, None: there was none."""
+        while time.time() < since + seconds:
+            took = [t - since for t, to in list(self.to) if to == mac and t >= since]
+            if took:
+                return took[0]
+            time.sleep(0.2)
+        return None
+
+
+def monitor(path, line):
+    with socket.socket(socket.AF_UNIX) as m:
+        m.connect(path)
+        m.sendall(line.encode() + b"\n")
+        time.sleep(0.5)
+
+
+def other_router(net, qemu):
+    """The router is replaced, first behind a cable nobody touches, then while the cable is out; what is wrong."""
+    _, second, third = ROUTERS
+    if net.first(MY_MAC, time.time(), 30) is None:
+        return ["the machine does not write to its router"]
+    net.router, since = second, time.time()
+    took = net.first(second, since, 75)  # (30 s and one ping; more on a busy computer)
+    if took is None:
+        return ["a new router with the address of the old one gets nothing: everything goes to the old one"]
+    net.say(f"another router: written to after {took:.0f} s")
+    monitor(qemu, "set_link nic0 off")
+    time.sleep(3)
+    net.router, since = third, time.time()
+    monitor(qemu, "set_link nic0 on")
+    took = net.first(third, since, 30)
+    net.say("the router of another network: " + ("never written to" if took is None else f"written to after {took:.0f} s"))
+    late = [t for t, to in list(net.to) if to == second and t >= since]
+    if took is None or late:
+        return [f"in another network the machine writes to the router of the one before ({len(late)} packets)"]
+    return []
 
 
 def main():
@@ -126,11 +171,12 @@ def main():
             ["qemu-system-x86_64", "-machine", "q35", *accel, "-m", "1024", "-smp", "2", "-cpu", "max", "-display", "none",
              "-no-reboot", "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive",
              f"if=pflash,format=raw,file={work}/vars.fd", "-drive", f"file={sys.argv[1]},if=none,id=b,format=raw,snapshot=on",
-             "-device", "virtio-blk-pci,drive=b", "-netdev", net.netdev(), "-device", "virtio-net-pci,netdev=n",
-             "-serial", "stdio"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+             "-device", "virtio-blk-pci,drive=b", "-netdev", net.netdev(), "-device", "virtio-net-pci,netdev=n,id=nic0",
+             "-monitor", f"unix:{work}/mon,server,nowait", "-serial", "stdio"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         out = bytearray()
         threading.Thread(target=lambda: [out.extend(b) for b in iter(lambda: p.stdout.read1(4096), b"")], daemon=True).start()
-        end, state = time.time() + 180, ""
+        end, state, wrong = time.time() + 180, "", []
         try:
             while time.time() < end and f"address={FREE}/24" not in state and p.poll() is None:
                 time.sleep(2)
@@ -140,11 +186,14 @@ def main():
                     p.stdin.flush()
                     time.sleep(1)
                     state = out[at:].decode("utf-8", "replace")
+            if f"address={FREE}/24" in state:
+                p.stdin.write(WRITES.encode() + b"\r")
+                p.stdin.flush()
+                wrong += other_router(net, f"{work}/mon")
         finally:
             p.kill()
     said = [what for _, what in net.said]
     at = {what: t for t, what in reversed(net.said)}
-    wrong = []
     if f"probe {TAKEN}" not in said:
         wrong.append(f"{TAKEN} was not looked for before use")
     if f"decline {TAKEN} server {SERVER}" not in said:

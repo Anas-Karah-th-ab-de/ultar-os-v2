@@ -209,6 +209,7 @@ fn a_second_instance_is_refused() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let first = lock_instance(&dir).unwrap();
+    assert!(first.is_some(), "the lock is held");
     assert!(matches!(
         lock_instance(&dir),
         Err(DaemonError::AlreadyRunning(_))

@@ -308,3 +308,40 @@ fn settings_changed_drive_the_offer() {
     check_offer(&posts);
     assert_eq!(daemon.terminate(), Some(0));
 }
+
+/// The data partition takes nothing (its journal is damaged): the person hears it once, and not
+/// how much room there would be.
+#[test]
+fn a_disk_that_takes_nothing_is_said_to_the_person() {
+    let world = World::new(
+        "volro",
+        SETTINGS_POLICY,
+        &["system.volumed", "system.stand_in"],
+    );
+    let (root, media) = (world.subdir("root"), world.subdir("media"));
+    // (what a debug build asks before the kernel: no test can make its own disk take nothing)
+    std::fs::create_dir_all(root.join("data")).unwrap();
+    std::fs::write(root.join("data/.space"), "100 1").unwrap();
+    std::fs::write(root.join("data/.only-read"), "").unwrap();
+    let (values, posts): (Values, Posts) = (settings_map(), Default::default());
+    serve_stand_ins(&world, &values, &posts);
+    let args = ["--root", root.to_str().unwrap(), "--media"];
+    let mut daemon = world.spawn(
+        env!("CARGO_BIN_EXE_ultar-volumed"),
+        "system.volumed",
+        &[&args[..], &[media.to_str().unwrap()]].concat(),
+    );
+    let said = |key: &str| {
+        let posts = posts.lock().unwrap();
+        posts.iter().filter(|p| p.title.key == key).count()
+    };
+    assert!(wait_until(WAIT, || said("volumed.only_read.title") == 1));
+    // (it looks every two seconds)
+    std::thread::sleep(Duration::from_secs(5));
+    assert_eq!(said("volumed.only_read.title"), 1, "said once");
+    assert_eq!(said("volumed.low_space.title"), 0);
+    // something can be stored again: now its room counts
+    std::fs::remove_file(root.join("data/.only-read")).unwrap();
+    assert!(wait_until(WAIT, || said("volumed.low_space.title") == 1));
+    assert_eq!(daemon.terminate(), Some(0));
+}

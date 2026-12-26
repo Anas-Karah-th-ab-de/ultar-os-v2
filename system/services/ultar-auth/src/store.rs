@@ -134,10 +134,13 @@ pub fn path(dir: &Path) -> PathBuf {
     dir.join(FILE)
 }
 
-/// Loads the accounts (none when the file does not exist yet).
+/// Loads the accounts (none when the file does not exist yet). On a disk that takes nothing the
+/// file of a device that was set up is missing with the rest: the data partition is damaged or was
+/// not opened, and nobody can say that there is no account.
 pub fn load(dir: &Path) -> Result<Vec<Account>, FileError> {
     match file::read(&path(dir), KIND)? {
         Some(body) => decode(&body),
+        None if file::only_read(dir) => Err(FileError::Io(std::io::ErrorKind::ReadOnlyFilesystem)),
         None => Ok(Vec::new()),
     }
 }

@@ -167,24 +167,37 @@ pub fn prepare_public(spec: &ServiceSpec, env: &Environment) -> Result<(), Start
     make_dirs(public, env, (uid, gid), &spec.confinement.owners_kept)
 }
 
+/// A folder on a disk that takes nothing (`EROFS`: the file system of `/data` cannot be written) is
+/// left as it is, and the service starts all the same with what is there. Without this no service
+/// with a folder on `/data` started, and nobody could sign in to save their files.
 fn make_dirs<'a>(
     dirs: impl Iterator<Item = (&'a PathBuf, u32)>,
     env: &Environment,
-    (uid, gid): (u32, u32),
+    owner: (u32, u32),
     kept: &[PathBuf],
 ) -> Result<(), StartError> {
     for (dir, mode) in dirs {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
-        if env.root {
-            std::os::unix::fs::chown(dir, Some(uid), Some(gid))
-                .and_then(|()| adopt_tree(dir, (uid, gid), kept))
-                .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
+        match make_dir(dir, mode, env.root.then_some(owner), kept) {
+            Err(e) if e.kind() == std::io::ErrorKind::ReadOnlyFilesystem => {}
+            made => made.map_err(|e| error("dir", format!("{}: {e}", dir.display())))?,
         }
-        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))
-            .map_err(|e| error("dir", format!("{}: {e}", dir.display())))?;
     }
     Ok(())
+}
+
+/// One of them: made, and what lies below it handed to `owner` (`None`: not as root).
+fn make_dir(
+    dir: &Path,
+    mode: u32,
+    owner: Option<(u32, u32)>,
+    kept: &[PathBuf],
+) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    if let Some((uid, gid)) = owner {
+        std::os::unix::fs::chown(dir, Some(uid), Some(gid))?;
+        adopt_tree(dir, (uid, gid), kept)?;
+    }
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode))
 }
 
 fn console() -> Result<(Stdio, Stdio, Stdio), StartError> {

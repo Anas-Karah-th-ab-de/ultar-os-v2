@@ -59,6 +59,7 @@ def read_until(pat, timeout):
 # (the start may take minutes on a busy computer: a first prompt that came later than this was taken for the end of the first
 # command, and that ran unseen – 60 s until 25.12.2026)
 ok = read_until(os.environ.get("START", "PROMPT"), float(os.environ.get("ANFANG", "240")))
+late = False  # an input of "@" whose prompt did not come within its five seconds
 for c in cmds:
     # the output of the step before: a background line may arrive before that step's prompt ("?text")
     prev, buf = buf, b""
@@ -72,6 +73,7 @@ for c in cmds:
         print(f"\n[qtest] Monitor: {c[1:]}", flush=True)
         continue
     if c.startswith("?"):  # auf einen Text warten (Ausgabe eines Hintergrundprozesses), höchstens WAIT s
+        late = False
         if c[1:].encode() in prev:  # schon mit dem Schritt davor gekommen
             buf = prev[prev.index(c[1:].encode()) + len(c[1:].encode()):]  # der Rest für ein weiteres "?"
             continue
@@ -86,8 +88,14 @@ for c in cmds:
     if c.startswith("@"):  # Eingabe ohne auf Bereitschaft zu warten
         time.sleep(1.0)
         p.stdin.write(c[1:].encode().replace(b"\\n", b"\n") + b"\r"); p.stdin.flush()
-        read_until("PROMPT", 5)  # Bereitschaft abholen, sonst gilt sie für den nächsten Befehl
+        late = not read_until("PROMPT", 5)  # Bereitschaft abholen, sonst gilt sie für den nächsten Befehl
         continue
+    if late:
+        # (a password opens a disk, on a busy computer in more than five seconds: a command typed before the prompt reaches
+        # nobody, and the prompt was taken for its end; GEBRAUCHT, 26.12.2026)
+        buf = prev
+        read_until("PROMPT", float(os.environ.get("WAIT", "40")))
+        buf, late = b"", False
     p.stdin.write(c.encode() + b"\r"); p.stdin.flush()
     read_until(os.environ.get("UNTIL", "PROMPT"), float(os.environ.get("WAIT", "40")))
 if os.environ.get("WIRT") == "1" and p.poll() is None:

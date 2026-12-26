@@ -17,9 +17,9 @@ use crate::model::Mobile;
 use crate::view::{self, lock::Cover, Built};
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::auth::Secret;
+use ultar_bus::messages::auth::{Secret, ERROR_UNREADABLE};
 use ultar_bus::messages::lock::LockReply;
-use ultar_bus::IncomingRequest;
+use ultar_bus::{BusError, ErrorCode, IncomingRequest};
 use ultar_i18n::Translator;
 use ultar_lock_core::{LockEffect, LockState, Stage};
 use ultar_shell_host::{Host, HostEvent};
@@ -303,26 +303,20 @@ impl LockProgram {
     }
 
     pub(super) fn refresh_user(&mut self) {
-        if let Some(users) = self.link.as_ref().and_then(LockLink::users) {
-            let wanted = self.state.owner.clone();
-            self.state.user = users
-                .iter()
-                .find(|u| Some(&u.name) == wanted.as_ref())
-                .or_else(|| users.first())
-                .cloned();
-            self.state.users = users;
-            if self.state.user.is_some()
-                && self.state.error == Some(ultar_lock_core::SignInError::NoUser)
-            {
-                self.state.error = None;
+        let wanted = self.state.owner.clone();
+        match self.link.as_ref().map(LockLink::users) {
+            Some(Ok(users)) => self.state.accounts(Some(users), wanted.as_deref()),
+            Some(Err(BusError::Remote(ErrorCode::Service(ERROR_UNREADABLE)))) => {
+                self.state.accounts(None, None)
             }
+            _ => {}
         }
     }
 
     /// A phone set up without any account (the A30 image has no installer) has nobody to sign
     /// in: the authentication service answers with an empty list – not an error, not a damaged
-    /// store – and the lock opens. Any account, or no answer, keeps it closed; without an answer
-    /// (the service is still starting) it asks again.
+    /// store (`ERROR_UNREADABLE`) – and the lock opens. Any account, or no answer, keeps it closed;
+    /// without an answer (the service is still starting) it asks again.
     fn open_without_accounts(&mut self) -> Result<(), ProgramError> {
         if self.state.stage == Stage::Hidden {
             self.accounts_ask = Some(Instant::now());
@@ -335,7 +329,7 @@ impl LockProgram {
         if !drawn || self.accounts_ask.is_none_or(|at| Instant::now() < at) {
             return Ok(());
         }
-        let users = self.link.as_ref().and_then(LockLink::users);
+        let users = self.link.as_ref().and_then(|link| link.users().ok());
         self.accounts_ask = users.is_none().then(|| Instant::now() + ASK_AGAIN);
         if users.is_some_and(|users| users.is_empty()) {
             self.effect(Some(LockEffect::Unlock))?;

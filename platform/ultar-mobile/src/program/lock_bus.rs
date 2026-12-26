@@ -16,7 +16,9 @@ use ultar_bus::messages::session::SessionOutcome;
 use ultar_bus::messages::settings::{Changed, Get};
 use ultar_bus::messages::shell::ShellPerson;
 use ultar_bus::messages::{power, session};
-use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
+use ultar_bus::{
+    BusError, Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription,
+};
 use ultar_lock_core::notes::{Follow, Waiting};
 use ultar_lock_core::prefs::{self, LockPrefs};
 
@@ -141,11 +143,8 @@ impl LockLink {
     }
 
     /// Every account that can sign in.
-    pub fn users(&self) -> Option<Vec<UserInfo>> {
-        self.client
-            .call(&auth::Users {}, CALL)
-            .ok()
-            .map(|r| r.users)
+    pub fn users(&self) -> Result<Vec<UserInfo>, BusError> {
+        self.client.call(&auth::Users {}, CALL).map(|r| r.users)
     }
 
     /// Switches the torch (`Some`) or asks (`None`): `None` without a torch.

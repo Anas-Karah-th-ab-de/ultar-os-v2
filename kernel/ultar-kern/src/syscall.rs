@@ -1763,6 +1763,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
+    // (said before a file is read that nobody can write there: a large one would not even fit)
+    if acc != 0 && loc.read_only && !dironly && !(creat && excl) && matches!(fs::stat(&path), Some((0, _))) {
+        return -EROFS;
+    }
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
     if !dironly && !(creat && excl) && !(acc != 0 && (trunc || loc.read_only)) {
         match crate::ofile::OpenFile::open_large(&path, acc != 0, max_file_bytes()) {
@@ -5113,7 +5117,7 @@ fn sys_execve(f: &mut TrapFrame, path: u64, argv: u64, envp: u64) -> i64 {
 }
 
 /// Where it lies, what is in it, its arguments.
-type Program = (Loc, Arc<Vec<u8>>, Vec<String>);
+type Program = (Loc, proc::Source, Vec<String>);
 
 /// The program `execve(path, argv)` runs, with its arguments: the file itself or, for a script, its interpreter
 /// (script.rs – which hears the script's name as the caller gave it, not the resolved one).
@@ -5125,26 +5129,24 @@ fn program(mut path: String, mut argv: Vec<String>) -> Result<Program, i64> {
             return Err(-EACCES);
         }
         crate::perm::may_exec(&loc.host)?;
-        let data = match fs::open(&loc.host) {
-            Some(fs::Node::File(d)) => d,
-            Some(_) => return Err(-EACCES),
-            None => return Err(-ENOENT),
-        };
-        if !crate::script::is(&data) {
+        let data = proc::Source::open(&loc.host)?;
+        let head = data.head().ok_or(-EACCES)?;
+        if !crate::script::is(&head) {
+            drop(head);
             return Ok((loc, data, argv));
         }
-        let line = crate::script::Line::read(&data).ok_or(-ENOEXEC)?;
+        let line = crate::script::Line::read(&head).ok_or(-ENOEXEC)?;
         argv = line.argv(path, argv);
         path = line.interpreter;
     }
     Err(-ELOOP)
 }
 
-fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<String>, loc: &Loc) -> i64 {
+fn exec_image(f: &mut TrapFrame, data: &proc::Source, argv: Vec<String>, envp: Vec<String>, loc: &Loc) -> i64 {
     let path = loc.view.as_str();
     // the dynamic loader named by the program is read through the caller's view as well
     // (never from below a `noexec` mount, as Linux refuses such an interpreter)
-    let read = |p: &str| locate(-100, p, true).ok().filter(|l| !l.no_exec).and_then(|l| fs::read_all(&l.host));
+    let read = |p: &str| locate(-100, p, true).ok().filter(|l| !l.no_exec).and_then(|l| proc::Source::open(&l.host).ok());
     let img = match proc::load_elf(data, &argv, &envp, path, &read) {
         Ok(i) => i,
         Err(e) => {

@@ -105,7 +105,7 @@ fn line(text: &str, max: usize) -> bool {
 /// Whether every field of `e` is in range and its rule and zone are known.
 pub fn check(e: &Entry) -> bool {
     let note = |c: char| c.is_control() && c != '\n' && c != '\t';
-    let whole = !e.all_day || (e.start_minute == 0 && e.duration_minutes % DAY == 0);
+    let whole = !e.all_day || (e.start_minute == 0 && e.duration_minutes.is_multiple_of(DAY));
     let zone = e.zone.is_empty() || (!e.all_day && Zone::named(&e.zone).is_some());
     day_of(e.date).is_some()
         && u32::from(e.start_minute) < DAY

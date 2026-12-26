@@ -38,6 +38,11 @@ Ein Befehl an einen Stick hält die USB-Controller nur für einzelne Schritte (`
 neben einem langsamen Stick weiter, und ein zweiter lässt sich einstecken. Wer die Liste der Platten oder Netzkarten hält, wartet nie auf
 die Controller, außer der Stick selbst; neue Platten kommen deshalb erst in die Liste, wenn die Controller frei sind.
 Karten dürfen im Betrieb kommen und gehen (QEMU, 25.12.2026); hinter USB4 erst nach einem Ja im Systemdialog.
+Eine abgezogene Netzkarte behält im Kern ihren Platz, damit die Nummern der übrigen gelten; in `/sys/class/net`, `/proc/net/dev` und über
+Netlink steht sie nicht mehr. Wieder angesteckt, bekommt eine USB-Netzkarte Platz und Namen zurück (`driver.rs` `add_usb`, erkannt an ihrer
+MAC-Adresse): Die feste Adresse und die Regeln, die jemand für `usb0` eingestellt hat, setzt `ultar-netd` wieder. Eine andere Karte nimmt
+einen neuen Platz, ab acht Karten den, der am längsten frei ist, und fängt dort ohne Adresse, Freigabe und Zähler der vorigen an. Bis zum
+26.12.2026 legte jedes Anstecken einen neuen Platz an. Prüfung: Tor USBNET, zwanzigmal ab und an.
 
 Der USB-Controller meldet Eingaben selbst (`gen_xhci/irq.rs`, Merkmal `xhci-irq`, ab Werk an): Die Unterbrechung quittiert nur und weckt,
 abgeholt wird im Takt. Am G1 liefen so drei Stunden mit 770 000 Unterbrechungen, auch unter Dauerlast, ohne einen verpassten Bericht

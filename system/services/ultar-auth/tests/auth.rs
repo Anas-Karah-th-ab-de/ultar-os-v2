@@ -10,9 +10,10 @@ use ultar_auth::hash::Cost;
 use ultar_auth::server::{self, AdminList};
 use ultar_auth::{store, throttle, Auth, AuthConfig, ManualClock};
 use ultar_bus::messages::auth::{
-    Method, Outcome, Secret, SetOutcome, SetSecret, Users, Verify, SERVICE,
+    Method, Outcome, Secret, SetOutcome, SetSecret, Users, Verify, ERROR_UNREADABLE, SERVICE,
 };
-use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
+use ultar_bus::{Broker, BusError, Client, ClientOptions, ErrorCode};
+use ultar_bus::{FixedIdentity, Identity, Policy};
 
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -318,6 +319,32 @@ fn the_bus_service_answers_with_the_policy() {
     assert!(!Policy::allow_all().is_admin("bad name with spaces"));
     assert!(AdminList(vec!["app.installer".into()]).is_admin("app.installer"));
     assert!(!AdminList::default().is_admin("app.installer"));
+}
+
+/// "Nobody has an account" and "the accounts cannot be read" are two answers: a phone without any
+/// account opens its lock.
+#[test]
+fn a_damaged_account_file_is_not_an_empty_list() {
+    let (_broker, path) = broker("damaged", Policy::allow_all(), "ui.lock");
+    let d = dir("unreadable");
+    let clock = Arc::new(ManualClock::new(0));
+    create(&mut open(&d, &clock), "anas", "geheim1");
+    std::fs::write(store::path(&d), "damaged").unwrap();
+    let (mut broken, mut empty) = (open(&d, &clock), open(&dir("none"), &clock));
+    let service = Client::connect(&path, ClientOptions::named("authd")).unwrap();
+    let endpoint = service.register(SERVICE).unwrap();
+    let caller = Client::connect(&path, ClientOptions::named("lock")).unwrap();
+    let worker = std::thread::spawn(move || {
+        for auth in [&mut broken, &mut empty] {
+            let request = endpoint.recv_timeout(Duration::from_secs(10)).unwrap();
+            server::handle(auth, &AdminList::default(), request).unwrap();
+        }
+    });
+    let ask = || caller.call(&Users {}, Duration::from_secs(10));
+    let unreadable = ErrorCode::Service(ERROR_UNREADABLE);
+    assert!(matches!(ask(), Err(BusError::Remote(code)) if code == unreadable));
+    assert!(ask().unwrap().users.is_empty());
+    worker.join().unwrap();
 }
 
 /// Fixed-seed fuzz: random and mutated file contents never panic and never yield an

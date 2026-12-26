@@ -221,7 +221,7 @@ impl Disk for Cut {
     fn write(&mut self, at: u64, data: &[u8]) -> std::io::Result<()> {
         match self.flushes {
             // (of the changes themselves only every other one arrives)
-            2 if at / 512 % 2 == 0 => Ok(()),
+            2 if (at / 512).is_multiple_of(2) => Ok(()),
             3.. => Err(std::io::ErrorKind::BrokenPipe.into()),
             _ => self.file.write_all_at(data, at),
         }

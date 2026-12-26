@@ -94,7 +94,7 @@ fn io<E>(_: E) -> FormatError {
 /// Blocks spread over the disk, and its first ones.
 fn samples(disk: &File, size: u64) -> Result<Vec<Vec<u8>>, FormatError> {
     use std::os::unix::fs::FileExt;
-    let spread = (0..SAMPLES).map(|i| size / SAMPLES * i & !4095);
+    let spread = (0..SAMPLES).map(|i| (size / SAMPLES * i) & !4095);
     let mut blocks = Vec::new();
     for at in spread.chain((1..8).map(|i| i * 4096)) {
         let mut block = vec![0; 4096];

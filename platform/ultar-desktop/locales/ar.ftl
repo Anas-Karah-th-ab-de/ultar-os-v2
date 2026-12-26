@@ -337,7 +337,7 @@ lock.error.no_service = خدمة التحقق لا تستجيب. حاول مجد
 lock.error.no_user = لا يوجد مستخدم على هذا الجهاز.
 lock.error.other_user = لا يستطيع فتح هذه الجلسة إلا صاحبها. يسجّل غيره الدخول بعد أن يسجّل صاحبها الخروج.
 lock.error.outside_hours = يُسمح بتسجيل الدخول بين {from} و{until}.
-lock.error.unavailable = لا يمكن تسجيل الدخول: ملف الحسابات تالف.
+lock.error.unavailable = لا يمكن تسجيل الدخول: تتعذّر قراءة الحسابات على هذا الجهاز.
 lock.error.wait = كلمة المرور غير صحيحة. حاول مجدداً بعد {seconds} ث.
 lock.error.wrong = كلمة المرور غير صحيحة.
 lock.media = التحكّم بالوسائط
@@ -608,6 +608,8 @@ desk.helper.suggestion.yes = تنفيذ
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء
 volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. احذف ما لم تعد بحاجة إليه.
+volumed.only_read.title = لم يعد بالإمكان حفظ أي شيء على هذا الجهاز
+volumed.only_read.body = ملفاتك موجودة، لكن التغييرات لا تُحفظ. انسخها إلى قرص آخر.
 accountd.remote.ring.title = يجري البحث عن هذا الجهاز
 accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
 accountd.remote.message.title = رسالة من مالك هذا الجهاز

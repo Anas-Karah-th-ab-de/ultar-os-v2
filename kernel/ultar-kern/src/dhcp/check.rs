@@ -59,6 +59,7 @@ pub(super) fn take_checked(n: usize, now: u64) {
         over
     });
     if taken {
+        crate::socket::arp_moved(n);
         settle_active();
         NET_GEN.fetch_add(1, Ordering::Relaxed);
     }

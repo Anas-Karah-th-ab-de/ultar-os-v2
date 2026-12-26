@@ -325,7 +325,7 @@ lock.error.no_service = The sign-in service does not answer. Try again.
 lock.error.no_user = There is no user on this device.
 lock.error.other_user = Only the person whose session this is can unlock it. Others sign in after that person signed out.
 lock.error.outside_hours = Sign-in is allowed between {from} and {until}.
-lock.error.unavailable = Sign-in impossible: the account file is damaged.
+lock.error.unavailable = Sign-in impossible: the accounts on this device cannot be read.
 lock.error.wait = Wrong password. Try again in {seconds} s.
 lock.error.wrong = Wrong password.
 lock.media = Media controls
@@ -588,6 +588,8 @@ desk.helper.suggestion.yes = Do it
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full
 volumed.low_space.body = Only {arg0}% of the storage is free. Remove what you no longer need.
+volumed.only_read.title = Nothing can be saved on this device any more
+volumed.only_read.body = Your files are there, but changes are not kept. Copy them to another drive.
 accountd.remote.ring.title = Someone is looking for this device
 accountd.remote.ring.body = Its owner makes it ring from their customer account.
 accountd.remote.message.title = Message from the owner of this device

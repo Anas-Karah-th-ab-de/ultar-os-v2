@@ -267,8 +267,11 @@ fn the_shipped_kernel_has_no_console() {
     assert_eq!(main.matches("mod shell;").count(), 2);
     let manifest = fs::read_to_string(kernel_src().join("../Cargo.toml")).unwrap_or_default();
     assert!(manifest.contains("\nkonsole = []\n"));
-    // the one default is the USB interrupt (4.7b); it pulls in nothing, so the console stays off
-    assert!(manifest.contains("\ndefault = [\"xhci-irq\"]\n"), "default features");
+    // (what is on by default is named here: the console is not part of it, nor is anything that could bring it)
+    assert!(
+        manifest.contains("\ndefault = [\"xhci-irq\"]\n"),
+        "default features"
+    );
     assert!(manifest.contains("\nxhci-irq = []\n"));
     let off = read("konsole_aus.rs");
     for call in START_CALLS {

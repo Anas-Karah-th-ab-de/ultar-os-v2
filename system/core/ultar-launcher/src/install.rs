@@ -28,7 +28,7 @@ use crate::store::Entry;
 use crate::version::order as version_order;
 use signed::verify;
 pub use signed::OwnKey;
-use staging::{room_for, unpack, usable};
+use staging::{room_for, unpack};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
 use ultar_pkg::SignedManifest;
@@ -225,10 +225,10 @@ impl Launcher {
         let Some(manifest) = manifest else {
             return Err(LaunchError::Invalid);
         };
-        report.app(&manifest.id);
-        let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)
-            .map_err(LaunchError::Package)?;
-        let staged = usable(&manifest, staged, &mark)?;
+        if let Some(said) = self.stays_as_it_is(&config, &manifest, &signed, profile_name) {
+            return said;
+        }
+        let staged = unpack(&config, &manifest, &mut streamed, &mut report, &mark)?;
         let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)
@@ -417,15 +417,20 @@ impl Launcher {
             granted,
             signer: signed.key_fingerprint.clone(),
         };
-        core.store.state.put(id.clone(), entry);
+        core.store.state.put(id, entry.clone());
         core.store.save()?;
         core.write_rights_or_withdraw()?;
-        Ok(InstallReply {
-            app: id.to_string(),
-            uid,
-            profile: profile_name.word().to_owned(),
-            declared: states(manifest.declared, granted),
-        })
+        Ok(reply(manifest, &entry))
+    }
+}
+
+/// What the caller hears about the installed app.
+fn reply(manifest: &Manifest, entry: &Entry) -> InstallReply {
+    InstallReply {
+        app: manifest.id.to_string(),
+        uid: entry.uid,
+        profile: entry.profile.word().to_owned(),
+        declared: states(manifest.declared, entry.granted),
     }
 }
 

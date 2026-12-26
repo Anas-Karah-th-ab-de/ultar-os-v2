@@ -32,6 +32,12 @@ pub fn available(dir: &Path) -> Option<u64> {
     None
 }
 
+/// Whether the file system of `dir` takes nothing (`/data` when its file system cannot be written).
+pub fn only_read(dir: &Path) -> bool {
+    use rustix::fs::StatVfsMountFlags;
+    statvfs(dir).is_ok_and(|stat| stat.f_flag.contains(StatVfsMountFlags::RDONLY))
+}
+
 /// Whether `free` bytes hold a program of `unpacked` bytes and leave `reserve`.
 pub const fn fits(free: u64, unpacked: u64, reserve: u64) -> bool {
     free >= unpacked.saturating_add(reserve)
