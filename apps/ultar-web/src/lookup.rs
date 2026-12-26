@@ -158,7 +158,6 @@ impl Way {
             // a folder of its own: the window's Tor keeps a lock on the browser's
             let home = std::env::var_os("HOME").map_or_else(|| "/data".into(), PathBuf::from);
             let dir = home.join(".local/share/ultar-web-helper/tor");
-            std::fs::create_dir_all(&dir).ok()?;
             self.tor = Tor::start(&dir).ok();
         }
         let tor = self.tor.as_ref()?;

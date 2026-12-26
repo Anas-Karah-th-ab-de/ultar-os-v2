@@ -55,7 +55,7 @@ pub fn open(ui: &mut Ui, view: &View) -> Result<TabList, UiError> {
     ui.set_cancel_action(dialog, Some(close))?;
     ui.open_dialog(dialog)?;
     if let Some((row, _)) = rows.get(view.active) {
-        ui.focus(*row)?;
+        let _ = ui.focus(*row);
         ui.scroll_into_view(*row)?;
     }
     Ok(TabList {

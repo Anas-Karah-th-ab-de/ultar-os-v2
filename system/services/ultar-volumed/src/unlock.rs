@@ -50,13 +50,14 @@ pub(crate) fn ask(client: &Client, question: &AskDrivePassword) -> Option<Secret
     password.filter(|p| !p.is_empty())
 }
 
-/// Asks for the password of `name` until it opens the drive; `None`: the person gave up.
+/// Asks for the password of `name` until it opens the drive, and gives its label; `None`: the
+/// person gave up.
 fn ask_and_open(
     client: &Client,
     drives: &Drives,
     name: &str,
     mut question: AskDrivePassword,
-) -> Option<Result<(), UnlockError>> {
+) -> Option<Result<String, UnlockError>> {
     for _ in 0..TRIES {
         let password = ask(client, &question)?;
         match crypt::unlock(drives, name, password.expose()) {
@@ -122,7 +123,10 @@ impl VolumeService {
             // (the next person is not asked for it by itself)
             locked.offered.insert(drive.name.clone());
             match self.drives.close_encrypted(&drive.name) {
-                Ok(()) => bus.log(Record::new(Level::Info, "volumed.closed")),
+                Ok(()) => {
+                    self.memory.labels.remove(&drive.name);
+                    bus.log(Record::new(Level::Info, "volumed.closed"));
+                }
                 Err(_) => locked.closing = true,
             }
         }
@@ -133,6 +137,13 @@ impl VolumeService {
         locked.seen = self.drives.encrypted();
         let seen = &locked.seen;
         locked.offered.retain(|n| seen.iter().any(|e| &e.name == n));
+        let labels = &mut self.memory.labels;
+        labels.retain(|n, _| seen.iter().any(|e| &e.name == n));
+    }
+
+    /// The encrypted drive at the place `name` is open: the file system in it is called `label`.
+    pub(crate) fn opened(&mut self, name: String, label: String) {
+        self.memory.labels.insert(name, label);
     }
 
     /// Names of the encrypted partitions that are put in (for [`crate::present`]).
@@ -194,7 +205,7 @@ impl VolumeService {
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 // (who typed the password left while the key was derived)
                 service.ejected.crypt.closing |= service.user != asker;
-                service.unlocked(ended, bus);
+                service.unlocked(drive.name, ended, bus);
             })
         });
         if !started {
@@ -204,11 +215,19 @@ impl VolumeService {
         UnlockOutcome::Asked
     }
 
-    fn unlocked(&mut self, ended: Option<Result<(), UnlockError>>, bus: &Bus<'_, Self>) {
+    fn unlocked(
+        &mut self,
+        name: String,
+        ended: Option<Result<String, UnlockError>>,
+        bus: &Bus<'_, Self>,
+    ) {
         self.ejected.crypt.asking = None;
         let (level, how) = match ended {
             None => (Level::Info, "cancelled"),
-            Some(Ok(())) => (Level::Info, "open"),
+            Some(Ok(label)) => {
+                self.opened(name, label);
+                (Level::Info, "open")
+            }
             Some(Err(UnlockError::Password)) => (Level::Warn, "password"),
             Some(Err(_)) => (Level::Warn, "failed"),
         };

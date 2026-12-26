@@ -86,7 +86,7 @@ fn row(
     let name = (loc.as_ref().and_then(|l| l.name().map(str::to_owned)))
         .unwrap_or_else(|| crate::uri::name_of(&share.place));
     let name = plain_name(&name);
-    let to = target_name(s, &share.target);
+    let to = target_name(ui, s, &share.target);
     let gone = s.outside.outer.gone.contains(&share.id);
     let sub = if gone {
         Label::key_with("files.shared.gone", &[("target", &to)])
@@ -114,14 +114,17 @@ fn row(
     Ok(())
 }
 
-/// Who a share is for, in words: the app's or the device's name.
-fn target_name(s: &State, target: &str) -> String {
+/// Who a share is for, in words: the app's or the device's name. A device that was unpaired since,
+/// or one of a mesh that is off, has none any more; its id says nothing to a person.
+fn target_name(ui: &Ui, s: &State, target: &str) -> String {
     if let Some(app) = target.strip_prefix(TARGET_APP) {
         return app_name(app);
     }
     let id = target.strip_prefix(TARGET_DEVICE).unwrap_or(target);
     let device = s.outside.devices.iter().find(|d| d.id == id);
-    device.map_or_else(|| id.to_owned(), |d| d.name.clone())
+    let away = Label::key("files.shared.device.away");
+    let away = || away.resolve(ui.translator()).into_owned();
+    device.map_or_else(away, |d| d.name.clone())
 }
 
 /// "Share with ▸": the apps of the separated areas and the paired devices, ticked where the item

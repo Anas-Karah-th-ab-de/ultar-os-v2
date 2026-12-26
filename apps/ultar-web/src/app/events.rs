@@ -2,7 +2,9 @@
 
 use super::actions::NOTHING;
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
-use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
+use crate::engine::{
+    DownloadId, EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine,
+};
 use crate::model::permissions::Decision;
 use crate::model::tabs::By;
 use crate::privacy::gate::sites::Why;
@@ -25,8 +27,10 @@ impl<E: WebEngine> Browser<E> {
         self.outside.told = told;
         let events: Vec<EngineEvent> = events;
         self.outside.late.want_if(!events.is_empty());
+        // (one that fails takes none of the others with it)
+        let mut done = Ok(());
         for event in events {
-            self.engine_event(event)?;
+            done = done.and(self.engine_event(event));
         }
         if !self.closed && self.outside.late.take(&self.ui) {
             self.refresh()?;
@@ -35,7 +39,22 @@ impl<E: WebEngine> Browser<E> {
         if let Some(e) = self.handoff.failed() {
             self.notify(e.key());
         }
-        self.answers()
+        done.and(self.answers())
+    }
+
+    /// Something went wrong: the window goes on, for all tabs would go with it. An engine host
+    /// that is gone, or that sends what no host may, is said once ([`Browser::engine_lost`]);
+    /// that something could not be kept is said, too; the rest stands in the log.
+    pub fn goes_on(&mut self, error: &AppError) {
+        use EngineError::{Disconnected, Io, Protocol};
+        if matches!(error, AppError::Engine(Disconnected | Io(_) | Protocol(_))) {
+            return self.engine_lost();
+        }
+        let line = format!("ultar-web: {error}\n");
+        let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+        if matches!(error, AppError::Store(_)) {
+            self.notify("web.unsaved");
+        }
     }
 
     /// Applies one engine event.

@@ -120,7 +120,7 @@ pub fn open_vault(ui: &mut Ui, anchor: NodeId, view: &VaultView) -> Result<Vault
     let first = p.login.as_ref().map(|f| f.first);
     let first = first.or(p.new.as_ref().map(|f| f.master)).or(p.password);
     if let Some(field) = first {
-        ui.focus(field)?;
+        let _ = ui.focus(field);
     }
     Ok(p)
 }

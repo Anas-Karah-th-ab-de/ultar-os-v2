@@ -11,10 +11,12 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{Client, ErrorCode, IncomingRequest};
 
 /// Whether `method` opens, lists or names what lies in place: never answered while nobody is in
-/// front, and never while it changes hands.
+/// front, and never while it changes hands. (`peer_gone` ends shares of everybody, whoever is in
+/// front, and keeps out of an exchange itself.)
 pub(crate) fn personal(method: &str) -> bool {
     let parts = ["file_", "save_", "place_", "share_", "peer_", "cache_"];
-    parts.iter().any(|part| method.starts_with(part))
+    let part_of = parts.iter().any(|part| method.starts_with(part));
+    (part_of && method != "peer_gone")
         || matches!(
             method,
             "pick" | "pick_place" | "pick_ticket" | "take_opening"
@@ -90,6 +92,7 @@ mod tests {
             "install",
             "job_run",
             "person_front",
+            "peer_gone",
         ] {
             assert!(!personal(method), "{method}");
         }

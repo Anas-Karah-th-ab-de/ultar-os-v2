@@ -346,3 +346,27 @@ fn one_file_of_a_rar_is_taken_out_beside_it() {
     let missing = extract_one(&mut job, &fs, &archive, "fehlt.txt", None);
     assert_eq!(missing.failed[0].1, FsError::NotFound);
 }
+
+/// What the window says when an archive does not open: what helps, not "try again in a moment"
+/// (seen in a virtual machine, 2026-12-26, under "needs more memory than the app may use").
+#[test]
+fn an_archive_that_never_opens_is_not_to_be_tried_again() {
+    use ultar_files::{model::Dialog, Mode};
+    use ultar_ui::widgets::Label;
+    let r = Root::new();
+    for (error, hint) in [
+        (FsError::Memory, "files.hint.memory"),
+        (FsError::BadArchive, "files.hint.bad_archive"),
+    ] {
+        let (mut app, _) = app(&r, Mode::Window, ultar_i18n::Lang::De, None);
+        app.state.dialog = Some(Dialog::Failed(error, 1));
+        app.rebuild().unwrap();
+        let tree = app.ui.a11y_tree();
+        let says = |wanted: &str| {
+            let mut names = tree.iter().filter_map(|n| n.name.as_ref());
+            names.any(|n| matches!(n, Label::Key { key, .. } if key == wanted))
+        };
+        assert!(says(error.key()) && says(hint), "{error:?}");
+        assert!(!says("files.hint.retry"), "{error:?}");
+    }
+}

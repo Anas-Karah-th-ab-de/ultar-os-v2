@@ -167,6 +167,9 @@ pub fn hint(e: crate::fs::FsError) -> &'static str {
         E::Link => "files.hint.link",
         E::NoArea => "files.hint.no_area",
         E::Exists | E::BadName => "files.hint.name",
+        // (trying again would change nothing)
+        E::Memory => "files.hint.memory",
+        E::BadArchive => "files.hint.bad_archive",
         _ => "files.hint.retry",
     }
 }
