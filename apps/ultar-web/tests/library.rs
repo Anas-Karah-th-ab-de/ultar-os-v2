@@ -144,6 +144,15 @@ fn the_history_opens_from_its_menu_and_stands_under_its_days() {
         // a page without a title stands there by its address
         assert!(shown.iter().any(|t| t.contains("now.example")));
         whole(&mut b, &format!("ober-browser-verlauf-{}", lang.code()));
+        // "Close" stands at the end also where the words need a second line
+        let inset = b.ui_mut().dialog_inset().unwrap();
+        let rect = |id: NodeId| b.ui().rect(id).expect("shown");
+        let (all, close) = (rect(sheet(&b).dialog), rect(sheet(&b).close));
+        let from_end = match lang {
+            Lang::Ar => close.x - all.x,
+            _ => all.right() - close.right(),
+        };
+        assert!((from_end - inset).abs() < 1.5, "{lang:?}: {from_end}, {inset}");
     }
 }
 
