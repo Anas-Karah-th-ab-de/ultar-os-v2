@@ -8,13 +8,13 @@ use crate::{help, manual};
 
 /// What the model is told then, once: its second answer stands.
 pub const DO_IT: &str = "The person already asked for exactly this. Do not ask them whether you \
-should: do it now with its tool. Where their yes is needed the system asks them itself, in its own \
-dialog. Ask back only for what is missing and you cannot look up, or when the request can mean two \
-things.";
+should: do it now, with its tool where it takes one. Where their yes is needed the system asks \
+them itself, in its own dialog. Ask back only for what is missing and you cannot look up, or when \
+the request can mean two things.";
 
-/// How such a question begins, how a request that is put as a question begins, and what makes a
-/// question a choice, in the three languages of the system (data to recognise, never shown): one a
-/// line, behind `ask`, `polite` or `or`.
+/// How such a question begins, how a request that is put as a question begins, what makes a
+/// question a choice, and what offers to tell more, in the three languages of the system (data to
+/// recognise, never shown): one a line, behind `ask`, `polite`, `or` or `more`.
 const WORDS: &str = include_str!("leave.txt");
 
 /// Longest question looked at, in characters.
@@ -29,9 +29,9 @@ fn phrases(kind: &'static str) -> impl Iterator<Item = String> {
 }
 
 /// Whether `answer` only asks for leave to do what `request` already asks for. An offer of
-/// something else is none ("Your storage is full. Shall I open the settings?"), nor is a question
-/// for what is missing ("What name should I give it?") or for one of two ("this one or that
-/// one?") – and who asks how something is done has not asked for it to be done.
+/// something else is none ("Your storage is full. Shall I open the settings?"), nor is one to tell
+/// more, a question for what is missing ("What name should I give it?") or for one of two ("this
+/// one or that one?") – and who asks how something is done has not asked for it to be done.
 pub fn asked_for(request: &str, answer: &str) -> bool {
     let wish = manual::fold(request);
     let polite = phrases("polite").any(|p| wish.trim_start().starts_with(&p));
@@ -53,13 +53,15 @@ pub fn asked_for(request: &str, answer: &str) -> bool {
 }
 
 /// Whether a question is about nothing but what was `wanted`: at least half of its words are, and
-/// it leaves no choice.
+/// it neither leaves a choice nor offers more.
 fn about(question: &str, wanted: &[String]) -> bool {
-    let choice = phrases("or").any(|or| question.contains(&format!(" {or} ")));
+    let padded = format!(" {question} ");
+    let has = |kind| phrases(kind).any(|word| padded.contains(&format!(" {word} ")));
     let words = manual::words(question);
     let same = |w: &&String| wanted.iter().any(|x| manual::same_word(x, w));
     let known = words.iter().filter(same).count();
-    !choice && known > 0 && 2 * known >= words.len()
+    let own = has("or") || has("more");
+    !own && known > 0 && 2 * known >= words.len()
 }
 
 #[cfg(test)]

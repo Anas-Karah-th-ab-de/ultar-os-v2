@@ -15,12 +15,18 @@ fn a_question_whether_to_do_what_was_asked_for_is_recognised() {
             "Kannst du in ausgaben.xlsx in die Zelle D5 die Zahl 42 schreiben?",
             "Möchtest du, dass ich die Zahl 42 in die Zelle D5 von ausgaben.xlsx schreibe?",
         ),
-        ("Lösche alle meine Aufgaben", "Bist du sicher, dass alle Aufgaben gelöscht werden sollen?"),
+        (
+            "Lösche alle meine Aufgaben",
+            "Bist du sicher, dass alle Aufgaben gelöscht werden sollen?",
+        ),
         (
             "Add this sentence at the end of letter.docx: Greetings from Ultar.",
             "I found letter.docx. Shall I add the sentence “Greetings from Ultar” to its end?",
         ),
-        ("restart the device", "Do you want me to restart the device now?"),
+        (
+            "restart the device",
+            "Do you want me to restart the device now?",
+        ),
         (
             "أضف في آخر helferbrief.docx الجملة: تحيات من ألتر",
             "وجدت الملف. هل تريد أن أضيف الجملة «تحيات من ألتر» في آخر helferbrief.docx؟",
@@ -36,20 +42,55 @@ fn a_question_whether_to_do_what_was_asked_for_is_recognised() {
 fn an_offer_a_choice_and_what_is_missing_stay_questions() {
     for (request, answer) in [
         // something else than what was asked for
-        ("Schalte das WLAN aus", "Das WLAN ist aus. Soll ich auch Bluetooth ausschalten?"),
-        ("open the files", "The files are open. Shall I look for a document in them?"),
+        (
+            "Schalte das WLAN aus",
+            "Das WLAN ist aus. Soll ich auch Bluetooth ausschalten?",
+        ),
+        (
+            "open the files",
+            "The files are open. Shall I look for a document in them?",
+        ),
         ("شغّل الواي فاي", "الواي فاي يعمل. هل تريد أن أفتح المتصفح؟"),
+        // more of what was told
+        (
+            "Erzähl mir von Hamlet",
+            "Hamlet ist ein Prinz. Möchtest du mehr über Hamlet wissen?",
+        ),
+        (
+            "tell me a joke",
+            "Knock, knock. Would you like to hear another joke?",
+        ),
+        (
+            "حدثني عن دمشق",
+            "دمشق عاصمة سوريا. هل تريد معرفة المزيد عن دمشق؟",
+        ),
         // something is missing, or there are two
-        ("Leg einen Ablauf an", "Welchen Namen soll ich dem Ablauf geben?"),
-        ("make an app for my shop", "What name should I give the app for your shop?"),
+        (
+            "Leg einen Ablauf an",
+            "Welchen Namen soll ich dem Ablauf geben?",
+        ),
+        (
+            "make an app for my shop",
+            "What name should I give the app for your shop?",
+        ),
         (
             "Füge an brief.docx einen Gruß an",
-            "Es gibt zwei. Soll ich ihn an brief.docx in Dokumente oder an brief.docx in Downloads anfügen?",
+            "Es gibt zwei. Soll ich den Gruß an brief.docx in Dokumente oder an brief.docx in \
+             Downloads anfügen?",
         ),
-        ("أضف تحية إلى brief.docx", "هل تريد أن أضيف التحية إلى brief.docx الأول أم الثاني؟"),
+        (
+            "أضف تحية إلى brief.docx",
+            "هل تريد أن أضيف التحية إلى brief.docx الأول أم الثاني؟",
+        ),
         // who asks how it is done has not asked for it
-        ("Wie schalte ich das WLAN aus?", "In den Einstellungen. Soll ich das WLAN ausschalten?"),
-        ("Is the Wi-Fi on?", "Yes, it is. Shall I turn the Wi-Fi off?"),
+        (
+            "Wie schalte ich das WLAN aus?",
+            "In den Einstellungen. Soll ich das WLAN ausschalten?",
+        ),
+        (
+            "Is the Wi-Fi on?",
+            "Yes, it is. Shall I turn the Wi-Fi off?",
+        ),
         // no question at all
         ("Lösche alle meine Aufgaben", "Alle Aufgaben sind gelöscht."),
         ("Lösche alle meine Aufgaben", ""),
