@@ -2,7 +2,7 @@
 //! energy, the mobile line, the address on trial; the sound devices and the apps that play.
 
 use std::time::Instant;
-use ultar_bus::messages::audio::{AppVolume, Output, RoutesReply};
+use ultar_bus::messages::audio::{AppVolume, InputsReply, Output, RoutesReply};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::modem::ModemSummary;
 use ultar_bus::messages::net::{Hotspot, Ipv4Trial, Ipv6State};
@@ -51,7 +51,7 @@ pub struct SoundView {
     /// `audio.outputs`.
     pub outputs: Option<Vec<Output>>,
     /// `audio.inputs`.
-    pub inputs: Option<Vec<Output>>,
+    pub inputs: Option<InputsReply>,
     /// `audio.app_streams`: the apps that play now, with their volume.
     pub apps: Option<Vec<AppVolume>>,
     /// `audio.routes`: the devices of calls and the outputs of apps.

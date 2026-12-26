@@ -108,6 +108,36 @@ pub fn target(dir: &Path, bytes: u64) -> PathBuf {
     path
 }
 
+/// [`target`], a disk that was in use: old bytes everywhere outside its partition table. What the
+/// installation leaves as it is stays that way, and nothing may take it for its own – a new image
+/// file reads as zeros there, and hid that an installed device ran out of inodes (G1, 25.12.2026).
+pub fn used_target(dir: &Path, bytes: u64) -> PathBuf {
+    let path = target(dir, bytes);
+    old_bytes(&path, bytes);
+    path
+}
+
+/// Fills the image from behind its partition table to the copy at its end with old bytes.
+pub fn old_bytes(path: &Path, bytes: u64) {
+    use std::io::{Seek, SeekFrom, Write};
+    let mut x = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut old = Vec::with_capacity(MIB as usize);
+    while old.len() < MIB as usize {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        old.extend_from_slice(&x.to_le_bytes());
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .expect("open");
+    f.seek(SeekFrom::Start(MIB)).expect("seek");
+    for _ in 2..bytes / MIB {
+        f.write_all(&old).expect("fill");
+    }
+}
+
 /// A loop device for `image` (`None` without permission: tests then use the image file).
 pub struct Loop(pub PathBuf);
 

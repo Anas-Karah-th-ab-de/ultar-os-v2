@@ -393,9 +393,13 @@ fn the_page_with_its_rings_builds_in_every_language_wide_and_narrow() {
 #[test]
 fn an_installed_model_offers_remove_and_the_service_is_asked() {
     let world = board_world(1, true);
+    let names = |id: &str| {
+        let named = [("ar", "نموذج"), ("en", "Model")];
+        named.map(|(lang, word)| (lang.to_owned(), format!("{word} {id}")))
+    };
     let pack = |id: &str, installed| Pack {
         id: id.to_owned(),
-        name: id.to_owned(),
+        names: names(id).into(),
         size: 5_800_000_000,
         tier: "standard".to_owned(),
         licence: "Apache-2.0".to_owned(),
@@ -419,8 +423,12 @@ fn an_installed_model_offers_remove_and_the_service_is_asked() {
         app.view.node(Act::ModelRemove(1)).is_none(),
         "nothing to remove on a pack not installed"
     );
+    // in the language of the person, with the size class in words
+    let page = shown(&app);
+    assert!(page.contains("نموذج qwen-standard"), "{page}");
+    assert!(page.contains("قياسي") && !page.contains("Model qwen"));
     press(&mut app, Act::ModelRemove(0));
-    assert_eq!(last(&world), "model.remove qwen-standard");
+    assert_eq!(last(&world), "model.remove qwen-standard ar");
     let packs = world.borrow().system.helper.models.clone().unwrap().packs;
     assert!(!packs[0].installed);
     assert!(app.view.node(Act::ModelRemove(0)).is_none());

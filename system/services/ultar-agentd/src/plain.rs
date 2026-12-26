@@ -32,6 +32,8 @@ pub fn bare(told: &str) -> String {
         Some((number, address, place)) if address.starts_with("files://") => {
             format!("[{number}] {} · {place}", file_name(address))
         }
+        // (a file found by its name; on a drive its address has the kernel's name of the drive)
+        _ if line.starts_with("files://") => file_name(line),
         _ => line.to_owned(),
     };
     let lines = told.lines().filter(|line| !to_the_model(line));
@@ -56,14 +58,14 @@ const USED_ON: usize = 96;
 
 /// What a step was used on, in short and for the person: the values of the call in the order
 /// its tool names them, a document by its name; of the rows of a table and the arguments of an
-/// office tool what stands in them. Names of fields, brackets and the office tool's own name
-/// are for the model.
+/// office tool what stands in them. Names of fields, brackets, the office tool's own name and the
+/// id of a drive (`kern:usb0-2048`) are for the model.
 pub fn used_on(call: &Call) -> String {
     let order = tools::find(&call.tool).map_or(&[][..], |tool| tool.args);
     let others = call.args.keys().filter(|name| !order.contains(&&***name));
     let mut words = Vec::new();
     for name in order.iter().copied().chain(others.map(String::as_str)) {
-        if name != "tool" {
+        if !["tool", "drive"].contains(&name) {
             values(call.arg(name), &mut words);
         }
     }
@@ -75,11 +77,19 @@ pub fn used_on(call: &Call) -> String {
     text
 }
 
+/// Places in a letter as the office program counts them; the system dialog says "paragraph 3".
+const PLACES: [&str; 3] = ["paragraph", "position", "offset"];
+
 fn values(value: &str, words: &mut Vec<String>) {
     fn inner(value: &Value, words: &mut Vec<String>) {
         match value {
             Value::Array(list) => list.iter().for_each(|v| inner(v, words)),
-            Value::Object(fields) => fields.values().for_each(|v| inner(v, words)),
+            Value::Object(fields) => {
+                let theirs = fields
+                    .iter()
+                    .filter(|(name, _)| !PLACES.contains(&name.as_str()));
+                theirs.for_each(|(_, v)| inner(v, words));
+            }
             Value::String(text) => values(text, words),
             other => words.push(other.to_string()),
         }
@@ -285,7 +295,7 @@ fn lines(told: &str, head: &str, key: &str) -> Option<Text> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::memory::{Book, Which};
 
@@ -311,6 +321,9 @@ mod tests {
         assert_eq!(bare(found), "[1] Mein Brief.docx · ¶1\n    Frau Weber,");
         let page = "(source [1]: files://documents/a.pdf · 2)\npage 2 of 2:\nSumme: 129,50 EUR\n";
         assert_eq!(bare(page), "Summe: 129,50 EUR");
+        // files found by their names
+        let files = "files://removable/usb0-2048/Fotos/a%20b.pdf\nfiles://documents/c.pdf";
+        assert_eq!(bare(files), "a b.pdf\nc.pdf");
         let kept = "page two of it:\n[1] https://example.org/a · Titel\n3 passages: none";
         assert_eq!(bare(kept), kept);
     }
@@ -322,6 +335,7 @@ mod tests {
         let on = |tool: &str, args: &[(&str, &str)]| used_on(&Call::new(tool, args));
         let place = ("place", "files://documents/Mein%20Geld/ausgaben.xlsx");
         assert_eq!(on("open_app", &[("app", "files")]), "files");
+        assert_eq!(on("eject", &[("drive", "kern:usb0-2048")]), "");
         assert_eq!(
             on(
                 "sheet_write",
@@ -332,6 +346,10 @@ mod tests {
         let args = ("args", r#"{"range":"D5","values":[["42"]]}"#);
         let office = [("tool", "xlsx_set_cells"), args, place];
         assert_eq!(on("office_change", &office), "ausgaben.xlsx · D5 · 42");
+        // (the dialog says "paragraph 3"; the office program counts from 0)
+        let args = r#"{"paragraph":2,"position":"after","text":"Best wishes"}"#;
+        let letter = [("tool", "docx_insert_paragraph"), ("args", args)];
+        assert_eq!(on("office_change", &letter), "Best wishes");
         assert_eq!(on("no_such_tool", &[("b", "2"), ("a", "")]), "2");
         assert_eq!(on("recall", &[("about", "[not a list")]), "[not a list");
         assert!(on("recall", &[("about", &"ü".repeat(90))]).len() <= USED_ON);
@@ -461,7 +479,7 @@ mod tests {
     }
 
     /// `text` as a surface shows it.
-    fn shown(text: &Text, lang: &str) -> String {
+    pub(crate) fn shown(text: &Text, lang: &str) -> String {
         let mut tr = ultar_i18n::Translator::new(ultar_i18n::Lang::parse(lang).unwrap());
         tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
         let word = |arg: &TextArg| match arg {

@@ -26,6 +26,7 @@ if [ -r /proc/ultar/gpu_bytes ]; then ok "11.22 Grafikpuffer: $(cat /proc/ultar/
 elif [ -d /dev/dri ]; then nein "11.22 /proc/ultar/gpu_bytes"; else ok "11.22 keine Grafikeinheit, also kein Grafikpuffer"; fi
 lauf "11.22 Last, Platten, Prozess und Gruppe gezaehlt" "MESSTEST: ALLES OK" "$P/messtest" $D/d busy
 lauf "3.9 Sperren, Abbildungen, Umbenennen, Deskriptoren" "FDTEST: ALLES OK" "$P/fdtest" datei $D/d
+lauf "3.34 Namen nach Umbenennen, Loeschen und neuen Rechten, in zwei Sichten" "FDTEST: ALLES OK" "$P/fdtest" namen $D/d
 t=$(cut -d. -f1 /proc/uptime)
 lauf "3.9 Datei von 300 MiB geschrieben" "GROSSDATEI: GESCHRIEBEN" "$P/grossdatei" write $D/d
 lauf "3.9 daran angehaengt" "GROSSDATEI: ANGEHAENGT" "$P/grossdatei" append $D/d

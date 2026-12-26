@@ -1,11 +1,12 @@
 //! `sysdialog.drive_password` on the phone (OFFEN-PLAN 9.9b): the password of an encrypted drive
 //! as a sheet. One field to open a drive, two for a new password; a slip is said at the field it
-//! is about; every button has a finger's size. With `ULTAR_MOBILE_OUT=<dir>` the pictures are
-//! written there.
+//! is about; every button has a finger's size. And what a drive is called in the other questions.
+//! With `ULTAR_MOBILE_OUT=<dir>` the pictures are written there.
 
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::bluetooth::{DeviceKind, PairConfirm, PairQuestion};
-use ultar_bus::messages::volumes::DriveKind;
+use ultar_bus::messages::sysdialog::{ActionSubject, AskConsent, Authenticate};
+use ultar_bus::messages::volumes::{DriveKind, Mounted};
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
 use ultar_dialog_core::{Answer, DialogEffect, Dialogs, Question};
 use ultar_mobile::dialog::{build, choose, Choice, DialogBuilt, DialogClick};
@@ -39,6 +40,14 @@ fn sheet(d: &Dialogs, lang: Lang, theme: ThemeKind) -> (Ui, DialogBuilt) {
     let built = build(&mut ui, d, 0).unwrap().expect("a question is shown");
     ui.layout();
     (ui, built)
+}
+
+/// All that a screen reader says of the sheet.
+fn said(d: &Dialogs, lang: Lang) -> String {
+    let (mut ui, _) = sheet(d, lang, ThemeKind::Dark);
+    let tree = ui.a11y_tree();
+    let said = tree.iter().map(|n| n.describe(ui.translator()));
+    said.collect::<Vec<_>>().join("\n")
 }
 
 fn picture(ui: &mut Ui, name: &str) {
@@ -114,12 +123,64 @@ fn the_name_in_a_question_hides_nothing() {
         };
         pairing.ask(1, Question::BtPair(device), 0);
         for d in [ask_named(DriveSecret::Open, name), pairing] {
-            let (mut ui, _) = sheet(&d, Lang::Ar, ThemeKind::Dark);
-            let tree = ui.a11y_tree();
-            let said = tree.iter().map(|n| n.describe(ui.translator()));
-            let said = said.collect::<Vec<_>>().join("\n");
+            let said = said(&d, Lang::Ar);
             let hidden = said.find(['\u{202E}', '\u{200B}', '\u{7}']);
             assert!(hidden.is_none() && said.contains(seen), "{said:?}");
+        }
+    }
+}
+
+/// A step of the helper on a drive, asked without a password and with an administrator's: `drive`
+/// is what the drive service told of it, if it told already.
+fn step(args: &[(&str, &str)], tool: &str, drive: Option<Mounted>) -> [Dialogs; 2] {
+    let subject = ActionSubject::new(tool, args);
+    let consent = Question::Consent(AskConsent {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        subject: subject.clone(),
+        why: None,
+    });
+    let admin = Question::Authenticate(Authenticate {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        action: subject.text(),
+        subject: Some(subject),
+    });
+    [consent, admin].map(|question| {
+        let mut d = Dialogs::default();
+        d.drives.mounted.extend(drive.clone());
+        d.ask(1, question, 0);
+        d
+    })
+}
+
+/// The person reads the name of the stick, not the kernel's (`usb0-2048`); while nobody told of the
+/// stick it is just a USB drive.
+#[test]
+fn a_step_on_a_drive_names_the_drive() {
+    let stick = Mounted {
+        id: "kern:usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        kind: DriveKind::Usb,
+        label: "URLAUB".into(),
+        ..Mounted::default()
+    };
+    let place = "files://removable/usb0-2048/Fotos/a.pdf";
+    let file: &[(&str, &str)] = &[("place", place), ("page", "")];
+    let eject: &[(&str, &str)] = &[("drive", "kern:usb0-2048")];
+    for (lang, some) in [
+        (Lang::De, "USB-Speicher"),
+        (Lang::En, "USB drive"),
+        (Lang::Ar, "ذاكرة USB"),
+    ] {
+        for (drive, name) in [(Some(stick.clone()), "URLAUB"), (None, some)] {
+            for (tool, args) in [("file_open", file), ("eject", eject)] {
+                for d in step(args, tool, drive.clone()) {
+                    let text = said(&d, lang);
+                    assert!(text.contains(name), "{lang} {tool}: {text}");
+                    assert!(!text.contains("usb0"), "{lang} {tool}: {text}");
+                }
+            }
         }
     }
 }

@@ -1,6 +1,6 @@
 # Sicherheit
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Sicherheitsverantwortliche, Prüfer, Käufer
 
 **Kurz:** Ultar OS erlaubt im Grundzustand nichts und gibt Rechte einzeln frei. Die Schutzmechanismen sind im Emulator umfangreich
 und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher nicht. Niemand sollte daraus „100 % sicher“ ableiten.
@@ -12,18 +12,19 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Start | Secure Boot mit eigenen Schlüsseln, signierter Lader und Kern, Systempartition blockweise geprüft (Verity), Messung ins TPM | Gerät (Prüfschlüssel, 24. und 25.12.2026) |
 | Update | signiert, zweiter Slot, Probestart, automatischer Rückfall, ältere Fassungen abgelehnt | Gerät (Laborabbild, 24.12.2026) |
 | Daten | `/data` immer verschlüsselt und mit Prüfsumme je Block; Schlüssel im TPM mit PIN oder über Passphrase | Gerät (25.12.2026); Abweisen veränderter Blöcke QEMU |
-| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Kernstapel (unter den Fadenstapeln der Programme wirkte sie bis zum 25.12.2026 nicht, N-150), Systemaufruf-Filter für jeden Dienst | Gerät (`schutztest`, 25.12.2026) und QEMU |
+| Kern | ASLR, KASLR, W^X, SMEP/SMAP, KPTI bei Bedarf, Schutzseite unter jedem Stapel, Systemaufruf-Filter für jeden Dienst. In Programmen wirkte die Schutzseite unter Fadenstapeln bis zum 25.12.2026 nicht (N-150), und der Code kleiner Bibliotheken bleibt noch beschreibbar (N-163) | Gerät (`schutztest`, 25.12.2026) und QEMU |
 | Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d, 25.12.2026: 31 Bereiche, kein Verstoß), QEMU (AMD-Vi) |
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
-| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze) |
+| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze); Auswahlfenster auch am Gerät (26.12.2026) |
 | Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | QEMU (25.12.2026), am Gerät offen |
 | Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
-| Mikrofon | läuft nur, solange jemand aufnimmt | QEMU (25.12.2026) |
+| Mikrofon | läuft nur, solange jemand aufnimmt | Gerät (an einem Headset, 25.12.2026) und QEMU |
 | Wechsellaufwerke | auf Wunsch verschlüsselt (LUKS2); das Kennwort sieht keine App | QEMU (25.12.2026) |
-| Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026) |
+| Netz | eingehend alles zu außer dem Verbund-Port, solange der Verbund an ist; ausgehend erlaubt, solange keine Regel sperrt; IPv6 ist aus | Gerät (Portscan, 21.12.2026; über WLAN nur der geöffnete Anschluss, 25.12.2026) |
+| Internet teilen | ein Gast kommt nur ins Internet, nicht ins eigene Netz und nicht auf dieses Gerät | Gerät (über WLAN, 25.12.2026), QEMU (über Kabel, 25.12.2026) |
 | VPN | WireGuard; ein voller Tunnel sperrt im Kern alles, was an ihm vorbei will, auch nach einem Absturz des Dienstes und schon ab dem Einschalten | QEMU (25.12.2026) |
-| Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Linux (84 Fälle, ein Modell) |
+| Helfer | feste Werkzeugliste, Gefährliches nur mit Bestätigung, Inhalte gelten nie als Auftrag | Gerät (Rückfrage vor jeder Änderung, 25.12.2026); eingeschleuste Aufträge nur unter Linux (84 Fälle, ein Modell) |
 | Fernzugang | SSH aus; eingeschaltet nur mit Schlüssel und eigener Kennung, jede Verbindung in einem Prozess ohne Kernrechte | Gerät; Prozess je Verbindung QEMU (24.12.2026) |
 
 Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare Kriterien mit Tor: [referenz/NACHWEISE.md](referenz/NACHWEISE.md).
@@ -38,7 +39,7 @@ Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare
 | Kompromittierter Dienst | eigene Kennung, nur erklärte Rechte | Dienste mit `file_admin` oder `raw_device` |
 | Kompromittierter Treiber | als Prozess: nur sein Gerät; im Kern: nur die DMA-Grenze | Intel-Grafik und weitere Treiber im Kern (V-07) |
 | Präpariertes USB-, USB4- oder Speichergerät | eigener Speicherbereich je Controller (IOMMU), Ja der Person an USB4, Fristen und Grenzen beim Einrichten | Geräte am selben USB-Controller teilen sich seinen Speicherbereich; der USB-Treiber läuft ab Werk im Kern (V-07) |
-| Präparierte Datei (Dokument, Archiv, Bild, Film, Kalender) | Leser ohne Kernrechte in der Zelle der App, Grenzen für Zeit und Speicher, 19 Fuzz-Ziele | ein Absturz beendet die App; Bilder und Filme haben kein Fuzz-Ziel |
+| Präparierte Datei (Dokument, Archiv, Bild, Film, Kalender) | Leser ohne Kernrechte in der Zelle der App, Grenzen für Zeit und Speicher, 19 Fuzz-Ziele; Bilder und PDF in einem Prozess für sich ([Fremde Dateien](#fremde-dateien)) | bei Filmen und Büro-Dateien beendet ein Absturz die App; Bilder und Filme haben kein Fuzz-Ziel |
 | Andere Person am selben Gerät | eigene Dateien, App-Daten und Erlaubnisse; ohne Anmeldung startet keine App | keine eigene Verschlüsselung je Person |
 | Gefälschtes Update | Signatur, Rückfallgrenze | wer die Online-Schlüssel besitzt, gilt als Herausgeber (V-02) |
 | Person am Gerät | Secure Boot, verschlüsselte Daten, Freigabe für Geräte an USB4 | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
@@ -54,6 +55,29 @@ wie Snap oder Flatpak misst der Vergleich nicht.
 
 **Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
 auf Servern Dritter, unaufmerksame Bestätigungen durch die Person.
+
+## Fremde Dateien
+
+Eine Datei, an der ihr Leser abstürzt oder endlos rechnet, soll nur sich selbst kosten. Deshalb startet sich das Programm noch einmal als
+Leser ohne Rechte (`system/core/ultar-apart`): Er startet nichts, öffnet keine Datei, hat kein Netz, eine Zeitgrenze und höchstens drei
+Viertel des Speichers, den das Programm hat. Lässt sich keiner starten, liest das Programm selbst („Bilder“ und PDF-Leser schreiben das ins
+Protokoll).
+
+| Fremde Datei | Wer sie so liest | Was ein Absturz kostet |
+|---|---|---|
+| Bilder, PDF | „Bilder“, „Dateien“, PDF-Leser ([apps.md](technik/apps.md)) | dieses Bild, diese Seite |
+| Bild der Gegenseite im Videoanruf | Telefon (`picture.rs`); der Anrufdienst reicht es ungelesen weiter | dieses Bild; spätestens nach einer halben Sekunde ist das nächste dran |
+| Bild in einer Word-Datei | Dokument (`picture.rs`) | im Fenster steht ein Rahmen mit seinem Namen, im Ausdruck fehlt es, in der Datei bleibt es |
+| Kontobild | Einstellungen (`portrait.rs`) | „beschädigt“ an der Zeile, gesendet wird nichts |
+| Bild einer Webseite in der Reader-Engine | Browser (`engine/reader/images.rs`) | dieses Bild |
+| Foto oder Video im Ordner der Kamera | Kamera (`gallery.rs`) | seine Vorschau |
+| Symbol eines Linux-, Windows- oder Android-Programms | Dienst `ultar-foreign` (`symbol.rs`) | das Symbol |
+| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen, jeder binnen zehn Sekunden nach seinem Start, bleibt er aus, bis das Gerät neu startet |
+| Filme, Musik, Bilder der angeschlossenen Kamera; Word, Excel, Kalender, Archive außer RAR (mit Fuzz-Zielen) | noch die App selbst | die App |
+
+Beleg: Linux, 25.12.2026 (a8b20294a, `cargo test` für `ultar-apart` und die genannten Programme außer `ultar-ocrd`: 1658 Prüfungen grün,
+keine rot; je ein Leser, der am ersten Bild stirbt). Auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): Bilder,
+PDF und die Galerie der Kamera, in der ein Foto liegt, das mehr Speicher braucht, als die App hat; die übrigen dort und alles am Gerät offen.
 
 ## Schlüssel
 
@@ -86,13 +110,13 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-16 | mittel | Kennwortrest auf dem Installationsstick, Gegenprobe am Gerät | 7.32 |
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
-| N-137 | mittel | Speichert ein Faden lange, belegen andere Fäden des Programms ihre Prozessoren mit Warten | 3.32 |
-| N-138 | niedrig | Neben einem langsamen Stick stehen Zeiger und Netz bis zu 0,7 s | 3.30 |
-| N-139 | niedrig | Ein stummes USB-Gerät hält den Rechner beim Einrichten 6 bis 11 s auf | 4.23 |
-| N-142 | niedrig | „Bilder“ liest Punktbilder und der PDF-Leser fremde PDFs im eigenen Prozess: Ein Absturz schließt das Fenster | 9.20 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
+| N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
+| N-167 | niedrig | Die Liste der WLAN-Netze rutscht unter dem Zeiger, ein Klick trifft die falsche Zeile | 11.27 |
+| N-168 | niedrig | Programme lassen sich nicht anhalten (`SIGSTOP`, Strg+Z) | 3.40 |
+| N-170 | niedrig | Sind alle Inodes einer ext4-Platte vergeben, meldet der Kern einen Lesefehler statt „kein Platz“ | in Arbeit |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 132 weitere Befunde (N-25 bis N-156), 35 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 146 weitere Befunde (N-25 bis N-170), 37 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -103,11 +127,10 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen sind N-142 und N-148; Behebungen für N-137 bis N-139, N-151 und N-156 sind geschrieben, aber noch nicht eingebaut. N-46 ist
-behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt
-der Lauf am Gerät.
+Offen ist N-148; in Arbeit sind N-163, N-167, N-168 und N-170. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
-**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 44 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 56 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,

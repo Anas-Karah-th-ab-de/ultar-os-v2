@@ -345,12 +345,12 @@ pub(crate) fn offline_sources_page(
             Some(reason) => Label::key_with("store.offline.sign-bad", &[("reason", reason)]),
             None => Label::key("store.offline.sign-ok"),
         };
-        let item = ui.add(
-            list,
-            ListItem::new(Label::data(&source.name))
-                .sublabel(said)
-                .icon(IconId::Usb),
-        )?;
+        let name = Label::data(&source.drive.called(ui.translator()));
+        let icon = match source.drive.kind {
+            "disk" => IconId::Disk,
+            _ => IconId::Usb,
+        };
+        let item = ui.add(list, ListItem::new(name).sublabel(said).icon(icon))?;
         if source.has_catalog {
             let use_btn = ui.add(
                 item,

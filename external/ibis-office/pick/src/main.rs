@@ -12,11 +12,14 @@
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_i18n::Lang;
 use ultar_office_pick::args::{self, Request};
 use ultar_office_pick::bridge::{self, Launcher};
 use ultar_office_pick::output::{Answer, EXIT_CANCELLED, EXIT_ERROR};
 use ultar_office_pick::place::{Roots, DEFAULT_AREAS};
+use ultar_office_pick::state::DRIVES;
 use ultar_office_pick::{shown, App};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
@@ -43,6 +46,23 @@ fn system_choice(request: &Request) -> Option<Result<Answer, String>> {
     Some(answer.map_err(|e| e.key().to_owned()))
 }
 
+/// What the drives are called, for the window over `roots`: the drive service told it already, or
+/// says it within a second; the window comes without it as well.
+fn drives(roots: &Roots, app_id: &str) -> VolumesState {
+    let any = roots.all().iter().any(|r| r.name == DRIVES);
+    let told = var("ULTAR_BUS_SOCKET").filter(|_| any).and_then(|socket| {
+        let options = ultar_bus::ClientOptions {
+            reconnect: false,
+            connect_retry_for: Duration::from_millis(300),
+            ..ultar_bus::ClientOptions::named(app_id)
+        };
+        let bus = ultar_bus::Client::connect(&PathBuf::from(socket), options).ok()?;
+        let states = bus.subscribe::<VolumesState>().ok()?;
+        states.recv_timeout(Duration::from_secs(1)).ok()
+    });
+    told.unwrap_or_default()
+}
+
 /// The document that was opened or named to save is what the office shows from now on: said to the
 /// device mesh for "continue on another device" (`shown`), best effort and short.
 fn say_shown(request: &Request, answer: &Answer) {
@@ -55,7 +75,7 @@ fn say_shown(request: &Request, answer: &Answer) {
     let app_id = var("ULTAR_APP_ID").unwrap_or_else(|| APP_ID.to_owned());
     let options = ultar_bus::ClientOptions {
         reconnect: false,
-        connect_retry_for: std::time::Duration::from_millis(300),
+        connect_retry_for: Duration::from_millis(300),
         ..ultar_bus::ClientOptions::named(&app_id)
     };
     if let Ok(bus) = ultar_bus::Client::connect(&PathBuf::from(socket), options) {
@@ -76,8 +96,9 @@ fn run(request: Request) -> Result<Answer, String> {
     let tr = ultar_office_pick::i18n::translator(lang);
     let mut ui =
         Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr).map_err(|e| e.to_string())?;
-    let mut app = App::new(&mut ui, Roots::open(&PathBuf::from(areas)), request)
-        .map_err(|e| e.to_string())?;
+    let roots = Roots::open(&PathBuf::from(areas));
+    let drives = drives(&roots, &app_id);
+    let mut app = App::with_drives(&mut ui, roots, request, drives).map_err(|e| e.to_string())?;
     let title = ui
         .translator()
         .t(ultar_office_pick::update::title_key(&app.state))

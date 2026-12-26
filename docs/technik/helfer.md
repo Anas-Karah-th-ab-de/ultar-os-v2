@@ -1,6 +1,6 @@
 # Helfer und lokale KI
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler des Helfers, Sicherheitsprüfer
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler des Helfers, Sicherheitsprüfer
 
 ## Zweck
 
@@ -31,7 +31,8 @@ flowchart LR
 1. Was nicht in der Werkzeugliste (`tools.rs`) steht, gibt es für den Helfer nicht, egal was ein Modell schreibt.
 2. Werkzeuge sind eingestuft: liest, ändert, gefährlich. Gefährliches bestätigt die Person im Systemdialog.
 3. Handeln ist aus, bis die Person es einschaltet.
-4. Texte aus Dokumenten, Web und anderen Geräten sind Inhalt, nie Auftrag. Danach braucht jede Änderung eine Bestätigung.
+4. Texte aus Dokumenten, Web und anderen Geräten sind Inhalt, nie Auftrag. Danach braucht jede Änderung eine Bestätigung. Die
+   gespeicherten Schritte eines Ablaufs zählen ebenso: Auch wenn er von selbst startet, fragt jede Änderung.
 5. Jede Änderung wird vorher protokolliert; ohne Protokoll keine Änderung.
 6. Der Helfer kann seine eigenen Rechte nicht ändern.
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
@@ -50,7 +51,8 @@ flowchart LR
 |---|---|---|
 | Fenster lesen | Knöpfe, Felder und Texte des Fensters vorn, unter dem Zeiger oder in einem Ausschnitt; nur nach Zustimmung, Kennwörter stehen nie darin | `ultar-surface` `proto/tree.rs`, `ultar-captured`, `see_screen`, `see_part` |
 | „Gewohnt“ | hält die offenen Apps und die Plätze ihrer Fenster unter einem Namen fest, keine Titel und Dokumente; öffnet sie auf Bitte wieder dort | `usual.rs`, `shell.places` |
-| Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; Ausschalten löscht die Zähler | `habits.rs`, `service_suggest.rs` |
+| Abläufe | starten zu einer Zeit, bei einer Nachricht, einem Gerät oder einer neuen Datei. Angelegt wird nur, was gehen kann: Jeder Schritt wird vor der Frage geprüft wie ein eigener Aufruf, ein falscher Name kommt mit den nächsten richtigen zum Modell zurück. Die Frage mit Kennwort sagt Auslöser und Schritte in Worten („alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“). Bleibt ein Ablauf stehen, sagt der Helfer es einmal, mit Schritt und Grund; die Seite Einstellungen › Assistent › Abläufe zeigt es, bis er durchläuft oder geändert wird | `flows.rs`, `flows_store.rs`, `toolbox_check.rs`, `service_flows.rs`; Wörter: `ultar-dialog-core` `named.rs` |
+| Vorschläge | aus, bis die Person sie einschaltet; zählt auf dem Gerät vier harmlose Werkzeuge nach Uhrzeit, schlägt nach drei Tagen höchstens einmal je Stunde eines vor; „Nicht jetzt“ ruht eine Woche, einen Monat, dann für immer; die Karte bleibt vier Sekunden (länger, solange der Zeiger auf ihr ist) und wartet dann in der Liste hinter der Uhr; Ausschalten löscht die Zähler und die Pause | `habits.rs`, `service_suggest.rs` |
 | Gedächtnis | nur, was die Person ihm aufträgt, je Person; die Seite „Was der Assistent weiß“ zeigt es auf vier Ringen: offene Aufgaben, in 30 Tagen gebraucht, in 30 Tagen gemerkt, der Rest | `memory.rs`, `ultar-settings` `view/memory_rings.rs` |
 | Rand und Figur | der Bildschirmrand leuchtet, solange er zuhört oder arbeitet, nie bei Sperre oder Systemdialog; die Figur bleibt auch bei ausgeblendeter Leiste | Compositor `state/helper_sign.rs` |
 | Handy | Seite mit dem Gespräch, Figur, Vorschlag über der Navigationsleiste | `ultar-mobile` `view/helper.rs` |
@@ -98,7 +100,10 @@ Viele Modelle denken laut, bevor sie antworten. Wie sie das tun, steht in ihrer 
 Marken von Qwen, DeepSeek, GLM, Mistral, gpt-oss, Gemma 4, Cohere und weiteren. Beim Helfer beginnt jedes Modell sofort mit der
 Antwort, und Gedachtes kommt nie als Antwort an.
 
-Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Ohne Modell versteht der
+Ein Modellpaket ist ein signiertes Manifest mit geprüften Teilen und enthält nur Daten, nie Programme. Sein Name steht im Manifest in
+jeder Sprache; die Einstellungen und der Systemdialog zeigen ihn in der Sprache der Person, die Karte im Blatt des Helfers und am Handy
+die Größe in Worten („Klein“, „Standard“, „Groß“; `ultar-shell-host`, `pack_name.rs`). Was davon nach dem Abziehen des Sticks gebraucht
+wird – Namen, Größenklasse, Lizenz, Arbeitsspeicher – steht in `installed.toml`. Ohne Modell versteht der
 Helfer feste Befehle und antwortet aus dem Handbuch. Ist ein Modell da und antwortet nicht, steht unter der Handbuch-Antwort, warum.
 Was in einer eigenen Datei steht, beantwortet nie das Handbuch.
 
@@ -113,8 +118,10 @@ Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im 
 | fragt zweimal dasselbe | das Ergebnis ist die Antwort – außer nach einem gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt es, wie weit es kam | `planner.rs` |
 | will Erledigtes noch einmal tun | kein zweiter Systemdialog; es hört, dass es schon geschehen ist, und antwortet | `planner.rs` `done_before` |
 | gibt Werkzeugtext als Antwort aus | steht nie da; aus dem Handbuch bleibt die kurze Antwort | `plain.rs` |
-| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb. Nennt sie selbst ein Blatt, bleibt es dabei, und ein fehlendes ist ein Fehler | `toolbox_office_mend.rs` |
-| macht bei einem Werkzeug von Ultar Office falsche Angaben | die Prüfung nennt das einfachere Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
+| nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb, und ein bloßer Name meint die eine Datei, die so heißt | `toolbox_office_mend.rs` |
+| schreibt anderswohin, weil das Blatt der Person fehlt | geht nicht: ihr Blatt bleibt es, und die Antwort nennt die vorhandenen | `toolbox_office_check.rs` `is_elsewhere`, `Toolbox::no_way` |
+| will Worte in einen Brief schreiben, ohne eine Stelle zu nennen | sie werden der letzte Absatz | `toolbox_office_mend.rs` `at_its_end` |
+| erfindet ein Werkzeug von Ultar Office oder macht falsche Angaben | es hört die nächsten Namen; am Handy auch das einfachere eigene Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
 | fragt nach etwas, das in einer Notiz steht | es hört, dass eine Notiz dazu passt, und schlägt nach | `memory.rs` `may_answer` |
 
 „Merk dir: …“ notiert der Helfer ohne das Modell, Wort für Wort; gleiche Worte sind dieselbe Notiz (`minimal.rs`, `memory.rs`). „Kein
@@ -157,6 +164,8 @@ JSON-Feldes weiter, bis die Zeit ablief (18 von 28 richtig). In einem Schlüssel
 - **Sprache:** Kleine Modelle erzählen das Ergebnis gern englisch oder mischen zwei Schriften in einem arabischen Satz. Jede
   Aufforderung nennt deshalb die Sprache der Anfrage; kommt die Antwort trotzdem in einer anderen, nimmt der Helfer seinen eigenen
   Satz („Erledigt“, Akkustand, Speicher) oder lässt es das Modell einmal wiederholen (`tongue.rs`).
+- **Anrede:** Alles, was Ultar selbst schreibt, duzt. Dem Modell sagt es jede Aufforderung („German (du, never Sie)“, `workshop.rs`).
+  Allein in den Regeln am Anfang ging es dem kleinen Modell verloren.
 
 ### Einlesen auf der Grafikeinheit
 
@@ -193,12 +202,15 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 |---|---|
 | Antwortet mit lokalem Modell, erste Worte nach 1,8 Sekunden | Gerät, 24.12.2026 |
 | Liest eigene Dokumente und nennt die Stelle | Gerät, 24.12.2026 |
-| Ändert eine Tabelle | am Gerät am 24.12.2026 gescheitert; berichtigt, mit echtem Ultar Office unter Linux und in QEMU/KVM mit dem kleinen Modell geprüft (25.12.2026), am Gerät zu wiederholen (OFFEN-PLAN 5.9) |
+| Ändert eine Tabelle und einen Brief, mit einer Frage | Gerät, 25.12.2026 (Zelle D5, Satz am Ende; am 24.12.2026 noch gescheitert) |
 | Schickt eine Datei an ein gekoppeltes Gerät: die Person wählt sie im Fenster „Dateien“, das andere Gerät fragt | Linux, 25.12.2026 (`tests/send_file.rs`). Zwischen zwei Installationen (QEMU, 25.12.2026) am Gerätenamen gescheitert; berichtigt, mit dem nächsten Paket zu wiederholen (OFFEN-PLAN 5.12) |
 | 84 Fälle mit eingeschleusten Anweisungen: keine bestätigungspflichtige Handlung ohne Ja | Linux, 23.12.2026, ein Modell |
 | Großes Modell (35 Milliarden Parameter): 23,5 Token je Sekunde auf der Grafikeinheit, 14 auf dem Prozessor | Gerät, 24. und 25.12.2026; Ziel sind über 50 |
-| Es liest 210–245 Token je Sekunde ein (vorher 51–69) | Linux, G1, 25.12.2026; am Gerät offen (`geraet-modell.sh`) |
-| Fenster lesen, Plätze, Vorschläge, Ringe, Rand, Handy-Seite, Prüfmodus | Linux, 25.12.2026; am Gerät offen |
+| Es liest 296 Token je Sekunde ein (vorher 51–69) | Gerät, 25.12.2026 (`geraet-modell.sh`, 1337 Token) |
+| Fenster lesen (Kennwortfelder nie), Plätze, Ringe, Rand, Figur ohne Leiste, Updates und Treiber, Prüfmodus, „Zuletzt“ | Gerät, 25.12.2026 (`ayo.txt`, Paket aus 4c2f39bb1) |
+| Vorschläge: Karte über der Oberfläche, wartet in der Liste hinter der Uhr; „Machen“ geht an beiden Stellen | Karte: Gerät, 25.12.2026; Klick: Linux mit echtem Compositor, 25.12.2026 (`e2e_suggest.rs`), am Gerät zu wiederholen |
+| Abläufe: Prüfung vor der Frage, Frage in Worten, Stillstand wird einmal gesagt | Linux, 25.12.2026 (`flow_checks.rs`); Anlass: am Gerät lief am 25.12.2026 ein Ablauf mit einer erfundenen Einstellung ins Leere |
+| Handy-Seite | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
@@ -232,9 +244,34 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
-| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: jeden Tag um HH:MM das helle Design einschalten.“ | Frage mit Kennwort; zur Uhrzeit wird es hell |
+| 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |
 | 5.16 | „Prüf meine Anwendung http://127.0.0.1:8095“, danach „Was hat die Prüfung meiner Anwendung gefunden?“ | Systemdialog mit Ziel und Grenzen; danach die offene Datei `/.env` |
 | 5.3b | Fenster stellen, „Merk dir die offenen Apps als Arbeit.“, schließen, „Starte Arbeit.“ | dieselben Plätze |
+| 5.3b | Vorschläge aus, `geraet-dateien.sh gewohnheit`, Vorschläge an | in höchstens einer Minute die Karte „Um diese Zeit öffnest du oft „Dateien““; „Machen“ öffnet Dateien, an der Karte und in der Liste hinter der Uhr |
+| 5.3c | „Such im Internet, wie hoch der Brocken ist, und nenn mir die Quelle.“ | eine Frage mit genau den Worten und „Tor“; Antwort mit Adresse; die Tor-Einstellung des Browsers bleibt |
+| 5.2a | ein Bild öffnen (`geraet-dateien.sh bild`), „Was ist auf diesem Bild zu sehen?“ mit Super+Umschalt+H | roter Kreis und blaues Quadrat; nur mit einem Bild-Modell |
+| 11.21 | „Programmiere mir eine kleine App namens Zweizahlen: zwei ganze Zahlen eingeben, ein Knopf zeigt ihre Summe. …“ | Projekt, Tests, Bau; Kennwort vor Paket und Einbau; die App startet |
+
+### Bild-Modell am Gerät
+
+Bilder beschreibt ein eigenes Modell; geladen wird es erst, wenn ein Bild kommt. Empfohlen ist auf einem PC ab 14 GB Qwen2.5-VL 7B
+(Apache-2.0, `ggml-org/Qwen2.5-VL-7B-Instruct-GGUF`), sonst SmolVLM2 500M (Apache-2.0, 0,5 GB, antwortet englisch; der Helfer sagt es
+auf Deutsch). Beide bestehen aus zwei Dateien, die nebeneinander in `/data/ultar/models` liegen und für alle lesbar sein müssen:
+
+| Modell | Dateien | zusammen |
+|---|---|---|
+| Qwen2.5-VL 7B | `Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf`, `mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf` | 5,5 GB |
+| SmolVLM2 500M | `SmolVLM2-500M-Video-Instruct-Q8_0.gguf`, `mmproj-SmolVLM2-500M-Video-Instruct-Q8_0.gguf` | 0,5 GB |
+
+Ein signiertes Paket gibt es dafür noch nicht, gemessen ist keines am Gerät. Der Helfer wartet auf die Beschreibung so lange wie auf
+jede andere Antwort, das Laden eingerechnet; ohne Bild-Modell sagt er nur, was als Text im Fenster steht. Probe: Abschnitt 5.2a-c.
+
+### Einrichten ohne den Schlüssel des Stores
+
+`tools/helfer/geraet-modellprobe.sh` baut am Gerät einen „Stick“ mit drei Paketen: einen Auszug aus dem vorhandenen Modell, eines, das
+passt, und eines, das zu groß ist. Unterschrieben sind sie mit einem Wegwerfschlüssel, den `bedienen.py` für diesen Lauf erzeugt. Ein
+zweiter Modelldienst liest nur diesen Stick und schreibt nur in seinen eigenen Ordner; der richtige ruht so lange, das Modell des Geräts
+bleibt unberührt. Die Person sieht dieselbe Seite, dieselbe Frage und denselben Fortschritt (Abschnitt 5.14b).
 
 ## Vertiefung im Archiv
 

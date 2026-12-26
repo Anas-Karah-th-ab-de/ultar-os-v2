@@ -284,8 +284,7 @@ fn a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address() {
     }
 }
 
-/// The card is whole in a narrow window, too, and in one that becomes narrow under it. (The field
-/// of the address shows a part of a long one, as everywhere.)
+/// The card is whole in a narrow window, too, and in one that becomes narrow under it.
 #[test]
 fn the_card_fits_a_narrow_window() {
     let narrow = ultar_ui::Size::new(360.0, 640.0);
@@ -298,9 +297,7 @@ fn the_card_fits_a_narrow_window() {
         // (as the window does when the compositor gives it another size)
         b.ui_mut().set_size(narrow).unwrap();
         b.refresh().unwrap();
-        let mut cut = cut(&mut b, &format!("f1-zertifikat-schmal-{}", lang.code()));
-        cut.retain(|c| !c.contains("https://"));
-        assert!(cut.is_empty(), "{lang:?} {later}: {cut:?}");
+        nothing_cut(&mut b, &format!("f1-zertifikat-schmal-{}", lang.code()));
         let back = b.chrome().node(Act::LeaveRefused).unwrap();
         let back = b.ui().rect(back).unwrap();
         assert!(back.x >= 0.0 && back.right() <= 360.0 && back.bottom() <= 640.0);

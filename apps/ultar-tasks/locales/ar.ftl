@@ -58,7 +58,6 @@ tasks.perf.core = {number}: {value}
 tasks.perf.gpu_memory = {size} في مخازن الرسوميات للبرامج
 tasks.perf.network_of = الشبكة {name}
 tasks.perf.received_sent = المستلَم {first} (أعلى) · المُرسَل {second} (أسفل)
-tasks.perf.disk = القرص {name}
 tasks.perf.busy = مشغول بنسبة {value}
 tasks.perf.read_written = قراءة {first} (أعلى) · كتابة {second} (أسفل)
 tasks.perf.storage_of = مساحة التخزين: {name}

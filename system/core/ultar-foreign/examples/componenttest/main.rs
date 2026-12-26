@@ -7,17 +7,23 @@
 //! damaged archive change nothing.
 //!
 //! ```text
-//! componenttest --helper /bin/ultar-foreign [--work DIR] [--files N] [--do WHAT]
+//! componenttest --helper /bin/ultar-foreign [--work DIR] [--files N] [--do WHAT] [--as-service]
 //! ```
 //!
 //! `WHAT` is one of the parts of `tools/kern-test/auspacken.sh` instead ([`device`]): `replace`,
 //! `start` (what a power cut left in `DIR`), `between`, `room`, `time`; for `time` the archive of a
-//! real area may lie on the "drive" already (`--version V --components C --android A`).
+//! real area may lie on the "drive" already (`--version V --components C --android A`). Or one of
+//! [`refusals`]: `rest` (what an aborted unpacking left on a disk that is full), `refused` (a disk
+//! that became read-only).
+//!
+//! `--as-service` (the Ultar kernel): all of it as the user the service is on a device, with its
+//! rights and its umask. Until 25.12.2026 the test ran as root alone.
 //!
 //! Runs as root. Last line `COMPONENT: ALLES OK` or `COMPONENT: FEHLER <what>`.
 
 mod area;
 mod device;
+mod refusals;
 
 use area::component;
 use device::Device;
@@ -80,11 +86,17 @@ fn prepare(work: &Path) {
 /// Nothing to report while a step runs.
 fn quiet(_: Step, _: u8) {}
 
+/// The newest component the device takes.
+fn newest(ctx: &Ctx, dir: &Path) -> Found {
+    let found = service::newest(ctx, dir).or_fail("the components cannot be looked at");
+    found.or_fail("the component is not found")
+}
+
 /// 1. a component of an unknown publisher (even a newer one) is not taken.
 fn signature(ctx: &Ctx, dir: &Path, work: &Path, keys: (&str, &str)) -> Found {
     component(work, "26.04.1", keys.0, "one", 0);
     component(work, "26.04.9", keys.1, "stranger", 0);
-    let found: Found = service::newest(ctx, dir).or_fail("the component is not found");
+    let found = newest(ctx, dir);
     check(
         found.manifest.version == "26.04.1",
         &format!(
@@ -143,7 +155,7 @@ fn unpacked(ctx: &Ctx, dir: &Path, found: &Found) {
 /// 3. a damaged archive (same size, other bytes) changes nothing.
 fn damaged(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
     let archive = component(work, "26.04.2", key, "two", 0);
-    let found = service::newest(ctx, dir).or_fail("the newer one is not found");
+    let found = newest(ctx, dir);
     check(
         found.manifest.version == "26.04.2",
         "the newer one is not taken",
@@ -168,7 +180,7 @@ fn damaged(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
 /// 4. replaced by a newer one; the old one is emptied (at the next start: tidy).
 fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
     component(work, "26.04.3", key, "three", 0);
-    let found = service::newest(ctx, dir).or_fail("the newest is not found");
+    let found = newest(ctx, dir);
     let version = service::put_in_place(ctx, &found, dir, &quiet).or_fail("replace");
     let area = ctx.layout.runtime();
     check(
@@ -200,6 +212,8 @@ fn on_a_device(what: &str, device: &Device, files: usize, real: Option<area::Say
         "between" => device::between(device, files),
         "room" => device::no_room(device, files),
         "time" => device::time(device, files, real),
+        "rest" => refusals::rest(device, files),
+        "refused" => refusals::refused(device),
         _ => fail("--do"),
     }
 }
@@ -231,6 +245,9 @@ fn main() {
     // (what a cut left behind, and a real archive, are to stay)
     if !["start", "between"].contains(&what.as_str()) && real.is_none() {
         prepare(&work);
+    }
+    if words.iter().any(|w| w == "--as-service") {
+        refusals::as_on_a_device(&work);
     }
     let (secret, public) = ultar_pkg::keygen();
     std::fs::create_dir_all(work.join("keys")).or_fail("keys");

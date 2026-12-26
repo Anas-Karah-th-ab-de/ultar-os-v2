@@ -13,6 +13,7 @@ use ultar_bus::messages::net::{
     AddressMethod, Internet, LinkKind, LinkState, NetLink, NetState, WifiRadio, WifiSecurity,
     WifiStandard,
 };
+use ultar_i18n::Translator;
 use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
@@ -278,11 +279,10 @@ pub fn bluetooth_rows(s: &BluetoothState) -> Vec<(&'static str, Label)> {
 }
 
 /// Rows of the Sound page.
-pub fn sound_rows(s: &AudioState) -> Vec<(&'static str, Label)> {
-    let output = if s.output_name.is_empty() {
-        k("app.settings.status.none")
-    } else {
-        Label::name(&s.output_name)
+pub fn sound_rows(tr: &Translator, s: &AudioState) -> Vec<(&'static str, Label)> {
+    let output = match s.output_id {
+        Some(_) => Label::name(&s.output.text(tr)),
+        None => k("app.settings.status.none"),
     };
     vec![
         ("app.settings.status.sound.present", yes_no(s.present)),
@@ -307,7 +307,7 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, kind: StatusKind) -> Resul
     let rows = match kind {
         StatusKind::Wifi | StatusKind::Network => st.net.as_ref().map(net_rows),
         StatusKind::Bluetooth => st.bluetooth.as_ref().map(bluetooth_rows),
-        StatusKind::Sound => st.audio.as_ref().map(sound_rows),
+        StatusKind::Sound => st.audio.as_ref().map(|s| sound_rows(cx.tr, s)),
     };
     let (Some(rows), None) = (rows, &st.error) else {
         let error = st

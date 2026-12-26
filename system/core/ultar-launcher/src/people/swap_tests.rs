@@ -1,5 +1,8 @@
 use super::*;
-use std::os::unix::fs::PermissionsExt;
+use rustix::fs::mknodat;
+use std::cell::Cell;
+use std::os::unix::fs::{FileTypeExt, PermissionsExt};
+use std::os::unix::net::UnixListener;
 
 struct World {
     dir: PathBuf,
@@ -113,4 +116,111 @@ fn every_change_is_announced_before_it_happens() {
     out(&w.root, &w.place, 1000, &mut || seen.push(left(&w))).unwrap();
     assert_eq!(seen, [3, 3, 2, 1], "once before the folder, once per entry");
     assert_eq!(left(&w), 0);
+}
+
+/// The app whose files these tests move, and what it left among them when it ended: a socket and
+/// a pipe, and a link to a folder outside with a socket in it.
+const APP: &str = "appdata/office";
+
+fn left_behind(w: &World) {
+    w.put(&format!("{APP}/settings"), "S");
+    w.put(&format!("{APP}/.cache/deep/file"), "F");
+    let below = w.dir.join(APP).join(".cache");
+    drop(UnixListener::bind(below.join("sock")).unwrap());
+    let made = open(&below, dir_flags(), Mode::empty()).unwrap();
+    mknodat(&made, "deep/pipe", FileType::Fifo, Mode::RUSR, 0).unwrap();
+    let outside = w.dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    drop(UnixListener::bind(outside.join("sock")).unwrap());
+    std::os::unix::fs::symlink(&outside, below.join("link")).unwrap();
+}
+
+fn is_socket(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_socket())
+}
+
+/// Moves `name` out of the apps' data on a file system that says `EXDEV` as long as `refuses`;
+/// what came of it, and how often it was asked.
+fn moved_by(w: &World, name: &CStr, refuses: &dyn Fn() -> bool) -> (io::Result<()>, usize) {
+    let to = w.dir.join("people/1000/appdata");
+    std::fs::create_dir_all(&to).unwrap();
+    let folder = |dir: &Path| open(dir, dir_flags(), Mode::empty()).unwrap();
+    let asked = Cell::new(0);
+    let rename = |src: &OwnedFd, dst: &OwnedFd, name: &CStr| {
+        asked.set(asked.get() + 1);
+        if refuses() {
+            return Err(Errno::XDEV);
+        }
+        by_name(src, dst, name)
+    };
+    let (src, dst) = (folder(&w.place.appdata), folder(&to));
+    let done = move_one(&rename, (&src, &dst), name);
+    (done, asked.get())
+}
+
+#[test]
+fn what_an_ended_app_left_behind_goes_along() {
+    let w = World::new("left");
+    left_behind(&w);
+    w.exchange(1000, 1002);
+    assert!(is_socket(
+        &w.root.join("1000").join(APP).join(".cache/sock")
+    ));
+    w.exchange(1002, 1000);
+    assert!(is_socket(&w.dir.join(APP).join(".cache/sock")));
+}
+
+/// The kernel of before 25.12.2026: no folder with a socket or a pipe in it is moved.
+#[test]
+fn sockets_and_pipes_never_keep_a_folder_from_moving() {
+    let w = World::new("nodes");
+    left_behind(&w);
+    let cache = w.dir.join(APP).join(".cache");
+    let (sock, pipe) = (cache.join("sock"), cache.join("deep/pipe"));
+    let (done, asked) = moved_by(&w, c"office", &|| sock.exists() || pipe.exists());
+    done.unwrap();
+    assert_eq!(asked, 2, "once more after they went");
+    let there = |at: &str| w.text(&format!("people/1000/{APP}/{at}"));
+    assert_eq!(there("settings").as_deref(), Some("S"));
+    assert_eq!(there(".cache/deep/file").as_deref(), Some("F"));
+    let link = w.root.join("1000").join(APP).join(".cache/link");
+    assert!(std::fs::symlink_metadata(link).unwrap().is_symlink());
+    assert!(
+        is_socket(&w.dir.join("outside/sock")),
+        "no link is followed"
+    );
+}
+
+#[test]
+fn a_stray_socket_goes_and_a_folder_that_never_moves_stays_whole() {
+    let w = World::new("never");
+    left_behind(&w);
+    let stray = w.place.appdata.join("stray");
+    drop(UnixListener::bind(&stray).unwrap());
+    let (done, asked) = moved_by(&w, c"stray", &|| true);
+    assert!(done.is_ok() && asked == 1 && !stray.exists());
+    let (done, asked) = moved_by(&w, c"office", &|| true);
+    let number = Errno::XDEV.raw_os_error();
+    assert_eq!(done.unwrap_err().raw_os_error(), Some(number));
+    assert_eq!(asked, 2, "not again and again");
+    let kept = w.text(&format!("{APP}/.cache/deep/file"));
+    assert_eq!(kept.as_deref(), Some("F"));
+}
+
+#[test]
+fn the_entry_that_stops_an_exchange_is_named() {
+    let w = World::new("named");
+    w.put("appdata/browser/profile", "A");
+    w.put("people/1000/appdata/browser/older", "older");
+    // the place for what stands in the way is taken by a file
+    w.put("people/1000/aside", "");
+    for own in ["people/1000", "people/1000/appdata"] {
+        let private = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(w.dir.join(own), private).unwrap();
+    }
+    let stuck = out(&w.root, &w.place, 1000, &mut || {}).unwrap_err();
+    assert_eq!(stuck.entry, Some((APPDATA, "browser".to_owned())));
+    let number = Errno::NOTDIR.raw_os_error();
+    assert_eq!(stuck.error.raw_os_error(), Some(number));
+    assert_eq!(w.text("appdata/browser/profile").as_deref(), Some("A"));
 }

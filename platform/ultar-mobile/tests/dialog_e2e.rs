@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::mesh::{DeviceKind, Stage};
 use ultar_bus::messages::mesh_dialog::AskHandoff;
+use ultar_bus::messages::volumes::{Mounted, VolumesState};
 use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
@@ -33,6 +34,8 @@ fn my_uid() -> u32 {
 struct Seen {
     buttons: Vec<(DialogClick, Rect)>,
     waiting: usize,
+    /// The labels of the drives it knows.
+    drives: Vec<String>,
 }
 
 struct World {
@@ -121,6 +124,8 @@ impl World {
                     .filter_map(|c| app.locate(c).map(|r| (c, r)))
                     .collect();
                 s.waiting = app.dialogs.queue.len();
+                let drives = app.dialogs.drives.mounted.iter();
+                s.drives = drives.map(|d| d.label.clone()).collect();
             }
         }));
     }
@@ -261,6 +266,29 @@ fn offered_and_tapped(tag: &str, click: DialogClick) -> Option<bool> {
         w.seen.lock().unwrap().waiting == 0 && w.dialog_content().is_none()
     });
     answer
+}
+
+/// What the drive service tells reaches the questions, whenever it comes: a file on a stick is
+/// named with the stick's name (the words: `drive_question.rs`).
+#[test]
+fn the_questions_know_the_drives() {
+    let mut w = World::new("drives");
+    w.spawn_dialog();
+    w.pump(200);
+    let volumed = Client::connect(&w.bus, ClientOptions::named("volumed")).unwrap();
+    for label in ["URLAUB", "MUSIK"] {
+        let drive = Mounted {
+            uri: "file:///media/usb0-2048".into(),
+            label: label.into(),
+            ..Mounted::default()
+        };
+        let told = VolumesState {
+            mounted: vec![drive],
+            ..VolumesState::default()
+        };
+        volumed.publish(&told).unwrap();
+        w.until(label, |w| w.seen.lock().unwrap().drives == [label]);
+    }
 }
 
 #[test]

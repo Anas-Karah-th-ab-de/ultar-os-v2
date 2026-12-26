@@ -263,6 +263,25 @@ drive.card.plain = Speicherkarte
 drive.disk = Festplatte {size}
 drive.disk.plain = Festplatte
 
+# Sound devices without a name of their own, and what stands around one (`sound::sound_name`)
+sound.speakers = Lautsprecher
+sound.headphones = Kopfhöreranschluss
+sound.line_out = Audioausgang
+sound.digital_out = Digitaler Audioausgang
+sound.hdmi = HDMI
+sound.displayport = DisplayPort
+sound.microphone = Mikrofon
+sound.built_in_microphone = Eingebautes Mikrofon
+sound.microphone_socket = Mikrofonanschluss
+sound.line_in = Audioeingang
+sound.usb_headset = USB-Headset
+sound.usb_microphone = USB-Mikrofon
+sound.usb_speakers = Lautsprecher (USB)
+sound.other = Tongerät
+sound.monitor = {plug}: {name}
+sound.made_by = {maker} {device}
+sound.numbered = {name} {number}
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [one] {count} Element
@@ -386,7 +405,7 @@ check.missing = {file}: Schlüssel „{key}“ fehlt
 check.extra = {file}: Schlüssel „{key}“ steht nicht in der Bezugsdatei {reference}
 check.placeholders = {file}: Platzhalter von Schlüssel „{key}“ weichen von der Bezugsdatei ab (fehlend: {missing}; zusätzlich: {unexpected})
 check.plurals = {file}: Schlüssel „{key}“ fehlen Mehrzahlformen: {categories}
-check.formal = {file}: Schlüssel „{key}“ sagt „{word}“; das System sagt „du“ (niemand angesprochen: Satz umstellen oder direkt darüber eine Zeile „# Anrede: Grund“)
+check.wording = {file}: Schlüssel „{key}“ sagt „{word}“; das System sagt „{instead}“ (passt das nicht: Satz umstellen oder direkt darüber eine Zeile „# Wortwahl: Grund“)
 check.parse = {file}: Zeile {line}: {reason}
 check.no_reference = Die Bezugsdatei {reference} fehlt in {dir}
 check.no_catalogs = Keine .ftl-Dateien in {dir}

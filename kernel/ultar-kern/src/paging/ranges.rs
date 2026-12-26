@@ -34,6 +34,11 @@ impl AddrSpace {
         self.sicht.upml4 != 0
     }
 
+    /// The lowest address a program can have here.
+    pub fn lowest(&self) -> u64 {
+        if self.own_view() { OWN_LOW } else { USER_LOW }
+    }
+
     /// The window below the upper user area that holds all of `[va, end)` in this address space, if any.
     pub fn low_window(&self, va: u64, end: u64) -> Option<(u64, u64)> {
         low_window(self.own_view(), va, end)
@@ -84,7 +89,11 @@ impl AddrSpace {
             return None;
         }
         prim.extend(lazy.iter().map(|r| (r.0, r.1, r.2, r.3, false)));
-        prim.extend(shared.iter().map(|r| (r.0, r.1, true, false, true)));
+        // (the first page speaks for the whole mapping; the pages of a library belong to its file, but the mapping is private)
+        prim.extend(shared.iter().map(|r| {
+            let e = self.walk(r.0).map_or(0, |e| *e);
+            (r.0, r.1, super::cow::may_write(e), super::cow::may_execute(e), e & (OWN | super::PRIVATE_FILE) == 0)
+        }));
         drop((lazy, shared));
         prim.sort_unstable_by_key(|r| r.0);
         let mut runs: Vec<(u64, u64, bool, bool)> = Vec::new();

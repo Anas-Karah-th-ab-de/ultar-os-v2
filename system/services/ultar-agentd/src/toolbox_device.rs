@@ -15,7 +15,7 @@ const DEVICE: &str = "device";
 /// them as such).
 const UNKNOWN: &str = "no paired device has that name; the tool devices lists them";
 const SEVERAL: &str = "several paired devices have that name; say the id the tool devices tells";
-const AWAY: &str = "that device is not connected now";
+pub(crate) const AWAY: &str = "that device is not connected now";
 
 /// A call as it runs (the device by its id) and as the person is asked about it (by its name).
 pub(crate) struct Meant {

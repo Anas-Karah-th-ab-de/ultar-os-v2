@@ -30,7 +30,9 @@ Parts:
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
    ton         the shipped sound server and a sound card: who is let in at which socket, from inside the cells;
-               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18)
+               the media player's and the browser's sound arrives at the card (OFFEN-PLAN 8.4, 11.18); two cards on
+               USB go by their names, and the chosen one is known again in another socket (4.24); music that plays
+               goes on without a gap in another card (N-166; `umzug` runs this alone)
    kamera      the camera app with the shipped camera service and a USB camera (kamera-usb.py): asked once, the live
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
@@ -1405,9 +1407,42 @@ def camera(m, cam):
     head = "".join(m.sh(f"head -c 2 '{folder}/{name}' | od -An -tx1")).split()
     if size < 5000 or head != ["ff", "d8"]:
         raise Fehler(f"{name}: {size} octets, begins with {head}")
+    gallery(m, folder)
     m.must("stop camera")
     m.wait("the camera is still on after the app ended", lambda: cam.said("stop") >= cam.said("start"), 30)
-    return f"asked, live picture, photo {name} ({size} octets), the camera off after the app ended"
+    return (f"asked, live picture, photo {name} ({size} octets), beside it in the gallery one that takes more memory than "
+            "the app has, the camera off after the app ended")
+
+
+def newest(s):
+    """The middle of the small picture of the newest photo, a light square below the live picture: over thirty rows are
+    light, and none right before it (the round button grows from the left, letters are not so high)."""
+    before = 0
+    for x in range(s.w):
+        column = [(y, (y * s.w + x) * 3) for y in range(s.h * 7 // 10, s.h)]
+        light = [y for y, at in column if min(s.px[at:at + 3]) > 200]
+        if len(light) >= 30 and not before:
+            return x + 15, sum(light) // len(light)
+        before = len(light)
+    return None
+
+
+def gallery(m, folder):
+    """A photo of somebody else lies there too, one that takes more memory than the app has: it ends the process that
+    reads it, the window stays, and a new one reads the next photo."""
+    pid = m.state("camera")["pid"]
+    foreign = f"'{folder}/riesig.jpg'"
+    m.sh(f"cp /apptest/daten/riesig.jpg {foreign} && chown 805:836 {foreign} && chmod 660 {foreign}")
+    m.click(*m.wait("the photo just taken has no small picture", lambda: newest(m.shot("kamera-galerie"))))
+    m.says("kamera-galerie-offen", ["riesig", "Foto"], 30)
+    # back at the camera the newest one is that of somebody else, without a small picture, until the next photo
+    m.key("esc")
+    m.wait("a small picture of what nobody can read", lambda: newest(m.shot("kamera-zurueck")) is None)
+    m.key("spc")
+    m.wait("nobody reads the next photo", lambda: newest(m.shot("kamera-naechstes")), 20)
+    now = m.state("camera")
+    if now["state"] != "running" or now["pid"] != pid:
+        raise Fehler(f"the app did not stay: {now}")
 
 
 # ---- neustart ----------------------------------------------------------------------------------------------------
@@ -2095,15 +2130,16 @@ def main():
                     m.ask(f"stop {app}")
 
         machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])
-    if "ton" in parts:
+    if {"ton", "umzug"} & set(parts):  # umzug: that machine alone
         def let(m):
             m.pump(12)
             for app in ("browser", "media", "camera", "editor"):
                 step(m, "ton", app + "-zelle", lambda: let_in(m, app))
                 m.ask(f"stop {app}")
 
-        def card(wav):
-            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", "hda-output,audiodev=snd"]
+        def card(wav, kind="hda-output"):
+            return ["-audiodev", f"wav,id=snd,path={wav}", "-device", "intel-hda", "-device", f"{kind},audiodev=snd",
+                    "-audiodev", "none,id=still"]
 
         def sounds(m):
             m.must("setze region.language en")
@@ -2116,9 +2152,22 @@ def main():
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
             m.ask("stop browser")
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
+            step(m, "ton", "settings", lambda: apps_geraete.two_cards(m, buttons))
 
-        machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
-        machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        if "ton" in parts:
+            machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
+            machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
+        # (a card with a microphone: the page of the settings shows its level while it is open)
+        first, second = prefix + "-umzug.wav", prefix + "-umzug-zwei.wav"
+
+        def moves(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second, buttons))
+
+        machine("umzug", "/data/umzug", "/apptest", moves, " --dienste",
+                card(first, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={second}"])
     # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
     for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
         cam = Camera(f"{prefix}-{way}", way)

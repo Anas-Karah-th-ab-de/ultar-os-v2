@@ -82,7 +82,10 @@ pub(crate) struct Written {
 /// A change of the document; `stamp`: the date written into new annotations.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) enum Work {
-    Update { changes: Vec<Change>, stamp: String },
+    Update {
+        changes: Vec<Change>,
+        stamp: String,
+    },
     /// The text in the boxes is highlighted, or its highlight taken away.
     Highlight {
         page: usize,
@@ -94,7 +97,10 @@ pub(crate) enum Work {
     /// Hidden text over pages that are pictures.
     Lay(Vec<(usize, Vec<HiddenLine>)>),
     /// Room for a signature on a page, or in a field with a look for it.
-    Sign { page: usize, stamp: String },
+    Sign {
+        page: usize,
+        stamp: String,
+    },
     SignField {
         field: FieldId,
         look: Vec<u8>,

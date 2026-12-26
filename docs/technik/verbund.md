@@ -1,6 +1,6 @@
 # Verbund
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -67,7 +67,8 @@ Beleg: Linux, 25.12.2026 (`ultar-mesh/tests/strangers.rs`, `process.rs`).
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
 | Abbild ohne Verbund (`OHNE_VERBUND=1`) | QEMU, 25.12.2026; Teil der nächtlichen CI |
 | Zwei Installationen mit dem Gerätepaket, jede mit eigenem Schreibtisch: finden, über die Zahl koppeln, Dateien hin und zurück (byte-gleich) und ablehnen, Ordner des anderen, Zwischenablage, Dort weitermachen mit Ungespeichertem, Fernansicht mit Tippen und mit nur einem Fenster, Anruf und Videoanruf mit Ton in beide Richtungen (das Telefonnetz ist nachgestellt), Neustart eines Geräts (danach von selbst wieder verbunden), Kopplung aufheben und neu koppeln | QEMU/KVM, 25.12.2026, Pakete 9018 aus f4ae4f40f und 0515f0fa4 (Ablauf `tools/geraet-oberflaeche/ablaeufe/zweigeraete.txt`) |
-| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2). Offen ist, was QEMU nicht zeigt: WLAN, ein Anruf im echten Raum (Echo, Verzögerung), die Kamera beim Koppeln |
+| Am Gerät mit einem Programm als Gegenstelle: koppeln, auch über den Code vor der Kamera, Grund einer Abweisung, Zwischenablage, Datei annehmen, Rechenaufgabe in einer Zelle, einen Ordner freigeben und beenden (die Liste nannte die Kennung des Geräts statt seines Namens, OFFEN-PLAN 9.3) | Gerät, 25. und 26.12.2026 (`ablaeufe/verbund.txt`, `kamera.txt`, `dateien.txt`, Phase `geraet`) |
+| Zwei echte Geräte | **nie gelaufen** (OFFEN-PLAN 6.2). Offen ist, was QEMU nicht zeigt: WLAN, ein Anruf im echten Raum (Echo, Verzögerung) |
 | Beglaubigung durch den Konto-Server | gebaut und unter Linux geprüft; wirkt erst, wenn der Server ausgerollt ist (OFFEN-PLAN 6.3a) |
 
 Bis zum 25.12.2026 galten 14 von 15 Unterschriften unter einem Kanal nicht; das ist behoben

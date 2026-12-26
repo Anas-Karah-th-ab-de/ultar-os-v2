@@ -214,6 +214,7 @@ pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
 mod launcher_ask;
+mod launcher_end;
 mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;
@@ -272,6 +273,7 @@ pub mod voice;
 pub mod volumes;
 pub mod volumes_crypt;
 pub mod volumes_disks;
+pub mod volumes_names;
 pub mod vpn;
 pub mod web_lookup;
 

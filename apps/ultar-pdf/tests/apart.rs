@@ -94,9 +94,8 @@ fn stream(entries: &str, bytes: &str) -> String {
 /// Three pages: a red field, `second` (its contents and resources), a red field. `more` are
 /// further objects, from number 7 on.
 fn three(second: &str, more: &[String]) -> Vec<u8> {
-    let page = |rest: &str| {
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] {rest} >>")
-    };
+    let page =
+        |rest: &str| format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] {rest} >>");
     let (first, second) = (page("/Contents 6 0 R"), page(second));
     let mut all = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -244,7 +243,10 @@ fn a_change_goes_wrong(test: &str, word: &str) {
     // the note from before is there, the pages are shown, and it can be saved
     assert!(app.unsaved() && has(&app.edited().unwrap(), word));
     app.goto(2).unwrap();
-    assert!(pump_until(&mut app, LIMIT, |a| a.doc.stale_image(2).is_some()));
+    assert!(pump_until(&mut app, LIMIT, |a| a
+        .doc
+        .stale_image(2)
+        .is_some()));
     ctrl(&mut app, 's');
     assert!(!app.unsaved() && has(&std::fs::read(file).unwrap(), word));
 }

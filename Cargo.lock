@@ -9806,6 +9806,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal",
  "ultar-hal-linux",
+ "ultar-i18n",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -9968,6 +9969,7 @@ dependencies = [
  "jpeg-encoder",
  "qrcode",
  "rqrr",
+ "ultar-apart",
  "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
@@ -10213,6 +10215,7 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "png 0.17.16",
  "spellbook",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
@@ -10386,6 +10389,7 @@ dependencies = [
  "sha2 0.11.1",
  "tar",
  "toml 0.8.23",
+ "ultar-apart",
  "ultar-brand",
  "ultar-bus",
  "ultar-pkg",
@@ -10468,6 +10472,10 @@ version = "0.9.10"
 dependencies = [
  "cc",
 ]
+
+[[package]]
+name = "ultar-hda"
+version = "0.1.0"
 
 [[package]]
 name = "ultar-i18n"
@@ -10708,6 +10716,7 @@ dependencies = [
  "sha1 0.11.0",
  "sha2 0.11.1",
  "ultar-brand",
+ "ultar-ext4grow",
  "ultar-hal-system",
  "ultar-integritaet",
  "ultar-slots",
@@ -11004,6 +11013,7 @@ name = "ultar-phone"
 version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
+ "ultar-apart",
  "ultar-bus",
  "ultar-i18n",
  "ultar-surface",
@@ -11219,8 +11229,10 @@ dependencies = [
  "png 0.17.16",
  "rqrr",
  "serde",
+ "ultar-apart",
  "ultar-brand",
  "ultar-bus",
+ "ultar-dialog-core",
  "ultar-i18n",
  "ultar-look",
  "ultar-netui",
@@ -11482,6 +11494,7 @@ name = "ultar-tontreiber"
 version = "0.9.10"
 dependencies = [
  "ultar-hal-pci",
+ "ultar-hda",
 ]
 
 [[package]]
@@ -11686,6 +11699,7 @@ dependencies = [
  "rustls",
  "rustls-graviola",
  "rustls-rustcrypto",
+ "ultar-apart",
  "ultar-brand",
  "ultar-bus",
  "ultar-hal-system",

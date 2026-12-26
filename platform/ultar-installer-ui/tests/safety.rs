@@ -69,6 +69,31 @@ fn cancel_dialog_no_goes_on() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// Which disk is chosen, and which is erased, is said in words: the medium has only the kernel's
+/// names of the disks (`nvme0n1`). Two of a kind have a number, so that they are told apart.
+#[test]
+fn the_chosen_disk_has_a_name_a_person_knows() {
+    let dir = scratch("names");
+    let src = medium(&dir);
+    let tgt = target(&dir, 300 * MIB);
+    let names = ["nvme0n1", "nvme1n1", "usb0"];
+    for (chosen, called) in [(1, "Disk 2 · 314 MB"), (2, "USB drive · 314 MB")] {
+        for step in [Step::Disk, Step::Summary] {
+            let disks = names.map(|name| disk_info(&tgt, name)).to_vec();
+            let mut w = wizard_at(&src, disks, step);
+            w.choose_disk(chosen);
+            let mut app = app_with(&world(), w, Lang::En, ThemeKind::Dark, size());
+            let tree = app.ui.a11y_tree();
+            let tr = app.ui.translator();
+            let said: Vec<_> = tree.iter().map(|n| n.describe(tr)).collect();
+            let has = |what: &str| said.iter().any(|t| t.contains(what));
+            assert!(has(called), "{step:?}: {called}: {said:#?}");
+            assert!(!has("nvme") && !has("usb0"), "{step:?}: {said:#?}");
+        }
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
 #[test]
 fn install_is_only_reachable_through_the_ticked_erase_line() {
     let dir = scratch("confirm");

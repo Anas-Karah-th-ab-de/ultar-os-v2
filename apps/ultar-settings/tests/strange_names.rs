@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::audio::{AudioState, Output};
+use ultar_bus::messages::audio::{AudioState, DeviceName, InputsReply, Output};
 use ultar_bus::messages::bluetooth::{BluetoothState, Device, DeviceKind};
 use ultar_bus::messages::mesh::{self, MeshState, Peer};
 use ultar_bus::messages::net::{NetState, NetworkInfo, WifiSecurity};
@@ -81,16 +81,19 @@ fn headset_and_cards(world: &Shared, name: &str) {
     }]);
     let output = |id: &str, active| Output {
         id: id.into(),
-        name: name.into(),
+        name: DeviceName::called(name),
         active,
     };
     w.audio = Some(AudioState {
-        output_name: name.into(),
+        output: DeviceName::called(name),
         output_id: Some("card0".into()),
         ..living::speakers()
     });
     w.system.connect.outputs = Some(vec![output("card0", true), output("card1", false)]);
-    w.system.connect.inputs = Some(vec![output("mic0", true), output("mic1", false)]);
+    w.system.connect.inputs = Some(InputsReply {
+        inputs: vec![output("mic0", true), output("mic1", false)],
+        automatic: false,
+    });
 }
 
 /// A folder the person chose in Files: for a setting, for what other devices send.
@@ -98,9 +101,9 @@ fn headset_and_cards(world: &Shared, name: &str) {
 fn a_chosen_folder_hides_nothing() {
     let tr = ultar_settings::i18n::translator(Lang::De, None);
     let place = |name: &str| format!("/data/ultar/areas/documents/{name}");
-    let shown = place_text(&place("Karte\u{202E}gpj"), &tr);
+    let shown = place_text(&place("Karte\u{202E}gpj"), &[], &tr);
     assert_eq!(shown, "Dokumente › Karte\u{FFFD}gpj");
-    assert_eq!(place_text(&place("صور"), &tr), "Dokumente › صور");
+    assert_eq!(place_text(&place("صور"), &[], &tr), "Dokumente › صور");
     let shown = inbox_text("files://documents/Karte%E2%80%AEgpj", &tr);
     assert_eq!(shown, "Dokumente › Karte\u{FFFD}gpj");
 }

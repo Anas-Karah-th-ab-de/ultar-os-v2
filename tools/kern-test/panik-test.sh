@@ -15,7 +15,9 @@
 #      that hangs while a disk works for a third; counter-check: with the watchdog's action switched off in QEMU
 #      (-action watchdog=none) the same hang is never ended – the restart came from it,
 #   5. a system call that stores a file on a slow disk for longer than the watchdog waits is no hang: the machine runs on, also
-#      when core 0 only waits for the core that stores; keys and the network reach the other programs meanwhile.
+#      when core 0 only waits for the core that stores; keys and the network reach the other programs meanwhile,
+#   6. the switch for developers, turned on while a large file goes to a slow disk, works before the file is there: the kernel's look
+#      at it waits for a quiet moment of the disks, but a minute at most (ten seconds in the test kernel).
 # IMG=<esp image of the shipped kernel> (default out/ultar-kern-esp.img, built by build-kern.sh IMG=1); TESTKERN=<efi>
 # (vorbau.sh kern-panik): the test kernel already built.
 # Ends with "PANIK-TEST: ALLES OK (<n> checks)" or "PANIK-TEST: FEHLER".
@@ -44,7 +46,7 @@ check "shipped kernel: no stop" "$(hasnt "$W/aus.log" "[panik]")"
 # --- the test kernel: the same source with the faults on order, a short restart wait and watchdog; in a target directory
 # of its own, so that the shipped kernel's file stays as it is
 if [ -z "${TESTKERN:-}" ]; then
-  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 RUSTC_BOOTSTRAP=1 \
+  ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 ULTAR_BLICK_S=10 RUSTC_BOOTSTRAP=1 \
     baupfad_cargo kernel/ultar-kern build --locked --release --features konsole --target-dir "$PWD/target/panik" ) > "$W/build.log" 2>&1 \
     || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
   TESTKERN=kernel/ultar-kern/target/panik/x86_64-unknown-uefi/release/ultar-kern.efi
@@ -137,6 +139,15 @@ check "slow disk: the first processor waited for the one that stores longer than
 check "slow disk: the machine was not restarted for it" "$(grep -aq "Hardware-Wachhund aktiv" "$W/warten.log" && grep -aq "^ok .*the machine runs on" "$W/steht.log"; echo $?)"
 grep -aE "^(ok  |FAIL)" "$W/steht.log" | sed 's/^/      /'
 check "slow disk: keys and the network reach the other programs while the first processor waits" "$(has "$W/steht.log" "EINGABE-WARTEN: ALLES OK")"
+
+# --- 6. 24 MiB at 750 KB/s take 33 s; the listener the kernel starts then is a stand-in (`hallo`). Until 25.12.2026 the look came
+# every two seconds and stood behind a piece of the file each time; without a bound it would come when the file is there
+QARGS="-drive file=$W/langsam.img,if=none,id=c,format=raw,throttling.bps-write=750000 -device virtio-blk-pci,drive=c" SMP=3 MEM=1536 WAIT=120 \
+  q "$W/test.img" "@/bin/busybox sh" "@/bin/busybox mkdir -p /usr/bin /etc/ultar; /bin/busybox cp /bin/hallo /usr/bin/ultar-sshd" \
+  "@/bin/grossdatei sperre /data &" "?GROSSDATEI: SPEICHERT" "@echo > /etc/ultar/entwickler; echo SCHALTER-AN" "?GROSSDATEI: GEWARTET" > "$W/schalter.log" 2>&1
+sed '/GROSSDATEI: GEWARTET/q' "$W/schalter.log" > "$W/bis.log"
+check "developer switch: turned on while the file is being stored" "$(tail -1 "$W/bis.log" | grep -aq GEWARTET && grep -aqx "SCHALTER-AN"$'\r'"\?" "$W/bis.log"; echo $?)"
+check "developer switch: the kernel sees it before the file is there" "$(has "$W/bis.log" "[entwickler] SSH-Zugang: Port")"
 
 # the test kernel must never lie where the shipped one is looked for
 check "the shipped kernel is still the one in the target directory (FERNTEST=AUS, no TESTFEHLER)" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi >/dev/null 2>&1; echo $?)"

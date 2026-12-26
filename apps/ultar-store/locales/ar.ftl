@@ -35,7 +35,7 @@ store.badge.running = جارٍ التثبيت…
 store.chosen.title = { $count } من المكوّنات المختارة عند التثبيت لم تُثبَّت بعد
 store.chosen.message = هي مميَّزة في الأسفل. افتح مكوّنًا لتثبيته مع صلاحياته.
 store.open = فتح
-store.aria.open = افتح {name}
+store.aria.open = فتح {name}
 store.aria.details = {name}: التفاصيل
 store.publisher.verified = {publisher} · موثَّق
 store.publisher.unverified = {publisher} · غير موثَّق
@@ -94,7 +94,7 @@ store.installed.permissions = الصلاحيات
 # التحديثات
 store.updates.apps = تحديثات التطبيقات
 store.updates.system = تحديث النظام
-store.updates.system-desc = يتم النظام بالتبديل بين الحزمتين؛ إعادة التشغيل وقت تختاره أنت. تحديث النظام يُدار من أداة التحديثات.
+store.updates.system-desc = يتنقّل النظام بين خانتين، وتختار أنت وقت إعادة التشغيل. تُدار تحديثات النظام من أداة التحديثات.
 store.updates.none = كل شيء محدَّث.
 store.updates.available = {count} تحديثات متوفّرة
 store.updates.keep-data = التحديثات تُبقي ما حفظته في التطبيقات.
@@ -109,9 +109,9 @@ store.updates.rollback-only-offline = التراجع متاح عندما يوج�
 # تثبيت من ملف
 store.file.title = تثبيت من ملف
 store.file.desc = ملف حزمة (‎.uap‎) على ذاكرة USB أو في مجلد: تُفحص توقيعه أولاً، ولا يُثبَّت شيء قبل أن ينجح الفحص.
-store.file.pick = اختر ملفاً من المصادر
+store.file.pick = اختيار ملف من المصادر
 store.file.not-signed = هذه الحزمة غير موقَّعة أو توقيعها غير معروف؛ لا يمكن تثبيتها.
-store.file.check = افحص التوقيع وعرّف بالحزمة
+store.file.check = فحص التوقيع وعرض الحزمة
 store.file.info = {name} · الإصدار {version} · {size}
 store.file.empty = لا توجد ملفات حزم في المصادر المحلية.
 
@@ -124,7 +124,7 @@ store.offline.browse = تصفّح
 store.offline.none = لم يُعثر على مصدر موقَّع.
 store.offline.sign-ok = الكتالوج موقَّع وموثوق
 store.offline.sign-bad = فحص التوقيع فشل: {reason}
-store.offline.use = استخدم هذا المصدر
+store.offline.use = استخدام هذا المصدر
 store.offline.in-use = مستخدَم الآن
 
 # الحساب
@@ -152,6 +152,7 @@ store.installed.header = المثبَّتة على هذا الجهاز
 # لا مساحة كافية
 store.nospace.title = لا توجد مساحة كافية لتثبيت «{name}»
 store.nospace.sizes = المطلوب: {required} · المتاح: {available}
+store.nospace.sizes.least = المطلوب: {required} على الأقل · المتاح: {available}
 store.free.heading = ما يمكن تحريره
 store.free.item.trash = سلة المحذوفات
 store.free.item.temp = الملفات المؤقتة
@@ -188,13 +189,13 @@ store.error.protocol = ردّ غير مفهوم من خدمة النظام.
 # الحوارات
 store.remove.dialog = إزالة {name}؟
 store.remove.dialog.desc = البيانات في مساحة التطبيق الخاصة تبقى إن اخترت الاحتفاظ، وتُحذف نهائياً إن اخترت الحذف.
-store.remove.keep-data = أزل واحتفظ بالبيانات
-store.remove.delete-data = أزل واحذف البيانات
+store.remove.keep-data = إزالة مع الاحتفاظ بالبيانات
+store.remove.delete-data = إزالة مع حذف البيانات
 store.remove.cancel = إلغاء
 store.cancel.dialog = إلغاء التثبيت؟
 store.cancel.dialog.desc = لم يُكتب شيء بعد؛ يمكن إعادة المحاولة في أي وقت.
-store.cancel.keep = تابع الانتظار
-store.cancel.go = ألغِ التثبيت
+store.cancel.keep = متابعة الانتظار
+store.cancel.go = إلغاء التثبيت
 
 # الصلاحيات بلغة واضحة (تُقرأ أسماؤها من مفاتيح الكتالوج عند الحاجة)
 store.perm.files = الملفات
@@ -261,6 +262,7 @@ store.error.component.no-confirmation = تعذّر طلب التأكيد (لا �
 store.error.component.kept = لم تُستبدل منطقة لينكس: فيها برامج ثبّتَّها أو جزء لا يحتويه هذا المكوّن. أزل تلك البرامج أولًا.
 store.error.component.damaged = وجد النظام المكوّن تالفًا. حُذف ولم يُثبَّت.
 store.error.component.no-space = لا توجد مساحة كافية لمنطقة لينكس. لم يُثبَّت شيء.
+store.error.component.not-written = تعذّر على الجهاز كتابة المكوّن على وحدة التخزين. لم يُثبَّت شيء؛ التنزيل محفوظ للمحاولة التالية، والتفاصيل في سجل النظام.
 store.error.component.not-accepted = لم يقبل النظام المكوّن (الناشر غير مضمَّن في هذا الجهاز أو المكوّن مصنوع لنوع جهاز آخر).
 store.error.component.failed = فشل التثبيت في النظام. لم يتغيّر شيء؛ التفاصيل في سجل النظام.
 

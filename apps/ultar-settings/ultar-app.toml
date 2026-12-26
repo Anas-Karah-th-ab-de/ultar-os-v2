@@ -96,3 +96,9 @@ bus         = [
                "hears:apptest.state", "apptest.start", "apptest.stop", "apptest.report",
     "docsign.forget_provider"]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]
+
+[limits]
+# A limit, nothing is set aside: the window, and the process that makes a user's picture (src/portrait.rs: at most
+# three quarters of this). Measured, address space of that process: a photo of 24 million pixels up to 305 MB.
+memory_mb   = 768
+cpu         = "foreground"

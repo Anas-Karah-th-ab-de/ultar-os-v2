@@ -21,6 +21,7 @@ mod futexop;
 mod pollset;
 mod sigwait;
 mod splice;
+mod statfs;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -726,7 +727,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
         54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_alive(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
-        137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
+        137 | 138 => Res::Val(statfs::sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
         86 => Res::Val(sys_link(-100, a[0], -100, a[1], 0)),
         265 => Res::Val(sys_link(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], a[4])),
@@ -1399,6 +1400,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
         match p.fd(fd).map(|d| &d.kind) {
             Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
+            Some(FdKind::Mem(_, d)) if grenze != crate::rlimit::INF => Some((d.pos.load(Ordering::SeqCst), grenze)),
             _ => None,
         }
     })
@@ -1603,7 +1605,12 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     }
     // a memory object: the position is shared with other processes and is not touched
     if let Some(Some(m)) = with(|p| match p.fd(fd).map(|d| &d.kind) { Some(FdKind::Mem(m, _)) => Some(m.clone()), _ => None }) {
-        let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
+        // RLIMIT_FSIZE as in `sys_write`
+        let n = match crate::rlimit::fsize_schreiben(off, n.min(1 << 25) as usize) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let Some(data) = get(buf, n) else { return -EFAULT };
         return m.write(off, &data).map_or_else(|e| e, |k| k as i64);
     }
     // sonst: Position merken, schreiben, zurücksetzen
@@ -2229,62 +2236,6 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
     }
 }
 
-/// `statfs(path, buf)` / `fstatfs(fd, buf)`: a path in a RAM tree (tmpfs, the host's RAM layer)
-/// reports that tree's quota and use; what is on no file system the machine's memory. A descriptor stands
-/// for its file: where that lies now, not where it was opened.
-fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
-    let host = if by_fd {
-        match with(|p| p.fd(what).map(|d| match &d.kind {
-            FdKind::File { of, .. } => Some(of.node().last()),
-            FdKind::Dir(d) => Some(d.node.last()),
-            FdKind::Mem(_, d) => d.file.as_ref().map(|n| n.last()),
-            _ => None,
-        }))
-        .flatten()
-        {
-            Some(host) => host,
-            None => return -EBADF,
-        }
-    } else {
-        let Some(p) = ustr(what) else { return -EFAULT };
-        match locate(-100, &p, true) {
-            Ok(l) if fs::stat(&l.host).is_none() => return -ENOENT,
-            Ok(l) => Some(l.host),
-            Err(e) => return e,
-        }
-    };
-    let (total, free, kind) = (crate::mem::total_bytes(), crate::mem::free_bytes(), 0xEF53u64);
-    // RAM trees: their quota; an ext4: its own counts (a program that checks for room before it
-    // writes – an installer, ART – must not see the machine's memory instead); else the memory
-    let (kind, bs, blocks, bfree, bavail, files, ffree) = if let Some((used, quota)) = host.as_deref().and_then(fs::ram_usage) {
-        let free = quota.saturating_sub(used) / 4096;
-        (0x0102_1994, 4096, quota / 4096, free, free, 1 << 20, 1 << 19)
-    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::ext4_space) {
-        (kind, bs, blocks, free, avail, inodes, ifree)
-    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::mount_space) {
-        // a FAT/exFAT/NTFS volume beside "/": its size, not the machine's memory
-        (0x4d44, bs, blocks, free, avail, inodes, ifree)
-    } else {
-        (kind, 4096, total / 4096, free / 4096, free / 4096, 1 << 20, 1 << 19)
-    };
-    let mut b = vec![0u8; 120];
-    let w = |b: &mut Vec<u8>, o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
-    w(&mut b, 0, kind);
-    w(&mut b, 8, bs);
-    w(&mut b, 16, blocks);
-    w(&mut b, 24, bfree);
-    w(&mut b, 32, bavail);
-    w(&mut b, 40, files);
-    w(&mut b, 48, ffree);
-    w(&mut b, 64, 255);
-    w(&mut b, 72, bs);
-    if put(buf, &b) {
-        0
-    } else {
-        -EFAULT
-    }
-}
-
 /// `keep`: what stands at the new name stays (`EEXIST`). Until 25.12.2026 that wish was not heard, and the file there
 /// was replaced.
 fn sys_rename(od: i64, op: u64, nd: i64, np: u64, keep: bool) -> i64 {
@@ -2590,6 +2541,10 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
         (Ok(o), Ok(n)) => (o, n),
         (Err(e), _) | (_, Err(e)) => return e,
     };
+    // (what is to be linked first, as on Linux: without it, it does not matter what the new name is)
+    if link_at(&ol).is_none() && fs::stat(&ol.host).is_none() {
+        return -ENOENT;
+    }
     if nl.mount_point || fs::stat(&nl.host).is_some() || link_at(&nl).is_some() {
         return -EEXIST;
     }
@@ -2602,10 +2557,8 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     if link_at(&ol).is_some() {
         return -EPERM;
     }
-    match fs::stat(&ol.host) {
-        Some((0, _)) => {}
-        Some(_) => return -EPERM,
-        None => return -ENOENT,
+    if !matches!(fs::stat(&ol.host), Some((0, _))) {
+        return -EPERM;
     }
     if let Err(e) = crate::perm::check(&ol.host, crate::perm::R).and_then(|_| crate::perm::may_create(&nl.host)) {
         return e;
@@ -4655,7 +4608,8 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             Ok(v) => v,
             Err(e) => return e,
         };
-        let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);
+        // (the kernel fills a file's copy through the frames: until 25.12.2026 that left the program the right to write it)
+        let (w, x) = (prot & 2 != 0, prot & 4 != 0);
         if data.is_none() {
             // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena);
             // beschreibbar nur, wenn es verlangt ist: Die Schutzseite unter einem Fadenstapel ist nie anderes als das hier
@@ -4749,6 +4703,11 @@ fn map_copy(p: &mut Proc, va: u64, len: u64, (w, x): (bool, bool), data: Option<
 /// The process whose own memory was last made executable (`sys_mprotect`).
 static JIT_NOTED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// Whether `addr` lies below everything the calling program can have mapped (a view of its own begins lower).
+pub(crate) fn below_all(addr: u64) -> bool {
+    addr < crate::paging::USER_LOW && with(|p| addr < p.space().lowest()).unwrap_or(true)
+}
+
 /// `mprotect(addr, len, prot)`: the rights of mapped pages and of the reserved range change at once.
 /// Never executable for a copy of a `noexec` file and no new right for a shared page (`EACCES`, as
 /// Linux) – but for a read-only mapping of the process's own memory object, which may become
@@ -4759,7 +4718,7 @@ pub(crate) fn mprotect(addr: u64, len: u64, prot: u64) -> i64 {
 }
 
 fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     // PROT_READ | PROT_WRITE | PROT_EXEC (PROT_GROWSDOWN/UP are not supported)
@@ -4809,7 +4768,7 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
 /// (102, glibc 2.42 for the guard page of every thread's stack – accepted until 25.12.2026, the page stayed writable),
 /// `MADV_WIPEONFORK` (18, keys a child must not have), `MADV_REMOVE` (9), `MADV_POPULATE_*` (22, 23).
 fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     match advice {
@@ -4825,7 +4784,7 @@ fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
 
 fn sys_munmap(addr: u64, len: u64) -> i64 {
     // same bound as mmap: without it one call walks up to 2^52 pages while holding the process lock
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     // shared file mappings in the range are written to their files before the process lock is taken for

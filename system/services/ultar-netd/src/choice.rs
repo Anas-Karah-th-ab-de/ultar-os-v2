@@ -23,7 +23,7 @@ pub struct Choice {
     /// How fast the internet behind the networks is, and the router of the one in use.
     rates: Rates,
     in_use: Option<(NetworkId, String)>,
-    started: Instant,
+    pub(crate) started: Instant,
 }
 
 impl Default for Choice {
@@ -62,6 +62,11 @@ impl Choice {
     /// The interface that carries the internet now.
     pub fn current(&self) -> Option<&str> {
         self.chooser.current()
+    }
+
+    /// The metric of `c` as the device is now.
+    pub fn metric(&self, c: &Candidate) -> u32 {
+        metric::metric(c, self.chooser.mode)
     }
 
     /// Whether the last check through `name` found no internet.

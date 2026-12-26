@@ -2,14 +2,19 @@
 //! (`messages/foreign_symbol.rs`): the picture an app brought is decoded here once, bounded in
 //! bytes and pixels, and made small; the shell never decodes a foreign file. A drawing (`.svg`)
 //! or a damaged picture has none, its app then shows the sign of the system it comes from.
+//!
+//! A process apart decodes (`ultar-apart`): the service looks at the pictures at every start, one
+//! that breaks its reader would end it each time, and no app of another system would open again.
 
 use crate::state::AppRecord;
 use std::fs::{File, Permissions};
 use std::io::Read;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-use ultar_bus::messages::foreign_symbol::{encode, EXTENSION, MAX_EDGE};
+use std::process::ExitCode;
+use std::time::{Duration, SystemTime};
+use ultar_apart::{Limits, Lost, Origin, Warm};
+use ultar_bus::messages::foreign_symbol::{decode, encode, EXTENSION, MAX_BYTES, MAX_EDGE};
 
 /// Largest picture file read.
 const MAX_FILE: u64 = 1 << 20;
@@ -17,6 +22,24 @@ const MAX_FILE: u64 = 1 << 20;
 const MAX_SOURCE_EDGE: u32 = 1024;
 /// Most bytes the decoder may take.
 const MAX_DECODED: usize = 16 << 20;
+/// Longest work on one picture: the service waits for it.
+const MOST: Duration = Duration::from_secs(2);
+/// Address space of the helper.
+const SPACE: u64 = 256 << 20;
+
+/// The service's helpers that read the pictures.
+pub static HELPER: Origin = Origin::new("--read-picture");
+
+/// The helper: what the program does when it was started as one. A question is a picture file, its
+/// answer the raw symbol (nothing: it has none).
+pub fn serve() -> ExitCode {
+    let limits = Limits {
+        question: MAX_FILE as usize,
+        space: SPACE,
+        time: MOST * 2,
+    };
+    ultar_apart::serve(&limits, |file| symbol(file).unwrap_or_default())
+}
 
 /// Where the raw symbol of the picture `icon` is.
 pub fn beside(icon: &Path) -> PathBuf {
@@ -26,8 +49,10 @@ pub fn beside(icon: &Path) -> PathBuf {
 /// Makes the raw symbols that are missing or older than the app's picture (a new app, a new
 /// version, an app from before there were any); the number made.
 pub fn refresh(apps: &[AppRecord]) -> usize {
+    let mut reader = HELPER.warm();
     let with = apps.iter().filter(|a| !a.icon.is_empty());
-    with.filter(|a| make(Path::new(&a.icon)).is_some()).count()
+    let made = with.filter(|a| make(Path::new(&a.icon), &mut reader).is_some());
+    made.count()
 }
 
 /// Removes the picture `icon` of an app and its raw symbol.
@@ -40,17 +65,24 @@ fn changed(path: &Path) -> Option<SystemTime> {
     std::fs::symlink_metadata(path).ok()?.modified().ok()
 }
 
-fn make(icon: &Path) -> Option<()> {
+fn make(icon: &Path, reader: &mut Warm) -> Option<()> {
     let target = beside(icon);
     let source = changed(icon)?;
     if changed(&target).is_some_and(|made| made >= source) {
         return None;
     }
-    let (width, height, rgba) = read(icon)?;
-    let (w, h, small) = shrink(&rgba, width, height);
-    let file = encode(w, h, &small)?;
+    let mut picture = Vec::new();
+    let file = File::open(icon).ok()?;
+    file.take(MAX_FILE).read_to_end(&mut picture).ok()?;
+    let raw = match reader.ask(&picture, MAX_BYTES, MOST, &|| false) {
+        Ok(raw) => raw,
+        // (a system that starts no second process has symbols all the same)
+        Err(Lost::Start) => symbol(&picture)?,
+        Err(_) => return None,
+    };
+    decode(&raw)?;
     let tmp = target.with_extension("part");
-    let written = std::fs::write(&tmp, file)
+    let written = std::fs::write(&tmp, raw)
         // readable by the surfaces (the service's umask is strict)
         .and_then(|()| std::fs::set_permissions(&tmp, Permissions::from_mode(0o644)))
         .and_then(|()| std::fs::rename(&tmp, &target));
@@ -60,9 +92,15 @@ fn make(icon: &Path) -> Option<()> {
     written.ok()
 }
 
-/// The pixels of the PNG `path` as straight-alpha RGBA.
-fn read(path: &Path) -> Option<(u32, u32, Vec<u8>)> {
-    let file = File::open(path).ok()?.take(MAX_FILE);
+/// The raw symbol of the picture in `file`.
+fn symbol(file: &[u8]) -> Option<Vec<u8>> {
+    let (width, height, rgba) = read(file)?;
+    let (w, h, small) = shrink(&rgba, width, height);
+    encode(w, h, &small)
+}
+
+/// The pixels of the PNG `file` as straight-alpha RGBA.
+fn read(file: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
     let limits = png::Limits { bytes: MAX_DECODED };
     let mut decoder = png::Decoder::new_with_limits(file, limits);
     decoder.set_transformations(png::Transformations::normalize_to_color8());
@@ -134,7 +172,6 @@ fn shrink(rgba: &[u8], width: u32, height: u32) -> (u16, u16, Vec<u8>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ultar_bus::messages::foreign_symbol::decode;
 
     fn area(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("uforeign-{tag}-{}", std::process::id()));

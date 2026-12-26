@@ -12,12 +12,15 @@ mod find;
 mod gate;
 mod hold;
 mod inline;
+mod inodes;
 mod journal;
 mod map;
+mod names;
 mod paths;
 mod spool;
 mod times;
 mod tree;
+pub use journal::any_stopped;
 pub use spool::Spool;
 pub use times::{Ns, Times, SECOND};
 
@@ -40,6 +43,8 @@ pub struct Ext4 {
     /// Group descriptor blocks read so far (disk block, content): every inode lookup and every
     /// allocation needs one, so they are read from the disk only once.
     gd_cache: spin::Mutex<Vec<(u64, Vec<u8>)>>,
+    /// Blocks a search for a free place could not read: nobody looks there again (`ext4/inodes.rs`).
+    unreadable: spin::Mutex<Vec<u64>>,
     /// Blocks a large file being written holds in memory only (`ext4/spool.rs`): written with data,
     /// but marked used on the disk only when the file is finished. A stop before that (restart,
     /// power, the deadline of a laboratory run) leaves them free on the disk instead of taken
@@ -144,6 +149,8 @@ pub struct Layout {
 
 #[derive(Clone)]
 pub struct Inode {
+    /// Its number.
+    no: u64,
     pub mode: u16,
     pub size: u64,
     pub flags: u32,
@@ -277,7 +284,7 @@ impl Ext4 {
             backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
             first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
         };
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, form: gate::Form::of(incompat), geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), held: hold::Held::default(), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, form: gate::Form::of(incompat), geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), unreadable: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), held: hold::Held::default(), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -399,7 +406,7 @@ impl Ext4 {
             block.copy_from_slice(&i[40..100]);
             let (uid, gid) = ((le16(i, 2) | le16(i, 0x78) << 16) as u32, (le16(i, 24) | le16(i, 0x7A) << 16) as u32);
             let rest = if le32(i, 32) & map::INLINE != 0 { ultar_ext4::inline::rest(i).map(|r| i[r].to_vec()) } else { Some(Vec::new()) };
-            Inode { mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid }
+            Inode { no: ino, mode: le16(i, 0) as u16, size: le32(i, 4) | le32(i, 108) << 32, flags: le32(i, 32) as u32, block, rest, fast: self.is_fast(i), times: times::of(i), uid, gid }
         })
     }
 
@@ -883,13 +890,13 @@ impl Ext4 {
         let groups = self.groups(&sb);
         // the walk starts at the first group that can have a free block and goes once around
         let from = (self.alloc_from.load(core::sync::atomic::Ordering::Relaxed).saturating_sub(first) / bpg).min(groups.saturating_sub(1));
-        let mut last = from;
+        let (mut last, mut left) = (from, inodes::GIVE_UP);
         ALLOC_CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         for g in (from..groups).chain(0..from) {
             if n == 0 {
                 break;
             }
-            let (db, o, mut dblk) = self.gd(g)?;
+            let Some((db, o, mut dblk)) = self.gd_if_readable(g, &mut left)? else { continue };
             let free = Self::gd_field(&dblk, o, 12, 0x2C, wide, 16);
             // nothing free, or everything free is held for unfinished files: no need to read the bitmap
             if free <= self.reserved_count(first + g * bpg, bpg) {
@@ -900,14 +907,8 @@ impl Ext4 {
             // BLOCK_UNINIT: the bitmap on disk was never written; build it (written below, with
             // the flag cleared, once a block of the group is taken)
             let uninit = le16(&dblk, o + 18) & 2 != 0;
-            let mut bm = if uninit {
-                match self.init_block_bitmap(&sb, g)? {
-                    Some(b) => b,
-                    None => continue,
-                }
-            } else {
-                self.block(bmb)?
-            };
+            let read = || if uninit { self.init_block_bitmap(&sb, g) } else { self.block(bmb).map(Some) };
+            let Some(mut bm) = self.if_readable(bmb, &mut left, read)?.flatten() else { continue };
             if uninit {
                 let flags = le16(&dblk, o + 18) & !2;
                 put16(&mut dblk, o + 18, flags);
@@ -1088,80 +1089,6 @@ impl Ext4 {
         Ok(())
     }
 
-    /// Inode belegen (`dir`: Verzeichnis zählen)
-    fn alloc_inode(&self, dir: bool) -> WResult<u64> {
-        let mut sb = self.sb().ok_or("Lesefehler")?;
-        let ipg = self.ipg;
-        let first_ino = if le32(&sb, 76) >= 1 { le32(&sb, 84) } else { 11 };
-        let wide = self.dsize >= 64;
-        for g in 0..self.groups(&sb) {
-            let (db, o, mut dblk) = self.gd(g)?;
-            let flags = le16(&dblk, o + 18);
-            let free = Self::gd_field(&dblk, o, 14, 0x2E, wide, 16);
-            if free == 0 {
-                continue;
-            }
-            let bmb = Self::gd_field(&dblk, o, 4, 0x24, wide, 32);
-            // INODE_UNINIT (a group a growth added): the bitmap on disk was never written – all
-            // inodes free, the bits past the group's inodes set; written below with the flag
-            // cleared. The inode table is not zeroed: every inode below `itable_unused` is
-            // written whole before it is used (new_inode).
-            let mut bm = if flags & 1 != 0 {
-                let mut b = alloc::vec![0u8; self.bs as usize];
-                for i in ipg..self.bs * 8 {
-                    b[(i / 8) as usize] |= 1 << (i % 8);
-                }
-                put16(&mut dblk, o + 18, flags & !1);
-                b
-            } else {
-                self.block(bmb)?
-            };
-            for i in 0..ipg {
-                let ino = g * ipg + i + 1;
-                if ino < first_ino || bm[(i / 8) as usize] & (1 << (i % 8)) != 0 {
-                    continue;
-                }
-                bm[(i / 8) as usize] |= 1 << (i % 8);
-                self.put_block(bmb, &bm)?;
-                put16(&mut dblk, o + 14, (free - 1) & 0xffff);
-                if wide {
-                    put16(&mut dblk, o + 0x2E, (free - 1) >> 16);
-                }
-                if dir {
-                    let d = Self::gd_field(&dblk, o, 16, 0x30, wide, 16) + 1;
-                    put16(&mut dblk, o + 16, d & 0xffff);
-                    if wide {
-                        put16(&mut dblk, o + 0x30, d >> 16);
-                    }
-                }
-                // nicht benutzte Inode-Tabelle verkleinern, falls nötig
-                let unused = Self::gd_field(&dblk, o, 28, 0x32, wide, 16);
-                if i + 1 > ipg.saturating_sub(unused) {
-                    let nu = ipg - (i + 1);
-                    put16(&mut dblk, o + 28, nu & 0xffff);
-                    if wide {
-                        put16(&mut dblk, o + 0x32, nu >> 16);
-                    }
-                }
-                if self.csum(&sb) {
-                    let c = crc32c(self.seed(&sb), &bm[..(ipg / 8) as usize]);
-                    put16(&mut dblk, o + 26, (c & 0xffff) as u64);
-                    if wide {
-                        put16(&mut dblk, o + 0x3A, (c >> 16) as u64);
-                    }
-                }
-                self.gd_csum(&sb, g, &mut dblk, o);
-                self.put_block(db, &dblk)?;
-                // the counters come from the disk: one that is already 0 stays 0 (found by tools/fuzz)
-                let fi = le32(&sb, 16).saturating_sub(1);
-                put32(&mut sb, 16, fi);
-                self.write_sb(&mut sb).ok_or("Schreibfehler")?;
-                return Ok(ino);
-            }
-        }
-        Err("keine freien Inodes")
-    }
-
     fn free_inode(&self, ino: u64, dir: bool) -> WResult<()> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
         let g = ino.checked_sub(1).ok_or(READ_FAILED)? / self.ipg;
@@ -1178,6 +1105,7 @@ impl Ext4 {
             put16(&mut dblk, o + 0x2E, free >> 16);
         }
         if dir {
+            self.folder_gone(ino);
             let d = Self::gd_field(&dblk, o, 16, 0x30, wide, 16).saturating_sub(1);
             put16(&mut dblk, o + 16, d & 0xffff);
             if wide {
@@ -1481,7 +1409,7 @@ impl Ext4 {
         let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
+        if let Some((b, _)) = self.first_with(&dir, |blk| dirent::slot(blk, end, need))? {
             let mut blk = self.block(b)?;
             // records come from the disk: the slot lies inside the block (a record 12 bytes past a
             // block without checksum tail had the new entry written past it – a kernel stop, K-07)
@@ -1518,15 +1446,12 @@ impl Ext4 {
         // (index blocks hold no name: their records are empty or `.`/`..`)
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
-        for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
-            let mut blk = self.block(b)?;
-            if let Some(ino) = inline::cut_entry(&mut blk, end, name.as_bytes()) {
-                self.dir_tail_csum(&sb, dino, &draw, &mut blk);
-                self.put_block(b, &blk)?;
-                return Ok(ino);
-            }
-        }
-        Err(NOT_FOUND)
+        let (b, _) = self.first_with(&dir, |blk| dirent::find(blk, end, name.as_bytes()))?.ok_or(NOT_FOUND)?;
+        let mut blk = self.block(b)?;
+        let ino = inline::cut_entry(&mut blk, end, name.as_bytes()).ok_or(READ_FAILED)?;
+        self.dir_tail_csum(&sb, dino, &draw, &mut blk);
+        self.put_block(b, &blk)?;
+        Ok(ino)
     }
 
     /// The folder at `path`, whose entries are about to be changed. It was one when the path was checked; a file may have
@@ -1708,7 +1633,7 @@ impl Ext4 {
     fn rename_dir_now(&self, old: &str, new: &str) -> WResult<()> {
         let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
         if nname.is_empty() || nname.len() > 255 {
-            return Err(NO_DIR);
+            return Err(BAD_NAME);
         }
         let ((odino, onode), (ndino, nnode)) = (self.folder(op)?, self.folder(np)?);
         let ino = self.find(&onode, oname)?.ok_or(NOT_FOUND)?;

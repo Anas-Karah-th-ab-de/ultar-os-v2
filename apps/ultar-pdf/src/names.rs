@@ -122,14 +122,11 @@ pub fn find(asked: &str, areas: &Path, look_for: Duration) -> Result<Told, u32> 
         "\n(not every folder was looked through: there are very many files, or a drive is slow)"
     };
     if hits.is_empty() {
-        let drives: Vec<String> = entries(&areas.join(DRIVES))
-            .into_iter()
-            .filter(|(_, is_folder)| *is_folder)
-            .map(|(name, _)| name)
-            .collect();
-        let drives = match drives.len() {
+        // (their folders have the kernel's names, `usb0-2048`: no word for the person)
+        let drives = entries(&areas.join(DRIVES)).into_iter();
+        let drives = match drives.filter(|(_, is_folder)| *is_folder).count() {
             0 => "no drive is plugged in".to_owned(),
-            _ => format!("the drives plugged in: {}", drives.join(", ")),
+            n => format!("and on the drives that are plugged in: {n} (storage names them)"),
         };
         let places = AREAS.join(", ");
         return Ok(Told::no(&format!(
@@ -219,11 +216,10 @@ mod tests {
         assert_eq!(p.found("plain").len(), 3, "a part of the name");
         assert_eq!(p.found("notes rent"), ["files://home/Notes/rent.txt"]);
         let none = p.ask("tax.pdf");
-        assert!(
-            !none.ok && none.text.contains("MEIN STICK"),
-            "{}",
-            none.text
-        );
+        let looked = "on the drives that are plugged in: 1 (storage names them)";
+        assert!(!none.ok && none.text.contains(looked), "{}", none.text);
+        // a drive's folder has the kernel's name: the helper would only repeat it
+        assert!(!none.text.contains("MEIN STICK"), "{}", none.text);
     }
 
     #[test]

@@ -57,6 +57,11 @@ impl Follow {
         }
     }
 
+    /// The person's language, once the settings service said it.
+    pub fn lang(&self) -> Option<Lang> {
+        self.lang
+    }
+
     /// Takes one setting; `true` when it changed what the program shows.
     pub fn apply(&mut self, key: &str, value: &SettingValue) -> bool {
         if let Some(i) = ACCESS.iter().position(|k| *k == key) {

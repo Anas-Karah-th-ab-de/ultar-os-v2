@@ -211,7 +211,7 @@ fn a_crash_while_the_next_start_repairs_changes_nothing() {
             changed = change(&world, first);
             let mut people = People::unread(&world.config);
             let mut store = world.store();
-            let repaired = crash_at(second, |step| people.recover(&mut store, step));
+            let repaired = crash_at(second, |step| people.recover(&mut store, step).unwrap());
             world.one_owner();
             start(&world);
             pairs += 1;

@@ -1,6 +1,6 @@
 # Dienste und Systembus
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler von Diensten
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler von Diensten
 
 ## Zweck
 
@@ -41,14 +41,33 @@ Zwanzig Dienste schlafen, solange sie niemand braucht, darunter Updates, Laufwer
 Wer ruhen will, sichert vorher, was der nächste Lauf wissen muss, und hält sich mit `in_use` wach, solange er gebraucht wird. Eine Meldung,
 die nur mit ihrem Sender gilt (`Topic::WITH_SENDER`), nimmt der Bus mit dessen Verbindung zurück.
 Beleg: Linux mit echtem `ultar-init` (`tools/wake-e2e`); auf dem Ultar-Kern ruhen Bluetooth, Medien, Aufgaben und Laufwerke und
-antworten nach dem Wecken (QEMU/KVM, Tor DIENSTE); beides 25.12.2026.
+antworten nach dem Wecken (QEMU/KVM, Tor DIENSTE), am Gerät acht Dienste (`geraet-dienste.sh`); alles 25.12.2026.
 
 ## Mehrere Personen
 
 Angemeldet ist immer nur eine Person. `ultar-sessiond` nennt sie über `session.state`, aber erst, wenn der Starter ihre Dateien
 bereitgestellt hat. Ein Dienst mit eigenen Daten je Person hält sie in `people/<Kontoname>/` unter seinem Ordner (`ultar_svckit::person`),
 folgt `session.state` und hört `account.removed`. Ein Test in `ultar-busd` (`policy_people_tests`) hält das fest.
-Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 25.12.2026 (anlegen, wechseln, getrennte Dateien).
+Begründung: [A-25](../ENTSCHEIDUNGEN.md#bedienung-und-umfang). Beleg: Gerät, 25.12.2026
+(anlegen, wechseln, getrennte Dateien, Konto entfernen mit „Dateien behalten“; ohne Anmeldung startet keine App). Lief vorher Ultar Office, scheiterte
+der Wechsel dort (N-158); behoben, am Gerät zu wiederholen (OFFEN-PLAN 1.6).
+
+## Namen auflösen
+
+`ultar-netd` schreibt die Server nach `/run/ultar/net/resolv.conf`, höchstens drei, bei jeder Änderung neu:
+
+1. die Server des VPN,
+2. die Server des Netzes, das gerade das Internet trägt, auch wenn es ein öffentliches ist,
+3. die der übrigen Netze als Rückfall: vertraute vor getakteten, öffentliche zuletzt, darin nach der Metrik.
+
+Die IPv6-Server eines Netzes stehen bei seinen IPv4-Servern. Ein Netz „nur für eigene Geräte“ nennt keine. Dieselbe Reihenfolge gilt für den
+eigenen Namensdienst des Geräts und für die Geräte an seinem Hotspot. Eine App, die nur bestimmte Netze benutzen darf, fragt das erste davon.
+
+Eine App mit Netz fragt selbst. Ihre Zelle sieht den Ordner `/run/ultar/net` nur zum Lesen, und `/etc/resolv.conf` führt hinein
+(`name_servers` in `launcher.toml`): So fragt sie auch dann die Server des neuen Netzes, wenn sie beim Wechsel schon lief. Eine App ohne Netz
+und eine App aus einem anderen System sehen den Ordner nicht.
+Beleg: Prüfprogramme des Dienstes (`service_names_tests.rs`) und des Starters (`tests/cell.rs`: eine laufende App fragt nach dem Wechsel den
+neuen Server), Linux, 25.12.2026; Gerät offen.
 
 ## Einen Dienst anlegen
 
@@ -76,7 +95,7 @@ restart = "on-failure"
 
 - Rechenzeit teilen die Dienste nach Gewicht (`cpu.weight`). Eine Höchstzeit (`cpu.max`) oder eine Bremse (`memory.high`) ist möglich,
   aber in keiner ausgelieferten Dienstdatei gesetzt (OFFEN-PLAN 7.7).
-- Am Gerät ist das Ruhen nicht belegt und der gesparte Speicher nicht gemessen (`tools/kern-test/geraet-dienste.sh`, OFFEN-PLAN 3.6).
+- Wie viel Speicher das Ruhen am Gerät spart, ist nicht gemessen.
 - Zwei Personen zugleich angemeldet und eine eigene Verschlüsselung je Person gibt es nicht.
 
 ## Prüfen

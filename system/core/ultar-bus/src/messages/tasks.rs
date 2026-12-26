@@ -136,7 +136,8 @@ pub struct Interface {
 /// What one disk does.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Disk {
-    /// Name the kernel gives it (`nvme0`, `usb0-0`).
+    /// Name the kernel gives it (`nvme0n1`, `usb0`): never shown, see
+    /// [`disks_called`](super::volumes_names::disks_called).
     pub name: String,
     /// Bytes per second read since the last snapshot.
     pub read_per_s: u64,

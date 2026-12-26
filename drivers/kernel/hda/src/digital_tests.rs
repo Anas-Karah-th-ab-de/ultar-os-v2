@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 /// 3, 5, 7, plugs 4, 6, 8, of which it names only the first until it is asked for all.
 #[derive(Default)]
 struct Memory {
+    /// Bit 0 of the maker's word: all plugs; bit 1 (DisplayPort 1.2) names none.
     all: bool,
+    dp12: bool,
     /// Answers after which it says nothing more.
     patience: Option<usize>,
     monitor: Option<(u8, Vec<u8>)>,
@@ -56,9 +58,9 @@ impl Codec for Memory {
             0xf09 => at_plug.map_or(0, |_| 3 << 30),
             0xf2e => at_plug.map_or(0, |m| m.1.len() as u32),
             0xf2f => at_plug.map_or(0, |m| 1 << 31 | u32::from(m.1[(verb & 0xff) as usize])),
-            0xf81 => u32::from(self.all) << 1,
+            0xf81 => u32::from(self.dp12) << 1 | u32::from(self.all),
             0x781 => {
-                self.all = verb & 2 != 0;
+                (self.all, self.dp12) = (verb & 1 != 0, verb & 2 != 0);
                 0
             }
             0x730 => {
@@ -85,7 +87,10 @@ impl Codec for Memory {
 fn all_plugs_are_found_once_the_codec_is_asked_for_them() {
     let mut c = Memory::default();
     assert_eq!(pins(&mut c).len(), 1, "what the firmware thought of");
+    // a firmware that switched on DisplayPort 1.2 alone still hides them
+    c.dp12 = true;
     wake(&mut c);
+    assert!(c.all && c.dp12);
     let found = pins(&mut c);
     assert_eq!(found.iter().map(|p| p.node).collect::<Vec<_>>(), PLUGS);
     assert!(found.iter().all(|p| p.hdmi && p.display_port));
@@ -96,11 +101,18 @@ fn all_plugs_are_found_once_the_codec_is_asked_for_them() {
 
 #[test]
 fn a_stream_reaches_the_monitor_and_is_let_go_of() {
-    let mut c = Memory { all: true, ..Memory::default() };
+    let mut c = Memory {
+        all: true,
+        ..Memory::default()
+    };
     let pin = pins(&mut c)[2].clone();
     let way = play(&mut c, &pin, Plug::Hdmi, 3, 0x0011).unwrap();
     assert_eq!((way.pin, way.converter), (8, 3));
-    assert_eq!(c.payload(3, 2), Some(0x0011), "48 kHz, 16 bit, two channels");
+    assert_eq!(
+        c.payload(3, 2),
+        Some(0x0011),
+        "48 kHz, 16 bit, two channels"
+    );
     assert_eq!(c.payload(3, 0x706), Some(3 << 4));
     assert_eq!(c.payload(3, 0x72d), Some(1));
     assert_eq!(c.payload(3, 0x70d), Some(1));
@@ -109,7 +121,11 @@ fn a_stream_reaches_the_monitor_and_is_let_go_of() {
     assert_eq!(c.payload(8, 0x707), Some(0x40));
     assert_eq!(c.payload(8, 0x732), Some(0xc0));
     assert_eq!(&c.frame[..3], [0x84, 1, 10]);
-    assert_eq!(c.frame.iter().fold(0u8, |a, b| a.wrapping_add(*b)), 0, "sum of an HDMI frame");
+    assert_eq!(
+        c.frame.iter().fold(0u8, |a, b| a.wrapping_add(*b)),
+        0,
+        "sum of an HDMI frame"
+    );
     stop(&mut c, &way);
     assert_eq!(c.payload(8, 0x707), Some(0));
     assert_eq!(c.payload(8, 0x732), Some(0));
@@ -118,7 +134,10 @@ fn a_stream_reaches_the_monitor_and_is_let_go_of() {
 
 #[test]
 fn displayport_gets_its_own_frame() {
-    let mut c = Memory { all: true, ..Memory::default() };
+    let mut c = Memory {
+        all: true,
+        ..Memory::default()
+    };
     let pin = pins(&mut c)[0].clone();
     play(&mut c, &pin, Plug::DisplayPort, 1, 0x0011).unwrap();
     assert_eq!(c.frame, [0x84, 0x1b, 0x44, 1, 0, 0, 0, 0]);
@@ -126,10 +145,22 @@ fn displayport_gets_its_own_frame() {
 
 #[test]
 fn the_monitors_data_come_from_the_codecs_buffer() {
-    let eld_bytes = Eld::of_edid(&edid("LG TV", true, &[]), Plug::Hdmi).unwrap().bytes();
-    let mut c = Memory { all: true, monitor: Some((6, eld_bytes)), ..Memory::default() };
+    let eld_bytes = Eld::of_edid(&edid("LG TV", true, &[]), Plug::Hdmi)
+        .unwrap()
+        .bytes();
+    let mut c = Memory {
+        all: true,
+        monitor: Some((6, eld_bytes)),
+        ..Memory::default()
+    };
     assert_eq!(sense(&mut c, 4), Sense::default());
-    assert_eq!(sense(&mut c, 6), Sense { present: true, eld: true });
+    assert_eq!(
+        sense(&mut c, 6),
+        Sense {
+            present: true,
+            eld: true
+        }
+    );
     assert_eq!(eld(&mut c, 6).unwrap().name, "LG TV");
     assert_eq!(eld(&mut c, 4), None);
 }
@@ -138,17 +169,32 @@ fn the_monitors_data_come_from_the_codecs_buffer() {
 #[test]
 fn a_codec_that_falls_silent_stops_nothing() {
     let whole = {
-        let mut c = Memory { all: true, ..Memory::default() };
+        let mut c = Memory {
+            all: true,
+            ..Memory::default()
+        };
         let pin = pins(&mut c)[0].clone();
         play(&mut c, &pin, Plug::Hdmi, 1, 0x0011).unwrap();
         c.asked
     };
-    let known = Pin { node: 4, hdmi: true, display_port: true, converters: vec![(0, 3), (1, 5)] };
+    let known = Pin {
+        node: 4,
+        hdmi: true,
+        display_port: true,
+        converters: vec![(0, 3), (1, 5)],
+    };
     for patience in 0..whole {
-        let mut c = Memory { all: true, patience: Some(patience), ..Memory::default() };
+        let mut c = Memory {
+            all: true,
+            patience: Some(patience),
+            ..Memory::default()
+        };
         wake(&mut c);
         let _ = pins(&mut c);
-        assert!(play(&mut c, &known, Plug::Hdmi, 1, 0x0011).is_none(), "{patience}");
+        assert!(
+            play(&mut c, &known, Plug::Hdmi, 1, 0x0011).is_none(),
+            "{patience}"
+        );
         assert!(c.asked <= patience + 600, "{patience}: {}", c.asked);
     }
 }

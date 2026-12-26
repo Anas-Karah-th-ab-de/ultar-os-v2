@@ -8,6 +8,7 @@
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
 # ultar-volumed, ultar-calld, ultar-sessiond, ultar-audiod, ultar-camerad, ultar-reader, upkg-keygen, upkg-sign, examples/catalog-sign, examples/modemdoppel and examples/huelldoppel); PARTS: which parts (see apps-funktion.py).
 # PARTS=huelle: the desktop shell itself (apps_huelle.py): the clipboard's history, the window menu, a second display.
+# PARTS=umzug: only the last step of the part "ton", music that moves to another card while it plays.
 # PARTS=fern: the app “Remote view” with a second machine (apps_fern.py; APPS_BIN also holds ultar-mesh and ultar-screend).
 # PARTS=fremd (never by itself: it needs the Linux area): apps from other systems through Files, the system dialog and
 # Settings, with the real service (APPS_BIN also holds ultar-foreign and ultar-wayland). AREA=<out dir of

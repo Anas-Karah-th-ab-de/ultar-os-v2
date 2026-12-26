@@ -1,6 +1,6 @@
 # Dokumentation von Ultar OS
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: alle
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 · Für: alle
 
 Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau einer Stelle.
 
@@ -11,7 +11,7 @@ Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau ein
 | Investor, Partner, Kunde | [Überblick](UEBERBLICK.md) ([English](UEBERBLICK.en.md), [العربية](UEBERBLICK.ar.md)) → [Stand](STAND.md) → [Übergabe und Prüfung](UEBERGABE.md) |
 | Übernehmendes Unternehmen | [Übergabe](UEBERGABE.md) → [Architektur](ARCHITEKTUR.md) → [Entwicklung](ENTWICKLUNG.md) → [Lieferung](LIEFERUNG.md) |
 | Sicherheitsprüfer | [Sicherheit](SICHERHEIT.md) → [Nachweise](referenz/NACHWEISE.md) → [technik/kern.md](technik/kern.md) |
-| Anwender, Administrator | [Hardware](HARDWARE.md) → [Installation](INSTALLATION.md) → Handbuch im System |
+| Anwender, Verwalter | [Hardware](HARDWARE.md) → [Installation](INSTALLATION.md) → Handbuch im System |
 | Entwickler, KI-Agent | Regeln unten → [Offene Punkte](OFFEN-PLAN.md) → [Entwicklung](ENTWICKLUNG.md) → Kapitel unter `technik/` |
 
 ## Alle Dokumente
@@ -40,6 +40,7 @@ Hier beginnt jeder. Der Satz ist bewusst klein: Jede Tatsache steht an genau ein
 | [`technik/dienste-und-bus.md`](technik/dienste-und-bus.md) | Dienste und Systembus |
 | [`technik/oberflaeche.md`](technik/oberflaeche.md) | Compositor, Desktop, Baukasten |
 | [`technik/apps.md`](technik/apps.md) | Apps und Programme anderer Systeme |
+| [`technik/browser.md`](technik/browser.md) | Browser: Heimnetz, Zertifikate, Tracking-Schutz |
 | [`technik/helfer.md`](technik/helfer.md) | Helfer und lokale KI |
 | [`technik/verbund.md`](technik/verbund.md) | Geräteverbund |
 | [`technik/server.md`](technik/server.md) | Konto, Store, Relais |

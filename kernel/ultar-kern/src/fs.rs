@@ -1340,9 +1340,6 @@ pub fn grow(path: &str, len: u64) -> bool {
     tmpfs::grow(path, len)
 }
 
-/// Used and allowed bytes of the RAM tree that holds `path` (a tmpfs, or the host's RAM layer for a
-/// path that is not on a writable disk); `None` for disk files and the kernel's own trees.
-/// `statfs` of a path on an ext4: (block size, blocks, free, free for everyone, inodes, free inodes).
 /// The mount point of the disk mount `path` lies in (longest match); `None`: no mount at all.
 fn mount_of(path: &str) -> Option<String> {
     let m = MOUNTS.lock();
@@ -1376,11 +1373,14 @@ pub fn mount_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
     }
 }
 
+/// `statfs` of a path on an ext4: (block size, blocks, free, free for everyone, inodes, free inodes).
 pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
     let (i, _) = ext4_at(path)?;
     with_ext4(i, |x| x.space()).flatten()
 }
 
+/// Used and allowed bytes of the RAM tree that holds `path` (a tmpfs, or the host's RAM layer for a
+/// path that is not on a writable disk); `None` for disk files and the kernel's own trees.
 pub fn ram_usage(path: &str) -> Option<(u64, u64)> {
     if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && (ext4_target(path).is_some() || rw_target(path).is_some()) {
         return None;
@@ -1553,7 +1553,7 @@ pub fn mounts() -> Vec<(String, &'static str, bool)> {
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),
-            Mnt::Ext4(_, rw) => ("ext4", *rw),
+            Mnt::Ext4(x, rw) => ("ext4", *rw && !x.stopped()),
             Mnt::Gone => ("none", false),
         };
         (p.clone(), t, rw)
@@ -1714,17 +1714,13 @@ fn remove(path: &str) -> bool {
 }
 
 /// Whether `rename_dir` can move `old` to `new`: within one tree in memory, or both on the same writable
-/// file system and nothing of the memory layer below `old` (that would stay behind).
+/// file system.
 pub fn dir_movable(old: &str, new: &str) -> bool {
     if in_memory(old) && in_memory(new) {
         return tmpfs::same_tree(old, new);
     }
-    if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
-        return i == j;
-    }
-    let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else { return false };
-    let below = alloc::format!("{old}/");
-    i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
+    let one = |a: Option<(usize, String)>, b: Option<(usize, String)>| matches!((a, b), (Some((i, _)), Some((j, _))) if i == j);
+    one(rw_target(old), rw_target(new)) || one(ext4_target(old), ext4_target(new))
 }
 
 /// Whether what is at `path` lives in memory and nowhere else.
@@ -1741,22 +1737,28 @@ pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
     })
 }
 
-/// The moving itself ([`rename_dir`]).
+/// The moving itself ([`rename_dir`]). What the memory layer holds below a folder on a disk goes along once the disk has
+/// moved it, before anybody else gets at that disk; a move that the disk refuses changes neither.
 fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     if in_memory(old) {
         return tmpfs::rename_dir(old, new);
     }
     crate::bigfile::forget_below(old);
-    if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
-        return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
-    }
-    let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else { return Err(-18) };
-    match with_ext4(i, |x| x.rename_dir(&rel_old, &rel_new)) {
-        Some(Ok(())) => Ok(()),
-        Some(Err(e)) => {
+    let done = if let (Some((i, from)), Some((_, to))) = (rw_target(old), rw_target(new)) {
+        with_rw(i, |x| x.rename(&from, &to).inspect(|()| tmpfs::carry(old, new)))
+    } else if let (Some((i, from)), Some((_, to))) = (ext4_target(old), ext4_target(new)) {
+        let moved = with_ext4(i, |x| x.rename_dir(&from, &to).inspect(|()| tmpfs::carry(old, new)));
+        moved.map(|m| m.map_err(|e| {
             crate::kprintln!("[fs] {old} -> {new}: {e} - Verzeichnis nicht verschoben");
-            Err(ext4_errno(e))
-        }
+            ext4_errno(e)
+        }))
+    } else {
+        None
+    };
+    match done {
+        // the disk knows no such folder (or none to put it in): that lies in memory alone, and the caller copies
+        Some(Err(-2)) if ram_is_dir(old) => Err(-18),
+        Some(done) => done,
         None => Err(-18),
     }
 }

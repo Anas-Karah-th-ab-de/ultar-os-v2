@@ -1,6 +1,6 @@
 # Apps und Programme anderer Systeme
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: App-Entwickler, Prüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: App-Entwickler, Prüfer
 
 ## Zweck
 
@@ -18,11 +18,14 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
 
-Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück.
+Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück. Dass Einstellungen, Editor und Ultar Office
+nur bekommen, was im Auswahlfenster gewählt ist, zeigte das Gerät am 26.12.2026 (`ablaeufe/dateien.txt`).
 
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
-  liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026).
+  liegt danach trotzdem genau eine Person ganz vorn (Linux, 25.12.2026; Wechsel am Gerät, 25.12.2026). Scheitert er, nennt das Protokoll in
+  `launcher.person_front` Schritt, Ordner, Eintrag und Fehlernummer (`people/trouble.rs`). Ein Socket, den eine beendete App hinterließ,
+  hält ihn nicht auf: Er geht mit, und wo der Kern das ablehnt, räumt der Starter ihn weg (`people/swap.rs`).
 - **Abmelden, Neustart, Ausschalten** warten auf die offenen Apps, am Rechner (`ultar-desktop`, `model/leave.rs`) wie am Handy (`ultar-mobile`,
   `app_leave.rs`): Jede wird gebeten zu schließen, eine mit Ungespeichertem fragt selbst. Am Handy kommt sie dafür nach vorn, eine nach der
   anderen; „Trotzdem“ beendet ohne Warten, „Bleiben“ gar nicht (Linux mit echtem Compositor, 25.12.2026). Danach hat jede Zelle 3 s
@@ -30,9 +33,10 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 - **Eine App, die von selbst endet,** ein Absturz oder ein Fehler beim Start, wird der Person gesagt: „… wurde unerwartet beendet“ mit
   „Erneut öffnen“; hatte sie noch kein Fenster gezeigt: „… konnte nicht geöffnet werden“, ebenso, wenn der Starter sie gar nicht startet
   (Tafel `AppFell`; `unexpected.rs`). Höchstens einmal je App und Minute, und nicht bei einem gewollten Ende: Code 0, `SIGTERM`, Abmelden,
-  „Beenden“ in „Aufgaben“ oder ein geschlossenes Fenster. Welche App Fenster hat und welches die Person gerade schließt, erfährt der Starter
-  vom Compositor über die Hülle (`shell.windows`, `windows.rs`). Bei einem Windows-Programm, das offen war, zählt nur ein Signal: Seine
-  Endcodes sagen nichts. Eine Android-App beendet sich auch selbst mit `SIGKILL`; reicht ihr der Speicher nicht, sagt das ihr Dienst
+  „Beenden“ in „Aufgaben“ oder ein geschlossenes Fenster. Lehnt eine App des Systems eine Datei ab und sagt der Person selbst, warum, endet sie
+  mit Code 79 (`EXIT_TOLD`), und der Starter schweigt; so macht es Ultar Office. Welche App Fenster hat und welches die Person gerade
+  schließt, erfährt der Starter vom Compositor über die Hülle (`shell.windows`, `windows.rs`). Bei einem Windows-Programm, das offen war,
+  zählt nur ein Signal: Seine Endcodes sagen nichts. Eine Android-App beendet sich auch selbst mit `SIGKILL`; reicht ihr der Speicher nicht, sagt das ihr Dienst
   (Linux, 25.12.2026).
 - **Was vor der Trennung da war, gehört dem ersten Verwalter:** Dateien und App-Daten (Starter) ebenso wie die Anordnung des Startbildschirms am
   Handy, die bis dahin unter `default` lag (`model::home::adopt`). Meldet sich zuerst jemand anderes an, bleibt sie liegen und wird niemandem
@@ -51,84 +55,12 @@ Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an un
 Liste mit Rechten, erzeugt aus den Manifesten: [referenz/APPS.md](../referenz/APPS.md). Was ins Desktop-Abbild kommt, legt
 `tools/vm/system-apps.sh` fest; was der Store anbietet, `tools/release/apps.list`.
 
+Fremde Bilder und PDFs liest ein zweiter Prozess der App ohne Rechte. Welche Dateien das sind und was ein Absturz kostet:
+[SICHERHEIT.md](../SICHERHEIT.md#fremde-dateien).
+
 ### Browser
 
-Die Seiten zeichnet WebKit in einem eigenen Prozess (`external/wpe-host`). Sein einziger Weg nach außen ist das Tor des Browsers
-(`apps/ultar-web/src/privacy/gate.rs`): Es löst jeden Namen selbst auf und lässt nur Adressen im Internet durch, auch nach einer
-Weiterleitung und wenn ein Name seine Adresse wechselt.
-
-Liegt eine Adresse auf diesem Gerät oder im Heimnetz, lädt der Browser sie nicht von selbst und sagt an der Stelle der Seite, warum (Tafeln
-`BrowserRefused`, `BrowserLocalOffer`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
-dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
-(`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
-
-**Zertifikate.** Nimmt die Engine das Zertifikat einer Seite nicht an, lädt sie die Seite nicht und schickt ihr auch keine Anfrage. Sie meldet
-dem Fenster, was daran falsch ist und von wann bis wann es gilt (Ereignis 122 des Protokolls). An der Stelle der Seite steht dann der eine
-Grund, der zählt, in Alltagssprache (`engine/certificate.rs`; Tafeln `BrowserCertificate`, `BrowserCertificateClock`): zurückgezogen, Uhr
-dieses Geräts falsch, für einen anderen Namen, abgelaufen, unbekannter Aussteller, fälschbar. „Zurück“ hat den Fokus und führt zur Seite
-davor, sonst zur Startseite.
-
-Einen Weg an der Karte vorbei gibt es nicht, auch keinen versteckten: Wer auf dem Weg zur Seite mitliest, erzeugt genau dieses Bild. Die Person
-kann beides nicht unterscheiden, und wer die Warnung wegklicken könnte, täte es gerade dann. Beheben kann es nur, wer die Seite betreibt. Geräte
-im Heimnetz sind ein anderer Fall (unten). Ob ein Zertifikat zurückgezogen ist, erfährt die Engine nur, wenn die Seite es selbst mitschickt
-(OCSP-Stapling); beim Aussteller nachzufragen, verriete ihm, welche Seite die Person öffnet.
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/certificate.rs`; mit dem echten WebKit `tools/release/web-check.sh`: unbekannter Aussteller,
-anderer Name, abgelaufen, zurückgezogen, falsche Uhr; keine Anfrage kam an); am Gerät offen (OFFEN-PLAN 2.25).
-
-**Seiten im Heimnetz.** Router, Drucker und Netzspeicher öffnet der Browser, wenn die Person es will: Die Karte bietet „Im Heimnetz öffnen“
-an, der Systemdialog fragt einmal je Adresse (Tafel `BrowserLocalAsk`), und das Ja gilt, bis der Browser endet, oder von jetzt an (`home.tsv`
-im Profil, zurücknehmen im Blatt der Seite). Dieses Gerät selbst öffnet er nie.
-
-Das Tor einfach für diese Adresse zu öffnen, wäre falsch: Dann erreichte sie auch jede Seite aus dem Internet, als Bild, mit `fetch`, durch
-eine Weiterleitung oder einen Namen, der plötzlich dorthin zeigt. Das Tor der Internet-Seiten bleibt deshalb, wie es ist. Jede erlaubte Adresse
-bekommt stattdessen
-- ein eigenes Tor (`gate_home.rs`), das nur zu dieser einen IP-Adresse führt, nicht zu anderen Geräten, nicht zu diesem Gerät, nicht ins
-  Internet; ein Name zählt nur, solange er dorthin zeigt;
-- einen eigenen Tab der Engine mit eigener, flüchtiger Netz-Sitzung (`uw_tab_create_home`, Befehl 22 des Protokolls), die nur dieses Tor kennt:
-  keine Kekse, kein Speicher und keine Verbindung gemeinsam mit anderen Seiten.
-
-| Fall | Was der Browser tut |
-|---|---|
-| Eine Seite oder andere App nennt die Adresse | öffnet nie von selbst, auch nicht nach „immer“; der Knopf führt nur zur Startseite des Geräts, denn `…/reboot` in einem Link wäre sonst ein Befehl |
-| Ein erlaubter Name zeigt auf ein anderes Gerät | gilt als neue Adresse, der Browser fragt wieder |
-| Eine Seite im Heimnetz führt hinaus | ihr Weg endet am Gerät; die Adresse öffnet sich auf Wunsch in einem eigenen Tab |
-| Das Gerät hat ein selbst ausgestelltes Zertifikat | gilt nur, wo die IP-Adresse selbst steht, und bis der letzte Tab dieses Geräts schließt; das Blatt der Seite sagt, dass niemand dafür bürgt. Unter einem Namen führt die Karte zur Adresse (Tafel `BrowserCertificateHome`); zeigt das Gerät dort plötzlich ein anderes, steht das da |
-| Das Gerät bedient nur eine Verbindung zugleich | WebKit hält eine auf Vorrat und wartete ewig. Schweigt das Gerät auf einer neuen Verbindung 1 s, schließt das Tor eine alte, auf der nichts mehr aussteht (`gate_turns.rs`) |
-| Der Browser geht über Tor | nur IP-Adressen, keine Namen: Die Frage nach dem Namen ginge an Tor vorbei |
-| Das Gerät hat eine öffentliche IPv6-Adresse (die hat in IPv6 jedes) | gehört ebenso zum Heimnetz: Schickt dieses Gerät dorthin von einer eigenen Adresse mit derselben ersten Hälfte (/64), ist es ein Nachbar (`Net::is_near`) |
-
-„Immer“ gilt für die Adresse, nicht für das Netz: In einem fremden WLAN steht hinter derselben Adresse ein anderes Gerät, und wenn die Person
-sie eintippt, öffnet es sich ohne Frage.
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
-vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
-diesem Gerät kommt etwas an); QEMU mit dem Gerätepaket, 25.12.2026 (`tools/geraet-oberflaeche/ablaeufe/browser.txt`: Karte, Frage im
-Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen
-(OFFEN-PLAN 2.10b).
-
-**Tracking-Schutz.** WebKit blockiert nach den Regeln aus EasyList und EasyPrivacy, die das Bündel der Engine mitbringt. Der Engine-Prozess
-sagt dem Fenster beim Start und bei jeder Änderung, ob seine Liste wirkt (`engine::Filter`, Ereignis 121 des Protokolls). Nur dann steht da
-„an“. Fehlt sie, sagen Startseite, Schild, Einstellung und Seitenblatt „keine Filterliste vorhanden“, und der Schalter ist aus und gesperrt
-(Tafeln `BrowserNoFilter`, `BrowserNoFilterSetting`). Die Reader-Engine hat keine Liste. Übersetzt ist die Liste schon im Bündel; sie wirkt,
-bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt das Gerät sie beim Start, und das Fenster sagt so lange „wird
-vorbereitet“. Wie die Listen ins Bündel kommen: [LIEFERUNG.md](../LIEFERUNG.md).
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
-Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
-gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
-
-**Die Sprache der Person bleibt im Fenster.** Jeder Seite sagt der Browser, die Person spreche Englisch (`privacy/persona.rs`). Was WebKit selbst
-in eine Seite schreibt, kann die Seite lesen oder an seiner Breite messen. In der Sprache der Person verriete es sie, deshalb spricht dort,
-wo es geht, das Fenster:
-
-| Stelle | Umsetzung |
-|---|---|
-| Rückfragen einer Seite, Auswahllisten, Dateiauswahl, Kontextmenü | zeichnet das Fenster (`app/page_ui.rs`, `page_context.rs`) |
-| Ein Formular wird nicht abgeschickt | Eine Meldung des Fensters sagt, was dem markierten Feld fehlt (`app/forms.rs`, Ereignis 123). Der Wirt erfährt es von einem Skript, das die Seite nicht sieht, und blendet WebKits englische Blase aus (`uw_form.c`). `validationMessage` bleibt Englisch. Eigene Worte der Seite stehen als solche da: „Die Seite sagt …“ |
-| Knöpfe „Choose File“, „Submit“, „Reset“ ohne eigene Beschriftung | bleiben Englisch: Die Seite kann ihre Breite messen |
-| Videosteuerung („Loading…“, „Error“, „Live Broadcast“) | bleibt Englisch: Die Worte sind fest in WebKit eingebaut, erst ein eigener Bau von WebKit änderte sie |
-
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/forms.rs`; mit dem echten WebKit `web-check.sh`: 24 Formulare, jeder Grund kommt einmal an, die
-Blase ist weg, die Seite liest dieselben Worte wie zuvor); am Gerät offen (OFFEN-PLAN 2.26).
+WebKit in einem eigenen Prozess, Heimnetz, Zertifikate, Tracking-Schutz: eigenes Kapitel [Browser](browser.md).
 
 ### Kalender
 
@@ -137,7 +69,8 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
-Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFFEN-PLAN 11.14).
+Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
+QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
 ### Bilder
 
@@ -145,7 +78,7 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 | Teil | Umsetzung |
 |---|---|
-| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `apps/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter. Lässt sich kein zweiter Prozess starten, liest das Fenster selbst und schreibt das ins Protokoll |
+| Jede Bilddatei, Foto wie Zeichnung | liest ein zweiter Prozess derselben App ohne Rechte (`reader.rs`, `system/core/ultar-apart`): kein Programm, keine Datei, höchstens 20 s und drei Viertel des Speichers der App, damit dem Fenster immer etwas bleibt. Stürzt er ab, nimmt er zu viel Speicher oder braucht er zu lange, sagt das Fenster, dass dieses Bild nicht gezeigt werden kann, und lebt weiter. Lässt sich kein zweiter Prozess starten, liest das Fenster selbst und schreibt das ins Protokoll |
 | Tempo | Datei und Bildpunkte liegen im geteilten Speicher (`ultar_sys::memory`) und werden nicht kopiert. Seine Größe steht fest, bevor der Leser anfängt (256 MB für die Bildpunkte), und wächst nicht; er ist gegen jede Änderung versiegelt, bevor die andere Seite hineinsieht. Für jede Datei gibt es einen eigenen Prozess, und der nächste steht schon bereit. Geht die Person weiter, endet der alte sofort |
 | Vorschaubilder in „Dateien“ | ebenso (`ultar-files`, `fs/pictures.rs`), auch Schnellansicht und „Text lesen“. Dort liest ein Prozess die Bilder eines Ordners nacheinander; ein Bild, das ihn beendet, bleibt ohne Vorschau, die nächsten haben ihre |
 | Zuschneiden, Drehen, Schwärzen | nur im Speicher; „Speichern unter“ schreibt über das Auswahlfenster eine neue Datei (ein JPEG bleibt eines, sonst PNG) ohne Angaben zu Ort und Kamera. Bevor etwas verloren geht, fragt die App |
@@ -154,7 +87,8 @@ Beleg: Linux und QEMU/KVM mit dem Gerätepaket, 25.12.2026; am Gerät offen (OFF
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-images -p ultar-apart -p ultar-files`, `ultar-desktop --test e2e_wallpaper`). Mit dem
 Gerätepaket auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): anzeigen, nächstes Bild des Ordners, zwei kaputte
-Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las. Am Gerät offen (OFFEN-PLAN 9.12, 9.20).
+Dateien. Am Gerät, 25.12.2026 (`ablaeufe/medien.txt`): zuschneiden, speichern, Diaschau, Hintergrund und Text lesen, als noch das Fenster selbst
+las; mit dem zweiten Prozess dort offen (OFFEN-PLAN 9.20).
 
 ### PDF
 
@@ -163,7 +97,7 @@ Dateien; Zuschneiden und Speichern in QEMU nur, als noch das Fenster selbst las.
 
 | Teil | Umsetzung |
 |---|---|
-| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `apps/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben. Lässt sich kein zweiter Prozess starten, liest es selbst und schreibt das ins Protokoll |
+| Wer das Dokument liest | ein zweiter Prozess derselben App ohne Rechte (`apart.rs`, `system/core/ultar-apart`): Öffnen, Lesezeichen, Felder, Seiten, Worte, Bilder für den Drucker, jede Änderung und die Suche des Helfers über alle Dokumente. Im Fenster liegen nur die Bytes und was sie bisher ergaben. Lässt sich kein zweiter Prozess starten, liest es selbst und schreibt das ins Protokoll |
 | Eine Seite, an der er endet | weil er abstürzt, zu viel Speicher will (mehr als drei Viertel dessen, was die App hat) oder länger als 20 s rechnet: Sie bekommt ein Kreuz, der Vorleser sagt „Diese Seite kann nicht angezeigt werden“, und nach ihr wird nicht mehr gefragt. Ein neuer Prozess öffnet das Dokument und zeichnet die übrigen. Blättert die Person weiter, wartet die nächste Seite höchstens 3 s auf eine, die nicht fertig wird |
 | Eine Änderung, an der er endet | (Grenze: 5 Minuten) kommt nicht zustande, und das Fenster sagt es. Das Dokument und alles, was vorher eingetragen wurde, bleiben; Speichern braucht den Leser nicht |
 | Speicher | Dokument und neue Datei liegen im geteilten Speicher (`ultar_sys::memory`). Seine Größe steht fest, bevor der Leser anfängt, und wächst nicht: beim Anhängen 64 MB mehr als das Dokument. Der Prozess selbst darf keine Datei länger machen, als dieser Speicher ist. Die neue Datei gilt nur, wenn sie mit den alten Bytes beginnt (beim Schwärzen prüft der Leser sie, siehe unten) |
@@ -187,7 +121,7 @@ lebt, und die Seite danach steht nach höchstens 3 s da. Am Gerät offen (OFFEN-
 | Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
-Fuzz-Ziel `subpictures` in `tools/fuzz`); Film und Untertitel mit dem Gerätepaket in QEMU/KVM; Film mit Ton am Gerät offen (OFFEN-PLAN 9.7a).
+Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton und Untertiteln am Gerät, 25.12.2026 (`ablaeufe/medien.txt`).
 
 ### Drucken
 
@@ -230,7 +164,8 @@ Beleg: Linux, 25.12.2026 (`cargo test -p ultar-docsign`, `ultar-settings --test 
 | Formeln | Tabellenspalten und benannte Bereiche werden beim Lesen zu Zellen (`xlsx/names.rs`). Wo ein Wert gefragt ist, gilt der in der eigenen Zeile oder Spalte; wo viele gefragt sind, rechnet die Formel Feld für Feld (`sheet_blocks.rs`) |
 | Prüfdateien | von Excel und Word selbst gespeichert, aus Apache POI (`apps/ultar-office/tests/fixtures/poi`, Apache-Lizenz 2.0). Kaputte und feindliche: Word, Excel, PDF (lesen, ändern, schwärzen), `.ics` und Archive laufen als Fuzz-Ziele `office`, `pdf`, `ics`, `archives` (`tools/fuzz`); Eingaben, die einmal etwas fanden, liegen in `tools/fuzz/regressions` und laufen bei jeder Änderung an den Lesern mit |
 
-Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`); Zeiten nur in QEMU/KVM, am Gerät offen (OFFEN-PLAN 9.14).
+Beleg: Linux, 25.12.2026 (`cargo test -p ultar-office -p ultar-sheet -p ultar-doc`). Zeiten am Gerät, 25.12.2026: Eine Tabelle mit
+100 000 Zeilen öffnet in 0,41 s (Vorgabe 10 s), die langsamste Taste braucht 1,1 ms, Speichern 1,42 s; das Dokument mit 112 Seiten blieb in allen Vorgaben.
 
 ### Dateien, Bilder, Medien und Drucken am Gerät prüfen
 
@@ -239,6 +174,10 @@ Die Handgriffe fährt `tools/geraet-oberflaeche/bedienen.py` nach `ablaeufe/medi
 root; die letzte Zeile ist „… ALLES OK“. Medien und Bilder schreiben dafür ins Protokoll, wie lange gespielt, wie viel Ton angenommen und wie viele
 Textzeilen gelesen wurden, nie einen Namen. Öffnen, Rollen, Tippen und Speichern von Dokument und Tabelle misst `geraet-medien.sh zeit` gegen die
 Vorgaben, mit Programmen ohne Bibliotheken aus `buero-zeit.sh proben`.
+
+Lauf vom 26.12.2026 am Gerät (`dateien.txt`): Auswahl, Ankreuzen, Ziehen, Änderungen von außen, ZIP packen und entpacken und Text aus einem
+nachgestellten Foto und einer Seite (1,1 s je Seite) bestanden. RAR ging nicht auf (N-169). 7z mit Kennwort und tar.zst sind dort gepackt, das
+Entpacken ist nicht belegt (OFFEN-PLAN 9.8b); „Dateien“ brauchte dabei höchstens 305 von 384 MiB.
 
 ## Eine App bauen
 
@@ -358,6 +297,11 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Rechte | Der Dienst läuft als eigener Benutzer, nicht als root, und richtet Geräteknoten und Rechte so ein, dass die App sie lesen darf, obwohl seine eigene Umaske streng ist |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 
+**Einbau einer Laufzeit** (`ultar-foreign`, `component/place.rs`): Der neue Bereich entsteht neben dem alten und bekommt dessen Platz erst, wenn
+er ganz auf der Platte liegt. Geht das nicht, nennt der Store einen von drei Gründen (`fault.rs`): Die Komponente ist beschädigt (er löscht sie),
+es ist kein Platz, oder das Gerät konnte nicht schreiben (der Download bleibt). Die Fehlernummer des Kerns steht im Systemprotokoll. Was ein
+abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des Dienstes oder vor dem nächsten Einbau, auch von einer vollen Platte.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
@@ -368,10 +312,8 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
 | Eine Android-App startet in 24 bis 27 Sekunden, weil das Startabbild der Laufzeit jedes Mal neu entsteht; im Fenstertitel steht der Paketname | OFFEN-PLAN 2.23 |
 | Linux-Programme mit Qt 6 blieben bis zum 25.12.2026 beim ersten Malen stehen (N-144). Der Kern ist berichtigt; ein Qt-Programm lief damit noch nicht | OFFEN-PLAN 2.20 |
-| Kein Programm eines anderen Systems wurde am Gerät installiert und benutzt; dort wurde nur das Angebot im Store geprüft | OFFEN-PLAN 2.20, 2.21a |
-| Ultar Office: Öffnen, Ändern und Speichern am Gerät | OFFEN-PLAN 11.4 |
-| Kamera in einer gebauten App und Sicherung auf einen echten Stick am Gerät | OFFEN-PLAN 11.13, 11.23 |
-| Browser: Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
+| Am Gerät ist der Baustein für Linux-Programme eingebaut (aus dem Store, 253 MiB in 48 s, 25.12.2026). Der für Android scheiterte dort, weil die Platte keine Dateien mehr annahm (N-157, behoben), der für Windows fehlt; benutzt wurde dort noch kein Programm eines anderen Systems | OFFEN-PLAN 2.20, 2.21a |
+| Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 
 ## Prüfen
@@ -393,7 +335,7 @@ bash tools/fuzz/run.sh office pdf ics archives   # fremde Dokumente und Archive 
 ## Vertiefung im Archiv
 
 [Starter](../archiv/integration/ultar-launcher.md) · [Store](../archiv/integration/ultar-store.md) ·
-[Fremd-Apps](../archiv/integration/ultar-foreign.md) · [Browser](../archiv/integration/ultar-web.md) und
-[Engine](../archiv/integration/wpe-engine.md) · [Dateien](../archiv/integration/ultar-files.md) · [PDF](../archiv/integration/ultar-pdf.md) ·
-[Bilder](../archiv/integration/ultar-images.md) · [Medien](../archiv/integration/ultar-media.md) · [Drucken](../archiv/integration/ultar-print.md) ·
-[Telefon](../archiv/integration/ultar-phone.md) · [Kamera](../archiv/integration/kamera-app.md)
+[Fremd-Apps](../archiv/integration/ultar-foreign.md) · [Dateien](../archiv/integration/ultar-files.md) ·
+[PDF](../archiv/integration/ultar-pdf.md) · [Bilder](../archiv/integration/ultar-images.md) ·
+[Medien](../archiv/integration/ultar-media.md) · [Drucken](../archiv/integration/ultar-print.md) · [Telefon](../archiv/integration/ultar-phone.md) ·
+[Kamera](../archiv/integration/kamera-app.md)

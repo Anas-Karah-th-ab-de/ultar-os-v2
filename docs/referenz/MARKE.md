@@ -1,6 +1,6 @@
 # Marke
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 · Für: Entwickler, Gestalter, Partner. Die Abschnittsnummern sind fest, Code verweist darauf.
+Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 · Für: Entwickler, Gestalter, Partner. Die Abschnittsnummern sind fest, Code verweist darauf.
 
 Name, Firma, Adresse, Entwickler und Zeichen schreibt niemand von Hand. Sie kommen aus einer Quelle, und `ultar-check brand` schlägt
 bei Abweichungen fehl.

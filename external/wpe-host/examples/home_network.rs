@@ -11,7 +11,8 @@
 //! one session to the other. A device with a certificate of its own is opened, and stays marked
 //! as not secure; a site of the internet with one is not. Opened by a name, the device is not
 //! taken either, and the card leads to its address (OFFEN-PLAN 2.25). One that serves a single
-//! connection at a time is opened like any other (2.27).
+//! connection at a time is opened like any other (2.27). The router keeps every connection and
+//! does not say so, as many a small server: none of its requests is one for a proxy.
 //!
 //! It needs a network of its own, in which the addresses below lie on `lo`, and names from a
 //! hosts file it may write; `tools/release/web-check.sh` gives it both:
@@ -147,9 +148,15 @@ Promise.all(ways.map(w=>w().then(()=>'ja',()=>'nein')))
     )
 }
 
-/// One request at the address `at`.
+/// The requests of one connection to the address `at`: one, at the router as many as come (it
+/// keeps the connection and does not say so).
 fn answer(mut client: TcpStream, at: Ipv4Addr, book: &Book) {
     let _ = client.set_read_timeout(Some(Duration::from_secs(5)));
+    while one_answer(&mut client, at, book) && at == ROUTER {}
+}
+
+/// One request at the address `at`; `false`: none came.
+fn one_answer(client: &mut TcpStream, at: Ipv4Addr, book: &Book) -> bool {
     let (mut head, mut part) = (Vec::new(), [0u8; 4096]);
     while !head.windows(4).any(|w| w == b"\r\n\r\n") && head.len() < 64 * 1024 {
         match client.read(&mut part) {
@@ -159,7 +166,7 @@ fn answer(mut client: TcpStream, at: Ipv4Addr, book: &Book) {
     }
     let head = String::from_utf8_lossy(&head).into_owned();
     if head.is_empty() {
-        return;
+        return false;
     }
     book.note(at, &head);
     let path = head.split(' ').nth(1).unwrap_or("/");
@@ -173,12 +180,17 @@ fn answer(mut client: TcpStream, at: Ipv4Addr, book: &Book) {
         (ROUTER, "/") => ("200 OK", String::new(), device()),
         _ => ("200 OK", String::new(), "<title>sonst</title>".into()),
     };
-    let _ = write!(
+    let more = match at {
+        ROUTER => more,
+        _ => more + "Connection: close\r\n",
+    };
+    let sent = write!(
         client,
         "HTTP/1.1 {status}\r\n{more}Content-Type: text/html; charset=utf-8\r\n\
-         Cache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+         Cache-Control: no-store\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
+    sent.is_ok()
 }
 
 fn serve(at: Ipv4Addr, book: &Book) -> Result<(), Failure> {
@@ -421,6 +433,19 @@ fn moves(w: &mut Window, book: &Book, names: &Path) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Every request at the router was one for a server (`GET /`), not one for a proxy
+/// (`GET http://…/`), also those WebKit asked on a connection it had used before.
+fn own_form(book: &Book) -> Result<(), Failure> {
+    let all = book.at(ROUTER);
+    let own = |l: &String| l.split(' ').nth(1).is_some_and(|t| t.starts_with('/'));
+    let other: Vec<_> = all.iter().filter(|l| !own(l)).collect();
+    if !other.is_empty() {
+        return Err(format!("requests for a proxy at the router: {other:?}").into());
+    }
+    println!("  all {} requests at the router were in its own form", all.len());
+    Ok(())
+}
+
 /// A certificate nobody vouches for: taken from a device at home, never in the internet.
 fn certificates(w: &mut Window, port: &str) -> Result<(), Failure> {
     w.new_tab(false).map_err(|e| format!("{e:?}"))?;
@@ -501,6 +526,7 @@ fn main() -> Result<(), Failure> {
         return Err(format!("sent on to the router: {:?}", book.at(ROUTER)).into());
     }
     moves(w, &book, names)?;
+    own_form(&book)?;
     if let Some(port) = tls {
         certificates(w, port)?;
         one_at_a_time(w, port)?;

@@ -24,19 +24,23 @@ ultar-surface = { path = "../../platform/ultar-surface" }
 # The Wi-Fi model shared with the desktop's quick settings (network list, clicks, joining).
 ultar-netui = { path = "../../platform/ultar-netui" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
+# what a step of a routine does, in the words of the system dialog
+ultar-dialog-core = { path = "../../platform/ultar-dialog-core" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
 serde = { version = "1", default-features = false, features = ["derive", "alloc", "std"] }
 # A user's picture (Users page): the file the person chose in Files is opened below the granted
-# areas without following a link, decoded with reviewed pure-Rust decoders under hard limits,
-# cut square, made small and sent as PNG (src/portrait.rs). The same crates Files uses.
+# areas without following a link, decoded in a process apart with reviewed pure-Rust decoders under
+# hard limits, cut square, made small and sent as PNG (src/portrait.rs). The same crates Files uses.
 ultar-place = { path = "../../platform/ultar-place" }
+ultar-apart = { path = "../../system/core/ultar-apart" }
 # an address opened while the window is there already (`Openings`)
 ultar-pick = { path = "../../platform/ultar-pick" }
 png = "0.17"
 zune-jpeg = "0.5"
 
 [dev-dependencies]
+ultar-apart = { path = "../../system/core/ultar-apart", features = ["testkit"] }
 ultar-ui = { path = "../../platform/ultar-ui" }
 # a JPEG for the picture tests
 jpeg-encoder = "0.6"

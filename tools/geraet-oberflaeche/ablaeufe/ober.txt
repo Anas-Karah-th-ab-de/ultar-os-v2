@@ -1,5 +1,5 @@
 # Oberfläche: Browser, Texteditor, Entwicklerzugang, Kamerarecht, Leiste, Sprache, Hintergrund, Zwischenablage, Termin
-# (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9, 1.5, 11.12, 11.14). Das Skript geraet-ober.sh legt vorher alles hin, sieht zu
+# (OFFEN-PLAN 2.10b, 11.1, 11.8, 7.6a, 7.10a, 1.9, 1.5, 11.12, 11.14, 2.24, 4.24). Das Skript geraet-ober.sh legt vorher alles hin, sieht zu
 # und urteilt am Ende; dazu urteilt jeder Abschnitt selbst. Ganz fahren: Abschnitt „urteil“ prüft, was die anderen getan haben.
 # Konto „pruefer“, Prüfprogramme in /data/ultar/entwickler-heim/geraet. Am G1 ist alles schneller als in der VM: die Fristen sind nur Obergrenzen.
 
@@ -97,7 +97,7 @@ taste strg+s
 warte wurde inzwischen geändert :: 60
 foto frage
 klick Als Kopie speichern
-root? ober-text.*txt:Ausschnitt 6 :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
+root? ober-text.*txt:Ausschnitt 6\b :: cd /data/ultar/areas/documents; for i in $(seq 40); do grep -H 'Ausschnitt 6' ober-text?*.txt && break; sleep 2; done
 root? ^von aussen$ :: tail -n 1 /data/ultar/areas/documents/ober-text.txt
 neu
 app files files://documents
@@ -444,6 +444,52 @@ taste esc
 klick =Probe-Termin
 klick =Löschen
 root? ^weg$ :: for i in $(seq 30); do grep -rqs Probe-Termin /data/ultar/calendar || { echo weg; break; }; sleep 1; done
+
+== absturz (11.12) Eine App stürzt ab: die Mitteilung sagt es und öffnet sie wieder
+anmelden
+app calendar
+warte Neuer Termin :: 60
+pause 3
+root! kill -9 $(pidof ultar-calendar)
+# das Banner geht nach vier Sekunden, in der Liste bleibt die Mitteilung stehen
+pause 2
+taste super+n
+warte wurde unerwartet beendet :: 30
+foto absturz
+klick =Erneut öffnen
+root? ^calendar.*running :: for i in $(seq 30); do ulaunch list | grep '^calendar.*running' && break; sleep 1; done
+warte Neuer Termin :: 60
+# mit der Tastatur geschlossen und in Ruhe beendet: das hat jemand gewollt
+taste alt+f4
+root? ^zu$ :: for i in $(seq 40); do ulaunch list | grep '^calendar' | grep -q running || { echo zu; break; }; sleep 1; done
+app disks
+pause 5
+root! ulaunch stop disks
+pause 3
+taste super+n
+warte Benachrichtigungen :: 30
+fehlt wurde unerwartet beendet
+taste esc
+
+== 2.24 Das Zeitfenster der Updates gilt in der Ortszeit
+anmelden
+merke zone ^(\S+)$ :: uupdate policy --socket "$ULTAR_BUS_SOCKET" --lang en | sed -n 's/^Time window (\(.*\)): .*/\1/p'
+root? {zone} :: usettings get datetime.timezone.name
+app settings settings://updates
+warte Zeitfenster ab :: 60
+da {zone}
+foto zeitfenster
+
+== 4.24 Tongeräte heißen nach ihrer Buchse oder nach sich selbst (mit dem Prüfgerät als Headset: Ablauf ton)
+anmelden
+merke buchse ausgang=(\S+) :: cat /proc/ultar/ton || echo ausgang=unbekannt
+app settings settings://sound
+warte Lautstärke :: 60
+gilt {buchse} = lautsprecher :: da Lautsprecher
+gilt {buchse} = kopfhoerer :: da Kopfhöreranschluss
+gilt {buchse} = line-out :: da Audioausgang
+fehlt USB Audio
+foto ton
 
 == urteil Das Skript urteilt über alles, dann aufräumen
 # nur nach einem ganzen Lauf der Liste sinnvoll: einzelne Abschnitte melden sonst „nicht gemacht“

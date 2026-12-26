@@ -37,6 +37,7 @@ pub const fn failure(failure: Failure) -> ComponentError {
         // the area holds programs, or a part the component lacks
         Failure::Refused => ComponentError::Kept,
         Failure::Space => ComponentError::NoSpace,
+        Failure::NotWritten => ComponentError::NotWritten,
         Failure::NoConfirmation => ComponentError::NoConfirmation,
         // the service found no component it accepts among the files
         Failure::Network => ComponentError::NotAccepted,
@@ -134,6 +135,7 @@ mod tests {
             (Failure::Damaged, ComponentError::Damaged),
             (Failure::Refused, ComponentError::Kept),
             (Failure::Space, ComponentError::NoSpace),
+            (Failure::NotWritten, ComponentError::NotWritten),
             (Failure::NoConfirmation, ComponentError::NoConfirmation),
             (Failure::Network, ComponentError::NotAccepted),
             (Failure::Internal, ComponentError::Failed),

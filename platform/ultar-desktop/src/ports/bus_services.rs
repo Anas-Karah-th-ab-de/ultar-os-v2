@@ -132,13 +132,7 @@ impl BusPorts {
             })?),
             Call::SetMute(on) => audio_done(self.ask(&audio::SetMute { on: *on })?),
             Call::SetOutput(id) => audio_done(self.ask(&audio::SetOutput { id: id.clone() })?),
-            Call::Outputs => Answer::Outputs(
-                self.ask(&audio::Outputs {})?
-                    .outputs
-                    .into_iter()
-                    .map(|o| (o.id, o.name, o.active))
-                    .collect(),
-            ),
+            Call::Outputs => Answer::Outputs(self.ask(&audio::Outputs {})?.outputs),
             Call::WatchLevel(on) => audio_done(self.ask(&audio::WatchLevel { on: *on })?),
             Call::Account => {
                 let reply = self.ask(&ultar_bus::messages::account_local::ListUsers {})?;
@@ -367,7 +361,7 @@ impl ServicesPort for BusPorts {
             | Call::StopHelper
             | Call::AnswerSuggestion(..)
             | Call::ViewStop => self.mesh(call),
-            Call::ModelInstall(_) | Call::ModelRemove(_) => self.model(call),
+            Call::ModelInstall(..) | Call::ModelRemove(..) => self.model(call),
             Call::CallAnswer(..) | Call::CallEnd(_) | Call::CallMute(_) => self.calls(call),
         }
     }

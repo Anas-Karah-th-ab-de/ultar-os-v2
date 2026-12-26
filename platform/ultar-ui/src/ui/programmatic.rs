@@ -34,6 +34,19 @@ impl Ui {
         Ok(())
     }
 
+    /// Puts the caret of a text field at `byte` of its content, with nothing marked. The place
+    /// is in view also while nobody types in the field and the content is longer than the field
+    /// is wide: of an address the site, not the end of a long path.
+    pub fn set_caret(&mut self, id: NodeId, byte: usize) -> Result<(), UiError> {
+        let field = self.text_field_mut(id)?;
+        let before = (field.caret(), field.selection());
+        field.set_caret(byte);
+        if before != (field.caret(), field.selection()) {
+            self.touch(id);
+        }
+        Ok(())
+    }
+
     /// Gives a node an accessible name of its own (`None` goes back to the visible label).
     /// For a control whose visible label needs its context to be understood out of the
     /// screen: "استرجاع السابق" is announced "بطاقة الرسوميات: استرجاع التعريف السابق".

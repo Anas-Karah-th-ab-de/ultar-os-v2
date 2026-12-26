@@ -142,12 +142,13 @@ subscribe = ["settings.changed", "devices.capabilities"]
 # person's language. It also shows the incoming-call screen: it follows the calls
 # (call.state) and may answer or decline a ringing call - nothing else of the call
 # service (no dialling, no hanging up of a running call). session.state: whose PIN the question
-# "was that you?" asks for (sysdialog.owner).
+# "was that you?" asks for (sysdialog.owner). volumes.state: what the drive is called that a
+# question names (it only listens; nothing of the drive service is called).
 [[rule]]
 identity  = "system.sysdialog"
 register  = ["sysdialog"]
 call      = ["auth.users", "auth.verify", "settings.confirm", "settings.revert", "settings.get", "settings.list", "call.answer", "call.decline"]
-subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state"]
+subscribe = ["settings.pending", "settings.pending_resolved", "bluetooth.state", "settings.changed", "call.state", "session.state", "volumes.state"]
 
 
 # Network service: reports whether the connection is metered (nothing else of
@@ -971,6 +972,7 @@ pass_fd   = ["launcher.file_offer"]
 # external/ibis-office/host/ultar-app.toml
 identity  = "app.office-suite"
 register  = ["office"]
+subscribe = ["volumes.state"]
 call      = ["launcher.file_offer"]
 pass_fd   = ["launcher.file_offer"]
 
@@ -1050,7 +1052,7 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 # apps/ultar-store/ultar-app.toml
 identity  = "app.store"
 register  = ["store"]
-subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
+subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress", "volumes.state"]
 call      = ["launcher.list", "launcher.start", "shell.sign", "launcher.install", "launcher.install_cancel",
              "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
              "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",

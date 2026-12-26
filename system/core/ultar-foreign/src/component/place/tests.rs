@@ -26,6 +26,17 @@ impl Root {
         std::fs::write(at.join("etc/ultar-runtime"), format!("version={version}\n")).unwrap();
     }
 
+    /// The service on it, whose cells do not come about.
+    fn without_cells(&self) -> Ctx {
+        Ctx {
+            layout: self.0.clone(),
+            helper: "/nonexistent/helper".into(),
+            sources: Vec::new(),
+            trusted: "/nonexistent/keys".into(),
+            room: "/nonexistent/room".into(),
+        }
+    }
+
     /// The versions at `linux`, `linux.new` and `linux.old` (empty: none).
     fn is(&self) -> [String; 3] {
         ["linux", NEW, OLD].map(|name| field_in(&self.0.root.join(name), "version"))
@@ -65,18 +76,22 @@ fn an_area_gets_its_name_when_all_of_it_is_on_the_medium() {
     assert_eq!(root.is(), ["2", "", "1"].map(String::from));
 }
 
+/// What went wrong in an exchange: the kernel's number, for the log and for what the person is told.
+fn cause(done: Result<(), Fault>) -> Result<(), Cause> {
+    done.map_err(|fault| fault.cause)
+}
+
 #[test]
 fn an_area_the_disk_refused_never_gets_its_name() {
     let root = Root::new("refused");
     root.area("linux", "1");
     root.area(NEW, "2");
-    assert_eq!(
-        exchange(&root.0, &|_| Err(io_error())),
-        Err(Failure::Internal)
-    );
+    let failed = cause(exchange(&root.0, &|_| Err(io_error())));
+    assert_eq!(failed, Err(Cause::Device(5)));
     assert_eq!(root.is(), ["1", "2", ""].map(String::from));
     let full = || std::io::Error::from(std::io::ErrorKind::StorageFull);
-    assert_eq!(exchange(&root.0, &|_| Err(full())), Err(Failure::Space));
+    let failed = cause(exchange(&root.0, &|_| Err(full())));
+    assert_eq!(failed, Err(Cause::Device(28)));
     assert_eq!(root.is(), ["1", "2", ""].map(String::from));
     // refused after the names were given: said, too
     let asked = Cell::new(0);
@@ -84,7 +99,7 @@ fn an_area_the_disk_refused_never_gets_its_name() {
         0 => Ok(()),
         _ => Err(io_error()),
     };
-    assert_eq!(exchange(&root.0, &second), Err(Failure::Internal));
+    assert_eq!(cause(exchange(&root.0, &second)), Err(Cause::Device(5)));
     assert_eq!(asked.get(), 2);
 }
 
@@ -94,7 +109,7 @@ fn a_new_area_that_cannot_be_renamed_leaves_the_old_one_in_its_place() {
     root.area("linux", "1");
     root.area(NEW, "2");
     let gone = |at: &Path| std::fs::remove_dir_all(at);
-    assert_eq!(exchange(&root.0, &gone), Err(Failure::Internal));
+    assert_eq!(cause(exchange(&root.0, &gone)), Err(Cause::Device(2)));
     assert_eq!(root.is(), ["1", "", ""].map(String::from));
 }
 
@@ -126,14 +141,7 @@ fn the_start_finds_what_a_cut_left_behind() {
     std::fs::create_dir_all(&copy).unwrap();
     std::fs::write(copy.join("runtime.tar.gz"), b"x").unwrap();
     assert_eq!(leftovers(&root.0), [root.0.root.join(NEW), copy.clone()]);
-    let ctx = Ctx {
-        layout: root.0.clone(),
-        helper: "/nonexistent/helper".into(),
-        sources: Vec::new(),
-        trusted: "/nonexistent/keys".into(),
-        room: "/nonexistent/room".into(),
-    };
-    tidy(&ctx, std::slice::from_ref(&copy));
+    tidy(&root.without_cells(), std::slice::from_ref(&copy));
     assert!(!copy.exists() && root.0.inbox().exists());
     assert_eq!(root.is(), ["1", "2", ""].map(String::from));
 }
@@ -141,22 +149,42 @@ fn the_start_finds_what_a_cut_left_behind() {
 #[test]
 fn a_full_or_failing_disk_is_not_called_a_damaged_file() {
     use std::io::ErrorKind as K;
-    let ran = |code| {
-        let output = Vec::new();
-        Ok(cellrun::Ran { code, output })
+    // as the unpacking cell says it, and as the service reads it
+    let told = |e: std::io::Error, free| {
+        let output = format!("{}\n", Fault::unpacking(&e)).into_bytes();
+        let code = Some(cellrun::WORK_FAILED);
+        let ran = Ok(cellrun::Ran { code, output });
+        Fault::of_cell(&ran).map_err(|fault| fault.failure(free))
     };
-    let told = |kind| failure_of(&ran(Some(crate::component::exit_code(kind))), u64::MAX);
-    assert_eq!(told(K::StorageFull), Failure::Space);
+    assert_eq!(told(K::StorageFull.into(), 0), Err(Failure::Space));
     for kind in [K::InvalidData, K::UnexpectedEof, K::Other] {
-        assert_eq!(told(kind), Failure::Damaged, "{kind:?}");
+        assert_eq!(told(kind.into(), 0), Err(Failure::Damaged), "{kind:?}");
     }
-    assert_eq!(told(io_error().kind()), Failure::Internal);
-    assert_eq!(told(K::OutOfMemory), Failure::Internal);
-    // the cell did not start, or ran out of time
-    assert_eq!(failure_of(&Err(io_error()), FULL), Failure::Internal);
-    assert_eq!(failure_of(&ran(None), FULL), Failure::Internal);
-    // … because there was no room for the folders of the cell
-    assert_eq!(failure_of(&Err(io_error()), 0), Failure::Space);
-    // unpacked, but no area of the signed version
-    assert_eq!(failure_of(&ran(Some(0)), 0), Failure::Damaged);
+    assert_eq!(told(io_error(), 0), Err(Failure::NotWritten));
+    // no new file though there is room (G1, 25.12.2026)
+    assert_eq!(told(K::StorageFull.into(), 1 << 40), Err(Failure::NotWritten));
+    let no_memory = std::io::Error::from_raw_os_error(12);
+    assert_eq!(told(no_memory, 1 << 40), Err(Failure::NotWritten));
+}
+
+#[test]
+fn what_cannot_be_emptied_never_keeps_a_new_area_out() {
+    let root = Root::new("left-over");
+    let ctx = root.without_cells();
+    root.area(NEW, "1");
+    assert_eq!(vacate(&ctx, NEW), Ok(()));
+    let left = |n: u32| root.0.root.join(format!("{LEFT}{n}"));
+    assert!(!there(&root.0.root.join(NEW)));
+    assert_eq!(field_in(&left(0), "version"), "1");
+    // the next start, and the next installation, try again
+    assert_eq!(leftovers(&root.0), [left(0)]);
+    // until every place is taken
+    for n in 1..PLACES {
+        root.area(NEW, "2");
+        assert_eq!(vacate(&ctx, NEW), Ok(()));
+        assert!(there(&left(n)));
+    }
+    root.area(NEW, "3");
+    assert_eq!(vacate(&ctx, NEW), Err(Failure::Internal));
+    assert_eq!(root.is(), ["", "3", ""].map(String::from));
 }

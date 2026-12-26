@@ -15,10 +15,9 @@
 
 use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
-/// Whoever does the work regularly does it at most this often: half a tick, for no tick comes quite evenly.
+/// Whoever does the work regularly does it at most this often: half a tick, for no tick comes quite evenly. The others,
+/// too, while core 0 is held up: with a tick of their own to come to it, nobody did it for 15 ms at most.
 const HALF_TICK_NS: u64 = 5_000_000;
-/// Core 0 is held up: the others do the work when it is as old as one tick.
-const TICK_NS: u64 = 9_500_000;
 /// Otherwise they leave it to core 0 a little longer: its tick is about to come.
 const LATE_NS: u64 = 11_000_000;
 /// Core 0 counts as held up once its thread is inside the kernel for this long.
@@ -78,13 +77,8 @@ fn note(last: u64, now: u64) {
 fn mine() -> bool {
     let (me, now) = (crate::percpu::id(), crate::arch::uptime_ns());
     let last = DONE.load(Ordering::Relaxed);
-    let due = if me == 0 || BY.load(Ordering::Relaxed) == me {
-        HALF_TICK_NS
-    } else if crate::acct::inside(0) > HELD_UP_NS {
-        TICK_NS
-    } else {
-        LATE_NS
-    };
+    let held_up = crate::acct::inside(0) > HELD_UP_NS;
+    let due = if me == 0 || BY.load(Ordering::Relaxed) == me || held_up { HALF_TICK_NS } else { LATE_NS };
     if me != 0 && !runs() || now.saturating_sub(last) < due {
         return false;
     }

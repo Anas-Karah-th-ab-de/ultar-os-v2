@@ -70,7 +70,7 @@ fn open(dst: &mut std::fs::File, plan: &Plan) -> (u64, Integritaet, ultar_luks::
 fn installs_encrypted_data_with_a_checksum_per_block() {
     let dir = scratch("luks-integ");
     let src = medium(&dir);
-    let tgt = target(&dir, 300 * MIB);
+    let tgt = used_target(&dir, 300 * MIB);
     let plan = install_encrypted(&src, &tgt);
     let Fill::Copy((f, l)) = plan
         .layout
