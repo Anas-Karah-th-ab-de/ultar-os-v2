@@ -1,7 +1,7 @@
 //! One placed surface on an output: shadow, title bar, picture, corners and marks.
 //!
 //! A picture that was drawn for the scale of the output goes on it pixel by pixel, never stretched or squeezed. A layer
-//! larger than the room it gets is cut off at its edge (N-170: a sheet higher than the screen was squeezed into it,
+//! larger than the room it gets is cut off at its edge (N-171: a sheet higher than the screen was squeezed into it,
 //! lines were missing and clicks went beside what they showed). And where the place of a picture comes out larger than
 //! the picture – edges that touch are rounded together, or the app has not drawn its new size yet –, its last column
 //! and row go on. Only a picture of another scale is resampled: a window between two displays, a mirrored one.

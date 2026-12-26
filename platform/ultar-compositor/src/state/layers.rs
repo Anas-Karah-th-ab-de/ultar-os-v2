@@ -87,7 +87,7 @@ fn rank(role: Role, locked: bool) -> u8 {
 
 impl State {
     /// Where all of a placed surface's content goes (logical points): of a layer larger than the
-    /// room it gets the beginning is seen, the rest is cut off (N-170). It is drawn from here on
+    /// room it gets the beginning is seen, the rest is cut off (N-171). It is drawn from here on
     /// in its own size, and the pointer and touch find their point from here on.
     pub fn whole(&self, placed: &Placed) -> Rect {
         match placed.window {

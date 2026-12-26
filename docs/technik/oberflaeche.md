@@ -52,7 +52,7 @@ nachahmen, bedienen oder mitlesen.
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
-- Der Compositor staucht und streckt nichts (N-170, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
+- Der Compositor staucht und streckt nichts (N-171, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
   zu sehen ist sein Anfang, und Zeiger und Finger treffen die Stelle, die dort gezeichnet ist (`State::whole`). Vorher stand ein zu hohes
   Kalenderblatt gestaucht auf dem Schirm, und Klicks gingen daneben. Auch bei 125 % oder 275 % steht jede Zeile genau einmal da. Unter der
   Lupe berührt ein Finger, was er sieht, und danach rückt die Lupe dorthin (`ultar-compositor/tests/larger_than_room.rs`, Linux).
