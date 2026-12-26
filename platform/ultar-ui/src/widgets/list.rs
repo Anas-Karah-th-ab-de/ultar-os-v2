@@ -111,6 +111,8 @@ pub struct ListItem {
     pub app: bool,
     /// The second line goes on below instead of ending in "…" ([`ListItem::whole`]).
     pub whole: bool,
+    /// Words in a column of their own before the label ([`ListItem::lead`]).
+    pub lead: Option<Label>,
 }
 
 const PAD_INLINE: Space = Space::S16;
@@ -119,6 +121,10 @@ const GAP: Space = Space::S12;
 const MIN_HEIGHT: f32 = Space::S48.points();
 /// Inline padding of a navigation item (boards: 0 / 12).
 const NAV_PAD: Space = Space::S12;
+/// Width of the column of [`ListItem::lead`] (board Calendar: 104), and its words: they break
+/// where they are wider.
+const LEAD: f32 = 26.0 * Space::S4.points();
+const LEAD_TEXT: TextSpec = TextSpec::new(typography::BODY).overflow(Overflow::Wrap);
 /// The second line: one line, cut with an ellipsis.
 const SUBLABEL: TextSpec = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
 const MARK: Space = Space::S4;
@@ -138,7 +144,16 @@ impl ListItem {
             thumbnail: None,
             app: false,
             whole: false,
+            lead: None,
         }
+    }
+
+    /// The same item with `lead` in a column before the label, the same width in every item of
+    /// its list: when something takes place (board Calendar). A screen reader reads the label;
+    /// words that must be heard belong into its name.
+    pub fn lead(mut self, lead: Label) -> ListItem {
+        self.lead = Some(lead);
+        self
     }
 
     /// The same item with all of its second line: where that is longer than the place beside the
@@ -217,7 +232,9 @@ impl ListItem {
             (Some(_), false) => size::ICON,
         };
         let end = if self.chevron { size::ICON_SMALL } else { 0.0 };
-        let taken = 2.0 * PAD_INLINE.points() + beside(icon) + beside(end) + beside(control);
+        let lead = if self.lead.is_some() { LEAD } else { 0.0 };
+        let taken = 2.0 * PAD_INLINE.points() + beside(icon) + beside(lead);
+        let taken = taken + beside(end) + beside(control);
         let room = (avail - taken).max(1.0);
         cx.text_size(second, self.second_spec(), Some(room)).h.max(one)
     }
@@ -245,6 +262,9 @@ impl ListItem {
         let mut text = line_box(cx.env, typography::BODY);
         if two_lines {
             text += self.second_height(cx, avail, control.w);
+        }
+        if let Some(lead) = &self.lead {
+            text = text.max(cx.text_size(lead, LEAD_TEXT, Some(LEAD)).h);
         }
         let symbol = if self.app {
             size::TARGET_POINTER_MIN
@@ -377,25 +397,7 @@ impl ListItem {
         if control > 0.0 {
             style::take_end(&mut inner, control + GAP.points(), direction);
         }
-        if let (Some(icon), true) = (self.icon, self.app) {
-            let edge = size::TARGET_POINTER_MIN;
-            let slot = style::take_start(&mut inner, edge, direction);
-            style::take_start(&mut inner, GAP.points(), direction);
-            let square = style::centered(slot, Size::new(edge, edge));
-            super::app_symbol::paint(p, square, icon);
-        } else if let Some(icon) = self.icon {
-            // A sidebar or page list shows the small icon (boards: 16), other lists 24.
-            let edge = if nav { size::ICON_SMALL } else { size::ICON };
-            let slot = style::take_start(&mut inner, edge, direction);
-            style::take_start(&mut inner, GAP.points(), direction);
-            let role = if self.selected {
-                ColorRole::AccentText
-            } else {
-                ColorRole::TextMuted
-            };
-            let color = p.color(role);
-            p.icon(icon, slot, edge, QuarterTurns::None, color);
-        }
+        self.paint_start(p, cx, &mut inner, nav);
         self.paint_texts(p, cx, inner, error);
         if v.focused {
             if nav {
@@ -408,6 +410,40 @@ impl ListItem {
             }
         }
         p.set_opacity(previous);
+    }
+
+    /// What stands before the label: the icon or the app's symbol, then the words of
+    /// [`ListItem::lead`]; `inner` loses their places.
+    fn paint_start(&self, p: &mut Painter<'_>, cx: &PaintCx<'_>, inner: &mut Rect, nav: bool) {
+        let direction = p.env().direction;
+        if let (Some(icon), true) = (self.icon, self.app) {
+            let edge = size::TARGET_POINTER_MIN;
+            let slot = style::take_start(inner, edge, direction);
+            style::take_start(inner, GAP.points(), direction);
+            let square = style::centered(slot, Size::new(edge, edge));
+            super::app_symbol::paint(p, square, icon);
+        } else if let Some(icon) = self.icon {
+            // A sidebar or page list shows the small icon (boards: 16), other lists 24.
+            let edge = if nav { size::ICON_SMALL } else { size::ICON };
+            let slot = style::take_start(inner, edge, direction);
+            style::take_start(inner, GAP.points(), direction);
+            let role = if self.selected {
+                ColorRole::AccentText
+            } else {
+                ColorRole::TextMuted
+            };
+            let color = p.color(role);
+            p.icon(icon, slot, edge, QuarterTurns::None, color);
+        }
+        if let Some(lead) = &self.lead {
+            let slot = style::take_start(inner, LEAD, direction);
+            style::take_start(inner, GAP.points(), direction);
+            let words = p.layout(&lead.resolve(cx.tr), LEAD_TEXT, Some(slot.w));
+            let high = words.height / p.env().scale;
+            let muted = p.color(ColorRole::TextMuted);
+            let area = style::centered(slot, Size::new(slot.w, high));
+            p.text(&words, area, TextAlign::Start, muted);
+        }
     }
 
     /// The forward arrow of an item that opens a page, or the progress ring of a loading

@@ -72,6 +72,11 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
+
+Das Fenster folgt den Tafeln `Calendar`, `CalendarEvent` und `CalendarForm`: jeder Tag eine Karte mit der Uhrzeit vorn, das Terminblatt mit
+„Schließen“ als Hauptknopf. Einen Tag tippt man (`typed.rs`: `26.11.2026` in der Reihenfolge der Person, `26.11.` ist der nächste, auch mit
+arabischen Ziffern) oder wählt ihn über das Zeichen im Feld im Monat; das Zeichen steht nicht auf der Tafel, aber nur der Monat zeigt den
+Wochentag. Was nicht stimmt, steht an seinem Feld. „Abbrechen“ und Escape fragen, wenn etwas getippt ist (`app/leave.rs`).
 Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
 QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 

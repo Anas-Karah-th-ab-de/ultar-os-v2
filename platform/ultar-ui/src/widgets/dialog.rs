@@ -45,10 +45,13 @@ pub struct Dialog {
     pub(crate) host: Option<NodeId>,
     /// `true` for a dialog that asks about something serious (role `alertdialog`).
     pub alert: bool,
+    /// `true` for the wider one ([`Dialog::wide`]).
+    pub wide: bool,
 }
 
-/// Widest dialog.
+/// Width of a dialog, and of a wide one.
 const DIALOG_W: f32 = 10.0 * Space::S48.points();
+const WIDE_W: f32 = 140.0 * Space::S4.points();
 /// Width of a sheet at the end edge.
 const SHEET_W: f32 = 8.0 * Space::S48.points();
 /// Distance a dialog keeps from the surface edges.
@@ -70,7 +73,15 @@ impl Dialog {
             anchor: None,
             host: None,
             alert: false,
+            wide: false,
         }
+    }
+
+    /// The same dialog with room for two fields side by side or four buttons in a row (boards
+    /// CalendarEvent, CalendarForm: 560).
+    pub fn wide(mut self) -> Dialog {
+        self.wide = true;
+        self
     }
 
     /// A floating panel; open it with `Ui::open_panel` next to its anchor.
@@ -128,8 +139,9 @@ impl Dialog {
     /// The width the content is measured with.
     pub(crate) fn width(&self, surface: Size) -> f32 {
         let sides = MARGIN.points() + MARGIN.points();
+        let dialog = if self.wide { WIDE_W } else { DIALOG_W };
         match self.kind {
-            DialogKind::Dialog => DIALOG_W.min(surface.w - sides).max(0.0),
+            DialogKind::Dialog => dialog.min(surface.w - sides).max(0.0),
             DialogKind::Sheet if self.at_bottom(surface) => surface.w.max(0.0),
             DialogKind::Sheet => SHEET_W.min(surface.w).max(0.0),
             DialogKind::Panel => SHEET_W.min(surface.w - sides).max(0.0),
@@ -222,6 +234,9 @@ mod tests {
         assert_eq!(frame.top, 300.0);
         let narrow = dialog.frame(content, phone, None);
         assert_eq!(narrow.width, phone.w - 2.0 * MARGIN.points());
+        let more = Dialog::new(Label::key("d")).wide();
+        assert_eq!(more.frame(content, wide, None).width, WIDE_W);
+        assert_eq!(more.frame(content, phone, None).width, narrow.width);
         let tall = dialog.frame(Size::new(0.0, 5000.0), phone, None);
         assert_eq!(tall.height, phone.h - 2.0 * MARGIN.points());
         let sheet = Dialog::sheet(Label::key("s"));

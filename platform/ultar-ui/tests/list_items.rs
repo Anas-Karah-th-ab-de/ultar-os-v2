@@ -34,6 +34,30 @@ fn a_list_item_shows_all_of_its_second_line_when_asked() {
     }
 }
 
+/// Words before the label (when an event takes place) have a column of their own: they break in
+/// it, and the item grows with them.
+#[test]
+fn a_list_item_keeps_a_column_for_words_before_its_label() {
+    for lang in common::LANGS {
+        let high = |lead: Option<&str>| {
+            let mut ui = common::ui(lang, ThemeKind::Dark, Size::new(360.0, 300.0));
+            let root = ui.root();
+            let list = ui.add(root, List::new()).unwrap();
+            let item = ListItem::new(Label::key("demo.night"));
+            let item = match lead {
+                Some(words) => item.lead(Label::data(words)),
+                None => item,
+            };
+            let item = ui.add(list, item).unwrap();
+            ui.layout();
+            ui.rect(item).unwrap().h
+        };
+        assert_eq!(high(Some("10:00–11:30")), high(None), "{lang:?}");
+        let long = high(Some("10:00 AM–11:30 AM until the evening"));
+        assert!(long > high(None), "{lang:?}: {long}");
+    }
+}
+
 /// The control of a list item that opens a page stands before its arrow, not on it (the state of
 /// an app in the Store on a phone).
 #[test]
