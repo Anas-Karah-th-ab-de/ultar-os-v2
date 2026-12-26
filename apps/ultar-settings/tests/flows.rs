@@ -226,7 +226,9 @@ fn a_time_routine_needs_a_time_and_words_the_helper_understands() {
 fn texts(app: &mut App) -> String {
     let tr = app.ui.translator().clone();
     let tree = app.ui.a11y_tree();
-    let labels = tree.iter().flat_map(|n| [n.name.as_ref(), n.value.as_ref()]);
+    let labels = tree
+        .iter()
+        .flat_map(|n| [n.name.as_ref(), n.value.as_ref()]);
     let labels = labels.flatten().map(|l| l.resolve(&tr).into_owned());
     let shown = labels.collect::<Vec<_>>().join("\n");
     shown.replace(['\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}'], "")
@@ -249,10 +251,17 @@ fn a_routine_says_what_it_does_and_where_it_came_to_a_stand() {
     let (_, mut app) = open(vec![light.clone()]);
     let why = "Nobody agreed to this step.";
     let page = texts(&mut app);
-    assert!(page.contains("Stopped at step 1") && page.contains(why), "{page}");
+    assert!(
+        page.contains("Stopped at step 1") && page.contains(why),
+        "{page}"
+    );
     press(&mut app, Act::FlowOpen(0));
     let dialog = texts(&mut app);
-    for wanted in ["1. Set Appearance › Theme to “Light”", "2. Switch Wi-Fi off", why] {
+    for wanted in [
+        "1. Set Appearance › Theme to “Light”",
+        "2. Switch Wi-Fi off",
+        why,
+    ] {
         assert!(dialog.contains(wanted), "{wanted}: {dialog}");
     }
     assert!(!dialog.contains("setting_set") && !dialog.contains("key="));
@@ -265,7 +274,7 @@ fn a_routine_says_what_it_does_and_where_it_came_to_a_stand() {
     assert!(!texts(&mut app).contains("Stopped"));
 }
 
-/// A step on a drive names it as every other page does, never by its folder, which the kernel named.
+/// A step on a drive names it as every other page does, never by its folder (the kernel's name).
 #[test]
 fn a_step_on_a_drive_names_the_drive() {
     let place = "files://removable/usb0-2048/plan.pdf";

@@ -38,7 +38,11 @@ pub(crate) fn named(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -
             known(&key, say).map(|_| Text::key(&key))
         }
         tool if SWITCHES.contains(&tool) => {
-            let on = if on_of(arg(subject, "on")?)? { "on" } else { "off" };
+            let on = if on_of(arg(subject, "on")?)? {
+                "on"
+            } else {
+                "off"
+            };
             Some(Text::key(&format!("agent.change.{tool}_{on}")))
         }
         _ => None,
@@ -95,7 +99,16 @@ fn setting(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
             None => words("agent.change.setting", vec![place, value?]),
         });
     }
-    let switched = |on| known(if on { "agent.change.on" } else { "agent.change.off" }, say);
+    let switched = |on| {
+        known(
+            if on {
+                "agent.change.on"
+            } else {
+                "agent.change.off"
+            },
+            say,
+        )
+    };
     let gets = match on {
         Some(on) => switched(on),
         None => value,

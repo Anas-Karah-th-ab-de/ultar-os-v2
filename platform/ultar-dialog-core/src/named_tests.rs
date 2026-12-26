@@ -63,7 +63,10 @@ fn kept(trigger: &FlowTrigger, steps: &[ActionSubject]) -> ActionSubject {
 /// What stood in the dialog on 25.12.2026 was `setting_set key=ui_theme value=light`.
 #[test]
 fn a_setting_is_named_as_the_settings_app_names_it() {
-    assert_eq!(told(&theme("light")), "Aussehen › Farbwelt auf „Hell“ stellen");
+    assert_eq!(
+        told(&theme("light")),
+        "Aussehen › Farbwelt auf „Hell“ stellen"
+    );
     let switch = |on: &str| {
         let args = [
             ("key", "display.night_light.enabled"),
@@ -86,8 +89,14 @@ fn a_setting_is_named_as_the_settings_app_names_it() {
         told(&ActionSubject::new(SETTING, &odd)),
         "Die Einstellung ui_theme auf „light“ ändern"
     );
-    assert_eq!(told(&theme("pink")), "Aussehen › Farbwelt auf „pink“ stellen");
-    assert_eq!(told(&theme("true")), "Aussehen › Farbwelt auf „true“ stellen");
+    assert_eq!(
+        told(&theme("pink")),
+        "Aussehen › Farbwelt auf „pink“ stellen"
+    );
+    assert_eq!(
+        told(&theme("true")),
+        "Aussehen › Farbwelt auf „true“ stellen"
+    );
 }
 
 /// The settings service asks in its own words, with the same names.
@@ -134,7 +143,10 @@ fn a_flow_says_when_it_runs_and_what_each_step_does() {
         (every(90), "läuft alle 90 Minuten:"),
         (FlowTrigger::Message, "wenn eine Nachricht kommt:"),
         (FlowTrigger::Device, "wenn ein Gerät verbunden wird:"),
-        (folder, "wenn in „Dokumente › Rechnungen“ eine neue Datei liegt:"),
+        (
+            folder,
+            "wenn in „Dokumente › Rechnungen“ eine neue Datei liegt:",
+        ),
         (FlowTrigger::Manual, "nur auf deine Bitte:"),
     ] {
         let words = told(&kept(&trigger, &two));
@@ -177,12 +189,14 @@ fn a_flow_that_is_not_understood_is_shown_as_it_is() {
 /// A switch says what it does; a value that is none stays visible.
 #[test]
 fn a_switch_is_switched_on_or_off() {
-    let one = |tool: &str, name: &str, value: &str| {
-        told(&ActionSubject::new(tool, &[(name, value)]))
-    };
+    let one =
+        |tool: &str, name: &str, value: &str| told(&ActionSubject::new(tool, &[(name, value)]));
     assert_eq!(one("wifi", "on", "true"), "Das WLAN einschalten");
     assert_eq!(one("mute", "on", "on"), "Den Ton ausschalten");
-    assert_eq!(one("media", "button", "next"), "Zum nächsten Titel springen");
+    assert_eq!(
+        one("media", "button", "next"),
+        "Zum nächsten Titel springen"
+    );
     assert!(one("wifi", "on", "maybe").contains("maybe"));
     assert!(one("media", "button", "eject").contains("eject"));
 }
