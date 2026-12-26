@@ -499,7 +499,8 @@ fn a_change_gives_its_place_back_with_its_answer() {
     std::thread::scope(|scope| {
         let beside = scope.spawn(move || one_after_the_other(&second));
         let first = one_after_the_other(&s.store);
-        assert_eq!(format!("{first:?} {:?}", beside.join().unwrap()), "None None");
+        let answers = format!("{first:?} {:?}", beside.join().unwrap());
+        assert_eq!(answers, "None None");
     });
     assert_eq!(times(&s), 0, "nobody is asked about an app that is not there");
 }
