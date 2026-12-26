@@ -19,6 +19,8 @@ pub struct SearchField {
 
 const ICON: f32 = size::ICON_SMALL;
 const ICON_GAP: Space = Space::S8;
+/// Space between a password field and the show button beside it (boards: 8).
+const EYE_GAP: Space = Space::S8;
 
 impl SearchField {
     /// An empty search field.
@@ -59,6 +61,29 @@ impl TextField {
     pub fn reveal_outside(mut self) -> TextField {
         self.reveal_outside = true;
         self
+    }
+
+    /// The same password field with its show button beside its box instead of in it (boards Login,
+    /// LockedOthers, CompactSignIn). It shows the password while it is held, as the one inside does.
+    pub fn eye_beside(mut self) -> TextField {
+        self.beside = true;
+        self
+    }
+
+    /// Where the show button stands of a field with the button beside it.
+    fn eye_slot(&self, field: Rect, direction: Direction) -> Option<Rect> {
+        let beside = self.password && self.beside && !self.reveal_outside;
+        let mut rest = field;
+        beside.then(|| style::take_end(&mut rest, field.h.min(field.w), direction))
+    }
+
+    /// The box of the field: all of `field`, less a button beside it.
+    pub(crate) fn frame(&self, field: Rect, direction: Direction) -> Rect {
+        let mut frame = field;
+        if let Some(eye) = self.eye_slot(field, direction) {
+            style::take_end(&mut frame, eye.w + EYE_GAP.points(), direction);
+        }
+        frame
     }
 
     /// `true` when the content is drawn as dots.
@@ -123,6 +148,8 @@ impl TextField {
     /// The parts of a field of `field` extent: search icon slot, end button (a full target
     /// square at the end edge), text area.
     fn parts(&self, field: Rect, direction: Direction) -> (Rect, Rect, Rect) {
+        let eye = self.eye_slot(field, direction);
+        let field = self.frame(field, direction);
         // Boards: the padding lies inside the one-point edge (CSS border-box).
         let mut inner = style::inset_inline(field, PAD);
         let edge = crate::tokens::size::BORDER.min(inner.w / 2.0);
@@ -140,6 +167,9 @@ impl TextField {
             style::take_end(&mut inner, ICON_GAP.points(), direction);
             button = Rect::new(slot.x, field.y + (field.h - side) / 2.0, side, side);
             return (Rect::default(), button, inner);
+        }
+        if let Some(eye) = eye {
+            return (Rect::default(), eye, inner);
         }
         if self.search || (self.password && !self.reveal_outside) {
             let mut whole = field;
@@ -206,11 +236,15 @@ impl TextField {
                 p.icon(*icon, at, ICON, QuarterTurns::None, text);
                 return;
             }
-            Some(_) if self.revealed => IconId::Eye,
             Some(_) => IconId::Eye,
             None => return,
         };
-        p.icon(glyph, button, ICON, QuarterTurns::None, muted);
+        // Boards: a button of its own beside the field, in `text`.
+        let ink = match self.beside {
+            true => p.color(ColorRole::Text),
+            false => muted,
+        };
+        p.icon(glyph, button, ICON, QuarterTurns::None, ink);
     }
 }
 

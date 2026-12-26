@@ -168,9 +168,18 @@ impl Dialog {
         p.color(ColorRole::Ground).with_alpha(alpha)
     }
 
-    /// Paints the panel at `rect` (the scrim is painted once into the backdrop, see
-    /// `Ui::paint`). Boards: the raised fill.
-    pub(crate) fn paint(&self, p: &mut Painter<'_>, rect: Rect) {
+    /// The strip above the content of a sheet at the bottom edge that has its mark; `None`: another
+    /// dialog, or one whose content begins at the edge.
+    fn grip(&self, rect: Rect, surface: Size) -> Option<Rect> {
+        let top = self.flex.padding.top.map_or(0.0, |space| space.points());
+        let room = self.at_bottom(surface) && top >= Space::S12.points();
+        room.then(|| Rect::new(rect.x, rect.y, rect.w, top))
+    }
+
+    /// Paints the panel at `rect` of a surface of size `surface` (the scrim is painted once into
+    /// the backdrop, see `Ui::paint`). Boards: the raised fill; a sheet from the bottom edge has
+    /// its mark at the top.
+    pub(crate) fn paint(&self, p: &mut Painter<'_>, rect: Rect, surface: Size) {
         p.shadow(rect, Some(Radius::Card));
         let (panel, line, hairline) = (
             p.color(ColorRole::Raised),
@@ -179,6 +188,9 @@ impl Dialog {
         );
         p.fill(rect, Some(Radius::Card), panel);
         p.stroke(rect, Some(Radius::Card), hairline, line);
+        if let Some(strip) = self.grip(rect, surface) {
+            super::brick_phone::paint_grip(p, strip);
+        }
     }
 }
 
@@ -233,6 +245,14 @@ mod tests {
         let bottom = sheet.frame(content, phone, None);
         assert_eq!((bottom.start, bottom.width), (0.0, phone.w));
         assert_eq!(bottom.top + bottom.height, phone.h);
+        // the mark: only on the sheet from the bottom edge, and only above its content
+        let at = Rect::new(0.0, 520.0, phone.w, 200.0);
+        let strip = sheet.grip(at, phone).unwrap();
+        assert_eq!((strip.y, strip.h), (520.0, Space::S24.points()));
+        assert!(sheet.grip(at, wide).is_none() && dialog.grip(at, phone).is_none());
+        let close = Dialog::sheet(Label::key("s"));
+        let close = close.flex(Flex::column().padding(Padding::all(Space::S4)));
+        assert!(close.grip(at, phone).is_none());
         let nothing = dialog.frame(content, Size::new(0.0, 0.0), None);
         let panel = Dialog::panel(Label::key("p"));
         let bar = LogicalRect::new(1100.0, 760.0, 40.0, 40.0);

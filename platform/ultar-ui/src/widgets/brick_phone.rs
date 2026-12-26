@@ -4,7 +4,7 @@
 
 use super::style::{self, Visual};
 use super::{Label, PaintCx};
-use crate::geom::Rect;
+use crate::geom::{Rect, Size};
 use crate::icon::{IconId, QuarterTurns};
 use crate::paint::{Painter, TextSpec};
 use crate::text::{TextAlign, Weight};
@@ -16,6 +16,11 @@ pub(super) const CELL_ICON_BOX: f32 = Space::S48.points();
 pub(super) const CELL_HEIGHT: f32 = 24.0 * Space::S4.points();
 /// Thickness of a grab handle (board: 4).
 pub(super) const HANDLE_THICKNESS: f32 = Space::S4.points();
+/// The mark at the top of a sheet (boards: 48 × 4).
+pub(super) const GRIP: Size = Size {
+    w: Space::S48.points(),
+    h: HANDLE_THICKNESS,
+};
 /// Gap between the parts of the status button (board: 8).
 pub(super) const STATUS_GAP: f32 = Space::S8.points();
 
@@ -55,18 +60,22 @@ pub(super) fn paint_cell(
 
 /// The grab handle: a round bar of `width` in the middle of its node.
 pub(super) fn paint_handle(p: &mut Painter<'_>, rect: Rect, v: &Visual, width: f32) {
-    let w = width.min(rect.w);
-    let bar = Rect::new(
-        rect.x + (rect.w - w) / 2.0,
-        rect.y + (rect.h - HANDLE_THICKNESS) / 2.0,
-        w,
-        HANDLE_THICKNESS,
-    );
     let role = if v.hovered || v.pressed {
         ColorRole::Text
     } else {
         ColorRole::TextMuted
     };
+    let bar = Size::new(width, HANDLE_THICKNESS);
+    round_bar(p, rect, bar, role);
+}
+
+/// The mark of a sheet in the middle of `rect`.
+pub(super) fn paint_grip(p: &mut Painter<'_>, rect: Rect) {
+    round_bar(p, rect, GRIP, ColorRole::ControlBorder);
+}
+
+fn round_bar(p: &mut Painter<'_>, rect: Rect, bar: Size, role: ColorRole) {
+    let bar = style::centered(rect, Size::new(bar.w.min(rect.w), bar.h));
     let color = p.color(role);
     p.fill(bar, Some(Radius::Round), color);
 }

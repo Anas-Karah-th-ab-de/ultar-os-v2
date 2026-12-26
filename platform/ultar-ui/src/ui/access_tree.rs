@@ -103,7 +103,9 @@ impl Ui {
                     let mut node = self.part(owner, i, Role::Radio, row);
                     node.name = Some(option.clone());
                     node.state.disabled = group.is_unavailable(i);
-                    node.description = group.reason(i).cloned();
+                    // all that stands on a card is said: what a choice does belongs to choosing
+                    node.value = group.badge_of(i).map(|badge| badge.label.clone());
+                    node.description = group.second_line(i).cloned();
                     node.state.checked = Some(group.selected == Some(i));
                     node.state.focused = focused && group.current() == i;
                     node.position = Some((i + 1, count));

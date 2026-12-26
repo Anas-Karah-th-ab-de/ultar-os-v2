@@ -107,7 +107,7 @@ impl Ui {
             Widget::HeaderBar(w) => w.paint(p, cx, rect),
             Widget::QrCode(w) => w.paint(p, rect),
             Widget::Arrangement(w) => w.paint(p, cx, rect, &v),
-            Widget::Dialog(w) => w.paint(p, rect),
+            Widget::Dialog(w) => w.paint(p, rect, self.size),
             Widget::PixelArea(w) => w.paint(p, rect),
         }
     }
