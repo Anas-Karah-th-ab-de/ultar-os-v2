@@ -2,6 +2,8 @@
 //! switch between cameras.
 #![allow(dead_code)]
 
+pub mod paper;
+
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::path::PathBuf;
