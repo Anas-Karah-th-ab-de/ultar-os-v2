@@ -71,6 +71,10 @@ impl VolumeService {
         if !mine {
             return Some(MountOutcome::Unknown);
         }
+        // its password is being asked for or tried: the kernel refuses, its node is open
+        if self.ejected.crypt.asking.as_deref() == Some(id) {
+            return Some(MountOutcome::Asked);
+        }
         Some(match self.drives.mount_by_kernel(name) {
             Ok(()) => {
                 self.ejected.kernel.remove(name);
@@ -172,6 +176,11 @@ mod tests {
         taken_by_amal(&mut s);
         s.look_at_taken(&[("usb0-0".to_owned(), true)]);
         assert!(s.state().ejected.is_empty(), "mounted again");
+        // wanted once more while its password is being tried: it is not said to be broken
+        taken_by_amal(&mut s);
+        s.ejected.crypt.asking = Some("kern:usb0-0".into());
+        assert_eq!(s.mount_kernel("kern:usb0-0"), Some(MountOutcome::Asked));
+        assert_eq!(s.state().ejected.len(), 1);
         std::fs::remove_dir_all(&root).unwrap();
     }
 }

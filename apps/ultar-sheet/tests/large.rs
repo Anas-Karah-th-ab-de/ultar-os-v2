@@ -57,23 +57,14 @@ fn memory(name: &str) -> Option<u64> {
     Some(kib.parse::<u64>().unwrap() / 1024)
 }
 
-/// The most that was seen by [`watch`].
-static SEEN: AtomicU64 = AtomicU64::new(0);
-
-/// The Ultar kernel says only how much memory a process has now: it is asked again and again.
-fn watch() {
-    if memory("VmHWM:").is_none() {
-        println!("(looked at every 10 ms: this kernel says no highest value)");
-        std::thread::spawn(|| loop {
-            SEEN.fetch_max(memory("VmRSS:").unwrap(), Ordering::Relaxed);
-            std::thread::sleep(Duration::from_millis(10));
-        });
-    }
-}
-
-/// The most memory this process had so far, in MB.
+/// The most memory this process had so far, in MB. The Ultar kernel says only how much it has now:
+/// there it is the most this was asked at.
 fn peak() -> u64 {
-    memory("VmHWM:").unwrap_or_else(|| SEEN.load(Ordering::Relaxed))
+    static SEEN: AtomicU64 = AtomicU64::new(0);
+    memory("VmHWM:").unwrap_or_else(|| {
+        let now = memory("VmRSS:").unwrap();
+        SEEN.fetch_max(now, Ordering::Relaxed).max(now)
+    })
 }
 
 /// Begins something a thread of its own goes on with, as the window does, and waits until it no
@@ -95,7 +86,6 @@ fn beside<S>(what: &str, s: &mut S, parts: u32, begin: fn(&mut S), runs: fn(&mut
 
 #[test]
 fn the_largest_list_comes_back_after_a_crash() {
-    watch();
     let d = dirs("large");
     let text = list();
     let start = Instant::now();

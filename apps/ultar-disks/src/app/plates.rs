@@ -206,7 +206,7 @@ impl DisksApp {
         let row = self.ui.add(card, row.cross(CrossAlign::Center))?;
         if disk.system {
             let badge = Badge::new(Label::key("disks.disk.system"));
-            self.ui.add(row, badge)?;
+            self.ui.add(row, badge.with(IconId::Lock))?;
         }
         if matches!(health.condition, Condition::Unknown | Condition::Good) {
             let mut badge = Badge::new(Label::key(key)).tone(tone);
@@ -282,23 +282,8 @@ impl DisksApp {
             _ => Label::data(&self.part_name(disk, slice.start)),
         };
         self.ui.add(text, Text::new(title))?;
-        let facts = Flex::row().wrap().gap(Space::S8);
-        let facts = self.ui.add(text, facts)?;
-        let size = format_size(slice.size_bytes, self.ui.translator());
-        self.ui.add(facts, muted(Label::data(&size)))?;
-        if !free {
-            // (of the system's own disk only the table can be read)
-            if slice.content != Content::Unknown || !disk.system {
-                self.ui.add(facts, muted(content(slice)))?;
-            }
-            if let Some(key) = role_key(slice.role).filter(|_| named) {
-                self.ui.add(facts, muted(Label::key(key)))?;
-            }
-        }
-        if slice.mounted {
-            self.ui
-                .add(facts, muted(Label::key("disks.part.mounted")))?;
-        }
+        let facts = self.slice_facts(disk, slice, named);
+        self.ui.add(text, muted(Label::data(&facts)))?;
         if disk.system || self.changing() {
             return Ok(());
         }
@@ -314,6 +299,26 @@ impl DisksApp {
             self.buttons.push((node, Target::Part(place.0, place.1)));
         }
         Ok(())
+    }
+
+    /// How big a partition is and what lies in it, in one line (board DisksPartitions).
+    fn slice_facts(&self, disk: &Disk, slice: &Slice, named: bool) -> String {
+        let tr = self.ui.translator();
+        let mut facts = vec![format_size(slice.size_bytes, tr)];
+        let mut say = |label: Label| facts.push(label.resolve(tr).into_owned());
+        if slice.role != PartRole::Free {
+            // (of the system's own disk only the table can be read)
+            if slice.content != Content::Unknown || !disk.system {
+                say(content(slice));
+            }
+            if let Some(key) = role_key(slice.role).filter(|_| named) {
+                say(Label::key(key));
+            }
+        }
+        if slice.mounted {
+            say(Label::key("disks.part.mounted"));
+        }
+        facts.join(" · ")
     }
 
     /// The menu of the partition at `start` (its button is `node`).

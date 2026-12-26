@@ -174,6 +174,9 @@ und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder i
 Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
 Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so in der Liste und beim Umbenennen (`ablaeufe/dateien.txt`).
 
+Ein Wort mitten im Text steht halbfett mit `TextSpec::strong`: Es nennt die Bytes im gezeichneten Text, und vor einem Wert aus `Label::data`
+steht dort das Zeichen von `isolate`. So zeigt die Rechtschreibprüfung das falsche Wort in seinem Satz (Linux, 26.12.2026).
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
