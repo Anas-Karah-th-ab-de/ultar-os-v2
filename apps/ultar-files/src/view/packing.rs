@@ -6,7 +6,7 @@ use crate::action::Target;
 use crate::fs::archive::PackFormat;
 use crate::packing::{Field, Packing, PARTS};
 use ultar_i18n::units::format_size;
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
@@ -125,9 +125,13 @@ fn password(
     Ok(again)
 }
 
-/// One file, or parts of a size.
+/// One file, or parts of a size: in one line, the choice at its end; where the line is too narrow
+/// for both (a phone) the choice stands below. (The parts are called `.001`, `.002` … with the
+/// dot, as their files end.)
 fn parts(ui: &mut Ui, b: &mut Built, body: NodeId, chosen: usize) -> Result<(), UiError> {
-    muted(ui, body, "files.pack.parts")?;
+    let row = Flex::row().wrap().main(MainAlign::SpaceBetween);
+    let row = ui.add(body, row.gap(Space::S8).cross(CrossAlign::Center))?;
+    ui.add(row, Text::new(Label::key("files.pack.parts")))?;
     let last = PARTS.len() - 1;
     let options = PARTS.iter().enumerate().map(|(i, part)| match part {
         None => Label::key("files.pack.whole"),
@@ -135,7 +139,7 @@ fn parts(ui: &mut Ui, b: &mut Built, body: NodeId, chosen: usize) -> Result<(), 
         Some(bytes) => Label::data(&format_size(*bytes, ui.translator())),
     });
     let select = Select::new(Label::key("files.pack.parts"), options.collect());
-    let select = ui.add(body, select.selected(chosen))?;
+    let select = ui.add(row, select.selected(chosen).fit())?;
     b.mark(select, Target::Pack(Field::Part));
     if chosen > 0 {
         muted(ui, body, "files.pack.parts.what")?;

@@ -79,7 +79,7 @@ fn itemise(
         let rest = text.get(end..).unwrap_or_default();
         let font = fonts
             .pick_picture(ch, rest, previous.map(|font| (before, font)))
-            .unwrap_or_else(|| fonts.pick(ch, previous, style.role, style.weight));
+            .unwrap_or_else(|| fonts.pick(ch, previous, style.role, style.weight_at(i)));
         before = ch;
         match runs.last_mut() {
             Some(run) if open && run.1 == level && run.2 == font => run.0.end = end,

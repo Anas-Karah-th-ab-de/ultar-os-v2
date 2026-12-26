@@ -5,8 +5,8 @@ Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 · Für: alle, die am Projekt a
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
 
-**88 offene Punkte:** 39 brauchen nur noch den Lauf am Gerät, 16 fehlende Hardware, 21 den Inhaber, 12 sind in Arbeit.
-Dazu 7 nach 1.0 oder zurückgestellt. 158 Punkte sind erledigt, von den 211 vom 24.12.2026 und den 42 seither dazugekommenen.
+**85 offene Punkte:** 36 brauchen nur noch den Lauf am Gerät, 16 fehlende Hardware, 21 den Inhaber, 12 sind in Arbeit.
+Dazu 7 nach 1.0 oder zurückgestellt. 161 Punkte sind erledigt, von den 211 vom 24.12.2026 und den 42 seither dazugekommenen.
 
 ## In Arbeit
 
@@ -65,7 +65,6 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 2.15 | Der Schlüssel für System-Updates liegt mit der Lieferung über GitHub geschützt; das gilt, sobald du die Lieferung umstellst (2.21). | niedrig | Linux | Inhaber |
 | 2.16 | Eine App oder einen Baustein aus dem Store nehmen geht mit einer Lieferung. Den Knopf im Portal gibt es erst nach dem Umstellen (2.21). | niedrig | Linux | Inhaber |
 | 2.21 | Die neue Lieferung über GitHub ist fertig gebaut. Der erste echte Lauf braucht deine Schlüssel, dein Portal und deine Freigabe. | niedrig | Linux | Inhaber |
-| 2.21a | Der Store baut am Gerät den Baustein für Linux-Programme ein (253 MiB, ausgepackt in 48 s). Die für Windows- und Android-Programme fehlen dort noch: Die Platte nahm nach 32 768 Dateien keine mehr an; das ist behoben. Geht ein Einbau schief, nennt der Store jetzt den richtigen Grund: beschädigt, kein Platz oder das Gerät konnte nicht schreiben. | niedrig | Gerät | Gerät |
 | 2.23 | Eine Android-App startet mit fertigem Startabbild in Sekunden statt nach rund 25 s, ihr Fenster trägt ihren Namen, und sie spricht die Sprache des Geräts. Im Store liegt noch der alte Baustein, bis du eine neue Lieferung freigibst (deliver.yml, components, android). | niedrig | Gerät | Inhaber |
 | 2.28 | Öffnet sich ein Fenster unter der ruhenden Maus, ging der erste Klick bei Linux-, Windows- und Android-Programmen verloren; behoben, kommt mit dem nächsten Zug. | niedrig | in Arbeit | – |
 
@@ -74,9 +73,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
 | 3.7d | Kern-Tore, Installation, Apps und die Bedienung mit nachgestellten VMware-Geräten laufen in der CI. Ein Start in VMware Workstation selbst steht aus: das Programm ist auf dem PC des Inhabers nicht mehr installiert (nur ein leerer Ordner). | mittel | QEMU | Inhaber |
-| 3.16 | 32-Bit-Windows-Programme laufen. Neu: Programme starten andere sofort statt nach langem Kopieren (500 MB: 1 ms statt 327 ms), und ab 4 GB Speicher gibt es 1,2 GB Platz am Stück. Am Gerät fehlt der Lauf mit einem echten 32-Bit-Programm; mehr als 1,2 GB für ein einzelnes 32-Bit-Programm braucht einen Umbau des Kerns (Plan in kern-wine.md). | mittel | QEMU | Gerät |
 | 3.18 | IPv6 ist fertig (Adressen vom Router und vom Server, feste Adressen, eigene Netze der Zellen) und bleibt ab Werk aus. Am Gerät lässt es sich ein- und ausschalten; der Router dort bietet kein IPv6 an. Es fehlt ein Anschluss mit IPv6. | mittel | Gerät | Hardware |
-| 3.22 | Android-Apps bekommen auf Rechnern ab 4 GB einen großen Speicher (256 MB); auf kleineren sagt Ultar vorher und nach einem Speicherende, woran es liegt. Es fehlt eine echte Android-App am Gerät. | niedrig | QEMU | Gerät |
 | 3.25 | Der Selbsttest über die Ferne schreibt sein Protokoll laufend mit, und ein Programm sagt danach, ob er zu Ende kam und wo er stand. Es fehlt ein Lauf am Gerät. | mittel | QEMU | Gerät |
 | 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel; dafür muss jemand das Kabel ziehen und wieder stecken. | hoch | QEMU | Gerät |
 | 3.40 | Programme lassen sich nicht anhalten: Strg+Z im Terminal und „kill -STOP“ wirken nicht (N-168). | niedrig | in Arbeit | – |
@@ -191,7 +188,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 11.20 | Drucken geht aus Editor, Dokument, Tabelle, Bildern und PDF: Exemplare, Seitenauswahl, beidseitig, Farbe, verschlüsselt mit gemerktem Schlüssel. Es fehlt ein Ausdruck auf einem echten Drucker vom Gerät aus. | niedrig | Linux | Gerät |
 | 11.21 | Der Helfer programmiert Apps; ihre Tests laufen in einer eigenen Zelle ohne Dateien, Netz und Rechte. Der Ablauf dafür (kleine App bauen, einbauen, starten, entfernen) ist fertig; er braucht die Code-Werkstatt aus dem Store. | niedrig | QEMU | Gerät |
 | 11.28 | Im Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld; Getipptes landet nicht mehr unsichtbar im falschen. | niedrig | in Arbeit | – |
-| 11.29 | Ein Blatt der Leiste war mit vielen Mitteilungen höher als der Bildschirm, wurde gestaucht, und Klicks gingen daneben (N-170). Jetzt rollt es, und der Bildaufbau staucht nichts mehr. | niedrig | in Arbeit | – |
+| 11.29 | Ein Blatt der Leiste war mit vielen Mitteilungen höher als der Bildschirm, wurde gestaucht, und Klicks gingen daneben (N-171). Jetzt rollt es, und der Bildaufbau staucht nichts mehr. | niedrig | in Arbeit | – |
 
 ## Fragen und Aufgaben für den Inhaber
 
@@ -240,7 +237,8 @@ Was Release 1 davon zusagt, entscheidet der Inhaber (B36).
 ## Große Vorhaben nach Release 1
 
 Akku und Thermik (ACPI-AML), Bereitschaft und tiefe Ruhezustände, TPM-Treiber und Attestierung im Kern, ARM64, Videodekodierung auf
-der Grafikeinheit, ladbare Kernmodule, Nachbau von Apps mit Dauerlauf.
+der Grafikeinheit, ladbare Kernmodule, mehr als 1,2 GB für ein einzelnes 32-Bit-Windows-Programm
+([Plan](archiv/integration/kern-wine.md)), Nachbau von Apps mit Dauerlauf.
 
 ## Erledigt
 
@@ -269,6 +267,7 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 2.14 | Der Store prüft den Platz vor dem Laden, und die Mitteilung über Updates hat Knöpfe, die wirken. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „store“ (Mitteilung → Aktualisieren); Linux, 21.12.2026 (space_bus, service_update) |
 | 2.19 | Windows-Programme zeigen ihr Fenster und lassen sich bedienen: Notepad++, 7-Zip aus seiner .msi und Wines Editor. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 2.19, 2.19h; größer und kleiner ziehen, schließen, entfernen: QEMU/KVM 25.12.2026 (FOREIGN-FENSTER); QEMU/KVM 25.12.2026, FOREIGN-FENSTER: ALLES OK für Wines Editor (Tor FOREIGN-FENSTER (Windows)), 7-Zip und Notepad++, 6e6ef8cbd |
 | 2.20 | Linux-Programme lassen sich in „Dateien“ einbauen, bedienen und in den Einstellungen wieder entfernen. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 2.19, 2.19h, weg; QEMU/KVM 25.12.2026, Tor APPS-FUNKTION (fremd): ALLES OK (4), und FOREIGN-FENSTER: ALLES OK (mousepad), 6e6ef8cbd |
+| 2.21a | Der Store baut am Gerät die Bausteine für Linux-, Windows- und Android-Programme ein und nimmt sie wieder heraus (253, 659 und 887 MiB). Geht ein Einbau schief, nennt er den richtigen Grund: beschädigt, kein Platz oder das Gerät konnte nicht schreiben. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 2.21a, 3.1, ende; Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „fremd“ 2.21a; QEMU/KVM 26.12.2026, Tor AUSPACKEN, 2442e12fc |
 | 2.22 | Windows-Programme, die eine feste Adresse über 4 GiB verlangen, starten. | QEMU/KVM 25.12.2026, Tor WINE-KERN, 1952026e1 |
 | 2.24 | Das Zeitfenster für automatische Updates gilt in der Ortszeit des Geräts, auch über die Zeitumstellung; unter Einstellungen › Aktualisierungen steht die Zeitzone dabei. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „ober“ 2.24; Linux und QEMU/KVM 25.12.2026, fb347a625 |
 | 2.25 | Bei einem ungültigen Zertifikat sagt der Browser den Grund und führt zurück; einen Weg daran vorbei gibt es mit Absicht nicht. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „browser“ (fünf Gründe); Linux 25.12.2026 mit echtem WebKit (web-check.sh: fünf Gründe, keine Anfrage kam an), 240013a08 |
@@ -284,9 +283,11 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 3.11 | Die Prozessorkerne wecken sich im Ruhezustand 161-mal je Sekunde statt 12 000- bis 16 000-mal. | Gerät, 24.12.2026 |
 | 3.12 | Zwanzig Abfragen einer Datei brauchen keinen Plattenzugriff mehr (vorher 33 je Abfrage). | Gerät, 24.12.2026 |
 | 3.13 | Verweise im gemeinsamen Ordner /tmp bleiben verboten, im eigenen /tmp einer App gehen sie. | Gerät, 25.12.2026 |
+| 3.16 | 32-Bit-Windows-Programme laufen; am Gerät baute sich so Notepad++ ein. Programme starten andere sofort statt nach langem Kopieren (500 MB: 1 ms statt 327 ms), und ab 4 GB Speicher gibt es 1,2 GB Platz am Stück. Mehr für ein einzelnes 32-Bit-Programm kommt nach 1.0. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 2.19 (Einbauprogramm von Notepad++, PE32); QEMU/KVM 25.12.2026 (fork-kopie.sh, fremd-kern.sh, wine-kern.sh; 5723325e2); Gerät 25.12.2026 (fremdtest ALLES OK) |
 | 3.17 | Das Sprachmodell rechnet auf dem Prozessor doppelt so schnell (14 statt 7 Token je Sekunde), weil der schnelle Bau von selbst gewählt wird. | Gerät, 24./25.12.2026 |
 | 3.20 | Treiber lassen sich im laufenden Betrieb abmelden und wieder anmelden, auch für KI-Einheit, WLAN und USB4; Steckkarten dürfen im Betrieb kommen und gehen. | Gerät (G1) 26.12.2026, Paket 4c2f39bb1: geraet-abmelden.sh (KI-Einheit, USB4, WLAN je zehn Runden, Speicher danach gleich); Karten stecken: QEMU/KVM 25.12.2026 (pci-hotplug.sh); QEMU/KVM 25.12.2026 (pci-hotplug.sh, treiber-abbau.sh ALLES OK, 10cbab7d7); Intel, WLAN, USB4, NPU nur gegen nachgebaute Register (Linux 24.12.2026) |
 | 3.21 | Ältere Linux-Programme (X11) zeigen ihr Fenster und lassen sich bedienen. Inhalte lassen sich zwischen Fenstern ziehen, die Zwischenablage kann Text, HTML und Bilder. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 2.19 (x11editor); Ziehen und Zwischenablage: Linux 24.12.2026; QEMU/KVM 25.12.2026, FOREIGN-FENSTER: ALLES OK (x11editor), 6e6ef8cbd; Linux 24.12.2026, Tore LINUX-GTK4, LINUX-QT6, WINE-WAYLAND |
+| 3.22 | Android-Apps bekommen auf Rechnern ab 4 GB einen großen Speicher (256 MB); auf kleineren sagt Ultar vorher und nach einem Speicherende, woran es liegt. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „fremd“ 3.1c (eine fremde App läuft und lässt sich bedienen; die Größe selbst: QEMU); QEMU 23.12.2026 (android-art); Linux 24.12.2026 (ultar-foreign android_memory, Gegenproben rot; 42ab7b6f8) |
 | 3.27 | Jeder Prozess zeigt seinen wahren Besitzer, und jede Platte hat eine eigene Nummer; „df“ findet so den richtigen Ort. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: geraet-kern.sh; QEMU 23.12.2026 (rechtetest, rechte-ext4.sh); Linux 21.12.2026 (devnum) |
 | 3.28 | Der Fehler beim Freigeben von Speicher auf Rechnern mit vielen Kernen ist gefunden und behoben; ein Zähler im Kern bleibt als Prüfung und stand am Gerät auf 0. | Gerät 25.12.2026 (grenztest anteile und listen: keine fehlerhafte Freigabe); QEMU/KVM 24.12.2026 (neun Läufe, 16 Kerne) |
 | 3.29 | Der Planer des ersten Prozessors hat einen eigenen Stapel mit Schutzseite, wie die übrigen (N-35). | QEMU/KVM, 25.12.2026 (Tor PANIK-TEST, 31 Prüfungen, eb0fd9d82) |

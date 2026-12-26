@@ -1,7 +1,7 @@
-# Dateien, Auswahlfenster, Ultar Office, Archive, Datenträger, Text aus Bildern (OFFEN-PLAN 5.2b, 5.7, 9.1, 9.2a, 9.2d, 9.3, 9.4, 9.8a, 9.8b, 9.9c, 9.18, 9.19)
+# Dateien, Auswahlfenster, Ultar Office, Archive, Datenträger, Text aus Bildern (OFFEN-PLAN 5.2b, 5.7, 9.1, 9.2a, 9.2d, 9.3, 9.4, 9.8a, 9.8b, 9.9c, 9.18, 9.19, 9.21)
 # „vor“ zuerst (legt Skript und Proben selbst hin), „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „stick“ löscht die
 # eine Partition des Prüfsticks und läuft nur, wenn man ihn nennt: am Anfang der Marken angeben, was laufen soll, nie die ganze Liste ohne Marken.
-# Das Urteil spricht geraet-dateien.sh (Ordner „Dateiprobe“ in den Dokumenten). Es braucht vom Bündel „geraet“: platten (9.9c), für 9.3 die Gegenstelle
+# Das Urteil spricht geraet-dateien.sh (Ordner „Dateiprobe“ in den Dokumenten). Es braucht vom Bündel „geraet“: platten (9.9c), für 9.3 und 9.21 die Gegenstelle
 # (/boot/efi/ultar/geraet/verbund-proben.tgz), für 5.7 den Ordner text (lesen, seite-*.png), für 9.19 den Ordner tabelle; fehlt eines, sagt der Abschnitt es.
 
 == vor Anmelden, Proben hinlegen
@@ -297,6 +297,58 @@ klick =Beenden
 warte Nichts ist freigegeben :: 20
 root? ^leer$ :: find /data/ultar/appdata/foreign.* -path '*Freigegeben*' -name liste.txt | grep . || echo leer
 
+== 9.21 Mit „Kopplung aufheben“ enden die Freigaben an dieses Gerät und kommen mit einem neuen Koppeln nicht wieder
+# Wie 9.3 braucht es die Gegenstelle (Ablauf „verbund“: „vor“ und „6.3c“ vorher, „loesen“ und „weg“ danach); am Ende ist sie wieder gekoppelt.
+root? gekoppelt|Pruefhandy :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
+oeffne files://documents/Dateiprobe
+warte 5-Freigeben :: 30
+taste super+hoch
+pause 1
+# (was ein abgebrochener Lauf freigab, endet zuerst: Ein zweiter Klick auf das Gerät nähme es nur zurück)
+klick =Freigegebene Ordner
+pause 3
+wenn Für deine Geräte :: klick =Beenden
+klick =Dokumente
+warte Dateiprobe :: 30
+doppelklick Dateiprobe
+warte 5-Freigeben :: 30
+rechts 5-Freigeben
+klick Freigeben für
+pause 1
+ort eintrag Freigeben für
+klick =Pruefhandy ~eintrag
+root? mesh:.*Dateiprobe/5-Freigeben :: sleep 3; cat $(find /data/ultar -name shares -type f | head -n 1)
+neu
+app settings settings://mesh
+warte Gerätekennung :: 20
+klick =Pruefhandy
+warte Zurück zum Verbund
+rolle 0.58 0.6 30
+klick =Kopplung aufheben
+warte Kopplung mit diesem Gerät aufheben
+foto frage
+klick =Kopplung aufheben #1
+warte Noch kein Gerät gekoppelt
+root? ^leer$ :: f=$(find /data/ultar -name shares -type f | head -n 1); for i in $(seq 20); do grep -q Dateiprobe "$f" || break; sleep 1; done; grep Dateiprobe "$f" || echo leer
+app settings settings://mesh
+warte Gerätekennung :: 20
+klick =Gerät koppeln
+warte Zahl eintippen
+merke code (\d{3} \d{3})
+root? gekoppelt mit .* OK :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh koppeln $(echo {code} | tr -d ' ')
+weg Zahl eintippen
+warte Pruefhandy
+da Ende-zu-Ende
+root? ^leer$ :: sleep 5; grep Dateiprobe "$(find /data/ultar -name shares -type f | head -n 1)" || echo leer
+neu
+oeffne files://documents/Dateiprobe
+warte 5-Freigeben :: 30
+taste super+hoch
+pause 1
+klick =Freigegebene Ordner
+warte Nichts ist freigegeben :: 20
+foto danach
+
 == 9.18 Ein Name mit unsichtbaren Zeichen auf dem Stick
 # „Rechnung“, dann ein Zeichen, das die Richtung umkehrt (U+202E), „fdp.exe“, ein Zeichen ohne Breite (U+200B): Verstecken sie sich, liest man
 # „Rechnungexe.pdf“. Gezeigt werden sie als „�“, das die Texterkennung auslässt.
@@ -345,8 +397,8 @@ root? {vorher} :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platt
 # alle anderen liegen und welche Dateien sie haben, vergleicht das Skript vorher und nachher. Passt etwas nicht, geschieht nichts. Nach einem
 # abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war. Der Knopf einer Frage ist der neben
 # „Abbrechen“: Hinter ihr stehen Knöpfe mit denselben Worten.
-root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
 app disks
 warte =Partitionen :: 30
 taste super+hoch
@@ -354,7 +406,7 @@ warte =PROBE :: 30
 foto laufwerke
 ort probe =PROBE
 klick Formatieren… ~probe
-warte =„PROBE“ formatieren? :: 15
+warte =„PROBE“ formatieren? :: 30
 klick =ext4
 klick Mit Kennwort verschlüsseln
 foto frage
@@ -379,7 +431,7 @@ klick =Einhängen
 warte Kennwort des Laufwerks :: 30
 text Falsches-Wort-1
 taste enter
-pause 8
+warte Falsches Kennwort :: 60
 foto falsches-wort
 text Birne-Regal-7
 taste enter
@@ -387,7 +439,7 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 foto offen
 ort probe =PROBE
 klick Formatieren… ~probe
-warte =„PROBE“ formatieren? :: 15
+warte =„PROBE“ formatieren? :: 30
 da Sein Schlüssel wird vernichtet
 klick =FAT32
 klick Mit Kennwort verschlüsseln
@@ -400,13 +452,15 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 
 ==! stick-teile Prüfstick: Partition löschen, anlegen, mit Dateien vergrößern, umbenennen, verschlüsselt anlegen (9.13); LÖSCHT eine Partition
 # Vorher wie bei „stick“. Die Seite zeigt alle Platten: Was geändert wird, steht im Titel der Frage (die Partition PROBE oder der Stick) und wird
-# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt.
+# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt. Der Knopf steht mit „=“ (ganze Zeile): Den roten las tesseract einmal als
+# „Léschen“ und nahm dafür das „löschen?“ des Titels.
 root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
 merke gross (\d+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick gross
 merke modell (.+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick modell
 app disks
 warte =Partitionen :: 30
 taste super+hoch
+pause 3
 klick =Partitionen
 warte Zustand :: 60
 rolle 0.5 0.6 30
@@ -415,16 +469,16 @@ ort probe =PROBE
 foto vorher
 klick =PROBE @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE“ löschen? :: 10
+warte =„PROBE“ löschen? :: 30
 foto loeschen
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -434,7 +488,7 @@ text 0,5
 klick =ext4
 foto anlegen
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
@@ -442,10 +496,11 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Vergrößern…
-warte =„PROBE“ vergrößern :: 10
+# (nur der Anfang: „vergrößern“ in der Überschrift liest tesseract nicht)
+warte „PROBE“ vergr :: 30
 foto vergroessern
 ort knopf =Abbrechen
-klick Vergrößern ~knopf
+klick =Vergrößern ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
@@ -453,12 +508,12 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Umbenennen…
-warte =„PROBE“ umbenennen :: 10
+warte =„PROBE“ umbenennen :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE-ZWEI
 ort knopf =Abbrechen
-klick Umbenennen ~knopf
+klick =Umbenennen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
@@ -467,14 +522,14 @@ foto umbenannt
 ort probe =PROBE-ZWEI
 klick =PROBE-ZWEI @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE-ZWEI“ löschen? :: 10
+warte =„PROBE-ZWEI“ löschen? :: 30
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -482,7 +537,7 @@ klick =ext4
 klick Mit Kennwort verschlüsseln
 foto anlegen-verschluesselt
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
@@ -496,20 +551,20 @@ foto verschluesselt
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Löschen…
-warte =„PROBE“ löschen? :: 10
+warte =„PROBE“ löschen? :: 30
 ort knopf =Abbrechen
-klick Löschen ~knopf
+klick =Löschen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell} :: 15
+warte Partition auf „{modell} :: 30
 klick =Name @0,30
 taste strg+a
 text PROBE
 klick =FAT32
 ort knopf =Abbrechen
-klick Anlegen ~knopf
+klick =Anlegen ~knopf
 warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
@@ -525,6 +580,8 @@ warte Kennwort des Laufwerks :: 60
 foto frage
 text Fremdes-Wort-1
 taste enter
+# (cryptsetup nimmt ein GiB und mehrere Runden: auf einem vollen Rechner dauerte das Prüfen in der VM fast drei Minuten)
+root for i in $(seq 90); do grep -q ' luks2 offen ' /sys/kernel/ultar/laufwerke && break; sleep 2; done
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
 merke ort (usb\S+) :: awk '{print $1}' /data/geraet-dateien-stick/wer
 root? ^Fremdes-Wort-1$ :: cat /media/{ort}/fremd.txt

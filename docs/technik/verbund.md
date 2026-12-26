@@ -63,7 +63,7 @@ Beleg: Linux, 25.12.2026 (`ultar-mesh/tests/strangers.rs`, `process.rs`).
 | Zwei gekoppelte Maschinen: Dateien, Neustart | QEMU, 24.12.2026 |
 | Eine der beiden verliert den Strom: Die andere meldet sie nach 84 s als weg | QEMU/KVM, 25.12.2026 (Tor VERBUND-ZWEI), gemessen, bevor der Kern die Frist von 30 s selbst beachtete (N-92) |
 | Übergabe, Fernansicht, Anrufe, Zwischenablage | Linux mit echten Prozessen, 24. und 25.12.2026 |
-| Freigaben enden mit der Kopplung: hier entkoppelt, dort entkoppelt, wieder gekoppelt, Starter aus und Verbund neu gestartet | Linux mit echten Prozessen, 26.12.2026 (`ultar-mesh/tests/real_launcher/parting.rs`); am Gerät offen |
+| Freigaben enden mit der Kopplung: hier entkoppelt, dort entkoppelt, wieder gekoppelt, Starter aus und Verbund neu gestartet | Linux mit echten Prozessen (`ultar-mesh/tests/real_launcher/parting.rs`) und QEMU/KVM mit der Oberfläche (`ablaeufe/dateien.txt`, 9.21), 26.12.2026; am Gerät offen |
 | Fernansicht zwischen zwei Maschinen auf dem Ultar-Kern: koppeln, ablehnen, sehen, bedienen, beenden | QEMU/KVM, 25.12.2026 (Tor APPS-FUNKTION, Teil „fern“) |
 | Fünf Geräte mit Abstürzen, gezogenen Kabeln, gestörten Leitungen, einem Netzwechsel und zwei Minuten Stille | Linux, 25.12.2026 (20 von 20 Schritten, `tools/verbund-chaos/ERGEBNIS.md`) |
 | Dateien, Rechenaufgaben, Zwischenablage, Kopplung und Abweisung auf dem Ultar-Kern | QEMU/KVM, 25.12.2026 (Tor GERAET-VERBUND) |
