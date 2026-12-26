@@ -103,8 +103,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Namen im Speicher:** Welche Datei hinter einem Namen steht, oder dass es ihn nicht gibt, weiß der Kern für höchstens 4096 Namen je
   Dateisystem (`ext4/names.rs`, seit 25.12.2026). Er vergisst sie alle, wenn eine Änderung zurückgenommen wird, das Journal ausfällt oder
   nachgeholt wird, jemand am Dateisystem vorbei schreibt oder der Maschine der Speicher ausgeht. Ein neuer oder gelöschter Name liest von
-  der Platte nur den Block des Ordners, den er ändert (davor alle). Prüfung: `fdtest namen` (Tor GROSSDATEI),
-  `tools/fuzz/kern`.
+  der Platte nur den Block des Ordners, den er ändert (davor alle). 17 000 kleine Dateien packt der Kern damit in 55 s statt 199 s aus
+  (QEMU/KVM, 25.12.2026, abwechselnd unter gleicher Last). Prüfung: `fdtest namen` (Tor GROSSDATEI), `tools/fuzz/kern`.
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
@@ -227,7 +227,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 
 | Bekannte Lücke | Nummer |
 |---|---|
-| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 | Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
