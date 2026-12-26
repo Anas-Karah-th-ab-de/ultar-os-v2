@@ -25,9 +25,10 @@ warte PRUEFGERAET :: 20
 fehlt Einmal erlauben
 neu
 app settings settings://apps
-warte Kamera verwenden :: 20
+warte Installierte Apps :: 20
+blaettere Kamera verwenden
 foto recht
-klick Kamera verwenden @690,-10
+klick Kamera verwenden @678,0
 weg Kamera verwenden :: 10
 foto zurueck
 root? ^weg$ :: grep -q "^camera$" /data/ultar/camerad/people/*/apps || echo weg

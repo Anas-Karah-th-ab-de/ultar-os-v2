@@ -237,6 +237,54 @@ fn the_way_to_a_page_says_how_things_stand() {
     assert!(places(&mut app, &none)[0].h > 30.0);
 }
 
+/// Draft board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
+/// of the network has the choice and the switch.
+#[test]
+fn every_app_has_a_card_with_a_line_for_each_permission() {
+    let world = world();
+    let entry = |id: &str, permissions: &[(&str, bool)]| AppEntry {
+        id: id.into(),
+        version: "0.9.10".into(),
+        permissions: permissions.iter().map(|p| (p.0.into(), p.1)).collect(),
+        rest: None,
+    };
+    world.borrow_mut().system.apps = Some(vec![
+        entry("browser", &[("network", true), ("background", false)]),
+        entry("pdf", &[]),
+        entry("media", &[("network", true)]),
+    ]);
+    for lang in LANGS {
+        let mut app = tall(&world, lang, "apps", 1300.0);
+        let named = |app: &mut App, key: &str| {
+            let words = word(app, key);
+            places(app, &words)
+        };
+        let [browser, pdf, media] = ["browser", "pdf", "media"].map(|id| {
+            let at = named(&mut app, &format!("app.settings.app.{id}"));
+            assert_eq!(at.len(), 1, "{lang:?}: {id} is named once");
+            at[0]
+        });
+        let lines = named(&mut app, "app.settings.permission.network");
+        assert_eq!(
+            lines.len(),
+            2,
+            "{lang:?}: the line is named after what it is about"
+        );
+        let nothing = named(&mut app, "app.settings.apps.no_permissions")[0];
+        let order = [browser, lines[0], pdf, nothing, media, lines[1]];
+        assert!(
+            order.windows(2).all(|w| w[0].y < w[1].y),
+            "{lang:?}: {order:?}"
+        );
+        for (n, line) in [(0, lines[0]), (2, lines[1])] {
+            for act in [net(NetAct::AppNetworks(n)), Act::AppRevoke(n, 0)] {
+                assert!(in_line(place_of(&mut app, act), line), "{lang:?}: {act:?}");
+            }
+        }
+        shot(&mut app, &format!("ober-apps-karten-{}", lang.code()));
+    }
+}
+
 fn app_rule(world: &Shared) -> Option<AppNetworks> {
     let rules = &world.borrow().system.connect.rules.net;
     let own = rules.apps.as_ref().expect("rules").rules.first().cloned();
