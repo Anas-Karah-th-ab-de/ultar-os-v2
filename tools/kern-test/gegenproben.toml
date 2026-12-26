@@ -994,6 +994,14 @@ alt = 'line.clock.fetch_max(at, Relaxed);'
 neu = 'line.clock.fetch_max(at & 0, Relaxed);'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
+[[probe]]
+tor = ["GRENZTEST (ein Prozessor)"]
+fehler = "the weight of a group is set and read, but its time is booked as if all weighed the same"
+datei = "kernel/ultar-kern/src/groups/share.rs"
+alt = 'scaled(ran / COARSE, WEIGHT, if own { weight(x) } else { WEIGHT })'
+neu = 'scaled(ran / COARSE, WEIGHT, if own { WEIGHT.max(weight(x) & 1) } else { WEIGHT })'
+rot = 'FEHLER Anteil: Gewicht 100 gegen 300'
+
 # ---- programs of other systems ----
 
 [[probe]]
