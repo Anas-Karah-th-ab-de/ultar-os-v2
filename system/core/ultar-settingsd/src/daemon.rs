@@ -408,17 +408,27 @@ fn connect(
 pub const LOCK_FILE: &str = ".lock";
 
 /// Takes the exclusive lock of the settings directory `store` (released when the returned file
-/// is closed, also when the process ends).
-pub fn lock_instance(store: &std::path::Path) -> Result<std::fs::File, DaemonError> {
+/// is closed, also when the process ends). On a disk that takes nothing it is the file from
+/// before that is locked; `None`: there is none, and nobody can make one.
+pub fn lock_instance(store: &std::path::Path) -> Result<Option<std::fs::File>, DaemonError> {
+    use std::io::ErrorKind;
     let path = store.join(LOCK_FILE);
-    let file = std::fs::OpenOptions::new()
+    let opened = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
         .open(&path)
-        .map_err(|e| DaemonError::AlreadyRunning(format!("{}: {e}", path.display())))?;
+        .or_else(|e| match e.kind() {
+            ErrorKind::ReadOnlyFilesystem => std::fs::File::open(&path),
+            _ => Err(e),
+        });
+    let file = match opened {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        opened => opened
+            .map_err(|e| DaemonError::AlreadyRunning(format!("{}: {e}", path.display())))?,
+    };
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Some(file)),
         Err(_) => Err(DaemonError::AlreadyRunning(path.display().to_string())),
     }
 }

@@ -90,8 +90,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   ab, wird der Bereich nicht eingebaut. Prüfung: Tor AUSPACKEN, `fdtest datei`.
 - **Ein Abschluss des Journals** kostet zwei Flushes, vor und nach dem Abschlussblock, seit 25.12.2026 auch auf `/data` mit Prüfsumme je Block
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
-  sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
-  nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+  sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Was da ist, bleibt lesbar, aber Neues nimmt er nur
+  in den Speicher. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
 - **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
   mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
   heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
@@ -118,9 +118,16 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `EXDEV` heißt nur noch „anderes Dateisystem“. Prüfung: `fdtest datei`, `stick-schreiben.sh`, `personen.sh`.
 - **Wo nichts geschrieben werden kann, sagen es alle gleich** (`syscall/statfs.rs`, `fs_late.rs`, seit 25.12.2026; davor meldete `statfs` jeden
   Ort als beschreibbar, N-159): `EROFS` beim Versuch und bei `access`, `ST_RDONLY` in `statfs` und `fstatfs`, `ro` in `/proc/mounts`. Das gilt für
-  Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle und für ein ext4, dessen Journal sich nicht mehr schreiben lässt. Bei
-  dem landeten Dateien davor im Speicher und waren nach dem Neustart weg. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
+  Laufwerke anderer Systeme, für nur lesbare Einhängungen einer Zelle, für ein ext4, dessen Journal sich nicht mehr schreiben lässt, und für die
+  Startpartition `/boot/efi` (seit 26.12.2026): Sie schreibt nur der Kern, auf dem Installationsmedium auch der Installer seine vorbereiteten
+  Dateien. Nur über `/`, dem versiegelten System, liegt eine Schicht im Speicher. `ST_NOEXEC` gilt je Einhängung; `ST_NOSUID` und `ST_NODEV`
   meldet der Kern nicht, `/proc/self/mountinfo` gibt es nicht. Prüfung: `fdtest nurlesen`, `zelltest`, `platten-fehler.sh`.
+- **Lässt sich `/data` nicht schreiben**, ist es nur lesbar, nie ein Ordner im Speicher (`fs.rs`, `data_mount`, seit 26.12.2026). Das trifft ein ext4
+  mit einem Merkmal, das der Kern nicht kennt, und eines, dessen Journal beschädigt ist. Ist die Datenpartition noch verschlüsselt oder gar nicht
+  zu lesen, ist `/data` leer und nimmt auch nichts an; nur der erste Prozess (`ultar-init`) legt dort Ordner an, damit die Dienste starten, und
+  auch in ihnen entsteht keine Datei (`folder_of_init`). Davor galten neue Dateien als gespeichert und waren nach dem Neustart weg. Das System
+  startet trotzdem, wer zuletzt da war, kann sich anmelden, und `ultar-volumed` sagt der Person, dass nichts mehr gespeichert wird. Was dann
+  geht und was nicht, steht in [dienste-und-bus.md](dienste-und-bus.md). Prüfung: Tore PLATTEN-FEHLER, CRYPTTEST, DATEN-NUR-LESEN.
 - **Sperren:** `flock` gilt je geöffneter Datei (`flock.rs`), `fcntl` für Bereiche einer Datei je Prozess oder je geöffneter Datei
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an

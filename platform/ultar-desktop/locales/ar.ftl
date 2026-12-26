@@ -605,6 +605,8 @@ desk.helper.suggestion.yes = تنفيذ
 # إشعارات خدمة الأقراص (الأقراص القابلة للإزالة، المساحة المنخفضة).
 volumed.low_space.title = مساحة التخزين على وشك الامتلاء
 volumed.low_space.body = بقي {arg0}% فقط من مساحة التخزين. احذف ما لم تعد بحاجة إليه.
+volumed.only_read.title = لم يعد بالإمكان حفظ أي شيء على هذا الجهاز
+volumed.only_read.body = ملفاتك موجودة، لكن التغييرات لا تُحفظ. انسخها إلى قرص آخر.
 accountd.remote.ring.title = يجري البحث عن هذا الجهاز
 accountd.remote.ring.body = يجعله مالكه يرنّ من حساب العميل الخاص به.
 accountd.remote.message.title = رسالة من مالك هذا الجهاز

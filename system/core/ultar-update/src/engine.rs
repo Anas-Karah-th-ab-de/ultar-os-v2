@@ -8,7 +8,7 @@ use crate::bundle::Header;
 use crate::clock::{Clock, TimeFloor};
 use crate::error::UpdateError;
 use crate::fault::Checkpoint;
-use crate::fsutil::{check_private_dir, create_private_dir};
+use crate::fsutil::{check_private_dir, create_private_dir, only_read, unless_only_read};
 use crate::health::SpaceProbe;
 use crate::history::{self, HistoryEntry, HistoryKind};
 use crate::journal::Journal;
@@ -21,7 +21,7 @@ use crate::source::Remote;
 use crate::stage::Staging;
 use crate::verify::{self, Admission, DeviceIdentity, VerifiedManifest};
 use crate::version::Version;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// Fixed facts about the device and where the updater keeps its files.
@@ -131,19 +131,25 @@ pub struct Engine<B: BootControl> {
     pub(crate) staging: Staging,
 }
 
+/// The directories of the state below `root`. Everything read from them is trusted because
+/// nobody else can write there – where the disk takes nothing and they are not there, nobody at all.
+fn private_dirs(root: &Path) -> Result<(), UpdateError> {
+    for dir in ["state", "slots"] {
+        unless_only_read(create_private_dir(&root.join(dir)).map_err(UpdateError::Io))?;
+    }
+    check_private_dir(root).or_else(|e| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => Err(UpdateError::StateCorrupt),
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(UpdateError::Io(e)),
+    })
+}
+
 impl<B: BootControl> Engine<B> {
     /// Opens the engine: creates the state directories, loads and verifies the trust state,
     /// and tidies up after an interrupted slot write (the slot stays unbootable).
     pub fn open(config: EngineConfig, env: Environment, boot: B) -> Result<Self, UpdateError> {
         let state = config.state_dir.join("state");
-        for dir in [state.clone(), config.state_dir.join("slots")] {
-            create_private_dir(&dir)?;
-        }
-        // Everything below is trusted because nobody else can write here.
-        check_private_dir(&config.state_dir).map_err(|e| match e.kind() {
-            std::io::ErrorKind::PermissionDenied => UpdateError::StateCorrupt,
-            _ => UpdateError::Io(e),
-        })?;
+        private_dirs(&config.state_dir)?;
         let trust = TrustStore::open(&config.keys_dir, &config.state_dir)?;
         let mut engine = Self {
             floor: MonotonicStore::new(&state, "rollback"),
@@ -154,8 +160,8 @@ impl<B: BootControl> Engine<B> {
             env,
             boot,
         };
-        engine.recover_interrupted_write()?;
-        engine.record_factory_slot()?;
+        unless_only_read(engine.recover_interrupted_write())?;
+        unless_only_read(engine.record_factory_slot())?;
         Ok(engine)
     }
 
@@ -230,8 +236,8 @@ impl<B: BootControl> Engine<B> {
     /// laboratory) leaves the record of what was there before, and the status went on naming that version
     /// (device report 2026-12-11, Q1: 0.9.0 on a 0.9.5 system). Where the configuration is that of the
     /// running image, the record of the running, confirmed slot must name the image's version: if it does
-    /// not, it is dropped and written again from the image. The rollback floor is not touched. Returns the
-    /// version the record named and the image's.
+    /// not, it is dropped and written again from the image (a disk that takes nothing keeps it). The rollback
+    /// floor is not touched. Returns the version the record named and the image's.
     pub fn adopt_running_image(&self) -> Result<Option<(Version, Version)>, UpdateError> {
         let active = self.boot.active_slot()?;
         let image = self.config.factory_version;
@@ -241,9 +247,13 @@ impl<B: BootControl> Engine<B> {
         if recorded == image || !self.boot.slot_state(active)?.successful {
             return Ok(None);
         }
-        self.forget_slot(active)?;
-        self.record_factory_slot()?;
-        Ok(Some((recorded, image)))
+        let renewed = self
+            .forget_slot(active)
+            .and_then(|()| self.record_factory_slot());
+        match renewed {
+            Err(e) if only_read(&e) => Ok(None),
+            renewed => renewed.map(|()| Some((recorded, image))),
+        }
     }
 
     /// Forgets what was known about `slot` (before it is rewritten).

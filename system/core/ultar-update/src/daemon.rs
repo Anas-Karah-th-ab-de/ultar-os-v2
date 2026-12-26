@@ -175,16 +175,29 @@ const SETTINGS_WAIT: Duration = Duration::from_secs(30);
 
 /// Takes the exclusive lock of the state directory (file `lock` in it, created with the
 /// directory if needed). A second daemon on the same state gets [`UpdateError::Busy`] and
-/// must not start. The lock is held as long as the returned file lives.
-pub fn lock_state_dir(state_dir: &Path) -> Result<std::fs::File, UpdateError> {
-    create_private_dir(state_dir)?;
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(state_dir.join("lock"))?;
+/// must not start. The lock is held as long as the returned file lives. On a disk that takes
+/// nothing it is the file from before that is locked; `None`: there is none.
+pub fn lock_state_dir(state_dir: &Path) -> Result<Option<std::fs::File>, UpdateError> {
+    use std::io::ErrorKind;
+    let path = state_dir.join("lock");
+    let opened = create_private_dir(state_dir)
+        .and_then(|()| {
+            std::fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+        })
+        .or_else(|e| match e.kind() {
+            ErrorKind::ReadOnlyFilesystem => std::fs::File::open(&path),
+            _ => Err(e),
+        });
+    let file = match opened {
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
     match file.try_lock() {
-        Ok(()) => Ok(file),
+        Ok(()) => Ok(Some(file)),
         Err(std::fs::TryLockError::WouldBlock) => Err(UpdateError::Busy),
         Err(std::fs::TryLockError::Error(error)) => Err(error.into()),
     }
@@ -302,7 +315,7 @@ fn run_with<B: BootControl + 'static>(
     config: &DaemonConfig,
     boot: B,
     hooks: Hooks<'_>,
-    _lock: std::fs::File,
+    _lock: Option<std::fs::File>,
 ) -> Result<(), DaemonError> {
     let cancel = Arc::new(CancelFlag::new());
     let env = Environment {

@@ -1760,6 +1760,10 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
+    // (said before a file is read that nobody can write there: a large one would not even fit)
+    if acc != 0 && loc.read_only && !dironly && !(creat && excl) && matches!(fs::stat(&path), Some((0, _))) {
+        return -EROFS;
+    }
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
     if !dironly && !(creat && excl) && !(acc != 0 && (trunc || loc.read_only)) {
         match crate::ofile::OpenFile::open_large(&path, acc != 0, max_file_bytes()) {

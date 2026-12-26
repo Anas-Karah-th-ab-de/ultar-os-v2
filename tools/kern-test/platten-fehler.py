@@ -9,13 +9,19 @@ The start disk is on virtio-blk; beside it an NVMe and a SATA drive (every secto
    QEMU 11: QEMU 8.2 itself crashes when a port is stopped with a transfer under way (versions between were not tried).
 Then a machine whose /data (ext4 on NVMe) cannot write its journal: from the first change on nothing is written any more, and
 every program is told so (`fdtest nurlesen`: EROFS, statfs, /proc/mounts), as on Linux; what is there is read. (Until
-25.12.2026 files were taken into memory instead, "stored", and gone at the next start.)"""
+25.12.2026 files were taken into memory instead, "stored", and gone at the next start.)
+And machines whose /data cannot be written from the start (`SHUT`): a feature nobody here knows, a damaged journal, a
+superblock that is gone. The same holds from the first moment on, the disk stays as it was, what can be read can be copied to
+a stick, and /boot/efi beside an ext4 as / takes nothing either. (Until 26.12.2026 such a /data was a folder in memory that
+said it was written.)"""
+import hashlib
 import os
 import re
 import subprocess
 import sys
 import threading
 import time
+import ext4_schaden
 from qemu_konsole import PROMPT, Checks, Vm
 
 IMG, WORK, LOG = sys.argv[1:4]
@@ -32,14 +38,21 @@ def image(name):
     return ["-drive", f"if=none,id={name},driver=raw,file.driver=blkdebug,file.config={WORK}/{name}.conf,file.image.filename={WORK}/{name}.img"]
 
 
-def data_disk(name):
-    """A disk with the ext4 `ultar-data` (/data) and QEMU's order to fail every write to the second block of its journal,
-    the one the first change goes to."""
-    part, conf, tree = f"{WORK}/{name}.ext4", f"{WORK}/{name}.conf", f"{WORK}/{name}.tree"
-    os.mkdir(tree)
+def file_system(name, *folders):
+    """An ext4 with one file on it, and these folders; its file."""
+    part, tree = f"{WORK}/{name}.ext4", f"{WORK}/{name}.tree"
+    for folder in ("", *folders):
+        os.mkdir(f"{tree}/{folder}")
     with open(f"{tree}/vorher.txt", "w") as f:
         f.write("steht da\n")
     subprocess.run(["mke2fs", "-q", "-t", "ext4", "-b", "4096", "-d", tree, part, "64M"], check=True)
+    return part
+
+
+def data_disk(name):
+    """A disk with the ext4 `ultar-data` (/data) and QEMU's order to fail every write to the second block of its journal,
+    the one the first change goes to."""
+    part, conf = file_system(name), f"{WORK}/{name}.conf"
     said = subprocess.run(["debugfs", "-R", "bmap <8> 1", part], capture_output=True, text=True, check=True).stdout
     subprocess.run([sys.executable, "tools/kern-test/gptimg.py", f"{WORK}/{name}.img", f"ultar-data:linux:{part}"],
                    check=True, stdout=subprocess.DEVNULL)
@@ -101,6 +114,60 @@ def broken_journal():
         vm.end(f"{LOG}.journal")
 
 
+# what is wrong with /data, how it comes about, what the kernel says, and whether its files can be read
+SHUT = [("a feature nobody here knows", ext4_schaden.unknown_feature, "Merkmal ? \u2013 nur lesen", True),
+        ("a damaged journal", ext4_schaden.damaged_journal, "Journal nicht verwendbar", True),
+        ("no superblock", ext4_schaden.no_superblock, "Datenpartition ohne lesbares Dateisystem", False)]
+
+
+def shut_from_the_start(number):
+    """/data that cannot be written, on a disk whose / is an ext4 too (then the start partition is /boot/efi)."""
+    what, harm, word, readable = SHUT[number]
+    name, disk = f"tz{number}", f"{WORK}/tz{number}.img"
+    part, root = file_system(name), file_system(f"{name}r", "tmp", "data")
+    harm(part)
+    subprocess.run([sys.executable, "tools/kern-test/gptimg.py", disk, f"ultar-data:linux:{part}", f"ultar-compat:linux:{root}"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with open(part, "rb") as f:
+        before = hashlib.sha256(f.read()).hexdigest()
+    devices = ["-drive", f"if=none,id={name},format=raw,file={disk}", "-device", f"nvme,drive={name},serial={name}"]
+    stick = file_system(f"{name}s")
+    devices += ["-device", "qemu-xhci,id=usb", "-drive", f"if=none,id=stick,format=raw,file={stick}",
+                "-device", "usb-storage,bus=usb.0,drive=stick"]
+    vm = Vm(IMG, WORK, devices, boot=["virtio-blk-pci,drive=b,disable-legacy=on,iommu_platform=on"])
+    shell = lambda cmd, seconds=60: vm.run(f"/boot/efi/bin/busybox sh -c '{cmd}'", seconds) or ""
+    try:
+        if check(f"{what}: the kernel starts", vm.read(90, PROMPT, 0)):
+            check(f"{what}: the kernel says it", word.encode() in vm.all)
+            if readable:
+                check(f"{what}: the files are read", "steht da" in shell("cat /data/vorher.txt"))
+                shell("for d in /media/usb*-0; do cp /data/vorher.txt $d/gerettet.txt; done; sync")
+                for place in ("/data", "/boot/efi"):
+                    said = shell(f"/boot/efi/bin/fdtest nurlesen {place}")
+                    bad = [z.strip() for z in said.split("\n") if z.startswith("FEHLER")]
+                    check(f"{what}: {place} says that nothing is written", "FDTEST: ALLES OK" in said, "; ".join(bad))
+            else:  # what ultar-init does on a device: the first process makes the services' folders, and nobody puts a file there
+                vm.run("/boot/efi/bin/busybox mkdir -p /data/dienst/tief")
+                said = shell("echo x > /data/dienst/a; mkdir /data/dienst/b; echo =$(ls /data/dienst)=")
+                check(f"{what}: only the first process makes folders, and they stay empty",
+                      "=tief=" in said and said.count("Read-only file system") == 2, said[-300:])
+            said = shell("cd /tmp; for d in /data /boot/efi; do echo x > $d/neu.txt; mkdir $d/neu; done; ls /data /boot/efi")
+            check(f"{what}: nothing is taken for stored", said.count("Read-only file system") == 4 and "neu" not in
+                  re.sub(r".*Read-only file system.*", "", said.split("\n", 1)[-1]), said[-300:])
+            check(f"{what}: / beside it is written", "=0=" in shell("echo x > /oben.txt && cat /oben.txt; echo =$?="))
+        check(f"{what}: no kernel stop", not re.search(rb"kernel panic|PANIK|AUSNAHME", vm.all))
+    finally:
+        vm.end(f"{LOG}.zu{number}")
+    with open(disk, "rb") as f:
+        f.seek(2048 * 512)
+        after = hashlib.sha256(f.read(os.path.getsize(part))).hexdigest()
+    check(f"{what}: the disk is as it was", before == after)
+    if readable:  # what the person is told to do (volumed.only_read.body)
+        subprocess.run(["e2fsck", "-y", "-E", "journal_only", stick], capture_output=True)  # its journal first, as at every mount
+        said = subprocess.run(["debugfs", "-R", "cat gerettet.txt", stick], capture_output=True, text=True).stdout
+        check(f"{what}: a file of it was copied to another drive", said == "steht da\n", said[:200])
+
+
 devices = image("tn") + ["-device", "nvme,drive=tn,serial=fehler"] + image("ta") + ["-device", "ide-hd,bus=ide.1,drive=ta"]
 vm = Vm(IMG, WORK, devices, boot=["virtio-blk-pci,drive=b,disable-legacy=on,iommu_platform=on"])
 try:
@@ -113,4 +180,6 @@ try:
 finally:
     vm.end(LOG)
 broken_journal()
+for number in range(len(SHUT)):
+    shut_from_the_start(number)
 sys.exit(1 if check.failed else 0)

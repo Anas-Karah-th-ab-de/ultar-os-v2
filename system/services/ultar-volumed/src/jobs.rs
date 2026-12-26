@@ -1,6 +1,7 @@
 //! The periodic work of the volume service and the notifications it posts: the low-space
-//! warning (once per drop, re-armed only after the free space rose again) and the drive
-//! offer of automount-off. The decisions here are pure so they can be tested without a
+//! warning (once per drop, re-armed only after the free space rose again), that nothing can be
+//! stored on this device any more (once, until something can be again) and the drive offer of
+//! automount-off. The decisions here are pure so they can be tested without a
 //! bus; the service posts the notifications they ask for. The daily downloads clean-up is
 //! the launcher's (it owns the person's file areas).
 
@@ -22,6 +23,8 @@ pub const MOUNT_ACTION: &str = "mount";
 pub struct Jobs {
     /// A low-space warning is out (not posted again until the space rose).
     low_warned: bool,
+    /// The person was told that the data partition is only read.
+    shut_told: bool,
 }
 
 impl Jobs {
@@ -45,6 +48,22 @@ impl Jobs {
             None
         }
     }
+
+    /// Whether to say now that nothing can be stored on the data partition (`only_read`): when it
+    /// has just become so, and again only after something could be stored in between.
+    pub fn shut(&mut self, only_read: bool) -> bool {
+        !std::mem::replace(&mut self.shut_told, only_read) && only_read
+    }
+
+    /// The low-space warning reached nobody: it is due again.
+    pub fn low_unsaid(&mut self) {
+        self.low_warned = false;
+    }
+
+    /// That nothing can be stored was said to nobody: it is due again.
+    pub fn shut_unsaid(&mut self) {
+        self.shut_told = false;
+    }
 }
 
 /// The notification that the data partition is almost full (`percent` free).
@@ -57,6 +76,19 @@ pub fn low_space_post(percent: u8) -> Post {
         body: Body::Localized(
             Text::key("volumed.low_space.body").with(TextArg::Number(i64::from(percent))),
         ),
+        actions: Vec::new(),
+    }
+}
+
+/// The notification that nothing can be stored on this device: its file system is damaged or of a
+/// kind this system does not know, or its journal cannot be written. What is there can be read.
+pub fn shut_post() -> Post {
+    Post {
+        urgency: Urgency::High,
+        category: Category::System,
+        app_id: APP_ID.to_owned(),
+        title: Text::key("volumed.only_read.title"),
+        body: Body::Localized(Text::key("volumed.only_read.body")),
         actions: Vec::new(),
     }
 }
@@ -180,6 +212,22 @@ mod tests {
         // Full: re-armed.
         assert_eq!(j.low_space(20, 20, 10), None);
         assert_eq!(j.low_space(20, 0, 10), Some(0));
+    }
+
+    #[test]
+    fn a_disk_that_takes_nothing_is_said_once() {
+        let mut j = Jobs::default();
+        assert!(!j.shut(false), "something can be stored: nothing to say");
+        assert!(j.shut(true));
+        assert!(!j.shut(true), "said once");
+        j.shut_unsaid();
+        assert!(j.shut(true), "nobody heard it: again");
+        // (the next start of the system found it repaired, or it broke again while it ran)
+        assert!(!j.shut(false));
+        assert!(j.shut(true));
+        let post = shut_post();
+        assert_eq!(post.urgency, Urgency::High);
+        assert_eq!(post.title.key, "volumed.only_read.title");
     }
 
     #[test]

@@ -585,6 +585,8 @@ desk.helper.suggestion.yes = Do it
 # The volume service's notifications (removable drives, low space).
 volumed.low_space.title = Storage is almost full
 volumed.low_space.body = Only {arg0}% of the storage is free. Remove what you no longer need.
+volumed.only_read.title = Nothing can be saved on this device any more
+volumed.only_read.body = Your files are there, but changes are not kept. Copy them to another drive.
 accountd.remote.ring.title = Someone is looking for this device
 accountd.remote.ring.body = Its owner makes it ring from their customer account.
 accountd.remote.message.title = Message from the owner of this device

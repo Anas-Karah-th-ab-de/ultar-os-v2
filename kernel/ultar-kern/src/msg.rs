@@ -39,6 +39,8 @@ pub fn ext4_feature_refused(disk: usize, what: &str) -> alloc::string::String {
 pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
     alloc::format!("Datenträger {disk}: Journal nicht verwendbar ({why}) – nur lesen")
 }
+/// The data partition is there and holds nothing that is known here (its superblock is gone): `/data` takes nothing.
+pub const DATA_UNKNOWN: &str = "[fs] Datenpartition ohne lesbares Dateisystem: unter /data wird nichts gespeichert";
 /// After a power cut: the committed changes were brought to their places.
 pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
     alloc::format!("Datenträger {disk}: Journal nachgeholt ({blocks} Blöcke)")

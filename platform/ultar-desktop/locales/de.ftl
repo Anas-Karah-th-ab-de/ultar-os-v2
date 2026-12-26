@@ -585,6 +585,8 @@ desk.helper.suggestion.yes = Machen
 # Die Benachrichtigungen des Volumedienstes (Wechseldatenträger, wenig Speicher).
 volumed.low_space.title = Speicher fast voll
 volumed.low_space.body = Nur {arg0}% des Speichers sind frei. Entferne, was du nicht mehr brauchst.
+volumed.only_read.title = Auf diesem Gerät lässt sich nichts mehr speichern
+volumed.only_read.body = Deine Dateien sind da, aber Änderungen bleiben nicht erhalten. Kopiere sie auf ein anderes Laufwerk.
 accountd.remote.ring.title = Dieses Gerät wird gesucht
 accountd.remote.ring.body = Der Besitzer lässt es über sein Kundenkonto klingeln.
 accountd.remote.message.title = Nachricht vom Besitzer dieses Geräts
