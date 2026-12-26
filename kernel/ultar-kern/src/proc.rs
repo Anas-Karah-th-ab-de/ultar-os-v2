@@ -1971,6 +1971,16 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
 static ENDING: AtomicU64 = AtomicU64::new(0);
 const ENDING_MAX: u64 = 16;
 
+/// Takes the event descriptors out of the table of a process that ends: none of its threads waits for them any more, and
+/// nothing happened to them. Another process that has them, too, does not hear of it – its edge-triggered `epoll_wait` told
+/// of the last event once more.
+fn let_go_quietly(fds: &mut [Option<Fd>]) {
+    let quiet = |k: &FdKind| matches!(k, FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Epoll(_) | FdKind::Inotify(_));
+    for d in fds.iter_mut().flatten().filter(|d| quiet(&d.kind)) {
+        d.kind = FdKind::Null;
+    }
+}
+
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
@@ -2011,6 +2021,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
         // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
         // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
         // sockets tell their peers, the memory is free when the parent's `wait` returns.
+        let_go_quietly(&mut fds);
         // (the table itself is kept: a process that ends for lack of memory needs none for it)
         fds.retain(|d| d.as_ref().is_some_and(|d| matches!(d.kind, FdKind::File { .. })));
         let mapped = space.as_ref().map(|s| crate::filemap::changed_by(s)).unwrap_or_default();

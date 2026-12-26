@@ -2015,3 +2015,11 @@ neu = 'const SILENT: u32 = u32::MAX;'
 rot = 'FAIL  a keyboard of 15 interfaces that does not answer keeps the first processor seconds'
 
 [ohne]
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a process that ends moves the event descriptors it shared, and edge-triggered epoll tells of the last event again"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '        d.kind = FdKind::Null;'
+neu = '        let _ = &d.kind;'
+rot = 'FAIL  FDTEST: ALLES OK'
