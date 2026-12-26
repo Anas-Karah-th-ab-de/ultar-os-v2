@@ -2152,7 +2152,7 @@ def main():
             step(m, "ton", "browser", lambda: plays(m, prefix + "-ton.wav", 660, lambda: browser_sound(m)))
             m.ask("stop browser")
             step(m, "ton", "leser", lambda: reader(m, prefix + "-ton.wav"))
-            step(m, "ton", "settings", lambda: apps_geraete.two_cards(m, press_beside))
+            step(m, "ton", "settings", lambda: apps_geraete.two_cards(m, buttons))
 
         if "ton" in parts:
             machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
@@ -2164,7 +2164,7 @@ def main():
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second, press_beside))
+            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second, buttons))
 
         machine("umzug", "/data/umzug", "/apptest", moves, " --dienste",
                 card(first, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={second}"])
