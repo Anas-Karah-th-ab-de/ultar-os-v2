@@ -17,6 +17,15 @@ use ultar_sys::machine::disk_flushes;
 pub const OLD: &str = "26.04.1";
 pub const NEW: &str = "26.04.3";
 
+/// The folder of the job in the inbox, `0755` whatever the umask, as the service makes it: root of the
+/// unpacking cell enters it as nobody (with the service's 077 it opened no archive there).
+pub fn job_folder(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)))
+        .or_fail("inbox");
+}
+
 /// The service's places and the person's drive, and the key their components are signed with.
 pub struct Device<'a> {
     pub ctx: &'a Ctx,
@@ -58,7 +67,7 @@ impl Device<'_> {
     /// What the start of the service removes.
     pub fn tidy(&self) {
         service::tidy(self.ctx, &service::leftovers(&self.ctx.layout));
-        std::fs::create_dir_all(self.dir).or_fail("inbox");
+        job_folder(self.dir);
     }
 
     /// The area under its name is the one of `version`, whole, and nothing is beside it.
