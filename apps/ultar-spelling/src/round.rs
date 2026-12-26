@@ -48,6 +48,8 @@ pub struct Word {
     pub word: String,
     /// The text around it, shortened.
     pub around: String,
+    /// The byte the word starts at in it.
+    pub within: usize,
 }
 
 impl Word {
@@ -177,10 +179,12 @@ impl Spelling {
             }
             let text = texts.text(i).unwrap_or_default();
             if let Some((start, end)) = speller.next_unknown(&text, at, &self.skip) {
+                let (around, within) = around(&text, start, end);
                 let word = Word {
                     start: Place { text: i, at: start },
                     word: text[start..end].to_owned(),
-                    around: around(&text, start, end),
+                    around,
+                    within,
                 };
                 return (!self.around || word.start < self.began).then_some(word);
             }
@@ -202,8 +206,9 @@ fn word_start(texts: &(impl Texts + ?Sized), place: Place) -> Place {
     Place { at, ..place }
 }
 
-/// The text around the word at bytes `start..end`: its line, shortened on both sides.
-fn around(text: &str, start: usize, end: usize) -> String {
+/// The text around the word at bytes `start..end`: its line, shortened on both sides, and where
+/// the word starts in it.
+fn around(text: &str, start: usize, end: usize) -> (String, usize) {
     let before = text[..start].rsplit('\n').next().unwrap_or_default();
     let after = text[end..].split('\n').next().unwrap_or_default();
     let cut = before.chars().count().saturating_sub(AROUND);
@@ -211,10 +216,13 @@ fn around(text: &str, start: usize, end: usize) -> String {
     if cut > 0 {
         out.insert(0, '…');
     }
+    let blank = out.len() - out.trim_start().len();
+    out.replace_range(..blank, "");
+    let within = out.len();
     out.push_str(&text[start..end]);
     out.extend(after.chars().take(AROUND));
     if after.chars().count() > AROUND {
         out.push('…');
     }
-    out.trim().to_owned()
+    (out.trim_end().to_owned(), within)
 }

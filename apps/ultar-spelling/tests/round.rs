@@ -153,3 +153,30 @@ fn the_text_around_a_word_is_its_line_shortened_on_both_sides() {
     let doc = "wrold";
     assert!(matches!(check.start(doc, Place::default()), Step::Ask(a) if a.around == "wrold"));
 }
+
+/// The word is where it is said to be in the text around it – also behind a cut or an indent, and
+/// when the same word stands there twice.
+#[test]
+fn the_word_is_found_in_the_text_around_it() {
+    let long = "hello ".repeat(20);
+    let texts = [
+        "wrold".to_owned(),
+        "   wrold hello".to_owned(),
+        "hello the wrold ".to_owned(),
+        format!("the cat\n{long}wrold {long}"),
+        "wrold hello wrold sits".to_owned(),
+    ];
+    for text in &texts {
+        let mut check = check();
+        let at = text.rfind("wrold").unwrap();
+        let step = check.start(text.as_str(), Place { text: 0, at });
+        let Step::Ask(asked) = step else {
+            panic!("nothing asked: {text}");
+        };
+        let shown = &asked.around[asked.within..];
+        assert!(shown.starts_with("wrold"), "{text}: {asked:?}");
+        let rest = text[at + 5..].split('\n').next().unwrap().trim_end();
+        let rest: String = rest.chars().take(20).collect();
+        assert!(shown[5..].starts_with(&rest), "{text}: {asked:?}");
+    }
+}
