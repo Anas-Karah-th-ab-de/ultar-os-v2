@@ -11,6 +11,7 @@
 use super::home::small;
 use super::Builder;
 use crate::click::Click;
+use crate::dialog::sheet::grip;
 use crate::model::mesh::{stage_key, Act};
 use crate::model::{Mobile, Screen};
 use ultar_ui::icon::IconId;
@@ -53,6 +54,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     };
     let column = Flex::column().padding(padding).gap(Space::S12);
     let sheet = b.add(root, Card::new().raised().flex(column), Sizing::AUTO)?;
+    grip(b.ui, sheet)?;
     let heading = TextSpec::title(TypeSize::S20)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);

@@ -87,9 +87,10 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, s: &LockState, now_ms: u64) -> Re
         (true, true) => "mobile.signin.pin_hint",
         (false, true) => "mobile.signin.password_hint",
     };
-    // Board CompactSignIn: whose it is stands above the field.
+    // Board CompactSignIn: whose it is stands above the field, the show button beside it.
     let field = TextField::password(Label::key_with(key, &[("user", &name)]))
         .labelled()
+        .eye_beside()
         .max_len(MAX_SECRET);
     let width = b.screen().w - 2.0 * Space::S24.points();
     let field = b.add(main, field, Sizing::width(width))?;
