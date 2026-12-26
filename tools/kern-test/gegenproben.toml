@@ -1053,6 +1053,14 @@ neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } 
 rot = "dialog: FEHLER .*'cancelled'"
 
 [[probe]]
+tor = ["APPS-FUNKTION (fremd, Windows)"]
+fehler = "the bridge does not take the question of a Windows program for one: its file window never comes"
+datei = "platform/ultar-wayland/src/files/slips.rs"
+alt = '"open" => Purpose::Edit,'
+neu = '"opened" => Purpose::Edit,'
+rot = 'dialog-windows: FEHLER .*Choose a file in'
+
+[[probe]]
 tor = ["FOREIGN (Windows)"]
 fehler = "a script hears its resolved path instead of the name it was called by (Wine's one script has many names)"
 datei = "kernel/ultar-kern/src/syscall.rs"

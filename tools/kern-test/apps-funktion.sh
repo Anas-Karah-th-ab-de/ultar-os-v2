@@ -139,8 +139,8 @@ LOG="${LOG:-$WORK/lauf.log}"
 timeout "${LIMIT:=5400}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
   2>&1 | tee "$LOG" || [ "${PIPESTATUS[0]}" != 124 ] || echo "FEHLER: nach $LIMIT s abgebrochen, die Teile danach liefen nicht"
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
-if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
-  grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1
-fi
+# (a Windows program that may not use the Internet: Wine looks for network cards, and `socket`, call 41, is refused as it must be)
+refused() { grep -ah "\[filter\].*verweigert" "$SHOTS"-*.log | grep -av "/wine/wine: Aufruf 41 verweigert" || true; }
+if [ -n "$(refused)" ]; then refused | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1; fi
 if grep -aq "^APPS-FUNKTION: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^APPS-FUNKTION: ALLES OK' "$LOG")"
 else echo "FAIL  APPS-FUNKTION"; exit 1; fi
