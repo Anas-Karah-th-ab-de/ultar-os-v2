@@ -26,6 +26,8 @@ pub struct Slider {
     /// The value is not known (no device behind it): "—" is written, no knob and no filled
     /// part are drawn (`Slider::unknown`).
     pub unknown: bool,
+    /// The value is not written beside the track (`Slider::bare`).
+    pub bare: bool,
 }
 
 /// What an unknown value is written as.
@@ -54,7 +56,16 @@ impl Slider {
             step: finite(step).abs(),
             unit: None,
             unknown: false,
+            bare: false,
         }
+    }
+
+    /// The same slider without its value written beside it: something else says it already, as
+    /// the time does in a player (boards MediaPictures, MediaMusic). The track takes that place;
+    /// a screen reader still hears the value.
+    pub fn bare(mut self) -> Slider {
+        self.bare = true;
+        self
     }
 
     /// The same slider writing its value itself with `unit` after it ("125%", "6500 K",
@@ -153,10 +164,10 @@ impl Slider {
     }
 
     /// The part of `rect` the knob moves in: everything but the value slot at the end
-    /// edge (the whole rectangle when it is too narrow for both).
-    fn slide_area(rect: Rect, direction: Direction) -> Rect {
+    /// edge (the whole rectangle for a bare slider, or when it is too narrow for both).
+    fn slide_area(&self, rect: Rect, direction: Direction) -> Rect {
         let mut area = rect;
-        if rect.w >= 2.0 * (VALUE_W + VALUE_GAP.points()) {
+        if !self.bare && rect.w >= 2.0 * (VALUE_W + VALUE_GAP.points()) {
             style::take_end(&mut area, VALUE_W + VALUE_GAP.points(), direction);
         }
         area
@@ -180,7 +191,7 @@ impl Slider {
 
     /// The value for a pointer at physical `x` inside the slider's `rect`.
     pub(crate) fn value_at(&self, rect: Rect, x: f32, direction: Direction) -> f32 {
-        let track = Slider::track(Slider::slide_area(rect, direction));
+        let track = Slider::track(self.slide_area(rect, direction));
         if track.w <= 0.0 {
             return self.value;
         }
@@ -243,7 +254,7 @@ impl Slider {
         let previous = p.set_opacity(v.opacity());
         let direction = p.env().direction;
         let band = Rect::new(rect.x, rect.y, rect.w, cx.mode.min_target().min(rect.h));
-        let area = Slider::slide_area(band, direction);
+        let area = self.slide_area(band, direction);
         if area.w < band.w {
             self.paint_value(p, cx, band);
         }
@@ -293,6 +304,21 @@ mod tests {
 
     fn slider() -> Slider {
         Slider::new(Label::key("x"), 0.0, 100.0, 5.0)
+    }
+
+    #[test]
+    fn a_bare_slider_moves_over_its_whole_width() {
+        let rect = Rect::new(100.0, 0.0, 300.0, 32.0);
+        let bare = slider().bare();
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            assert_eq!(bare.slide_area(rect, direction), rect);
+            assert!(slider().slide_area(rect, direction).w < rect.w);
+            // the middle of it is the middle of the range, its far end the last value
+            assert_eq!(bare.value_at(rect, 250.0, direction), 50.0);
+            let end = if direction.is_rtl() { 100.0 } else { 400.0 };
+            assert_eq!(bare.value_at(rect, end, direction), 100.0);
+        }
+        assert_eq!(bare.value(35.0).value_text(), "35%", "still said");
     }
 
     #[test]
