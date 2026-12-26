@@ -135,6 +135,7 @@ Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im 
 | nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb, und ein bloßer Name meint die eine Datei, die so heißt | `toolbox_office_mend.rs` |
 | schreibt anderswohin, weil das Blatt der Person fehlt | geht nicht: ihr Blatt bleibt es, und die Antwort nennt die vorhandenen | `toolbox_office_check.rs` `is_elsewhere`, `Toolbox::no_way` |
 | will Worte in einen Brief schreiben, ohne eine Stelle zu nennen | sie werden der letzte Absatz | `toolbox_office_mend.rs` `at_its_end` |
+| will einen Satz anfügen, indem es jedes Leerzeichen des Briefs ersetzt | abgewiesen, bevor jemand gefragt wird; es hört, womit es anfügt | `toolbox_docs.rs` `no_words` |
 | erfindet ein Werkzeug von Ultar Office oder macht falsche Angaben | es hört die nächsten Namen; am Handy auch das einfachere eigene Werkzeug (`sheet_write`, `doc_insert`, `doc_replace`) | `toolbox_office_check.rs` |
 | fragt nach etwas, das in einer Notiz steht | es hört, dass eine Notiz dazu passt, und schlägt nach | `memory.rs` `may_answer` |
 

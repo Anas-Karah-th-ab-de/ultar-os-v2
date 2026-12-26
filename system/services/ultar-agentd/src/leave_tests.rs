@@ -64,6 +64,10 @@ fn an_offer_a_choice_and_what_is_missing_stay_questions() {
             "حدثني عن دمشق",
             "دمشق عاصمة سوريا. هل تريد معرفة المزيد عن دمشق؟",
         ),
+        (
+            "tell me about Damascus",
+            "It is the capital of Syria. Do you want to know more about Damascus?",
+        ),
         // something is missing, or there are two
         (
             "Leg einen Ablauf an",
