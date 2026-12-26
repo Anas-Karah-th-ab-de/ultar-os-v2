@@ -1625,14 +1625,15 @@ def shop_remove(m):
 def shop_full(m):
     """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, like the shop's: that is asked for
     all the same, before anybody types a password. The temporary files of an app that rests go, then it is installed."""
-    data, script = f"{WORK_SHOP}/data", "DATEN=/data/platz sh /apptest/geraet-store.sh"
-    # what the script for a device looks for, in the folders of this launcher
-    m.must(f"sh mkdir -p /data/platz/ultar/launcher {data}/appdata/editor && ln -s {data}/appdata {data}/programs "
-           "/data/platz/ultar/ && echo 'app editor - app.system 1 0' >/data/platz/ultar/launcher/apps.state")
+    # the script for a device, with the folders of this launcher; an app that was there once has data of its own
+    data = f"{WORK_SHOP}/data"
+    script = f"ULTAR_DATEN={data} sh /apptest/geraet-store.sh"
+    m.must(f"sh mkdir -p {data}/appdata/editor")
     begin = time.time()
     said = m.sh(f"{script} voll", 120)
     took = time.time() - begin
-    if not any("voll, Zwischenablage bei editor OK" in x for x in said):
+    app = next((x.split()[-2] for x in said if "voll, Zwischenablage bei" in x and x.endswith(" OK")), None)
+    if not app:
         raise Fehler(f"the partition was not filled: {said}")
     page(m, "Install")
     m.click_filled("laden-kein-platz", ACCENT)
@@ -1642,7 +1643,7 @@ def shop_full(m):
     m.click_filled("laden-freigeben", ACCENT)  # "Free the space and continue"
     password(m)
     m.wait("not installed after room was made", lambda: version(m) is not None, 60)
-    left = [x for x in ls(m, f"{data}/appdata/editor/.cache") if x.startswith("geraet")]
+    left = [x for x in ls(m, f"{data}/appdata/{app}/.cache") if x.startswith("geraet")]
     if left:
         raise Fehler(f"the temporary files are still there: {left}")
     m.must(f"sh {script} leer")

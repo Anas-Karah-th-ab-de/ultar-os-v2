@@ -14,7 +14,7 @@
 #   sh geraet-store.sh lage                  freier Platz, Zwischenablagen, aufgehobene Fassungen
 #   sh geraet-store.sh leer                  Füllung und Zwischenablage weg (die Fassung nimmt der Store selbst)
 # Jeder Aufruf endet mit „geraet-store: … OK“ oder „… FEHLER“. Nach „voll“ immer „leer“: ohne Platz kann kein Dienst schreiben.
-D=${DATEN:-/data}; L=$D/ultar/launcher; P=$D/ultar/programs; A=$D/ultar/appdata; F=$D/geraet-store-voll
+D=${DATEN:-/data}; U=${ULTAR_DATEN:-$D/ultar}; L=$U/launcher; P=$U/programs; A=$U/appdata; F=$D/geraet-store-voll
 sag() { echo "geraet-store: $*"; }
 nein() { sag "$* FEHLER"; exit 1; }
 [ -r "$L/apps.state" ] || nein "kein $L/apps.state (kein root, kein Ultar?)"
@@ -45,8 +45,10 @@ case ${1:-} in
     H=$L/history/${2:?Kennung}; tail -n 1 "$H" 2>/dev/null | grep -q " rolled-back " || nein "$2 ging zuletzt nicht zurück"
     sed '$d' "$H" > "$H.neu"; chown "$(stat -c %u:%g "$H")" "$H.neu"; chmod 600 "$H.neu"; mv "$H.neu" "$H"; sag "$2: Update wieder offen OK" ;;
   voll)
-    rest=${2:-48}; id=$(apps | awk '$3 == "app.system" {print $1; exit}'); c=$A/$id/.cache
-    [ -d "$A/$id" ] && mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c"
+    # die erste App des Systems, die schon eigene Daten hat (der Store selbst läuft gerade)
+    rest=${2:-48}; for id in $(apps | awk '$3 == "app.system" && $1 != "store" {print $1}') ""; do [ -d "$A/${id:-/}" ] && break; done
+    [ -n "$id" ] || nein "keine App mit eigenen Daten in $A"; c=$A/$id/.cache
+    mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c" || nein "Zwischenablage bei $id"
     mkdir -p "$F"; i=$(ls "$F" | wc -l)
     while n=$(($(frei) - rest)); [ "$n" -gt 0 ]; do
       [ "$n" -gt 16384 ] && n=16384; i=$((i + 1))
@@ -56,5 +58,5 @@ case ${1:-} in
     sag "voll, Zwischenablage bei $id OK" ;;
   lage) lage; sag "Lage OK" ;;
   leer) rm -rf "$F"; rm -f "$A"/*/.cache/geraet-store; sync; lage; sag "leer OK" ;;
-  *) sed -n '4,14p' "$0"; exit 2 ;;
+  *) sed -n '4,16p' "$0"; exit 2 ;;
 esac
