@@ -83,10 +83,13 @@ fn start(world: &World, paths: &Paths) -> (Lifecycle, std::thread::JoinHandle<bo
     (ends, runs)
 }
 
+/// A part of 64 MiB is copied and hashed several times, in a debug build on a busy machine.
+const LONG: Duration = WAIT.saturating_mul(4);
+
 /// Waits until the state the service tells is the one `wanted`.
 fn until(states: &TypedSubscription<ModelState>, wanted: impl Fn(&ModelState) -> bool) {
     let mut last = ModelState::default();
-    let reached = wait_until(WAIT, || {
+    let reached = wait_until(LONG, || {
         while let Ok(state) = states.recv_timeout(Duration::from_millis(50)) {
             last = state;
         }
@@ -104,9 +107,11 @@ fn mark(models: &Path) -> String {
 #[test]
 fn a_device_switched_off_while_copying_goes_on_at_the_next_start() {
     let it = installed(MIN_PART + 4321);
+    let (first, second) = it.model.split_at(MIN_PART as usize);
+    let named = |part: &[u8]| hex::encode(Sha256::digest(part));
+    let staged = it.paths.models.join(".staging/klein-c").join(named(first));
     // the second part comes from a pipe nobody writes into: there the copy stands still
-    let part = hex::encode(Sha256::digest(&it.model[MIN_PART as usize..]));
-    let (part, kept) = (it.stick.join(part), it.root.path().join("kept"));
+    let (part, kept) = (it.stick.join(named(second)), it.root.path().join("kept"));
     std::fs::rename(&part, &kept).unwrap();
     let mode = rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR;
     rustix::fs::mkfifoat(rustix::fs::CWD, &part, mode).unwrap();
@@ -115,12 +120,13 @@ fn a_device_switched_off_while_copying_goes_on_at_the_next_start() {
     let settings = world.client("app.settings");
     let states = settings.subscribe::<ModelState>().unwrap();
     let (life, runs) = start(&world, &it.paths);
-    until(&states, |s| {
-        s.phase == Phase::Copying && s.done >= MIN_PART && s.job == "klein-c"
-    });
+    until(&states, |s| s.phase == Phase::Copying && s.job == "klein-c");
+    assert!(wait_until(LONG, || staged.is_file()));
     assert!(!taken(&it.paths.models), "taken before it is there");
     assert!(life.request_stop(StopCause::Request));
     assert!(runs.join().unwrap());
+    // (its copy ends with it, as on a device: a pipe cannot be read from the middle)
+    drop(std::fs::File::options().write(true).open(&part).unwrap());
 
     std::fs::rename(&kept, &part).unwrap();
     let (life, runs) = start(&world, &it.paths);
