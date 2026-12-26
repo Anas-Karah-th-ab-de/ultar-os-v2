@@ -74,7 +74,7 @@ nachahmen, bedienen oder mitlesen.
 - In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
   schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
-  `design/entwuerfe`: 13 Tafeln (26.12.2026).
+  `design/entwuerfe`: 16 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 

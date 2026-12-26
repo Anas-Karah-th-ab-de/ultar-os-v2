@@ -1,8 +1,8 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**15 Tafeln, gebaut, die Freigabe durch den Inhaber steht aus** (freigegebene stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**16 Tafeln, gebaut, die Freigabe durch den Inhaber steht aus** (freigegebene stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
-226 klickbare Elemente, davon 12 neue Aktionen. **vorhanden** = Aktion einer freigegebenen Tafel; **NEU** = kommt mit der Freigabe nach `design/boards/actions.py`.
+266 klickbare Elemente, davon 16 neue Aktionen. **vorhanden** = Aktion einer freigegebenen Tafel; **NEU** = kommt mit der Freigabe nach `design/boards/actions.py`.
 
 Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).
 
@@ -23,6 +23,7 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | [BrowserCompactTyping](vorschau/BrowserCompactTyping.png) | 2.10b | Browser in einem schmalen Fenster · hell · Englisch: getippt wird in der ganzen Breite, die Adresse steht vollständig da und ist markiert; Eingabe, Esc, „Zurück“ oder ein Druck daneben, und die Knöpfe sind wieder da | 8 |
 | [BrowserCompactMenu](vorschau/BrowserCompactMenu.png) | 2.10b | Browser in einem schmalen Fenster, Menü · dunkel · Arabisch: „Vorwärts“ und „Neu laden“ (während des Ladens „Laden abbrechen“) stehen oben im Menü, Downloads und der Schutz der Seite wie immer darin (hier ohne die Zeile „Zoom“) | 20 |
 | [BrowserTabs](vorschau/BrowserTabs.png) | 2.10b | Browser, alle Tabs (Knopf neben den Tabs, sobald nicht alle Platz haben) · hell · Englisch: ein Tipp zeigt den Tab, der Knopf am Ende der Zeile schließt ihn, die Liste bleibt offen; „Neuer Tab“ bleibt immer im Fenster | 24 |
+| [SettingsSoundOutput](vorschau/SettingsSoundOutput.png) | 4.12 | Einstellungen › Ton · dunkel · Arabisch: „Automatisch“ ist beim Ausgabegerät der erste Eintrag, wie beim Mikrofon, und nennt das Gerät, das gerade spielt; ohne Kopfhörer und ohne eigene Lautsprecher ist das der Bildschirm | 40 |
 
 ## SheetBeyond (4)
 
@@ -324,3 +325,48 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | 22 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
 | 23 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 24 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SettingsSoundOutput (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | جهاز الإخراج | `sound.output` | Where everything is heard. “Automatic” leaves it to the system: the computer itself, or a monitor while nobody would hear that. | NEU (OFFEN-PLAN 4.12) |
+| 2 | مستوى الصوت | `sound.volume` | The volume of the output in use; every output keeps its own. | NEU (OFFEN-PLAN 4.12) |
+| 3 | كتم الصوت | `sound.mute` | Silences the output in use. | NEU (OFFEN-PLAN 4.12) |
+| 4 | الميكروفون | `sound.input` | The microphone apps record from; “Automatic” names the one it took. | NEU (OFFEN-PLAN 4.1a) |
+| 5 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 39 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |

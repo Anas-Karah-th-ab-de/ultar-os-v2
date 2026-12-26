@@ -561,6 +561,13 @@ fn what_somebody_chose_goes_before_the_monitor() {
     b.driver.monitor(true);
     b.plays(&["bild", "card0"]);
     drop(music);
+    assert!(!b.ask(&Outputs {}).automatic);
+    // handed back: headphones are in the socket, then nothing is
+    assert_eq!(b.choose(""), AudioOutcome::Done);
+    b.plays(&["card0", "bild"]);
+    assert!(b.ask(&Outputs {}).automatic);
+    b.driver.plug([false, false]);
+    b.plays(&["bild", "card0"]);
     assert_eq!(b.driver.told(), [""; 0], "there is one way only");
 }
 
@@ -571,4 +578,10 @@ fn speakers_of_its_own_play_beside_a_monitor() {
     b.plays(&["card0", "bild"]);
     b.driver.plug([true, false]);
     b.plays(&["card0-buchse", "card0", "bild"]);
+    // the speakers although headphones are plugged in, and back to what is plugged in
+    assert_eq!(b.choose("card0"), AudioOutcome::Done);
+    b.plays(&["card0", "card0-buchse", "bild"]);
+    assert_eq!(b.choose(""), AudioOutcome::Done);
+    b.plays(&["card0-buchse", "card0", "bild"]);
+    assert_eq!(b.driver.told(), ["1-", "0-"]);
 }

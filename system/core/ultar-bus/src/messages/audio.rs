@@ -82,12 +82,15 @@ pub struct Outputs {}
 pub struct OutputsReply {
     /// The outputs.
     pub outputs: Vec<Output>,
+    /// Nobody chose the one in use (or the chosen one is not there): the service did.
+    pub automatic: bool,
 }
 
 /// `audio.set_output` – use another output.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct SetOutput {
-    /// Id from [`Outputs`].
+    /// Id from [`Outputs`]; empty: the service chooses (the built-in card, or a monitor while nobody
+    /// would hear that).
     pub id: String,
 }
 
@@ -188,7 +191,11 @@ version_one!(
     SetInput,
     AudioReply
 );
-version_two!(AudioState, Output, OutputsReply, InputsReply);
+version_two!(AudioState, Output, InputsReply);
+impl Message for OutputsReply {
+    // (2: the names; 3: whether the service chose)
+    const VERSION: u16 = 3;
+}
 
 impl Topic for AudioState {
     const TOPIC: &'static str = "audio.state";
@@ -255,6 +262,7 @@ mod tests {
                 name: DeviceKind::Speakers.into(),
                 active: true,
             }],
+            automatic: true,
         };
         assert_eq!(decode::<OutputsReply>(&encode(&o).unwrap()).unwrap(), o);
         let r = AudioReply {

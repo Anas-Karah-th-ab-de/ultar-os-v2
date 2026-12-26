@@ -50,6 +50,8 @@ impl Lines {
 pub struct SoundView {
     /// `audio.outputs`.
     pub outputs: Option<Vec<Output>>,
+    /// Nobody chose the one in use.
+    pub output_automatic: bool,
     /// `audio.inputs`.
     pub inputs: Option<InputsReply>,
     /// `audio.app_streams`: the apps that play now, with their volume.

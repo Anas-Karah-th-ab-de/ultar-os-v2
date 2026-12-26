@@ -135,8 +135,16 @@ impl AudioService {
         })
     }
 
-    /// Uses another output; one the card does not switch to is not kept.
+    /// Uses another output; one the card does not switch to is not kept. Empty: nobody chooses any
+    /// more, of the built-in card what is plugged in decides.
     pub(crate) fn set_output(&mut self, id: &str) -> AudioOutcome {
+        if id.is_empty() {
+            if !self.turn([Some(""), None]) {
+                return AudioOutcome::Failed;
+            }
+            self.mixer.forget_output();
+            return AudioOutcome::Done;
+        }
         let known = self.output_list().iter().any(|o| o.id == id);
         if known && !self.turn([Some(id), None]) {
             return AudioOutcome::Failed;

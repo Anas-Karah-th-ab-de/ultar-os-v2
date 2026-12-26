@@ -113,7 +113,7 @@ Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer 
 (QEMU, 25.12.2026).
 
 Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
-`ultar-audiod`). Was die Person gewählt hat, gilt immer. Ohne Wahl, und solange das gewählte Gerät fehlt, spielt die eingebaute Karte; der Bildschirm
+`ultar-audiod`). Was die Person gewählt hat, gilt, bis sie „Automatisch“ wählt (erster Eintrag, wie beim Mikrofon). Ohne Wahl, und solange das gewählte Gerät fehlt, spielt die eingebaute Karte; der Bildschirm
 spielt statt ihrer, wenn sie niemand hört: Der Rechner hat keine eigenen Lautsprecher, und an seinen Anschlüssen steckt nichts (`ausgang-leer=ja` in
 `/proc/ultar/ton`, `Nodes::cards`). Sagt der Codec nicht, was steckt, bleibt es bei der Karte. Der Dienst sieht alle fünf Sekunden nach, was da ist,
 der Tonfaden zehnmal je Sekunde, solange etwas spielt und ein Bildschirm oder eine Buchse mitredet: Kopfhörer, Kabel und Bild nehmen laufende Musik

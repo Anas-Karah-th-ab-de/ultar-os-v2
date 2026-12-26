@@ -18,7 +18,9 @@ use ultar_ui::widgets::Tone;
 /// not list them).
 pub fn load(state: &mut State, ports: &mut Ports) {
     let sound = &mut state.status.sound;
-    sound.outputs = ports.status.sound_outputs().ok();
+    let outputs = ports.status.sound_outputs().ok();
+    sound.output_automatic = outputs.as_ref().is_some_and(|r| r.automatic);
+    sound.outputs = outputs.map(|r| r.outputs);
     sound.inputs = ports.status.microphones().ok();
     sound.apps = ports.status.app_streams().ok();
     sound.routes = ports.status.sound_routes().ok();
@@ -28,8 +30,9 @@ pub fn load(state: &mut State, ports: &mut Ports) {
 /// page is open (what the service does not answer now stays as it was).
 pub fn follow(state: &mut State, ports: &mut Ports) {
     let sound = &mut state.status.sound;
-    if let Ok(outputs) = ports.status.sound_outputs() {
-        sound.outputs = Some(outputs);
+    if let Ok(reply) = ports.status.sound_outputs() {
+        sound.output_automatic = reply.automatic;
+        sound.outputs = Some(reply.outputs);
     }
     if let Ok(inputs) = ports.status.microphones() {
         sound.inputs = Some(inputs);
@@ -96,9 +99,10 @@ pub fn owns(act: Act) -> bool {
 pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
     use ActionKind::{Selected, Toggled, ValueChanged};
     let sound = &c.state.status.sound;
-    let mics = sound.inputs.as_ref();
+    let (outputs, mics) = (sound.outputs.as_ref(), sound.inputs.as_ref());
     let call = match (act, kind) {
-        (Act::SoundOutput, Selected(i)) => match sound.outputs.as_ref().and_then(|o| o.get(i)) {
+        (Act::SoundOutput, Selected(0)) => AudioCall::Output(String::new()),
+        (Act::SoundOutput, Selected(i)) => match outputs.and_then(|o| o.get(i - 1)) {
             Some(o) => AudioCall::Output(o.id.clone()),
             None => return Outcome::default(),
         },

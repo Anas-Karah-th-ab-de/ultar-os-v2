@@ -329,7 +329,10 @@ impl Service for AudioService {
         let outcome = match request.method() {
             m if m == Outputs::METHOD => {
                 let outputs = self.output_list();
-                let _ = request.respond::<Outputs>(|_| Ok(OutputsReply { outputs }));
+                let used = outputs.iter().find(|o| o.active).map(|o| &o.id);
+                let automatic = self.mixer.saved().output.as_ref() != used;
+                let reply = OutputsReply { outputs, automatic };
+                let _ = request.respond::<Outputs>(|_| Ok(reply));
                 return;
             }
             m if m == Inputs::METHOD => {

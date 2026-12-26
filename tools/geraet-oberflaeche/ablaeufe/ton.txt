@@ -5,6 +5,9 @@
 # `aussetzer=` zählt, seit der Ton im Headset begann, auch nach jedem Umzug dorthin: eins ist die Stille davor, mehr darf es auch nach zehn Sekunden
 # nicht sein (N-166: nach einem Umzug bei offener Tonseite waren zwei Drittel der Musik Stille, und der Ablauf merkte es nicht).
 # Es heißt überall, wie es selbst sagt: „Ultar-Pruef-HID“; die eingebaute Karte „Lautsprecher“, „Kopfhöreranschluss“ oder „Audioausgang“ (4.24).
+# Steckt am Rechner nichts und hat er keine Lautsprecher, spielt ohne Wahl der Bildschirm („DisplayPort: …“, 4.12): {eingebaut} ist hier immer die
+# Ausgabe, die ohne das Headset spielt. Jeder Abschnitt stellt die Ausgabe am Ende auf „Automatisch“ zurück; „da“ gehört deshalb vor die übrigen,
+# auch wenn von früher noch eine Wahl gespeichert ist.
 # Ein Gespräch gibt es ohne Modem nicht, dafür nur die Wahl des Geräts. `pcmtest` (ultar-call, Beispiel) liegt in /data/geraet oder
 # /data/ultar/entwickler-heim/geraet.
 == da Headset stecken: Ausgabe und Mikrofon kommen dazu, die Ausgabe in Gebrauch bleibt
@@ -21,11 +24,17 @@ root? ^pcm-usb\d+$ :: for i in $(seq 25); do ls /dev/ultar | grep '^pcm-usb' | g
 pause 7
 app settings settings://sound
 warte Ausgabegerät :: 20
-merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
+merke eingebaut (DisplayPort: .+|HDMI: .+|Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
 warte Ultar-Pruef-HID :: 10
 foto ausgaben
-klick ={eingebaut} #1
+klick Automatisch #1
+pause 2
+merke bild ton-bild=(\S.*) :: grep ^ton-bild= /proc/ultar/anzeige || echo ton-bild=Ausgabegerät
+merke leer ausgang-leer=(\S+) :: grep ^ausgang-leer= /proc/ultar/ton || echo ausgang-leer=unbekannt
+# 4.12: ohne Wahl spielt der Bildschirm, solange am Rechner nichts steckt
+gilt {leer} = ja :: da {bild}
+foto automatisch
 esp? spielt=0 nimmt_auf=\d links=-99 :: TON STAND
 == 8.2c Nur die Musik wandert ins Headset, alles andere bleibt; umgekehrt ebenso
 anmelden
@@ -36,7 +45,7 @@ warte Pause :: 10
 esp? spielt=0 nimmt_auf=\d links=-99 :: TON STAND
 oeffne settings://sound
 warte Ausgabegerät :: 20
-merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
+merke eingebaut (DisplayPort: .+|HDMI: .+|Lautsprecher|Kopfh.reranschluss|Audioausgang)
 rolle 0.6 0.6 60
 warte =Medien :: 10
 klick =Medien @640,0
@@ -79,18 +88,18 @@ klick Wie die Ausgabe in Gebrauch #1
 rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0
-klick ={eingebaut} #1
+klick Automatisch #1
 esp? links=-99 :: TON STAND
 foto wie-vorher
 == stecken Das gewählte Headset spielt, sobald es wieder steckt; fehlt es, spielen die Lautsprecher
 anmelden
 app settings settings://sound
 warte Ausgabegerät :: 20
-merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
+merke eingebaut (DisplayPort: .+|HDMI: .+|Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
 klick Ultar-Pruef-HID
 esp U 0
-warte ={eingebaut} :: 20
+warte {eingebaut} :: 20
 foto abgezogen
 esp U 3
 warte Ultar-Pruef-HID :: 30
@@ -114,7 +123,7 @@ neu
 app settings settings://sound
 warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
-klick ={eingebaut} #1
+klick Automatisch #1
 pause 1
 == sauber Zehn Sekunden Musik im Headset ohne einen Aussetzer (nur am Gerät ein Urteil: auf einem vollen Rechner setzt die Probe-VM aus)
 anmelden
@@ -122,7 +131,7 @@ neu
 pause 12
 app settings settings://sound
 warte Ausgabegerät :: 20
-merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
+merke eingebaut (DisplayPort: .+|HDMI: .+|Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
 klick Ultar-Pruef-HID
 neu
@@ -135,7 +144,7 @@ neu
 app settings settings://sound
 warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
-klick ={eingebaut} #1
+klick Automatisch #1
 pause 1
 == gespraech Das Headset für Gespräche wählen: die Musik bleibt, wo sie ist
 anmelden
@@ -164,7 +173,8 @@ esp? nimmt_auf=1 :: TON STAND
 pause 2
 foto pegel
 klick =Mikrofon @640,0
-klick Automatisch
+# (#1 steht darüber beim Ausgabegerät)
+klick Automatisch #2
 neu
 esp? nimmt_auf=0 :: TON STAND
 root? MIKROFON: ALLES OK :: for p in /data/geraet /data/ultar/entwickler-heim/geraet; do [ -x $p/pcmtest ] && exec $p/pcmtest /dev/ultar/pcm-usb{karte} --nur-aufnehmen --sekunden=3; done; echo kein pcmtest

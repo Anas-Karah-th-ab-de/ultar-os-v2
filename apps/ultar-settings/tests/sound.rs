@@ -197,6 +197,13 @@ fn a_monitor_goes_by_the_name_it_gives_itself() {
     choose_next(&mut app, output);
     assert_eq!(last(&world), "audio.set_output card0");
     assert_eq!(chosen(&mut app, output), "Kopfhöreranschluss");
+    // handed back: "automatic" is the first entry and says what it took
+    let list = app.view.node(output).expect("the outputs");
+    click(&mut app, list);
+    key(&mut app, Key::Home);
+    key(&mut app, Key::Enter);
+    assert_eq!(last(&world), "audio.set_output ");
+    assert_eq!(chosen(&mut app, output), "Automatisch (Kopfhöreranschluss)");
 }
 
 /// What the list of the devices shows while it is closed.
