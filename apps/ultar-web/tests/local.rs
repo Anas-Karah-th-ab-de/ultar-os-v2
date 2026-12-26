@@ -13,6 +13,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_i18n::Arg;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Lang;
@@ -579,6 +580,13 @@ fn what_it_says_is_whole_in_every_language() {
         allow_router(&mut b, &dialog, SystemAnswer::Always);
         b.open_shield().unwrap();
         assert!(says(&mut b, "web.panel.home"));
+        // nothing of it can go out, so nothing is counted as kept back (board BrowserLocalPage)
+        let none = [("count", Arg::Str(""))];
+        let count = b.ui().translator().t_args("web.panel.blocked", &none);
+        let count = count.replace(['\u{2068}', '\u{2069}'], "");
+        let texts = texts(&mut b).into_iter();
+        let plain = texts.map(|t| t.replace(['\u{2068}', '\u{2069}'], ""));
+        assert_eq!(plain.filter(|t| t.starts_with(count.trim())).count(), 0);
         nothing_cut(&mut b, &format!("f1-heimnetz-seite-{code}"));
         b.close_overlay().unwrap();
         moved(&mut b, "https://b.example/", true);

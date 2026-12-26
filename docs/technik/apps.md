@@ -267,7 +267,8 @@ wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.20
 
 ## Schwärzen
 
-Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf. Der PDF-Leser fragt vorher;
+„Abbrechen“ hat dabei die Tastatur, die Eingabetaste allein schwärzt nichts.
 
 | App | Was geschieht | Code |
 |---|---|---|
