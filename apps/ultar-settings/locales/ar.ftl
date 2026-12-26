@@ -1396,6 +1396,7 @@ app.settings.developer.error.known = هذا المفتاح مسموح به من 
 app.settings.developer.error.full = القائمة ممتلئة (64 مفتاحاً على الأكثر).
 app.settings.developer.error.not_confirmed = لم يؤكّد أحد التغيير. بقي كل شيء كما كان.
 app.settings.developer.error.storage = تعذّرت كتابة القائمة.
+app.settings.cloud.limit.title = النموذج السحابي: الاستهلاك والحدود
 app.settings.cloud.limit.requests = الطلبات اليوم
 app.settings.cloud.limit.tokens = الرموز هذا الشهر
 app.settings.cloud.limit.of = { $used } من { $most } كحدّ أقصى

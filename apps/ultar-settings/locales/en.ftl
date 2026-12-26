@@ -1369,6 +1369,7 @@ app.settings.developer.error.known = This key is allowed already.
 app.settings.developer.error.full = The list is full (64 keys at most).
 app.settings.developer.error.not_confirmed = Nobody confirmed the change. Everything stays as it was.
 app.settings.developer.error.storage = The list could not be written.
+app.settings.cloud.limit.title = Cloud model: use and limits
 app.settings.cloud.limit.requests = Requests today
 app.settings.cloud.limit.tokens = Tokens this month
 app.settings.cloud.limit.of = { $used } of at most { $most }

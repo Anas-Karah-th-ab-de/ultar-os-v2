@@ -1369,6 +1369,7 @@ app.settings.developer.error.known = Dieser Schlüssel ist schon erlaubt.
 app.settings.developer.error.full = Die Liste ist voll (höchstens 64 Schlüssel).
 app.settings.developer.error.not_confirmed = Niemand hat die Änderung bestätigt. Alles bleibt, wie es war.
 app.settings.developer.error.storage = Die Liste ließ sich nicht schreiben.
+app.settings.cloud.limit.title = Cloud-Modell: Verbrauch und Grenzen
 app.settings.cloud.limit.requests = Anfragen heute
 app.settings.cloud.limit.tokens = Token in diesem Monat
 app.settings.cloud.limit.of = { $used } von höchstens { $most }

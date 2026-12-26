@@ -58,6 +58,32 @@ fn the_use_is_shown_with_its_limit_in_every_language() {
     }
 }
 
+/// Draft board *AssistantCloudLimits*: the limits have a card of their own below the one of the key,
+/// and what is reached stands right above it.
+#[test]
+fn the_limits_have_a_card_of_their_own() {
+    let mut full = cloud(true);
+    full.usage.day_requests = 5_000;
+    for lang in LANGS {
+        let mut app = tall(&world(full.clone()), lang, "assistant", 2200.0);
+        let [title, reached] = ["title", "reached"].map(|k| {
+            let words = word(&app, &format!("app.settings.cloud.limit.{k}"));
+            places(&mut app, &words)[0]
+        });
+        let key = place_of(&mut app, Act::CloudKey);
+        let forget = place_of(&mut app, Act::CloudClear);
+        let requests = place_of(&mut app, Act::CloudRequests);
+        let order = [key, forget, reached, title, requests];
+        assert!(
+            order.windows(2).all(|w| w[0].y < w[1].y),
+            "{lang:?}: {order:?}"
+        );
+    }
+    // nothing to count: no card
+    let mut app = tall(&world(cloud(false)), Lang::En, "assistant", 2200.0);
+    assert!(!said(&mut app).contains("Cloud model: use and limits"));
+}
+
 #[test]
 fn a_limit_is_chosen_and_said_when_it_is_reached() {
     let world = world(cloud(true));
