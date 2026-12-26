@@ -1637,7 +1637,8 @@ def shop_full(m):
         raise Fehler(f"the partition was not filled: {said}")
     page(m, "Install")
     m.click_filled("laden-kein-platz", ACCENT)
-    text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files"], 60)
+    # (until the launcher answered, the lines of the board stand there without a size)
+    text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files", "200.0 MB"], 60)
     if "administrator" in text.lower():
         raise Fehler("asked for a password although there is no room")
     m.click_filled("laden-freigeben", ACCENT)  # "Free the space and continue"
