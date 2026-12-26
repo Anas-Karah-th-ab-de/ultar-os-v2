@@ -56,9 +56,10 @@ impl MediaApp {
         let time = Text::new(Label::data(&text)).color(ColorRole::TextMuted);
         self.nodes.time = Some(self.ui.add(bar, time)?);
         if let Some(length) = length.filter(|l| !l.is_zero()) {
-            // the slider writes the share played beside its track; the time stands before it
+            // (the time before it says where the file stands: no share of it beside the track)
             let slider = Slider::new(Label::key("media.position"), 0.0, length.as_secs_f32(), 5.0)
-                .value(now.as_secs_f32());
+                .value(now.as_secs_f32())
+                .bare();
             let node = self.ui.add_sized(bar, slider, Sizing::grow(1))?;
             self.ui.set_disabled(node, !self.enabled(Command::Toggle))?;
             self.nodes.slider = Some(node);
@@ -70,14 +71,9 @@ impl MediaApp {
     pub(crate) fn command_bar(&mut self) -> Result<(), UiError> {
         // 8 between the commands: the five of them fit a phone's width in every language
         let bar = self.bar(Flex::row().main(MainAlign::Center), Space::S8)?;
-        // The bar follows the line (Arabic: the previous file at the right), and so do the two
-        // track signs: the toolkit does not turn them by itself, so each takes the other's.
-        let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let (prev, next) = if rtl {
-            (IconId::Next, IconId::Prev)
-        } else {
-            (IconId::Prev, IconId::Next)
-        };
+        // The bar follows the line (Arabic: the previous file at the right). The two track signs
+        // do not turn with it, as on every player: they name the way of the tape (boards
+        // MediaMusic, MediaPictures; the toolkit does not turn them either).
         for command in Command::ALL {
             let node = match command {
                 // the tools of the boards MediaVideo/MediaMusic are built by `app_tools`
@@ -91,8 +87,8 @@ impl MediaApp {
                 | Command::SaveName
                 | Command::SaveCancel
                 | Command::Open => continue,
-                Command::Prev => self.icon(bar, prev, "media.prev")?,
-                Command::Next => self.icon(bar, next, "media.next")?,
+                Command::Prev => self.icon(bar, IconId::Prev, "media.prev")?,
+                Command::Next => self.icon(bar, IconId::Next, "media.next")?,
                 Command::Back => self.jump(bar, "−10", "media.back")?,
                 Command::Forward => self.jump(bar, "+10", "media.forward")?,
                 Command::Toggle => {

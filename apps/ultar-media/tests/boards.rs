@@ -105,6 +105,50 @@ fn name(app: &MediaApp) -> String {
     app.position().unwrap().0.to_owned()
 }
 
+/// What is drawn at the button of `command`.
+fn sign(app: &mut MediaApp, command: Command) -> Vec<u8> {
+    app.ui.layout();
+    let r = app.ui.rect(app.button(command).unwrap()).unwrap();
+    let canvas = ultar_ui::snapshot::render(&mut app.ui).unwrap();
+    let img = ultar_ui::snapshot::Image::from_canvas(&canvas);
+    let (x, y, w, h) = (r.x as usize, r.y as usize, r.w as usize, r.h as usize);
+    let row = |y: usize| &img.rgba[(y * img.width as usize + x) * 4..][..w * 4];
+    (y..y + h).flat_map(row).copied().collect()
+}
+
+/// Boards MediaPictures and MediaMusic: in Arabic the previous file is at the right, and its sign
+/// is the one every player has; beside the two sliders stands no share in percent.
+#[test]
+fn the_track_signs_do_not_turn_and_the_sliders_have_no_numbers() {
+    let root = Root::new();
+    // (long enough to be looked at)
+    std::fs::write(root.folder().join("b.wav"), wav(48_000, 30.0)).unwrap();
+    let mut signs = Vec::new();
+    for lang in [Lang::En, Lang::Ar] {
+        let mut app = open(&root, "b.wav", lang);
+        assert!(until(&mut app, |a| a.enabled(Command::Prev)));
+        press(&mut app, Command::Toggle);
+        keep(&mut app, &format!("media-zeichen-{}", lang.code()));
+        let signs_here = [Command::Prev, Command::Next].map(|c| sign(&mut app, c));
+        assert_ne!(signs_here[0], signs_here[1]);
+        signs.push(signs_here);
+        let x = |c| app.ui.rect(app.button(c).unwrap()).unwrap().x;
+        assert_eq!(x(Command::Prev) > x(Command::Next), lang == Lang::Ar);
+        let draw = || ultar_ui::snapshot::render(&mut app.ui).unwrap();
+        let (_, seen) = ultar_ui::audit::record(draw);
+        let share = seen.texts.iter().find(|t| t.text.contains('%'));
+        assert!(share.is_none(), "{lang:?}: {share:?}");
+        // (a reader is still told how loud it is)
+        let nodes = app.ui.a11y_tree();
+        let tr = app.ui.translator().clone();
+        let volume = tr.t("media.volume").into_owned();
+        let said = nodes.iter().map(|n| n.describe(&tr));
+        let said = said.filter(|t| t.contains(&volume)).collect::<Vec<_>>();
+        assert!(said.iter().any(|t| t.contains("100")), "{said:?}");
+    }
+    assert!(signs[0] == signs[1], "the same signs in Arabic");
+}
+
 #[test]
 fn media_volume_and_media_mute_are_the_apps_own() {
     let root = Root::new();

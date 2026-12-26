@@ -3,7 +3,7 @@
 //! the identity of who asked. Reported after the answer is on its way, on a thread of its
 //! own: a slow or missing settingsd never holds up the launcher.
 
-use crate::confirm::Change;
+use crate::confirm::Asking;
 use crate::error::{LaunchError, PackageError};
 use crate::install::OwnKey;
 use crate::launcher::{lock, Launcher};
@@ -75,14 +75,16 @@ fn installed(app: &str, installed: bool) -> Recorded {
 
 /// `launcher.install`, `launcher.install_made` (a background service that came with the package
 /// starts without a new sign-in) and `launcher.install_foreign`, reported when done.
-/// `ask`: the call of the Store or the App-Builder – a change the person is asked about first
-/// ([`crate::confirm`]).
+/// `asking`: the call of the Store or the App-Builder – a change the person is asked about first
+/// ([`crate::confirm`]). Its place goes with the answer, before that is sent: the next change of
+/// the same caller was "busy" on a loaded machine.
 pub(crate) fn install(
     request: IncomingRequest,
     launcher: &Arc<Launcher>,
-    ask: Option<&dyn Fn(&Change) -> bool>,
+    asking: Option<Asking<'_>>,
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
+    let (ask, place) = asking.map(|a| (a.ask, a.place)).unzip();
     let mut done = None;
     let mut native = |package: &str, own: Option<&OwnKey>| -> Result<InstallReply, ErrorCode> {
         let refused = |e| match (own, e) {
@@ -113,10 +115,14 @@ pub(crate) fn install(
             Ok(reply)
         }),
         "install_made" => request.respond::<InstallMade>(|i| {
+            let _place = place;
             let own = OwnKey::new(&i.key).ok_or(code(LaunchError::Invalid))?;
             native(&i.package, Some(&own))
         }),
-        _ => request.respond::<Install>(|i| native(&i.package, None)),
+        _ => request.respond::<Install>(|i| {
+            let _place = place;
+            native(&i.package, None)
+        }),
     };
     if let Some(what) = done {
         note(launcher, by, what);
@@ -128,11 +134,13 @@ pub(crate) fn install(
 pub(crate) fn uninstall(
     request: IncomingRequest,
     launcher: &Launcher,
-    ask: Option<&dyn Fn(&Change) -> bool>,
+    asking: Option<Asking<'_>>,
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
+    let (ask, place) = asking.map(|a| (a.ask, a.place)).unzip();
     let mut done = None;
     let sent = request.respond::<Uninstall>(|u| {
+        let _place = place;
         let stopped = match ask {
             Some(ask) => launcher.uninstall_asking(&u.app, u.keep_data, ask),
             None => launcher.uninstall(&u.app, u.keep_data),
@@ -151,11 +159,13 @@ pub(crate) fn uninstall(
 pub(crate) fn rollback(
     request: IncomingRequest,
     launcher: &Launcher,
-    ask: Option<&dyn Fn(&Change) -> bool>,
+    asking: Option<Asking<'_>>,
 ) -> Result<(), BusError> {
     let by = request.caller().to_owned();
+    let (ask, place) = asking.map(|a| (a.ask, a.place)).unzip();
     let mut done = None;
     let sent = request.respond::<Rollback>(|r| {
+        let _place = place;
         let reply = match ask {
             Some(ask) => launcher.rollback_asking(&r.app, ask),
             None => launcher.rollback(&r.app),
