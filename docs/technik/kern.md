@@ -46,7 +46,7 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 ## Schutz des Kerns
 
 - Kein Speicher des Kerns ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten. Für Programme gilt dasselbe
-  (`schutztest`), außer für den Code von Bibliotheken unter 64 KiB (N-163, in Arbeit).
+  (`schutztest`), seit 25.12.2026 auch für den Code von Bibliotheken unter 64 KiB (N-163, `winetest`).
 - Programme und Kern liegen bei jedem Start an anderen Adressen.
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
@@ -236,7 +236,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 | Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
-| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (N-166) | – |
+| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (aufgefallen bei N-166) | – |
 
 ## Prüfen
 

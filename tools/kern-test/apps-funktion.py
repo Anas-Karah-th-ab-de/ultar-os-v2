@@ -2188,16 +2188,16 @@ def main():
             machine("tonzelle", "/data/tonprobe", "/apptest/probe", let, " --dienste", card(prefix + "-tonzelle.wav"))
             machine("ton", "/data/ton", "/apptest", sounds, " --dienste", card(prefix + "-ton.wav"))
         # (a card with a microphone: the page of the settings shows its level while it is open)
-        first, second = prefix + "-umzug.wav", prefix + "-umzug-zwei.wav"
+        here, there = prefix + "-umzug.wav", prefix + "-umzug-zwei.wav"
 
         def moves(m):
             m.must("setze region.language en")
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, first, second, buttons))
+            verdict(m, "ton", "umzug", lambda: apps_geraete.moves(m, here, there, buttons))
 
         machine("umzug", "/data/umzug", "/apptest", moves, " --dienste",
-                card(first, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={second}"])
+                card(here, "hda-duplex") + ["-audiodev", f"wav,id=zweite,path={there}"])
     # once with a camera that gives JPEG, once with one that has only uncompressed pictures (the camera service makes the JPEG)
     for way, name in (("iso", "kamera"), ("yuy2", "kamera-roh")) if "kamera" in parts else ():
         cam = Camera(f"{prefix}-{way}", way)

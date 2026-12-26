@@ -171,7 +171,6 @@ Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so i
 |---|---|
 | Den Bildschirmleser hat am Gerät noch niemand gehört; gemessen ist, dass er spricht und danach schweigt (25.12.2026) | – |
 | Mehrere Bildschirme und die Mitteilung nach dem Absturz einer App liefen nur in QEMU/KVM; am Gerät offen | OFFEN-PLAN 11.12 |
-| Einstellungen › WLAN: Die Liste rutscht unter dem Zeiger, sobald der Suchlauf ein Netz dazutut; ein Klick trifft dann die falsche Zeile (N-167) | – |
 | Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 
