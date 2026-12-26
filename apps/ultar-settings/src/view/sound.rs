@@ -89,7 +89,7 @@ fn volume(cx: &Cx<'_>, app: &str, percent: u8) -> Slider {
     Slider::new(label, 0.0, 100.0, 1.0).value(f32::from(percent))
 }
 
-/// The line of the draft board *SettingsSoundRoutes*: sign, name, volume, output.
+/// The line of the board *SettingsSoundRoutes*: sign, name, volume, output.
 fn one_line(cx: &mut Cx<'_>, card: NodeId, one: &Playing<'_>) -> Result<(), UiError> {
     let sign = Some(names::sign(one.app));
     let words = (names::app(cx.tr, one.app), None);
@@ -143,10 +143,9 @@ fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), Ui
     let outputs = cx.state.status.sound.outputs.clone().unwrap_or_default();
     let row = cx.ui.add(card, Row::new(k("app.settings.sound.device")))?;
     if outputs.len() > 1 {
-        let name = |o: &Output| Label::name(&o.name.text(cx.tr));
-        let names = outputs.iter().map(name).collect();
-        let chosen = outputs.iter().position(|o| o.active).unwrap_or(0);
-        let select = Select::new(k("app.settings.sound.device"), names).selected(chosen);
+        let automatic = cx.state.status.sound.output_automatic;
+        let name = k("app.settings.sound.device");
+        let select = device_select(cx, name, &outputs, automatic);
         cx.act(row, select, Act::SoundOutput)?;
     } else {
         let name = Label::name(&audio.output.text(cx.tr));
@@ -168,8 +167,22 @@ fn output(cx: &mut Cx<'_>, content: NodeId, audio: &AudioState) -> Result<(), Ui
     cx.act(row, mute, Act::SoundMute).map(|_| ())
 }
 
-/// The microphones: "automatic" first, which names the one it took, then each one the service
-/// lists.
+/// The devices of a list: "automatic" first, which names the one it took, then each one the service
+/// lists. As wide as what it says: the name is what it is for.
+fn device_select(cx: &Cx<'_>, name: Label, devices: &[Output], automatic: bool) -> Select {
+    let used = devices.iter().position(|o| o.active);
+    let named: Vec<String> = devices.iter().map(|o| o.name.text(cx.tr)).collect();
+    let first = match used.filter(|_| automatic) {
+        Some(i) => Label::key_seen("app.settings.sound.mic.auto.now", &[("device", &named[i])]),
+        None => k("app.settings.sound.mic.auto"),
+    };
+    let mut names = vec![first];
+    names.extend(named.iter().map(|n| Label::name(n)));
+    let chosen = used.filter(|_| !automatic).map_or(0, |i| i + 1);
+    Select::new(name, names).selected(chosen).fit()
+}
+
+/// The microphones and the level of the one in use.
 fn input(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let mics = cx.state.status.sound.inputs.clone().unwrap_or_default();
     if mics.inputs.is_empty() {
@@ -183,16 +196,8 @@ fn input(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         Some(k("app.settings.sound.input.sub")),
     )?;
     let row = cx.ui.add(card, Row::new(k("app.settings.sound.mic")))?;
-    let used = mics.inputs.iter().position(|o| o.active);
-    let named: Vec<String> = mics.inputs.iter().map(|o| o.name.text(cx.tr)).collect();
-    let automatic = match used.filter(|_| mics.automatic) {
-        Some(i) => Label::key_seen("app.settings.sound.mic.auto.now", &[("device", &named[i])]),
-        None => k("app.settings.sound.mic.auto"),
-    };
-    let mut names = vec![automatic];
-    names.extend(named.iter().map(|n| Label::name(n)));
-    let chosen = used.filter(|_| !mics.automatic).map_or(0, |i| i + 1);
-    let select = Select::new(k("app.settings.sound.mic"), names).selected(chosen);
+    let name = k("app.settings.sound.mic");
+    let select = device_select(cx, name, &mics.inputs, mics.automatic);
     cx.act(row, select, Act::SoundInput)?;
     // the level: drawn in place at every look while the page is open (the microphone mark
     // of the bar shows that Settings listens)

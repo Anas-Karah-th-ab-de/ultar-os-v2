@@ -18,6 +18,7 @@ pub mod cards;
 pub mod conn;
 pub mod device;
 mod devices;
+mod ends;
 pub mod engine;
 pub mod inputs;
 pub mod mic_apps;

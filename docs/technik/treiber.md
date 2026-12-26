@@ -83,17 +83,23 @@ hielte die Seitentabellen der Grafikeinheit und damit jedes Bild, und ohne Bild 
 
 ## Anzeige und Ton
 
-Neue Teile der Intel-Anzeige sind aus, bis sie am Gerät belegt sind. `\ultar\intel-display-mehr` auf der Startpartition schaltet sie je Wort ein;
-belegt sind sie nur mit Rechner-Tests.
+Neue Teile der Intel-Anzeige sind aus, bis sie am Gerät belegt sind. In `\ultar\intel-display-mehr` auf der Startpartition schaltet ein Wort
+seinen Teil bei jedem Start ein, mit einem `-` davor aus; ohne die Datei gilt die Vorgabe. Im Betrieb nimmt
+`/sys/bus/pci/drivers/intel-display/ultar_start` dasselbe Wort mit `+` oder `-`. Bis auf den Ton sind sie nur mit Rechner-Tests belegt.
 
 | Wort | Wirkung |
 |---|---|
-| `ton` | Ton über HDMI und DisplayPort |
+| `ton` | Ton über HDMI und DisplayPort; ab Werk an (Gerät G1, 26.12.2026: `geraet-ton-bild.sh`, 48 000 Bilder je Sekunde, das Bild blieb) |
 | `licht` | Bildschirm eines Notebooks: Strom, Beleuchtung und Bild mit den Übertragungsraten, die er selbst nennt |
 | `sparen` | Bildschirme gehen ganz aus, die Anzeigeeinheit ruht und kommt mit dem Bild wieder |
 | `grafik` | die Grafikeinheit startet mit den Grundeinstellungen, die Intel empfiehlt |
 
 Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
+
+Wird das Kabel des einzigen Bildschirms gezogen, läuft sein Bild weiter. Steckt es wieder, setzt der Treiber an DisplayPort dieselbe Auflösung mit
+demselben Puffer noch einmal, denn nur dabei wird die Verbindung neu ausgehandelt; ein anderer Bildschirm bekommt eine Auflösung gleicher Größe, die er
+kennt. Das geschieht mit der Startsicherung und höchstens dreimal in 30 Sekunden, falls ein Bildschirm bei jedem neuen Bild kurz loslässt
+(`replug.rs`, `first.rs`). HDMI braucht das nicht. Beleg: Rechner-Tests mit nachgebauten Registern, 26.12.2026; am Gerät ungeprüft (3.26).
 
 Der Prozessor zeichnet in einen neuen Bildpuffer über BAR2 der Grafik. Das geht nur, wenn BAR2 dasselbe zeigt wie die Tabelle, über die die Anzeige
 liest (GGTT). Nach dem Linux-Treiber ist das seit Grafik 12.70 (Core Ultra: Meteor und Arrow Lake) nicht mehr so: BAR2 zeigt dort den Speicher des
@@ -106,14 +112,24 @@ ließ bis zum 26.12.2026 jede Kopie der Grafikeinheit zum Bildschirm scheitern (
 bis `geraet-treiber.sh 4.5a` am Gerät durchläuft.
 
 Der Tonbaustein der Anzeige verbirgt seine Stecker, bis der Treiber alle einschaltet (`digital.rs`, Verb 0x781, Bit 0; Bit 1 gilt nur DisplayPort 1.2).
-Beleg: Rechner-Tests für die Suche in der Tabelle und für die Stecker, 26.12.2026; die Frage an BAR2 und alles am Gerät ist offen (4.5a, 4.12).
+Er antwortet erst, wenn der Takt zwischen Anzeige und Toncontroller läuft. Den schaltet der Anzeigetreiber deshalb bei seinem Start ein, vor der
+Suche des Tontreibers nach seinen Codecs. Kommt der Takt später (erster Bildschirm im Betrieb, Anzeige war ohne Strom), setzt der Tontreiber seinen
+Controller einmal neu auf; laufender Ton hat dabei eine kurze Lücke. Der Ton gehört zum Bild: Er endet mit ihm und eine halbe bis eine Sekunde,
+nachdem das Kabel ab ist. Spielen zwei Bildschirme Ton, bekommt ihn der erste. Beleg: Rechner-Tests für die Suche in der Tabelle, die Stecker und die
+Schalter, 26.12.2026; am Gerät belegt ist der Ton nach dem Einschalten im Betrieb, offen sind der Weg ab dem Start, Kabel ab und die Frage an BAR2
+(4.12, 4.5a). Läuft der Tontreiber als eigenes Programm (`ton` in `AB_WERK`), spielt der Bildschirm nicht.
 
 Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
 (QEMU, 25.12.2026).
 
 Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
-`ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
-der Ton zurück. Beleg: Gerät mit dem Prüfgerät als Headset, 25.12.2026 (`ablaeufe/ton.txt`: Ausgabe je App, Mikrofon, abziehen und anstecken).
+`ultar-audiod`). Was die Person gewählt hat, gilt, bis sie „Automatisch“ wählt (erster Eintrag, wie beim Mikrofon). Ohne Wahl, und solange das gewählte Gerät fehlt, spielt die eingebaute Karte; der Bildschirm
+spielt statt ihrer, wenn sie niemand hört: Der Rechner hat keine eigenen Lautsprecher, und an seinen Anschlüssen steckt nichts (`ausgang-leer=ja` in
+`/proc/ultar/ton`, `Nodes::cards`). Sagt der Codec nicht, was steckt, bleibt es bei der Karte. Der Dienst sieht alle fünf Sekunden nach, was da ist,
+der Tonfaden zehnmal je Sekunde, solange etwas spielt und ein Bildschirm oder eine Buchse mitredet: Kopfhörer, Kabel und Bild nehmen laufende Musik
+mit. Der Strom zum Bildschirm bleibt nach dem ersten Ton offen und trägt Stille, weil viele Bildschirme beim Anlaufen kurz stumm sind und einen kurzen
+Hinweiston verschluckten. Beleg: Gerät mit dem Prüfgerät als Headset, 25.12.2026 (`ablaeufe/ton.txt`: Ausgabe je App, Mikrofon, abziehen und
+anstecken); Vorauswahl des Bildschirms: Linux mit nachgestelltem Kern, 26.12.2026 (`ends_process.rs`), am Gerät offen.
 
 Vor jeder Karte hält `ultar-audiod` so viel Ton bereit, dass keine Lücke entsteht, wenn es später an die Reihe kommt: 60 ms, vor einer Karte am USB
 40 ms über das hinaus, was schon als Paket unterwegs ist; eine Karte, die trotzdem leer lief, bekommt mehr, bis 150 ms. Die Fäden eines Programms
@@ -121,6 +137,17 @@ wechseln sich im Kern ab. Deshalb fragt der Dienst für Antworten höchstens zwe
 ihrerseits nicht öfter: Beides zusammen hielt den Tonfaden so oft auf, dass an einem USB-Headset zwei Drittel der Musik Stille waren (N-166, G1,
 25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät war das Headset nach dem
 Umzug nicht mehr still (26.12.2026); die Messung über zehn Sekunden (`ton.txt`) steht aus.
+
+Hat die eingebaute Karte neben Lautsprecher und Mikrofon eine Buchse, sind das je zwei Ausgaben und Mikrofone in der Liste, jedes mit eigener
+Lautstärke; in Gebrauch ist eines (4.25). Steckt ein Kopfhörer, schweigen die Lautsprecher; wird er gezogen, spielen sie wieder. Wählt die Person
+das andere Ende, gilt das bis zum nächsten Stecken oder Ziehen. Der Codec meldet beides von selbst, und der Treiber fragt ihn dazu einmal je
+Sekunde. Die Wege vom Wandler zum Anschluss sucht `drivers/kernel/hda/src/ways.rs` für den Kerntreiber und den Treiberprozess gemeinsam; der
+Dienst wählt über `/dev/ultar/pcm-weg` und liest in `/proc/ultar/ton`, was steckt. Gespräche und Apps bekommen die Karte, nicht das Ende. Beleg:
+Rechner-Tests mit Codec-Graphen, die nach der HDA-Spezifikation selbst geschrieben sind (ein Wandler für beide Ausgänge oder zwei, Mischer
+dazwischen, Mikrofon mit Vorspannung, Lautsprecher mit eigenem Verstärker), und der Dienst mit einem nachgestellten Treiber, 26.12.2026. Es sind
+nachgebaute Graphen, kein Notebook hier. QEMU hat keine Buchse; dort belegt sind der Ton über die gefundenen Wege und der Schalter (Tor PCM-E2E mit HDA
+und AC97, 26.12.2026). Das Mikrofon eines Headsets am gemeinsamen Anschluss gibt es nur, wenn die Firmware ihm einen eigenen Pin zuschreibt; die
+Schalter der Hersteller dafür fehlen.
 
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).

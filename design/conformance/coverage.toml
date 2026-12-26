@@ -4477,3 +4477,31 @@ impl = "apps/ultar-files/src/view/overview.rs"
 test = "apps/ultar-files/tests/device_g1.rs"
 boards = "ExplorerLocked:2"
 note = "Entwurf Welle 4; the system dialog asks for the password"
+
+[action."sound.output"]
+status = "ok"
+impl = "apps/ultar-settings/src/{view,update}/sound.rs"
+test = "apps/ultar-settings/tests/{sound,sound_routes}.rs"
+boards = "SettingsSoundOutput:1"
+note = "draft board, approval outstanding"
+
+[action."sound.volume"]
+status = "ok"
+impl = "apps/ultar-settings/src/{view,update}/sound.rs"
+test = "apps/ultar-settings/tests/{sound,sound_routes}.rs"
+boards = "SettingsSoundOutput:1"
+note = "draft board, approval outstanding"
+
+[action."sound.mute"]
+status = "ok"
+impl = "apps/ultar-settings/src/{view,update}/sound.rs"
+test = "apps/ultar-settings/tests/{sound,sound_routes}.rs"
+boards = "SettingsSoundOutput:1"
+note = "draft board, approval outstanding"
+
+[action."sound.input"]
+status = "ok"
+impl = "apps/ultar-settings/src/{view,update}/sound.rs"
+test = "apps/ultar-settings/tests/{sound,sound_routes}.rs"
+boards = "SettingsSoundOutput:1"
+note = "draft board, approval outstanding"

@@ -6,7 +6,7 @@ use crate::action::{Command, Target};
 use crate::fs::AreaId;
 use crate::model::{file_kind, State, ViewMode};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -50,6 +50,15 @@ pub fn build(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), 
     }
 }
 
+/// Rows of tiles; the symbols of a row stand at one height, whether a name takes one line or two.
+pub(super) fn tiles() -> Flex {
+    Flex::row()
+        .wrap()
+        .cross(CrossAlign::Start)
+        .gap(Space::S8)
+        .padding(Padding::all(Space::S12))
+}
+
 fn grid(
     ui: &mut Ui,
     b: &mut Built,
@@ -60,12 +69,8 @@ fn grid(
     let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
     b.scroll = Some(scroll);
     ui.set_context_menu(scroll, Some(folder_menu(s)))?;
-    let flex = Flex::row()
-        .wrap()
-        .gap(Space::S8)
-        .padding(Padding::all(Space::S12));
     let mut list = List::new().multi().name(Label::key("files.items"));
-    list.flex = flex;
+    list.flex = tiles();
     let list = ui.add(scroll, list)?;
     b.items = Some(b.mark(list, Target::Items));
     ui.set_context_menu(list, Some(folder_menu(s)))?;

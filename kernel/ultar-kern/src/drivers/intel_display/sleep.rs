@@ -211,6 +211,13 @@ pub(super) fn sleep(dev: &mut Device, idx: u8) -> Result<(), String> {
     Ok(())
 }
 
+/// A mode set left the only screen dark: it is tried again until it is lit ([`again`]).
+pub(super) fn lost(a: Asleep) {
+    ASLEEP.lock().push(a);
+    MISSING.store(true, Ordering::Relaxed);
+    NEXT_TRY.store(crate::arch::uptime_ms() + 2000, Ordering::Relaxed);
+}
+
 /// Switches screen `idx` on again (the device lock is held).
 pub(super) fn wake(dev: &mut Device, idx: u8) -> Result<(), String> {
     let Some(a) = find(idx) else {

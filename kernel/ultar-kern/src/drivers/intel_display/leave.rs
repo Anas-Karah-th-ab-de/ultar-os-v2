@@ -29,6 +29,7 @@ pub(super) fn remove(d: &PciDev) -> Result<(), String> {
     super::sleep::forget_all(&mut dev);
     let dark = dev.let_go();
     super::panel::forget();
+    super::ton::core_off();
     // what is still scanned out stays the device's
     dev.release_unshown(&[]);
     let kept = dev.kept.len();

@@ -32,6 +32,15 @@
 //! * open: right `SOUND` only; any number of descriptors; no sound card: `ENODEV`;
 //! * `write`: `1` switches it on, `0` off (the first byte counts); anything else `EINVAL`;
 //! * `read`: `EINVAL`.
+//!
+//! `/dev/ultar/pcm-weg`: which end of the built-in card plays and which one hears, where it has a socket beside its
+//! speakers or its microphone (`ultar_hda::ways`; what there is and what is in use: `/proc/ultar/ton`). Opened like the
+//! mono switch.
+//!
+//! * `write`: two letters, the first for what plays, the second for what hears: `0` what is plugged in decides (as
+//!   from the start), `1` what is built in, `2` the socket, `-` as it is. A choice holds until something is plugged in
+//!   or pulled out; anything else `EINVAL`, a card without such ends (AC'97) `ENODEV`;
+//! * `read`: `EINVAL`.
 
 use super::pci::ton;
 use super::{EAGAIN, EBADF, EBUSY, EFAULT, EINVAL, ENODEV, ENOTTY};
@@ -40,12 +49,15 @@ use crate::drivers::gen_xhci::uac::{self, UacError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::sync::Arc;
+use ultar_hda::ways::Wish;
 use ultar_ringe::richtung::Dirs;
 
 /// Name below `/dev/`.
 pub const NODE: &str = "ultar/pcm";
 /// Name below `/dev/` of the mono switch.
 pub const MONO_NODE: &str = "ultar/pcm-mono";
+/// Name below `/dev/` of the switch between the ends of the built-in card.
+pub const ENDS_NODE: &str = "ultar/pcm-weg";
 /// Name below `/dev/` of the monitor's speakers.
 pub const DISPLAY_NODE: &str = "ultar/pcm-bild";
 /// `ioctl` of the streams: where they are, `[u64; 4]` (see [`Position`]).
@@ -53,13 +65,13 @@ pub const PCM_POSITION: u64 = 0x5550_5001;
 /// Largest single transfer (≈ 0.34 s).
 const MAX_IO: usize = 64 * 1024;
 
-/// The open node: the streams, or the mono switch.
+/// The open node: the streams, or one of the two switches.
 pub struct PcmFd(Card, Dirs);
 
 impl Drop for PcmFd {
     fn drop(&mut self) {
         match self.0 {
-            Card::Switch => {}
+            Card::Switch | Card::Ends => {}
             Card::Usb(id) => uac::close(id, self.1),
             Card::Bridge(i) => ton::close(i, self.1),
             Card::Display => bild::close(),
@@ -131,10 +143,19 @@ pub fn open_display(dirs: Dirs) -> Result<FdKind, i64> {
 
 /// Opens the mono switch (the caller holds the right); not exclusive, the streams stay as they are.
 pub fn open_mono() -> Result<FdKind, i64> {
+    open_switch(Card::Switch)
+}
+
+/// Opens the switch between the ends of the built-in card, in the same way.
+pub fn open_ends() -> Result<FdKind, i64> {
+    open_switch(Card::Ends)
+}
+
+fn open_switch(switch: Card) -> Result<FdKind, i64> {
     if !present() {
         return Err(-ENODEV);
     }
-    Ok(opened(Card::Switch, Dirs::NONE))
+    Ok(opened(switch, Dirs::NONE))
 }
 
 /// Sums the two channels of every whole frame (16 bit little endian, left then right) into both.
@@ -160,6 +181,8 @@ pub enum Io {
 enum Card {
     /// The mono switch.
     Switch,
+    /// The switch between the ends of the built-in card.
+    Ends,
     /// USB sound card (serial number).
     Usb(u64),
     /// A driver process behind the sound bridge (its place).
@@ -185,7 +208,7 @@ fn handle(fd: u64) -> Option<(bool, Card, Dirs)> {
 /// `read` on the node; `None` if `fd` is not it.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let (nonblock, card, dirs) = handle(fd)?;
-    if let Card::Switch = card {
+    if let Card::Switch | Card::Ends = card {
         return Some(Io::Val(-EINVAL));
     }
     if !dirs.records() {
@@ -217,8 +240,10 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 /// `write` on the node; `None` if `fd` is not it.
 pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let (nonblock, card, dirs) = handle(fd)?;
-    if let Card::Switch = card {
-        return Some(Io::Val(switch_write(buf, n)));
+    match card {
+        Card::Switch => return Some(Io::Val(switch_write(buf, n))),
+        Card::Ends => return Some(Io::Val(ends_write(buf, n))),
+        _ => {}
     }
     if !dirs.plays() {
         return Some(Io::Val(-EBADF));
@@ -279,6 +304,21 @@ fn switch_write(buf: u64, n: u64) -> i64 {
     n as i64
 }
 
+/// `write` on the switch between the ends of the built-in card: a letter for what plays, one for what hears.
+fn ends_write(buf: u64, n: u64) -> i64 {
+    if n < 2 {
+        return -EINVAL;
+    }
+    let Some(said) = with(|p| proc::read_user(p.space(), buf, 2)).flatten() else {
+        return -EFAULT;
+    };
+    let [Some(out), Some(inn)] = [0, 1].map(|i| said.get(i).and_then(|l| Wish::of_letter(*l))) else {
+        return -EINVAL;
+    };
+    let done = if ton::present(ton::HDA) { ton::choose(ton::HDA, out, inn) } else { gen_hda::choose(out, inn) };
+    if done { n as i64 } else { -ENODEV }
+}
+
 /// `poll` bits of an open node: readable, writable; a direction it does not have is never ready.
 pub fn ready(f: &PcmFd) -> (bool, bool) {
     let (readable, writable) = ready_of(f.0);
@@ -300,7 +340,7 @@ fn ready_of(card: Card) -> (bool, bool) {
 /// Where the streams of `card` are, or the error of the call.
 fn position(card: Card) -> Result<Position, i64> {
     match card {
-        Card::Switch => Err(-ENOTTY),
+        Card::Switch | Card::Ends => Err(-ENOTTY),
         Card::Usb(id) => {
             uac::poll();
             uac::position(id).map_err(|_| -ENODEV)

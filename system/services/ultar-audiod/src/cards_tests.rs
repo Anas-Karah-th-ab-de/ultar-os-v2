@@ -148,3 +148,28 @@ fn without_the_kernels_word_the_nodes_are_the_cards() {
     assert_eq!(b.nodes().input(DISPLAY), None, "it hears nothing");
     assert_eq!(b.nodes().output(BUILT_IN), Some(b.0.join("dev/pcm")));
 }
+
+/// Which card plays where nobody chose any is the first one (OFFEN-PLAN 4.12).
+#[test]
+fn a_monitor_goes_first_while_nobody_hears_the_computer() {
+    let b = Bench::new("monitor");
+    let monitor = "[pcm-bild]\nspielt=ja\nnimmt_auf=nein\nausgang=displayport\nname=VX\n";
+    let headset = usb("pcm-usb0", BOTH, "1-2", "name=H340\n");
+    let ids = |card: &str, others: &[&str]| -> Vec<String> {
+        let report = [&["[pcm]\nspielt=ja\nnimmt_auf=ja\n", card], others].concat();
+        let cards = b.cards(&report.concat()).into_iter();
+        cards.map(|c| c.id[..4].to_owned()).collect()
+    };
+    let (own, screen, usb) = ("card".to_owned(), "bild".to_owned(), "usb-".to_owned());
+    // no speakers, nothing plugged in; then headphones
+    let (empty, plugged) = ("ausgang-leer=ja\n", "ausgang-leer=nein\n");
+    let first = [screen.clone(), own.clone(), usb.clone()];
+    assert_eq!(ids(empty, &[monitor, &headset]), first);
+    let behind = [own.clone(), screen, usb.clone()];
+    assert_eq!(ids(plugged, &[monitor, &headset]), behind);
+    // speakers of its own, or a socket that cannot tell
+    assert_eq!(ids("ausgang=lautsprecher\n", &[monitor, &headset]), behind);
+    assert_eq!(ids("ausgang=kopfhoerer\n", &[monitor, &headset]), behind);
+    // no monitor that plays: a headset waits for somebody to choose it, as ever
+    assert_eq!(ids(empty, &[&headset]), [own, usb]);
+}

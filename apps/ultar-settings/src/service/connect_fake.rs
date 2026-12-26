@@ -3,7 +3,9 @@
 
 use super::{AudioCall, ConnectPort, FakeConnect, JoinCall, NetCall};
 use crate::service::{PortError, PortResult};
-use ultar_bus::messages::audio::{AppOutput, AppVolume, InputsReply, Output, RoutesReply};
+use ultar_bus::messages::audio::{
+    AppOutput, AppVolume, InputsReply, Output, OutputsReply, RoutesReply,
+};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
     AddressMethod, Hotspot, HotspotPhase, Ipv4Config, Ipv4Trial, Ipv6Address, Ipv6Config,
@@ -11,6 +13,22 @@ use ultar_bus::messages::net::{
 };
 
 impl FakeConnect {
+    /// The output the person chose; empty: nobody chooses any more.
+    fn choose_output(&self, id: String) {
+        let mut w = self.0.borrow_mut();
+        w.system.connect.rules.output_automatic = id.is_empty();
+        if id.is_empty() {
+            return;
+        }
+        let outputs = w.system.connect.outputs.as_deref_mut().unwrap_or_default();
+        Self::pick(outputs, &id);
+        let name = outputs.iter().find(|o| o.active).map(|o| o.name.clone());
+        if let Some(a) = w.audio.as_mut() {
+            a.output_id = Some(id);
+            a.output = name.unwrap_or_default();
+        }
+    }
+
     /// Logs a change; refused when the world says so.
     fn change(&self, what: String) -> PortResult<()> {
         let mut w = self.0.borrow_mut();
@@ -323,9 +341,13 @@ impl ConnectPort for FakeConnect {
         Ok(())
     }
 
-    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
-        let outputs = self.0.borrow().system.connect.outputs.clone();
-        outputs.ok_or(PortError::Unavailable)
+    fn sound_outputs(&mut self) -> PortResult<OutputsReply> {
+        let w = self.0.borrow();
+        let outputs = w.system.connect.outputs.clone();
+        Ok(OutputsReply {
+            outputs: outputs.ok_or(PortError::Unavailable)?,
+            automatic: w.system.connect.rules.output_automatic,
+        })
     }
 
     fn microphones(&mut self) -> PortResult<InputsReply> {
@@ -349,14 +371,7 @@ impl ConnectPort for FakeConnect {
             }
             AudioCall::Output(id) => {
                 self.change(format!("audio.set_output {id}"))?;
-                let mut w = self.0.borrow_mut();
-                let outputs = w.system.connect.outputs.as_deref_mut().unwrap_or_default();
-                Self::pick(outputs, &id);
-                let name = outputs.iter().find(|o| o.active).map(|o| o.name.clone());
-                if let Some(a) = w.audio.as_mut() {
-                    a.output_id = Some(id);
-                    a.output = name.unwrap_or_default();
-                }
+                self.choose_output(id);
             }
             AudioCall::Input(id) => {
                 self.change(format!("audio.set_input {id}"))?;
@@ -449,7 +464,7 @@ impl ConnectPort for crate::service::fake::Fake {
         FakeConnect(self.0.clone()).change_net(call)
     }
 
-    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
+    fn sound_outputs(&mut self) -> PortResult<OutputsReply> {
         FakeConnect(self.0.clone()).sound_outputs()
     }
 

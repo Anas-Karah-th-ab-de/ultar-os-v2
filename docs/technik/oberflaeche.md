@@ -50,6 +50,9 @@ nachahmen, bedienen oder mitlesen.
   Programm, dessen Begrüßung sagt, dass es Unbekanntes überliest (`Request::Hello`, Fassung 2 seit 25.12.2026); jedes andere hört nur die
   Ereignisse bis `Event::READ_BY_ALL` und läuft damit wie bisher. Vorher endete eine App aus dem Store von vor dem 24.12.2026 beim Start
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
+- Der Name unter einem Symbol (Symbolansicht und Auswahlfenster von „Dateien“, Fotos der Kamera) hat zwei Zeilen; ein längerer wird vor
+  seinem Ende gekürzt, die Endung bleibt zu sehen: „Abrechnung_der_R…2026.xlsx“ (`Overflow::Name`; `ultar-ui/tests/table_marks.rs`,
+  `ultar-files/tests/explorer.rs`). Die Symbole einer Reihe stehen auf einer Höhe.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
 - Der Compositor staucht und streckt nichts (N-171, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
@@ -79,7 +82,7 @@ nachahmen, bedienen oder mitlesen.
 - Der Bildschirmleser sagt von einer Wahlkarte alles, was darauf steht: Name, Hinweis und was die Wahl bewirkt. Bis zum 26.12.2026 fehlte der
   zweite Satz; wer nichts sieht, erfuhr nicht, dass „Ganzen Datenträger verwenden“ alles löscht (`ultar-ui/tests/w9_board_bricks.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
-  `design/entwuerfe`: 13 Tafeln (26.12.2026).
+  `design/entwuerfe`: 16 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 

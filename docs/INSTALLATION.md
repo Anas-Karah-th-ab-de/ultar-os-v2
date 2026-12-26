@@ -26,11 +26,12 @@ Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Anwender, 
 2. Sprache, Tastatur und Netz wählen; das Netz ist nicht nötig.
 3. Treiberprüfung abwarten. Fehlt ein Treiber, geht es trotzdem weiter.
 4. Komponenten wählen; sie lassen sich später im Store ändern. Liegt auf dem Stick ein Modellpaket für den Helfer, schlägt der Assistent die
-   passende Größe vor (QEMU, 21.12.2026; am Gerät offen, OFFEN-PLAN 5.14c).
+   passende Größe vor (QEMU, 26.12.2026; am Gerät offen, OFFEN-PLAN 5.14c).
 5. Datenträger wählen. Ist Ultar OS schon darauf, schlägt der Assistent die Reparatur vor ([Reparieren](#reparieren)).
 6. Verschlüsselung einrichten: mit TPM eine PIN, sonst eine Passphrase. Wiederherstellungsschlüssel notieren.
 7. Konto anlegen und Zusammenfassung prüfen. **Erst nach dieser Bestätigung wird geschrieben.**
-8. Stick entfernen und neu starten.
+8. Stick entfernen und neu starten. Kommt das Modell des Helfers vom Stick, ihn nach dem Start noch einmal anstecken: Es wird dann von
+   selbst eingebaut (die letzte Seite der Installation erinnert daran).
 
 ## Nach der Installation
 

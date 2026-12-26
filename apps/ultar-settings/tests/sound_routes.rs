@@ -7,7 +7,7 @@ mod pages_world;
 use common::*;
 use pages_world::*;
 use ultar_bus::messages::audio::{
-    AppOutput, AppVolume, AudioState, DeviceName, InputsReply, Output, RoutesReply,
+    AppOutput, AppVolume, AudioState, DeviceKind, DeviceName, InputsReply, Output, RoutesReply,
 };
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
@@ -121,7 +121,7 @@ fn one_card_has_nothing_to_choose_and_a_starting_app_appears() {
     assert!(app.view.node(Act::SoundApp(1)).is_some(), "without a click");
 }
 
-/// Draft board *SettingsSoundRoutes*: the apps before the calls, volume and output of an app in one
+/// Board *SettingsSoundRoutes*: the apps before the calls, volume and output of an app in one
 /// line with its name; on a phone the output below the volume.
 #[test]
 fn an_app_has_one_line_and_the_apps_stand_before_the_calls() {
@@ -161,4 +161,37 @@ fn the_page_reads_in_every_language_and_on_a_phone() {
     let mut app = phone(&world(&TWO), Lang::Ar, "sound", 1700.0);
     assert!(app.view.node(Act::SoundCallOutput).is_some());
     shot(&mut app, "ober-ton-geraete-handy");
+}
+
+/// Draft board *SettingsSoundOutput* (OFFEN-PLAN 4.12): nobody chose, and the list says which output
+/// that is.
+#[test]
+fn automatic_names_the_output_it_took() {
+    let world = world(&TWO);
+    {
+        let mut w = world.borrow_mut();
+        w.system.connect.rules.output_automatic = true;
+        let list = w.system.connect.outputs.as_mut().unwrap();
+        list[0].name.kind = DeviceKind::DisplayPort;
+        list[0].name.own = "VX3218".into();
+        list[1].name = DeviceKind::Headphones.into();
+        let name = list[0].name.clone();
+        w.audio.as_mut().unwrap().output = name;
+        w.system.connect.inputs.as_mut().unwrap().automatic = true;
+    }
+    for lang in LANGS {
+        let mut app = tall(&world, lang, "sound", 1300.0);
+        let tr = app.ui.translator().clone();
+        let device = [("device", ultar_i18n::Arg::Str("DisplayPort: VX3218"))];
+        let said = tr.t_args("app.settings.sound.mic.auto.now", &device);
+        let list = app.view.node(Act::SoundOutput).unwrap();
+        let mut tree = app.ui.a11y_tree().into_iter();
+        let shown = tree.find(|n| n.id == list && n.part.is_none());
+        let shown = shown.and_then(|n| n.value).unwrap();
+        let bare = |t: &str| t.replace(['\u{2068}', '\u{2069}'], "");
+        assert_eq!(bare(&shown.resolve(&tr)), bare(&said), "{lang:?}");
+        shot(&mut app, &format!("ober-ton-automatisch-{}", lang.code()));
+    }
+    let mut app = phone(&world, Lang::De, "sound", 1700.0);
+    shot(&mut app, "ober-ton-automatisch-handy");
 }

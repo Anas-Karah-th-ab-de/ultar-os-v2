@@ -17,8 +17,8 @@ agent.tells.now = الساعة الآن {arg0}. اليوم {arg1}، {arg2} {arg3
 agent.tells.battery = البطارية: {arg0}%
 agent.tells.battery_charging = البطارية: {arg0}%، قيد الشحن
 agent.tells.no_battery = لا توجد بطارية في هذا الجهاز.
-agent.tells.sound = مستوى الصوت: {arg0}%
-agent.tells.sound_muted = الصوت مكتوم (المستوى {arg0}%)
+agent.tells.sound = مستوى الصوت: {arg0}% · الإخراج: {arg1}
+agent.tells.sound_muted = الصوت مكتوم (المستوى {arg0}%) · الإخراج: {arg1}
 agent.tells.apps = التطبيقات المثبتة: {arg0}
 agent.tells.storage = المساحة الحرة:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

@@ -8,9 +8,10 @@
 //! 1.0a“ (Intel): section 3 (registers), 4.4 (CORB/RIRB), 4.5 (streams), 7 (codec verbs).
 //!
 //! The rules that decide something are here, without a device, and tested on the host: the codec
-//! word, the connection lists, which pin plays, where the program and the card are in a ring. The
-//! device itself is in `hda.rs` (registers, command rings, streams) and `codec.rs` (the way from
-//! a converter to a pin). No `unsafe`: every access goes through `ultar-hal-pci`.
+//! word, where the program and the card are in a ring. The ways through the codec – which pin plays,
+//! what a plug in the socket changes – are those of the kernel's driver (`ultar_hda::ways`). The
+//! device itself is in `hda.rs` (registers, command rings, streams) and `codec.rs` (the card with its
+//! codec). No `unsafe`: every access goes through `ultar-hal-pci`.
 
 /// 48 kHz, 16 bit, 2 channels (section 3.7.1).
 pub const FORMAT: u16 = 0x0011;
@@ -29,51 +30,6 @@ pub const AHEAD: u64 = 23_040;
 /// The 32-bit command word: codec, node, verb (section 7.1.2).
 pub fn command(codec: u8, nid: u8, verb: u32) -> u32 {
     (codec as u32 & 0xf) << 28 | (nid as u32) << 20 | (verb & 0xf_ffff)
-}
-
-/// The connection list of a node (section 7.3.3.3): `length` is its parameter 0x0e, `entry(i)` the
-/// answer to "get connection list entry" at index `i`. Ranges are resolved; at most 64 entries.
-pub fn connections(length: u32, mut entry: impl FnMut(u32) -> Option<u32>) -> Vec<u8> {
-    let mut out: Vec<u8> = Vec::new();
-    let long = length & 0x80 != 0;
-    let n = (length & 0x7f) as usize;
-    let per = if long { 2 } else { 4 };
-    let mut i = 0;
-    while i < n && out.len() < 64 {
-        let Some(r) = entry(i as u32) else { break };
-        for k in 0..per.min(n - i) {
-            let e = if long {
-                (r >> (16 * k)) & 0xffff
-            } else {
-                (r >> (8 * k)) & 0xff
-            };
-            let range = e & if long { 0x8000 } else { 0x80 } != 0;
-            let id = (e & if long { 0x7fff } else { 0x7f }) as u8;
-            match out.last().copied() {
-                Some(last) if range && last < id => (last + 1..=id)
-                    .take(64 - out.len())
-                    .for_each(|x| out.push(x)),
-                _ => out.push(id),
-            }
-        }
-        i += per;
-    }
-    out.truncate(64);
-    out
-}
-
-/// Rank of an output pin by its configuration default (section 7.3.3.31): speaker first, then
-/// headphones, line out, anything else; `None` for a pin with nothing connected.
-pub fn output_rank(config: u32) -> Option<u8> {
-    if config >> 30 == 1 {
-        return None;
-    }
-    Some(match (config >> 20) & 0xf {
-        1 => 0,
-        2 => 1,
-        0 => 2,
-        _ => 3,
-    })
 }
 
 /// Size field and entries of a CORB/RIRB size register's capability bits (largest supported).

@@ -2,10 +2,12 @@
 //! same wizard and the same writing engine as the graphical installer.
 mod common;
 use common::*;
+use ultar_installer_ui::assistant::{AssistantSetup, Fit, OfferedPack};
 use ultar_installer_ui::engine::answers::{self, Answers};
 use ultar_installer_ui::engine::{partition_names, read_gpt, write, BlockDevice, FileDevice};
-use ultar_installer_ui::headless::{confirm, HeadlessError, Spec};
-use ultar_installer_ui::wizard::Step;
+use ultar_installer_ui::firstboot_settings::selection_text;
+use ultar_installer_ui::headless::{confirm, walk, HeadlessError, Spec};
+use ultar_installer_ui::wizard::{Step, Wizard};
 use ultar_slots::SlotTable;
 
 /// A strong password made for this test run – no fixed password in the repository.
@@ -147,12 +149,51 @@ fn nothing_is_confirmed_without_the_erase_line_or_against_the_wizards_rules() {
 fn a_laboratory_spec_asks_for_the_device_chip_and_automatic_sign_in() {
     let lab = format!("{}encrypt = labor\nlock = off\n", test_spec());
     let spec = Spec::parse(&lab).unwrap();
-    assert!(spec.encrypt_lab && spec.auto_login);
+    assert!(spec.lab.encrypt && spec.lab.auto_login);
     let plain = Spec::parse(&test_spec()).unwrap();
     assert!(
-        !plain.encrypt_lab && !plain.auto_login,
+        !plain.lab.encrypt && !plain.lab.auto_login,
         "plain data, as before"
     );
     assert!(Spec::parse(&format!("{}encrypt = passphrase\n", test_spec())).is_err());
     assert!(Spec::parse(&format!("{}lock = maybe\n", test_spec())).is_err());
+}
+
+/// OFFEN-PLAN 5.14c: `assistant = stick` takes the pack the wizard preselects, the best one on the
+/// stick that suits the machine; without such a pack nothing is installed, and without the line the
+/// assistant is no part of the installation.
+#[test]
+fn a_spec_takes_the_model_pack_from_the_stick() {
+    let dir = scratch("headless-model");
+    let (source, disk) = (medium(&dir), target(&dir, GIB));
+    let before = sha(&disk);
+    let run = |text: &str, packs: &[(&str, Fit)]| {
+        let packs = packs.iter().map(|(id, fit)| OfferedPack {
+            id: (*id).to_owned(),
+            name: (*id).to_owned(),
+            tier: "standard".to_owned(),
+            size: GIB,
+            fit: *fit,
+        });
+        let mut w = Wizard::new(source.clone(), vec![disk_info(&disk, "Disk")]);
+        w.prefs.assistant = AssistantSetup::new(packs.collect(), 16_384, false);
+        walk(w, &Spec::parse(text).unwrap(), &mut |_| {}).map(|(_, plan)| plan.answers)
+    };
+    let asks = format!("{}assistant = stick\n", test_spec());
+    let too_big = ("gross-1", Fit::Memory(32_768));
+    let two = [
+        ("klein-1", Fit::Fits { best: false }),
+        ("standard-1", Fit::Fits { best: true }),
+        too_big,
+    ];
+    let chosen = selection_text(&run(&asks, &two).unwrap());
+    let models = "[models]\npack = \"standard-1\"\nsource = \"stick\"\nvoice = false\n";
+    assert!(chosen.ends_with(models), "{chosen}");
+    for none in [&[][..], &[too_big][..]] {
+        assert_eq!(run(&asks, none), Err(HeadlessError::NoModel));
+    }
+    let without = selection_text(&run(&test_spec(), &two).unwrap());
+    assert!(!without.contains("assistant") && !without.contains("[models]"));
+    assert!(Spec::parse(&format!("{}assistant = on\n", test_spec())).is_err());
+    assert_eq!(sha(&disk), before, "nothing is written by the question");
 }

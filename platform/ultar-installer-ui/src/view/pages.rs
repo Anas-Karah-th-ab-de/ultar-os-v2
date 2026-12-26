@@ -311,7 +311,6 @@ fn failed(cx: &mut Cx<'_>, card: NodeId, failure: &ultar_bus::Text) -> Result<()
 
 fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::padded())?;
-    let repairs = cx.model.wizard.repairs();
     if let Some(failure) = &cx.model.failure {
         return failed(cx, card, failure);
     }
@@ -335,15 +334,7 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         )?;
     }
     if step == Step::Done {
-        let done = match repairs {
-            true => "installer.repair.done",
-            false => "installer.done",
-        };
-        let bar = InfoBar::new(Tone::Success, k(done));
-        cx.ui.add(card, bar.message(k(&format!("{done}.sub"))))?;
-        let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
-        cx.act(card, restart, Act::Restart)?;
-        return Ok(());
+        return done(cx, card);
     }
     let (done, total) = cx.model.progress;
     let value = if total == 0 {
@@ -356,6 +347,27 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         .add(card, Progress::new(k("installer.progress")).value(value))?;
     cx.view.progress = Some(bar);
     muted(cx.ui, card, k("installer.progress.note"))?;
+    Ok(())
+}
+
+/// The last page: it is done, and the restart.
+fn done(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
+    let w = &cx.model.wizard;
+    let done = match w.repairs() {
+        true => "installer.repair.done",
+        false => "installer.done",
+    };
+    let bar = InfoBar::new(Tone::Success, k(done));
+    cx.ui.add(card, bar.message(k(&format!("{done}.sub"))))?;
+    // (a repair chooses no model: what was chosen when it was installed stays)
+    let assistant = !w.repairs() && w.components.contains(&Component::Assistant);
+    if assistant && w.prefs.assistant.from_stick() {
+        let bar = InfoBar::new(Tone::Info, k("installer.done.stick"))
+            .message(k("installer.done.stick.sub"));
+        cx.ui.add(card, bar)?;
+    }
+    let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
+    cx.act(card, restart, Act::Restart)?;
     Ok(())
 }
 

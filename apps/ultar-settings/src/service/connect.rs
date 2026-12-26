@@ -8,7 +8,7 @@ use super::bus::{call, Retained, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel, Output};
+use ultar_bus::messages::audio::{self, AppVolume, AudioOutcome, AudioReply, InputLevel};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::net::{
     self, Hotspot, Ipv4Config, Ipv4Trial, Ipv6Config, Ipv6State, JoinOutcome, NetOutcome, NetReply,
@@ -140,7 +140,7 @@ pub trait ConnectPort {
     /// A change of the network service.
     fn change_net(&mut self, call: NetCall) -> PortResult<()>;
     /// `audio.outputs`.
-    fn sound_outputs(&mut self) -> PortResult<Vec<Output>>;
+    fn sound_outputs(&mut self) -> PortResult<audio::OutputsReply>;
     /// `audio.inputs`.
     fn microphones(&mut self) -> PortResult<audio::InputsReply>;
     /// A change of the sound service.
@@ -358,8 +358,8 @@ impl ConnectPort for BusConnect {
         net_done(reply)
     }
 
-    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
-        Ok(call(&self.client, &audio::Outputs {}, CALL_TIMEOUT)?.outputs)
+    fn sound_outputs(&mut self) -> PortResult<audio::OutputsReply> {
+        call(&self.client, &audio::Outputs {}, CALL_TIMEOUT)
     }
 
     fn microphones(&mut self) -> PortResult<audio::InputsReply> {
@@ -469,7 +469,7 @@ impl ConnectPort for super::bus::BusStatus {
         self.connect.change_net(call)
     }
 
-    fn sound_outputs(&mut self) -> PortResult<Vec<Output>> {
+    fn sound_outputs(&mut self) -> PortResult<audio::OutputsReply> {
         self.connect.sound_outputs()
     }
 

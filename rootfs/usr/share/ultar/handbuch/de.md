@@ -35,9 +35,9 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
 7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Kennwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
-9. Am Ende das Medium entfernen und „Neu starten“.
+9. Am Ende das Medium entfernen und „Neu starten“. Soll das Modell des Helfers vom Medium kommen, stecke es nach dem Start noch einmal an: Das Modell richtet sich von selbst ein.
 
-Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Bei der Installation gewählt“; du installierst jede von ihrer Seite aus, mit ihren Rechten.
+Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Gewählt“; „Installieren…“ öffnet ihre Seite, dort installierst du sie mit ihren Rechten. Steht „Noch kein Paket“ da, gibt es sie in dieser Quelle noch nicht.
 
 ## first-start · Erster Start, Entsperren und Anmelden
 <!-- such: erster start, anmelden, login, passphrase, entsperren, sperrbildschirm, passwort eingeben, hochfahren, booten -->
@@ -399,6 +399,7 @@ Ohne Kamera sagt die App das und versucht es erneut. Wird die Kamera im Betrieb 
 Der Kalender zeigt den Monat und daneben die Termine des gewählten Tages. „Neuer Termin“ legt einen an: Titel, Beginn und Ende oder ganztägig, Wiederholung, Erinnerung, Ort und Notiz.
 
 - Ein Klick auf einen Termin öffnet ihn; dort bearbeitest oder löschst du ihn. Gelöschtes holt „Rückgängig“ zurück.
+- Einen Tag schreibst du in Ziffern, oder du wählst ihn mit dem Zeichen im Feld aus dem Monat. „Abbrechen“ fragt zuerst, wenn du schon etwas geschrieben hast.
 - Serien: Beim Bearbeiten und Löschen fragt der Kalender, ob du nur diesen Termin meinst oder alle.
 - Erinnerungen kommen als Benachrichtigung, auch wenn der Kalender geschlossen ist.
 - Dateien: „Dateien“ › „Kalenderdatei öffnen …“ liest eine .ics-Datei, zum Beispiel eine Einladung aus einer E-Mail. Du siehst zuerst, was darin steht; in den Kalender kommt es erst mit „Übernehmen“. Einen Termin oder alle sicherst du ebenso als Datei.
