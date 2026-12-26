@@ -11248,6 +11248,7 @@ dependencies = [
 name = "ultar-sheet"
 version = "0.9.10"
 dependencies = [
+ "rustix 1.1.6",
  "spellbook",
  "ultar-bus",
  "ultar-i18n",

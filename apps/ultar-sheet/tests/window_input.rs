@@ -398,6 +398,13 @@ fn big_book() -> Book {
     Book::of(Workbook { sheets: vec![sh] }, None, Format::Xlsx)
 }
 
+/// Computing time of this thread: the work of a picture, without the time that other
+/// programs take the processor away on a busy machine.
+fn cpu_now() -> Duration {
+    let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+    Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+}
+
 #[test]
 fn a_sheet_of_100_000_rows_scrolls_within_its_budget() {
     let d = dirs("perf");
@@ -410,10 +417,11 @@ fn a_sheet_of_100_000_rows_scrolls_within_its_budget() {
         WIDE,
     );
     // best of three sweeps: a busy machine only slows a sweep down, it never speeds one up
-    let mut per_frame = Duration::MAX;
+    // (it does so in computing time as well: shared cores, a cold cache, a lower clock rate)
+    let (mut per_frame, mut passed) = (Duration::MAX, Duration::MAX);
     let mut frames = 0u32;
     for _ in 0..3 {
-        let start = Instant::now();
+        let (start, before) = (Instant::now(), cpu_now());
         frames = 0;
         for top in [0u32, 25_000, 50_000, 75_000, 99_950] {
             a.core.first.0 = top;
@@ -423,9 +431,13 @@ fn a_sheet_of_100_000_rows_scrolls_within_its_budget() {
                 frames += 1;
             }
         }
-        per_frame = per_frame.min(start.elapsed() / frames);
+        per_frame = per_frame.min((cpu_now() - before) / frames);
+        passed = passed.min(start.elapsed() / frames);
     }
-    println!("100k rows: {frames} frames, {per_frame:?} per frame (debug build, best of 3)");
+    println!(
+        "100k rows: {frames} frames, {per_frame:?} of computing per frame, {passed:?} on the \
+         clock (debug build, best of 3)"
+    );
     // 100 ms per frame in a debug build; the release build is several times faster
     assert!(
         per_frame < Duration::from_millis(100),
