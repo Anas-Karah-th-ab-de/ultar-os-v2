@@ -1,23 +1,26 @@
 # VPN am Gerät (8.5): ein voller WireGuard-Tunnel des Dienstes, in den Einstellungen aus einer Datei angelegt. Die Gegenstelle ist das Programm
-# vpnprobe auf dem Gerät selbst (127.0.0.1, UDP 51821): Es beantwortet den Handschlag und schickt jedes Datagramm zurück, das aus dem Tunnel kommt.
-# Von 93.184.216.34:7 antwortet sonst niemand; eine Antwort kam also durch den Tunnel. Die Schlüssel stehen im Programm und gelten nur für diese Probe.
-# Vorher vpnprobe (statisch: cargo build -p ultar-vpnd --example vpnprobe) nach /data/ultar/entwickler-heim. Die Fernsitzung aus demselben Haus
-# bleibt offen, das eigene Netz lässt die Sperre durch. Nicht dabei: ein Betreiber im Internet.
-== vor Programm an seinen Platz, Gegenstelle starten, Datei des Tunnels in „Dokumente“
+# vpnprobe auf dem Gerät selbst, unter seiner eigenen Adresse im Haus (UDP 51821): Es beantwortet den Handschlag und schickt jedes Datagramm zurück,
+# das aus dem Tunnel kommt. Von 93.184.216.34:7 antwortet sonst niemand; eine Antwort kam also durch den Tunnel. Die Schlüssel stehen im Programm und
+# gelten nur für diese Probe. Vorher vpnprobe (statisch: cargo build -p ultar-vpnd --example vpnprobe) nach /data/ultar/entwickler-heim. Die Fernsitzung
+# aus demselben Haus bleibt offen, das eigene Netz lässt die Sperre durch. Nicht dabei: ein Betreiber im Internet.
+== vor Alte Probe weg, Programm an seinen Platz, Gegenstelle starten, Datei des Tunnels in „Dokumente“
 anmelden
+app settings settings://network/vpn
+warte Aus einer Datei :: 40
+wenn =Entfernen :: klick =Entfernen
+wenn Tunnel entfernen? :: klick =Entfernen #-1
+warte Kein Tunnel gespeichert :: 20
 root! mkdir -p /data/geraet && cp /data/ultar/entwickler-heim/vpnprobe /data/geraet/ && chmod 755 /data/geraet/vpnprobe
-root! P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; setsid $P/vpnprobe server 51821 > $P/vpnfern.log 2>&1 < /dev/null & sleep 1; grep "server on 51821" /data/geraet/vpnfern.log
-root! D=/data/ultar/areas/documents; rm -f $D/probe-tunnel.conf; /data/geraet/vpnprobe conf 127.0.0.1 51821 > $D/probe.conf && chown $(stat -c %u:%g $D) $D/probe.conf && chmod 660 $D/probe.conf
+root! printf '%s\n' 'P=/data/geraet; for p in /proc/[0-9]*; do case "$(tr "\0" " " < $p/cmdline 2>/dev/null)" in "$P/vpnprobe server "*) kill ${p#/proc/} ;; esac; done' '[ "$1" = an ] || exit 0' 'setsid $P/vpnprobe server 51821 $2 > $P/vpnfern.log 2>&1 < /dev/null & sleep 1; grep "server on" $P/vpnfern.log' > /data/geraet/vpnfern.sh
+merke ip address=(\d+\.\d+\.\d+\.\d+)/ :: grep -h ^address= /sys/class/net/eth*/ultar_ipv4
+root! sh /data/geraet/vpnfern.sh an {ip}
+root! D=/data/ultar/areas/documents; /data/geraet/vpnprobe conf {ip} 51821 > $D/probe.conf && chown $(stat -c %u:%g $D) $D/probe.conf && chmod 660 $D/probe.conf
 root? ^aus$ :: head -1 /sys/kernel/ultar/vpn
 root? TUNNEL: schweigt :: /data/geraet/vpnprobe ask 93.184.216.34:7
 == anlegen Aus einer Datei: der Tunnel steht da, noch aus
 anmelden
 app settings settings://network/vpn
-warte Aus einer Datei :: 40
-# (von einem abgebrochenen Durchgang)
-wenn =Entfernen :: klick =Entfernen
-wenn Tunnel entfernen? :: klick =Entfernen #-1
-warte Kein Tunnel gespeichert :: 20
+warte Kein Tunnel gespeichert :: 40
 foto leer
 klick =Aus einer Datei
 warte =Auswählen :: 30
@@ -27,7 +30,7 @@ klick probe.conf
 klick =Auswählen #-1
 warte Alles geht durch den Tunnel :: 30
 da probe
-da 127.0.0.1:51821
+da :51821
 foto gespeichert
 == an Einschalten: verbunden, die Antwort kommt durch den Tunnel, am Tunnel vorbei geht nichts
 anmelden
@@ -37,18 +40,19 @@ warte Alles geht durch den Tunnel :: 40
 klick =Entfernen @-85,0
 warte Verbunden über :: 40
 foto verbunden
-root? ^nur 127.0.0.1 51821 :: cat /sys/kernel/ultar/vpn
+root? ^nur \d+\.\d+\.\d+\.\d+ 51821 :: cat /sys/kernel/ultar/vpn
 root? TUNNEL: antwortet :: /data/geraet/vpnprobe ask 93.184.216.34:7
 # ohne Tunnel erreicht das Gerät diese Seite; durch ihn antwortet dort niemand auf TCP
 root? ^GESCHLOSSEN$ :: busybox wget -q -T 4 -O /dev/null http://1.1.1.1/ && echo OFFEN || echo GESCHLOSSEN
 == sturz Der Netzdienst, der den Tunnel führt, stürzt ab: die Sperre hält, danach trägt der Tunnel wieder
 root? ^(TUNNEL: gesperrt|TUNNEL: antwortet)$ :: for p in /proc/[0-9]*; do read -r n < $p/comm 2>/dev/null; [ "$n" = ultar-netd ] && kill -9 ${p#/proc/}; done; /data/geraet/vpnprobe ask 93.184.216.34:7
-root? ^nur 127.0.0.1 51821 :: cat /sys/kernel/ultar/vpn
-root? TUNNEL: antwortet :: for i in $(seq 12); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
+root? ^nur \d+\.\d+\.\d+\.\d+ 51821 :: sleep 3; cat /sys/kernel/ultar/vpn
+root? TUNNEL: antwortet :: for i in $(seq 5); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
 == riss Die Gegenstelle fällt aus: nichts geht am Tunnel vorbei; kommt sie wieder, trägt er wieder
-root? ^STILL$ :: P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; sleep 2; busybox wget -q -T 4 -O /dev/null http://1.1.1.1/ && echo OFFEN || echo STILL
-root! P=/data/geraet; setsid $P/vpnprobe server 51821 > $P/vpnfern.log 2>&1 < /dev/null & sleep 1; grep "server on 51821" /data/geraet/vpnfern.log
-root? TUNNEL: antwortet :: for i in $(seq 20); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
+root? ^STILL$ :: sh /data/geraet/vpnfern.sh aus; sleep 2; busybox wget -q -T 4 -O /dev/null http://1.1.1.1/ && echo OFFEN || echo STILL
+merke ip address=(\d+\.\d+\.\d+\.\d+)/ :: grep -h ^address= /sys/class/net/eth*/ultar_ipv4
+root! sh /data/geraet/vpnfern.sh an {ip}
+root? TUNNEL: antwortet :: for i in $(seq 8); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
 == aus Ausschalten, entfernen, aufräumen: alles geht wieder seinen Weg
 anmelden
 app settings settings://network/vpn
@@ -62,4 +66,4 @@ warte Tunnel entfernen? :: 20
 klick =Entfernen #-1
 warte Kein Tunnel gespeichert :: 20
 foto entfernt
-root P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; rm -f $P/vpnprobe $P/vpnfern.log /data/ultar/areas/documents/probe.conf /data/ultar/entwickler-heim/vpnprobe
+root sh /data/geraet/vpnfern.sh aus; rm -f /data/geraet/vpnprobe /data/geraet/vpnfern.sh /data/geraet/vpnfern.log /data/ultar/areas/documents/probe.conf /data/ultar/entwickler-heim/vpnprobe
