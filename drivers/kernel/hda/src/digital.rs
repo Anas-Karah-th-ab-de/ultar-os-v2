@@ -21,7 +21,9 @@ const INTEL: u32 = 0x8086;
 const INTEL_NODE: u8 = 2;
 const INTEL_GET: u32 = 0xf_8100;
 const INTEL_SET: u32 = 0x7_8100;
-const INTEL_ALL_PLUGS: u32 = 1 << 1;
+/// Bit 0: every plug and converter is there, not only the first; bit 1: DisplayPort 1.2. (Until
+/// 26.12.2026 only bit 1 was set: the G1 showed one plug of nine, and its monitor had no node.)
+const INTEL_ALL: u32 = 0b11;
 
 /// Node kinds (parameter 9, bits 20 to 23) and the bit of a digital one.
 const CONVERTER: u32 = 0;
@@ -77,9 +79,9 @@ pub fn wake(c: &mut impl Codec) {
     }
     if let Some(now) = c
         .ask(INTEL_NODE, INTEL_GET)
-        .filter(|v| v & INTEL_ALL_PLUGS == 0)
+        .filter(|v| v & INTEL_ALL != INTEL_ALL)
     {
-        c.ask(INTEL_NODE, INTEL_SET | (now | INTEL_ALL_PLUGS) & 0xff);
+        c.ask(INTEL_NODE, INTEL_SET | (now | INTEL_ALL) & 0xff);
     }
 }
 
