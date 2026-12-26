@@ -120,5 +120,17 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     for (n, profile) in vpn.profiles.iter().enumerate() {
         tunnel(cx, card, n, (&vpn, profile))?;
     }
-    Ok(())
+    shut_off(cx, content, &vpn)
+}
+
+/// A tunnel for everything that could not start lets nothing out until it is switched off: without this
+/// the device just has no internet.
+fn shut_off(cx: &mut Cx<'_>, content: NodeId, vpn: &VpnState) -> Result<(), UiError> {
+    let full = |p: &&VpnProfile| p.full_tunnel && vpn.active.as_ref() == Some(&p.name);
+    if vpn.status != VpnStatus::Failed || !vpn.profiles.iter().any(|p| full(&p)) {
+        return Ok(());
+    }
+    let bar = InfoBar::new(Tone::Warning, k("app.settings.net.vpn.shut"));
+    let bar = bar.message(k("app.settings.net.vpn.shut.text"));
+    cx.ui.add(content, bar).map(|_| ())
 }
