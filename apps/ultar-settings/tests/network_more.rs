@@ -207,6 +207,36 @@ fn without_rules_in_the_service_the_page_offers_none() {
     assert!(app.view.node(net(NetAct::AppNetworks(0))).is_none());
 }
 
+/// Draft board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
+/// what the arrow opens is the arrow's name.
+#[test]
+fn the_way_to_a_page_says_how_things_stand() {
+    for lang in LANGS {
+        let world = world();
+        world.borrow_mut().system.connect.rules.net.vpn = Some(vpn(&[]));
+        let ways = [
+            (SubPage::NetRules, "app.settings.net.rules.none"),
+            (SubPage::NetVpn, "app.settings.net.vpn.none"),
+        ];
+        for mut app in [
+            tall(&world, lang, "network", 1500.0),
+            phone(&world, lang, "network", 2600.0),
+        ] {
+            for (page, state) in ways {
+                let state = word(&app, state);
+                let said = places(&mut app, &state);
+                let arrow = place_of(&mut app, Act::OpenPage(page));
+                let line = said.iter().find(|at| in_line(**at, arrow));
+                assert!(line.is_some(), "{lang:?}: {state} {said:?}, {arrow:?}");
+            }
+        }
+    }
+    // too long for a phone in one line: it goes on in a second one
+    let mut app = phone(&world(), Lang::De, "network", 2600.0);
+    let none = word(&app, "app.settings.net.rules.none");
+    assert!(places(&mut app, &none)[0].h > 30.0);
+}
+
 fn app_rule(world: &Shared) -> Option<AppNetworks> {
     let rules = &world.borrow().system.connect.rules.net;
     let own = rules.apps.as_ref().expect("rules").rules.first().cloned();
