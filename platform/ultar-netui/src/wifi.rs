@@ -19,6 +19,8 @@ pub struct Wifi {
     pub link: Option<WifiLink>,
     /// The access points of the last `net.networks` (`None`: not asked yet or no answer).
     pub networks: Option<Vec<NetworkInfo>>,
+    /// A new list is asked for ([`Wifi::ask_again`]); the last one is shown until it is there.
+    pub again: bool,
     /// The saved networks (`net.known`), at most [`MAX_KNOWN`].
     pub known: Vec<String>,
     /// The saved networks with their choices (`net.saved`; empty: not asked, or a service
@@ -35,6 +37,18 @@ impl Wifi {
     pub fn set_networks(&mut self, mut networks: Vec<NetworkInfo>) {
         networks.truncate(MAX_NETWORKS * 4);
         self.networks = Some(networks);
+        self.again = false;
+    }
+
+    /// A new list is wanted, after a change to the network `connected` now. The rows stay until it
+    /// is there – a page that emptied itself for the seconds of a search moved the saved networks
+    /// below it up and down – and each says at once whether it is connected and saved.
+    pub fn ask_again(&mut self, connected: Option<&str>) {
+        for n in self.networks.iter_mut().flatten() {
+            n.connected = connected == Some(n.ssid.as_str());
+            n.known = self.known.contains(&n.ssid);
+        }
+        self.again = self.networks.is_some();
     }
 
     /// Keeps the saved networks, at most [`MAX_KNOWN`].
