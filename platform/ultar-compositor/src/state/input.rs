@@ -501,7 +501,18 @@ impl State {
         }
     }
 
+    /// A window may have opened or gone under the resting pointer: who is there now hears of the
+    /// pointer before a button or the wheel. Toolkits drop a press on a surface the pointer never
+    /// entered (the first click on a new window was lost).
+    fn meet_pointer(&mut self) {
+        let hit = self.hit_test(self.pointer.x, self.pointer.y);
+        if self.pointer.focus != hit.map(|(key, part, _)| PointerFocus { key, part }) {
+            self.update_hover();
+        }
+    }
+
     fn press(&mut self, code: u16) {
+        self.meet_pointer();
         let hit = self.hit_test(self.pointer.x, self.pointer.y);
         self.shell_press(hit.map(|h| h.0));
         let Some((key, part, _)) = hit else {
@@ -554,6 +565,9 @@ impl State {
     }
 
     pub(super) fn scroll(&mut self, dx: f64, dy: f64) {
+        if self.pointer.grab.is_none() {
+            self.meet_pointer();
+        }
         let target = match self.pointer.grab {
             Some(PointerGrab::Implicit(k)) => Some(k),
             _ => self
