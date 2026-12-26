@@ -20,6 +20,7 @@ fn shares(b: &Device) {
 }
 
 /// What `a` sees of the device `desk`.
+#[track_caller]
 fn sees(a: &Device, desk: &str) -> Vec<String> {
     let look = PeerBrowse {
         device: desk.to_owned(),
@@ -52,6 +53,10 @@ fn a_device_that_is_paired_again_sees_nothing_of_what_it_had() {
     for side in ["here", "there"] {
         unpair(if side == "here" { &b } else { &a });
         assert!(nothing_shared(&b), "unpaired {side}: the share goes on");
+        // (both know it before they are paired again)
+        for device in [&a, &b] {
+            device.peer(|p| !p.paired);
+        }
         assert_eq!(pair(&a, &b, "Desk"), desk, "the same device");
         assert!(sees(&a, &desk).is_empty(), "unpaired {side}");
         shares(&b);

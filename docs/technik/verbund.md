@@ -28,6 +28,7 @@ Geräte derselben Person arbeiten zusammen: Dateien senden, Zwischenablage teile
 | Wechsel der Beglaubigung | vorgezeigt wird, was jetzt in ihrer Datei steht: beim Koppeln und bei jedem neuen Kanal, sonst alle 2 s nachgesehen; wechselt sie, enden die übrigen Kanäle |
 | Rechenaufgaben | nur Programme aus einem festen Ordner, in einer Zelle; ab Werk aus |
 | Kopplung aufheben | jedes Gerät sagt bei der Begrüßung, ob es mit dem anderen gekoppelt ist (`paired`). Hebt die Person sie auf, zeigt das andere Gerät „Abgewiesen“ mit dem Grund und „Erneut koppeln“, auch wenn es erst später wieder da ist; bis dahin geht nichts mehr hin und her |
+| Freigaben an ein Gerät | enden mit der Kopplung, gleich auf welcher Seite sie aufgehoben oder ob neu gekoppelt wurde, und für jede Person dieses Rechners. Der Verbund sagt es dem Starter, der die Freigaben führt (`launcher.peer_gone`, Bus-Regel nur für den Verbund). Bis der sie ausgetragen hat, bleibt das Gerät in `peers.ended` stehen, auch über einen Neustart. Neu gekoppelt zeigt es sich erst danach als gekoppelt und beginnt ohne Freigaben |
 
 ## Fremde und verschwundene Geräte
 
