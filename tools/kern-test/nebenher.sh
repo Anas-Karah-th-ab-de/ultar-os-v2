@@ -40,7 +40,9 @@ lauf "slow stick" stick PAUSE="$PAUSE" STEHT="/bin/grossdatei sperre /media/usb1
   NEBENBEI="device_add usb-redir,bus=x1.0,chardev=stumm" \
   QARGS="-device qemu-xhci,id=x1 -drive file=$W/stick.img,if=none,id=c,$SLOW -device usb-storage,bus=x1.0,drive=c -chardev socket,id=stumm,path=$W/stumm
     -device qemu-xhci,id=x2 -device usb-kbd,bus=x2.0 -netdev user,id=n -device usb-net,bus=x2.0,netdev=n"
-if sed '/GROSSDATEI: GEWARTET/,$d' "$W/stick.gast" | grep -aq "device attached (Tastatur"; then
+# (not `sed | grep -q`: grep ends at its find, sed then fails to write the rest, and `pipefail` makes that a no)
+sed '/GROSSDATEI: GEWARTET/,$d' "$W/stick.gast" > "$W/stick.bis"
+if grep -aq "device attached (Tastatur" "$W/stick.bis"; then
   echo "ok    slow stick: a keyboard that answers nothing was set up while the file was being stored"
 else echo "FAIL  slow stick: a keyboard that answers nothing was set up while the file was being stored"; fail=1; fi
 lauf "two threads" faeden SMP=2 STEHT="/bin/grossdatei aufrufen /data" DANACH="/bin/grossdatei rechnen /data" \

@@ -92,6 +92,6 @@ for k in fat exfat ext4; do
   [ "$n" -ge $least ] && [ "$half" = 0 ] && echo "ok    $k: $n renamed files, every one whole" || { echo "FAIL  $k: $half of $n renamed files are not whole"; ls -la "$T/m"; fail=1; }
   umount "$T/m"
 done
-if cat "$LOG.1" "$LOG.2" "$LOG.3" | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  kernel panic"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG.1" "$LOG.2" "$LOG.3"; then echo "FAIL  kernel panic"; fail=1; fi
 [ $fail = 0 ] && echo "STICK-SCHREIBEN: ALLES OK" || echo "STICK-SCHREIBEN: FEHLER (logs: $LOG.1 .2 .3)"
 exit $fail

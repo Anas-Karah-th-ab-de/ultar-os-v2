@@ -70,6 +70,6 @@ for n in 1 2; do
   if awk "BEGIN { exit !(\"$f\" != \"\" && $f + 0 >= 1.9 && $f + 0 < 2.5) }"; then echo "ok    start $n: $f flushes per new file with fsync"
   else echo "FAIL  start $n: ${f:-no} flushes per new file with fsync (two: before and after the commit block)"; fail=1; fi
 done
-cat "$W/log1" "$W/log2" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+grep -aqiE "kernel panic|PANIK" "$W/log1" "$W/log2" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || exit 1
 echo "ok    STROMAUSFALL: every sector of /data readable after every cut, started again and written (QEMU, NVMe with write cache)"

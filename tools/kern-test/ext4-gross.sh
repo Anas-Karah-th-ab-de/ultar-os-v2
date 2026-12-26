@@ -176,6 +176,6 @@ grep -q "Size: $GROWN" "$LOGS/stat" && grep -q "Flags: 0x0" "$LOGS/stat" || { ec
 places_ext3
 step 15 "/bin/busybox sh -c '/bin/grossdatei verify-append /data && /bin/grossdatei luecken /data && rm /data/gross && /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "holes and readers on an ext3"
 whole "holes and removed files"
-cat "$LOGS"/[1-9] "$LOGS"/1[0-5] "$LOGS"/1[89] "$LOGS"/20 | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+grep -aqiE "kernel panic|PANIK" "$LOGS"/[1-9] "$LOGS"/1[0-5] "$LOGS"/1[89] "$LOGS"/20 && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
 echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; mapped private while free memory lies in pieces, its pages in memory once; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; a file of 150 MiB that got its place without being written; all of it on an ext3 too; e2fsck clean; onto 76 small groups $CALLS searches for free blocks looked at $BITMAPS bitmaps)"

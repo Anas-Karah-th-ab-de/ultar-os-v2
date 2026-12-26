@@ -29,7 +29,7 @@ run "$L2" "/bin/busybox sh -c '/bin/fdtest zeit-pruefen /data; /bin/ext4test ver
 grep -aq "EXT4TEST: ALLES OK" "$L2" || { echo "FAIL  EXT4TEST (verify after the hard stop)"; grep -a "FEHLER\|ok  " "$L2" | tail -6; fail=1; }
 # the times files and a folder were given (utimensat): to the nanosecond after the restart, and as Linux' tools read them
 grep -aq "FDTEST: ALLES OK" "$L2" && grep -aq "^ZEIT 1299215168 1299215167.890123457 1299215167" "$L2" || { echo "FAIL  EXT4TEST (times after the hard stop)"; grep -a "ZEIT\|FEHLER" "$L1" "$L2" | head -6; fail=1; }
-cat "$L1" "$L2" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+grep -aqiE "kernel panic|PANIK" "$L1" "$L2" && { echo "FAIL  kernel panic"; fail=1; }
 dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
 e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the hard stop"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
