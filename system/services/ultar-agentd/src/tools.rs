@@ -326,7 +326,9 @@ pub fn reach(limits: &Limits) -> Reach {
 /// [`reach`] in words, for the model.
 pub fn reach_told(limits: &Limits) -> String {
     let ids = |open: bool| -> String {
-        let kept = Area::ALL.into_iter().filter(|a| limits.off.contains(a) != open);
+        let kept = Area::ALL
+            .into_iter()
+            .filter(|a| limits.off.contains(a) != open);
         kept.map(Area::id).collect::<Vec<_>>().join(", ")
     };
     let acts = if limits.read_only {

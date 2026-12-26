@@ -16,7 +16,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
 | Rechte und Zellen | `isolation/` | 20 Rechte-Bits, Namensräume, Systemaufruf-Filter |
-| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`), was hinter einem Namen steht, auch darüber hinaus (`ext4/names.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
 | Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
 | Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
@@ -57,8 +57,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 
 - `fork` teilt die Seiten; kopiert wird erst beim Schreiben (`paging/cow.rs`).
 - Speicher ohne Schreibrecht (`mmap` mit `PROT_NONE` oder `PROT_READ`) ist auch beim ersten Zugriff nicht beschreibbar. Die Schutzseite unter jedem
-  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). `madvise` nimmt nur einen Rat an, den der Kern befolgt, sonst `EINVAL`.
-  Prüfung: `stapeltest`.
+  Fadenstapel hält einen Überlauf deshalb auf (seit 25.12.2026, N-150). Dasselbe gilt für private Abbildungen von Dateien: Kleine blieben bis
+  dahin auch ohne Schreibrecht beschreibbar, der Code einer kleinen Bibliothek war so schreibbar und ausführbar zugleich. `madvise` nimmt nur
+  einen Rat an, den der Kern befolgt, sonst `EINVAL`. Prüfung: `stapeltest`, `winetest`.
 - `cpu.weight` teilt die Rechenzeit unter Gruppen, die gleichzeitig rechnen wollen, `cpu.max` begrenzt sie. Untergruppen teilen auch
   unter einer gemeinsamen Höchstzeit nach Gewicht, nicht nach Zahl ihrer Prozesse (`groups/share.rs`).
 - `memory.max` ist die feste Grenze. Ab `memory.high` bremst der Kern ein Programm; vorher holt er sich Zwischenspeicher zurück.
@@ -74,13 +75,14 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Auf ext3 und FAT werden Nullen geschrieben. Eine Datei, die ganz im
   Speicher liegt (unter 64 bis 256 MiB, je nach Gerät), bekommt ihren Platz erst beim Speichern; vorher wird nur geprüft, ob er da ist.
   Prüfung: `platztest` in `ext4-gross.sh`.
-- **Feste Adressen ab 4 GiB** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): Unter 16 TiB liegt in der Sicht, die alle
-  Programme teilen, der Speicher der Maschine. Besteht ein Programm dort auf einer Adresse (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist
-  selbst dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon
-  abgebildet hat. Das verlangen 64-Bit-Programme für Windows, meist `0x140000000`. Alle anderen behalten die gemeinsame Sicht und ihre
-  Zufallsadressen. Es geht nur, solange das Programm einen einzigen Faden hat; danach antwortet der Kern wie zuvor mit `ENOMEM`. Umgeschaltet
-  wird je Systemaufruf, mit PCID, wo der Prozessor es hat. `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`,
-  `winetest`.
+- **Feste Adressen** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): In der Sicht, die alle Programme teilen, liegt unter
+  16 TiB der Speicher der Maschine. Frei sind dort nur Fenster unter 2 GiB, und auch die nicht immer: eines belegt manche Firmware, eines öffnet
+  erst ab 4 GiB Speicher. Besteht ein Programm auf einer Adresse, die es so nicht gibt (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist selbst
+  dorthin gebunden), bekommt es in dem Augenblick eine eigene Benutzer-Sicht, wie sie KPTI jedem gibt, mit allem, was es schon abgebildet hat.
+  Das tun Wine (`0x10000`, `0x7ffe0000`, für die meisten 64-Bit-Programme `0x140000000`) und auf kleinen Maschinen die Android-Laufzeit. Alle
+  anderen behalten die gemeinsame Sicht und ihre Zufallsadressen. Es geht nur, solange sonst niemand in dem Adressraum arbeitet, also kein
+  zweiter Faden läuft; danach lehnt der Kern ab wie zuvor. Umgeschaltet wird je Systemaufruf, mit PCID, wo der Prozessor es hat.
+  `/proc/ultar/kpti` nennt die Zahl der eigenen Sichten. Prüfung: `vorlader`, `winetest`.
 - **Programmgrenze** (`brk`): Eine Abbildung, die ein Programm im noch freien Raum darüber verlangt, bekommt es, und die Grenze wächst nur bis
   dorthin (seit 25.12.2026; davor wuchs sie darüber hinweg). Prüfung: `winetest`.
 - **Private Abbildungen einer Datei** (`shm.rs`, `lend` und `copy`), mit denen sich jedes Programm und jede Bibliothek lädt: Wird nur gelesen,
@@ -95,11 +97,19 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
   sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
   nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+- **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
+  mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
+  heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
 - **Gebrauchte Platten:** Wohin niemand geschrieben hat, stehen dort alte Bytes, und hinter den Prüfsummen von `/data` sind sie nicht
   lesbar. Der Kern liest deshalb nichts, was nie geschrieben wurde: Ein Block der Inode-Tabelle ohne benutzten Inode beginnt mit Nullen
   (`ext4/inodes.rs`, N-157, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist
   bei der Suche nach einem freien Platz ein Block nicht lesbar, meldet der Kern ihn einmal und nimmt die nächste Gruppe. Prüfung: Tor
   GEBRAUCHT, `tools/fuzz/kern` (dort beginnt fast jede Schreibprüfung auf einer gebrauchten Platte).
+- **Namen im Speicher:** Welche Datei hinter einem Namen steht, oder dass es ihn nicht gibt, weiß der Kern für höchstens 4096 Namen je
+  Dateisystem (`ext4/names.rs`, seit 25.12.2026). Er vergisst sie alle, wenn eine Änderung zurückgenommen wird, das Journal ausfällt oder
+  nachgeholt wird, jemand am Dateisystem vorbei schreibt oder der Maschine der Speicher ausgeht. Ein neuer oder gelöschter Name liest von
+  der Platte nur den Block des Ordners, den er ändert (davor alle). 17 000 kleine Dateien packt der Kern damit in 55 s statt 199 s aus
+  (QEMU/KVM, 25.12.2026, abwechselnd unter gleicher Last). Prüfung: `fdtest namen` (Tor GROSSDATEI), `tools/fuzz/kern`.
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
@@ -210,6 +220,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
+| Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 
 ## Grenzen
@@ -221,7 +232,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 
 | Bekannte Lücke | Nummer |
 |---|---|
-| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 | Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |

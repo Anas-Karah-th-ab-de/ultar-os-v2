@@ -243,6 +243,7 @@ store.error.component.no-confirmation = Die Bestätigung konnte nicht erfragt we
 store.error.component.kept = Der Linux-Bereich wurde nicht ersetzt: Er enthält Programme, die du installiert hast, oder einen Teil, den diese Komponente nicht hat. Entferne diese Programme zuerst.
 store.error.component.damaged = Das System hat die Komponente als beschädigt erkannt, gelöscht und nicht installiert.
 store.error.component.no-space = Nicht genug freier Speicher für den Linux-Bereich. Es wurde nichts installiert.
+store.error.component.not-written = Das Gerät konnte die Komponente nicht auf seinen Speicher schreiben. Es wurde nichts installiert; der Download bleibt für den nächsten Versuch erhalten, Einzelheiten stehen im Systemprotokoll.
 store.error.component.not-accepted = Das System hat die Komponente nicht angenommen (Herausgeber nicht im Gerät hinterlegt oder für einen anderen Gerätetyp gebaut).
 store.error.component.failed = Die Installation ist im System fehlgeschlagen. Es wurde nichts geändert; Einzelheiten stehen im Systemprotokoll.
 

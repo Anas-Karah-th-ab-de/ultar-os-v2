@@ -113,13 +113,16 @@ impl Ext4 {
 
     /// A new entry in the folder `dino`: its number, kind and name.
     pub(super) fn dir_add(&self, dino: u64, name: &str, ino: u64, ftype: u8) -> WResult<()> {
+        self.name_unknown(dino, name);
         self.put_entry(dino, name, ino, ftype)?;
+        self.name_is(dino, name, Some(ino));
         self.names_changed(dino);
         Ok(())
     }
 
     /// Takes the entry `name` out of the folder `dino`; its inode number.
     pub(super) fn dir_remove(&self, dino: u64, name: &str) -> WResult<u64> {
+        self.name_unknown(dino, name);
         let ino = self.take_entry(dino, name)?;
         self.names_changed(dino);
         Ok(ino)

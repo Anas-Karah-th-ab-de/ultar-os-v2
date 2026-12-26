@@ -58,7 +58,6 @@ tasks.perf.core = {number}: {value}
 tasks.perf.gpu_memory = {size} in the graphics buffers of the programs
 tasks.perf.network_of = Network {name}
 tasks.perf.received_sent = Received {first} (above) · sent {second} (below)
-tasks.perf.disk = Disk {name}
 tasks.perf.busy = {value} busy
 tasks.perf.read_written = Read {first} (above) · written {second} (below)
 tasks.perf.storage_of = Storage: {name}

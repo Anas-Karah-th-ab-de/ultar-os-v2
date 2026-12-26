@@ -58,4 +58,11 @@ given "a language without a country" fa /usr/bin:/bin "$none -X -Duser.locale=fa
 given "no language set" C.UTF-8 /usr/bin:/bin "$none $app"
 given "a language that is none" 'de_DE x' /usr/bin:/bin "$none $app"
 given "on the Ultar kernel the heap fits the room" ar_SY.UTF-8 "$T/bin:/usr/bin:/bin" "$none -X -Duser.locale=ar-SY -X -Xmx64m $app"
+# ART ends without its folder in the app's cache, which the launcher names and nobody has made yet (OFFEN-PLAN 2.23)
+printf '#!/bin/sh\nls -d "$XDG_CACHE_HOME"/art/*\n' >"$T/bin/atl"
+got=$(env -i HOME="$T/home" XDG_CACHE_HOME="$T/home/new/.cache" PATH=/usr/bin:/bin sh "$T/run" org.x org/x/Main 2>&1) || got="status $?: $got"
+case "$got" in
+  "$T/home/new/.cache/art/x86_64" | "$T/home/new/.cache/art/arm64") echo "  ok   start program: ART's folder in an empty cache" ;;
+  *) echo "  FAIL start program: ART's folder in an empty cache: $got"; FAILS=$((FAILS + 1)) ;;
+esac
 [ "$FAILS" = 0 ] && echo "ART-SELBSTTEST: ALLES OK" || { echo "ART-SELBSTTEST: $FAILS FEHLER"; exit 1; }

@@ -7,6 +7,7 @@
 #                                      (tools/geraet-oberflaeche/proben/dateien; FILM_MB=120 for films of 360 MB; 36 by default: two parts)
 #   sh geraet-dateien.sh pruefen [number …]   every line begins with "OK", the last one is "GERAET-DATEIEN: ALLES OK"; "--": not
 #                                      done yet. With numbers only those
+#   sh geraet-dateien.sh entpackt <folder> [seconds]   waits until 9.8a, 9.8b have unpacked everything there
 #   sh geraet-dateien.sh platten <directory of the program platten>   a fingerprint of how every disk is divided (reads only)
 #   sh geraet-dateien.sh stick <what>  the one partition of the test stick that may be lost, see below
 #   sh geraet-dateien.sh weg           takes the folder "Dateiprobe" away again
@@ -101,6 +102,16 @@ p98b() {
   fi
   speicher 9.8b
 }
+# <folder> [seconds]: waits until everything is unpacked there (the notice is gone after four seconds); "gross": the one of 9.8a
+entpackt() {
+  wo=$D/4-Packen/$1/Reise soll=$(groesse $D/4-Packen/Reise) i=0
+  [ "$1" != gross ] || { wo=$D/3-Rar/gross soll="1 Dateien, 270532608 Bytes"; }
+  until [ -d "$wo" ] && [ "$(groesse "$wo")" = "$soll" ]; do
+    i=$((i + 1)); [ $i -lt "${2:-100}" ] || { nein "$1: $(groesse "$wo" 2> /dev/null) statt $soll"; return; }; sleep 1
+  done
+  sleep 3; ok "$1 ist entpackt, nach etwa $i s"
+}
+groesse() { find "$1" -type f -exec stat -c %s {} + | awk '{ s += $1 } END { print NR " Dateien, " s + 0 " Bytes" }'; }
 speicher() { # <number>: what the cell of Files took at most (its window is still open)
   g=$(find /sys/fs/cgroup -type d 2> /dev/null | grep -E '/(files|app-files)$' | head -n 1)
   if [ -n "$g" ]; then
@@ -219,11 +230,12 @@ pruefen)
   done
   [ $rot = 0 ] || { echo "GERAET-DATEIEN: FEHLER"; exit 1; }
   [ $offen = 0 ] && echo "GERAET-DATEIEN: ALLES OK" || echo "GERAET-DATEIEN: $offen Schritte noch offen, sonst OK" ;;
+entpackt) entpackt "$2" "${3:-}" ;;
 platten) platten "${2:-.}" ;;
 stick) shift; stick "$@" ;;
 weg)
   rm -rf $D /data/geraet-dateien.brief
   usettings reset search.file_places; echo "weg: $D"
   [ ! -r $W/wer ] || stick_zurueck ;;
-*) sed -n '2,15p' "$0"; exit 2 ;;
+*) sed -n '2,16p' "$0"; exit 2 ;;
 esac

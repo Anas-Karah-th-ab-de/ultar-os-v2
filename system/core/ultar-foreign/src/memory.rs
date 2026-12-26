@@ -17,6 +17,11 @@ pub const ROOM: &str = "proc/ultar_low_mb";
 /// From here on an app gets the usual heap (the number in `ultar-apk-run`).
 const USUAL_FROM_MB: u64 = 1024;
 
+/// The most memory of an Android app's cell, in MiB. The runtime, the toolkit and their libraries
+/// take 870 MiB before the app's first line, and GTK's picture readers start only while 200 MiB
+/// are free: with the 1024 MiB of other programs an app got none of its pictures and ended.
+pub const APP_MB: i64 = 2048;
+
 /// Whether Android apps get only the small heap on this device (`room`: [`ROOM`]).
 pub fn small_heap(room: &Path) -> bool {
     std::fs::read_to_string(room)

@@ -11,6 +11,7 @@
 mod common;
 
 use common::{root, wait_state, Collector, World};
+use std::net::{Ipv4Addr, UdpSocket};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use ultar_bus::messages::launcher::{Exit, InstanceState as S, Role};
@@ -201,28 +202,55 @@ fn a_granted_store_app_needs_the_barrier() {
     ));
 }
 
+/// A name server at `at` for whom every name is `address`, until the test ends.
+fn answers(at: Ipv4Addr, address: Ipv4Addr) {
+    let socket = UdpSocket::bind((at, 53)).unwrap();
+    std::thread::spawn(move || {
+        let mut q = [0; 512];
+        while let Ok((n, from)) = socket.recv_from(&mut q) {
+            // the name ends with an empty label; type and class follow
+            let name = 13 + q[12..n].iter().position(|b| *b == 0).unwrap();
+            let v4 = q[name..name + 4] == [0, 1, 0, 1];
+            let head = [0x81, 0x80, 0, 1, 0, u8::from(v4), 0, 0, 0, 0];
+            let mut a = [&q[..2], &head, &q[12..name + 4]].concat();
+            if v4 {
+                a.extend([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]);
+                a.extend(address.octets());
+            }
+            let _ = socket.send_to(&a, from);
+        }
+    });
+}
+
 /// An app that runs on while the device goes to another network asks that one's name servers, not
 /// those of the network it was started in (N-164); one without the network sees none at all.
 #[test]
-fn a_running_app_sees_the_name_servers_of_the_next_network() {
+fn a_running_app_asks_the_name_servers_of_the_next_network() {
     if !root() {
         eprintln!("name server test skipped: real cells need root");
         return;
     }
     let mut world = World::new("names");
     let collector = Collector::listen(&world.path("out.sock"));
-    let net = world.path("net");
-    std::fs::create_dir(&net).unwrap();
+    let folder = world.path("net");
+    std::fs::create_dir(&folder).unwrap();
+    // the loopback of the host stands for the networks (Linux has no barrier, see above); the
+    // addresses are this process's own
+    let id = std::process::id().to_be_bytes();
+    let [first, second] = [77, 78].map(|n| Ipv4Addr::new(127, n, id[2], id[3]));
+    let known = [77, 78].map(|n| Ipv4Addr::new(192, 0, 2, n));
+    answers(first, known[0]);
+    answers(second, known[1]);
     // as the network service does it: a new file in the place of the old one
-    let network = |server: &str| {
-        let new = net.join(".new");
+    let network = |server: Ipv4Addr| {
+        let new = folder.join(".new");
         std::fs::write(&new, format!("nameserver {server}\n")).unwrap();
-        std::fs::rename(&new, net.join("resolv.conf")).unwrap();
+        std::fs::rename(&new, folder.join("resolv.conf")).unwrap();
     };
-    network("192.0.2.1");
+    network(first);
     let tree = world.fake_group_tree();
     let text = world.config_text(&["net-guard"], Some(&tree));
-    let launcher = world.open(&format!("{text}name_servers = \"{}\"\n", net.display()));
+    let launcher = world.open(&format!("{text}name_servers = \"{}\"\n", folder.display()));
     for (app, permissions) in [
         ("store.net", "[permissions]\nnetwork = \"ask\"\n"),
         ("store.tool", ""),
@@ -236,13 +264,12 @@ fn a_running_app_sees_the_name_servers_of_the_next_network() {
     for app in ["store.net", "store.tool"] {
         launcher.start(app, Role::Ui, None).unwrap();
     }
-    let seen = |app: &str, server: &str| {
-        let line = format!("NAMES [{server}]");
+    let seen = |app: &str, line: String| {
         assert!(collector.wait_for(app, &line).is_some(), "{app}: {line}");
     };
-    seen("app-store_net", "192.0.2.1");
-    seen("app-store_tool", "");
-    network("198.51.100.1");
-    seen("app-store_net", "198.51.100.1");
-    assert_eq!(collector.of("app-store_tool"), ["NAMES []"]);
+    seen("app-store_net", format!("NAMES [{first}] {}", known[0]));
+    seen("app-store_tool", "NAMES [] none".into());
+    network(second);
+    seen("app-store_net", format!("NAMES [{second}] {}", known[1]));
+    assert_eq!(collector.of("app-store_tool"), ["NAMES [] none"]);
 }

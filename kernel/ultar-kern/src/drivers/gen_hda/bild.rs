@@ -70,12 +70,24 @@ impl Hda {
             let dma = DmaDev::of(self.neu.device());
             let Some(bdl) = dma_alloc(dma, 1) else { return };
             let Some(buf) = dma_alloc(dma, RING_PAGES) else { return dma_free(bdl, 1) };
-            crate::kprintln!("[hda] codec {codec}: {} plug(s) of the display", pins.len());
+            self.tell(codec, &pins);
             // the second output stream
             let ring = Ring::new(self.m + 0x80 + (iss + 1) * 0x20, bdl, buf);
             self.bild = Some(Bild { codec, pins, ring, open: None });
             return;
         }
+    }
+
+    /// For the log: the plugs, and what the codec sees at the one the monitor should be at.
+    fn tell(&mut self, codec: u8, pins: &[Pin]) {
+        let nodes: Vec<u8> = pins.iter().map(|p| p.node).collect();
+        let Some((_, port, _)) = ton::sink() else { return };
+        let Some(node) = digital::intel_pin(port).filter(|n| nodes.contains(n)) else {
+            crate::kprintln!("[hda] codec {codec}: plugs {nodes:?} of the display, none for port {port}");
+            return;
+        };
+        let at = digital::sense(&mut Line { hda: self, codec }, node);
+        crate::kprintln!("[hda] codec {codec}: plugs {nodes:?} of the display, port {port} is {node}: {at:?}");
     }
 
     /// The controller was reset: its codec forgot the way, an open stream starts again.

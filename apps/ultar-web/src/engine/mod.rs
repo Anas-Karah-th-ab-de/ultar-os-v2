@@ -342,9 +342,9 @@ pub const TEXT_FIELD_KINDS: u8 = 10;
 pub enum EngineError {
     /// No such tab (closed or never made).
     UnknownTab(TabId),
-    /// A limit was reached (tabs, message size).
+    /// As many tabs as the engine keeps are open ([`MAX_TABS`]).
     Limit,
-    /// The engine host is gone or speaks out of protocol.
+    /// The engine host is gone, or it sends what no host may.
     Disconnected,
     /// Starting the engine host failed.
     Start(std::io::Error),

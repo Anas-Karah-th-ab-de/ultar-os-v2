@@ -50,7 +50,10 @@ fn a_flow_whose_step_cannot_work_goes_back_to_the_model_and_nobody_is_asked() {
     brain(&b, &Brain::Local);
     b.seen.confirm.store(true, Ordering::SeqCst);
     *b.seen.script.lock().unwrap() = vec![MADE_UP, RIGHT, SAID];
-    let answer = ask(&b, "Leg einen Ablauf Hell an: alle 5 Minuten das helle Design");
+    let answer = ask(
+        &b,
+        "Leg einen Ablauf Hell an: alle 5 Minuten das helle Design",
+    );
     let went: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
     assert_eq!(went, [StepOutcome::Failed, StepOutcome::Done]);
     // the model was told which one is near and what it takes
@@ -161,13 +164,19 @@ fn a_flow_that_stands_is_told_once_and_shown_until_it_goes_well() {
     let first = run_of(&store, &cards);
     assert_eq!(first.text.key, "agent.flow.stuck");
     assert_eq!(first.text.args[0], TextArg::Verbatim("Hell".into()));
-    assert_eq!(first.text.args[3], TextArg::Key("agent.flow.why.failed".into()));
+    assert_eq!(
+        first.text.args[3],
+        TextArg::Key("agent.flow.why.failed".into())
+    );
     assert!(b.seen.dialogs.lock().unwrap().is_empty(), "asked in vain");
     let again = run_of(&store, &cards);
     assert_eq!(again.text.key, "", "told at every run");
     let stuck = page(&settings)[0].stuck.clone();
     let stuck = stuck.expect("the page says nothing");
-    assert_eq!((stuck.step, stuck.why.key.as_str()), (1, "agent.flow.why.failed"));
+    assert_eq!(
+        (stuck.step, stuck.why.key.as_str()),
+        (1, "agent.flow.why.failed")
+    );
     // kept anew with the right key: it stands again only because nobody agrees to the change
     let right = kept_before("setting_set key=appearance.theme value=light");
     store.save(&right, now()).unwrap();

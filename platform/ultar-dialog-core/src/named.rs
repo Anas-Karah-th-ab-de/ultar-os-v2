@@ -3,10 +3,11 @@
 //! name in the catalogue keeps the words of the caller, so that nothing is agreed to unseen
 //! ("ui_theme" and "every 5m" stood in the dialog, G1, 25.12.2026).
 
-use crate::shown::{cut, shown, words, Say};
+use crate::shown::{cut, on_drives, shown, words, Drives, Say};
 use ultar_bus::messages::agent_flows::FlowTrigger;
 use ultar_bus::messages::settings::{ACTION_RESET, ACTION_SET};
 use ultar_bus::messages::sysdialog::ActionSubject;
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{Text, TextArg};
 
 /// The helper's tool that changes a setting.
@@ -28,16 +29,20 @@ fn known(key: &str, say: Say<'_>) -> Option<String> {
 }
 
 /// The words for a subject of this file (`None`: another one, or it has no name).
-pub(crate) fn named(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
+pub(crate) fn named(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Option<Text> {
     match subject.tool.as_str() {
         SETTING | ACTION_SET | ACTION_RESET => setting(subject, say),
-        FLOW => flow(subject, say),
+        FLOW => flow(subject, drives, say),
         "media" => {
             let key = format!("agent.change.media_{}", arg(subject, "button")?);
             known(&key, say).map(|_| Text::key(&key))
         }
         tool if SWITCHES.contains(&tool) => {
-            let on = if on_of(arg(subject, "on")?)? { "on" } else { "off" };
+            let on = if on_of(arg(subject, "on")?)? {
+                "on"
+            } else {
+                "off"
+            };
             Some(Text::key(&format!("agent.change.{tool}_{on}")))
         }
         _ => None,
@@ -94,7 +99,16 @@ fn setting(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
             None => words("agent.change.setting", vec![place, value?]),
         });
     }
-    let switched = |on| known(if on { "agent.change.on" } else { "agent.change.off" }, say);
+    let switched = |on| {
+        known(
+            if on {
+                "agent.change.on"
+            } else {
+                "agent.change.off"
+            },
+            say,
+        )
+    };
     let gets = match on {
         Some(on) => switched(on),
         None => value,
@@ -124,8 +138,9 @@ pub fn when(trigger: &FlowTrigger) -> Text {
 }
 
 /// What a flow does: each step in the words of its own question, numbered when there are more.
-pub fn steps(steps: &[ActionSubject], say: Say<'_>) -> String {
-    let told: Vec<String> = steps.iter().map(|step| say(&shown(step, say))).collect();
+pub fn steps(steps: &[ActionSubject], drives: Drives<'_>, say: Say<'_>) -> String {
+    let told = steps.iter().map(|step| say(&shown(step, drives, say)));
+    let told: Vec<String> = told.collect();
     if let [one] = told.as_slice() {
         return one.clone();
     }
@@ -134,19 +149,33 @@ pub fn steps(steps: &[ActionSubject], say: Say<'_>) -> String {
     lines.collect()
 }
 
-fn flow(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
+/// Whether one of `steps` is about a drive, so that its words need the drive's name.
+pub fn on_a_drive(steps: &[ActionSubject]) -> bool {
+    let nothing = VolumesState::default();
+    let mut drives = steps.iter().flat_map(|step| on_drives(step, &nothing));
+    drives.next().is_some()
+}
+
+/// The steps of the flow `subject` keeps; `None`: no flow, none that can be read, an empty one,
+/// or one with a flow in it.
+pub(crate) fn steps_of(subject: &ActionSubject) -> Option<Vec<ActionSubject>> {
+    let steps = arg(subject, "steps").filter(|_| subject.tool == FLOW)?;
+    let steps: Vec<ActionSubject> = serde_json::from_str(steps).ok()?;
+    let odd = steps.is_empty() || steps.iter().any(|step| step.tool == FLOW);
+    (!odd).then_some(steps)
+}
+
+fn flow(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Option<Text> {
     let trigger: FlowTrigger = serde_json::from_str(arg(subject, "when")?).ok()?;
-    let list: Vec<ActionSubject> = serde_json::from_str(arg(subject, "steps")?).ok()?;
-    if list.is_empty() || list.iter().any(|step| step.tool == FLOW) {
-        return None;
-    }
+    let list = steps_of(subject)?;
     let name = cut(arg(subject, "name")?, say);
     let key = subject.text().key;
     let when = say(&when(&trigger));
     // (a model may have taken the name from a document: nothing in it stays hidden)
     let told = Text::key(&key).with(TextArg::name(&name));
     let told = told.with(TextArg::Verbatim(when));
-    Some(told.with(TextArg::Verbatim(cut(&steps(&list, say), say))))
+    let steps = steps(&list, drives, say);
+    Some(told.with(TextArg::Verbatim(cut(&steps, say))))
 }
 
 #[cfg(test)]

@@ -164,12 +164,12 @@ impl<E: WebEngine> Browser<E> {
     /// tab of its own, the open pages stay as they are. A web scheme with nothing behind it is
     /// the wish for another window: a new tab on the start page.
     pub fn arrived(&mut self, address: &str) -> Result<(), AppError> {
-        self.new_tab(false)?;
+        let opened = self.opens_tab(false)?;
         let bare = |scheme| {
             let rest = address.strip_prefix(scheme);
             rest.is_some_and(|rest: &str| rest.trim_matches('/').is_empty())
         };
-        if bare("https:") || bare("http:") {
+        if !opened || bare("https:") || bare("http:") {
             return Ok(());
         }
         let field = self.chrome.address;

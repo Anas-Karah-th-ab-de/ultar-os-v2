@@ -6,6 +6,7 @@
 
 use super::dialog::{plain, Spec};
 use super::memory::when;
+use super::place::as_told;
 use super::{k, muted, section, Cx, View};
 use crate::action::Act;
 use crate::i18n::label;
@@ -14,6 +15,7 @@ use crate::state::State;
 use std::borrow::Cow;
 use ultar_bus::messages::agent_flows::{FlowInfo, FlowStuck, FlowTrigger};
 use ultar_dialog_core::named;
+use ultar_dialog_core::shown::Drives;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
@@ -58,7 +60,9 @@ fn stand(at: &FlowStuck, tr: &Translator) -> String {
 pub(super) fn opened(state: &State, n: usize, tr: &Translator) -> Spec {
     let flow = state.status.helper.flows.flows().get(n);
     let say = |text: &ultar_bus::Text| label(text, tr).resolve(tr).into_owned();
-    let steps = flow.map_or_else(String::new, |f| named::steps(&f.steps, &say));
+    let told = as_told(&state.more.drives);
+    let drives = Drives { told: &told, tr };
+    let steps = flow.map_or_else(String::new, |f| named::steps(&f.steps, drives, &say));
     let (kind, arg) = flow.map_or(("manual", String::new()), |f| trigger_parts(&f.trigger));
     let name = flow.map_or(Cow::Borrowed(""), |f| plain_name(&f.name));
     let text = Label::key_with(

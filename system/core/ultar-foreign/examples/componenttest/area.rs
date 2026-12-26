@@ -64,8 +64,9 @@ type Entry = (
 );
 
 /// The other entries of the test area: an owned file, a program, a set-id program, a
-/// symbolic and a hard link, a device node, the inside of `proc` and the package state.
-const ENTRIES: [Entry; 8] = [
+/// symbolic and a hard link, a device node, the inside of `proc`, the package state, and a folder
+/// closed to all but its user.
+const ENTRIES: [Entry; 10] = [
     (
         "home/app/owned",
         tar::EntryType::Regular,
@@ -114,6 +115,22 @@ const ENTRIES: [Entry; 8] = [
         0o644,
         0,
         b"",
+        None,
+    ),
+    (
+        "home/closed/",
+        tar::EntryType::Directory,
+        0o700,
+        1234,
+        b"",
+        None,
+    ),
+    (
+        "home/closed/lock",
+        tar::EntryType::Regular,
+        0o600,
+        1234,
+        b"x",
         None,
     ),
 ];

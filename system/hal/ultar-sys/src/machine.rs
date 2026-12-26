@@ -12,6 +12,8 @@ pub const GROUP_ROOT: &str = "/sys/fs/cgroup";
 const UPTIME: &str = "/proc/uptime";
 /// The kernel's command line.
 const CMDLINE: &str = "/proc/cmdline";
+/// What the disks did since the kernel started, a line per disk.
+const DISKS: &str = "/proc/diskstats";
 /// What the kernel says about memory.
 const MEMORY: &str = "/proc/meminfo";
 
@@ -31,6 +33,17 @@ pub fn uptime() -> Option<Duration> {
     (seconds.is_finite() && seconds >= 0.0).then(|| Duration::from_secs_f64(seconds))
 }
 
+/// Flushes of all disks together since the kernel started (0: it does not report them).
+pub fn disk_flushes() -> u64 {
+    flushes_in(&std::fs::read_to_string(DISKS).unwrap_or_default())
+}
+
+/// The nineteenth word of each line counts the flushes a disk finished.
+fn flushes_in(text: &str) -> u64 {
+    let of = |line: &str| line.split_whitespace().nth(18)?.parse::<u64>().ok();
+    text.lines().filter_map(of).sum()
+}
+
 /// The memory there is in bytes, if the kernel reports it: the machine's, and in a cell of the
 /// Ultar kernel what the app in it may take.
 pub fn memory() -> Option<u64> {
@@ -46,6 +59,15 @@ fn total(report: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_flushes_of_all_disks_are_counted() {
+        let text = " 259 0 nvme0n1 9 0 72 1 5 0 40 2 0 3 3 0 0 0 0 41 7\n\
+                    \x20  8 0 sda 1 0 8 0 0 0 0 0 0 0 0 0 0 0 0 1 0\n\
+                    \x20  7 0 loop0 1 0 8 0 0 0 0 0 0 0 0\n";
+        assert_eq!(super::flushes_in(text), 42);
+        assert_eq!(super::flushes_in(""), 0);
+    }
 
     #[test]
     fn uptime_is_reported_on_linux() {

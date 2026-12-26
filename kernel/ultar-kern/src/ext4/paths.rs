@@ -11,7 +11,7 @@
 //! asks for each part of a path, as before (`isolation/path.rs`, `perm.rs`). Mode and owner in an answer are the
 //! inode's own, and giving them other ones is a change like any other.
 
-use super::{Ext4, Inode};
+use super::{names::Names, Ext4, Inode};
 use alloc::collections::BTreeMap;
 use alloc::string::String;
 use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -26,25 +26,32 @@ pub(super) type Found = Option<(u64, Inode)>;
 
 /// The answers for one file system.
 #[derive(Default)]
-struct Answers {
+pub(super) struct Answers {
     /// Of [`Ext4::lookup`], which follows links.
     followed: BTreeMap<String, Found>,
     /// Of [`Ext4::entry`], where a link in the last part is itself.
     itself: BTreeMap<String, Found>,
     /// Changes under way; they nest.
     changing: u32,
+    /// Of [`Ext4::find`]: they outlive a change.
+    pub names: Names,
 }
 
 impl Answers {
-    fn drop_all(&mut self) {
+    fn drop_paths(&mut self) {
         self.followed.clear();
         self.itself.clear();
+    }
+
+    fn drop_all(&mut self) {
+        self.drop_paths();
+        self.names = Names::default();
     }
 }
 
 /// By [`Ext4::id`]. Taken for a moment and with no other lock wanted inside; one file system's are only asked for with
 /// the lock of the mounts held (`fs.rs`), as everything else in it.
-static ANSWERS: spin::Mutex<BTreeMap<u64, Answers>> = spin::Mutex::new(BTreeMap::new());
+pub(super) static ANSWERS: spin::Mutex<BTreeMap<u64, Answers>> = spin::Mutex::new(BTreeMap::new());
 /// Answers given from memory, and looked for on the disk.
 static COUNT: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
@@ -108,12 +115,12 @@ impl Ext4 {
         crate::heap::kernel(|| {
             let mut all = ANSWERS.lock();
             let mine = all.entry(self.id).or_default();
-            mine.drop_all();
+            mine.drop_paths();
             mine.changing = if begins { mine.changing + 1 } else { mine.changing.saturating_sub(1) };
         });
     }
 
-    /// The content is not what it was, without a change (the journal: lost, or replayed).
+    /// The content is not what it was, without a change (one that was taken back; the journal: lost, or replayed).
     pub(super) fn forget_paths(&self) {
         if let Some(mine) = ANSWERS.lock().get_mut(&self.id) {
             mine.drop_all();
@@ -131,9 +138,10 @@ pub(super) fn forget_all() {
     ANSWERS.lock().values_mut().for_each(Answers::drop_all);
 }
 
-/// A line of `/proc/ultar/ext4`: answers kept now, given from memory and looked for since the start.
+/// A line of `/proc/ultar/ext4`: answers kept now, given from memory and looked for since the start; names kept now.
 pub(super) fn text() -> String {
-    let kept: usize = ANSWERS.lock().values().map(|a| a.followed.len() + a.itself.len()).sum();
+    let kept = |of: fn(&Answers) -> usize| -> usize { ANSWERS.lock().values().map(of).sum() };
+    let (paths, names) = (kept(|a| a.followed.len() + a.itself.len()), kept(|a| a.names.len()));
     let [given, looked] = [0, 1].map(|i| COUNT[i].load(Relaxed));
-    alloc::format!("pfade bekannt {kept} aus_dem_speicher {given} gesucht {looked}\n")
+    alloc::format!("pfade bekannt {paths} aus_dem_speicher {given} gesucht {looked} namen {names}\n")
 }

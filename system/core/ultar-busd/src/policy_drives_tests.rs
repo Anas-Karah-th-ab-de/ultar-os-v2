@@ -2,6 +2,7 @@
 //! that its password goes from the system dialog to the drive service and nowhere else.
 
 use crate::policy_tests::{id, policy};
+use ultar_bus::Pattern;
 
 /// Everybody else on the bus that has something to do with drives or with the person.
 const OTHERS: [&str; 8] = [
@@ -57,4 +58,33 @@ fn a_drive_is_unlocked_from_files_and_from_drives() {
         let may = policy.may_call(&id(name), "volumes", "unlock");
         assert_eq!(may, matches!(name, "app.disks" | "app.files"), "{name}");
     }
+}
+
+/// Who only says what a drive is called hears of the drives and calls nothing of their service;
+/// nobody but that service tells of them, so a name in the system's dialog is its word.
+#[test]
+fn who_names_a_drive_only_listens() {
+    let policy = policy();
+    let state = Pattern::parse("volumes.state").unwrap();
+    let naming = ["system.sysdialog", "app.store", "app.office-suite"];
+    for name in naming {
+        assert!(policy.may_subscribe(&id(name), &state), "{name}");
+        for method in [
+            "eject",
+            "mount",
+            "unlock",
+            "format",
+            "usage",
+            "disks",
+            "disk_change",
+        ] {
+            let may = policy.may_call(&id(name), "volumes", method);
+            assert!(!may, "{name} {method}");
+        }
+    }
+    for name in OTHERS.iter().chain(&naming) {
+        assert!(!policy.may_publish(&id(name), "volumes.state"), "{name}");
+    }
+    assert!(policy.may_publish(&id("system.volumed"), "volumes.state"));
+    assert!(!policy.may_subscribe(&id("app.some-store-app"), &state));
 }

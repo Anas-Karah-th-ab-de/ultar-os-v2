@@ -197,6 +197,7 @@ files.foreign.failed.refused = Der Linux-Bereich hat das Paket abgelehnt (fehlen
 files.foreign.failed.no_programs = Das Paket bringt kein Programm mit Fenster mit. Es wurde nichts installiert.
 files.foreign.failed.network = Ein Download für die Installation ist fehlgeschlagen. Es wurde nichts installiert.
 files.foreign.failed.space = Es ist nicht genug Platz frei. Es wurde nichts installiert.
+files.foreign.failed.not_written = Das Gerät konnte nicht auf seinen Speicher schreiben. Es wurde nichts installiert.
 files.foreign.failed.launcher = Die App ließ sich nicht aufnehmen. Es wurde nichts installiert.
 files.foreign.failed.no_confirmation = Die Bestätigung konnte nicht erfragt werden. Es wurde nichts installiert.
 files.foreign.failed.signer_changed = Die Aktualisierung ist von jemand anderem signiert als die installierte App; sie wurde nicht installiert.

@@ -12,7 +12,8 @@
    START=<Text>: am Anfang auf diesen Text statt auf die Eingabeaufforderung warten (Kern ohne Konsole, konsole-zu.sh),
    höchstens ANFANG s (60).
    "=text" sendet genau diese Zeichen ohne Enter und wartet nicht (einzelne Tasten; danach "?text" oder "%<s>").
-   "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses)."""
+   "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses).
+   WIRT=1: am Ende eine Zeile, wie knapp der Wirt an Prozessoren war (wirt.py; mehrkern.sh)."""
 import atexit, codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
 img = sys.argv[1]
@@ -89,6 +90,9 @@ for c in cmds:
         continue
     p.stdin.write(c.encode() + b"\r"); p.stdin.flush()
     read_until(os.environ.get("UNTIL", "PROMPT"), float(os.environ.get("WAIT", "40")))
+if os.environ.get("WIRT") == "1" and p.poll() is None:
+    import wirt
+    print(f"\nWIRT: QEMU wartete {100 * wirt.Host(p.pid).share({}):.0f} % der Zeit, in der es rechnen wollte, auf einen Prozessor", flush=True)
 # QEMU ended by itself (power off, or reset with -no-reboot): report it for tools/kern-test/ausschalten.sh
 rc = p.poll()
 if rc is None:

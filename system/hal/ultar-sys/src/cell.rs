@@ -255,8 +255,8 @@ pub fn send_signal(pid: u32, signal: StopSignal) -> Result<(), Errno> {
 
 /// Asks the kernel to end this process with `SIGKILL` when its parent
 /// ends (`PR_SET_PDEATHSIG`; Linux clears it when the ids change, so call it
-/// again after switching them). The Ultar kernel accepts the call without
-/// doing it; callers there rely on the memory group.
+/// again after switching them). On Linux the parent is the thread that
+/// started it, on the Ultar kernel that thread's whole process.
 pub fn kill_with_parent() -> Result<(), Errno> {
     rustix::process::set_parent_process_death_signal(Some(Signal::KILL)).map_err(Errno::from)
 }

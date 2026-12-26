@@ -2541,6 +2541,10 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
         (Ok(o), Ok(n)) => (o, n),
         (Err(e), _) | (_, Err(e)) => return e,
     };
+    // (what is to be linked first, as on Linux: without it, it does not matter what the new name is)
+    if link_at(&ol).is_none() && fs::stat(&ol.host).is_none() {
+        return -ENOENT;
+    }
     if nl.mount_point || fs::stat(&nl.host).is_some() || link_at(&nl).is_some() {
         return -EEXIST;
     }
@@ -2553,10 +2557,8 @@ fn sys_link(od: i64, op: u64, nd: i64, np: u64, flags: u64) -> i64 {
     if link_at(&ol).is_some() {
         return -EPERM;
     }
-    match fs::stat(&ol.host) {
-        Some((0, _)) => {}
-        Some(_) => return -EPERM,
-        None => return -ENOENT,
+    if !matches!(fs::stat(&ol.host), Some((0, _))) {
+        return -EPERM;
     }
     if let Err(e) = crate::perm::check(&ol.host, crate::perm::R).and_then(|_| crate::perm::may_create(&nl.host)) {
         return e;
@@ -4606,7 +4608,8 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
             Ok(v) => v,
             Err(e) => return e,
         };
-        let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);
+        // (the kernel fills a file's copy through the frames: until 25.12.2026 that left the program the right to write it)
+        let (w, x) = (prot & 2 != 0, prot & 4 != 0);
         if data.is_none() {
             // anonym: nur reservieren – Seiten entstehen beim ersten Zugriff (glibc reserviert z. B. 64 MB je Arena);
             // beschreibbar nur, wenn es verlangt ist: Die Schutzseite unter einem Fadenstapel ist nie anderes als das hier
@@ -4700,6 +4703,11 @@ fn map_copy(p: &mut Proc, va: u64, len: u64, (w, x): (bool, bool), data: Option<
 /// The process whose own memory was last made executable (`sys_mprotect`).
 static JIT_NOTED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
+/// Whether `addr` lies below everything the calling program can have mapped (a view of its own begins lower).
+pub(crate) fn below_all(addr: u64) -> bool {
+    addr < crate::paging::USER_LOW && with(|p| addr < p.space().lowest()).unwrap_or(true)
+}
+
 /// `mprotect(addr, len, prot)`: the rights of mapped pages and of the reserved range change at once.
 /// Never executable for a copy of a `noexec` file and no new right for a shared page (`EACCES`, as
 /// Linux) – but for a read-only mapping of the process's own memory object, which may become
@@ -4710,7 +4718,7 @@ pub(crate) fn mprotect(addr: u64, len: u64, prot: u64) -> i64 {
 }
 
 fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     // PROT_READ | PROT_WRITE | PROT_EXEC (PROT_GROWSDOWN/UP are not supported)
@@ -4760,7 +4768,7 @@ fn sys_mprotect(addr: u64, len: u64, prot: u64) -> i64 {
 /// (102, glibc 2.42 for the guard page of every thread's stack – accepted until 25.12.2026, the page stayed writable),
 /// `MADV_WIPEONFORK` (18, keys a child must not have), `MADV_REMOVE` (9), `MADV_POPULATE_*` (22, 23).
 fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     match advice {
@@ -4776,7 +4784,7 @@ fn sys_madvise(addr: u64, len: u64, advice: u64) -> i64 {
 
 fn sys_munmap(addr: u64, len: u64) -> i64 {
     // same bound as mmap: without it one call walks up to 2^52 pages while holding the process lock
-    if addr & 0xfff != 0 || addr < crate::paging::USER_LOW || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP {
+    if addr & 0xfff != 0 || len > MMAP_MAX || addr >= USER_TOP || addr + len > USER_TOP || below_all(addr) {
         return -EINVAL;
     }
     // shared file mappings in the range are written to their files before the process lock is taken for

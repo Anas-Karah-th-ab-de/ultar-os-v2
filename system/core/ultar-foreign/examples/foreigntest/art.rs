@@ -91,14 +91,13 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
             "(not the component's start image, {took} ms) {why}"
         ));
     }
-    // ART's heap must lie below 2 GiB (`MAP_32BIT`) and the kernel's low windows are small: the
-    // start program caps the heap on the Ultar kernel (`ultar-apk-run`, 64 MiB). The JIT stays on:
-    // its code heap is the process's own memory object made executable (kernel: `sys_mprotect`).
+    // On a small machine the start program caps the heap (`ultar-apk-run`, 64 MiB). The JIT stays
+    // on: its code heap is the process's own memory object made executable (`sys_mprotect`).
     let _ = std::fs::create_dir_all(format!("{DATA}/dalvik-cache"));
     let mut small = vec!["-Xms4m", "-Xmx64m"];
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
-    if done(&s_out) {
+    if done(&s_out) && image(&s_out) {
         println!("FOREIGN:   art: runs with the capped heap only (-Xmx64m)");
         return Ok(());
     }
@@ -144,7 +143,10 @@ pub fn apart(me: &Path, area: &Path, dex: &str) -> Result<(), String> {
         .args(["--dex", dex])
         .output();
     match out {
-        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) if o.status.success() => {
+            print!("{}", String::from_utf8_lossy(&o.stdout));
+            Ok(())
+        }
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
         Err(e) => Err(e.to_string()),
     }

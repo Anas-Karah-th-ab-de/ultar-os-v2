@@ -344,6 +344,12 @@ impl AppRecord {
             ),
         );
         root.insert("permissions".into(), toml::Value::Table(perms));
+        if kind == "compat-apk" {
+            let mut limits = toml::Table::new();
+            let memory = toml::Value::Integer(crate::memory::APP_MB);
+            limits.insert("memory_mb".into(), memory);
+            root.insert("limits".into(), toml::Value::Table(limits));
+        }
         let mut foreign = toml::Table::new();
         foreign.insert("lan".into(), toml::Value::Boolean(self.network && self.lan));
         root.insert("foreign".into(), toml::Value::Table(foreign));
@@ -499,7 +505,12 @@ mod tests {
             t["permissions"]["files"].as_array().unwrap()[0].as_str(),
             Some("documents:rw")
         );
-        assert!(!t.contains_key("bus"));
+        assert!(!t.contains_key("bus") && !t.contains_key("limits"));
+        // an Android app brings its whole runtime along
+        let mut apk = record("foreign.apk-chat", "org.example.chat");
+        apk.source = "apk".into();
+        let t: toml::Table = toml::from_str(&apk.manifest()).unwrap();
+        assert_eq!(t["limits"]["memory_mb"].as_integer(), Some(2048));
     }
 
     #[test]

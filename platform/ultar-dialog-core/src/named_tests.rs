@@ -28,8 +28,20 @@ fn say_in(lang: ultar_i18n::Lang) -> impl Fn(&Text) -> String {
 }
 
 fn told(subject: &ActionSubject) -> String {
-    let say = say_in(ultar_i18n::Lang::De);
-    say(&shown(subject, &say))
+    told_with(&VolumesState::default(), subject)
+}
+
+/// What the words say when the drive service told `state`.
+fn told_with(state: &VolumesState, subject: &ActionSubject) -> String {
+    let (say, tr) = (
+        say_in(ultar_i18n::Lang::De),
+        ultar_i18n::Translator::new(ultar_i18n::Lang::De),
+    );
+    let drives = Drives {
+        told: state,
+        tr: &tr,
+    };
+    say(&shown(subject, drives, &say))
 }
 
 fn theme(value: &str) -> ActionSubject {
@@ -51,7 +63,10 @@ fn kept(trigger: &FlowTrigger, steps: &[ActionSubject]) -> ActionSubject {
 /// What stood in the dialog on 25.12.2026 was `setting_set key=ui_theme value=light`.
 #[test]
 fn a_setting_is_named_as_the_settings_app_names_it() {
-    assert_eq!(told(&theme("light")), "Aussehen › Farbwelt auf „Hell“ stellen");
+    assert_eq!(
+        told(&theme("light")),
+        "Aussehen › Farbwelt auf „Hell“ stellen"
+    );
     let switch = |on: &str| {
         let args = [
             ("key", "display.night_light.enabled"),
@@ -74,8 +89,14 @@ fn a_setting_is_named_as_the_settings_app_names_it() {
         told(&ActionSubject::new(SETTING, &odd)),
         "Die Einstellung ui_theme auf „light“ ändern"
     );
-    assert_eq!(told(&theme("pink")), "Aussehen › Farbwelt auf „pink“ stellen");
-    assert_eq!(told(&theme("true")), "Aussehen › Farbwelt auf „true“ stellen");
+    assert_eq!(
+        told(&theme("pink")),
+        "Aussehen › Farbwelt auf „pink“ stellen"
+    );
+    assert_eq!(
+        told(&theme("true")),
+        "Aussehen › Farbwelt auf „true“ stellen"
+    );
 }
 
 /// The settings service asks in its own words, with the same names.
@@ -122,7 +143,10 @@ fn a_flow_says_when_it_runs_and_what_each_step_does() {
         (every(90), "läuft alle 90 Minuten:"),
         (FlowTrigger::Message, "wenn eine Nachricht kommt:"),
         (FlowTrigger::Device, "wenn ein Gerät verbunden wird:"),
-        (folder, "wenn in „Dokumente › Rechnungen“ eine neue Datei liegt:"),
+        (
+            folder,
+            "wenn in „Dokumente › Rechnungen“ eine neue Datei liegt:",
+        ),
         (FlowTrigger::Manual, "nur auf deine Bitte:"),
     ] {
         let words = told(&kept(&trigger, &two));
@@ -165,12 +189,48 @@ fn a_flow_that_is_not_understood_is_shown_as_it_is() {
 /// A switch says what it does; a value that is none stays visible.
 #[test]
 fn a_switch_is_switched_on_or_off() {
-    let one = |tool: &str, name: &str, value: &str| {
-        told(&ActionSubject::new(tool, &[(name, value)]))
-    };
+    let one =
+        |tool: &str, name: &str, value: &str| told(&ActionSubject::new(tool, &[(name, value)]));
     assert_eq!(one("wifi", "on", "true"), "Das WLAN einschalten");
     assert_eq!(one("mute", "on", "on"), "Den Ton ausschalten");
-    assert_eq!(one("media", "button", "next"), "Zum nächsten Titel springen");
+    assert_eq!(
+        one("media", "button", "next"),
+        "Zum nächsten Titel springen"
+    );
     assert!(one("wifi", "on", "maybe").contains("maybe"));
     assert!(one("media", "button", "eject").contains("eject"));
+}
+
+/// A step on a drive names it as the person knows it, before the drive service said a word too,
+/// and never by its folder, which the kernel named.
+#[test]
+fn a_step_of_a_flow_names_the_drive() {
+    let copy = ActionSubject::new(
+        "file_open",
+        &[
+            ("place", "files://removable/usb0-2048/Rechnung.pdf"),
+            ("page", ""),
+        ],
+    );
+    let eject = ActionSubject::new("eject", &[("drive", "kern:usb0-2048")]);
+    assert!(on_a_drive(std::slice::from_ref(&copy)) && on_a_drive(std::slice::from_ref(&eject)));
+    assert!(!on_a_drive(&[theme("light")]) && !on_a_drive(&[]));
+    let flow = kept(&FlowTrigger::Device, &[copy, eject]);
+    let stick = ultar_bus::messages::volumes::Mounted {
+        id: "kern:usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        label: "FOTOS".into(),
+        ..Default::default()
+    };
+    let state = VolumesState {
+        mounted: vec![stick],
+        ..VolumesState::default()
+    };
+    let known = told_with(&state, &flow);
+    assert_eq!(known.matches("FOTOS").count(), 2, "{known}");
+    let unknown = told(&flow);
+    assert_eq!(unknown.matches("USB-Speicher").count(), 2, "{unknown}");
+    for words in [known, unknown] {
+        assert!(!words.contains("usb0"), "{words}");
+    }
 }

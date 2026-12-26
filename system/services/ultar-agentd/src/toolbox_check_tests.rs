@@ -123,7 +123,13 @@ fn a_flow_takes_no_step_only_a_model_would_read() {
     for tool in ["setting_set", "mute", "battery", "send_text", "open_app"] {
         assert!(fits(tool), "{tool}");
     }
-    for tool in ["settings_list", "file_read", "see_screen", "code_write", "flow_run"] {
+    for tool in [
+        "settings_list",
+        "file_read",
+        "see_screen",
+        "code_write",
+        "flow_run",
+    ] {
         assert!(!fits(tool), "{tool}");
     }
     for tool in flows::TELLING {
