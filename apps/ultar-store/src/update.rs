@@ -183,13 +183,7 @@ impl Store {
     /// The surface actions: retry, log, offline sources and freeing space.
     fn act_surfaces(&mut self, action: StoreAction) -> Vec<Command> {
         match action {
-            StoreAction::Retry => {
-                // the server may take its time to answer, or not to: the press is seen at once
-                if !self.busy() {
-                    self.surface = Surface::Loading;
-                }
-                vec![Command::ReloadCatalog]
-            }
+            StoreAction::Retry => self.load_again(),
             StoreAction::Log => match &self.last_error {
                 Some(e) => vec![Command::SaveLog {
                     report: self.report_text(e),
@@ -243,6 +237,15 @@ impl Store {
             // Handled one level up; unreachable here.
             _ => Vec::new(),
         }
+    }
+
+    /// `store.retry`: the server may take its time to answer, so the press is seen at once –
+    /// unless an installation runs, whose progress would be hidden.
+    fn load_again(&mut self) -> Vec<Command> {
+        if !self.busy() {
+            self.surface = Surface::Loading;
+        }
+        vec![Command::ReloadCatalog]
     }
 
     /// Starts an install/update if the catalogue carries the package file and

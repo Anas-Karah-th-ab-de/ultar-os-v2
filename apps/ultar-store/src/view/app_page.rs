@@ -44,14 +44,17 @@ pub(crate) fn build(
         ui.add(parent, reason)?;
         storage_button(ui, parent, store, hits)?;
     }
-    stats_row(ui, parent, store, &app)?;
+    let unknown = stats_row(ui, parent, store, &app)?;
     super::versions::card(ui, parent, store, &app.id, hits)?;
     muted(ui, parent, loc_label(&app.description, ui), TypeSize::S15)?;
     if !app.requires.is_empty() {
         requires_row(ui, parent, store, &app, hits)?;
     }
     permissions_card(ui, parent, store, &app)?;
-    muted(ui, parent, Label::key("store.note.app-page"), TypeSize::S13)?;
+    if unknown {
+        // (the board's last line, which says what its dashes stand for)
+        muted(ui, parent, Label::key("store.note.app-page"), TypeSize::S13)?;
+    }
     Ok(())
 }
 
@@ -278,16 +281,22 @@ fn remove_button(
 }
 
 /// Size · version · source row (board: three centred columns; unknown values
-/// are the dash, as the board footnote defines).
-fn stats_row(ui: &mut Ui, parent: NodeId, store: &Store, app: &CatalogApp) -> Result<(), UiError> {
+/// are the dash, as the board footnote defines – `true`: there is one).
+fn stats_row(
+    ui: &mut Ui,
+    parent: NodeId,
+    store: &Store,
+    app: &CatalogApp,
+) -> Result<bool, UiError> {
     let line = Flex::row().gap(Space::S8).cross(CrossAlign::Start);
     let line = ui.add(parent, line)?;
-    if let Some(InstalledSize::InSystem(data)) = store.installed_size(&app.id) {
+    let bytes = if let Some(InstalledSize::InSystem(data)) = store.installed_size(&app.id) {
         // no size of its own: a part of the system, and below it what the person's data takes
         let cell = stat_cell(ui, line, "store.app.size", Label::key("store.app.size.system"))?;
-        let data = Label::key_with("store.app.size.data", &[("size", &size_text(data, ui))]);
-        let data = paragraph(data, TypeSize::S13, ColorRole::TextMuted);
-        ui.add(cell, data.align(TextAlign::Center))?;
+        let words = Label::key_with("store.app.size.data", &[("size", &size_text(data, ui))]);
+        let words = paragraph(words, TypeSize::S13, ColorRole::TextMuted);
+        ui.add(cell, words.align(TextAlign::Center))?;
+        data
     } else {
         let size = store
             .installed_app(&app.id)
@@ -296,18 +305,19 @@ fn stats_row(ui: &mut Ui, parent: NodeId, store: &Store, app: &CatalogApp) -> Re
             // not installed and no installed size in the catalogue: what the download weighs
             // (signed catalogue), not the dash (OFFEN-PLAN 11.24 (e))
             .or(app.size_download);
-        let size = Label::data(&size_text(size, ui));
-        stat_cell(ui, line, "store.app.size", size)?;
-    }
+        let words = Label::data(&size_text(size, ui));
+        stat_cell(ui, line, "store.app.size", words)?;
+        size
+    };
     let version = store
         .installed_app(&app.id)
         .map(|i| i.version.clone())
-        .or_else(|| app.version.clone())
-        .unwrap_or_else(|| super::DASH.to_string());
-    stat_cell(ui, line, "store.app.version", Label::data(&version))?;
+        .or_else(|| app.version.clone());
+    let words = Label::data(version.as_deref().unwrap_or(super::DASH));
+    stat_cell(ui, line, "store.app.version", words)?;
     let source = Label::data(app.source.label());
     stat_cell(ui, line, "store.app.source", source)?;
-    Ok(())
+    Ok(bytes.is_none() || version.is_none())
 }
 
 /// One column of the row: what it is, and below it the value. It breaks into lines where the
@@ -446,10 +456,14 @@ fn unknown_page(
     };
     let name = resolved_name(store, id, ui);
     let title = Label::key_with("store.unknown.title", &[("name", &name)]);
-    let empty = EmptyState::new(IconId::Search, title);
-    let empty = empty.message(Label::key_with(why, &[("app", id)]));
+    let empty = EmptyState::new(IconId::Search, title).message(Label::key(why));
     let empty = ui.add(parent, empty)?;
-    let line = ui.add(empty, Flex::row().gap(Space::S8).wrap())?;
+    let below = Flex::column().gap(Space::S12).cross(CrossAlign::Center);
+    let below = ui.add(empty, below)?;
+    // the address the link named, for whoever asks the publisher about it
+    let address = paragraph(Label::data(id), TypeSize::S13, ColorRole::TextMuted);
+    ui.add(below, address.align(TextAlign::Center))?;
+    let line = ui.add(below, Flex::row().gap(Space::S8).wrap())?;
     let offline = ("store.offline.sources", StoreAction::Offline);
     for (key, action) in [first, offline] {
         let button = ui.add(line, Button::new(Label::key(key)))?;

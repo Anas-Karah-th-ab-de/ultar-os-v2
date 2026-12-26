@@ -3,7 +3,7 @@
 use super::{Node, NodeId, PaintStep, Ui};
 use crate::geom::Size;
 use crate::layout::{distribute, Axis, CrossAlign, Flex, Length, LogicalRect, Slot};
-use crate::widgets::{EmptyState, InfoBar, ListItem, MeasureCx, Widget};
+use crate::widgets::{EmptyState, InfoBar, MeasureCx, Widget};
 
 #[path = "stack.rs"]
 mod stack;
@@ -122,7 +122,7 @@ fn hosted_offset(widget: &Widget, size: Size, natural: f32, control: Size) -> Op
         Widget::Row(r) => Some(r.control_offset(size, control)),
         Widget::InfoBar(_) => Some(InfoBar::control_offset(size, control)),
         Widget::EmptyState(_) => Some(EmptyState::control_offset(size, natural, control)),
-        Widget::ListItem(_) => Some(ListItem::control_offset(size, control)),
+        Widget::ListItem(item) => Some(item.control_offset(size, control)),
         Widget::Checkbox(c) if c.wide => {
             Some(crate::widgets::Checkbox::control_offset(size, control))
         }

@@ -270,21 +270,30 @@ impl Store {
         }
     }
 
-    /// The catalogue entries chosen at the installation that are not installed yet, in
-    /// catalogue order (an id the catalogue does not know is not shown).
+    /// The catalogue entries chosen at the installation that are not installed yet and that this
+    /// source can deliver, in catalogue order (an id the catalogue does not know is not shown).
     pub fn chosen_missing(&self) -> Vec<&crate::catalog::CatalogApp> {
-        self.apps()
-            .iter()
-            .filter(|a| {
-                self.chosen.contains(&a.id)
-                    && !self.is_installed(&a.id)
-                    && self.package_path(&a.id).is_some()
-            })
-            .collect()
+        let missing = |a: &&crate::catalog::CatalogApp| self.is_chosen_missing(&a.id);
+        self.apps().iter().filter(missing).collect()
     }
 
-    /// Was this app chosen at the installation and is it still missing?
+    /// Those of them this source has no package of: nobody can install them from here.
+    pub fn chosen_absent(&self) -> Vec<&crate::catalog::CatalogApp> {
+        let absent = |a: &&crate::catalog::CatalogApp| self.is_chosen_absent(&a.id);
+        self.apps().iter().filter(absent).collect()
+    }
+
+    /// Was this app chosen at the installation, is it still missing, and can it be installed?
     pub fn is_chosen_missing(&self, id: &str) -> bool {
+        self.is_chosen_open(id) && self.package_path(id).is_some()
+    }
+
+    /// Was this app chosen at the installation, and this source has no package of it?
+    pub fn is_chosen_absent(&self, id: &str) -> bool {
+        self.is_chosen_open(id) && self.package_path(id).is_none()
+    }
+
+    fn is_chosen_open(&self, id: &str) -> bool {
         self.chosen.iter().any(|c| c == id) && !self.is_installed(id)
     }
 

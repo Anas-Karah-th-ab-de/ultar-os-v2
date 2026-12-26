@@ -53,9 +53,9 @@ fn the_page_says_why_there_is_nothing_and_what_to_do() {
                 let at = format!("{lang:?} {size:?} {reached}");
                 let title = [("name", "Codewerk")];
                 assert!(says(&mut s, "store.unknown.title", &title), "{at}");
-                let id = [("app", APP)];
-                assert!(says(&mut s, &format!("store.unknown.{why}"), &id), "{at}");
-                assert!(!says(&mut s, &format!("store.unknown.{other}"), &id), "{at}");
+                assert!(says(&mut s, &format!("store.unknown.{why}"), &[]), "{at}");
+                assert!(!says(&mut s, &format!("store.unknown.{other}"), &[]), "{at}");
+                assert!(texts(&mut s).iter().any(|t| t.contains(APP)), "{at}");
                 for action in [first, StoreAction::Offline, StoreAction::Back] {
                     assert!(s.hits.node_for(&action).is_some(), "{at}: {action:?}");
                 }

@@ -269,10 +269,16 @@ impl ListItem {
         2.0 * NAV_PAD.points() + beside(icon) + label.w + beside(end) + beside(control)
     }
 
-    /// Logical placement of the trailing control inside an item of `size`.
-    pub(crate) fn control_offset(size: Size, control: Size) -> (f32, f32) {
+    /// Logical placement of the trailing control inside an item of `size`: at its end, before
+    /// the forward arrow of an item that has one.
+    pub(crate) fn control_offset(&self, size: Size, control: Size) -> (f32, f32) {
+        let arrow = if self.chevron {
+            size::ICON_SMALL + GAP.points()
+        } else {
+            0.0
+        };
         (
-            size.w - PAD_INLINE.points() - control.w,
+            size.w - PAD_INLINE.points() - arrow - control.w,
             (size.h - control.h) / 2.0,
         )
     }
