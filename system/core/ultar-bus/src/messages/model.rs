@@ -6,6 +6,7 @@
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Name of the service on the bus.
 pub const SERVICE: &str = "model";
@@ -60,8 +61,9 @@ pub struct Pack {
     pub id: String,
     /// Its version (data).
     pub version: String,
-    /// Its name in English (data; the manifest's other names stay with the service).
-    pub name: String,
+    /// Its names by language (`de`), as its signed manifest gives them (data). None: a version
+    /// that kept no names installed it, and its manifest is gone.
+    pub names: BTreeMap<String, String>,
     /// Its tier (`klein`, `standard`, `gross`, `extra`).
     pub tier: String,
     /// Bytes of its files.
@@ -76,6 +78,14 @@ pub struct Pack {
     pub place: Place,
     /// It is installed on this device (in this version).
     pub installed: bool,
+}
+
+impl Pack {
+    /// Its name in the language `lang` (`de`), else in English, else its id.
+    pub fn name_in(&self, lang: &str) -> &str {
+        let name = self.names.get(lang).or_else(|| self.names.get("en"));
+        name.filter(|n| !n.is_empty()).unwrap_or(&self.id)
+    }
 }
 
 /// What the service is doing.
@@ -145,6 +155,8 @@ pub struct ModelState {
 pub struct Install {
     /// The pack.
     pub id: String,
+    /// The language of the person who asks (`de`): the question names the pack in it.
+    pub lang: String,
 }
 
 /// `model.remove` – remove an installed pack from this device (OFFEN-PLAN 5.14a). Asks an
@@ -155,6 +167,8 @@ pub struct Install {
 pub struct Remove {
     /// The pack.
     pub id: String,
+    /// The language of the person who asks (`de`): the question names the pack in it.
+    pub lang: String,
 }
 
 /// `model.scan` – look at the drives again now.
@@ -187,7 +201,8 @@ pub struct Started {
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
 }
-version!(1: ModelState, Install, Remove, Scan, Started);
+version!(1: Scan, Started);
+version!(2: ModelState, Install, Remove);
 
 impl Topic for ModelState {
     const TOPIC: &'static str = "model.state";
@@ -235,7 +250,10 @@ mod tests {
             decode::<ModelState>(&encode(&state).unwrap()).unwrap(),
             state
         );
-        let install = Install { id: "qwen4".into() };
+        let install = Install {
+            id: "qwen4".into(),
+            lang: "de".into(),
+        };
         assert_eq!(
             decode::<Install>(&encode(&install).unwrap()).unwrap(),
             install
@@ -257,7 +275,24 @@ mod tests {
             assert!(catalog.contains(CONFIRM_INSTALL));
             assert!(catalog.contains(CONFIRM_REMOVE));
         }
-        let remove = Remove { id: "qwen4".into() };
+        let remove = Remove {
+            id: "qwen4".into(),
+            lang: "ar".into(),
+        };
         assert_eq!(decode::<Remove>(&encode(&remove).unwrap()).unwrap(), remove);
+    }
+
+    #[test]
+    fn a_pack_is_named_in_the_language_of_the_person() {
+        let names = [("de", "Kleiner Helfer"), ("en", "Small helper")];
+        let mut pack = Pack {
+            id: "klein".into(),
+            names: names.map(|(l, n)| (l.into(), n.into())).into(),
+            ..Pack::default()
+        };
+        assert_eq!(pack.name_in("de"), "Kleiner Helfer");
+        assert_eq!(pack.name_in("fr"), "Small helper", "no name in it: English");
+        pack.names.clear();
+        assert_eq!(pack.name_in("de"), "klein", "none at all: the id");
     }
 }

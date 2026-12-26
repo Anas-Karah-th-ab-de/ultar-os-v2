@@ -39,7 +39,7 @@ Rechte und Netz je Dienst: [referenz/DIENSTE.md](referenz/DIENSTE.md). Prüfbare
 | Kompromittierter Dienst | eigene Kennung, nur erklärte Rechte | Dienste mit `file_admin` oder `raw_device` |
 | Kompromittierter Treiber | als Prozess: nur sein Gerät; im Kern: nur die DMA-Grenze | Intel-Grafik und weitere Treiber im Kern (V-07) |
 | Präpariertes USB-, USB4- oder Speichergerät | eigener Speicherbereich je Controller (IOMMU), Ja der Person an USB4, Fristen und Grenzen beim Einrichten | Geräte am selben USB-Controller teilen sich seinen Speicherbereich; der USB-Treiber läuft ab Werk im Kern (V-07) |
-| Präparierte Datei (Dokument, Archiv, Bild, Film, Kalender) | Leser ohne Kernrechte in der Zelle der App, Grenzen für Zeit und Speicher, 19 Fuzz-Ziele | ein Absturz beendet die App; Bilder und Filme haben kein Fuzz-Ziel |
+| Präparierte Datei (Dokument, Archiv, Bild, Film, Kalender) | Leser ohne Kernrechte in der Zelle der App, Grenzen für Zeit und Speicher, 19 Fuzz-Ziele; Bilder und PDF in einem Prozess für sich ([Fremde Dateien](#fremde-dateien)) | bei Filmen und Büro-Dateien beendet ein Absturz die App; Bilder und Filme haben kein Fuzz-Ziel |
 | Andere Person am selben Gerät | eigene Dateien, App-Daten und Erlaubnisse; ohne Anmeldung startet keine App | keine eigene Verschlüsselung je Person |
 | Gefälschtes Update | Signatur, Rückfallgrenze | wer die Online-Schlüssel besitzt, gilt als Herausgeber (V-02) |
 | Person am Gerät | Secure Boot, verschlüsselte Daten, Freigabe für Geräte an USB4 | ohne Firmware-Kennwort lässt sich Secure Boot abschalten (N-13) |
@@ -55,6 +55,29 @@ wie Snap oder Flatpak misst der Vergleich nicht.
 
 **Nicht abgedeckt:** Angriffe auf Firmware und Management-Prozessor, Seitenkanäle außerhalb der bekannten Prozessorlücken, Schadcode
 auf Servern Dritter, unaufmerksame Bestätigungen durch die Person.
+
+## Fremde Dateien
+
+Eine Datei, an der ihr Leser abstürzt oder endlos rechnet, soll nur sich selbst kosten. Deshalb startet sich das Programm noch einmal als
+Leser ohne Rechte (`system/core/ultar-apart`): Er startet nichts, öffnet keine Datei, hat kein Netz, eine Zeitgrenze und höchstens drei
+Viertel des Speichers, den das Programm hat. Lässt sich keiner starten, liest das Programm selbst („Bilder“ und PDF-Leser schreiben das ins
+Protokoll).
+
+| Fremde Datei | Wer sie so liest | Was ein Absturz kostet |
+|---|---|---|
+| Bilder, PDF | „Bilder“, „Dateien“, PDF-Leser ([apps.md](technik/apps.md)) | dieses Bild, diese Seite |
+| Bild der Gegenseite im Videoanruf | Telefon (`picture.rs`); der Anrufdienst reicht es ungelesen weiter | dieses Bild; spätestens nach einer halben Sekunde ist das nächste dran |
+| Bild in einer Word-Datei | Dokument (`picture.rs`) | im Fenster steht ein Rahmen mit seinem Namen, im Ausdruck fehlt es, in der Datei bleibt es |
+| Kontobild | Einstellungen (`portrait.rs`) | „beschädigt“ an der Zeile, gesendet wird nichts |
+| Bild einer Webseite in der Reader-Engine | Browser (`engine/reader/images.rs`) | dieses Bild |
+| Foto oder Video im Ordner der Kamera | Kamera (`gallery.rs`) | seine Vorschau |
+| Symbol eines Linux-, Windows- oder Android-Programms | Dienst `ultar-foreign` (`symbol.rs`) | das Symbol |
+| Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen, jeder binnen zehn Sekunden nach seinem Start, bleibt er aus, bis das Gerät neu startet |
+| Filme, Musik, Bilder der angeschlossenen Kamera; Word, Excel, Kalender, Archive außer RAR (mit Fuzz-Zielen) | noch die App selbst | die App |
+
+Beleg: Linux, 25.12.2026 (`cargo test` für `ultar-apart` und die genannten Programme, je ein Leser, der am ersten Bild stirbt). Auf dem
+Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): Bilder, PDF und die Galerie der Kamera, in der ein Foto liegt, das mehr
+Speicher braucht, als die App hat; die übrigen dort und alles am Gerät offen.
 
 ## Schlüssel
 

@@ -87,6 +87,20 @@ pdf("zuviel.pdf", "ERSTE", b"q 500 0 0 500 0 0 cm /X0 Do Q", "DRITTE", more=[(ma
 form = b"/Type /XObject /Subtype /Form /BBox [0 0 595 842]"
 pdf("zulang.pdf", "ERSTE", b"/X0 Do", "DRITTE",
     more=[(form + b" /Resources %s", b"/X%d Do " % (i + 1) * 10) for i in range(10)] + [(form, b"0 0 9 9 re f")])
+
+
+def segment(mark, data):
+    return b"\xff" + bytes([mark]) + struct.pack(">H", 2 + len(data)) + data
+
+
+# a photo of 16,384 by 16,384 points in 1.5 MB: all grey, and each of its tables knows one sign, written as one bit
+# (part "kamera" puts it beside the camera's own photo)
+one = bytes([1] + [0] * 15) + b"\0"
+photo = segment(0xDB, b"\0" + b"\1" * 64) + segment(0xC4, b"\x00" + one) + segment(0xC4, b"\x10" + one)
+photo += segment(0xC0, struct.pack(">BHHB", 8, 16384, 16384, 3) + b"\1\x22\0\2\x11\0\3\x11\0")
+photo += segment(0xDA, b"\3\1\0\2\0\3\0\0\x3f\0") + bytes(1024 * 1024 * 12 // 8)
+with open(os.path.join(out, "riesig.jpg"), "wb") as f:
+    f.write(b"\xff\xd8" + photo + b"\xff\xd9")
 docx("eins.docx", "Erster Brief")
 docx("zwei.docx", "Zweiter Brief")
 for name, text in (("eins.csv", "Erste Tabelle"), ("zwei.csv", "Zweite Tabelle")):

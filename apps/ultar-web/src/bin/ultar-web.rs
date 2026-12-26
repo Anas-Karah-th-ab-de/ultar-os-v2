@@ -26,7 +26,7 @@ use ultar_ui::ui::Ui;
 use ultar_web::app::{Browser, BusFiles, FilesApp, Handoff, Paths};
 use ultar_web::engine::choice::{choose, Engine};
 use ultar_web::engine::offline::OfflineEngine;
-use ultar_web::engine::reader::ReaderEngine;
+use ultar_web::engine::reader::{self, ReaderEngine};
 use ultar_web::engine::remote::{HostConfig, RemoteEngine};
 use ultar_web::engine::WebEngine;
 use ultar_web::privacy::gate::{home::System, pages::Pages, sites::Sites, Gate, Socks};
@@ -303,6 +303,11 @@ fn follow(socket: &Path) -> Option<Box<dyn Addresses>> {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads the pictures of pages, without rights
+    if reader::PICTURES.is_helper() {
+        return reader::serve_pictures();
+    }
+    reader::PICTURES.here();
     // looking something up for the helper instead of the window (manifest `[service]`)
     if ultar_bus::doc_service::wanted() {
         return ultar_web::lookup::main(std::env::args().skip(1));

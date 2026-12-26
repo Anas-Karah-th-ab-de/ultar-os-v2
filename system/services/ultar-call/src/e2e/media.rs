@@ -42,8 +42,9 @@ pub trait VideoIo: Send {
     fn camera(&mut self, on: bool);
     /// The next picture of the camera, if one is ready (never blocks).
     fn capture(&mut self) -> Option<Picture>;
-    /// Shows a picture of the other side.
-    fn show(&mut self, picture: Picture);
+    /// Shows a picture of the other side: a JPEG as the network brought it. This service does not
+    /// read it (a file that breaks a decoder would end every call), whoever shows it does.
+    fn show(&mut self, jpeg: Vec<u8>);
 }
 
 /// The person's switches of a running call, read by its media all the time.
@@ -229,9 +230,7 @@ impl Media {
             }
             PICTURE => {
                 if let (Some(jpeg), Some(v)) = (self.assembler.put(&payload), video.as_mut()) {
-                    if let Some(p) = video::decode(&jpeg) {
-                        v.show(p);
-                    }
+                    v.show(jpeg);
                 }
             }
             _ => {}

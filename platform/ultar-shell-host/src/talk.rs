@@ -202,6 +202,8 @@ impl Talk {
         }
         match card.state {
             CardState::NeedsYou => CardNote::NeedsYou,
+            // (a flow that did what it is for and has nothing to tell)
+            CardState::Done if card.text.key.is_empty() => CardNote::Quiet,
             CardState::Done => CardNote::Said(agent_words::plain_text(&card.text)),
             CardState::Working | CardState::Stopped => CardNote::Quiet,
         }
@@ -332,6 +334,12 @@ mod tests {
             h.card(&card(1, CardState::Done)),
             CardNote::Said(_)
         ));
+        // a flow that has nothing to tell does not ring
+        let silent = Card {
+            text: Text::default(),
+            ..card(1, CardState::Done)
+        };
+        assert_eq!(h.card(&silent), CardNote::Quiet);
         h.ask("mine");
         assert_eq!(h.card(&card(2, CardState::NeedsYou)), CardNote::Quiet);
         assert_eq!(h.own(), Some(2));

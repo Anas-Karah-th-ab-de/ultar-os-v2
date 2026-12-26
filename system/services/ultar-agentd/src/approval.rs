@@ -38,7 +38,8 @@ pub fn by(action: &ActionSubject, panel: impl FnOnce(&str) -> Option<String>) ->
     let tool = action.tool.as_str();
     let administrative = match tool {
         "setting_set" => {
-            let key = action.args.first().map_or("", |(_, value)| value);
+            let key = action.args.iter().find(|(name, _)| name == "key");
+            let key = key.map_or("", |(_, value)| value);
             panel(key).is_none_or(|panel| SENSITIVE_PANELS.contains(&panel.as_str()))
         }
         _ => ADMINISTRATIVE.contains(&tool),

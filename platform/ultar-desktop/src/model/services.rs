@@ -13,7 +13,7 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::vpn::VpnState;
-use ultar_i18n::Translator;
+use ultar_i18n::{Lang, Translator};
 
 /// Most drives kept (a bound on what a message can ask for; each is an icon on the desktop).
 pub const MAX_DRIVES: usize = 32;
@@ -118,11 +118,11 @@ pub enum Call {
     StopHelper,
     /// `agent.suggestion_answer`: "Do it" (`true`) or "Not now" to what the helper proposed.
     AnswerSuggestion(u64, bool),
-    /// `model.install {id}`: install the helper's language model (the model-pack service
-    /// asks an administrator first; board HelperModelSheet).
-    ModelInstall(String),
-    /// `model.remove {id}`: remove the installed model (the service asks first).
-    ModelRemove(String),
+    /// `model.install {id, lang}`: install the helper's language model (the model-pack service
+    /// asks an administrator first and names it in that language; board HelperModelSheet).
+    ModelInstall(String, Lang),
+    /// `model.remove {id, lang}`: remove the installed model (the service asks first).
+    ModelRemove(String, Lang),
     /// `mesh.view_stop`: end the remote view this device takes part in (S34).
     ViewStop,
     /// `mesh.call_answer {id, accept}`: answer or decline a call another device offers.

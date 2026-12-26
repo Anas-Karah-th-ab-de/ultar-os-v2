@@ -81,14 +81,15 @@ pub fn drive_of(found: &Found) -> String {
     drive.map_or_else(|| "USB".to_owned(), |d| d.to_string_lossy().into_owned())
 }
 
-/// What the administrator confirms: pack, size, licence, drive – shown and bound to the grant.
-pub fn subject(found: &Found) -> ActionSubject {
+/// What the administrator confirms: pack (by its name in `lang`), size, licence, drive – shown
+/// and bound to the grant.
+pub fn subject(found: &Found, lang: &str) -> ActionSubject {
     let m = &found.manifest;
     let pack = packs::pack_of(m, ultar_modelpack::Fit::Addition, false);
     ActionSubject::new(
         CONFIRM_INSTALL,
         &[
-            ("name", &pack.name),
+            ("name", pack.name_in(lang)),
             ("size", &size_text(pack.size)),
             ("licence", &pack.licence),
             ("drive", &drive_of(found)),
@@ -193,10 +194,10 @@ impl ModelD {
         }
         self.set_progress(Phase::Confirming, Failure::None);
         self.state.job = found.manifest.id.clone();
-        let subject = subject(&found);
+        let subject = subject(&found, &ask.lang);
         let question = Authenticate {
             app_id: APP_ID.to_owned(),
-            app_name: found.manifest.name_in("en").to_owned(),
+            app_name: found.manifest.name_in(&ask.lang).to_owned(),
             action: subject.text(),
             subject: Some(subject),
         };
@@ -236,11 +237,7 @@ impl ModelD {
         else {
             return refused(Refusal::Unknown);
         };
-        let name = if pack.name.is_empty() {
-            pack.id.clone()
-        } else {
-            pack.name.clone()
-        };
+        let name = pack.name_in(&ask.lang).to_owned();
         let subject = removal_subject(&name, self.store().installed_bytes(&pack.id));
         self.set_progress(Phase::Confirming, Failure::None);
         self.state.job = pack.id.clone();

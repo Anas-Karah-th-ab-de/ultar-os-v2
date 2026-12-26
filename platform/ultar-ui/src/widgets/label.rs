@@ -12,6 +12,8 @@ pub enum LabelArg {
     Text(String),
     /// A whole number (drives plural selection).
     Int(i64),
+    /// A catalog key: its own text stands in the message ("Install Standard").
+    Word(String),
 }
 
 /// A text shown by a widget.
@@ -73,6 +75,14 @@ impl Label {
         self
     }
 
+    /// The same label with the text of another catalog key as one more argument.
+    pub fn word(mut self, name: &str, key: &str) -> Label {
+        if let Label::Key { args, .. } = &mut self {
+            args.push((name.to_string(), LabelArg::Word(key.to_string())));
+        }
+        self
+    }
+
     /// A label showing a data value such as `3840 × 2160` or a device name.
     pub fn data(value: &str) -> Label {
         Label::Data(if value.is_empty() {
@@ -108,16 +118,20 @@ impl Label {
             Label::Data(value) => Cow::Borrowed(value),
             Label::Key { key, args } if args.is_empty() => tr.t(key),
             Label::Key { key, args } => {
-                let list: Vec<(&str, Arg<'_>)> = args
-                    .iter()
-                    .map(|(name, value)| {
-                        let arg = match value {
-                            LabelArg::Text(text) => Arg::Str(text),
-                            LabelArg::Int(n) => Arg::Int(*n),
-                        };
-                        (name.as_str(), arg)
-                    })
-                    .collect();
+                let said = |value: &'a LabelArg| match value {
+                    LabelArg::Text(text) => Cow::Borrowed(text.as_str()),
+                    LabelArg::Word(key) => tr.t(key),
+                    LabelArg::Int(_) => Cow::Borrowed(""),
+                };
+                let texts: Vec<Cow<'_, str>> = args.iter().map(|(_, v)| said(v)).collect();
+                let list = args.iter().zip(&texts).map(|((name, value), text)| {
+                    let arg = match value {
+                        LabelArg::Int(n) => Arg::Int(*n),
+                        LabelArg::Text(_) | LabelArg::Word(_) => Arg::Str(text),
+                    };
+                    (name.as_str(), arg)
+                });
+                let list: Vec<(&str, Arg<'_>)> = list.collect();
                 Cow::Owned(tr.t_args(key, &list))
             }
         }
@@ -144,6 +158,8 @@ mod tests {
             .resolve(&tr)
             .into_owned();
         assert_eq!(with, "الدقة \u{2068}60 Hz\u{2069}");
+        let word = Label::key("b").word("value", "a");
+        assert_eq!(word.resolve(&tr), "الدقة مرحبا");
         assert_eq!(Label::key_count("c", "n", 5).resolve(&tr), "5 ملفات");
         assert_eq!(
             Label::data("Dell 24").resolve(&tr),
