@@ -43,6 +43,7 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Derselbe Ablauf mit Secure Boot | bestanden, 64 Prüfungen, jede im ersten Anlauf | Labor 9015, Prüfschlüssel, 24.12.2026 |
 | Unsignierter und fremd signierter Lader | von der Firmware abgewiesen | 24.12.2026 |
 | Neuinstallation und erster Start mit dem Stand vom 25.12. | bestanden | Labor 9018 (91c1bbad3), Prüfschlüssel, 25.12.2026 |
+| Neuinstallation auf derselben, schon benutzten Platte | bestanden | Labor 9018 (2426825d9), 26.12.2026 |
 | Schutz vor fremdem Speicherzugriff der Geräte (IOMMU) | an, 31 Bereiche, jedes Gerät ein eigener, 0 Fehler | Labor 9018, 25.12.2026 |
 | Kernprüfungen am Gerät (Fäden, Signale, Schutz, mehrere Kerne, große Dateien) | bestanden | Labor 9018, 25.12.2026 |
 | Grenzen je Programm für Speicher und Rechenzeit (`grenztest`) | zwei Prüfungen **rot**, die übrigen bestanden; beide berichtigt, am Gerät zu wiederholen (OFFEN-PLAN 7.7) | Labor 9018, 25.12.2026 |
@@ -51,52 +52,59 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Sperre nach Ruhe | sperrt nach rund zehn Minuten von selbst | Labor 9018, 25.12.2026 |
 | Dauerlast 30 Minuten | bestanden, kein Speicherverlust | Labor 9016, 24.12.2026 |
 | Dauerlast 72 Stunden | **nicht erfüllt**; nach 10 h 52 min ohne Fehler abgebrochen, neu zu fahren | Labor 9016, 24.12.2026 |
+| Gut vier Stunden Betrieb mit allen Abläufen | kein Dienst abgestürzt (Protokoll) | Labor 9018 (4c2f39bb1), 26.12.2026 |
 | Netzangriffe, alle TCP-Ports | nur eingeschaltetes SSH erreichbar | Labor 9014, 21.12.2026 |
 | Absturz und Neustart der Treiberprozesse | bestanden für Netz, WLAN, USB, Ton | Labor 9014, 21.12.2026 |
+| Treiber im Betrieb ab- und wieder anmelden | bestanden für KI-Einheit, USB4 und WLAN, je zehn Runden | Labor 9018 (4c2f39bb1), 26.12.2026 |
 | Start aller System-Apps | bestanden | 11.12.2026 |
 | Secure Boot mit Lieferschlüssel | Version 0.9.8 startet | 19.12.2026 |
 
 Am Gerät offen: TPM-Verweigerung nach geänderter Startkette, WLAN mit 5 GHz auf dem heutigen Stand, Drucken, Docks, ein zweiter
-Bildschirm und alles, was erst nach dem Paket 4c2f39bb1 behoben wurde ([SICHERHEIT.md](SICHERHEIT.md#offene-befunde)).
+Bildschirm und was unten in der Spalte „Zweiter Lauf“ offen ist.
 
-### Lauf in der Nacht zum 26.12.2026
+### Läufe in der Nacht zum 26.12.2026
 
-Paket 9018 aus 4c2f39bb1, am Schreibtisch bedient mit `tools/geraet-oberflaeche/bedienen.py`: Es klickt nach Text, den die Texterkennung des
-Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät fehlt (Kamera, Headset, Bluetooth-Tastatur, WLAN), sprang das selbst gebaute
-[Prüfgerät](HARDWARE.md#selbst-gebautes-prüfgerät) ein. Was bestand, steht unten bei den Funktionen. **Rot war:**
+Zweimal lief das Gerät am Schreibtisch, erst mit Paket 9018 aus 4c2f39bb1, dann mit den Behebungen, Paket 9018 aus 2426825d9. Bedient hat es
+`tools/geraet-oberflaeche/bedienen.py`: Es klickt nach Text, den die Texterkennung des Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät
+fehlt (Kamera, Headset, Bluetooth-Tastatur, WLAN), sprang das selbst gebaute [Prüfgerät](HARDWARE.md#selbst-gebautes-prüfgerät) ein. Was bestand, steht
+unten bei den Funktionen. **Rot war im ersten Lauf:**
 
-| Befund am Gerät | Nummer |
-|---|---|
-| Die Datenpartition nahm nach 32 768 Dateien und Ordnern nichts Neues mehr an; daran scheiterte der Baustein für Android-Programme | N-157 |
-| Der Wechsel zu einer anderen Person, nachdem Ultar Office gelaufen war | N-158 |
-| Die Datensicherung bot auch die nur lesbaren Platten eines anderen Systems an und wählte dessen Startpartition vor | N-159 |
-| Der Helfer speicherte einen Ablauf, der nichts tut; „Machen“ in der Liste der Vorschläge startete nichts | N-160, OFFEN-PLAN 5.3b |
-| Ultar Office: Zur Ablehnung einer Datei kam eine zweite, falsche Meldung | N-161 |
-| Kabel und WLAN zugleich: Seiten kamen über das WLAN, obwohl das Kabel vorgeht | N-164 |
-| Ein Zugangspunkt startete still neu: 65 s lang kam nichts durch, und das Gerät galt als verbunden | N-165 |
-| Musik, die ins Headset umzog, war dort zu 55 bis 78 % still | N-166 |
-| In der Liste der WLAN-Netze traf ein Klick die falsche Zeile | N-167 |
-| Programme ließen sich nicht anhalten (`SIGSTOP`) | N-168 |
-| Kein RAR-Archiv ging auf (26.12.2026) | N-169 |
-| „Dateien“: Ein offenes Kontextmenü schloss sich, sobald eine Mitteilung endete | OFFEN-PLAN 9.4 |
-| „Freigegebene Ordner“ nannte ein gekoppeltes Gerät mit seiner Kennung statt mit seinem Namen | OFFEN-PLAN 9.3 |
-| Browser, zweiter Tab mit einem Gerät im Heimnetz: Die Anfrage kam in der falschen Form an | OFFEN-PLAN 2.27 |
-| Das eingebaute Mikrofon lieferte nur Stille | OFFEN-PLAN 4.1a |
-| Der Bluetooth-Dienst wachte in Ruhe 22-mal je Sekunde auf | OFFEN-PLAN 4.2b |
+| Befund am Gerät | Nummer | Zweiter Lauf |
+|---|---|---|
+| Die Datenpartition nahm nach 32 768 Dateien und Ordnern nichts Neues mehr an; daran scheiterte der Baustein für Android-Programme | N-157 | Installation auf derselben, gebrauchten Platte bestanden; mehr als 32 768 Dateien offen |
+| Der Wechsel zu einer anderen Person, nachdem Ultar Office gelaufen war | N-158 | offen |
+| Die Datensicherung bot auch die nur lesbaren Platten eines anderen Systems an und wählte dessen Startpartition vor | N-159 | offen |
+| Der Helfer speicherte einen Ablauf, der nichts tut | N-160 | offen |
+| „Machen“ in der Liste der Vorschläge startete nichts | 5.3b | offen |
+| Ultar Office: Zur Ablehnung einer Datei kam eine zweite, falsche Meldung | N-161 | offen |
+| Kabel und WLAN zugleich: Seiten kamen über das WLAN, obwohl das Kabel vorgeht | N-164 | offen |
+| Ein Zugangspunkt startete still neu: 65 s lang kam nichts durch, und das Gerät galt als verbunden | N-165 | offen |
+| Musik, die ins Headset umzog, war dort zu 55 bis 78 % still | N-166 | nach dem Umzug nicht mehr still; die Messung über zehn Sekunden ist offen |
+| In der Liste der WLAN-Netze traf ein Klick die falsche Zeile | N-167 | offen |
+| Programme ließen sich nicht anhalten (`SIGSTOP`) | N-168 | noch nicht behoben |
+| Kein RAR-Archiv ging auf | N-169 | offen |
+| „Dateien“: Ein offenes Kontextmenü schloss sich, sobald eine Mitteilung endete | 9.8b | offen |
+| Eine Freigabe an ein Gerät überlebte „Kopplung aufheben“ | 9.21 | noch nicht behoben |
+| Browser, zweiter Tab mit einem Gerät im Heimnetz: Die Anfrage kam in der falschen Form an | 2.27 | offen |
+| Das eingebaute Mikrofon lieferte nur Stille | 4.1a | **wieder rot:** nur Nullen, auch mit aufgehobener Stummschaltung |
+| Der Bluetooth-Dienst wachte in Ruhe 22-mal je Sekunde auf | 4.2b | 16-mal in der Minute |
+| Die Bildkopie durch die Grafikeinheit fand den Bildspeicher nicht (ab Werk aus) | 4.5a | offen |
+| Ton am Bildschirm: Der Anschluss erschien nicht (ab Werk aus) | 4.12 | offen |
 
-Was davon behoben ist, führt das [Register](archiv/security/VULNERABILITY-REGISTER.md). **Am Gerät wiederholt ist noch keine dieser Behebungen.**
+`N-` führt das [Register](archiv/security/VULNERABILITY-REGISTER.md), die übrigen Nummern der [Plan](OFFEN-PLAN.md). „Offen“ heißt: behoben, am Gerät noch
+nicht wiederholt.
 
 ## Funktionen
 
 „Gerätepaket“ heißt: In QEMU/KVM lief dasselbe Paket, das auf das Referenzgerät kommt (9018 aus f4ae4f40f oder 0515f0fa4, 25.12.2026), bedient wie von einer
-Person. Es ersetzt den Lauf am Gerät nicht. „Gerät, 25.12.2026“ und „Gerät, 26.12.2026“ ist hier der Lauf dieser Nacht; „mit dem Prüfgerät“ heißt: Statt eines Geräts aus dem
+Person. Es ersetzt den Lauf am Gerät nicht. „Gerät, 25.12.2026“ und „Gerät, 26.12.2026“ sind hier diese zwei Läufe; „mit dem Prüfgerät“ heißt: Statt eines Geräts aus dem
 Handel war das selbst gebaute angeschlossen.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
 | Desktop, Sperre, Einstellungen | Gerät, 25.12.2026: Leiste, Hintergrundbild, Andocken, große Schrift, hoher Kontrast, Verlauf der Zwischenablage, Fenstermenü | mehrere Bildschirme und die Mitteilung nach dem Absturz einer App nur in QEMU (11.12) |
 | Editor, Bilder, Medien, Aufgaben | Gerät, 25.12.2026: fremde Änderungen und Schreibschutz im Editor; Bild zuschneiden, speichern, Diaschau, Hintergrund; Film mit Ton und Untertiteln; Last je Kern und Platte als Kurven | Fremde Bilder und PDFs liest seit PR #238 ein eigener Prozess; am Gerät offen (9.20) |
-| Dateien, Auswahlfenster | Gerät, 26.12.2026: Einstellungen wählen einen Ordner, Editor und Ultar Office bekommen nur die gewählte Datei; ankreuzen, von Fenster zu Fenster ziehen, Änderungen von außen; ZIP packen und entpacken; einen Ordner für ein gekoppeltes Gerät freigeben und beenden; verborgene Zeichen in Namen stehen sichtbar da | rot: RAR (N-169), offenes Menü (9.4), Name des Geräts (9.3); 7z mit Kennwort und tar.zst sind dort gepackt, aber noch nicht entpackt (9.8b) |
+| Dateien, Auswahlfenster | Gerät, 26.12.2026: Einstellungen wählen einen Ordner, Editor und Ultar Office bekommen nur die gewählte Datei; ankreuzen, von Fenster zu Fenster ziehen, Änderungen von außen; ZIP packen und entpacken; einen Ordner für ein gekoppeltes Gerät freigeben und beenden; verborgene Zeichen in Namen stehen sichtbar da | rot: RAR (N-169), offenes Menü (9.8b), Freigaben nach dem Entkoppeln (9.21); 7z mit Kennwort und tar.zst sind dort gepackt, aber noch nicht entpackt (9.8b) |
 | PDF, Terminal, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
 | Browser (WPE WebKit) | Gerät, 25.12.2026: Seiten aus dem Internet; Probeseite mit Fragen, Auswahl, zwei Dateien, Rechtsklick und Einfügen; Lesezeichen, Verlauf, Kennwörter | Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, Zertifikate und Formulare: Linux mit dem echten WebKit; am Gerät offen (2.25 bis 2.27). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
 | Store: laden, abbrechen, installieren, entfernen, auf die vorige Fassung zurückgehen, aus der Mitteilung aktualisieren | Gerät, 24. und 25.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | volle Platte und „Platz freigeben“ am Gerät offen (2.6a, 2.6b) |

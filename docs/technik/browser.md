@@ -130,7 +130,7 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 | Für einen eben geschlossenen Tab kommt noch ein Bild | wird verworfen. Schickt die Engine etwas, das kein Protokoll erlaubt, gilt sie als ausgefallen: Das Fenster bleibt und sagt es |
 
 Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/compact.rs`, `narrow_sheets.rs`, `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`: 320, 360,
-480 und 720 Punkte, auch von rechts nach links); am Gerät offen (OFFEN-PLAN 2.10b).
+480 und 720 Punkte, auch von rechts nach links); am Gerät offen.
 Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
 
 ## Bekannte Lücken

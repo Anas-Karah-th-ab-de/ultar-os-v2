@@ -108,7 +108,8 @@ esp U 3
 esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-mit-headset
 pause 10
-esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
+# zwei: die Stille vor der Musik und die Lücke, in der das Headset fehlte; danach kommt keine dazu
+esp? spielt=1 .* still=0 aussetzer=[0-2]\b :: TON STAND
 neu
 app settings settings://sound
 warte Ausgabegerät :: 20
