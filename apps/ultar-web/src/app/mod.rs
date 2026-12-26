@@ -429,9 +429,21 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Opens a tab on the start page after the shown one.
+    /// Opens a tab on the start page after the shown one, if there is room for one more.
     pub fn new_tab(&mut self, private: bool) -> Result<(), AppError> {
-        let id = self.engine.create_tab(private)?;
+        self.opens_tab(private).map(drop)
+    }
+
+    /// [`Browser::new_tab`]; `false` when as many are open as the engine keeps: the window says
+    /// so. What was to be shown in the new tab is then not loaded in place of the shown page.
+    fn opens_tab(&mut self, private: bool) -> Result<bool, AppError> {
+        let id = match self.engine.create_tab(private) {
+            Err(EngineError::Limit) => {
+                self.notify("web.tab.many");
+                return Ok(false);
+            }
+            made => made?,
+        };
         if let Some(old) = self.state.tabs.active() {
             self.engine.set_visible(old.engine, false)?;
         }
@@ -441,7 +453,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(field) = self.chrome.start_search {
             let _ = self.ui.focus(field);
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Shows tab `index`.

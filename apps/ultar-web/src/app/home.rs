@@ -182,10 +182,10 @@ impl<E: WebEngine> Browser<E> {
         };
         match self.offer_of(&tab) {
             Offer::Home { waits: false, .. } => self.look_home(tab.engine, true),
-            Offer::NewTab => {
-                self.new_tab(tab.private)?;
-                self.load_for(&tab.url, By::Page)
-            }
+            Offer::NewTab => match self.opens_tab(tab.private)? {
+                true => self.load_for(&tab.url, By::Page),
+                false => Ok(()),
+            },
             Offer::Home { .. } | Offer::Back(_) | Offer::Nothing => Ok(()),
         }
     }
