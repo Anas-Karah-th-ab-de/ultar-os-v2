@@ -2,8 +2,9 @@
 //! OFFEN-PLAN 5.14c): the `[models]` table of `selection.toml` names a pack and where it comes
 //! from. A pack from the installation stick is installed as soon as the stick with that signed
 //! pack is there – without asking again: the person chose it while installing, as the one who
-//! sets up the administrator. It happens once (a mark in the model folder); signature, every part
-//! and every file are checked as for any installation. A pack "from the server" is
+//! sets up the administrator. It happens once (a mark in the model folder when it has ended; what a
+//! restart interrupts goes on); signature, every part and every file are checked as for any
+//! installation. A pack "from the server" is
 //! fetched the same way once the service has a server (`--server`, OFFEN-PLAN 5.14a) and that
 //! offers it; "later" does nothing. Both can be set up in Settings › Assistant or the helper's
 //! sheet.
@@ -16,6 +17,10 @@ use ultar_modelpack::source::Found;
 
 /// The mark in the model folder: the choice was taken (its content says how).
 pub const DONE: &str = ".installer-choice";
+
+/// The mark of a choice whose pack could not be installed (damaged, no space): the person sets it
+/// up in the settings.
+pub const FAILED: &str = "failed";
 
 /// The mark of a choice "from the server" on a system without one: taken up again as soon as
 /// the service has a server.

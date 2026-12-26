@@ -1,5 +1,5 @@
 # Läuft in Ultar als root (Laborkern mit `ferntest`, ultar/pruefung.sh auf der Startpartition der Zielplatte);
-# geschrieben von vorbereiten.py, das die Zeile PHASE=… davorsetzt. Nur busybox. Ergebnis auf dem Stick
+# geschrieben von vorbereiten.py, das die Zeile PHASE=… davorsetzt (mit --modell auch MODELL=<Sekunden>). Nur busybox. Ergebnis auf dem Stick
 # (Partition ULTAR-PRUEF, ultar-pruef/ergebnis-<phase>.txt) und in /data/lebenslauf-protokoll/.
 BUS=/run/ultar/bus/system.sock; D=/data/lebenslauf; L=/data/lebenslauf-protokoll
 umask 022; mkdir -p $L; E=$L/$PHASE.txt; : > $E; P=
@@ -20,6 +20,17 @@ warte() { # Text in `uupdate status`, höchstens 300 s
   done
   uupdate status --socket $BUS --lang en >> $E 2>&1; sag "NICHT $1"; return 1
 }
+sekunde() { cut -d. -f1 /proc/uptime; }
+modell() { # das Modellpaket vom Stick (5.14c): was der Installer wählte und was der Modelldienst daraus gemacht hat
+  [ -n "$MODELL" ] || return 0
+  M=/data/ultar/models; von=$(sekunde)
+  while [ ! -e $M/.installer-choice ] && [ $(($(sekunde) - von)) -lt $MODELL ]; do sleep 2; done
+  sag "WAHL $(sed -n '/^\[models\]/,$p' /data/ultar/install/selection.toml | tr '\n' ' ')"
+  sag "MODELL $(cat $M/.installer-choice 2>/dev/null || echo fehlt) $(($(sekunde) - von))"
+  find $M -type f ! -name '.*' ! -path '*/.*' ! -name installed.toml | while read -r f; do
+    sag "MODELLDATEI ${f##*/} $(stat -c %s "$f") $(sha256sum < "$f" | cut -c1-64)"
+  done
+}
 Z=/data/ultar/entwickler; H=/data/ultar/entwickler-heim
 zu() { rm -rf $Z/an $Z/authorized_keys $H/auftrag $H/ende; }  # der Zugang einer Sitzung, auch einer abgebrochenen
 zu
@@ -31,7 +42,7 @@ case $PHASE in
   erststart)
     mkdir -p $D/tief/ordner
     for n in 0 1 4095 65536 262147 1500001 33554432; do head -c $n /dev/urandom > $D/datei-$n; cp $D/datei-$n $D/tief/ordner/; done
-    sync; summe ;;
+    sync; summe; modell ;;
   update) summe; upd offline "$P/n1.uup"; upd apply; upd status ;;
   probe)
     summe
@@ -89,7 +100,7 @@ case $PHASE in
       sleep 1
     done
     zu; fern false; summe; sag "SITZUNG beendet" ;;
-  abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
+  abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)"; modell ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"
 sag FERTIG; ablegen

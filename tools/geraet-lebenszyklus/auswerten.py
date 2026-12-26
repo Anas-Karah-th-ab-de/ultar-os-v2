@@ -14,6 +14,7 @@ der erste Start ihn löscht (nur mit der Labor-PIN möglich und nur für dieses 
 import json, os, re, struct, subprocess, sys, tempfile, zlib
 
 import gemeinsam as g
+import modell
 from gemeinsam import Abbruch, protokoll
 
 ERGEBNIS = []
@@ -225,6 +226,17 @@ def geraet_pruefen(text, kern):
     pruefe("Kern ohne Halt", kern and not re.search(r"(?i)kernel panic|kernel stop|PANIK", kern), kern[-300:])
 
 
+def modell_pruefen(m, text):
+    """Das Modellpaket vom Stick (5.14c): der Installer hat es gewählt, der Modelldienst ohne Frage eingebaut, Datei für Datei."""
+    wahl = re.search(r"^WAHL (.*)$", text, re.M)
+    pruefe(f"Installer wählte das Modell {m['kennung']} vom Stick",
+           wahl and f'pack = "{m["kennung"]}" source = "stick"' in wahl.group(1), text[-400:])
+    wie = re.search(r"^MODELL (\S+) (\d+)$", text, re.M)
+    ist = sorted([n, int(b), s] for n, b, s in re.findall(r"^MODELLDATEI (\S+) (\d+) ([0-9a-f]{64})$", text, re.M))
+    pruefe(f"Modell vom Stick eingebaut: {m['kennung']}, {modell.gigabyte(m)}, nach {wie and wie.group(2)} s, jede Datei wie im Paket",
+           wie and wie.group(1) == "installed" and ist == sorted(m["dateien"]), f"{wie and wie.group(0)} {ist}")
+
+
 def werte(name):
     z = g.lade()
     if z.get("vorbereitet") != name:
@@ -241,6 +253,8 @@ def werte(name):
         pruefe("Nutzdaten geschrieben", s)
         z["summe"] = s and s.group(1)
         pruefe("Einschreibe-Satz gelöscht", g.lies_teil(ziel, "ULTAR-BOOTCTL", 160 << 10, 512) == bytes(512))
+        if z.get("modell"):
+            modell_pruefen(z["modell"], text)
     elif name in ("update", "defekt"):
         lief(z, text, *(("a", n) if name == "update" else ("b", n + 1)))
         slot = "b" if name == "update" else "a"
@@ -262,6 +276,8 @@ def werte(name):
     elif name == "abschluss":
         lief(z, text, "a", n + 1)
         pruefe("Konto noch da", "KONTO 1" in text)
+        if z.get("modell"):
+            modell_pruefen(z["modell"], text)
         daten_pruefen(z)
     elif name in g.WEITERE:
         lief(z, text, "a", n + 1 if "abschluss" in z["erledigt"] else n)

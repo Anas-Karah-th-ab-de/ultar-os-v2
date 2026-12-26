@@ -57,6 +57,7 @@ installer.cancel.text.written = The computer restarts. The target disk is only p
 installer.remote.failed = The installation from the medium did not run
 installer.remote.disk = The requested disk was not found, or more than one matches
 installer.remote.spec = The instructions on the medium are incomplete or not valid
+installer.remote.model = The installation stick holds no signed model pack that suits this device
 installer.remote.log = Details are in ultar-fern.log on the medium. You can install by hand here.
 installer.cancel.yes = Cancel installation
 installer.cancel.no = Continue
@@ -224,6 +225,8 @@ installer.progress.note = Partitions are copied, then verified.
 installer.failed = The installation failed
 installer.done = Installation finished
 installer.done.sub = Remove the installation medium, then restart.
+installer.done.stick = Plug the stick in again afterwards
+installer.done.stick.sub = The model for the assistant comes from it. It is set up by itself, which takes a few minutes.
 installer.restart = Restart now
 installer.usage = Usage: ultar-installer-ui --source PATH --disk PATH=NAME … [--plans DIR]
 installer.step.name.done = Step {n}: {name} (done)

@@ -35,7 +35,7 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
 7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Kennwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
-9. Am Ende das Medium entfernen und „Neu starten“.
+9. Am Ende das Medium entfernen und „Neu starten“. Soll das Modell des Helfers vom Medium kommen, stecke es nach dem Start noch einmal an: Das Modell richtet sich von selbst ein.
 
 Ein Netz ist nicht nötig. Gewählte Komponenten zeigt der Ultar Store nach dem ersten Start mit dem Zeichen „Gewählt“; „Installieren…“ öffnet ihre Seite, dort installierst du sie mit ihren Rechten. Steht „Noch kein Paket“ da, gibt es sie in dieser Quelle noch nicht.
 

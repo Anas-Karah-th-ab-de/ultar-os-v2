@@ -57,6 +57,7 @@ installer.cancel.text.written = سيُعاد تشغيل الحاسوب. كُتب
 installer.remote.failed = لم يتم التثبيت التلقائي من الوسيط
 installer.remote.disk = لم يُعثر على القرص المطلوب أو يطابقه أكثر من قرص
 installer.remote.spec = التعليمات الموجودة على الوسيط ناقصة أو غير صالحة
+installer.remote.model = لا توجد على ذاكرة التثبيت حزمة نموذج موقَّعة تناسب هذا الجهاز
 installer.remote.log = التفاصيل في الملف ultar-fern.log على الوسيط. يمكنك التثبيت يدويًا هنا.
 installer.cancel.yes = إلغاء التثبيت
 installer.cancel.no = متابعة التثبيت
@@ -224,6 +225,8 @@ installer.progress.note = تُنسخ الأقسام ثم يُتحقّق منها
 installer.failed = فشل التثبيت
 installer.done = اكتمل التثبيت
 installer.done.sub = أزِل وسيط التثبيت ثم أعد التشغيل.
+installer.done.stick = أعد توصيل ذاكرة التثبيت بعد ذلك
+installer.done.stick.sub = منها يأتي نموذج المساعد. يُجهَّز تلقائيًا ويستغرق ذلك بضع دقائق.
 installer.restart = إعادة التشغيل الآن
 installer.usage = الاستخدام: ultar-installer-ui --source PATH --disk PATH=NAME … [--plans DIR]
 installer.step.name.done = الخطوة {n}: {name} (مكتمل)
