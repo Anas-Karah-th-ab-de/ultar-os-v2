@@ -16,7 +16,9 @@ use std::time::Duration;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::filepick::{split_request, Choice, Picked};
 use ultar_bus::messages::launcher::{FileSend, InstanceState};
-use ultar_bus::messages::mesh::{DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target};
+use ultar_bus::messages::mesh::{
+    DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target,
+};
 use ultar_bus::{Client, ClientOptions, ErrorCode, IncomingRequest};
 
 const OFFER: &str = "files://documents/offer.docx";
