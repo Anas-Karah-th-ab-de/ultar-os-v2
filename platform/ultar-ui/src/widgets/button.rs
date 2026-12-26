@@ -44,6 +44,9 @@ pub struct Button {
     /// A toggle: `Some(on)`; on = `hover` fill with a two-border `accent_text` edge, announced
     /// as pressed. `None` for an ordinary button.
     pub toggled: Option<bool>,
+    /// A key of the keyboard on the screen: its sign has the whole width – on a phone a key is
+    /// narrower than the padding of a button.
+    pub key: bool,
 }
 
 /// Inner spacing of a tile (inline, block).
@@ -65,7 +68,14 @@ impl Button {
             hold: false,
             tile: false,
             toggled: None,
+            key: false,
         }
+    }
+
+    /// The same button as a key of the keyboard on the screen ([`Button::key`]).
+    pub fn key(mut self) -> Button {
+        self.key = true;
+        self
     }
 
     /// The same button as a tile: icon (24) above the label (small text, centred, wrapping).
@@ -106,11 +116,13 @@ impl Button {
         }
     }
 
-    /// Inner padding at start and end: 12 for a tab, 16 for every other kind (boards).
-    fn pad(&self) -> Space {
+    /// Inner padding at start and end: 12 for a tab, 16 for every other kind (boards), none for
+    /// a key.
+    fn pad(&self) -> Option<Space> {
         match self.variant {
-            ButtonVariant::Tab(_) => Space::S12,
-            _ => PAD,
+            _ if self.key => None,
+            ButtonVariant::Tab(_) => Some(Space::S12),
+            _ => Some(PAD),
         }
     }
 
@@ -155,7 +167,8 @@ impl Button {
             ButtonVariant::Tab(_) if !error => size::BORDER,
             _ => 2.0 * self.edge(error),
         };
-        let natural = text.w + lead + 2.0 * self.pad().points() + edges;
+        let pad = self.pad().map_or(0.0, Space::points);
+        let natural = text.w + lead + 2.0 * pad + edges;
         Size::new(natural.min(avail).max(target), target)
     }
 
@@ -226,7 +239,8 @@ impl Button {
             ButtonVariant::Tab(_) if !v.error => rect,
             _ => rect.inflate(-self.edge(v.error)),
         };
-        let inner = style::inset_inline(edged, self.pad());
+        let pad = self.pad();
+        let inner = pad.map_or(edged, |pad| style::inset_inline(edged, pad));
         let text = self.label.resolve(cx.tr);
         let layout = p.layout(&text, self.text_spec(), Some((inner.w - lead).max(0.0)));
         let text_width = layout.width / p.env().scale;

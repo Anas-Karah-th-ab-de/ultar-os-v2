@@ -1,15 +1,19 @@
 //! The on-screen keyboard's widget tree: an optional row of word suggestions above the rows
-//! of the page shown, each key a button weighted by its width in key units (`ultar-ime`).
+//! of the page shown, each key a button as high as its row, weighted by its width in key units
+//! (`ultar-ime`).
 
 use super::Keyboard;
 use crate::view::{new_ui, Look, Target, View};
 use ultar_i18n::Translator;
 use ultar_ime::{Act, Lang, Shift};
 use ultar_ui::geom::Size;
-use ultar_ui::layout::{Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Label};
+
+/// On a surface narrower than this – a phone – the keys stand closer together.
+const NARROW: f32 = 600.0;
 
 /// The keyboard on a surface of `size`.
 pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<View, UiError> {
@@ -21,11 +25,13 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
         Lang::De => ultar_i18n::Lang::De,
     };
     let mut ui = new_ui(look, size, tr)?;
-    ui.set_root_flex(
-        Flex::column()
-            .padding(Padding::all(Space::S8))
-            .gap(Space::S8),
-    );
+    let gap = if size.w < NARROW {
+        Space::S4
+    } else {
+        Space::S8
+    };
+    ui.set_root_flex(Flex::column().padding(Padding::all(gap)).gap(Space::S8));
+    let keys = Flex::row().gap(gap).cross(CrossAlign::Stretch);
     let mut view = View::new(ui);
     let root = view.ui.root();
     let suggestions = k.suggestions();
@@ -40,12 +46,14 @@ pub fn build(k: &Keyboard, look: Look, size: Size, tr: &Translator) -> Result<Vi
         }
     }
     for (r, row) in k.rows().iter().enumerate() {
-        let line = view
-            .ui
-            .add_sized(root, Flex::row().gap(Space::S8), Sizing::grow(1))?;
+        let line = view.ui.add_sized(root, keys, Sizing::grow(1))?;
         for (i, key) in row.keys.iter().enumerate() {
-            let label = Label::data(&caption(k, &key.act, &key.label));
-            let mut button = Button::new(label);
+            let label = match key.act {
+                // (its whole name stands on the space bar)
+                Act::Lang => Label::key(format!("desk.kbd.short.{}", k.lang.code())),
+                _ => Label::data(&caption(k, &key.act, &key.label)),
+            };
+            let mut button = Button::new(label).key();
             if key.act == Act::Action {
                 button = button.variant(ButtonVariant::Primary);
             }
@@ -64,7 +72,6 @@ fn caption(k: &Keyboard, act: &Act, label: &str) -> String {
         Act::Shift => "⇧".to_owned(),
         Act::Backspace => "⌫".to_owned(),
         Act::Action => "↵".to_owned(),
-        Act::Lang => k.lang.native().to_owned(),
         _ if label.is_empty() => " ".to_owned(),
         _ => label.to_owned(),
     }
@@ -74,6 +81,7 @@ fn caption(k: &Keyboard, act: &Act, label: &str) -> String {
 mod tests {
     use super::*;
     use ultar_ui::tokens::ThemeKind;
+    use ultar_ui::widgets::Widget;
 
     #[test]
     fn every_key_and_suggestion_is_a_target() {
@@ -89,5 +97,36 @@ mod tests {
         k.press(&Act::Text("t".into()));
         let view = build(&k, look, Size::new(800.0, 320.0), &tr).unwrap();
         assert!(view.node(&Target::OskSuggestion(0)).is_some());
+    }
+
+    /// "…" stood on every key of a phone: the padding of a button is wider than such a key
+    /// (found 26.12.2026). Each sign has its room, and a key is as high as a finger needs.
+    #[test]
+    fn every_sign_fits_on_its_key_also_on_a_phone() {
+        let tr = crate::i18n::translator(ultar_i18n::Lang::En).unwrap();
+        let look = Look::new(ultar_i18n::Lang::En, ThemeKind::Dark);
+        for lang in [Lang::Ar, Lang::En, Lang::De] {
+            for size in [Size::new(360.0, 304.0), Size::new(1920.0, 432.0)] {
+                let mut k = Keyboard::default();
+                k.ime_state(true, 0);
+                k.lang = lang;
+                let mut view = build(&k, look, size, &tr).unwrap();
+                view.ui.layout();
+                let mut free = new_ui(look, Size::new(4000.0, 400.0), &tr).unwrap();
+                for (node, target) in &view.targets {
+                    let Some(Widget::Button(key)) = view.ui.widget(*node) else {
+                        panic!("{target:?}");
+                    };
+                    let alone = free.add(free.root(), Flex::row()).unwrap();
+                    let alone = free.add(alone, key.clone()).unwrap();
+                    free.layout();
+                    let (needs, has) = (free.rect(alone).unwrap(), view.ui.rect(*node).unwrap());
+                    let sign = key.label.resolve(&tr);
+                    let wide = needs.w <= has.w + 0.5 || has.w >= 28.0 && sign.chars().count() == 1;
+                    assert!(wide, "{lang:?} {size:?} {sign}: {needs:?} on {has:?}");
+                    assert!(has.h >= 44.0, "{lang:?} {size:?} {sign}: {has:?}");
+                }
+            }
+        }
     }
 }
