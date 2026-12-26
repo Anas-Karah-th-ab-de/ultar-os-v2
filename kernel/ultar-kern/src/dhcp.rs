@@ -459,6 +459,7 @@ pub fn tick() {
                     s.link_changes += 1;
                 }
             });
+            crate::socket::arp_moved(n); // (the cable may go into another network now)
             NET_GEN.fetch_add(1, Ordering::Relaxed);
             if !link {
                 with_if(n, |s| s.phase = Phase::NoLink);
@@ -508,6 +509,14 @@ fn release_detached(n: usize) {
         s.link = Some(false);
         s.phase = Phase::NoLink;
     });
+    crate::route::forget(n);
+    settle_active();
+    NET_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Another card has place `n` from now on: it begins without the address, the fixed one or the metric of the one before.
+pub fn forget(n: usize) {
+    with_if(n, |s| *s = IfState { link_changes: s.link_changes + 1, ..IfState::NEW });
     crate::route::forget(n);
     settle_active();
     NET_GEN.fetch_add(1, Ordering::Relaxed);

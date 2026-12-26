@@ -201,6 +201,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 - **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
   mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Netzwechsel:** Welches Gerät im eigenen Netz eine IPv4-Adresse hat (ARP), merkt sich der Kern je Karte und fragt nach 30 s neben dem
+  nächsten Paket nach; nach einem Wechsel von Kabel, WLAN oder Adresse fragt er gleich (`socket/arp.rs`, `ip6/src/neigh.rs`). Bis zum
+  26.12.2026 galt die erste Antwort bis zum Neustart: In einem anderen Netz, dessen Router dieselbe Adresse hat (etwa zwei FRITZ!Boxen ab
+  Werk), oder nach dem Tausch des Routers kam über IPv4 nichts mehr zurück. Prüfung: Tor DHCP-KONFLIKT.
 - **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
 - **Fälschung:** Wer nur Adressen und Ports einer Verbindung kennt, bringt nichts hinein: Ein Segment gilt nur mit passender Bestätigung (RFC 5961)
   und ohne Zeitangabe weit in der Zukunft (seit 25.12.2026). Prüfung: Tor TCP-VERLUST.
@@ -241,6 +245,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
 | Internet teilen | über WLAN: Gerät, 25.12.2026; über ein zweites Kabel: QEMU/KVM, 25.12.2026 |
 | IPv6, Sperre des VPN, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026. Am Gerät ließ sich IPv6 ein- und ausschalten und bildete seine eigene Adresse; ein Anschluss mit IPv6 fehlt dort (OFFEN-PLAN 3.18), VPN und Verlust sind offen (8.3, 8.5) |
+| In einem Netz, dessen Router die Adresse des vorigen hat, geht IPv4 gleich weiter; nach dem Tausch des Routers bei stehendem Kabel nach gut 30 s | QEMU/KVM, 26.12.2026 (`dhcp-konflikt.sh`); WLAN am Gerät offen |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |

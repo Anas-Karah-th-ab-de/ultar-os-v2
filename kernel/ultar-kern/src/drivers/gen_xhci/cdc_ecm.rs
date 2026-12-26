@@ -21,7 +21,7 @@ use crate::iommu::dma_alloc;
 use super::free_dma_page;
 use super::net_common::{controllers, rd16, rd32, rd8, wr32, InEp, RX_MAX, TD};
 use super::{config_ep, w32, Desc, Hc, TRB_NORMAL};
-use crate::driver::{NetDev, Result, NET};
+use crate::driver::{NetDev, Result};
 
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -269,13 +269,11 @@ pub(super) fn attach(
     let tx = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
     let intr_buf = if intr_dci != 0 { dma_alloc(hc.dma, 1).ok_or("kein Speicher")? } else { 0 };
 
-    let mut nl = NET.lock();
-    let name = format!("usb{}", nl.len());
-    let m = mac;
-    let kind = if ncm { "CDC-NCM" } else { "CDC-ECM" };
-    crate::kprintln!("[usb-net] {name}: {kind} (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", m[0], m[1], m[2], m[3], m[4], m[5]);
-    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, out_mp: usize::from(outmp & 0x7ff), mac, tx, ncm, seq: 0, full: false }));
-    drop(nl);
+    let name = crate::driver::add_usb(mac, |name| {
+        let kind = if ncm { "CDC-NCM" } else { "CDC-ECM" };
+        crate::kprintln!("[usb-net] {name}: {kind} (slot {slot}) MAC {}", mac.map(|b| format!("{b:02x}")).join(":"));
+        Box::new(EcmHandle { name: String::from(name), hc_index: hc.index, slot, in_dci, out_dci, out_mp: usize::from(outmp & 0x7ff), mac, tx, ncm, seq: 0, full: false })
+    });
     arm_and_register(hc, Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, intr_dci, intr_buf, intr_mp, link: true, speed: 0, rx: VecDeque::new(), ncm, ntb_bad: 0 });
     Ok(Some(name))
 }

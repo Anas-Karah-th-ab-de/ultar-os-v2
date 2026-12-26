@@ -233,6 +233,10 @@ pub trait NetDev: Send {
     fn detached(&self) -> bool {
         false
     }
+    /// A place whose card was pulled out ([`NetGone`]): the card's hardware address, and when it left (`uptime_ms`).
+    fn left(&self) -> Option<([u8; 6], u64)> {
+        None
+    }
     /// The send ring is full right now: a frame handed over would be refused. The network layer
     /// keeps its packets for the next round (`socket::flush`) instead of losing them. A driver
     /// that waits for a free slot itself answers `false`.
@@ -284,14 +288,21 @@ pub fn net_name(list: &[Box<dyn NetDev>]) -> String {
 
 /// Platzhalter einer Netzkarte, deren Gerät abgezogen wurde: nichts geht mehr rein oder raus. Er
 /// hält den Listenplatz (und damit den Index der aktiven Karte und des DHCP-Zustands) stabil.
-pub struct NetGone(String);
+pub struct NetGone {
+    name: String,
+    mac: [u8; 6],
+    since: u64,
+}
 
 impl NetDev for NetGone {
     fn name(&self) -> String {
-        self.0.clone()
+        self.name.clone()
     }
     fn mac(&self) -> [u8; 6] {
         [0; 6]
+    }
+    fn left(&self) -> Option<([u8; 6], u64)> {
+        Some((self.mac, self.since))
     }
     fn send(&mut self, _frame: &[u8]) -> Result<()> {
         Err(String::from("device detached"))
@@ -313,7 +324,8 @@ impl NetDev for NetGone {
 pub fn remove_net(name: &str) -> Option<Box<dyn NetDev>> {
     let mut nl = NET.lock();
     let i = nl.iter().position(|d| d.name() == name)?;
-    Some(core::mem::replace(&mut nl[i], Box::new(NetGone(String::from(name)))))
+    let gone = NetGone { name: String::from(name), mac: nl[i].mac(), since: crate::arch::uptime_ms() };
+    Some(core::mem::replace(&mut nl[i], Box::new(gone)))
 }
 
 /// Adds an interface in the place one of the same name left (its number stays), else at the end; its number.
@@ -332,6 +344,35 @@ pub fn add_net(dev: Box<dyn NetDev>) -> usize {
     drop(nl);
     crate::firewall::karten_neu(); // the rules that name it hold before it has an address
     n
+}
+
+/// The place of a USB card with the address `mac`: the one this card had, so its name, its fixed address and its rules
+/// hold again; else (`None`) a new one as long as every card is counted; else that of the card that left longest ago.
+fn usb_place(list: &[Box<dyn NetDev>], mac: [u8; 6]) -> Option<(usize, String)> {
+    let left = |(n, d): (usize, &Box<dyn NetDev>)| d.left().map(|(mac, since)| (n, d.name(), mac, since));
+    let free = || list.iter().enumerate().filter_map(left).filter(|f| f.1.starts_with("usb"));
+    let oldest = || free().min_by_key(|f| f.3).filter(|_| list.len() >= crate::net::COUNTED);
+    free().find(|f| f.2 == mac).or_else(oldest).map(|f| (f.0, f.1))
+}
+
+/// Adds a USB network card, which `make` builds from its name; the name. Until 26.12.2026 each plugging took a new place
+/// for good: a fixed address or a rule for `usb0` did not hold for `usb1`, and from the ninth card on nothing was counted.
+pub fn add_usb(mac: [u8; 6], make: impl FnOnce(&str) -> Box<dyn NetDev>) -> String {
+    // (one device is set up at a time, `devices::CONTROL`: the place stays free until its card is in it)
+    let place = usb_place(&NET.lock(), mac);
+    if let Some((n, _)) = &place {
+        crate::net::forget(*n);
+    }
+    let mut nl = NET.lock();
+    let (n, name) = place.unwrap_or_else(|| (nl.len(), alloc::format!("usb{}", nl.len())));
+    let dev = make(&name);
+    match nl.get_mut(n) {
+        Some(at) => *at = dev,
+        None => nl.push(dev),
+    }
+    drop(nl);
+    crate::firewall::karten_neu(); // the rules that name it hold before it has an address
+    name
 }
 
 /// Ergebnis der Treibersuche je Gerät (für Anzeige und Werkstatt)

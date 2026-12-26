@@ -3,7 +3,7 @@ use super::auto::{prefix, Link};
 use crate::addr;
 use crate::iface::{Way, DETECT};
 use crate::nd;
-use crate::neigh::{Look, Table, MAX};
+use crate::neigh::{Look, Pace, Table, MAX};
 use crate::HEADER;
 
 const HE: [u8; 6] = [2, 0, 0, 0, 0, 2];
@@ -62,6 +62,42 @@ fn the_table_is_bounded() {
         t.asked_us(ip, HE);
     }
     assert_eq!(t.len(), MAX);
+}
+
+#[test]
+fn a_search_through_the_network_does_not_push_out_who_answered() {
+    let (mut t, router) = (Table::default(), a("fe80::2"));
+    t.look(router, 0);
+    assert!(t.answer(router, Some(HE), true, true, 10));
+    for i in 0..2_000u64 {
+        let mut ip = a("fe80::1:0:0:0");
+        ip[8..].copy_from_slice(&i.to_be_bytes());
+        t.look(ip, 1_000 + i);
+    }
+    assert_eq!((t.len(), t.mac(router)), (MAX, Some(HE)));
+}
+
+/// As the kernel uses it for IPv4: known by card and address, asked for faster, never given up.
+#[test]
+fn a_replaced_router_is_noticed_and_two_networks_may_have_the_same_addresses() {
+    let mut t = Table::new(Pace { ask: 300, tries: 10, gone: 300 });
+    let (cable, air) = ((0, [192, 168, 178, 1]), (1, [192, 168, 178, 1]));
+    for (at, mac) in [(cable, HE), (air, EVE)] {
+        assert_eq!(t.look(at, 100_000), Look::Wait { ask: true });
+        assert!(t.answer(at, Some(mac), true, true, 100_010));
+    }
+    assert_eq!(t.look(cable, 101_000), Look::Send { mac: HE, ask: false });
+    assert_eq!(t.look(air, 101_000), Look::Send { mac: EVE, ask: false });
+    // another one took over the address: it is asked after a while, and answers
+    assert_eq!(t.look(cable, 131_000), Look::Send { mac: HE, ask: true });
+    assert!(t.answer(cable, Some(EVE), true, true, 131_005));
+    assert_eq!(t.look(cable, 131_010), Look::Send { mac: EVE, ask: false });
+    // the cable goes into another network
+    t.retain(|a| a.0 != 0);
+    for i in 0..40 {
+        assert_eq!(t.look(cable, 132_000 + i * 300), Look::Wait { ask: true });
+    }
+    assert_eq!(t.look(air, 131_000), Look::Send { mac: EVE, ask: true });
 }
 
 #[test]
