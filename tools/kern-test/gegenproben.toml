@@ -239,6 +239,14 @@ neu = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) &
 rot = 'FAIL  SPAWNTEST: ALLES OK'
 
 [[probe]]
+tor = ["GRUNDLAUF", "APPS-FUNKTION (fremd)"]
+fehler = "getpeername of a local socket says yes and writes no address: no Linux program has the system's file window"
+datei = "kernel/ultar-kern/src/uds.rs"
+alt = 'Kind::Listening | Kind::Unbound if peer => return Some(-ENOTCONN),'
+neu = '_ if peer => return Some(0),'
+rot = 'FAIL  FDTEST: ALLES OK|dialog: FEHLER .*own dialog'
+
+[[probe]]
 tor = ["GRUNDLAUF"]
 fehler = "in the cell of a foreign program one user's program signals another user's"
 datei = "kernel/ultar-kern/src/isolation/signals.rs"
@@ -1035,6 +1043,14 @@ datei = "system/core/ultar-foreign/src/cellrun/view.rs"
 alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
 neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
+
+[[probe]]
+tor = ["APPS-FUNKTION (fremd)"]
+fehler = "the answer to a program whose file window was cancelled names no list: a GTK 4 program hangs for good"
+datei = "platform/ultar-wayland/src/files/portal.rs"
+alt = 'w.entry().text("uris").signature("as").texts(uris)'
+neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
+rot = "dialog: FEHLER .*'cancelled'"
 
 [[probe]]
 tor = ["FOREIGN (Windows)"]

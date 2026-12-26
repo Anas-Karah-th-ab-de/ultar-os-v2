@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="name">Dateiprobe</string>
+    <string name="open">Datei öffnen</string>
+    <string name="save">Datei speichern</string>
+    <string name="nothing">Nichts gewählt</string>
+    <string name="written">Geschrieben</string>
+</resources>
