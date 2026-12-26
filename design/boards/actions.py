@@ -476,9 +476,9 @@ ACTIONS = {
  # b20: Text aus Bildern, Schwärzen
  'text.scan': ('Reads the text in the selected picture on this device; the window shows what was found, line by line.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'text.line': ('Copies this one line.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
- 'text.copy': ('Copies all of the text, in reading order; in a document the marked words, or the page when none are marked.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
+ 'text.copy': ('Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page).', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'text.table': ('Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet.', 'OFFEN-PLAN 5.7 (board 25.12.2026)'),
- 'text.close': ('Puts the text away (Escape).', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
+ 'text.close': ('Puts the text away (Escape); the camera shows its live picture again.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'text.stop': ('Stops the reading; what was read so far stays.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'pdf.text': ('Shows or hides the text bar; while it is shown, dragging marks words.', 'OFFEN-PLAN 5.7 (board 25.12.2026)'),
  'pdf.text.scan': ('Reads every page that is a picture. The words then lie invisibly over the picture: the document can be searched, marked and copied.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
@@ -492,7 +492,7 @@ ACTIONS = {
  'black.yes': ('The text under the marks leaves the document – also its hidden text, its picture parts and its earlier versions.', 'OFFEN-PLAN 5.7 (board 25.12.2026)'),
  'black.no': ('Changes nothing (has the focus).', 'OFFEN-PLAN 5.7 (board 25.12.2026)'),
  'camera.tone': ('How the pages are stored: in colour, in grey, or black writing on white paper.', 'OFFEN-PLAN 9.11 (board 25.12.2026)'),
- 'camera.text': ('Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
+ 'camera.text': ('The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'camera.discard': ('Throws the scanned pages away.', 'OFFEN-PLAN 5.2b (board 25.12.2026)'),
  'camera.finish.now': ('Shown while pages are still being read: saves at once, without the text that is missing.', 'OFFEN-PLAN 5.7 (board 25.12.2026)'),
  # b21: gebaute Apps, Rechtschreibung, Datensicherung

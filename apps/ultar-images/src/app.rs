@@ -272,7 +272,7 @@ impl ImagesApp {
     /// waits for the person's hand; an animation goes on.
     pub fn poll(&mut self) -> Result<bool, UiError> {
         let now = Instant::now();
-        if !self.ui.is_busy() && self.finished(now)? {
+        if self.text_rests(now)? || !self.ui.is_busy() && self.finished(now)? {
             return Ok(true);
         }
         if self.play(now) {
@@ -416,6 +416,7 @@ impl ImagesApp {
                 || self.show_action(&action)?
                 || self.cut_action(&action)?
                 || self.more_action(&action)?
+                || self.text_line(&action)?
             {
                 continue;
             }
@@ -471,7 +472,10 @@ impl ImagesApp {
         self.ui
             .set_root_flex(Flex::column().cross(CrossAlign::Stretch));
         let (compact, cutting) = (self.ui.size().w < WIDE_BAR, self.cutting());
+        // without a picture there is only the way to one (board ImagesEmpty)
+        let empty = matches!(self.shown, Shown::Nothing);
         match (compact, cutting) {
+            _ if empty => {}
             (_, true) => self.cut_top(compact)?,
             (true, _) => self.phone_top()?,
             (false, _) => self.wide_bar()?,
@@ -479,6 +483,7 @@ impl ImagesApp {
         self.text_bar()?;
         self.middle()?;
         match (compact, cutting) {
+            _ if empty => {}
             (true, true) => self.cut_bottom()?,
             (true, _) => self.phone_bars()?,
             _ => {}
@@ -505,10 +510,18 @@ impl ImagesApp {
                 Some(Command::Open),
             ),
             Shown::Nothing => (message("images.empty.title", "images.empty.message"), None),
-            Shown::Loading => (
-                EmptyState::new(IconId::KindImage, Label::key("images.loading")),
-                (self.load.as_ref().is_some_and(|l| l.offered)).then_some(Command::Stop),
-            ),
+            Shown::Loading => {
+                let state = EmptyState::new(IconId::KindImage, Label::key("images.loading"));
+                let place = self.folder.place.as_ref();
+                let offered = self.load.as_ref().is_some_and(|l| l.offered);
+                (
+                    match place.filter(|p| !p.name.is_empty()) {
+                        Some(place) => state.message(Label::name(&place.name)),
+                        None => state,
+                    },
+                    offered.then_some(Command::Stop),
+                )
+            }
             Shown::Failed(e) => (
                 message("images.error.title", e.key()),
                 self.can_pick().then_some(Command::Open),
@@ -518,7 +531,9 @@ impl ImagesApp {
             .main(MainAlign::Center)
             .cross(CrossAlign::Center);
         let column = self.ui.add_sized(root, column, Sizing::grow(1))?;
-        self.ui.add(column, state)?;
+        let state = self.ui.add(column, state)?;
+        let loading = matches!(self.shown, Shown::Loading);
+        self.ui.set_loading(state, loading)?;
         if let Some(command) = command {
             self.state_button(column, command)?;
         }
@@ -547,9 +562,10 @@ impl ImagesApp {
             [ground.r, ground.g, ground.b]
         };
         let mut data = view::render(&picture, area, &self.view, ground);
-        self.outline_text(&mut data, size, area);
+        let said = self.outline_text(&mut data, size, area);
         self.outline_cut(&mut data, size, area);
         let canvas = Canvas::from_bgrx(area.0, area.1, data).map_err(|_| UiError::InvalidSize)?;
-        self.ui.set_picture(node, canvas)
+        self.ui.set_picture(node, canvas)?;
+        self.ui.set_picture_text(node, said)
     }
 }

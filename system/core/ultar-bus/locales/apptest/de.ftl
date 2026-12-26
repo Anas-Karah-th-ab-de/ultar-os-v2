@@ -1,7 +1,13 @@
 # Prüfmodus für eigene Anwendungen (ultar-apptestd, OFFEN-PLAN 5.16): die Frage an einen Verwalter, warum
 # eine Prüfung nicht beginnt, wie sie endete, was gefunden wurde und was hilft, die Entscheidungen des
 # Tors. Arabisch ist die Vorlage.
-apptest.ask = {arg0} prüfen – höchstens {arg1} Anfragen je Sekunde, {arg2} insgesamt, {arg3} Minuten lang. Bestätige nur, was dir gehört oder was du im Auftrag des Besitzers prüfst
+apptest.ask = {arg0} prüfen – höchstens {arg1 ->
+    [one] 1 Anfrage
+   *[other] {arg1} Anfragen
+} je Sekunde, {arg2} insgesamt, {arg3 ->
+    [one] 1 Minute
+   *[other] {arg3} Minuten
+} lang. Bestätige nur, was dir gehört oder was du im Auftrag des Besitzers prüfst
 apptest.refused.busy = Es läuft schon eine Prüfung
 apptest.refused.person = Niemand ist angemeldet
 apptest.refused.none = Es ist keine Anwendung genannt

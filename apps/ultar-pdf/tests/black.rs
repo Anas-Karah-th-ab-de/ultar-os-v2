@@ -41,9 +41,15 @@ fn black_tool(app: &mut App) {
 }
 
 fn done(app: &mut App) {
+    // Enter alone takes nothing out: "Cancel" has the focus (board PdfBlackAsk)
     press_button(app, "pdf.black");
     assert!(app.edit_asking(), "the person is asked first");
+    let marked = app.black_boxes().len();
     press(app, Key::Enter);
+    assert!(!app.edit_asking() && !app.editing_busy());
+    assert_eq!(app.black_boxes().len(), marked, "the marks stay");
+    press_button(app, "pdf.black");
+    press_button(app, "pdf.black");
     assert!(pump_until(app, LIMIT, |a| !a.editing_busy()));
     assert_eq!(app.edit_status(), Some("pdf.black.done"));
 }

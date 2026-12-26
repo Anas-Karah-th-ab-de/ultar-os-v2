@@ -247,7 +247,10 @@ files.notice.formatting = “{name}” is being formatted. It appears again when
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
 files.text.title = Text in “{name}”
 files.contents.title = Contents of “{name}”
-files.contents.count = {count} entries
+files.contents.count = {count ->
+    [one] 1 entry
+   *[other] {count} entries
+}
 files.contents.more = More than {count} entries; the first ones:
 files.contents.rest = … and {count} more
 files.notice.unreadable = This archive cannot be read.

@@ -1,14 +1,16 @@
 //! Round 5 of the UI review (`review report ui-runde-5 (git history up to b9056da5)`): node handles with generations
 //! (D1), rows that follow their identity (D2), the large-area blend (D3), accessibility
-//! nodes of long tables only near the view (D9), the check mark of menus and lists (note).
+//! nodes of long tables only near the view (D9), the check mark of menus and lists (note), the
+//! line of an error below a wide field.
 
 mod common;
 
 use ultar_ui::canvas::{Canvas, PixelFormat};
 use ultar_ui::geom::PixelRect;
+use ultar_ui::layout::Sizing;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{Role, UiError};
-use ultar_ui::widgets::{Button, Label, Table};
+use ultar_ui::widgets::{Button, Dialog, Label, Select, Table, TextField};
 use ultar_ui::{Color, Lang, Rect, Size};
 
 #[test]
@@ -81,4 +83,37 @@ fn a_large_blend_equals_the_fill_of_the_same_rectangle() {
     assert!(a.data() == b.data());
     // An area outside the buffer draws nothing and does not panic.
     a.blend_rect(PixelRect::new(-50, h as i32 + 10, -1, h as i32 + 20), dim);
+}
+
+/// The line that says what is wrong is as high as it is at the width the field gets: measured at
+/// the width a field would like to have, it stood below its sign, with a gap under it.
+#[test]
+fn the_line_of_an_error_is_measured_for_the_width_the_field_gets() {
+    let high = |words: &str, wide: Option<f32>| {
+        let mut ui = common::ui(Lang::En, ThemeKind::Light, Size::new(600.0, 500.0));
+        let root = ui.root();
+        let dialog = ui.add(root, Dialog::new(Label::data("Drive")));
+        let dialog = dialog.expect("dialog");
+        let sizing = wide.map_or(Sizing::AUTO, Sizing::width);
+        let field = TextField::password(Label::data("Password")).labelled();
+        let field = ui.add_sized(dialog, field, sizing).expect("field");
+        let names = vec![Label::data("one"), Label::data("two")];
+        let choice = Select::new(Label::data("Choice"), names);
+        let choice = ui.add_sized(dialog, choice, sizing).expect("choice");
+        for id in [field, choice] {
+            ui.set_error(id, Some(Label::data(words))).expect("error");
+        }
+        ui.open_dialog(dialog).expect("open");
+        ui.layout();
+        [field, choice].map(|id| ui.rect(id).expect("rect").h)
+    };
+    let one_line = high("Wrong", None);
+    let sentence = "The two passwords are different";
+    assert_eq!(high(sentence, None), one_line, "a column stretches it");
+    assert_eq!(high(sentence, Some(320.0)), one_line, "a width of its own");
+    let narrow = high(sentence, Some(120.0));
+    assert!(
+        narrow[0] > one_line[0] && narrow[1] > one_line[1],
+        "{narrow:?}"
+    );
 }

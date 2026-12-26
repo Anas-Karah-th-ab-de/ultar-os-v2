@@ -257,13 +257,18 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfrei
 | Webadresse | Frage mit dem Namen der Seite, dann `launcher.resolve` und `launcher.start`; Warnung ohne Verschlüsselung, bei einem Namen vor „@“ und bei fremden Buchstaben |
 | WLAN-Code | `settings://wifi/join?…` (`ultar-bus`, `NetCode`): Die Einstellungen fragen, erst dann wird verbunden. Das Kennwort steht im Aufruf und im Feld des Dialogs, nie im Bild, in der Zwischenablage oder im Protokoll |
 
-Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt, geradegerückt wie eine Seite, und bietet den Text zum
-Kopieren an. Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor
-alles gelesen ist, wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
+Im Reiter „Dokument“ hält „Text erkennen“ das Bild an. Gelesen wird das Blatt darauf, geradegerückt wie eine Seite; `scan::Plane` legt
+die Zeilen zurück auf das Standbild, schräg wie das Blatt. Dort wird [ausgewählt und kopiert](helfer.md#text-aus-bildern). Eine schmale
+Leiste, im Fenster oben, am Handy unten, sagt, was kopiert oder markiert ist: „Alles kopieren“ oder „Kopieren“, „Als Tabelle“, „Schließen“
+(`app_still.rs`; Linux, 26.12.2026).
+
+Die gescannten Seiten liest der Dienst nebenher; ihre Worte liegen im PDF unsichtbar über dem Bild. Wer speichert, bevor alles gelesen ist,
+wartet kurz oder nimmt „Ohne Text speichern“ (`app_text.rs`; Linux, 25.12.2026).
 
 ## Schwärzen
 
-Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf.
+Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wörter an oder zieht Bereiche auf. Der PDF-Leser fragt vorher;
+„Abbrechen“ hat dabei die Tastatur, die Eingabetaste allein schwärzt nichts.
 
 | App | Was geschieht | Code |
 |---|---|---|
@@ -272,7 +277,8 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
 keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
-Die Tafeln sind freigegeben (25.12.2026), außer `CompactCameraText`: Dort wünscht der Inhaber eine Änderung.
+Die Tafeln sind freigegeben (25.12.2026). Den Umbau, den der Inhaber bei der Kamera wünschte (Text auf dem Standbild), zeigen drei
+Entwürfe: `CompactCameraText`, `CameraText`, `CompactCameraDocument`; ihre Freigabe steht aus.
 
 ## Programme anderer Systeme
 

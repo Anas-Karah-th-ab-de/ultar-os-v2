@@ -5,6 +5,9 @@ use crate::app::{ImagesApp, Shown};
 use crate::decode::Film;
 use std::time::{Duration, Instant};
 
+/// So often the window looks whether what is down on the text still rests.
+const REST: Duration = Duration::from_millis(40);
+
 /// The animation that plays.
 pub(crate) struct Playing {
     film: Film,
@@ -70,6 +73,11 @@ impl ImagesApp {
     /// animation or of the slide show, at most `most`.
     pub fn wait(&self, most: Duration) -> Duration {
         let most = self.show_wait(most);
+        // (what rests on the text marks a word soon)
+        let most = match self.text.pick.rests() {
+            true => most.min(REST),
+            false => most,
+        };
         let next = self.playing.as_ref().filter(|p| p.remaining != Some(0));
         next.map_or(most, |p| {
             let rest = p.until.saturating_duration_since(Instant::now());
