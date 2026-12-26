@@ -36,6 +36,26 @@ pub fn flush(start: u64, len: u64) {
     unsafe { core::arch::x86_64::_mm_mfence() };
 }
 
+/// Whether BAR2 (address, size) shows what the GGTT maps. Asked, not assumed: the entry at `gtt` points to the driver's
+/// scratch page `page`, and a mark written there is seen through BAR2 or it is not. Before graphics 12.70 it is; since
+/// then BAR2 shows the chip's own memory (OFFEN-PLAN 4.5a).
+pub fn bar2_shows_ggtt((bar2, size): (u64, u64), gtt: u32, page: u64) -> bool {
+    const MARK: u64 = 0x5a17_c3e9_66d2_0b84;
+    if u64::from(gtt) + 4096 > size {
+        return false;
+    }
+    let write = |v: u64| {
+        // SAFETY: `page` is the driver's scratch page, 4096 bytes of identity-mapped RAM that only the driver writes.
+        unsafe { core::ptr::write_volatile(page as *mut u64, v) };
+        flush(page, 64);
+    };
+    write(MARK);
+    // SAFETY: eight aligned bytes inside BAR2 (checked above), mapped uncached by the PCI scan; reading them changes nothing.
+    let seen = unsafe { core::ptr::read_volatile((bar2 + u64::from(gtt)) as *const u64) };
+    write(0);
+    seen == MARK
+}
+
 impl ScanBuf {
     /// Allocates an XRGB8888 buffer of `width` × `height` and maps it at a free GGTT place (on
     /// failure the entries written so far point at the scratch page `scratch` again).
@@ -119,7 +139,7 @@ impl Device {
 
     /// CPU address of a buffer through the aperture, if it is reachable there.
     pub fn aperture_addr(&self, b: &ScanBuf) -> Option<u64> {
-        let (base, size) = self.aperture?;
+        let (base, size) = self.aperture.filter(|_| self.boot.bar2_shows_ggtt)?;
         let end = b.gtt as u64 + b.pitch as u64 * b.height as u64;
         (end <= size).then_some(base + b.gtt as u64)
     }
