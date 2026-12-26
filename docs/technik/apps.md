@@ -293,6 +293,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Titelleiste von Windows-Programmen | zeichnet Wine. Gibt ein Programm einem Feld die Tastatur, bevor sein Fenster da ist (Notepad++, 7-Zip), hält Wine das Fenster für unbenutzt, solange es offen ist. Darum hat eine unbenutzte Titelleiste die Farben einer benutzten (`titles` in `ultar-wine-app`) |
 | Dateifenster | das der Person: GTK und Qt fragen das Dateiportal der Brücke (`ultar-wayland`, `files/portal.rs`), Windows-Programme über eine eigene `comdlg32.dll`, Android-Apps über GTK; die Brücke reicht die Frage über den Kanal des Starters weiter (`cellfiles.rs`). Ohne diesen Kanal zeigt das Programm sein eigenes Fenster mit einem leeren Ordner |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
 | Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
@@ -313,7 +314,6 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 | Lücke | Nummer |
 |---|---|
 | Dateifenster: Bis zum Paket mit 71386f356 bekam am Ultar-Kern kein Linux- und kein Windows-Programm das Dateifenster des Systems, sondern sein eigenes mit einem leeren Ordner; wer es abbrach, ließ ein GTK-4-Programm oder eine Android-App hängen (326b77a3d). Behoben; am Gerät steht der Durchgang mit einem Paket danach aus | OFFEN-PLAN 9.6d |
-| Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Der Android-Baustein im Store ist noch der alte: Damit übersetzt jede App ihr Startabbild bei jedem Start (24 bis 27 Sekunden), spricht Englisch und trägt den Namen ihres Pakets. Der neue ist gebaut und geprüft; signieren muss ihn der Freigabe-Server | OFFEN-PLAN 2.23 |
 | Von fremden Android-Apps lief bisher eine, ein kleines Spiel; größere sind nicht geprüft. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
 | Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
