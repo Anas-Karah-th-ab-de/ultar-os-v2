@@ -284,7 +284,7 @@ pub fn consent(b: &mut Sheet<'_>, a: &AskConsent, told: &VolumesState) -> Result
         let line = Text::new(line).spec(super::sheet::SMALL);
         b.add(body, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
     }
-    let allow = Some(("mobile.dialog.allow", DialogClick::Accept));
+    let allow = Some(("mobile.dialog.consent.allow", DialogClick::Accept));
     b.yes_no(allow, "mobile.dialog.deny")?;
     Ok(())
 }

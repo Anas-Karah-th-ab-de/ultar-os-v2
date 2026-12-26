@@ -255,6 +255,7 @@ dialog.auth.title = Verwalter-Berechtigung nötig
 dialog.cancel = Abbrechen
 dialog.consent.title = Erlaubst du das?
 dialog.consent.once = Das gilt nur für diesen Schritt, und nur einmal.
+dialog.consent.allow = Erlauben
 dialog.owner.title = Warst du das?
 dialog.owner.voice = Die Sprachsteuerung hat eine Anfrage in einer anderen Stimme gehört und nichts davon ausgeführt. Warst du es, dann bestätige es hier. Danach gilt deine nächste Anfrage.
 dialog.owner.pin = PIN von {user}

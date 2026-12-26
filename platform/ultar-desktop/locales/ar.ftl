@@ -263,6 +263,7 @@ dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
 dialog.consent.title = هل تسمح بذلك؟
 dialog.consent.once = يسري الإذن على هذه الخطوة وحدها، ومرة واحدة.
+dialog.consent.allow = سماح
 dialog.owner.title = هل كنت أنت؟
 dialog.owner.voice = سمع التحكم الصوتي طلبًا بصوت آخر ولم ينفّذ منه شيئًا. إن كنت أنت المتحدث، فأكّد ذلك هنا، وبعدها يُقبل طلبك التالي.
 dialog.owner.pin = الرمز PIN لـ {user}

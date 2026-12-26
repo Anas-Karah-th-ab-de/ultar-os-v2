@@ -42,7 +42,7 @@ pub(super) fn consent(
     let row = Flex::row().gap(Space::S8).main(MainAlign::End);
     let row = view.ui.add(root, row)?;
     let deny = button(view, row, "dialog.deny", ButtonVariant::Plain, Target::Deny)?;
-    let allow = ButtonVariant::Primary;
-    button(view, row, "dialog.allow", allow, Target::AllowOnce)?;
+    let allow = "dialog.consent.allow";
+    button(view, row, allow, ButtonVariant::Primary, Target::AllowOnce)?;
     Ok(deny)
 }

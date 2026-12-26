@@ -255,6 +255,7 @@ dialog.auth.title = Administrator permission needed
 dialog.cancel = Cancel
 dialog.consent.title = Do you allow this?
 dialog.consent.once = This applies to this step only, and only once.
+dialog.consent.allow = Allow
 dialog.owner.title = Was that you?
 dialog.owner.voice = Voice control heard a request in another voice and did nothing with it. If it was you, confirm it here. Your next request then counts.
 dialog.owner.pin = PIN of {user}

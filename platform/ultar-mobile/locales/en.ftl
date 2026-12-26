@@ -173,6 +173,7 @@ mobile.dialog.permission.window_header = a window header of its own
 dialog.permission.settings = You switched this permission on in Settings. You can switch it off there at any time.
 mobile.dialog.consent.title = Do you allow this?
 mobile.dialog.consent.once = This applies to this step only, and only once.
+mobile.dialog.consent.allow = Allow
 mobile.dialog.owner.title = Was that you?
 mobile.dialog.owner.voice = Voice control heard a request in another voice and did nothing with it. If it was you, confirm it here. Your next request then counts.
 mobile.dialog.owner.pin = PIN of {user}
