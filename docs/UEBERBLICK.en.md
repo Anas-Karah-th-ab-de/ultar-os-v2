@@ -36,7 +36,7 @@ target platform is the x86-64 PC: desktop, server and workstation for local AI. 
 |---|---|
 | Installation, update, automatic fallback, rescue, and repair that keeps the data | Device, 2026-12-24 (laboratory image) |
 | Start with Secure Boot and own keys, data key in the TPM | Device, 2026-12-25 (test keys) |
-| Desktop with 17 system apps | Device: 15 started on 2026-12-11, calendar and backup ran on 2026-12-25; every function was used only in QEMU, 2026-12-25 |
+| Desktop with 17 system apps | Device: 15 started on 2026-12-11, calendar and backup ran on 2026-12-25; only some functions have been used there, the rest in QEMU or on Linux |
 | Several people on one device, each with their own files | Device, 2026-12-25; a fault when switching has been fixed since, but not repeated there |
 | Wired network, Wi-Fi, USB, sound, camera, Bluetooth keyboard, NVMe | Device, in part with a self-built test device as the counterpart |
 | Opening, changing and saving Word, Excel and PowerPoint files in Ultar Office | Device, 2026-12-25, with our own test files |
@@ -74,7 +74,7 @@ Release 1 shipped as version 0.9.9 on 2026-12-20. The project rates its own prod
 |---|---|
 | Dependence on one person | The owner is solely responsible; there is no deputy |
 | One device type proven | Other PCs may start but are not approved |
-| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 145 defects, 37 of them rated high; the fixes ship with the next release |
+| No external review | All security audits so far are internal. Our own reviews on 24 and 25 December 2026 still found 146 defects, 37 of them rated high; the fixes ship with the next release |
 | Young project | This repository exists since 2026-11-22 and builds on a predecessor |
 | Licence of Ultar Office | The component is based on ibisOffice (AGPL-3.0); only this component is affected |
 

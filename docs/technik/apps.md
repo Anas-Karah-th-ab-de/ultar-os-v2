@@ -18,7 +18,8 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
 
-Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück.
+Zuständig ist der Starter `ultar-launcher`. Er prüft Pakete, legt Zellen an und nimmt Rechte zurück. Dass Einstellungen, Editor und Ultar Office
+nur bekommen, was im Auswahlfenster gewählt ist, zeigte das Gerät am 26.12.2026 (`ablaeufe/dateien.txt`).
 
 - **Eine Person, ein Bestand.** Ohne angemeldete Person startet keine App. Dateien, App-Daten und Rechte gehören der Person, die vorn ist;
   die der anderen liegen unter `/data/ultar/people/`, wo nur der Starter hinkommt. Beim Wechsel tauscht er sie aus. Bricht der Tausch ab,
@@ -173,6 +174,10 @@ Die Handgriffe fährt `tools/geraet-oberflaeche/bedienen.py` nach `ablaeufe/medi
 root; die letzte Zeile ist „… ALLES OK“. Medien und Bilder schreiben dafür ins Protokoll, wie lange gespielt, wie viel Ton angenommen und wie viele
 Textzeilen gelesen wurden, nie einen Namen. Öffnen, Rollen, Tippen und Speichern von Dokument und Tabelle misst `geraet-medien.sh zeit` gegen die
 Vorgaben, mit Programmen ohne Bibliotheken aus `buero-zeit.sh proben`.
+
+Lauf vom 26.12.2026 am Gerät (`dateien.txt`): Auswahl, Ankreuzen, Ziehen, Änderungen von außen, ZIP packen und entpacken und Text aus einem
+nachgestellten Foto und einer Seite (1,1 s je Seite) bestanden. RAR ging nicht auf (N-169). 7z mit Kennwort und tar.zst sind dort gepackt, das
+Entpacken ist nicht belegt (OFFEN-PLAN 9.8b); „Dateien“ brauchte dabei höchstens 305 von 384 MiB.
 
 ## Eine App bauen
 

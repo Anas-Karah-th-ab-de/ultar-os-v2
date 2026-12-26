@@ -1,6 +1,6 @@
 # Laufwerke und Datenträger
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -90,8 +90,9 @@ Beleg: Tests der Kisten und die Fuzz-Ziele der Dateisysteme (`tools/fuzz`), Linu
 | Formatieren mit FAT32, exFAT und ext4; Stick im Betrieb wechseln | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9d, 9.10d) |
 | Verschlüsselter Stick, gegengelesen mit `cryptsetup` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9b) |
 | Verschlüsselte Partition eines anderen Systems, nur lesend | QEMU/KVM, 24.12.2026; Gerät offen (OFFEN-PLAN 9.6a) |
-| Partitionen ändern, geprüft mit `sgdisk`, `e2fsck`, `fsck.exfat` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.9c, 9.13) |
+| Partitionen ändern, geprüft mit `sgdisk`, `e2fsck`, `fsck.exfat` | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 9.13) |
 | Löschen durch die Platte (NVMe Format) und Überschreiben | QEMU/KVM, 25.12.2026; NVMe Sanitize und ATA Secure Erase brauchen eine echte Platte, die dabei leer wird (OFFEN-PLAN 9.9a) |
+| Eingebaute Platten mit Zustand und Partitionen ansehen, ohne etwas zu ändern | Gerät, 26.12.2026 (vier Platten, vorher und nachher gleich) |
 
 Netzlaufwerke kommen nach 1.0, zuerst über SFTP.
 
