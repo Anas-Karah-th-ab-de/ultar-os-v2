@@ -1,6 +1,6 @@
 # Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Treiberentwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Treiberentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -91,7 +91,14 @@ Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer 
 
 Stecken mehrere Tongeräte, sind eine Ausgabe und ein Mikrofon in Gebrauch; Gespräche und einzelne Apps können andere bekommen (Einstellungen › Ton,
 `ultar-audiod`). Der Dienst sieht alle fünf Sekunden nach: Fehlt das gewählte Gerät, springt die eingebaute Karte ein, und steckt es wieder, wechselt
-der Ton zurück. Beleg: QEMU/KVM mit dem Prüfgerät als Headset, 25.12.2026.
+der Ton zurück. Beleg: Gerät mit dem Prüfgerät als Headset, 25.12.2026 (`ablaeufe/ton.txt`: Ausgabe je App, Mikrofon, abziehen und anstecken).
+
+Vor jeder Karte hält `ultar-audiod` so viel Ton bereit, dass keine Lücke entsteht, wenn es später an die Reihe kommt: 60 ms, vor einer Karte am USB
+40 ms über das hinaus, was schon als Paket unterwegs ist; eine Karte, die trotzdem leer lief, bekommt mehr, bis 150 ms. Die Fäden eines Programms
+wechseln sich im Kern ab. Deshalb fragt der Dienst für Antworten höchstens zweimal je Sekunde nach den Karten, und die Seite Einstellungen › Ton fragt
+ihrerseits nicht öfter: Beides zusammen hielt den Tonfaden so oft auf, dass an einem USB-Headset zwei Drittel der Musik Stille waren (N-166, G1,
+25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät misst `ton.txt` nach jedem Umzug; mit der Behebung
+ist es dort noch nicht gelaufen.
 
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
@@ -114,14 +121,28 @@ Der Kern oder der Prozess `ultar-wlantreiber` treibt die Karte mit demselben Cod
 Kennwörter und Schlüssel entscheidet `ultar-netd` über nl80211. Der Kern nimmt diese Befehle nur von Programmen mit dem Recht `net_admin`
 an; auch die Netze ringsum bekommt sonst niemand zu lesen, weil sie den Ort verraten. Endet `ultar-netd`, endet auch sein Netz.
 
-Vier Teile sind gebaut, aber ab Werk aus, weil sie an keiner echten Karte belegt sind; jeder hat einen Entwicklerschalter:
+Schützt der Zugangspunkt seine Verwaltungsrahmen (PMF, bei WPA3 immer), fragt ihn der Treiber, ob er diese Station noch kennt (SA Query,
+`iwl-pcie/src/sa_query.rs`): wenn eine ungeschützte Abmeldung ankommt, und von selbst, wenn vier Sekunden lang Daten hinausgehen und nichts
+zurückkommt, höchstens alle zehn Sekunden. Kommt eine Sekunde lang keine Antwort, endet die Verbindung, und `ultar-netd` meldet sich neu an.
+Der Anlass war ein Zugangspunkt, der ohne Abmeldung neu startete: Die Karte galt am Gerät 65 Sekunden lang als verbunden, und nichts kam durch
+(N-165, 25.12.2026). Beendet wird eine stille Verbindung nur bei einem Zugangspunkt, der zu Beginn auf eine solche Frage geantwortet hat; einer,
+der es nie tut, behält seine Stationen. Ohne PMF gibt es die Frage nicht, dort gilt die Abmeldung sofort, mit der ein Zugangspunkt Daten einer
+fremden Station beantwortet. Beleg: Tests an der nachgebildeten Karte, 25.12.2026; der Lauf am Gerät steht aus (`ablaeufe/wlan.txt`, `neustart`).
+
+Vier Teile sind gebaut, aber ab Werk aus; jeder hat einen Entwicklerschalter. Gegenstelle am Gerät war das
+[Prüfgerät](../HARDWARE.md#selbst-gebautes-prüfgerät) (`ablaeufe/wlan.txt`):
 
 | Schalter | Wirkung | Belegt mit |
 |---|---|---|
-| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Linux: `tools/geraet-netz/zugangspunkt-hwsim.py` (25.12.2026) |
-| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026) |
-| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Tests an der nachgebildeten Karte |
-| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Tests an der nachgebildeten Karte |
+| `developer.wifi_hotspot` | die Karte ist Zugangspunkt für „Internet teilen“ | Gerät, 25.12.2026: Ein Gast meldet sich mit WPA3 an und tauscht Daten aus (zwei Läufe); er holt eine Seite aus dem Internet und kommt weder ins eigene Netz noch auf das Gerät. WPA2: Linux (`tools/geraet-netz/zugangspunkt-hwsim.py`) |
+| `developer.wifi_roaming` | Wechsel zum besseren Zugangspunkt desselben Netzes | Linux: `tools/geraet-netz/wechsel-hwsim.py` (25.12.2026); für das Gerät fehlen zwei Zugangspunkte (OFFEN-PLAN 4.3d) |
+| `developer.wifi_power_save` | die Station schläft zwischen den Baken | Gerät, 25.12.2026: Die Firmware nimmt es an, 20 von 20 Antworten, wach wie schlafend |
+| `developer.wifi_country` | Kanäle und Breite nach dem Land, das die Firmware nennt | Gerät, 25.12.2026 (`netz-geraet.sh land`) |
+
+Beitritt am Gerät, 25.12.2026: 48 von 48 hintereinander, jeder bis zur Adresse, dazu 4 von 4 nur mit WPA3. Nur mit WPA2 waren es 3 von 4: Der erste,
+gleich nach dem Umschalten des Prüfgeräts, blieb ohne Antwort. Verschwindet ein Zugangspunkt und kommt unter anderer Kennung auf einem anderen Kanal
+wieder, verbindet sich das Gerät von selbst und behält seine Adresse. Bei 2,4 GHz nimmt der Treiber mit Absicht nur 20 MHz (`ht.rs`): 72 Mbit/s,
+2,4 MB/s vom Prüfgerät. Mit 5 GHz lief das Gerät zuletzt am 18.12.2026 (OFFEN-PLAN 4.3c).
 
 802.11ax wird nur gelesen (`/sys/kernel/ultar/wlan` nennt, was ein Zugangspunkt böte), nicht genutzt: Die Befehle der Firmware dafür sind mit
 dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-geraet.sh`.
@@ -132,8 +153,8 @@ dieser Karte noch nicht aufgezeichnet. Am Gerät prüft `tools/geraet-netz/netz-
 MJPEG geht vor; YUY2 und NV12 packt der Kameradienst zu JPEG. Vor jeder Aushandlung wählt der Treiber Einstellung 0, obwohl sie schon gilt:
 Manche Kameras (Xbox Live Vision Cam, alles mit TinyUSB) lehnen sonst jede Anfrage ab. Beim Anhalten stoppt erst der Endpunkt samt seiner
 Schlange, dann erfährt es das Gerät; umgekehrt liefen Übertragungen ins Leere. Das Mikrofon der Kamera ist ein eigenes Tongerät und wird für
-Videos genommen. Beleg: QEMU/KVM mit dem Gerätepaket und einer durchgereichten echten Kamera, dem selbst gebauten
-[Prüfgerät](start-und-update.md#prüfen), 25.12.2026: Bild, Foto, Video mit Ton, Codes, dazu die Kamera nur mit unkomprimierten Bildern.
+Videos genommen. Beleg: Gerät (`ablaeufe/kamera.txt`) und QEMU/KVM, 25.12.2026, mit dem selbst gebauten
+[Prüfgerät](start-und-update.md#prüfen) als Kamera: Bild, Foto, Video mit Ton, Codes, dazu die Kamera nur mit unkomprimierten Bildern.
 
 ## Bluetooth
 
@@ -152,7 +173,8 @@ was ihn geweckt hat; sonst begänne eine Suche in der Vergangenheit und wäre gl
 
 Der Ultar-Kern hat keinen Funkschalter (`rfkill`): Dort ist der Dienst der Schalter. Aus heißt, er setzt den Controller zurück und schließt ihn.
 Beleg für Ruhe und Schalter: Ultar-Kern in QEMU/KVM mit nachgebautem Controller (`bt-e2e.sh`), 25.12.2026: 11 Weckungen in 20 s Ruhe, ein Dienst
-vom Nachmittag 433; aus (der Knoten ist frei) und wieder an.
+vom Nachmittag 433; aus (der Knoten ist frei) und wieder an. Am Gerät wachte jener Dienst am 25.12.2026 1324-mal in 60 s auf; mit der Behebung
+ist es dort nicht gemessen (OFFEN-PLAN 4.2b).
 
 Viele neuere Geräte wechseln alle paar Minuten ihre Adresse. Beim Koppeln nennen sie ihre feste Kennung und den Schlüssel, der die wechselnden
 Adressen auflöst; beides liegt bei der Kopplung. Der Dienst gibt die Schlüssel dem Controller (Auflösungsliste, `stack/back.rs`): So ist es beim
@@ -164,8 +186,8 @@ Zwei Eigenheiten echter Geräte beim Koppeln: Viele Tastaturen bitten gleich nac
 „verschlüsselt“ da sein und zählt erst danach. Scheitert eine Kopplung, steht der Grund im Protokoll (`btd.pair_failed`, `reason`).
 Die Liste beim Suchen ordnet nach der Funkstärke, mit der ein Gerät gefunden wurde, nicht nach der laufenden: Sonst tauschen die Zeilen mit jedem
 Funkpaket den Platz, und der Klick trifft das falsche Gerät (Entscheidung der Sitzung vom 25.12.2026, vom Inhaber änderbar).
-Beleg: QEMU/KVM mit dem durchgereichten Bluetooth des G1 und dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: koppeln mit Zahl, tippen,
-zeigen, trennen, Aus- und Einschalten, wiederkommen unter wechselnden Adressen.
+Beleg mit dem Prüfgerät als LE-Tastatur mit Maus, 25.12.2026: am Gerät (`ablaeufe/bluetooth.txt`) koppeln mit Zahl, tippen, zeigen, trennen und
+verbinden, von selbst wiederkommen; in QEMU/KVM mit dem durchgereichten Bluetooth des G1 auch nach einem Neustart und unter wechselnden Adressen.
 
 ## Einen Treiber bauen
 

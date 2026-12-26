@@ -1,6 +1,6 @@
 # Stand
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: alle, die wissen wollen, was heute belegt ist
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: alle, die wissen wollen, was heute belegt ist
 
 Das **einzige** Dokument über den Stand. Offenes steht in [OFFEN-PLAN.md](OFFEN-PLAN.md). Jede Zeile nennt den höchsten Beleg mit
 Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für das genannte Abbild, nicht automatisch für `main`.
@@ -15,7 +15,7 @@ Datum; die Stufen erklärt [ENTWICKLUNG.md](ENTWICKLUNG.md). Ein Beleg gilt für
 | Kern | 6 | viele Prüfungen; mehrere schwere Fehler erst vom 23. bis 25.12.2026 gefunden und behoben |
 | Hardware und Treiber | 5 | ein Gerätetyp |
 | Installation, Update, Wiederherstellung | 7 | am Gerät zweimal vollständig bestanden |
-| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 139 Fehler, 37 davon hoch |
+| Sicherheit | 6 | keine Prüfung von außen; die eigene Arbeit fand am 24. und 25.12.2026 noch 146 Fehler, 37 davon hoch |
 | Startkette und Schlüssel | 7 | Offline-Wurzel; am Gerät mit Prüfschlüssel |
 | Datensicherheit | 7 | 60 Stromausfälle ohne Verlust in QEMU |
 | Stabilität | 4 | 72 Stunden und Nachtläufe fehlen |
@@ -45,8 +45,9 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Neuinstallation und erster Start mit dem Stand vom 25.12. | bestanden | Labor 9018 (91c1bbad3), Prüfschlüssel, 25.12.2026 |
 | Schutz vor fremdem Speicherzugriff der Geräte (IOMMU) | an, 31 Bereiche, jedes Gerät ein eigener, 0 Fehler | Labor 9018, 25.12.2026 |
 | Kernprüfungen am Gerät (Fäden, Signale, Schutz, mehrere Kerne, große Dateien) | bestanden | Labor 9018, 25.12.2026 |
+| Grenzen je Programm für Speicher und Rechenzeit (`grenztest`) | zwei Prüfungen **rot**, die übrigen bestanden; beide berichtigt, am Gerät zu wiederholen (OFFEN-PLAN 7.7) | Labor 9018, 25.12.2026 |
 | Untergrenze gegen ältere Versionen im TPM | nach der Installation richtig gelesen (9018) | Labor 9018, 25.12.2026 |
-| Ruhe | Dienste wachen 138-mal je Sekunde auf (Ziel 150), die Prozessoren wecken einander 161-mal statt 12 000- bis 16 000-mal | 24. und 25.12.2026 |
+| Ruhe | Dienste wachen 138-mal je Sekunde auf (Ziel 150), die Prozessoren wecken einander 161-mal statt 12 000- bis 16 000-mal; acht Dienste schlafen, bis sie jemand braucht | 24. und 25.12.2026 |
 | Sperre nach Ruhe | sperrt nach rund zehn Minuten von selbst | Labor 9018, 25.12.2026 |
 | Dauerlast 30 Minuten | bestanden, kein Speicherverlust | Labor 9016, 24.12.2026 |
 | Dauerlast 72 Stunden | **nicht erfüllt**; nach 10 h 52 min ohne Fehler abgebrochen, neu zu fahren | Labor 9016, 24.12.2026 |
@@ -55,43 +56,76 @@ Die Noten sind die Selbsteinschätzung des Projekts vom 24.12.2026, keine Messun
 | Start aller System-Apps | bestanden | 11.12.2026 |
 | Secure Boot mit Lieferschlüssel | Version 0.9.8 startet | 19.12.2026 |
 
-Am Gerät offen: TPM-Verweigerung nach geänderter Startkette, WLAN-Verbindung mit dem heutigen Stand, Drucken, Docks, zweiter
-Bildschirm und die Behebungen der Durchsicht vom 25.12.2026 ([SICHERHEIT.md](SICHERHEIT.md#offene-befunde)).
+Am Gerät offen: TPM-Verweigerung nach geänderter Startkette, WLAN mit 5 GHz auf dem heutigen Stand, Drucken, Docks, ein zweiter
+Bildschirm und alles, was erst nach dem Paket 4c2f39bb1 behoben wurde ([SICHERHEIT.md](SICHERHEIT.md#offene-befunde)).
+
+### Lauf in der Nacht zum 26.12.2026
+
+Paket 9018 aus 4c2f39bb1, am Schreibtisch bedient mit `tools/geraet-oberflaeche/bedienen.py`: Es klickt nach Text, den die Texterkennung des
+Geräts liest, tippt und urteilt je Schritt. Wo hier ein Gerät fehlt (Kamera, Headset, Bluetooth-Tastatur, WLAN), sprang das selbst gebaute
+[Prüfgerät](HARDWARE.md#selbst-gebautes-prüfgerät) ein. Was bestand, steht unten bei den Funktionen. **Rot war:**
+
+| Befund am Gerät | Nummer |
+|---|---|
+| Die Datenpartition nahm nach 32 768 Dateien und Ordnern nichts Neues mehr an; daran scheiterte der Baustein für Android-Programme | N-157 |
+| Der Wechsel zu einer anderen Person, nachdem Ultar Office gelaufen war | N-158 |
+| Die Datensicherung bot auch die nur lesbaren Platten eines anderen Systems an und wählte dessen Startpartition vor | N-159 |
+| Der Helfer speicherte einen Ablauf, der nichts tut; „Machen“ in der Liste der Vorschläge startete nichts | N-160, OFFEN-PLAN 5.3b |
+| Ultar Office: Zur Ablehnung einer Datei kam eine zweite, falsche Meldung | N-161 |
+| Kabel und WLAN zugleich: Seiten kamen über das WLAN, obwohl das Kabel vorgeht | N-164 |
+| Ein Zugangspunkt startete still neu: 65 s lang kam nichts durch, und das Gerät galt als verbunden | N-165 |
+| Musik, die ins Headset umzog, war dort zu 55 bis 78 % still | N-166 |
+| In der Liste der WLAN-Netze traf ein Klick die falsche Zeile | N-167 |
+| Programme ließen sich nicht anhalten (`SIGSTOP`) | N-168 |
+| Kein RAR-Archiv ging auf (26.12.2026) | N-169 |
+| „Dateien“: Ein offenes Kontextmenü schloss sich, sobald eine Mitteilung endete | OFFEN-PLAN 9.4 |
+| „Freigegebene Ordner“ nannte ein gekoppeltes Gerät mit seiner Kennung statt mit seinem Namen | OFFEN-PLAN 9.3 |
+| Browser, zweiter Tab mit einem Gerät im Heimnetz: Die Anfrage kam in der falschen Form an | OFFEN-PLAN 2.27 |
+| Das eingebaute Mikrofon lieferte nur Stille | OFFEN-PLAN 4.1a |
+| Der Bluetooth-Dienst wachte in Ruhe 22-mal je Sekunde auf | OFFEN-PLAN 4.2b |
+
+Was davon behoben ist, führt das [Register](archiv/security/VULNERABILITY-REGISTER.md). **Am Gerät wiederholt ist noch keine dieser Behebungen.**
 
 ## Funktionen
 
 „Gerätepaket“ heißt: In QEMU/KVM lief dasselbe Paket, das auf das Referenzgerät kommt (9018 aus f4ae4f40f oder 0515f0fa4, 25.12.2026), bedient wie von einer
-Person. Es ersetzt den Lauf am Gerät nicht.
+Person. Es ersetzt den Lauf am Gerät nicht. „Gerät, 25.12.2026“ und „Gerät, 26.12.2026“ ist hier der Lauf dieser Nacht; „mit dem Prüfgerät“ heißt: Statt eines Geräts aus dem
+Handel war das selbst gebaute angeschlossen.
 
 | Funktion | Höchster Beleg | Grenze |
 |---|---|---|
-| Desktop, Sperre, Einstellungen | Gerät, 25.12.2026 | mehrere Bildschirme mit eigener Leiste, Farbe und eigenem Hintergrund nur in QEMU (11.12) |
-| Dateien, Editor, PDF, Bilder, Medien, Terminal, Aufgaben, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
-| Browser (WPE WebKit) | Gerät, 24.12.2026: zwei echte Seiten | Lesezeichen, Verlauf, Kennwörter, Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, am Gerät offen (11.8, 2.10b). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
-| Store: laden, abbrechen, installieren, entfernen | Gerät, 24.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | Zurückgehen auf die vorige Fassung: Gerätepaket, am Gerät offen (2.13) |
-| Bausteine für Linux-, Windows- und Android-Programme | Angebot am Gerät, 25.12.2026; Einbau aus dem Store: Gerätepaket | Einbau am Gerät offen (2.21a) |
-| Kamera-App | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026: Foto, Video mit Ton, Codes | am Gerät offen (9.11) |
-| USB-Headset: Musik, Sprachausgabe, Mikrofon, abziehen und anstecken | QEMU mit dem selbst gebauten Prüfgerät, 25.12.2026 | am Gerät offen; ein Gespräch darüber braucht ein Modem (4.1a, 8.2c) |
+| Desktop, Sperre, Einstellungen | Gerät, 25.12.2026: Leiste, Hintergrundbild, Andocken, große Schrift, hoher Kontrast, Verlauf der Zwischenablage, Fenstermenü | mehrere Bildschirme und die Mitteilung nach dem Absturz einer App nur in QEMU (11.12) |
+| Editor, Bilder, Medien, Aufgaben | Gerät, 25.12.2026: fremde Änderungen und Schreibschutz im Editor; Bild zuschneiden, speichern, Diaschau, Hintergrund; Film mit Ton und Untertiteln; Last je Kern und Platte als Kurven | Fremde Bilder und PDFs liest seit PR #238 ein eigener Prozess; am Gerät offen (9.20) |
+| Dateien, Auswahlfenster | Gerät, 26.12.2026: Einstellungen wählen einen Ordner, Editor und Ultar Office bekommen nur die gewählte Datei; ankreuzen, von Fenster zu Fenster ziehen, Änderungen von außen; ZIP packen und entpacken; einen Ordner für ein gekoppeltes Gerät freigeben und beenden; verborgene Zeichen in Namen stehen sichtbar da | rot: RAR (N-169), offenes Menü (9.4), Name des Geräts (9.3); 7z mit Kennwort und tar.zst sind dort gepackt, aber noch nicht entpackt (9.8b) |
+| PDF, Terminal, Datenträger, Handbuch | QEMU, 25.12.2026, große Teile mit dem Gerätepaket | am Gerät nur Start und einzelne Bedienung |
+| Browser (WPE WebKit) | Gerät, 25.12.2026: Seiten aus dem Internet; Probeseite mit Fragen, Auswahl, zwei Dateien, Rechtsklick und Einfügen; Lesezeichen, Verlauf, Kennwörter | Tracking-Schutz und Seiten im Heimnetz: Gerätepaket, Zertifikate und Formulare: Linux mit dem echten WebKit; am Gerät offen (2.25 bis 2.27). Die Filterlisten im Bündel sind vom 25.12.2026 und für jede Lieferung neu zu laden |
+| Store: laden, abbrechen, installieren, entfernen, auf die vorige Fassung zurückgehen, aus der Mitteilung aktualisieren | Gerät, 24. und 25.12.2026; 18 Apps im öffentlichen Store geprüft, 25.12.2026 | volle Platte und „Platz freigeben“ am Gerät offen (2.6a, 2.6b) |
+| Bausteine für Linux-, Windows- und Android-Programme | Gerät, 25.12.2026: der für Linux aus dem Store, 253 MiB in 48 s ausgepackt; die anderen: Gerätepaket | der für Android scheiterte am Gerät (N-157), der für Windows fehlt dort (2.21a) |
+| Kamera-App | Gerät mit dem Prüfgerät, 25.12.2026: Foto mit Zoom und Selbstauslöser, Video mit Ton, Codes, Erlaubnis geben und zurücknehmen | eine Kamera aus dem Handel |
+| USB-Headset: Ausgabe je App, Mikrofon, abziehen und anstecken | Gerät mit dem Prüfgerät, 25.12.2026 | rot: Musik, die im Spielen umzog, war dort zum größten Teil still (N-166); ein Gespräch darüber braucht ein Modem (8.2c) |
+| Bluetooth-Tastatur und -Maus | Gerät mit dem Prüfgerät, 25.12.2026: koppeln, tippen, zeigen, trennen und verbinden | nach einem Neustart nur in QEMU mit der echten Karte; Geräte aus dem Handel fehlen |
+| WLAN | Gerät mit dem Prüfgerät, 25.12.2026: beitreten in den Einstellungen und über einen Code vor der Kamera, 48 von 48 Beitritten hintereinander, WPA2 und WPA3, 72 Mbit/s bei 2,4 GHz, Verbindungen von außen, Regeln je Netz | 5 GHz zuletzt am 18.12.2026 (4.3c), Wechsel zwischen zwei Zugangspunkten (4.3d); rot N-164, N-165, N-167 |
 | Fernansicht | Gerätepaket, zwei Installationen: fragen, sehen, tippen, beenden, nur ein Fenster zeigen | zwei echte Geräte fehlen (11.18, 6.7) |
 | Telefon | QEMU | echter Anruf ungeprüft (7.4) |
 | Drucken | Gerätepaket mit einem Ersatzdrucker als Programm | echter Drucker ungeprüft (11.20) |
-| Ultar Office | Linux, 25.12.2026: echte Laufzeit; am Gerät installiert | Öffnen, Ändern und Speichern am Gerät offen (11.4) |
+| Ultar Office | Gerät, 25.12.2026: Word-, Excel- und PowerPoint-Dateien öffnen, ändern und speichern; eine Ablehnung nennt den Grund | nur mit eigenen Prüfdateien |
 | Linux-Programme | QEMU, 25.12.2026: aus „Dateien“ einbauen, bedienen, entfernen; auch ältere mit X11 | Programme mit Qt 6 blieben stehen; der Kern ist berichtigt (N-144), der Lauf damit steht aus; Gerät offen (2.20, 3.21) |
 | Windows-Programme | QEMU, 25.12.2026: Notepad++, 7-Zip und Wines Editor mit Fenster, Tippen, Größe ändern | mit dem Gerätepaket ließ sich Notepad++ einbauen, endete aber beim Start; Klärung und Gerät offen (2.19) |
-| Android-Programme | Gerätepaket: eine eigene Prüf-App mit der echten Laufzeit aus dem Store, mit Fenster, vier Rechtefragen und Mitteilung | fremde Android-Apps ungeprüft, Start dauert rund 25 s, Gerät offen (3.1, 2.23) |
-| Helfer | Gerät, 24.12.2026: antwortet, liest Dokumente mit Quelle, merkt sich Apps | eine Tabelle ändern scheiterte am Gerät; die Behebung ist in QEMU/KVM mit einem kleinen Modell geprüft (5.9) |
-| Verbund | Gerätepaket, zwei Installationen: koppeln und aufheben, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf | nie zwischen zwei echten Geräten (6.2); Echo im Raum ungeprüft (6.8) |
-| IPv6 | QEMU, 25.12.2026 | ausgeliefert ausgeschaltet, bis der Gerätelauf da ist (3.18) |
+| Android-Programme | Gerätepaket: eine eigene Prüf-App mit der echten Laufzeit aus dem Store, mit Fenster, vier Rechtefragen und Mitteilung | fremde Android-Apps ungeprüft, Start dauert rund 25 s (2.23); am Gerät fehlt der Baustein (3.1, N-157) |
+| Helfer | Gerät, 25.12.2026: liest Dokumente, PDF und Tabellen mit Quelle, ändert eine Tabelle und einen Brief nach Rückfrage, liest Fenster nach Zustimmung (Kennwörter nie), stellt gemerkte Apps wieder an ihren Platz, prüft eigene Webanwendungen; 296 Token je Sekunde einlesen, 23,5 schreiben | rot: Abläufe (N-160) und Vorschläge (5.3b); Suche im Netz (5.3c), fremde Stimmen (5.6) und Bild-Modell (5.2a) am Gerät offen |
+| Verbund | Gerätepaket, zwei Installationen: koppeln und aufheben, Neustart, Dateien, freigegebene Ordner, Zwischenablage, Weitermachen, Anruf und Videoanruf; Gerät mit einem Programm als Gegenstelle, 25.12.2026: koppeln, Zwischenablage, Datei annehmen, Grund einer Abweisung | nie zwischen zwei echten Geräten (6.2); Echo im Raum ungeprüft (6.8) |
+| IPv6 | QEMU, 25.12.2026; Gerät, 25.12.2026: nur ein- und ausgeschaltet, mit eigener Adresse im Haus | ausgeliefert ausgeschaltet; ein Anschluss mit IPv6 fehlt (3.18) |
 | VPN mit WireGuard und Sperre, IPv6 im Tunnel; Anmeldung am Kabel (802.1X) | QEMU, 25.12.2026 | Gerät offen (8.5) |
-| Internet teilen über Kabel | QEMU, 25.12.2026 | ein echter Gast fehlt (8.1) |
-| Eigenes WLAN | Linux, 25.12.2026: gegen nl80211 von Linux und `wpa_supplicant`, WPA2 und WPA3 | ausgeliefert ausgeschaltet, Gerät offen (4.3f) |
-| Mehrere Personen an einem Gerät | Gerät, 25.12.2026: anlegen, wechseln, abmelden, getrennte Dateien | kein App-Start vor der Anmeldung und Entfernen mit „Dateien behalten“: Gerätepaket (1.6) |
-| Datensicherung auf ein Laufwerk | Gerätepaket: sichern, zurückholen, prüfen; Abbruch mitten im Lauf: QEMU, 25.12.2026 | am Gerät offen (11.23) |
-| Kalender | Gerätepaket | am Gerät offen (11.14) |
-| Selbst gebaute Apps | Gerätepaket: eine App aus der Vorlage einbauen, Tabelle einlesen und ablegen | am Gerät ging der Einbau bis zum 25.12.2026 nie; Behebung dort offen (11.13) |
-| Text aus Bildern, Schwärzen | Linux mit den echten Modellen, 25.12.2026 | am Gerät offen (5.2b, 5.7) |
-| Laufwerke: Kennwort, Formatieren, Partitionen, sicher löschen | QEMU, 25.12.2026; Auswerfen am Gerät, 24.12.2026 | Formatieren und Abziehen am Gerät offen (9.9d, 9.10d) |
-| Bildschirmleser und Sprachausgabe | QEMU, 25.12.2026: er spricht Arabisch, Deutsch und Englisch | gehört hat ihn am Gerät noch niemand (1.5) |
+| Internet teilen | über WLAN: Gerät mit dem Prüfgerät, 25.12.2026: Der Gast holt eine Seite und kommt weder ins eigene Netz noch auf das Gerät; über ein zweites Kabel: QEMU, 25.12.2026 | über WLAN ab Werk aus; ein Gast aus dem Handel fehlt |
+| Eigenes WLAN | Gerät mit dem Prüfgerät, 25.12.2026, zweimal: Gast mit WPA3, Daten in beide Richtungen; WPA2 unter Linux | ausgeliefert ausgeschaltet |
+| Mehrere Personen an einem Gerät | Gerät, 25.12.2026: anlegen, wechseln, abmelden, getrennte Dateien, Konto entfernen mit „Dateien behalten“; ohne Anmeldung startet keine App | rot: der Wechsel, nachdem Ultar Office gelaufen war (N-158, 1.6) |
+| Datensicherung auf ein Laufwerk | Gerät, 25.12.2026: einrichten, sichern, zurückholen, prüfen; Abbruch mitten im Lauf: QEMU, 25.12.2026 | die neue Wahl des Laufwerks am Gerät offen (N-159, 11.23) |
+| Kalender | Gerät, 25.12.2026: Termin anlegen, Erinnerung zur Minute | Serien und Einladungen nur in QEMU und unter Linux |
+| Selbst gebaute Apps | Gerät, 25.12.2026: eine App aus der Vorlage nach dem Ja eines Verwalters einbauen, Tabelle einlesen, mit der Kamera scannen (Prüfgerät), als Tabelle ablegen | dass der Helfer eine schreibt, lief nur in QEMU (11.21) |
+| Text aus Bildern, Schwärzen | Text lesen: Gerät, 25. und 26.12.2026, in „Bilder“, aus einem nachgestellten Foto und einer eingescannten Seite, neun Seiten mit 1,1 s je Seite; Schwärzen: Linux mit den echten Modellen, 25.12.2026 | echte Fotos, Speicherbedarf und Schwärzen am Gerät offen (5.2b, 5.7) |
+| Laufwerke: Kennwort, Formatieren, Partitionen, sicher löschen | QEMU, 25.12.2026; am Gerät nur auswerfen (24.12.2026) und die eingebauten Platten ansehen (26.12.2026) | Kennwort, Formatieren, Abziehen und Partitionen am Gerät offen (9.9b, 9.9d, 9.10d, 9.13) |
+| Bildschirmleser und Sprachausgabe | Gerät, 25.12.2026, gemessen: Er spricht und schweigt danach; Arabisch, Deutsch und Englisch: QEMU, 25.12.2026 | gehört hat ihn am Gerät noch niemand |
+| Helligkeit und Nachtlicht am Monitor | Gerät, 25.12.2026 | nur ein Monitor |
 | Kundenkonto | gebaut | nicht ausgerollt (7.9) |
 | Webseite, neue Texte und Film | öffentlich, 25.12.2026, Chromium | Safari, Firefox und echtes Handy ungeprüft; drei Aussagen gelten erst mit der nächsten Ausgabe (B35) |
 

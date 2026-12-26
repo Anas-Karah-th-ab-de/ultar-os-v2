@@ -19,6 +19,15 @@ pub const WORKSHOP_PROMPT: usize = 28_000;
 /// What the prompt says when older results were left out.
 const LEFT_OUT: &str = "\n(earlier results of this request are left out)";
 
+/// The language to answer in as every ask names it, with the way the system speaks to a person
+/// in it. In the rules alone it was lost: Qwen3 1.7B kept to "Sie" (25.12.2026).
+fn spoken(tongue: &'static str) -> &'static str {
+    match tongue {
+        "German" => "German (du, never Sie)",
+        other => other,
+    }
+}
+
 /// The model's side of one request.
 pub struct Work {
     /// The rules.
@@ -38,7 +47,7 @@ pub struct Work {
 impl Work {
     /// The start of a request.
     pub fn new(request: &str, limits: &Limits, steps: usize) -> Self {
-        let tongue = crate::manual::language_name(request);
+        let tongue = crate::manual::language_name(request).map(spoken);
         let mut prompt = format!("The person asks: {request}");
         if let Some(tongue) = tongue {
             prompt.push_str(&format!("\n(What you say to them is in {tongue}.)"));
@@ -150,7 +159,7 @@ mod tests {
         let limits = Limits::default();
         for (request, tongue) in [
             ("كم نسبة البطارية؟", "Arabic"),
-            ("Wie laut ist es gerade?", "German"),
+            ("Wie laut ist es gerade?", "German (du, never Sie)"),
             ("how full is my disk?", "English"),
         ] {
             let mut w = Work::new(request, &limits, 6);

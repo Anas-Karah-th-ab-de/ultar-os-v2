@@ -9,7 +9,8 @@
 //! person wrote: a surface shows them as text, never as markup. A folder is never a path here:
 //! it is the id the folder watch gave ([`super::folder_watch`]) and the name the person saw.
 
-use crate::message::{Call, Message};
+use super::sysdialog::ActionSubject;
+use crate::message::{Call, Message, Text};
 use serde::{Deserialize, Serialize};
 
 /// Longest name of a routine, in bytes.
@@ -46,6 +47,17 @@ pub enum FlowTrigger {
     },
 }
 
+/// Where a routine that started by itself came to a stand the last time.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct FlowStuck {
+    /// When (Unix seconds).
+    pub at: u64,
+    /// At which of its steps (from 1).
+    pub step: u32,
+    /// Why, as the person reads it.
+    pub why: Text,
+}
+
 /// One routine as the page shows it.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct FlowInfo {
@@ -59,10 +71,12 @@ pub struct FlowInfo {
     pub on: bool,
     /// The person agreed to its trigger in the system dialog.
     pub agreed: bool,
-    /// Its steps, one line each (`tool arg=value`).
-    pub steps: Vec<String>,
+    /// Its steps, each as the action the system dialog names (its words are made from it).
+    pub steps: Vec<ActionSubject>,
     /// When it last ran (Unix seconds; 0: never).
     pub last: u64,
+    /// It started by itself and did not get through (`None`: it did, or it never started so).
+    pub stuck: Option<FlowStuck>,
 }
 
 /// `agent.flows` – the routines.
@@ -139,13 +153,17 @@ macro_rules! version_one {
 }
 version_one!(
     Flows,
-    FlowList,
     FlowPut,
     FlowPutReply,
     FlowSwitch,
     FlowDelete,
     FlowDone
 );
+
+/// Version 2 (25.12.2026): the steps as actions, and where a routine came to a stand.
+impl Message for FlowList {
+    const VERSION: u16 = 2;
+}
 
 impl Call for Flows {
     const SERVICE: &'static str = super::agent::SERVICE;

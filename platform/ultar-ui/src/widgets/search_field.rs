@@ -2,11 +2,11 @@
 //! clear button at its end. Escape clears it; Enter submits.
 
 use super::style;
-use super::text_field::PAD;
-use super::{Label, TextField};
+use super::text_field::{FIELD_TEXT, PAD};
+use super::{Label, MeasureCx, TextField};
 use crate::geom::{Point, Rect};
 use crate::icon::{IconId, QuarterTurns};
-use crate::paint::Painter;
+use crate::paint::{layout_directed, Painter};
 use crate::tokens::{size, ColorRole, Space};
 use ultar_i18n::Direction;
 
@@ -64,6 +64,33 @@ impl TextField {
     /// `true` when the content is drawn as dots.
     pub(crate) fn masked(&self) -> bool {
         self.password && !self.revealed && !self.shown
+    }
+
+    /// `before` and what of `text` this field has room for behind it when it stands in `rect`: all,
+    /// or "…" and its end.
+    pub(crate) fn fitting_end(
+        &self,
+        cx: &mut MeasureCx<'_>,
+        rect: Rect,
+        (before, text): (&str, &str),
+    ) -> String {
+        let whole = format!("{before}{text}");
+        // (with a text in it a search field has a button more)
+        let mut field = self.clone();
+        field.set_text(&whole);
+        let base = field.direction.resolve(cx.env.direction);
+        let area = field.text_area(field.field(rect, cx.mode), cx.env.direction);
+        let mut fits = |shown: &str| {
+            let layout = layout_directed(cx.res, cx.env, shown, FIELD_TEXT, None, base);
+            layout.width / cx.env.scale <= area.w
+        };
+        if fits(&whole) {
+            return whole;
+        }
+        let from = |at: usize| format!("{before}…{}", &text[at..]);
+        let starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+        let cut = starts.partition_point(|at| !fits(&from(*at)));
+        from(starts.get(cut).copied().unwrap_or(text.len()))
     }
 
     /// `true` for a search field.

@@ -487,7 +487,7 @@ pub fn is_sound_call(method: &str) -> bool {
 
 fn apply(eng: &mut Engine, cmd: Cmd) {
     match cmd {
-        Cmd::Knock => {} // the step after every command lets it in
+        Cmd::Knock => eng.knock(), // the step after every command lets it in
         Cmd::Capture(users) => eng.set_bus_capture(users),
         Cmd::MicOn(on) => eng.set_mic_on(on),
         Cmd::Mono(on) => eng.set_mono(on),

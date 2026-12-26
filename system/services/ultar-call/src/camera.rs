@@ -130,10 +130,8 @@ impl VideoIo for CallVideo {
         self.sink.show(true, jpeg);
         Some(p)
     }
-    fn show(&mut self, picture: Picture) {
-        if let Some(jpeg) = video::encode(&picture) {
-            self.sink.show(false, jpeg);
-        }
+    fn show(&mut self, jpeg: Vec<u8>) {
+        self.sink.show(false, jpeg);
     }
 }
 

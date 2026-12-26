@@ -4,6 +4,7 @@
 use super::*;
 use std::cell::RefCell;
 use ultar_bus::messages::agent::Area;
+use ultar_bus::messages::llm::Trouble;
 
 /// A model that answers from a script.
 struct Script(RefCell<Vec<&'static str>>);

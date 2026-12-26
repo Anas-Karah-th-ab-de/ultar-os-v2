@@ -34,5 +34,7 @@ network     = "none"
 background  = false
 
 [limits]
-memory_mb   = 80
+# A limit, nothing is set aside: 80 MB for the window, the rest for the process that reads the pictures of a call
+# (src/picture.rs, at most three quarters of it).
+memory_mb   = 384
 cpu         = "foreground"

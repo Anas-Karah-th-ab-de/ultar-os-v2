@@ -293,21 +293,7 @@ impl AgentService {
 
     /// The areas in words, for the model.
     fn reach_words(&self) -> String {
-        let ids = |open: bool| -> Vec<&str> {
-            let areas = Area::ALL.into_iter();
-            let kept = areas.filter(|a| self.limits.off.contains(a) != open);
-            kept.map(Area::id).collect()
-        };
-        let acts = if self.limits.read_only {
-            "you may only look, not act"
-        } else {
-            "you may act"
-        };
-        format!(
-            "{acts}; open areas: {}; switched off by the person: {}",
-            ids(true).join(", "),
-            ids(false).join(", ")
-        )
+        crate::tools::reach_told(&self.limits)
     }
 
     fn state(&self) -> AgentState {

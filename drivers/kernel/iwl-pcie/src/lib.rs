@@ -30,6 +30,7 @@ pub mod ht;
 pub mod keys;
 pub mod lauf;
 pub mod link;
+pub mod sa_query;
 pub mod scan;
 pub mod trans;
 #[cfg(test)]

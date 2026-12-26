@@ -56,7 +56,7 @@ grep-matcher = "=0.1.10"
 # the unpacker limits itself (no new privileges, no rights, system call filter, limits)
 ultar-sys = { path = "../../system/hal/ultar-sys" }
 # pictures are read in a process apart, Files' own program once more without rights (fs/pictures.rs)
-ultar-apart = { path = "../ultar-apart" }
+ultar-apart = { path = "../../system/core/ultar-apart" }
 
 [dev-dependencies]
 # encoders, to make the archives the tests unpack

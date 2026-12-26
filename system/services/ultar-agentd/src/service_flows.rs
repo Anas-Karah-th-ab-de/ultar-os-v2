@@ -6,10 +6,15 @@
 //! back. Every event that starts (or would start) a flow is written to the audit log
 //! (`agent.audit.trigger`: kind, outcome; no names, no words), and every run is written like
 //! a request (origin `flow`) with every step. What started a flow never enters it.
+//!
+//! What a run ends with: what its last step tells a person (how full the battery is), nothing when
+//! it only did what it is for, and – once, until it goes well again – that it came to a stand, at
+//! which step and why. On the device of 25.12.2026 a flow failed at every run and nobody was told.
 
 use super::AgentService;
-use crate::flows::{self, Event, Flow};
+use crate::flows::{self, Event, Flow, Report, Store, Stuck};
 use crate::origin::Origin;
+use crate::plain;
 use crate::toolbox::BusTools;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
@@ -57,6 +62,27 @@ impl Triggers {
         *seen = Some(next);
         new
     }
+}
+
+/// What the person is told of a run of `flow` that started by itself (`None`: nothing), noted in
+/// `store`: a stand once, until the flow goes well again or is changed.
+pub(crate) fn told(store: &Store, flow: &Flow, report: &Report, at: u64) -> Option<Text> {
+    let Some(stuck) = Stuck::of(report, at) else {
+        store.went_well(&flow.name);
+        let last = flow.steps.last()?;
+        let read = plain::bare(&report.told);
+        let found = last.tool == "web_lookup" && !read.trim().is_empty();
+        let found = found.then(|| Text::key("agent.says").with(TextArg::Verbatim(read)));
+        return plain::said(&last.tool, &report.told).or(found);
+    };
+    let number = |n: usize| TextArg::Number(i64::try_from(n).unwrap_or(i64::MAX));
+    store.stands(&flow.name, &stuck).then(|| {
+        Text::key("agent.flow.stuck")
+            .with(TextArg::name(&flow.name))
+            .with(number(stuck.step))
+            .with(number(flow.steps.len()))
+            .with(TextArg::Key(stuck.why))
+    })
 }
 
 /// The event a bus event is, if any: a message notified, a removable drive put in, a paired
@@ -205,10 +231,14 @@ impl AgentService {
                 sofar: Default::default(),
             };
             let report = flows::run(&flow, &tools, &limits);
-            store.ran(&flow.name, super::now());
+            let at = super::now();
+            store.ran(&flow.name, at);
+            // (when the person whose flow it was has left, the next one hears nothing of it)
+            let here = !gone.load(Ordering::SeqCst);
+            let ended = here.then(|| (told(&store, &flow, &report, at), report));
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                let report = (!gone.load(Ordering::SeqCst)).then_some(&report);
-                service.flow_done(id, &flow.name, report, bus);
+                let ended = ended.filter(|_| !gone.load(Ordering::SeqCst));
+                service.flow_done(id, &flow.name, ended, bus);
             })
         });
         if started {
@@ -222,31 +252,34 @@ impl AgentService {
         }
     }
 
-    /// A flow ended (without a `report`: the person whose flow it was has left).
+    /// A flow ended, with what the person is told of it (without `ended`: the person whose flow
+    /// it was has left). A stand they know already is not put on the list again.
     fn flow_done(
         &mut self,
         id: u64,
         name: &str,
-        report: Option<&flows::Report>,
+        ended: Option<(Option<Text>, Report)>,
         bus: &Bus<'_, Self>,
     ) {
         self.triggers.running = false;
         // a flow an event started that waited for this one comes next
         self.run_waiting_flow(bus);
-        let Some(report) = report else {
+        let Some((told, report)) = ended else {
             return;
-        };
-        let answer = Answer {
-            text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
-            ..Answer::default()
         };
         bus.publish(&Card {
             id,
             state: CardState::Done,
             request: name.to_owned(),
-            text: answer.text.clone(),
+            text: told.clone().unwrap_or_default(),
         });
-        if !self.incognito.on {
+        let news = report.ok || told.is_some();
+        if news && !self.incognito.on {
+            let answer = Answer {
+                text: told.unwrap_or_else(|| Text::key("agent.done")),
+                steps: report.steps,
+                ..Answer::default()
+            };
             self.log.note(name, &answer, super::now(), false);
             bus.retain(self.log.list());
         }
@@ -388,5 +421,55 @@ mod tests {
         );
         assert_eq!(event_of(&mut t, &folder("/home/p/Downloads")), None);
         assert_eq!(event_of(&mut t, &folder("")), None);
+    }
+
+    /// A run ends in silence, with what a person wanted to hear, or – once – with where it stands.
+    #[test]
+    fn what_a_run_tells_the_person() {
+        use crate::flows::{parse_steps, Trigger};
+        use ultar_bus::messages::agent::{Area, Step, StepOutcome};
+        let dir = std::env::temp_dir().join(format!("ultar-flow-told-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = Store::open(&dir);
+        let flow = |steps: &str| Flow {
+            name: "Hell".into(),
+            trigger: Trigger::Every(5),
+            steps: parse_steps(steps).unwrap(),
+            consent: None,
+            enabled: true,
+            shown: Vec::new(),
+        };
+        let ran = |outcome, words: &str| Report {
+            done: usize::from(outcome == StepOutcome::Done),
+            ok: outcome == StepOutcome::Done,
+            told: words.into(),
+            steps: vec![Step::new("x", outcome, Area::Help)],
+        };
+        let light = flow("setting_set key=appearance.theme value=light");
+        store.save(&light, 1).unwrap();
+        let words = |flow: &Flow, report: &Report| told(&store, flow, report, 9);
+        // a change shows by itself, whatever its tool told the model
+        let changed = ran(StepOutcome::Done, "set; the system asks the person whether to keep it");
+        assert_eq!(words(&light, &changed), None);
+        let full = ran(StepOutcome::Done, "80 percent, charging false");
+        let battery = words(&flow("battery"), &full).unwrap();
+        assert_eq!(battery.key, "agent.tells.battery");
+        // it stands: once, with the name, the step and the reason
+        let stands = ran(StepOutcome::Failed, "no such setting");
+        let first = words(&light, &stands).unwrap();
+        assert_eq!(first.key, "agent.flow.stuck");
+        assert_eq!(
+            first.args,
+            [
+                TextArg::Verbatim("Hell".into()),
+                TextArg::Number(1),
+                TextArg::Number(1),
+                TextArg::Key("agent.flow.why.failed".into())
+            ]
+        );
+        assert_eq!(words(&light, &stands), None, "told at every run");
+        assert_eq!(words(&light, &changed), None);
+        assert!(words(&light, &stands).is_some(), "it went well in between");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

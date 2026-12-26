@@ -2,32 +2,34 @@
 //! Ultar Browser (design/boards/project/DesktopBottom.dc.html; the title bar with the
 //! window buttons is the compositor's): a tab strip (48, `raised`, closable tabs, new-tab
 //! button), a toolbar (48: back, forward, reload, the address field, tracking protection,
-//! downloads) and the page or the start page. Panels, the menu and dialogs: [`panels`].
+//! downloads) and the page or the start page. How the two bars fit a narrow window: [`bars`].
+//! Panels, the menu and dialogs: [`panels`].
 //!
 //! [`Chrome::update`] rebuilds the tree only when its structure changes (tabs, the shown
 //! tab, start page or page) and otherwise sets states in place, so typing and focus are never
 //! disturbed by page events.
 
+mod bars;
 pub mod library;
 pub mod panels;
 pub mod protection;
 pub mod refused;
+pub mod tab_list;
 pub mod vault;
 pub mod vault_forms;
 
 use crate::engine::TabId;
 use crate::privacy::gate::sites::Why;
+use bars::Shown;
 use protection::Protection;
 use refused::{Buttons, Device, Offer};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Weight;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{
-    BarEdge, Button, ButtonVariant, Card, Icon, IconButton, Label, PixelArea, SearchField, Text,
-};
+use ultar_ui::widgets::{BarEdge, Card, Icon, Label, PixelArea, SearchField, Text};
 
 /// Height of the tab strip and of the toolbar: 48 plus the 1-point line under each (the
 /// boards' CSS boxes are content-box).
@@ -44,6 +46,8 @@ pub enum Act {
     Tab(usize),
     /// Closes tab n (`browser.tabclose`).
     TabClose(usize),
+    /// The list of all tabs, when they do not all have room (`browser.tabs`).
+    AllTabs,
     /// New tab (`browser.newtab`).
     NewTab,
     /// Back (`browser.back`).
@@ -82,6 +86,7 @@ impl Act {
         match self {
             Act::Tab(_) => "browser.tab",
             Act::TabClose(_) => "browser.tabclose",
+            Act::AllTabs => "browser.tabs",
             Act::NewTab => "browser.newtab",
             Act::Back => "browser.back",
             Act::Forward => "browser.forward",
@@ -135,8 +140,46 @@ pub struct View {
     pub page: Option<TabId>,
 }
 
+/// A part of the window's middle that is as wide as on its board, or as the window allows.
+#[derive(Debug, Clone, Copy)]
+struct Broad {
+    node: NodeId,
+    /// How wide on the board.
+    most: f32,
+    /// What it leaves free beside it, on both sides together.
+    sides: f32,
+    /// How wide it stands.
+    stands: f32,
+}
+
+impl Broad {
+    fn new(node: NodeId, most: f32, sides: f32) -> Broad {
+        let stands = 0.0;
+        Broad {
+            node,
+            most,
+            sides,
+            stands,
+        }
+    }
+
+    /// It stands in the window whole, however narrow that is.
+    fn fit(&mut self, ui: &mut Ui) -> Result<(), UiError> {
+        let wide = self.most.min((ui.size().w - self.sides).max(0.0));
+        if wide != self.stands {
+            self.stands = wide;
+            ui.set_sizing(self.node, Sizing::width(wide))?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Structure {
+    /// A window of the compact class.
+    compact: bool,
+    /// The tabs that have room.
+    shown: Shown,
     tabs: Vec<bool>,
     active: usize,
     start_page: bool,
@@ -147,8 +190,11 @@ struct Structure {
 }
 
 impl Structure {
-    fn of(view: &View) -> Structure {
+    /// What the window is built like for `view`, when it showed the tabs `before`.
+    fn of(ui: &Ui, view: &View, before: Shown) -> Structure {
         Structure {
+            compact: bars::compact(ui),
+            shown: Shown::of(ui, view.tabs.len(), view.active, before),
             tabs: view.tabs.iter().map(|t| t.private).collect(),
             active: view.active,
             start_page: view.start_page,
@@ -159,16 +205,51 @@ impl Structure {
     }
 }
 
+impl Structure {
+    /// Whether only the window's width is another one than in `other`.
+    fn same_page(&self, other: &Structure) -> bool {
+        let as_wide = Structure {
+            compact: self.compact,
+            shown: self.shown,
+            ..other.clone()
+        };
+        *self == as_wide
+    }
+}
+
 /// What the tree was built for, what was set in place since, and the nodes only some views have.
 #[derive(Debug, Clone)]
 struct Built {
     structure: Structure,
     loading: bool,
     protection: Protection,
+    /// The address has the toolbar to itself ([`Chrome::make_room`]).
+    typing: bool,
+    /// What the address said last while nobody typed in it.
+    rests: String,
+    /// What the tabs of the strip are called.
+    names: Vec<Label>,
+    /// How wide their names stand.
+    sizings: Vec<Sizing>,
+    /// The button that lists all tabs, when they do not all have room.
+    all_tabs: Option<NodeId>,
     /// The line below the start page's search field.
     note: Option<NodeId>,
+    /// The start page's search field, as wide as there is room.
+    search: Option<Broad>,
     /// The buttons of the card in place of a page that was not opened.
     card: Buttons,
+}
+
+/// What [`Chrome::update`] built anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Anew {
+    /// Nothing: the states were set in place.
+    Nothing,
+    /// The two bars, for a window of another width: what is open stays, but hangs on no button.
+    Bars,
+    /// The window (open panels were closed by it).
+    Window,
 }
 
 /// The nodes of the window.
@@ -178,7 +259,7 @@ pub struct Chrome {
     pub strip: NodeId,
     /// Toolbar region.
     pub toolbar: NodeId,
-    /// (tab button, close button) per tab, in strip order.
+    /// (tab button, close button) per tab, in strip order: of those that have room.
     pub tabs: Vec<(NodeId, NodeId)>,
     /// The chip around each tab.
     pub chips: Vec<NodeId>,
@@ -186,7 +267,7 @@ pub struct Chrome {
     pub new_tab: NodeId,
     /// Back.
     pub back: NodeId,
-    /// Forward.
+    /// Forward (in a compact window the menu button, which has it; so with the next ones).
     pub forward: NodeId,
     /// Reload or stop.
     pub reload: NodeId,
@@ -205,157 +286,22 @@ pub struct Chrome {
     built: Built,
 }
 
-fn tab_label(view: &TabView) -> Label {
-    match &view.title {
-        Some(text) if text.chars().count() > MAX_TAB_LABEL => {
-            let cut: String = text.chars().take(MAX_TAB_LABEL - 1).collect();
-            Label::data(&format!("{cut}…"))
-        }
-        Some(text) => Label::data(text),
-        None if view.private => Label::key("web.tab.private"),
-        None => Label::key("web.tab.new"),
-    }
-}
-
-/// Padding at the start and end and 8 at the top (the 32-point controls sit 8 below the
-/// top of a 48-point bar).
-fn inline(space: Space) -> Padding {
-    Padding {
-        start: Some(space),
-        end: Some(space),
-        top: Some(Space::S8),
-        bottom: None,
-    }
-}
-
-fn close_name(label: &Label, ui: &Ui) -> Label {
-    let name = label.resolve(ui.translator()).into_owned();
-    Label::key_with("web.tab.close", &[("name", &name)])
-}
-
-fn strip_sizing() -> Sizing {
-    Sizing {
-        width: Length::Auto,
-        height: Length::Points(STRIP_HEIGHT),
-        grow: 0,
-    }
-}
-
 impl Chrome {
     /// Builds the window for `view` into an empty `ui`.
     pub fn build(ui: &mut Ui, view: &View) -> Result<Chrome, UiError> {
+        bars::set_targets(ui);
+        let structure = Structure::of(ui, view, Shown::default());
+        Chrome::build_as(ui, view, structure)
+    }
+
+    fn build_as(ui: &mut Ui, view: &View, structure: Structure) -> Result<Chrome, UiError> {
         ui.clear();
         ui.set_background(ColorRole::Surface);
         ui.set_root_flex(Flex::column());
-        let root = ui.root();
-        let strip_flex = Flex::row()
-            .cross(CrossAlign::Start)
-            .gap(Space::S4)
-            .padding(inline(Space::S8));
-        let strip = ui.add_sized(
-            root,
-            Card::region(ColorRole::Raised, BarEdge::Bottom).flex(strip_flex),
-            strip_sizing(),
-        )?;
-        let (chips, tabs) = Chrome::add_tabs(ui, strip, view)?;
-        let new_tab = ui.add(
-            strip,
-            IconButton::new(IconId::Plus, Label::key("web.tab.new")),
-        )?;
-        let mut chrome = Chrome::add_toolbar(ui, view)?;
-        chrome.strip = strip;
-        chrome.chips = chips;
-        chrome.tabs = tabs;
-        chrome.new_tab = new_tab;
+        let mut chrome = Chrome::add_bars(ui, view, structure)?;
         chrome.add_content(ui, view)?;
         chrome.sync(ui, view)?;
         Ok(chrome)
-    }
-
-    /// The toolbar; the strip's nodes are filled in by [`Chrome::build`].
-    fn add_toolbar(ui: &mut Ui, view: &View) -> Result<Chrome, UiError> {
-        let root = ui.root();
-        let bar_flex = Flex::row()
-            .cross(CrossAlign::Start)
-            .gap(Space::S8)
-            .padding(inline(Space::S12));
-        let toolbar = ui.add_sized(
-            root,
-            Card::region(ColorRole::Surface, BarEdge::Bottom).flex(bar_flex),
-            strip_sizing(),
-        )?;
-        let icon = |icon, key| IconButton::new(icon, Label::key(key));
-        let back = ui.add(toolbar, icon(IconId::Back, "web.back"))?;
-        let forward = ui.add(toolbar, icon(IconId::Forward, "web.forward"))?;
-        let reload = ui.add(toolbar, icon(IconId::Reload, "web.reload"))?;
-        let field =
-            SearchField::new(Label::key("web.address")).placeholder(Label::key("web.address"));
-        // a web address reads left to right also in an Arabic window (it showed as
-        // `/https://…` with the slash on the left, OFFEN-PLAN 11.24 (d))
-        let field = field
-            .max_len(crate::url::MAX_URL)
-            .into_field()
-            .direction(ultar_ui::widgets::TextDirection::Ltr);
-        let address = ui.add_sized(toolbar, field, Sizing::grow(1))?;
-        let shield = ui.add(toolbar, view.protection.button())?;
-        let downloads = ui.add(toolbar, icon(IconId::Download, "web.downloads"))?;
-        let menu = ui.add(toolbar, icon(IconId::More, "web.menu"))?;
-        Ok(Chrome {
-            strip: toolbar,
-            toolbar,
-            tabs: Vec::new(),
-            chips: Vec::new(),
-            new_tab: toolbar,
-            back,
-            forward,
-            reload,
-            address,
-            shield,
-            downloads,
-            menu,
-            page: None,
-            start_search: None,
-            built: Built {
-                structure: Structure::of(view),
-                loading: false,
-                protection: view.protection,
-                note: None,
-                card: Buttons::default(),
-            },
-        })
-    }
-
-    #[allow(clippy::type_complexity)]
-    fn add_tabs(
-        ui: &mut Ui,
-        strip: NodeId,
-        view: &View,
-    ) -> Result<(Vec<NodeId>, Vec<(NodeId, NodeId)>), UiError> {
-        let (mut chips, mut tabs) = (Vec::new(), Vec::new());
-        for (i, tab) in view.tabs.iter().enumerate() {
-            let shown = i == view.active;
-            let chip = ui.add(
-                strip,
-                Card::chip(shown).flex(Flex::row().cross(CrossAlign::Center)),
-            )?;
-            let label = tab_label(tab);
-            let mut button = Button::new(label.clone());
-            button.variant = ButtonVariant::Tab(shown);
-            if tab.private {
-                button = button.icon(IconId::Eye);
-            }
-            let tab_button = ui.add(chip, button)?;
-            let close = ui.add(chip, IconButton::new(IconId::Close, close_name(&label, ui)))?;
-            // The chip's 1-point border after the close button (boards).
-            ui.add_sized(
-                chip,
-                Flex::row(),
-                Sizing::width(ultar_ui::tokens::size::BORDER),
-            )?;
-            chips.push(chip);
-            tabs.push((tab_button, close));
-        }
-        Ok((chips, tabs))
     }
 
     fn add_content(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
@@ -387,106 +333,61 @@ impl Chrome {
         ui.add(head, Text::new(Label::key("web.title")).spec(title))?;
         let field = SearchField::new(Label::key("web.start.search"))
             .placeholder(Label::key("web.start.search"));
-        let search = ui.add_sized(
-            start,
-            field.max_len(crate::url::MAX_URL),
-            Sizing::width(START_FIELD_WIDTH),
-        )?;
-        let line = ui.add(start, Flex::row().cross(CrossAlign::Center).gap(Space::S4))?;
+        let search = ui.add(start, field.max_len(crate::url::MAX_URL))?;
+        let sides = 2.0 * Space::S16.points();
+        self.built.search = Some(Broad::new(search, START_FIELD_WIDTH, sides));
+        // (in a narrow window it takes several lines)
+        let line = ui.add(start, bars::row(Space::S16, Space::S4))?;
         ui.add(
             line,
             Icon::new(IconId::Block).small().color(ColorRole::TextMuted),
         )?;
-        let note = Text::new(protection::start_note(view)).spec(TextSpec::new(TypeSize::S13));
-        self.built.note = Some(ui.add(line, note.color(ColorRole::TextMuted))?);
+        let note = panels::small(protection::start_note(view));
+        self.built.note = Some(ui.add(line, note)?);
         self.start_search = Some(search);
         Ok(())
     }
 
-    /// Brings the window to `view`: rebuilds when the structure changed, else sets states.
-    /// Returns `true` after a rebuild (open panels were closed by it).
-    pub fn update(&mut self, ui: &mut Ui, view: &View) -> Result<bool, UiError> {
-        if Structure::of(view) != self.built.structure {
+    /// Brings the window to `view`: rebuilds what has another structure now, else sets states.
+    pub fn update(&mut self, ui: &mut Ui, view: &View) -> Result<Anew, UiError> {
+        bars::set_targets(ui);
+        let structure = Structure::of(ui, view, self.built.structure.shown);
+        if !structure.same_page(&self.built.structure) {
             let focus = ui.focused().and_then(|f| self.act(f));
-            *self = Chrome::build(ui, view)?;
+            *self = Chrome::build_as(ui, view, structure)?;
             // (the page had the keyboard: on the card that stands in its place it is "Back")
             let node = focus.and_then(|a| self.node(a)).or(self.built.card.leave);
             if let Some(node) = node {
                 let _ = ui.focus(node);
             }
-            return Ok(true);
+            return Ok(Anew::Window);
+        }
+        if structure != self.built.structure {
+            self.rebuild_bars(ui, view, structure)?;
+            return Ok(Anew::Bars);
         }
         self.sync(ui, view)?;
-        Ok(false)
+        Ok(Anew::Nothing)
     }
 
     fn sync(&mut self, ui: &mut Ui, view: &View) -> Result<(), UiError> {
-        for (i, tab) in view.tabs.iter().enumerate() {
-            if let Some(&(button, close)) = self.tabs.get(i) {
-                let label = tab_label(tab);
-                ui.set_label(button, label.clone())?;
-                let name = close_name(&label, ui);
-                ui.set_accessible_name(close, Some(name))?;
-            }
-        }
-        ui.set_disabled(self.back, !view.can_back)?;
-        ui.set_disabled(self.forward, !view.can_forward)?;
-        if ui.focused() != Some(self.address) && ui.text(self.address)? != view.address {
-            ui.set_text(self.address, &view.address)?;
-        }
-        if view.loading != self.built.loading {
-            self.swap_reload(ui, view.loading)?;
-        }
-        if view.protection != self.built.protection {
-            self.show_protection(ui, view)?;
+        self.name_tabs(ui, view)?;
+        self.sync_toolbar(ui, view)?;
+        if let Some(search) = &mut self.built.search {
+            search.fit(ui)?;
         }
         self.built.card.fit(ui)
     }
 
-    /// Reload and stop share one place: while loading the button is "Stop loading".
-    fn swap_reload(&mut self, ui: &mut Ui, loading: bool) -> Result<(), UiError> {
-        let focused = ui.focused() == Some(self.reload);
-        ui.remove(self.reload)?;
-        let button = if loading {
-            IconButton::new(IconId::Close, Label::key("web.stop"))
-        } else {
-            IconButton::new(IconId::Reload, Label::key("web.reload"))
-        };
-        self.reload = ui.add(self.toolbar, button)?;
-        let last = ui.children(self.toolbar).len().saturating_sub(1);
-        ui.move_child(self.toolbar, last, 2)?;
-        self.built.loading = loading;
-        if focused {
-            let _ = ui.focus(self.reload);
-        }
-        Ok(())
-    }
-
-    /// `true` while the reload place is the stop button.
+    /// `true` while the page loads: the reload place is the stop button.
     pub fn is_loading(&self) -> bool {
         self.built.loading
     }
 
     /// The element a node is.
     pub fn act(&self, node: NodeId) -> Option<Act> {
-        if let Some(i) = self.tabs.iter().position(|t| t.0 == node) {
-            return Some(Act::Tab(i));
-        }
-        if let Some(i) = self.tabs.iter().position(|t| t.1 == node) {
-            return Some(Act::TabClose(i));
-        }
-        let fixed = [
-            (self.new_tab, Act::NewTab),
-            (self.back, Act::Back),
-            (self.forward, Act::Forward),
-            (self.reload, Act::Reload),
-            (self.address, Act::Address),
-            (self.shield, Act::Shield),
-            (self.downloads, Act::Downloads),
-            (self.menu, Act::Menu),
-        ];
-        if let Some((_, act)) = fixed.iter().find(|(n, _)| *n == node) {
-            return Some(*act);
+        if let Some(act) = self.bar_act(node) {
+            return Some(act);
         }
         if Some(node) == self.start_search {
             return Some(Act::StartSearch);
@@ -507,8 +408,9 @@ impl Chrome {
     /// The node of an element.
     pub fn node(&self, act: Act) -> Option<NodeId> {
         Some(match act {
-            Act::Tab(i) => self.tabs.get(i)?.0,
-            Act::TabClose(i) => self.tabs.get(i)?.1,
+            Act::Tab(i) => self.tab(i)?.0,
+            Act::TabClose(i) => self.tab(i)?.1,
+            Act::AllTabs => self.built.all_tabs?,
             Act::NewTab => self.new_tab,
             Act::Back => self.back,
             Act::Forward => self.forward,

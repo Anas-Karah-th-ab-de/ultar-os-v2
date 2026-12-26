@@ -209,7 +209,8 @@ pub(super) fn model_install(s: &mut Shell) -> Outcome {
         return Outcome::none();
     };
     let mut out = Outcome::surfaces();
-    out.effects.push(Effect::Service(Call::ModelInstall(id)));
+    let ask = Call::ModelInstall(id, s.tr.lang());
+    out.effects.push(Effect::Service(ask));
     out
 }
 
@@ -223,7 +224,8 @@ pub(super) fn model_remove(s: &mut Shell) -> Outcome {
         return Outcome::none();
     };
     let mut out = Outcome::surfaces();
-    out.effects.push(Effect::Service(Call::ModelRemove(id)));
+    let ask = Call::ModelRemove(id, s.tr.lang());
+    out.effects.push(Effect::Service(ask));
     out
 }
 

@@ -21,6 +21,7 @@ mod futexop;
 mod pollset;
 mod sigwait;
 mod splice;
+mod statfs;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -726,7 +727,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
         54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_alive(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
-        137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
+        137 | 138 => Res::Val(statfs::sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
         86 => Res::Val(sys_link(-100, a[0], -100, a[1], 0)),
         265 => Res::Val(sys_link(a[0] as i32 as i64, a[1], a[2] as i32 as i64, a[3], a[4])),
@@ -1399,6 +1400,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
         match p.fd(fd).map(|d| &d.kind) {
             Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
+            Some(FdKind::Mem(_, d)) if grenze != crate::rlimit::INF => Some((d.pos.load(Ordering::SeqCst), grenze)),
             _ => None,
         }
     })
@@ -1603,7 +1605,12 @@ fn sys_pwrite(fd: u64, buf: u64, n: u64, off: u64) -> i64 {
     }
     // a memory object: the position is shared with other processes and is not touched
     if let Some(Some(m)) = with(|p| match p.fd(fd).map(|d| &d.kind) { Some(FdKind::Mem(m, _)) => Some(m.clone()), _ => None }) {
-        let Some(data) = get(buf, n.min(1 << 25) as usize) else { return -EFAULT };
+        // RLIMIT_FSIZE as in `sys_write`
+        let n = match crate::rlimit::fsize_schreiben(off, n.min(1 << 25) as usize) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let Some(data) = get(buf, n) else { return -EFAULT };
         return m.write(off, &data).map_or_else(|e| e, |k| k as i64);
     }
     // sonst: Position merken, schreiben, zurücksetzen
@@ -2226,62 +2233,6 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         }
         Ok(Some(n)) => Res::Val(n as i64),
         Err(r) => r,
-    }
-}
-
-/// `statfs(path, buf)` / `fstatfs(fd, buf)`: a path in a RAM tree (tmpfs, the host's RAM layer)
-/// reports that tree's quota and use; what is on no file system the machine's memory. A descriptor stands
-/// for its file: where that lies now, not where it was opened.
-fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
-    let host = if by_fd {
-        match with(|p| p.fd(what).map(|d| match &d.kind {
-            FdKind::File { of, .. } => Some(of.node().last()),
-            FdKind::Dir(d) => Some(d.node.last()),
-            FdKind::Mem(_, d) => d.file.as_ref().map(|n| n.last()),
-            _ => None,
-        }))
-        .flatten()
-        {
-            Some(host) => host,
-            None => return -EBADF,
-        }
-    } else {
-        let Some(p) = ustr(what) else { return -EFAULT };
-        match locate(-100, &p, true) {
-            Ok(l) if fs::stat(&l.host).is_none() => return -ENOENT,
-            Ok(l) => Some(l.host),
-            Err(e) => return e,
-        }
-    };
-    let (total, free, kind) = (crate::mem::total_bytes(), crate::mem::free_bytes(), 0xEF53u64);
-    // RAM trees: their quota; an ext4: its own counts (a program that checks for room before it
-    // writes – an installer, ART – must not see the machine's memory instead); else the memory
-    let (kind, bs, blocks, bfree, bavail, files, ffree) = if let Some((used, quota)) = host.as_deref().and_then(fs::ram_usage) {
-        let free = quota.saturating_sub(used) / 4096;
-        (0x0102_1994, 4096, quota / 4096, free, free, 1 << 20, 1 << 19)
-    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::ext4_space) {
-        (kind, bs, blocks, free, avail, inodes, ifree)
-    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::mount_space) {
-        // a FAT/exFAT/NTFS volume beside "/": its size, not the machine's memory
-        (0x4d44, bs, blocks, free, avail, inodes, ifree)
-    } else {
-        (kind, 4096, total / 4096, free / 4096, free / 4096, 1 << 20, 1 << 19)
-    };
-    let mut b = vec![0u8; 120];
-    let w = |b: &mut Vec<u8>, o: usize, v: u64| b[o..o + 8].copy_from_slice(&v.to_le_bytes());
-    w(&mut b, 0, kind);
-    w(&mut b, 8, bs);
-    w(&mut b, 16, blocks);
-    w(&mut b, 24, bfree);
-    w(&mut b, 32, bavail);
-    w(&mut b, 40, files);
-    w(&mut b, 48, ffree);
-    w(&mut b, 64, 255);
-    w(&mut b, 72, bs);
-    if put(buf, &b) {
-        0
-    } else {
-        -EFAULT
     }
 }
 

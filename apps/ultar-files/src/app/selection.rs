@@ -152,6 +152,12 @@ impl App {
         if !actions.is_empty() {
             self.state.outside.offer = Offer::No;
         }
+        // a notice that ends changes nothing on the page: it is not built anew for it, which would
+        // close a menu the person just opened
+        let ended = |a: &Action| matches!(a.kind, ActionKind::ToastClosed(_));
+        if actions.iter().any(ended) {
+            self.state.notice = None;
+        }
         fingerprint(&self.state)
     }
 

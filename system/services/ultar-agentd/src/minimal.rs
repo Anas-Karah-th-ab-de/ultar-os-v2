@@ -3,7 +3,7 @@
 //! helper falls back to when a model fails.
 
 use crate::msg;
-use crate::tools::Call;
+use crate::tools::{Call, Limits};
 
 fn has(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
@@ -87,6 +87,19 @@ pub fn outright(request: &str) -> bool {
     let rest = msg::REMEMBER.iter().find_map(|word| after(request, word));
     let note = rest.and_then(|rest| rest.trim_start().strip_prefix(':'));
     note.is_some_and(|note| !note.trim().is_empty())
+}
+
+/// Whether something is to go to another device of the person although none is paired ("Schick
+/// brief.docx an mein Handy"). How that is done is a question for the handbook.
+pub fn nowhere_to_send(request: &str, limits: &Limits) -> bool {
+    let text = request.to_lowercase();
+    let mut words = text.split(|c: char| !c.is_alphanumeric());
+    let asks_how = words.clone().find(|w| !w.is_empty()).is_some_and(|first| {
+        let first = format!("{first} ");
+        has(&first, &msg::HOW)
+    });
+    let sends = words.any(|word| msg::SEND.contains(&word)) && has(&text, &msg::MY_DEVICE);
+    limits.missing.contains(&"send_file") && sends && !asks_how
 }
 
 /// What follows `word` when `request` begins with it (in any case) and the word ends
@@ -241,6 +254,34 @@ mod tests {
         assert_eq!(call("remember"), None);
         assert_eq!(call("remembering is hard"), None);
         assert_eq!(call("do you remember the wifi?"), None);
+    }
+
+    /// Without a paired device a small model opened the letter instead and did not say why
+    /// (test VM, 25.12.2026).
+    #[test]
+    fn what_goes_to_an_own_device_needs_one() {
+        let none = Limits {
+            missing: vec!["send_file"],
+            ..Limits::default()
+        };
+        for request in [
+            "Schick brief.docx an mein Handy.",
+            "Kannst du brief.docx an mein Tablet schicken?",
+            "Please send brief.docx to my phone",
+            "أرسل brief.docx إلى هاتفي",
+        ] {
+            assert!(nowhere_to_send(request, &none), "{request}");
+            assert!(!nowhere_to_send(request, &Limits::default()), "{request}");
+        }
+        for other in [
+            "Wie schicke ich eine Datei an mein Handy?",
+            "How do I send a file to my phone?",
+            "كيف أرسل ملفًا إلى هاتفي؟",
+            "Schick brief.docx an Mona.",
+            "Mein Handy ist leer",
+        ] {
+            assert!(!nowhere_to_send(other, &none), "{other}");
+        }
     }
 
     #[test]

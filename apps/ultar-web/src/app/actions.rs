@@ -3,9 +3,9 @@
 use super::{AppError, Browser};
 use crate::chrome::library::Shelf;
 use crate::chrome::panels::{
-    self, MENU_ALL_BOOKMARKS, MENU_ALL_HISTORY, MENU_BOOKMARK, MENU_DOWNLOADS, MENU_HISTORY_CLEAR,
-    MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE, MENU_ZOOM_IN,
-    MENU_ZOOM_OUT, MENU_ZOOM_RESET,
+    self, Moves, MENU_ALL_BOOKMARKS, MENU_ALL_HISTORY, MENU_BOOKMARK, MENU_DOWNLOADS, MENU_FORWARD,
+    MENU_HISTORY_CLEAR, MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_RELOAD, MENU_SETTINGS,
+    MENU_SITE, MENU_ZOOM_IN, MENU_ZOOM_OUT, MENU_ZOOM_RESET,
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
@@ -59,6 +59,7 @@ impl<E: WebEngine> Browser<E> {
             (Act::Tab(i), ActionKind::Activated) => self.select_tab(i)?,
             (Act::Tab(i), ActionKind::MiddleClicked)
             | (Act::TabClose(i), ActionKind::Activated) => self.close_tab(i)?,
+            (Act::AllTabs, ActionKind::Activated) => self.open_tabs()?,
             (Act::NewTab, ActionKind::Activated) => self.new_tab(false)?,
             (Act::Back, ActionKind::Activated) => self.history_step(true)?,
             (Act::Forward, ActionKind::Activated) => self.history_step(false)?,
@@ -163,12 +164,12 @@ impl<E: WebEngine> Browser<E> {
     /// tab of its own, the open pages stay as they are. A web scheme with nothing behind it is
     /// the wish for another window: a new tab on the start page.
     pub fn arrived(&mut self, address: &str) -> Result<(), AppError> {
-        self.new_tab(false)?;
+        let opened = self.opens_tab(false)?;
         let bare = |scheme| {
             let rest = address.strip_prefix(scheme);
             rest.is_some_and(|rest: &str| rest.trim_matches('/').is_empty())
         };
-        if bare("https:") || bare("http:") {
+        if !opened || bare("https:") || bare("http:") {
             return Ok(());
         }
         let field = self.chrome.address;
@@ -210,7 +211,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(page) = self.chrome.page {
             let _ = self.ui.focus(page);
         }
-        Ok(())
+        self.make_room()
     }
 
     /// The address of the shown tab lies on this device or in the home network. The engine's way
@@ -232,20 +233,32 @@ impl<E: WebEngine> Browser<E> {
         self.refresh()?;
         let shown = self.state.tabs.active();
         if shown.is_some_and(|t| t.refused.is_some()) {
-            let _ = self.ui.focus(self.chrome.address);
+            // (in a compact window the typing would go on, and a phone's keyboard cover the card)
+            self.whole_bar()?;
+            let _ = self.ui.focus(match self.chrome.is_compact() {
+                true => self.chrome.menu,
+                false => self.chrome.address,
+            });
         }
-        Ok(())
+        self.make_room()
     }
 
     /// Opens the browser menu below the menu button at the end of the toolbar (board
     /// BrowserMenu).
     pub fn open_menu(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
+        self.whole_bar()?;
         let tab = self.state.tabs.active();
         let on_page = tab.is_some_and(Tab::shows_page);
         let zoom = tab.map_or(100, |t| t.zoom);
+        let moves = Moves {
+            forward: tab.is_some_and(|t| t.can_forward),
+            reload: tab.is_some_and(|t| !t.on_start_page()),
+            loading: tab.is_some_and(|t| t.loading),
+        };
+        let moves = self.chrome.is_compact().then_some(moves);
         let places = self.places();
-        let menu = panels::menu(self.ui.translator(), on_page, zoom, places);
+        let menu = panels::menu(self.ui.translator(), on_page, zoom, places, moves);
         self.ui.open_menu(self.chrome.menu, menu)?;
         Ok(())
     }
@@ -298,6 +311,8 @@ impl<E: WebEngine> Browser<E> {
 
     fn menu_chosen(&mut self, id: u32) -> Result<(), AppError> {
         match id {
+            MENU_FORWARD => self.history_step(false),
+            MENU_RELOAD => self.reload_or_stop(),
             MENU_NEW_TAB => self.new_tab(false),
             MENU_PRIVATE => self.new_tab(true),
             MENU_DOWNLOADS => self.open_downloads(),

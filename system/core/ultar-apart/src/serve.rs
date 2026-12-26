@@ -23,13 +23,11 @@ pub struct Limits {
     pub time: Duration,
 }
 
-/// `most`, or three quarters of the memory `meminfo` (`/proc/meminfo`) tells of: the machine's, and
-/// in a cell of the Ultar kernel the app's. So a helper that takes more and more runs into its own
-/// limit. At the app's the kernel ends whoever asks next, and that may be the window.
-fn space(most: u64, meminfo: &str) -> u64 {
-    let total = meminfo.lines().find_map(|l| l.strip_prefix("MemTotal:"));
-    let kib = total.and_then(|t| t.trim().strip_suffix("kB")?.trim().parse::<u64>().ok());
-    kib.map_or(most, |kib| most.min(kib.saturating_mul(768)))
+/// `most`, or three quarters of the `memory` there is: the machine's, and in a cell of the Ultar
+/// kernel the app's. So a helper that takes more and more runs into its own limit. At the app's the
+/// kernel ends whoever asks next, and that may be the window.
+fn space(most: u64, memory: Option<u64>) -> u64 {
+    memory.map_or(most, |all| most.min(all / 4 * 3))
 }
 
 /// Gives up what a reader does not need. `false`: a step without which nothing hostile may be
@@ -137,8 +135,7 @@ pub fn serve_sharing(
     };
     let mut socket = UnixStream::from(socket);
     let zero = Instant::now();
-    let meminfo = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
-    let shed = shed(space(limits.space, &meminfo));
+    let shed = shed(space(limits.space, ultar_sys::machine::memory()));
     let watched = shed.then(|| watch(limits.time)).flatten();
     let Some(since) = watched else {
         return ExitCode::from(2);
@@ -165,13 +162,10 @@ mod tests {
 
     #[test]
     fn a_helper_leaves_the_window_a_quarter_of_the_memory() {
-        let told = |kib: u64| format!("MemTotal: {kib:>14} kB\nMemFree: 7 kB\n");
-        // the app's 512 MiB, and a large machine
-        assert_eq!(space(3 << 29, &told(512 << 10)), 384 << 20);
-        assert_eq!(space(3 << 29, &told(64 << 20)), 3 << 29);
-        for nonsense in ["", "MemTotal: many kB", "MemFree: 1 kB"] {
-            assert_eq!(space(7, nonsense), 7, "{nonsense}");
-        }
-        assert_eq!(space(7, &told(u64::MAX)), 7);
+        // the app's 512 MiB, a large machine, and a kernel that says nothing
+        assert_eq!(space(3 << 29, Some(512 << 20)), 384 << 20);
+        assert_eq!(space(3 << 29, Some(64 << 30)), 3 << 29);
+        assert_eq!(space(7, None), 7);
+        assert_eq!(space(7, Some(u64::MAX)), 7);
     }
 }

@@ -6,6 +6,7 @@
 mod common;
 
 use common::*;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
     AppVolume, AudioState, DeviceKind, DeviceName, InputsReply, Output,
 };
@@ -185,6 +186,38 @@ fn without_a_sound_card_no_control_is_shown() {
     ] {
         assert!(app.view.node(act).is_none(), "{act:?} without sound card");
     }
+}
+
+/// However often the window turns – it does with every picture it draws –, the services are asked twice a second, the
+/// level is looked at each time (N-166: a page that asked at every picture kept the sound service busy, and the music
+/// broke up).
+#[test]
+fn the_sound_service_is_asked_twice_a_second_and_no_more() {
+    let world = world();
+    world.borrow_mut().system.connect.level.0 = Some(20);
+    let mut app = open(&world);
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    app.turn(at(0)).expect("turn");
+    assert!(
+        app.patience() <= Duration::from_millis(100),
+        "for the level"
+    );
+    let outputs = |app: &App| app.state.status.sound.outputs.as_ref().map(Vec::len);
+    let level = |app: &App| {
+        let meter = app.view.node(Act::SoundLevel).expect("the level is shown");
+        app.ui.progress(meter).expect("meter")
+    };
+    world.borrow_mut().system.connect.outputs = Some(vec![out("card0", "HDA Intel PCH", true)]);
+    world.borrow_mut().system.connect.level.0 = Some(50);
+    app.turn(at(20)).expect("turn");
+    app.turn(at(499)).expect("turn");
+    assert_eq!((outputs(&app), level(&app)), (Some(2), Some(0.5)));
+    app.turn(at(500)).expect("turn");
+    assert_eq!(outputs(&app), Some(1));
+    app.open_area(ultar_settings::areas::index_of("network").unwrap())
+        .expect("open");
+    assert_eq!(app.patience(), Duration::from_millis(500));
 }
 
 /// S13: the level of the microphone moves while the page is open (watched, drawn in place)
