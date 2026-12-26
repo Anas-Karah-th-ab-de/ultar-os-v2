@@ -14,7 +14,7 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
-| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Nennt der Katalog nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Die Größe steht seit dem 26.12.2026 in jedem Katalogeintrag, gemessen am fertigen Paket in Blöcken zu 4 KiB (`tools/release/ausgepackt.py`, auch für die Bereiche fremder Programme). Nennt ein älterer Eintrag nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |

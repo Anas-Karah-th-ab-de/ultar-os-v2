@@ -60,11 +60,12 @@ root? voll, .* OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh voll
 app store store://app/sheet
 warte KM Code Craft :: 40
 klick =Installieren
-# Der Katalog nennt nur die Größe des Pakets; gefragt wird trotzdem vor dem Laden und vor dem Kennwort (26.12.2026 am G1 noch danach).
+# Gefragt wird vor dem Laden und vor dem Kennwort (26.12.2026 am G1 noch danach). Nennt der Katalog nur die Größe des Pakets
+# (Lieferungen vor dem 26.12.2026), steht „mindestens“ vor der Zahl.
 warte Nicht genug Platz :: 60
 fehlt Verwalter-Berechtigung
 da Temporäre Dateien
-da Nötig: mindestens
+da Nötig
 foto kein-platz
 lies
 klick =Platz freigeben und fortfahren
