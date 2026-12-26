@@ -4,10 +4,10 @@
 //! Programme laufen in Ring 3. Systemaufrufe folgen den Linux-Nummern (x86_64), damit unveränderte statische
 //! Linux-Programme – etwa `busybox` aus Ubuntu – auf dem Ultar-Kern laufen.
 
-use crate::fs;
 use crate::isolation::rights::Rights;
 use crate::paging::{AddrSpace, USER_LOW, USER_LOW_END};
 use crate::trap::{ultar_back, ultar_resume, TrapFrame};
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -25,6 +25,7 @@ pub mod list;
 mod loader;
 pub mod nap;
 pub mod robust;
+mod source;
 
 pub const KSTACK: usize = 128 * 1024;
 /// Depth of the kernel stack (bytes from its top) beyond which [`run_one`] reports the thread: the
@@ -44,6 +45,7 @@ pub const PIE_BASE: u64 = 0x5555_5555_4000;
 pub use crate::pipe::Pipe;
 pub use grave::{bury, bury_all};
 use grave::tell_parent;
+pub use source::Source;
 
 /// Highest descriptor number + 1 of one process (the table is a vector indexed by number).
 pub const MAX_FDS: usize = 65536;
@@ -840,28 +842,20 @@ fn u64le(b: &[u8], o: usize) -> u64 {
     crate::le::u64_at(b, o).unwrap_or(0)
 }
 
-/// Where the program header table of `data` lies: (offset, entry size, number of entries), if it
-/// lies whole inside the file. The numbers come from the file: their sum must not wrap.
-fn ph_table(data: &[u8]) -> Option<(usize, usize, usize)> {
-    let phoff = usize::try_from(u64le(data, 32)).ok()?;
-    let phent = u16le(data, 54) as usize;
-    let phnum = u16le(data, 56) as usize;
-    let end = phoff.checked_add(phent.checked_mul(phnum)?)?;
-    (data.len() >= 64 && phent >= 56 && end <= data.len()).then_some((phoff, phent, phnum))
-}
-
-/// The bytes `off..off + len` of `data`, if the file holds them (the numbers come from the file).
-fn file_part(data: &[u8], off: u64, len: u64) -> Option<&[u8]> {
-    let off = usize::try_from(off).ok()?;
-    data.get(off..off.checked_add(usize::try_from(len).ok()?)?)
+/// The program header table of `data`, if it lies whole inside the file: where, size of an entry, the entries.
+fn ph_table(data: &Source) -> Option<(u64, usize, Cow<'_, [u8]>)> {
+    let head = data.part(0, 64)?;
+    let (phoff, phent, phnum) = (u64le(&head, 32), u16le(&head, 54), u16le(&head, 56));
+    let table = (phent >= 56).then(|| data.part(phoff, phent * phnum)).flatten()?;
+    Some((phoff, phent as usize, table))
 }
 
 /// Segmente eines ELF an `base` laden; liefert (Ende, Programmkopf-Adresse)
-fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64), &'static str> {
-    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
+fn load_segments(sp: &mut AddrSpace, data: &Source, base: u64) -> Result<(u64, u64), &'static str> {
+    let (phoff, phent, table) = ph_table(data).ok_or(ELF_BAD)?;
     let mut top = 0u64;
     let mut phdr = 0u64;
-    for p in data[phoff..].chunks_exact(phent).take(phnum) {
+    for p in table.chunks_exact(phent) {
         let pt = u32le(p, 0);
         if pt == 6 {
             phdr = base.wrapping_add(u64le(p, 16));
@@ -873,8 +867,10 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         let va = base.wrapping_add(u64le(p, 16));
         let memsz = u64le(p, 40);
         // the file's part of the segment (offset and size from the file: lies whole inside it)
-        let file = file_part(data, u64le(p, 8), u64le(p, 32)).ok_or(ELF_BAD)?;
-        let (off, filesz) = (u64le(p, 8), file.len());
+        let (off, filesz) = (u64le(p, 8), u64le(p, 32));
+        if !data.holds(off, filesz) {
+            return Err(ELF_BAD);
+        }
         if base == 0 && sp.low_window(va, va.saturating_add(memsz)).is_none() {
             return Err(OUTSIDE_USER);
         }
@@ -884,18 +880,18 @@ fn load_segments(sp: &mut AddrSpace, data: &[u8], base: u64) -> Result<(u64, u64
         let wrapped = base.checked_add(u64le(p, 16)) != Some(va);
         let outside = wrapped || memsz > 1 << 34 || va.checked_add(memsz).is_none_or(|e| e > STACK_TOP) || base != 0 && va < 0x1000_0000_0000;
         // more file bytes than the segment holds would be copied past its end (Linux: ENOEXEC)
-        if outside || filesz as u64 > memsz {
+        if outside || filesz > memsz {
             return Err(ELF_BAD);
         }
         let (w, x) = (flags & 2 != 0, flags & 1 != 0);
-        copy_to(sp, va, file, w, x)?;
-        let mut a = (va + filesz as u64 + 4095) & !4095;
+        data.copy_to(sp, va, (off, filesz), (w, x))?;
+        let mut a = (va + filesz + 4095) & !4095;
         while a < va + memsz {
             sp.map(a, w, x).ok_or(NO_MEMORY)?;
             a += 4096;
         }
         if phdr == 0 && off == 0 {
-            phdr = va + phoff as u64;
+            phdr = va + phoff;
         }
         top = top.max(va + memsz);
     }
@@ -925,16 +921,17 @@ fn fixed_brk_limit(sp: &AddrSpace, brk: u64) -> u64 {
 ///
 /// `read`: reads a file by the path the program names (the dynamic loader); the caller resolves it in the
 /// view of the process that will run the program.
-pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read: &dyn Fn(&str) -> Option<Arc<Vec<u8>>>) -> Result<Image, &'static str> {
-    if data.len() < 64 || &data[0..4] != b"\x7fELF" || data[4] != 2 || data[5] != 1 || u16le(data, 18) != 62 {
-        return Err("kein x86_64-ELF-Programm");
-    }
-    let typ = u16le(data, 16);
+pub fn load_elf(data: &Source, argv: &[String], envp: &[String], path: &str, read: &dyn Fn(&str) -> Option<Source>) -> Result<Image, &'static str> {
+    let fits = |h: &Cow<'_, [u8]>| h.starts_with(b"\x7fELF\x02\x01") && u16le(h, 18) == 62;
+    let head = data.part(0, 64).filter(fits).ok_or("kein x86_64-ELF-Programm")?;
+    let typ = u16le(&head, 16);
     let lay = Layout::draw();
     let stack_top = lay.stack_top;
-    let (phoff, phent, phnum) = ph_table(data).ok_or(ELF_BAD)?;
-    let interp = data[phoff..].chunks_exact(phent).take(phnum).find(|p| u32le(p, 0) == 3);
-    let interp = interp.map(|p| loader::name(data, u64le(p, 8), u64le(p, 32)));
+    let (_, phent, table) = ph_table(data).ok_or(ELF_BAD)?;
+    let interp = match table.chunks_exact(phent).find(|p| u32le(p, 0) == 3) {
+        Some(p) => Some(loader::name(&data.up_to(u64le(p, 8), u64le(p, 32), 4096).ok_or(NO_MEMORY)?, 0, 4096)),
+        None => None,
+    };
     let base = match typ {
         2 => {
             if !WINDOW_OK.load(Ordering::Relaxed) {
@@ -946,20 +943,19 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
         _ => return Err("ELF-Typ nicht unterstützt"),
     };
     // bound to an address that only a view of its own has (`paging/sicht.rs`): it gets one
-    let mut parts = data[phoff..].chunks_exact(phent).take(phnum).filter(|p| u32le(p, 0) == 1);
+    let mut parts = table.chunks_exact(phent).filter(|p| u32le(p, 0) == 1);
     let own_view = typ == 2 && parts.any(|p| crate::paging::only_own_view(u64le(p, 16), u64le(p, 16).saturating_add(u64le(p, 40))));
     let mut sp = AddrSpace::new(own_view).ok_or(NO_MEMORY)?;
     let (top, phdr) = load_segments(&mut sp, data, base)?;
     let mut auxv: Vec<u8> = Vec::new();
-    let prog_entry = base.checked_add(u64le(data, 24)).ok_or(OUTSIDE_USER)?;
+    let prog_entry = base.checked_add(u64le(&head, 24)).ok_or(OUTSIDE_USER)?;
     let (entry, interp_base) = match interp {
         Some(ip) => {
             let idata = read(&ip).ok_or("Programmlader (ld.so) nicht gefunden")?;
-            if idata.len() < 64 || &idata[0..4] != b"\x7fELF" || u16le(&idata, 16) != 3 {
-                return Err("Programmlader ist kein ELF");
-            }
+            let fits = |h: &Cow<'_, [u8]>| h.starts_with(b"\x7fELF") && u16le(h, 16) == 3;
+            let head = idata.part(0, 64).filter(fits).ok_or("Programmlader ist kein ELF")?;
             load_segments(&mut sp, &idata, lay.interp)?;
-            (lay.interp.checked_add(u64le(&idata, 24)).ok_or(OUTSIDE_USER)?, lay.interp)
+            (lay.interp.checked_add(u64le(&head, 24)).ok_or(OUTSIDE_USER)?, lay.interp)
         }
         None => (prog_entry, 0),
     };
@@ -1003,7 +999,7 @@ pub fn load_elf(data: &[u8], argv: &[String], envp: &[String], path: &str, read:
     for (k, v) in [
         (3u64, phdr),
         (4, phent as u64),
-        (5, phnum as u64),
+        (5, (table.len() / phent) as u64),
         (6, 4096),
         (7, interp_base),
         (8, 0),
@@ -1109,8 +1105,8 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
 
 /// [`spawn_treiber`] for a driver program the kernel carries in its own image (`data`, a static
 /// program: nothing is read from a disk - it is the driver of one, `proc/carried.rs`).
-pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
-    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+pub fn spawn_treiber_image(data: &'static [u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(&Source::Carried(data), name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
     let mut p = made?;
     p.g.iso.devices = Some(window);
     p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
@@ -1229,13 +1225,13 @@ fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
 }
 
 fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
-    let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
+    let data = Source::open(path).map_err(|_| alloc::format!("{path}: nicht gefunden"))?;
     spawn_data(&data, path, argv, envp, want, res, rights)
 }
 
 /// [`spawn_in`] for a program whose file content is `data` (`path` is only its name).
-fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
-    let img = load_elf(data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
+fn spawn_data(data: &Source, path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
+    let img = load_elf(data, &argv, &envp, path, &|p| Source::open(p).ok()).map_err(|e| alloc::format!("{path}: {e}"))?;
     let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));

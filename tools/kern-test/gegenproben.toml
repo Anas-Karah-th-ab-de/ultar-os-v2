@@ -912,6 +912,14 @@ neu = '|v| v.checked_add(n).filter(|&v| v <= max.max(NO_LIMIT - 1))'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
 [[probe]]
+tor = ["GRENZTEST (512 MiB)"]
+fehler = "a program starts only if there is one unbroken run of free memory as long as its file"
+datei = "kernel/ultar-kern/src/proc/source.rs"
+alt = 'crate::bigfile::open_refused(&file).map(|f| Source::Pages(f.0)).ok_or(-EACCES)'
+neu = 'Err(-EACCES)'
+rot = 'FEHLER Grenze 8 MiB: ein Programm startet'
+
+[[probe]]
 tor = ["GRENZTEST (ein Prozessor)"]
 fehler = "a group that comes back is not put where the others stand: it takes the processor alone until it caught up"
 datei = "kernel/ultar-kern/src/groups/share.rs"
