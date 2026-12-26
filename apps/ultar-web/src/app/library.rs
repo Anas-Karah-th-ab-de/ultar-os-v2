@@ -147,7 +147,7 @@ impl<E: WebEngine> Browser<E> {
         } else if let Some(row) = p.rows.iter().find(|r| r.open == node) {
             self.leave_library_for(&row.url)?;
         } else if let Some(row) = p.rows.iter().find(|r| r.menu == node) {
-            self.ui.open_menu(row.menu, library::row_menu(p.shelf))?;
+            let _ = self.ui.open_menu(row.menu, library::row_menu(p.shelf));
         } else if p.forget.is_some_and(|(_, button)| button == node) {
             let span = p
                 .forget

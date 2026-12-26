@@ -104,7 +104,8 @@ impl<E: WebEngine> Browser<E> {
         self.whole_bar()?;
         self.offered.clear();
         let menu = self.history_menu();
-        Ok(self.ui.open_menu(self.chrome.menu, menu)?)
+        let _ = self.ui.open_menu(self.chrome.menu, menu);
+        Ok(())
     }
 
     /// Ctrl+Shift+O: the bookmarks, below the menu button.
@@ -113,7 +114,8 @@ impl<E: WebEngine> Browser<E> {
         self.whole_bar()?;
         self.offered.clear();
         let menu = self.bookmarks_menu();
-        Ok(self.ui.open_menu(self.chrome.menu, menu)?)
+        let _ = self.ui.open_menu(self.chrome.menu, menu);
+        Ok(())
     }
 
     /// Keeps the shown page, or stops keeping it; written at once.

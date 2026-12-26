@@ -13,10 +13,9 @@ The position (LocationManager.getLastKnownLocation), the contacts (ContentResolv
 and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
 its place) are wired in only where ATL has exactly the place and the classes they need
 (BRIDGES); otherwise that bridge is left out and named on the output ("NOT WIRED") – the
-system then keeps answering the app as before. The places of the position and the camera
-were read in the pinned ATL sources (02.12.2026, commit b87f0455); check.py applies this
-file to a stand-in tree with the same places and compiles the result. Compiled against
-the real ATL they have not been yet: the first build has to be read by a person.
+system then keeps answering the app as before. check.py applies this file to a stand-in
+tree with the same places and compiles the result; built against the pinned ATL (commit
+b87f0455) all three are wired in (26.12.2026).
 See docs/archiv/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
 contacts".
 """
