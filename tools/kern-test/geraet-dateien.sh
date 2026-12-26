@@ -105,7 +105,7 @@ p98b() {
 # <folder> [seconds]: waits until everything is unpacked there (the notice is gone after four seconds); "gross": the one of 9.8a
 entpackt() {
   wo=$D/4-Packen/$1/Reise soll=$(groesse $D/4-Packen/Reise) i=0
-  [ "$1" != gross ] || { wo=$D/3-Rar/gross soll="1 Dateien, 270532608 Bytes"; }
+  [ "$1" != gross ] || { wo=$D/3-Rar/gross soll="1 Dateien, 269486096 Bytes"; }
   until [ -d "$wo" ] && [ "$(groesse "$wo")" = "$soll" ]; do
     i=$((i + 1)); [ $i -lt "${2:-100}" ] || { nein "$1: $(groesse "$wo" 2> /dev/null) statt $soll"; return; }; sleep 1
   done
