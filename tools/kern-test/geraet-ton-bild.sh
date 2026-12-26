@@ -26,6 +26,8 @@ if ! warte 8 grep -q "^ton-bild=" $A; then
 fi
 grep "^ton-bild=" $A
 warte 5 test -c $N; pruefe $? "Tonknoten $N"
+# the way there in the kernel's words: the picture that takes sound along, the codec's plugs, the one the monitor is at
+dmesg 2> /dev/null | grep -E "\[hda\] (codec|no codec)|\[intel-display\].*sound" | tail -4 | sed 's/^/      /'
 echo "-- jetzt 2 s Ton (440 Hz) am Bildschirm"
 "$P" $N --output-only; pruefe $? "Ton im Takt des Bildschirms"
 [ "$(bilder)" = "$b0" ]; pruefe $? "das Bild blieb"
