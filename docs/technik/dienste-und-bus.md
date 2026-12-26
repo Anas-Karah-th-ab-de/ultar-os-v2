@@ -81,8 +81,13 @@ Zwingend schreiben wollten beim Start fünf Stellen; sie lassen es jetzt:
 | | Updates laden, das Protokoll und Meldungen über den Neustart hinaus behalten |
 
 Ist auf der Datenpartition gar kein Dateisystem zu erkennen, oder wurde sie beim Start nicht entsperrt, legt `ultar-init` die Ordner der Dienste
-leer im Speicher an. Der Anmeldebildschirm kommt, findet aber kein Konto und sagt das auch so. Der Geräteverbund fehlt, weil sein Schlüssel
-fehlt. Das Konto, das der Installer hinterlegt hat, bleibt auf `ULTAR-BOOTCTL` liegen, bis `/data` es annimmt.
+leer im Speicher an. Der Anmeldebildschirm kommt und sagt, dass sich die Konten nicht lesen lassen. Der Geräteverbund fehlt, weil sein
+Schlüssel fehlt, und Apps lassen sich nicht einbauen. Das Konto, das der Installer hinterlegt hat, bleibt auf `ULTAR-BOOTCTL` liegen, bis
+`/data` es annimmt.
+
+„Kein Konto“ und „Konten nicht lesbar“ sind zwei Antworten: Ist die Kontendatei beschädigt oder fehlt sie auf einer Platte, die nichts annimmt,
+antwortet `auth.users` mit dem Fehler `ERROR_UNREADABLE`, nie mit einer leeren Liste (seit 26.12.2026). Davor stand am Rechner „Auf diesem Gerät
+gibt es keinen Benutzer“, und ein Telefon öffnete seine Sperre, wie eines ohne Konto.
 
 Beleg: Tor DATEN-NUR-LESEN (QEMU/KVM: unbekanntes Merkmal, beschädigtes Journal, kein Dateisystem), 26.12.2026.
 

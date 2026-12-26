@@ -8,8 +8,8 @@ devices only (tools/vm/vmware-input.py).
    read-only, the session comes to its lock screen, the person signs in with the password as before, the message that
    nothing can be saved is on the desktop, the Files app opens, every service stays – none is refused or falls because it
    cannot write –, and not one byte of the data partition was written.
-3. Without a file system on it: the system comes to its sign-in all the same (it finds no account there). Only the device
-   mesh stays away, for want of its key, and no app can be stored; and not one byte was written.
+3. Without a file system on it: the system comes to its sign-in all the same, which says that the accounts cannot be read.
+   Only the device mesh stays away, for want of its key, and no app can be stored; and not one byte was written.
 Verdict line: DATEN-NUR-LESEN: ALLES OK."""
 import importlib.util
 import json
@@ -167,7 +167,7 @@ def unreadable(disk):
         ok, s = drive.wait_for(vm, "sperre", lambda x: drive.locked(x.facts()) and x.facts()["mark"] >= 20, 60)
         if check(f"{what}: the lock screen", ok, str(s.facts())):
             steps.sign_in(vm)
-            check(f"{what}: the sign-in finds no account", *reads(vm, "anmeldung", "lock.error.no_user", 1, 1, 40))
+            check(f"{what}: the sign-in says why nobody can", *reads(vm, "anmeldung", "lock.error.unavailable", 1, 1, 40))
         check(f"{what}: the kernel says it", "Datenpartition ohne lesbares Dateisystem".encode() in vm.buf)
         fell = [line for line in services(vm) if not re.match(r"\S+ (mesh|app-\S+)", line)]
         check(f"{what}: every service stays but the device mesh and the steps that store an app", not fell, "; ".join(fell)[:600])

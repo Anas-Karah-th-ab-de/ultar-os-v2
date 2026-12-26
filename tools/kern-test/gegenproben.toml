@@ -1753,6 +1753,15 @@ rot = 'FAIL  an unknown feature: '
 
 [[probe]]
 tor = ["DATEN-NUR-LESEN"]
+fehler = "accounts that cannot be read are told as no account"
+datei = "system/services/ultar-auth/src/store.rs"
+alt = 'None if file::only_read(dir) => Err('
+neu = 'None if file::only_read(dir) && dir.as_os_str().is_empty() => Err('
+stuecke = ["programme", "abbild"]
+rot = 'FAIL  no file system: the sign-in says why nobody can'
+
+[[probe]]
+tor = ["DATEN-NUR-LESEN"]
 fehler = "what the system said before the person signed in never reaches their desktop"
 datei = "platform/ultar-desktop/src/model/notes.rs"
 alt = 'for posted in open.into_iter().filter(own) {'
