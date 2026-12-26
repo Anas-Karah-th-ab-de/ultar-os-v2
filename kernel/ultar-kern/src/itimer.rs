@@ -59,8 +59,9 @@ fn current(tgid: u64) -> (u64, u64) {
     TIMERS.lock().iter().find(|e| e.0 == tgid).map_or((0, 0), |e| (e.1.saturating_sub(now).max(1), e.2))
 }
 
-/// The thread group `tgid` ended: its timer goes.
+/// The thread group `tgid` ended: its timer goes, and those it made itself.
 pub fn forget(tgid: u64) {
+    crate::ptimer::forget(tgid);
     if NEXT.load(Ordering::Relaxed) == u64::MAX {
         return;
     }
@@ -69,9 +70,10 @@ pub fn forget(tgid: u64) {
     recompute(&t);
 }
 
-/// Fires the due timers (the caller holds the process table). A group that no longer exists loses
-/// its timer.
+/// Fires the due timers (the caller holds the process table), those of [`crate::ptimer`] as well. A group that no
+/// longer exists loses its timer.
 pub fn fire(ps: &mut Procs) {
+    crate::ptimer::fire(ps);
     let now = now_us();
     if now < NEXT.load(Ordering::Relaxed) {
         return;

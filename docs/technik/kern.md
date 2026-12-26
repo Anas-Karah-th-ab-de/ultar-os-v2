@@ -70,6 +70,11 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
   25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+- **Platz im Voraus** (`fallocate`, `fdcalls.rs`; auf ext4 seit 26.12.2026): Eine große Datei bekommt ihre Blöcke, ohne dass sie geschrieben
+  werden; sie lesen sich als Nullen, und was hineingeschrieben wird, liegt darin. Der Platz ist sicher, solange die Datei offen ist. Nach
+  `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Auf ext3 und FAT werden Nullen geschrieben. Eine Datei, die ganz im
+  Speicher liegt (unter 64 bis 256 MiB, je nach Gerät), bekommt ihren Platz erst beim Speichern; vorher wird nur geprüft, ob er da ist.
+  Prüfung: `platztest` in `ext4-gross.sh`.
 - **Feste Adressen** (`vmplace.rs`, `own_view_first`; `paging/sicht.rs`, seit 25.12.2026): In der Sicht, die alle Programme teilen, liegt unter
   16 TiB der Speicher der Maschine. Frei sind dort nur Fenster unter 2 GiB, und auch die nicht immer: eines belegt manche Firmware, eines öffnet
   erst ab 4 GiB Speicher. Besteht ein Programm auf einer Adresse, die es so nicht gibt (`MAP_FIXED`, `MAP_FIXED_NOREPLACE`, oder es ist selbst
@@ -132,6 +137,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+- **Eigene Zeitgeber eines Programms** (`timer_create` und Verwandte, `ptimer.rs`, seit 26.12.2026; davor endete `timeout` aus dem
+  Ubuntu-Bereich sofort mit 125 und startete nichts): bis zu 128 je Prozess, mit Laufzeit oder Uhrzeit, einmal oder wiederholt. Ihr Signal
+  geht an den Prozess oder einen Faden und nennt Zeitgeber, Wort und verpasste Male. Ein Kind und ein mit `execve` gestartetes Programm
+  haben keinen. Zeitgeber für Rechenzeit lehnt der Kern ab (`EINVAL`). Prüfung: `weckertest`.
 - **Anhalten und weiterlaufen** (`signal/stop.rs`, seit 26.12.2026; davor geschah bei diesen Signalen nichts, N-168): `SIGSTOP` und, wenn das
   Programm nichts anderes will, `SIGTSTP`, `SIGTTIN` und `SIGTTOU` halten einen Prozess mit allen Fäden an. `SIGCONT` lässt ihn weiterlaufen,
   `SIGKILL` beendet ihn, wie er steht, alles andere wartet. Er bekommt keinen Prozessor (`T` in `/proc`) und nimmt keine Sperre des Kerns mit:
@@ -234,6 +243,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
 | Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
+| Platz im Voraus (`fallocate`) auf ext4 und ext3, auch nach hartem Stopp | QEMU/KVM, 26.12.2026 (`platztest`, Tor GROSSDATEI); Gerät offen |
 | Anhalten und Weiterlaufen mit allen Fäden, aus dem Warten, in Gruppen und am Terminal; Strg+C, Strg+Z, `jobs`, `bg` und `fg` über SSH mit bash und busybox (N-168). `halttest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`halttest`, `ssh-e2e.sh`); Gerät offen |
 
 ## Grenzen
@@ -241,7 +251,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt immer 0.00.
+- `fallocate` kennt nur das gewöhnliche Belegen, keine Löcher (`EOPNOTSUPP`; `posix_fallocate` geht). `/proc/loadavg` zeigt immer 0.00.
 
 | Bekannte Lücke | Nummer |
 |---|---|

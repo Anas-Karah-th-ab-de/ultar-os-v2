@@ -1,7 +1,7 @@
-//! The strip while signing out, a restart or switching off waits for the apps (draft of wave 4,
-//! the owner's approval is open; board *CompactLeaving*): which app is still open, "Stay" and
-//! "anyway". A small surface of its own just below the status bar: the question an app asks about
-//! unsaved work stands in the middle of the screen and stays in reach.
+//! The strip while signing out, a restart or switching off waits for the apps (board
+//! CompactLeaving): which app is still open, "Stay" and "anyway". A small surface of its own just
+//! below the status bar: the question an app asks about unsaved work stands in the middle of the
+//! screen and stays in reach.
 
 use super::Builder;
 use crate::click::Click;

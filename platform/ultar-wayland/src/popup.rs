@@ -25,6 +25,29 @@ pub struct Positioner {
     pub gravity: u32,
     /// Extra offset.
     pub offset: (i32, i32),
+    /// What the app lets be done when it does not fit (xdg enum bits).
+    pub adjust: u32,
+}
+
+/// The bits of [`Positioner::adjust`] that let a popup be made smaller, across and down.
+const SMALLER: (u32, u32) = (16, 32);
+
+/// `rect`, relative to a parent at `base`, as the compositor shows it in a window with `room` for
+/// it: moved inside, and as small as the window where the app allows it. Told so, a menu can be
+/// scrolled; one that does not allow it has its end cut off.
+fn inside(rect: Rect, base: (i32, i32), room: (u32, u32), adjust: u32) -> Rect {
+    let along = |at: i32, size: u32, base: i32, room: u32, bit: u32| {
+        let size = if adjust & bit != 0 {
+            size.min(room).max(1)
+        } else {
+            size
+        };
+        let last = room.saturating_sub(size).min(i32::MAX as u32) as i32;
+        (base.saturating_add(at).clamp(0, last) - base, size)
+    };
+    let (x, w) = along(rect.x, rect.width, base.0, room.0, SMALLER.0);
+    let (y, h) = along(rect.y, rect.height, base.1, room.1, SMALLER.1);
+    Rect::new(x, y, w, h)
 }
 
 impl Positioner {
@@ -99,6 +122,14 @@ impl Dispatch<XdgPositioner, ()> for State {
                 }
             }
             xdg_positioner::Request::SetOffset { x, y } => p.offset = (x, y),
+            xdg_positioner::Request::SetConstraintAdjustment {
+                constraint_adjustment,
+            } => {
+                p.adjust = match constraint_adjustment {
+                    WEnum::Value(a) => a.bits(),
+                    WEnum::Unknown(u) => u,
+                }
+            }
             xdg_positioner::Request::SetSize { .. }
             | xdg_positioner::Request::SetAnchorRect { .. } => {
                 pos.post_error(xdg_positioner::Error::InvalidInput, "negative or zero size")
@@ -174,7 +205,11 @@ pub fn get_popup(
         );
         return;
     };
-    let rect = pos.place();
+    let window = state.objects.surfaces.get(&root);
+    let rect = match window.and_then(|w| w.shown_size()) {
+        Some(room) => inside(pos.place(), base, room, pos.adjust),
+        None => pos.place(),
+    };
     let offset = (base.0 + rect.x, base.1 + rect.y);
     if let Some(s) = state.objects.surfaces.get_mut(&surface.id()) {
         s.role = Role::Popup(Box::new(Popup {
@@ -288,6 +323,7 @@ mod tests {
             anchor: 6,
             gravity: 8,
             offset: (0, 2),
+            adjust: 0,
         };
         assert_eq!(p.place(), Rect::new(10, 32, 100, 50));
         let centred = Positioner {
@@ -301,8 +337,24 @@ mod tests {
             anchor_rect: Rect::new(50, 50, 0, 0),
             anchor: 5,
             gravity: 5,
-            offset: (0, 0),
+            ..Positioner::default()
         };
         assert_eq!(above_left.place(), Rect::new(40, 40, 10, 10));
+    }
+
+    #[test]
+    fn a_menu_larger_than_its_window_is_told_how_much_room_there_is() {
+        let long = Rect::new(10, 40, 120, 900);
+        let room = (300, 220);
+        assert_eq!(inside(long, (0, 0), room, 63), Rect::new(10, 0, 120, 220));
+        // its app does not want it smaller: the compositor cuts off its end
+        assert_eq!(inside(long, (0, 0), room, 3), Rect::new(10, 0, 120, 900));
+        // the menu of a menu: placed from that one's corner
+        let next = inside(Rect::new(118, 4, 100, 50), (150, 60), room, 63);
+        assert_eq!(next, Rect::new(50, 4, 100, 50), "moved left to the edge");
+        assert_eq!(
+            inside(Rect::new(20, 20, 100, 60), (0, 0), room, 63),
+            Rect::new(20, 20, 100, 60)
+        );
     }
 }

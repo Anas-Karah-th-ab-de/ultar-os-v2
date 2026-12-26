@@ -52,6 +52,10 @@ nachahmen, bedienen oder mitlesen.
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
+- Der Compositor staucht und streckt nichts (N-171, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
+  zu sehen ist sein Anfang, und Zeiger und Finger treffen die Stelle, die dort gezeichnet ist (`State::whole`). Vorher stand ein zu hohes
+  Kalenderblatt gestaucht auf dem Schirm, und Klicks gingen daneben. Auch bei 125 % oder 275 % steht jede Zeile genau einmal da. Unter der
+  Lupe berührt ein Finger, was er sieht, und danach rückt die Lupe dorthin (`ultar-compositor/tests/larger_than_room.rs`, Linux).
 - Ein Klick gilt dem, was beim Drücken dort stand. Baut eine App ihre Seite von selbst neu (Meldung eines Dienstes, Messwert, Ende einer
   Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
   hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
@@ -69,8 +73,8 @@ nachahmen, bedienen oder mitlesen.
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
 - In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
   schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
-- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
-- Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
+- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
+  `design/entwuerfe`: 13 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 
@@ -170,6 +174,9 @@ und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder i
 Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
 Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so in der Liste und beim Umbenennen (`ablaeufe/dateien.txt`).
 
+Ein Wort mitten im Text steht halbfett mit `TextSpec::strong`: Es nennt die Bytes im gezeichneten Text, und vor einem Wert aus `Label::data`
+steht dort das Zeichen von `isolate`. So zeigt die Rechtschreibprüfung das falsche Wort in seinem Satz (Linux, 26.12.2026).
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
@@ -183,7 +190,11 @@ Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so i
 
 `design/conformance/coverage.toml` ordnet jedes Element eines Entwurfs seiner Umsetzung zu. Die Klickliste
 [referenz/CLICKS.md](../referenz/CLICKS.md) und die Symbolliste [referenz/ICONS.md](../referenz/ICONS.md) werden aus den Entwürfen
-erzeugt (`design/boards/build.py`, `icons.py`) und nie von Hand geändert.
+erzeugt (`python3 design/boards/build.py`, dann `python3 design/entwuerfe/entwuerfe.py` für die Entwürfe) und nie von Hand geändert.
+
+Gibt der Inhaber einen Entwurf frei, wandert die Funktion der Tafel Wort für Wort von `design/entwuerfe` nach `design/boards`; das Bild
+ändert sich dabei nicht. Manche Tafeln zeigen die Texte der gebauten Oberfläche. Ihre freigegebenen Worte hält `design/boards/words.json`
+fest: Ändert sich danach eine Sprachdatei, bleibt die Tafel, wie sie ist, und `python3 design/boards/words.py` nennt den Unterschied.
 
 ## Prüfen
 

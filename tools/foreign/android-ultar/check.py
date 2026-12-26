@@ -12,9 +12,10 @@ camera service (the bytes of system/services/ultar-camerad/src/proto.rs, over pi
 It shows that the classes and the patched places compile as Java, that the position, the
 contacts and the camera's pictures are read strictly, that Camera hands the app what
 the service sent (preview in NV21, photo as the camera's JPEG, refusal, in use, taken
-back), that a window without a title carries the app's name, and that an app's texts are looked
-up in the device's language. It does not show that they fit the Android Translation Layer: that
-is the build of tools/foreign/make-android-runtime.sh.
+back), that a window without a title carries the app's name, that an app's texts are looked
+up in the device's language, and that a fragment hears of the app's life when it happens
+(check_lifecycle.py). It does not show that they fit the Android Translation Layer: that is
+the build of tools/foreign/make-android-runtime.sh.
 """
 import hashlib
 import os
@@ -25,7 +26,10 @@ import sys
 import tempfile
 import threading
 
+import check_lifecycle
+
 TREE = {
+    **check_lifecycle.TREE,
     "meson.build": "srcs = [\n\t'android/atl/ATLPaths.java',\n\t'android/hardware/Camera.java',\n]\n",
     "android/atl/ATLPaths.java": "package android.atl; public class ATLPaths {}",
     "android/atl/ProbeDoor.java": """package android.atl;
@@ -126,16 +130,6 @@ public class Window {
 		set_title(native_window, title != null ? title.toString() : context.getPackageName());
 	}
 	private void set_title(long native_window, String title) { shown = title; }
-}""",
-    "android/app/Activity.java": """package android.app;
-public class Activity extends android.content.Context {
-	public void runOnUiThread(Runnable r) {}
-	public void requestPermissions(String[] permissions, int requestCode) {
-		throw new UnsupportedOperationException();
-	}
-	public boolean shouldShowRequestPermissionRationale(String permission) {
-		return false;
-	}
 }""",
     "android/app/Notification.java": "package android.app; public class Notification { public String title, text; }",
     "android/app/NotificationManager.java": """package android.app;
@@ -354,6 +348,7 @@ public class Probe {
 		titles();
 		java.util.Locale.setDefault(java.util.Locale.GERMANY);
 		say("T " + new android.content.res.Configuration().locale);
+		say("F " + new Life().lived());
 		for (int i = 0; i < 3; i++) say("L " + java.util.Arrays.toString(UltarDevices.location()));
 		String[] p = {"_id", "display_name", "data1"};
 		say("C " + rows("phones", p, null, null));
@@ -429,6 +424,7 @@ EXPECTED = [
     "W org.example.app org.example.app", "W org.example.app org.example.app", "W Rechner Rechner",
     "W Gravity Defied Gravity Defied, Level 1 Gravity Defied",
     "T de_DE",
+    check_lifecycle.SAID,
     "L [36.2021, -37.1343, 410.0, NaN, 0.0, 0.0, 1.795173021509E12]", "L null", "L null",
     "C [1, أحمد, +963][2, 112, 112]", "C [2, 112, 112]", "C", "C refused", "C refused",
     "H false",
@@ -537,6 +533,7 @@ def main():
         shutil.copytree(tmp / "atl", tmp / "pristine")
         apply(here, api)
         (api / "Probe.java").write_text(PROBE, encoding="utf-8")
+        (api / "Life.java").write_text(check_lifecycle.PROBE, encoding="utf-8")
         sources = [str(p.relative_to(api)) for p in sorted(api.rglob("*.java"))]
         subprocess.run(["javac", "-Xlint:-options", "--release", "8", "-encoding", "UTF-8", "-d", str(tmp / "out")] + sources, check=True, cwd=api)
         pipes = tmp / "pipes"

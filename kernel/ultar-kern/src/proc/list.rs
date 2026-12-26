@@ -152,13 +152,13 @@ fn at<R>(global: u64, f: impl FnOnce(&Proc) -> R) -> Option<R> {
 
 /// The arguments of the process, each with the zero byte that ends it (`/proc/<pid>/cmdline`).
 pub fn cmdline(global: u64) -> Option<Vec<u8>> {
-    let bytes = |p: &Proc| p.g.cmdline.iter().map(|a| a.len() + 1).sum::<usize>();
+    let bytes = |p: &Proc| p.g.prog.cmdline.iter().map(|a| a.len() + 1).sum::<usize>();
     loop {
         let mut out = crate::mem::try_with_capacity(at(global, bytes)?)?;
         // (an `execve` in between may have made them more)
         let whole = at(global, |p| {
             let fits = bytes(p) <= out.capacity();
-            for a in p.g.cmdline.iter().filter(|_| fits) {
+            for a in p.g.prog.cmdline.iter().filter(|_| fits) {
                 out.extend_from_slice(a.as_bytes());
                 out.push(0);
             }
@@ -172,12 +172,12 @@ pub fn cmdline(global: u64) -> Option<Vec<u8>> {
 
 /// `/proc/<pid>/auxv` (some hundred bytes).
 pub fn auxv(global: u64) -> Option<Vec<u8>> {
-    at(global, |p| p.g.auxv.clone())
+    at(global, |p| p.g.prog.auxv.clone())
 }
 
 /// The host path of the program the process runs.
 pub fn exe(global: u64) -> Option<String> {
-    at(global, |p| p.g.exe_host.clone())
+    at(global, |p| p.g.prog.exe_host.clone())
 }
 
 /// Process ids of the thread groups that belong to resource group `g` (not its descendants), as the

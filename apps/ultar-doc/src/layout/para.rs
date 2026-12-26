@@ -103,6 +103,7 @@ pub fn text_style(ps: &PieceStyle, rtl: bool, arabic: bool) -> TextStyle {
         overflow: Overflow::Clip,
         line_height: if arabic { 1.55 } else { 1.3 },
         arabic_metrics: arabic,
+        strong: None,
     }
 }
 

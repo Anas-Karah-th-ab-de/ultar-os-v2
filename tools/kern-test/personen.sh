@@ -13,7 +13,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
-fail() { echo "FAIL  PERSONEN: $1"; [ -z "${2:-}" ] || grep -aE "PERSONEN|ultar-init|refused|PANIK" "$2" | tail -30; exit 1; }
+fail() {
+  echo "FAIL  PERSONEN: $1"
+  # (then the rest of a message of several lines)
+  [ -z "${2:-}" ] || { grep -aE "PERSONEN|ultar-init|refused|PANIK" "$2" | tail -30; grep -aA40 "[A-Z]: FEHLER" "$2" | tail -n +2; }
+  exit 1
+}
 IMG=${IMG:-out/ultar-kern-esp.img}
 [ -f "$IMG" ] || IMG=1 bash scripts/build-kern.sh >/dev/null
 source tools/kern-test/gate-bin.sh

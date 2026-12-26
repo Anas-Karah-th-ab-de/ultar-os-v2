@@ -1,4 +1,4 @@
-//! Sharing › "Test your application" (draft board *SettingsAppTest*, OFFEN-PLAN 5.16): the
+//! Sharing › "Test your application" (board *SettingsAppTest*, OFFEN-PLAN 5.16): the
 //! address of an application of one's own and more ports, "Test" – an administrator confirms
 //! what is tested in the system dialog –, the test while it runs with "Stop", and what was
 //! found: how much it matters, what, where and what helps. Places and names from outside are

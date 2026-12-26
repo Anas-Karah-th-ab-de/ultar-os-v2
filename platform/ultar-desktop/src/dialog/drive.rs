@@ -1,6 +1,5 @@
 //! The password of an encrypted drive as a system dialog (OFFEN-PLAN 9.9b): one field to open a
-//! drive, two for a new password. Draft of wave 4 (`design/entwuerfe`, SysDriveUnlock and
-//! SysDrivePassword); the owner's approval is outstanding.
+//! drive, two for a new password. Boards SysDriveUnlock and SysDrivePassword.
 
 use super::view::{button, texts};
 use super::{Dialogs, DriveProblem};

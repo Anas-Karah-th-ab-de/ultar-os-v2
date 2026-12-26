@@ -1,4 +1,4 @@
-//! Settings › Notifications: what each app may do (draft boards *SettingsNotifyApps* and
+//! Settings › Notifications: what each app may do (boards *SettingsNotifyApps* and
 //! *SettingsNotifyApp*, OFFEN-PLAN section D). The area's page lists the installed apps with
 //! what holds for them; the page of one app has a switch for each of the settings
 //! `notifications.app.<app>.*`, which the notification service follows (`ultar-notifyd`

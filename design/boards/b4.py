@@ -1,4 +1,4 @@
-# Installer: step 8 (Installer), step 7 (InstallerDrivers), steps 10/11 (InstallerDisk), step 14 (InstallerSummary).
+# Installer: step 8 (Installer), step 7 (InstallerDrivers), steps 10/11 (InstallerDisk, InstallerRepair), step 14 (InstallerSummary).
 from gen import *
 from b3 import device_table, driverless_hint
 W, H = 320, 200
@@ -48,3 +48,20 @@ def srow(label, value, last=False):
 summary = card(srow('اللغة ولوحة المفاتيح', 'العربية · العربية + الإنجليزية') + srow('الشبكة', 'واي فاي KM-Office') + srow('المكوّنات', 'الأدوات المكتبية، المبرمج، المساعد، برامج Linux، Firefox') + srow('التشفير', 'عبارة مرور') + srow('الحساب', 'أنس · anas · ultar-pc') + srow('المنطقة الزمنية', 'دمشق · 24 ساعة', True))
 erase = f'<section role="alert" aria-label="ما الذي سيُمحى" style="border-radius: {r_card}; background: {t.raised}; border: {RING} solid {t.danger}; padding: {s4}; display: flex; flex-direction: column; gap: {s3}"><div style="display: flex; align-items: center; gap: {s3}; color: {t.danger}">{ic("error")}{h2("ما الذي سيُمحى")}</div><ul role="list" style="display: flex; flex-direction: column; gap: {s1}"><li style="display: flex; gap: {s2}"><span style="font-weight: {w7}">{tx("القرص Samsung SSD 980")} · {NA}</span><span>{tx("يُمحى كاملاً.")}</span></li><li>{tx("يُحذف منه: Windows 11 وكل الملفات والبرامج.")}</li><li>{tx("لا يتأثّر: ذاكرة USB وأي قرص آخر.")}</li></ul>{checkrow("أفهم أن هذه البيانات ستُمحى ولا يمكن استرجاعها.", "installer.confirm", False)}</section>'
 out('Ultar OS – التثبيت: الملخّص', W, H, frame(13, 'الملخّص', 'راجع اختياراتك. هذه آخر خطوة قبل الكتابة على القرص.', summary + erase, sub('زر «تثبيت» يُفعَّل بعد وضع العلامة على سطر المحو. ' + SIZE_NOTE), next_label='تثبيت', next_state='disabled'), 'Installation · Schritt 14 Zusammenfassung (was gelöscht wird)', 3)
+
+# „Ultar OS reparieren“, approved by the owner on 25.12.2026. The engine is there (engine/repair.rs), the assistant does not offer it yet.
+begin('InstallerRepair.dc.html')
+keep_rows = (row('يُعاد كتابته', 'قسم الإقلاع، النظام (A و B)، بيانات التحكّم بالإقلاع – من وسيط التثبيت', badge('جديد', 'info', 'update'), icon='update')
+             + row('يبقى كما هو', 'بياناتك ultar-data كاملة (مشفّرة أو لا) وجدول الأقسام، دون أن يُقرأ منها شيء', badge('محفوظ', 'ok', 'check'), icon='secure')
+             + row('بعد الإصلاح', 'تفتح بياناتك بشريحة الجهاز أو بعبارة المرور كما قبل · لا يمكن الرجوع إلى إصدار أقدم من المثبَّت', '', last=True, icon='info'))
+modes = radiogroup('طريقة استخدام القرص', radiocard('إصلاح Ultar OS', 'يُكتب النظام من جديد، وتبقى بياناتك وحساباتك وإعداداتك.', True, 'installer.disk.mode', False,
+                                                    f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge("وُجد Ultar OS 0.9.9 على هذا القرص", "ok", "check")}</span>')
+                   + radiocard('استخدام القرص كاملاً', 'يُمحى كل ما على القرص، ومنه بياناتك على Ultar OS.', False, 'installer.disk.mode', False)
+                   + radiocard('يدوي', 'الأقسام ونقاط الضمّ ونظام الملفات وقسم الإقلاع.', False, 'installer.disk.mode', False), True)
+rdisk = card(cardhead('القرص', 'Samsung SSD 980 · 476 GB', select('Samsung SSD 980 · 476 GB', 'القرص', 'installer.disk.select')) + f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s3}">' + modes + '</div>', grow=True)
+rside = (f'<div style="width: {g(110)}; flex: none; display: flex; flex-direction: column; gap: {s3}">' + card(keep_rows)
+         + card(f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s2}">' + field('اكتب اسم القرص للتأكيد', 'installer.repair.confirm', value='Samsung SSD 980', hint='يُكتب كما يظهر أعلاه: «Samsung SSD 980»') + '</div>')
+         + hint('warn', 'احتفظ بمفتاح الاستعادة', 'إذا لم تفتح الشريحة بياناتك بعد الإصلاح، تفتحها بمفتاح الاستعادة المؤلّف من 48 رقماً.') + '</div>')
+out('تثبيت Ultar OS – القرص: إصلاح', W, H, frame(9, 'إصلاح Ultar OS', 'وُجد Ultar OS على هذا القرص. يمكنك إعادة كتابة النظام دون المساس ببياناتك.',
+    f'<div style="display: flex; gap: {s4}; align-items: flex-start">{rdisk}{rside}</div>', sub('لن يُكتب شيء قبل تأكيدك في الملخّص.')),
+    'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (P5.7)', 3)

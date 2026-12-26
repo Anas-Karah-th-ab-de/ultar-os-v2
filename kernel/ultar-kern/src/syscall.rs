@@ -505,7 +505,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         166 => Res::Val(calls::sys_umount(a[0], a[1])),
         272 => Res::Val(calls::sys_unshare(a[0])),
         319 => Res::Val(crate::memfd::create(a[1])),
-        285 => Res::Val(crate::memfd::fallocate(a[0], a[1], a[2], a[3]).unwrap_or(-ENOSYS)),
+        285 => Res::Val(crate::fdcalls::fallocate(a[0], a[1], a[2], a[3])),
         308 => Res::Val(calls::sys_setns(a[0], a[1])),
         88 => Res::Val(calls::sys_symlink(a[0], -100, a[1])),
         266 => Res::Val(calls::sys_symlink(a[0], a[1] as i32 as i64, a[2])),
@@ -570,6 +570,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         36 => Res::Val(crate::itimer::sys_getitimer(a[0], a[1])),
         37 => Res::Val(crate::itimer::sys_alarm(a[0])),
         38 => Res::Val(crate::itimer::sys_setitimer(a[0], a[1], a[2])),
+        222 => Res::Val(crate::ptimer::sys_create(a[0], a[1], a[2])),
+        223 => Res::Val(crate::ptimer::sys_settime(a[0], a[1], a[2], a[3])),
+        224 => Res::Val(crate::ptimer::sys_gettime(a[0], a[1])),
+        225 => Res::Val(crate::ptimer::sys_getoverrun(a[0])),
+        226 => Res::Val(crate::ptimer::sys_delete(a[0])),
         16 => match crate::shm::vsync_wait(a[0], a[1]) {
             Some(until) => Res::BlockWith(Wait::Sleep(until), 0),
             None => match sys_ioctl(a[0], a[1], a[2]) {
@@ -724,10 +729,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             None => -88,
         }),
         51 => Res::Val(sys_sockname(a[0], a[1], a[2], false)),
-        // getpeername: the real answer for an internet socket. For every other socket (local
-        // ones) it stays what it always was here – success without an address –, because
-        // call 52 used to stand in the "does nothing" list above and hid this line.
-        52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
+        52 => Res::Val(sys_sockname(a[0], a[1], a[2], true)),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
         54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_alive(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
@@ -1177,12 +1179,13 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             if !ready_for(&[(buf, 128)], 128) {
                 return Res::Val(-EFAULT);
             }
-            let sig = take_signal(m);
+            let (sig, timer) = take_signal(m);
             if sig == 0 {
                 return if nb { Res::Val(-11) } else { Res::Block(Wait::Poll(seen, 0)) };
             }
             let mut b = vec![0u8; 128];
             b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
+            timer.iter().for_each(|t| t.fill_signalfd(&mut b));
             if let Some(kid) = told_child(sig) {
                 kid.signalfd(&mut b);
             }
@@ -1916,7 +1919,7 @@ fn kernel_tree(host: &str) -> bool {
 /// of asking the kernel heap for it. 64 MiB on small machines; a sixty-fourth of the memory where
 /// that is more, at most the largest piece the page allocator hands out in one (256 MiB; Beelink,
 /// 96 GiB: 256 MiB). Writing a file to the disk piece by piece – any size – is still missing.
-fn max_file_bytes() -> u64 {
+pub(crate) fn max_file_bytes() -> u64 {
     let largest = (4096u64 << crate::buddy::MAX_ORDER).min(256 << 20);
     (crate::mem::total_bytes() / 64).clamp(64 << 20, largest)
 }
@@ -2152,7 +2155,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
     let entry = if loc.host == "/proc/self" { Some((0, "self")) } else { entry };
     let t = match entry {
         Some((_, "self")) => alloc::format!("{}", with(|p| shown(p, p.tgid)).unwrap_or(0)),
-        Some((tgid, "exe")) if own(tgid) => with(|p| p.g.exe.clone()).unwrap_or_default(),
+        Some((tgid, "exe")) if own(tgid) => with(|p| p.g.prog.exe.clone()).unwrap_or_default(),
         Some((tgid, "cwd")) if own(tgid) => with(|p| p.g.cwd.clone()).unwrap_or_default(),
         Some((tgid, "root")) if own(tgid) => String::from("/"),
         Some((tgid, e)) if own(tgid) && e.starts_with("fd/") => {
@@ -2869,11 +2872,7 @@ fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         }
         crate::pty::Answer::Group(group) => {
             let seen = with(|p| shown(p, group)).unwrap_or(0) as u32;
-            if put(arg, &seen.to_le_bytes()) {
-                0
-            } else {
-                -EFAULT
-            }
+            if put(arg, &seen.to_le_bytes()) { 0 } else { -EFAULT }
         }
         // TIOCGPTPEER: the slave of this master as a new descriptor (`arg`: open flags)
         crate::pty::Answer::OpenPeer => {
@@ -3211,16 +3210,20 @@ fn group_pending(ps: &[alloc::boxed::Box<Proc>], me: u64) -> u64 {
     ps.iter().filter(|p| p.tgid == tgid && !matches!(p.state, proc::State::Zombie(_) | proc::State::Dead)).fold(0, |a, p| a | p.pending)
 }
 
-/// Take the lowest signal of `mask` pending for the calling process (own thread first); 0: none.
-fn take_signal(mask: u64) -> u64 {
+/// Take the lowest signal of `mask` pending for the calling process (own thread first; 0: none), and the timer that sent
+/// it, if one did.
+fn take_signal(mask: u64) -> (u64, Option<crate::ptimer::Sent>) {
     let mut ps = proc::PROCS.lock();
     let me = proc::current();
-    let Some(tgid) = ps.iter().find(|p| p.pid == me).map(|p| p.tgid) else { return 0 };
+    let Some(tgid) = ps.iter().find(|p| p.pid == me).map(|p| p.tgid) else { return (0, None) };
     let live = |p: &Proc| p.tgid == tgid && !matches!(p.state, proc::State::Zombie(_) | proc::State::Dead);
-    let Some(i) = ps.iter().position(|p| p.pid == me && p.pending & mask != 0).or_else(|| ps.iter().position(|p| live(p) && p.pending & mask != 0)) else { return 0 };
+    let Some(i) = ps.iter().position(|p| p.pid == me && p.pending & mask != 0).or_else(|| ps.iter().position(|p| live(p) && p.pending & mask != 0)) else { return (0, None) };
     let sig = (ps[i].pending & mask).trailing_zeros() as u64 + 1;
-    ps[i].pending &= !(1 << (sig - 1));
-    sig
+    let timer = crate::ptimer::taken(tgid, ps[i].pid, sig);
+    if !timer.as_ref().is_some_and(|t| t.more) {
+        ps[i].pending &= !(1 << (sig - 1));
+    }
+    (sig, timer)
 }
 
 /// `sig` was taken, not delivered: for a `SIGCHLD`, the child it tells of.
@@ -4470,24 +4473,13 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
 }
 
 fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
-    if !peer && crate::rtnl::route_fd(fd).is_some() {
-        put(addr, &crate::rtnl::own_addr());
+    if crate::rtnl::route_fd(fd).is_some() {
+        put(addr, &if peer { crate::rtnl::kernel_addr() } else { crate::rtnl::own_addr() });
         put(lenp, &12u32.to_le_bytes());
         return 0;
     }
-    // a Unix socket: its family and no name (GLib's GSocket asks before it adopts a descriptor;
-    // ENOTSOCK made WebKit's processes fail to adopt their IPC socket)
-    if with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)))).unwrap_or(false) {
-        if peer {
-            return 0;
-        }
-        let Some(room) = with(|p| crate::proc::read_user(p.space(), lenp, 4)).flatten() else { return -EFAULT };
-        let room = u32::from_le_bytes([room[0], room[1], room[2], room[3]]) as usize;
-        if room >= 2 {
-            put(addr, &1u16.to_le_bytes());
-        }
-        put(lenp, &2u32.to_le_bytes());
-        return 0;
+    if let Some(r) = crate::uds::name(fd, addr, lenp, peer) {
+        return r;
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some((l, r)) = crate::socket::names(id) else { return -EBADF };
@@ -4996,13 +4988,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 brk: p.g.brk,
                 vm: p.g.vm,
                 umask: p.g.umask,
-                exe: p.g.exe.clone(),
+                prog: p.g.prog.clone(),
                 acct: Default::default(),
-                cmdline: p.g.cmdline.clone(),
                 sigact: p.g.sigact,
-                auxv: p.g.auxv.clone(),
                 iso,
-                exe_host: p.g.exe_host.clone(),
                 res,
                 rlim: p.g.rlim.fuer_kind(),
                 sid: p.g.sid,
@@ -5174,7 +5163,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
-        p.g.auxv = img.auxv.clone();
+        p.g.prog.auxv = img.auxv.clone();
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
         p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
@@ -5187,7 +5176,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.altstack = proc::AltStack::default();
         p.name = argv.first().cloned().unwrap_or_default();
         record_program(p, loc, exe_behind.clone());
-        p.g.cmdline = argv.clone();
+        p.g.prog.cmdline = argv.clone();
         let closed: Vec<Fd> = p.g.fds.iter_mut().filter(|d| d.as_ref().is_some_and(|x| x.cloexec)).filter_map(Option::take).collect();
         reset_at_exec(p);
         p.space().activate();
@@ -5220,11 +5209,11 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
 /// the own process the one it ran so far, whose path stays; never the /proc path itself.
 fn record_program(p: &mut Proc, loc: &Loc, behind: Option<String>) {
     if !loc.host.starts_with("/proc/") {
-        p.g.exe = loc.view.clone();
-        p.g.exe_host = loc.host.clone();
-    } else if let Some(file) = behind.filter(|f| *f != p.g.exe_host) {
-        p.g.exe = file.clone();
-        p.g.exe_host = file;
+        p.g.prog.exe = loc.view.clone();
+        p.g.prog.exe_host = loc.host.clone();
+    } else if let Some(file) = behind.filter(|f| *f != p.g.prog.exe_host) {
+        p.g.prog.exe = file.clone();
+        p.g.prog.exe_host = file;
     }
 }
 
@@ -5232,7 +5221,7 @@ fn record_program(p: &mut Proc, loc: &Loc, behind: Option<String>) {
 /// lies in the old program – a new image jumping there ran into data or the middle of an instruction:
 /// dpkg-deb and perl started by dpkg died with SIGILL/SIGSEGV at dpkg's handler address); an ignored
 /// signal stays ignored, mask and pending signals stay. The address the kernel clears at the thread's end
-/// (`set_tid_address`/`CLONE_CHILD_CLEARTID`) belonged to the old image as well.
+/// (`set_tid_address`/`CLONE_CHILD_CLEARTID`) belonged to the old image as well, and so did the timers it made.
 fn reset_at_exec(p: &mut Proc) {
     for act in p.g.sigact.iter_mut() {
         if act.handler > 1 {
@@ -5244,6 +5233,7 @@ fn reset_at_exec(p: &mut Proc) {
         }
     }
     p.clear_tid = 0;
+    crate::ptimer::forget(p.tgid);
     // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
     p.spek = p.spek.nach_exec();
     p.prctl = p.prctl.nach_exec();

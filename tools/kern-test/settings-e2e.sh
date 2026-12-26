@@ -39,5 +39,7 @@ if grep -aq "SETTINGS: ALLES OK" "$LOG" && [ "$clean" = 1 ] && ! grep -aqiE "ker
   echo "ok    SETTINGS: ALLES OK (every page of the Settings app on the real settings service)"
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^SETTINGS" "$LOG"; fi
 else
-  echo "FAIL  SETTINGS"; grep -aE "SETTINGS|ultar-init|refused|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  SETTINGS"; grep -aE "SETTINGS|ultar-init|refused|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi

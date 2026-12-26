@@ -288,9 +288,7 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     sp -= FRAME as u64;
     let frame = (sp & !15) - 8;
     let mut b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
-    if let Some(kid) = (sig == SIGCHLD).then(|| p.g.kid.take()).flatten() {
-        kid.siginfo(&mut b[INFO..]);
-    }
+    name_sender(p, sig, &mut b[INFO..]);
     let sp_ok = {
         let space = p.space();
         proc::write_user(space, fx_addr, &f.fx) && proc::write_user(space, frame, &b)
@@ -311,6 +309,17 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     }
     enter_handler(f, act.handler, sig, frame);
     Ok(true)
+}
+
+/// Fills into the `siginfo` `b` which timer of the program or which child the signal `sig` that `p` takes tells of.
+fn name_sender(p: &mut Proc, sig: u64, b: &mut [u8]) {
+    if let Some(t) = crate::ptimer::taken(p.tgid, p.pid, sig) {
+        t.fill_siginfo(b);
+        p.pending |= if t.more { bit(sig) } else { 0 };
+    }
+    if let Some(kid) = (sig == SIGCHLD).then(|| p.g.kid.take()).flatten() {
+        kid.siginfo(b);
+    }
 }
 
 /// Stellt `f` auf den Handler um: Rahmen als Stapel, (sig, siginfo, ucontext) als Argumente, DF aus.

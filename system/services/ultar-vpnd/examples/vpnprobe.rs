@@ -3,6 +3,10 @@
 //! the handshake and sends every UDP datagram that comes through the tunnel back; `vpnprobe client <ip>
 //! <port>` runs in the guest and drives [`VpnService`] as the network service does. Verdict line of the
 //! client: `VPNPROBE: ALLES OK`. The keys are made up for this test and stand here.
+//!
+//! On a device (`tools/geraet-oberflaeche/ablaeufe/vpn.txt`) the far side runs beside the real service: `vpnprobe
+//! conf <ip> <port>` prints the file of the tunnel, `vpnprobe ask <address:port>` says whether one datagram is
+//! answered (`TUNNEL: antwortet`), not let out (`TUNNEL: gesperrt`) or gets nothing (`TUNNEL: schweigt`).
 
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
@@ -214,6 +218,17 @@ fn client(ip: &str, port: &str) -> u32 {
     c.0
 }
 
+/// What becomes of a datagram to `far` now.
+fn ask(far: &str) -> &'static str {
+    if refused(far) {
+        "gesperrt"
+    } else if answers(far, Duration::from_secs(8)) {
+        "antwortet"
+    } else {
+        "schweigt"
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -232,6 +247,8 @@ fn main() {
             );
             std::process::exit(i32::from(wrong != 0));
         }
+        ["conf", ip, port] => print!("{}", conf(ip, port)),
+        ["ask", far] => println!("TUNNEL: {}", ask(far)),
         _ => std::process::exit(2),
     }
 }

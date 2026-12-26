@@ -1331,7 +1331,7 @@ app.settings.memory.error.gone = This entry no longer exists.
 app.settings.memory.asking = Another question is waiting for your answer in the system dialog.
 app.settings.memory.error.text = The words are empty or too long (one line, at most 400 bytes).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = Back
 app.settings.developer.title = Developer access
 app.settings.developer.sub = A command line over the network (SSH) – only for allowed keys.
@@ -1381,7 +1381,7 @@ app.settings.cloud.limit.reached.month = The assistant asks the cloud model agai
 app.settings.cloud.limit.helper = Requests with the bought helper key this month
 app.settings.cloud.limit.saved = The limit is saved.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = Calls
 app.settings.sound.calls.sub = For example a headset for calls while the music stays in the speakers.
 app.settings.sound.calls.output = Output for calls
@@ -1391,7 +1391,7 @@ app.settings.sound.as_output = As the output in use
 app.settings.sound.unplugged = { $device } (not connected)
 app.settings.sound.apps.output = Output of { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = The newer addresses of the internet, beside IPv4.
 app.settings.net.ipv6.waiting = No address yet
@@ -1416,7 +1416,7 @@ app.settings.net.ipv6.error.address = This is not a valid address with a prefix 
 app.settings.net.ipv6.error.router = The router's address is not valid.
 app.settings.net.ipv6.error.dns = Name servers: at most four IPv6 addresses.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
 app.settings.reader.no_voice = The screen reader has no voice on this device
 app.settings.reader.no_voice.sub = The speech output (package espeak-ng) is not installed. Without it nothing is heard, even with the screen reader on.
 app.settings.reader.keys = Keys of the screen reader
@@ -1465,7 +1465,7 @@ app.settings.permission.ui_overlay = Appear over other windows
 app.settings.permission.ui_system-dialog = Show system questions
 app.settings.permission.ui_client-header = Draw its own window header
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = Apps
 app.settings.notify.apps.sub = Choose for each app how its notifications reach you.
 app.settings.notify.open = Notifications from { $app }
@@ -1478,7 +1478,7 @@ app.settings.notify.state.silent = Without sound
 app.settings.notify.state.no_banner = With sound, not shown on the screen
 app.settings.notify.state.list = Only in the list
 app.settings.notify.state.important = Important: shown during do not disturb as well
-# Sharing › Test your application (draft of wave 4, OFFEN-PLAN 5.16)
+# Sharing › Test your application (OFFEN-PLAN 5.16)
 app.settings.apptest.title = Test your application
 app.settings.apptest.sub = Looks at which ports of an application are open and what its pages give away.
 app.settings.apptest.open = Open the test mode

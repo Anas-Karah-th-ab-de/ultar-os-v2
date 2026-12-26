@@ -499,3 +499,22 @@ fn the_name_of_a_drive_hides_nothing() {
         named(&mut app, "ejected");
     }
 }
+
+/// Every word of the question before a drive is erased is there whole, in each language: the name
+/// of the slow way ended with "…" on its narrow card (QEMU, 26.12.2026).
+#[test]
+fn nothing_in_the_question_is_cut_short() {
+    let screen = Size::new(1920.0, 1032.0);
+    for (lang, size) in [Lang::Ar, Lang::De, Lang::En]
+        .into_iter()
+        .flat_map(|lang| [(lang, screen), (lang, WIDE)])
+    {
+        let (mut app, _) = open(lang, size);
+        press(&mut app, Target::Format("sdb1".into()));
+        let (_, seen) = ultar_ui::audit::record(|| ultar_ui::snapshot::render(&mut app.ui));
+        assert!(seen.texts.iter().any(|t| t.text.contains("STICK")));
+        let cut = seen.texts.iter().filter(|t| t.truncated);
+        let cut: Vec<&str> = cut.map(|t| t.text.as_str()).collect();
+        assert!(cut.is_empty(), "{lang:?} {size:?}: {cut:?}");
+    }
+}
