@@ -206,7 +206,8 @@ fn links() -> Vec<(u32, alloc::string::String, [u8; 6], bool, bool)> {
     if !host_namespace() {
         return v;
     }
-    for (i, d) in crate::driver::NET.lock().iter().enumerate() {
+    // (not one that was pulled out, as in `net::dev_text`)
+    for (i, d) in crate::driver::NET.lock().iter().enumerate().filter(|(_, d)| !d.detached()) {
         v.push((i as u32 + 2, d.name(), d.mac(), false, d.link().unwrap_or(true)));
     }
     v

@@ -1035,6 +1035,14 @@ rot = 'FAIL  RNDIS: unplugged and replugged under load'
 
 [[probe]]
 tor = ["USBNET"]
+fehler = "a network card that was pulled out is still named over netlink"
+datei = "kernel/ultar-kern/src/rtnl.rs"
+alt = '.enumerate().filter(|(_, d)| !d.detached()) {'
+neu = '.enumerate() {'
+rot = 'LAST-FEHLER ip link names a card'
+
+[[probe]]
+tor = ["USBNET"]
 fehler = "a USB network adapter waits for the controllers with the list of the cards in its hands; who sets one up has those and wants the list"
 datei = "kernel/ultar-kern/src/drivers/gen_xhci/net_common.rs"
 alt = '    (0..LOOKS).find_map(|_| {'
