@@ -31,11 +31,13 @@ pub(crate) fn settings_of(client: &Client) -> Option<Vec<(String, SettingValue)>
 fn post(bus: &Bus<'_, VolumeService>, note: Post, unsaid: fn(&mut Jobs)) {
     let _ = bus.later(move |client| {
         let told = client.call(&note, CALL_TIME).is_ok();
-        Box::new(move |service: &mut VolumeService, _: &Bus<'_, VolumeService>| {
-            if !told {
-                unsaid(&mut service.memory.jobs);
-            }
-        })
+        Box::new(
+            move |service: &mut VolumeService, _: &Bus<'_, VolumeService>| {
+                if !told {
+                    unsaid(&mut service.memory.jobs);
+                }
+            },
+        )
     });
 }
 

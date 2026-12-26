@@ -75,7 +75,11 @@ fn chosen_hint(ui: &mut Ui, body: NodeId, store: &Store) -> Result<(), UiError> 
     let absent = store.chosen_absent();
     let lang = ui.env().lang;
     let names: Vec<&str> = absent.iter().map(|app| app.name.text(lang)).collect();
-    let between = if lang.is_arabic_script() { "\u{60c} " } else { ", " };
+    let between = if lang.is_arabic_script() {
+        "\u{60c} "
+    } else {
+        ", "
+    };
     let names = names.join(between);
     let none = [("names", names.as_str())];
     let (title, message) = match (missing, absent.is_empty()) {

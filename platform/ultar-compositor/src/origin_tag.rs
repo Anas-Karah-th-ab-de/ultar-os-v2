@@ -67,7 +67,8 @@ pub fn place(
 /// Whether the tag of `badge` hangs at the right. The headers GTK draws follow the reading direction,
 /// and so does the tag; Wine draws the buttons of its windows at the right in every language, and the
 /// tag would lie over them.
-fn at_right(badge: Badge, rtl: bool) -> bool { // physical
+fn at_right(badge: Badge, rtl: bool) -> bool {
+    // physical
     rtl && badge != Badge::Windows
 }
 

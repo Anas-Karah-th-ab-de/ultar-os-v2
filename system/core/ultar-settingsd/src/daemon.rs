@@ -424,8 +424,9 @@ pub fn lock_instance(store: &std::path::Path) -> Result<Option<std::fs::File>, D
         });
     let file = match opened {
         Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        opened => opened
-            .map_err(|e| DaemonError::AlreadyRunning(format!("{}: {e}", path.display())))?,
+        opened => {
+            opened.map_err(|e| DaemonError::AlreadyRunning(format!("{}: {e}", path.display())))?
+        }
     };
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
