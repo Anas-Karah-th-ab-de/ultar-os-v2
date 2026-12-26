@@ -59,7 +59,9 @@ pub fn refused(call: &ToolCall) -> Option<&'static str> {
         Some(NO_PLACE)
     } else if call.arg("tool") == "docx_replace_text" {
         let args: serde_json::Value = serde_json::from_str(&args_of(call)).unwrap_or_default();
-        args["find"].as_str().and_then(crate::toolbox_docs::no_words)
+        args["find"]
+            .as_str()
+            .and_then(crate::toolbox_docs::no_words)
     } else {
         None
     }

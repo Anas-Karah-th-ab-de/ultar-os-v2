@@ -117,7 +117,13 @@ fn the_clock_answers_for_the_time_and_every_ask_names_it() {
     let now = "(It is now Saturday, 26 December 2026, 03:26, time zone Europe/Berlin (UTC+01:00).)";
     assert!(asked.0.borrow()[0].contains(now));
     // a clock that was never set says nothing: the model is asked as before
-    let a = answer("Wie spät ist es?", Brain::Local, &asked, &Notes::default(), &open());
+    let a = answer(
+        "Wie spät ist es?",
+        Brain::Local,
+        &asked,
+        &Notes::default(),
+        &open(),
+    );
     assert_eq!((&*a.text.key, asked.0.borrow().len()), ("agent.says", 2));
     assert!(!asked.0.borrow()[1].contains("It is now"));
 }

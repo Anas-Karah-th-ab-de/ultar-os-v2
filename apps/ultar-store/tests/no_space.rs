@@ -58,7 +58,11 @@ fn the_launchers_error_opens_the_surface_and_asks_what_can_be_freed() {
 fn nothing_flashes_by_while_the_launcher_is_asked() {
     for lang in [Lang::En, Lang::Ar, Lang::De] {
         let mut s = Scene::new(no_space_just_now(), lang, common::dark(), common::WIDE);
-        let title = ["Not enough space", "لا توجد مساحة كافية", "Nicht genug Platz"];
+        let title = [
+            "Not enough space",
+            "لا توجد مساحة كافية",
+            "Nicht genug Platz",
+        ];
         assert!(title.iter().any(|t| shows(&mut s, t)), "{lang:?}");
         let ids = ["store.free.go", "store.free.item", "store.storage.open"];
         assert!(!ids.iter().any(|id| bound(&s, id)), "{lang:?}");
@@ -144,7 +148,8 @@ fn on_a_phone_every_answer_and_every_line_is_read_whole() {
             let (_, drawn) = ultar_ui::audit::record(|| s.render());
             // (above it the strip of the areas goes on beyond the window)
             let title = drawn.texts.iter().position(|t| t.text.contains("Media"));
-            let title = title.or_else(|| drawn.texts.iter().position(|t| t.text.contains("الوسائط")));
+            let title =
+                title.or_else(|| drawn.texts.iter().position(|t| t.text.contains("الوسائط")));
             let below = drawn.texts.iter().skip(title.expect("the title"));
             let cut: Vec<&str> = below.filter(|t| t.truncated).map(|t| &*t.text).collect();
             assert_eq!(cut, [""; 0], "{lang:?}");

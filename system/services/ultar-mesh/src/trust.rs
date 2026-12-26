@@ -495,7 +495,10 @@ mod tests {
         assert!(again.add("def", &[8; 32], "Desk", "desktop"));
         assert!(again.add("def", &[8; 32], "Desk", "desktop"));
         again.told(heard);
-        assert!(again.ended().0.contains("def"), "it did not hear of this one");
+        assert!(
+            again.ended().0.contains("def"),
+            "it did not hear of this one"
+        );
         let heard = again.ended().1;
         again.told(heard);
         assert!(again.ended().0.is_empty() && Trust::open(&file).ended().0.is_empty());

@@ -342,7 +342,13 @@ impl Launcher {
         }
         let ended: Option<usize> = all.into_iter().sum();
         for device in devices {
-            self.place_note("launcher.place.unshare", caller, device, false, ended.is_some());
+            self.place_note(
+                "launcher.place.unshare",
+                caller,
+                device,
+                false,
+                ended.is_some(),
+            );
         }
         ended.ok_or(Refusal::Storage)
     }

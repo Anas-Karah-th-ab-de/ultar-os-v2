@@ -67,7 +67,7 @@ pub fn place(
 /// Whether the tag of `badge` hangs at the right. The headers GTK draws follow the reading direction,
 /// and so does the tag; Wine draws the buttons of its windows at the right in every language, and the
 /// tag would lie over them.
-fn at_right(badge: Badge, rtl: bool) -> bool {
+fn at_right(badge: Badge, rtl: bool) -> bool { // physical
     rtl && badge != Badge::Windows
 }
 
@@ -115,7 +115,7 @@ pub fn paint(state: &State, o: &Output, w: &Window, frame: &mut Image, clip: &Re
     let size = (image.width() as i32, image.height() as i32);
     let gaps = (px(ABOVE as f32), px(Space::S8.points()));
     let screen = Rect::new(0, 0, frame.width() as i32, frame.height() as i32);
-    let at = place(f, size, screen, gaps, at_right(key.badge, state.rtl()));
+    let at = place(f, size, screen, gaps, at_right(key.badge, state.rtl())); // physical
     pixels::blend(frame, at.x, at.y, image, image.bounds(), clip);
 }
 

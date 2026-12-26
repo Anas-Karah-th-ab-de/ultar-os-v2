@@ -60,7 +60,9 @@ impl CalendarApp {
         let Some(Sheet::Form(editing)) = &self.sheet else {
             return Ok(());
         };
-        let field = editing.fault.and_then(|f| field_of(f, editing.form.all_day));
+        let field = editing
+            .fault
+            .and_then(|f| field_of(f, editing.form.all_day));
         let node = field.and_then(|f| self.nodes.node(&Target::Form(f)));
         let Some(node) = node else {
             return Ok(());

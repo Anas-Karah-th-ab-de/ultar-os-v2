@@ -129,7 +129,13 @@ mod tests {
     #[test]
     fn a_date_is_read_in_the_persons_order() {
         let day = Some((2026, 11, 26));
-        for text in ["26.11.2026", "26/11/2026", " 26-11-26 ", "٢٦/١١/٢٠٢٦", "۲۶.۱۱.۲۰۲۶"] {
+        for text in [
+            "26.11.2026",
+            "26/11/2026",
+            " 26-11-26 ",
+            "٢٦/١١/٢٠٢٦",
+            "۲۶.۱۱.۲۰۲۶",
+        ] {
             assert_eq!(named(text, DateOrder::Dmy), day, "{text}");
         }
         assert_eq!(named("11/26/2026", DateOrder::Mdy), day);
@@ -147,8 +153,20 @@ mod tests {
     #[test]
     fn what_is_no_day_or_not_typed_to_its_end_is_none() {
         for text in [
-            "", "26", "26.", "26.11.2", "26.11.202", "31.2.2027", "29.2.2027", "0.1.2027",
-            "1.13.2027", "1.1.1.1", "morgen", "+1.1.2027", "1.1.20270", "001.1.2027",
+            "",
+            "26",
+            "26.",
+            "26.11.2",
+            "26.11.202",
+            "31.2.2027",
+            "29.2.2027",
+            "0.1.2027",
+            "1.13.2027",
+            "1.1.1.1",
+            "morgen",
+            "+1.1.2027",
+            "1.1.20270",
+            "001.1.2027",
         ] {
             assert_eq!(named(text, DateOrder::Dmy), None, "{text:?}");
         }
@@ -159,12 +177,18 @@ mod tests {
         let (order, mut typed) = (DateOrder::Dmy, Typed::default());
         typed.set(Pick::To, "3.1.");
         typed.set(Pick::Until, "3.");
-        assert_eq!((typed.get(Pick::From), typed.get(Pick::To)), (None, Some("3.1.")));
+        assert_eq!(
+            (typed.get(Pick::From), typed.get(Pick::To)),
+            (None, Some("3.1."))
+        );
         assert_eq!(typed.wrong(order, TODAY), Some(Pick::Until));
         assert!(!typed.settle(Some(Pick::To), order, TODAY));
         assert_eq!(typed.get(Pick::To), Some("3.1."), "still being typed");
         assert!(typed.settle(None, order, TODAY));
-        assert_eq!((typed.get(Pick::To), typed.get(Pick::Until)), (None, Some("3.")));
+        assert_eq!(
+            (typed.get(Pick::To), typed.get(Pick::Until)),
+            (None, Some("3."))
+        );
         typed.clear(Pick::Until);
         assert_eq!(typed, Typed::default());
     }

@@ -391,7 +391,7 @@ impl CalendarApp {
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         // Escape presses the button that leaves a dialog, and closes it besides: one answer
-        let mut left = false;
+        let mut gone = false;
         for action in actions {
             match action.kind {
                 ActionKind::ToastAction(SAID) => {
@@ -403,14 +403,14 @@ impl CalendarApp {
                 ActionKind::ToastClosed(SAID) => {
                     (self.work.said, self.work.undo) = (None, None);
                 }
-                ActionKind::Closed if left => {}
+                ActionKind::Closed if gone => {}
                 ActionKind::Closed if self.nodes.dialog == Some(action.node) => {
                     self.leave_sheet();
                     self.rebuild()?;
                 }
                 kind => {
                     if let Some(target) = self.nodes.target(action.node) {
-                        left |= matches!(target, Target::Cancel | Target::Back);
+                        gone |= matches!(target, Target::Cancel | Target::Back);
                         self.act(target, action.node, &kind)?;
                     }
                 }

@@ -397,7 +397,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
     let shelf = ultar_agentd::usual::Shelf::open(&dir);
-    shelf.keep("Work", vec!["files".to_owned()], Vec::new()).unwrap();
+    shelf.keep("Work", vec!["files".into()], vec![]).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,

@@ -288,7 +288,10 @@ fn the_answer_arrives_from_the_reading_thread() {
 
 /// A bill: what was read of it, with the places as large as the words.
 fn bill() -> Vec<TextLine> {
-    let line = |text: &str, x, y, w| TextLine { w, ..line(text, x, y) };
+    let line = |text: &str, x, y, w| TextLine {
+        w,
+        ..line(text, x, y)
+    };
     vec![
         line("Tee mit Milch", 100, 100, 260),
         line("3,50", 600, 104, 80),

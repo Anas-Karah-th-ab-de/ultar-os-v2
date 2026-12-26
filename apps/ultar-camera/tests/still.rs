@@ -28,7 +28,12 @@ const CTRL: Modifiers = Modifiers {
 const PHONE: Size = Size { w: 360.0, h: 760.0 };
 /// How the sheet lies in the camera's upright picture.
 const PICTURE: (u32, u32) = (720, 1080);
-const SLANTED: [(f32, f32); 4] = [(130.0, 190.0), (610.0, 110.0), (650.0, 860.0), (70.0, 910.0)];
+const SLANTED: [(f32, f32); 4] = [
+    (130.0, 190.0),
+    (610.0, 110.0),
+    (650.0, 860.0),
+    (70.0, 910.0),
+];
 
 /// The window with the text of a receipt on its still picture.
 fn read(name: &str, lang: Lang, size: Size) -> (CameraApp, Lens, Desk, Paper) {
@@ -201,7 +206,10 @@ fn a_finger_marks_arabic_from_the_right() {
     assert_eq!(app.take_wish(), copy("شاي"));
     // dragged on to the row below
     let to = on_word(&mut app, &paper, "قهوة", 0.5);
-    let button = [Event::TouchDown { id: 2, pos: first }, Event::TouchMove { id: 2, pos: to }];
+    let button = [
+        Event::TouchDown { id: 2, pos: first },
+        Event::TouchMove { id: 2, pos: to },
+    ];
     for event in button {
         app.touch(event).unwrap();
     }

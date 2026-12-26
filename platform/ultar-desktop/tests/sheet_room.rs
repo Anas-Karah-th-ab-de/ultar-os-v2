@@ -21,11 +21,7 @@ use ultar_ui::event::Event;
 use ultar_ui::geom::{Point, Rect, Size};
 use ultar_ui::tokens::{size, ThemeKind};
 
-const SCREENS: [Size; 3] = [
-    Size::new(1366.0, 768.0),
-    SCREEN,
-    Size::new(1920.0, 1080.0),
-];
+const SCREENS: [Size; 3] = [Size::new(1366.0, 768.0), SCREEN, Size::new(1920.0, 1080.0)];
 const DAY: (u16, u8, u8) = (2026, 11, 22);
 
 /// The open sheet with `notes` notifications of `lines` sentences and `events` appointments.
@@ -118,9 +114,16 @@ fn a_few_stand_there_whole_in_a_sheet_as_high_as_they_are() {
     let two = card(&h, SCREEN);
     let first = place(&mut h, &Target::Dismiss(2));
     scroll(&mut h, first, 500.0);
-    assert_eq!(place(&mut h, &Target::Dismiss(2)), first, "nothing to scroll");
+    assert_eq!(
+        place(&mut h, &Target::Dismiss(2)),
+        first,
+        "nothing to scroll"
+    );
     let three = card(&opened(Lang::De, SCREEN, (6, 1), 2), SCREEN);
-    assert!(two.y > SHEET_END.points() && three.h > two.h, "{two:?} {three:?}");
+    assert!(
+        two.y > SHEET_END.points() && three.h > two.h,
+        "{two:?} {three:?}"
+    );
 }
 
 /// The sheet `open` of `d` on `screen` with text as large as it gets.
@@ -191,7 +194,10 @@ fn a_long_answer_scrolls_and_the_field_stays_below_it() {
         let above = Rect::new(0.0, end / 2.0, h.popup.as_ref().unwrap().size.w, 1.0);
         let at = Point::new(above.w / 2.0, above.y);
         let view = &mut h.popup.as_mut().expect("the sheet is open").view;
-        let moved = view.ui.handle(Event::Scroll { pos: at, lines: 3.0 });
+        let moved = view.ui.handle(Event::Scroll {
+            pos: at,
+            lines: 3.0,
+        });
         assert!(moved.consumed, "the answer scrolls, {screen:?}");
         assert_eq!(place(&mut h, &Target::HelperSend), field);
     }
