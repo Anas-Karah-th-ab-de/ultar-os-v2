@@ -245,7 +245,7 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     let frame = (sp & !15) - 8;
     let mut b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
     if let Some(t) = crate::ptimer::taken(p.tgid, p.pid, sig) {
-        t.into_siginfo(&mut b[INFO..]);
+        t.fill_siginfo(&mut b[INFO..]);
         p.pending |= if t.more { bit(sig) } else { 0 };
     }
     let sp_ok = {

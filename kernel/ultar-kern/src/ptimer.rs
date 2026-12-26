@@ -228,7 +228,7 @@ pub fn taken(tgid: u64, tid: u64, sig: u64) -> Option<Sent> {
 
 impl Sent {
     /// Into a `siginfo` that names the signal already.
-    pub fn into_siginfo(&self, b: &mut [u8]) {
+    pub fn fill_siginfo(&self, b: &mut [u8]) {
         let missed = self.missed.min(i32::MAX as u64) as i32;
         for (at, v) in [(8, SI_TIMER), (16, self.id as i32), (20, missed)] {
             b[at..at + 4].copy_from_slice(&v.to_le_bytes());
@@ -237,7 +237,7 @@ impl Sent {
     }
 
     /// Into a `signalfd_siginfo` that names the signal already.
-    pub fn into_signalfd(&self, b: &mut [u8]) {
+    pub fn fill_signalfd(&self, b: &mut [u8]) {
         let missed = self.missed.min(i32::MAX as u64) as i32;
         for (at, v) in [(8, SI_TIMER), (24, self.id as i32), (32, missed), (44, self.word as i32)] {
             b[at..at + 4].copy_from_slice(&v.to_le_bytes());

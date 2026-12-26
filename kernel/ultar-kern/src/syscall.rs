@@ -1175,7 +1175,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             }
             let mut b = vec![0u8; 128];
             b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
-            timer.iter().for_each(|t| t.into_signalfd(&mut b));
+            timer.iter().for_each(|t| t.fill_signalfd(&mut b));
             Res::Val(if put(buf, &b) { 128 } else { -EFAULT })
         }
         Src::Console => {
