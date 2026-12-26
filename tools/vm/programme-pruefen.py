@@ -25,15 +25,29 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 PLACES = ('bin', 'sbin', 'usr/bin', 'usr/sbin', 'usr/lib/ultar')
 PATH = re.compile(rb'(?<![\w/.-])/(?:usr/)?(?:s?bin|lib/ultar)/[\w./+-]*[\w+-]')
 # named by a program of the image that does not start it, or only where it is there
-NOT_STARTED = {}
+NOT_STARTED = {
+    'uapp': 'part of other words',
+    'zelle': 'a German word, and part of others',
+    'udrv': 'usage line of the driver signing tool, in the catalogue all programs share',
+    'uupdate-sign': 'usage line of the update signing tool, in the same catalogue',
+    'ultar-check': 'comment of that catalogue: a check of the CI',
+    'ultar-i18n': 'usage line of the language pack tool, in the same catalogue',
+    'ultar-i18n-check': 'comment of that catalogue: a check of the CI',
+    'ultar-modelpack': 'ultar-modeld: who made a pack of a model',
+    'ultar-compat': 'ultar-init starts it where the old Linux base has it (start.rs, COMPAT_BIN)',
+    'ultar-ctl': 'ultar-init, ultar-sshd: the control tool of the old Linux base',
+    'ultar-shell': 'ultar-init, rescue.rs: a program of the old Linux base it ends when it hangs',
+}
+# the shells of the two editions: an image has one of them
+SHELLS = ('ultar-desktop', 'ultar-mobile')
 
 
 def own_programs():
-    """The names of the programs this workspace builds, and of its crates."""
+    """The names of the programs this workspace builds, those of its crates, and the programs of each shell."""
     said = subprocess.run(['cargo', 'metadata', '--no-deps', '--format-version', '1', '--offline'], cwd=ROOT, check=True,
                           capture_output=True).stdout
-    packages = json.loads(said)['packages']
-    return {t['name'] for p in packages for t in p['targets'] if 'bin' in t['kind']}, {p['name'] for p in packages}
+    bins = {p['name']: {t['name'] for t in p['targets'] if 'bin' in t['kind']} for p in json.loads(said)['packages']}
+    return set().union(*bins.values()), set(bins), [bins.get(shell, set()) for shell in SHELLS]
 
 
 def read(path):
@@ -60,7 +74,7 @@ def configuration(tree):
             yield os.path.relpath(who, tree), path.decode()
 
 
-def missing(tree, own, crates, left_out=()):
+def missing(tree, own, crates, shells=(), left_out=()):
     out = []
     # the longest name first (`ultar-netd` is not `ultar-net`); a name before a slash is the folder of a source file
     word = re.compile(b'(%s)(/?)' % b'|'.join(re.escape(n.encode()) for n in sorted(own | crates, key=len, reverse=True)))
@@ -70,6 +84,8 @@ def missing(tree, own, crates, left_out=()):
     programs = [p for place in PLACES for p in files(tree, place) if read(p)[:4] == b'\x7fELF' or os.access(p, os.X_OK)]
     there = {os.path.basename(p) for p in programs}
     gone = own - there - set(NOT_STARTED) - set(left_out)
+    if any(shell & there for shell in shells):
+        gone -= set().union(*(shell for shell in shells if not shell & there))
     for path in programs:
         named = {name.decode() for name, folder in word.findall(read(path)) if not folder}
         out += [f'{name}: named in {os.path.relpath(path, tree)}' for name in gone & named]
@@ -113,7 +129,7 @@ def selbsttest():
         os.remove(os.path.join(tree, 'usr/bin/ultar-unrar'))
         helper = missing(tree, *names)
         os.remove(os.path.join(tree, 'usr/bin/ultar-busd'))
-        service = missing(tree, *names, {'ultar-unrar'})
+        service = missing(tree, *names, left_out={'ultar-unrar'})
     ok = good == [] and helper == ['ultar-unrar: named in usr/bin/ultar-files'] \
         and service == ['/usr/bin/ultar-busd: named in etc/ultar/services/bus.toml']
     print('PROGRAMME-PRUEFEN: ' + ('ALLES OK' if ok else f'FEHLER {good} {helper} {service}'))

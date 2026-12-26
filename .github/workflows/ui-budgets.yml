@@ -1,5 +1,8 @@
 # Ultar OS – frame budgets of the UI toolkit (docs/archiv/PLAN.md §3.6: 8 ms PC incl. 4K, 16 ms
-# phone), enforced on every change of ultar-ui, the design tokens or this workflow.
+# phone), enforced on every change of ultar-ui, the design tokens or this workflow; and of the sheet: scrolling through
+# 100 000 rows, typing, opening and saving (apps/ultar-sheet/tests/latency.rs, docs/referenz/APP-REGELN.md section 8). A limit
+# in time is asserted here only; the tests of the workspace run beside other work and count what a picture touches
+# (26.12.2026: the same picture 47 to 110 ms of computing in a debug build, 47 to 220 ms on the clock).
 #
 # The budgets run on every such change (half a minute). The A/B benchmark against the old toolkit builds both twice and waits
 # for a quiet computer, 1 to 46 minutes for each of its two builds: until 24.12.2026 every push took both build runners with
@@ -15,10 +18,12 @@ name: UI frame budgets
 on:
   push:
     branches: [main]
-    paths: [platform/ultar-ui/**, design/tokens.toml, assets/fonts/**, .github/workflows/ui-budgets.yml]
+    paths: [platform/ultar-ui/**, apps/ultar-sheet/**, apps/ultar-office/**, design/tokens.toml, assets/fonts/**,
+      .github/workflows/ui-budgets.yml]
   pull_request:
     branches: [main]
-    paths: [platform/ultar-ui/**, design/tokens.toml, assets/fonts/**, .github/workflows/ui-budgets.yml]
+    paths: [platform/ultar-ui/**, apps/ultar-sheet/**, apps/ultar-office/**, design/tokens.toml, assets/fonts/**,
+      .github/workflows/ui-budgets.yml]
   schedule:
     - cron: "7 1 * * *"   # before the nightly CI (02:17) and the stability runs (03:41)
   workflow_dispatch:
@@ -82,6 +87,13 @@ jobs:
           perf=(-p ultar-ui --test r3_perf --test w4_backdrop)
           cargo test --release "${perf[@]}" --no-run
           bash tools/ci/umgebung.sh messen cargo test --release "${perf[@]}" -- --include-ignored --test-threads=1 --nocapture
+
+      - name: Sheet of 100 000 rows (picture 8 ms, key 30 ms)
+        if: ${{ !cancelled() }}
+        run: |
+          blatt=(-p ultar-sheet --test latency)
+          cargo test --release "${blatt[@]}" --no-run
+          bash tools/ci/umgebung.sh messen cargo test --release "${blatt[@]}" -- --nocapture
 
   ab:
     # A/B benchmark against the toolkit before the backdrop rework (tools/ui-bench/ab.sh):

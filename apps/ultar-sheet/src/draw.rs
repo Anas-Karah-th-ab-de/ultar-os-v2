@@ -63,6 +63,11 @@ impl Drawer {
         })
     }
 
+    /// How many texts were set so far; every other one came from the cache.
+    pub fn texts_set(&self) -> u64 {
+        self.resources.text.layout_cache_stats().misses
+    }
+
     /// Draws `book`'s shown sheet seen through `frame` into a picture of `w` × `h` device
     /// pixels.
     pub fn draw(

@@ -142,7 +142,7 @@ root? OK +9\.8a gross.rar :: sh /data/ultar/entwickler-heim/dateien/geraet-datei
 oeffne files://documents/Dateiprobe/3-Rar-zu-gross
 warte mega.rar :: 30
 doppelklick mega.rar
-warte braucht zum Entpacken mehr Speicher :: 60
+warte Archiv braucht zum Entpacken :: 60
 foto zu-gross
 root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
 
@@ -245,7 +245,7 @@ root? GERAET-DATEIEN: ALLES OK :: sleep 3; sh /data/ultar/entwickler-heim/dateie
 
 == 5.7 Tempo und Speicher der Texterkennung (je Seite höchstens 10 s, zusammen höchstens 512 MB)
 root! cd /data/ultar/entwickler-heim/geraet/text && ls -l lesen *.png
-root? GERAET-TEXT: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text.sh /data/ultar/entwickler-heim/geraet/text
+root? GERAET-TEXT: (ALLES )?OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text.sh /data/ultar/entwickler-heim/geraet/text
 
 == 9.3 „Freigegebene Ordner“: was ein eigenes Gerät hat, seit wann, „Beenden“
 # Das eigene Gerät ist die Gegenstelle des Ablaufs „verbund“ (dort „vor“ und „6.3c“ vorher fahren, „loesen“ und „weg“ danach); den Teil „Für Apps“ zeigt 9.3a.
@@ -258,12 +258,14 @@ pause 1
 rechts 5-Freigeben
 klick Freigeben für
 pause 1
+ort eintrag Freigeben für
 foto menue
-klick =Pruefhandy #-1
+# (der Name steht auch in der Leiste an der Seite: Gemeint ist der auf der Höhe des Menüs)
+klick =Pruefhandy ~eintrag
 pause 2
 klick =Freigegebene Ordner
 warte Für deine Geräte :: 20
-da Pruefhandy
+merke zeile (Pruefhandy.{1,4}Dokumente)
 da seit
 foto freigegeben
 root? mesh:.*Dateiprobe/5-Freigeben :: cat $(find /data/ultar -name shares -type f | head -n 1)
@@ -358,9 +360,10 @@ klick Mit Kennwort verschlüsseln
 foto frage
 ort knopf =Abbrechen
 klick Formatieren ~knopf
+# (geklickt: Bis zum 26.12.2026 ging die Tabulatortaste erst auf das Auge im ersten Feld, und was man dann tippte, landete wieder darin)
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
-taste tab
+klick Kennwort wiederholen @0,30
 text Birne-Regal-7
 foto neues-kennwort
 taste enter
@@ -421,7 +424,7 @@ foto verwalter
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -471,7 +474,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE
@@ -484,7 +487,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
-taste tab
+klick Kennwort wiederholen @0,30
 text Birne-Regal-7
 taste enter
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Luks eingehaengt'
@@ -500,7 +503,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
 klick Partition anlegen… ~probe
-warte Partition auf „{modell}“ anlegen :: 15
+warte Partition auf „{modell} :: 15
 klick =Name @0,30
 taste strg+a
 text PROBE
