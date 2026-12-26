@@ -35,6 +35,66 @@ pub fn unpack(archive: &Path, into: &Path, owners: bool) -> Result<(), Fault> {
     unpack_file(file, into, owners).map_err(|e| Fault::unpacking(&e))
 }
 
+/// A folder of the archive. Its owner, mode and time come when everything in it lies there: root of the
+/// cell puts no file into a folder that only another user may enter, and each file would change its time.
+struct Folder {
+    at: PathBuf,
+    mode: u32,
+    owner: Option<(u32, u32)>,
+    time: u64,
+}
+
+impl Folder {
+    /// The folder `header` stands for, made at `at`; its owner is kept when `owners`.
+    fn made(header: &tar::Header, at: PathBuf, owners: bool) -> std::io::Result<Folder> {
+        std::fs::create_dir_all(&at)?;
+        let id = |n: u64| u32::try_from(n).map_err(|_| std::io::ErrorKind::InvalidData);
+        let owner = match owners {
+            true => Some((id(header.uid()?)?, id(header.gid()?)?)),
+            false => None,
+        };
+        Ok(Folder {
+            at,
+            mode: header.mode()? & 0o7777,
+            owner,
+            time: header.mtime()?,
+        })
+    }
+
+    /// Everything in it lies there.
+    fn close(&self) -> std::io::Result<()> {
+        use rustix::fs::{chown, utimensat, AtFlags, Gid, Timespec, Timestamps, Uid, CWD};
+        use std::os::unix::fs::PermissionsExt;
+        let time = Timespec {
+            tv_sec: i64::try_from(self.time).unwrap_or(i64::MAX),
+            tv_nsec: 0,
+        };
+        let times = Timestamps {
+            last_access: time,
+            last_modification: time,
+        };
+        utimensat(CWD, &self.at, &times, AtFlags::empty())?;
+        let owned = || match self.owner {
+            Some((user, group)) => chown(
+                &self.at,
+                Some(Uid::from_raw(user)),
+                Some(Gid::from_raw(group)),
+            ),
+            None => Ok(()),
+        };
+        // (another user's: the owner last, root of the cell changes nothing of it after that)
+        let foreign = self.owner.is_some_and(|(user, _)| user != 0);
+        if !foreign {
+            owned()?;
+        }
+        std::fs::set_permissions(&self.at, std::fs::Permissions::from_mode(self.mode))?;
+        if foreign {
+            owned()?;
+        }
+        Ok(())
+    }
+}
+
 fn unpack_file(file: std::fs::File, into: &Path, owners: bool) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let gz = flate2::read::GzDecoder::new(std::io::BufReader::with_capacity(1 << 20, file));
@@ -51,6 +111,7 @@ fn unpack_file(file: std::fs::File, into: &Path, owners: bool) -> std::io::Resul
             Some(rustix::fs::Gid::ROOT),
         )?;
     }
+    let mut folders = Vec::new();
     for entry in ar.entries()? {
         let mut e = entry?;
         let kind = e.header().entry_type();
@@ -59,6 +120,10 @@ fn unpack_file(file: std::fs::File, into: &Path, owners: bool) -> std::io::Resul
         }
         let path = e.path()?.into_owned();
         if !entry_ok(&path) {
+            continue;
+        }
+        if kind.is_dir() {
+            folders.push(Folder::made(e.header(), into.join(&path), owners)?);
             continue;
         }
         if !e.unpack_in(into)? {
@@ -72,7 +137,9 @@ fn unpack_file(file: std::fs::File, into: &Path, owners: bool) -> std::io::Resul
             }
         }
     }
-    Ok(())
+    // the innermost first
+    folders.sort_by(|a, b| b.at.cmp(&a.at));
+    folders.iter().try_for_each(Folder::close)
 }
 
 /// How one entry goes: a file or link, or (`true`) a directory that is empty by then.
@@ -120,7 +187,20 @@ pub(super) fn empty_with(dir: &Path, remove: Remove<'_>) -> Result<(), Fault> {
     Err(Fault::new(fault.cause, &said))
 }
 
+/// `dir` is root's from now on: root of the cell empties no folder that only another user may enter. (Where
+/// that is refused, the folder says so itself.)
+fn take(dir: &Path) {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let closed = |m: std::fs::Metadata| m.uid() != 0 || m.mode() & 0o700 != 0o700;
+    if std::fs::symlink_metadata(dir).is_ok_and(closed) {
+        let (user, group) = (rustix::fs::Uid::ROOT, rustix::fs::Gid::ROOT);
+        let _ = rustix::fs::chown(dir, Some(user), Some(group));
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+    }
+}
+
 fn remove_below(dir: &Path, remove: Remove<'_>, stayed: &mut Stayed) {
+    take(dir);
     let entries = match std::fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) => return stayed.note(dir, e),
