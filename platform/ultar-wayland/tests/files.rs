@@ -199,9 +199,9 @@ impl Program {
         assert_eq!((end.kind, end.get(field::MEMBER)), (SIGNAL, "Response"));
         assert_eq!(end.get(field::PATH), handle);
         assert_eq!(end.get(field::SENDER), ":1.0");
-        let mut body = Reader::new(&end.body);
-        let code = body.u32().unwrap();
+        let code = Reader::new(&end.body).u32().unwrap();
         let raw = String::from_utf8_lossy(&end.body).into_owned();
+        assert!(raw.contains("uris"), "GTK reads the list without looking");
         let uris = raw.split("file://").skip(1);
         let paths = uris.map(|u| u.split('\0').next().unwrap().replace("%20", " "));
         (code, paths.map(PathBuf::from).collect())
@@ -532,40 +532,39 @@ fn garbage_ends_only_its_own_connection() {
     assert_eq!(other.choose("OpenFile", None, false), (1, None));
 }
 
-/// Real toolkits (GTK 3 and 4 through PyGObject on Xvfb): their native chooser comes to the
-/// portal, opens the copy and saves into it as GIO does. Without them the test says so.
+/// Real toolkits (the libraries of GTK 3 and 4, on Xvfb): their native chooser comes to the portal,
+/// opens the copy and saves into it as GIO does; cancelled, the program goes on. Without them the
+/// test says so.
 #[test]
 fn gtk_programs_use_the_portal() {
-    let run = |program: &str, args: &[&str], env: &[(&str, String)]| {
-        let mut command = std::process::Command::new(program);
-        command.args(args).envs(env.iter().map(|(k, v)| (k, v)));
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/files_gtk.py");
+    let run = |args: &[&str], env: &[(&str, String)]| {
+        let mut command = std::process::Command::new("xvfb-run");
+        command.args(["-a", "python3", script]).args(args);
+        command.envs(env.iter().map(|(k, v)| (k, v)));
         command.env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
         let out = command.output().ok()?;
         Some(String::from_utf8_lossy(&out.stdout).into_owned())
     };
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/files_gtk.py");
     let mut checked = 0;
-    for version in ["3.0", "4.0"] {
-        let probe = format!(
-            "import gi; gi.require_version('Gtk', '{version}')\n\
-             from gi.repository import Gtk; print('there')"
-        );
-        let there = run("python3", &["-c", &probe], &[]).is_some_and(|o| o.contains("there"));
-        if !there || run("xvfb-run", &["--help"], &[]).is_none() {
-            eprintln!("skipped: GTK {version} (python3-gi, xvfb-run) not here");
+    for version in ["3", "4"] {
+        let there = run(&[version, "there"], &[]).is_some_and(|o| o.contains("there"));
+        if !there {
+            eprintln!("skipped: GTK {version} (its library, python3, xvfb-run) not here");
             continue;
         }
         let scene = Scene::new(&format!("gtk{version}"));
         let person = scene.person("Mein Brief.txt", "dear reader");
         let mut scene = scene.serve(Choice::File(person.clone(), true), true);
-        let env = scene.files.as_ref().unwrap().env();
-        let out = run("xvfb-run", &["-a", "python3", script, version], &env).unwrap();
-        assert!(
-            out.contains("Mein Brief.txt dear reader\nsaved"),
-            "GTK {version}: {out}"
-        );
+        let env = |scene: &Scene| scene.files.as_ref().unwrap().env();
+        let out = run(&[version], &env(&scene)).unwrap();
+        let read = "Mein Brief.txt dear reader\nsaved";
+        assert!(out.contains(read), "GTK {version}: {out}");
         scene.files.take().unwrap().finish(false);
         assert_eq!(text(&person), "saved by GTK", "GTK {version}");
+        let scene = Scene::new(&format!("gtk{version}-no")).serve(Choice::Nothing, true);
+        let out = run(&[version], &env(&scene)).unwrap();
+        assert!(out.contains("cancelled"), "GTK {version}: {out}");
         checked += 1;
     }
     println!("GTK programs checked: {checked}");

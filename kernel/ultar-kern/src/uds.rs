@@ -30,6 +30,7 @@ const EROFS: i64 = 30;
 const ENOTSOCK: i64 = 88;
 const ENOPROTOOPT: i64 = 92;
 const EADDRINUSE: i64 = 98;
+const ENOTCONN: i64 = 107;
 const ECONNREFUSED: i64 = 111;
 const SOL_SOCKET: u64 = 1;
 /// Size of `struct ucred`.
@@ -301,6 +302,22 @@ fn reply(val: u64, lenp: u64, data: &[u8]) -> i64 {
     } else {
         -EFAULT
     }
+}
+
+/// `getsockname` and `getpeername` (`peer`) of a Unix socket: its family and no name. Programs ask before they take a
+/// descriptor over: GLib's GSocket (ENOTSOCK made WebKit's processes fail to adopt their IPC socket), Rust's `peer_addr`
+/// (until 26.12.2026 getpeername said yes and wrote nothing: the bridge took the launcher's files channel for no socket,
+/// and no Linux or Windows program had the file window). `None`: another descriptor.
+pub fn name(fd: u64, addr: u64, lenp: u64, peer: bool) -> Option<i64> {
+    match kind_of(fd)? {
+        Kind::Netlink => return None,
+        Kind::Listening | Kind::Unbound if peer => return Some(-ENOTCONN),
+        _ => {}
+    }
+    let Some(room) = user_len(lenp) else { return Some(-EFAULT) };
+    let family = &1u16.to_le_bytes()[..room.min(2)];
+    let written = with(|p| crate::proc::write_user(p.space(), addr, family) && crate::proc::write_user(p.space(), lenp, &2u32.to_le_bytes()));
+    Some(if written == Some(true) { 0 } else { -EFAULT })
 }
 
 /// `getsockopt` on a Unix or netlink socket: `SO_PEERCRED`, and the few integer options programs ask for.

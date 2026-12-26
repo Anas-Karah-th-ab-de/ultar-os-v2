@@ -729,10 +729,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
             None => -88,
         }),
         51 => Res::Val(sys_sockname(a[0], a[1], a[2], false)),
-        // getpeername: the real answer for an internet socket. For every other socket (local
-        // ones) it stays what it always was here – success without an address –, because
-        // call 52 used to stand in the "does nothing" list above and hid this line.
-        52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
+        52 => Res::Val(sys_sockname(a[0], a[1], a[2], true)),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
         54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_only_v6(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_alive(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
@@ -4476,24 +4473,13 @@ fn sys_bind(fd: u64, addr: u64, len: u64) -> i64 {
 }
 
 fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
-    if !peer && crate::rtnl::route_fd(fd).is_some() {
-        put(addr, &crate::rtnl::own_addr());
+    if crate::rtnl::route_fd(fd).is_some() {
+        put(addr, &if peer { crate::rtnl::kernel_addr() } else { crate::rtnl::own_addr() });
         put(lenp, &12u32.to_le_bytes());
         return 0;
     }
-    // a Unix socket: its family and no name (GLib's GSocket asks before it adopts a descriptor;
-    // ENOTSOCK made WebKit's processes fail to adopt their IPC socket)
-    if with(|p| matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)))).unwrap_or(false) {
-        if peer {
-            return 0;
-        }
-        let Some(room) = with(|p| crate::proc::read_user(p.space(), lenp, 4)).flatten() else { return -EFAULT };
-        let room = u32::from_le_bytes([room[0], room[1], room[2], room[3]]) as usize;
-        if room >= 2 {
-            put(addr, &1u16.to_le_bytes());
-        }
-        put(lenp, &2u32.to_le_bytes());
-        return 0;
+    if let Some(r) = crate::uds::name(fd, addr, lenp, peer) {
+        return r;
     }
     let Some(id) = sock_id(fd) else { return -88 };
     let Some((l, r)) = crate::socket::names(id) else { return -EBADF };

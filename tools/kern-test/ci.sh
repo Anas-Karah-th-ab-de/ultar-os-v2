@@ -355,8 +355,9 @@ tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern 
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
 # … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
-# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
-tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
+# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh); a GTK 4
+# program asks for a file and gets the system's window (9.6d)
+tor "APPS-FUNKTION (fremd)" 340 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
   -- env PARTS=fremd MEM=4096 SHOTS=out/apps-funktion-fremd/bild bash tools/kern-test/apps-funktion.sh
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \
