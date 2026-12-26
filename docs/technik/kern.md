@@ -117,6 +117,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`reclock.rs`, seit 25.12.2026; davor gelang jede Anfrage). Je Benutzer höchstens 1024 von jeder Art. Prüfung: `fdtest`.
 - **Signale:** Ein Faden nimmt Signale, die er sperrt, selbst entgegen (`rt_sigtimedwait`, `syscall/sigwait.rs`, seit 25.12.2026). Ein Signal an
   einen Faden, der es sperrt, wartet bei ihm, auch wenn andere Fäden es durchlassen; davor beendete es das ganze Programm. Prüfung: `weckertest`.
+- **Eigene Zeitgeber eines Programms** (`timer_create` und Verwandte, `ptimer.rs`, seit 26.12.2026; davor endete `timeout` aus dem
+  Ubuntu-Bereich sofort mit 125 und startete nichts): bis zu 128 je Prozess, mit Laufzeit oder Uhrzeit, einmal oder wiederholt. Ihr Signal
+  geht an den Prozess oder einen Faden und nennt Zeitgeber, Wort und verpasste Male. Ein Kind und ein mit `execve` gestartetes Programm
+  haben keinen. Zeitgeber für Rechenzeit lehnt der Kern ab (`EINVAL`). Prüfung: `weckertest`.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
 - **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
   Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste

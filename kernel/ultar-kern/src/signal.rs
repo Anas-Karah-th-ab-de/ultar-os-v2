@@ -243,7 +243,11 @@ pub fn deliver(p: &mut Proc, f: &mut TrapFrame) -> Result<bool, i32> {
     let fx_addr = sp;
     sp -= FRAME as u64;
     let frame = (sp & !15) - 8;
-    let b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
+    let mut b = frame_bytes(f, act.restorer, sig, old_mask, (&alt, fault), fx_addr);
+    if let Some(t) = crate::ptimer::taken(p.tgid, p.pid, sig) {
+        t.into_siginfo(&mut b[INFO..]);
+        p.pending |= if t.more { bit(sig) } else { 0 };
+    }
     let sp_ok = {
         let space = p.space();
         proc::write_user(space, fx_addr, &f.fx) && proc::write_user(space, frame, &b)
