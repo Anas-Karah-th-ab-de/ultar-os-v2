@@ -222,6 +222,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
 | Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
+| Platz im Voraus (`fallocate`) auf ext4 und ext3, auch nach hartem Stopp | QEMU/KVM, 26.12.2026 (`platztest`, Tor GROSSDATEI); Gerät offen |
 
 ## Grenzen
 
