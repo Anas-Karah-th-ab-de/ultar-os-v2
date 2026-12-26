@@ -45,6 +45,8 @@ fi
 WORK=$(mktemp -d); trap '"${AS_ROOT[@]}" rm -rf "$WORK"' EXIT
 truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
+# LANG_APP: every language beside Arabic and English is a pack, as in the system's image
+case "${LANG_APP:-en}" in ar | en) ;; *) sh scripts/locale-packs.sh "$WORK/content/usr/share/ultar/locales" >/dev/null ;; esac
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest"
 # a small package of its own: packed <name> <what its entry starts> [program to put at /usr/bin/<name>]
