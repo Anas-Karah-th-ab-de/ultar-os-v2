@@ -1,7 +1,8 @@
 // PLATZTEST - `fallocate` on a file: its blocks get their place at once and are not written (tools/kern-test/ext4-gross.sh)
 //   platztest anlegen <dir> [langsam]  <dir>/platz (150 MiB, more than the kernel holds in memory) gets its place, reads as
 //                                      zeros and takes what is written into it; ends with "PLATZTEST: ANGELEGT". `langsam`:
-//                                      a file system without extents (ext3), where the zeros are written
+//                                      a file system without extents (ext3), where the zeros are written. <dir>/platz-leer gets
+//                                      only its place (80 MiB)
 //   platztest pruefen <dir>            after a hard stop: size, content and zeros; written on and removed, and the room is
 //                                      back; ends with "PLATZTEST: ALLES OK"
 #define _GNU_SOURCE
@@ -21,6 +22,7 @@
 // not whole blocks on purpose: the second piece goes on in a partly filled one
 #define SIZE (150 * MB + 1234)
 #define MORE (10 * MB + 99)
+#define EMPTY (80 * MB)
 #define FAST_MS 2000
 static unsigned char got[4 * 4096], mine[3 * 4096 + 11];
 static int bad;
@@ -109,6 +111,10 @@ static int make(const char *dir, const char *path, int slow) {
   snprintf(small, sizeof small, "%s-klein", path);
   fd = open(small, O_RDWR | O_CREAT | O_TRUNC, 0644);
   line(posix_fallocate(fd, 0, 3 * MB + 5) == 0 && size_of(fd) == 3 * MB + 5 && all(fd, 3 * MB, 5, 0) && close(fd) == 0, "a small one, too");
+  // one that nobody writes into: closed, its extents say so on the disk (ext4-gross.sh looks there)
+  snprintf(small, sizeof small, "%s-leer", path);
+  fd = open(small, O_RDWR | O_CREAT | O_TRUNC, 0644);
+  line(fallocate(fd, 0, 0, EMPTY) == 0 && close(fd) == 0, "one that stays empty");
   if (!bad) printf("PLATZTEST: ANGELEGT\n");
   return bad;
 }
@@ -122,9 +128,13 @@ static int check(const char *dir, const char *path) {
   line(beside(fd) && all(fd, SIZE, 10000, 0) && all(fd, SIZE + MORE - 9, 9, 0), "zeros where nothing was");
   line(put(fd, 60 * MB, sizeof mine) && all(fd, 60 * MB, sizeof mine, 0xa5) && all(fd, 60 * MB + sizeof mine, 4096, 0), "written on");
   line(close(fd) == 0 && unlink(path) == 0, "removed");
+  char other[600];
+  snprintf(other, sizeof other, "%s-leer", path);
+  fd = open(other, O_RDONLY);
+  line(size_of(fd) == EMPTY && all(fd, 0, 16384, 0) && all(fd, 41 * MB, 16384, 0) && all(fd, EMPTY - 16384, 16384, 0), "the empty one reads as zeros");
+  line(close(fd) == 0 && unlink(other) == 0, "removed as well");
   sync();
-  // (the first write after it was opened again gave back what was never written)
-  line(room(dir) >= before, "its room is back");
+  line(room(dir) >= before + EMPTY, "the room of both is back");
   if (!bad) printf("PLATZTEST: ALLES OK\n");
   return bad;
 }

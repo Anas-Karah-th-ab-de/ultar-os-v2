@@ -69,7 +69,7 @@ places() {
   grep -a "PLATZTEST: FAIL\|PLATZTEST: fallocate" "$LOGS/18" || true
   from_disk
   e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fallocate"; tail -12 "$LOGS/fsck"; fail=1; }
-  debugfs -R "ex /platz" "$D" 2>/dev/null | grep -q Uninit || { echo "FAIL  /platz has no extents without content"; debugfs -R "ex /platz" "$D" 2>&1 | head -5; fail=1; }
+  debugfs -R "ex /platz-leer" "$D" 2>/dev/null | grep -q Uninit || { echo "FAIL  /platz-leer has no extents without content"; debugfs -R "ex /platz-leer" "$D" 2>&1 | head -5; fail=1; }
   step 19 "/bin/platztest pruefen /data" "PLATZTEST: ALLES OK" "the file of fallocate after the hard stop"
   from_disk
   e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the file of fallocate was removed"; tail -12 "$LOGS/fsck"; fail=1; }
