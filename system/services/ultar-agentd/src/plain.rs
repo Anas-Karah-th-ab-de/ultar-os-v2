@@ -11,7 +11,8 @@ use serde_json::Value;
 use ultar_bus::messages::doc_actions;
 use ultar_bus::messages::volumes::DriveKind;
 use ultar_bus::{Text, TextArg};
-use ultar_i18n::plain_name;
+use ultar_i18n::sound::key_of;
+use ultar_i18n::{plain_name, Lang, Translator};
 
 fn text(key: &str, args: Vec<String>) -> Text {
     let args = args.into_iter().map(TextArg::Verbatim);
@@ -147,15 +148,21 @@ fn update(told: &str) -> Option<Text> {
     Some(text(key, vec![version]))
 }
 
+/// The volume and the output in use, called as everywhere: by its own name, or by what it is in the
+/// person's language (the model was told in English).
 fn sound(told: &str) -> Option<Text> {
     let (percent, rest) = told.strip_prefix("volume ")?.split_once(", muted ")?;
     let percent: u8 = percent.parse().ok()?;
-    let key = if rest.starts_with("true,") {
-        "agent.tells.sound_muted"
-    } else {
-        "agent.tells.sound"
+    let (muted, output) = rest.split_once(", output ")?;
+    let key = match muted {
+        "true" => "agent.tells.sound_muted",
+        _ => "agent.tells.sound",
     };
-    Some(text(key, vec![percent.to_string()]))
+    let output = match key_of(output, &Translator::new(Lang::En)) {
+        Some(what) => TextArg::Key(what.to_owned()),
+        None => TextArg::name(output),
+    };
+    Some(text(key, vec![percent.to_string()]).with(output))
 }
 
 /// How the device's own storage begins in what `storage` tells the model.
@@ -380,10 +387,14 @@ pub(crate) mod tests {
         let both = "a = Phone (connected); b = PC (not connected, computer); c = TV (connected)";
         assert_eq!(one(both), expect("devices", &["Phone, TV", "PC"]));
         let one = |told| read("sound_status", told);
-        let loud = "volume 55, muted false, output Speakers, true sound";
-        assert_eq!(one(loud), expect("sound", &["55"]));
-        let quiet = "volume 5, muted true, output Speakers";
-        assert_eq!(one(quiet), expect("sound_muted", &["5"]));
+        // (called as everywhere: by its own name, by what it is in the person's language)
+        let loud = "volume 55, muted false, output DisplayPort: VX3218";
+        let screen = expect("sound", &["55", "DisplayPort: VX3218"]);
+        assert_eq!(one(loud), screen);
+        let quiet = "volume 5, muted true, output Headphone socket";
+        let (key, args) = one(quiet);
+        assert_eq!(key, "agent.tells.sound_muted");
+        assert_eq!(args, ["5", "Key(\"sound.headphones\")"]);
         let apps = "files, settings";
         assert_eq!(read("list_apps", apps), expect("apps", &[apps]));
     }
