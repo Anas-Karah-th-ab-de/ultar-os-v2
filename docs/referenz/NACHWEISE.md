@@ -14,7 +14,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Kernel | Fremddaten lösen keinen Kernstopp aus | PARTIAL | `sysfuzz`, `tools/fuzz`, Durchsicht der Pfade; am 25.12.2026 fanden sich noch sechs Wege (behoben) | N-57, N-65 bis N-67, N-69, N-114 |
 | Kernel | Jede `unsafe`-Stelle begründet | PARTIAL | `ultar-check all`; keine Zweitprüfung | – |
 | Speicher | Kein Speicher im Kern schreibbar und ausführbar | PASS | `tools/kern-test/ci.sh` (Prüfung `w+x-seiten 0`) | – |
-| Speicher | Dasselbe für Programme | PARTIAL | `schutztest`; der Code von Bibliotheken unter 64 KiB bleibt noch schreibbar | N-163 |
+| Speicher | Dasselbe für Programme | PARTIAL | `schutztest`; der Code von Bibliotheken unter 64 KiB war bis zum 25.12.2026 schreibbar, die Prüfung dazu (`winetest`) war auf `main` noch nicht grün | N-163 |
 | Speicher | SMEP, SMAP und KPTI erzwungen | PASS | `schutztest`, auch mit KPTI; am Gerät 25.12.2026 (KPTI dort nicht nötig) | – |
 | Speicher | Stapel geschützt | PASS | `panik-test.sh`, `stapeltest`: Kern-, Haupt- und Fadenstapel (25.12.2026); Gerät offen | – |
 | Speicher | Benutzerzeiger geprüft | PASS | `sysfuzz` | – |
@@ -49,7 +49,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Lieferkette | Bitgleiche Bauten | PASS | `tools/ci/reproduzierbar.sh` | – |
 | Wiederherstellung | Rückfall und Rettung getestet | PASS | `ab-test.sh`, `startbild.py` | – |
 | Dokumentation | Bedrohungen, Restrisiken, Nachweise | PARTIAL | SICHERHEIT.md, STAND.md; keine unabhängige Durchsicht | V-14 |
-| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; mit Laborabbildern Installation, Update und Rettung bestanden (24.12.2026), im Lauf am Schreibtisch rote Befunde ([STAND](../STAND.md#lauf-in-der-nacht-zum-26122026)) | N-157 bis N-169 |
+| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; mit Laborabbildern Installation, Update und Rettung bestanden (24.12.2026), im Lauf am Schreibtisch rote Befunde ([STAND](../STAND.md#läufe-in-der-nacht-zum-26122026)) | N-157 bis N-169 |
 
 ## Pflegen
 

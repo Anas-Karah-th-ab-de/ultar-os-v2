@@ -53,7 +53,7 @@ Diese Punkte übergibt der Inhaber persönlich, mit Protokoll und ohne sie in Ch
 
 ## 5. Wie der Code entstanden ist
 
-Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 6 700 Commits (mit PR #238) stammen etwa 6 300 von einem
+Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 7 000 Commits (mit PR #238) stammen gut 6 600 von einem
 KI-Agenten („Claude“), der im Auftrag des Inhabers gearbeitet hat; Vorgaben und Entscheidungen kommen vom Inhaber. Wer das Projekt
 bewertet, sollte daraus drei Dinge ableiten: Die Schutzfähigkeit solcher Teile ist rechtlich zu prüfen, eine unabhängige Durchsicht
 durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen Tests. Auch die Durchsichten vom 25.12.2026 machte dieselbe KI.

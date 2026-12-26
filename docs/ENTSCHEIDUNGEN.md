@@ -57,6 +57,7 @@ und 25.12.2026; „Punkt“ ist die Nummer im [Plan](OFFEN-PLAN.md).
 | A-04 | 3.2 | Schlafzustand des Rechners (S3, S0ix); Schlaf von Apps ohne Fenster | den ersten kann der Kern nicht; der zweite spart am Referenzgerät nur 0,1 von 16 Watt |
 | A-05 | 6.5c | Rechenleistung an andere Geräte verleihen | – |
 | A-06 | 7.24 | Treiber als eigener Prozess: Vorgabe wird eine Klasse erst nach ihrem Gerätelauf, zuerst WLAN, dann Ton | bis die Klasse 24 Stunden am Gerät in Gebrauch war |
+| A-41 | 4.5a, 4.12 | Bildkopie durch die Grafikeinheit und Ton über den Bildschirm | bis beides am Gerät belegt ist; am 26.12.2026 scheiterte es dort, die Ursachen sind behoben |
 
 ### Erst nach 1.0
 

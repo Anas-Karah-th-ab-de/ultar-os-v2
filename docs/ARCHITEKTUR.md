@@ -1,6 +1,6 @@
 # Architektur
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Architekten, technische Prüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Architekten, technische Prüfer
 
 Dieses Dokument zeigt das Ganze. Einzelheiten je Bereich stehen unter [technik/](technik/), Gründe für die Bauweise in
 [ENTSCHEIDUNGEN.md](ENTSCHEIDUNGEN.md).
@@ -74,16 +74,16 @@ sequenceDiagram
 
 ## Größenordnung
 
-Gezählt am 25.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gleichen Aufruf je Ordner.
+Gezählt am 26.12.2026 mit `git ls-files '*.rs' | xargs cat | wc -l` und dem gleichen Aufruf je Ordner.
 
 | Bereich | Zeilen Rust | Testfunktionen |
 |---|---|---|
-| `system/` | 515 000 | 5 130 |
-| `platform/` | 285 000 | 2 200 |
-| `apps/` | 247 000 | 2 360 |
-| `kernel/` | 107 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
-| `drivers/` | 91 000 | 1 160 |
-| `server/`, `tools/`, `external/` | 73 000 | 910 |
+| `system/` | 524 000 | 5 250 |
+| `platform/` | 287 000 | 2 220 |
+| `apps/` | 257 000 | 2 480 |
+| `kernel/` | 110 000 | 100 (dazu Prüfprogramme in C und Läufe in QEMU) |
+| `drivers/` | 93 000 | 1 180 |
+| `server/`, `tools/`, `external/` | 75 000 | 940 |
 
 ## Wichtige Pfade
 

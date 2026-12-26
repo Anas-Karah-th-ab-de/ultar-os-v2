@@ -56,6 +56,9 @@ nachahmen, bedienen oder mitlesen.
   Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
   hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
   Namen, nie ihren Platz in der Liste. `static_checks.py` (Teil `hold`) meldet eine App, die nicht wartet.
+- Öffnet sich ein Fenster unter dem ruhenden Zeiger, erfährt es vom Zeiger vor dem Knopf (`State::meet_pointer`, seit 26.12.2026). Davor
+  ging der erste Klick verloren, wenn die Maus sich nicht bewegt hatte: GTK und Android-Apps verwerfen einen Knopf an einer Fläche, die der
+  Zeiger nie betreten hat (`ultar-compositor/tests/input_routing.rs`).
 - Menüs der Hülle (Beenden, Auswerfen, Papierkorb) folgen ihrer Sache, wenn sich die Liste ändert, und schließen mit ihr. Verlässt eine
   Systemfrage den Bildschirm, nimmt die nächste 500 ms lang keinen Klick an: ein Doppelklick beantwortet nur eine Frage.
 - Geht eine Zeile mit „Auswerfen“ oder „Vergessen“ weg, rückt die nächste unter den Zeiger. Darum behalten die Zeilen ihre Reihenfolge,
@@ -173,7 +176,6 @@ Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so i
 |---|---|
 | Den Bildschirmleser hat am Gerät noch niemand gehört; gemessen ist, dass er spricht und danach schweigt (25.12.2026) | – |
 | Mehrere Bildschirme und die Mitteilung nach dem Absturz einer App liefen nur in QEMU/KVM; am Gerät offen | OFFEN-PLAN 11.12 |
-| Einstellungen › WLAN: Die Liste rutscht unter dem Zeiger, sobald der Suchlauf ein Netz dazutut; ein Klick trifft dann die falsche Zeile (N-167) | – |
 | Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
 
