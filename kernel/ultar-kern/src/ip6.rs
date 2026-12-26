@@ -270,7 +270,7 @@ fn card(src: V6, dst: V6, cards: Cards) -> Option<usize> {
     if addr::has_zone(dst) {
         return addr::zone(dst).filter(|n| cards.has(*n));
     }
-    let not = crate::vpn::tunnel().filter(|_| crate::vpn::server() == Some(Ip::V6(dst)));
+    let not = crate::vpn::tunnel().filter(|_| crate::vpn::around(Ip::V6(dst)));
     let ifs = IFS.lock();
     // (`internet aus`: the routers of this network are no way out)
     let to = |n: usize, i: &Iface| if crate::karten::local(n) { i.running() && i.on_link(dst) } else { i.reaches(dst) };

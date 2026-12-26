@@ -6,6 +6,7 @@
 use std::io::Write;
 use std::net::{IpAddr, Ipv6Addr};
 use std::path::Path;
+use ultar_vpnd::names;
 
 /// Most servers written.
 pub const MAX_SERVERS: usize = 3;
@@ -121,62 +122,18 @@ pub fn write(path: &Path, servers: &[Server]) -> std::io::Result<()> {
 
 /// A DNS question for the A record of `name` (recursion desired) with id `id`.
 pub fn query(name: &str, id: u16) -> Option<Vec<u8>> {
-    let mut q = Vec::with_capacity(32 + name.len());
-    q.extend_from_slice(&id.to_be_bytes());
-    q.extend_from_slice(&[1, 0, 0, 1, 0, 0, 0, 0, 0, 0]);
-    for label in name.trim_end_matches('.').split('.') {
-        if label.is_empty() || label.len() > 63 {
-            return None;
-        }
-        q.push(label.len() as u8);
-        q.extend_from_slice(label.as_bytes());
-    }
-    q.extend_from_slice(&[0, 0, 1, 0, 1]);
-    Some(q)
+    names::query(name, id, names::A)
 }
 
 /// The first A record of an answer to question `id` (`None`: no answer, an error, no A).
 pub fn first_a(reply: &[u8], id: u16) -> Option<std::net::Ipv4Addr> {
-    if reply.len() < 12
-        || reply[..2] != id.to_be_bytes()
-        || reply[2] & 0x80 == 0
-        || reply[3] & 0x0f != 0
-    {
-        return None;
-    }
-    let questions = u16::from_be_bytes([reply[4], reply[5]]);
-    let answers = u16::from_be_bytes([reply[6], reply[7]]);
-    let mut p = 12;
-    let skip_name = |mut p: usize| -> Option<usize> {
-        loop {
-            let l = *reply.get(p)? as usize;
-            if l & 0xc0 == 0xc0 {
-                return Some(p + 2);
-            }
-            if l == 0 {
-                return Some(p + 1);
-            }
-            p += l + 1;
-        }
+    let four = |a: IpAddr| match a {
+        IpAddr::V4(a) => Some(a),
+        IpAddr::V6(_) => None,
     };
-    for _ in 0..questions {
-        p = skip_name(p)? + 4;
-    }
-    for _ in 0..answers {
-        p = skip_name(p)?;
-        let head = reply.get(p..p + 10)?;
-        let (kind, len) = (
-            u16::from_be_bytes([head[0], head[1]]),
-            u16::from_be_bytes([head[8], head[9]]) as usize,
-        );
-        p += 10;
-        let data = reply.get(p..p + len)?;
-        if kind == 1 && len == 4 {
-            return Some(std::net::Ipv4Addr::new(data[0], data[1], data[2], data[3]));
-        }
-        p += len;
-    }
-    None
+    names::answers(reply, id, names::A)
+        .into_iter()
+        .find_map(four)
 }
 
 #[cfg(test)]

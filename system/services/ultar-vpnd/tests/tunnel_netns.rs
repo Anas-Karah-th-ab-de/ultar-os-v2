@@ -1,7 +1,8 @@
 //! Two real WireGuard tunnels of this service (boringtun over TUN) in two
 //! network namespaces joined by a veth pair: one side routes everything
 //! through the tunnel (split default route, server host route through the
-//! old gateway), UDP datagrams cross the tunnel and come back. Needs root
+//! old gateway), UDP datagrams cross the tunnel and come back; so they do
+//! when the server is at another address than at the start. Needs root
 //! and `ip`; without them the test says so and passes.
 
 use std::net::{IpAddr, UdpSocket};
@@ -115,11 +116,21 @@ fn has(routes: &[ultar_hal_netlink::rtnl::Route], dst: &str, p: u8) -> bool {
         .any(|r| r.dst == dst.parse::<IpAddr>().unwrap() && r.prefix == p)
 }
 
-/// Side A: full tunnel, datagrams to B's echo; (echoed, stats, server route left).
-fn client(ns: String, c: TunnelConf) -> (bool, Stats, bool) {
+/// Side A: full tunnel, datagrams to B's echo; (echoed, stats, server route left). `moves`: where the
+/// server is after the tunnel has waited in vain at the address of the file.
+fn client(ns: String, c: TunnelConf, moves: Option<&str>) -> (bool, Stats, bool) {
     enter(&ns);
-    let t = Tunnel::start(std::path::Path::new("/"), &c, 1).unwrap();
+    let mut t = Tunnel::start(std::path::Path::new("/"), &c, 1).unwrap();
     let mut rtnl = Rtnl::open().unwrap();
+    if let Some(to) = moves {
+        std::thread::sleep(Duration::from_millis(1500));
+        let s = t.stats();
+        let waits = s.handshake_age.is_none() && s.silent > Some(Duration::from_secs(1));
+        assert!(waits, "{s:?}");
+        t.move_to(to.parse().unwrap());
+        let gone = has(&rtnl.routes(false).unwrap(), &c.endpoint.host, 32);
+        assert!(!gone, "no way of its own to the old address any more");
+    }
     let routes = rtnl.routes(false).unwrap();
     assert!(
         has(&routes, "0.0.0.0", 1) && has(&routes, "128.0.0.0", 1),
@@ -139,6 +150,8 @@ fn client(ns: String, c: TunnelConf) -> (bool, Stats, bool) {
     }
     std::thread::sleep(Duration::from_millis(600));
     let stats = t.stats();
+    assert_eq!(stats.server, "10.78.0.2:51820".parse().ok());
+    assert_eq!(stats.silent, None, "it answers");
     drop(t);
     (
         echoed,
@@ -149,6 +162,16 @@ fn client(ns: String, c: TunnelConf) -> (bool, Stats, bool) {
 
 #[test]
 fn two_peers_talk_through_the_tunnel() {
+    talk(0, "10.78.0.2", None);
+}
+
+#[test]
+fn a_server_that_moved_is_followed() {
+    talk(1, "10.78.0.9", Some("10.78.0.2:51820"));
+}
+
+/// The server is at 10.78.0.2, the file of the client says `at`.
+fn talk(number: u32, at: &str, moves: Option<&'static str>) {
     let root = ultar_service::effective_uid() == 0;
     let have_ip = Command::new("ip")
         .arg("-V")
@@ -159,14 +182,14 @@ fn two_peers_talk_through_the_tunnel() {
         eprintln!("skipped: needs root, ip and /dev/net/tun");
         return;
     }
-    let (_lab, a, b) = lab(std::process::id() % 100_000);
+    let (_lab, a, b) = lab(std::process::id() % 100_000 * 2 + number);
     let (sa, sb) = ([0x11u8; 32], [0x22u8; 32]);
     let ca = conf(
         sa,
         sb,
         "10.9.0.1",
         ("0.0.0.0", 0),
-        "10.78.0.2",
+        at,
         51820,
         51821,
     );
@@ -183,7 +206,9 @@ fn two_peers_talk_through_the_tunnel() {
     let (ready_b, b_ready) = channel::<()>();
     let side_b = std::thread::spawn(move || server(b, cb, ready_b, stopped_b));
     b_ready.recv().unwrap();
-    let (echoed, stats, host_left) = std::thread::spawn(move || client(a, ca)).join().unwrap();
+    let (echoed, stats, host_left) = std::thread::spawn(move || client(a, ca, moves))
+        .join()
+        .unwrap();
     stop_b.send(()).unwrap();
     side_b.join().unwrap();
     assert!(echoed, "datagram crossed the tunnel and came back");

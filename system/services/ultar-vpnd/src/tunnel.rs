@@ -34,6 +34,8 @@ pub const DEFAULT_MTU: u16 = 1420;
 const TIMER: Duration = Duration::from_millis(250);
 /// Largest packet.
 const BUF: usize = 65_536;
+/// First byte of the packet that asks the server for new keys: it answers this one at once, if it is there.
+const HANDSHAKE: u8 = 1;
 
 /// Why a tunnel could not start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +82,10 @@ pub struct Stats {
     pub rx: u64,
     /// Bytes sent.
     pub tx: u64,
+    /// How long the server has left a handshake without an answer.
+    pub silent: Option<Duration>,
+    /// Where it is, as far as is known.
+    pub server: Option<SocketAddr>,
 }
 
 /// A running tunnel; stopped (interface removed) when dropped.
@@ -91,6 +97,8 @@ pub struct Tunnel {
     server_route: Option<Route>,
     /// It carries IPv6.
     six: Arc<AtomicBool>,
+    /// The server has another address now.
+    moved: Arc<Mutex<Option<SocketAddr>>>,
 }
 
 /// `ip` lies in `net`.
@@ -215,6 +223,18 @@ fn own_end(server: &SocketAddr, port: u16) -> SocketAddr {
     }
 }
 
+/// The protocol's state for the tunnel of `conf`.
+fn protocol(conf: &TunnelConf, index: u32) -> Tunn {
+    Tunn::new(
+        StaticSecret::from(conf.private_key.0),
+        PublicKey::from(conf.peer_key),
+        conf.preshared.as_ref().map(|k| k.0),
+        conf.keepalive,
+        index,
+        None,
+    )
+}
+
 impl Tunnel {
     /// Starts the tunnel of `conf` with the TUN device below `root`.
     pub fn start(root: &Path, conf: &TunnelConf, index: u32) -> Result<Tunnel, TunnelError> {
@@ -238,22 +258,15 @@ impl Tunnel {
         };
         let six = kernel.as_ref().is_none_or(Kernel::carries_ipv6);
         let six = Arc::new(AtomicBool::new(six));
-        let tunn = Tunn::new(
-            StaticSecret::from(conf.private_key.0),
-            PublicKey::from(conf.peer_key),
-            conf.preshared.as_ref().map(|k| k.0),
-            conf.keepalive,
-            index,
-            None,
-        );
         let (wake, wake_rx) = UnixStream::pair().map_err(io)?;
         wake_rx.set_nonblocking(true).map_err(io)?;
         let stop = Arc::new(AtomicBool::new(false));
         let stats = Arc::new(Mutex::new(Stats::default()));
+        let moved = Arc::new(Mutex::new(None));
         let mut engine = Engine {
             tun,
             udp,
-            tunn,
+            tunn: protocol(conf, index),
             peer: server,
             allowed: conf.allowed.clone(),
             kernel,
@@ -261,6 +274,8 @@ impl Tunnel {
             stop: stop.clone(),
             stats: stats.clone(),
             six: six.clone(),
+            moved: moved.clone(),
+            asked: None,
         };
         let thread = std::thread::Builder::new()
             .name("wireguard".into())
@@ -273,7 +288,26 @@ impl Tunnel {
             thread: Some(thread),
             server_route,
             six,
+            moved,
         })
+    }
+
+    /// The server's name says it is at `to` now (an address of the same family): the tunnel goes on there.
+    pub fn move_to(&mut self, to: SocketAddr) {
+        if let (Some(old), Ok(mut rtnl)) = (self.server_route, Rtnl::open()) {
+            let new = Route {
+                dst: to.ip(),
+                ..old
+            };
+            if rtnl.add_route(&new).is_ok() {
+                let _ = rtnl.del_route(&old);
+                self.server_route = Some(new);
+            }
+        }
+        if let Ok(mut m) = self.moved.lock() {
+            *m = Some(to);
+        }
+        let _ = std::io::Write::write(&mut self.wake, &[1]);
     }
 
     /// Whether it carries IPv6 now.
@@ -311,25 +345,54 @@ struct Engine {
     stop: Arc<AtomicBool>,
     stats: Arc<Mutex<Stats>>,
     six: Arc<AtomicBool>,
+    moved: Arc<Mutex<Option<SocketAddr>>>,
+    /// The first handshake without an answer.
+    asked: Option<Instant>,
 }
 
 impl Engine {
+    /// Sends `p` to the server.
+    fn say(&mut self, p: &[u8]) {
+        if p.first() == Some(&HANDSHAKE) {
+            self.asked.get_or_insert_with(Instant::now);
+        }
+        let _ = self.udp.send_to(p, self.peer);
+    }
+
+    /// Asks the server for keys; `anew`: also while an earlier question is open.
+    fn begin(&mut self, b: &mut [u8], anew: bool) {
+        if let TunnResult::WriteToNetwork(p) = self.tunn.format_handshake_initiation(b, anew) {
+            self.say(p);
+        }
+    }
+
+    /// Goes on with the server at its new address, when it has one.
+    fn follow(&mut self, b: &mut [u8]) {
+        let to = self.moved.lock().ok().and_then(|mut m| m.take());
+        let Some(to) = to.filter(|t| *t != self.peer) else {
+            return;
+        };
+        if let Some(k) = &self.kernel {
+            let _ = k.server(&to);
+        }
+        (self.peer, self.asked) = (to, None);
+        self.begin(b, true);
+    }
+
     fn run(&mut self) {
         let mut a = vec![0u8; BUF];
         let mut b = vec![0u8; BUF + 64];
-        if let TunnResult::WriteToNetwork(p) = self.tunn.format_handshake_initiation(&mut b, false)
-        {
-            let _ = self.udp.send_to(p, self.peer);
-        }
+        self.begin(&mut b, false);
         let mut timer = Instant::now();
         while !self.stop.load(Ordering::SeqCst) {
             self.wait();
+            self.follow(&mut b);
             self.outgoing(&mut a, &mut b);
             self.incoming(&mut a, &mut b);
             if timer.elapsed() >= TIMER {
                 timer = Instant::now();
                 if let TunnResult::WriteToNetwork(p) = self.tunn.update_timers(&mut b) {
-                    let _ = self.udp.send_to(p, self.peer);
+                    self.say(p);
                 }
                 if let Some(k) = &mut self.kernel {
                     let _ = k.look_again(&self.peer);
@@ -341,6 +404,8 @@ impl Engine {
                         handshake_age: age,
                         rx: rx as u64,
                         tx: tx as u64,
+                        silent: self.asked.map(|at| at.elapsed()),
+                        server: Some(self.peer),
                     };
                 }
             }
@@ -368,7 +433,7 @@ impl Engine {
                 return;
             };
             if let TunnResult::WriteToNetwork(p) = self.tunn.encapsulate(&a[..n], b) {
-                let _ = self.udp.send_to(p, self.peer);
+                self.say(p);
             }
         }
     }
@@ -382,8 +447,12 @@ impl Engine {
             loop {
                 let data: &[u8] = if first { &a[..n] } else { &[] };
                 let src = first.then_some(from.ip());
+                let result = self.tunn.decapsulate(src, data, b);
+                if first && !matches!(result, TunnResult::Err(_)) {
+                    self.asked = None; // (only the server has the keys for such a packet)
+                }
                 first = false;
-                match self.tunn.decapsulate(src, data, b) {
+                match result {
                     TunnResult::WriteToNetwork(p) => {
                         let _ = self.udp.send_to(p, from);
                     }

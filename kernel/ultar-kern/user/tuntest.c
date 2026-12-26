@@ -172,6 +172,28 @@ static void carries(int tun) {
     close(l);
 }
 
+// the service looks for its server's name again while the lock holds: this one question may leave, and nobody else's
+static void one_question(int tun) {
+    unsigned char p[2000];
+    char line[60];
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in me = in4("0.0.0.0", 0), near = in4("10.0.2.3", 53), far = in4("9.9.9.9", 53);
+    socklen_t len = sizeof me;
+    int r = bind(s, (void *)&me, sizeof me) || getsockname(s, (void *)&me, &len) ? errno : 0, port = ntohs(me.sin_port);
+#define ASK(a) (sendto(s, "x", 1, 0, (void *)&a, sizeof a) == 1 ? 0 : errno)
+    CHECK(r == 0 && port && ASK(near) == ENETUNREACH, "the service may ask no more than others (port %d, %s)", port, err(r));
+    snprintf(line, sizeof line, "frage 10.0.2.3 %d", port);
+    CHECK(!lock(line) && (r = ASK(near)) == 0, "unless it said so: its question leaves (%s)", err(r));
+    r = send_to("10.0.2.3", 53);
+    CHECK(r == ENETUNREACH, "another program's does not (%s)", err(r));
+    snprintf(line, sizeof line, "frage 9.9.9.9 %d", port);
+    CHECK(!lock(line) && (r = ASK(far)) == 0 && next(tun, p, "9.9.9.9", 500) == 0, "one to a public server goes around the tunnel (%s)", err(r));
+    CHECK(ASK(near) == ENETUNREACH && send_to("9.9.9.9", 53) == ENETUNREACH, "one server, one port");
+    CHECK(!lock("frage aus") && ASK(near) == ENETUNREACH, "and no more when it is over");
+    CHECK(ASK(far) == 0 && next(tun, p, "9.9.9.9", 3000) == 29, "to a public server into the tunnel again");
+    close(s);
+}
+
 static void locked(int tun) {
     unsigned char p[2000];
     int early = -1;
@@ -192,6 +214,7 @@ static void locked(int tun) {
     CHECK(send_to("9.9.9.9", 53) == 0 && next(tun, p, "9.9.9.9", 3000) == 29, "a question to a public server goes into the tunnel");
     r = send_to("10.0.2.3", 53);
     CHECK(r == ENETUNREACH, "none to the name server of the network (%s)", err(r));
+    one_question(tun);
     int s = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in a = in4(SERVER, 51820), me = {0};
     r = sendto(s, "x", 1, 0, (void *)&a, sizeof a) == 1 ? 0 : errno;
@@ -494,7 +517,7 @@ int main(int argc, char **argv) {
     CHECK(r == 0, "a tunnel (%s)", err(r));
     r = tunnel(&second);
     CHECK(r == EBUSY, "only one (%s)", err(r));
-    CHECK(lock("nur 1.2.3") == EINVAL && lock("nur 127.0.0.1 5") == EINVAL, "nonsense is refused");
+    CHECK(lock("nur 1.2.3") == EINVAL && lock("nur 127.0.0.1 5") == EINVAL && lock("frage 10.0.2.3") == EINVAL, "nonsense is refused");
     CHECK(put("/sys/class/net/eth0/ultar_ipv4", "mtu 1400") == EINVAL, "the MTU of a card stays");
     CHECK(!iface("mtu 1420") && !iface("static " SELF "/24"), "address and MTU");
     usleep(400000);

@@ -97,7 +97,7 @@ fn allowed(n: usize, proto: u8, to: V4, port: u16) -> bool {
     let dev = Device { dns: [[0; 4]; 2], ..crate::socket::device() };
     let guest = NetView { ns: u64::MAX, guard };
     let another = crate::dhcp::configs().iter().any(|c| karten::guests(c.0) && crate::net::same_net(c.1, to));
-    !another && guest.may_reach(Ip::V4(to), port, &dev).is_ok() && crate::firewall::ausgehend_erlaubt(proto, Ip::V4(to), port) && crate::vpn::allows(proto, Ip::V4(to), port)
+    !another && guest.may_reach(Ip::V4(to), port, &dev).is_ok() && crate::firewall::ausgehend_erlaubt(proto, Ip::V4(to), port) && crate::vpn::allows(proto, Ip::V4(to), port, 0)
 }
 
 /// The packet `p` of a guest behind card `n` (this device is `mine` there) goes out translated.

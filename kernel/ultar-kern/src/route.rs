@@ -97,7 +97,7 @@ fn hop(r: Route, dst: [u8; 4]) -> Option<Hop> {
 fn table_for(dst: [u8; 4], cards: Cards) -> Vec<Route> {
     let mut t = table();
     t.retain(|r| cards.has(r.nic));
-    if crate::vpn::server() == Some(ultar_firewall::Ip::V4(dst)) {
+    if crate::vpn::around(ultar_firewall::Ip::V4(dst)) {
         t.retain(|r| Some(r.nic) != crate::vpn::tunnel());
     }
     t

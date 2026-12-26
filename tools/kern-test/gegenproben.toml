@@ -807,6 +807,22 @@ neu = 'self.lock(["aus", word, names, &at.ip().to_string()][0])'
 rot = 'FEHLER'
 
 [[probe]]
+tor = ["VPN-E2E"]
+fehler = "the VPN looks for the address of its server only when it is switched on"
+datei = "system/services/ultar-vpnd/src/service.rs"
+alt = 'const SILENT: Duration = Duration::from_secs(20);'
+neu = 'const SILENT: Duration = Duration::from_secs(20_000);'
+rot = 'FEHLER the server moved'
+
+[[probe]]
+tor = ["VPN-SPERRE"]
+fehler = "while the VPN service asks for its server's name every program may ask that name server"
+datei = "drivers/kernel/firewall/src/vpn.rs"
+alt = 'self.frage == Some((an, von))'
+neu = 'self.frage.is_some_and(|f| f.0 == an && von != 0)'
+rot = "FEHLER another program's does not"
+
+[[probe]]
 tor = ["TCP-VERLUST"]
 fehler = "the kernel does not offer selective acknowledgements"
 datei = "drivers/kernel/tcp/src/options.rs"

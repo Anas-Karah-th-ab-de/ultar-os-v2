@@ -298,7 +298,7 @@ tor VERBUND-ZWEI 130 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash t
 # IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN and its lock (8.5)
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
 tor VPN-SPERRE 48 braucht=kern -- bash tools/kern-test/vpn-sperre.sh
-tor VPN-E2E 34 braucht=kern,programme -- bash tools/kern-test/vpn-e2e.sh
+tor VPN-E2E 95 braucht=kern,programme -- bash tools/kern-test/vpn-e2e.sh
 # TCP over a way that loses segments, against Linux' TCP: SACK, timestamps, what is sent again (8.3). As root: the network
 # namespace of an ordinary user has no rights where AppArmor restricts them (Ubuntu 24.04 and later, the runners)
 tor TCP-VERLUST 150 root werkzeug=unshare,ip braucht=kern -- als_root env IMG="${IMG:-}" bash tools/kern-test/tcp-verlust.sh

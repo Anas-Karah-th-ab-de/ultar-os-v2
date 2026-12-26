@@ -4,12 +4,15 @@
 //! kept across restarts.
 
 use crate::conf::{self, TunnelConf};
+use crate::names;
 use crate::tunnel::{Tunnel, TunnelError};
 use crate::ultar;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::time::{Duration, Instant};
 use ultar_bus::messages::vpn::{
     Import, ImportOutcome, ImportReply, RemoveVpn, SetVpn, VpnOutcome, VpnProfile, VpnReply,
     VpnState, VpnStatus, VpnUnavailable, MAX_NAME, MAX_PROFILES, SERVICE,
@@ -27,6 +30,11 @@ pub const UP_WITHIN: Duration = Duration::from_secs(180);
 /// Ticks between two attempts to start a wanted tunnel whose server's name was not found (no
 /// network yet, as at the start of the device).
 const RETRY_TICKS: u32 = 5;
+/// A server that has left a handshake without an answer for so long may have another address by now (it
+/// is asked every five seconds) …
+const SILENT: Duration = Duration::from_secs(20);
+/// … and its name is asked for this often until it answers.
+const LOOK_EVERY: Duration = Duration::from_secs(30);
 
 /// What is kept across restarts.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Eq, Debug)]
@@ -50,6 +58,9 @@ pub struct VpnService {
     retry: Option<u32>,
     index: u32,
     last: Option<VpnState>,
+    /// where the server is now: the answer comes here
+    look: Option<Receiver<Vec<SocketAddr>>>,
+    looked: Option<Instant>,
 }
 
 /// The wish as it was kept. A file that is there but cannot be read says nothing about what the
@@ -104,6 +115,8 @@ impl VpnService {
             retry: None,
             index: std::process::id(),
             last: None,
+            look: None,
+            looked: None,
         }
     }
 
@@ -259,6 +272,44 @@ impl VpnService {
         }
     }
 
+    /// The server does not answer: has its name another address by now? Asked on a thread, a name
+    /// server may take its time; the answer counts at one of the next calls.
+    pub fn look_again(&mut self) {
+        match self.look.as_ref().map(Receiver::try_recv) {
+            Some(Err(TryRecvError::Empty)) => return,
+            Some(Ok(list)) => self.found(&list),
+            Some(Err(TryRecvError::Disconnected)) | None => {}
+        }
+        self.look = None;
+        let conf = self.active.as_ref().and_then(|n| self.profiles.get(n));
+        let (Some(t), Some(conf)) = (&self.tunnel, conf) else {
+            return;
+        };
+        let stats = t.stats();
+        let early = self.looked.is_some_and(|at| at.elapsed() < LOOK_EVERY);
+        let named = conf.endpoint.host.parse::<IpAddr>().is_err();
+        if early || !named || stats.silent.is_none_or(|s| s < SILENT) {
+            return;
+        }
+        self.looked = Some(Instant::now());
+        let (root, at) = (self.root.clone(), conf.endpoint.clone());
+        let v6 = stats.server.is_some_and(|s| s.is_ipv6());
+        let (tell, heard) = channel();
+        let looking = std::thread::Builder::new().name("vpn-name".into());
+        let begun = looking.spawn(move || drop(tell.send(names::look_up(&root, &at, v6))));
+        self.look = begun.is_ok().then_some(heard);
+    }
+
+    /// The server's name has these addresses: if none is the one in use, the tunnel goes on at the first.
+    fn found(&mut self, list: &[SocketAddr]) {
+        if let (Some(t), Some(first)) = (&mut self.tunnel, list.first()) {
+            let stats = t.stats();
+            if stats.silent.is_some() && stats.server.is_some_and(|s| !list.contains(&s)) {
+                t.move_to(*first);
+            }
+        }
+    }
+
     /// Deletes a tunnel (switched off first).
     pub fn remove(&mut self, name: &str) -> VpnOutcome {
         if !self.profiles.contains_key(name) {
@@ -349,6 +400,7 @@ impl Service for VpnService {
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         self.try_again();
+        self.look_again();
         self.publish(bus);
     }
 }

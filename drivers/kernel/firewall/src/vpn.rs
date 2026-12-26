@@ -10,6 +10,10 @@
 //! | `weg <ip> <port>` | keine Sperre; Pakete zum VPN-Server gehen nie in den Tunnel |
 //! | `dns` | Sperre; nur Namensfragen dürfen hinaus (der Name des Servers wird gerade aufgelöst) |
 //! | `nur <ip> <port> [namen]` | Sperre; nur der Tunnel und die Pakete zum VPN-Server (UDP) dürfen hinaus |
+//! | `frage <ip> <port>`, `frage aus` | sonst bleibt alles, wie es ist; dazu darf dieser eine eigene Port (UDP) den Namensserver `<ip>` fragen |
+//!
+//! `frage` ist für den Dienst selbst: Antwortet der VPN-Server nicht mehr, sucht er dessen Namen neu. Mit `dns` ginge dabei
+//! jede Namensfrage des Geräts am Tunnel vorbei. Jeder andere Befehl beendet sie.
 //!
 //! Das eigene Netz (Drucker, andere Geräte) bleibt unter beiden Sperren erreichbar, wie bei einem Tunnel ohne
 //! Sperre auch – aber **keine Namensfrage** dorthin: sie nennt dem Router, wohin der Mensch geht. Nur mit
@@ -61,6 +65,8 @@ pub struct Vpn {
     server: Option<(Ip, u16)>,
     /// Namensfragen ins eigene Netz sind erlaubt
     namen: bool,
+    /// Namensserver und eigener Port der einen Frage, die dazu hinaus darf
+    frage: Option<(Ip, u16)>,
 }
 
 /// Ob ein VPN-Server diese Adresse haben kann: eine einzelne Maschine, nicht das Gerät selbst und
@@ -77,11 +83,21 @@ fn ziel(ip: &Ip) -> bool {
 
 impl Vpn {
     /// Keine Sperre.
-    pub const AUS: Vpn = Vpn { stufe: Stufe::Aus, server: None, namen: false };
+    pub const AUS: Vpn = Vpn { stufe: Stufe::Aus, server: None, namen: false, frage: None };
     /// Alles zu, bis der Netzdienst spricht.
-    pub const START: Vpn = Vpn { stufe: Stufe::Start, server: None, namen: false };
+    pub const START: Vpn = Vpn { stufe: Stufe::Start, server: None, namen: false, frage: None };
 
-    /// Liest einen Befehl. Bei `Err` gilt weiter, was galt.
+    /// Der Stand nach dem Befehl `zeile`. Bei `Err` gilt weiter, was galt.
+    pub fn nach(&self, zeile: &str) -> Result<Vpn, Fehler> {
+        match zeile.trim().strip_prefix("frage ").map(str::trim) {
+            Some("aus") => Ok(Vpn { frage: None, ..*self }),
+            // (Adresse und Port wie die eines Servers)
+            Some(wer) => Ok(Vpn { frage: Vpn::lesen(&format!("weg {wer}"))?.server, ..*self }),
+            None => Vpn::lesen(zeile),
+        }
+    }
+
+    /// Liest einen Befehl, der alles festlegt. Bei `Err` gilt weiter, was galt.
     pub fn lesen(zeile: &str) -> Result<Vpn, Fehler> {
         let w: Vec<&str> = zeile.split_whitespace().collect();
         let server = |ip: &str, port: &str| {
@@ -97,7 +113,7 @@ impl Vpn {
             ["nur", ip, port] | ["nur", ip, port, "namen"] => (Stufe::Nur, server(ip, port)?),
             _ => return Err(Fehler::Unbekannt),
         };
-        Ok(Vpn { stufe, server, namen: w.len() == 4 })
+        Ok(Vpn { stufe, server, namen: w.len() == 4, frage: None })
     }
 
     /// Ob es etwas zu prüfen gibt.
@@ -105,17 +121,28 @@ impl Vpn {
         self.stufe != Stufe::Aus
     }
 
-    /// Die Adresse des VPN-Servers: Pakete an sie gehen nie in den Tunnel.
+    /// Die Adresse des VPN-Servers.
     pub fn server(&self) -> Option<Ip> {
         self.server.map(|s| s.0)
     }
 
-    /// Darf ein Paket hinaus? (Die Loopback fragt nicht.)
-    pub fn erlaubt(&self, weg: Weg, proto: u8, an: Ip, port: u16) -> bool {
+    /// Ob es Adressen gibt, zu denen kein Weg durch den Tunnel führt.
+    pub fn umwege(&self) -> bool {
+        self.server.is_some() || self.frage.is_some()
+    }
+
+    /// Ob Pakete an `ip` nie in den Tunnel gehen: an seinen Server, und an den Namensserver, der nach ihm gefragt wird.
+    pub fn vorbei(&self, ip: Ip) -> bool {
+        [self.server, self.frage].into_iter().flatten().any(|(a, _)| a == ip)
+    }
+
+    /// Darf ein Paket hinaus? `von`: der eigene Port, wo es einen gibt. (Die Loopback fragt nicht.)
+    pub fn erlaubt(&self, weg: Weg, proto: u8, (an, port): (Ip, u16), von: u16) -> bool {
         let name = NAMEN.contains(&port);
         match (self.stufe, weg) {
             (Stufe::Aus, _) | (_, Weg::Tunnel) => true,
             _ if proto == UDP && self.server == Some((an, port)) => true,
+            _ if proto == UDP && port == NAMEN[0] && self.frage == Some((an, von)) => true,
             (Stufe::Dns, _) if name => true,
             (_, Weg::Nah) => !name || self.namen,
             (_, Weg::Fern) => false,

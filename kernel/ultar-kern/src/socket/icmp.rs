@@ -66,7 +66,7 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<Ip>, view: NetView) -> Res
     if !crate::firewall::ausgehend_erlaubt(crate::firewall::ICMP, ip, 0) {
         return Err(-super::EPERM);
     }
-    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0) || !s.has_way(ip, 0) {
+    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0, 0) || !s.has_way(ip, 0) {
         return Err(-super::ENETUNREACH);
     }
     let mut m = Vec::new();

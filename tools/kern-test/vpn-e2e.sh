@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The VPN service on the Ultar kernel against a real WireGuard far side on the host (OFFEN-PLAN 8.5): handshake, a full
-# tunnel, the lock, a crash of the service, switching off. No root: the far side is a UDP port behind QEMU's user
-# network. IMG=<esp image> (else scripts/build-kern.sh builds one). Verdict line: "VPN-E2E: ALLES OK".
+# tunnel, the lock, a crash of the service, switching off; a server whose name gets another address. No root: the far side
+# is a UDP port behind QEMU's user network. IMG=<esp image> (else scripts/build-kern.sh builds one). Verdict line: "VPN-E2E: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"

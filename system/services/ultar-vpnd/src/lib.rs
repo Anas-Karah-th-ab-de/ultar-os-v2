@@ -14,7 +14,7 @@
 //! service writes them first into `resolv.conf`.
 //!
 //! On the Ultar kernel the interface is set up through its own files, and a
-//! full tunnel locks every way around it ([`ultar`]).
+//! full tunnel locks every way around it ([`ultar`]). A server that moved is found again ([`names`]).
 //!
 //! Where the kernel has no TUN device `vpn.state` says `available: false, unavailable: NoTun` and every call answers
 //! `Unavailable`.
@@ -23,6 +23,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 pub mod conf;
+pub mod names;
 pub mod service;
 pub mod tunnel;
 pub mod ultar;

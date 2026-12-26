@@ -42,12 +42,9 @@ pub fn set_tunnel(nic: Option<usize>) {
     TUNNEL.store(nic.unwrap_or(usize::MAX), Ordering::Relaxed);
 }
 
-/// Address of the VPN server: no way to it leads through the tunnel.
-pub fn server() -> Option<Ip> {
-    if !SERVER.load(Ordering::Relaxed) {
-        return None;
-    }
-    STATE.lock().server()
+/// Whether no way to `ip` leads through the tunnel: its server, and the name server its service asks for that one.
+pub fn around(ip: Ip) -> bool {
+    SERVER.load(Ordering::Relaxed) && STATE.lock().vorbei(ip)
 }
 
 /// Firmware phase of the start, before anything can send: the lock was on when the device went off,
@@ -88,10 +85,13 @@ fn keep(on: bool) {
 
 /// A write to `/sys/kernel/ultar/vpn`.
 pub fn control(line: &str) -> Result<(), ()> {
-    let new = Vpn::lesen(line).map_err(|_| ())?;
-    let old = core::mem::replace(&mut *STATE.lock(), new);
+    let (old, new) = {
+        let mut s = STATE.lock();
+        let new = s.nach(line).map_err(|_| ())?;
+        (core::mem::replace(&mut *s, new), new)
+    };
     LOCKED.store(new.sperrt(), Ordering::Relaxed);
-    SERVER.store(new.server().is_some(), Ordering::Relaxed);
+    SERVER.store(new.umwege(), Ordering::Relaxed);
     keep(new.sperrt());
     if old.sperrt() != new.sperrt() {
         // (no address: where the person's VPN is, is theirs)
@@ -126,17 +126,17 @@ fn way(from: Option<Ip>, ip: Ip) -> Weg {
     }
 }
 
-/// May a new packet of `proto` go to `ip`:`port`?
-pub fn allows(proto: u8, ip: Ip, port: u16) -> bool {
-    check(proto, None, ip, port)
+/// May a new packet of `proto` go to `ip`:`port`? `own`: the port it leaves from (0: none, or not known).
+pub fn allows(proto: u8, ip: Ip, port: u16, own: u16) -> bool {
+    check(proto, None, (ip, port), own)
 }
 
-fn check(proto: u8, from: Option<Ip>, ip: Ip, port: u16) -> bool {
+fn check(proto: u8, from: Option<Ip>, (ip, port): (Ip, u16), own: u16) -> bool {
     if !LOCKED.load(Ordering::Relaxed) || ip.is_loopback() || crate::socket::own(ip) {
         return true;
     }
     let way = way(from, ip);
-    let yes = STATE.lock().erlaubt(way, proto, ip, port);
+    let yes = STATE.lock().erlaubt(way, proto, (ip, port), own);
     if !yes {
         HELD.fetch_add(1, Ordering::Relaxed);
     }
@@ -150,10 +150,10 @@ pub fn allows_packet(to: Ip, p: &[u8]) -> bool {
     }
     let (proto, ports) = if to.is_v6() { (p.get(6), 40) } else { (p.get(9), 20) };
     let proto = proto.copied().unwrap_or(0);
-    let port = match (proto, crate::le::arr::<2>(p, ports + 2)) {
+    let port = |at: usize| match (proto, crate::le::arr::<2>(p, at)) {
         (6 | 17, Some(b)) => u16::from_be_bytes(b),
         _ => 0,
     };
     let from = if to.is_v6() { crate::le::arr(p, 8).map(Ip::V6) } else { crate::le::arr(p, 12).map(Ip::V4) };
-    check(proto, from, to, port)
+    check(proto, from, (to, port(ports + 2)), port(ports))
 }

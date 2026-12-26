@@ -8,6 +8,8 @@ use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
 use std::net::UdpSocket;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::vpn::{ImportOutcome, VpnOutcome, VpnStatus};
 use ultar_vpnd::ultar::control;
@@ -18,6 +20,12 @@ const CLIENT: [u8; 32] = [0x22; 32];
 /// Somewhere in the internet: only the tunnel can bring an answer from there.
 const FAR: &str = "93.184.216.34:7";
 const FAR6: &str = "[2606:4700::1111]:7";
+/// The device in QEMU's network, its router (behind it the other side) and an address nobody has.
+const OWN: &str = "10.0.2.15";
+const ROUTER: &str = "10.0.2.2";
+const NOBODY: u8 = 77;
+/// The name server of the network: not the device itself, so a question to it has to get past the lock.
+const NAMES: &str = "10.0.2.3:53";
 
 fn public(secret: [u8; 32]) -> [u8; 32] {
     PublicKey::from(&StaticSecret::from(secret)).to_bytes()
@@ -156,6 +164,78 @@ fn conf(ip: &str, port: &str) -> String {
     )
 }
 
+/// A name server on this device: every name has the address 10.0.2.`last`.
+fn name_server(last: Arc<AtomicU8>) -> std::io::Result<()> {
+    let udp = UdpSocket::bind("0.0.0.0:53")?;
+    std::thread::spawn(move || {
+        let mut b = [0u8; 600];
+        while let Ok((n, from)) = udp.recv_from(&mut b[..512]) {
+            // (an IPv6 address: none; the question ends with its kind and class)
+            let four = n > 16 && b[n - 4..n - 2] == [0, 1];
+            let mut a = b[..n].to_vec();
+            (a[2], a[3], a[7]) = (0x81, 0x80, u8::from(four));
+            if four {
+                a.extend([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 5, 0, 4, 10, 0, 2]);
+                a.push(last.load(Ordering::Relaxed));
+            }
+            let _ = udp.send_to(&a, from);
+        }
+    });
+    Ok(())
+}
+
+/// The server's name gets another address while the tunnel is on: it is found again, and nobody's
+/// question for a name gets around the tunnel meanwhile.
+fn moved(c: &mut Checks, port: &str) {
+    let last = Arc::new(AtomicU8::new(NOBODY));
+    let ready = name_server(last.clone()).and_then(|()| {
+        std::fs::create_dir_all("/etc")?;
+        std::fs::write("/etc/resolv.conf", format!("nameserver {OWN}\n"))?;
+        let network = format!("static {OWN}/24 {ROUTER} {OWN}");
+        std::fs::write("/sys/class/net/eth0/ultar_ipv4", network)
+    });
+    c.check(ready.is_ok(), &format!("a network with names ({ready:?})"));
+    let mut s = VpnService::new("/".into(), PathBuf::from("/tmp/vpnprobe-name"));
+    let imported = s.import("name", &conf("vpn.example", port)) == ImportOutcome::Done;
+    let on = imported && s.set(true, None) == VpnOutcome::Done;
+    let locked = |last: u8| lock() == format!("nur 10.0.2.{last} {port}");
+    c.check(
+        on && locked(NOBODY),
+        &format!("a server with a name ({})", lock()),
+    );
+    c.check(
+        !answers(FAR, Duration::from_secs(3)),
+        "nobody is at its address",
+    );
+    last.store(2, Ordering::Relaxed);
+    let leaks = Arc::new(AtomicU32::new(0));
+    let (counted, begun) = (leaks.clone(), Instant::now());
+    let others = std::thread::spawn(move || {
+        while begun.elapsed() < Duration::from_secs(45) {
+            let sent = socket(NAMES).and_then(|s| s.send_to(b"x", NAMES)).is_ok();
+            counted.fetch_add(u32::from(sent), Ordering::Relaxed);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    let mut back = false;
+    while !back && begun.elapsed() < Duration::from_secs(90) {
+        s.look_again();
+        back = answers(FAR, Duration::from_millis(600));
+    }
+    let took = begun.elapsed().as_secs();
+    c.check(
+        back && locked(2),
+        &format!("the server moved: found again after {took} s ({})", lock()),
+    );
+    let _ = others.join();
+    let leaks = leaks.load(Ordering::Relaxed);
+    c.check(
+        leaks == 0,
+        &format!("no other question got around the tunnel ({leaks})"),
+    );
+    c.check(s.set(false, None) == VpnOutcome::Done, "and off");
+}
+
 fn client(ip: &str, port: &str) -> u32 {
     let mut c = Checks(0);
     let state = PathBuf::from("/tmp/vpnprobe");
@@ -211,6 +291,8 @@ fn client(ip: &str, port: &str) -> u32 {
     c.check(s.set(false, None) == VpnOutcome::Done, "switched off");
     std::thread::sleep(Duration::from_millis(500));
     c.check(lock() == "aus" && !refused(FAR), "the lock is open");
+    drop(s);
+    moved(&mut c, port);
     c.0
 }
 

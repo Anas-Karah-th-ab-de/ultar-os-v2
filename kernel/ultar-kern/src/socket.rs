@@ -1294,7 +1294,7 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     if !crate::firewall::ausgehend_erlaubt(6, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(6, ip, port) || !s.has_way(ip, port) {
+    if !crate::vpn::allows(6, ip, port, s.lport) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     s.rip = ip;
@@ -1389,7 +1389,7 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<(Ip, u16)>, view: NetView,
     if !crate::firewall::ausgehend_erlaubt(17, ip, port) {
         return Err(-EPERM);
     }
-    if !crate::vpn::allows(17, ip, port) || !s.has_way(ip, port) {
+    if !crate::vpn::allows(17, ip, port, s.lport) || !s.has_way(ip, port) {
         return Err(-ENETUNREACH);
     }
     if !s.peers.contains(&(ip, port)) {
