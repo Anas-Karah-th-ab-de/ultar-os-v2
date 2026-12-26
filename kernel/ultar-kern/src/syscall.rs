@@ -6,6 +6,7 @@ use crate::isolation::path::{link_at, Loc, View};
 use crate::isolation::rights::Rights;
 use crate::isolation::{calls, signals};
 use crate::proc::{self, Fd, FdKind, Pipe, Proc, State, Wait, PROCS};
+use crate::signal::stop;
 use crate::trap::TrapFrame;
 use alloc::collections::VecDeque;
 use alloc::string::String;
@@ -336,6 +337,8 @@ enum Res {
     /// `writev` delivered this many bytes (in this round) and must wait for room: the same call is
     /// repeated unchanged, it skips what earlier rounds delivered (`io_done`), its result is the sum
     PartialSame(u64, Wait),
+    /// Make the call again, once what stands in its way is over: its process was just stopped (`signal/stop.rs`)
+    Again,
 }
 
 /// What a call for a file lock answers: done, or again when a lock went.
@@ -578,6 +581,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
                 // a wait on the GPU node that is not over: the call repeats – at once while the wait
                 // is young (other threads run in between), later after a timer tick
                 crate::svcdev::dri::RETRY => Res::Block(crate::svcdev::dri::retry_wait()),
+                AGAIN => Res::Again,
                 r => Res::Val(r),
             },
         },
@@ -621,7 +625,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         }
         247 => match crate::waitid::waitid(a[0], a[1], a[2], a[3]) {
             crate::waitid::Outcome::Val(v) => Res::Val(v),
-            crate::waitid::Outcome::Block(pid) => Res::Block(Wait::Child(pid)),
+            crate::waitid::Outcome::Block(pid, what) => Res::Block(Wait::Child(pid, what)),
         },
         62 => Res::Val(sys_kill(a[0] as i32 as i64, a[1])),
         63 => Res::Val(sys_uname(a[0])),
@@ -756,12 +760,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
 
         110 => Res::Val(with(|p| shown(p, p.ppid)).unwrap_or(0)),
         111 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
-        // setsid: there are no sessions, but the caller leads a new group of its own (as on Linux)
+        // setsid: a new session, and a new group in it that the caller leads (Linux refuses it to who leads a group already)
         112 => {
             let _ = sys_setpgid(0, 0);
-            Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0))
+            Res::Val(with(|p| { p.g.sid = p.tgid; shown(p, p.tgid) }).unwrap_or(0))
         }
-        124 => Res::Val(with(|p| shown(p, p.pid)).unwrap_or(0)),
+        124 => Res::Val(sys_getsid(a[0] as i32 as i64)),
         158 => Res::Val(sys_arch_prctl(a[0], a[1])),
         200 => Res::Val(sys_tgkill(None, a[0], a[1])),
         234 => Res::Val(sys_tgkill(Some(a[0]), a[1], a[2])),
@@ -814,7 +818,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
                 let m = get(a[0], 8).and_then(|b| crate::le::u64_at(&b, 0)).unwrap_or(0);
                 with(|p| {
                     p.sus_mask = Some(p.sigmask);
-                    p.sigmask = m & !(1 << 8);
+                    p.sigmask = m & !(1 << 8 | 1 << 18);
                 });
             }
             Res::BlockWith(Wait::Signal, -4)
@@ -863,6 +867,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     match continued(nr, refused_errno(r)) {
         Res::Val(v) => f.rax = v as u64,
         Res::Keep => {}
+        Res::Again => f.rip -= 2,
         Res::Block(w) => block(f, w, true, 0),
         Res::BlockWith(w, v) => block(f, w, false, v),
         Res::Partial(done, w) => {
@@ -879,10 +884,14 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     // offene Signale vor der Rückkehr zustellen
     let over = |p: &mut Proc| {
         proc::syscall_done(p);
-        crate::signal::deliver(p, f)
+        (crate::signal::deliver(p, f), p.g.stop.on())
     };
-    if let Some(Err(sig)) = with(over) {
-        proc::exit_current(sig);
+    match with(over) {
+        Some((Err(sig), _)) => proc::exit_current(sig),
+        // stopped, by itself or by another: it goes on after this call when its process does. (A driver's thread on loan
+        // serves a core that holds locks first, `proc::lend`)
+        Some((_, true)) if !proc::lend::active() => proc::switch_out(f, None),
+        _ => {}
     }
 }
 
@@ -934,6 +943,8 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         Done(i64),
         Sock(usize),
         SigFd(u64, bool),
+        /// a terminal in whose background the caller runs
+        Background,
         Console,
         Block(Wait),
         Err(i64),
@@ -1037,6 +1048,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
         // (what a queue gives away is gone: the caller's pages for it are made ready first)
         let space = p.g.space.clone();
         let ready = |n: usize| space.as_ref().is_some_and(|s| s.ready_to_write(buf, n));
+        let whose = (p.pgid, p.g.sid);
         let Some(d) = p.fd(fd) else { return Src::Err(-EBADF) };
         match &mut d.kind {
             FdKind::Console => Src::Console,
@@ -1059,6 +1071,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
                     Err(e) => Src::Err(e),
                 }
             }
+            FdKind::Pty(_, _, end) if end.in_background(whose) => Src::Background,
             FdKind::PipeR(pp) | FdKind::UnixConn(pp, _) | FdKind::Pty(pp, _, _) => {
                 let timeout = pp.read_timeout_ms.load(Ordering::Relaxed);
                 // read before the look at the buffer and the writers: bytes or an end closing
@@ -1176,8 +1189,12 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             let mut b = vec![0u8; 128];
             b[0..4].copy_from_slice(&(sig as u32).to_le_bytes());
             timer.iter().for_each(|t| t.fill_signalfd(&mut b));
+            if let Some(kid) = told_child(sig) {
+                kid.signalfd(&mut b);
+            }
             Res::Val(if put(buf, &b) { 128 } else { -EFAULT })
         }
+        Src::Background => at_terminal(stop::SIGTTIN).unwrap_or(Res::Val(-EIO)),
         Src::Console => {
             poll_input();
             let mut t = TTY.lock();
@@ -1502,7 +1519,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     .unwrap_or(Out::Res(Res::Val(-EBADF)));
     if let Some((group, sig)) = tty_signal.filter(|(g, _)| *g != 0) {
         // the terminal signals its foreground group (a missing group: nothing to signal)
-        let _ = sys_kill(-(group as i64), sig);
+        signal_foreground(group, sig);
     }
     // the socket waits for room at most `limit` over all repeats of the call, then it reports what it
     // delivered (`continued` adds the earlier rounds), or EAGAIN
@@ -1802,7 +1819,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
                 Ok(k) => k,
                 Err(e) => return e,
             },
-            "ptmx" | "pts" => match open_pty(&path, rights) {
+            "ptmx" | "pts" | "tty" => match open_pty(&path, rights) {
                 Ok(k) => k,
                 Err(e) => return e,
             },
@@ -2052,7 +2069,8 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::SigFd(_) => Ok(stat_buf(0o000600, 0, 7, 0)),
             FdKind::UnixConn(..) | FdKind::UnixSock(_) => Ok(stat_buf(0o140777, 0, 8, 0)),
             FdKind::Pty(_, _, e) if e.master => Ok(stat_buf(0o020666, 0, 15, 5 << 8 | 2)),
-            FdKind::Pty(_, _, e) => Ok(stat_buf(0o020620, 0, 15, 136 << 8 | (e.pty.num as u64 & 0xff))),
+            // (`ttyname` compares it with the entry the link in /proc/self/fd names)
+            FdKind::Pty(_, _, e) => Err((alloc::format!("/dev/pts/{}", e.pty.num), 0o020620, 0)),
             FdKind::Epoll(_) | FdKind::EventFd(..) | FdKind::TimerFd(_) | FdKind::Inotify(_) => Ok(stat_buf(0o000600, 0, 9, 0)),
             FdKind::Fb(f) => Err((alloc::format!("/dev/fb{}", f.1), 0o020600, 0)),
             FdKind::Eingabe(e) => Err((alloc::format!("/dev/input/event{}", e.0), 0o020600, 0)),
@@ -2775,35 +2793,70 @@ fn sys_chdir(path: u64) -> i64 {
     }
 }
 
-/// `open` of `/dev/ptmx` (a new terminal, its master) or `/dev/pts/<n>` (that terminal's slave, for the
-/// user that opened its master – or a holder of `FILE_ADMIN`).
+/// `open` of `/dev/ptmx` (a new terminal, its master), `/dev/pts/<n>` (that terminal's slave, for the
+/// user that opened its master – or a holder of `FILE_ADMIN`) or `/dev/tty`: the terminal of the caller's session, unless
+/// that began outside of its cell. A session without one has the kernel console there – until 26.12.2026 every session had,
+/// and a shell on a pseudo-terminal put its jobs into the foreground of the wrong one (N-168).
 fn open_pty(path: &str, rights: Rights) -> Result<FdKind, i64> {
     let uid = with(|p| p.g.iso.cred.uid[1]).unwrap_or(u32::MAX);
     let ends = match path.strip_prefix("/dev/pts/").and_then(|n| n.parse::<u32>().ok()) {
         Some(n) => crate::pty::open_slave(n, uid, rights.has(Rights::FILE_ADMIN))?,
+        None if path == "/dev/tty" => {
+            let sid = with(|p| p.link.ns().local(p.g.sid).map(|_| p.g.sid)).flatten();
+            match sid.and_then(crate::pty::of_session) {
+                Some(ends) => ends?,
+                None => return Ok(FdKind::Console),
+            }
+        }
         None => crate::pty::open_master(uid)?,
     };
     Ok(FdKind::Pty(ends.0, ends.1, ends.2))
 }
 
+/// `sig` for the foreground group (kernel-wide number) of a terminal whose master end the caller holds: by the rules of `kill`.
+fn signal_foreground(group: u64, sig: u64) {
+    if let Some(seen) = with(|p| p.link.ns().local(group)).flatten().filter(|n| *n != 0) {
+        let _ = sys_kill(-(seen as i64), sig);
+    }
+}
+
+/// What [`sys_ioctl`] says when the call is to be made again ([`Res::Again`]).
+const AGAIN: i64 = i64::MIN + 1;
+
 /// Terminal requests on a pseudo-terminal end (`None`: the descriptor is not one).
 fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
-    let (end, pending, pgid) = with(|p| {
-        let pgid = p.pgid;
+    let (end, pending, who) = with(|p| {
+        let who = (p.pgid, p.g.sid);
         match p.fd(fd).map(|d| &d.kind) {
-            Some(FdKind::Pty(rx, _, e)) => Some((e.clone(), rx.buf.lock().len(), pgid)),
+            Some(FdKind::Pty(rx, _, e)) => Some((e.clone(), rx.buf.lock().len(), who)),
             _ => None,
         }
     })
     .flatten()?;
-    let input = match req {
+    let mut input = match req {
         0x5402..=0x5404 => get(arg, 36),
         0x402c_542b..=0x402c_542d => get(arg, 44),
         0x5414 => get(arg, 8),
         0x4004_5431 | 0x5410 => get(arg, 4),
         _ => None,
     };
-    Some(match crate::pty::ioctl(&end, req, input.as_deref(), pgid, pending) {
+    // a background program that changes the terminal is stopped before it does, as on Linux (`vi &`)
+    if matches!(req, 0x5402..=0x5404 | 0x402c_542b..=0x402c_542d | 0x5410) && end.in_background(who) {
+        match at_terminal(stop::SIGTTOU) {
+            Some(Res::Val(v)) => return Some(v),
+            Some(_) => return Some(AGAIN),
+            None => {}
+        }
+    }
+    // TIOCSPGRP names the group as the caller numbers it, the terminal keeps the kernel's number
+    if req == 0x5410 {
+        let Some(named) = input.as_deref().and_then(|b| crate::le::u32_at(b, 0)) else { return Some(-EFAULT) };
+        match with(|p| p.link.ns().global(named.into())).flatten() {
+            Some(group) => input = Some(group.to_le_bytes().to_vec()),
+            None => return Some(-ESRCH),
+        }
+    }
+    Some(match crate::pty::ioctl(&end, req, input.as_deref(), who, pending) {
         crate::pty::Answer::Val(v) => v,
         crate::pty::Answer::Bytes(b) => {
             if put(arg, &b) {
@@ -2813,10 +2866,16 @@ fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
             }
         }
         crate::pty::Answer::Resized(group) => {
-            if group != 0 {
-                let _ = sys_kill(-(group as i64), 28);
-            }
+            signal_foreground(group, 28);
             0
+        }
+        crate::pty::Answer::Group(group) => {
+            let seen = with(|p| shown(p, group)).unwrap_or(0) as u32;
+            if put(arg, &seen.to_le_bytes()) {
+                0
+            } else {
+                -EFAULT
+            }
         }
         // TIOCGPTPEER: the slave of this master as a new descriptor (`arg`: open flags)
         crate::pty::Answer::OpenPeer => {
@@ -3137,7 +3196,7 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
             }
         }
         0x540F => {
-            let g = with(|p| p.pgid).unwrap_or(0) as u32;
+            let g = with(|p| shown(p, p.pgid)).unwrap_or(0) as u32;
             put(arg, &g.to_le_bytes());
             0
         }
@@ -3168,6 +3227,25 @@ fn take_signal(mask: u64) -> (u64, Option<crate::ptimer::Sent>) {
         ps[i].pending &= !(1 << (sig - 1));
     }
     (sig, timer)
+}
+
+/// `sig` was taken, not delivered: for a `SIGCHLD`, the child it tells of.
+fn told_child(sig: u64) -> Option<stop::Kid> {
+    if sig != crate::signal::SIGCHLD {
+        return None;
+    }
+    with(|p| p.g.kid.take()).flatten()
+}
+
+/// The calling thread, in a background group, reads from its terminal or changes it: `sig` for its group. `None`: it goes
+/// ahead, or gets its error from the caller.
+fn at_terminal(sig: u64) -> Option<Res> {
+    match stop::background(&mut PROCS.lock(), sig) {
+        stop::Background::Ahead => None,
+        stop::Background::Told(true) => Some(Res::Again),
+        stop::Background::Told(false) => Some(Res::Val(-EINTR)),
+        stop::Background::Refused => Some(Res::Val(-EIO)),
+    }
 }
 
 /// [`fd_events`] for the calling thread, with the signals of the whole process for a `signalfd`.
@@ -3576,7 +3654,7 @@ fn masked(mask: u64, size: u64, wait: impl FnOnce() -> Res) -> Res {
     match wait() {
         // nothing there, and a signal this mask lets through: its handler runs before the old mask is back, also
         // with a limit of 0
-        Res::Val(0) if with(|p| crate::signal::due(p).is_some()).unwrap_or(false) => Res::BlockWith(Wait::Signal, -EINTR),
+        Res::Val(0) if with(|p| crate::signal::due_but_stops(p).is_some()).unwrap_or(false) => Res::BlockWith(Wait::Signal, -EINTR),
         r => r,
     }
 }
@@ -4933,6 +5011,9 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 exe_host: p.g.exe_host.clone(),
                 res,
                 rlim: p.g.rlim.fuer_kind(),
+                sid: p.g.sid,
+                stop: Default::default(),
+                kid: None,
             })
         };
         let kstack = crate::kstack::KStack::new(proc::KSTACK).ok_or(-ENOMEM)?;
@@ -5176,23 +5257,15 @@ fn reset_at_exec(p: &mut Proc) {
 }
 
 fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
-    let Some((me, ns)) = with(|p| (p.tgid, p.link.ns().clone())) else { return Res::Val(-ECHILD) };
-    // the caller names a child by the number of its own pid namespace
-    let pid = if pid > 0 {
-        match ns.global(pid as u64) {
-            Some(g) => g as i64,
-            None => return Res::Val(-ECHILD),
-        }
-    } else {
-        pid
-    };
+    let Some((me, pgid, ns)) = with(|p| (p.tgid, p.pgid, p.link.ns().clone())) else { return Res::Val(-ECHILD) };
+    let Some(target) = crate::waitid::Target::of(pid, pgid, &ns) else { return Res::Val(-ECHILD) };
     // (a child taken whose status could not be handed over would have ended for nobody)
     if status != 0 && !ready_for(&[(status, 4)], 4) {
         return Res::Val(-EFAULT);
     }
     let mut ps = proc::PROCS.lock();
-    let mine = |c: &&alloc::boxed::Box<Proc>| c.pid == c.tgid && c.ppid == me && (pid <= 0 || c.pid == pid as u64);
-    if !ps.iter().any(|c| mine(&c)) {
+    let mine = |c: &Proc| c.pid == c.tgid && c.ppid == me && target.matches(c);
+    if !ps.iter().any(|c| mine(c)) {
         return Res::Val(-ECHILD);
     }
     let ended = ps.iter().enumerate().filter(|(_, c)| mine(c)).find_map(|(i, c)| Some((i, c.ended()?)));
@@ -5212,11 +5285,32 @@ fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {
         }
         return Res::Val(ns.local(c.pid).unwrap_or(0) as i64);
     }
+    // (WUNTRACED and WCONTINUED)
+    let what = opts as u8 & (stop::WSTOPPED | stop::WCONTINUED);
+    let told = stop::ask(&mut ps, me, mine, what, false);
     drop(ps);
+    if let Some(kid) = told {
+        if status != 0 {
+            put(status, &kid.news.status().to_le_bytes());
+        }
+        return Res::Val(kid.pid.into());
+    }
     if opts & 1 != 0 {
         return Res::Val(0);
     }
-    Res::Block(Wait::Child(pid))
+    Res::Block(Wait::Child(target.wait_arg(), what | stop::WEXITED))
+}
+
+/// `getsid(pid)`: the session of a process the caller sees (0: its own).
+fn sys_getsid(pid: i64) -> i64 {
+    let ps = PROCS.lock();
+    let Some(me) = proc::my_index(&ps).map(|i| &ps[i]) else { return -ESRCH };
+    let ns = me.link.ns();
+    let named = if pid == 0 { Some(me.tgid) } else { ns.global(pid as u64) };
+    match ps.iter().find(|p| Some(p.pid) == named && p.pid == p.tgid) {
+        Some(p) => ns.local(p.g.sid).unwrap_or(0) as i64,
+        None => -ESRCH,
+    }
 }
 
 /// `setpgid(pid, pgid)`: the rules are in isolation::signals::set_group.

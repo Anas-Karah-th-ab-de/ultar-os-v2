@@ -4,6 +4,7 @@
 
 use super::{current, FdKind, Pipe, Proc, Procs, State, Wait, PROCS};
 use crate::isolation::pid::PidNs;
+use crate::signal::stop::WEXITED;
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -49,13 +50,17 @@ impl core::ops::Deref for Name {
 /// A process as its reader sees it.
 #[derive(Clone, Copy)]
 pub struct Info {
-    /// Kernel-wide number of the group (`pid`, `ppid`, `pgid` are the numbers the reader sees)
+    /// Kernel-wide number of the group (`pid`, `ppid`, `pgid`, `sid` are the numbers the reader sees)
     pub global: u64,
     pub pid: u64,
     pub ppid: u64,
     pub pgid: u64,
+    /// Its session
+    pub sid: u64,
     pub name: Name,
     pub state: State,
+    /// It stands still after a signal (`signal/stop.rs`)
+    pub stopped: bool,
     pub pages: u64,
     /// Resource group of the process
     pub res: u16,
@@ -83,8 +88,8 @@ fn counts(t: &Proc) -> bool {
 fn seen(p: &Proc, ns: &PidNs) -> Option<Info> {
     let local = |n: u64| ns.local(n).unwrap_or(0);
     let pages = p.g.space.as_ref().map_or(0, |s| s.resident.load(core::sync::atomic::Ordering::Relaxed));
-    let (ppid, pgid) = (local(p.ppid), local(p.pgid));
-    Some(Info { global: p.pid, pid: ns.local(p.pid)?, ppid, pgid, name: Name::of(&p.name), state: p.state, pages, res: p.g.res, acct: p.g.acct, threads: 0 })
+    let (ppid, pgid, sid) = (local(p.ppid), local(p.pgid), local(p.g.sid));
+    Some(Info { global: p.pid, pid: ns.local(p.pid)?, ppid, pgid, sid, name: Name::of(&p.name), state: p.state, stopped: p.g.stop.stands(), pages, res: p.g.res, acct: p.g.acct, threads: 0 })
 }
 
 /// Every process the reader sees. `None`: no memory for the list.
@@ -206,37 +211,46 @@ pub fn connections_in(g: u16) -> Option<Connections> {
     Some((socks, pipes))
 }
 
-/// The processes by parent – (parent, process, ended), sorted –, made for one wake pass if a thread waits for a
-/// child: that pass runs on every core under the table's lock, and with many parents that wait each of them would
-/// look through the whole table.
-pub(super) struct Kids(Option<Vec<(u64, u64, bool)>>);
+/// What the process `p` has to tell its parent: that it ended, stopped or goes on (`signal::stop::WEXITED` …).
+fn news(p: &Proc) -> u8 {
+    match p.state {
+        State::Zombie(_) | State::Dead => if p.ended().is_some() { WEXITED } else { 0 },
+        _ => p.g.stop.news(),
+    }
+}
+
+/// The processes by parent – (parent, process, its group, what it has to tell), sorted –, made for one wake pass if a
+/// thread waits for a child: that pass runs on every core under the table's lock, and with many parents that wait each
+/// of them would look through the whole table.
+pub(super) struct Kids(Option<Vec<(u64, u64, u64, u8)>>);
 
 impl Kids {
     pub(super) fn of(ps: &[Box<Proc>]) -> Kids {
-        if !ps.iter().any(|p| matches!(p.state, State::Blocked(Wait::Child(_)))) {
+        if !ps.iter().any(|p| matches!(p.state, State::Blocked(Wait::Child(..)))) {
             return Kids(None);
         }
         let list = crate::heap::kernel(|| crate::mem::try_with_capacity(ps.len()));
         Kids(list.map(|mut v| {
-            v.extend(ps.iter().filter(|p| leads(p) && p.ppid != 0).map(|p| (p.ppid, p.pid, p.ended().is_some())));
+            v.extend(ps.iter().filter(|p| leads(p) && p.ppid != 0).map(|p| (p.ppid, p.pid, p.pgid, news(p))));
             v.sort_unstable();
             v
         }))
     }
 
-    /// Whether the wait of a thread of process `me` for its child `pid` (0 or less: for any) is over: one
-    /// ended, or there is none.
-    pub(super) fn over(&self, ps: &[Box<Proc>], me: u64, pid: i64) -> bool {
+    /// Whether the wait of a thread of process `me` for `whom` (as `Wait::Child` names it) is over: one of them has
+    /// something to tell that `what` asks for, or there is none.
+    pub(super) fn over(&self, ps: &[Box<Proc>], me: u64, whom: i64, what: u8) -> bool {
         let mut none = true;
-        let mut ended = |child: u64, gone: bool| {
-            let meant = pid <= 0 || child == pid as u64;
+        let mut tells = |child: u64, group: u64, news: u8| {
+            let number = if whom > 0 { child } else { group };
+            let meant = whom == 0 || number == whom.unsigned_abs();
             none &= !meant;
-            meant && gone
+            meant && news & what != 0
         };
         let found = match &self.0 {
-            Some(v) => v[v.partition_point(|x| x.0 < me)..].iter().take_while(|x| x.0 == me).any(|x| ended(x.1, x.2)),
+            Some(v) => v[v.partition_point(|x| x.0 < me)..].iter().take_while(|x| x.0 == me).any(|x| tells(x.1, x.2, x.3)),
             // (no memory for the list: the table itself)
-            None => ps.iter().filter(|p| leads(p) && p.ppid == me).any(|p| ended(p.pid, p.ended().is_some())),
+            None => ps.iter().filter(|p| leads(p) && p.ppid == me).any(|p| tells(p.pid, p.pgid, news(p))),
         };
         found || none
     }

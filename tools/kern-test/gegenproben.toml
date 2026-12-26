@@ -234,8 +234,8 @@ rot = 'FAIL  MARKTEST: ALLES OK'
 tor = ["GRUNDLAUF"]
 fehler = "the ended children of a program that ignores SIGCHLD stay in the process list as long as it runs"
 datei = "kernel/ultar-kern/src/proc/grave.rs"
-alt = 'if !crate::signal::child_ended(ps, parent) {'
-neu = 'if !crate::signal::child_ended(ps, parent) && parent == 0 {'
+alt = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) {'
+neu = 'if !crate::signal::child_changed(ps, parent, tgid, News::Ended(status)) && parent == 0 {'
 rot = 'FAIL  SPAWNTEST: ALLES OK'
 
 [[probe]]
@@ -245,6 +245,22 @@ datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
 neu = 'user.iter()'
 rot = 'FAIL  ZELLTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a program that was stopped computes on"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'
+neu = 'crate::groups::share::stands_still(self.g.res)'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "who joins the group of a program ends it: a shell ends, and SIGHUP goes to all in the group of its stopped job"
+datei = "kernel/ultar-kern/src/signal/stop.rs"
+alt = 'if is_descendant(ps, tgid, to) {'
+neu = 'if to != 0 {'
+rot = 'FEHLER whom it did not start gets no SIGHUP by that'
 
 [[probe]]
 tor = ["KPTI"]
