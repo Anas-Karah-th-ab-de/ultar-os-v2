@@ -21,7 +21,7 @@
 //! * names of strangers – files, drives, devices – in which nothing is hidden ([`plain_name`]),
 //!   and what a sound device is called ([`sound`]),
 //! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature),
-//! * the form of address of German texts ([`address`]).
+//! * words the German texts do not use ([`wording`]).
 //!
 //! The core is `no_std` + `alloc`; the default feature `std` only adds environment detection and the
 //! directory checker used by the `ultar-i18n-check` binary.
@@ -41,7 +41,6 @@
 
 extern crate alloc;
 
-pub mod address;
 pub mod arabic;
 pub mod bidi;
 pub mod calendar;
@@ -73,6 +72,7 @@ pub mod translator;
 pub mod tz;
 pub mod units;
 pub mod unseen;
+pub mod wording;
 #[cfg(feature = "std")]
 mod zones;
 

@@ -17,6 +17,7 @@ use ultar_bus::messages::agent_flows::{
 use ultar_bus::messages::folder_watch::FolderAdded;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{Body, Category, Post, Posted, Urgency};
+use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::messages::volumes::{DriveKind, Mounted, VolumesState};
 use ultar_bus::Text;
 use ultar_svckit::testkit::{wait_until, WAIT};
@@ -38,6 +39,7 @@ fn invoices() -> Flow {
         trigger,
         steps: parse_steps("mute on=false").unwrap(),
         enabled: true,
+        shown: Vec::new(),
     }
 }
 
@@ -52,6 +54,7 @@ fn flow(name: &str, when: &str, steps: &str, agreed: bool) -> Flow {
         trigger,
         steps: parse_steps(steps).unwrap(),
         enabled: true,
+        shown: Vec::new(),
     }
 }
 
@@ -233,7 +236,8 @@ fn kept_after_the_dialog(b: &Bench, settings: &ultar_bus::Client) -> String {
     let list = call(settings, &Flows {}).unwrap();
     assert_eq!(list.flows.len(), 1);
     assert!(list.flows[0].agreed && list.flows[0].on);
-    assert_eq!(list.flows[0].steps, ["mute on=true"]);
+    let mute = ActionSubject::new("mute", &[("on", "true")]);
+    assert_eq!(list.flows[0].steps, [mute]);
     list.flows[0].id.clone()
 }
 

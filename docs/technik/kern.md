@@ -1,6 +1,6 @@
 # Ultar-Kern
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kernentwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kernentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -195,15 +195,17 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Aussage | Beleg |
 |---|---|
 | Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
-| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
-| ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, private Abbildungen großer Dateien, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
+| ext2 und ext3 schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026 |
 | Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
 | Ordner beobachten, Daten weiterreichen, `capget`: dieselben Prüfungen bestehen unverändert unter Linux 6.18 | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremdtest`); Gerät offen |
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
-| IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
+| Internet teilen | über WLAN: Gerät, 25.12.2026; über ein zweites Kabel: QEMU/KVM, 25.12.2026 |
+| IPv6, Sperre des VPN, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026. Am Gerät ließ sich IPv6 ein- und ausschalten und bildete seine eigene Adresse; ein Anschluss mit IPv6 fehlt dort (OFFEN-PLAN 3.18), VPN und Verlust sind offen (8.3, 8.5) |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
+| Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 
 ## Grenzen
 
@@ -217,6 +219,8 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
+| Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
+| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (N-166) | – |
 
 ## Prüfen
 

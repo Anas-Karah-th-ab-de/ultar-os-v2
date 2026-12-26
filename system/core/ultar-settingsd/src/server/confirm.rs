@@ -13,7 +13,7 @@ use crate::access::{Access, Caller};
 use crate::core::Core;
 use std::sync::mpsc::SyncSender;
 use std::time::Duration;
-use ultar_bus::messages::settings::{Reset, Set};
+use ultar_bus::messages::settings::{Reset, Set, SettingValue};
 use ultar_bus::messages::settings::{ACTION_RESET, ACTION_SET};
 use ultar_bus::messages::sysdialog::grant::now_ms;
 use ultar_bus::messages::sysdialog::{
@@ -39,8 +39,11 @@ pub(super) fn subject_for(
     let (key, value) = match request.method() {
         "set" => {
             let call = decode::<Set>(request).ok()?;
+            // a switch says so: the dialog then names it as on or off
+            let switch = matches!(call.value, SettingValue::Flag(_));
             let value: crate::value::Value = call.value.into();
-            (call.key, Some(value.to_string()))
+            let name = if switch { "on" } else { "value" };
+            (call.key, Some((name, value.to_string())))
         }
         "reset" => (decode::<Reset>(request).ok()?.key, None),
         _ => return None,
@@ -49,9 +52,13 @@ pub(super) fn subject_for(
     if !caller.needs_confirmation(resolved.def) {
         return None;
     }
-    Some(match value {
-        Some(value) => ActionSubject::new(ACTION_SET, &[("key", &key), ("value", &value)]),
-        None => ActionSubject::new(ACTION_RESET, &[("key", &key)]),
+    // where the person finds it (the dialog names the panel and the setting as the app does)
+    let (key, panel) = (("key", key.as_str()), ("panel", resolved.def.panel.id()));
+    Some(match &value {
+        Some((name, value)) => {
+            ActionSubject::new(ACTION_SET, &[key, (*name, value.as_str()), panel])
+        }
+        None => ActionSubject::new(ACTION_RESET, &[key, panel]),
     })
 }
 

@@ -248,13 +248,12 @@ mod tests {
     }
 
     #[test]
-    fn the_german_handbook_says_du() {
+    fn the_german_handbook_uses_the_words_of_the_system() {
         let (_, text) = SOURCES.iter().find(|(lang, _)| *lang == "de").unwrap();
-        let formal: Vec<&str> = text
-            .lines()
-            .filter(|line| ultar_i18n::address::formal_word(line).is_some())
-            .collect();
-        assert!(formal.is_empty(), "„Sie“ or „Ihr“: {formal:#?}");
+        // the hidden search words are those people type
+        let shown = text.lines().filter(|line| !line.starts_with("<!--"));
+        let other: Vec<_> = shown.filter_map(ultar_i18n::wording::avoided).collect();
+        assert!(other.is_empty(), "{other:?}");
     }
 
     #[test]

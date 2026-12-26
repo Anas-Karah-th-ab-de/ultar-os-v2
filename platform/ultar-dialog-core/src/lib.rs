@@ -21,6 +21,7 @@ use ultar_bus::messages::volumes_crypt::AskDrivePassword;
 
 mod bt;
 mod drive;
+pub mod named;
 pub mod offer;
 mod share;
 pub mod shown;

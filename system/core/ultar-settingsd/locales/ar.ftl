@@ -749,7 +749,7 @@ settings.assistant.act.desc = مُطفأ: يطّلع ويشرح فقط. مُفع
 settings.assistant.reach.apps.label = التطبيقات
 settings.assistant.reach.apps.desc = عرض التطبيقات وفتحها وإغلاقها. الإغلاق يسأل أولًا
 settings.assistant.reach.settings.label = الإعدادات
-settings.assistant.reach.settings.desc = قراءة أي إعداد وتغييره. الخصوصية والحسابات والمستخدمون والمشاركة والتحديثات والطوارئ تسأل أولًا، ومفاتيحه هو وإعدادات المدير تبقى مغلقة
+settings.assistant.reach.settings.desc = قراءة أي إعداد وتغييره. الخصوصية والحسابات والمستخدمون والمشاركة والتحديثات والطوارئ تسأل أولًا، ومفاتيحه هو وإعدادات المسؤول تبقى مغلقة
 settings.assistant.reach.network.label = الشبكة
 settings.assistant.reach.network.desc = واي فاي وبلوتوث ووضع الطيران: معرفة الحالة والتبديل
 settings.assistant.reach.sound.label = الصوت
@@ -827,7 +827,7 @@ settingsd.store.unreadable = تعذّرت قراءة ملف الإعدادات {
 settingsd.daemon.usage = الاستخدام: ultar-settingsd --store DIR [--socket PATH] [--user NAME] [--policy FILE | --allow-all] [--profile FILE] [--write-delay-ms N] [--token-file FILE | --token-fd N] [--log-socket PATH] [--allow-root] [--log-apply]
 settingsd.daemon.bad_arguments = خيارات غير صحيحة
 settingsd.daemon.no_policy = يجب تحديد --policy FILE أو --allow-all
-settingsd.daemon.allow_all = تحذير: كل من يصل إلى الخدمة يُعدّ مديراً (--allow-all)
+settingsd.daemon.allow_all = تحذير: كل من يصل إلى الخدمة يُعدّ مسؤولاً (--allow-all)
 settingsd.daemon.policy_rejected = ملف الصلاحيات غير صالح: {detail}
 settingsd.daemon.profile_rejected = ملف وصف الجهاز غير صالح: {detail}
 settingsd.daemon.schema_error = خطأ في تعريف الإعدادات: {detail}
@@ -859,7 +859,7 @@ usettings.reset.unchanged = {key} على قيمته الافتراضية مسب�
 usettings.list.panel = [{title}]
 usettings.list.item = {key} = {value}    {label}
 usettings.list.item_pending = {key} = {value}    {label} (بانتظار التأكيد)
-usettings.list.item_readonly = {key} = {value}    {label} (للمدير فقط)
+usettings.list.item_readonly = {key} = {value}    {label} (للمسؤول فقط)
 usettings.list.empty = لا توجد إعدادات للعرض
 
 usettings.watch.changed = {key} = {value}

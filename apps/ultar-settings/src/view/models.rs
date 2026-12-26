@@ -7,6 +7,7 @@ use super::{k, section, Cx};
 use crate::action::Act;
 use crate::update::models::shown;
 use ultar_bus::messages::model::{Failure, Fit, ModelState, Pack, Phase};
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::ui::{NodeId, UiError};
@@ -77,9 +78,10 @@ fn job(cx: &mut Cx<'_>, card: NodeId, state: &ModelState) -> Result<(), UiError>
         Phase::Done => Tone::Success,
         _ => Tone::Neutral,
     };
-    let row = cx
-        .ui
-        .add(card, Row::new(k(key)).sublabel(Label::data(&state.job)))?;
+    let of = state.packs.iter().find(|p| p.id == state.job);
+    let of = of.map_or(state.job.as_str(), |p| p.name_in(cx.tr.lang().code()));
+    let row = Row::new(k(key)).sublabel(Label::name(of));
+    let row = cx.ui.add(card, row)?;
     cx.ui.add(row, Badge::new(k(key)).tone(tone))?;
     if matches!(state.phase, Phase::Copying | Phase::Assembling) && state.total > 0 {
         let share = state.done as f32 / state.total as f32;
@@ -89,13 +91,20 @@ fn job(cx: &mut Cx<'_>, card: NodeId, state: &ModelState) -> Result<(), UiError>
     Ok(())
 }
 
+/// Size, size class and licence of a pack, as far as they are known.
+fn about(p: &Pack, tr: &Translator) -> String {
+    let tier = format!("app.settings.models.tier.{}", p.tier);
+    let tier = Some(tr.t(&tier)).filter(|said| *said != tier);
+    let size = Some(gigabytes(p.size)).filter(|_| p.size > 0);
+    let licence = Some(p.licence.clone()).filter(|l| !l.is_empty());
+    let known = [size, tier.map(|t| t.into_owned()), licence];
+    known.into_iter().flatten().collect::<Vec<_>>().join(" · ")
+}
+
 fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result<(), UiError> {
-    let name = if p.name.is_empty() { &p.id } else { &p.name };
-    let about = format!("{} · {} · {}", gigabytes(p.size), p.tier, p.licence);
-    let row = cx.ui.add(
-        card,
-        Row::new(Label::name(name)).sublabel(Label::data(&about)),
-    )?;
+    let name = Label::name(p.name_in(cx.tr.lang().code()));
+    let row = Row::new(name).sublabel(Label::data(&about(p, cx.tr)));
+    let row = cx.ui.add(card, row)?;
     if p.installed {
         // a row holds one control: the mark and "Remove" sit in one line
         let line = ultar_ui::layout::Flex::row()
@@ -185,5 +194,20 @@ mod tests {
         );
         assert_eq!(phase_key(&ModelState::default()), None);
         assert_eq!(fit_key(Fit::Best), "app.settings.models.fit.best");
+    }
+
+    #[test]
+    fn a_pack_is_described_by_what_is_known_of_it() {
+        let tr = crate::i18n::translator(ultar_i18n::Lang::De, None);
+        let mut p = Pack {
+            size: 1_300_000_000,
+            tier: "klein".into(),
+            licence: "Apache-2.0".into(),
+            ..Pack::default()
+        };
+        assert_eq!(about(&p, &tr), "1.3 GB · Klein · Apache-2.0");
+        // installed by a version that kept no more than its files
+        (p.tier, p.licence) = (String::new(), String::new());
+        assert_eq!(about(&p, &tr), "1.3 GB");
     }
 }

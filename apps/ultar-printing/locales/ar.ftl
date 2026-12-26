@@ -1,7 +1,7 @@
 # مربع حوار الطباعة في التطبيقات (docs/archiv/integration/ultar-print.md)
 print.open = طباعة
 print.title = طباعة
-print.print = اطبع
+print.print = طباعة
 print.cancel = إلغاء
 print.what = {count ->
     [zero] {name} · لا صفحات
@@ -37,13 +37,13 @@ print.color = اللون
 print.color_full = ملوّن
 print.color_gray = أبيض وأسود
 print.gray_only = تطبع هذه الطابعة بالأبيض والأسود فقط
-print.add = أضف طابعة
-print.add_ok = أضف
+print.add = إضافة طابعة
+print.add_ok = إضافة
 print.address = عنوان طابعة في الشبكة المنزلية
-print.remove = أزل الطابعة
+print.remove = إزالة الطابعة
 print.loading = جارٍ تحميل الطابعات …
-print.adding = يرجى التأكيد في نافذة النظام …
-print.printing = يرجى التأكيد في نافذة النظام، ثم تبدأ الطباعة …
+print.adding = أكّد في نافذة النظام …
+print.printing = أكّد في نافذة النظام، ثم تبدأ الطباعة …
 print.none = لا توجد طابعة بعد. أدخل عنوان طابعة في شبكتك المنزلية.
 print.searching = جارٍ البحث عن طابعات في شبكتك المنزلية …
 print.found = وُجدت في شبكتك المنزلية:

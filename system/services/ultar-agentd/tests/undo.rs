@@ -95,6 +95,18 @@ fn audit_of_the_way_back(b: &Bench) {
     assert_eq!(intents.len(), 3, "mute, its way back, mute again");
 }
 
+/// A flow that is due at once, without the person's agreement to start by itself.
+fn evening() -> Flow {
+    Flow {
+        name: "evening".into(),
+        trigger: parse_trigger("every 5m").unwrap(),
+        steps: parse_steps("mute on=true; open_app app=org.ultar.browser").unwrap(),
+        consent: None,
+        enabled: true,
+        shown: Vec::new(),
+    }
+}
+
 /// S-13 with the real helper: a flow due by its trigger runs as data from outside. Muting stays
 /// free; opening an app waits for the person in the system dialog – without a yes the run ends
 /// there and nothing is opened; with a yes the next run opens it.
@@ -103,13 +115,7 @@ fn a_stored_flow_asks_the_person_before_each_change_and_ends_without_a_yes() {
     let b = bench_in("agent-flow", None, None, true);
     brain(&b, &Brain::Minimal);
     let store = Store::open(b.state.as_ref().unwrap());
-    let flow = Flow {
-        name: "evening".into(),
-        trigger: parse_trigger("every 5m").unwrap(),
-        steps: parse_steps("mute on=true; open_app app=org.ultar.browser").unwrap(),
-        consent: None,
-        enabled: true,
-    };
+    let flow = evening();
     // the person is at the device (a flow does not start while the session is locked)
     let lock = b.world.client("system.lock");
     lock.publish(&ultar_bus::messages::lock::LockStatus { locked: false })
