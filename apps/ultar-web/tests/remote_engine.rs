@@ -182,6 +182,44 @@ fn the_host_says_whether_its_filter_list_is_at_work() {
     assert!(engine.wait_ready(Duration::from_secs(5)).is_err());
 }
 
+/// A picture of 2 × 1 points in shared memory.
+fn picture(pixels: [u8; 8]) -> OwnedFd {
+    let memfd = rustix::fs::memfd_create("frame", rustix::fs::MemfdFlags::CLOEXEC).unwrap();
+    let mut file = std::fs::File::from(memfd.try_clone().unwrap());
+    file.write_all(&pixels).unwrap();
+    memfd
+}
+
+/// The host goes on with a tab until it hears that it is closed. What comes of it until then is
+/// no breach of the protocol. Before, it ended the window with all its tabs: found with the real
+/// engine on a busy computer (26.12.2026).
+#[test]
+fn what_a_closed_tab_still_sends_is_let_go() {
+    let (ours, mut host) = pair();
+    greet(&mut host, PROTOCOL_VERSION, Filter::Missing);
+    let mut engine = RemoteEngine::with_socket(ours);
+    engine.wait_ready(Duration::from_secs(5)).unwrap();
+    let [gone, stays] = [(); 2].map(|()| engine.create_tab(false).unwrap());
+    engine.close_tab(gone).unwrap();
+    let damage = FrameDamage {
+        x0: 0,
+        y0: 0,
+        x1: 2,
+        y1: 1,
+    };
+    for (tab, pixels) in [(gone, [1; 8]), (stays, [2; 8])] {
+        let shown = HostEvent::Buffer(tab, 2, 1, 8).encode();
+        send_with_fd(&host, &shown, &picture(pixels));
+        let frame = HostEvent::Engine(EngineEvent::Frame { tab, damage });
+        host.write_all(&frame.encode()).unwrap();
+    }
+    let events = engine.poll(Some(Duration::from_secs(5))).unwrap();
+    assert_eq!(events, [EngineEvent::Frame { tab: stays, damage }]);
+    // the picture of the one is not taken for that of the other
+    assert_eq!(engine.frame(stays).unwrap().pixels, [2; 8]);
+    assert!(engine.frame(gone).is_none());
+}
+
 #[test]
 fn a_host_that_breaks_the_protocol_is_dropped() {
     let (ours, mut host) = pair();

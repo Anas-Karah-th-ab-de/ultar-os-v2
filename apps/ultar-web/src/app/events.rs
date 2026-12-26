@@ -359,7 +359,9 @@ impl<E: WebEngine> Browser<E> {
         if let Some(i) = self.state.tabs.index_of(opener) {
             self.state.tabs.select(i);
         }
-        self.new_tab(private)?;
-        self.load_for(&target.url, by)
+        match self.opens_tab(private)? {
+            true => self.load_for(&target.url, by),
+            false => self.refresh(),
+        }
     }
 }
