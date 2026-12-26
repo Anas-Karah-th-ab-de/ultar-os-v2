@@ -423,7 +423,7 @@ klick =Einhängen
 warte Kennwort des Laufwerks :: 30
 text Falsches-Wort-1
 taste enter
-pause 8
+warte Falsches Kennwort :: 60
 foto falsches-wort
 text Birne-Regal-7
 taste enter
