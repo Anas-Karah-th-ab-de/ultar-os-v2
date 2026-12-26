@@ -226,17 +226,17 @@ fn what_was_shared_with_a_device_ends_with_the_pairing() {
         shares.map(|s| s.target).collect()
     };
     let gone = || launcher.peer_gone("system.mesh", &["dev1".into(), "dev9".into()]);
-    // the disk refuses: nothing is said to have ended that would be back after a restart
+    // the disk refuses: it is over at once, but not said to be, for a restart would bring it back
     let table = world.path("state/shares");
     let kept = std::fs::read(&table).unwrap();
     std::fs::remove_file(&table).unwrap();
     std::fs::create_dir(&table).unwrap();
     assert_eq!(gone(), Err(Refusal::Storage));
-    assert_eq!(targets().len(), 3);
+    assert_eq!(targets(), ["mesh:dev2", "app:store.notes"]);
     std::fs::remove_dir(&table).unwrap();
     std::fs::write(&table, kept).unwrap();
-    // asked again
-    assert_eq!(gone(), Ok(1));
+    // asked again: now the file says the same
+    assert_eq!(gone(), Ok(0));
     assert_eq!(targets(), ["mesh:dev2", "app:store.notes"]);
     let text = std::fs::read_to_string(&table).unwrap();
     assert!(!text.contains("dev1") && text.contains("dev2"));

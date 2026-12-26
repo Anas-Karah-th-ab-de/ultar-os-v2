@@ -47,6 +47,8 @@ pub(crate) struct Kept {
 pub(crate) struct Table {
     file: Option<PathBuf>,
     pub(crate) kept: Vec<Kept>,
+    /// The shares of a device ended here, but the file still has them ([`Table::forget`]).
+    behind: bool,
 }
 
 fn line_of(k: &Kept) -> String {
@@ -96,7 +98,11 @@ impl Table {
             .filter_map(parse_line)
             .take(MAX_SHARES)
             .collect();
-        Self { file, kept }
+        Self {
+            file,
+            kept,
+            behind: false,
+        }
     }
 
     fn save(&self) -> bool {
@@ -110,24 +116,20 @@ impl Table {
         crate::atomic::write(file, text.as_bytes(), 0o600).is_ok()
     }
 
-    /// Ends the shares for `devices`: how many there were, or `None` when that could not be
-    /// written – then they stay, so that memory and file say the same.
+    /// Ends the shares for `devices` at once: how many there were, or `None` when that could not
+    /// be written. Asked again, it writes it down even though none is left here.
     fn forget(&mut self, devices: &[String]) -> Option<usize> {
         let theirs = |k: &Kept| {
             let device = k.share.target.strip_prefix(TARGET_DEVICE);
             device.is_some_and(|d| devices.iter().any(|gone| gone == d))
         };
-        let rest: Vec<Kept> = (self.kept.iter().filter(|k| !theirs(k)).cloned()).collect();
-        let ended = self.kept.len() - rest.len();
-        if ended == 0 {
-            return Some(0);
+        let before = self.kept.len();
+        self.kept.retain(|k| !theirs(k));
+        let ended = before - self.kept.len();
+        if ended > 0 || self.behind {
+            self.behind = !self.save();
         }
-        let before = std::mem::replace(&mut self.kept, rest);
-        if self.save() {
-            return Some(ended);
-        }
-        self.kept = before;
-        None
+        (!self.behind).then_some(ended)
     }
 }
 

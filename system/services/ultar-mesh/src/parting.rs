@@ -15,6 +15,15 @@ const ANSWER: Duration = Duration::from_secs(5);
 /// How soon it is asked again when it did not, or could not write it down.
 const AGAIN: Duration = Duration::from_secs(3);
 
+/// When the launcher hears of ended pairings, and what it answered.
+#[derive(Default)]
+pub(crate) struct Told {
+    /// Not again before this (`None`: as soon as one ended).
+    next: Option<Instant>,
+    /// The count of partings ([`crate::trust::Trust::ended`]) it answered last, with yes or no.
+    answered: Option<u64>,
+}
+
 impl MeshService {
     /// Whether the launcher still has to hear of a pairing that ended.
     pub(crate) fn has_partings(&self) -> bool {
@@ -25,10 +34,11 @@ impl MeshService {
     /// every tick of this service).
     pub(crate) fn tell_partings(&mut self, bus: &Bus<'_, Self>) {
         let now = Instant::now();
-        if !self.has_partings() || self.launcher.partings_at.is_some_and(|at| now < at) {
+        let waits = self.launcher.partings.next.is_some_and(|at| now < at);
+        if waits || !self.has_partings() {
             return;
         }
-        self.launcher.partings_at = Some(now + ANSWER + AGAIN);
+        self.launcher.partings.next = Some(now + ANSWER + AGAIN);
         let (ended, partings) = self.runtime.node.trust.ended();
         let gone = PeerGone {
             devices: ended.iter().cloned().collect(),
@@ -36,21 +46,24 @@ impl MeshService {
         let _ = bus.later(move |client| {
             let heard = client.call(&gone, ANSWER).is_ok();
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.launcher.partings_at = (!heard).then(|| Instant::now() + AGAIN);
+                service.launcher.partings = Told {
+                    next: (!heard).then(|| Instant::now() + AGAIN),
+                    answered: Some(partings),
+                };
                 if heard {
                     service.runtime.node.trust.told(partings);
-                    service.host(vec![Effect::Changed], bus);
                 }
+                service.host(vec![Effect::Changed], bus);
             })
         });
     }
 
-    /// The mesh as others see it. A device paired anew shows as paired once what it had is over:
-    /// nobody can share anything new with it before, which would end with the old.
+    /// The mesh as others see it. A device paired anew shows as paired once the launcher answered:
+    /// nobody shares anything new with it before, which would end with the old.
     pub(crate) fn shown_state(&self) -> MeshState {
         let mut state = self.runtime.node.state();
-        if self.has_partings() {
-            let (ended, _) = self.runtime.node.trust.ended();
+        let (ended, partings) = self.runtime.node.trust.ended();
+        if self.has_partings() && self.launcher.partings.answered != Some(partings) {
             for peer in &mut state.peers {
                 peer.paired &= !ended.contains(&peer.id);
             }
