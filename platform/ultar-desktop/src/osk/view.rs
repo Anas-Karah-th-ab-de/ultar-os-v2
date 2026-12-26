@@ -122,7 +122,10 @@ mod tests {
                     free.layout();
                     let (needs, has) = (free.rect(alone).unwrap(), view.ui.rect(*node).unwrap());
                     let sign = key.label.resolve(&tr);
-                    let wide = needs.w <= has.w + 0.5 || has.w >= 28.0 && sign.chars().count() == 1;
+                    let sign = sign.trim_matches(['\u{2068}', '\u{2069}']);
+                    // (a button is never narrower than 32 on its own; a letter needs less)
+                    let letter = sign.chars().count() == 1 && has.w >= 28.0;
+                    let wide = letter || needs.w <= has.w + 0.5;
                     assert!(wide, "{lang:?} {size:?} {sign}: {needs:?} on {has:?}");
                     assert!(has.h >= 44.0, "{lang:?} {size:?} {sign}: {has:?}");
                 }
