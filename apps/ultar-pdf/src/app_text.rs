@@ -137,20 +137,19 @@ impl App {
         let message = Text::new(said.clone()).color(ColorRole::TextMuted);
         self.nodes.text.message = Some(self.ui.add(bar, message)?);
         self.pick.text.said = Some(said);
-        if self.pick.text.run.is_some() {
+        let reading = self.pick.text.run.is_some();
+        if reading {
             self.nodes.text.stop = Some(self.ui.add(bar, plain("pdf.text.stop"))?);
-            return Ok(());
-        }
-        if self.system.reader.is_some() {
+        } else if self.system.reader.is_some() {
             let scan = self.ui.add(bar, plain("pdf.text.scan"))?;
             self.ui.set_disabled(scan, self.edit.busy())?;
             self.nodes.text.scan = Some(scan);
         }
         self.nodes.text.copy = Some(self.ui.add(bar, plain("pdf.text.copy"))?);
         self.nodes.text.table = Some(self.ui.add(bar, plain("pdf.text.copy_table"))?);
-        if self.edit.dirty() {
+        if reading || self.edit.dirty() {
             let save = self.ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
-            self.ui.set_disabled(save, self.edit.busy())?;
+            self.ui.set_disabled(save, reading || self.edit.busy())?;
             self.nodes.text.save = Some(save);
         }
         let close = Button::new(Label::key("pdf.text.close")).variant(ButtonVariant::Quiet);
@@ -182,10 +181,11 @@ impl App {
         })
     }
 
-    /// The copy buttons are there for a page that has text.
+    /// The copy buttons are for a page that has text, and wait while it is being read.
     fn text_buttons(&mut self) -> Result<(), UiError> {
         let text = self.doc.text(self.view.page);
         let none = self.pick.selection.is_none() && text.is_none_or(|t| t.is_empty());
+        let none = none || self.pick.text.run.is_some();
         let copy = [self.nodes.text.copy, self.nodes.text.table];
         for id in copy.into_iter().flatten() {
             self.ui.set_disabled(id, none)?;

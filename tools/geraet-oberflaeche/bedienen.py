@@ -47,6 +47,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   unterschreibe <ordner> die Modellpakete unter diesem Ordner des Geräts mit einem Wegwerfschlüssel unterschreiben; er steht danach in <ordner>/keys
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: `tool=… outcome=…`) und danach seine Antwort (Verlauf: `antwort <schlüssel>
                          <worte>`) müssen passen, je Zeile; `helfer! <regex>` dürfen nicht passen
+  zuletzt <befehl>       als root am Ende des Abschnitts, auch wenn er abbricht: was er eingeschaltet oder angelegt hat, bleibt nicht liegen
   neu                    alle Apps beenden, Startmenü zu"""
 import csv, difflib, io, json, os, re, shlex, subprocess, sys, tarfile, tempfile, time
 Z, P = os.environ.get("GUI_ZIEL", "192.168.10.247"), os.environ.get("GUI_PORT", "2222")
@@ -337,7 +338,22 @@ def merke(name, muster, cmd):
         if m: MERK[name] = m[1].strip(); return
         if time.time() - t > 15: raise Fehler(f"{name}: nichts passt auf {muster}")
         time.sleep(1)
+ZULETZT = []
+def aufraeumen():   # die `zuletzt` des Abschnitts, jedes auf seinem Gerät; geht eines nicht, laufen die übrigen trotzdem
+    da = sorted({g for g, _ in ZULETZT})
+    while ZULETZT:
+        g, c = ZULETZT.pop(0)
+        try: ziel(g); sag(f"   zuletzt {c[:90]} -> rc {root(c, 120)[0]}")
+        except Exception as e: sag(f"   zuletzt {c[:90]}: {e}")
+    for g in da:   # eine Frage des Systems, die noch offen ist, läge über dem nächsten Abschnitt: Esc sagt Nein
+        try:
+            ziel(g)
+            if steht(tesseract_zeilen(foto(None)), *FRAGT): bef("taste esc"); sag("   zuletzt: eine offene Frage des Systems verneint")
+        except Exception as e: sag("   zuletzt:", e)
 def lauf(datei, marken):
+    try: abschnitte(datei, marken)
+    finally: aufraeumen()   # auch bei Strg+C
+def abschnitte(datei, marken):
     ab, erg = None, {}
     if marken and any(z.strip() == "anmelden" for z in open(datei, encoding="utf-8")):   # auch wenn der Abschnitt damit nicht dran ist
         for g in sorted(ZIELE, reverse=True): ziel(g); anmelden()
@@ -345,7 +361,7 @@ def lauf(datei, marken):
         z = z.rstrip("\n")
         if not z.strip() or z.lstrip().startswith("#"): continue
         if k := re.match("==(!?) (.*)", z):
-            ab = k[2].split()[0]; aktiv = ab in marken or not marken and not k[1]
+            aufraeumen(); ab = k[2].split()[0]; aktiv = ab in marken or not marken and not k[1]
             if aktiv:
                 erg.setdefault(ab, "OK"); sag(f"\n== {k[2]}  [{time.strftime('%H:%M:%S')}]")
                 for g in sorted(ZIELE, reverse=True):
@@ -409,6 +425,7 @@ def lauf(datei, marken):
             elif w == "unterschreibe": sag(f"   unterschreibe {r}: {unterschreibe(r)} Pakete")
             elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))
             elif w == "neu": neu()
+            elif w == "zuletzt": ZULETZT.append((JETZT[0], r))
             elif w in ("esp", "esp?"):
                 muster, _, b = r.partition(" :: ") if w == "esp?" else ("", "", r); ende = time.time() + 30
                 while not (gut := re.search(muster, esp(b, os.path.dirname(os.path.abspath(datei))))) and time.time() < ende: time.sleep(2)
@@ -430,6 +447,7 @@ def lauf(datei, marken):
             for g in ZIELE:
                 try: ziel(g); foto(f"{ab}-ABBRUCH" + ("" if len(ZIELE) == 1 else "-" + g))
                 except Exception as x: sag("   kein Foto:", x)
+    aufraeumen()
     if WACH[-1] == "an": root("".join(f"usettings reset {k}; " for k in WACH[:-1]) + "true")
     sag("\n" + "\n".join(f"{v:8} {k}" for k, v in erg.items())); json.dump(erg, open(os.path.join(AUS, "ergebnis.json"), "w"))
     sag("GUI: " + ("ALLES OK" if all(v == "OK" for v in erg.values()) else "SIEHE OBEN") + f" ({len(erg)} Abschnitte)")

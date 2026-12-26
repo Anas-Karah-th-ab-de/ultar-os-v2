@@ -205,7 +205,7 @@ fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
 
 /// The start of the work on `request`; a note that may answer it is pointed to, never told.
 fn begin(request: &str, toolbox: &dyn Toolbox, limits: &Limits) -> crate::workshop::Work {
-    let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
+    let mut work = crate::workshop::Work::new(request, toolbox.now(), limits, MAX_STEPS);
     let open = tools::find("recall").is_some_and(|t| limits.closes(t).is_none());
     if open && toolbox.may_recall(request) {
         work.add(planner::KEPT);
@@ -542,14 +542,13 @@ pub fn answer(
     toolbox: &dyn Toolbox,
     limits: &Limits,
 ) -> Answer {
+    let known = minimal::at_once(request, toolbox, limits);
     let thought = match brain {
+        _ if known.is_some() => known.map(|text| (text, Vec::new())),
         Brain::Minimal => None,
         // (a small model looked "Merk dir: …" up in the handbook, four times – test device,
         // 25.12.2026)
         _ if minimal::outright(request) => Some(smallest(request, toolbox, limits)),
-        _ if minimal::nowhere_to_send(request, limits) => {
-            Some((says("agent.tells.no_devices"), Vec::new()))
-        }
         Brain::Local | Brain::Mesh(_) | Brain::Cloud => {
             with_model(request, thinker, toolbox, limits)
         }

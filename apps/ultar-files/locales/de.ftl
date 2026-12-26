@@ -240,14 +240,17 @@ files.cmd.format = Formatieren…
 files.cmd.send_to_device = Senden an
 files.format.title = „{name}“ formatieren?
 files.format.message = Alles auf diesem Laufwerk wird gelöscht. Das lässt sich nicht rückgängig machen.
-files.format.flash = „Vollständig löschen“ überschreibt das ganze Laufwerk einmal (langsam). Bei USB-Sticks, Speicherkarten und SSDs können trotzdem Reste in Reserveblöcken bleiben, die das System nicht erreicht.
+files.format.flash = „Ganz löschen“ überschreibt das ganze Laufwerk einmal (langsam). Bei USB-Sticks, Speicherkarten und SSDs können trotzdem Reste in Reserveblöcken bleiben, die das System nicht erreicht.
 files.format.quick = Nur formatieren
-files.format.full = Vollständig löschen
+files.format.full = Ganz löschen
 files.notice.formatting = „{name}“ wird formatiert. Es erscheint wieder, wenn es fertig ist.
 files.notice.format_refused = „{name}“ kann jetzt nicht formatiert werden (in Benutzung oder kein Wechsellaufwerk).
 files.text.title = Text in „{name}“
 files.contents.title = Inhalt von „{name}“
-files.contents.count = {count} Einträge
+files.contents.count = {count ->
+    [one] 1 Eintrag
+   *[other] {count} Einträge
+}
 files.contents.more = Mehr als {count} Einträge; die ersten:
 files.contents.rest = … und {count} weitere
 files.notice.unreadable = Dieses Archiv kann nicht gelesen werden.

@@ -5,7 +5,7 @@ use crate::round::Spelling;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Overflow;
+use ultar_ui::text::{isolate, Overflow};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text};
@@ -39,15 +39,20 @@ impl Spelling {
         let said = Label::key_with("spell.unknown", &[("word", &asked.word)]);
         let long = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
         ui.add(dialog, Text::new(said).spec(long))?;
-        let muted = |label| Text::new(label).color(ColorRole::TextMuted).spec(long);
+        let muted = |label, spec| Text::new(label).color(ColorRole::TextMuted).spec(spec);
         if let Some(place) = place {
-            ui.add(dialog, muted(place))?;
+            let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap);
+            ui.add(dialog, muted(place, small))?;
         }
         if asked.around != asked.word {
-            ui.add(dialog, muted(Label::data(&asked.around)))?;
+            // (`Label::data` draws the text between the two marks of `isolate`)
+            let at = |i: usize| isolate(&asked.around[..i]).len() - '\u{2069}'.len_utf8();
+            let (from, to) = (asked.within, asked.within + asked.word.len());
+            let word = long.strong(at(from) as u32, at(to) as u32);
+            ui.add(dialog, Text::new(Label::data(&asked.around)).spec(word))?;
         }
         if self.suggestions.is_empty() {
-            ui.add(dialog, muted(Label::key("spell.no_suggestion")))?;
+            ui.add(dialog, muted(Label::key("spell.no_suggestion"), long))?;
         } else {
             let row = ui.add(dialog, Flex::row().gap(Space::S8).wrap())?;
             for word in self.suggestions.clone() {

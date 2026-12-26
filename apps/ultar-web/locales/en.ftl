@@ -188,7 +188,7 @@ web.menu.zoom_percent = {percent} %
 
 web.paste.cut = The text was too long: only its beginning was pasted.
 
-# Bibliothek: Lesezeichen und Verlauf verwalten (Entwurf Welle 4)
+# Bibliothek: Lesezeichen und Verlauf verwalten
 web.menu.history_all = Full history…
 web.menu.bookmarks_all = Manage bookmarks…
 web.library.title = Library
@@ -217,7 +217,7 @@ web.library.span.today = Today
 web.library.span.all = Everything
 web.library.forget = Delete
 
-# Kennwörter sichern (Entwurf Welle 4)
+# Kennwörter sichern
 web.vault.file_name = Passwords
 web.vault.err.old = This file uses a format older than KDBX 4: it can be read, not written. Save it once as KDBX 4 in KeePassXC.
 web.vault.err.foreign = The file holds something that would be lost by saving. Nothing was changed.

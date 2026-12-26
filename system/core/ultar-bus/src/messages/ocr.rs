@@ -121,7 +121,7 @@ impl TextLine {
     }
 
     /// Where the place `to` lies, seen from the middle of the line: along it and across it.
-    fn seen_from(&self, to: (f32, f32)) -> (f32, f32) {
+    pub fn seen_from(&self, to: (f32, f32)) -> (f32, f32) {
         let ((x, y), (cos, sin)) = (self.middle(), self.way());
         let (dx, dy) = (to.0 - x, to.1 - y);
         (dx * cos + dy * sin, dy * cos - dx * sin)
@@ -175,30 +175,39 @@ pub fn plain(lines: &[TextLine]) -> String {
     text.join("\n")
 }
 
-/// The lines as a table: lines at about the same height are the cells of one row, from the
-/// start of the row (on the right where the text is Arabic); cells are separated by tabs, rows by
-/// line breaks (pastes into a sheet). A page that lies slanted is seen as it lies.
-pub fn table(lines: &[TextLine]) -> String {
-    let mut rows: Vec<Vec<&TextLine>> = Vec::new();
-    for line in lines {
+/// The rows of a page, by the numbers of their lines: what lies at about the same height is one
+/// row, from its start (on the right where the text is Arabic). A page that lies slanted is seen
+/// as it lies.
+pub fn rows(lines: &[TextLine]) -> Vec<Vec<usize>> {
+    let mut rows: Vec<Vec<usize>> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
         let row = rows.iter_mut().find(|r| {
-            r.first()
-                .is_some_and(|f| f.seen_from(line.middle()).1.abs() <= f.size().1 / 2.0)
+            let first = r.first().map(|f| &lines[*f]);
+            first.is_some_and(|f| f.seen_from(line.middle()).1.abs() <= f.size().1 / 2.0)
         });
         match row {
-            Some(row) => row.push(line),
-            None => rows.push(vec![line]),
+            Some(row) => row.push(i),
+            None => rows.push(vec![i]),
         }
     }
-    let right = from_the_right(lines);
-    let text = rows.iter_mut().map(|row| {
-        let first = row[0];
-        let place = |l: &TextLine| first.seen_from(l.middle()).0 * if right { -1.0 } else { 1.0 };
-        row.sort_by(|a, b| place(a).total_cmp(&place(b)));
-        let cells: Vec<&str> = row.iter().map(|l| l.text.as_str()).collect();
+    let side = if from_the_right(lines) { -1.0 } else { 1.0 };
+    for row in &mut rows {
+        let first = &lines[row[0]];
+        let place = |i: usize| first.seen_from(lines[i].middle()).0 * side;
+        row.sort_by(|a, b| place(*a).total_cmp(&place(*b)));
+    }
+    rows
+}
+
+/// The lines as a table: the cells of a row ([`rows`]) are separated by tabs, rows by line breaks
+/// (pastes into a sheet).
+pub fn table(lines: &[TextLine]) -> String {
+    let cells = |row: &Vec<usize>| {
+        let cells: Vec<&str> = row.iter().map(|i| lines[*i].text.as_str()).collect();
         cells.join("\t")
-    });
-    text.collect::<Vec<String>>().join("\n")
+    };
+    let rows: Vec<String> = rows(lines).iter().map(cells).collect();
+    rows.join("\n")
 }
 
 impl Message for Read {

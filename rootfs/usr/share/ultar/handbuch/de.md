@@ -359,7 +359,7 @@ Bilder zeigt ein Foto zusammen mit den anderen Bildern seines Ordners. Weiter un
 - Speichern: „Speichern unter …“ (Strg+S) schreibt das Bild so, wie du es siehst, in eine neue Datei. Das Original bleibt, wie es ist. Bevor eine ungespeicherte Änderung verloren geht, fragt Bilder.
 - Diaschau (F5): die Bilder des Ordners im ganzen Bildschirm, 3 bis 60 Sekunden je Bild. Die Leertaste hält an, Esc beendet.
 - Als Hintergrund: legt das Bild, wie es gerade gezeigt wird, auf den Schreibtisch. Zurück zum Bild des Systems geht es unter Einstellungen › Darstellung › „Art des Hintergrunds“.
-- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
+- Text (T): erkennt Text im Bild (Arabisch und lateinische Schrift), auch schräg liegenden, und umrandet ihn. Antippen kopiert eine Zeile. Ziehen markiert Wörter, auch über Zeilen hinweg, langes Drücken ein einzelnes; „Kopieren“ nimmt sie. Neben dem Text verschiebt Ziehen das Bild. „Alles kopieren“ nimmt den ganzen Text, „Als Tabelle kopieren“ Zeilen und Spalten. „Schwärzen“ daneben macht Wörter, die du antippst, oder Bereiche, die du aufziehst, endgültig schwarz; auch das kommt in eine neue Datei.
 - Drucken: Strg+P.
 
 Dateien, die sich nicht zeigen lassen, nennen den Grund; HEIC und AVIF gehören dazu. Braucht eine Zeichnung (SVG) zu lange, kannst du das Öffnen abbrechen, nach 20 Sekunden hört es von selbst auf.
@@ -385,7 +385,7 @@ Die Kamera zeigt das Livebild und hat Reiter für Foto, Video, Dokument und Code
 - Selbstauslöser: „Auslöser 3 s“ oder „10 s“ wählen und den runden Knopf drücken; die Sekunden stehen groß im Bild. Esc oder der Knopf hält an.
 - Mehrere Kameras: Der Knopf mit den zwei Pfeilen wechselt zur nächsten. Er erscheint nur, wenn mehr als eine angeschlossen ist.
 - Dokument scannen: Die Seite wird erkannt und gerade gerückt; Ecken lassen sich ziehen, Seiten verwerfen; alle Seiten werden ein PDF. Der Text der Seiten wird dabei gelesen und liegt unsichtbar darin, sodass du das PDF durchsuchen kannst. Wer nicht warten will, wählt „Ohne Text speichern“.
-- Text übernehmen: Im Reiter „Dokument“ liest „Text erkennen“ das Blatt, das die Kamera zeigt. Ein Tipp kopiert eine Zeile, „Alles kopieren“ alle; gespeichert wird nichts.
+- Text übernehmen: Im Reiter „Dokument“ hält „Text erkennen“ das Bild an und umrandet jede Zeile, wo sie steht. Antippen kopiert eine Zeile. Ziehen markiert Wörter, auch über Zeilen hinweg, langes Drücken ein einzelnes; „Kopieren“ nimmt sie. „Alles kopieren“ nimmt den ganzen Text, „Als Tabelle“ Zeilen und Spalten. „Schließen“ (Esc) zeigt wieder das Livebild; gespeichert wird nichts.
 - Code: Halte einen QR-Code oder Strichcode ins Bild. Eine Webadresse öffnet sich erst, nachdem du den Namen der Seite bestätigt hast. Ein WLAN-Code öffnet die Einstellungen; dort verbindest du. Texte und Nummern lassen sich kopieren.
 - Galerie: Neben dem Auslöser zeigt ein kleines Bild die letzte Aufnahme; ein Tipp darauf oder auf „Galerie“ zeigt alle Fotos und Videos der Kamera, neueste zuerst. Ein Foto öffnet sich in Bilder, ein Video in Medien. „Zurück zur Kamera“ (oder Esc) kehrt zurück.
 

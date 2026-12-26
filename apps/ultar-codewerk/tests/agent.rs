@@ -12,7 +12,7 @@ use ultar_codewerk::place::Place;
 
 const POLICY: &str = r#"
 [[rule]]
-identity = "app.km-code-craft.codewerk"
+identity = "app.codewerk"
 register = ["codewerk"]
 
 [[rule]]
@@ -38,7 +38,7 @@ fn act(tool: &str, args: &[(&str, &str)]) -> Act {
 /// The workshop's program on the bus in `dir`, as the app `codewerk` is in its cell; its
 /// registration lasts as long as the client returned.
 fn serve_workshop(dir: &std::path::Path, connect: &dyn Fn(&str) -> Client) -> Client {
-    let app = connect("app.km-code-craft.codewerk");
+    let app = connect("app.codewerk");
     let endpoint = app.register("codewerk").unwrap();
     let place = Place {
         areas: dir.join("areas"),
@@ -62,7 +62,7 @@ fn only_the_helper_uses_the_workshop_and_only_its_tools() {
     let dir = tempfile::tempdir().unwrap();
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
     let mut builder = Broker::builder(Policy::from_toml_str(POLICY).unwrap());
-    for name in ["app.km-code-craft.codewerk", "system.agentd", "app.other"] {
+    for name in ["app.codewerk", "system.agentd", "app.other"] {
         builder = builder.listen(&dir.path().join(format!("{name}.sock")), fixed(name));
     }
     let _broker = builder.start().unwrap();

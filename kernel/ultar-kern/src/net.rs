@@ -106,8 +106,9 @@ pub fn dev_text(ns: u64) -> String {
         out += "    lo: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
         return out;
     }
-    let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
-    for (n, name) in names.iter().enumerate().take(COUNTED) {
+    // (a card that was pulled out keeps its place in the list, so the others keep their numbers: it is not shown)
+    let names: Vec<(usize, String)> = NET.lock().iter().enumerate().take(COUNTED).filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name())).collect();
+    for (n, name) in names {
         let t = &TRAFFIC[n];
         let (rb, rf) = (t.rx_bytes.load(Ordering::Relaxed), t.rx_frames.load(Ordering::Relaxed));
         let (tb, tf) = (t.tx_bytes.load(Ordering::Relaxed), t.tx_frames.load(Ordering::Relaxed));

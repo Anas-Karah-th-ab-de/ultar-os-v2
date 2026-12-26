@@ -345,7 +345,14 @@ app.settings.account.unavailable = خدمة الحساب غير متاحة
 app.settings.account.offline = غير متصل
 app.settings.account.offline.sub = تُعرض آخر حالة معروفة ولا يضيع شيء.
 app.settings.account.failed = تعذّر تسجيل الدخول
-app.settings.account.failed.sub = {reason}. بقيت {n} محاولات.
+app.settings.account.failed.sub = { $n ->
+    [zero] { $reason }. لم تبقَ أي محاولة.
+    [one] { $reason }. بقيت محاولة واحدة.
+    [two] { $reason }. بقيت محاولتان.
+    [few] { $reason }. بقيت { $n } محاولات.
+    [many] { $reason }. بقيت { $n } محاولةً.
+   *[other] { $reason }. بقيت { $n } محاولة.
+}
 app.settings.account.no_server = لا يوجد خادم حساب بعد
 app.settings.account.locked = الحساب مقفل مؤقتاً
 app.settings.account.locked.sub = { $n ->
@@ -664,9 +671,20 @@ app.settings.helper.done = تمّ
 app.settings.helper.failed = فشل
 app.settings.helper.refused = غير مسموح
 app.settings.helper.unconfirmed = لم يُؤكَّد
-app.settings.helper.ago.minutes = قبل {n} د · {what}
-app.settings.helper.ago.hours = قبل {n} س · {what}
-app.settings.helper.ago.days = قبل {n} ي · {what}
+app.settings.helper.line = { $ago } · { $what }
+app.settings.helper.ago.minutes = { $n ->
+    [0] قبل لحظات
+   *[other] قبل { $n } د
+}
+app.settings.helper.ago.hours = قبل { $n } س
+app.settings.helper.ago.days = { $n ->
+    [zero] اليوم
+    [one] قبل يوم
+    [two] قبل يومين
+    [few] قبل { $n } أيام
+    [many] قبل { $n } يومًا
+   *[other] قبل { $n } يوم
+}
 app.settings.helper.area.help = المساعدة
 app.settings.helper.area.apps = التطبيقات
 app.settings.helper.area.sound = الصوت
@@ -1190,7 +1208,14 @@ app.settings.account.link_required = اربط الحساب بحساب KM
 app.settings.account.link_required.sub = يُسجَّل الدخول إلى حسابات Ultar الآن بحساب KM. سجّل الدخول مرة واحدة – وسيُنقل هذا الحساب مع رقمه وأجهزته.
 app.settings.account.pairing.qr = رمز QR للتأكيد في البوابة
 app.settings.account.pairing.code = أدخل الرمز في البوابة أو امسح رمز QR بهاتفك
-app.settings.account.pairing.sub = {url} · صالح لمدة {n} دقيقة أخرى
+app.settings.account.pairing.sub = { $n ->
+    [zero] { $url } · صالح لأقل من دقيقة
+    [one] { $url } · صالح لمدة دقيقة أخرى
+    [two] { $url } · صالح لمدة دقيقتين أخريين
+    [few] { $url } · صالح لمدة { $n } دقائق أخرى
+    [many] { $url } · صالح لمدة { $n } دقيقة أخرى
+   *[other] { $url } · صالح لمدة { $n } دقيقة أخرى
+}
 app.settings.account.pairing.waiting = بانتظار التأكيد …
 app.settings.account.paid.until = مشترى · نشط حتى {date}
 app.settings.account.paid.ended = انتهى في {date} · جدّده من البوابة (code-craft.tech/portal)
@@ -1240,7 +1265,14 @@ app.settings.models.error.gone = الحزمة لم تعد موجودة.
 # المساعد › الإجراءات (لوحة HelperFlows، OFFEN-PLAN 5.10)
 app.settings.flows.title = الإجراءات
 app.settings.flows.sub = ما تطلبه مراراً يحفظه المساعد كإجراء. الخطوات الخطرة تسأل في كل تشغيل.
-app.settings.flows.count = { $n } إجراءات
+app.settings.flows.count = { $n ->
+    [zero] لا إجراءات
+    [one] إجراء واحد
+    [two] إجراءان
+    [few] { $n } إجراءات
+    [many] { $n } إجراءً
+   *[other] { $n } إجراء
+}
 app.settings.flows.open_page = فتح الإجراءات
 app.settings.flows.back = رجوع إلى المساعد
 app.settings.flows.page = إجراءات المساعد
@@ -1254,7 +1286,14 @@ app.settings.flows.open = فتح: { $name }
 app.settings.flows.not_agreed.short = بانتظار موافقتك
 app.settings.flows.stuck = توقّف عند الخطوة { $step } في { $when }:
 app.settings.flows.when.manual = عند طلبك فقط
-app.settings.flows.when.every = كل { $arg } دقيقة
+app.settings.flows.when.every = { $arg ->
+    [zero] كل دقيقة
+    [one] كل دقيقة
+    [two] كل دقيقتين
+    [few] كل { $arg } دقائق
+    [many] كل { $arg } دقيقة
+   *[other] كل { $arg } دقيقة
+}
 app.settings.flows.when.daily = كل يوم { $arg }
 app.settings.flows.when.message = عند وصول رسالة
 app.settings.flows.when.device = عند توصيل جهاز
@@ -1290,7 +1329,14 @@ app.settings.flows.refused = تعذّر حفظ الإجراء.
 app.settings.flows.time.bad = اكتب وقتاً مثل 07:30، أو 15m أو 2h (5 دقائق على الأقل).
 app.settings.flows.open.title = إجراء
 app.settings.flows.open.text.manual = { $name } يعمل عند طلبك فقط. الخطوات: { $steps }
-app.settings.flows.open.text.every = { $name } يعمل كل { $arg } دقيقة. الخطوات: { $steps }
+app.settings.flows.open.text.every = { $arg ->
+    [zero] { $name } يعمل كل دقيقة. الخطوات: { $steps }
+    [one] { $name } يعمل كل دقيقة. الخطوات: { $steps }
+    [two] { $name } يعمل كل دقيقتين. الخطوات: { $steps }
+    [few] { $name } يعمل كل { $arg } دقائق. الخطوات: { $steps }
+    [many] { $name } يعمل كل { $arg } دقيقة. الخطوات: { $steps }
+   *[other] { $name } يعمل كل { $arg } دقيقة. الخطوات: { $steps }
+}
 app.settings.flows.open.text.daily = { $name } يعمل كل يوم { $arg }. الخطوات: { $steps }
 app.settings.flows.open.text.message = { $name } يعمل عند وصول رسالة. الخطوات: { $steps }
 app.settings.flows.open.text.device = { $name } يعمل عند توصيل جهاز. الخطوات: { $steps }
@@ -1305,7 +1351,21 @@ app.settings.memory.sub = لا يحفظ المساعد شيئاً من تلقا�
 app.settings.memory.sub.short = لا يحفظ المساعد شيئاً من تلقاء نفسه.
 app.settings.memory.back = رجوع إلى المساعد
 app.settings.memory.open = الملاحظات والمهامّ
-app.settings.memory.counts = { $notes } ملاحظات · { $tasks } مهامّ
+app.settings.memory.counts = { $notes ->
+    [zero] لا ملاحظات
+    [one] ملاحظة واحدة
+    [two] ملاحظتان
+    [few] { $notes } ملاحظات
+    [many] { $notes } ملاحظةً
+   *[other] { $notes } ملاحظة
+} · { $tasks ->
+    [zero] لا مهامّ
+    [one] مهمة واحدة
+    [two] مهمتان
+    [few] { $tasks } مهامّ
+    [many] { $tasks } مهمةً
+   *[other] { $tasks } مهمة
+}
 app.settings.memory.notes = الملاحظات
 app.settings.memory.notes.sub = حفظها المساعد لأنك طلبت «تذكّر …»
 app.settings.memory.notes.none = لا توجد ملاحظات.
@@ -1354,7 +1414,7 @@ app.settings.memory.error.gone = هذا الإدخال لم يعد موجودا�
 app.settings.memory.asking = سؤال آخر ينتظر جوابك في نافذة النظام.
 app.settings.memory.error.text = النص فارغ أو طويل جداً (سطر واحد، 400 بايت على الأكثر).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = رجوع
 app.settings.developer.title = وصول المطوّر
 app.settings.developer.sub = سطر أوامر عبر الشبكة (SSH) لمن سُمح لمفتاحه فقط.
@@ -1408,7 +1468,7 @@ app.settings.cloud.limit.reached.month = لا يسأل المساعد النمو
 app.settings.cloud.limit.helper = الطلبات بمفتاح المساعد المشترى هذا الشهر
 app.settings.cloud.limit.saved = حُفظ الحدّ.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = المكالمات
 app.settings.sound.calls.sub = مثلاً سماعة الرأس للمكالمات بينما تبقى الموسيقى في مكبّرات الصوت.
 app.settings.sound.calls.output = مخرج المكالمات
@@ -1418,7 +1478,7 @@ app.settings.sound.as_output = كما في المخرج المستخدم
 app.settings.sound.unplugged = { $device } (غير موصول)
 app.settings.sound.apps.output = مخرج { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = العناوين الأحدث للإنترنت، إلى جانب IPv4.
 app.settings.net.ipv6.waiting = لا عنوان بعد
@@ -1443,7 +1503,7 @@ app.settings.net.ipv6.error.address = هذا ليس عنواناً صالحاً 
 app.settings.net.ipv6.error.router = عنوان الموجّه غير صالح.
 app.settings.net.ipv6.error.dns = خوادم الأسماء: أربعة عناوين IPv6 على الأكثر.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
 app.settings.reader.no_voice = لا يوجد صوت لقارئ الشاشة على هذا الجهاز
 app.settings.reader.no_voice.sub = لم تُثبَّت حزمة النطق (espeak-ng). بدونها لا يُسمع شيء عند تشغيل قارئ الشاشة.
 app.settings.reader.keys = مفاتيح قارئ الشاشة
@@ -1492,7 +1552,7 @@ app.settings.permission.ui_overlay = الظهور فوق نوافذ أخرى
 app.settings.permission.ui_system-dialog = عرض أسئلة النظام
 app.settings.permission.ui_client-header = رسم رأس نافذته بنفسه
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = التطبيقات
 app.settings.notify.apps.sub = اختر لكل تطبيق كيف تصلك إشعاراته.
 app.settings.notify.open = إشعارات { $app }
@@ -1505,7 +1565,7 @@ app.settings.notify.state.silent = بلا صوت
 app.settings.notify.state.no_banner = بصوت، لكن لا تظهر على الشاشة
 app.settings.notify.state.list = في القائمة فقط
 app.settings.notify.state.important = مهمة: تظهر أيضاً في وضع عدم الإزعاج
-# المشاركة › فحص تطبيقك (مسودة الموجة 4، ‏OFFEN-PLAN 5.16)
+# المشاركة › فحص تطبيقك (‏OFFEN-PLAN 5.16)
 app.settings.apptest.title = فحص تطبيقك
 app.settings.apptest.sub = يبيّن أي منافذ التطبيق مفتوحة وما تكشفه صفحاته.
 app.settings.apptest.open = فتح وضع الفحص
@@ -1630,6 +1690,8 @@ app.settings.net.vpn.off = متوقف
 app.settings.net.vpn.connecting = يجري اتصال «{name}»
 app.settings.net.vpn.up = متصل عبر «{name}»
 app.settings.net.vpn.failed = تعذّر تشغيل «{name}»
+app.settings.net.vpn.shut = الجهاز مفصول عن الإنترنت
+app.settings.net.vpn.shut.text = ما دام هذا النفق مشغّلاً وغير قائم، لا يمرّ شيء خارجه. أوقفه لتستخدم الإنترنت من دونه.
 app.settings.net.vpn.all = كل شيء يمرّ عبر النفق · {server}
 app.settings.net.vpn.some = الشبكة الأخرى وحدها تمرّ عبر النفق · {server}
 app.settings.net.vpn.switch = تشغيل النفق «{name}»

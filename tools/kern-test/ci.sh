@@ -156,17 +156,19 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
 #   marktest              threads that want into the kernel while a sibling is at work there (3.32)
 #   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
+#   halttest              a program is stopped and goes on: signals, wait, the terminal, busybox sh with ^Z, bg and fg (N-168)
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
     "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/marktest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
-    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
+    "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" \
+    "/bin/halttest" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
     "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "MARKTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
-    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
+    "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK" "HALTTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
@@ -312,7 +314,7 @@ tor EAP-PARTNER 60 root werkzeug=wpa_supplicant,unshare,openssl braucht=programm
   -- als_root env GATE_BIN="${GATE_BIN:-}" bash tools/kern-test/eap-partner.sh
 tor EAP-E2E 200 braucht=kern,programme -- bash tools/kern-test/eap-e2e.sh
 # SSH into the Ultar kernel end to end: ultar-sshd with a fresh test key only – command + uname, exit code, scp 1 MiB up/down
-# (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions
+# (sha256 equal), sftp ls, a foreign key and password auth rejected, sequential and parallel sessions, a shell with a terminal
 tor SSH 100 aus=SSH braucht=kern,programme -- bash tools/kern-test/ssh-e2e.sh
 # Network isolation of cells: network namespaces with their own loopback, the "internet only" barrier (no host loopback, device
 # address, LAN, broadcast; DNS only to the leased server), PDEATHSIG; single files in a cell's view and chown inside a cell
@@ -351,8 +353,9 @@ tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern 
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
 # … and through the surfaces a person uses (2.19, 2.20): the package opened in Files, the system dialog, its window used, closed and
-# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh)
-tor "APPS-FUNKTION (fremd)" 300 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
+# started from the grid, Settings and the removal there, read from the screen; the check for a device (geraet-fremd.sh); a GTK 4
+# program asks for a file and gets the system's window (9.6d)
+tor "APPS-FUNKTION (fremd)" 340 aus=FOREIGN_APP kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdbereich \
   -- env PARTS=fremd MEM=4096 SHOTS=out/apps-funktion-fremd/bild bash tools/kern-test/apps-funktion.sh
 # Windows programs with the area their component has (OFFEN-PLAN 3.16): Wine's prefix, its server, a program; emulated it takes hours
 tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap braucht=kern,programme,fremdwindows \

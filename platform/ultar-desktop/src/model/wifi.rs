@@ -55,9 +55,9 @@ pub fn phase_key(phase: WifiPhase) -> Option<&'static str> {
     })
 }
 
-/// The VPN is on (up or connecting).
+/// The VPN is switched on: up, connecting, or it could not start (pressing the tile switches it off again).
 pub fn vpn_on(vpn: &VpnState) -> bool {
-    matches!(vpn.status, VpnStatus::Up | VpnStatus::Connecting)
+    vpn.active.is_some() || matches!(vpn.status, VpnStatus::Up | VpnStatus::Connecting)
 }
 
 /// Why the VPN cannot be used (catalog key), or `None`.

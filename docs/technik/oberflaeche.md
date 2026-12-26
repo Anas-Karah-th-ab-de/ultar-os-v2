@@ -16,7 +16,7 @@ nachahmen, bedienen oder mitlesen.
 | Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
 | Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
 | Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
-| Tastatur | `platform/ultar-ime` | Bildschirmtastatur. Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog rückt so weit hoch, dass sie nichts von ihm verdeckt (`tests/ime_keyboard.rs`) |
+| Tastatur | `platform/ultar-ime`, `ultar-desktop` `osk/` | Bildschirmtastatur. Eine Taste ist so hoch wie ihre Reihe, ihr Zeichen hat die ganze Breite: So ist es auch auf einem Handy zu lesen (`osk/view.rs`). Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog und ein Blatt der Hülle rücken so weit hoch, dass sie nichts von ihnen verdeckt; hat ein Blatt dort keinen Platz (die Seite des Handys zwischen den Leisten), wird es niedriger und bekommt seine Höhe zurück, wenn sie geht (`state/sheets.rs`, `tests/ime_keyboard.rs`) |
 | Installer | `platform/ultar-installer-ui` | grafische Installation |
 | Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland- und X11-Programme |
 | Bildschirmleser | `platform/ultar-reader` | liest Fenster, Felder und Meldungen vor, auch am Sperrbildschirm |
@@ -52,6 +52,10 @@ nachahmen, bedienen oder mitlesen.
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
+- Der Compositor staucht und streckt nichts (N-171, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
+  zu sehen ist sein Anfang, und Zeiger und Finger treffen die Stelle, die dort gezeichnet ist (`State::whole`). Vorher stand ein zu hohes
+  Kalenderblatt gestaucht auf dem Schirm, und Klicks gingen daneben. Auch bei 125 % oder 275 % steht jede Zeile genau einmal da. Unter der
+  Lupe berührt ein Finger, was er sieht, und danach rückt die Lupe dorthin (`ultar-compositor/tests/larger_than_room.rs`, Linux).
 - Ein Klick gilt dem, was beim Drücken dort stand. Baut eine App ihre Seite von selbst neu (Meldung eines Dienstes, Messwert, Ende einer
   Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
   hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
@@ -69,8 +73,8 @@ nachahmen, bedienen oder mitlesen.
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
 - In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
   schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
-- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
-- Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
+- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
+  `design/entwuerfe`: 13 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 
@@ -89,7 +93,9 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
 (`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt. Gefragt meldet die App sie vor jedem Zeichnen, auch wenn sie selbst etwas
-geändert hat (`ultar-compositor/tests/tree.rs`).
+geändert hat (`ultar-compositor/tests/tree.rs`). Zeilen, die eine App in ein Bild zeichnet, kann sie als Schaltflächen anbieten
+(`PictureText::press`, gemeldet als `Selected` am Bild); eine Zeile, die sagt, wie es steht, liest der Vorleser bei jeder Änderung vor
+(`Text::live`; `ultar-ui/tests/a11y_act.rs`).
 
 ## Mehrere Bildschirme
 
@@ -161,6 +167,7 @@ baut eine eigene:
 |---|---|
 | allein im Fenster | `Label::name` |
 | in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
+| neben anderen Angaben („App · Größe · Stelle“) | erst `plain_name`, dann `Label::line`: jede Angabe behält ihre Richtung, die Reihenfolge folgt der Oberfläche |
 | in einer Mitteilung über den Bus | `TextArg::name` |
 | Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen; woher er kommt: [Laufwerke](laufwerke.md) |
 
@@ -169,6 +176,9 @@ So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien
 und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren
 Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
 Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so in der Liste und beim Umbenennen (`ablaeufe/dateien.txt`).
+
+Ein Wort mitten im Text steht halbfett mit `TextSpec::strong`: Es nennt die Bytes im gezeichneten Text, und vor einem Wert aus `Label::data`
+steht dort das Zeichen von `isolate`. So zeigt die Rechtschreibprüfung das falsche Wort in seinem Satz (Linux, 26.12.2026).
 
 ## Bekannte Lücken
 
@@ -183,7 +193,11 @@ Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so i
 
 `design/conformance/coverage.toml` ordnet jedes Element eines Entwurfs seiner Umsetzung zu. Die Klickliste
 [referenz/CLICKS.md](../referenz/CLICKS.md) und die Symbolliste [referenz/ICONS.md](../referenz/ICONS.md) werden aus den Entwürfen
-erzeugt (`design/boards/build.py`, `icons.py`) und nie von Hand geändert.
+erzeugt (`python3 design/boards/build.py`, dann `python3 design/entwuerfe/entwuerfe.py` für die Entwürfe) und nie von Hand geändert.
+
+Gibt der Inhaber einen Entwurf frei, wandert die Funktion der Tafel Wort für Wort von `design/entwuerfe` nach `design/boards`; das Bild
+ändert sich dabei nicht. Manche Tafeln zeigen die Texte der gebauten Oberfläche. Ihre freigegebenen Worte hält `design/boards/words.json`
+fest: Ändert sich danach eine Sprachdatei, bleibt die Tafel, wie sie ist, und `python3 design/boards/words.py` nennt den Unterschied.
 
 ## Prüfen
 

@@ -220,6 +220,22 @@ fn a_service_that_ignores_the_stop_signal_gets_the_hard_end_after_its_deadline()
     assert_eq!(sup.status()[0].last_exit, Some(Exit::Signal(9)));
 }
 
+/// `kill -STOP`: until 26.12.2026 such a service held the shutdown up for its whole time.
+#[test]
+fn a_service_that_was_stopped_ends_with_the_stop_signal() {
+    let dir = temp("halted");
+    let body = "exec = \"/bin/sh\"\nstop_timeout_ms = 8000\n\
+                args = [\"-c\", \"kill -STOP $$; sleep 30\"]";
+    let mut sup = supervisor(&dir, vec![spec("halted", body)]);
+    assert!(drive(&mut sup, |s| {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", s.status()[0].pid));
+        stat.is_ok_and(|t| t.contains(") T "))
+    }));
+    sup.begin_shutdown(Instant::now());
+    assert!(drive(&mut sup, Supervisor::shutdown_done));
+    assert_eq!(sup.status()[0].last_exit, Some(Exit::Signal(15)));
+}
+
 #[test]
 fn output_lines_are_collected_under_the_service_name() {
     let dir = temp("output");

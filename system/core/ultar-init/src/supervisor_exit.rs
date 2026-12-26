@@ -272,6 +272,8 @@ impl Supervisor {
             (Some(_), UnitState::Stopping { .. }) => {}
             (Some(run), _) => {
                 signal_group(run.pid, Signal::SIGTERM);
+                // (one that was stopped takes the signal only when it goes on)
+                signal_group(run.pid, Signal::SIGCONT);
                 let timeout = unit
                     .spec
                     .life

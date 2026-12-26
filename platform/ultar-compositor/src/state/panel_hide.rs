@@ -186,6 +186,7 @@ impl State {
         }
         self.session.shell.hide.work = work;
         self.fit_windows_to_work_area();
+        self.fit_sheets();
     }
 
     /// Asks every maximised and snapped window whose place is not the one its work area

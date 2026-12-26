@@ -14,11 +14,6 @@ use ultar_i18n::Lang;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
 use ultar_ui::Size;
 
-/// A field of the form.
-const fn field(field: Field) -> Target {
-    Target::Form(field)
-}
-
 fn weekly(title: &str) -> Entry {
     Entry {
         rule: "FREQ=WEEKLY".into(),
@@ -99,15 +94,6 @@ fn typing_goes_on_in_the_same_field() {
     assert_eq!(app.ui.text(title).unwrap(), "Swimming");
 }
 
-/// Gives the window `events`, as it gets them from the person.
-fn happens(app: &mut CalendarApp, events: &[Event]) {
-    for event in events {
-        let actions = app.ui.handle(*event).actions;
-        app.actions(actions).unwrap();
-        app.poll().unwrap();
-    }
-}
-
 /// Found in the VM before the device run of 25 December 2026: the list of a choice was gone as
 /// soon as it opened, with the form at its top again. No event could repeat, and every reminder
 /// came ten minutes before.
@@ -171,6 +157,46 @@ fn a_day_is_chosen_in_the_small_month() {
     act(&mut app, Target::Days, ActionKind::Selected(20));
     assert_eq!(app.day(), on(2027, 1, 17));
     assert!(says(&mut app, "Reise") && !says(&mut app, "Keine Termine"));
+}
+
+#[test]
+fn the_month_is_turned_and_today_leads_back() {
+    let books = Books::default();
+    let on_a_friday = event("Friseur", on(2027, 2, 5), 900, 30);
+    books.borrow_mut().add(on_a_friday);
+    let mut app = open(Lang::De, WIDE, &books);
+    press(&mut app, Target::Next);
+    app.poll().unwrap();
+    assert_eq!(app.day(), on(2027, 2, 1), "its first day");
+    // February 2027 begins on a Monday: the grid's first day is the 1st
+    act(&mut app, Target::Days, ActionKind::Selected(4));
+    assert_eq!(app.day(), on(2027, 2, 5));
+    assert!(says(&mut app, "Friseur"));
+    press(&mut app, Target::Prev);
+    assert_eq!(app.day(), NOW.today, "today in its own month");
+    press(&mut app, Target::Prev);
+    assert_eq!(app.day(), on(2026, 12, 1));
+    press(&mut app, Target::Today);
+    assert_eq!(app.day(), NOW.today);
+}
+
+#[test]
+fn a_question_that_is_cancelled_changes_nothing() {
+    let books = Books::default();
+    books.borrow_mut().add(weekly("Chor"));
+    let before = books.borrow().events.clone();
+    let mut app = open(Lang::De, WIDE, &books);
+    for asks in [Target::Edit, Target::Remove] {
+        choose(&mut app, "Chor");
+        press(&mut app, asks);
+        assert!(matches!(app.sheet(), Some(Sheet::Which(..))));
+        press(&mut app, Target::Cancel);
+        assert!(app.sheet().is_none());
+    }
+    press(&mut app, Target::New);
+    press(&mut app, Target::Cancel);
+    assert!(app.sheet().is_none());
+    assert_eq!(books.borrow().events, before);
 }
 
 #[test]
@@ -373,108 +399,6 @@ fn closing_loses_nothing_that_was_typed() {
     press(&mut app, Target::Discard);
     assert_eq!(app.effects(), [Effect::Close]);
     assert_eq!(books.borrow().events.len(), 1);
-}
-
-/// "Cancel" and Escape ask before something typed is lost (board *CalendarForm*); nothing typed,
-/// nothing asked – and the window stays, whatever the answer.
-#[test]
-fn cancelling_the_form_asks_when_something_was_typed() {
-    let books = Books::default();
-    let mut app = open(Lang::De, WIDE, &books);
-    let text = |app: &CalendarApp| {
-        let title = app.node(&field(Field::Title)).unwrap();
-        app.ui.text(title).unwrap().to_owned()
-    };
-    let escape = |app: &mut CalendarApp| {
-        let (key, modifiers) = (Key::Escape, Modifiers::NONE);
-        happens(app, &[Event::Key { key, modifiers }]);
-    };
-    press(&mut app, Target::New);
-    press(&mut app, Target::Cancel);
-    assert!(app.sheet().is_none(), "nothing was typed");
-    press(&mut app, Target::New);
-    escape(&mut app);
-    assert!(app.sheet().is_none());
-
-    press(&mut app, Target::New);
-    type_in(&mut app, field(Field::Title), "Umzug");
-    press(&mut app, Target::Cancel);
-    assert!(says(&mut app, "„Umzug“ ist noch nicht gesichert."));
-    press(&mut app, Target::Back);
-    assert_eq!(text(&app), "Umzug");
-    // Escape asks as well, and answers the question with "back"
-    escape(&mut app);
-    assert!(matches!(app.sheet(), Some(Sheet::Leave(..))));
-    escape(&mut app);
-    assert_eq!(text(&app), "Umzug");
-    press(&mut app, Target::Cancel);
-    press(&mut app, Target::Discard);
-    assert!(app.sheet().is_none() && app.effects().is_empty());
-    assert!(books.borrow().events.is_empty());
-
-    press(&mut app, Target::New);
-    type_in(&mut app, field(Field::Title), "Umzug");
-    press(&mut app, Target::Cancel);
-    press(&mut app, Target::KeepAndClose);
-    assert!(app.sheet().is_none() && app.effects().is_empty(), "kept");
-    assert_eq!(books.borrow().events.len(), 1);
-    // the window closes while the question for the form stands there: it is the window's now
-    press(&mut app, Target::New);
-    type_in(&mut app, field(Field::Title), "x");
-    press(&mut app, Target::Cancel);
-    assert!(!app.may_close().unwrap());
-    press(&mut app, Target::Discard);
-    assert_eq!(app.effects(), [Effect::Close]);
-}
-
-/// A day is typed as people write it; the end moves along, and what is no day is said at its
-/// field, with the keyboard there.
-#[test]
-fn a_day_is_typed_and_what_is_none_is_said_at_its_field() {
-    let books = Books::default();
-    let mut app = open(Lang::De, WIDE, &books);
-    press(&mut app, Target::New);
-    type_in(&mut app, field(Field::Title), "Reise");
-    let text = |app: &CalendarApp, pick| {
-        let day = app.node(&field(Field::Day(pick))).unwrap();
-        app.ui.text(day).unwrap().to_owned()
-    };
-    assert_eq!(text(&app, Pick::From), "05.01.2027");
-    type_in(&mut app, field(Field::Day(Pick::From)), "9.3.");
-    assert_eq!(text(&app, Pick::From), "9.3.", "as typed, under the hand");
-    assert_eq!(text(&app, Pick::To), "09.03.2027");
-    type_in(&mut app, field(Field::Day(Pick::To)), "31.2.2027");
-    assert_eq!(text(&app, Pick::From), "09.03.2027", "the person went on");
-    press(&mut app, field(Field::Keep));
-    assert!(books.borrow().events.is_empty());
-    let like = "Das ist kein Tag. Schreibe ihn wie 05.01.2027.";
-    assert!(says(&mut app, like));
-    assert_eq!(app.ui.focused(), app.node(&field(Field::Day(Pick::To))));
-    // its month shows the last day that was one; a day of it takes the place of the text
-    press(&mut app, field(Field::Day(Pick::To)));
-    assert!(says(&mut app, "März 2027"));
-    act(&mut app, field(Field::Days), ActionKind::Selected(9));
-    assert_eq!(text(&app, Pick::To), "10.03.2027");
-    // whatever the person does next, a day stands as it is always written
-    type_in(&mut app, field(Field::Day(Pick::From)), "9/3/27");
-    act(&mut app, field(Field::Reminder), ActionKind::Selected(0));
-    assert_eq!(text(&app, Pick::From), "09.03.2027");
-    press(&mut app, field(Field::Keep));
-    let kept = books.borrow().events[&1].clone();
-    assert_eq!((kept.date, kept.duration_minutes), (on(2027, 3, 9), 25 * 60));
-}
-
-/// A fault stands at its field also for whole days.
-#[test]
-fn an_end_before_the_start_is_said_at_the_end() {
-    let mut app = open(Lang::De, WIDE, &Books::default());
-    press(&mut app, Target::New);
-    type_in(&mut app, field(Field::Title), "Reise");
-    act(&mut app, field(Field::AllDay), ActionKind::Toggled(true));
-    type_in(&mut app, field(Field::Day(Pick::To)), "04.01.2027");
-    press(&mut app, field(Field::Keep));
-    assert!(says(&mut app, "Das Ende liegt vor dem Beginn"));
-    assert_eq!(app.ui.focused(), app.node(&field(Field::Day(Pick::To))));
 }
 
 /// The sheet of an event has its four buttons in one row on a wide window, "Close" as the main

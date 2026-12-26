@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest marktest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest vorlader neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest wechseltest ip6test tuntest kartentest forktest tastebild messtest abbildtest platztest halttest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -30,14 +30,17 @@ rechtetest: rechtetest.c rechtetest-zeiger.c rechtetest.h
 geraetetest: geraetetest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # wake-ups: posix_spawn/vfork at execve, AF_UNIX shutdown/close, accept, signalfd with threads
-weckertest: weckertest.c weckertest-signale.c weckertest-futex.c
-	gcc -O2 -Wall -Wextra -static -pthread -o $@ weckertest.c weckertest-signale.c weckertest-futex.c
+weckertest: weckertest.c weckertest-signale.c weckertest-futex.c weckertest-zeitgeber.c
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ weckertest.c weckertest-signale.c weckertest-futex.c weckertest-zeitgeber.c
 # waiting per object: an event wakes the threads waiting for exactly this object (weckziel.sh)
 weckziel: weckziel.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
 # threads of one program that want into the kernel while a sibling is at work there
 marktest: marktest.c
 	gcc -O2 -Wall -Wextra -static -pthread -o $@ $<
+# stopping a process and letting it go on: signals, wait, the terminal, a shell with `bg` and `fg`
+halttest: halttest.c halttest-terminal.c halttest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ halttest.c halttest-terminal.c
 # flock and process start (vfork released at exec), as the system updater needs them
 spawntest: spawntest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<

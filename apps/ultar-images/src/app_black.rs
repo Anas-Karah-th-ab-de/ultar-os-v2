@@ -4,7 +4,7 @@
 //! open, and it is saved as a new file, which holds nothing of what lay under the black.
 
 use crate::app::{ImagesApp, Shown};
-use crate::app_text::{TextCommand, CLICK};
+use crate::app_text::TextCommand;
 use crate::change;
 use crate::view;
 use ultar_textscan::words::{corners_of, words};
@@ -16,6 +16,8 @@ pub(crate) type Corners = [(f32, f32); 4];
 
 /// Most marks at a time.
 const MAX: usize = 500;
+/// A press that moved less than this (logical points) is a click.
+const CLICK: f32 = 4.0;
 /// A marked word is so much larger on every side, as a part of the line's height: the letters reach
 /// out of the box the service gives now and then.
 const MORE: f32 = 0.12;
@@ -36,9 +38,13 @@ impl ImagesApp {
         self.text.black.as_ref().map(|b| b.marks.len())
     }
 
-    /// "Black out" in the text bar: from now on taps and boxes mark.
+    /// "Black out" in the text bar: from now on taps and boxes mark. Words that are marked to be
+    /// copied are taken over.
     pub(crate) fn start_black(&mut self) -> Result<(), UiError> {
-        self.text.black = Some(Black::default());
+        let mut marks = self.text.pick.corners(MORE);
+        marks.truncate(MAX);
+        self.text.pick.unmark();
+        self.text.black = Some(Black { marks, drawn: None });
         self.rebuild()
     }
 

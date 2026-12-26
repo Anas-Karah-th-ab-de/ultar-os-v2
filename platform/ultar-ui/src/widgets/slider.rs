@@ -193,15 +193,8 @@ impl Slider {
         self.snap(self.min + fraction * (self.max - self.min))
     }
 
-    pub(crate) fn measure(
-        &self,
-        cx: &mut MeasureCx<'_>,
-        avail: f32,
-        error: Option<&Label>,
-    ) -> Size {
-        let width = NATURAL_W.min(avail);
-        let band = THUMB.max(cx.mode.min_target());
-        Size::new(width, band + style::error_height(cx, error, width))
+    pub(crate) fn measure(&self, cx: &mut MeasureCx<'_>, avail: f32) -> Size {
+        Size::new(NATURAL_W.min(avail), THUMB.max(cx.mode.min_target()))
     }
 
     /// The value text in its slot at the end edge of `band` (boards: 12, `text_muted`).

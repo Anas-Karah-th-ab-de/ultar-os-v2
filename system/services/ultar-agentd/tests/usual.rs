@@ -121,6 +121,7 @@ fn on_device<R>(
         client: &client,
         reach: String::new(),
         lately: String::new(),
+        now: None,
         id: 1,
         shown: String::new(),
         limits,

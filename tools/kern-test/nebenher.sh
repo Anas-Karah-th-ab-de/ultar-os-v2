@@ -12,6 +12,8 @@
 #   3. two processors, and the program that stores has a second thread. Its next system call waits until the file is stored, but not
 #      on its processor: that is the only one for the program that waits for the keys, which got none of them until 25.12.2026. And
 #      one that only computes does not wait at all (3.32)
+# BPS: what the slow disk and the slow stick write in a second. With 300000 the smallest piece takes 220 ms: a fault that holds the keys
+# up for one piece shows then on a host with many other jobs, too (gegenproben.toml).
 # Needs: mke2fs, mkfs.fat, python3, the image from `IMG=1 scripts/build-kern.sh`.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,7 +29,7 @@ lauf() {
   grep -aE "^(ok  |FAIL)" "$W/$log" | sed "s/^\(ok    \|FAIL  \)/\1$was: /"
   grep -aq "^EINGABE-WARTEN: ALLES OK" "$W/$log" || { fail=1; echo "--- $was"; tail -5 "$W/$log"; tail -c 1500 "$W/$log.gast"; }
 }
-SLOW="format=raw,throttling.bps-write=750000" PAUSE="${PAUSE:-60}"
+SLOW="format=raw,throttling.bps-write=${BPS:-750000}" PAUSE="${PAUSE:-60}"
 mke2fs -q -t ext4 "$W/daten.ext4" 96M
 python3 tools/kern-test/gptimg.py "$W/daten.img" "ultar-data:linux:$W/daten.ext4"
 lauf "slow disk" platte PAUSE="$PAUSE" STEHT="/bin/grossdatei sperre /data" \

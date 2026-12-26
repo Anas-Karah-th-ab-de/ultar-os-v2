@@ -228,18 +228,29 @@ fn format_parts(parts: &[Part], lang: Lang, args: &[(&str, Arg<'_>)], out: &mut 
     }
 }
 
+/// The number `text` writes out ("5", also set apart by direction marks). A text of the bus and an
+/// argument of a label come as words; they select like the number they are ("1 pages" else).
+fn written_number(text: &str) -> Option<i64> {
+    let bare = text.trim_matches(['\u{2068}', '\u{2069}']);
+    let digits = bare.strip_prefix('-').unwrap_or(bare);
+    let all = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+    bare.parse().ok().filter(|_| all)
+}
+
 fn choose_variant<'s>(
     select: &'s Select,
     lang: Lang,
     arg: Option<&Arg<'_>>,
 ) -> Option<&'s Variant> {
     let by_key = |wanted: &VariantKey| select.variants.iter().find(|v| &v.key == wanted);
+    let by_number = |n: i64| {
+        by_key(&VariantKey::Number(n))
+            .or_else(|| by_key(&VariantKey::Plural(plural::category(lang, n))))
+    };
     let chosen = match arg {
-        Some(Arg::Str(text)) => by_key(&VariantKey::from_marker(text)),
-        Some(number) => number.as_int().and_then(|n| {
-            by_key(&VariantKey::Number(n))
-                .or_else(|| by_key(&VariantKey::Plural(plural::category(lang, n))))
-        }),
+        Some(Arg::Str(text)) => by_key(&VariantKey::from_marker(text))
+            .or_else(|| written_number(text).and_then(by_number)),
+        Some(number) => number.as_int().and_then(by_number),
         None => None,
     };
     chosen.or_else(|| select.variants.get(select.default))
@@ -324,6 +335,22 @@ mod tests {
         assert_eq!(render(Lang::En, 1), "O");
         assert_eq!(render(Lang::De, 2), "X2");
         assert_eq!(m.plural_categories().len(), 6);
+    }
+
+    /// "1 pages" stood wherever a number came as text: in a text of the bus, in a label.
+    #[test]
+    fn a_number_that_comes_as_text_selects_like_the_number() {
+        let m = message("{n -> [0] none [one] one page [few] F *[other] {n} pages}");
+        let render = |lang, text| m.format(lang, &[("n", Arg::Str(text))]);
+        assert_eq!(render(Lang::En, "1"), "one page");
+        assert_eq!(render(Lang::En, "\u{2068}1\u{2069}"), "one page");
+        assert_eq!(render(Lang::En, "0"), "none");
+        assert_eq!(render(Lang::En, "12"), "12 pages");
+        assert_eq!(render(Lang::Ar, "5"), "F");
+        assert_eq!(render(Lang::Ar, "11"), "11 pages");
+        for other in ["", "-", "x1", "1.5", "+1", "99999999999999999999"] {
+            assert_eq!(render(Lang::En, other), format!("{other} pages"));
+        }
     }
 
     #[test]

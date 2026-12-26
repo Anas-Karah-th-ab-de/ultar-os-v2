@@ -1,4 +1,4 @@
-//! The library (draft board *BrowserLibrary*, OFFEN-PLAN 11.8): a sheet with the bookmarks and the
+//! The library (board *BrowserLibrary*, OFFEN-PLAN 11.8): a sheet with the bookmarks and the
 //! history. Both are searched as the person types; a click on a page opens it, the menu of its
 //! row opens it in a new tab, copies its address, renames a bookmark or removes it. The history
 //! stands under "today", "yesterday" …, and the last hour, today or all of it is forgotten at
@@ -6,7 +6,7 @@
 
 use super::panels::{self, quiet, sheet_rows, small};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, MainAlign};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -164,16 +164,27 @@ pub fn open(ui: &mut Ui, shelf: Shelf, listed: &Listed) -> Result<LibrarySheet, 
     let scroll = Scroll::new().name(Label::key(shelf.key()));
     let scroll = ui.add_sized(dialog, scroll, sheet_rows(ui))?;
     let list = ui.add(scroll, Flex::column().gap(Space::S4))?;
-    let mut forget = None;
+    let (mut forget, mut end) = (None, None);
     if shelf == Shelf::History {
         let row = Flex::row().gap(Space::S8).cross(CrossAlign::Center).wrap();
-        let row = ui.add(dialog, row)?;
+        let row = if super::bars::compact(ui) {
+            ui.add(dialog, row)?
+        } else {
+            // "Forget" at the start and "Close" at the end of one row; where the words are too long
+            // for that, "Forget" goes on below its time
+            let both = ui.add(dialog, Flex::row().gap(Space::S8).cross(CrossAlign::End))?;
+            end = Some(both);
+            ui.add_sized(both, row, Sizing::grow(1))?
+        };
         let spans = Span::ALL.map(|s| Label::key(s.key())).to_vec();
         let span = ui.add(row, Select::new(Label::key("web.library.span"), spans))?;
         let button = Button::new(Label::key("web.library.forget")).variant(ButtonVariant::Danger);
         forget = Some((span, ui.add(row, button)?));
     }
-    let end = ui.add(dialog, Flex::row().main(MainAlign::End))?;
+    let end = match end {
+        Some(row) => row,
+        None => ui.add(dialog, Flex::row().main(MainAlign::End))?,
+    };
     let close = ui.add(end, Button::new(Label::key("web.settings.close")))?;
     ui.set_cancel_action(dialog, Some(close))?;
     let mut sheet = LibrarySheet {

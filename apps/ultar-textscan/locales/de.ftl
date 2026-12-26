@@ -5,13 +5,24 @@ textscan.found = {count ->
     [one] 1 Zeile erkannt. Antippen kopiert sie.
    *[other] {count} Zeilen erkannt. Antippen kopiert eine einzelne.
 }
+textscan.found.mark = {count ->
+    [one] 1 Zeile. Antippen kopiert, Ziehen markiert.
+   *[other] {count} Zeilen. Antippen kopiert, Ziehen markiert.
+}
+textscan.marked = {count ->
+    [one] 1 Wort markiert
+   *[other] {count} Wörter markiert
+}
 textscan.none = In diesem Bild wurde kein Text gefunden.
 textscan.lines = Erkannte Zeilen
+textscan.copy = Kopieren
+textscan.table = Als Tabelle
 textscan.copy_all = Alles kopieren
 textscan.copy_table = Als Tabelle kopieren
 textscan.again = Noch einmal versuchen
 textscan.close = Schließen
 textscan.copied = Kopiert
+textscan.copied.text = Kopiert: {text}
 textscan.error.service = Die Texterkennung ist auf diesem Gerät nicht verfügbar.
 textscan.error.resting = Die Texterkennung ist mehrmals abgestürzt und macht eine Pause. Versuche es in fünf Minuten noch einmal.
 textscan.error.models = Die Erkennungsmodelle sind nicht installiert.

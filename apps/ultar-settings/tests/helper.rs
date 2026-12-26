@@ -74,7 +74,9 @@ fn what_the_helper_did_is_listed_with_its_outcome_and_forgotten_after_asking() {
         "appearance.dark",
         "app.settings.helper.done",
         "app.settings.helper.refused",
-        "app.settings.helper.ago.days",
+        "app.settings.helper.line",
+        "قبل ",
+        " يوم",
     ] {
         assert!(text.contains(wanted), "{wanted}: {text}");
     }
@@ -84,6 +86,88 @@ fn what_the_helper_did_is_listed_with_its_outcome_and_forgotten_after_asking() {
     press(&mut app, Act::DialogOk);
     assert_eq!(log(&world).last().unwrap(), "agent.clear_activity");
     assert!(shown(&app).contains("app.settings.helper.none"));
+}
+
+/// "Einstellungen: appearance.theme · light" stood there, and "vor 9 Min. ·" with nothing behind
+/// the dot (G1, 26.12.2026).
+#[test]
+fn a_step_is_told_as_the_system_asks_for_it_and_nothing_stands_behind_a_dot() {
+    let world = board_world(1, true);
+    let size = content_size(1440.0, 900.0);
+    let mut steps = vec![
+        entry("Hell", StepOutcome::Done),
+        entry("Ton aus", StepOutcome::Done),
+        entry("Was kannst du?", StepOutcome::Done),
+        entry("Rechnung", StepOutcome::Done),
+    ];
+    steps[0].steps[0].detail = "appearance.theme · light".into();
+    steps[1].steps[0] = Step::new("mute", StepOutcome::Done, Area::Sound);
+    steps[1].steps[0].detail = "true".into();
+    steps[2].steps.clear();
+    steps[3].steps[0] = Step::new("sheet_write", StepOutcome::Done, Area::Documents);
+    steps[3].steps[0].detail = "ausgaben.xlsx · D5 · 42".into();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    for e in &mut steps {
+        e.at = now.as_ref().unwrap().as_secs() - 9 * 60;
+    }
+    world.borrow_mut().system.helper.activity = Some(Activity { entries: steps });
+    let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "assistant");
+    let plain = |text: &str| text.replace(['\u{2068}', '\u{2069}'], "");
+    let tree = app.ui.a11y_tree();
+    let lines: Vec<String> = (tree.iter().filter_map(|n| n.value.as_ref()))
+        .map(|value| plain(&value.resolve(app.ui.translator())))
+        .collect();
+    for wanted in [
+        "9 min ago · Set Appearance › Theme to “Light”",
+        "9 min ago · Switch the sound off",
+        "9 min ago",
+        "9 min ago · Documents: ausgaben.xlsx · D5 · 42",
+    ] {
+        assert!(lines.iter().any(|l| l == wanted), "{wanted}: {lines:#?}");
+    }
+}
+
+/// "1 Abläufe", "1 Notizen · 0 Aufgaben" (G1, 26.12.2026): every form of every language.
+#[test]
+fn one_is_told_as_one() {
+    use ultar_i18n::{Arg, Translator};
+    let read = |lang: &str| {
+        let file = format!("apps/ultar-settings/locales/{lang}.ftl");
+        std::fs::read_to_string(repo().join(file)).unwrap()
+    };
+    let say = |lang: Lang, key: &str, args: &[(&str, i64)]| {
+        let mut tr = Translator::new(lang);
+        tr.add_source(lang, &read(lang.code())).unwrap();
+        let args: Vec<_> = args.iter().map(|(n, v)| (*n, Arg::Int(*v))).collect();
+        tr.t_args(key, &args)
+    };
+    let counts = |lang, notes, tasks| {
+        let key = "app.settings.memory.counts";
+        say(lang, key, &[("notes", notes), ("tasks", tasks)])
+    };
+    assert_eq!(counts(Lang::De, 1, 0), "1 Notiz · 0 Aufgaben");
+    assert_eq!(counts(Lang::De, 2, 1), "2 Notizen · 1 Aufgabe");
+    assert_eq!(counts(Lang::En, 1, 2), "1 note · 2 tasks");
+    assert_eq!(counts(Lang::Ar, 0, 2), "لا ملاحظات · مهمتان");
+    assert_eq!(counts(Lang::Ar, 3, 11), "3 ملاحظات · 11 مهمةً");
+    let flows = |lang, n| say(lang, "app.settings.flows.count", &[("n", n)]);
+    for (lang, n, wanted) in [
+        (Lang::De, 1, "1 Ablauf"),
+        (Lang::De, 3, "3 Abläufe"),
+        (Lang::Ar, 1, "إجراء واحد"),
+        (Lang::Ar, 5, "5 إجراءات"),
+    ] {
+        assert_eq!(flows(lang, n), wanted);
+    }
+    let days = |lang, n| say(lang, "app.settings.helper.ago.days", &[("n", n)]);
+    for (lang, n, wanted) in [
+        (Lang::De, 1, "vor 1 Tag"),
+        (Lang::De, 3, "vor 3 Tagen"),
+        (Lang::Ar, 2, "قبل يومين"),
+        (Lang::Ar, 4, "قبل 4 أيام"),
+    ] {
+        assert_eq!(days(lang, n), wanted);
+    }
 }
 
 #[test]

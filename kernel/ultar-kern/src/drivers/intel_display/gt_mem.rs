@@ -13,16 +13,12 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use ultar_intel_display::{ggtt, Hw};
 use ultar_intel_gt::ctb::Shared;
 
-/// "Device memory" in a GGTT entry (graphics 12.70 and later, as in Linux `XE_GGTT_PTE_DM`): the
-/// address is an offset into the chip's stolen memory, not a page of RAM.
-const PTE_DEVICE_MEMORY: u64 = 1 << 1;
-
 /// The attribute bits for pages of RAM. The bits are copied from the firmware's scan-out entry,
 /// and on bare metal that picture lies in stolen memory: with its "device memory" bit the GuC's
 /// loader read the firmware image from stolen memory instead of from our pages (Beelink: header
 /// word 0x1 instead of 0x6, "production key check failed").
 fn ram_attrs(pte_attrs: u64) -> u64 {
-    pte_attrs & !PTE_DEVICE_MEMORY
+    pte_attrs & !ggtt::PTE_DEVICE_MEMORY
 }
 
 /// GGTT entries written, those that read back wrong at first, and the last of them (OFFEN-PLAN 4.13: 2 of 17 runs, never

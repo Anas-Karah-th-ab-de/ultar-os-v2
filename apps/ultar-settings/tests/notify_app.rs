@@ -1,4 +1,4 @@
-//! Settings › Notifications: what each app may do (draft boards *SettingsNotifyApps*,
+//! Settings › Notifications: what each app may do (boards *SettingsNotifyApps*,
 //! *SettingsNotifyApp*; OFFEN-PLAN section D "settings without an effect"). Every installed app
 //! stands there by the name a person knows with what holds for it, and has a page with its
 //! five switches; what the notification service does with them is tested there

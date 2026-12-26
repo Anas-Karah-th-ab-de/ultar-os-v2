@@ -274,6 +274,7 @@ fn ready(ps: &[Box<Proc>], pid: u64) -> core::result::Result<usize, Step> {
     if p.on_cpu || matches!(p.state, State::Running(_)) {
         return Err(Step::Elsewhere);
     }
+    // (a driver that a signal stopped serves this core all the same: the waiting path holds locks)
     if p.state != State::Ready || crate::groups::freeze::held(p.g.res) {
         return Err(Step::Blocked);
     }
@@ -382,9 +383,10 @@ fn step(pid: u64, end: u64) -> Step {
 /// The lent thread left the processor: what the scheduler notes after a thread ran.
 fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     let mut ps = PROCS.lock();
-    let (mut ended, mut over) = (None, false);
+    let (mut ended, mut over, mut stops) = (None, false, None);
     if let Some(p) = ps.iter_mut().find(|p| p.pid == pid) {
         p.on_cpu = false;
+        stops = p.g.stop.on().then_some(p.tgid);
         over = p.pid == p.tgid && p.ended().is_some();
         p.booked(ran, in_kernel);
         if p.state == State::Running(cpu) {
@@ -402,6 +404,9 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
     }
     if over {
         super::tell_parent(&mut ps, pid);
+    }
+    if let Some(tgid) = stops {
+        crate::signal::stop::settle(&mut ps, tgid);
     }
 }
 
