@@ -467,12 +467,11 @@ fn the_show_password_button_of_the_only_field_is_reached_and_enter_there_answers
     let ok = Button::new(Label::key("demo.save"));
     let ok = ui.add(dialog, ok).expect("ok");
     ui.set_default_action(dialog, Some(ok)).expect("default");
+    ui.open_dialog(dialog).expect("open");
     let answers = |r: &Response| r.actions.iter().any(|a| a.node == ok);
-    ui.focus(field).expect("focus");
+    ui.focus(ok).expect("focus");
     shift_tab(&mut ui);
-    while !eye(&mut ui, field).state.focused {
-        shift_tab(&mut ui);
-    }
+    assert!(eye(&mut ui, field).state.focused);
     let on_the_button = key(&mut ui, Key::Enter);
     assert!(eye(&mut ui, field).state.pressed && !answers(&on_the_button));
     shift_tab(&mut ui);
