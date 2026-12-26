@@ -349,8 +349,8 @@ pub fn add_net(dev: Box<dyn NetDev>) -> usize {
 /// The place of a USB card with the address `mac`: the one this card had, so its name, its fixed address and its rules
 /// hold again; else (`None`) a new one as long as every card is counted; else that of the card that left longest ago.
 fn usb_place(list: &[Box<dyn NetDev>], mac: [u8; 6]) -> Option<(usize, String)> {
-    let left = |(n, d): (usize, &Box<dyn NetDev>)| d.left().map(|(mac, since)| (n, d.name(), mac, since));
-    let free = || list.iter().enumerate().filter_map(left).filter(|f| f.1.starts_with("usb"));
+    let left = |n: usize| list[n].left().map(|(mac, since)| (n, list[n].name(), mac, since));
+    let free = || (0..list.len()).filter_map(left).filter(|f| f.1.starts_with("usb"));
     let oldest = || free().min_by_key(|f| f.3).filter(|_| list.len() >= crate::net::COUNTED);
     free().find(|f| f.2 == mac).or_else(oldest).map(|f| (f.0, f.1))
 }
