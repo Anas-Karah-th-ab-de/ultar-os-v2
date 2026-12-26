@@ -525,8 +525,8 @@ impl Pick {
         }
     }
 
-    /// The lines for a screen reader and the helper, each where it lies; `place`: from the pixels of
-    /// the picture to the points of its node.
+    /// The lines for a screen reader and the helper, each where it lies; `place`: from the pixels
+    /// of the picture to the points of its node.
     pub fn said(&self, place: impl Fn((f32, f32)) -> (f32, f32)) -> PictureText {
         let mut said = PictureText {
             press: true,

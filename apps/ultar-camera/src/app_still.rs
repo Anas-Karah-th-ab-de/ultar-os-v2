@@ -148,7 +148,7 @@ fn copied(text: &str) -> Label {
 }
 
 impl CameraApp {
-    /// "Read text": the picture stands still, and the sheet on it is read, straightened like a page.
+    /// "Read text": the picture stands still, the sheet on it is read, straightened like a page.
     pub(crate) fn read_sheet(&mut self) -> Result<(), UiError> {
         let (Some(frame), quad) = (self.live.frame.clone(), self.live.quad) else {
             return Ok(());

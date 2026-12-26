@@ -1,5 +1,5 @@
-//! "Read text" in the document tab (OFFEN-PLAN 5.17): the picture stands still, the lines have their
-//! frames on it, a tap copies one, dragging marks words across them – also on a sheet that lies
+//! "Read text" in the document tab (OFFEN-PLAN 5.17): the picture stands still, each line has its
+//! frame on it, a tap copies one, dragging marks words across them – also on a sheet that lies
 //! slanted, in Arabic, with a finger, the keyboard and a screen reader.
 //! `ULTAR_CAMERA_OUT=<dir>` writes pictures of the window.
 #![allow(clippy::unwrap_used)]
@@ -53,7 +53,7 @@ fn said(app: &mut CameraApp, text: &str) -> A11yNode {
     tree.into_iter().find(|n| n.name == name).unwrap()
 }
 
-/// Where the line `text` is in the window, `part` of the way from its left end (0) to the right (1).
+/// Where the line `text` is in the window: `part` of the way from its left end (0) to its right.
 fn on_word(app: &mut CameraApp, paper: &Paper, text: &str, part: f32) -> Point {
     let line = paper.lines.iter().find(|l| l.text == text).unwrap();
     let page = (line.x as f32 + line.w as f32 * part, line.middle().1);

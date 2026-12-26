@@ -1,5 +1,5 @@
-//! Picking text on the picture: a tap, a drag across lines, a long press, the ends of the marks, the
-//! keyboard, what a screen reader gets – level and on a turned sheet, in Arabic from the right.
+//! Picking text on the picture: a tap, a drag across lines, a long press, the ends of the marks,
+//! the keyboard, what a screen reader gets – level and on a turned sheet, in Arabic from the right.
 #![allow(clippy::unwrap_used)]
 
 use std::time::{Duration, Instant};
