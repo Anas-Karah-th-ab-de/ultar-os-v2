@@ -566,3 +566,35 @@ fn a_word_in_a_text_stands_out() {
         }
     }
 }
+
+/// The name of a file that does not fit is cut before its end, in Latin and in Arabic.
+#[test]
+fn a_file_name_keeps_its_ending() {
+    let mut e = engine();
+    for (style, name, end) in [
+        (en(), "probe-tunnel-with-a-long-name-2026.conf", "2026.conf"),
+        (ar(), "probe-tunnel-with-a-long-name-2026.conf", "2026.conf"),
+        (en(), "IMG_20261226_052311_burst_000001.jpeg", "0001.jpeg"),
+        (ar(), "تقرير_المشروع_الطويل_جدا_لعام_النهائي.docx", ".docx"),
+        (en(), "Rechnungen und Verträge der Jahre 2025", "2025"),
+    ] {
+        for lines in [1, 2] {
+            let style = style.with_overflow(Overflow::Name(lines));
+            let text = isolate(name);
+            let max = e.layout(&text, &style, None).width * 0.6 / f32::from(lines);
+            let cut = e.layout(&text, &style, Some(max));
+            assert!(cut.truncated && cut.lines.len() <= usize::from(lines));
+            assert!(cut.lines.iter().all(|l| l.width <= max + 0.01), "{name}");
+            let (head, rest) = cut.text.split_once(ELLIPSIS).unwrap();
+            assert!(rest.trim_end_matches('\u{2069}').ends_with(end), "{rest}");
+            let head = head.trim_matches(['\u{200E}', '\u{200F}', '\u{2068}']);
+            assert!(!head.is_empty() && name.starts_with(head), "{head}");
+        }
+        // room enough: nothing is cut
+        let style = style.with_overflow(Overflow::Name(2));
+        let whole = e.layout(name, &style, None).width;
+        assert!(!e.layout(name, &style, Some(whole)).truncated);
+        // and none at all still ends
+        assert!(e.layout(name, &style, Some(1.0)).truncated);
+    }
+}

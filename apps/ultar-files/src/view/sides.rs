@@ -190,10 +190,7 @@ pub fn other(
         }
         ViewMode::Grid => {
             let mut list = List::new().name(Label::key("files.other"));
-            list.flex = Flex::row()
-                .wrap()
-                .gap(Space::S8)
-                .padding(Padding::all(Space::S12));
+            list.flex = items::tiles();
             let list = ui.add(scroll, list)?;
             for (row, &i) in shown.iter().enumerate() {
                 let item = &p.items[i];
