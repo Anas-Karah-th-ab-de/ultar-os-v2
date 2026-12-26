@@ -1,7 +1,7 @@
 //! Installation without a screen (`ultar-install-headless`): the same [`Wizard`] the graphical
-//! installer drives, fed from a spec file ([`crate::headless_spec`]) instead of clicks. Nothing here
-//! writes to a disk and nothing here creates an [`EraseConfirmation`] on its own: [`confirm`] walks
-//! the wizard's steps in order, fills in what the spec says, and asks the wizard for the
+//! installer drives, fed from a spec file ([`crate::headless_spec`]) instead of clicks. Nothing
+//! here writes to a disk and nothing here creates an [`EraseConfirmation`] on its own: [`confirm`]
+//! walks the wizard's steps in order, fills in what the spec says, and asks the wizard for the
 //! confirmation on the summary – with the erase box ticked only when the spec repeats the target's
 //! name under `erase`. Every rule of the wizard (valid names, password length, disk large enough,
 //! target is not the medium) therefore holds for an installation without a screen too.

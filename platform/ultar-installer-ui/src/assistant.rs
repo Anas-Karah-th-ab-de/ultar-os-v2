@@ -173,7 +173,7 @@ impl AssistantSetup {
         }
     }
 
-    /// Whether the pack comes from the installation stick: the first start needs the stick once more.
+    /// Whether the pack comes from the installation stick: the first start needs the stick again.
     pub fn from_stick(&self) -> bool {
         self.source == ModelSource::Stick && self.choice().is_some()
     }
