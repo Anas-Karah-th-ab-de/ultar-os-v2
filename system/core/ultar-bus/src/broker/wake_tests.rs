@@ -160,11 +160,23 @@ fn a_service_that_cannot_be_started_fails_its_callers_without_being_forgotten() 
     bench.call(1, "ocr");
     let asked = bench.question();
     bench.answer(&asked, WakeOutcome::Unable);
+    // not "unknown": the caller can tell a service that rests from one this device has not
     assert_eq!(
         error_of(bench.app.next()),
-        Some((1, ErrorCode::UnknownService))
+        Some((1, ErrorCode::ServiceDown))
     );
+    // somebody who calls right afterwards does not wait for an answer nobody gives
+    bench.call(2, "ocr");
+    assert_eq!(
+        error_of(bench.app.next()),
+        Some((2, ErrorCode::ServiceDown))
+    );
+    assert!(bench.init.next().is_none());
     assert_eq!(bench.state.wake.waiting(), 0);
+    // … until it is there after all
+    let ocr = bench.arrive();
+    bench.call(3, "ocr");
+    assert_eq!(ocr.next().unwrap().kind, Kind::Request);
 }
 
 #[test]

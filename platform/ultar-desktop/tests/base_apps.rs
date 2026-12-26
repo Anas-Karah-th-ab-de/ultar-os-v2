@@ -40,10 +40,24 @@ fn vmware_apps() -> BTreeSet<String> {
         .lines()
         .find_map(|l| l.trim_start().strip_prefix("SYSTEM_APPS=\""))
         .expect("SYSTEM_APPS= in system-apps.sh");
+    let image = repo("tools/vm/make-vmware.sh");
+    let mut lines = image.lines().map(str::trim_start);
     assert!(
-        repo("tools/vm/make-vmware.sh").contains("/usr/lib/ultar/apps/office-suite.uap"),
+        lines.any(|l| l.starts_with("staged_app office-suite \"$OFFICE_STAGING\" ")),
         "the desktop image carries Ultar Office"
     );
+    // … and what is staged is signed into the folder of the image's apps, and installed from there
+    let staged = image
+        .split("\nstaged_app() {\n")
+        .nth(1)
+        .expect("staged_app");
+    let staged = staged.split("\n}\n").next().unwrap_or_default();
+    for place in [
+        "\"$W/staged\" \"$R/usr/lib/ultar/apps/$id.uap\" \"$KEY\"",
+        "\"install\", \"/usr/lib/ultar/apps/@ID@.uap\"",
+    ] {
+        assert!(staged.contains(place), "staged_app: {place}");
+    }
     list.split('|')
         .filter_map(|entry| entry.split(':').next())
         .map(str::to_owned)

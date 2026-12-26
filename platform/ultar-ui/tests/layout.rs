@@ -519,13 +519,20 @@ fn a_stack_without_a_growing_child_is_as_big_as_its_largest() {
 #[test]
 fn a_high_empty_state_stays_together_in_the_middle() {
     let (w, h) = (400u32, 700u32);
-    for with_button in [false, true] {
+    // it takes what is left of the window, or has a height of its own (in a page that scrolls)
+    let own = Sizing::AUTO.with_height(700.0);
+    for (with_button, sizing) in [
+        (false, Sizing::grow(1)),
+        (true, Sizing::grow(1)),
+        (false, own),
+        (true, own),
+    ] {
         let size = Size::new(w as f32, h as f32);
         let mut ui = common::ui(Lang::De, ThemeKind::Dark, size);
         let root = ui.root();
         let state = EmptyState::new(IconId::Monitor, Label::data("Nichts da"))
             .message(Label::data("Hier erscheint, was es gibt."));
-        let state = ui.add_sized(root, state, Sizing::grow(1)).unwrap();
+        let state = ui.add_sized(root, state, sizing).unwrap();
         let button = with_button.then(|| {
             let button = Button::new(Label::data("Anlegen"));
             ui.add(state, button).unwrap()

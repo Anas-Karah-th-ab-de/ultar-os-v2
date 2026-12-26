@@ -14,7 +14,9 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Eigener Dateibaum | System nur lesend, eigene Daten unter `/data`, nichts Ausführbares dort |
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
-| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Nennt der Katalog nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Die Größe steht seit dem 26.12.2026 in jedem Katalogeintrag, gemessen am fertigen Paket in Blöcken zu 4 KiB (`tools/release/ausgepackt.py`, auch für die Bereiche fremder Programme). Nennt ein älterer Eintrag nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Name und Größe im Store | aus dem signierten Manifest, auch wenn kein Katalog die App führt. Bei einer App des Abbilds steht „Teil des Systems“ und dahinter, was die eigenen Daten belegen (`launcher.about`, seit dem 26.12.2026). Vorher standen dort die 42 Bytes der Notiz im Programmordner und statt des Namens die Kennung (gesehen am G1). Ein älterer Starter kennt den Ruf nicht: Dann zeigt der Store die gemessene Größe und einen Namen aus der Kennung (Linux, 26.12.2026) |
+| Was der Store nicht anbieten kann | sagt er: Die Seite einer App, die weder im Katalog steht noch installiert ist (etwa hinter `store://app/<id>`), nennt den Grund, „nicht im Katalog“ oder „Server antwortet nicht“, und bietet „Erneut versuchen“, „Entdecken“ und die Offline-Quellen an. Bei der Installation Gewähltes trägt „Gewählt“ und den Knopf zu seiner Seite; hat die Quelle kein Paket dafür, steht das auf der Karte und im Hinweis (`Store::chosen_absent`; Linux, 26.12.2026) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |
@@ -70,6 +72,11 @@ höchstens 4096 Einträgen. Er kennt Serien, ganze Tage, Zeitzonen und Erinnerun
 bevorsteht. Eine `.ics`-Datei liest die App in ihrer Zelle (`ultar-ical`): Der Dienst sieht die fremde Datei nie, und nichts kommt in den
 Kalender, bevor die Person „Übernehmen“ drückt. Eine beschädigte Datei überschreibt er nicht. Was eine Datei an Serien verlangt, hat Grenzen für
 Zeit und Speicher (N-85, N-104, N-105).
+
+Das Fenster folgt den Tafeln `Calendar`, `CalendarEvent` und `CalendarForm`: jeder Tag eine Karte mit der Uhrzeit vorn, das Terminblatt mit
+„Schließen“ als Hauptknopf. Einen Tag tippt man (`typed.rs`: `26.11.2026` in der Reihenfolge der Person, `26.11.` ist der nächste, auch mit
+arabischen Ziffern) oder wählt ihn über das Zeichen im Feld im Monat; das Zeichen steht nicht auf der Tafel, aber nur der Monat zeigt den
+Wochentag. Was nicht stimmt, steht an seinem Feld. „Abbrechen“ und Escape fragen, wenn etwas getippt ist (`app/leave.rs`).
 Beleg: Gerät, 25.12.2026 (Termin anlegen, die Erinnerung kommt zur Minute; `ablaeufe/ober.txt`); Serien und fremde `.ics`-Dateien: Linux und
 QEMU/KVM mit dem Gerätepaket, 25.12.2026.
 
@@ -119,7 +126,7 @@ lebt, und die Seite danach steht nach höchstens 3 s da. Am Gerät offen (OFFEN-
 | Grenze der Arbeit | Alle Spuren eines Films und die Dateien daneben teilen sich bei der Suche eine Summe (`effort.rs`): Jeder Schritt und jedes gelesene oder ausgepackte Byte kostet etwas, zusammen höchstens zehn Sekunden Rechenzeit. Ist sie verbraucht, endet die Suche, und was bis dahin gefunden ist, steht zur Wahl. Ein Film von drei Stunden mit 32 Spuren braucht weniger als die Hälfte. Das Lesen einer Zeile hat eine eigene Grenze (eine halbe Sekunde) |
 | Bild des Films | Form, Drehung und Farben sagt der H.264-Strom oder der Kopf der Spur, und so wird der Film gezeigt: von DVD breiter als seine Punkte, vom hochkant gehaltenen Handy aufrecht (`shape.rs`, `look.rs`). Bis Full HD bleibt jeder Punkt, 4K wird halbiert; das Fenster glättet beim Verkleinern und Vergrößern |
 | Wiedergabeliste | rollt für sich: ab 640 Punkten Breite an der Seite, sonst unter dem Spieler. In einem Ordner mit Hunderten Dateien zeigt sie die 200 um die laufende |
-| Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen |
+| Werkzeuge | unter 1024 Punkten nur die Zeichen; was an ist, hat ein zweites Zeichen daneben. Am Handy zwei Zeilen. „Vorige“ und „Nächste“ tragen in jeder Sprache dasselbe Zeichen wie jedes Abspielgerät; auf Arabisch steht „Vorige“ rechts. Neben den Reglern steht keine Prozentzahl (die Zeit steht davor), ein Vorleser hört den Wert |
 
 Beleg: Linux, 25.12.2026 (`cargo test -p ultar-subpictures -p ultar-playback -p ultar-media`; ffmpeg liest die Prüfdateien und zeigt dasselbe Bild;
 Fuzz-Ziel `subpictures` in `tools/fuzz`); Film mit Ton und Untertiteln am Gerät, 25.12.2026 (`ablaeufe/medien.txt`).
@@ -221,6 +228,8 @@ beide Apps liegen nebeneinander. Der Helfer hört denselben Grund und schlägt e
 `apps/ultar-backup` sichert die Bereiche der Person (Dokumente, Bilder, Videos, Musik, Schreibtisch, Downloads, persönlicher Ordner)
 auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfreigabe und Ultar-Konto als Ziel fehlen.
 
+- **Fenster:** Ohne Sicherung steht das in seiner Mitte, die zwei Wege zu einer gleich darunter. Beim Zurückholen werden Fassung und Ordner als
+  Karten gewählt.
 - **Format:** `Ultar-Backup/<Zufallsname>/` im offenen Format von restic, geschrieben mit `rustic_core`. Jedes Stück liegt einmal da,
   gepackt und verschlüsselt; Namen und Inhalte sind auf dem Laufwerk nicht zu lesen.
 - **Schlüssel:** Die Passphrase (mindestens 10 Zeichen) öffnet die Sicherung überall. Das Gerät behält den Schlüssel, nicht die
@@ -299,6 +308,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | `/data` | sein eigener Ordner. Verknüpfungen darin legt es selbst an, und nur es selbst folgt ihnen (Entscheidung E-11) |
 | `/dev` | `null`, `zero`, `random`, `urandom`, eigene Terminals; `stdin`, `stdout`, `stderr`, `fd`; `shm` ist sein eigenes `/tmp` |
 | Fenster | die Brücke `ultar-wayland`; zieht die Person am Rand, erfährt das Programm „wird gezogen“, sonst bliebe Wine bei seiner Größe |
+| Titelleiste von Windows-Programmen | zeichnet Wine. Gibt ein Programm einem Feld die Tastatur, bevor sein Fenster da ist (Notepad++, 7-Zip), hält Wine das Fenster für unbenutzt, solange es offen ist. Darum hat eine unbenutzte Titelleiste die Farben einer benutzten (`titles` in `ultar-wine-app`) |
 | Dateifenster | das der Person: GTK und Qt fragen das Dateiportal der Brücke (`ultar-wayland`, `files/portal.rs`), Windows-Programme über eine eigene `comdlg32.dll`, Android-Apps über GTK; die Brücke reicht die Frage über den Kanal des Starters weiter (`cellfiles.rs`). Ohne diesen Kanal zeigt das Programm sein eigenes Fenster mit einem leeren Ordner |
 | Signale | Prozesse derselben Kennung dürfen einander wecken und beenden, wie unter Linux (Entscheidung E-12); Wines Server braucht das |
 | Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
@@ -306,6 +316,7 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
 | Feste Adressen | Besteht ein Programm auf einer Adresse, an der in der gemeinsamen Sicht der Speicher der Maschine liegt, gibt ihm der Kern eine eigene Sicht ([Kern](kern.md), „Feste Adressen“). Damit starten auch 64-Bit-Programme für Windows ohne Umzugsdaten (`0x140000000`), und es stört nicht mehr, wenn die Firmware ein Fenster unter 2 GiB belegt |
 | Startabbild von Android | Die Java-Bibliotheken und das Gerüst liegen übersetzt im Baustein (`boot.art`, `api-impl.odex`; `android-ultar/boot-image.sh`), mit ihm signiert und nur lesbar. Beim Start wird nichts mehr übersetzt; der Bau des Bausteins bricht ab, wenn die Laufzeit das Abbild nicht nimmt |
+| Android-Fassung | Android 9 für Apps, die für Android 9 oder neuer gebaut sind, sonst die älteste, die sie zulassen. Fragmente einer App erfahren erst dann, dass sie läuft, wenn sie läuft (`android-ultar/apply.py`, geprüft von `check.py` und `check_lifecycle.py`) |
 | Name und Sprache einer Android-App | im Fenstertitel der Name der App statt ihres Pakets; ihre Texte kommen in der Sprache des Geräts (`ultar-apk-run` reicht sie an die Laufzeit) |
 | Speicher | höchstens 1 GiB, für Android-Apps 2 GiB: Laufzeit, Oberfläche und deren Bibliotheken belegen 870 MiB, bevor die App beginnt, und GTKs Bildleser starten nur, solange 200 MiB frei sind |
 
@@ -319,9 +330,8 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 | Lücke | Nummer |
 |---|---|
 | Dateifenster: Bis zum Paket mit 71386f356 bekam am Ultar-Kern kein Linux- und kein Windows-Programm das Dateifenster des Systems, sondern sein eigenes mit einem leeren Ordner; wer es abbrach, ließ ein GTK-4-Programm oder eine Android-App hängen (326b77a3d). Behoben; am Gerät steht der Durchgang mit einem Paket danach aus | OFFEN-PLAN 9.6d |
-| Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Der Android-Baustein im Store ist noch der alte: Damit übersetzt jede App ihr Startabbild bei jedem Start (24 bis 27 Sekunden), spricht Englisch und trägt den Namen ihres Pakets. Der neue ist gebaut und geprüft; signieren muss ihn der Freigabe-Server | OFFEN-PLAN 2.23 |
-| Von fremden Android-Apps lief bisher eine, ein kleines Spiel; größere sind nicht geprüft. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
+| Von fremden Android-Apps liefen bisher vier kleine: ein Spiel (Gerät), eine Bilderliste mit androidx, ein Lagesensor- und ein Tipptest (QEMU/KVM, 26.12.2026). Damit solche mit androidx laufen, braucht es den nächsten Baustein. Eine App, die mit Compose zeichnet, zeigt ein leeres Fenster. Arabische Texte ordnet die Laufzeit von links nach rechts an | OFFEN-PLAN 3.1 |
 | Datensicherung: Am Gerät liefen Einrichten, Sichern, Zurückholen und Prüfen (25.12.2026), aber noch mit der alten Wahl des Laufwerks (N-159, behoben) | OFFEN-PLAN 11.23 |
 | Tabelle: Ein Format, das eine ganze Spalte oder Zeile hat, wird nicht gelesen und geht beim Speichern verloren. „50%“ aus einer CSV zeigt und speichert sie als 0,5 | – |
 

@@ -40,6 +40,7 @@ pub fn port_error(service: &str, error: BusError) -> PortError {
             | ErrorCode::UnknownMethod
             | ErrorCode::PermissionDenied
             | ErrorCode::ServiceGone
+            | ErrorCode::ServiceDown
             | ErrorCode::VersionMismatch,
         )
         | BusError::NotConnected

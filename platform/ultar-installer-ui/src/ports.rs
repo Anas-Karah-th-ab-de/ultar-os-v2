@@ -67,7 +67,10 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 fn port(e: BusError) -> PortError {
     match e {
         BusError::Remote(
-            ErrorCode::UnknownService | ErrorCode::PermissionDenied | ErrorCode::ServiceGone,
+            ErrorCode::UnknownService
+            | ErrorCode::PermissionDenied
+            | ErrorCode::ServiceGone
+            | ErrorCode::ServiceDown,
         )
         | BusError::NotConnected
         | BusError::Closed => PortError::Unavailable,

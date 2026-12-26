@@ -336,7 +336,8 @@ pub enum WakeOutcome {
     Coming,
     /// No service of this system is woken by that call: callers are told at once.
     Nobody,
-    /// The service cannot be started (given up after crashes, system shutting down).
+    /// The service cannot be started now (it rests after crashes or was given up, the system is
+    /// shutting down): callers are told at once, too, but not that it is unknown.
     Unable,
 }
 

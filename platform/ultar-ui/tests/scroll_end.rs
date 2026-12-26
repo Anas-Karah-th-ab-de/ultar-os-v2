@@ -28,7 +28,7 @@ fn a_conversation_shows_its_end_until_somebody_scrolls_away() {
     let root = ui.root();
     let talk = Scroll::new().from_end();
     let talk = ui.add_sized(root, talk, Sizing::grow(1)).unwrap();
-    let mut say = |ui: &mut Ui, n: usize| {
+    let say = |ui: &mut Ui, n: usize| {
         let words = Button::new(Label::data(&format!("{n}")));
         ui.add(talk, words).unwrap()
     };

@@ -31,6 +31,8 @@ BOARDS = {
     "InstallerDisk": ("dark", "ar", 0),
     "InstallerDrivers": ("dark", "ar", 0),
     "InstallerSummary": ("dark", "ar", 0),
+    # Repairing an Ultar OS found on the disk (OFFEN-PLAN P5.7).
+    "InstallerRepair": ("dark", "ar", 0),
     "SurfaceStates": ("dark", "ar", 0),
     # The assistant within step 8 (OFFEN-PLAN 5.14c): the size of the model, its source.
     "InstallerModelTier": ("dark", "ar", 0),

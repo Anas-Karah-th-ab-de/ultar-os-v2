@@ -3,7 +3,7 @@
 use super::{Node, NodeId, PaintStep, Ui};
 use crate::geom::Size;
 use crate::layout::{distribute, Axis, CrossAlign, Flex, Length, LogicalRect, Slot};
-use crate::widgets::{error_height, EmptyState, InfoBar, ListItem, MeasureCx, Widget};
+use crate::widgets::{error_height, EmptyState, InfoBar, MeasureCx, Widget};
 
 #[path = "stack.rs"]
 mod stack;
@@ -160,7 +160,7 @@ fn hosted_offset(widget: &Widget, size: Size, natural: f32, control: Size) -> Op
         Widget::Row(r) => Some(r.control_offset(size, control)),
         Widget::InfoBar(_) => Some(InfoBar::control_offset(size, control)),
         Widget::EmptyState(_) => Some(EmptyState::control_offset(size, natural, control)),
-        Widget::ListItem(_) => Some(ListItem::control_offset(size, control)),
+        Widget::ListItem(item) => Some(item.control_offset(size, control)),
         Widget::Checkbox(c) if c.wide => {
             Some(crate::widgets::Checkbox::control_offset(size, control))
         }
@@ -285,7 +285,11 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
     } else if let Some(child) = nodes[id.index()].children.first().copied() {
         let control = measure(nodes, cx, child, frame.width);
         let size = Size::new(frame.width, frame.height);
-        let natural = measure(nodes, cx, id, frame.width).h;
+        // (a height of its own is what the widget was given, not what it needs)
+        let natural = match nodes[id.index()].sizing.height {
+            Length::Points(_) => measure_leaf(nodes, cx, id, frame.width).h,
+            _ => measure(nodes, cx, id, frame.width).h,
+        };
         let widget = &nodes[id.index()].widget;
         if let Some((start, top)) = hosted_offset(widget, size, natural, control) {
             let child_frame =

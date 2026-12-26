@@ -614,9 +614,9 @@ Total: **5077 clickable elements on 229 boards**, 639 distinct actions. The draf
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
 | 1 | القرص | `installer.disk.select` | Choice of the disk (name and size). | §6 no. 10 |
-| 2 | استخدام القرص كاملاً | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
-| 3 | بجانب النظام الموجود | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
-| 4 | يدوي | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
+| 2 | استخدام القرص كاملاً | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
+| 3 | بجانب النظام الموجود | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
+| 4 | يدوي | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
 | 5 | المساحة المخصّصة لـ Ultar OS | `installer.disk.share` | Sets how much of the free space Ultar OS gets beside the existing system. | §6 no. 10 |
 | 6 | عبارة المرور | `installer.enc.pass` | Passphrase and its repetition; an error text appears when they differ. | §6 no. 11 |
 | 7 | إظهار عبارة المرور | `installer.enc.show` | Shows or hides the passphrase. | NEW |
@@ -668,9 +668,9 @@ Total: **5077 clickable elements on 229 boards**, 639 distinct actions. The draf
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
-| 1 | إصلاح Ultar OS | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
-| 2 | استخدام القرص كاملاً | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
-| 3 | يدوي | `installer.disk.mode` | Whole disk, beside the existing system, or manual. | §6 no. 10 |
+| 1 | إصلاح Ultar OS | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
+| 2 | استخدام القرص كاملاً | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
+| 3 | يدوي | `installer.disk.mode` | Whole disk, beside the existing system, or manual. Where Ultar OS is on the disk already: repair it (chosen at first), whole disk, or manual. | §6 no. 10 |
 | 4 | القرص | `installer.disk.select` | Choice of the disk (name and size). | §6 no. 10 |
 | 5 | اكتب اسم القرص للتأكيد | `installer.repair.confirm` | Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched. | P5.7 (board 25.12.2026) |
 | 6 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |

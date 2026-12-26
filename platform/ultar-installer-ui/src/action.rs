@@ -25,6 +25,8 @@ pub enum Act {
     DiskMode,
     /// `installer.disk.share`.
     DiskShare,
+    /// `installer.repair.confirm`: the disk's name, typed.
+    RepairName,
     /// `installer.enc.mode`.
     EncMode,
     /// `installer.enc.pass` (0: passphrase, 1: repetition).
@@ -96,6 +98,7 @@ impl Act {
             Act::DiskSelect => "installer.disk.select",
             Act::DiskMode => "installer.disk.mode",
             Act::DiskShare => "installer.disk.share",
+            Act::RepairName => "installer.repair.confirm",
             Act::EncMode => "installer.enc.mode",
             Act::EncPass(_) => "installer.enc.pass",
             Act::EncShow => "installer.enc.show",

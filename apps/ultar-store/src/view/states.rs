@@ -2,7 +2,8 @@
 //! search results, offline, error with reason, not enough space. Each panel
 //! is built exactly as drawn: icon, title, reason, buttons.
 
-use super::{chrome, column, muted, no_space_app, no_space_open, rows, size_text, HitMap};
+use super::{chrome, column, muted, no_space_app, no_space_open, rows, size_text};
+use super::{is_compact, HitMap};
 use crate::action::StoreAction;
 use crate::state::{Area, Store, Surface};
 use ultar_ui::icon::IconId;
@@ -222,6 +223,10 @@ pub(crate) fn no_space_panel(
         )),
     )?;
     if store.free.entries.is_empty() {
+        if store.free.awaited {
+            // the launcher's answer is there in a moment (`crate::patience`)
+            return Ok(());
+        }
         return nothing_to_free(ui, body, hits);
     }
     ui.add(
@@ -230,39 +235,58 @@ pub(crate) fn no_space_panel(
     )?;
     free_lines(ui, body, store, hits)?;
     muted(ui, body, Label::key("store.free.note"), TypeSize::S13)?;
-    let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    let cancel = ui.add(
-        actions,
-        Button::new(Label::key("store.free.cancel")).variant(ButtonVariant::Plain),
-    )?;
-    hits.bind(cancel, StoreAction::FreeCancel);
-    let go = ui.add(
-        actions,
-        Button::new(Label::key("store.free.go")).variant(ButtonVariant::Primary),
-    )?;
-    hits.bind(go, StoreAction::FreeGo);
+    answers(ui, body, hits, "store.free.go", StoreAction::FreeGo)
+}
+
+/// "Cancel" and the answer that is meant (`key`), at the end of the line. On a phone they stand one
+/// below the other over the whole width, the one that is meant on top (as on the board
+/// CompactCameraMic): side by side its words had no room.
+fn answers(
+    ui: &mut Ui,
+    body: NodeId,
+    hits: &mut HitMap,
+    key: &str,
+    meant: StoreAction,
+) -> Result<(), UiError> {
+    let button = |key: &str, look| Button::new(Label::key(key)).variant(look);
+    let cancel = (
+        button("store.free.cancel", ButtonVariant::Plain),
+        StoreAction::FreeCancel,
+    );
+    let meant = (button(key, ButtonVariant::Primary), meant);
+    let (line, both) = match is_compact(ui) {
+        true => (Flex::column(), [meant, cancel]),
+        false => (Flex::row().main(MainAlign::End), [cancel, meant]),
+    };
+    let line = ui.add(body, line.gap(Space::S8))?;
+    for (button, action) in both {
+        let node = ui.add(line, button)?;
+        hits.bind(node, action);
+    }
     Ok(())
 }
 
-/// One checkbox line per thing that can be freed, with its size (`store.free.item`).
+/// One checkbox line per thing that can be freed, with its size (`store.free.item`). On a phone
+/// its name goes on in a second line instead of ending in "…".
 fn free_lines(ui: &mut Ui, body: NodeId, store: &Store, hits: &mut HitMap) -> Result<(), UiError> {
-    let items_box = ui.add(body, Card::padded())?;
+    let phone = is_compact(ui);
+    let items_box = ui.add(body, if phone { Card::new() } else { Card::padded() })?;
     let items_col = ui.add_sized(items_box, Flex::column().gap(Space::S4), Sizing::grow(1))?;
     for entry in &store.free.entries {
-        let line = ui.add(
-            items_col,
-            Flex::row().gap(Space::S12).cross(CrossAlign::Center),
-        )?;
-        let check = ui.add_sized(
-            line,
-            Checkbox::new(Label::key(free_item_key(&entry.id)), entry.selected),
-            Sizing::grow(1),
-        )?;
+        let size = Text::new(Label::data(&size_text(entry.size, ui))).color(ColorRole::TextMuted);
+        let check = Checkbox::new(Label::key(free_item_key(&entry.id)), entry.selected);
+        let check = if phone {
+            let row = ui.add(items_col, check.wide())?;
+            ui.add(row, size)?;
+            row
+        } else {
+            let row = Flex::row().gap(Space::S12).cross(CrossAlign::Center);
+            let line = ui.add(items_col, row)?;
+            let check = ui.add_sized(line, check, Sizing::grow(1))?;
+            ui.add(line, size)?;
+            check
+        };
         hits.bind(check, StoreAction::FreeItem(entry.id.clone()));
-        ui.add(
-            line,
-            Text::new(Label::data(&size_text(entry.size, ui))).color(ColorRole::TextMuted),
-        )?;
     }
     Ok(())
 }
@@ -272,28 +296,17 @@ fn free_lines(ui: &mut Ui, body: NodeId, store: &Store, hits: &mut HitMap) -> Re
 /// would free nothing.
 fn nothing_to_free(ui: &mut Ui, body: NodeId, hits: &mut HitMap) -> Result<(), UiError> {
     muted(ui, body, Label::key("store.free.none"), TypeSize::S15)?;
-    let actions = ui.add(body, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    let cancel = ui.add(
-        actions,
-        Button::new(Label::key("store.free.cancel")).variant(ButtonVariant::Plain),
-    )?;
-    hits.bind(cancel, StoreAction::FreeCancel);
-    let storage = ui.add(
-        actions,
-        Button::new(Label::key("store.storage.open")).variant(ButtonVariant::Primary),
-    )?;
-    hits.bind(storage, StoreAction::OpenStorage);
-    Ok(())
+    answers(
+        ui,
+        body,
+        hits,
+        "store.storage.open",
+        StoreAction::OpenStorage,
+    )
 }
 
 fn no_space_name(store: &Store, ui: &Ui) -> String {
-    let id = no_space_app(store).unwrap_or_default();
-    match store.entry(id) {
-        Some(app) => crate::view::loc_label(&app.name, ui)
-            .resolve(ui.translator())
-            .into_owned(),
-        None => id.to_string(),
-    }
+    super::resolved_name(store, no_space_app(store).unwrap_or_default(), ui)
 }
 
 pub(crate) fn free_item_key(id: &str) -> String {

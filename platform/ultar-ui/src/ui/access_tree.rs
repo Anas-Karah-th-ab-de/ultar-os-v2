@@ -103,7 +103,7 @@ impl Ui {
                     let mut node = self.part(owner, i, Role::Radio, row);
                     node.name = Some(option.clone());
                     node.state.disabled = group.is_unavailable(i);
-                    node.description = group.reason(i).cloned();
+                    (node.value, node.description) = group.says(i);
                     node.state.checked = Some(group.selected == Some(i));
                     node.state.focused = focused && group.current() == i;
                     node.position = Some((i + 1, count));
