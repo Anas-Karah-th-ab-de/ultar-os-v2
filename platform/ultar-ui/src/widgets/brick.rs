@@ -152,6 +152,9 @@ pub enum BrickKind {
         /// Length of the bar in logical points.
         width: f32,
     },
+    /// The mark at the top of a sheet that came from the bottom edge (phone boards): a round bar
+    /// in `control_border`. It has no function and is not announced.
+    Grip,
     /// The dimmed part of the screen beside an open sheet (operable: a press closes the
     /// sheet). Painted in the scrim colour of dialogs.
     Scrim,
@@ -276,6 +279,7 @@ impl Brick {
         matches!(
             self.kind,
             BrickKind::Rule
+                | BrickKind::Grip
                 | BrickKind::Art(_)
                 | BrickKind::Mark { .. }
                 | BrickKind::Logo { .. }
@@ -366,6 +370,7 @@ impl Brick {
                 let line = p.color(ColorRole::Line);
                 p.fill(rect, None, line);
             }
+            BrickKind::Grip => brick_phone::paint_grip(p, rect),
             BrickKind::Art(picture) => brick_art::paint_picture(p, *picture, rect, size::ICON),
             BrickKind::Shutter(look) => super::brick_shutter::paint(p, rect, v, *look),
             // the overview's cards and the pictures (avatar, brand mark, company logo)

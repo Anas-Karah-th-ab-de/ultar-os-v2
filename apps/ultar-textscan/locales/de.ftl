@@ -24,6 +24,7 @@ textscan.close = Schließen
 textscan.copied = Kopiert
 textscan.copied.text = Kopiert: {text}
 textscan.error.service = Die Texterkennung ist auf diesem Gerät nicht verfügbar.
+textscan.error.resting = Die Texterkennung ist mehrmals abgestürzt und macht eine Pause. Versuche es in fünf Minuten noch einmal.
 textscan.error.models = Die Erkennungsmodelle sind nicht installiert.
 textscan.error.busy = Die Texterkennung ist beschäftigt. Gleich noch einmal versuchen.
 textscan.error.failed = Der Text konnte nicht gelesen werden.

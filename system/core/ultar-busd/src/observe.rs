@@ -24,6 +24,7 @@ pub fn code_word(code: ErrorCode) -> &'static str {
         ErrorCode::NoReply => "no_reply",
         ErrorCode::BadPayload => "bad_payload",
         ErrorCode::Service(_) => "service_error",
+        ErrorCode::ServiceDown => "service_down",
         _ => "other",
     }
 }

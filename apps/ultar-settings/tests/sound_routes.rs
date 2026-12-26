@@ -121,6 +121,36 @@ fn one_card_has_nothing_to_choose_and_a_starting_app_appears() {
     assert!(app.view.node(Act::SoundApp(1)).is_some(), "without a click");
 }
 
+/// Draft board *SettingsSoundRoutes*: the apps before the calls, volume and output of an app in one
+/// line with its name; on a phone the output below the volume.
+#[test]
+fn an_app_has_one_line_and_the_apps_stand_before_the_calls() {
+    let acts = [
+        Act::SoundApp(0),
+        Act::SoundAppOutput(0),
+        Act::SoundCallOutput,
+    ];
+    for lang in LANGS {
+        let mut app = tall(&world(&TWO), lang, "sound", 1300.0);
+        let [volume, output, calls] = acts.map(|act| place_of(&mut app, act));
+        let browser = word(&app, "app.settings.app.browser");
+        let name = places(&mut app, &browser)[0];
+        assert!(in_line(volume, output) && in_line(volume, name), "{lang:?}");
+        assert!(output.bottom() < calls.y, "{lang:?}: the apps come first");
+        let along = [name.x, volume.x, output.x];
+        let right_to_left = along.windows(2).all(|w| w[0] > w[1]);
+        let left_to_right = along.windows(2).all(|w| w[0] < w[1]);
+        assert!(if lang == Lang::Ar {
+            right_to_left
+        } else {
+            left_to_right
+        });
+    }
+    let mut app = phone(&world(&TWO), Lang::De, "sound", 1700.0);
+    let [volume, output, calls] = acts.map(|act| place_of(&mut app, act));
+    assert!(volume.bottom() < output.y && output.bottom() < calls.y);
+}
+
 #[test]
 fn the_page_reads_in_every_language_and_on_a_phone() {
     for lang in LANGS {

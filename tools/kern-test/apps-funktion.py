@@ -1623,8 +1623,9 @@ def shop_remove(m):
 
 
 def shop_full(m):
-    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, like the shop's: that is asked for
-    all the same, before anybody types a password. The temporary files of an app that rests go, then it is installed."""
+    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, as every one did before 26.12.2026:
+    that is asked for all the same, before anybody types a password. The temporary files of an app that rests go, then it
+    is installed."""
     # the script for a device, with the folders of this launcher; an app that was there once has data of its own
     data = f"{WORK_SHOP}/data"
     script = f"ULTAR_DATEN={data} sh /apptest/geraet-store.sh"
@@ -1637,7 +1638,7 @@ def shop_full(m):
         raise Fehler(f"the partition was not filled: {said}")
     page(m, "Install")
     m.click_filled("laden-kein-platz", ACCENT)
-    # (until the launcher answered, the lines of the board stand there without a size)
+    # (should the launcher take long, the lines of the board stand there first, without a size)
     text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files", "200.0 MB"], 60)
     if "administrator" in text.lower():
         raise Fehler("asked for a password although there is no room")

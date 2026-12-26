@@ -293,7 +293,7 @@ impl Store {
                         id: component.entry.id.clone(),
                         version: area.version.clone(),
                         size: Some(area.size_bytes).filter(|s| *s > 0),
-                        last_used_ms: None,
+                        about: None,
                     });
                 }
             }

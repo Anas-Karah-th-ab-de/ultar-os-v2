@@ -27,6 +27,7 @@
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.opening` / `take_opening` | topic / call | no | `ultar-launcher` (an address for an app that runs) |
 //! | `launcher.cache_items` / `cache_free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.about` | call (the Store) | – | `ultar-launcher`: names of the installed apps, and what of their room is data |
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
@@ -214,6 +215,7 @@ pub mod foreign_android;
 pub mod foreign_symbol;
 pub mod init;
 pub mod launcher;
+mod launcher_about;
 mod launcher_ask;
 mod launcher_end;
 mod launcher_files;

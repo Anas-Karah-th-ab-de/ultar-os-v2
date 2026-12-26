@@ -160,14 +160,20 @@ fn publishes_the_verified_cache_the_shell_can_read() {
 fn offline_uses_the_verified_cache_then_the_image_catalogue() {
     let s = setup();
     s.source.load().unwrap();
+    assert!(s.source.reached());
     s.server.down.store(true, Ordering::SeqCst);
     let cached = s.source.load().unwrap();
     assert_eq!(cached.catalog.apps[0].id, "km-code-craft.appbuilder");
+    assert!(!s.source.reached(), "a copy, and the page of a missing app says so");
     // A cache damaged on disk is verified again and refused → image catalogue.
     std::fs::write(s.cache.join(CATALOG_FILE), "format_version = 1\n").unwrap();
     let image = s.source.load().unwrap();
     assert_eq!(image.catalog.apps.len(), 9);
     assert_eq!(image.dir, None);
+    assert!(!s.source.reached());
+    s.server.down.store(false, Ordering::SeqCst);
+    s.source.load().unwrap();
+    assert!(s.source.reached());
 }
 
 #[test]

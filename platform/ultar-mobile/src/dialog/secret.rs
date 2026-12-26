@@ -55,13 +55,15 @@ fn error(d: &Dialogs, now_ms: u64) -> Option<Label> {
 /// The field for the secret of the account in question, "Confirm" and "Cancel".
 fn typed(b: &mut Sheet<'_>, d: &Dialogs, now_ms: u64, nobody: &str) -> Result<(), UiError> {
     let account = d.account();
+    // (nobody can answer: it is nobody's)
     let label = match account {
         Some((_, Method::Pin)) => "mobile.dialog.owner.pin",
-        _ => "mobile.dialog.auth.password",
+        Some((_, Method::Password)) => "mobile.dialog.auth.password",
+        None => "mobile.signin.password_hint",
     };
     let name = account.map_or("", |(user, _)| user.display_name.as_str());
     let label = Label::key_with(label, &[("user", name)]);
-    let field = TextField::password(label).max_len(MAX_SECRET);
+    let field = TextField::password(label).labelled().max_len(MAX_SECRET);
     let field = b.add(b.body, field, Sizing::AUTO)?;
     b.built.password = Some(field);
     let error = match account {
