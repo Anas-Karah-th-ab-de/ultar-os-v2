@@ -258,7 +258,10 @@ if [ ! -L "$data/lib" ] || [ "$(readlink "$data/lib")" != "$app/lib" ]; then
 fi
 export ATL_SKIP_NATIVES_EXTRACTION=1
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
-mkdir -p "$ANDROID_DATA/dalvik-cache"
+# ART looks for code of the app in <cache>/art/<processor>. It makes only the last two folders of that itself, and where
+# there is none it ends at the app's first line (signal 11, the name of no file): the cache of an app begins empty.
+case "$(uname -m)" in aarch64) isa=arm64 ;; *) isa=x86_64 ;; esac
+mkdir -p "$ANDROID_DATA/dalvik-cache" "${XDG_CACHE_HOME:-$HOME/.cache}/art/$isa"
 # Nothing is compiled when an app starts. What all of them need lies compiled in the component (boot-image.sh); of the
 # app itself ART would make code at every start and could not use it: its data is not executable. Without a compiler it
 # interprets the app and compiles in memory what runs often (OFFEN-PLAN 2.23).

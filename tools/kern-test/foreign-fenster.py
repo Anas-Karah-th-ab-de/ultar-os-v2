@@ -10,7 +10,8 @@ Steps, one line `FENSTER <step>: …` each: the window is on the screen (compare
 name stands in its title bar, in the language of the machine (LANG_APP: en, de), and nothing was compiled at its start · typed text
 stands in it · a menu opens and goes again · pulled at its corner it gets smaller and larger, and draws itself anew ·
 its own close button ends the program. Last line `FOREIGN-FENSTER: ALLES OK (…)` or `FOREIGN-FENSTER: FEHLER …`.
-Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s)."""
+Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s),
+SPUR=<word> (the kernel logs the failing system calls of processes whose name holds it: why a program ended)."""
 import importlib.util
 import os
 import re
@@ -32,7 +33,7 @@ EDGE = 24
 KEYS_NO = ("tab", "spc")
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
 # and a word in it, whether it takes text, the answer to its question about text that is not saved (a button, or keys),
-# and what it says before its window comes (`says`), and an app's name by language (`title`).
+# and what it says before its window comes (`says`), and an app's name by language (`title`; its words may differ, too).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
@@ -46,11 +47,15 @@ PROGRAMS = {
     # X11=1: an editor of the old kind (Motif) that knows only X11
     "x11editor": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                   "answer": "No", "says": "DEV eins zwei drei vier"},
+    # QT=1: an editor that draws with Qt 6
+    "qteditor": {"words": ["File", "Edit", "Options", "Search"], "menu": ("Edit", "Paste"), "text": True,
+                 "answer": "Discard changes"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
     "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None,
                        "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
-    "sprachprobe": {"words": [], "menu": None, "text": False, "answer": None,
+    "sprachprobe": {"words": {"en": ["This", "app", "speaks", "English"], "de": ["Diese", "App", "spricht", "Deutsch"]},
+                    "menu": None, "text": False, "answer": None,
                     "title": {"en": "Language sample", "de": "Sprachprobe"}},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
     "asktest": {"words": ["Open", "New", "Document"], "menu": None, "text": True, "answer": "Discard"},
@@ -138,6 +143,8 @@ def install(m, file):
     """Installed and started by the driver in the machine; the empty screen is taken before."""
     if not m.until(af.PROMPT, 180):
         raise Fehler("no shell prompt")
+    if (word := os.environ.get("SPUR")):
+        m.until(af.PROMPT, 30, m.tell(f"spur fehler {word}"))
     m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang {LANG}")
     m.reply(rb"FOREIGN-APP: rights ok", WAIT)
     m.empty = m.shot("0-leer")
@@ -347,6 +354,8 @@ def main():
     # (any other Android app like the one without words)
     program = next((p for key, p in PROGRAMS.items() if name.startswith(key)), None) or PROGRAMS["org." if name.endswith(".apk") else name]
     m = Tisch(img, disk, prefix, "restrict=on")
+    if isinstance(program["words"], dict):
+        program = {**program, "words": program["words"][LANG]}
     try:
         app = install(m, file)
         # a Windows program installs itself at its first start: the prefix, then its own installer
@@ -356,7 +365,7 @@ def main():
         if "says" in program:
             m.reply(b"FOREIGN-APP: AUS " + program["says"].encode(), 30)
             note("sagt", program["says"])
-        if program["words"]:
+        if program["text"] or program["menu"]:
             typed(m, program, box)
             if program["menu"]:
                 menu(m, program)

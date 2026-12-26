@@ -15,6 +15,7 @@
 # "ok    FOREIGN-FENSTER: ALLES OK (…)" or "FAIL  FOREIGN-FENSTER".
 # X11=1 (with HAND=1): the app is an editor that knows only X11 (OFFEN-PLAN 3.21; nedit of an area built with
 # TEST_EXTRA="nedit"), started by a package of its own.
+# QT=1 (with HAND=1): the same with an editor that draws with Qt 6 (OFFEN-PLAN 2.20; featherpad, TEST_EXTRA="featherpad").
 # WINDOWS=1 (with HAND=1; an area with the component "windows"): a Windows program as a plain .exe – Wine's own editor out of
 # the area, so that nothing is loaded (OFFEN-PLAN 2.19).
 # ATTACK=1: the app is the attacking program of the launcher's test in a package of its own (OFFEN-PLAN 7.22 a;
@@ -30,7 +31,7 @@ AS_ROOT=()
 [ "$(id -u)" = 0 ] || AS_ROOT=(sudo -n)
 AREA="${AREA:-out/foreign-linux}"
 FILE="${FILE:-${AREA_TAR:-$AREA}/mousepad.deb}"
-[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}${WINDOWS:-0}" != 000 ]; }; } \
+[ -n "${AREA_TAR:-}" ] || { [ -f "$AREA/linux/etc/ultar-runtime" ] && { [ -f "$FILE" ] || [ "${ATTACK:-0}${X11:-0}${QT:-0}${WINDOWS:-0}" != 0000 ]; }; } \
   || "${AS_ROOT[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
@@ -44,6 +45,8 @@ fi
 WORK=$(mktemp -d); trap '"${AS_ROOT[@]}" rm -rf "$WORK"' EXIT
 truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
+# LANG_APP: every language beside Arabic and English is a pack, as in the system's image
+case "${LANG_APP:-en}" in ar | en) ;; *) sh scripts/locale-packs.sh "$WORK/content/usr/share/ultar/locales" >/dev/null ;; esac
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 PROGRAMS="ultar-compositor ultar-wayland ultar-foreign ultar-launcher examples/foreignapp examples/componenttest"
 # a small package of its own: packed <name> <what its entry starts> [program to put at /usr/bin/<name>]
@@ -67,6 +70,10 @@ echo "DEV $said"
 exec /usr/bin/nedit "$@"
 EOS
   packed x11editor /usr/bin/x11editor "$WORK/x11editor.sh"
+fi
+if [ "${QT:-0}" = 1 ]; then
+  [ -n "${AREA_TAR:-}" ] || [ -x "$AREA/linux/usr/bin/featherpad" ] || { echo "FAIL  the area has no featherpad (TEST_EXTRA)"; exit 1; }
+  packed qteditor /usr/bin/featherpad
 fi
 if [ "${WINDOWS:-0}" = 1 ]; then
   exe=usr/lib/x86_64-linux-gnu/wine/x86_64-windows/notepad.exe FILE="$WORK/notepad.exe"
