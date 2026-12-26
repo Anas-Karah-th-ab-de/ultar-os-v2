@@ -14,8 +14,8 @@ use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 
 /// The service's user on a device (`rootfs/etc/ultar/services/foreign.toml`).
 const SERVICE: u32 = 844;
-/// Blocks of the largest disk that is filled.
-const SMALL_DISK: u64 = (1 << 30) / 4096;
+/// Bytes of the largest disk that is filled.
+const SMALL_DISK: u64 = 1 << 30;
 /// Its rights `mount` and `set_id`.
 const MOUNT: u64 = 1 << 0;
 const SET_ID: u64 = 1 << 8;
@@ -47,11 +47,12 @@ fn folder(at: &Path, n: usize) -> PathBuf {
 /// Fills the disk with the file `at` and with folders beside it, until it takes no new entry.
 fn fill(device: &Device, at: &Path) {
     // (nobody runs this on a disk that is in use)
-    check(device.room() < SMALL_DISK, "the disk to be filled is large");
+    let most = SMALL_DISK / device.block();
+    check(device.room() < most, "the disk to be filled is large");
     let mut file = std::fs::File::create(at).or_fail("fill");
     let piece = vec![0x55u8; 1 << 20];
     let mut write = |blocks: u64| {
-        let mut left = blocks * 4096;
+        let mut left = blocks * device.block();
         while left > 0 {
             let n = left.min(piece.len() as u64);
             file.write_all(&piece[..n as usize])?;
@@ -68,7 +69,7 @@ fn fill(device: &Device, at: &Path) {
         };
     }
     let refused = |n: &usize| std::fs::create_dir(folder(at, *n)).is_err();
-    let last = (0..SMALL_DISK as usize).find(refused);
+    let last = (0..most as usize).find(refused);
     check(last.is_some(), "a full disk takes new entries for ever");
 }
 
