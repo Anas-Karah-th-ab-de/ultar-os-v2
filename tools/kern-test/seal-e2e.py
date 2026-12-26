@@ -16,7 +16,7 @@ One disk, one swtpm state and one variable store across all starts, as on a devi
     same for the switch in a padded, longer file; the
     switch removed (and the TPM's lockout from the killed starts cleared), the PIN opens /data again.
 The disk never holds the probe text in plain form."""
-import os, re, shutil, struct, subprocess, sys, time, zlib
+import os, re, shutil, socket, struct, subprocess, sys, time, zlib
 
 import startbild as sb  # same argv: work dir and uverity-mk
 
@@ -95,12 +95,25 @@ def swtpm(st):
     return sw, sock
 
 
+def free_pair():
+    """A free port with a free one behind it (there swtpm takes its orders). Ports made from the process number met a
+    service of the test computer once: it answered instead of the TPM, and no counter could be read (CI 26.12.2026)."""
+    while True:
+        with socket.socket() as a, socket.socket() as b:
+            a.bind(("127.0.0.1", 0))
+            port = a.getsockname()[1]
+            try:
+                b.bind(("127.0.0.1", port + 1))
+                return port
+            except (OSError, OverflowError):
+                continue
+
+
 def tpm_raw(st, cmd):
     """One TPM command (bytes) on the swtpm state `st` outside QEMU, as another program of the machine's owner
     would send it; ended with TPM2_Shutdown(CLEAR) so this session itself leaves nothing to count.
     Returns the answer (b"" if the TPM did not answer)."""
-    import socket
-    port = 2521 + os.getpid() % 1000 * 2
+    port = free_pair()
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--flags",
                            "not-need-init,startup-clear", "--server", f"type=tcp,port={port}",
                            "--ctrl", f"type=tcp,port={port + 1}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -227,7 +240,7 @@ def tpm2_read_as_other_os(st):
     if not shutil.which("tpm2_nvread"):
         print("skip  tpm2-tools missing (tpm2_nvread)")
         return None
-    port = 2321 + os.getpid() % 1000 * 2
+    port = free_pair()
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--flags",
                            "not-need-init,startup-clear", "--server", f"type=tcp,port={port}",
                            "--ctrl", f"type=tcp,port={port + 1}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
