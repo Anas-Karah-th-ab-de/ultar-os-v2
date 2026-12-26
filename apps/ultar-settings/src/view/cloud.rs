@@ -97,7 +97,6 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return Ok(());
     };
     order(cx, content)?;
-    super::cloud_limits::notice(cx, content, &cloud)?;
     let (card, _) = section(
         cx.ui,
         content,
@@ -116,12 +115,11 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     };
     cx.act(row, Button::new(k(enter)), Act::CloudKey)?;
     model(cx, card, &cloud)?;
-    super::cloud_limits::rows(cx, card, &cloud)?;
     let leaves = Row::new(k("app.settings.cloud.leaves")).sublabel(k("app.settings.cloud.cost"));
     let row = cx.ui.add(card, leaves.last())?;
     if cloud.configured {
         let clear = Button::new(k("app.settings.cloud.clear")).variant(ButtonVariant::Danger);
         cx.act(row, clear, Act::CloudClear)?;
     }
-    Ok(())
+    super::cloud_limits::build(cx, content, &cloud)
 }
