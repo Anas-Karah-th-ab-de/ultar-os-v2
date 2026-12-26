@@ -10,7 +10,7 @@ use crate::places::{drive_of, Places};
 use crate::present::Present;
 use crate::service::VolumeService;
 use crate::state::kern_id;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use ultar_hal_linux::block::Volume;
 use ultar_svckit::store;
@@ -27,6 +27,9 @@ pub(crate) struct Memory {
     pub disks: BTreeSet<String>,
     /// What the kernel's places are (found out anew by every run).
     pub places: Places,
+    /// The labels of the encrypted drives that are open, by their place: read when they were
+    /// opened ([`crate::crypt`]), nobody can later.
+    pub labels: BTreeMap<String, String>,
     /// Who was in front when somebody was last told to be, or nobody (OFFEN-PLAN 1.6).
     pub person: Option<String>,
     /// A drive that can be pulled out is there; that it is gone shows only by looking.
@@ -40,13 +43,14 @@ impl Memory {
     /// nothing, and the next one looks for itself.
     pub fn open(dir: &Path) -> Self {
         let file = dir.join("state");
-        let (present, jobs, disks, person) = store::load(&file).unwrap_or_default();
+        let (present, jobs, disks, person, labels) = store::load(&file).unwrap_or_default();
         let _ = std::fs::remove_file(&file);
         Self {
             present,
             jobs,
             disks,
             places: Places::default(),
+            labels,
             person,
             removable: false,
             file: Some(file),
@@ -56,7 +60,8 @@ impl Memory {
     /// Keeps it for the next run. Not written: a stick put in then gets no notice.
     pub fn keep(&self) {
         if let Some(file) = &self.file {
-            let kept = (&self.present, &self.jobs, &self.disks, &self.person);
+            let (present, jobs, disks) = (&self.present, &self.jobs, &self.disks);
+            let kept = (present, jobs, disks, &self.person, &self.labels);
             let _ = store::save(file, &kept);
         }
     }
@@ -105,6 +110,9 @@ mod tests {
         assert!(!first.removable, "a built-in disk is never pulled out");
         assert_eq!(first.jobs.low_space(100, 5, 10), Some(5));
         first.disks.insert("nvme0".to_owned());
+        // (opened with a password, and it stays open)
+        let label = ("nvme0-4096".to_owned(), "Daten".to_owned());
+        first.labels.extend([label]);
         first.keep();
         // the next run: the disk was there before, the stick was not, the warning is given
         let mut next = run(&dir, &[("nvme0-2048", false), ("usb0-0", true)]).memory;
@@ -112,6 +120,7 @@ mod tests {
         assert!(next.present.plugged("kern:usb0-0"));
         assert!(!next.present.plugged("kern:nvme0-2048"));
         assert!(next.disks.contains("nvme0"), "looked through once");
+        assert_eq!(next.labels["nvme0-4096"], "Daten");
         assert_eq!(next.jobs.low_space(100, 4, 10), None, "warned once");
         // it crashes: the run after it knows nothing and looks for itself
         drop(next);

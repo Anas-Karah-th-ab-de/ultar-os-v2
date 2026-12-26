@@ -69,7 +69,7 @@ soll "9.9b geschlossen" "Ok(())" zu "$u-524288"
 da "$u-524288" && nein "9.9b noch offen" || ok "9.9b ihre Dateien sind nicht mehr da"
 soll "9.9b ein falsches Kennwort oeffnet nichts" "Err(Password)" entsperren "$u-524288" falsch
 t=$(cut -d. -f1 /proc/uptime)
-soll "9.9b das richtige oeffnet" "Ok(())" entsperren "$u-524288" "$WORT"
+soll "9.9b das richtige oeffnet, und es hat seinen Namen" 'Ok("Geheim")' entsperren "$u-524288" "$WORT"
 steht "9.9b die Datei ist da ($(($(cut -d. -f1 /proc/uptime) - t)) s)" "/media/$u-524288/person.txt" drei
 soll "9.9b auf der Platte beginnt sie als LUKS" 'Ok("LUKS")' kopf "$u" 256
 soll "9.9b geloescht" "Ok(Done)" weg "$u" 256
@@ -82,7 +82,7 @@ if [ -f $W/fremd.img ]; then
   soll "9.6a die fremde liegt auf der Platte" "Ok(*)" abbild "$u" 340 $W/fremd.img
   soll "9.6a ein falsches Kennwort oeffnet nichts" "Err(Password)" entsperren "$u-696320" falsch
   t=$(cut -d. -f1 /proc/uptime)
-  soll "9.6a ihr Kennwort oeffnet sie" "Ok(())" entsperren "$u-696320" "$FREMD"
+  soll "9.6a ihr Kennwort oeffnet sie, und sie hat ihren Namen" 'Ok("Fremd")' entsperren "$u-696320" "$FREMD"
   steht "9.6a ihre Datei ist lesbar ($(($(cut -d. -f1 /proc/uptime) - t)) s)" "/media/$u-696320/fremd.txt" "$FREMD"
 else echo "--      9.6a ausgelassen: fremd.img fehlt in $P"; fi
 

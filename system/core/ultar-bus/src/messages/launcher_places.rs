@@ -20,7 +20,8 @@
 //!   broker without following any link; removing the share removes the copy at once. A
 //!   folder for an app from another system needs an administrator (system dialog), a single
 //!   file does not (decision E2). A paired device reads only what is shared with it, through
-//!   the mesh ([`PeerList`], [`PeerTicket`]).
+//!   the mesh ([`PeerList`], [`PeerTicket`]), and its shares end with the pairing
+//!   ([`PeerGone`]).
 //!
 //! Callers: the Files window holds the pseudo method [`PLACES_METHOD`] (areas, shares), the
 //! device mesh holds [`super::launcher_files::FILES_METHOD`] (what is shared with a device).
@@ -280,6 +281,16 @@ pub struct PeerTicket {
     pub path: Vec<String>,
 }
 
+/// `launcher.peer_gone` (the mesh): the pairing with these devices ended, or was made anew. What
+/// anybody on this computer shared with them ends, also of people who are not in front; answered
+/// with [`ShareRemoved`] once that is written down, with an error when it could not be – then the
+/// mesh asks again.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PeerGone {
+    /// The ids of the devices.
+    pub devices: Vec<String>,
+}
+
 /// Whether `target` names an app or a device in the form of [`ShareAdd::target`].
 pub fn target_ok(target: &str) -> bool {
     let rest = target
@@ -344,6 +355,7 @@ places_call!(ShareList, "share_list", Shares);
 places_call!(ShareRemove, "share_remove", ShareRemoved);
 places_call!(PeerList, "peer_list", Listing);
 places_call!(PeerTicket, "peer_ticket", super::launcher_files::Ticket);
+places_call!(PeerGone, "peer_gone", ShareRemoved);
 
 #[cfg(test)]
 mod tests {
@@ -390,6 +402,7 @@ mod tests {
         assert_eq!(PlaceOpen::SERVICE, "launcher");
         assert_eq!(PlaceOpen::METHOD, "place_open");
         assert_eq!(PeerTicket::METHOD, "peer_ticket");
+        assert_eq!(PeerGone::METHOD, "peer_gone");
         assert_eq!(ShareAdd::METHOD, "share_add");
     }
 }
