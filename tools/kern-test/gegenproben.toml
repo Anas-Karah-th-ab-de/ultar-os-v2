@@ -290,6 +290,7 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
+umgebung = { BPS = "300000" }
 rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
@@ -630,6 +631,15 @@ alt = 'sts == u32::MAX || sts & (STS_SYSTEM_ERROR | STS_CONTROLLER_ERROR) != 0'
 neu = 'sts == u32::MAX && sts & (STS_SYSTEM_ERROR | STS_CONTROLLER_ERROR) != 0'
 stuecke = ["kern-xhci"]
 rot = 'FAIL  controller gave up'
+
+[[probe]]
+tor = ["XHCI-KERN"]
+fehler = "every other interrupt of the USB controller does not announce its reports"
+datei = "kernel/ultar-kern/src/drivers/gen_xhci/irq.rs"
+alt = 'ANNOUNCED.store(true, Ordering::Release);'
+neu = 'ANNOUNCED.store(COUNT.load(Ordering::Relaxed) % 2 == 0, Ordering::Release);'
+stuecke = ["kern-xhci"]
+rot = 'FAIL  interrupts came and announced the reports'
 
 [[probe]]
 tor = ["PLATTEN-FEHLER"]
