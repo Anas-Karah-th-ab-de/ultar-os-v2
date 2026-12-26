@@ -4,7 +4,8 @@
   sdk-crates.py <crate>...            reads `cargo metadata` on stdin, prints the repository
                                       folders of the crates and of their path dependencies
   sdk-crates.py --copy <dir> <dest>   copies a crate without target/, tests/, benches/, examples/
-                                      and drops its dev-dependencies, tests, benches, examples
+                                      and drops its dev-dependencies, tests, benches, examples; the
+                                      catalogs of other crates that it shows too come along
   sdk-crates.py --workspace <file> <dir>...   writes the SDK's workspace manifest
   sdk-crates.py --app <file>          writes the manifest of the template app (for `cargo vendor`)
 """
@@ -15,6 +16,8 @@ import shutil
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+# `ultar_i18n::part!("ultar-settingsd", "../ultar-settingsd/locales")`: texts of a crate that need not be in the SDK itself
+CATALOG = re.compile(r'\bpart!\(\s*"[^"]*",\s*"(\.\./[^"]+)"\s*\)')
 DROP = re.compile(r'^\[(dev-dependencies|target\..*\.dev-dependencies|\[test\]|\[bench\]|\[example\])\]')
 
 
@@ -44,8 +47,15 @@ def strip(manifest):
 
 def copy(src, dest):
     skip = shutil.ignore_patterns('target', 'tests', 'benches', 'examples')
-    shutil.copytree(os.path.join(ROOT, src), dest, ignore=skip)
+    # (the folder may be there already, with the catalogs that another crate shows)
+    shutil.copytree(os.path.join(ROOT, src), dest, ignore=skip, dirs_exist_ok=True)
     strip(os.path.join(dest, 'Cargo.toml'))
+    for folder, _, files in os.walk(os.path.join(dest, 'src')):
+        for name in files:
+            text = open(os.path.join(folder, name), encoding='utf-8').read() if name.endswith('.rs') else ''
+            for at in CATALOG.findall(text):
+                there = os.path.normpath(os.path.join(dest, at))
+                shutil.copytree(os.path.join(ROOT, src, at), there, dirs_exist_ok=True)
 
 
 def workspace(path, members):
