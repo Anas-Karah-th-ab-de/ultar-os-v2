@@ -21,6 +21,7 @@
 #include <sched.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,9 +54,9 @@ static void *map_at(void *addr, size_t len, int prot, int flags) {
 
 // ------------------------------------------------------------------ placement
 
-static int windows_address(void) {
-    char *exe = map_at((void *)0x140000000UL, PG, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE);
-    return exe == (char *)0x140000000UL && !exe[1] && (exe[1] = 1) && munmap(exe, PG) == 0;
+static int windows_address(unsigned long where) {
+    char *exe = map_at((void *)where, PG, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE);
+    return exe == (char *)where && !exe[1] && (exe[1] = 1) && munmap(exe, PG) == 0;
 }
 
 static void placement(void) {
@@ -71,16 +72,26 @@ static void placement(void) {
     check(nr == MAP_FAILED && errno == EEXIST, "MAP_FIXED_NOREPLACE: occupied -> EEXIST");
     char *nr2 = map_at(hint + 8 * PG, PG, PROT_READ | PROT_WRITE, MAP_FIXED_NOREPLACE);
     check(nr2 == hint + 8 * PG, "MAP_FIXED_NOREPLACE: free -> that address");
-    char *kern = map_at((void *)0x20000000, PG, PROT_READ, MAP_FIXED_NOREPLACE);
-    // the Ultar kernel keeps 0x10000000..0x7c000000 for itself (EEXIST); Linux maps it there – never elsewhere
-    check(kern == MAP_FAILED ? errno == EEXIST : kern == (char *)0x20000000,
+    char *kern = map_at((void *)0x60000000, PG, PROT_READ, MAP_FIXED_NOREPLACE);
+    // the Ultar kernel keeps 0x50000000..0x7c000000 for itself (EEXIST); Linux maps it there – never elsewhere
+    check(kern == MAP_FAILED ? errno == EEXIST : kern == (char *)0x60000000,
           "MAP_FIXED_NOREPLACE: a range the kernel keeps -> EEXIST, never another address");
-    // above 4 GiB lies the machine's memory in the view all programs share: who insists on an address there gets a view of
-    // its own (OFFEN-PLAN 2.22, vorlader.c). In a child: this program keeps the common one, `winetest sicht` has its own
-    pid_t c = fork();
-    if (c == 0) _exit(windows_address() ? 0 : 1);
-    int st = -1;
-    check(waitpid(c, &st, 0) == c && st == 0, "MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000: that address");
+    // Below 4 MiB and above 4 GiB lies the machine's memory in the view all programs share: who insists on an address there
+    // gets a view of its own (OFFEN-PLAN 2.22, vorlader.c). In a child: this program keeps the common one, `winetest sicht`
+    // has its own. The second child starts another program first, as Wine starts its server (posix_spawn, a vfork)
+    static const char *what[] = {"MAP_FIXED_NOREPLACE at 0x10000, the lowest address of a Windows program: that address",
+                                 "MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000, after a posix_spawn: that address"};
+    for (int i = 0; i < 2; i++) {
+        pid_t c = fork();
+        if (c == 0) {
+            char *args[] = {"winetest", "--nichts", NULL};
+            pid_t s;
+            int end = -1, ok = i == 0 || (posix_spawn(&s, "/proc/self/exe", NULL, NULL, args, environ) == 0 && waitpid(s, &end, 0) == s && end == 0);
+            _exit(ok && windows_address(i ? 0x140000000UL : 0x10000) ? 0 : 1);
+        }
+        int st = -1;
+        check(waitpid(c, &st, 0) == c && st == 0, what[i]);
+    }
     if (kern != MAP_FAILED) munmap(kern, PG);
     got[0] = 42;
     char *fx = map_at(got, PG, PROT_READ | PROT_WRITE, MAP_FIXED);
@@ -326,6 +337,18 @@ static int maps_line(uintptr_t addr, char *perms, char *name) {
     return found;
 }
 
+// whether this program can write there: a child tries
+static int writable(char *p) {
+    int st = -1;
+    pid_t c = fork();
+    if (c == 0) {
+        signal(SIGSEGV, SIG_DFL);
+        *(volatile char *)p = 1;
+        _exit(0);
+    }
+    return waitpid(c, &st, 0) == c && st == 0;
+}
+
 static void proc_self(const char *exe, const char *dir, const char *where) {
     char what[160], path[128], fdp[64];
     snprintf(what, sizeof what, "%s: readlink /proc/self/exe = %s", where, exe);
@@ -374,6 +397,23 @@ static void proc_self(const char *exe, const char *dir, const char *where) {
     snprintf(what, sizeof what, "%s: /proc/self/maps: an anonymous mapping, rw-p", where);
     check(m != MAP_FAILED && maps_line((uintptr_t)m + PG, pr, nm) && strcmp(pr, "rw-p") == 0, what);
     if (m != MAP_FAILED) munmap(m, 3 * PG);
+    // files: a library's code is there for everybody and yet a private mapping; no more rights than were asked for, in a
+    // small mapping (the kernel copies it), a large one (it lends the pages) and one of a memory object
+    static const struct { int prot, flags, pages; const char *shown; } kinds[] = {
+        {PROT_READ | PROT_EXEC, MAP_PRIVATE, 2, "r-xp"}, {PROT_READ | PROT_EXEC, MAP_PRIVATE, 32, "r-xp"},
+        {PROT_READ, MAP_PRIVATE, 2, "r--p"}, {PROT_READ | PROT_WRITE, MAP_PRIVATE, 2, "rw-p"},
+        {PROT_READ, MAP_PRIVATE, 2, "r--p"}, {PROT_READ | PROT_WRITE, MAP_SHARED, 2, "rw-s"}, {PROT_READ, MAP_SHARED, 2, "r--s"}};
+    int file = memfd_create("maps", 0), right = file >= 0 && ftruncate(file, 2 * PG) == 0, exe_fd = open("/proc/self/exe", O_RDONLY);
+    for (int i = 0; i < 7; i++) {
+        size_t n = kinds[i].pages * PG;
+        m = mmap(NULL, n, kinds[i].prot, kinds[i].flags, i < 4 ? exe_fd : file, 0);
+        int ok = m != MAP_FAILED && maps_line((uintptr_t)m, pr, nm) && !strcmp(pr, kinds[i].shown), w = m != MAP_FAILED && writable(m + PG);
+        if (!ok || w != !!(kinds[i].prot & PROT_WRITE)) right = 0, printf("       mapping %d: %s wanted, %s seen, %s\n", i, kinds[i].shown, pr, w ? "writable" : "not writable");
+        if (m != MAP_FAILED) munmap(m, n);
+    }
+    close(file), close(exe_fd);
+    snprintf(what, sizeof what, "%s: /proc/self/maps: files, private and shared, with the rights asked for", where);
+    check(right, what);
     snprintf(what, sizeof what, "%s: /proc/self/maps: the code is executable", where);
     check(maps_line((uintptr_t)&proc_self, pr, nm) && pr[2] == 'x', what);
     pthread_attr_t at;
@@ -810,7 +850,8 @@ static int hold(size_t mb) {
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc > 2 && !strcmp(argv[1], "halte")) return hold(strtoul(argv[2], NULL, 10));
-    if (argc > 1 && !strcmp(argv[1], "sicht")) check(windows_address(), "all of it in a view of its own");
+    if (argc > 1 && !strcmp(argv[1], "--nichts")) return 0;
+    if (argc > 1 && !strcmp(argv[1], "sicht")) check(windows_address(0x140000000UL), "all of it in a view of its own");
     if (argc > 1 && strcmp(argv[1], "--zelle") == 0) {
         proc_self("/bin/winetest", "/", "cell");
         return failures != 0;

@@ -32,6 +32,7 @@
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
 //! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
+//! | `launcher.peer_gone` | call (the mesh only) | – | `ultar-launcher`: the pairing ended, and what was shared with it |
 //! | `launcher.person_front` / `person_end` / `person_none` | calls (the session service only) | – | `ultar-launcher`: whose files and app data are in place; while nobody is in front no app starts (`docs/archiv/architecture/adr-personen.md`) |
 //! | `launcher.person_remove` | call (the account service only) | – | `ultar-launcher`: a removed account's files |
 //! | `launcher.person_wanted` | topic | no | `ultar-launcher`: it started again, who is in front? |
@@ -273,6 +274,7 @@ pub mod voice;
 pub mod volumes;
 pub mod volumes_crypt;
 pub mod volumes_disks;
+pub mod volumes_names;
 pub mod vpn;
 pub mod web_lookup;
 

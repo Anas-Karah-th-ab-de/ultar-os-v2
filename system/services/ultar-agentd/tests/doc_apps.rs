@@ -221,6 +221,10 @@ fn a_pdf_is_read_searched_and_opened_without_asking() {
     assert_eq!(outcome(&b, "file_read", &read), StepOutcome::Done);
     assert!(told(&b).contains("page 2 of 3"), "{}", told(&b));
     assert!(told(&b).contains("Secret"), "{}", told(&b));
+    // its bare name means the one file that is called so
+    let read = [("place", "three pages.pdf"), ("part", "2")];
+    assert_eq!(outcome(&b, "file_read", &read), StepOutcome::Done);
+    assert!(told(&b).contains("page 2 of 3"), "{}", told(&b));
     let search = [("place", PDF), ("words", "secret")];
     assert_eq!(outcome(&b, "file_search", &search), StepOutcome::Done);
     assert!(told(&b).contains("page 3:"), "{}", told(&b));

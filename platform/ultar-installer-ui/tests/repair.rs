@@ -9,7 +9,7 @@ use ultar_slots::SlotTable;
 
 fn installed(dir: &Path) -> (std::path::PathBuf, std::path::PathBuf) {
     let src = medium(dir);
-    let tgt = target(dir, 300 * MIB);
+    let tgt = used_target(dir, 300 * MIB);
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Summary);
     w.erase_confirmed = true;
     let (confirm, plan) = w.confirm_install().expect("confirm");

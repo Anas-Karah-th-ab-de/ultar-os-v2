@@ -1,11 +1,34 @@
-//! When the changes go to the medium: asked for (`fsync`), before the machine goes down, and in a quiet moment.
+//! When the changes go to the medium: asked for (`fsync`), before the machine goes down, and in a quiet moment – and
+//! when none does any more.
 
-use super::{Ext4, OPEN_MS};
+use super::{Ext4, Log, OPEN_MS};
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// Without a change for this long the journal is emptied.
 const IDLE_MS: u64 = 2000;
+/// A file system stopped since the start.
+static STOPPED: AtomicBool = AtomicBool::new(false);
+
+/// Whether any file system stopped ([`Ext4::stopped`]): what every path asks before it looks at the disks.
+pub fn any_stopped() -> bool {
+    STOPPED.load(Ordering::Acquire)
+}
+
+impl Log {
+    /// The journal could not be written: the file system takes no change any more.
+    pub(super) fn stop(&mut self) {
+        self.broken = true;
+        STOPPED.store(true, Ordering::Release);
+    }
+}
 
 impl Ext4 {
+    /// Whether the file system takes no change any more because its journal could not be written. It is read as before;
+    /// a program that wants to write gets `EROFS` (`fs_late::only_read`), as on Linux.
+    pub fn stopped(&self) -> bool {
+        self.log.lock().as_ref().is_some_and(|l| l.broken)
+    }
+
     /// Every change so far is on the medium when this returns `true` (`fsync`, `sync`).
     pub fn sync(&self) -> bool {
         if self.log.lock().as_ref().is_some_and(|l| l.broken) || self.commit().is_err() || self.flush_disk().is_err() {
@@ -35,7 +58,9 @@ impl Ext4 {
         });
         if let Some(l) = self.log.lock().as_mut() {
             l.armed = false;
-            l.broken |= done.is_err();
+            if done.is_err() {
+                l.stop();
+            }
         }
         done.is_ok()
     }

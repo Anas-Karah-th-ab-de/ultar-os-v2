@@ -147,7 +147,7 @@ impl<E: WebEngine> Browser<E> {
         } else if let Some(row) = p.rows.iter().find(|r| r.open == node) {
             self.leave_library_for(&row.url)?;
         } else if let Some(row) = p.rows.iter().find(|r| r.menu == node) {
-            self.ui.open_menu(row.menu, library::row_menu(p.shelf))?;
+            let _ = self.ui.open_menu(row.menu, library::row_menu(p.shelf));
         } else if p.forget.is_some_and(|(_, button)| button == node) {
             let span = p
                 .forget
@@ -190,8 +190,10 @@ impl<E: WebEngine> Browser<E> {
 
     fn library_in_new_tab(&mut self, url: &str) -> Result<(), AppError> {
         self.close_overlay()?;
-        self.new_tab(false)?;
-        self.load(url)
+        match self.opens_tab(false)? {
+            true => self.load(url),
+            false => Ok(()),
+        }
     }
 
     /// Item `id` of the menu of a row (its button, or a secondary click on the page) was

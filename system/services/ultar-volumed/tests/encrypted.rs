@@ -21,6 +21,8 @@ use ultar_bus::messages::volumes_crypt::{
 use ultar_bus::{Client, TypedSubscription};
 use ultar_luks::{Params, DATA_OFFSET};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_volumed::crypt::Sealed;
+use ultar_volumed::format::erase_and_format;
 
 const POLICY: &str = r#"
 [[rule]]
@@ -176,6 +178,21 @@ impl Bench {
         made.key.to_vec()
     }
 
+    /// The same with an ext4 called `label` in it.
+    fn put_in_named(&self, name: &str, label: &str) -> Vec<u8> {
+        let mut how = File::options();
+        how.read(true).write(true).create(true).truncate(true);
+        let mut drive = how.open(self.node(name)).unwrap();
+        let size = 32 << 20;
+        drive.set_len(size).unwrap();
+        let mut sealed = Sealed::new(&mut drive, size, PASSWORD, &Params::TEST).unwrap();
+        let (size, fs) = (sealed.size(), FileSystem::Ext4);
+        erase_and_format(&mut sealed, size, label, false, fs, &mut |_| {}).unwrap();
+        let key = sealed.finish().unwrap();
+        self.lists(&format!("{name} {} luks2 zu rw\n", 32 << 20));
+        key.to_vec()
+    }
+
     fn node(&self, name: &str) -> PathBuf {
         self.root.join("dev/ultar/wechsel").join(name)
     }
@@ -234,7 +251,7 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     let b = Bench::new("volcrypt");
     let words = [Some("falsch"), Some(PASSWORD)];
     b.answers.lock().unwrap().extend(words);
-    let key = b.put_in("usb0-2048", "rw");
+    let key = b.put_in_named("usb0-2048", "Reise");
     let closed = b.until("closed", |s| !s.encrypted.is_empty());
     assert!(closed.mounted.is_empty() && !closed.encrypted[0].open);
     let order = b.order(WAIT).expect("the kernel gets the key");
@@ -245,6 +262,8 @@ fn a_stick_put_in_is_asked_for_and_the_kernel_gets_its_key() {
     b.opened("usb0-2048", "rw");
     let open = b.until("open", |s| s.encrypted.first().is_some_and(|e| e.open));
     assert_eq!(open.mounted[0].id, open.encrypted[0].id);
+    // its label came out with the key: the kernel's node shows only encrypted bytes
+    assert_eq!(open.mounted[0].label, "Reise");
     // open: there is nothing to unlock
     assert_eq!(b.unlock("kern:usb0-2048"), UnlockOutcome::Unknown);
     assert_eq!(
@@ -375,6 +394,9 @@ fn a_new_password_makes_a_volume_only_it_opens() {
     assert!(wait_until(WAIT, || !b.posts.lock().unwrap().is_empty()));
     let said = b.posts.lock().unwrap().join(" ");
     assert!(said.contains("volumed.format.done"), "{said}");
+    b.opened("usb0-2048", "rw");
+    let open = b.until("open", |s| s.encrypted.first().is_some_and(|e| e.open));
+    assert_eq!(open.mounted[0].label, "Reise", "as the person named it");
 }
 
 /// While the person types the new password the stick is pulled and another one is put in, which

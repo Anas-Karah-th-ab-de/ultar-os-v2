@@ -3,13 +3,16 @@
 //! (a photo itself, a video's first picture). A shot opens in the app for it: a photo in
 //! Images, a video in Media (the launcher starts it with the file's `files://` address).
 //! Only files the camera names (`.jpg`, `.avi`) count; a recording still being written
-//! (`.part`) does not.
+//! (`.part`) does not. What lies in these folders need not be the camera's: a process apart reads
+//! it ([`Reader`]), and a file that breaks its reader has no small picture.
 
-use crate::frame::{self, Frame};
+use crate::frame::Frame;
 use crate::store::{Places, PHOTOS, VIDEOS};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::process::ExitCode;
+use std::time::{Duration, SystemTime};
+use ultar_apart::{picture, Limits, Lost, Origin, Warm};
 use ultar_ui::widgets::Preview;
 
 /// Most shots the gallery lists (the rest stays in Images and Media).
@@ -19,6 +22,13 @@ pub const THUMB_EDGE: u32 = 96;
 /// Most bytes read of a file for its small picture (a photo of the camera is far smaller; a
 /// video's first picture is at its start).
 const MAX_READ: u64 = 8 << 20;
+/// Longest work on one small picture: the window waits for it.
+const MOST: Duration = Duration::from_secs(2);
+/// Address space of the helper.
+const SPACE: u64 = 384 << 20;
+
+/// The program's helpers that read what lies in the gallery's folders.
+pub static HELPER: Origin = Origin::new("--read-picture");
 
 /// What a shot is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -164,14 +174,68 @@ pub fn shrink(frame: &Frame, edge: u32) -> Option<Preview> {
     Preview::new(w, h, rgba)
 }
 
-/// The small picture of `shot` (`None`: it cannot be read or is no picture).
-pub fn thumb(shot: &Shot) -> Option<Preview> {
-    let data = head(&shot.path)?;
-    let jpeg = match shot.kind {
-        Kind::Photo => data,
-        Kind::Video => first_picture(&data)?,
+/// The helper: what the program does when it was started as one. A question is a byte (1: a
+/// video) and the file, a video's from its start on.
+pub fn serve() -> ExitCode {
+    let limits = Limits {
+        question: 1 + MAX_READ as usize,
+        space: SPACE,
+        time: MOST * 2,
     };
-    shrink(&frame::Frame::from_jpeg(&jpeg)?, THUMB_EDGE)
+    let parts = |p: Preview| (p.width(), p.height(), p.rgba().to_vec());
+    ultar_apart::serve(&limits, |question| picture::put(small(question).map(parts)))
+}
+
+/// The small picture asked for with `question`.
+fn small(question: &[u8]) -> Option<Preview> {
+    let (video, file) = question.split_first()?;
+    let frame = if *video == 1 {
+        Frame::from_jpeg(&first_picture(file)?)
+    } else {
+        Frame::from_jpeg(file)
+    };
+    shrink(&frame?, THUMB_EDGE)
+}
+
+/// Reads the small pictures, one after the other.
+pub struct Reader {
+    helper: Warm,
+    /// What the next one may take. After one that takes longer it is half of that: a folder full
+    /// of them holds the window no longer than two.
+    most: Duration,
+}
+
+impl Default for Reader {
+    fn default() -> Reader {
+        Reader {
+            helper: HELPER.warm(),
+            most: MOST,
+        }
+    }
+}
+
+impl Reader {
+    /// The small picture of `shot` (`None`: it cannot be read, is no picture, or ended its reader).
+    pub fn thumb(&mut self, shot: &Shot) -> Option<Preview> {
+        let file = head(&shot.path)?;
+        let video = u8::from(shot.kind == Kind::Video);
+        let question = [&[video], &file[..]].concat();
+        let most = picture::longest((THUMB_EDGE * THUMB_EDGE) as usize, 4);
+        match self.helper.ask(&question, most, self.most, &|| false) {
+            Ok(answer) => {
+                let (width, height, rgba) = picture::take(answer, 4)?;
+                Preview::new(width, height, rgba)
+            }
+            // (a system that starts no second process has small pictures all the same)
+            Err(Lost::Start) => small(&question),
+            Err(lost) => {
+                if lost == Lost::Slow {
+                    self.most /= 2;
+                }
+                None
+            }
+        }
+    }
 }
 
 #[cfg(test)]

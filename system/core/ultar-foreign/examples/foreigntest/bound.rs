@@ -85,7 +85,9 @@ fn code(says: u32) -> Vec<u8> {
     c.put(&[0x48, 0xb8]).n64(&[call(1)]).put(&[0xff, 0x10]);
     // xor ecx, ecx; mov rax, …; call [rax]
     c.put(&[0x31, 0xc9]);
-    c.put(&[0x48, 0xb8]).n64(&[call(2)]).put(&[0xff, 0x10, 0xcc]);
+    c.put(&[0x48, 0xb8])
+        .n64(&[call(2)])
+        .put(&[0xff, 0x10, 0xcc]);
     c.part()
 }
 
@@ -114,7 +116,8 @@ fn headers() -> Vec<u8> {
     ];
     for (name, size, at, in_file, rights) in parts {
         let stored = if in_file == 0 { 0 } else { PART as u32 };
-        h.put(name).n32(&[size, at, stored, in_file, 0, 0, 0, rights]);
+        h.put(name)
+            .n32(&[size, at, stored, in_file, 0, 0, 0, rights]);
     }
     h.part()
 }

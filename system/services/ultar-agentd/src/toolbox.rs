@@ -32,8 +32,9 @@ pub const NO_SUCH_APP: &str = "no app with this id could be opened; the installe
 pub struct SoFar {
     /// Steps in a row that failed although the person had agreed to them ([`tools::IN_VAIN`]).
     pub vain: std::sync::atomic::AtomicU8,
-    /// The person named a sheet that their workbook has not.
-    pub no_sheet: std::sync::atomic::AtomicBool,
+    /// The person named a sheet that their workbook has not: the sentence that says so, and how
+    /// often another one was tried all the same.
+    pub no_sheet: std::sync::Mutex<Option<(Text, u32)>>,
 }
 
 /// The tools on the bus.
@@ -268,11 +269,19 @@ pub(crate) fn subject_of(tool: &tools::Tool, call: &Call) -> ActionSubject {
 
 impl BusTools<'_> {
     /// The refusal before any dialog (`Err`: the step cannot happen, so nobody is asked to
-    /// confirm it): a change of a document needs Ultar Office, arguments that fit its tool and a
-    /// document that opens, a message a number and words. What the dialog then names is [`subject_of`]: every argument of the
-    /// tool, in declared order – the receiver and the words of a message, the app, the
-    /// document – not only the kind of action.
-    fn refused_before_dialog(&self, tool: &tools::Tool, call: &Call) -> Result<(), Outcome> {
+    /// confirm it): a setting must be there and take the value, a change of a document needs Ultar
+    /// Office, arguments that fit its tool and a document that opens, a message a number and
+    /// words. What the dialog then names is [`Self::subject`]: every argument of the tool, in
+    /// declared order – the receiver and the words of a message, the app, the document – not only
+    /// the kind of action.
+    pub(crate) fn refused_before_dialog(
+        &self,
+        tool: &tools::Tool,
+        call: &Call,
+    ) -> Result<(), Outcome> {
+        if let Some(refused) = self.values_refused(tool, call) {
+            return Err(refused);
+        }
         if tool.name == "office_change" {
             if let Some(why) = self.office_refuses(call, true) {
                 return Err(done(false, &why));
@@ -319,6 +328,11 @@ impl Toolbox for BusTools<'_> {
         self.mended(call)
     }
 
+    fn no_way(&self) -> Option<(Text, bool)> {
+        let (text, tries) = self.sofar.no_sheet.lock().ok()?.clone()?;
+        Some((text, tries > 1))
+    }
+
     fn may_recall(&self, request: &str) -> bool {
         let book = self.memory.as_ref();
         book.is_some_and(|book| book.may_answer(request))
@@ -351,13 +365,15 @@ impl Toolbox for BusTools<'_> {
         if let Err(refused) = self.refused_before_dialog(tool, call) {
             return refused;
         }
-        // dangerous in itself, or a change after the request read data from outside (P6.7)
+        // dangerous in itself, or a change after the request read data from outside (P6.7); a
+        // flow asks by itself, once every step of it was looked at
         let reason = crate::untrusted::confirm_reason(tool, call);
+        let reason = reason.filter(|_| tool.name != crate::toolbox_flows::SAVE);
         if let Some(reason) = reason {
             if self.sofar.vain.load(SeqCst) >= tools::IN_VAIN {
                 return done(false, tools::ASKED_ENOUGH);
             }
-            if let Err(refused) = self.agreed(&subject_of(tool, shown), reason) {
+            if let Err(refused) = self.agreed(&self.subject(tool, shown), reason) {
                 return refused;
             }
         }
@@ -377,7 +393,7 @@ impl Toolbox for BusTools<'_> {
 
 impl BusTools<'_> {
     /// The person agrees to exactly `action`; `Err`: they did not.
-    fn agreed(
+    pub(crate) fn agreed(
         &self,
         action: &ActionSubject,
         reason: crate::untrusted::Confirm,

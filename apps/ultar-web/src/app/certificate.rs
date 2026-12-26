@@ -88,7 +88,7 @@ impl<E: WebEngine> Browser<E> {
         }
         self.refresh()?;
         if let Some(field) = self.chrome.start_search {
-            self.ui.focus(field)?;
+            let _ = self.ui.focus(field);
         }
         Ok(())
     }

@@ -28,7 +28,7 @@ use crate::store::Entry;
 use crate::version::order as version_order;
 use signed::verify;
 pub use signed::OwnKey;
-use staging::{unpack, usable};
+use staging::{room_for, unpack, usable};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
 use ultar_pkg::SignedManifest;
@@ -209,6 +209,7 @@ impl Launcher {
         let change = change.map(|c| c.made_here(own.is_some()));
         let _programs = match (ask, change) {
             (Some(ask), Some(change)) => {
+                room_for(&config, &streamed).map_err(LaunchError::Package)?;
                 drop(programs);
                 if !ask(&change) {
                     return Err(LaunchError::Declined);

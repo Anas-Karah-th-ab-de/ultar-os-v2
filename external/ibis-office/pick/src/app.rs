@@ -9,6 +9,7 @@ use crate::place::{FsError, Roots};
 use crate::state::{Outcome, Shown, State};
 use crate::update;
 use crate::view::{self, Built};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::Label;
@@ -53,10 +54,23 @@ impl App {
     /// A dialog for `request` over `roots`, with the first folder read and the tree built
     /// into `ui`.
     pub fn new(ui: &mut Ui, roots: Roots, request: Request) -> Result<App, UiError> {
+        App::with_drives(ui, roots, request, VolumesState::default())
+    }
+
+    /// [`App::new`] with what the drive service tells of the `drives`.
+    pub fn with_drives(
+        ui: &mut Ui,
+        roots: Roots,
+        request: Request,
+        drives: VolumesState,
+    ) -> Result<App, UiError> {
         let places = roots.all().iter().map(|r| r.name.clone()).collect();
         let folder = roots.start(request.start.as_deref());
         let mut app = App {
-            state: State::new(request, places, folder),
+            state: State {
+                drives,
+                ..State::new(request, places, folder)
+            },
             roots,
             built: Built::default(),
             compact: view::is_compact(ui),

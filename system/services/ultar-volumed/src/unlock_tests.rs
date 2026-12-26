@@ -1,7 +1,12 @@
 //! Unit tests of the encrypted drives of the service (included as `unlock::tests`).
 
 use super::*;
-use ultar_bus::messages::volumes::{DriveKind, Format, FormatOutcome, MountOutcome};
+use crate::crypt::label_in;
+use crate::format::{erase_and_format, kept_label};
+use std::io::Cursor;
+use std::os::unix::fs::FileExt;
+use ultar_bus::messages::volumes::{DriveKind, FileSystem, Format, FormatOutcome, MountOutcome};
+use ultar_luks::Sectors;
 
 /// A kernel tree whose list of encrypted partitions is `list`.
 fn service(tag: &str, list: &str) -> (std::path::PathBuf, VolumeService) {
@@ -115,5 +120,68 @@ fn a_closed_encrypted_stick_may_be_formatted_a_built_in_one_not() {
     assert_eq!(ready(&mut s, "usb0-2048"), Err(FormatOutcome::Busy));
     // no such drive: mounting it again asks for nothing
     assert_eq!(s.mount_kernel("kern:usb7-0"), Some(MountOutcome::Unknown));
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// The label lies encrypted on the drive: it is read with the volume's key, wherever its data
+/// begins and however large its encryption blocks are; another key reads nothing.
+#[test]
+fn the_label_is_read_with_the_key_of_the_drive() {
+    let root = std::env::temp_dir().join(format!("volumed-crypt-label-{}", std::process::id()));
+    let node = |bytes: &[u8], offset: u64| {
+        let mut how = std::fs::File::options();
+        how.read(true).write(true).create(true).truncate(true);
+        let file = how.open(&root).unwrap();
+        file.write_all_at(bytes, offset).unwrap();
+        file
+    };
+    let key: Vec<u8> = (0..64).collect();
+    let size = 16u64 << 20;
+    for (fs, wanted) in [
+        (FileSystem::Fat32, "Reise"),
+        (FileSystem::ExFat, "صور الرحلة"),
+        (FileSystem::Ext4, "Reise حلب"),
+    ] {
+        let mut plain = Cursor::new(vec![0; size as usize]);
+        erase_and_format(&mut plain, size, wanted, false, fs, &mut |_| {}).unwrap();
+        // (LUKS2 as this system and `cryptsetup` make it, LUKS1 with a short key)
+        for (offset, block, key) in [
+            (16 << 20, 512, &key[..]),
+            (16 << 20, 4096, &key[..]),
+            (2 << 20, 512, &key[..32]),
+        ] {
+            let mut bytes = plain.get_ref().clone();
+            let sectors = Sectors::of(key).unwrap();
+            sectors.encrypt_blocks(0, u64::from(block), &mut bytes);
+            let node = node(&bytes, offset);
+            let label = label_in(&node, (offset, block), key);
+            assert_eq!(label, kept_label(fs, wanted), "{fs:?} {offset} {block}");
+            assert_eq!(label_in(&node, (offset, block), &[7; 64]), "");
+            // pulled out while it was read
+            node.set_len(offset + 1024).unwrap();
+            assert_eq!(label_in(&node, (offset, block), key), "");
+        }
+    }
+    std::fs::remove_file(&root).unwrap();
+}
+
+#[test]
+fn an_open_encrypted_drive_has_its_label_until_it_is_gone() {
+    let open = "usb0-2048 1048576 luks2 offen rw\n";
+    let (root, mut s) = service("offen", open);
+    let mount = "ultar /media/usb0-2048 ext4 rw 0 0\n";
+    std::fs::write(root.join("proc/mounts"), mount).unwrap();
+    let label = |s: &VolumeService| s.state().mounted[0].label.clone();
+    // the kernel shows nobody what is in it
+    assert_eq!(label(&s), "");
+    s.opened("usb0-2048".into(), "Reise".into());
+    s.see_encrypted();
+    assert_eq!(label(&s), "Reise");
+    // another stick at the same place, before anyone typed its password or named it
+    lists(&root, "");
+    s.see_encrypted();
+    lists(&root, open);
+    s.see_encrypted();
+    assert_eq!(label(&s), "");
     std::fs::remove_dir_all(&root).unwrap();
 }

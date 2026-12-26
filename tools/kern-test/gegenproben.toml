@@ -77,6 +77,14 @@ neu = 'Ziel::Niemand => true,'
 rot = 'FAIL  firewall unit tests'
 
 [[probe]]
+tor = ["KISTEN"]
+fehler = "an access point that started anew without a word is not asked whether it still knows the station (N-165)"
+datei = "drivers/kernel/iwl-pcie/src/sa_query.rs"
+alt = 'self.silent.is_some_and(|t| now >= t + SILENT_MS)'
+neu = 'self.silent.is_some_and(|t| now < t)'
+rot = 'FAIL  iwl-pcie unit tests'
+
+[[probe]]
 tor = ["RINGE-FUZZ"]
 fehler = "the driver believes a virtio device that reports more used entries than the ring has"
 datei = "drivers/kernel/ringe/src/virtq.rs"
@@ -289,14 +297,14 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
-rot = 'FAIL  slow disk: it was stored'
+rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
 tor = ["NEBENHER"]
-fehler = "a look of a free processor at the disks gets in between two pieces of a large file and waits for the next one"
+fehler = "whoever only looks after the disks now and then waits behind the pieces of a large file"
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
-neu = 'self.try_lock().is_some()'
+neu = 'true'
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -443,6 +451,15 @@ alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: keys and the network reach the other programs'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the switch for developers is seen only when nobody stores a file any more"
+datei = "kernel/ultar-kern/src/start.rs"
+alt = 'if since < 2000 || since < patience_ms() && !crate::fs::at_rest() {'
+neu = 'if since < 2000 || patience_ms() > 0 && !crate::fs::at_rest() {'
+stuecke = ["kern-panik"]
+rot = 'FAIL  developer switch: the kernel sees it before the file is there'
 
 [[probe]]
 tor = ["PANIK-TEST"]
@@ -626,6 +643,14 @@ datei = "kernel/ultar-kern/src/drivers/nvme.rs"
 alt = 'if a.status != 0 {'
 neu = 'if a.status == 0xffff {'
 rot = 'FAIL  .*the bad sector is an error'
+
+[[probe]]
+tor = ["PLATTEN-FEHLER"]
+fehler = "a file system that could not write its journal is taken for one that is written"
+datei = "kernel/ultar-kern/src/ext4/journal/rest.rs"
+alt = 'STOPPED.store(true, Ordering::Release);'
+neu = 'STOPPED.store(false, Ordering::Release);'
+rot = 'FAIL  /data says that nothing is written any more'
 
 [[probe]]
 tor = ["START-PLATTE"]
@@ -903,9 +928,33 @@ rot = 'MAP_FIXED_NOREPLACE: occupied -> EEXIST'
 tor = ["WINE-KERN"]
 fehler = "a program that insists on 0x140000000 gets no view of its own"
 datei = "kernel/ultar-kern/src/vmplace.rs"
-alt = 'if p.space().own_view() || p.space().is_multi() {'
-neu = 'if !p.space().own_view() || p.space().is_multi() {'
+alt = 'if !alone() {'
+neu = 'if alone() {'
 rot = 'FEHLER 0x140000000: 256 MiB'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program that started another one before (as Wine its server) gets no view of its own any more"
+datei = "kernel/ultar-kern/src/vmplace.rs"
+alt = '!ps.iter().any(|t| t.pid != me && there(t)'
+neu = '!sp.is_multi() && !ps.iter().any(|t| t.pid != me && there(t)'
+rot = 'FEHLER MAP_FIXED_NOREPLACE above 4 GiB, 0x140000000, after a posix_spawn'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a program can map memory below 4 MiB in a view of its own, but not give it back"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'addr < crate::paging::USER_LOW && with(|p| addr < p.space().lowest()).unwrap_or(true)'
+neu = 'addr < crate::paging::USER_LOW'
+rot = 'FEHLER 0x10000: the lowest address of a Windows program'
+
+[[probe]]
+tor = ["WINE-KERN"]
+fehler = "a small private mapping of a file is writable though the program asked for reading alone"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'let (w, x) = (prot & 2 != 0, prot & 4 != 0);'
+neu = 'let (w, x) = (prot & 2 != 0 || data.is_some(), prot & 4 != 0);'
+rot = 'FEHLER proc: /proc/self/maps: files, private and shared, with the rights asked for'
 
 [[probe]]
 tor = ["WINE-KERN"]
@@ -934,7 +983,7 @@ rot = 'einstellungen: FEHLER .*Administrator permission'
 [[probe]]
 tor = ["APPS-FUNKTION (fremd)"]
 fehler = "only root makes entries in the folders of the reading cell: the service, which is not root on a device, builds none"
-datei = "system/core/ultar-foreign/src/cellrun.rs"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
 alt = 'format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())'
 neu = 'format!("size={size},mode=0755,uid=0,gid={}", ultar_sys::gid())'
 rot = 'dateien: FEHLER .*dpkg-deb code Some\(146\)'
@@ -994,6 +1043,14 @@ rot = 'FAIL  EXT4TEST \(times after the hard stop\)'
 
 [[probe]]
 tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
+fehler = "what was removed on a full disk is no room before the change is on the medium by itself"
+datei = "kernel/ultar-kern/src/ext4.rs"
+alt = '        self.make_room(n, le32(&sb, 12) | le32(&sb, 0x158) << 32);'
+neu = ''
+rot = 'FAIL  EXT4TEST \(write\)'
+
+[[probe]]
+tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
 fehler = "a file the disk has no room for counts as stored"
 datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };'
@@ -1023,6 +1080,15 @@ datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
 neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "a name that was taken from a folder still stands for its file in the kernel's memory"
+datei = "kernel/ultar-kern/src/ext4/times.rs"
+alt = '''        self.name_unknown(dino, name);
+        let ino = self.take_entry(dino, name)?;'''
+neu = '''        let ino = self.take_entry(dino, name)?;'''
+rot = 'FAIL  GROSSDATEI \(names in two views of a folder\)'
 
 [[probe]]
 tor = ["RECHTETEST-EXT4"]
@@ -1059,6 +1125,24 @@ neu = """    if online <= 64 {
     let gen = TLB_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     icr("""
 rot = 'FAIL  MEHRKERN'
+
+[[probe]]
+tor = ["MEHRKERN"]
+fehler = "the threads of one program run one after the other, on one processor at a time"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = 'busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)'
+neu = 'busy.iter().any(|b| sp != 0 && b.1 == sp)'
+rot = 'MEHRKERN: FEHLER Faeden laufen nicht nebeneinander'
+
+[[probe]]
+tor = ["MEHRKERN"]
+fehler = "the processor time of a program is that of its first thread, the others' is lost"
+datei = "kernel/ultar-kern/src/proc.rs"
+alt = '        crate::acct::book(&mut self.g, ran, in_kernel);'
+neu = """        if self.pid == self.tgid {
+            crate::acct::book(&mut self.g, ran, in_kernel);
+        }"""
+rot = 'MEHRKERN: FEHLER getrusage'
 
 [[probe]]
 tor = ["LUKS2-Interop"]
@@ -1111,12 +1195,38 @@ stuecke = ["programme"]
 rot = 'FAIL  AUSPACKEN: '
 
 [[probe]]
+tor = ["AUSPACKEN"]
+fehler = "the cell that empties an area needs a new directory on the disk: what an unpacking left on a full one stays"
+datei = "system/core/ultar-foreign/src/cellrun/view.rs"
+alt = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?;'
+neu = 'let at = mount_point(root, AREA).map_err(|()| S::Area)?; mount_point(&job.runtime, OLD).map_err(|()| S::Root)?;'
+stuecke = ["programme"]
+rot = 'COMPONENT: FEHLER left behind: '
+
+[[probe]]
+tor = ["AUSPACKEN"]
+fehler = "a component the device could not write is called damaged"
+datei = "system/core/ultar-foreign/src/fault.rs"
+alt = 'Cause::Device(_) => Failure::NotWritten,'
+neu = 'Cause::Device(_) => Failure::Damaged,'
+stuecke = ["programme"]
+rot = 'COMPONENT: FEHLER a read-only disk: Err\(Damaged\)'
+
+[[probe]]
 tor = ["FREMD-PLATTEN"]
 fehler = "a file on a foreign disk ends for the kernel at 2 GiB and starts again"
 datei = "kernel/ultar-kern/src/bigfile.rs"
 alt = 'crate::fs::foreign_read(mount, rel, first * PAGE, &mut out)?;'
 neu = 'crate::fs::foreign_read(mount, rel, first * PAGE & 0x7fff_ffff, &mut out)?;'
 rot = 'FAIL  the (2.2 GiB file|end of the 2.2 GiB file)'
+
+[[probe]]
+tor = ["FREMD-PLATTEN"]
+fehler = "statfs does not say that a disk is only read"
+datei = "kernel/ultar-kern/src/syscall/statfs.rs"
+alt = 'flag(place.read_only, ST_RDONLY)'
+neu = 'flag(false, ST_RDONLY)'
+rot = 'FAIL  not everything says that the two disks are only read'
 
 [[probe]]
 tor = ["SICHERUNG"]
@@ -1149,6 +1259,14 @@ datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new, keep))?;'
 neu = 'let done = rename_on_fat(old, old).or_else(|| rename_on_ext4(old, new, keep))?;'
 rot = 'GROSSDATEI: FAIL renamed by its name alone'
+
+[[probe]]
+tor = ["STICK-SCHREIBEN"]
+fehler = "sockets stay behind in memory when the folder they are in gets another name"
+datei = "kernel/ultar-kern/src/fs.rs"
+alt = 'x.rename(&from, &to).inspect(|()| tmpfs::carry(old, new))'
+neu = 'x.rename(&from, &to)'
+rot = 'FAIL  renaming a folder with sockets on the sticks'
 
 [[probe]]
 tor = ["STICK-SCHREIBEN"]
@@ -1207,6 +1325,14 @@ alt = 'let free_blocks = get64(&s, sb::FREE_BLOCKS_LO, sb::FREE_BLOCKS_HI) + fre
 neu = 'let free_blocks = get64(&s, sb::FREE_BLOCKS_LO, sb::FREE_BLOCKS_HI) + free / 2;'
 rot = 'FAIL  e2fsck after the growth'
 
+[[probe]]
+tor = ["GEBRAUCHT"]
+fehler = "a block of an inode table that nobody ever wrote is read before the first inode goes into it"
+datei = "kernel/ultar-kern/src/ext4/inodes.rs"
+alt = 'let fresh = !(from..(from + per).min(ipg)).any(used);'
+neu = 'let fresh = per == 0;'
+rot = 'FAIL  GEBRAUCHT: /bin/growtest'
+
 # ---- services, session, apps ----
 
 [[probe]]
@@ -1231,8 +1357,8 @@ rot = 'LAUNCHER: FEHLER'
 tor = ["PERSONEN"]
 fehler = "what lies in place counts as the next person's before the things of the person before are away"
 datei = "system/core/ultar-launcher/src/people/mod.rs"
-alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(io)?;'
-neu = 'journal::write(root, &Phase::In(to.clone())).map_err(io)?;'
+alt = 'journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(state)?;'
+neu = 'journal::write(root, &Phase::In(to.clone())).map_err(state)?;'
 rot = 'FAIL  PERSONEN: a power cut mixes two people'
 
 [[probe]]

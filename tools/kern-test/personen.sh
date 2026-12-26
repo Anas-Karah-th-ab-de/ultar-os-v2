@@ -6,6 +6,8 @@
 # each of them the launcher starts (launchtest --nachsehen, on this computer): exactly one person's things lie in place,
 # whole, the other's are put away, whole, and each gets their own after that. One state from the middle of a change is
 # started again on the Ultar kernel. (Two people without a power cut, `kill -9` of the launcher: launcher-e2e.sh.)
+# In both runs an ended app has left a socket among its files: it lies in the memory of the kernel, not on the disk, and goes
+# along with the folder it is in (until 25.12.2026 such a folder did not move, and the second person could not sign in).
 # ZUSTAENDE=80: number of states. IMG=<esp image> to use a built kernel image; GATE_BIN=<folder> (vorbau.sh programme).
 # Needs: mke2fs, debugfs, e2fsck, mkfs.vfat, mtools, python3, QEMU with blklogwrites.
 set -euo pipefail

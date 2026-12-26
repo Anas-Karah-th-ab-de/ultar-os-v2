@@ -1,0 +1,538 @@
+# Dateien, Auswahlfenster, Ultar Office, Archive, Datenträger, Text aus Bildern (OFFEN-PLAN 5.2b, 5.7, 9.1, 9.2a, 9.2d, 9.3, 9.4, 9.8a, 9.8b, 9.9c, 9.18, 9.19)
+# „vor“ zuerst (legt Skript und Proben selbst hin), „weg“ zuletzt; dazwischen geht jeder Abschnitt allein und lässt sich wiederholen. „stick“ löscht die
+# eine Partition des Prüfsticks und läuft nur, wenn man ihn nennt: am Anfang der Marken angeben, was laufen soll, nie die ganze Liste ohne Marken.
+# Das Urteil spricht geraet-dateien.sh (Ordner „Dateiprobe“ in den Dokumenten). Es braucht vom Bündel „geraet“: platten (9.9c), für 9.3 die Gegenstelle
+# (/boot/efi/ultar/geraet/verbund-proben.tgz), für 5.7 den Ordner text (lesen, seite-*.png), für 9.19 den Ordner tabelle; fehlt eines, sagt der Abschnitt es.
+
+== vor Anmelden, Proben hinlegen
+anmelden
+root rm -rf /data/ultar/entwickler-heim/dateien
+lege kern-test/geraet-dateien.sh geraet-oberflaeche/proben/dateien geraet-oberflaeche/proben/Ultar-Wordprobe.docx dateien
+root? VORBEREITET: :: cd /data/ultar/entwickler-heim/dateien && mv Ultar-Wordprobe.docx dateien/ && sh geraet-dateien.sh vorbereiten dateien
+foto schreibtisch
+
+== 9.1 Einstellungen öffnen „Dateien“ als Auswahlfenster für einen Ordner
+root usettings reset search.file_places
+app settings settings://search
+warte Orte für die Dateisuche :: 60
+klick =Hinzufügen
+warte =Auswählen :: 30
+klick =Dokumente
+warte Dateiprobe :: 30
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+foto auswahlfenster
+klick =Auswählen #-1
+weg 1-Auswahl
+warte Dateiprobe :: 20
+foto einstellungen
+root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.1
+klick =Entfernen
+root usettings reset search.file_places
+
+== 9.2a Der Texteditor bekommt genau die gewählte Datei; „Speichern unter“ macht eine neue
+root rm -rf /data/ultar/appdata/editor/.local; cd /data/ultar/areas/documents/Dateiprobe/1-Auswahl && printf 'gewaehlt 4711' > auswahl.txt && rm -f auswahl-zwei.txt
+app editor
+warte Zeile 1, Spalte 1 :: 60
+taste strg+o
+warte bekommt nur die hier ausgewählte Datei :: 30
+foto auswahlfenster
+klick =Dokumente
+warte Dateiprobe :: 30
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte auswahl.txt :: 30
+klick auswahl.txt
+klick =Auswählen #-1
+warte gewaehlt 4711 :: 30
+taste strg+ende
+text neu
+taste strg+s
+root? ^gewaehlt 4711neu$ :: f=/data/ultar/areas/documents/Dateiprobe/1-Auswahl/auswahl.txt; for i in $(seq 20); do grep -q neu $f && break; sleep 1; done; cat $f
+text kopie
+taste strg+umschalt+s
+warte schreibt nur in diese eine Datei :: 30
+# (das Fenster beginnt immer in „Dokumente“, denn die App nennt den Ordner nicht)
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte In „1-Auswahl“ speichern als :: 30
+foto speichern-unter
+klick schreibt nur in diese eine Datei @0,34
+taste strg+a
+text auswahl-zwei.txt
+klick =Speichern #-1
+weg schreibt nur in diese eine Datei :: 30
+root? GERAET-DATEIEN: ALLES OK :: sleep 2; sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.2a
+foto danach
+
+== 9.2d Ultar Office: „Öffnen“ und „Speichern unter“ über das Dateifenster des Systems
+root rm -f /data/ultar/areas/documents/Dateiprobe/1-Auswahl/brief-neu.docx
+app office-suite
+warte Öffnen… :: 90
+klick Öffnen…
+warte bekommt nur die hier ausgewählte Datei :: 60
+foto oeffnen
+klick =Dokumente
+warte Dateiprobe :: 30
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte brief.docx :: 30
+klick brief.docx
+klick =Auswählen #-1
+warte Hier steht der alte Text :: 90
+foto dokument
+klick Hier steht der alte Text
+taste strg+ende
+text Ultar war hier
+klick =Datei
+klick Speichern unter
+warte schreibt nur in diese eine Datei :: 60
+doppelklick Dateiprobe
+warte 1-Auswahl :: 30
+doppelklick 1-Auswahl
+warte In „1-Auswahl“ speichern als :: 30
+foto speichern-unter
+klick schreibt nur in diese eine Datei @0,34
+taste strg+a
+text brief-neu.docx
+klick =Speichern #-1
+weg schreibt nur in diese eine Datei :: 30
+root? GERAET-DATEIEN: ALLES OK :: for i in $(seq 30); do [ -s /data/ultar/areas/documents/Dateiprobe/1-Auswahl/brief-neu.docx ] && break; sleep 1; done; sleep 2; sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.2d
+foto danach
+
+== 9.4 Ankreuzen, von Fenster zu Fenster ziehen, Änderungen von außen
+root cd /data/ultar/areas/documents/Dateiprobe/2-Ziehen && for i in 1 2 3 4; do [ -f dort/datei-$i.txt ] && mv dort/datei-$i.txt hier/; done; rm -f dort/von-aussen.txt; ls hier dort
+oeffne files://documents/Dateiprobe/2-Ziehen/hier
+warte datei-1.txt :: 30
+taste super+links
+pause 1
+oeffne files://documents/Dateiprobe/2-Ziehen/dort
+warte Dieser Ordner ist leer :: 30
+taste super+rechts
+pause 1
+klick datei-4.txt
+taste strg+2
+pause 1
+# (das Kästchen steht vor dem Namen; die angeklickte Datei wieder ab, zwei andere an)
+klick datei-4.txt @-62,0
+klick datei-1.txt @-62,0
+klick datei-2.txt @-62,0
+foto angekreuzt
+ziehe datei-1.txt => Dieser Ordner ist leer @0,80 :: 1500
+weg Dieser Ordner ist leer :: 20
+root? 2 Dateien von Fenster zu Fenster :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.4
+foto gezogen
+root cd /data/ultar/areas/documents/Dateiprobe/2-Ziehen/dort && echo von aussen > von-aussen.txt && chown $(stat -c %u:%g .) von-aussen.txt
+warte von-aussen.txt :: 20
+foto von-aussen
+root rm /data/ultar/areas/documents/Dateiprobe/2-Ziehen/dort/von-aussen.txt
+weg von-aussen.txt :: 20
+
+== 9.8a RAR mit großem Wörterbuch: 256 MiB gehen auf, 512 MiB brauchen mehr Speicher, als die App hat
+root rm -rf /data/ultar/areas/documents/Dateiprobe/3-Rar/gross
+oeffne files://documents/Dateiprobe/3-Rar
+warte gross.rar :: 30
+doppelklick gross.rar
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt gross
+foto entpackt
+root? OK +9\.8a gross.rar :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
+oeffne files://documents/Dateiprobe/3-Rar-zu-gross
+warte mega.rar :: 30
+doppelklick mega.rar
+warte Archiv braucht zum Entpacken :: 60
+foto zu-gross
+root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
+
+== 9.8b Packen als ZIP, als 7z mit Kennwort in Teilen und als tar.zst, danach entpacken und vergleichen (108 MB)
+root cd /data/ultar/areas/documents/Dateiprobe/4-Packen && rm -rf reise-*
+oeffne files://documents/Dateiprobe/4-Packen
+warte Reise :: 30
+# (im großen Fenster steht die ganze Frage da, sonst muss man in ihr rollen; in der Liste stehen die Namen ganz da)
+taste super+hoch
+pause 1
+taste strg+2
+pause 1
+rechts Reise #1
+klick =Packen
+warte Name des Archivs :: 20
+taste strg+a
+text reise-zip
+foto zip
+klick =Packen #-1
+warte Das Archiv wurde erstellt :: 120
+# (bis zum 25.12.2026 schloss das Ende der Meldung ein offenes Menü)
+weg Das Archiv wurde erstellt :: 30
+rechts Reise #1
+klick =Packen
+warte Name des Archivs :: 20
+taste strg+a
+text reise-sieben
+klick Am kleinsten, braucht am
+klick Kennwort (freiwillig) @0,30
+text Birne-Regal-7
+klick Kennwort wiederholen @0,30
+text Birne-Regal-7
+klick Nicht aufteilen
+klick 100,0 MB
+warte Die Teile heißen :: 10
+foto sieben
+klick =Packen #-1
+# (7z schafft von Filmen etwas über 1 MB in der Sekunde)
+warte Das Archiv wurde erstellt :: 300
+weg Das Archiv wurde erstellt :: 30
+rechts Reise #1
+klick =Packen
+warte Name des Archivs :: 20
+taste strg+a
+text reise-tar
+klick Am schnellsten, für Linux
+warte Diese Art kennt kein Kennwort :: 10
+klick =Packen #-1
+warte Das Archiv wurde erstellt :: 120
+foto gepackt
+# (es entpackt eines nach dem anderen: Solange eines läuft, tut ein zweiter Doppelklick nichts)
+# (und die Mitteilung steht nur vier Sekunden da: Gewartet wird auf die Dateien)
+doppelklick reise-zip.zip
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-zip
+doppelklick reise-tar.tar.zst
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-tar
+doppelklick reise-sieben.7z.001
+warte Kennwort des Archivs :: 30
+text Birne-Regal-7
+foto kennwort
+taste enter
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-sieben 110
+root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8b
+foto entpackt
+
+== 5.2b Text aus einem Foto („Text scannen“ in Dateien) und aus einer eingescannten Seite („Text erkennen“ im PDF-Leser)
+root rm -rf /data/ultar/appdata/editor/.local; cd /data/ultar/areas/documents/Dateiprobe/6-Text && for f in foto scan; do : > $f.txt; chown $(stat -c %u:%g .) $f.txt; chmod 660 $f.txt; done
+oeffne files://documents/Dateiprobe/6-Text
+warte foto.jpg :: 30
+rechts foto.jpg
+klick Text scannen
+warte 5 Zeilen erkannt :: 60
+foto dateien
+klick Alles kopieren
+pause 1
+neu
+app editor files://documents/Dateiprobe/6-Text/foto.txt
+warte Zeile 1, Spalte 1 :: 60
+taste strg+v
+warte Lieferschein :: 20
+taste strg+s
+pause 2
+neu
+app pdf files://documents/Dateiprobe/6-Text/scan.pdf
+warte Lieferschein :: 60
+klick =Text
+warte Diese Seite ist ein Bild ohne Text :: 20
+klick Text erkennen
+warte Text erkannt :: 90
+foto pdf
+klick =Kopieren
+pause 1
+neu
+app editor files://documents/Dateiprobe/6-Text/scan.txt
+warte Zeile 1, Spalte 1 :: 60
+taste strg+v
+warte Lieferschein :: 20
+taste strg+s
+root? GERAET-DATEIEN: ALLES OK :: sleep 3; sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 5.2b
+
+== 5.7 Tempo und Speicher der Texterkennung (je Seite höchstens 10 s, zusammen höchstens 512 MB)
+root! cd /data/ultar/entwickler-heim/geraet/text && ls -l lesen *.png
+root? GERAET-TEXT: (ALLES )?OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text.sh /data/ultar/entwickler-heim/geraet/text
+
+== 9.3 „Freigegebene Ordner“: was ein eigenes Gerät hat, seit wann, „Beenden“
+# Das eigene Gerät ist die Gegenstelle des Ablaufs „verbund“ (dort „vor“ und „6.3c“ vorher fahren, „loesen“ und „weg“ danach); den Teil „Für Apps“ zeigt 9.3a.
+root? gekoppelt|Pruefhandy :: sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh geraete
+oeffne files://documents/Dateiprobe
+warte 5-Freigeben :: 30
+# (im großen Fenster steht die ganze Leiste an der Seite da)
+taste super+hoch
+pause 1
+rechts 5-Freigeben
+klick Freigeben für
+pause 1
+ort eintrag Freigeben für
+foto menue
+# (der Name steht auch in der Leiste an der Seite: Gemeint ist der auf der Höhe des Menüs)
+klick =Pruefhandy ~eintrag
+pause 2
+klick =Freigegebene Ordner
+warte Für deine Geräte :: 20
+merke zeile (Pruefhandy.{1,4}Dokumente)
+da seit
+foto freigegeben
+root? mesh:.*Dateiprobe/5-Freigeben :: cat $(find /data/ultar -name shares -type f | head -n 1)
+klick =Beenden
+warte Nichts ist freigegeben :: 20
+foto beendet
+root? ^leer$ :: f=$(find /data/ultar -name shares -type f | head -n 1); grep -q Dateiprobe "$f" && cat "$f" || echo leer
+
+== 9.3a „Freigegebene Ordner“: was eine App hat
+# Braucht ein eingebautes Programm eines anderen Systems (Ablauf „fremd“); nur solche Apps bekommen Kopien.
+root! ls -d /data/ultar/appdata/foreign.*
+oeffne files://documents/Dateiprobe/5-Freigeben
+warte liste.txt :: 30
+taste super+hoch
+pause 1
+rechts liste.txt
+klick Freigeben für
+pause 1
+foto menue
+taste runter
+taste enter
+pause 2
+klick =Freigegebene Ordner
+warte Für Apps :: 20
+da liste.txt
+foto freigegeben
+root? Freigegeben/liste.txt :: find /data/ultar/appdata/foreign.* -path '*Freigegeben*' -name liste.txt
+klick =Beenden
+warte Nichts ist freigegeben :: 20
+root? ^leer$ :: find /data/ultar/appdata/foreign.* -path '*Freigegeben*' -name liste.txt | grep . || echo leer
+
+== 9.18 Ein Name mit unsichtbaren Zeichen auf dem Stick
+# „Rechnung“, dann ein Zeichen, das die Richtung umkehrt (U+202E), „fdp.exe“, ein Zeichen ohne Breite (U+200B): Verstecken sie sich, liest man
+# „Rechnungexe.pdf“. Gezeigt werden sie als „�“, das die Texterkennung auslässt.
+merke stick /media/(\S+)$ :: for d in $(awk '$1 == "platte" && $5 == "wechsel" {p[$2] = 1} $1 == "ort" && ($3 in p) {print $2}' /sys/kernel/ultar/platten); do (: > /media/$d/probe-schreiben) 2>/dev/null && rm /media/$d/probe-schreiben && echo /media/$d && break; done
+root! mkdir -p /media/{stick}/Namenprobe && cd /media/{stick}/Namenprobe && echo x > "$(printf 'Rechnung\342\200\256fdp.exe')" && echo x > "$(printf 'Bericht\342\200\213.txt')" && echo x > 'فاتورة أحمد.txt' && sync && ls
+oeffne files://removable/{stick}/Namenprobe
+warte Rechnung :: 30
+taste strg+2
+pause 1
+da Rechnungfdp.exe
+fehlt Rechnungexe.pdf
+foto namen
+klick Rechnung
+taste f2
+warte umbenennen :: 20
+da Rechnungfdp.exe
+foto umbenennen
+taste esc
+neu
+root rm -rf /media/{stick}/Namenprobe; sync
+
+== 9.19 Tabelle: führende Nullen bleiben Text; Sicherungskopie und Speichern laufen neben dem Fenster (4 Mio. Zellen)
+# Am PC gibt es die Tabelle des Handys nicht (dort ist es Ultar Office). Darum laufen ihre eigenen Prüfungen als zwei Programme: am Kern und auf der
+# Platte des Geräts (tools/kern-test/buero-zeit.sh legt sie mit an).
+root! cd /data/ultar/entwickler-heim/geraet/tabelle && ls -l tabelle-datei tabelle-gross
+root? 1 passed :: d=/data/geraet-tabelle; rm -rf $d; mkdir -p $d && TMPDIR=$d /data/ultar/entwickler-heim/geraet/tabelle/tabelle-datei digits_a_number_would_lose_stay_as_they_are; rm -rf $d
+root? 1 passed :: d=/data/geraet-tabelle; rm -rf $d; mkdir -p $d && TMPDIR=$d /data/ultar/entwickler-heim/geraet/tabelle/tabelle-gross --nocapture the_largest_list_comes_back_after_a_crash; rm -rf $d # .sh
+
+== 9.9c „Datenträger“: Zustand und Partitionen der eingebauten Platten, nur ansehen
+merke vorher (PLATTEN \d+ \w+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platten /data/ultar/entwickler-heim/geraet
+app disks
+warte =Partitionen :: 30
+taste super+hoch
+klick =Partitionen
+warte Zustand gut :: 60
+da Ultar OS läuft davon
+foto oben
+rolle 0.5 0.6 30
+pause 1
+foto unten
+neu
+root? {vorher} :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh platten /data/ultar/entwickler-heim/geraet
+
+==! stick Prüfstick: mit Kennwort formatieren, auswerfen, entsperren, wieder FAT32 (9.9b, 9.9d); LÖSCHT eine Partition
+# Vorher auf GENAU EINER Partition des Sticks, die leer werden darf (ab 1,1 GB): `: > /media/<ort>/ultar-probestick`. Nur sie wird angefasst; wie
+# alle anderen liegen und welche Dateien sie haben, vergleicht das Skript vorher und nachher. Passt etwas nicht, geschieht nichts. Nach einem
+# abgebrochenen Lauf macht der nächste (oder „weg“) die Partition zuerst wieder zu dem, was sie war. Der Knopf einer Frage ist der neben
+# „Abbrechen“: Hinter ihr stehen Knöpfe mit denselben Worten.
+root! sh /data/ultar/entwickler-heim/geraet/geraet-stick.sh /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+app disks
+warte =Partitionen :: 30
+taste super+hoch
+warte =PROBE :: 30
+foto laufwerke
+ort probe =PROBE
+klick Formatieren… ~probe
+warte =„PROBE“ formatieren? :: 15
+klick =ext4
+klick Mit Kennwort verschlüsseln
+foto frage
+ort knopf =Abbrechen
+klick Formatieren ~knopf
+# (geklickt: Bis zum 26.12.2026 ging die Tabulatortaste erst auf das Auge im ersten Feld, und was man dann tippte, landete wieder darin)
+warte Kennwort für „PROBE“ festlegen :: 30
+text Birne-Regal-7
+klick Kennwort wiederholen @0,30
+text Birne-Regal-7
+foto neues-kennwort
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt geheim
+warte verschlüsselt :: 30
+ort probe =PROBE
+klick =Auswerfen ~probe
+warte ausgeworfen :: 30
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks -'
+foto ausgeworfen
+klick =Einhängen
+warte Kennwort des Laufwerks :: 30
+text Falsches-Wort-1
+taste enter
+pause 8
+foto falsches-wort
+text Birne-Regal-7
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest geheim
+foto offen
+ort probe =PROBE
+klick Formatieren… ~probe
+warte =„PROBE“ formatieren? :: 15
+da Sein Schlüssel wird vernichtet
+klick =FAT32
+klick Mit Kennwort verschlüsseln
+foto wieder-fat32
+ort knopf =Abbrechen
+klick Formatieren ~knopf
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Fat eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
+
+==! stick-teile Prüfstick: Partition löschen, anlegen, mit Dateien vergrößern, umbenennen, verschlüsselt anlegen (9.13); LÖSCHT eine Partition
+# Vorher wie bei „stick“. Die Seite zeigt alle Platten: Was geändert wird, steht im Titel der Frage (die Partition PROBE oder der Stick) und wird
+# dort geprüft, bevor das Prüfkonto im Systemdialog bestätigt.
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+merke gross (\d+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick gross
+merke modell (.+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick modell
+app disks
+warte =Partitionen :: 30
+taste super+hoch
+klick =Partitionen
+warte Zustand :: 60
+rolle 0.5 0.6 30
+pause 1
+ort probe =PROBE
+foto vorher
+klick =PROBE @0,13 >0.9745
+klick =Löschen…
+warte =„PROBE“ löschen? :: 10
+foto loeschen
+ort knopf =Abbrechen
+klick Löschen ~knopf
+warte Verwalter-Berechtigung :: 30
+foto verwalter
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell} :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick Größe in GB @0,30
+taste strg+a
+text 0,5
+klick =ext4
+foto anlegen
+ort knopf =Abbrechen
+klick Anlegen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' 512 Files Ext4 eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt eins
+ort probe =PROBE
+klick =PROBE @0,13 >0.9745
+klick =Vergrößern…
+warte =„PROBE“ vergrößern :: 10
+foto vergroessern
+ort knopf =Abbrechen
+klick Vergrößern ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Ext4 eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
+ort probe =PROBE
+klick =PROBE @0,13 >0.9745
+klick =Umbenennen…
+warte =„PROBE“ umbenennen :: 10
+klick =Name @0,30
+taste strg+a
+text PROBE-ZWEI
+ort knopf =Abbrechen
+klick Umbenennen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'PROBE-ZWEI'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick liest eins
+foto umbenannt
+ort probe =PROBE-ZWEI
+klick =PROBE-ZWEI @0,13 >0.9745
+klick =Löschen…
+warte =„PROBE-ZWEI“ löschen? :: 10
+ort knopf =Abbrechen
+klick Löschen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell} :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick =ext4
+klick Mit Kennwort verschlüsseln
+foto anlegen-verschluesselt
+ort knopf =Abbrechen
+klick Anlegen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+warte Kennwort für „PROBE“ festlegen :: 30
+text Birne-Regal-7
+klick Kennwort wiederholen @0,30
+text Birne-Regal-7
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Luks eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick schreibt geheim
+foto verschluesselt
+ort probe =PROBE
+klick =PROBE @0,13 >0.9745
+klick =Löschen…
+warte =„PROBE“ löschen? :: 10
+ort knopf =Abbrechen
+klick Löschen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Free'
+klick Partition anlegen… ~probe
+warte Partition auf „{modell} :: 15
+klick =Name @0,30
+taste strg+a
+text PROBE
+klick =FAT32
+ort knopf =Abbrechen
+klick Anlegen ~knopf
+warte Verwalter-Berechtigung :: 30
+kennwort
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Fat eingehaengt'
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick marke
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ende
+foto nachher
+
+==! stick-fremd Prüfstick: eine Partition, die ein anderes System verschlüsselt hat (9.6a, 9.9b); LÖSCHT eine Partition
+# Vorher wie bei „stick“. fremd.img macht tools/kern-test/fremd-luks.sh fremd.img Fremdes-Wort-1 (cryptsetup); auf dem Gerät liegt es im Bündel geraet.
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick anfang /data/ultar/entwickler-heim/geraet
+root! sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick fremd /data/ultar/entwickler-heim/geraet/fremd.img
+warte Kennwort des Laufwerks :: 60
+foto frage
+text Fremdes-Wort-1
+taste enter
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
+merke ort (usb\S+) :: awk '{print $1}' /data/geraet-dateien-stick/wer
+root? ^Fremdes-Wort-1$ :: cat /media/{ort}/fremd.txt
+oeffne files://removable/{ort}
+warte fremd.txt :: 30
+foto offen
+neu
+root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick zurueck
+
+== weg Aufräumen
+root sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh weg; rm -rf /data/ultar/entwickler-heim/dateien /data/ultar/appdata/editor/.local

@@ -6,7 +6,9 @@ use std::collections::BTreeMap;
 /// 3, 5, 7, plugs 4, 6, 8, of which it names only the first until it is asked for all.
 #[derive(Default)]
 struct Memory {
+    /// Bit 0 of the maker's word: all plugs; bit 1 (DisplayPort 1.2) names none.
     all: bool,
+    dp12: bool,
     /// Answers after which it says nothing more.
     patience: Option<usize>,
     monitor: Option<(u8, Vec<u8>)>,
@@ -56,9 +58,9 @@ impl Codec for Memory {
             0xf09 => at_plug.map_or(0, |_| 3 << 30),
             0xf2e => at_plug.map_or(0, |m| m.1.len() as u32),
             0xf2f => at_plug.map_or(0, |m| 1 << 31 | u32::from(m.1[(verb & 0xff) as usize])),
-            0xf81 => u32::from(self.all) << 1,
+            0xf81 => u32::from(self.dp12) << 1 | u32::from(self.all),
             0x781 => {
-                self.all = verb & 2 != 0;
+                (self.all, self.dp12) = (verb & 1 != 0, verb & 2 != 0);
                 0
             }
             0x730 => {
@@ -85,7 +87,10 @@ impl Codec for Memory {
 fn all_plugs_are_found_once_the_codec_is_asked_for_them() {
     let mut c = Memory::default();
     assert_eq!(pins(&mut c).len(), 1, "what the firmware thought of");
+    // a firmware that switched on DisplayPort 1.2 alone still hides them
+    c.dp12 = true;
     wake(&mut c);
+    assert!(c.all && c.dp12);
     let found = pins(&mut c);
     assert_eq!(found.iter().map(|p| p.node).collect::<Vec<_>>(), PLUGS);
     assert!(found.iter().all(|p| p.hdmi && p.display_port));

@@ -16,9 +16,13 @@ use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought};
 use ultar_bus::messages::mesh_remote::{Act, Acted};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
-use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
-use ultar_bus::messages::sysdialog::AuthResult;
-use ultar_bus::{BusError, Call, Client, ErrorCode};
+use ultar_bus::messages::settings::ListReply as SettingsList;
+use ultar_bus::messages::settings::{
+    ChoiceInfo, Get, GetReply, ItemInfo, ItemKind, ListRequest, PanelInfo, RiskInfo, ScopeInfo,
+    Set, SetReply, SettingValue,
+};
+use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult};
+use ultar_bus::{BusError, Call, Client, ErrorCode, Text};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
 pub const POLICY: &str = r#"
@@ -32,7 +36,8 @@ subscribe = ["session.state", "settings.person", "account.removed", "llm.state",
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llm.complete_stream", "llmcloud.complete",
-        "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off", "settings.get", "settings.set"]
+        "sysdialog.authenticate", "sysdialog.consent", "power.restart", "power.off",
+        "settings.get", "settings.set", "settings.list"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -99,6 +104,12 @@ pub struct Seen {
     pub hold: AtomicBool,
     /// The tools the system dialog was asked about, in order.
     pub dialogs: Mutex<Vec<String>>,
+    /// The same as the dialog got them, with their arguments.
+    pub subjects: Mutex<Vec<ActionSubject>>,
+    /// What the model was asked, in order.
+    pub prompts: Mutex<Vec<String>>,
+    /// The settings that were changed.
+    pub set: Mutex<Vec<(String, SettingValue)>>,
     /// The id of the one app the launcher lists (an injection, P6.7).
     pub listed: Mutex<String>,
 }
@@ -133,6 +144,67 @@ pub fn serve_settings(world: &World) {
     });
 }
 
+/// One setting: the theme of the surface, as the settings service lists it.
+fn theme() -> PanelInfo {
+    let choice = |id: &str| ChoiceInfo {
+        id: id.into(),
+        label: Text::default(),
+    };
+    let item = ItemInfo {
+        key: "appearance.theme".into(),
+        label: Text::default(),
+        description: Text::default(),
+        kind: ItemKind::Choice {
+            choices: ["dark", "light", "auto"].map(choice).to_vec(),
+        },
+        value: SettingValue::Text("dark".into()),
+        default: SettingValue::Text("dark".into()),
+        risk: RiskInfo::Safe,
+        scope: ScopeInfo::User,
+        writable: true,
+        pending: false,
+        template: false,
+    };
+    PanelInfo {
+        id: "appearance".into(),
+        title: Text::default(),
+        items: vec![item],
+    }
+}
+
+/// The settings service: acting is on, the theme is there and can be changed.
+pub fn serve_theme(world: &World, seen: &Arc<Seen>) {
+    let s = seen.clone();
+    world.serve("system.stand_in", "settings", move |request| {
+        if request.method() == ListRequest::METHOD {
+            let panels = vec![theme()];
+            let _ = request.reply(&SettingsList { panels });
+        } else if let Ok(set) = request.decode::<Set>() {
+            s.set.lock().unwrap().push((set.key, set.value));
+            let _ = request.reply(&SetReply { changed: true });
+        } else {
+            let acts = request.decode::<Get>().is_ok_and(|get| get.key == ACT_KEY);
+            let value = acts.then_some(SettingValue::Flag(true));
+            let _ = request.reply(&GetReply { value });
+        }
+    });
+}
+
+/// The installed apps: the one a test plants, and those the tests open. (One that is not there is
+/// refused before the person is asked; that it is asked about is what these tests look at.)
+fn installed(planted: String) -> Vec<AppStatus> {
+    let app = |app: String| AppStatus {
+        app,
+        uid: 2000,
+        profile: "app.standard".into(),
+        version: "1".into(),
+        instances: Vec::new(),
+        size_bytes: None,
+    };
+    let apps = [planted, "org.evil.app".into(), "browser".into()];
+    apps.map(app).to_vec()
+}
+
 pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "audio", move |request| {
@@ -145,15 +217,7 @@ pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "launcher", move |request| {
         if request.method() == List::METHOD {
-            let app = s.listed.lock().unwrap().clone();
-            let apps = vec![AppStatus {
-                app,
-                uid: 2000,
-                profile: "app.standard".into(),
-                version: "1".into(),
-                instances: Vec::new(),
-                size_bytes: None,
-            }];
+            let apps = installed(s.listed.lock().unwrap().clone());
             let _ = request.reply(&ListReply { apps });
         } else if let Ok(start) = request.decode::<Start>() {
             s.started.lock().unwrap().push(start.app);
@@ -179,6 +243,7 @@ pub fn serve_actions(world: &World, seen: &Arc<Seen>) {
         if let Ok(asked) = ultar_svckit::testkit::dialog_asked(&request) {
             if let Some(subject) = &asked.subject {
                 s.dialogs.lock().unwrap().push(subject.tool.clone());
+                s.subjects.lock().unwrap().push(subject.clone());
             }
             while s.hold.load(Ordering::SeqCst) {
                 std::thread::sleep(Duration::from_millis(10));
@@ -228,7 +293,8 @@ pub fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>)
     });
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
+        if let Ok(asked) = ultar_svckit::testkit::completion_asked(&request) {
+            s.prompts.lock().unwrap().push(asked.prompt);
             s.asked_local.store(true, Ordering::SeqCst);
             let text = next(&s);
             let _ = request.reply(&Completion {
@@ -268,7 +334,7 @@ fn bench_at(
 ) -> Bench {
     let world = World::new(tag, POLICY, &IDENTITIES);
     let seen = Arc::new(Seen::default());
-    serve_settings(&world);
+    serve_theme(&world, &seen);
     serve_actions(&world, &seen);
     serve_models(&world, &seen, lender);
     let stand_in = world.mesh("system.stand_in", &["desk", "tv"]);

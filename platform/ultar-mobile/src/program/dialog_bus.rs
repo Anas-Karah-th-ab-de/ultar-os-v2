@@ -18,6 +18,7 @@ use ultar_bus::messages::settings::{
 use ultar_bus::messages::sysdialog::{
     AskConsent, AskOwner, AskPermission, Authenticate, Decision, PermissionReply,
 };
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
@@ -39,6 +40,8 @@ pub struct Incoming {
     pub pairing_over: bool,
     /// Who came in front, one after another (`None`: nobody).
     pub persons: Vec<Option<String>>,
+    /// What the drive service told of the drives last.
+    pub drives: Option<VolumesState>,
 }
 
 /// The dialog program's bus connection.
@@ -53,6 +56,8 @@ pub struct DialogLink {
     changed: Option<TypedSubscription<Changed>>,
     /// `session.state`: who is in front.
     session: Option<TypedSubscription<SessionState>>,
+    /// `volumes.state`: what the drive is called that a question names.
+    drives: Option<TypedSubscription<VolumesState>>,
 }
 
 impl std::fmt::Debug for DialogLink {
@@ -68,13 +73,14 @@ impl DialogLink {
         // the topics first, then the name (see `ultar_dialog_core::offer`)
         let (pending, resolved) = (client.subscribe().ok(), client.subscribe().ok());
         let (bluetooth, changed) = (client.subscribe().ok(), client.subscribe().ok());
-        let session = client.subscribe().ok();
+        let (session, drives) = (client.subscribe().ok(), client.subscribe().ok());
         Some(DialogLink {
             pending,
             resolved,
             bluetooth,
             changed,
             session,
+            drives,
             offer: Offer::new(&client),
             client,
         })
@@ -115,6 +121,9 @@ impl DialogLink {
         }
         while let Some(Ok(Some(state))) = self.session.as_ref().map(|s| s.try_recv()) {
             out.persons.push(state.user);
+        }
+        while let Some(Ok(Some(told))) = self.drives.as_ref().map(|s| s.try_recv()) {
+            out.drives = Some(told);
         }
         while let Some(Ok(Some(b))) = self.bluetooth.as_ref().map(|s| s.try_recv()) {
             out.pairing_over |= !b.pairing.is_some_and(|p| p.phase == PairPhase::Running);

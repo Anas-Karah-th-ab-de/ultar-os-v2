@@ -65,36 +65,47 @@ impl Ui {
                 }
                 true
             }
+            // (also where the field is the only stop there is)
+            Some(id) if !forward => self.set_eye_focus(id, true),
             _ => false,
         }
     }
 
-    /// Tab inside a password field: from the text to its show-password button (forward)
-    /// or back. `false` when Tab leaves the field.
+    /// Tab inside a password field: back from its show-password button to the text. Forwards the
+    /// button is passed over: who typed a password and presses Tab means the next field. `false`
+    /// when Tab leaves the field.
     fn eye_step(&mut self, forward: bool) -> bool {
-        let Some(id) = self.input.focus.filter(|id| !self.is_disabled(*id)) else {
-            return false;
-        };
+        let focus = self.input.focus.filter(|id| !self.is_disabled(*id));
+        focus.is_some_and(|id| self.set_eye_focus(id, false)) && !forward
+    }
+
+    /// Puts the keyboard on (or off) the show-password button of a password field; `true` when
+    /// that is a change.
+    pub(crate) fn set_eye_focus(&mut self, id: NodeId, on: bool) -> bool {
         let Ok(field) = self.text_field_mut(id) else {
             return false;
         };
-        if !field.is_password() || field.eye_focused == forward {
-            if let Ok(field) = self.text_field_mut(id) {
-                field.eye_focused = false;
-            }
+        if !field.is_password() || field.eye_focused == on {
             return false;
         }
-        self.set_eye_focus(id, forward);
+        field.eye_focused = on;
+        self.touch(id);
         true
     }
 
-    /// Puts the keyboard on (or off) the show-password button of a password field.
-    pub(crate) fn set_eye_focus(&mut self, id: NodeId, on: bool) {
-        if let Ok(field) = self.text_field_mut(id) {
-            if field.is_password() && field.eye_focused != on {
-                field.eye_focused = on;
-                self.touch(id);
+    /// A key on the show-password button: Space and Enter press it. What else would write into
+    /// the field does nothing – nobody would see it arrive there.
+    fn eye_key(&mut self, id: NodeId, key: Key, modifiers: Modifiers) -> bool {
+        match key {
+            Key::Space | Key::Enter if !modifiers.command() => {
+                self.toggle_password(id);
+                true
             }
+            Key::Char(ch) if modifiers.command() => {
+                shortcut_letter(ch).is_some_and(|letter| "acxvz".contains(letter))
+            }
+            Key::Char(_) | Key::Backspace | Key::Delete => true,
+            _ => false,
         }
     }
 
@@ -205,9 +216,11 @@ impl Ui {
         true
     }
 
-    /// Enter in a text field of a dialog also triggers the dialog's default action.
+    /// Enter in a text field of a dialog also triggers the dialog's default action (on the
+    /// show-password button it only presses that).
     fn default_after_submit(&mut self, id: NodeId, key: Key, out: &mut Vec<Action>) {
-        let field = matches!(self.nodes[id.index()].widget, Widget::TextField(_));
+        let widget = &self.nodes[id.index()].widget;
+        let field = matches!(widget, Widget::TextField(f) if !f.eye_focused);
         if field && key == Key::Enter {
             self.modal_default(out);
         }
@@ -440,12 +453,7 @@ impl Ui {
         };
         let base_rtl = field.direction.resolve(ui_direction).is_rtl();
         if field.eye_focused {
-            if matches!(key, Key::Space | Key::Enter) && !modifiers.command() {
-                self.toggle_password(id);
-                return true;
-            }
-            // Any other key goes to the text again.
-            field.eye_focused = false;
+            return self.eye_key(id, key, modifiers);
         }
         let mut changed = false;
         // Ctrl+A/C/X/V/Z (the letter of the key without the layout: Arabic keys give Arabic

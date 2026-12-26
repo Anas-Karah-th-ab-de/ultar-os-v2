@@ -24,6 +24,7 @@ pub mod journal;
 mod leave;
 mod removed;
 pub mod swap;
+mod trouble;
 
 pub(crate) use answer::{answer, ask_who, personal};
 
@@ -37,6 +38,7 @@ use journal::{Person, Phase};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use swap::{InPlace, Step};
+use trouble::Trouble;
 use ultar_bus::messages::launcher::{PersonFront, PersonOutcome};
 use ultar_service::log::{Level, Logger, Record};
 
@@ -103,9 +105,8 @@ impl People {
     /// before anything else touches the areas or the apps' data.
     pub(crate) fn open(config: &Config, store: &mut Store, logger: &Logger) -> Self {
         let mut people = Self::unread(config);
-        people.recover(store, &mut || {});
-        if !people.whole() {
-            logger.emit(Record::new(Level::Error, "launcher.people_broken"));
+        if let Err(trouble) = people.recover(store, &mut || {}) {
+            logger.emit(trouble.tell(Record::new(Level::Error, "launcher.people_broken")));
         }
         people.finish_removals(logger);
         people
@@ -173,27 +174,45 @@ impl People {
         }
     }
 
-    /// The first part of an exchange is taken back, the second is finished.
-    fn recover(&mut self, store: &mut Store, step: Step<'_>) {
+    /// The tables of the shares of everybody else who has one.
+    pub(crate) fn others_shares(&self) -> Vec<PathBuf> {
+        let entries = self.root.as_ref().and_then(|r| std::fs::read_dir(r).ok());
+        let front = self.front.as_ref().map(|p| p.uid);
+        (entries.into_iter().flatten().flatten())
+            .filter(|e| {
+                let uid = e.file_name().to_str().and_then(|n| n.parse::<u32>().ok());
+                uid.is_some() && uid != front
+            })
+            .map(|e| e.path().join(SHARES_FILE))
+            .filter(|file| file.is_file())
+            .collect()
+    }
+
+    /// The first part of an exchange is taken back, the second is finished; what stopped it, when
+    /// neither works ([`Gate::Broken`]).
+    fn recover(&mut self, store: &mut Store, step: Step<'_>) -> Result<(), Trouble> {
         let Some(root) = self.root.clone() else {
-            return;
+            return Ok(());
         };
         let recovered = (|| {
-            swap::private(&root).map_err(io)?;
-            self.place.ensure().map_err(io)?;
-            let front = match journal::read(&root).map_err(io)? {
+            let state = |error: std::io::Error| Trouble::at("state", error);
+            swap::private(&root).map_err(state)?;
+            self.place.ensure().map_err(state)?;
+            let front = match journal::read(&root).map_err(state)? {
                 None => return Ok(None),
                 Some(Phase::Front(front)) => return Ok(Some(front)),
                 Some(Phase::Out(from, _)) => from,
                 Some(Phase::In(to)) => to,
             };
             self.bring(&root, store, &front, step)?;
-            Ok::<_, LaunchError>(Some(front))
+            Ok::<_, Trouble>(Some(front))
         })();
-        (self.front, self.gate) = match recovered {
-            Ok(front) => (front, Gate::Closed),
-            Err(_) => (None, Gate::Broken),
+        let (front, gate, done) = match recovered {
+            Ok(front) => (front, Gate::Closed, Ok(())),
+            Err(trouble) => (None, Gate::Broken, Err(trouble)),
         };
+        (self.front, self.gate) = (front, gate);
+        done
     }
 
     /// Puts the things of `to` in place, where nothing of anybody else lies any more.
@@ -203,14 +222,16 @@ impl People {
         store: &mut Store,
         to: &Person,
         step: Step<'_>,
-    ) -> Result<(), LaunchError> {
+    ) -> Result<(), Trouble> {
+        let state = |error: std::io::Error| Trouble::at("state", error);
         step();
-        journal::write(root, &Phase::In(to.clone())).map_err(io)?;
-        swap::into(root, &self.place, to.uid, step).map_err(io)?;
+        journal::write(root, &Phase::In(to.clone())).map_err(state)?;
+        swap::into(root, &self.place, to.uid, step).map_err(|e| Trouble::at("place", e))?;
         step();
-        grants::apply(&swap::home(root, to.uid).map_err(io)?, store)?;
+        let home = swap::home(root, to.uid).map_err(state)?;
+        grants::apply(&home, store).map_err(|e| Trouble::at("rights", e))?;
         step();
-        journal::write(root, &Phase::Front(to.clone())).map_err(io)
+        journal::write(root, &Phase::Front(to.clone())).map_err(state)
     }
 
     /// `from` leaves its place to `to` (no app runs).
@@ -220,24 +241,26 @@ impl People {
         store: &mut Store,
         (from, to): (&Person, &Person),
         step: Step<'_>,
-    ) -> Result<(), LaunchError> {
+    ) -> Result<(), Trouble> {
+        let state = |error: std::io::Error| Trouble::at("state", error);
         step();
-        grants::save(&swap::home(root, from.uid).map_err(io)?, store).map_err(io)?;
+        let home = swap::home(root, from.uid).map_err(state)?;
+        grants::save(&home, store).map_err(|e| Trouble::at("rights", e))?;
         step();
-        journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(io)?;
-        swap::out(root, &self.place, from.uid, step).map_err(io)?;
+        journal::write(root, &Phase::Out(from.clone(), to.clone())).map_err(state)?;
+        swap::out(root, &self.place, from.uid, step).map_err(|e| Trouble::at("away", e))?;
         self.bring(root, store, to, step)
     }
 
     /// Everything in place becomes the things of `owner`: a device that did not tell people
     /// apart, or a new one. The shares kept until now are theirs too.
-    fn adopt(&self, root: &Path, state_dir: &Path, owner: &Person) -> Result<(), LaunchError> {
-        let home = swap::home(root, owner.uid).map_err(io)?;
+    fn adopt(&self, root: &Path, state_dir: &Path, owner: &Person) -> std::io::Result<()> {
+        let home = swap::home(root, owner.uid)?;
         let before = state_dir.join(SHARES_FILE);
         if let Ok(shares) = crate::atomic::read(&before, MAX_SHARES_FILE) {
-            crate::atomic::write(&home.join(SHARES_FILE), &shares, 0o600).map_err(io)?;
+            crate::atomic::write(&home.join(SHARES_FILE), &shares, 0o600)?;
         }
-        journal::write(root, &Phase::Front(owner.clone())).map_err(io)?;
+        journal::write(root, &Phase::Front(owner.clone()))?;
         let _ = std::fs::remove_file(before);
         Ok(())
     }
@@ -281,13 +304,12 @@ impl People {
         state_dir: &Path,
         (to, owner): (&Person, u32),
         step: Step<'_>,
-    ) -> Result<(), LaunchError> {
-        let root = self.root.clone().ok_or(LaunchError::Invalid)?;
+    ) -> Result<(), Trouble> {
+        let Some(root) = self.root.clone() else {
+            return Ok(());
+        };
         if self.gate == Gate::Broken {
-            self.recover(store, step);
-            if self.gate == Gate::Broken {
-                return Err(LaunchError::Busy);
-            }
+            self.recover(store, step)?;
         }
         let front = match self.front.clone() {
             Some(front) => front,
@@ -298,7 +320,8 @@ impl People {
                     name: name.to_owned(),
                 };
                 step();
-                self.adopt(&root, state_dir, &owner)?;
+                let adopted = self.adopt(&root, state_dir, &owner);
+                adopted.map_err(|e| Trouble::at("adopt", e))?;
                 self.front = Some(owner.clone());
                 owner
             }
@@ -307,10 +330,11 @@ impl People {
             return Ok(());
         }
         let done = self.exchange(&root, store, (&front, to), step);
-        match done {
-            Ok(()) => self.front = Some(to.clone()),
+        if done.is_ok() {
+            self.front = Some(to.clone());
+        } else {
             // take it back now; what cannot be taken back stays closed to everybody
-            Err(_) => self.recover(store, step),
+            let _ = self.recover(store, step);
         }
         done
     }
@@ -333,12 +357,20 @@ impl Launcher {
     #[doc(hidden)]
     pub fn person_front_at(&self, call: &PersonFront, step: Step<'_>) -> PersonOutcome {
         let _turn = lock(&self.turns.turn);
-        let outcome = self.bring_in_front(call, step);
-        self.logger.emit(
-            Record::new(Level::Info, "launcher.person_front")
-                .count("uid", u64::from(call.uid.unwrap_or(0)))
-                .word("outcome", word(outcome)),
-        );
+        let brought = self.bring_in_front(call, step);
+        let (level, outcome) = match &brought {
+            Ok(outcome) => (Level::Info, *outcome),
+            Err(_) => (Level::Error, PersonOutcome::Failed),
+        };
+        let mut record = Record::new(level, "launcher.person_front")
+            .count("uid", u64::from(call.uid.unwrap_or(0)))
+            .word("outcome", word(outcome));
+        if let Err(trouble) = brought {
+            // whether the things of the person before lie in place again
+            let taken_back = lock(&self.core).people.whole();
+            record = trouble.tell(record).flag("taken_back", taken_back);
+        }
+        self.logger.emit(record);
         outcome
     }
 
@@ -356,31 +388,32 @@ impl Launcher {
         outcome
     }
 
-    fn bring_in_front(&self, call: &PersonFront, step: Step<'_>) -> PersonOutcome {
+    /// `Err`: the things of `call.user` could not be put in place ([`PersonOutcome::Failed`]).
+    fn bring_in_front(&self, call: &PersonFront, step: Step<'_>) -> Result<PersonOutcome, Trouble> {
         {
             let mut core = lock(&self.core);
             if core.people.root.is_none() {
-                return PersonOutcome::Done;
+                return Ok(PersonOutcome::Done);
             }
             if !journal::is_account(&call.user) {
-                return PersonOutcome::Unknown;
+                return Ok(PersonOutcome::Unknown);
             }
             if core.people.is_front(call) {
                 core.people.let_in(&call.user);
-                return PersonOutcome::Done;
+                return Ok(PersonOutcome::Done);
             }
         }
         let person = |uid: u32| uid > 0 && !lock(&self.core).config.uids.contains(uid);
         let Some(uid) = call.uid.filter(|uid| person(*uid)) else {
-            return PersonOutcome::Unknown;
+            return Ok(PersonOutcome::Unknown);
         };
         let owner = call.owner.filter(|uid| person(*uid));
         if owner.is_none() && lock(&self.core).people.front.is_none() {
             // whose the things are that lie there is not known: nobody gets them
-            return PersonOutcome::Unknown;
+            return Ok(PersonOutcome::Unknown);
         }
         if self.person_leaves().left > 0 {
-            return PersonOutcome::AppsRun;
+            return Ok(PersonOutcome::AppsRun);
         }
         let to = Person {
             uid,
@@ -398,11 +431,9 @@ impl Launcher {
             step,
         );
         self.person_changed(core);
-        if done.is_err() {
-            return PersonOutcome::Failed;
-        }
+        done?;
         core.people.let_in(&call.user);
-        PersonOutcome::Done
+        Ok(PersonOutcome::Done)
     }
 }
 

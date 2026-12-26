@@ -9,14 +9,19 @@ use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
 
 /// The question of the settings service before it changes a setting only an administrator may
-/// change for the Settings app (`sysdialog.authenticate` version 2, subject `key`, `value`): the
-/// person types an administrator's password, the grant is bound to exactly this key and value.
+/// change for the Settings app (`sysdialog.authenticate` version 2, subject `key` and `value`, of a
+/// switch `on`): the person types an administrator's password, the grant is bound to exactly this
+/// key and value.
 pub const ACTION_SET: &str = "settings.confirm.set";
 /// See [`ACTION_SET`]: the setting goes back to its default (`key`).
 pub const ACTION_RESET: &str = "settings.confirm.reset";
 
 /// The questions' texts (`settings.confirm.*`) for the system dialog.
 pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-settings", "locales/settings");
+/// The names of the settings, their choices and panels (`settings.<key>.label`,
+/// `settings.panel.<id>`), as the Settings app shows them: a question about a setting names it so.
+pub const NAMES: ultar_i18n::Part =
+    ultar_i18n::part!("ultar-settingsd", "../ultar-settingsd/locales");
 
 /// The only keys these calls accept.
 pub const ACCESSIBILITY_PREFIX: &str = "accessibility.";

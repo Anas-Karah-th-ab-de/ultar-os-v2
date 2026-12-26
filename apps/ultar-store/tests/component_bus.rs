@@ -135,18 +135,22 @@ fn the_store_asks_for_its_file_and_follows_the_job_to_the_end() {
 
 #[test]
 fn a_refusal_and_a_failure_arrive_as_they_are() {
-    for (last, want) in [
-        (Step::Cancelled, JobStep::Declined),
+    for (tag, last, want) in [
+        ("declined", Step::Cancelled, JobStep::Declined),
         (
+            "refused",
             Step::Failed(Failure::Refused),
             JobStep::Failed(ComponentError::Kept),
         ),
         (
+            "damaged",
             Step::Failed(Failure::Damaged),
             JobStep::Failed(ComponentError::Damaged),
         ),
     ] {
-        let (_broker, path) = bus("end");
+        // a bus at an address of its own: the service of the pass before is still there, connects
+        // again by itself and would take the name in this one
+        let (_broker, path) = bus(tag);
         let (asked_tx, _asked) = mpsc::channel();
         serve(connect(&path, "system.foreign"), vec![(last, 5)], asked_tx);
         let store = connect(&path, "app.store");

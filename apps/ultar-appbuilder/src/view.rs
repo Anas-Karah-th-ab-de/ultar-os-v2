@@ -2,8 +2,10 @@
 //! line, the findings and the developer key.
 
 use crate::error::AppError;
+use crate::package::OUT;
 use crate::state::{Phase, State, Target};
 use std::collections::HashMap;
+use std::path::Path;
 use ultar_ui::layout::{Flex, Padding};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
@@ -39,10 +41,14 @@ fn status_label(s: &State) -> Label {
             "appbuilder.state.checked",
             &[("id", id), ("version", version)],
         ),
-        Phase::Built(path) => Label::key_with(
-            "appbuilder.state.built",
-            &[("path", &path.display().to_string())],
-        ),
+        Phase::Built(path) => {
+            // where in the project it lies: the way there is the cell's (`/areas/…`)
+            let name = Path::new(OUT).join(path.file_name().unwrap_or_default());
+            Label::key_with(
+                "appbuilder.state.built",
+                &[("path", &name.display().to_string())],
+            )
+        }
         Phase::Installed(id) => Label::key_with("appbuilder.state.installed", &[("id", id)]),
         Phase::Failed(e @ AppError::NameTaken { name, .. }) => {
             Label::key_with(e.message_key(), &[("name", name)])

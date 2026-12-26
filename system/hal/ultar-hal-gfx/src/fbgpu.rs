@@ -1,7 +1,11 @@
 //! The GPU path of [`crate::fbdev::FbDev`]: frames go to the screen through the copy engine
 //! ([`crate::xeblit`]) when the frame lies in shared memory, the screen has the frame's pixel
 //! layout and the render node is an `xe` one; otherwise (or after the first failure) the device
-//! keeps writing rows with the processor. `ULTAR_GPU_BLIT=0` switches the path off.
+//! keeps writing rows with the processor.
+//!
+//! Only with `ULTAR_GPU_BLIT=1`: no device has shown yet that such a copy reaches its screen
+//! (OFFEN-PLAN 4.5a; `examples/xeblit.rs` copies one and reads it back). A copy that ends well and
+//! lands elsewhere would leave the screen dark.
 
 use crate::fbdev::FbGeometry;
 use crate::xeblit::ScreenBlit;
@@ -50,7 +54,7 @@ pub struct PathBox(Path);
 unsafe impl Send for PathBox {}
 
 fn wanted() -> bool {
-    std::env::var("ULTAR_GPU_BLIT").map_or(true, |v| v != "0")
+    std::env::var("ULTAR_GPU_BLIT").is_ok_and(|v| v == "1")
 }
 
 impl GpuPath {

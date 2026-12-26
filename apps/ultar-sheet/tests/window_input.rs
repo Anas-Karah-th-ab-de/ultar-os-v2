@@ -7,6 +7,7 @@ mod common;
 use common::*;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
+use ultar_office::cells::looked_at;
 use ultar_office::sheet::{Sheet, Workbook};
 use ultar_sheet::agent::{Reply, Request};
 use ultar_sheet::app::SheetApp;
@@ -398,8 +399,12 @@ fn big_book() -> Book {
     Book::of(Workbook { sheets: vec![sh] }, None, Format::Xlsx)
 }
 
+/// Scrolling costs what is seen, however many rows the sheet has. Counted in cells looked at and
+/// texts set, which a busy computer does not change; the time of a picture is held to its budget
+/// by `latency.rs`, in a release build on a quiet one (`.github/workflows/ui-budgets.yml`).
 #[test]
-fn a_sheet_of_100_000_rows_scrolls_within_its_budget() {
+#[cfg_attr(not(debug_assertions), ignore = "counts only in a debug build")]
+fn scrolling_through_100_000_rows_touches_only_what_is_seen() {
     let d = dirs("perf");
     let mut a = app_with(
         &d,
@@ -409,28 +414,28 @@ fn a_sheet_of_100_000_rows_scrolls_within_its_budget() {
         InputMode::Pointer,
         WIDE,
     );
-    // best of three sweeps: a busy machine only slows a sweep down, it never speeds one up
-    let mut per_frame = Duration::MAX;
-    let mut frames = 0u32;
-    for _ in 0..3 {
-        let start = Instant::now();
-        frames = 0;
-        for top in [0u32, 25_000, 50_000, 75_000, 99_950] {
-            a.core.first.0 = top;
-            for step in 0..20u32 {
-                a.core.first.0 = top + step * 3;
-                a.draw_grid().unwrap();
-                frames += 1;
-            }
+    let before = looked_at();
+    assert_eq!(a.core.book.sheet().cells.iter().count(), 400_000);
+    assert_eq!(looked_at() - before, 400_000, "a look at every row counts");
+    let mut most = (0, 0);
+    for top in [0u32, 25_000, 50_000, 75_000, 99_950] {
+        for step in 0..20u32 {
+            a.core.first.0 = top + step * 3;
+            let (cells, texts) = (looked_at(), a.texts_set());
+            a.draw_grid().unwrap();
+            let (cells, texts) = (looked_at() - cells, a.texts_set() - texts);
+            let (rows, cols) = (a.core.frame().rows.len(), a.core.frame().cols.len());
+            // each cell in view, and one on every side of it, a few times: its look, its content,
+            // what a formula takes from the cell beside it, and once more for the screen reader
+            let seen = (rows + 2) * (cols + 2);
+            assert!(cells <= 5 * seen as u64, "row {top}+{step}: {cells} cells");
+            // four texts and the number of each row that came into view; the others are kept
+            let new = if step == 0 { rows } else { 3 } + 2;
+            assert!(texts <= 5 * new as u64, "row {top}+{step}: {texts} texts");
+            most = (most.0.max(cells), most.1.max(texts));
         }
-        per_frame = per_frame.min(start.elapsed() / frames);
     }
-    println!("100k rows: {frames} frames, {per_frame:?} per frame (debug build, best of 3)");
-    // 100 ms per frame in a debug build; the release build is several times faster
-    assert!(
-        per_frame < Duration::from_millis(100),
-        "{per_frame:?} per frame"
-    );
+    println!("100k rows: at most {} cells and {} texts", most.0, most.1);
 }
 
 #[test]

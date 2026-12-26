@@ -254,7 +254,8 @@ impl ForeignService {
             }
             Ok(None) => bus.publish(&progress(Step::Cancelled, Vec::new())),
             Err(failure) => {
-                bus.log(Record::new(Level::Warn, "foreign.install_failed"));
+                let why = crate::fault::word(failure);
+                bus.log(Record::new(Level::Warn, "foreign.install_failed").word("why", why));
                 bus.publish(&progress(Step::Failed(failure), Vec::new()));
             }
         }

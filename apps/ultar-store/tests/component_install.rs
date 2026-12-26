@@ -266,6 +266,18 @@ fn every_end_of_the_service_is_told_as_it_is() {
 }
 
 #[test]
+fn a_device_that_could_not_write_keeps_the_good_download() {
+    let w = world();
+    let service = Service::with(&[
+        JobStep::Working(35),
+        JobStep::Failed(ComponentError::NotWritten),
+    ]);
+    let events = install(&w, &FolderSource(&w.server), &service);
+    assert_eq!(result(&events), component(ComponentError::NotWritten));
+    assert_eq!(in_downloads(&w), [ARCHIVE, UAP]);
+}
+
+#[test]
 fn files_that_are_already_there_and_exact_are_not_fetched_again() {
     /// Refuses every read.
     struct Nothing;

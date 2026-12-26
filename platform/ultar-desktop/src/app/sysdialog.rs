@@ -24,6 +24,7 @@ use ultar_bus::messages::print::PrintAnswer;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolved};
 use ultar_bus::messages::sysdialog::{Decision, PermissionReply};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::volumes_crypt::DrivePassword;
 use ultar_bus::{Client, ClientOptions, IncomingRequest, TypedSubscription};
 use ultar_dialog_core::offer::{waiting_changes, Offer};
@@ -74,6 +75,8 @@ struct Topics {
     settings: Option<TypedSubscription<Changed>>,
     /// `session.state`: who is in front ("is it you?"); a question ends when they leave.
     session: Option<TypedSubscription<SessionState>>,
+    /// `volumes.state`: what the drive is called that a question names.
+    drives: Option<TypedSubscription<VolumesState>>,
 }
 
 impl Topics {
@@ -84,6 +87,7 @@ impl Topics {
             bluetooth: client.and_then(|c| c.subscribe().ok()),
             settings: client.and_then(|c| c.subscribe().ok()),
             session: client.and_then(|c| c.subscribe().ok()),
+            drives: client.and_then(|c| c.subscribe().ok()),
         }
     }
 }
@@ -190,8 +194,8 @@ impl DialogApp {
     }
 
     /// The tree of the question on the screen (tests).
-    pub fn shown_view(&self) -> Option<&crate::view::View> {
-        self.host.view(self.shown?.0)
+    pub fn shown_view(&mut self) -> Option<&mut crate::view::View> {
+        self.host.view_mut(self.shown?.0)
     }
 
     fn ask(&mut self, question: Question, call: Option<IncomingRequest>) {
@@ -213,6 +217,11 @@ impl DialogApp {
             }
         }
         self.call_band.read();
+        while let Some(Ok(Some(told))) = self.topics.drives.as_ref().map(|s| s.try_recv()) {
+            if self.dialogs.drives_are(told) {
+                self.shown_as = None;
+            }
+        }
         while let Some(Ok(Some(state))) = self.topics.session.as_ref().map(|s| s.try_recv()) {
             let effects = self.dialogs.person(state.user);
             self.run_effects(effects);

@@ -8,7 +8,7 @@ medical.dicom.tag.photometric	Photometrische Interpretation
 medical.dicom.tag.rows	Zeilen
 medical.dicom.tag.columns	Spalten
 medical.dicom.tag.bits-allocated	Zugewiesene Bits
-medical.dicom.warning.burned-in	BurnedInAnnotation (0028,0301) = YES: Patientendaten können in die Bildpixel eingebrannt sein. Geben Sie mit roi_masks die zu schwärzenden Bereiche an.
+medical.dicom.warning.burned-in	BurnedInAnnotation (0028,0301) = YES: Patientendaten können in die Bildpixel eingebrannt sein. Gib mit roi_masks die zu schwärzenden Bereiche an.
 medical.dicom.title	Nicht diagnostisches DICOM-Objekt für Forschung und Präsentationen
 medical.dicom.heading	Nicht diagnostisches DICOM-Objekt (anonymisiert)
 medical.dicom.notice	**Kein SaMD, nicht für die Diagnose**: Diese Ansicht soll bei der Vorbereitung von Konferenzvorträgen, Fallberichten und klinischem Forschungsmaterial helfen; sie darf nicht für die Primärbefundung, Diagnose oder Behandlung verwendet werden.
@@ -18,7 +18,7 @@ medical.dicom.note	Hinweis: {text}
 medical.dicom.preview-heading	Anonymisiertes Vorschaubild
 medical.dicom.params-heading	Bildgebung und Bildparameter (keine personenbezogenen Daten)
 medical.dicom.params-head	| Element | Wert |
-medical.dicom.warning.compressed	Die Transfersyntax `{ts_uid}` ist komprimiert, daher wurde das Bild im Wasm- oder Light-Modus nicht dekodiert und nur die Metadaten wurden extrahiert (verwenden Sie ein unkomprimiertes Bild oder konvertieren Sie es in der Desktop-Version).
+medical.dicom.warning.compressed	Die Transfersyntax `{ts_uid}` ist komprimiert, daher wurde das Bild im Wasm- oder Light-Modus nicht dekodiert und nur die Metadaten wurden extrahiert (verwende ein unkomprimiertes Bild oder konvertiere es in der Desktop-Version).
 medical.dicom.warning.size	Die Bildgröße liegt außerhalb des unterstützten Bereichs, daher wurde die Vorschau übersprungen.
 medical.dicom.warning.pixel-format	Das Pixelformat (samples={samples}, bits={bits}) wird nicht unterstützt, daher wurden nur die Metadaten extrahiert.
 medical.dicom.warning.j2k-unreadable	Die JPEG-2000-Pixeldaten konnten nicht gelesen werden, daher wurden nur die Metadaten extrahiert.

@@ -59,6 +59,9 @@ mod find_tests;
 #[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
 #[rustfmt::skip]
 mod asked;
+/// Names in folders, kept over changes.
+#[cfg(test)]
+mod names_tests;
 /// What paths name, kept until the file system changes.
 #[cfg(test)]
 mod paths_tests;
@@ -71,6 +74,12 @@ mod sparse_tests;
 /// ext2, ext3 and what an ext4 has from there (3.9).
 #[cfg(test)]
 mod old_tests;
+/// A disk that was used before: what nobody wrote since is not read.
+#[cfg(test)]
+mod used_disk_tests;
+/// A full disk: what is deleted is room at once (N-170).
+#[cfg(test)]
+mod full_disk_tests;
 /// Content in the inode, and features the writer does not know (3.9).
 #[cfg(test)]
 mod inline_tests;
@@ -131,6 +140,7 @@ pub mod driver {
     use alloc::collections::BTreeSet;
     use alloc::string::String;
     use alloc::vec::Vec;
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     /// A block device's error, as in the kernel.
     pub type Result<T> = core::result::Result<T, String>;
@@ -206,6 +216,9 @@ pub mod driver {
         TORN.lock().range(sectors).next().is_some()
     }
 
+    /// Sectors read since the start: what a change costs the disk (`find_tests.rs`).
+    pub static READ: AtomicU64 = AtomicU64::new(0);
+
     /// Reads whole sectors from `lba` on.
     pub fn read_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
         match read_torn(bl, disk, lba, buf)? {
@@ -218,6 +231,7 @@ pub mod driver {
     pub fn read_torn(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<bool> {
         let dev = bl.get(disk).ok_or_else(|| String::from("no such device"))?;
         let r = range(dev, lba, buf.len())?;
+        READ.fetch_add(buf.len() as u64 / 512, Relaxed);
         buf.copy_from_slice(&dev[r]);
         Ok(!torn(lba, buf.len()))
     }
@@ -249,7 +263,11 @@ pub mod driver {
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
         let sectors = lba..lba + data.len() as u64 / 512;
-        TORN.lock().retain(|s| !sectors.contains(s));
+        let mut torn = TORN.lock();
+        sectors.for_each(|s| {
+            torn.remove(&s);
+        });
+        drop(torn);
         if let Some(t) = TOLD.lock().as_mut() {
             t.push(how(lba, data.to_vec()));
         }
@@ -381,6 +399,10 @@ pub mod msg {
     /// The journal was replayed.
     pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
         alloc::format!("journal {disk}: {blocks} blocks")
+    }
+    /// A block that a search for a free place cannot read.
+    pub fn ext4_block_skipped(disk: usize, block: u64) -> alloc::string::String {
+        alloc::format!("disk {disk}: block {block} skipped")
     }
     /// The journal could not be written.
     pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {

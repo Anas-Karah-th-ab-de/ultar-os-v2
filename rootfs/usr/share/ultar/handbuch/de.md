@@ -58,7 +58,7 @@ Der Helfer kann sperren, in Bereitschaft schicken, neu starten oder ausschalten,
 Den Energiemodus (Sparen, Ausgewogen, Leistung) wählst du in den Schnelleinstellungen oder unter Einstellungen › Energie; dort stellst du auch ein, wann der Bildschirm ausgeht.
 
 ## people · Mehrere Personen an einem Gerät
-<!-- such: benutzer, benutzerwechsel, person, personen, familie, zweites konto, anderes konto, gemeinsam nutzen, benutzer anlegen, benutzer hinzufügen, benutzer entfernen, kinder -->
+<!-- such: benutzer, benutzerwechsel, person, personen, familie, zweites konto, anderes konto, gemeinsam nutzen, benutzer anlegen, benutzer hinzufügen, benutzer entfernen, kinder, verwalter, administrator, admin -->
 
 Es ist immer eine Person angemeldet, und jede hat ihr Eigenes: Dateien, App-Daten, Einstellungen, Benachrichtigungen, Kontakte, Termine und was sie Apps erlaubt hat. Die anderen sehen davon nichts, auch ein Verwalter nicht. Gemeinsam sind die installierten Apps, WLAN, Drucker und der Verbund.
 
@@ -238,7 +238,7 @@ Jede App und jeder Katalog ist signiert; was nicht stimmt oder widerrufen ist, w
 ## app-browser · Browser
 <!-- such: browser, internet, webseite, surfen, tab, tabs, privat, inkognito browser, download, herunterladen, suchmaschine, verlauf, lesezeichen -->
 
-Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Neu laden und Stopp sind in der Leiste. Strg+T öffnet einen Tab, Strg+W schließt ihn, Strg+Tab wechselt; Mittelklick schließt einen Tab.
+Tippe eine Adresse oder einen Suchbegriff ins Adressfeld. Zurück, Vorwärts, Neu laden und Stopp sind in der Leiste. In einem schmalen Fenster und am Handy steht dort nur Zurück; alles andere ist im Menü daneben (drei Punkte). Strg+T öffnet einen Tab, Strg+W schließt ihn, Strg+Tab wechselt; Mittelklick schließt einen Tab. Haben nicht alle Tabs Platz, zeigt der Pfeil neben ihnen die ganze Liste.
 
 - Privater Modus: nichts wird im Verlauf gespeichert; erteilte Rechte gelten nur bis zum Schließen.
 - Das Schild-Symbol zeigt Schutz und Rechte der Seite. Will eine Seite Kamera, Mikrofon oder Standort, fragt das System in seinem eigenen Fenster.
@@ -419,7 +419,7 @@ Bekannte Grenze: Ein ausgeworfenes Laufwerk lässt sich in der App nicht wieder 
 
 Aufgaben zeigt, was auf dem Rechner läuft und wie stark er ausgelastet ist.
 
-Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Administrator-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
+Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Verwalter-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
 
 > Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
 
@@ -657,7 +657,7 @@ Die App läuft wie jede andere in ihrer eigenen Zelle, ohne Netz; ihre Einträge
 
 In der laufenden App liest „Tabelle einlesen“ eine Tabelle ein, die du auswählst (xlsx, ods oder csv): Die Spalten erkennt sie an ihren Namen, was es schon gibt, bleibt, und vor dem Übernehmen siehst du, wie viele Einträge neu sind und welche Zeilen nicht passen. „Mit der Kamera scannen“ liest einen Strich- oder QR-Code; beim ersten Mal fragt das System, ob die App die Kamera benutzen darf. Gibt es den Code schon, steht sein Eintrag da, sonst ein neuer mit diesem Code.
 
-Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket trägt den Schlüssel dieses Geräts: Hier installiert es, sobald ein Administrator es bestätigt; andere Geräte nehmen es nicht an. Einen Code kannst du auch eintippen.
+Bekannte Grenze: Geprüft ist das unter Linux (Vorlagen, Erweitern, Bauen, Fenster der App, Tabelle einlesen, Code scannen mit einer nachgestellten Kamera); am Gerät ist es noch nicht gelaufen. Das Paket trägt den Schlüssel dieses Geräts: Hier installiert es, sobald ein Verwalter es bestätigt; andere Geräte nehmen es nicht an. Einen Code kannst du auch eintippen.
 
 ## foreign · Apps aus anderen Systemen
 <!-- such: linux app, deb, ubuntu paket, windows programm, exe, msi, android app, apk, fremde app, wine -->

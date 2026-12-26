@@ -26,8 +26,8 @@ use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_phone::port::{CallPort, PortError, Request};
 use ultar_phone::{
-    BusContacts, BusPort, ContactsError, ContactsPort, Look, PhoneApp, PhoneWindow, QueuedHost,
-    Step,
+    picture, BusContacts, BusPort, ContactsError, ContactsPort, Look, PhoneApp, PhoneWindow,
+    QueuedHost, Step,
 };
 use ultar_surface::client::Client;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -298,6 +298,11 @@ fn from_bus(window: &mut PhoneWindow<Port>, rx: &Receiver<FromBus>) -> bool {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads the pictures of a call, without rights
+    if picture::HELPER.is_helper() {
+        return picture::serve();
+    }
+    picture::HELPER.here();
     let Some(o) = parse(std::env::args().skip(1)) else {
         eprintln!(
             "usage: ultar-phone [--compositor PATH] [--bus PATH] [--lang ar|en|de] [--light]"

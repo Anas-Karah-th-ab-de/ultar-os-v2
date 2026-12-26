@@ -17,10 +17,12 @@ use ultar_bus::messages::sysdialog::{
     ActionSubject, AskConsent, AskOwner, AskPermission, AuthResult, Authenticate,
     AuthenticateReply, Decision, ANSWER_WITHIN_MS, MAX_QUEUED,
 };
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::volumes_crypt::AskDrivePassword;
 
 mod bt;
 mod drive;
+pub mod named;
 pub mod offer;
 mod share;
 pub mod shown;
@@ -153,6 +155,9 @@ pub struct Dialogs {
     pub held: Option<Held>,
     /// Why the new password of a drive was not taken, and how often.
     pub drive_problem: Option<(DriveProblem, u32)>,
+    /// What the drive service told of the drives last ([`Dialogs::drives_are`]); empty before
+    /// its first word.
+    pub drives: VolumesState,
     /// When a question left the screen last.
     pub gone_ms: Option<u64>,
 }

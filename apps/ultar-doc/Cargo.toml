@@ -32,6 +32,8 @@ ultar-spelling = { path = "../ultar-spelling" }
 unicode-bidi = "0.3"
 # Where a line may end (UAX #14), as the text engine.
 unicode-linebreak = "0.1"
+# The pictures of a document are read in a process apart (src/picture.rs).
+ultar-apart = { path = "../../system/core/ultar-apart" }
 # PNG pictures of a document (also used by ultar-office; already in the lock file).
 png = "0.17"
 # JPEG pictures of a document (the JPEG decoder of the other apps, pure Rust; already in the lock file).
@@ -40,6 +42,7 @@ zune-jpeg = "0.5"
 miniz_oxide = "0.9"
 
 [dev-dependencies]
+ultar-apart = { path = "../../system/core/ultar-apart", features = ["testkit"] }
 spellbook = "=0.4.2"
 # makes the photo of the picture test (already in the lock file)
 jpeg-encoder = "0.6"

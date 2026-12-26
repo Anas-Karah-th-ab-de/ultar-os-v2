@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Ultar OS additions to the Android Translation Layer (ATL).
+"""Ultar OS additions to the Android Translation Layer (ATL) and its runtime (ART).
 
-    apply.py ATL_SOURCE_DIR
+    apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
-notifications and the name in the window's title in at seven places, each found by the line
-it follows. A place that is not found is an error: a new ATL version is then looked at by a
+notifications, the name in the window's title and the language of the texts in at ten places,
+each found by the line it follows; the programs of ATL and ART ask for room below 2 GiB first
+of all (ROOM). A place that is not found is an error: a new version is then looked at by a
 person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
 and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
 its place) are wired in only where ATL has exactly the place and the classes they need
 (BRIDGES); otherwise that bridge is left out and named on the output ("NOT WIRED") – the
-system then keeps answering the app as before. The places of the position and the camera
-were read in the pinned ATL sources (02.12.2026, commit b87f0455); check.py applies this
-file to a stand-in tree with the same places and compiles the result. Compiled against
-the real ATL they have not been yet: the first build has to be read by a person.
+system then keeps answering the app as before. check.py applies this file to a stand-in
+tree with the same places and compiles the result; built against the pinned ATL (commit
+b87f0455) all three are wired in (26.12.2026).
 See docs/archiv/integration/ultar-foreign.md, "Android permissions" and "Camera, location,
 contacts".
 """
@@ -142,6 +142,19 @@ def bridges(api, here):
     return wired, left, extra
 
 
+# Where a program of ATL or ART begins, before its first thread. ART keeps its code and its heap
+# below 2 GiB. A machine with less than 4 GiB of memory has 252 MiB there open to every program, too
+# little for both; who insists on an address in the rest gets it in a view of its own (kernel,
+# vmplace.rs `own_view_first`). Everywhere else this changes nothing.
+def room(pointer):
+    return [
+        "\t// Ultar OS: room below 2 GiB (tools/foreign/android-ultar/apply.py, android.atl.UltarSystem)",
+        "\tvoid *ultar_room = mmap(%s, 4096, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | 0x100000 /* MAP_FIXED_NOREPLACE */, -1, 0);" % pointer,
+        "\tif (ultar_room != MAP_FAILED)",
+        "\t\tmunmap(ultar_room, 4096);",
+    ]
+
+
 def title(api):
     """A window that the app gave no title carries the app's name, not its package's (OFFEN-PLAN
     2.23): from the moment it appears (main.c), and when the activity starts (Window). ATL took
@@ -164,13 +177,46 @@ def title(api):
             "\t\t\tgtk_window_set_title(GTK_WINDOW(window), _CSTRING(app_name));",
             "\t}",
         ], False),
+        ("#include <dlfcn.h>", ["#include <sys/mman.h>"], False),
+        ("\tpregrow_stack();", room("(void *)0x10000000"), False),
+    ])
+
+
+def language(api):
+    """An app's texts are those of the device's language, which ART has from the start program
+    (user.locale). ATL began every configuration with English, and its native half dropped the
+    language it was given: every app spoke English."""
+    edit(api / "android" / "content" / "res" / "Configuration.java", [
+        ("\t\tmcc = mnc = 0;", ["\t\tlocale = Locale.getDefault(); // Ultar OS: the device's (android.atl.UltarSystem)"], True),
+    ])
+    edit(api.parent / "api-impl-jni" / "android_content_res_AssetManager.c", [
+        ("jint screenLayout, jint uiMode, jint majorVersion)", [
+            "{",
+            "\t// Ultar OS: \"de-DE\" or \"ar\" as Resources.java writes it (android.atl.UltarSystem); any other form: no language",
+            "\tchar language[2] = {0}, country[2] = {0};",
+            "\tconst char *name = locale ? (*env)->GetStringUTFChars(env, locale, NULL) : NULL;",
+            "\tsize_t length = name ? strlen(name) : 0;",
+            "\tif (length == 2 || (length > 2 && name[2] == '-'))",
+            "\t\tmemcpy(language, name, 2);",
+            "\tif (language[0] && length == 5)",
+            "\t\tmemcpy(country, name + 3, 2);",
+            "\tif (name)",
+            "\t\t(*env)->ReleaseStringUTFChars(env, locale, name);",
+        ], True),
+        ("\t\t.mnc = mnc,", [
+            "\t\t.language = {language[0], language[1]},",
+            "\t\t.country = {country[0], country[1]},",
+        ], False),
     ])
 
 
 def main():
-    if len(sys.argv) != 2:
-        fail("usage: apply.py ATL_SOURCE_DIR")
+    if len(sys.argv) != 3:
+        fail("usage: apply.py ATL_SOURCE_DIR ART_SOURCE_DIR")
     api = pathlib.Path(sys.argv[1]) / "src" / "api-impl"
+    dalvikvm = pathlib.Path(sys.argv[2]) / "art" / "dalvikvm" / "dalvikvm.cc"
+    if not dalvikvm.is_file():
+        fail("no ART source tree at " + sys.argv[2])
     here = pathlib.Path(__file__).resolve().parent
     if not (api / "android" / "atl").is_dir():
         fail("no ATL source tree at " + sys.argv[1])
@@ -221,6 +267,11 @@ def main():
         ], False),
     ])
     title(api)
+    language(api)
+    edit(dalvikvm, [
+        ("#include <signal.h>", ["#include <sys/mman.h>"], False),
+        ("int main(int argc, char** argv) {", room("reinterpret_cast<void*>(0x10000000)"), False),
+    ])
     print("android-ultar: applied; bridges wired: " + (", ".join(wired) or "none"))
     for name in left:
         print("android-ultar: NOT WIRED: " + name)

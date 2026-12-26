@@ -179,6 +179,13 @@ pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, (m, no_exec): (&M
         if no_exec {
             (va..at).step_by(4096).for_each(|a| p.space().mark_noexec_file(a));
         }
+        // the right to write was for the copying alone (until 25.12.2026 the program kept it)
+        if prot & PROT_WRITE == 0 {
+            if !p.space().relabel(va, len, false, prot & PROT_EXEC != 0) {
+                return -ENOMEM;
+            }
+            (va..at).step_by(4096).for_each(|a| p.space().protect(a, false, prot & PROT_EXEC != 0));
+        }
         va as i64
     })
     .unwrap_or(-ENOMEM)
@@ -221,7 +228,7 @@ pub fn mremap(old: u64, old_len: u64, new_len: u64, flags: u64, new_addr: u64) -
     if old & 0xfff != 0 || flags & !(MREMAP_MAYMOVE | MREMAP_FIXED) != 0 || new_len == 0 || new_len > 1 << 34 || old_len > 1 << 34 {
         return -EINVAL;
     }
-    if old < crate::paging::USER_LOW || old + old_len > USER_TOP || flags & MREMAP_FIXED != 0 && flags & MREMAP_MAYMOVE == 0 {
+    if crate::syscall::below_all(old) || old + old_len > USER_TOP || flags & MREMAP_FIXED != 0 && flags & MREMAP_MAYMOVE == 0 {
         return -EINVAL;
     }
     crate::syscall::with(|p| {

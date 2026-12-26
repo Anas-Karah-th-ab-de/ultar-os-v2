@@ -1,6 +1,6 @@
 # Oberfläche
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler und Gestalter von Oberflächen
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler und Gestalter von Oberflächen
 
 ## Zweck
 
@@ -56,6 +56,9 @@ nachahmen, bedienen oder mitlesen.
   Arbeit), wartet sie damit, solange die Person etwas hält oder ein Menü offen ist (`Ui::is_busy`, `Rebuild` in `ultar-ui`; ein Druck
   hält höchstens 5 s auf). Balken, Bilder und Ton laufen weiter. Kann die Seite trotzdem wechseln, nennt ein Knopf seine Sache beim
   Namen, nie ihren Platz in der Liste. `static_checks.py` (Teil `hold`) meldet eine App, die nicht wartet.
+- Öffnet sich ein Fenster unter dem ruhenden Zeiger, erfährt es vom Zeiger vor dem Knopf (`State::meet_pointer`, seit 26.12.2026). Davor
+  ging der erste Klick verloren, wenn die Maus sich nicht bewegt hatte: GTK und Android-Apps verwerfen einen Knopf an einer Fläche, die der
+  Zeiger nie betreten hat (`ultar-compositor/tests/input_routing.rs`).
 - Menüs der Hülle (Beenden, Auswerfen, Papierkorb) folgen ihrer Sache, wenn sich die Liste ändert, und schließen mit ihr. Verlässt eine
   Systemfrage den Bildschirm, nimmt die nächste 500 ms lang keinen Klick an: ein Doppelklick beantwortet nur eine Frage.
 - Geht eine Zeile mit „Auswerfen“ oder „Vergessen“ weg, rückt die nächste unter den Zeiger. Darum behalten die Zeilen ihre Reihenfolge,
@@ -64,6 +67,8 @@ nachahmen, bedienen oder mitlesen.
 - Findet eine Suche etwas, während die Maus über der Seite steht, bleibt unter ihr, was dort steht (Einstellungen › WLAN, `app/places.rs`):
   Die Seite rollt um das, was darüber dazukam, und behält unten so viel Platz, wie vorher frei war. Tippt ein Finger, zählt 500 ms lang nur,
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
+- In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
+  schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
@@ -112,7 +117,7 @@ seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Lin
   des Arbeitsbereichs; das gewählte füllt sie, Escape lässt sie frei. Aus: `windows.snap_suggest`.
 
 Geprüft am 25.12.2026 unter Linux (`ultar-compositor/tests/{clipboard_history,window_menu,beside}.rs`,
-`ultar-desktop/tests/{e2e_clips,beside}.rs`) und in QEMU/KVM (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
+`ultar-desktop/tests/{e2e_clips,beside}.rs`), in QEMU/KVM (Tor „APPS-FUNKTION (huelle)“) und am Gerät (`ablaeufe/ober.txt`, 25.12.2026).
 
 ## Bildschirmleser und Sprachausgabe
 
@@ -157,22 +162,22 @@ baut eine eigene:
 | allein im Fenster | `Label::name` |
 | in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
 | in einer Mitteilung über den Bus | `TextArg::name` |
-| Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen |
+| Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen; woher er kommt: [Laufwerke](laufwerke.md) |
 
 So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien, Datenträger, Einstellungen, Mitteilungen, Systemdialogen
 (Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle; der Helfer nennt Laufwerke
 und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren
 Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
+Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so in der Liste und beim Umbenennen (`ablaeufe/dateien.txt`).
 
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät; dort muss jemand hinhören | OFFEN-PLAN 1.5, 1.9 |
-| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü liefen in QEMU/KVM, der Verlauf und das Menü auch mit dem Gerätepaket; am Gerät offen | OFFEN-PLAN 11.12, 11.14 |
+| Den Bildschirmleser hat am Gerät noch niemand gehört; gemessen ist, dass er spricht und danach schweigt (25.12.2026) | – |
+| Mehrere Bildschirme und die Mitteilung nach dem Absturz einer App liefen nur in QEMU/KVM; am Gerät offen | OFFEN-PLAN 11.12 |
 | Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
-| Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen
 

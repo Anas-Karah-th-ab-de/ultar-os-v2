@@ -3,11 +3,13 @@
 //! two pieces of memory for each name in it: unpacking 15 651 files took 921 s in the kernel.
 
 use crate::asked::asked;
+use crate::driver::READ;
 use crate::writer_tests::{e2fsck, mkfs, on_disk, scratch, ONE};
 use crate::Ext4;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering::Relaxed;
 
 /// Names in the folder `viele`.
 const MANY: usize = 5000;
@@ -114,4 +116,46 @@ fn a_name_in_a_large_folder_costs_no_list() {
 #[test]
 fn a_name_in_a_large_indexed_folder_costs_no_list() {
     a_name_is_found_for_little("finden-index", true);
+}
+
+/// Sectors the disk gave for `change`.
+fn read_for(change: impl FnOnce()) -> u64 {
+    let before = READ.load(Relaxed);
+    change();
+    READ.load(Relaxed) - before
+}
+
+/// A change reads the one block of the folder it needs from the disk, not all of them: beside
+/// 10 000 names a new file took 8 ms and a new name for it 4 (25.12.2026).
+#[test]
+fn a_change_reads_little_of_a_large_folder() {
+    const NAMES: usize = 6000;
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("ordner-aendern");
+    let many = dir.join("src").join("viele");
+    std::fs::create_dir_all(&many).unwrap();
+    for i in 0..NAMES {
+        std::fs::write(many.join(huge_name(i)), "").unwrap();
+    }
+    let opts = ["-b", "4096", "-N", "8000"];
+    let img = mkfs(&dir, &opts, "32M", Some(&dir.join("src")));
+    on_disk(&img, |fs| {
+        let at = |i: usize| format!("viele/{}", huge_name(i));
+        let folder = fs.lookup("viele").unwrap().1;
+        // the last one: for it and for its place every block before it is looked at
+        let last = fs.entries(&folder).unwrap().pop().unwrap().0;
+        assert!(fs.lookup(&at(NAMES)).is_none());
+        let costs = [
+            read_for(|| fs.unlink(&format!("viele/{last}")).unwrap()),
+            read_for(|| fs.write_file(&at(NAMES), b"x").unwrap()),
+            read_for(|| fs.rename_file(&at(NAMES), &at(NAMES + 1)).unwrap().unwrap()),
+        ];
+        let whole = folder.size / 512;
+        let little = costs.iter().all(|c| c * 4 < whole);
+        assert!(little, "{costs:?} sectors, the folder has {whole}");
+        as_the_list_says(fs, "viele", NAMES);
+        assert!(fs.lookup(&at(NAMES + 1)).is_some() && fs.lookup(&at(NAMES)).is_none());
+    });
+    e2fsck(&img, &["-fn"]);
+    let _ = std::fs::remove_dir_all(dir);
 }

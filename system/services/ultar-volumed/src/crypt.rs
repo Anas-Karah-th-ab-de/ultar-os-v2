@@ -9,6 +9,7 @@ use std::os::unix::fs::FileExt;
 use std::path::Path;
 use ultar_hal::HalError;
 use ultar_hal_linux::block::Drives;
+use ultar_hal_linux::label;
 use ultar_luks::{Error as LuksError, Key, Params, Sectors, DATA_OFFSET, SECTOR};
 
 /// Most memory the key derivation of a drive may take: the service's group ends at 1100 MiB
@@ -52,8 +53,8 @@ fn free_memory(root: &Path) -> u64 {
 }
 
 /// Opens the encrypted partition `name` with `password`: the header is read through the raw
-/// node, the kernel gets the key and mounts the files.
-pub fn unlock(drives: &Drives, name: &str, password: &str) -> Result<(), UnlockError> {
+/// node, the kernel gets the key and mounts the files. The label of the file system in it.
+pub fn unlock(drives: &Drives, name: &str, password: &str) -> Result<String, UnlockError> {
     let volume = {
         let node = File::open(drives.encrypted_node(name)).map_err(|_| UnlockError::Gone)?;
         let mut read =
@@ -68,19 +69,45 @@ pub fn unlock(drives: &Drives, name: &str, password: &str) -> Result<(), UnlockE
     hand_over(drives, name, (volume.offset, volume.block), &volume.key)
 }
 
-/// Gives the kernel the key of the encrypted partition `name`.
+/// Gives the kernel the key of the encrypted partition `name`. The label of the file system in it
+/// is read before (empty: it has none): without the key its node shows encrypted bytes only.
 fn hand_over(
     drives: &Drives,
     name: &str,
     place: (u64, u32),
     key: &[u8],
-) -> Result<(), UnlockError> {
+) -> Result<String, UnlockError> {
+    let node = File::open(drives.encrypted_node(name));
+    let label = node.map(|node| label_in(&node, place, key));
     match drives.open_encrypted(name, place, key) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(label.unwrap_or_default()),
         Err(HalError::NotFound) => Err(UnlockError::NoFiles),
         Err(HalError::Io(_)) => Err(UnlockError::Unsupported),
         Err(_) => Err(UnlockError::Gone),
     }
+}
+
+/// The label of the file system in the volume whose data begins at byte `offset` of `node`,
+/// encrypted with `key` in blocks of `block` bytes.
+pub(crate) fn label_in(node: &File, (offset, block): (u64, u32), key: &[u8]) -> String {
+    let size = u64::from(block);
+    let Some(sectors) = Sectors::of(key) else {
+        return String::new();
+    };
+    let found = label::of(&mut |at, buf| {
+        // only whole blocks can be decrypted
+        let start = at / size * size;
+        let skip = (at - start) as usize;
+        let mut whole = vec![0; (skip + buf.len()).next_multiple_of(block as usize)];
+        let from = offset.checked_add(start);
+        let read = from.is_some_and(|from| node.read_exact_at(&mut whole, from).is_ok());
+        if read {
+            sectors.decrypt_blocks(start / SECTOR, size, &mut whole);
+            buf.copy_from_slice(&whole[skip..skip + buf.len()]);
+        }
+        read
+    });
+    found.map(|(_, label)| label).unwrap_or_default()
 }
 
 /// A new encrypted volume on a drive: what is written goes to the drive encrypted.
@@ -260,8 +287,9 @@ pub fn destroy_at(drive: &mut File, start: u64, size: u64) -> IoResult<()> {
     Ok(())
 }
 
-/// Opens the volume that was just made on the drive behind the place `name` with its key.
-pub fn open_new(drives: &Drives, name: &str, key: &Key) -> Result<(), UnlockError> {
+/// Opens the volume that was just made on the drive behind the place `name` with its key; the
+/// label of the file system in it.
+pub fn open_new(drives: &Drives, name: &str, key: &Key) -> Result<String, UnlockError> {
     // (it finds the new header and notes that it waits for its key)
     let _ = drives.mount_by_kernel(name);
     hand_over(drives, name, (DATA_OFFSET, SECTOR as u32), &key[..])

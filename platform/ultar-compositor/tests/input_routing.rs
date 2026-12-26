@@ -123,6 +123,46 @@ fn clicks_focus_and_route_with_local_coordinates() {
     );
 }
 
+/// A window opens under the resting pointer: it hears of the pointer before the button and the
+/// wheel, and the one below that the pointer is gone.
+#[test]
+fn a_press_without_a_move_comes_after_the_enter() {
+    let mut comp = compositor(test_config(), &[(1280, 800)]);
+    let mut a = Peer::hello(&mut comp);
+    let mut b = Peer::hello(&mut comp);
+    a.window(&mut comp, 1, 0xff0000);
+    let c = comp.state.windows[0].content();
+    let (x, y) = (f64::from(c.x + c.w / 2), f64::from(c.y + c.h / 2));
+    move_to(&mut comp, x, y);
+    person_asks(&mut comp);
+    b.window(&mut comp, 1, 0x0000ff);
+    let key_b = comp.state.windows[1].key;
+    assert_eq!(comp.state.hit_test(x, y).map(|h| h.0), Some(key_b));
+    a.pump(&mut comp);
+    b.pump(&mut comp);
+    a.take();
+    b.take();
+    for pressed in [true, false] {
+        let button = PointerButton::Primary;
+        comp.inject(&[ev(InputEventKind::PointerButton { button, pressed })]);
+    }
+    a.read();
+    b.read();
+    let told = b.take();
+    let at = |wanted: fn(&Event) -> bool| told.iter().position(wanted);
+    let enter = at(|e| matches!(e, Event::PointerEnter { .. }));
+    let press = at(|e| matches!(e, Event::PointerButton { pressed: true, .. }));
+    assert!(enter.is_some() && enter < press, "{told:?}");
+    let enters = told
+        .iter()
+        .filter(|e| matches!(e, Event::PointerEnter { .. }));
+    assert_eq!(enters.count(), 1, "{told:?}");
+    assert!(a
+        .take()
+        .iter()
+        .any(|e| matches!(e, Event::PointerLeave { .. })));
+}
+
 #[test]
 fn keys_go_to_the_focused_client_only() {
     let (mut comp, mut a, mut b) = two_windows();

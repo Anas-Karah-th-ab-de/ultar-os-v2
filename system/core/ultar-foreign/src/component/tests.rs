@@ -283,18 +283,79 @@ fn a_named_component_is_the_one_taken_and_an_unknown_signer_never_is() {
         room: "/nonexistent/room".into(),
     };
     // unnamed: the first of the newest (as before)
-    let any = newest(&ctx, &inbox).unwrap();
+    let any = newest(&ctx, &inbox).unwrap().unwrap();
     assert_eq!(any.uap, downloads.join(format!("{plain}.uap")));
     // named: exactly that one, with what its signed manifest says
-    let named = newest_named(&ctx, &inbox, &format!("{wine}.uap")).unwrap();
-    assert_eq!(named.uap, downloads.join(format!("{wine}.uap")));
-    assert!(choose::has_windows(&named.manifest.component));
-    assert_eq!(named.signer, "km-code-craft");
+    let named = |package: &str| newest_named(&ctx, &inbox, package).unwrap();
+    let taken = named(&format!("{wine}.uap")).unwrap();
+    assert_eq!(taken.uap, downloads.join(format!("{wine}.uap")));
+    assert!(choose::has_windows(&taken.manifest.component));
+    assert_eq!(taken.signer, "km-code-craft");
     // naming a file does not make it trusted, and a name that is not there finds nothing
-    assert!(newest_named(&ctx, &inbox, &format!("{forged}.uap")).is_none());
-    assert!(newest_named(&ctx, &inbox, "foreign.linux-runtime-9-amd64.uap").is_none());
+    assert!(named(&format!("{forged}.uap")).is_none());
+    assert!(named("foreign.linux-runtime-9-amd64.uap").is_none());
     // nothing is left in the inbox
     assert_eq!(std::fs::read_dir(&inbox).unwrap().count(), 0);
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn a_damaged_archive_and_a_place_that_takes_no_files_are_different_faults() {
+    let work = std::env::temp_dir().join(format!("ultar-foreign-fault-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(work.join("into")).unwrap();
+    let archive = work.join("a.tar.gz");
+    write_test_archive(&archive);
+    // the kernel takes no new entry there, whoever asks
+    let refused = unpack(&archive, Path::new("/sys"), false).unwrap_err();
+    assert!(
+        matches!(refused.cause, Cause::Device(n) if n != 0),
+        "{refused}"
+    );
+    let mut bytes = std::fs::read(&archive).unwrap();
+    let mid = bytes.len() / 2;
+    bytes.truncate(mid);
+    std::fs::write(&archive, &bytes).unwrap();
+    let torn = unpack(&archive, &work.join("into"), false).unwrap_err();
+    assert_eq!(torn.cause, Cause::Source, "{torn}");
+    let missing = unpack(&work.join("none"), &work.join("into"), false).unwrap_err();
+    assert_eq!(missing.cause, Cause::Cell, "{missing}");
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
+fn emptying_goes_on_past_an_entry_that_refuses() {
+    let work = std::env::temp_dir().join(format!("ultar-foreign-empty-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    for d in ["a/deep/er", "b/bad", "c"] {
+        std::fs::create_dir_all(work.join(d)).unwrap();
+    }
+    for f in ["a/deep/er/1", "b/bad/2", "b/3", "c/4", "5"] {
+        std::fs::write(work.join(f), b"x").unwrap();
+    }
+    std::os::unix::fs::symlink("/etc", work.join("c/etc")).unwrap();
+    // a disk that does not let go of two entries
+    let refusing = |at: &Path, is_dir: bool| {
+        if at.ends_with("b/bad/2") || at.ends_with("c/4") {
+            Err(std::io::Error::from_raw_os_error(5))
+        } else if is_dir {
+            std::fs::remove_dir(at)
+        } else {
+            std::fs::remove_file(at)
+        }
+    };
+    let fault = archive::empty_with(&work, &refusing).unwrap_err();
+    assert_eq!(fault.cause, Cause::Device(5));
+    assert!(fault.said.starts_with("2 entries"), "{fault}");
+    let left: Vec<bool> = ["a", "b/3", "c/etc", "5", "b/bad/2", "c/4"]
+        .iter()
+        .map(|p| work.join(p).exists())
+        .collect();
+    assert_eq!(left, [false, false, false, false, true, true]);
+    // the next try takes the rest
+    assert_eq!(empty(&work), Ok(()));
+    assert_eq!(std::fs::read_dir(&work).unwrap().count(), 0);
+    assert!(Path::new("/etc").is_dir());
     let _ = std::fs::remove_dir_all(&work);
 }
 
@@ -307,7 +368,7 @@ fn a_copy_in_the_inbox_is_readable_by_the_cell_whatever_the_umask() {
     std::fs::write(work.join("src"), b"archive").unwrap();
     let old = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
     let mut from = std::fs::File::open(work.join("src")).unwrap();
-    let copied = copy_limited(&mut from, &work.join("copy"), 100);
+    let copied = copy::limited(&mut from, &work.join("copy"), 100);
     rustix::process::umask(old);
     assert_eq!(copied.unwrap(), 7);
     let mode = std::fs::metadata(work.join("copy"))

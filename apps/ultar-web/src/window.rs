@@ -427,18 +427,15 @@ impl Surface {
     }
 }
 
-/// An error of the engine host (gone, out of protocol, its socket broken) does not end the
-/// window: the browser says so once and stays ([`Browser::engine_lost`]); every other error ends it.
+/// What goes wrong in the browser does not end its window ([`Browser::goes_on`]); an error of the
+/// connection to the compositor does.
 fn survive<E: WebEngine>(
     browser: &mut Browser<E>,
     r: Result<(), WindowError>,
 ) -> Result<(), WindowError> {
-    use crate::engine::EngineError;
     match r {
-        Err(WindowError::App(AppError::Engine(
-            EngineError::Disconnected | EngineError::Io(_) | EngineError::Protocol(_),
-        ))) => {
-            browser.engine_lost();
+        Err(WindowError::App(error)) => {
+            browser.goes_on(&error);
             Ok(())
         }
         other => other,
@@ -489,7 +486,8 @@ pub fn run<E: WebEngine>(
             survive(browser, r)?;
         }
         s.tick(browser)?;
-        s.clipboard(browser)?;
+        let r = s.clipboard(browser);
+        survive(browser, r)?;
         s.announce(browser)?;
         s.keep_awake(browser.film())?;
         let surface = s.window.surface();

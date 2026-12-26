@@ -19,13 +19,13 @@
 //   grossdatei warten <dir>   two threads on two processors: the one that is not on the first stores 48 MiB with one
 //                             fsync, the other one raises an exception there and waits on its processor until the fsync is
 //                             over (panik-test.sh, a slow disk): "GROSSDATEI: SPEICHERT" as it begins, "GROSSDATEI:
-//                             GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait
+//                             GEWARTET <seconds>" at the end, or FEHLER when the other one did not wait or was off its processor
 //   grossdatei aufrufen <dir> the same, and the other one makes a system call: it waits, too, but its processor is free for
-//                             other programs meanwhile (nebenher.sh)
+//                             other programs meanwhile (nebenher.sh), or FEHLER
 //   grossdatei rechnen <dir>  the same with 12 MiB, and the other one only computes: it does not wait. "GROSSDATEI: GERECHNET
 //                             <percent>" of its speed before, or FEHLER below 50
 //   grossdatei sperre <dir>   the same with two programs and 24 MiB: the other one asks for the size of a file all the time and
-//                             waits there for the lock of the file systems (nebenher.sh), QUESTION_MS each time at most; also
+//                             waits there for the lock of the file systems, how long says GEWARTET (nebenher.sh judges it); also
 //                             "GROSSDATEI: PAUSE <ms>", the longest time in which nobody read the keyboard, the pointer and
 //                             the network
 //   grossdatei knapp <dir>    memory is short while <dir>/gross is in memory: its pages go first, nobody is
@@ -40,6 +40,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -51,7 +52,6 @@
 #include <sys/vfs.h>
 #include <sys/wait.h>
 #include <time.h>
-#include <ucontext.h>
 #include <unistd.h>
 
 #define MB (1 << 20)
@@ -539,11 +539,12 @@ static long number_in(const char *path, const char *key) {
   char *at = strstr(text, key);
   return at ? strtol(at + strlen(key), 0, 10) : -1;
 }
-static long ms_now(void) {
+static long ms_of(clockid_t clock) {
   struct timespec t;
-  clock_gettime(CLOCK_MONOTONIC, &t);
+  clock_gettime(clock, &t);
   return t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
+static long ms_now(void) { return ms_of(CLOCK_MONOTONIC); }
 // child in the group: reads `mb` MiB of the file, then uses `more` MiB of its own (0: all that is free but
 // 180 MiB), then reads the file again. Ended by the kernel if the file's pages did not go
 static int tight(const char *path, long mb, long more) {
@@ -678,11 +679,11 @@ static int do_private(const char *path) {
 static struct {
   volatile int at[2], taken;
   // rounds of each, ms the storing took (-1: not yet, -2: it failed), how far the other one got meanwhile (percent of its rounds
-  // before), ms it waited for an answer on the first processor in all, and anywhere for one, SETTLED_MS after the storing began
-  volatile long rounds[2], took, meanwhile, waited, longest, began;
+  // before), ms it waited for an answer on the first processor in all; the questions from SETTLED_MS after the storing began
+  // on: how many, ms for all of them, for the longest; ms the other one was on no processor
+  volatile long rounds[2], took, meanwhile, waited, asked, spent, longest, began, away;
 } *two;
 #define SETTLED_MS 3000 // the first pieces that go to a disk can be large: how slow it is shows then
-#define QUESTION_MS 300
 static int store_fd, other_does;
 static char asked[600];
 // the processor this thread is on right now (its APIC id; the first one has 0)
@@ -691,22 +692,27 @@ static int here(void) {
   __asm__ volatile("cpuid" : "+a"(a), "=b"(b), "+c"(c), "=d"(d));
   return b >> 24;
 }
-// behind the two bytes of the `ud2`
-static void go_on(int sig, siginfo_t *i, void *context) {
-  (void)sig, (void)i;
-  ((ucontext_t *)context)->uc_mcontext.gregs[REG_RIP] += 2;
+// out of the handler without `rt_sigreturn`: that is a system call, and a thread that waits with one gives its processor up
+// (until 26.12.2026 it did so in every second run, and nothing was held up)
+static __thread jmp_buf back;
+static void go_on(int sig) {
+  (void)sig;
+  _longjmp(back, 1);
 }
 static void one_round(int me) {
   two->at[me] = here(), two->rounds[me]++;
   if (other_does == 'a') syscall(SYS_getppid);
-  if (other_does == 'w') __asm__ volatile("ud2");
+  if (other_does == 'w' && !_setjmp(back)) __asm__ volatile("ud2");
   if (other_does != 's') return;
   struct stat s;
   long from = ms_now();
   stat(asked, &s);
   long ms = ms_now() - from;
   if (two->taken && two->at[me] == 0 && here() == 0) two->waited += ms;
-  if (two->began && from - two->began > SETTLED_MS && ms > two->longest) two->longest = ms;
+  if (two->began && two->took == -1 && from - two->began > SETTLED_MS) {
+    two->asked++, two->spent += ms;
+    if (ms > two->longest) two->longest = ms;
+  }
   if (two->taken && two->at[me]) usleep(1000); // (perhaps it goes on on the first processor)
 }
 // the longest time in which nobody read the keyboard, the pointer and the network since `from` (us): the kernel names it for each
@@ -728,7 +734,7 @@ static long longest_pause(long from, char *each, size_t room) {
   return most;
 }
 static void *one_of_two(void *which) {
-  long me = (long)which, other = 1 - me;
+  long me = (long)which, other = 1 - me, stores = 0, away = ms_now() - ms_of(CLOCK_THREAD_CPUTIME_ID);
   while (two->took == -1) {
     one_round(me);
     if (me == 0 && two->at[0] && two->at[1]) usleep(1000); // (neither is on the first processor: this one is given another)
@@ -737,7 +743,7 @@ static void *one_of_two(void *which) {
     while (ms_now() < from + 100) two->rounds[me]++;
     long rate = (two->rounds[other] - before) / (ms_now() - from);
     if (here() == 0 || two->at[other] != 0 || rate == 0 || __sync_lock_test_and_set(&two->taken, 1)) continue;
-    printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout);
+    printf("GROSSDATEI: SPEICHERT\n"), fflush(stdout), stores = 1;
     two->began = from = ms_now(), before = two->rounds[other];
     int ok = fsync(store_fd) == 0;
     char each[200];
@@ -746,10 +752,11 @@ static void *one_of_two(void *which) {
     if (other_does == 's') printf("GROSSDATEI: PAUSE %ld.%ld ms (us in je 10 s, die letzten zuerst:%s)\n", pause / 1000, pause / 100 % 10, each);
     two->took = ok ? ms : -2;
   }
+  if (!stores) two->away = ms_now() - ms_of(CLOCK_THREAD_CPUTIME_ID) - away;
   return 0;
 }
 static int do_wait(const char *path, int how) {
-  struct sigaction on = {.sa_sigaction = go_on, .sa_flags = SA_SIGINFO};
+  struct sigaction on = {.sa_handler = go_on, .sa_flags = SA_NODEFER};
   pthread_t t;
   pid_t c = 1;
   two = mmap(0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
@@ -765,13 +772,16 @@ static int do_wait(const char *path, int how) {
   one_of_two(0);
   how == 's' ? waitpid(c, 0, 0) : pthread_join(t, 0);
   // (between two pieces of the file the program that asks gets some answers)
-  int waited = how == 's' ? two->waited >= two->took / 2 && two->longest <= QUESTION_MS : two->meanwhile <= 5;
-  if (two->took < 0 || (how == 'r' ? two->meanwhile < 50 : !waited))
-    return printf("GROSSDATEI: FEHLER fsync %ld, the other one got on with %ld %% of its rounds, waited %ld ms on the first processor, "
-                  "%ld ms at most\n", two->took, two->meanwhile, two->waited, two->longest), 1;
+  long average = two->asked ? two->spent / two->asked : 0, half = two->took / 2;
+  // whoever waits with an exception keeps its processor, whoever waits with a system call does not
+  int wrong = how == 's' ? two->waited < half : how != 'r' && (two->meanwhile > 5 || (how == 'w') != (two->away < half));
+  if (two->took < 0 || wrong)
+    return printf("GROSSDATEI: FEHLER fsync %ld ms, the other one got on with %ld %% of its rounds, was on no processor for %ld ms, waited "
+                  "%ld ms on the first one, %ld ms on average, %ld ms at most\n", two->took, two->meanwhile, two->away, two->waited, average, two->longest), 1;
   if (how == 'r') printf("GROSSDATEI: GERECHNET %ld %%\n", two->meanwhile);
   else if (how == 's')
-    printf("GROSSDATEI: GEWARTET %ld s, zuletzt hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n", two->took / 1000, two->longest, two->waited);
+    printf("GROSSDATEI: GEWARTET %ld s, %ld Fragen, im Mittel %ld ms, hoechstens %ld ms, %ld ms auf dem ersten Prozessor\n",
+           two->took / 1000, two->asked, average, two->longest, two->waited);
   else printf("GROSSDATEI: GEWARTET %ld s\n", two->took / 1000);
   return 0;
 }

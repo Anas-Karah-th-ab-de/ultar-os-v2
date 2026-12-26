@@ -1,8 +1,10 @@
 //! The tools that keep and run flows ([`crate::flows`]).
 
 use crate::flows::{self, Consent, Flow, Store, Trigger};
-use crate::toolbox::{done, subject_of, BusTools};
+use crate::toolbox::{done, BusTools};
+use crate::toolbox_check::{flow_subject, Faulty};
 use crate::tools::{self, Call, Outcome};
+use crate::untrusted::confirm_reason;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::StepOutcome;
 
@@ -11,16 +13,12 @@ fn now() -> u64 {
     since.map_or(0, |d| d.as_secs())
 }
 
+/// The tool that keeps a flow; it asks by itself, once the flow was looked through.
+pub(crate) const SAVE: &str = "flow_save";
+
 /// One flow in a line for the model.
 pub(crate) fn line(flow: &Flow) -> String {
-    let steps: Vec<String> = flow
-        .steps
-        .iter()
-        .map(|s| {
-            let args: Vec<String> = s.args.iter().map(|(k, v)| format!("{k}={v}")).collect();
-            format!("{} {}", s.tool, args.join(" ")).trim().to_owned()
-        })
-        .collect();
+    let steps: Vec<String> = flow.steps.iter().map(flows::Step::line).collect();
     let when = flows::trigger_words(&flow.trigger);
     format!("{} ({when}): {}", flow.name, steps.join("; "))
 }
@@ -42,27 +40,39 @@ fn flow_of(call: &Call) -> Result<Flow, Outcome> {
         steps,
         consent: None,
         enabled: true,
+        shown: Vec::new(),
     })
 }
 
 impl BusTools<'_> {
-    /// `flow_save`: keeps the flow. One that starts by itself (any trigger but `manual`) is
-    /// kept only after the person agreed in the system dialog, which shows the name, the
-    /// trigger and every step verbatim (OFFEN-PLAN 5.10); the agreement is kept with the
-    /// flow and holds for exactly that trigger.
+    /// `flow_save`: keeps the flow when each of its steps can work ([`crate::toolbox_check`]); a
+    /// step that cannot is named with what would be right, and nobody was asked. A flow that
+    /// starts by itself (any trigger but `manual`) is kept only after the person agreed in the
+    /// system dialog, which says its name, when it runs and what every step does (OFFEN-PLAN
+    /// 5.10); the agreement is kept with the flow and holds for exactly that trigger.
     fn save_flow(&self, store: &Store, call: &Call) -> Outcome {
-        let mut flow = match flow_of(call) {
+        let flow = match flow_of(call) {
             Ok(flow) => flow,
             Err(refused) => return refused,
         };
         if let Some(why) = flows::fault(&flow) {
             return done(false, &why);
         }
-        if flow.trigger != Trigger::Manual {
-            let Some(tool) = tools::find("flow_save") else {
-                return done(false, "no such tool");
-            };
-            let action = subject_of(tool, call);
+        let mut flow = match self.checked(flow, true) {
+            Ok(flow) => flow,
+            Err(Faulty { step, why }) => {
+                let told = format!("nothing was kept: \"{}\" cannot work: {why}", step.line());
+                return done(false, &told);
+            }
+        };
+        let action = flow_subject(&flow);
+        if flow.trigger == Trigger::Manual {
+            // after data from outside, as for every change (P6.7)
+            let reason = tools::find(SAVE).and_then(|tool| confirm_reason(tool, call));
+            if let Some(Err(refused)) = reason.map(|reason| self.agreed(&action, reason)) {
+                return refused;
+            }
+        } else {
             let agreed = self
                 .confirmed_by_administrator(&action)
                 .is_some_and(|approval| approval.spend(&action));
@@ -108,6 +118,9 @@ impl BusTools<'_> {
                 Some(flow) => {
                     let report = flows::run(&flow, self, &self.limits);
                     store.ran(&flow.name, now());
+                    if report.ok {
+                        store.went_well(&flow.name);
+                    }
                     let told = format!(
                         "{} of {} steps done. {}",
                         report.done,
