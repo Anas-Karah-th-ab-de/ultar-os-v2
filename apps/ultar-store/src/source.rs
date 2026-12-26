@@ -157,11 +157,40 @@ impl CatalogSource for EmbeddedCatalogSource {
     }
 }
 
+/// What is known of the drive a source lies on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OnDrive {
+    /// What it is: `usb`, `card` or `disk`.
+    pub kind: &'static str,
+    /// Its label (data); empty when it has none.
+    pub label: String,
+    /// Its size in bytes; 0 when it is not known.
+    pub bytes: u64,
+}
+
+/// A drive nobody told of: a USB drive, that is what the page is about.
+impl Default for OnDrive {
+    fn default() -> Self {
+        Self {
+            kind: "usb",
+            label: String::new(),
+            bytes: 0,
+        }
+    }
+}
+
+impl OnDrive {
+    /// The name it is shown with, the same as everywhere.
+    pub fn called(&self, tr: &ultar_i18n::Translator) -> String {
+        ultar_i18n::units::drive_name(self.kind, &self.label, self.bytes, tr)
+    }
+}
+
 /// One source found on the machine for the "Offline sources" page.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundSource {
-    /// Volume or folder name.
-    pub name: String,
+    /// The drive it lies on. Its folder has the kernel's name (`usb0-2048`), which says nothing.
+    pub drive: OnDrive,
     /// Where to read it from.
     pub dir: PathBuf,
     /// Whether a catalogue signed by a trusted key is there (checked, not only found).
@@ -201,14 +230,14 @@ pub fn find_sources(media_dir: &Path, trusted: &Path) -> Vec<FoundSource> {
         if dir.join(CATALOG_FILE).is_file() {
             let loaded = FileCatalogSource::new(&dir, trusted).load();
             out.push(FoundSource {
-                name: entry.file_name().to_string_lossy().into_owned(),
+                drive: OnDrive::default(),
                 dir,
                 has_catalog: loaded.is_ok(),
                 refused: loaded.err(),
             });
         }
     }
-    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
     out
 }
 
@@ -301,7 +330,9 @@ mod tests {
         std::fs::write(trusted.join("probe.ed25519"), public).unwrap();
         let found = find_sources(&media, &trusted);
         assert_eq!(found.len(), 1);
-        assert_eq!(found[0].name, "USB");
+        assert_eq!(found[0].dir, stick);
+        // the folder is no name for a person: without the bus it is some USB drive
+        assert_eq!(found[0].drive, OnDrive::default());
         assert_eq!(found[0].refused, None);
         assert!(found[0].has_catalog);
         let files = package_files(&stick);

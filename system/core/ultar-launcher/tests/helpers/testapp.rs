@@ -67,9 +67,11 @@ fn info() {
     let _ = writeln!(stderr, "TESTAPP stderr line");
 }
 
-/// Waits to be stopped, at most half an hour: without root an app has no cell that ends with the
-/// test, and what a test left behind stayed for good.
+/// Waits to be stopped, at most half an hour. As root it ends with its cell. Without root there is
+/// none: the helper that started it ends with the launcher or with the thread that asked for the
+/// start, also when a test fails or is killed, and the app then ends with the helper.
 fn run() {
+    let _ = ultar_sys::cell::kill_with_parent();
     out("TESTAPP running");
     std::thread::sleep(Duration::from_secs(30 * 60));
 }

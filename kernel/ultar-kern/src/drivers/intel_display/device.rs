@@ -115,7 +115,9 @@ pub struct Device {
     pub pte_attrs: u64,
     /// GGTT entry of the scratch page (unused entries of the window point there).
     pub scratch: u64,
-    /// Aperture (BAR2): CPU address and size; GGTT addresses below the size are reachable through it.
+    /// Aperture (BAR2): CPU address and size; GGTT addresses below the size are reachable through it up to
+    /// graphics 12.6. (Since 12.70, display 14, it is a window onto the chip's own memory instead: a buffer in RAM is
+    /// not there, OFFEN-PLAN 4.5a. No device has shown a picture drawn that way yet.)
     pub aperture: Option<(u64, u64)>,
     /// Hot-plug change detection: connections, and Type-C ports going into or out of
     /// Thunderbolt mode (a dock's DisplayPort tunnel).

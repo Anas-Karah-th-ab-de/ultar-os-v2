@@ -66,7 +66,7 @@ pub fn place_key(name: &str) -> Option<&'static str> {
         "media-music" => "office-pick.place.music",
         "media-videos" => "office-pick.place.videos",
         "share" => "office-pick.place.share",
-        "removable" => "office-pick.place.removable",
+        crate::state::DRIVES => "office-pick.place.removable",
         _ => return None,
     })
 }
@@ -315,6 +315,10 @@ fn format(s: &mut State, index: usize) -> Vec<Effect> {
 fn listed(s: &mut State, result: Result<place::Listing, place::FsError>) -> Vec<Effect> {
     match result {
         Ok(mut l) => {
+            if s.lists_drives() {
+                // nothing of the person's is on a partition a computer only starts from
+                l.entries.retain(|e| !s.drives.starts_from(&e.name));
+            }
             arrange(&mut l.entries, s.sort);
             s.shown = Shown {
                 entries: l.entries,

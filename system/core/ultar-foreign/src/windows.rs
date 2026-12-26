@@ -11,12 +11,13 @@
 //! and Inno Setup without questions, any other installer with its own window) and starts the
 //! installed program. Nothing of the file runs anywhere else.
 
+use crate::copy;
 use crate::detect::{self, Opened};
+use crate::fault::Fault;
 use crate::jobs::{confirm, question, register_one, step, Ctx, Request};
 use crate::msi;
 use crate::pe::{self, Installer};
 use crate::state::{slug, AppRecord, State};
-use std::io::Read;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::{Failure, Source, Step};
@@ -188,26 +189,14 @@ pub fn setup_file_name(path: &Path, source: Source) -> String {
     }
 }
 
-/// Copies the opened file into a fresh `dir` (`0755`, the file `0644`: the app's user reads
-/// it through the read-only bind; only the service writes there).
-fn keep_installer(source: &mut std::fs::File, dir: &Path, name: &str) -> std::io::Result<()> {
+/// Copies the opened file into a fresh `dir`: the app's user reads it through the read-only bind,
+/// only the service writes there.
+fn keep_installer(source: &mut std::fs::File, dir: &Path, name: &str) -> Result<(), Fault> {
     use std::io::Seek;
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir)?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
-    source.seek(std::io::SeekFrom::Start(0))?;
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(dir.join(name))?;
-    // readable by the app's own user in its cell (the service's umask is strict)
-    out.set_permissions(std::fs::Permissions::from_mode(0o644))?;
-    let copied = std::io::copy(&mut source.take(detect::MAX_FILE + 1), &mut out)?;
-    if copied > detect::MAX_FILE {
-        return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
-    }
-    out.sync_all()
+    source
+        .seek(std::io::SeekFrom::Start(0))
+        .map_err(|e| Fault::reading(&e))?;
+    copy::into_fresh(source, dir, name)
 }
 
 /// Writes the program's icon (`<icons>/<id>.png`); empty when there is none.
@@ -291,10 +280,8 @@ pub fn install(
     step(client, req.job, Step::Install, 40, Vec::new());
     let file = setup_file_name(&path, described.source);
     let dir = ctx.layout.setup().join(&id);
-    if keep_installer(&mut opened.file, &dir, &file).is_err() {
-        let _ = std::fs::remove_dir_all(&dir);
-        return Err(Failure::Space);
-    }
+    keep_installer(&mut opened.file, &dir, &file)
+        .map_err(|fault| fault.report(&ctx.layout.root, "an installer was not kept"))?;
     let icon = keep_icon(&ctx.layout.icons(), &id, described.icon.as_deref());
     let mut app = record(id, &described, &file, &stem, icon);
     app.set_choices(&req.choices);

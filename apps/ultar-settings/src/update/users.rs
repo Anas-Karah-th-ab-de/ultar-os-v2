@@ -138,7 +138,7 @@ pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -
         .picker
         .read(&choice.uri, portrait::MAX_FILE)
         .and_then(|bytes| {
-            portrait::prepare(&bytes).map_err(|e| PortError::Refused(Text::key(e.key())))
+            portrait::read(&bytes).map_err(|e| PortError::Refused(Text::key(e.key())))
         })
         .and_then(|png| ports.system.user_picture(&name, png));
     Some(at_row(state, &name, result))

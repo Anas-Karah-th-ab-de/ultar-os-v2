@@ -64,8 +64,8 @@ fn problems_give_exit_code_one() {
 }
 
 #[test]
-fn a_german_text_that_says_sie_gives_exit_code_one() {
-    let dir = temp_dir("formal");
+fn a_german_word_the_system_does_not_use_gives_exit_code_one() {
+    let dir = temp_dir("wording");
     fs::write(dir.join("ar.ftl"), "a = اختر ملفاً\n").unwrap();
     fs::write(dir.join("de.ftl"), "a = Wählen Sie eine Datei\n").unwrap();
     let output = run(&[dir.to_str().unwrap()], "de");

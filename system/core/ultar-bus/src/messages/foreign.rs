@@ -333,6 +333,9 @@ pub enum Failure {
     Older,
     /// Something else; the log has the details.
     Internal,
+    /// The device could not write (its disk or file system refused, though there is room); the log
+    /// names the kernel's error.
+    NotWritten,
 }
 
 /// Topic `foreign.progress` – one step of a job.

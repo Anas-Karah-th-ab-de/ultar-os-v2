@@ -9,14 +9,15 @@
 //! guessed arguments, four questions, four failures).
 
 use crate::schema;
+use crate::sources::file_name;
 use crate::toolbox::BusTools;
 use crate::toolbox_office::{args_of, failure, refused, LONG};
 use crate::toolbox_office_mend::{said, SHEET};
 use crate::tools::Call as ToolCall;
 use serde_json::Value;
-use std::sync::atomic::Ordering::SeqCst;
-use ultar_bus::messages::office::{Describe, Described, Read};
-use ultar_bus::{BusError, ErrorCode};
+use std::sync::PoisonError;
+use ultar_bus::messages::office::{selection, Describe, Described, Kind, Read};
+use ultar_bus::{BusError, ErrorCode, Text, TextArg};
 
 /// What the model is told when a tool needs a document and the call names none.
 const NO_DOCUMENT: &str = "place is missing: name the document as files://<area>/<path>, \
@@ -46,18 +47,48 @@ fn quoted(names: &[String]) -> String {
     names.join(", ")
 }
 
-/// The helper's own tool for the usual case of an office tool, with arguments a small model gets
-/// right ("add a sentence to the letter", three guesses at `docx_insert_text` – test VM,
-/// 25.12.2026).
-fn simpler(tool: &str) -> Option<&'static str> {
+/// The helper's own tool for the usual case of an office tool, and its arguments, which a small
+/// model gets right. (The apps behind them are on the phone; the desktop has Ultar Office.)
+fn simpler(tool: &str) -> Option<(&'static str, &'static str)> {
     Some(match tool {
-        "xlsx_set_cells" => "sheet_write with place, range (D5) and values ([[42]]) does it too",
+        "xlsx_set_cells" => ("sheet_write", "place, range (D5) and values ([[42]])"),
         "docx_insert_text" | "docx_insert_paragraph" => {
-            "to add text at the end use the tool doc_insert with place and text"
+            ("doc_insert", "place and text (at the end)")
         }
-        "docx_replace_text" => "doc_replace with place, find and with does it too",
+        "docx_replace_text" => ("doc_replace", "place, find and with"),
         _ => return None,
     })
+}
+
+/// [`simpler`] in words, when that tool is not among the `missing`.
+fn own_way(tool: &str, missing: &[&str]) -> Option<String> {
+    let (own, takes) = simpler(tool).filter(|(own, _)| !missing.contains(own))?;
+    Some(format!("the tool {own} with {takes} does it too"))
+}
+
+/// What is told about a tool the office program does not have: those of its family that share a
+/// word with the name. (Sent to the whole list, a small model read it three times and made up
+/// the next name – test VM, 25.12.2026.)
+fn no_tool(name: &str) -> String {
+    let mut words = name.split('_');
+    let family = words.next().and_then(Kind::of).map(selection);
+    let words: Vec<&str> = words.collect();
+    let (reads, changes) = family.unwrap_or_default();
+    let shares = |tool: &&&str| tool.split('_').skip(1).any(|w| words.contains(&w));
+    let near = changes.iter().chain(reads).filter(shares);
+    let near: Vec<&str> = near.copied().collect();
+    let way = match near.is_empty() {
+        true => "use office_tools to see them".to_owned(),
+        false => format!("the nearest are {}", near.join(", ")),
+    };
+    format!("Ultar Office has no tool {name}; {way}")
+}
+
+/// The person's sentence for a sheet they named and the workbook at `place` does not have.
+fn no_sheet(named: &str, place: &str, sheets: &[String]) -> Text {
+    let words = [file_name(place), named.to_owned(), sheets.join(", ")];
+    let words = words.map(TextArg::Verbatim).into_iter();
+    words.fold(Text::key("agent.tells.no_sheet"), Text::with)
 }
 
 /// What stands against a call: `wrong` with its arguments, or a sheet that is none of `sheets`
@@ -85,7 +116,6 @@ fn against(tool: &Described, wrong: &[String], args: &Value, sheets: &[String]) 
     if !wrong.is_empty() {
         let schema: Value = serde_json::from_str(&tool.schema).unwrap_or_default();
         lines.push(format!("{} takes: {}", tool.name, schema::told(&schema)));
-        lines.extend(simpler(&tool.name).map(str::to_owned));
     }
     Some(lines.join(". "))
 }
@@ -98,9 +128,10 @@ impl BusTools<'_> {
             tools: vec![tool.to_owned()],
         };
         match self.office(&ask, LONG) {
-            Ok(answer) => answer.tools.into_iter().next().map(Some).ok_or_else(|| {
-                format!("Ultar Office has no tool {tool}; use office_tools to see them")
-            }),
+            Ok(answer) => {
+                let tool = answer.tools.into_iter().next().map(Some);
+                tool.ok_or_else(|| no_tool(&ask.tools[0]))
+            }
             Err(BusError::Remote(ErrorCode::UnknownMethod)) => Ok(None),
             Err(error) => Err(failure(&error).to_owned()),
         }
@@ -136,18 +167,44 @@ impl BusTools<'_> {
             Err(why) => return Some(why),
         };
         let named = args.get(SHEET).and_then(Value::as_str).unwrap_or_default();
-        let theirs = said(named, &self.shown, call.arg("place"));
-        let there = sheets.is_empty() || sheets.iter().any(|name| name == named);
-        self.sofar.no_sheet.fetch_or(theirs && !there, SeqCst);
-        if changes && !theirs && !named.is_empty() && self.sofar.no_sheet.load(SeqCst) {
+        if self.is_elsewhere(named, call.arg("place"), &sheets, changes) {
             return Some(format!("{NOT_ELSEWHERE}: {}", quoted(&sheets)));
         }
-        against(&tool, &wrong, &args, &sheets)
+        let told = against(&tool, &wrong, &args, &sheets)?;
+        let own = own_way(&tool.name, &self.limits.missing).filter(|_| !wrong.is_empty());
+        Some(own.map_or(told.clone(), |own| format!("{told}. {own}")))
+    }
+
+    /// Whether a change goes to another sheet, `named`, than the one the person named and the
+    /// workbook with `sheets` does not have. The model is told once; when it goes on elsewhere,
+    /// the person's sentence is the answer ([`crate::tools::Toolbox::no_way`]).
+    fn is_elsewhere(&self, named: &str, place: &str, sheets: &[String], changes: bool) -> bool {
+        let theirs = said(named, &self.shown, place);
+        let mut gone = self
+            .sofar
+            .no_sheet
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if theirs && !sheets.is_empty() && !sheets.iter().any(|name| name == named) {
+            *gone = Some((no_sheet(named, place, sheets), 0));
+        }
+        let elsewhere = changes && !theirs && !named.is_empty();
+        let known = gone.as_mut().filter(|_| elsewhere);
+        known.map(|(_, tries)| *tries += 1).is_some()
     }
 
     /// Opens the document of a call for reading: the names of its sheets (none: it is no
     /// workbook), or why it cannot be opened.
     pub(crate) fn opened(&self, call: &ToolCall) -> Result<Vec<String>, String> {
+        let told = self.looked_at(call)?;
+        let sheets = told.get("sheets").and_then(Value::as_array);
+        let name = |sheet: &Value| Some(sheet.get("name")?.as_str()?.to_owned());
+        Ok(sheets.into_iter().flatten().filter_map(name).collect())
+    }
+
+    /// What the office program says about the document of a call: a workbook's sheets, or how
+    /// many paragraphs a letter has.
+    pub(crate) fn looked_at(&self, call: &ToolCall) -> Result<Value, String> {
         let book = call.arg("tool").starts_with("xlsx_");
         let look = if book {
             "xlsx_list_sheets"
@@ -164,10 +221,7 @@ impl BusTools<'_> {
         if !reply.error.is_empty() {
             return Err(self.office_says_no(&read.place, &reply.error));
         }
-        let told: Value = serde_json::from_str(&reply.result).unwrap_or_default();
-        let sheets = told.get("sheets").and_then(Value::as_array);
-        let name = |sheet: &Value| Some(sheet.get("name")?.as_str()?.to_owned());
-        Ok(sheets.into_iter().flatten().filter_map(name).collect())
+        Ok(serde_json::from_str(&reply.result).unwrap_or_default())
     }
 }
 
@@ -210,17 +264,6 @@ mod tests {
             assert!(first.contains(part), "{part}: {first}");
         }
         assert!(!first.contains("expected_revision"), "{first}");
-        assert!(first.contains("sheet_write with place"), "{first}");
-        for tool in [
-            "xlsx_set_cells",
-            "docx_insert_text",
-            "docx_insert_paragraph",
-            "docx_replace_text",
-        ] {
-            let words = simpler(tool).unwrap().split(' ');
-            let named = words.filter_map(crate::tools::find).count();
-            assert_eq!(named, 1, "{tool}: a tool that is there");
-        }
         // the right form with a sheet that is not there: its names are the answer
         let args = json!({ "range": "D5", "sheet": "Sheet1", "values": [[42]] });
         assert_eq!(
@@ -234,6 +277,38 @@ mod tests {
         );
         let right = json!({ "range": "D5", "sheet": "Daten", "values": [[42]] });
         assert_eq!(told(right, &sheets), None);
+    }
+
+    /// The desktop has no small document apps: a tool that is not there is no advice.
+    #[test]
+    fn a_simpler_tool_is_named_only_where_it_is_there() {
+        for (tool, own) in [
+            ("xlsx_set_cells", "sheet_write"),
+            ("docx_insert_text", "doc_insert"),
+            ("docx_insert_paragraph", "doc_insert"),
+            ("docx_replace_text", "doc_replace"),
+        ] {
+            assert!(crate::tools::find(own).is_some(), "{own}");
+            assert!(own_way(tool, &[]).unwrap().contains(own), "{tool}");
+            assert_eq!(own_way(tool, &[own]), None, "{tool}");
+        }
+        assert_eq!(own_way("docx_insert_table", &[]), None);
+    }
+
+    #[test]
+    fn a_made_up_tool_gets_the_nearest_names() {
+        let told = no_tool("docx_append_text");
+        assert!(told.contains("no tool docx_append_text") && told.contains("docx_insert_text"));
+        assert!(
+            !told.contains("office_tools") && !told.contains("xlsx_"),
+            "{told}"
+        );
+        for far in ["docx_make_coffee", "brew", "tea_text"] {
+            assert!(
+                no_tool(far).ends_with("use office_tools to see them"),
+                "{far}"
+            );
+        }
     }
 
     #[test]

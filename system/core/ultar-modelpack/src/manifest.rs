@@ -295,6 +295,17 @@ impl Manifest {
         self.files.iter().map(|f| f.size).sum()
     }
 
+    /// The licences of its files, once each.
+    pub fn licences(&self) -> String {
+        let mut all: Vec<&str> = Vec::new();
+        for file in &self.files {
+            if !all.contains(&file.licence.as_str()) {
+                all.push(&file.licence);
+            }
+        }
+        all.join(", ")
+    }
+
     /// The name in `lang`, else English.
     pub fn name_in(&self, lang: &str) -> &str {
         self.name

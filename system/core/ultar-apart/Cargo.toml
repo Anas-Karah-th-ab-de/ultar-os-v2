@@ -4,12 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "An app reads hostile input in a process apart: a helper without rights that can be stopped at any moment"
+description = "A program reads hostile input in a process apart: a helper without rights that can be stopped at any moment"
+
+[features]
+# A program that breaks as a hostile file breaks a helper (src/testkit.rs), for the tests of whoever
+# has one.
+testkit = []
 
 [dependencies]
 # the safe calls with which the helper gives up its rights: no new privileges, the system call
 # filter, resource limits (as Files' RAR unpacker does)
-ultar-sys = { path = "../../system/hal/ultar-sys" }
+ultar-sys = { path = "../../hal/ultar-sys" }
 
 # The helper of the tests: what a program does that was started with its flag.
 [[bin]]

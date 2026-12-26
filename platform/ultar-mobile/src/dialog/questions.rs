@@ -11,8 +11,9 @@ use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskConsent, AskPermission};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{Text as BusText, TextArg};
-use ultar_dialog_core::shown::shown;
+use ultar_dialog_core::shown::{shown, Drives};
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
@@ -265,10 +266,10 @@ pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
 }
 
 /// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
-pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
+pub fn consent(b: &mut Sheet<'_>, a: &AskConsent, told: &VolumesState) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let say = |text: &BusText| said(text, &tr);
-    let action = say(&shown(&a.subject, &say));
+    let action = say(&shown(&a.subject, Drives { told, tr: &tr }, &say));
     let app = asker(&a.app_name, &tr);
     let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);

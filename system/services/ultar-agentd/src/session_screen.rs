@@ -4,22 +4,37 @@
 
 use crate::model::Thinker;
 use crate::session::{result_text, run, says, with_model};
-use crate::tools::{Call, Limits, Toolbox};
+use crate::toolbox_sight::{
+    for_person, plain, FRONT, NO_TEXT, PART_EMPTY, PICTURE, SCREEN_TEXT, UNDER,
+};
+use crate::tools::{Call, Limits, Toolbox, SEEING};
 use crate::untrusted;
 use ultar_bus::messages::agent::{Answer, Brain, StepOutcome};
 use ultar_bus::{Text, TextArg};
 
 /// How the screen's text and a picture's description become the answer without a model.
 fn screen_text(told: &str) -> Text {
-    use crate::toolbox_sight::{for_person, FRONT, NO_TEXT, PICTURE, SCREEN_TEXT};
     let text = told.split(PICTURE).next().unwrap_or_default();
     // a line on the screen may read like the helper's own: only the last one is
     let text = text.rsplit_once(FRONT).map_or(text, |(text, _)| text);
-    match text.strip_prefix(SCREEN_TEXT) {
-        Some(lines) => says("agent.screen.text").with(TextArg::Verbatim(for_person(lines))),
-        None if text == NO_TEXT => says("agent.screen.empty"),
-        None => says("agent.says").with(TextArg::Verbatim(told.to_owned())),
+    if let Some(lines) = text.strip_prefix(SCREEN_TEXT) {
+        let words = for_person(lines).into_iter();
+        return words.fold(says("agent.screen.text"), Text::with);
     }
+    if let Some(under) = text.strip_prefix(UNDER) {
+        let under = plain(under).to_owned();
+        return says("agent.screen.pointer").with(TextArg::Verbatim(under));
+    }
+    match text {
+        NO_TEXT => says("agent.screen.empty"),
+        PART_EMPTY => says("agent.screen.part_empty"),
+        _ => says("agent.says").with(TextArg::Verbatim(told.to_owned())),
+    }
+}
+
+/// What a look at the screen told, for the person when the model finds no words for it.
+pub(crate) fn seen(call: &Call, told: &str) -> Option<Text> {
+    SEEING.contains(&&*call.tool).then(|| screen_text(told))
 }
 
 /// What the model is told with a request about the screen: the request, then what the

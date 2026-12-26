@@ -368,6 +368,22 @@ fn progress_values_and_animation() {
     assert!(!ui.focus_order().contains(&g.progress), "not operable");
 }
 
+/// A window that sets the share at every turn (the level of a microphone) drew itself anew at every picture of the
+/// display, and asked its services each time (N-166).
+#[test]
+fn the_same_share_again_is_not_painted_again() {
+    let (mut ui, g) = setup(Lang::Ar);
+    let (w, h) = (ui.size().w as u32, ui.size().h as u32);
+    let mut canvas = ultar_ui::canvas::Canvas::new(w, h, ultar_ui::canvas::PixelFormat::Rgba8);
+    let canvas = canvas.as_mut().unwrap();
+    ui.set_progress(g.progress, Some(0.3)).unwrap();
+    ui.paint(canvas);
+    ui.set_progress(g.progress, Some(0.3)).unwrap();
+    assert!(!ui.needs_paint(), "it is there already");
+    ui.set_progress(g.progress, Some(0.31)).unwrap();
+    assert!(ui.needs_paint());
+}
+
 #[test]
 fn status_widgets_announce_their_tone_in_words() {
     let (mut ui, g) = setup(Lang::Ar);

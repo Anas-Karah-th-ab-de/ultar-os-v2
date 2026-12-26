@@ -1,6 +1,6 @@
 # Übergabe und Prüfung vor Übernahme
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: übernehmende Unternehmen, Prüfer, Investoren mit technischer Prüfung
 
 Dieses Dokument sagt, was zum Projekt gehört, was außerhalb des Repositories übergeben werden muss und woran man erkennt, dass die
 Übergabe gelungen ist. Geheimnisse, Kontodaten und interne Adressen stehen hier bewusst nicht.
@@ -53,7 +53,7 @@ Diese Punkte übergibt der Inhaber persönlich, mit Protokoll und ohne sie in Ch
 
 ## 5. Wie der Code entstanden ist
 
-Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 6 700 Commits (mit PR #238) stammen etwa 6 300 von einem
+Das Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf. Von rund 7 000 Commits (mit PR #238) stammen gut 6 600 von einem
 KI-Agenten („Claude“), der im Auftrag des Inhabers gearbeitet hat; Vorgaben und Entscheidungen kommen vom Inhaber. Wer das Projekt
 bewertet, sollte daraus drei Dinge ableiten: Die Schutzfähigkeit solcher Teile ist rechtlich zu prüfen, eine unabhängige Durchsicht
 durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen Tests. Auch die Durchsichten vom 25.12.2026 machte dieselbe KI.
@@ -66,7 +66,7 @@ durch Menschen steht aus, und die Absicherung beruht vor allem auf automatischen
 | Hauptzweig darf von Verwaltern ohne Prüfung geändert werden | hoch | `enforce_admins` und Pflicht-Review in GitHub setzen |
 | Signierrechner führt auch Prüfläufe aus; der Inhaber hat das Risiko am 24.12.2026 angenommen | hoch | Läufer dort entfernen und den Zustand belegen |
 | Keine unabhängige Sicherheitsprüfung | hoch | Prüfung beauftragen; Umfang in [SICHERHEIT.md](SICHERHEIT.md) |
-| Die eigenen Durchsichten fanden am 24. und 25.12.2026 noch 139 Fehler, 37 davon hoch. Mindestens 48 stehen in der ausgelieferten Version 0.9.9 | hoch | nächste Ausgabe bald liefern, Durchsichten und Fuzzing fortsetzen |
+| Die eigenen Durchsichten fanden am 24. und 25.12.2026 noch 146 Fehler, 37 davon hoch. Mindestens 56 stehen in der ausgelieferten Version 0.9.9 | hoch | nächste Ausgabe bald liefern, Durchsichten und Fuzzing fortsetzen |
 | Prüfläufe noch nicht dauerhaft stabil | mittel | Zähler in [STAND.md](STAND.md) verfolgen |
 | Nur ein Gerätetyp freigegeben | mittel | zweites Gerät aufnehmen |
 | Geschäftsdaten (Kunden, Zahlen, Verträge) | – | liegen nicht im Repository, direkt beim Inhaber anfragen |

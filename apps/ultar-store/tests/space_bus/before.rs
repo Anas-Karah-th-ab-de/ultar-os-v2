@@ -2,6 +2,9 @@
 //! installation that waited for room leaves no package (helpers of `space_bus.rs`).
 
 use super::*;
+use ultar_store::action::StoreAction;
+use ultar_store::catalog::Catalog;
+use ultar_store::state::Store;
 
 /// A source that counts the downloads it is asked for.
 struct Counting(Arc<Mutex<u32>>);
@@ -65,6 +68,65 @@ fn too_little_room_is_known_before_the_download() {
     assert_eq!(outcome(&run(&backend, with_needs(None))), Some(Ok(())));
     assert_eq!(*lock(&loads), 2);
     drop(broker);
+}
+
+/// The Store with a catalogue whose app "media" has the line `size`, and what it asks for when
+/// the person installs that app.
+fn offered(size: &str) -> (Store, Command) {
+    let package = "package = \"media.uap\"\n";
+    let text = include_str!("../fixtures/sample-catalog.toml");
+    let text = text.replace(package, &format!("{package}{size}"));
+    let mut store = Store::new();
+    store.event(StoreEvent::CatalogLoaded(Ok(LoadedCatalog {
+        catalog: Catalog::parse(&text).unwrap(),
+        verified: true,
+        signer: None,
+        dir: Some("/cache".into()),
+    })));
+    let install = store.act(StoreAction::Install("media".into())).remove(0);
+    (store, install)
+}
+
+/// OFFEN-PLAN 2.6a, found on a device: the catalogue of the apps names only what a package
+/// weighs. That is the least an app takes: the Store asks for it before the download, and so
+/// before the launcher asks for a password. Counter-check: without any figure it loads.
+#[test]
+fn what_the_package_weighs_is_asked_for_before_the_download_too() {
+    let (_broker, path) = bus("weight");
+    serve(connect(&path, "system.launcher"), Arc::default());
+    let loads = Arc::new(Mutex::new(0));
+    let source = Arc::new(Counting(Arc::clone(&loads)));
+    let backend = SystemBackend::with_client(source, connect(&path, "app.store"));
+    let backend = backend.with_install_limits(LIMITS);
+    // the double has 5000 bytes free and keeps 64 in reserve
+    let (mut store, install) = offered("size_download = 10000\n");
+    let mut events = run(&backend, install);
+    let short = BackendError::NoSpace {
+        required: Some(10_064),
+        available: Some(5_000),
+    };
+    let refused = Some(Err(StoreError::Backend(short)));
+    assert_eq!(outcome(&events), refused);
+    assert_eq!(*lock(&loads), 0, "nothing was downloaded");
+    // the list of what can be freed names the same need
+    let list = store.event(events.remove(0)).remove(0);
+    let listed = run(&backend, list);
+    let sizes = |event: &StoreEvent| match event {
+        StoreEvent::FreeItems(_, required, available) => (*required, *available),
+        _ => (None, None),
+    };
+    assert_eq!(sizes(&listed[0]), (Some(10_064), Some(5_000)));
+    // the installed size counts where the catalogue has it
+    let (_, install) = offered("size_download = 10000\nsize_installed = 20000\n");
+    let needs = |install: &Command| match install {
+        Command::Install { needs, .. } => *needs,
+        _ => None,
+    };
+    assert_eq!(needs(&install), Some(20_000));
+    let (_, install) = offered("");
+    assert_eq!(needs(&install), None);
+    run(&backend, install);
+    assert_eq!(*lock(&loads), 1);
 }
 
 /// OFFEN-PLAN 2.14: cancelling in the no-space surface removes the package the installation

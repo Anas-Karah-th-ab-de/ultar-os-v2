@@ -2,7 +2,7 @@
 //! (`tools/kern-test/auspacken.sh`).
 
 use crate::area::{component, sign, whole, Says};
-use crate::{check, fail, quiet, OrFail};
+use crate::{check, fail, newest, quiet, OrFail};
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::Path;
@@ -11,10 +11,20 @@ use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_foreign::component::{self as service, Found};
 use ultar_foreign::jobs::Ctx;
 use ultar_foreign::layout::{area_ok, field_in};
+use ultar_sys::machine::disk_flushes;
 
 /// The version of the area that is there, and of the one that takes its place.
-const OLD: &str = "26.04.1";
-const NEW: &str = "26.04.3";
+pub const OLD: &str = "26.04.1";
+pub const NEW: &str = "26.04.3";
+
+/// The folder of the job in the inbox, `0755` whatever the umask, as the service makes it: root of the
+/// unpacking cell enters it as nobody (with the service's 077 it opened no archive there).
+pub fn job_folder(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)))
+        .or_fail("inbox");
+}
 
 /// The service's places and the person's drive, and the key their components are signed with.
 pub struct Device<'a> {
@@ -27,14 +37,14 @@ pub struct Device<'a> {
 
 impl Device<'_> {
     /// A component of `version` with `files` more files, as the service finds it.
-    fn found(&self, version: &str, files: usize) -> Found {
+    pub fn found(&self, version: &str, files: usize) -> Found {
         component(self.work, version, self.key, version, files);
-        let found = service::newest(self.ctx, self.dir).or_fail("the component is not found");
+        let found = newest(self.ctx, self.dir);
         check(found.manifest.version == version, "another component");
         found
     }
 
-    fn install(&self, found: &Found) -> Result<String, Failure> {
+    pub fn install(&self, found: &Found) -> Result<String, Failure> {
         service::put_in_place(self.ctx, found, self.dir, &quiet)
     }
 
@@ -48,20 +58,20 @@ impl Device<'_> {
     }
 
     /// Blocks nobody has, after everything given back is free.
-    fn room(&self) -> u64 {
+    pub fn room(&self) -> u64 {
         let root = std::fs::File::open(&self.ctx.layout.root).or_fail("root");
         rustix::fs::syncfs(&root).or_fail("sync");
         rustix::fs::fstatvfs(&root).or_fail("statvfs").f_bavail
     }
 
     /// What the start of the service removes.
-    fn tidy(&self) {
+    pub fn tidy(&self) {
         service::tidy(self.ctx, &service::leftovers(&self.ctx.layout));
-        std::fs::create_dir_all(self.dir).or_fail("inbox");
+        job_folder(self.dir);
     }
 
     /// The area under its name is the one of `version`, whole, and nothing is beside it.
-    fn only(&self, version: &str, files: usize) {
+    pub fn only(&self, version: &str, files: usize) {
         let area = self.ctx.layout.runtime();
         check(
             area_ok(&area) && field_in(&area, "version") == version,
@@ -169,31 +179,24 @@ pub fn no_room(device: &Device, files: usize) {
     device.only(NEW, files);
 }
 
-/// The disk's flushes so far (`/proc/diskstats`, field 18).
-fn flushes() -> u64 {
-    let text = std::fs::read_to_string("/proc/diskstats").unwrap_or_default();
-    let field = |line: &str| line.split_whitespace().nth(18)?.parse::<u64>().ok();
-    text.lines().filter_map(field).sum()
-}
-
 /// How long an area takes: one of `files` files, or the archive of a real one on the drive already.
 pub fn time(device: &Device, files: usize, real: Option<Says>) {
     let found = match real {
         None => device.found(NEW, files),
         Some(says) => {
             sign(device.work, &says, device.key, "real");
-            service::newest(device.ctx, device.dir).or_fail("the component is not found")
+            newest(device.ctx, device.dir)
         }
     };
     let steps = RefCell::new(Vec::new());
-    let (start, flushed) = (Instant::now(), flushes());
+    let (start, flushed) = (Instant::now(), disk_flushes());
     let progress = |step, percent| {
         if step == Step::Install {
             steps.borrow_mut().push((percent, start.elapsed()));
         }
     };
     let done = service::put_in_place(device.ctx, &found, device.dir, &progress);
-    let (all, flushed) = (start.elapsed(), flushes() - flushed);
+    let (all, flushed) = (start.elapsed(), disk_flushes() - flushed);
     done.or_fail("install");
     let at = |percent| match steps.borrow().iter().find(|(p, _)| *p == percent) {
         Some((_, at)) => *at,

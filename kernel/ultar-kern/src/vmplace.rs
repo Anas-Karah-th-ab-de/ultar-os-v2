@@ -12,7 +12,7 @@
 //! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
 use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
-use crate::proc::Proc;
+use crate::proc::{Proc, State, PROCS};
 use alloc::sync::Arc;
 
 const EEXIST: i64 = 17;
@@ -71,16 +71,20 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
 }
 
 /// Before the calling program is given a place: does it insist on an address that only a view of its own has
-/// (`paging/sicht.rs`), it gets one, with all that it has mapped so far. Most 64-bit Windows programs without
-/// relocations are bound to 0x140000000 (OFFEN-PLAN 2.22). Everybody else keeps the common view: in one of their own the
-/// tables change twice in every system call. Only while it is the one task in its address space – Wine maps a
-/// program before that starts a thread –, else, or without memory for the tables, [`place`] refuses as before.
+/// (`paging/sicht.rs`), it gets one, with all that it has mapped so far. Windows programs are bound to addresses above
+/// 4 GiB, most of the 64-bit ones to 0x140000000, and share one page at 0x7ffe0000 with the system; Android's runtime needs
+/// room below 2 GiB (OFFEN-PLAN 2.22, 2.23). Everybody else keeps the common view: in one of their own the tables change
+/// twice in every system call. Only while it is the one task in its address space – Wine asks for its low addresses first
+/// of all –, else, or without memory for the tables, [`place`] refuses as before.
 pub fn own_view_first(addr: u64, len: u64, flags: u64) {
-    if flags & (MAP_FIXED | MAP_FIXED_NOREPLACE) == 0 || addr < WIN_LOW || !paging::only_own_view(addr, addr.saturating_add(len)) {
+    if flags & (MAP_FIXED | MAP_FIXED_NOREPLACE) == 0 || !paging::only_own_view(addr, addr.saturating_add(len)) {
+        return;
+    }
+    if !alone() {
         return;
     }
     let moved = crate::syscall::with(|p| {
-        if p.space().own_view() || p.space().is_multi() {
+        if p.space().own_view() {
             return None;
         }
         let new = Arc::new(p.space().with_own_view()?);
@@ -92,6 +96,15 @@ pub fn own_view_first(addr: u64, len: u64, flags: u64) {
     if let Some(new) = moved.flatten() {
         paging::mark::exec(new);
     }
+}
+
+/// Whether nobody but the calling thread is at work in its address space: no other thread, no child of a `vfork` (as
+/// `posix_spawn` makes one) that has not started its program yet. Only the caller could change that meanwhile.
+fn alone() -> bool {
+    let (ps, me) = (PROCS.lock(), crate::proc::current());
+    let Some(sp) = ps.iter().find(|p| p.pid == me).and_then(|p| p.g.space.as_ref()) else { return false };
+    let there = |t: &Proc| t.on_cpu || !matches!(t.state, State::Dead | State::Zombie(_));
+    !ps.iter().any(|t| t.pid != me && there(t) && t.g.space.as_ref().is_some_and(|s| Arc::ptr_eq(s, sp)))
 }
 
 /// Whether `[addr, addr + len)` reaches above 4 GiB and is no user range at all (the kernel's identity

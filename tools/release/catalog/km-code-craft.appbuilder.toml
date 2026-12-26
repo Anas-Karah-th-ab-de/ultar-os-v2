@@ -20,7 +20,7 @@ de = "App-Projekt prüfen, als signiertes .uap verpacken und auf dem Gerät test
 [app.description]
 ar = "للمطوّرين: يفحص ملف ‎ultar-app.toml‎ ومجلد ‎payload‎، ويحزّم التطبيق ويوقّعه بمفتاحك الخاص الذي يبقى على جهازك، ثم يطلب تثبيته للتجربة. يقبل الجهاز الحزمة فقط إذا أضاف المسؤول مفتاحك العام إلى مفاتيح الثقة."
 en = "For developers: checks ultar-app.toml and the payload folder, packages the app and signs it with your own key that stays on your device, then asks to install it for testing. The device accepts the package only after an administrator added your public key to the trusted keys."
-de = "Für Entwickler: prüft ultar-app.toml und den Ordner payload, verpackt die App und signiert sie mit deinem eigenen Schlüssel, der auf dem Gerät bleibt, und lässt sie zum Testen installieren. Das Gerät nimmt das Paket erst an, wenn ein Administrator deinen öffentlichen Schlüssel zu den vertrauenswürdigen Schlüsseln hinzugefügt hat."
+de = "Für Entwickler: prüft ultar-app.toml und den Ordner payload, verpackt die App und signiert sie mit deinem eigenen Schlüssel, der auf dem Gerät bleibt, und lässt sie zum Testen installieren. Das Gerät nimmt das Paket erst an, wenn ein Verwalter deinen öffentlichen Schlüssel zu den vertrauenswürdigen Schlüsseln hinzugefügt hat."
 [[app.permissions]]
 id = "files"
 [app.permissions.reason]

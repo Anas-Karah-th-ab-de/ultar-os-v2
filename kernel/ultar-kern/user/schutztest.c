@@ -544,6 +544,25 @@ static void g_data(void) {
     if (sbrk(1u << 20) == (void *)-1) _exit(4);
 }
 
+/* RLIMIT_FSIZE also in a memfd: write and pwrite cut at the limit, there EFBIG */
+static void g_fsize_speicher(void) {
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(1);
+    static char b[1500];
+    int m = (int)syscall(SYS_memfd_create, "fsize", 0);
+    if (m < 0) _exit(2);
+    if (write(m, b, 600) != 600) _exit(3);
+    if (write(m, b, sizeof b) != 400) _exit(4);
+    errno = 0;
+    if (write(m, b, 10) != -1 || errno != EFBIG) _exit(5);
+    if (pwrite(m, b, sizeof b, 900) != 100) _exit(6);
+    errno = 0;
+    if (pwrite(m, b, 10, 1000) != -1 || errno != EFBIG) _exit(7);
+    struct stat s;
+    if (fstat(m, &s) != 0 || s.st_size != 1000) _exit(8);
+}
+
 /* RLIMIT_FSIZE also through sendfile into a file */
 static void g_fsize_sendfile(void) {
     signal(SIGXFSZ, SIG_IGN);
@@ -603,6 +622,9 @@ static void grenzen(void) {
     k = kind(g_fsize_sendfile);
     if (k) printf("       g_fsize_sendfile: %d\n", k);
     check("RLIMIT_FSIZE: sendfile gekuerzt, darueber EFBIG", k == 0);
+    k = kind(g_fsize_speicher);
+    if (k) printf("       g_fsize_speicher: %d\n", k);
+    check("RLIMIT_FSIZE: memfd gekuerzt, darueber EFBIG", k == 0);
     k = kind(g_sysfilter_zaehler);
     if (k) printf("       g_sysfilter_zaehler: %d\n", k);
     check("/proc/ultar/sysfilter zaehlt verweigerte Aufrufe und nennt den letzten", k == 0);

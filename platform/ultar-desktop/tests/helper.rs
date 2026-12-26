@@ -332,11 +332,20 @@ fn a_card_of_a_request_asked_elsewhere_becomes_a_notice_the_own_one_does_not() {
     assert_eq!(helper.turns.own(), None);
 }
 
+/// Closes the sheet and opens it again.
+fn open_anew(h: &mut Harness) {
+    for _ in 0..2 {
+        let out = h.shell.on_shell_key(SUPER_H);
+        h.apply(out);
+    }
+}
+
 fn packs(installed_standard: bool) -> ultar_bus::messages::model::ModelState {
     use ultar_bus::messages::model::{Fit, ModelState, Pack};
-    let pack = |id: &str, size: u64, fit, installed| Pack {
+    let pack = |id: &str, tier: &str, size: u64, fit, installed| Pack {
         id: id.to_owned(),
-        name: id.to_owned(),
+        names: [("en".to_owned(), format!("Pack {id}"))].into(),
+        tier: tier.to_owned(),
         size,
         fit,
         installed,
@@ -344,9 +353,15 @@ fn packs(installed_standard: bool) -> ultar_bus::messages::model::ModelState {
     };
     ModelState {
         packs: vec![
-            pack("small", 2_100_000_000, Fit::Fits, false),
-            pack("standard", 5_800_000_000, Fit::Best, installed_standard),
-            pack("large", 22_600_000_000, Fit::Memory, false),
+            pack("small", "klein", 2_100_000_000, Fit::Fits, false),
+            pack(
+                "standard",
+                "standard",
+                5_800_000_000,
+                Fit::Best,
+                installed_standard,
+            ),
+            pack("large", "gross", 22_600_000_000, Fit::Memory, false),
         ],
         ram_mb: 16_384,
         vulkan: true,
@@ -368,24 +383,26 @@ fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
     );
     h.shell.d.overview.helper.brain = Some(Brain::Minimal);
     h.shell.d.overview.helper.set_models(packs(false));
-    let out = h.shell.on_shell_key(SUPER_H);
-    h.apply(out);
-    let out = h.shell.on_shell_key(SUPER_H);
-    h.apply(out);
+    open_anew(&mut h);
     let text = shown(&h);
     for wanted in [
         "desk.helper.model.title",
         "desk.helper.model.fit.best",
         "desk.helper.model.fit.memory",
         "desk.helper.model.system",
+        // the sizes go by their words, as the board has them, not by the names of the packs
+        "desk.helper.model.tier.klein",
+        "desk.helper.model.tier.gross",
     ] {
         assert!(text.contains(wanted), "{wanted}");
     }
+    assert!(!text.contains("Pack small"), "{text}");
     assert!(h.popup_target(&Target::ModelTier) && h.popup_target(&Target::ModelLater));
     assert!(!h.popup_target(&Target::ModelRemove), "nothing installed");
     // the best one is preselected
+    let install = |id: &str| [Call::ModelInstall(id.into(), Lang::Ar)];
     h.click_popup(Target::ModelInstall);
-    assert_eq!(calls(&h.take()), [Call::ModelInstall("standard".into())]);
+    assert_eq!(calls(&h.take()), install("standard"));
     // a size that does not fit cannot be chosen, one that fits can
     h.act(Target::ModelTier, ultar_ui::event::ActionKind::Selected(2));
     assert_eq!(
@@ -398,17 +415,15 @@ fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
         Some("small")
     );
     h.click_popup(Target::ModelInstall);
-    assert_eq!(calls(&h.take()), [Call::ModelInstall("small".into())]);
+    assert_eq!(calls(&h.take()), install("small"));
 
     // installed but not in use yet: the card shows it with "Remove"
     h.shell.d.overview.helper.set_models(packs(true));
-    let out = h.shell.on_shell_key(SUPER_H);
-    h.apply(out);
-    let out = h.shell.on_shell_key(SUPER_H);
-    h.apply(out);
+    open_anew(&mut h);
     assert!(shown(&h).contains("desk.helper.model.installed"));
     h.click_popup(Target::ModelRemove);
-    assert_eq!(calls(&h.take()), [Call::ModelRemove("standard".into())]);
+    let remove = Call::ModelRemove("standard".into(), Lang::Ar);
+    assert_eq!(calls(&h.take()), [remove]);
 
     h.click_popup(Target::ModelLater);
     assert!(

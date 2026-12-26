@@ -101,6 +101,36 @@ fn the_launchers_lines_replace_the_placeholders_in_every_language() {
     }
 }
 
+/// OFFEN-PLAN 2.6a: a catalogue that names only what the package weighs knows the least, and the
+/// surface says no more than that.
+#[test]
+fn a_need_that_is_only_the_least_says_so() {
+    let least = ["at least", "على الأقل", "mindestens"];
+    for (lang, least) in [Lang::En, Lang::Ar, Lang::De].into_iter().zip(least) {
+        for (installed, said) in [(None, true), (Some(9_000_000), false)] {
+            let mut s = Scene::ready(lang, common::dark(), true);
+            let apps = &mut s.store.catalog.data.as_mut().expect("a catalogue").apps;
+            let media = apps.iter_mut().find(|a| a.id == "media").expect("media");
+            media.size_download = Some(4_000_000);
+            media.size_installed = installed;
+            s.store.act(StoreAction::Install("media".into()));
+            let short = |required| BackendError::NoSpace {
+                required,
+                available: Some(50_000_000),
+            };
+            let refused = |required| StoreEvent::OperationDone {
+                app: "media".into(),
+                result: Err(StoreError::Backend(short(required))),
+            };
+            let _ = s.answer(refused(Some(71_000_000)));
+            assert_eq!(shows(&mut s, least), said, "{lang:?} {installed:?}");
+            // without a number there is nothing to be the least of
+            let _ = s.answer(refused(None));
+            assert!(!shows(&mut s, least), "{lang:?}");
+        }
+    }
+}
+
 #[test]
 fn an_empty_list_offers_the_storage_settings_and_no_free_button() {
     let texts = [

@@ -305,3 +305,26 @@ fn on_the_desktop_the_right_click_marks_the_icon_under_it() {
     act(&mut app, b, ActionKind::MenuChosen(Command::Trash.id()));
     assert_eq!(left(&app), ["a.txt", "c.txt"]);
 }
+
+/// A notice goes by itself after some seconds, and a menu opened meanwhile stays (device,
+/// 2026-12-25: after packing, the menu was gone before "Pack…" could be chosen in it).
+#[test]
+fn a_menu_stays_open_when_a_notice_ends() {
+    for view in VIEWS {
+        let r = root();
+        let (mut app, _) = start(&r, view);
+        right_click(&mut app, "b.txt");
+        choose(&mut app, Command::Trash, None);
+        let pos = place(&app, "c.txt");
+        let button = PointerButton::Secondary;
+        give(&mut app, Event::PointerMove { pos });
+        give(&mut app, Event::PointerDown { pos, button });
+        give(&mut app, Event::PointerUp { pos, button });
+        assert!(app.state.notice.is_some(), "{view:?}: it is in the trash");
+        later(&mut app, 60_000);
+        assert!(app.state.notice.is_none(), "{view:?}: that was said");
+        choose(&mut app, Command::Rename, None);
+        let c = Some(Dialog::Rename(doc("c.txt")));
+        assert_eq!(app.state.dialog, c, "{view:?}");
+    }
+}

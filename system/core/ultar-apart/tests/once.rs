@@ -86,8 +86,7 @@ fn a_helper_makes_nothing_longer_than_it_was() {
     let question = Room::new(1).unwrap();
     question.file().write_all(b"m").unwrap();
     let program = Path::new(env!("CARGO_BIN_EXE_ultar-apart-probe"));
-    let mut helper =
-        Helper::sharing(program, "--once", Some(question.file()), Some(&out)).unwrap();
+    let mut helper = Helper::sharing(program, "--once", Some(question.file()), Some(&out)).unwrap();
     let answer = helper.ask(&1u64.to_le_bytes(), MOST, LONG, &|| false);
     let size = out.metadata().unwrap().len();
     std::fs::remove_file(&place).unwrap();

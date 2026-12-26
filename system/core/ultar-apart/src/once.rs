@@ -91,7 +91,9 @@ impl Reader {
         time: Duration,
         stop: &dyn Fn() -> bool,
     ) -> Result<(Vec<u8>, Room), Lost> {
-        let said = self.helper.ask(&self.long.to_le_bytes(), most, time, stop)?;
+        let said = self
+            .helper
+            .ask(&self.long.to_le_bytes(), most, time, stop)?;
         Ok((said, self.answer))
     }
 

@@ -261,7 +261,7 @@ impl Store {
                     app: app.to_string(),
                     path,
                     catalog_permissions: self.catalog_permissions(app),
-                    needs: self.entry(app).and_then(|e| e.size_installed),
+                    needs: self.needs(app),
                 }]
             }
             None => vec![Command::PackageMissing(app.to_string())],
@@ -488,7 +488,7 @@ impl Store {
                 if self.free.entries.is_empty() {
                     self.free.entries = default_free_entries();
                 }
-                let needs = self.entry(&app).and_then(|e| e.size_installed);
+                let needs = self.needs(&app);
                 vec![Command::FreeItems {
                     for_app: Some(app),
                     needs,

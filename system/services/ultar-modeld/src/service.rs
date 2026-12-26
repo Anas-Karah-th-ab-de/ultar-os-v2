@@ -72,26 +72,30 @@ pub fn size_text(bytes: u64) -> String {
     format!("{}.{} GB", tenths / 10, tenths % 10)
 }
 
-/// The name of the drive a pack lies on (the folder below the mount points), or the server's.
-pub fn drive_of(found: &Found) -> String {
+/// Where a pack comes from: the server by its name, or the drive by its folder below the mount
+/// points. That one has the kernel's name (`usb0-2048`); the dialog says what the drive is called.
+pub fn origin(found: &Found) -> (&'static str, String) {
     if let Some(server) = found.server.as_deref().and_then(Server::new) {
-        return server.host().to_owned();
+        return ("server", server.host().to_owned());
     }
-    let drive = found.dir.parent().and_then(|d| d.file_name());
-    drive.map_or_else(|| "USB".to_owned(), |d| d.to_string_lossy().into_owned())
+    let folder = found.dir.parent().and_then(|d| d.file_name());
+    let folder = folder.map(|name| name.to_string_lossy().into_owned());
+    ("drive", folder.unwrap_or_default())
 }
 
-/// What the administrator confirms: pack, size, licence, drive – shown and bound to the grant.
-pub fn subject(found: &Found) -> ActionSubject {
+/// What the administrator confirms: pack (by its name in `lang`), size, licence, drive – shown
+/// and bound to the grant.
+pub fn subject(found: &Found, lang: &str) -> ActionSubject {
     let m = &found.manifest;
     let pack = packs::pack_of(m, ultar_modelpack::Fit::Addition, false);
+    let (whence, name) = origin(found);
     ActionSubject::new(
         CONFIRM_INSTALL,
         &[
-            ("name", &pack.name),
+            ("name", pack.name_in(lang)),
             ("size", &size_text(pack.size)),
             ("licence", &pack.licence),
-            ("drive", &drive_of(found)),
+            (whence, &name),
         ],
     )
 }
@@ -193,10 +197,10 @@ impl ModelD {
         }
         self.set_progress(Phase::Confirming, Failure::None);
         self.state.job = found.manifest.id.clone();
-        let subject = subject(&found);
+        let subject = subject(&found, &ask.lang);
         let question = Authenticate {
             app_id: APP_ID.to_owned(),
-            app_name: found.manifest.name_in("en").to_owned(),
+            app_name: found.manifest.name_in(&ask.lang).to_owned(),
             action: subject.text(),
             subject: Some(subject),
         };
@@ -236,11 +240,7 @@ impl ModelD {
         else {
             return refused(Refusal::Unknown);
         };
-        let name = if pack.name.is_empty() {
-            pack.id.clone()
-        } else {
-            pack.name.clone()
-        };
+        let name = pack.name_in(&ask.lang).to_owned();
         let subject = removal_subject(&name, self.store().installed_bytes(&pack.id));
         self.set_progress(Phase::Confirming, Failure::None);
         self.state.job = pack.id.clone();

@@ -123,7 +123,8 @@ fn a_call_reads_the_camera_and_hands_on_the_other_side() {
     let own = own.expect("the service's picture");
     assert_eq!((own.width, own.height), video::SIZE);
     assert!(v.capture().is_none(), "nothing new from the camera");
-    v.show(own);
+    let other = video::encode(&own).unwrap();
+    v.show(other);
     let got = seen.lock().unwrap().clone();
     assert_eq!(got.len(), 2, "own picture, then the other side's");
     assert!(got[0].0 && !got[1].0);

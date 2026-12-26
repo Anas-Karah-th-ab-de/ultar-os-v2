@@ -140,8 +140,8 @@ impl<E: WebEngine> Browser<E> {
             .map(crate::url::encode_path_segment)
             .collect::<Vec<_>>()
             .join("/");
-        self.new_tab(false)?;
-        let Some(tab) = self.state.tabs.active_mut() else {
+        let opened = self.opens_tab(false)?;
+        let Some(tab) = self.state.tabs.active_mut().filter(|_| opened) else {
             return Ok(());
         };
         let url = format!("file://{encoded}");

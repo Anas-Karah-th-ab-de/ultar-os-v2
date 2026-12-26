@@ -31,8 +31,9 @@ pub(crate) struct Shots {
     pub(crate) open: bool,
     /// The shots, newest first.
     pub(crate) list: Vec<Shot>,
-    /// Small pictures read so far (`None`: the file is no picture).
+    /// Small pictures read so far (`None`: the file is no picture), and who reads them.
     thumbs: HashMap<PathBuf, Option<Preview>>,
+    reader: gallery::Reader,
     /// The window is out of date, and whether a shot was kept that is not listed yet.
     pub(crate) late: Rebuild,
     pub(crate) kept: bool,
@@ -48,7 +49,8 @@ impl Shots {
         self.thumbs.retain(|p, _| keep.contains(p));
         for shot in self.list.iter().take(wanted) {
             if !self.thumbs.contains_key(&shot.path) {
-                self.thumbs.insert(shot.path.clone(), gallery::thumb(shot));
+                let thumb = self.reader.thumb(shot);
+                self.thumbs.insert(shot.path.clone(), thumb);
             }
         }
     }

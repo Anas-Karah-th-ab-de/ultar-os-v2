@@ -73,6 +73,7 @@ fn keeps_files(result: &Result<(), StoreError>) -> bool {
                 | ComponentError::Declined
                 | ComponentError::NoConfirmation
                 | ComponentError::Download
+                | ComponentError::NotWritten
         )))
     )
 }

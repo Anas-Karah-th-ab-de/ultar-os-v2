@@ -2,8 +2,10 @@
 
 use super::{k, muted, Cx};
 use crate::action::Act;
-use crate::engine::{EngineError, PartRole, Plan};
+use crate::engine::{DiskInfo, EngineError, PartRole, Plan};
 use crate::wizard::{DiskMode, Encryption};
+use ultar_bus::messages::volumes_names::disks_called;
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -25,6 +27,13 @@ pub fn size_text(bytes: u64) -> String {
     } else {
         format!("{} MB", bytes / 1_000_000)
     }
+}
+
+/// What the disks are called, in their order: the medium's nodes have the kernel's names
+/// (`nvme0n1`), which say nothing to a person.
+pub fn disk_names(disks: &[DiskInfo], tr: &Translator) -> Vec<String> {
+    let names: Vec<&str> = disks.iter().map(|d| d.name.as_str()).collect();
+    disks_called(&names, tr)
 }
 
 /// A card with a head (title, description, optional end control) set off by a hairline.
@@ -76,7 +85,8 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let mut options: Vec<Label> = w
         .disks
         .iter()
-        .map(|d| Label::name(&format!("{} · {}", d.name, size_text(d.bytes))))
+        .zip(disk_names(&w.disks, cx.tr))
+        .map(|(d, name)| Label::name(&format!("{name} · {}", size_text(d.bytes))))
         .collect();
     if options.is_empty() {
         options.push(k("installer.disk.none"));

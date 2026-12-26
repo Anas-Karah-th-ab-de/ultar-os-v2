@@ -361,7 +361,7 @@ impl ServicesPort for BusPorts {
             | Call::StopHelper
             | Call::AnswerSuggestion(..)
             | Call::ViewStop => self.mesh(call),
-            Call::ModelInstall(_) | Call::ModelRemove(_) => self.model(call),
+            Call::ModelInstall(..) | Call::ModelRemove(..) => self.model(call),
             Call::CallAnswer(..) | Call::CallEnd(_) | Call::CallMute(_) => self.calls(call),
         }
     }

@@ -31,17 +31,21 @@
 //!    the service's next start, when no app of it runs any more) and the new one takes its place;
 //!    a power cut leaves the old or the whole new one (`component/place.rs`).
 //!
+//! What went wrong is told apart ([`crate::fault`]): the archive is damaged, there is no room, or
+//! the device could not write.
+//!
 //! An area that holds the person's programs is not replaced (they would be gone): its
 //! packages are updated from its signed sources ([`upgrade`], [`crate::sources`]) – as is one
 //! for which no newer component is at hand. A component the caller names (the Store) is
 //! never exchanged for that: it is taken or refused.
 
+use crate::copy;
 use crate::detect;
+use crate::fault::{free, Cause, Fault};
 use crate::jobs::{self, Ctx};
 use crate::sources::{Apt, UPGRADE};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_bus::{Client, Text, TextArg};
@@ -178,30 +182,6 @@ pub struct Found {
     pub signer: String,
 }
 
-/// Sets a copy in the inbox to `0644`: `OpenOptions::mode` is cut by the umask (077 in the
-/// service), and a cell reads the inbox as nobody.
-fn open_to_cells(file: &std::fs::File) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    file.set_permissions(std::fs::Permissions::from_mode(0o644))
-}
-
-/// Copies at most `limit` bytes of an opened file to `to` (`0644`).
-fn copy_limited(from: &mut std::fs::File, to: &Path, limit: u64) -> std::io::Result<u64> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(to)?;
-    open_to_cells(&out)?;
-    let n = std::io::copy(&mut from.take(limit + 1), &mut out)?;
-    if n > limit {
-        return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
-    }
-    out.sync_all()?;
-    Ok(n)
-}
-
 /// A fresh inbox directory for `job` (`0755`, only the service writes there).
 fn job_dir(ctx: &Ctx, job: u64) -> std::io::Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
@@ -213,13 +193,14 @@ fn job_dir(ctx: &Ctx, job: u64) -> std::io::Result<PathBuf> {
 }
 
 /// The newest valid component for this device below the sources.
-pub fn newest(ctx: &Ctx, dir: &Path) -> Option<Found> {
+pub fn newest(ctx: &Ctx, dir: &Path) -> Result<Option<Found>, Fault> {
     newest_named(ctx, dir, "")
 }
 
 /// Like [`newest`]; with a `package`, only components whose small file has this name (the
-/// one the Ultar Store downloaded).
-pub fn newest_named(ctx: &Ctx, dir: &Path, package: &str) -> Option<Found> {
+/// one the Ultar Store downloaded). `Err`: the device cannot copy one to look at it – it is not
+/// „no component“ then.
+pub fn newest_named(ctx: &Ctx, dir: &Path, package: &str) -> Result<Option<Found>, Fault> {
     let mut best: Option<Found> = None;
     for (i, uap) in candidates(&ctx.sources).into_iter().enumerate() {
         let named = uap.file_name().is_some_and(|n| n == package);
@@ -230,13 +211,16 @@ pub fn newest_named(ctx: &Ctx, dir: &Path, package: &str) -> Option<Found> {
         let Ok(mut opened) = detect::open_source(&ctx.sources, path) else {
             continue;
         };
-        let copy = dir.join(format!("{i}.uap"));
-        if copy_limited(&mut opened.file, &copy, MAX_UAP).is_err() {
-            let _ = std::fs::remove_file(&copy);
-            continue;
+        let at = dir.join(format!("{i}.uap"));
+        if let Err(fault) = copy::limited(&mut opened.file, &at, MAX_UAP) {
+            let _ = std::fs::remove_file(&at);
+            match fault.cause {
+                Cause::Device(_) => return Err(fault),
+                Cause::Source | Cause::Cell => continue,
+            }
         }
-        let signed = ultar_pkg::verify_signed(&copy, &ctx.trusted);
-        let _ = std::fs::remove_file(&copy);
+        let signed = ultar_pkg::verify_signed(&at, &ctx.trusted);
+        let _ = std::fs::remove_file(&at);
         let Ok(signed) = signed else { continue };
         let Some(manifest) = Manifest::parse(&signed.bytes, std::env::consts::ARCH) else {
             continue;
@@ -252,63 +236,37 @@ pub fn newest_named(ctx: &Ctx, dir: &Path, package: &str) -> Option<Found> {
             });
         }
     }
-    best
+    Ok(best)
 }
 
 /// Copies the archive of `found` to `to` while counting its SHA-256; fine when the copy
 /// has the signed size and digest.
-fn fetch(ctx: &Ctx, found: &Found, to: &Path, progress: &dyn Fn(Step, u8)) -> Result<(), Failure> {
-    use std::os::unix::fs::OpenOptionsExt;
+fn fetch(ctx: &Ctx, found: &Found, to: &Path, progress: &dyn Fn(Step, u8)) -> Result<(), Fault> {
     let part = &found.manifest.component;
-    let archive = found
-        .uap
-        .parent()
-        .map(|p| p.join(&part.archive))
-        .ok_or(Failure::Damaged)?;
-    let path = archive.to_str().ok_or(Failure::Damaged)?;
-    let mut opened = detect::open_source(&ctx.sources, path).map_err(|_| Failure::Damaged)?;
+    let bad = |what: &str| Fault::new(Cause::Source, &format!("{}: {what}", part.archive));
+    let archive = found.uap.with_file_name(&part.archive);
+    let path = archive.to_str().ok_or_else(|| bad("its name"))?;
+    let mut opened = detect::open_source(&ctx.sources, path).map_err(|e| bad(&format!("{e:?}")))?;
     if opened.size != part.size {
-        return Err(Failure::Damaged);
+        return Err(bad("not the signed size"));
     }
-    let mut out = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o644)
-        .open(to)
-        .map_err(|_| Failure::Internal)?;
-    // readable for the unpacking cell whatever the service's umask (077 left 0600: the cell's
-    // root counts as nobody outside its own mounts and could not open the archive, G1 18.12.2026)
-    open_to_cells(&out).map_err(|_| Failure::Internal)?;
+    let mut out = copy::new_file(to)?;
     let mut hash = Sha256::new();
-    let mut buf = vec![0u8; 1 << 20];
     let (mut done, mut shown) = (0u64, 0u8);
-    loop {
-        let n = opened.file.read(&mut buf).map_err(|_| Failure::Damaged)?;
-        if n == 0 {
-            break;
-        }
-        done += n as u64;
-        if done > part.size {
-            return Err(Failure::Damaged);
-        }
-        hash.update(&buf[..n]);
-        out.write_all(&buf[..n]).map_err(|_| Failure::Space)?;
+    let copied = copy::pour(&mut opened.file, &mut out, part.size, &mut |piece| {
+        hash.update(piece);
+        done += piece.len() as u64;
         let percent = 10 + (done * 20 / part.size.max(1)) as u8;
         if percent != shown {
             shown = percent;
             progress(Step::Prepare, percent);
         }
-    }
-    out.sync_all().map_err(|_| Failure::Space)?;
+    })?;
+    out.sync_all().map_err(|e| Fault::writing(&e))?;
     let digest: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    (done == part.size && digest.eq_ignore_ascii_case(&part.sha256))
+    (copied == part.size && digest.eq_ignore_ascii_case(&part.sha256))
         .then_some(())
-        .ok_or(Failure::Damaged)
-}
-
-/// Free bytes where the service keeps the area.
-fn free(root: &Path) -> u64 {
-    rustix::fs::statvfs(root).map_or(0, |s| s.f_bavail.saturating_mul(s.f_frsize))
+        .ok_or_else(|| bad("not the signed digest"))
 }
 
 /// What [`update`] did.
@@ -358,7 +316,8 @@ pub struct Request {
 /// thread).
 pub fn update(ctx: &Ctx, client: &Client, job: u64, req: &Request) -> Result<Updated, Failure> {
     jobs::step(client, job, Step::Prepare, 2, Vec::new());
-    let dir = job_dir(ctx, job).map_err(|_| Failure::Internal)?;
+    let dir = job_dir(ctx, job)
+        .map_err(|e| Fault::writing(&e).report(&ctx.layout.root, "no folder for the component"))?;
     let result = update_in(ctx, client, job, req, &dir);
     let _ = std::fs::remove_dir_all(&dir);
     result
@@ -375,7 +334,11 @@ fn update_in(
     let (caller, holds_apps) = (req.caller.as_str(), req.holds_apps);
     let installed = layout.runtime_installed();
     let from_sources = installed && req.package.is_empty();
-    let found = match newest_named(ctx, dir, &req.package) {
+    // (first of all: what an aborted unpacking left takes the room the new one needs)
+    place::make_room(ctx);
+    let found = newest_named(ctx, dir, &req.package)
+        .map_err(|fault| fault.report(&layout.root, "the component was not copied"))?;
+    let found = match found {
         Some(found) => found,
         None if from_sources => return upgrade(ctx, client, job, caller),
         // no component on a drive or in the areas: it comes from the Store (network)
@@ -445,7 +408,7 @@ fn upgrade(ctx: &Ctx, client: &Client, job: u64, caller: &str) -> Result<Updated
 mod archive;
 pub mod choose;
 mod place;
-pub use archive::{empty, entry_ok, exit_code, unpack};
+pub use archive::{empty, entry_ok, unpack};
 pub use place::{leftovers, put_in_place, recover, tidy};
 #[cfg(test)]
 mod tests;
