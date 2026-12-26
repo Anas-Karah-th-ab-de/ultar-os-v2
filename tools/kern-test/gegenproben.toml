@@ -240,6 +240,14 @@ rot = 'FAIL  SPAWNTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "getpeername of a local socket says yes and writes no address: no Linux program has the file window"
+datei = "kernel/ultar-kern/src/uds.rs"
+alt = 'Kind::Listening | Kind::Unbound if peer => return Some(-ENOTCONN),'
+neu = '_ if peer => return Some(0),'
+rot = 'FAIL  FDTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "in the cell of a foreign program one user's program signals another user's"
 datei = "kernel/ultar-kern/src/isolation/signals.rs"
 alt = 'user == t.g.iso.cred.uid && user.iter()'
