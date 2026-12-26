@@ -26,8 +26,8 @@ mod device;
 mod refusals;
 
 use area::component;
-use device::Device;
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use device::{job_folder, Device};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use ultar_bus::messages::foreign::{Failure, Step};
 use ultar_foreign::component::{self as service, Found};
@@ -202,13 +202,6 @@ fn replaced(ctx: &Ctx, dir: &Path, work: &Path, key: &str) {
         "the copy stayed in the inbox",
     );
     println!("COMPONENT: replaced ok");
-}
-
-/// The folder of a job in the inbox as the service makes it: open to the cell's root whatever the
-/// umask.
-fn job_folder(dir: &Path) {
-    std::fs::create_dir_all(dir).or_fail("inbox");
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)).or_fail("inbox");
 }
 
 /// The parts for a device: a power cut, no room, the time ([`device`]).

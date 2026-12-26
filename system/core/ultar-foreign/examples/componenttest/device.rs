@@ -2,7 +2,7 @@
 //! (`tools/kern-test/auspacken.sh`).
 
 use crate::area::{component, sign, whole, Says};
-use crate::{check, fail, job_folder, newest, quiet, OrFail};
+use crate::{check, fail, newest, quiet, OrFail};
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::Path;
@@ -16,6 +16,15 @@ use ultar_sys::machine::disk_flushes;
 /// The version of the area that is there, and of the one that takes its place.
 pub const OLD: &str = "26.04.1";
 pub const NEW: &str = "26.04.3";
+
+/// The folder of the job in the inbox, `0755` whatever the umask, as the service makes it: root of the
+/// unpacking cell enters it as nobody (with the service's 077 it opened no archive there).
+pub fn job_folder(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755)))
+        .or_fail("inbox");
+}
 
 /// The service's places and the person's drive, and the key their components are signed with.
 pub struct Device<'a> {
