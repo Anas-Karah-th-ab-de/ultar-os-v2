@@ -239,6 +239,7 @@ einer Spalte so rechnen, damit die Vorhersage die Ausgabe nie ändert, und der w
 | Abläufe: Prüfung vor der Frage, Frage in Worten, Stillstand wird einmal gesagt | Linux, 25.12.2026 (`flow_checks.rs`); Anlass: am Gerät lief am 25.12.2026 ein Ablauf mit einer erfundenen Einstellung ins Leere |
 | Handy-Seite | Linux, 25.12.2026; am Gerät offen |
 | Zelle für Tests programmierter Apps | QEMU/KVM, 25.12.2026 (`dienste-e2e.sh`, N-126); am Gerät offen |
+| Die Installation wählt das Modell vom Stick, der erste Start baut es ein; ein fremd unterschriebenes Paket lehnt der Installer ab | QEMU, 26.12.2026 (`TEIL=geraet tools/kern-test/lebenszyklus.sh`, Paket von 0,1 GB, c7e6c4973); am Gerät offen |
 | Weitere Modelle, Handlungen am Gerät | offen |
 
 ## Prüfen
