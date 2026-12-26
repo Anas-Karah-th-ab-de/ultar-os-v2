@@ -99,7 +99,7 @@ impl DialogLink {
     /// Takes what arrived; methods it does not know are refused.
     pub fn poll(&mut self) -> Incoming {
         let mut out = Incoming::default();
-        while let Some(request) = self.offer.next_question() {
+        while let Some(request) = self.offer.question() {
             match decode(&request) {
                 Some(question) => out.questions.push((question, Some(request))),
                 None => {

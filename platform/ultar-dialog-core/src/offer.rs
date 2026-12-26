@@ -47,7 +47,7 @@ impl Offer {
     }
 
     /// The next question, if one waits.
-    pub fn next_question(&mut self) -> Option<IncomingRequest> {
+    pub fn question(&mut self) -> Option<IncomingRequest> {
         let waits = |e: &ServiceEndpoint| e.try_recv().ok().flatten();
         let next = (self.late.pop_front()).or_else(|| self.endpoint.as_ref().and_then(waits));
         if next.is_some() {
@@ -58,8 +58,8 @@ impl Offer {
 
     /// Whether the program ends now: it is not `busy` (a question is open, a password is being
     /// checked, a call rings), and nobody needed it for its quiet. The name is given back then,
-    /// and no question was lost; one that came in the last moment is
-    /// the [`Offer::next_question`].
+    /// and no question was lost; one that came in the last moment is the next
+    /// [`Offer::question`].
     pub fn ends(&mut self, busy: bool) -> bool {
         let now = Instant::now();
         if busy {
