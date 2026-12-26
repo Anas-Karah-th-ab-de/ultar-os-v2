@@ -152,6 +152,7 @@ store.installed.header = المثبَّتة على هذا الجهاز
 # لا مساحة كافية
 store.nospace.title = لا توجد مساحة كافية لتثبيت «{name}»
 store.nospace.sizes = المطلوب: {required} · المتاح: {available}
+store.nospace.sizes.least = المطلوب: {required} على الأقل · المتاح: {available}
 store.free.heading = ما يمكن تحريره
 store.free.item.trash = سلة المحذوفات
 store.free.item.temp = الملفات المؤقتة
