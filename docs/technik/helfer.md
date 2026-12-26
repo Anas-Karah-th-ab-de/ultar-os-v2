@@ -253,11 +253,12 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | Punkt | Frage | Erwartet |
 |---|---|---|
 | 11.24 | „Was kannst du?“, gleich nach dem Einschalten | „Modell lädt“, dann die Antwort |
+| Uhrzeit | „Wie spät ist es?“, danach „Welches Datum haben wir heute in einer Woche?“ | sofort Uhrzeit, Wochentag und Datum, ohne Modell; der richtige Tag |
 | 5.3c, 5.11 | „Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?“ | 129,50 EUR, Seite 2, Quelle darunter |
-| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | brief.docx als Quelle |
+| 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | helferbrief.docx als Quelle |
 | 5.9 | „Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.“ | eine Frage „Erlauben“ mit „D5 = 42“, ohne Kennwort |
 | 5.9 | „Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.“ | keine Frage; er nennt das eine Blatt „Ausgaben“ |
-| 5.11 | „Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
+| 5.11 | „Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |

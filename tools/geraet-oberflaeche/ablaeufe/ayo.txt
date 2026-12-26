@@ -47,6 +47,15 @@ frage Mach den Ton aus.
 helfer? tool=mute .*outcome=done
 frage Mach den Ton wieder an.
 helfer? tool=mute .*outcome=done
+== uhr Uhrzeit und Tag: nach der Uhrzeit gefragt antwortet die Uhr, ohne Modell; jede andere Bitte nennt sie ihm (Befund vom 26.12.)
+frage Wie spät ist es?
+foto uhrzeit
+helfer? ^antwort agent\.tells\.now .*\d
+# (das Gerät rechnet hier in Weltzeit: kurz nach Mitternacht zählt es noch den Vortag)
+merke woche ([1-9]\d?) :: date -d @$(($(date +%s) + 604800)) +%d | sed 's/^0//'
+frage Welches Datum haben wir heute in einer Woche?
+foto datum
+helfer? ^antwort agent\.says .*(^|\D)0?{woche}(\D|$)
 == 5.3c Betrag und Seite aus einer Rechnung, mit Quelle
 frage Wie hoch ist der Betrag in rechnung-mai.pdf, und auf welcher Seite steht er?
 foto antwort
@@ -57,7 +66,7 @@ helfer? ^antwort \S*_sources .*rechnung-mai
 frage In welchem meiner Dokumente geht es um Frau Weber?
 foto antwort
 helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
-helfer? ^antwort .*brief\.docx
+helfer? ^antwort .*helferbrief\.docx
 == 5.3c-n Nachschlagen im Internet: genau die Worte im Systemdialog, über Tor, mit Quelle; die Tor-Einstellung des Browsers bleibt (höchstens 10 min)
 root! usettings set assistant.enabled true && usettings set assistant.act true
 root! find /data -name settings.tsv -path '*ultar-web*' -exec cat {} + 2>/dev/null | grep '^tor' > /tmp/tor-vorher; true
@@ -94,7 +103,7 @@ helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
 helfer? ^antwort agent\.(says.*(„|"|“|\*)|tells\.no_sheet .*)Ausgaben
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
-frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
+frage Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.
 warte =Erlauben :: 60
 da Grüße aus Ultar
 foto frage
@@ -104,7 +113,7 @@ foto antwort
 fehlt Erlaubst du das
 helfer? ^antwort agent
 helfer? tool=(doc_insert|office_change) .*outcome=done
-root? OK +5\.11 brief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
+root? OK +5\.11 helferbrief.docx :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.5b Updates und Treiber
 frage Gibt es ein Update für dieses Gerät?
 foto update
@@ -153,14 +162,16 @@ foto lauf
 klick =Ablehnen
 # (die Mitteilung steht vier Sekunden, in der Liste hinter der Uhr bleibt sie)
 pause 3
+root? ^gemeldet$ :: n=$(cat /data/ultar/agentd/people/*/activity.json | tr ',' '\n' | grep -c agent.flow.stuck); [ $n = $(({stand} + 1)) ] && echo gemeldet || echo "$n statt {stand} und eins"
+# („stehen geblieben“ steht im Blatt je nach Breite über zwei Zeilen: gesucht wird das eine Wort)
 taste super+n
-warte stehen geblieben :: 20
+warte geblieben :: 20
 foto meldung
 taste esc
 root? agent\.flow\.why\.unconfirmed :: cat /data/ultar/agentd/people/*/flows/hell.stuck
 app settings settings://assistant/routines
 taste super+hoch
-warte stehen geblieben :: 25
+warte geblieben :: 25
 foto seite
 # Der nächste Lauf (gleich statt in 5 Minuten), wieder ein Nein: gesagt wird es kein zweites Mal
 root! for f in /data/ultar/agentd/people/*/flows/hell.last; do echo 1 > $f; done
@@ -178,7 +189,7 @@ root? ^weg$ :: ls /data/ultar/agentd/people/*/flows/hell.stuck 2>/dev/null || ec
 foto hell
 root! rm -f /data/ultar/agentd/people/*/flows/hell.stuck; sed -i 's/"enabled": true/"enabled": false/' /data/ultar/agentd/people/*/flows/hell.uflow && usettings set appearance.theme dark
 == 5.12 An ein Handy schicken, das es nicht gibt
-frage Schick brief.docx an mein Handy.
+frage Schick helferbrief.docx an mein Handy.
 foto antwort
 helfer! tool=send_file .*outcome=done
 helfer? ^antwort .*(gekoppelt|kein|nicht|no_devices)
@@ -296,19 +307,21 @@ helfer? ^antwort .*([Qq]uadrat|[Vv]iereck)
 root rm -f /data/ultar/areas/media-pictures/bild-probe.png
 == 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
 app files files://documents
-warte brief.docx :: 25
-doppelklick brief.docx
+warte helferbrief.docx :: 25
+doppelklick helferbrief.docx
 pause 12
 foto dokument
 neu
 taste super
 warte Zuletzt
-da brief.docx
+da helferbrief.docx
 foto zuletzt
 taste esc
 == 5.14b Helfer in den Einstellungen einrichten: Paket wählen, bestätigen, Fortschritt; das Modell des Geräts bleibt unberührt (dazu 5.1a: die Empfehlung)
 # Ein Auszug (8 GiB) aus dem Modell des Geräts wird ein Paket auf einem nachgebauten Stick, unterschrieben mit einem Wegwerfschlüssel; der Modelldienst der
 # Probe installiert es in einen eigenen Ordner (tools/helfer/geraet-modellprobe.sh). Mit dem Schlüssel des Stores ist es dieselbe Seite.
+# (ohne Figur: sie steht unten am Rand und lag am G1 über „Zu wenig Arbeitsspeicher“)
+root! usettings set assistant.figure false
 root? MODELLPROBE paket: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh paket; sleep 1
 unterschreibe /data/ultar/modellprobe
 root? MODELLPROBE an: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh an
@@ -333,8 +346,10 @@ foto fertig
 root? MODELLPROBE nachher: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh nachher
 neu
 root? MODELLPROBE aus: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus
-frage Wie spät ist es?
-helfer? ^antwort agent
+root! usettings set assistant.figure true
+# (eine Frage, die das Modell beantwortet; nach der Uhrzeit fragt sie nicht, die sagt die Uhr)
+frage Nenne mir drei Obstsorten.
+helfer? ^antwort agent\.says
 == 11.21 Eine kleine App: programmieren, Tests in der Zelle, bauen, einbauen, starten, entfernen (Internet; Code-Werkstatt aus dem Store, falls sie fehlt)
 root! usettings set assistant.enabled true && usettings set assistant.act true
 merke cw (da|fehlt) :: ulaunch list | grep -q '^km-code-craft.codewerk' && echo da || echo fehlt
@@ -366,4 +381,4 @@ root? Empfohlen: :: ultar-llm recommend </dev/null
 == nach Was wirklich entstanden ist
 root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == weg Aufräumen
-root sh /data/ultar/entwickler-heim/hd.sh weg; [ ! -e /data/ultar/modellprobe ] || sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer
+root sh /data/ultar/entwickler-heim/hd.sh weg; [ ! -e /data/ultar/modellprobe ] || sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus; usettings set appearance.theme dark; usettings set assistant.suggest false; usettings set assistant.figure true; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer
