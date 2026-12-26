@@ -92,7 +92,7 @@ pub use tree::{Tree, TreeItem, MAX_TREE_DEPTH, MAX_TREE_ITEMS};
 pub(crate) use containers::shadow_reach;
 pub(crate) use menu::MenuPanel;
 pub(crate) use select::PopupView;
-pub(crate) use style::focus_outset;
+pub(crate) use style::{error_height, focus_outset};
 pub(crate) use table::TablePart;
 pub(crate) use toast::{ToastPart, ToastView};
 pub(crate) use tooltip::{paint_tooltip, tooltip_rect};
