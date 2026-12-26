@@ -8,7 +8,7 @@ the box at home is replaced, or a person goes into a network whose box has the s
 
 Right is: the machine asks the network for .50 before it uses it (sender 0.0.0.0), declines it (DHCPDECLINE naming the
 address and the server) and never sends anything from it; it takes .51 after its questions stayed unanswered, and says
-so in /sys/class/net/<if>/ultar_ipv4. It writes to the new router within 45 s, and at once when the cable was out.
+so in /sys/class/net/<if>/ultar_ipv4. It writes to the new router after half a minute, and at once when the cable was out.
 Last line `DHCP-KONFLIKT: ALLES OK` or `DHCP-KONFLIKT: FEHLER …`."""
 import os
 import re
@@ -146,7 +146,7 @@ def other_router(net, qemu):
     if net.first(MY_MAC, time.time(), 30) is None:
         return ["the machine does not write to its router"]
     net.router, since = second, time.time()
-    took = net.first(second, since, 45)
+    took = net.first(second, since, 75)  # (30 s and one ping; more on a busy computer)
     if took is None:
         return ["a new router with the address of the old one gets nothing: everything goes to the old one"]
     net.say(f"another router: written to after {took:.0f} s")

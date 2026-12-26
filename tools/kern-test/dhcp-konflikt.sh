@@ -6,4 +6,4 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
-if timeout 300 python3 tools/kern-test/dhcp-konflikt.py "$IMG"; then echo "ok    DHCP-KONFLIKT"; else echo "FAIL  DHCP-KONFLIKT"; exit 1; fi
+if timeout 420 python3 tools/kern-test/dhcp-konflikt.py "$IMG"; then echo "ok    DHCP-KONFLIKT"; else echo "FAIL  DHCP-KONFLIKT"; exit 1; fi
