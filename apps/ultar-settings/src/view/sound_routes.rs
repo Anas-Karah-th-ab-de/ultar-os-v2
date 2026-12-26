@@ -93,7 +93,7 @@ pub(super) fn app_select(cx: &mut Cx<'_>, row: NodeId, n: usize, app: &str) -> R
     let name = Label::key_with("app.settings.sound.apps.output", &[("app", &app_name)]);
     let chosen = output_of(&sound, app);
     let list = select(cx, (name, "app.settings.sound.as_output"), &outputs, chosen);
-    cx.act(row, list, Act::SoundAppOutput(n)).map(|_| ())
+    cx.act(row, list.fit(), Act::SoundAppOutput(n)).map(|_| ())
 }
 
 /// The devices of calls; nothing on a device with one of each and no choice made.
