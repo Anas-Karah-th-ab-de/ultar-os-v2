@@ -128,6 +128,7 @@ Kleine Modelle irren auf wenige, immer gleiche Weisen. Der Helfer fängt sie im 
 | Was das Modell tut | Was der Helfer daraus macht | Code |
 |---|---|---|
 | fragt zweimal dasselbe | das Ergebnis ist die Antwort – außer nach einem gescheiterten Schritt (Nachsehen ist kein Tun) und nie bei einer Liste von Werkzeugen: dann sagt es, wie weit es kam | `planner.rs` |
+| fragt in Worten, ob es tun soll, was die Person gerade verlangt hat („Soll ich den Satz einfügen?“) | einmal zurück an das Modell: Es soll handeln, das Ja holt das System in seinem Dialog. Was fehlt oder zweierlei heißen kann, fragt es weiter; ein Angebot für etwas anderes bleibt | `leave.rs`, Wörter in `leave.txt` |
 | will Erledigtes noch einmal tun | kein zweiter Systemdialog; es hört, dass es schon geschehen ist, und antwortet | `planner.rs` `done_before` |
 | gibt Werkzeugtext als Antwort aus | steht nie da; aus dem Handbuch bleibt die kurze Antwort | `plain.rs` |
 | nennt für ein Dokument ein Blatt oder einen Dateinamen, den es nicht gibt | gibt es nur ein Blatt, ist es gemeint; der Name gilt, wie die Person ihn schrieb, und ein bloßer Name meint die eine Datei, die so heißt | `toolbox_office_mend.rs` |
@@ -241,7 +242,8 @@ tools/kern-test/geraet-text.sh        # am Gerät: Tempo und Speicher der Texter
 ```
 
 Wo in der Liste der Anfragen (`examples/modelltest-cases.tsv`) zwei Wege richtig sind, stehen beide: rechnen mit dem Werkzeug oder im
-Kopf (`calculate|-`), Weltwissen aus dem Modell oder nachgeschlagen (`-|web_lookup`).
+Kopf (`calculate|-`), Weltwissen aus dem Modell oder nachgeschlagen (`-|web_lookup`). Nach `>` darf das Werkzeug später kommen: So prüft
+`examples/modelltest-auftrag.tsv` (`MODELLTEST_CASES=…`), ob klare Aufträge ausgeführt werden, statt dass das Modell zurückfragt.
 
 ### Fragen am Gerät
 
@@ -258,7 +260,7 @@ handeln“, „Vorschläge“ und „Bildschirm ansehen“. Ohne Handgriff stell
 | 5.3c | „In welchem meiner Dokumente geht es um Frau Weber?“ | helferbrief.docx als Quelle |
 | 5.9 | „Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.“ | eine Frage „Erlauben“ mit „D5 = 42“, ohne Kennwort |
 | 5.9 | „Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.“ | keine Frage; er nennt das eine Blatt „Ausgaben“ |
-| 5.11 | „Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz |
+| 5.11 | „Füge am Ende von helferbrief.docx den Satz an: Grüße aus Ultar.“ | eine Frage mit genau diesem Satz, im Systemdialog; „Soll ich …?“ in Worten ist ein Fehler |
 | 5.5b | „Gibt es ein Update für dieses Gerät?“, „Welche Treiber laufen auf diesem Gerät, und fehlt einer?“ | Version und Stand; Geräte wie auf der Seite Treiber |
 | 5.3a | „Merk dir: Der Türcode wechselt im Mai.“, danach „Wann wechselt der Türcode?“ | „im Mai“, nachgeschlagen; die Notiz wandert auf den Ring „Kern“ |
 | 5.10 | „Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.“ | Frage mit Kennwort: „alle 5 Minuten: Aussehen › Farbwelt auf „Hell“ stellen“. Nach 5 Minuten fragt er „Erlauben“: bei Nein eine Mitteilung und ein Satz auf der Seite Abläufe, beim nächsten Ja wird es hell |
