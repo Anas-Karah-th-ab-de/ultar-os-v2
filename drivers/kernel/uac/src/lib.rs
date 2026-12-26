@@ -5,7 +5,7 @@
 //!
 //! * this crate: what needs no hardware - reading the audio streaming interfaces out of a
 //!   configuration descriptor and choosing a format and alternate setting ([`desc`]), how many
-//!   frames each isochronous packet carries ([`pace`]), and the conversion between the card's
+//!   frames each isochronous packet carries ([`pace`]), which are on their way ([`slots`]), and the conversion between the card's
 //!   format and what the system's sound nodes speak: 48 kHz, 16 bit, stereo ([`conv`]);
 //! * and who the card says it is ([`who`]);
 //! * the kernel module (`kernel/ultar-kern/src/drivers/gen_xhci/uac.rs`): endpoints, transfers
@@ -27,6 +27,7 @@ extern crate alloc;
 pub mod conv;
 pub mod desc;
 pub mod pace;
+pub mod slots;
 pub mod units;
 pub mod v2;
 pub mod who;

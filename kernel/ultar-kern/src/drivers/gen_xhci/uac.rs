@@ -33,6 +33,7 @@ use ultar_ringe::richtung::Dirs;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
+use ultar_uac::slots::Slots;
 use ultar_uac::who;
 use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 
@@ -60,13 +61,14 @@ struct Dir {
     resampler: Resampler,
     /// One DMA page per transfer.
     pages: Vec<u64>,
-    /// TRB address of each queued transfer.
-    trb: [u64; TDS],
+    /// The queued transfers by their TRB address.
+    slots: Slots<TDS>,
     /// Playing: sound in the card's format waiting for its packets. Recording: sound in the
     /// system's format waiting for the reader.
     queue: VecDeque<u8>,
-    /// Transfers completed, with an error, packets without sound to play (silence sent).
-    seen: [u32; 3],
+    /// Transfers completed, with an error, packets without sound to play (silence sent), times every
+    /// transfer was queued anew, code of the last error.
+    seen: [u32; 5],
     /// For the position: playing, frames of the card in all packets queued so far and in each one
     /// that is on its way; recording, frames (48 kHz) kept so far.
     moved: u64,
@@ -196,11 +198,8 @@ fn arm_out(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     d.moved += u64::from(d.packet[i]);
     let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, start as soon as possible
-    d.trb[i] = ring.push(
-        d.pages[i],
-        len as u32,
-        (TRB_ISOCH << 10) | (1 << 5) | (1 << 31),
-    );
+    let trb = ring.push(d.pages[i], len as u32, (TRB_ISOCH << 10) | (1 << 5) | (1 << 31));
+    d.slots.queued(i, trb);
 }
 
 /// Queue transfer `i` of a recording direction.
@@ -208,11 +207,23 @@ fn arm_in(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
     let len = d.packet_max() as u32;
     let Some(ring) = hc.ring(slot, d.dci) else { return };
     // IOC, ISP (a short packet is the normal case), start as soon as possible
-    d.trb[i] = ring.push(
-        d.pages[i],
-        len,
-        (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (1 << 31),
-    );
+    let trb = ring.push(d.pages[i], len, (TRB_ISOCH << 10) | (1 << 5) | (1 << 2) | (1 << 31));
+    d.slots.queued(i, trb);
+}
+
+/// Queue transfer `i` of a direction.
+fn arm(hc: &mut Hc, slot: u32, d: &mut Dir, i: usize) {
+    if d.choice.alt.records() {
+        arm_in(hc, slot, d, i);
+    } else {
+        arm_out(hc, slot, d, i);
+    }
+}
+
+/// Queue every transfer of a direction anew: none of them is on its way.
+fn arm_all(hc: &mut Hc, slot: u32, d: &mut Dir) {
+    d.seen[3] += 1;
+    (0..TDS).for_each(|i| arm(hc, slot, d, i));
 }
 
 /// Keep what a recording transfer brought (`got` bytes in page `i`) for the reader.
@@ -256,30 +267,22 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         }) else {
             return false;
         };
-        let Some(i) = d.trb.iter().position(|&t| t == trb && t != 0) else {
-            // ring underrun or overrun (every transfer done): queue them all again
-            if matches!(code, 14 | 15) {
-                d.seen[1] += 1;
-                (0..TDS).for_each(|i| {
-                    if records {
-                        arm_in(hc, slot, d, i)
-                    } else {
-                        arm_out(hc, slot, d, i)
-                    }
-                });
-                w32(hc.db + slot as u64 * 4, dci);
-            }
-            return true;
-        };
         let ok = matches!(code, 1 | 13);
-        d.seen[if ok { 0 } else { 1 }] += 1;
-        if records {
-            if ok {
+        d.seen[usize::from(!ok)] += 1;
+        if !ok {
+            d.seen[4] = code;
+        }
+        // ring underrun or overrun: what ended is queued again already
+        if matches!(code, 14 | 15) {
+            if d.slots.empty() {
+                arm_all(hc, slot, d);
+            }
+        } else {
+            let free = d.slots.ended(trb, crate::arch::uptime_ns() / 1000);
+            if let (true, true, Some(&i)) = (records, ok, free.last()) {
                 keep(d, i, d.packet_max().saturating_sub(left as usize));
             }
-            arm_in(hc, slot, d, i);
-        } else {
-            arm_out(hc, slot, d, i);
+            free.into_iter().for_each(|i| arm(hc, slot, d, i));
         }
     }
     w32(hc.db + slot as u64 * 4, dci);
@@ -326,9 +329,9 @@ fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
         pacer: Pacer::new(ch.rate, us),
         resampler: Resampler::new(from, to),
         pages,
-        trb: [0; TDS],
+        slots: Slots::new(),
         queue: VecDeque::with_capacity(room + 4096),
-        seen: [0; 3],
+        seen: [0; 5],
         moved: 0,
         packet: [0; TDS],
         fb: None,
@@ -404,10 +407,12 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
 /// Stop and drop the endpoint of a direction, select alternate setting 0 again and free its pages.
 fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
     crate::kprintln!(
-        "[uac] {what} stopped: {} transfers, {} with errors, {} packets of silence",
+        "[uac] {what} stopped: {} transfers, {} with errors (last {}), {} packets of silence, queued anew {} times",
         d.seen[0],
         d.seen[1],
-        d.seen[2]
+        d.seen[4],
+        d.seen[2],
+        d.seen[3]
     );
     if let Some(fb) = &d.fb {
         crate::kprintln!("[uac] {what} feedback: {} values, last rate {} Hz", fb.values, d.pacer.rate());
@@ -518,6 +523,7 @@ pub fn poll() {
         .collect();
     for hc in g.iter_mut().filter(|h| hcs.contains(&h.index)) {
         hc.pump();
+        takt::wake(hc);
     }
 }
 

@@ -7,12 +7,12 @@
 
 use super::super::{w32, Hc};
 use super::super::free_dma_page;
-use super::{Dir, UacError, CARDS, TRB_ISOCH};
+use super::{arm_all, Dir, UacError, CARDS, TDS, TRB_ISOCH};
 use crate::drivers::gen_hda::Position;
 use crate::iommu::dma_alloc;
 use alloc::vec::Vec;
 use ultar_uac::desc::{self, Alt, Choice, Layout};
-use ultar_uac::pace::feedback_rate;
+use ultar_uac::pace::{feedback_rate, interval_us};
 use ultar_uac::{units, v2, SYSTEM_FRAME, SYSTEM_RATE};
 
 /// "Set current value" and the sampling frequency control of an endpoint (Audio 1.0 §5.2.3.2.3.1).
@@ -134,6 +134,22 @@ pub(super) fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
     if ch.alt.rate_control {
         let req = (0x22, SET_CUR, SAMPLING_FREQ, u16::from(ch.alt.ep), 3);
         request(hc, slot, req, &desc::rate_bytes(ch.rate));
+    }
+}
+
+/// Queues every transfer anew on a direction of controller `hc` where none ended for twice the time they all take and
+/// 100 ms: the controller may say only once that a ring is empty.
+pub(super) fn wake(hc: &mut Hc) {
+    let now = crate::arch::uptime_ns() / 1000;
+    for c in CARDS.lock().iter_mut().filter(|c| c.hc == hc.index) {
+        let (slot, high_speed) = (c.slot, c.ctx.2 >= 3);
+        for d in c.play.iter_mut().chain(c.record.iter_mut()) {
+            let all = u64::from(interval_us(d.choice.alt.interval, high_speed)) * TDS as u64;
+            if d.slots.quiet(now, 2 * all + 100_000) {
+                arm_all(hc, slot, d);
+                w32(hc.db + u64::from(slot) * 4, d.dci);
+            }
+        }
     }
 }
 
