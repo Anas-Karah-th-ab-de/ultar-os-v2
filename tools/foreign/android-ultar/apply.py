@@ -4,9 +4,9 @@
     apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
-notifications, the name in the window's title, the language of the texts and the life of the
-fragments in, each place found by the line it follows; the programs of ATL and ART ask for room
-below 2 GiB first of all (ROOM). A place that is not found is an error: a new version is then looked at by a
+notifications, the name in the window's title, the language of the texts, the version of Android
+and the life of the fragments in, each place found by the line it follows; the programs of ATL and
+ART ask for room below 2 GiB first of all (ROOM). A place that is not found is an error: a new version is then looked at by a
 person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
@@ -210,6 +210,24 @@ def language(api):
     ])
 
 
+def version(api):
+    """An app made for Android 9 (API 28) or newer finds Android 9, or the oldest version it runs on if that is newer.
+    ATL told every app its oldest one: pictures an app of today keeps for newer versions only were not there, and it
+    ended. Beyond 28 the apps with androidx learn their own state in a way ATL does not know, and one made for less
+    meets places its old libraries look for and ATL does not have: that one goes on finding its oldest."""
+    edit(api / "android" / "atl" / "EarlyPackageParser.java", [
+        ('parser.getName().equals("uses-sdk")) {', [
+            "\t\t\t\t\t\tint least = 0; // Ultar OS (android.atl.UltarSystem)",
+            "\t\t\t\t\t\tfor (int i = 0; i < parser.getAttributeCount(); i++)",
+            '\t\t\t\t\t\t\tif (parser.getAttributeName(i).equals("targetSdkVersion") && parser.getAttributeIntValue(i, 0) >= 28)',
+            "\t\t\t\t\t\t\t\tleast = 28;",
+        ], False),
+        ('if (parser.getAttributeName(i).equals("minSdkVersion")) {', [
+            "\t\t\t\t\t\t\t\treturn Math.max(parser.getAttributeIntValue(i, def), least);",
+        ], True),
+    ])
+
+
 def lifecycle(api):
     """A fragment follows its activity: that this one is created, started and resumed it hears when the activity is
     that far. ATL told it everything at once, while the activity was still being created. The apps with androidx of
@@ -286,6 +304,7 @@ def main():
     ])
     title(api)
     language(api)
+    version(api)
     edit(dalvikvm, [
         ("#include <signal.h>", ["#include <sys/mman.h>"], False),
         ("int main(int argc, char** argv) {", room("reinterpret_cast<void*>(0x10000000)"), False),

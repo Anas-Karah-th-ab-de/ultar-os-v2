@@ -1,5 +1,6 @@
-"""The life of fragments for check.py: ATL's Activity and FragmentTransaction as far as lifecycle() of apply.py changes
-them, and an app that hears of its own state from a fragment, as those with androidx of 2019 to 2021 do."""
+"""The life of fragments and the version of Android for check.py: ATL's Activity, FragmentTransaction and
+EarlyPackageParser as far as lifecycle() and version() of apply.py change them, and an app that hears of its own state from
+a fragment, as those with androidx of 2019 to 2021 do."""
 
 
 def passed_on(name, args="", given=""):
@@ -10,6 +11,30 @@ def passed_on(name, args="", given=""):
 
 TREE = {
     "android/os/Bundle.java": "package android.os; public class Bundle {}",
+    "android/atl/EarlyPackageParser.java": """package android.atl;
+public final class EarlyPackageParser {
+	static class XmlPullParser { static final int START_TAG = 2; }
+	/** What the manifest of an app says of the versions it is for, as far as the real one asks for it. */
+	public static class Parser {
+		final int[] says;
+		public Parser(int... says) { this.says = says; }
+		String getName() { return "uses-sdk"; }
+		int getAttributeCount() { return 2; }
+		String getAttributeName(int i) { return i == 0 ? "minSdkVersion" : "targetSdkVersion"; }
+		int getAttributeIntValue(int i, int def) { return says[i]; }
+	}
+	public static int parseMinSdkInt(Parser parser, int def) {
+		int eventType = XmlPullParser.START_TAG;
+					if (eventType == XmlPullParser.START_TAG && parser.getName().equals("uses-sdk")) {
+						for (int i = 0; i < parser.getAttributeCount(); i++) {
+							if (parser.getAttributeName(i).equals("minSdkVersion")) {
+								return parser.getAttributeIntValue(i, def);
+							}
+						}
+					}
+		return def;
+	}
+}""",
     "android/view/View.java": "package android.view; public class View {}",
     "android/app/Activity.java": """package android.app;
 import android.os.Bundle;
@@ -89,7 +114,11 @@ public class Life extends Activity {
 		beginTransaction().add(new Told());
 		s.append("|");
 		onPause(); onStop(); onDestroy();
-		return s.toString();
+		return s + ", Android" + found(7, 20) + found(21, 27) + found(21, 30) + found(29, 33);
+	}
+	/** The version an app finds that runs from `min` on and was made for `target`. */
+	static String found(int min, int target) {
+		return " " + android.atl.EarlyPackageParser.parseMinSdkInt(new android.atl.EarlyPackageParser.Parser(min, target), 9);
 	}
 }"""
-SAID = "F |csr|csr|pptt"
+SAID = "F |csr|csr|pptt, Android 7 21 28 29"
