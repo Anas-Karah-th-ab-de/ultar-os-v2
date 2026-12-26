@@ -2154,7 +2154,7 @@ fn sys_readlink(dirfd: i64, path: u64, buf: u64, n: u64) -> i64 {
     let entry = if loc.host == "/proc/self" { Some((0, "self")) } else { entry };
     let t = match entry {
         Some((_, "self")) => alloc::format!("{}", with(|p| shown(p, p.tgid)).unwrap_or(0)),
-        Some((tgid, "exe")) if own(tgid) => with(|p| p.g.exe.clone()).unwrap_or_default(),
+        Some((tgid, "exe")) if own(tgid) => with(|p| p.g.prog.exe.clone()).unwrap_or_default(),
         Some((tgid, "cwd")) if own(tgid) => with(|p| p.g.cwd.clone()).unwrap_or_default(),
         Some((tgid, "root")) if own(tgid) => String::from("/"),
         Some((tgid, e)) if own(tgid) && e.starts_with("fd/") => {
@@ -2871,11 +2871,7 @@ fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         }
         crate::pty::Answer::Group(group) => {
             let seen = with(|p| shown(p, group)).unwrap_or(0) as u32;
-            if put(arg, &seen.to_le_bytes()) {
-                0
-            } else {
-                -EFAULT
-            }
+            if put(arg, &seen.to_le_bytes()) { 0 } else { -EFAULT }
         }
         // TIOCGPTPEER: the slave of this master as a new descriptor (`arg`: open flags)
         crate::pty::Answer::OpenPeer => {
@@ -5002,13 +4998,10 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
                 brk: p.g.brk,
                 vm: p.g.vm,
                 umask: p.g.umask,
-                exe: p.g.exe.clone(),
+                prog: p.g.prog.clone(),
                 acct: Default::default(),
-                cmdline: p.g.cmdline.clone(),
                 sigact: p.g.sigact,
-                auxv: p.g.auxv.clone(),
                 iso,
-                exe_host: p.g.exe_host.clone(),
                 res,
                 rlim: p.g.rlim.fuer_kind(),
                 sid: p.g.sid,
@@ -5180,7 +5173,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
-        p.g.auxv = img.auxv.clone();
+        p.g.prog.auxv = img.auxv.clone();
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
         p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
@@ -5193,7 +5186,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.altstack = proc::AltStack::default();
         p.name = argv.first().cloned().unwrap_or_default();
         record_program(p, loc, exe_behind.clone());
-        p.g.cmdline = argv.clone();
+        p.g.prog.cmdline = argv.clone();
         let closed: Vec<Fd> = p.g.fds.iter_mut().filter(|d| d.as_ref().is_some_and(|x| x.cloexec)).filter_map(Option::take).collect();
         reset_at_exec(p);
         p.space().activate();
@@ -5226,11 +5219,11 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
 /// the own process the one it ran so far, whose path stays; never the /proc path itself.
 fn record_program(p: &mut Proc, loc: &Loc, behind: Option<String>) {
     if !loc.host.starts_with("/proc/") {
-        p.g.exe = loc.view.clone();
-        p.g.exe_host = loc.host.clone();
-    } else if let Some(file) = behind.filter(|f| *f != p.g.exe_host) {
-        p.g.exe = file.clone();
-        p.g.exe_host = file;
+        p.g.prog.exe = loc.view.clone();
+        p.g.prog.exe_host = loc.host.clone();
+    } else if let Some(file) = behind.filter(|f| *f != p.g.prog.exe_host) {
+        p.g.prog.exe = file.clone();
+        p.g.prog.exe_host = file;
     }
 }
 

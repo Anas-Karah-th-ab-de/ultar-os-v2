@@ -374,6 +374,18 @@ pub struct Places {
     pub stack_room: u64,
 }
 
+/// The program a process runs, as it was started.
+#[derive(Clone)]
+pub struct Program {
+    /// Its path as the process itself sees it
+    pub exe: String,
+    /// Its path on the host
+    pub exe_host: String,
+    pub cmdline: Vec<String>,
+    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
+    pub auxv: Vec<u8>,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -386,15 +398,10 @@ pub struct Group {
     /// where the next `mmap` goes and where the main stack ends (drawn anew at every start, [`Layout`])
     pub vm: Places,
     pub umask: u32,
-    pub exe: String,
-    pub cmdline: Vec<String>,
+    pub prog: Program,
     pub sigact: [SigAct; 65],
-    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
-    pub auxv: Vec<u8>,
     /// Isolation: mount namespace, root, pid namespace of children, rights (shared by the threads)
     pub iso: crate::isolation::Isolation,
-    /// Host path of the running program (`exe` is the path the process itself sees)
-    pub exe_host: String,
     /// Resource group (see groups.rs) the threads of this process belong to
     pub res: u16,
     /// processor time and wake-ups of this group, and of its children that ended and were waited for
@@ -1260,13 +1267,10 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
         vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
-        exe: String::from(path),
+        prog: Program { exe: String::from(path), exe_host: String::from(path), cmdline: argv.clone(), auxv: img.auxv.clone() },
         acct: Default::default(),
-        cmdline: argv.clone(),
         sigact: [SigAct::default(); 65],
-        auxv: img.auxv.clone(),
         iso: crate::isolation::Isolation { rights, ..crate::isolation::Isolation::host() },
-        exe_host: String::from(path),
         res,
         rlim: Default::default(),
         sid: pid,
@@ -2650,7 +2654,7 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
 pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
     if let Some(ps) = PROCS.try_lock() {
         for p in ps.iter() {
-            each(p, &p.frame, &p.g.cmdline);
+            each(p, &p.frame, &p.g.prog.cmdline);
         }
     }
 }
