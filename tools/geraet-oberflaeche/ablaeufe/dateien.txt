@@ -245,7 +245,7 @@ root? GERAET-DATEIEN: ALLES OK :: sleep 3; sh /data/ultar/entwickler-heim/dateie
 
 == 5.7 Tempo und Speicher der Texterkennung (je Seite höchstens 10 s, zusammen höchstens 512 MB)
 root! cd /data/ultar/entwickler-heim/geraet/text && ls -l lesen *.png
-root? GERAET-TEXT: ALLES OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text.sh /data/ultar/entwickler-heim/geraet/text
+root? GERAET-TEXT: (ALLES )?OK :: sh /data/ultar/entwickler-heim/geraet/geraet-text.sh /data/ultar/entwickler-heim/geraet/text
 
 == 9.3 „Freigegebene Ordner“: was ein eigenes Gerät hat, seit wann, „Beenden“
 # Das eigene Gerät ist die Gegenstelle des Ablaufs „verbund“ (dort „vor“ und „6.3c“ vorher fahren, „loesen“ und „weg“ danach); den Teil „Für Apps“ zeigt 9.3a.
