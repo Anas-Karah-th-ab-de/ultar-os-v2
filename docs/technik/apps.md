@@ -285,6 +285,10 @@ Prozesse starten, endet an der Grenze der Zelle (256) (QEMU/KVM, 25.12.2026).
 | Datei der Person | eine Kopie im eigenen Ordner; was das Programm darin speichert, kommt ganz oder gar nicht in die Datei zurück, auch wenn die Zelle gerade endet (Abmelden, Ausschalten). Geht das nicht, bleibt es in `Ultar-unsaved` in seinem Ordner, und eine Mitteilung nennt Datei und Ordner: am Ende des Programms, sonst nach der nächsten Anmeldung (`ultar-launcher`, `unsaved.rs`) |
 | Rechte | Der Dienst läuft als eigener Benutzer, nicht als root, und richtet Geräteknoten und Rechte so ein, dass die App sie lesen darf, obwohl seine eigene Umaske streng ist |
 | Einstellungen von GTK | eine Datei im eigenen Ordner (`GSETTINGS_BACKEND=keyfile`), denn einen Sitzungsbus gibt es nicht |
+| Feste Adressen | Besteht ein Programm auf einer Adresse, an der in der gemeinsamen Sicht der Speicher der Maschine liegt, gibt ihm der Kern eine eigene Sicht ([Kern](kern.md), „Feste Adressen“). Damit starten auch 64-Bit-Programme für Windows ohne Umzugsdaten (`0x140000000`), und es stört nicht mehr, wenn die Firmware ein Fenster unter 2 GiB belegt |
+| Startabbild von Android | Die Java-Bibliotheken und das Gerüst liegen übersetzt im Baustein (`boot.art`, `api-impl.odex`; `android-ultar/boot-image.sh`), mit ihm signiert und nur lesbar. Beim Start wird nichts mehr übersetzt; der Bau des Bausteins bricht ab, wenn die Laufzeit das Abbild nicht nimmt |
+| Name und Sprache einer Android-App | im Fenstertitel der Name der App statt ihres Pakets; ihre Texte kommen in der Sprache des Geräts (`ultar-apk-run` reicht sie an die Laufzeit) |
+| Speicher | höchstens 1 GiB, für Android-Apps 2 GiB: Laufzeit, Oberfläche und deren Bibliotheken belegen 870 MiB, bevor die App beginnt, und GTKs Bildleser starten nur, solange 200 MiB frei sind |
 
 **Einbau einer Laufzeit** (`ultar-foreign`, `component/place.rs`): Der neue Bereich entsteht neben dem alten und bekommt dessen Platz erst, wenn
 er ganz auf der Platte liegt. Geht das nicht, nennt der Store einen von drei Gründen (`fault.rs`): Die Komponente ist beschädigt (er löscht sie),
@@ -295,7 +299,6 @@ abgebrochener Einbau zurücklässt, geht sofort, sonst beim nächsten Start des 
 
 | Lücke | Nummer |
 |---|---|
-| Windows-Programme mit fester Adresse über 4 GiB und ohne Umzugsdaten starten nicht; andere werden verschoben | OFFEN-PLAN 2.22 |
 | Notepad++ ließ sich mit dem Gerätepaket einbauen, endete aber beim Start (QEMU/KVM, 25.12.2026). Ein abgebrochener erster Start blieb halb liegen, das ist behoben; der Lauf damit steht aus | OFFEN-PLAN 2.19 |
 | Die Titelleiste großer Windows-Fenster bleibt grau, auch wenn sie benutzt werden (Wine zeichnet sie) | OFFEN-PLAN 2.19 |
 | Mit der echten Android-Laufzeit lief bisher nur die eigene Prüf-App, keine fremde | OFFEN-PLAN 3.1 |
