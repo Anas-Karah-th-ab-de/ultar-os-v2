@@ -324,13 +324,7 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         )?;
     }
     if step == Step::Done {
-        cx.ui.add(
-            card,
-            InfoBar::new(Tone::Success, k("installer.done")).message(k("installer.done.sub")),
-        )?;
-        let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
-        cx.act(card, restart, Act::Restart)?;
-        return Ok(());
+        return done(cx, card);
     }
     let (done, total) = cx.model.progress;
     let value = if total == 0 {
@@ -343,6 +337,21 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         .add(card, Progress::new(k("installer.progress")).value(value))?;
     cx.view.progress = Some(bar);
     muted(cx.ui, card, k("installer.progress.note"))?;
+    Ok(())
+}
+
+/// The last page: it is done, and the restart.
+fn done(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
+    let bar = InfoBar::new(Tone::Success, k("installer.done")).message(k("installer.done.sub"));
+    cx.ui.add(card, bar)?;
+    let w = &cx.model.wizard;
+    if w.components.contains(&Component::Assistant) && w.prefs.assistant.from_stick() {
+        let bar = InfoBar::new(Tone::Info, k("installer.done.stick"))
+            .message(k("installer.done.stick.sub"));
+        cx.ui.add(card, bar)?;
+    }
+    let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
+    cx.act(card, restart, Act::Restart)?;
     Ok(())
 }
 

@@ -234,6 +234,30 @@ fn without_the_component_there_is_no_page_and_no_models_record() {
     assert!(!selection_text(&a).contains("[models]"));
 }
 
+/// The medium is taken out for the restart, but the model comes from it: the last page asks for the
+/// stick again, and only then.
+#[test]
+fn the_last_page_asks_for_the_stick_again_when_the_model_comes_from_it() {
+    let asked = |source: ModelSource, assistant: bool| {
+        let (_dir, mut app) = at_components(AssistantSetup { source, ..stick() });
+        if !assistant {
+            app.model.wizard.components.remove(&Component::Assistant);
+        }
+        app.model.wizard.step = Step::Done;
+        app.rebuild().unwrap();
+        let tree = app.ui.a11y_tree();
+        let names = tree.iter().filter_map(|n| n.name.as_ref());
+        let tr = app.ui.translator();
+        let said: Vec<_> = names.map(|l| l.resolve(tr).into_owned()).collect();
+        assert!(said.iter().any(|s| s.contains(&*tr.t("installer.done"))));
+        let stick = tr.t("installer.done.stick");
+        said.iter().any(|s| s.contains(&*stick))
+    };
+    assert!(asked(ModelSource::Stick, true));
+    assert!(!asked(ModelSource::Server, true));
+    assert!(!asked(ModelSource::Stick, false));
+}
+
 #[test]
 fn a_pack_id_that_is_not_plain_never_reaches_the_record() {
     let mut a = ultar_installer_ui::engine::answers::Answers::default();

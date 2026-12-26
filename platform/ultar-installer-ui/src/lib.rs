@@ -20,6 +20,7 @@ pub mod firstboot_settings;
 pub mod firstboot_ssh;
 pub mod headless;
 pub mod headless_repair;
+pub mod headless_spec;
 pub mod i18n;
 pub mod model;
 pub mod ports;

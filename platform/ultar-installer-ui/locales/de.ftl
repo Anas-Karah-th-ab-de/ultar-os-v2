@@ -57,6 +57,7 @@ installer.cancel.text.written = Der Rechner startet neu. Der Zieldatenträger is
 installer.remote.failed = Die Installation vom Medium aus ist nicht gelaufen
 installer.remote.disk = Die gewünschte Platte wurde nicht oder nicht eindeutig gefunden
 installer.remote.spec = Die Vorgabe auf dem Medium ist unvollständig oder ungültig
+installer.remote.model = Auf dem Installations-Stick liegt kein signiertes Modellpaket, das zu diesem Gerät passt
 installer.remote.log = Einzelheiten stehen in ultar-fern.log auf dem Medium. Hier kannst du von Hand installieren.
 installer.cancel.yes = Installation abbrechen
 installer.cancel.no = Weiter installieren
@@ -224,6 +225,8 @@ installer.progress.note = Partitionen werden kopiert und dann geprüft.
 installer.failed = Die Installation ist fehlgeschlagen
 installer.done = Installation abgeschlossen
 installer.done.sub = Installationsmedium entfernen, dann neu starten.
+installer.done.stick = Danach den Stick wieder anstecken
+installer.done.stick.sub = Von ihm kommt das Modell für den Assistenten. Es richtet sich von selbst ein, das dauert einige Minuten.
 installer.restart = Jetzt neu starten
 installer.usage = Aufruf: ultar-installer-ui --source PATH --disk PATH=NAME … [--plans DIR]
 installer.step.name.done = Schritt {n}: {name} (erledigt)

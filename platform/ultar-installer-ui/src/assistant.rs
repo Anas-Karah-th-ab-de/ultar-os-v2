@@ -173,6 +173,11 @@ impl AssistantSetup {
         }
     }
 
+    /// Whether the pack comes from the installation stick: the first start needs the stick once more.
+    pub fn from_stick(&self) -> bool {
+        self.source == ModelSource::Stick && self.choice().is_some()
+    }
+
     /// The sources the source page offers: the stick only where it holds the chosen pack.
     pub fn sources(&self) -> Vec<ModelSource> {
         let stick = self.choice().is_some();
