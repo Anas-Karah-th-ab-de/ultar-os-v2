@@ -62,8 +62,9 @@ bis() {
   done
 }
 EOS
-# twenty times out and in: the card that was there before (rounds 1 to 3) has its place and its name again, another one takes a
-# new place, from the eighth on one that is free. Every card is counted, and none has what the one before it was given
+# twenty times out and in: the card that was there before (rounds 1 to 3) has its place and its name again, another one (4 to 17)
+# takes a new place, from the eighth on one that is free, and so does the first one when others had its place since (18). Every
+# card is counted, and none has what the one before it was given
 cat > "$WORK/oft.sh" <<'EOS'
 . /bin/karte.sh
 S=/sys/class/net
@@ -81,15 +82,16 @@ for i in $($b seq 20); do
 done
 echo dhcp > $S/$k/ultar_ipv4; echo "internet an" > $S/$k/ultar_ipv4
 # (the fixed address stays until the router gives one)
-for i in $($b seq 100); do $b grep -q state=bound $S/$k/ultar_ipv4 && break; $b sleep 0.2; done; echo OFT-ENDE
+for n in $($b seq 100); do $b grep -q state=bound $S/$k/ultar_ipv4 && break; $b sleep 0.2; done
+$b grep -q state=bound $S/$k/ultar_ipv4 || falsch "the router gave the card no address"; echo OFT-ENDE
 EOS
 
 # --- RNDIS: Bind, MAC, DHCP, ping, TCP, unplug, replug
 LOG="$WORK/rndis.log"
 cp "$IMG" "$WORK/esp.img"; mcopy -o -i "$WORK/esp.img" "$WORK/karte.sh" "$WORK/oft.sh" ::/bin/; IMG="$WORK/esp.img"
 steps=("@/bin/busybox sh /bin/oft.sh" "?OFT-LAEUFT" "%60")
-for i in $(seq 20); do
-  m=""; [ "$i" -le 3 ] || m=",mac=52:54:00:00:01:$(printf %02x "$i")"
+for i in $(seq 20); do  # (from 18 on the first card again: QEMU's router has addresses for sixteen)
+  m=""; case $i in [4-9]|1[0-7]) m=",mac=52:54:00:00:01:$(printf %02x "$i")"; esac
   steps+=("!device_del unet" "?WEG-$i" "!device_add usb-net,bus=xhci.0,id=unet,netdev=n$m" "?DA-$i")
 done
 run "$LOG" \
