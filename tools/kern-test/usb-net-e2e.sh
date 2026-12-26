@@ -82,7 +82,12 @@ bis() {
   done
 }
 $b sleep 2; echo LAST-LAEUFT
-for i in 1 2 3; do bis 1; echo "WEG-$i"; bis 0; echo "DA-$i"; done
+# `ip link` asks over netlink, and says the same
+ip() { $b ip link | $b grep -c " usb[0-9]*:"; }
+for i in 1 2 3; do
+  bis 1; [ "$(ip)" = 0 ] || echo "LAST-FEHLER ip link names a card that was pulled out"; echo "WEG-$i"
+  bis 0; [ "$(ip)" = 1 ] || echo "LAST-FEHLER ip link does not name exactly the one card"; echo "DA-$i"
+done
 $b touch /tmp/ende; wait; echo LAST-ENDE
 EOS
 cp "$IMG" "$WORK/esp.img"; mcopy -o -i "$WORK/esp.img" "$WORK/last.sh" ::/bin/last.sh
@@ -91,7 +96,10 @@ for i in 1 2 3; do steps+=("!device_del unet" "?WEG-$i" "!device_add usb-net,bus
 IMG="$WORK/esp.img" SMP=4 WAIT=60 run "$LOG" "${steps[@]}" "?LAST-ENDE"
 if grep -aq "^LAST-ENDE" "$LOG" && ! grep -aqiE "kernel panic|PANIK|LAST-FEHLER|cannot allocate memory" "$LOG"; then
   echo "ok    RNDIS: unplugged and replugged three times under load"
-else echo "FAIL  RNDIS: unplugged and replugged under load"; tail -c 1500 "$LOG"; fail=1; fi
+else
+  echo "FAIL  RNDIS: unplugged and replugged under load"; fail=1
+  { grep -aiE "LAST-FEHLER|cannot allocate memory" "$LOG" || true; } | sort | uniq -c | head -5; tail -c 1500 "$LOG"
+fi
 
 # --- CDC-ECM: an QEMUs usb-net nicht vollständig prüfbar (siehe Kopf) → ehrlicher Skip
 skipped+=("cdc-ecm (QEMU usb-net bindet zuerst RNDIS-Konfiguration 1; ECM braucht einen echten ECM-Dongle)")
