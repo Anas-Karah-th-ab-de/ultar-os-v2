@@ -43,6 +43,24 @@ static void measure(long ms, long a[2]) {
     a[0] = used_ms(GA) - a[0], a[1] = used_ms(GB) - a[1];
 }
 
+/* Whether both groups get the time they should (`right`), looked at up to three times. A virtual machine's processor is
+ * taken away by its host now and then, and that time counts for whoever was computing: beside other work one look in
+ * hundreds is wrong (CI, 26.12.2026: 338 ms beside 1687 ms, allowed were 337), a kernel that divides wrongly is every time. */
+static int divides(long ms, long t[2], const char *what, int (*right)(const long *)) {
+    char of[128];
+    snprintf(of, sizeof of, "%s", what); /* `pf` keeps four texts, and a look needs four */
+    for (int look = 0; look < 3; look++) {
+        measure(ms, t);
+        say("       (%s: %ld ms, %ld ms)\n", of, t[0], t[1]);
+        if (right(t)) return 1;
+    }
+    return 0;
+}
+
+static int alike(const long *t) { return t[0] * 100 > t[1] * 65 && t[1] * 100 > t[0] * 65; }
+static int one_to_three(const long *t) { return t[1] * 10 > t[0] * 22 && t[1] * 10 < t[0] * 42; }
+static int nearly_all(const long *t) { return t[0] > 0 && t[1] > t[0] * 5; }
+
 static void weights(int n) {
     pid_t kids[256];
     long t[2];
@@ -50,16 +68,14 @@ static void weights(int n) {
     check("Anteil: Gewicht ist zuerst 100", num_at(GA "/cpu.weight") == 100 && num_at(GB "/cpu.weight") == 100);
     int in = busy(GA, four / 4, kids);
     in = busy(GB, four - four / 4, kids + four / 4) && in;
-    measure(2000, t);
-    say("       (%ld Kerne; gleiches Gewicht, %d gegen %d Prozesse: %ld ms, %ld ms)\n", cpus(), four / 4, four - four / 4, t[0], t[1]);
-    check("Anteil: gleiches Gewicht gibt gleiche Zeit, gleich wie viele Prozesse eine Gruppe hat", in && t[0] * 100 > t[1] * 65 && t[1] * 100 > t[0] * 65);
+    in = divides(2000, t, pf("%ld Kerne; gleiches Gewicht, %d gegen %d Prozesse", cpus(), four / 4, four - four / 4), alike) && in;
+    check("Anteil: gleiches Gewicht gibt gleiche Zeit, gleich wie viele Prozesse eine Gruppe hat", in);
     check("Anteil: Gewicht 300 setzen und lesen", put_text(GB "/cpu.weight", "300") == 0 && num_at(GB "/cpu.weight") == 300);
     pid_t more[128];
     int add = four / 4 * 3 > 128 ? 128 : four / 4 * 3;
     in = busy(GA, add, more);
-    measure(2000, t);
-    say("       (Gewicht 100 gegen 300: %ld ms, %ld ms)\n", t[0], t[1]);
-    check("Anteil: Gewicht 100 gegen 300 gibt ein Viertel und drei Viertel", in && t[1] * 10 > t[0] * 22 && t[1] * 10 < t[0] * 42);
+    in = divides(2000, t, "Gewicht 100 gegen 300", one_to_three) && in;
+    check("Anteil: Gewicht 100 gegen 300 gibt ein Viertel und drei Viertel", in);
     check("Anteil: dabei bleibt kein Kern ungenutzt", t[0] + t[1] > cpus() * 2000 * 6 / 10);
     stop(add, more);
     stop(four, kids);
@@ -81,9 +97,8 @@ static void nobody_starves(int n) {
     int in = put_text(GA "/cpu.weight", "1") == 0 && put_text(GB "/cpu.weight", "10000") == 0;
     in = busy(GA, 2, kids) && in;
     in = busy(GB, 2 * n, kids + 2) && in;
-    measure(2000, t);
-    say("       (Gewicht 1 gegen 10000: %ld ms, %ld ms)\n", t[0], t[1]);
-    check("Anteil: auch Gewicht 1 neben 10000 kommt dran, und die andere hat fast alles", in && t[0] > 0 && t[1] > t[0] * 5);
+    in = divides(2000, t, "Gewicht 1 gegen 10000", nearly_all) && in;
+    check("Anteil: auch Gewicht 1 neben 10000 kommt dran, und die andere hat fast alles", in);
     stop(2 * n + 2, kids);
     put_text(GA "/cpu.weight", "100");
     put_text(GB "/cpu.weight", "100");
