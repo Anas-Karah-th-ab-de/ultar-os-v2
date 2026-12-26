@@ -212,7 +212,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- `fallocate` geht nur im Speicher, nicht auf der Platte. `/proc/loadavg` zeigt immer 0.00.
+- `fallocate` kennt nur das gewöhnliche Belegen, keine Löcher (`EOPNOTSUPP`; `posix_fallocate` geht). `/proc/loadavg` zeigt immer 0.00.
 
 | Bekannte Lücke | Nummer |
 |---|---|

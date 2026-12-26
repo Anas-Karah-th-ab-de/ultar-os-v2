@@ -53,6 +53,36 @@ fn blocks_without_content_are_named() {
 }
 
 #[test]
+fn blocks_that_were_never_written_have_a_place_and_read_as_zeros() {
+    // five written blocks, more unwritten ones than one extent holds, then two written ones
+    let mut runs = vec![(100, 5)];
+    push_run(&mut runs, 105 | UNWRITTEN, EXTENT_MAX + 7);
+    push_run(&mut runs, 40_000, 2);
+    assert_eq!(runs, vec![(100, 5), (105 | UNWRITTEN, EXTENT_MAX), (32_873 | UNWRITTEN, 7), (40_000, 2)]);
+    assert!(is_empty(HOLE) && is_empty(runs[1].0) && !is_empty(runs[0].0) && !is_empty(runs[3].0));
+    assert_eq!(placed(&runs), vec![(100, 5), (105, EXTENT_MAX), (32_873, 7), (40_000, 2)]);
+    // an extent says by its length that nothing was written: 32768 and one more at least, 65535 at most
+    let entries: Vec<_> = located(&runs).iter().map(|&(at, start, len)| (at, entry(start, len))).collect();
+    let last = 5 + EXTENT_MAX;
+    assert_eq!(
+        entries,
+        vec![(0, (100, 5)), (5, (105, 65_535)), (last - 1, (32_872, 32_769)), (last, (32_873, 32_775)), (last + 7, (40_000, 2))]
+    );
+    // written in the middle: only those blocks are, their neighbours keep their place (and join again)
+    put_runs(&mut runs, 10, &[(110, 3)]);
+    assert_eq!(runs, vec![(100, 5), (105 | UNWRITTEN, 5), (110, 3), (113 | UNWRITTEN, EXTENT_MAX - 1), (40_000, 2)]);
+    // and what is read back from the disk is the same file
+    let back: Vec<Extent> = located(&runs)
+        .iter()
+        .map(|&(file_block, start, blocks)| Extent { file_block, disk_block: start & !UNWRITTEN, blocks, uninit: is_empty(start) })
+        .collect();
+    let blocks = runs.iter().map(|r| r.1).sum::<u64>();
+    let (plan, spare) = sparse_plan(blocks * 4096, 4096, &back).expect("plan");
+    assert_eq!(plan.runs[..3], [(100, 5), (HOLE, 5), (110, 3)]);
+    assert_eq!(spare.iter().map(|r| r.1).sum::<u64>(), EXTENT_MAX + 7 - 3);
+}
+
+#[test]
 fn what_no_file_looks_like_is_refused() {
     assert_eq!(sparse_plan(9 * 4096, 4096, &[ext(0, 10, 2), ext(1, 30, 2)]), Err(Refused::Beyond));
     assert_eq!(sparse_plan(4096, 0, &[ext(0, 10, 1)]), Err(Refused::Invalid));

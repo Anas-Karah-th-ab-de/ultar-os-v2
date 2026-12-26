@@ -6,9 +6,11 @@
 #                                            abgelegt, wie der Starter sie nach einem Update ablegt (die App muss beendet sein)
 #   sh geraet-store.sh offen <Kennung>       nach dem Zurückgehen im Store: das Update zählt wieder als neu (der Store hält es
 #                                            sonst zurück) – für die Update-Mitteilung
-#   sh geraet-store.sh voll [freie MiB]      füllt die Datenplatte bis auf so viel (Vorgabe 48; rund 600 MiB/s) und legt einer
-#                                            ruhenden App 200 MiB Zwischenablage hin: das bietet der Store zum Freigeben an
-#                                            (ein weiterer Aufruf füllt weiter: große Platten in Stücken, erst „voll 20000“)
+#   sh geraet-store.sh voll [freie MiB]      belegt die Datenplatte bis auf so viel (Vorgabe 48) und legt einer ruhenden App
+#                                            200 MiB Zwischenablage hin: das bietet der Store zum Freigeben an. Die Blöcke
+#                                            gehören danach wirklich Dateien, geschrieben werden sie nicht (`fallocate`: Sekunden,
+#                                            gleich wie groß die Platte ist). Kerne vor dem 26.12.2026 können das nicht: dort
+#                                            schreibt es Nullen (850 GB am G1: 100 Minuten)
 #   sh geraet-store.sh lage                  freier Platz, Zwischenablagen, aufgehobene Fassungen
 #   sh geraet-store.sh leer                  Füllung und Zwischenablage weg (die Fassung nimmt der Store selbst)
 # Jeder Aufruf endet mit „geraet-store: … OK“ oder „… FEHLER“. Nach „voll“ immer „leer“: ohne Platz kann kein Dienst schreiben.
@@ -47,7 +49,8 @@ case ${1:-} in
     [ -d "$A/$id" ] && mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c"
     mkdir -p "$F"; i=$(ls "$F" | wc -l)
     while n=$(($(frei) - rest)); [ "$n" -gt 0 ]; do
-      [ "$n" -gt 4096 ] && n=4096; i=$((i + 1)); dd if=/dev/zero of="$F/$i" bs=1M count="$n" 2>/dev/null || break
+      [ "$n" -gt 16384 ] && n=16384; i=$((i + 1))
+      fallocate -l $((n * 1048576)) "$F/$i" 2>/dev/null || dd if=/dev/zero of="$F/$i" bs=1M count="$n" 2>/dev/null || break
     done
     sync; lage; [ "$(frei)" -le $((rest + 16)) ] || nein "noch $(frei) MiB frei"
     sag "voll, Zwischenablage bei $id OK" ;;

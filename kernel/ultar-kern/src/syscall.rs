@@ -502,7 +502,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         166 => Res::Val(calls::sys_umount(a[0], a[1])),
         272 => Res::Val(calls::sys_unshare(a[0])),
         319 => Res::Val(crate::memfd::create(a[1])),
-        285 => Res::Val(crate::memfd::fallocate(a[0], a[1], a[2], a[3]).unwrap_or(-ENOSYS)),
+        285 => Res::Val(crate::fdcalls::fallocate(a[0], a[1], a[2], a[3])),
         308 => Res::Val(calls::sys_setns(a[0], a[1])),
         88 => Res::Val(calls::sys_symlink(a[0], -100, a[1])),
         266 => Res::Val(calls::sys_symlink(a[0], a[1] as i32 as i64, a[2])),
@@ -1895,7 +1895,7 @@ fn kernel_tree(host: &str) -> bool {
 /// of asking the kernel heap for it. 64 MiB on small machines; a sixty-fourth of the memory where
 /// that is more, at most the largest piece the page allocator hands out in one (256 MiB; Beelink,
 /// 96 GiB: 256 MiB). Writing a file to the disk piece by piece – any size – is still missing.
-fn max_file_bytes() -> u64 {
+pub(crate) fn max_file_bytes() -> u64 {
     let largest = (4096u64 << crate::buddy::MAX_ORDER).min(256 << 20);
     (crate::mem::total_bytes() / 64).clamp(64 << 20, largest)
 }

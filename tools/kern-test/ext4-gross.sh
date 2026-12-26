@@ -31,6 +31,9 @@
 # of 24 MiB reads a file of 40 MiB, which the kernel would hold in memory as a whole.
 # Step 17 (run after 16): the file is mapped private while free memory lies in pieces of 2 MiB, as a large program is
 # by its loader; its pages are in memory once (before 25.12.2026 ENOMEM, and one copy per mapping).
+# Steps 18 and 19 (run after 12): `fallocate` gives a file of 150 MiB its place at once (its extents say that nothing was
+# written), it takes what is written into it, and after a hard stop it is that and e2fsck is clean (`platztest`; before
+# 26.12.2026 ENOSYS). Step 20 (run after 14): the same on an ext3, where the zeros are written.
 # Steps 13 to 15: the same on an ext3, whose files have no extents (3.9): written, read back, grown, holes
 # written, e2fsck clean after every hard stop. Before 24.12.2026 a file written there got extents – damage to
 # e2fsck, which clears such a file –, nothing new could be made, and opening a large one for writing was EFBIG.
@@ -129,6 +132,15 @@ from_disk
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after writing into holes"; tail -12 "$LOGS/fsck"; fail=1; }
 SECTORS=$(debugfs -R "stat /luecken" "$D" 2>/dev/null | sed -n 's/.*Blockcount: \([0-9]*\).*/\1/p')
 if [ -z "$SECTORS" ] || [ "$SECTORS" -gt 8192 ]; then echo "FAIL  the holes were filled (${SECTORS:-?} sectors, at most 8192 expected)"; fail=1; fi
+# 18, 19: blocks that get their place without being written
+step 18 "/bin/platztest anlegen /data" "PLATZTEST: ANGELEGT" "fallocate"
+grep -a "PLATZTEST: FAIL\|PLATZTEST: fallocate" "$LOGS/18" || true
+from_disk
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fallocate"; tail -12 "$LOGS/fsck"; fail=1; }
+debugfs -R "ex /platz" "$D" 2>/dev/null | grep -q Uninit || { echo "FAIL  /platz has no extents without content"; debugfs -R "ex /platz" "$D" 2>&1 | head -5; fail=1; }
+step 19 "/bin/platztest pruefen /data" "PLATZTEST: ALLES OK" "the file of fallocate after the hard stop"
+from_disk
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the file of fallocate was removed"; tail -12 "$LOGS/fsck"; fail=1; }
 # 13 to 15: an ext3
 truncate -s 0 "$D"; mke2fs -q -t ext3 -d "$LOGS/src" "$D" 700M
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
@@ -140,8 +152,10 @@ step 14 "/bin/busybox sh -c '/bin/grossdatei verify /data && /bin/grossdatei app
 whole "the appends"
 debugfs -R "stat /gross" "$D" 2>/dev/null >"$LOGS/stat"
 grep -q "Size: $GROWN" "$LOGS/stat" && grep -q "Flags: 0x0" "$LOGS/stat" || { echo "FAIL  /gross on the ext3: not $GROWN bytes, or with extents"; head -5 "$LOGS/stat"; fail=1; }
+step 20 "/bin/busybox sh -c '/bin/platztest anlegen /data langsam && /bin/platztest pruefen /data'" "PLATZTEST: ALLES OK" "fallocate on an ext3"
+whole "fallocate"
 step 15 "/bin/busybox sh -c '/bin/grossdatei verify-append /data && /bin/grossdatei luecken /data && rm /data/gross && /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "holes and readers on an ext3"
 whole "holes and removed files"
-cat "$LOGS"/[1-9] "$LOGS"/1[0-5] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+cat "$LOGS"/[1-9] "$LOGS"/1[0-5] "$LOGS"/1[89] "$LOGS"/20 | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; mapped private while free memory lies in pieces, its pages in memory once; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; all of it on an ext3 too; e2fsck clean; onto 76 small groups $CALLS searches for free blocks looked at $BITMAPS bitmaps)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; mapped private while free memory lies in pieces, its pages in memory once; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; holes of a file written, $SECTORS sectors in use; a file of 150 MiB that got its place without being written; all of it on an ext3 too; e2fsck clean; onto 76 small groups $CALLS searches for free blocks looked at $BITMAPS bitmaps)"
