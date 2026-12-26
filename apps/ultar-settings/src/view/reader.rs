@@ -1,4 +1,4 @@
-//! What the Accessibility page says of the screen reader besides its rows (draft board
+//! What the Accessibility page says of the screen reader besides its rows (board
 //! *SettingsScreenReader*, OFFEN-PLAN 1.5): that this device has no speech output, and the
 //! reader's own keys.
 

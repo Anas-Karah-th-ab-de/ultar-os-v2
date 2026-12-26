@@ -64,8 +64,8 @@ nachahmen, bedienen oder mitlesen.
 - Findet eine Suche etwas, während die Maus über der Seite steht, bleibt unter ihr, was dort steht (Einstellungen › WLAN, `app/places.rs`):
   Die Seite rollt um das, was darüber dazukam, und behält unten so viel Platz, wie vorher frei war. Tippt ein Finger, zählt 500 ms lang nur,
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
-- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
-- Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
+- Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
+  `design/entwuerfe`: 13 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 
@@ -178,7 +178,11 @@ Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so i
 
 `design/conformance/coverage.toml` ordnet jedes Element eines Entwurfs seiner Umsetzung zu. Die Klickliste
 [referenz/CLICKS.md](../referenz/CLICKS.md) und die Symbolliste [referenz/ICONS.md](../referenz/ICONS.md) werden aus den Entwürfen
-erzeugt (`design/boards/build.py`, `icons.py`) und nie von Hand geändert.
+erzeugt (`python3 design/boards/build.py`, dann `python3 design/entwuerfe/entwuerfe.py` für die Entwürfe) und nie von Hand geändert.
+
+Gibt der Inhaber einen Entwurf frei, wandert die Funktion der Tafel Wort für Wort von `design/entwuerfe` nach `design/boards`; das Bild
+ändert sich dabei nicht. Manche Tafeln zeigen die Texte der gebauten Oberfläche. Ihre freigegebenen Worte hält `design/boards/words.json`
+fest: Ändert sich danach eine Sprachdatei, bleibt die Tafel, wie sie ist, und `python3 design/boards/words.py` nennt den Unterschied.
 
 ## Prüfen
 

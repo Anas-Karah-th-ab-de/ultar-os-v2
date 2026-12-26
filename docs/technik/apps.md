@@ -242,7 +242,7 @@ auf ein Laufwerk, nicht die Daten der Apps und nicht die Einstellungen. Netzfrei
   der neuesten. „Entfernen“ fragt nach, löscht genau diese Fassungen (nie eine des eigenen Geräts) und gibt den Platz sofort frei.
   Solange ein anderer Lauf an derselben Sicherung ist, geht es nicht; bricht es ab, räumt der nächste Lauf den Rest weg
   (`Kept::uncleared`). Fassungen von vor dem 25.12.2026 haben keinen Namen und heißen „Gerät ohne Namen“; ein neu eingerichtetes
-  Gerät findet dort auch seine eigenen früheren. Tafeln: Entwurf, Freigabe des Inhabers steht aus.
+  Gerät findet dort auch seine eigenen früheren. Die Tafeln sind freigegeben (25.12.2026), außer `BackupSetup`, das sich danach geändert hat.
 
 ## Kamera
 
@@ -271,7 +271,7 @@ Was die Person schwärzt, ist danach nicht verdeckt, sondern weg. Sie tippt Wör
 
 Bevor der PDF-Leser die neue Datei nimmt, öffnet er sie wieder: Ist eine Fläche nicht schwarz oder ein Wort darin noch lesbar, gibt es
 keine Datei. Bis zum Speichern bringt „Rückgängig“ alles zurück. Beleg: Linux, 25.12.2026, auch an Dateien aus Chrome und LibreOffice.
-Die Tafeln sind Entwürfe (`design/entwuerfe/texterkennung.py`); die Freigabe des Inhabers steht aus.
+Die Tafeln sind freigegeben (25.12.2026), außer `CompactCameraText`: Dort wünscht der Inhaber eine Änderung.
 
 ## Programme anderer Systeme
 

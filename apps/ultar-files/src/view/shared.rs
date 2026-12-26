@@ -1,7 +1,6 @@
 //! The page "Shared folders" (`files.shared`) and the menu "Share with ▸" (OFFEN-PLAN 9.3, 9.5):
-//! what the person gave an app or a paired device, since when, and how it ends. Drafts of wave 4
-//! (`design/entwuerfe`: SharedFolders, CompactSharedFolders, ShareWith); the owner's approval is
-//! outstanding.
+//! what the person gave an app or a paired device, since when, and how it ends. Boards
+//! SharedFolders, CompactSharedFolders and ShareWith.
 
 use super::overview::{heading, loc_icon, muted, page, where_of};
 use super::{items, Built};

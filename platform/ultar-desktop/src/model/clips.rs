@@ -1,4 +1,4 @@
-//! The clipboard's history (OFFEN-PLAN 11.14, draft board *ClipboardHistory*): what was copied
+//! The clipboard's history (OFFEN-PLAN 11.14, board *ClipboardHistory*): what was copied
 //! last, newest first, for Super+V. It lives in the memory of the shell of the person in front
 //! and goes with it (sign-out, another person). Only a text the person pinned is kept beside the
 //! shell (`<state>/<person>/clips.json`) and is there again after a restart.
