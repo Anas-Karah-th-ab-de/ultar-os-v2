@@ -304,6 +304,14 @@ oeffne files://documents/Dateiprobe
 warte 5-Freigeben :: 30
 taste super+hoch
 pause 1
+# (was ein abgebrochener Lauf freigab, endet zuerst: Ein zweiter Klick auf das Gerät nähme es nur zurück)
+klick =Freigegebene Ordner
+pause 3
+wenn Für deine Geräte :: klick =Beenden
+klick =Dokumente
+warte Dateiprobe :: 30
+doppelklick Dateiprobe
+warte 5-Freigeben :: 30
 rechts 5-Freigeben
 klick Freigeben für
 pause 1
@@ -569,6 +577,8 @@ warte Kennwort des Laufwerks :: 60
 foto frage
 text Fremdes-Wort-1
 taste enter
+# (cryptsetup nimmt ein GiB und mehrere Runden: auf einem vollen Rechner dauerte das Prüfen in der VM fast drei Minuten)
+root for i in $(seq 90); do grep -q ' luks2 offen ' /sys/kernel/ultar/laufwerke && break; sleep 2; done
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist 'Files Luks eingehaengt'
 merke ort (usb\S+) :: awk '{print $1}' /data/geraet-dateien-stick/wer
 root? ^Fremdes-Wort-1$ :: cat /media/{ort}/fremd.txt
