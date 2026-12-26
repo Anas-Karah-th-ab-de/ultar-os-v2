@@ -101,6 +101,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   `wait4` nennen `ru_maxrss` (`paging/peak.rs`, seit 26.12.2026; davor fehlten die Höchststände, und `ru_maxrss` kannte nur, was beim
   Verlassen eines Prozessors da war). `VmRSS` und `VmHWM` zählen die eigenen Seiten; was sich Programme teilen (Bibliotheken, `MAP_SHARED`),
   steht nur in `VmSize`. `VmHWM` beginnt mit `execve` neu, `ru_maxrss` gehört zum Prozess. Prüfung: `spitzentest`.
+- **Last des Rechners:** `/proc/loadavg` und `sysinfo` nennen sie wie unter Linux (`proc/load.rs`, seit 26.12.2026; davor immer 0.00): alle fünf
+  Sekunden die Fäden, die rechnen, es könnten oder in einem Warten stehen, das kein Signal beendet, gemittelt über 1, 5 und 15 Minuten. Die
+  Zählung „laufend/gesamt“ und die letzte Nummer gelten für das, was der Leser sieht. Prüfung: `spitzentest`, `zelltest`.
 - **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
   mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
   heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
@@ -260,14 +263,14 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 | Platz im Voraus (`fallocate`) auf ext4 und ext3, auch nach hartem Stopp | QEMU/KVM, 26.12.2026 (`platztest`, Tor GROSSDATEI); Gerät offen |
 | Anhalten und Weiterlaufen mit allen Fäden, aus dem Warten, in Gruppen und am Terminal; Strg+C, Strg+Z, `jobs`, `bg` und `fg` über SSH mit bash und busybox (N-168). `halttest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`halttest`, `ssh-e2e.sh`); Gerät offen |
-| Speicher eines Programms: Größe, Belegung und Höchststand stimmen nach Abbilden, Halde, Verschieben, `fork` und `execve`. `spitzentest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`spitzentest`); Gerät offen |
+| Speicher eines Programms: Größe, Belegung und Höchststand stimmen nach Abbilden, Halde, Verschieben, `fork` und `execve`; die Last steigt mit rechnenden Programmen. `spitzentest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`spitzentest`); Gerät offen |
 
 ## Grenzen
 
 - Keine ladbaren Module, kein ARM64, kein Schlafzustand. Warten zwei Prozesse mit `fcntl` aufeinander, wird das nicht erkannt; ein Signal beendet das Warten.
 - Ein 32-Bit-Programm bekommt höchstens 1,2 GiB am Stück, und das erst ab 4 GiB Speicher (OFFEN-PLAN 3.16).
 - Der ausgelieferte Kern enthält keine Konsole; die Prüfungen fahren einen Testkern mit dem Bau-Feature `konsole`.
-- `fallocate` kennt nur das gewöhnliche Belegen, keine Löcher (`EOPNOTSUPP`; `posix_fallocate` geht). `/proc/loadavg` zeigt immer 0.00.
+- `fallocate` kennt nur das gewöhnliche Belegen, keine Löcher (`EOPNOTSUPP`; `posix_fallocate` geht).
 
 | Bekannte Lücke | Nummer |
 |---|---|

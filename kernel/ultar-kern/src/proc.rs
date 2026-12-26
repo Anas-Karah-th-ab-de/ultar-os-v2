@@ -22,6 +22,7 @@ pub mod carried;
 mod grave;
 pub mod lend;
 pub mod list;
+pub mod load;
 mod loader;
 pub mod nap;
 pub mod robust;
@@ -1727,6 +1728,7 @@ pub fn device_wake() {
 /// Who may go on does ([`wake`]), due interval timers send `SIGALRM` (`alarm`, `setitimer`), and who leads a session whose
 /// terminal hung up hears of it.
 fn pass(ps: &mut Procs) {
+    load::look(ps);
     wake(ps);
     crate::itimer::fire(ps);
     crate::signal::stop::terminals(ps);

@@ -193,6 +193,15 @@ static void cell_escape_pids(void) {
     check("Ausbruch /proc: /proc/self/stat gibt die eigenen Angaben, während der Wirt seine offen hat", begins("/proc/self/stat", "1 ("));
     check("Zelle: /proc/mounts zeigt die eigene Tabelle", access("/proc/mounts", R_OK) == 0);
     check("Zelle: /proc/self/mountinfo nennt dieselben Orte und keinen Ordner des Wirts", infos_agree(1));
+    long run = 0, all = 0, last = 0;
+    FILE *f = fopen("/proc/loadavg", "r");
+    int n = f ? fscanf(f, "%*f %*f %*f %ld/%ld %ld", &run, &all, &last) : 0;
+    if (f) fclose(f);
+    int seen = 0;
+    DIR *d = opendir("/proc");
+    for (struct dirent *e; d && (e = readdir(d));) seen += e->d_name[0] >= '1' && e->d_name[0] <= '9';
+    if (d) closedir(d);
+    check("Zelle: /proc/loadavg zählt nur, was die Zelle sieht, nach ihren Nummern", n == 3 && run >= 1 && all == seen && last >= seen && last < 100);
 }
 
 static int child_identity(void) {

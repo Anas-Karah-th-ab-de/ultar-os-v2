@@ -1,4 +1,4 @@
-/* How much memory a program uses and used at most, as Linux tells it; every line holds there, too:
+/* How much memory a program uses and used at most, and how busy the machine is, as Linux tells it; every line holds there:
  *  1. /proc/self/status: VmPeak >= VmSize, VmHWM >= VmRSS, VmSize >= VmRSS.
  *  2. a mapping: reserving it makes VmSize larger, touching it VmRSS; when it is gone both are back, VmPeak and VmHWM stay.
  *     The same for the heap, for a file a program may write privately, for several of them that go in one call, and for a
@@ -6,14 +6,18 @@
  *  3. getrusage names the most; a child begins with what it has, not with its parent's most; what an ended child had at
  *     most its parent hears from wait4 and RUSAGE_CHILDREN.
  *  4. execve: VmHWM begins anew with the program, ru_maxrss belongs to the process.
+ *  5. /proc/loadavg: programs that compute raise all three averages, by the steps Linux takes, and are counted; sysinfo
+ *     says the same.
  * Prints "SPITZENTEST: ALLES OK" when everything holds. */
 #define _GNU_SOURCE
 #include <fcntl.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
+#include <sys/sysinfo.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -171,6 +175,48 @@ static void children(const char *self) {
     check(pid > 0 && waitpid(pid, &st, 0) == pid && st == 0, "execve: VmHWM begins anew, ru_maxrss belongs to the process");
 }
 
+struct load { double one, five, fifteen; long run, all, last; };
+
+static int load_now(struct load *l) {
+    char b[128];
+    int fd = open("/proc/loadavg", O_RDONLY);
+    ssize_t n = fd < 0 ? 0 : read(fd, b, sizeof b - 1);
+    if (fd >= 0) close(fd);
+    b[n > 0 ? n : 0] = 0;
+    return sscanf(b, "%lf %lf %lf %ld/%ld %ld", &l->one, &l->five, &l->fifteen, &l->run, &l->all, &l->last) == 6;
+}
+
+/* What an average is at least after 5.2 s – one look or two, every five seconds – with `busy` programs computing, had nobody
+ * else done anything meanwhile. */
+static int rose(double before, double after, double stays, int busy) {
+    return after >= before * stays * stays + busy * (1 - stays) - 0.02;
+}
+
+static void load(void) {
+    enum { BUSY = 4 };
+    struct load before = {0}, with = {0}, after = {0};
+    struct sysinfo si = {0};
+    pid_t pid[BUSY];
+    int ok = load_now(&before), same = 0, up = 0;
+    for (int i = 0; i < BUSY; i++)
+        if ((pid[i] = fork()) == 0)
+            for (;;) {}
+    for (int i = 1; ok && !up && i <= 120; i++) {
+        usleep(100 * 1000);
+        ok = sysinfo(&si) == 0 && load_now(&with);
+        double said = si.loads[0] / 65536.0;
+        same |= said > with.one - 0.02 && said < with.one + 0.02;
+        up = i >= 52 && rose(before.one, with.one, 0.92, BUSY) && with.one > 0.2;
+    }
+    check(ok && up, "/proc/loadavg: four programs that compute raise the load of the last minute");
+    check(rose(before.five, with.five, 0.9834, BUSY) && rose(before.fifteen, with.fifteen, 0.9946, BUSY), "and those of five and fifteen minutes, slower");
+    check(with.run >= BUSY && with.all > BUSY && with.last >= pid[BUSY - 1], "they are counted, and the number given last is there");
+    check(same, "sysinfo says the same");
+    for (int i = 0; i < BUSY; i++) kill(pid[i], SIGKILL), waitpid(pid[i], NULL, 0);
+    check(load_now(&after) && after.run >= 1 && after.all < with.all, "once they ended they are counted no more");
+    printf("       before %.2f %.2f %.2f, with them %.2f %.2f %.2f, %ld/%ld %ld\n", before.one, before.five, before.fifteen, with.one, with.five, with.fifteen, with.run, with.all, with.last);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) {
         struct mem m = now();
@@ -188,6 +234,7 @@ int main(int argc, char **argv) {
     unlink("/tmp/spitzentest.dat");
     moving();
     children(argv[0]);
+    load();
     printf("SPITZENTEST: %s\n", failures ? "FEHLER" : "ALLES OK");
     return failures != 0;
 }

@@ -5567,6 +5567,9 @@ fn sys_sysinfo(buf: u64) -> i64 {
     let free = crate::mem::free_bytes();
     let mut b = vec![0u8; 112];
     b[0..8].copy_from_slice(&(crate::arch::uptime_ms() / 1000).to_le_bytes());
+    for (at, load) in (8..).step_by(8).zip(proc::load::averages()) {
+        b[at..at + 8].copy_from_slice(&load.to_le_bytes());
+    }
     b[32..40].copy_from_slice(&total.to_le_bytes());
     b[40..48].copy_from_slice(&free.to_le_bytes());
     b[80..82].copy_from_slice(&(PROCS.lock().len() as u16).to_le_bytes());

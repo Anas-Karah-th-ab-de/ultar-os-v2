@@ -125,6 +125,11 @@ impl PidNs {
         alone
     }
 
+    /// The number a thread was given last here (0: none yet).
+    pub fn given(&self) -> u64 {
+        self.next.load(Ordering::Relaxed) - 1
+    }
+
     fn register(&self, global: u64) {
         if self.level == 0 {
             return;

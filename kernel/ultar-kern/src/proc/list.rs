@@ -143,6 +143,15 @@ pub fn pids() -> Option<Vec<u64>> {
     })
 }
 
+/// Of the threads the reader sees: how many run or could, and how many there are; and the number given last where it counts.
+pub fn threads() -> (usize, usize, u64) {
+    let ps = PROCS.lock();
+    let ns = reader(&ps);
+    let last = if ns.is_initial() { super::NEXT_PID.load(core::sync::atomic::Ordering::Relaxed) - 1 } else { ns.given() };
+    let seen = || ps.iter().filter(|p| p.state != State::Dead && ns.local(p.pid).is_some());
+    (seen().filter(|p| super::load::runs(p)).count(), seen().count(), last)
+}
+
 /// How many processes the reader sees.
 pub fn count() -> usize {
     let ps = PROCS.lock();

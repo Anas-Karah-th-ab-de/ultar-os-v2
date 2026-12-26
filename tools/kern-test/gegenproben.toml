@@ -272,6 +272,14 @@ rot = 'FAIL  SPITZENTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "whatever computes, the load of the machine stays 0.00"
+datei = "kernel/ultar-kern/src/proc/load.rs"
+alt = 'average.store(step(before, left, busy * ONE), Relaxed);'
+neu = 'average.store(step(before, left, busy * 0), Relaxed);'
+rot = 'FAIL  SPITZENTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "who opens a named pipe does not wait for the other side"
 datei = "kernel/ultar-kern/src/fifo.rs"
 alt = 'self.alone.is_some_and(|(side, came)| self.named.came[side].load(SeqCst) == came)'

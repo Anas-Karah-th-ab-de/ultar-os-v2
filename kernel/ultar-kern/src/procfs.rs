@@ -143,9 +143,7 @@ pub fn open(path: &str) -> Option<Node> {
         // kernel arguments for user space: the installer session names its profile (ultar-init)
         "cmdline" if sub.is_empty() => file(format!("{}\n", if crate::install::sitzung_aktiv() { "ultar.profile=installer" } else { "" })),
         "uptime" => file(format!("{}.{:02} {}.{:02}\n", up / 1000, up % 1000 / 10, up / 1000, up % 1000 / 10)),
-        "loadavg" => {
-            file(format!("0.00 0.00 0.00 1/{} {}\n", list::count(), list::one(Which::Own).map_or(0, |p| p.pid)))
-        }
+        "loadavg" => file(proc::load::text()),
         // room below 2 GiB for `MAP_32BIT` (paging.rs): the Android runtime's start program reads it
         "ultar_low_mb" if sub.is_empty() => file(format!("{}\n", crate::paging::low_room_mb())),
         "version" => file(String::from(concat!("Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ", ultar_brand::vendor!(), ") #1\n"))),
