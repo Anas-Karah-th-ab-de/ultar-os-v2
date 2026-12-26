@@ -2,8 +2,13 @@
 //! Files are hostile input. Only PNG and JPEG are taken, decoded under hard limits (edge,
 //! pixels, decoder memory), cut to the middle square, shrunk with a box filter to [`EDGE`]
 //! and sent as a PNG that fits [`MAX_PICTURE_BYTES`] – whatever the photo was, the account
-//! service gets a small picture it accepts. A damaged file gives a reason, never a panic.
+//! service gets a small picture it accepts. A damaged file gives a reason, never a panic. All of
+//! it happens in a process apart ([`read`]): a file that breaks its reader is a damaged one, and
+//! Settings stays as it is.
 
+use std::process::ExitCode;
+use std::time::Duration;
+use ultar_apart::{Limits, Lost, Origin};
 use ultar_bus::messages::account_local::MAX_PICTURE_BYTES;
 
 /// Largest file that is read.
@@ -14,6 +19,49 @@ pub const MAX_EDGE: u32 = 8192;
 pub const MAX_PIXELS: u64 = 24_000_000;
 /// Edge of the picture sent (square; 192 × 192 RGBA stays below the service's limit).
 pub const EDGE: u32 = 192;
+/// Longest work on one picture: the window waits for it.
+const MOST: Duration = Duration::from_secs(10);
+/// Address space of the helper: the largest file, its pixels twice, the program.
+const SPACE: u64 = 512 << 20;
+
+/// The program's helpers that make a user's picture.
+pub static HELPER: Origin = Origin::new("--read-picture");
+
+/// The helper: what the program does when it was started as one. A question is a file; its answer
+/// begins with 0 and is the picture to send, or is one of the reasons why there is none.
+pub fn serve() -> ExitCode {
+    let limits = Limits {
+        question: MAX_FILE as usize,
+        space: SPACE,
+        time: MOST * 2,
+    };
+    ultar_apart::serve(&limits, |file| match prepare(file) {
+        Ok(png) => [&[0], &png[..]].concat(),
+        Err(PortraitError::Unsupported) => vec![1],
+        Err(PortraitError::TooLarge) => vec![2],
+        Err(PortraitError::Damaged) => vec![3],
+    })
+}
+
+/// As [`prepare`], in a process apart.
+pub fn read(bytes: &[u8]) -> Result<Vec<u8>, PortraitError> {
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(PortraitError::TooLarge);
+    }
+    let most = 1 + MAX_PICTURE_BYTES;
+    let answer = match HELPER.warm().ask(bytes, most, MOST, &|| false) {
+        Ok(answer) => answer,
+        // (a system that starts no second process takes the picture all the same)
+        Err(Lost::Start) => return prepare(bytes),
+        Err(_) => return Err(PortraitError::Damaged),
+    };
+    match answer.split_first() {
+        Some((0, png)) => Ok(png.to_vec()),
+        Some((1, _)) => Err(PortraitError::Unsupported),
+        Some((2, _)) => Err(PortraitError::TooLarge),
+        _ => Err(PortraitError::Damaged),
+    }
+}
 
 /// Why a file cannot be a user's picture (the key of the text shown at the row).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

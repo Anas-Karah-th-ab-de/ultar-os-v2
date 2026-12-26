@@ -3,8 +3,9 @@
 # everybody; here a second program stands still on it, for it asks for the size of a file and waits for the lock of the file systems.
 # Until 25.12.2026 nobody read them until it had that lock: 0.7 s with each MiB on a disk of 1.5 MB/s. Now another processor does
 # (never later than after PAUSE ms, 60; the drives here take 87 ms for the smallest piece), and a slow drive gets smaller pieces: the
-# second program waits 0.3 s for an answer at most. Four processors: one stores, one asks, one sets the keyboard of run 2 up, and the
-# last one must not stand behind the file with one of its looks at disks and devices.
+# second program waits 0.2 s for an answer on average. What the host itself holds up does not count (wirt.py). Four processors: one
+# stores, one asks, one sets the keyboard of run 2 up, and the last one must not stand behind the file with one of its looks at disks
+# and devices.
 #   1. the data partition on a slow disk; keyboard and network card as the start gate has them (PS/2, virtio)
 #   2. a slow stick; the keyboard and the network adapter hang at another USB controller. A command of a stick keeps nobody else from
 #      theirs, nor does a keyboard that is put in beside the stick and answers nothing: setting it up takes ten seconds (4.23)

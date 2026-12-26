@@ -338,6 +338,33 @@ fn a_question_of_a_closed_tab_is_answered_no() {
     assert_eq!(answers(&b), [(11, no)]);
 }
 
+/// A window built anew takes the dialog with it. Before, the page got no answer for good, and no
+/// page could ask again.
+#[test]
+fn a_question_outlives_the_window_it_was_asked_in() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    let said = |ok| PageAnswer::Dialog {
+        ok,
+        text: String::new(),
+    };
+    open(&mut b, "ultar.example");
+    asked(&mut b, 12, dialog(DialogKind::Confirm, "?", ""));
+    // another tab comes to the front: of a page nobody sees the answer is "no"
+    shortcut(&mut b, 20, 2);
+    assert!(b.page_question().is_none());
+    assert_eq!(answers(&b), [(12, said(false))]);
+    // the tab beside it goes: the page is still there, and so is its question
+    open(&mut b, "zwei.example");
+    asked(&mut b, 13, dialog(DialogKind::Confirm, "?", ""));
+    b.close_tab(0).unwrap();
+    let Some(Shown::Dialog { dialog, ok, .. }) = b.page_question().cloned() else {
+        panic!("no question");
+    };
+    assert!(b.ui().is_dialog_open(dialog));
+    click(&mut b, ok);
+    assert_eq!(answers(&b), [(12, said(false)), (13, said(true))]);
+}
+
 /// Clicks a button of the shown "more files" question: `true` adds, `false` is done.
 fn more(b: &mut ultar_web::app::Browser<ultar_web::engine::test_engine::TestEngine>, add: bool) {
     let Some(Shown::More { add: a, done, .. }) = b.page_question().cloned() else {
@@ -402,6 +429,7 @@ fn a_field_that_takes_several_files_gets_them_one_after_the_other() {
 fn closing_the_question_for_more_files_hands_no_file() {
     let (b, _paths) = browser_with_profile("uploads-closed", Default::default());
     let mut b = b.with_files(Box::new(one_file("a.txt", b"1")));
+    b.new_tab(false).unwrap();
     open(&mut b, "ultar.example");
     let several = PageAsk::Files {
         multiple: true,
@@ -409,9 +437,12 @@ fn closing_the_question_for_more_files_hands_no_file() {
     };
     asked(&mut b, 14, several);
     b.pump(None).unwrap();
+    // (the tab beside it goes: the question stays)
+    b.close_tab(0).unwrap();
     let Some(Shown::More { dialog, .. }) = b.page_question().cloned() else {
         panic!("no question for more files");
     };
+    assert!(b.ui().is_dialog_open(dialog));
     b.handle_actions(&[Action {
         node: dialog,
         kind: ActionKind::Closed,

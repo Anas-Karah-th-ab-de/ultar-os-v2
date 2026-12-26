@@ -12,6 +12,7 @@ use ultar_bus::messages::agent_flows::{
     Flows,
 };
 use ultar_bus::messages::folder_watch::{Unwatch, Watch, Watching};
+use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::{Client, Text};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -119,6 +120,14 @@ pub struct FlowsWorld {
     pub watched: Vec<(String, String)>,
 }
 
+/// `tool arg=value` as the helper tells a step.
+pub fn step(words: &str) -> ActionSubject {
+    let mut words = words.split(' ');
+    let tool = words.next().unwrap_or_default();
+    let args: Vec<(&str, &str)> = words.filter_map(|arg| arg.split_once('=')).collect();
+    ActionSubject::new(tool, &args)
+}
+
 /// The helper and folder watch of the test world.
 #[derive(Debug, Clone)]
 pub struct FakeFlows(pub Shared);
@@ -172,8 +181,9 @@ impl FlowsPort for FakeFlows {
             trigger: put.trigger,
             on: true,
             agreed: true,
-            steps: put.words.lines().map(str::to_owned).collect(),
+            steps: put.words.lines().map(step).collect(),
             last: 0,
+            stuck: None,
         });
         Ok(FlowPutReply {
             outcome: FlowPutOutcome::Kept,

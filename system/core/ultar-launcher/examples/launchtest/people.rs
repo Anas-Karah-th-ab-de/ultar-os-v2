@@ -309,7 +309,9 @@ fn went_along(data: &Path, front: (&str, u32)) -> Result<(), String> {
     }
     let lies = (is(&here), is(&there));
     let name = front.0;
-    Err(format!("people: {name} in front, the socket the app left: (here, away) {lies:?}"))
+    Err(format!(
+        "people: {name} in front, the socket the app left: (here, away) {lies:?}"
+    ))
 }
 
 /// Writes the file `at` below `root` as an app would have: what is made for it is `owner`'s.

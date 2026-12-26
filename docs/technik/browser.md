@@ -1,6 +1,6 @@
 # Browser
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -28,7 +28,15 @@ Liegt eine Adresse auf diesem Gerät oder im Heimnetz, lädt der Browser sie nic
 `BrowserRefused`, `BrowserLocalOffer`). Das gilt für getippte und angeklickte Adressen und für Weiterleitungen. Ebenso, wenn erst das Tor merkt,
 dass ein Name ins Heimnetz zeigt oder die Seite nicht antwortet (Tafel `BrowserUnreachable`): Es merkt sich je Seite, ob es sie erreicht hat
 (`gate_sites.rs`), und das Fenster fragt danach, sobald das Laden endet. WebKit zeigte dort nur eine leere Seite.
-Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen (OFFEN-PLAN 2.10b).
+Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/refused.rs`); am Gerät offen.
+
+Ohne Verschlüsselung (`http`) fragt die Engine wie bei einem Proxy (`GET http://…`). Das Tor schreibt jede Anfrage in die Form für Server um
+und führt je Verbindung genau eine (`gate_once.rs`): Die Antwort sagt der Engine, dass die Verbindung endet, und was dahinter kommt, geht
+nicht hinaus. Denn manches Gerät behält eine Verbindung, obwohl es sie schließen soll. Dann ginge die nächste Anfrage ungelesen hinterher:
+in der falschen Form, und an das erste Ziel, auch wenn sie samt Keks für ein anderes gemeint ist.
+Beleg: gefunden am Referenzgerät mit einem kleinen Server im Heimnetz, 25.12.2026; behoben unter Linux, 26.12.2026 (`gate_home_tests.rs`: vier
+Anfragen nacheinander, auch `POST` und ein anderer Port; mit dem echten WebKit `web-check.sh`: Der Router der Prüfung behält jede Verbindung, und
+alle Anfragen kamen in der Form für Server an; beides rot gegen den Stand davor); am Gerät offen.
 
 ## Zertifikate
 
@@ -75,8 +83,7 @@ sie eintippt, öffnet es sich ohne Frage.
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/local.rs`; mit dem echten WebKit `tools/release/web-check.sh`: Eine Internet-Seite versucht es
 vor und nach der Freigabe mit Bild, `fetch`, Rahmen, Formular, WebSocket, Weiterleitung und umgebogenem Namen, und weder im Heimnetz noch an
 diesem Gerät kommt etwas an); QEMU mit dem Gerätepaket, 25.12.2026 (`tools/geraet-oberflaeche/ablaeufe/browser.txt`: Karte, Frage im
-Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen
-(OFFEN-PLAN 2.10b).
+Systemdialog, Ablehnen, einmal, immer, selbst ausgestelltes Zertifikat; öffentliche IPv6-Adressen dort noch nicht); am Gerät offen.
 
 ## Tracking-Schutz
 
@@ -88,7 +95,7 @@ bevor die erste Seite lädt. Passt die Übersetzung nicht zur Liste, übersetzt 
 vorbereitet“. Wie die Listen ins Bündel kommen: [Lieferung](../LIEFERUNG.md#browser-bündel).
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/protection.rs`; mit dem echten WebKit `web-check.sh`: Von drei Trackern einer Seite wird mit
 Liste keiner gefragt, ohne Schutz jeder); QEMU mit dem Gerätepaket, 25.12.2026 (`browser.txt`: Von fünf Bildern einer Seite kommt nur das
-gewöhnliche an, ohne Schutz alle fünf); am Gerät offen (OFFEN-PLAN 2.10b).
+gewöhnliche an, ohne Schutz alle fünf); am Gerät offen.
 
 ## Die Sprache der Person bleibt im Fenster
 
@@ -106,12 +113,32 @@ wo es geht, das Fenster:
 Beleg: Linux, 25.12.2026 (`apps/ultar-web/tests/forms.rs`; mit dem echten WebKit `web-check.sh`: 24 Formulare, jeder Grund kommt einmal an, die
 Blase ist weg, die Seite liest dieselben Worte wie zuvor); am Gerät offen (OFFEN-PLAN 2.26).
 
+## Das Fenster
+
+Unter 600 Punkten Breite (Größenklasse „kompakt“: Handy, angedocktes Fenster) stehen in der Leiste nur Zurück, die Adresse und das Menü,
+jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite stehen dann im Menü (`chrome/bars.rs`; Tafeln `BrowserCompact`,
+`BrowserCompactMenu`).
+
+| Fall | Was das Fenster tut |
+|---|---|
+| Die Person tippt in der schmalen Leiste | Die Adresse bekommt sie ganz (Tafel `BrowserCompactTyping`), bis Enter, Esc, Zurück oder ein Druck daneben |
+| Die Adresse ist länger als das Feld | Zu sehen ist die Website, nicht das Ende: Dort schreibt eine Seite, was sie will, auch den Namen einer Bank. In der schmalen Leiste steht nur die Website; passt auch sie nicht, „…“ und ihr Ende. `http://` steht immer davor, wenn die Seite nicht verschlüsselt ist |
+| Nicht alle Tabs haben Platz | Der gezeigte Tab und „+“ bleiben im Fenster, in jeder Breite; ein Knopf daneben öffnet die Liste aller Tabs (Tafel `BrowserTabs`) |
+| Das Fenster bekommt eine andere Breite | Nur die zwei Leisten entstehen neu; Getipptes, offene Blätter und die Frage einer Seite bleiben |
+| Ein anderer Tab kommt nach vorn, während eine Seite fragt | Die Seite bekommt „nein“; sie wartete sonst für immer, und keine andere könnte fragen |
+| 64 Tabs sind offen, mehr hält die Engine nicht | Das Fenster sagt es und öffnet keinen weiteren, auch nicht für eine Seite oder eine andere App; die gezeigte Seite bleibt |
+| Für einen eben geschlossenen Tab kommt noch ein Bild | wird verworfen. Schickt die Engine etwas, das kein Protokoll erlaubt, gilt sie als ausgefallen: Das Fenster bleibt und sagt es |
+
+Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/compact.rs`, `narrow_sheets.rs`, `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`: 320, 360,
+480 und 720 Punkte, auch von rechts nach links); am Gerät offen (OFFEN-PLAN 2.10b).
+Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
+
 ## Bekannte Lücken
 
 | Lücke | Nummer |
 |---|---|
 | Hat ein Haushalt mehrere IPv6-Teilnetze (Gastnetz, zweiter Router), gilt das andere weiter als Internet | OFFEN-PLAN 8.6 |
-| Am Gerät fehlen ein echter Router und die Probeseite (Auswahl, Dialoge, zwei Dateien, Rechtsklick) | OFFEN-PLAN 2.10b |
+| Am Gerät liefen Seiten aus dem Internet, Lesezeichen, Verlauf, Kennwörter und die Probeseite (Auswahl, Dialoge, zwei Dateien, Rechtsklick, Einfügen: 8 von 8, 25.12.2026). Offen sind dort Zertifikate, Formulare, Tracking-Schutz und ein echter Router | OFFEN-PLAN 2.25, 2.26, 2.27 |
 
 ## Prüfen
 

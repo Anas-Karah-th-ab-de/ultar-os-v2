@@ -25,6 +25,8 @@ ultar-camstream = { path = "../../system/core/ultar-camstream" }
 ultar-bus = { path = "../../system/core/ultar-bus" }
 # the sound of a video: a recording stream at the app's socket of the sound server
 ultar-audio-stream = { path = "../../system/core/ultar-audio-stream" }
+# The small pictures of the gallery are read in a process apart: its folders are open to others.
+ultar-apart = { path = "../../system/core/ultar-apart" }
 # The camera's pictures are JPEG; scanned pages are stored as JPEG inside a PDF.
 zune-jpeg = "0.5"
 jpeg-encoder = "0.6"
@@ -36,6 +38,7 @@ ultar-textscan = { path = "../ultar-textscan" }
 ultar-office = { path = "../ultar-office" }
 
 [dev-dependencies]
+ultar-apart = { path = "../../system/core/ultar-apart", features = ["testkit"] }
 ultar-ui = { path = "../../platform/ultar-ui" }
 # makes the codes the reader is tested with
 qrcode = { version = "0.15", default-features = false }

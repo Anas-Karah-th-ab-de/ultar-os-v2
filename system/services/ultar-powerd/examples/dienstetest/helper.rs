@@ -10,6 +10,7 @@ use ultar_bus::messages::agent_flows::{
     FlowDelete, FlowPut, FlowPutOutcome, FlowSwitch, FlowTrigger, Flows,
 };
 use ultar_bus::messages::folder_watch::{FolderAdded, Watch, Watching};
+use ultar_bus::messages::sysdialog::ActionSubject;
 use ultar_bus::{Call, Client};
 
 const CALL: Duration = Duration::from_secs(30);
@@ -35,7 +36,7 @@ fn routines(settings: &Client) -> Result<(), String> {
     }
     let list = call(settings, &Flows {}, "agent.flows")?;
     let id = match list.flows.as_slice() {
-        [one] if one.steps == ["mute on=true"] => one.id.clone(),
+        [one] if one.steps == [ActionSubject::new("mute", &[("on", "true")])] => one.id.clone(),
         other => return Err(format!("flows {other:?}")),
     };
     let off = FlowSwitch {

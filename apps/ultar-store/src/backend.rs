@@ -7,7 +7,7 @@ use crate::action::{Command, StoreEvent};
 use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::LoadedCatalog;
 #[cfg(feature = "bus")]
-use crate::source::{find_sources, trusted_dir_from_env, CatalogSource, FileCatalogSource};
+use crate::source::{trusted_dir_from_env, CatalogSource, FileCatalogSource};
 #[cfg(feature = "bus")]
 use crate::state::InstalledApp;
 #[cfg(feature = "bus")]
@@ -62,6 +62,8 @@ pub struct SystemBackend {
     install_limits: crate::space::InstallLimits,
 }
 
+#[cfg(feature = "bus")]
+mod drives;
 #[cfg(feature = "bus")]
 mod free;
 #[cfg(feature = "bus")]
@@ -388,8 +390,7 @@ impl SystemBackend {
                 None => io_error(send),
             },
             Command::DiscoverSources => {
-                let found = find_sources(&self.media_dir, &self.trusted_dir);
-                send(StoreEvent::Sources(found));
+                send(StoreEvent::Sources(self.sources()));
             }
             // The removal question is a dialog; cancel and a missing package
             // file are answered by the model itself.

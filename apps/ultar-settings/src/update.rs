@@ -348,6 +348,10 @@ pub fn load_panels(state: &mut State, ports: &mut Ports) {
             state.display.apply_panels(&panels);
             state.panels = panels;
             state.panels_error = None;
+            // a chosen place on a drive is shown by the drive's name
+            if crate::view::place::on_another_drive(&state.panels, &state.more.drives) {
+                state.more.drives = ports.system.drives().unwrap_or_default();
+            }
         }
         Err(e) => {
             state.panels_error = Some(e.text());

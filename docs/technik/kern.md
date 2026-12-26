@@ -1,6 +1,6 @@
 # Ultar-Kern
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kernentwickler, Sicherheitsprüfer
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kernentwickler, Sicherheitsprüfer
 
 ## Zweck
 
@@ -16,7 +16,7 @@ eine Linux-kompatible Schnittstelle, damit vorhandene Programme laufen. Er stamm
 | Prozesse | `proc.rs`, `signal.rs`, `waitkey.rs` | Warten je Objekt statt eines Zählers für alles |
 | Gruppen | `groups/` | Speicher, Rechenzeit und Prozesszahl je App, Dienst und Zelle |
 | Rechte und Zellen | `isolation/` | 20 Rechte-Bits, Namensräume, Systemaufruf-Filter |
-| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
+| Dateisysteme | `ext4.rs`, `ext4/`, `fs_exfat.rs`, `fs_ntfs.rs` | ext4 mit Journal, auch ext2 und ext3; NTFS nur lesend. Was der Schreiber nicht kennt, bleibt nur lesbar. Einen Namen sucht der Kern in den Blöcken des Ordners, wo sie im Speicher liegen, ohne Liste aller Namen (`ext4/find.rs`). Was ein Pfad nennt, merkt er sich bis zur nächsten Änderung des Dateisystems (`ext4/paths.rs`), was hinter einem Namen steht, auch darüber hinaus (`ext4/names.rs`); Rechte, Sicht der Zelle und Verknüpfungen prüft er trotzdem bei jedem Schritt |
 | Verschlüsselung | `crypt.rs`, `crypt_laufwerk.rs`, `verity.rs`; Logik in `drivers/kernel/krypto-ni` | `/data` verschlüsselt mit Prüfsumme je Block, mit AES-NI und SHA-Befehlen, wo vorhanden; System nur geprüft; [verschlüsselte Laufwerke](laufwerke.md) |
 | Netz | `socket.rs`, `net.rs`, `ip6.rs`, `vpn.rs`, `firewall.rs`, `weiter.rs`; Logik in `drivers/kernel/tcp`, `ip6`, `firewall`, `nat` | IPv4; IPv6 gebaut, ab Werk aus; Tunnel über `/dev/net/tun`; Internet für andere Geräte weitergeben |
 | Geräte | `pci.rs`, `iommu/`, `svcdev/`, `drivers/` | [treiber.md](treiber.md) |
@@ -92,11 +92,19 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
   sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
   nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+- **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
+  mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
+  heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
 - **Gebrauchte Platten:** Wohin niemand geschrieben hat, stehen dort alte Bytes, und hinter den Prüfsummen von `/data` sind sie nicht
   lesbar. Der Kern liest deshalb nichts, was nie geschrieben wurde: Ein Block der Inode-Tabelle ohne benutzten Inode beginnt mit Nullen
   (`ext4/inodes.rs`, N-157, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist
   bei der Suche nach einem freien Platz ein Block nicht lesbar, meldet der Kern ihn einmal und nimmt die nächste Gruppe. Prüfung: Tor
   GEBRAUCHT, `tools/fuzz/kern` (dort beginnt fast jede Schreibprüfung auf einer gebrauchten Platte).
+- **Namen im Speicher:** Welche Datei hinter einem Namen steht, oder dass es ihn nicht gibt, weiß der Kern für höchstens 4096 Namen je
+  Dateisystem (`ext4/names.rs`, seit 25.12.2026). Er vergisst sie alle, wenn eine Änderung zurückgenommen wird, das Journal ausfällt oder
+  nachgeholt wird, jemand am Dateisystem vorbei schreibt oder der Maschine der Speicher ausgeht. Ein neuer oder gelöschter Name liest von
+  der Platte nur den Block des Ordners, den er ändert (davor alle). 17 000 kleine Dateien packt der Kern damit in 55 s statt 199 s aus
+  (QEMU/KVM, 25.12.2026, abwechselnd unter gleicher Last). Prüfung: `fdtest namen` (Tor GROSSDATEI), `tools/fuzz/kern`.
 - `syncfs` meldet, was die Platte ablehnt (seit 25.12.2026; davor immer Erfolg). `sync` und `syncfs` speichern nicht, was in noch offenen
   Dateien steht; das tun `fsync` und `close`.
 - **Umbenennen** ändert auf ext4, FAT und exFAT nur den Eintrag, auch bei einer offenen Datei (`fs.rs`; FAT und exFAT seit 25.12.2026,
@@ -201,15 +209,18 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Aussage | Beleg |
 |---|---|
 | Stapel, Schutz, Wecker, eigene `/tmp`, große Dateien, mehrere Kerne | Gerät, 25.12.2026 (Prüfprogramme auf Laborabbild 9018) |
-| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
-| ext2, ext3 und große Dateien schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026; Gerät offen (OFFEN-PLAN 3.9) |
+| `fork` ohne Kopie, Schutzseite im Systemaufruf, geteilte Dateiabbildungen, private Abbildungen großer Dateien, Rechenzeit nach Gewicht | QEMU/KVM, 25.12.2026; Lauf am Gerät offen (OFFEN-PLAN 3.16, 7.7) |
+| ext2 und ext3 schreiben; 60 Stromausfälle ohne Befund | QEMU/KVM, 25.12.2026 |
 | Eigene Bytes je geöffneter Kerndatei, auch zwischen Zellen; Last je Prozessor vollständig, auch wenn Arbeit wandert | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `dienste-e2e.sh`) |
 | Ordner beobachten, Daten weiterreichen, `capget`: dieselben Prüfungen bestehen unverändert unter Linux 6.18 | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremdtest`); Gerät offen |
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
-| IPv6, Sperre des VPN, Internet teilen, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026; Gerät offen (OFFEN-PLAN 3.18, 8.1, 8.3, 8.5) |
+| Internet teilen | über WLAN: Gerät, 25.12.2026; über ein zweites Kabel: QEMU/KVM, 25.12.2026 |
+| IPv6, Sperre des VPN, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026. Am Gerät ließ sich IPv6 ein- und ausschalten und bildete seine eigene Adresse; ein Anschluss mit IPv6 fehlt dort (OFFEN-PLAN 3.18), VPN und Verlust sind offen (8.3, 8.5) |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
+| Neben einem Laufwerk mit 750 kB/s kommt eine Taste nach 10 ms beim Programm an (längste 37 ms), auch während ein stummes USB-Gerät eingerichtet wird, und mit zwei Prozessoren auch neben einem Programm, dessen zweiter Faden auf den schreibenden wartet | QEMU/KVM, 25.12.2026 (`nebenher.sh`); Gerät offen |
+| Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 
 ## Grenzen
 
@@ -220,9 +231,11 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 
 | Bekannte Lücke | Nummer |
 |---|---|
-| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 168 s statt 409 s und 1 329 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
+| ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
 | Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
+| Programme lassen sich nicht anhalten: `SIGSTOP` und Strg+Z im Terminal wirken nicht (N-168) | – |
+| Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (N-166) | – |
 
 ## Prüfen
 

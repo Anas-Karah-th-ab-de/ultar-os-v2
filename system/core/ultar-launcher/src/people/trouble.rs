@@ -74,7 +74,10 @@ mod tests {
         assert_eq!(told, [step, folder, ("entry", entry), errno]);
         // a name somebody gave is theirs
         let told = said(&Trouble::at("away", why("Letter to Leila")));
-        assert_eq!(told, [step, folder, ("entry", Value::Word("invalid")), errno]);
+        assert_eq!(
+            told,
+            [step, folder, ("entry", Value::Word("invalid")), errno]
+        );
     }
 
     #[test]

@@ -47,7 +47,7 @@ fn reports_every_kind_of_problem() {
             Problem::Extra { .. } => "extra",
             Problem::Placeholders { .. } => "placeholders",
             Problem::Plurals { .. } => "plurals",
-            Problem::Formal { .. } => "formal",
+            Problem::Wording { .. } => "wording",
         })
         .collect();
     assert_eq!(
@@ -58,7 +58,7 @@ fn reports_every_kind_of_problem() {
             "extra",
             "placeholders",
             "plurals",
-            "formal",
+            "wording",
             "parse"
         ]
     );
@@ -94,7 +94,7 @@ fn files_with_unknown_language_skip_the_plural_check() {
 }
 
 #[test]
-fn the_formal_address_is_a_finding_in_german_only() {
+fn a_word_the_system_does_not_use_is_a_finding_in_german_only() {
     let texts = |de: &str, en: &str| {
         check_sources(&sources(&[
             ("ar.ftl", "a = اختر ملفاً\n"),
@@ -103,17 +103,24 @@ fn the_formal_address_is_a_finding_in_german_only() {
         ]))
         .unwrap()
     };
-    let formal = texts("a = Wählen Sie eine Datei\n", "a = Choose a file\n");
-    assert_eq!(formal.problems.len(), 1);
-    assert_eq!(
-        formal.problems[0].describe(&Translator::new(Lang::En)),
-        "de.ftl: key “a” says “Sie”; the system says “du” \
-         (nobody addressed: rephrase, or a line “# Anrede: reason” directly above)"
-    );
+    for (de, word, instead) in [
+        ("a = Wählen Sie eine Datei\n", "Sie", "du"),
+        (
+            "a = Frag einen Administrator\n",
+            "Administrator",
+            "Verwalter",
+        ),
+    ] {
+        let report = texts(de, "a = Choose a file\n");
+        assert_eq!(report.problems.len(), 1);
+        let said = report.problems[0].describe(&Translator::new(Lang::En));
+        let want = format!("de.ftl: key “a” says “{word}”; the system says “{instead}” ");
+        assert!(said.starts_with(&want), "{said}");
+    }
     for (de, en) in [
         ("a = Wähle eine Datei, sie wird geöffnet\n", "a = Choose\n"),
-        ("# Anrede: Zitat\na = „Wählen Sie“\n", "a = Choose\n"),
-        ("a = Wähle eine Datei\n", "a = The word Sie\n"),
+        ("# Wortwahl: Zitat\na = „Wählen Sie“\n", "a = Choose\n"),
+        ("a = Wähle eine Datei\n", "a = Sie, the administrator\n"),
     ] {
         let report = texts(de, en);
         assert!(report.is_clean(), "{:?}", report.problems);

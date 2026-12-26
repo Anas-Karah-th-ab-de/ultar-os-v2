@@ -106,11 +106,79 @@ fn the_only_sheet_is_meant_unless_the_person_named_another() {
     let words = "Write 42 into D5 of the sheet January in excel-like.xlsx";
     let script = [write("January"), write("Daten"), say("There is only Daten")];
     let answer = ask_about(&b, words, &script);
-    let outcomes: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
-    assert_eq!(outcomes, [StepOutcome::Failed; 2]);
+    assert_eq!(
+        answer.text.key, "agent.says",
+        "its own words, when it has some"
+    );
     assert!(earlier(&b, 1).contains("no sheet \"January\""));
     assert!(told(&b).contains("write nowhere else"), "{}", told(&b));
+    // it goes on with another sheet, or has no words: the system's own sentence is the answer
+    let gone = |answer: &ultar_bus::messages::agent::Answer| {
+        let text = |t: &str| TextArg::Verbatim(t.to_owned());
+        let words = ["excel-like.xlsx", "January", "Daten"].map(text).to_vec();
+        let key = "agent.tells.no_sheet";
+        assert_eq!((&*answer.text.key, &answer.text.args), (key, &words));
+    };
+    let on = [
+        write("January"),
+        write("Daten"),
+        write("Daten"),
+        write("Daten"),
+    ];
+    let answer = ask_about(&b, words, &on);
+    gone(&answer);
+    let outcomes: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
+    assert_eq!(
+        outcomes,
+        [StepOutcome::Failed; 3],
+        "told once, then it ends"
+    );
+    let again = [(); 4].map(|()| write("January"));
+    gone(&ask_about(&b, words, &again));
     assert_eq!(asked(&b), 1, "asked for the first only");
+    let saved = std::fs::read_to_string(book(&b)).unwrap();
+    assert_eq!(saved, "[Daten]\nDaten!D5=42\n");
+}
+
+/// "Add a sentence to the letter": a small model does not know the number of the last paragraph
+/// and makes up tools (three guesses, no question, nothing written – test VM, 25.12.2026). The
+/// end is meant when no other place is named.
+#[test]
+fn words_without_a_place_go_to_the_end_of_the_letter() {
+    let b = bench("agent-office-end", true, 120, 60_000);
+    let letter = b.world.dir.join("areas/documents/a.docx");
+    b.seen.confirm.store(true, Ordering::SeqCst);
+    for (tool, args) in [
+        ("docx_insert_paragraph", "{\"text\":\"Best wishes\"}"),
+        (
+            "docx_append_text",
+            "{\"position\":\"end\",\"text\":\"Best wishes\"}",
+        ),
+    ] {
+        std::fs::write(&letter, "Dear Amal,\nthe price is 10.").unwrap();
+        let answer = ask(&b, &use_tool("office_change", tool, PLACE, args));
+        assert_eq!(answer.steps[0].outcome, StepOutcome::Done, "{}", told(&b));
+        assert_eq!(answer.steps[0].detail, "a.docx · Best wishes");
+        assert_eq!(document(&b), "Dear Amal,\nthe price is 10.\nBest wishes");
+    }
+    // the person saw the tool that is there, with the number of the paragraph
+    let question = b.seen.asked_to_confirm.lock().unwrap()[1].1.clone();
+    let right = "{\"paragraph\":1,\"position\":\"after\",\"text\":\"Best wishes\"}";
+    assert_eq!(
+        question[0],
+        TextArg::Verbatim("docx_insert_paragraph".to_owned())
+    );
+    assert_eq!(question[2], TextArg::Verbatim(right.to_owned()));
+    // another place is not the end: the model is told what is wrong, and nobody is asked
+    let start = "{\"at\":\"start\",\"text\":\"Best wishes\"}";
+    let answer = ask(
+        &b,
+        &use_tool("office_change", "docx_add_text", PLACE, start),
+    );
+    assert_eq!(answer.steps[0].outcome, StepOutcome::Failed);
+    let known = "the nearest are docx_replace_text, docx_insert_text";
+    assert!(told(&b).contains(known), "{}", told(&b));
+    assert_eq!(asked(&b), 2);
 }
 
 #[test]

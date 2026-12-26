@@ -18,11 +18,11 @@ impl App {
             else {
                 continue;
             };
-            let left = view.layout.origin_x(page, vw, view.scroll_x); // physical
-            let top = row.y - view.scroll;
+            let x = view.layout.origin_x(page, vw, view.scroll_x);
+            let y = row.y - view.scroll;
             if self.doc.page_failed(page) && self.doc.stale_image(page).is_none() {
                 let failed = Label::key("pdf.page.failed");
-                let place = Rect::new(left, top, row.w, row.h).scale(1.0 / scale);
+                let place = Rect::new(x, y, row.w, row.h).scale(1.0 / scale);
                 said.push(&failed.resolve(self.ui.translator()), place);
                 continue;
             }
@@ -33,7 +33,7 @@ impl App {
                 for b in text.line_boxes(first, last) {
                     let b = (b[0], b[1], b[2], b[3]);
                     let (l, t, r, b) = rect_to_px(b, *size, view.scale, view.rot);
-                    let place = Rect::new(left + l, top + t, r - l, b - t); // physical
+                    let place = Rect::new(x + l, y + t, r - l, b - t);
                     if place.bottom() > 0.0 && place.y < vh {
                         said.push(&text.text(first, last), place.scale(1.0 / scale));
                     }

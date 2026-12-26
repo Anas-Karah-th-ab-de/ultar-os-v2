@@ -1,16 +1,25 @@
 //! Settings › Assistant › Routines (board *HelperFlows*, OFFEN-PLAN 5.10): the routines with
 //! on/off and their page, "New routine" with the four triggers – a folder is chosen in Files,
 //! never typed, and the message trigger warns that the message's words never become a command.
-//! Names and steps are data the person wrote.
+//! Names and steps are data the person wrote; what a step does is said as the system dialog says it
+//! (`ultar_dialog_core::named`), and a routine that came to a stand says where and why.
 
+use super::dialog::{plain, Spec};
+use super::memory::when;
+use super::place::as_told;
 use super::{k, muted, section, Cx, View};
 use crate::action::Act;
 use crate::i18n::label;
 use crate::state::flows::{TriggerKind, TRIGGERS};
 use crate::state::State;
-use ultar_bus::messages::agent_flows::{FlowInfo, FlowTrigger};
+use std::borrow::Cow;
+use ultar_bus::messages::agent_flows::{FlowInfo, FlowStuck, FlowTrigger};
+use ultar_dialog_core::named;
+use ultar_dialog_core::shown::Drives;
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -37,6 +46,40 @@ pub fn trigger_parts(t: &FlowTrigger) -> (&'static str, String) {
 pub fn trigger_label(t: &FlowTrigger) -> Label {
     let (kind, arg) = trigger_parts(t);
     Label::key_with(format!("app.settings.flows.when.{kind}"), &[("arg", &arg)])
+}
+
+/// Where a routine came to a stand: "Stopped at step 1 on …" and why.
+fn stand(at: &FlowStuck, tr: &Translator) -> String {
+    let (when, step) = (when(at.at, tr), at.step.to_string());
+    let args = [("when", when.as_str()), ("step", step.as_str())];
+    let said = Label::key_with("app.settings.flows.stuck", &args);
+    format!("{} {}", said.resolve(tr), label(&at.why, tr).resolve(tr))
+}
+
+/// One routine with "Delete": when it runs, what each step does, and where it came to a stand.
+pub(super) fn opened(state: &State, n: usize, tr: &Translator) -> Spec {
+    let flow = state.status.helper.flows.flows().get(n);
+    let say = |text: &ultar_bus::Text| label(text, tr).resolve(tr).into_owned();
+    let told = as_told(&state.more.drives);
+    let drives = Drives { told: &told, tr };
+    let steps = flow.map_or_else(String::new, |f| named::steps(&f.steps, drives, &say));
+    let (kind, arg) = flow.map_or(("manual", String::new()), |f| trigger_parts(&f.trigger));
+    let name = flow.map_or(Cow::Borrowed(""), |f| plain_name(&f.name));
+    let text = Label::key_with(
+        format!("app.settings.flows.open.text.{kind}"),
+        &[("name", &name), ("steps", &steps), ("arg", &arg)],
+    );
+    let text = match flow.and_then(|f| f.stuck.as_ref()) {
+        Some(at) => Label::data(&format!("{}\n\n{}", text.resolve(tr), stand(at, tr))),
+        None => text,
+    };
+    plain(
+        "app.settings.flows.open.title",
+        text,
+        "app.settings.flows.delete",
+        &[],
+        true,
+    )
 }
 
 /// The row on the Assistant page that opens Routines.
@@ -74,7 +117,10 @@ fn flow_row(
             .into_owned();
         sub = format!("{sub} · {waits}");
     }
-    let shown: String = f.name.chars().take(60).collect();
+    if let Some(at) = &f.stuck {
+        sub = format!("{sub}\n{}", stand(at, cx.tr));
+    }
+    let shown: String = plain_name(&f.name).chars().take(60).collect();
     let mut row = Row::new(Label::data(&shown)).sublabel(Label::data(&sub));
     if last {
         row = row.last();

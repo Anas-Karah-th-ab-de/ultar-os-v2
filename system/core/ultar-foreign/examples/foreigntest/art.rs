@@ -87,7 +87,9 @@ fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     }
     if done(&out) {
         let why = first_lines(&err);
-        return Err(format!("(not the component's start image, {took} ms) {why}"));
+        return Err(format!(
+            "(not the component's start image, {took} ms) {why}"
+        ));
     }
     // On a small machine the start program caps the heap (`ultar-apk-run`, 64 MiB). The JIT stays
     // on: its code heap is the process's own memory object made executable (`sys_mprotect`).

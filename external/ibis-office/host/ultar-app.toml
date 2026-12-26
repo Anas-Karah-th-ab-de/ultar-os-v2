@@ -32,8 +32,11 @@ network     = "none"
 # (rootfs/etc/ultar/bus-policy.toml: the helper only). The file window asks the launcher for the
 # system's own choice of a file (`launcher.pick`, docs/archiv/integration/file-picker.md); it and the
 # starter say which document is open, to go on with it on another device (`mesh.set_activity`,
-# `launcher.file_offer`) - the file goes only when the person asks for it.
-bus         = ["offers:office", "launcher.pick", "fd:launcher.file_offer", "mesh.set_activity"]
+# `launcher.file_offer`) - the file goes only when the person asks for it. The program's own file
+# window (several files, a folder) names the drives as every other app does (`volumes.state`, only
+# to hear; it calls nothing of the drive service).
+bus         = ["offers:office", "launcher.pick", "fd:launcher.file_offer", "mesh.set_activity",
+               "hears:volumes.state"]
 # Needed for the [service] program; it does not stay (see below).
 background  = true
 

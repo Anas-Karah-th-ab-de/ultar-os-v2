@@ -162,7 +162,10 @@ fn a_full_or_failing_disk_is_not_called_a_damaged_file() {
     }
     assert_eq!(told(io_error(), 0), Err(Failure::NotWritten));
     // no new file though there is room (G1, 25.12.2026)
-    assert_eq!(told(K::StorageFull.into(), 1 << 40), Err(Failure::NotWritten));
+    assert_eq!(
+        told(K::StorageFull.into(), 1 << 40),
+        Err(Failure::NotWritten)
+    );
     let no_memory = std::io::Error::from_raw_os_error(12);
     assert_eq!(told(no_memory, 1 << 40), Err(Failure::NotWritten));
 }

@@ -101,6 +101,7 @@ impl<E: WebEngine> Browser<E> {
     /// Ctrl+H: the pages visited last, below the menu button.
     pub fn open_history(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
+        self.whole_bar()?;
         self.offered.clear();
         let menu = self.history_menu();
         Ok(self.ui.open_menu(self.chrome.menu, menu)?)
@@ -109,6 +110,7 @@ impl<E: WebEngine> Browser<E> {
     /// Ctrl+Shift+O: the bookmarks, below the menu button.
     pub fn open_bookmarks(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
+        self.whole_bar()?;
         self.offered.clear();
         let menu = self.bookmarks_menu();
         Ok(self.ui.open_menu(self.chrome.menu, menu)?)

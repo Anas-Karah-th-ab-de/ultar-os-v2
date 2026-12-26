@@ -254,8 +254,9 @@ impl Ext4 {
         let t = l.txn.take().unwrap_or_default();
         if r.is_err() {
             drop(log);
-            // descriptors the change had written are in the cache only
+            // descriptors the change had written are in the cache only, and so are the names it gave
             self.gd_cache.lock().clear();
+            self.forget_paths();
             return r;
         }
         if t.blocks.is_empty() {

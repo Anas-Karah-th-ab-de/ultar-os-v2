@@ -190,8 +190,10 @@ impl<E: WebEngine> Browser<E> {
 
     fn library_in_new_tab(&mut self, url: &str) -> Result<(), AppError> {
         self.close_overlay()?;
-        self.new_tab(false)?;
-        self.load(url)
+        match self.opens_tab(false)? {
+            true => self.load(url),
+            false => Ok(()),
+        }
     }
 
     /// Item `id` of the menu of a row (its button, or a secondary click on the page) was

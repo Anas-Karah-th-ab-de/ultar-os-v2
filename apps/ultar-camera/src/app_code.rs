@@ -135,7 +135,7 @@ impl CameraApp {
         } else if at == nodes.yes {
             self.follow()
         } else if at == nodes.join || at == nodes.pair {
-            self.to_settings()
+            self.open_settings()
         } else if at == nodes.copy {
             let text = self.live.code.as_ref().map(|c| c.copied());
             self.wish = text.map(Wish::Copy);
@@ -161,7 +161,7 @@ impl CameraApp {
     }
 
     /// Settings pair the device or join the network of the code; they ask before they do.
-    fn to_settings(&mut self) -> Notice {
+    fn open_settings(&mut self) -> Notice {
         let (uri, notice) = match self.leads() {
             Leads::Pair(join) => (join.link(), Notice::Pairing(spaced(&join.code))),
             Leads::Net(net) => match net.link() {

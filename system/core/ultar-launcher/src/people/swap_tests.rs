@@ -163,7 +163,9 @@ fn what_an_ended_app_left_behind_goes_along() {
     let w = World::new("left");
     left_behind(&w);
     w.exchange(1000, 1002);
-    assert!(is_socket(&w.root.join("1000").join(APP).join(".cache/sock")));
+    assert!(is_socket(
+        &w.root.join("1000").join(APP).join(".cache/sock")
+    ));
     w.exchange(1002, 1000);
     assert!(is_socket(&w.dir.join(APP).join(".cache/sock")));
 }
@@ -183,7 +185,10 @@ fn sockets_and_pipes_never_keep_a_folder_from_moving() {
     assert_eq!(there(".cache/deep/file").as_deref(), Some("F"));
     let link = w.root.join("1000").join(APP).join(".cache/link");
     assert!(std::fs::symlink_metadata(link).unwrap().is_symlink());
-    assert!(is_socket(&w.dir.join("outside/sock")), "no link is followed");
+    assert!(
+        is_socket(&w.dir.join("outside/sock")),
+        "no link is followed"
+    );
 }
 
 #[test]

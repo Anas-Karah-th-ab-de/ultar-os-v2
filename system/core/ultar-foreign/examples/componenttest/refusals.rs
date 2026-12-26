@@ -75,7 +75,9 @@ fn fill(device: &Device, at: &Path) {
 /// Takes away what [`fill`] made.
 fn unfill(at: &Path) {
     std::fs::remove_file(at).or_fail("fill");
-    let _ = (0..).take_while(|n| std::fs::remove_dir(folder(at, *n)).is_ok()).count();
+    let _ = (0..)
+        .take_while(|n| std::fs::remove_dir(folder(at, *n)).is_ok())
+        .count();
 }
 
 /// What an unpacking leaves that was cut off at its very end: the whole new area, made by the

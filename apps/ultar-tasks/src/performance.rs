@@ -8,6 +8,7 @@ use crate::history::{scale, History, Line, ROOM};
 use crate::model;
 use ultar_bus::messages::tasks::{Disk, Interface, SnapshotReply};
 use ultar_bus::messages::volumes::{Space as Place, INTERNAL};
+use ultar_bus::messages::volumes_names::disks_called;
 use ultar_i18n::units::{drive_name, format_size};
 use ultar_i18n::Translator;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -150,11 +151,12 @@ fn network(i: &Interface, h: &History, tr: &Translator) -> Meter {
     )
 }
 
-fn disk(d: &Disk, h: &History, tr: &Translator) -> Meter {
+/// The card of the disk that is called `called`: the snapshot has only the kernel's name of it.
+fn disk(d: &Disk, called: &str, h: &History, tr: &Translator) -> Meter {
     let name = d.name.clone();
     let busy = model::percent(d.busy_permille, tr);
     stream_card(
-        Label::key_with("tasks.perf.disk", &[("name", &name)]),
+        Label::data(called),
         (
             "tasks.perf.read_written",
             Label::key_with("tasks.perf.busy", &[("value", &busy)]),
@@ -197,7 +199,10 @@ pub fn cards(heard: &Heard, h: &History, tr: &Translator) -> Vec<Meter> {
     };
     let mut out = vec![processors(s, h, tr), memory(s, h, tr), graphics(s, h, tr)];
     out.extend(s.interfaces.iter().map(|i| network(i, h, tr)));
-    out.extend(s.disks.iter().map(|d| disk(d, h, tr)));
+    let names: Vec<&str> = s.disks.iter().map(|d| d.name.as_str()).collect();
+    let called = disks_called(&names, tr);
+    let disks = s.disks.iter().zip(&called);
+    out.extend(disks.map(|(d, called)| disk(d, called, h, tr)));
     let places = heard.spaces.iter().flatten();
     out.extend(places.filter(|p| p.total_bytes > 0).map(|p| storage(p, tr)));
     out

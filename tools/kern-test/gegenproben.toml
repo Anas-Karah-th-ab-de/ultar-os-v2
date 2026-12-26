@@ -316,14 +316,14 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
-rot = 'FAIL  slow disk: it was stored'
+rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
 tor = ["NEBENHER"]
-fehler = "a look of a free processor at the disks gets in between two pieces of a large file and waits for the next one"
+fehler = "whoever only looks after the disks now and then waits behind the pieces of a large file"
 datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
-neu = 'self.try_lock().is_some()'
+neu = 'true'
 rot = 'FAIL  slow stick: keys and the network'
 
 [[probe]]
@@ -470,6 +470,15 @@ alt = 'if me != 0 && !runs() || now'
 neu = 'if me != 0 || now'
 stuecke = ["kern-panik"]
 rot = 'FAIL  slow disk: keys and the network reach the other programs'
+
+[[probe]]
+tor = ["PANIK-TEST"]
+fehler = "the switch for developers is seen only when nobody stores a file any more"
+datei = "kernel/ultar-kern/src/start.rs"
+alt = 'if since < 2000 || since < patience_ms() && !crate::fs::at_rest() {'
+neu = 'if since < 2000 || patience_ms() > 0 && !crate::fs::at_rest() {'
+stuecke = ["kern-panik"]
+rot = 'FAIL  developer switch: the kernel sees it before the file is there'
 
 [[probe]]
 tor = ["PANIK-TEST"]
@@ -1053,6 +1062,14 @@ rot = 'FAIL  EXT4TEST \(times after the hard stop\)'
 
 [[probe]]
 tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
+fehler = "what was removed on a full disk is no room before the change is on the medium by itself"
+datei = "kernel/ultar-kern/src/ext4.rs"
+alt = '        self.make_room(n, le32(&sb, 12) | le32(&sb, 0x158) << 32);'
+neu = ''
+rot = 'FAIL  EXT4TEST \(write\)'
+
+[[probe]]
+tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
 fehler = "a file the disk has no room for counts as stored"
 datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };'
@@ -1082,6 +1099,15 @@ datei = "kernel/ultar-kern/src/ext4/hold.rs"
 alt = 'scan[((b - start) / 8) as usize] |= 1 << ((b - start) % 8);'
 neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
+
+[[probe]]
+tor = ["GROSSDATEI"]
+fehler = "a name that was taken from a folder still stands for its file in the kernel's memory"
+datei = "kernel/ultar-kern/src/ext4/times.rs"
+alt = '''        self.name_unknown(dino, name);
+        let ino = self.take_entry(dino, name)?;'''
+neu = '''        let ino = self.take_entry(dino, name)?;'''
+rot = 'FAIL  GROSSDATEI \(names in two views of a folder\)'
 
 [[probe]]
 tor = ["RECHTETEST-EXT4"]
@@ -1125,7 +1151,7 @@ fehler = "the threads of one program run one after the other, on one processor a
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'busy.iter().any(|b| b.0 != p.tgid && sp != 0 && b.1 == sp)'
 neu = 'busy.iter().any(|b| sp != 0 && b.1 == sp)'
-rot = 'MEHRKERN: FEHLER Rechnen skaliert nicht'
+rot = 'MEHRKERN: FEHLER Faeden laufen nicht nebeneinander'
 
 [[probe]]
 tor = ["MEHRKERN"]

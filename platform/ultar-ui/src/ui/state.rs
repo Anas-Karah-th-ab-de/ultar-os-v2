@@ -27,10 +27,15 @@ impl Ui {
         Ok(self.progress_bar(id)?.value)
     }
 
-    /// Sets the share of a progress bar (clamped to 0..=1) or makes it indeterminate.
+    /// Sets the share of a progress bar (clamped to 0..=1) or makes it indeterminate. The same share again is no
+    /// news: a window that sets it at every turn does not draw itself anew for ever.
     pub fn set_progress(&mut self, id: NodeId, value: Option<f32>) -> Result<(), UiError> {
-        self.progress_bar_mut(id)?.set(value);
-        self.touch(id);
+        let bar = self.progress_bar_mut(id)?;
+        let before = bar.value;
+        bar.set(value);
+        if bar.value != before {
+            self.touch(id);
+        }
         Ok(())
     }
 

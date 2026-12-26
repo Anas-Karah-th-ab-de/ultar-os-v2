@@ -423,7 +423,7 @@ pub fn build(
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, (p, &d.share), tr)?,
         Question::Authenticate(a) => super::secret::auth(&mut view, d, a, now_ms, tr)?,
         Question::Owner(a) => super::secret::owner(&mut view, d, a, now_ms)?,
-        Question::Consent(a) => super::consent::consent(&mut view, root, a, tr)?,
+        Question::Consent(a) => super::consent::consent(&mut view, root, (a, &d.drives), tr)?,
         Question::DrivePassword(a) => super::drive::ask(&mut view, d, a, tr)?,
         Question::Keep { value, .. } => keep(
             &mut view,

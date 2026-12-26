@@ -21,7 +21,7 @@ fn icon(name: &str) -> IconId {
         "desktop" => IconId::Monitor,
         "home" => IconId::Home,
         "share" => IconId::Sharing,
-        "removable" => IconId::Usb,
+        crate::state::DRIVES => IconId::Usb,
         _ => IconId::KindFolder,
     }
 }

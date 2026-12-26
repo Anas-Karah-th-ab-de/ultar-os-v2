@@ -4,9 +4,9 @@
 //! stands under "today", "yesterday" …, and the last hour, today or all of it is forgotten at
 //! once.
 
-use super::panels::{quiet, small};
+use super::panels::{self, quiet, sheet_rows, small};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -142,6 +142,13 @@ pub struct LibrarySheet {
     pub close: NodeId,
 }
 
+impl LibrarySheet {
+    /// The sheet fits the window also after that got another width.
+    pub fn fit(&self, ui: &mut Ui) -> Result<(), UiError> {
+        panels::fit_sheet(ui, self.scroll)
+    }
+}
+
 /// Opens the sheet with `shelf` shown.
 pub fn open(ui: &mut Ui, shelf: Shelf, listed: &Listed) -> Result<LibrarySheet, UiError> {
     let root = ui.root();
@@ -155,7 +162,7 @@ pub fn open(ui: &mut Ui, shelf: Shelf, listed: &Listed) -> Result<LibrarySheet, 
         .max_len(MAX_QUERY);
     let search = ui.add(dialog, search)?;
     let scroll = Scroll::new().name(Label::key(shelf.key()));
-    let scroll = ui.add_sized(dialog, scroll, Sizing::grow(1))?;
+    let scroll = ui.add_sized(dialog, scroll, sheet_rows(ui))?;
     let list = ui.add(scroll, Flex::column().gap(Space::S4))?;
     let mut forget = None;
     if shelf == Shelf::History {

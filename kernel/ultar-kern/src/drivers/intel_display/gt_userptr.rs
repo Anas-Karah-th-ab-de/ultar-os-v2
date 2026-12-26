@@ -3,9 +3,9 @@
 //! devices) and the framebuffers: their pages never move and the mapping entry keeps them alive, so a
 //! clone of it is the pin. Private pages are refused (`EFAULT`): the kernel may free or move them.
 //!
-//! Framebuffer mappings hold CPU addresses in the GPU's aperture; the GPU needs the memory page behind
-//! each, which the GGTT entry of that aperture page names: a page of RAM, or – the firmware's picture on
-//! bare metal – an offset into the chip's stolen memory.
+//! Framebuffer mappings hold CPU addresses in BAR2; the GPU needs the memory page behind each. The display
+//! engine reads the picture through the GGTT, and the entry there names it: a page of RAM, or – the firmware's
+//! picture on bare metal – an offset into the chip's stolen memory.
 
 use super::device::Device;
 use crate::memfd::Backing;
@@ -47,10 +47,12 @@ pub fn user_pages(dev: &mut Device, addr: u64, len: u64) -> Result<UserPages<Pin
         }
         let frames = &frames[skip as usize..];
         match &what.2 {
-            Backing::Framebuffer(..) => {
+            Backing::Framebuffer(idx, _) => {
+                let shown = shown(dev, *idx).ok_or(Errno::Fault)?;
                 for &a in frames {
-                    pages.push(aperture_page(dev, a).ok_or(Errno::Fault)?);
+                    pages.push(screen_page(dev, shown, a).ok_or(Errno::Fault)?);
                 }
+                tell(*idx, shown, dev.aperture, &pages);
             }
             Backing::Obj(o, ..) => {
                 uncached &= o.write_combining();
@@ -95,14 +97,43 @@ fn covering(list: &[(u64, u64, Backing)], addr: u64, end: u64) -> Option<Vec<(u6
 /// address is an offset into the chip's stolen memory, not a page of RAM.
 const PTE_DEVICE_MEMORY: u64 = 1 << 1;
 
-/// The memory page behind aperture address `a` (through its GGTT entry). A page of stolen memory
+/// Where the picture of screen `idx` begins: its CPU address and the GGTT address its plane shows it from.
+///
+/// BAR2 says the second only up to graphics 12.6, where it is a window onto the GGTT. Since 12.70 it is one onto
+/// the chip's own memory: at the G1 the firmware's picture is 8 MiB into BAR2 and at 0xff80_0000 in the GGTT. Until
+/// 26.12.2026 the entry 8 MiB into the GGTT was asked instead, and with it every GPU copy to the screen was refused.
+fn shown(dev: &Device, idx: u8) -> Option<(u64, u64)> {
+    let fb = crate::grafik::fb(idx)?;
+    let pipe = match idx {
+        0 => super::sleep::first_pipe(dev)?,
+        1 => dev.second.as_ref()?.pipe,
+        _ => return None,
+    };
+    // (a screen that is off keeps its picture)
+    let plane = super::sleep::kept(idx).or(dev.pipes.get(usize::from(pipe))?.plane)?;
+    Some((fb.base, u64::from(plane.surf)))
+}
+
+/// The memory page behind CPU address `a` of a screen (through its GGTT entry). A page of stolen memory
 /// (the firmware's picture on bare metal) carries the mark [`DEVICE_MEMORY`]: its entry holds an offset, not a page of
 /// RAM – taken as one, the GPU would reach (and the IOMMU domain would let it reach) whatever RAM
-/// lies at that address. Before 25.12.2026 it was refused, and with it every GPU copy to the screen.
-fn aperture_page(dev: &mut Device, a: u64) -> Option<u64> {
-    let (base, size) = dev.aperture?;
-    let off = a.checked_sub(base).filter(|o| *o < size)?;
-    let pte = ggtt::read_pte(&mut dev.mmio, off as u32);
+/// lies at that address.
+fn screen_page(dev: &mut Device, (base, surf): (u64, u64), a: u64) -> Option<u64> {
+    let gtt = u32::try_from(surf + a.checked_sub(base)?).ok()?;
+    let pte = ggtt::read_pte(&mut dev.mmio, gtt);
     let mark = if pte & PTE_DEVICE_MEMORY != 0 { DEVICE_MEMORY } else { 0 };
     ggtt::pte_page(pte).map(|p| p | mark)
+}
+
+/// For the log, once: where the GPU finds the screen, and how far into BAR2 the CPU does.
+fn tell(idx: u8, (base, surf): (u64, u64), bar2: Option<(u64, u64)>, pages: &[u64]) {
+    static TOLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+    if TOLD.swap(true, core::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    let first = pages.first().copied().unwrap_or(0);
+    let what = if first & DEVICE_MEMORY != 0 { "chip memory" } else { "RAM" };
+    let (at, bar2) = (first & !DEVICE_MEMORY, bar2.map_or(0, |b| b.0));
+    let into = base.wrapping_sub(bar2);
+    crate::kprintln!("[intel-gt] screen {idx} for the GPU: CPU {bar2:#x}+{into:#x}, GGTT {surf:#x}, {what} {at:#x}");
 }

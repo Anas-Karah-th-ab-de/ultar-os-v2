@@ -5,13 +5,15 @@ The image starts a test kernel (features konsole, xhci-irq; ULTAR_TEST_FEHLER=1)
 1. interrupt set up; the mouse moves about a thousand times a second and keys are typed while a program that
    sleeps and wakes keeps core 0 between its main loop and programs; afterwards the console still answers and the
    interrupts announced the reports (one read just before its interrupt arrives is counted apart; up to 5 % may
-   still count as missed: the machine of the emulator sees an interrupt only when the host runs it);
+   still count as missed, more on a busy host: the machine of the emulator sees an interrupt only when the host
+   runs it, wirt.py);
 2. `testfehler xhci`: the controller gives up, the kernel resets it, keyboard, mouse and stick are back;
 3. the same again until the kernel stops trying (three restarts in ten minutes): taken off, no loop, still alive."""
 import re
 import sys
 import tempfile
 import time
+import wirt
 from qemu_konsole import PROMPT, Checks, Vm
 
 IMG, STICK, LOG = sys.argv[1:4]
@@ -52,6 +54,8 @@ def storm(vm):
 def interrupt(vm):
     check("the controller has its interrupt", b"interrupt vector" in vm.all)
     before, after, moved, rounds = counts(vm), None, 0, 0
+    computer = wirt.Host(vm.p.pid)
+    start = computer.times()
     # a busy host runs the guest seldom (88 deliveries in 40 s, 24.12.2026): the pointer moves on until there is enough
     # to judge, the share of missed reports stays what it is
     while before and rounds < ROUNDS and (not rounds or after and after[1] - before[1] <= ENOUGH):
@@ -61,8 +65,9 @@ def interrupt(vm):
         after = counts(vm) if done else None
     if check(f"the console answers after {moved} pointer movements in {rounds} x {SECONDS:.0f} s", after is not None):
         n, delivered, missed, early = (b - a for a, b in zip(before, after))
-        check("interrupts came and announced the reports", n > ENOUGH and delivered > ENOUGH and missed * 20 <= delivered,
-              f"{n} interrupts, {delivered} deliveries, {early} shortly before theirs, {missed} missed")
+        most = computer.allows(delivered / 20, start)
+        check("interrupts came and announced the reports", n > ENOUGH and delivered > ENOUGH and missed <= most,
+              f"{n} interrupts, {delivered} deliveries, {early} shortly before theirs, {missed} missed (allowed: {most:.0f})")
 
 
 def gives_up(vm):

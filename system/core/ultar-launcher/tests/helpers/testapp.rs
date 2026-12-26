@@ -8,7 +8,7 @@
 //! ultar-launcher-testapp window                as `info`, then wait to be stopped (one second with the URI trash:///short)
 //! ultar-launcher-testapp exit N | crash        end with code N | by SIGABRT
 //! ultar-launcher-testapp notes                 write a note (trash:///note-<x>), say what it finds
-//! ultar-launcher-testapp names                 say whom it asks for names, whenever that changes
+//! ultar-launcher-testapp names                 say whom it asks for a name and what it learns, at every change
 //! ultar-launcher-testapp attack [--victim-data DIR] [--victim-pid N] [--socket PATH]...
 //!                               [--port N] [--memory] [--forks N] [--peek-pid N]
 //!                               [--person-files DIR] [--see-processes]
@@ -67,9 +67,11 @@ fn info() {
     let _ = writeln!(stderr, "TESTAPP stderr line");
 }
 
-/// Waits to be stopped, at most half an hour: without root an app has no cell that ends with the
-/// test, and what a test left behind stayed for good.
+/// Waits to be stopped, at most half an hour. As root it ends with its cell. Without root there is
+/// none: the helper that started it ends with the launcher or with the thread that asked for the
+/// start, also when a test fails or is killed, and the app then ends with the helper.
 fn run() {
+    let _ = ultar_sys::cell::kill_with_parent();
     out("TESTAPP running");
     std::thread::sleep(Duration::from_secs(30 * 60));
 }
@@ -103,13 +105,19 @@ fn notes() {
     run();
 }
 
-/// The name servers as a resolver in the app reads them, now and whenever they change.
+/// The name servers in this cell and the address the system's resolver finds for a name, now and
+/// whenever that changes.
 fn names() {
+    use std::net::ToSocketAddrs;
     let mut said = None;
     for _ in 0..10 * 60 * 30 {
         let text = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
         let servers = text.lines().filter_map(|l| l.strip_prefix("nameserver "));
-        let line = format!("NAMES [{}]", servers.collect::<Vec<_>>().join(","));
+        let servers = servers.collect::<Vec<_>>().join(",");
+        let found = ("wo.example", 80).to_socket_addrs().ok();
+        let found = found.and_then(|mut all| all.next());
+        let found = found.map_or("none".to_owned(), |a| a.ip().to_string());
+        let line = format!("NAMES [{servers}] {found}");
         if said.as_ref() != Some(&line) {
             out(&line);
             said = Some(line);

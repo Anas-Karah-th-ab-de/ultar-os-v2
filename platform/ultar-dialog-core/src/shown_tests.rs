@@ -2,6 +2,8 @@
 //! the arguments themselves otherwise.
 
 use super::*;
+use ultar_bus::messages::volumes::DriveKind;
+use ultar_i18n::Lang;
 
 /// The catalogue as far as these tests need it: a key with its arguments.
 fn say(text: &Text) -> String {
@@ -20,8 +22,34 @@ fn say(text: &Text) -> String {
     }
 }
 
+/// What the words say when the drive service told of `drives`.
+fn told_with(drives: Vec<Mounted>, subject: &ActionSubject) -> String {
+    let told = VolumesState {
+        mounted: drives,
+        ..VolumesState::default()
+    };
+    let tr = Translator::new(Lang::En);
+    let drives = Drives {
+        told: &told,
+        tr: &tr,
+    };
+    say(&shown(subject, drives, &say))
+}
+
 fn told(subject: &ActionSubject) -> String {
-    say(&shown(subject, &say))
+    told_with(Vec::new(), subject)
+}
+
+fn stick(label: &str) -> Mounted {
+    Mounted {
+        id: "kern:usb0-2048".into(),
+        name: "usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        kind: DriveKind::Usb,
+        label: label.into(),
+        size_bytes: 32 << 30,
+        ..Mounted::default()
+    }
 }
 
 fn change(tool: &str, args: &str) -> ActionSubject {
@@ -61,9 +89,10 @@ fn a_cell_is_shown_as_a_cell() {
 #[test]
 fn the_small_spreadsheet_shows_its_cells_the_same_way() {
     let write = |range: &str, values: &str| {
-        let place = "files://removable/STICK/a.csv";
+        let place = "files://removable/usb0-2048/a.csv";
         let args = [("place", place), ("range", range), ("values", values)];
-        told(&ActionSubject::new("sheet_write", &args))
+        let subject = ActionSubject::new("sheet_write", &args);
+        told_with(vec![stick("STICK")], &subject)
     };
     let way = "Speicher › STICK › a.csv";
     assert_eq!(
@@ -158,6 +187,10 @@ fn a_way_that_could_mislead_stays_an_address_and_long_words_are_cut() {
         "files://documents/a%FF.pdf",
         "files://elsewhere/a.pdf",
         "/etc/passwd",
+        // a part that is no name leads elsewhere than the words would say
+        "files://removable/../documents/a.pdf",
+        "files://documents/./a.pdf",
+        "files://documents/a%2Fb.pdf",
     ] {
         assert_eq!(open(odd), format!("agent.action.file_open[{odd}|]"));
     }
@@ -184,11 +217,84 @@ fn only_the_words_change_never_the_subject() {
         action: Text::key("launcher.confirm.install"),
         subject: Some(subject.clone()),
     };
-    assert_eq!(asked(&ask, &say), shown(&subject, &say));
+    let (none, tr) = (VolumesState::default(), Translator::new(Lang::En));
+    let drives = Drives {
+        told: &none,
+        tr: &tr,
+    };
+    assert_eq!(asked(&ask, drives, &say), shown(&subject, drives, &say));
     assert_eq!(subject.digest(), digest);
     let own = Authenticate {
         subject: None,
         ..ask
     };
-    assert_eq!(asked(&own, &say).key, "launcher.confirm.install");
+    let own = asked(&own, drives, &say);
+    assert_eq!(own.key, "launcher.confirm.install");
+}
+
+/// The folder of a drive has the kernel's name (`usb0-2048`); the person knows the drive by its
+/// label, or by what it is and how big.
+#[test]
+fn a_drive_is_called_as_the_person_knows_it() {
+    let open = |drives, place: &str| {
+        let args = [("place", place), ("page", "")];
+        told_with(drives, &ActionSubject::new("file_open", &args))
+    };
+    let file = "files://removable/usb0-2048/Fotos/a.pdf";
+    for (label, name) in [
+        ("URLAUB", "URLAUB"),
+        ("", "USB drive 32.0 GB"),
+        // a label is somebody else's word: what nobody sees in it is seen
+        ("K\u{202E}CITS\n", "K\u{FFFD}CITS"),
+    ] {
+        let words = open(vec![stick(label)], file);
+        let expected = format!("agent.action.file_open[Speicher › {name} › Fotos › a.pdf|]");
+        assert_eq!(words, expected);
+    }
+    // nobody told of it (yet): the dialog says what it is, not what the kernel calls it
+    let unknown = "agent.action.file_open[Speicher › USB drive › Fotos › a.pdf|]";
+    assert_eq!(open(Vec::new(), file), unknown);
+    let other = "files://removable/sd0-8192/Fotos/a.pdf";
+    let card = "agent.action.file_open[Speicher › Memory card › Fotos › a.pdf|]";
+    assert_eq!(open(vec![stick("URLAUB")], other), card);
+    // only the first folder of the area is a drive
+    let folder = open(vec![stick("URLAUB")], "files://documents/usb0-2048/a.pdf");
+    let own = "agent.action.file_open[Dokumente › usb0-2048 › a.pdf|]";
+    assert_eq!(folder, own);
+}
+
+/// An address is one in every argument that holds a file or a folder – and nowhere else: a text
+/// that reads like one is shown as it is.
+#[test]
+fn an_address_is_a_way_in_every_argument_that_holds_one() {
+    let shown = |tool: &str, args: &[(&str, &str)]| {
+        told_with(vec![stick("URLAUB")], &ActionSubject::new(tool, args))
+    };
+    let address = "files://removable/usb0-2048/setup.exe";
+    let way = "Speicher › URLAUB › setup.exe";
+    for (tool, name) in [
+        ("rebuild_start", "file"),
+        ("install_package", "package"),
+        ("build_package", "project"),
+    ] {
+        let words = shown(tool, &[(name, address)]);
+        assert_eq!(words, format!("agent.action.{tool}[{way}]"));
+    }
+    let own = "src/main.rs";
+    let inside = shown("code_write", &[("file", own), ("text", address)]);
+    assert_eq!(inside, format!("agent.action.code_write[{own}|{address}]"));
+}
+
+#[test]
+fn a_drive_that_is_named_by_its_id_or_its_folder_has_the_same_name() {
+    for (tool, which) in [
+        ("eject", "kern:usb0-2048"),
+        ("model.confirm.install", "usb0-2048"),
+    ] {
+        let subject = ActionSubject::new(tool, &[("drive", which)]);
+        let key = subject.text().key;
+        let known = told_with(vec![stick("URLAUB")], &subject);
+        assert_eq!(known, format!("{key}[URLAUB]"));
+        assert_eq!(told(&subject), format!("{key}[USB drive]"));
+    }
 }

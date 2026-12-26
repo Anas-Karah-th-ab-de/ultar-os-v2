@@ -16,6 +16,8 @@ pub mod page;
 mod playing;
 mod public_dns;
 
+/// The process apart that reads the pictures of pages, and what the program does as one.
+pub use images::{serve as serve_pictures, HELPER as PICTURES};
 /// The addresses a page may reach on the direct route (also the full engine's gate,
 /// `privacy::gate`).
 pub use public_dns::public as public_addresses;

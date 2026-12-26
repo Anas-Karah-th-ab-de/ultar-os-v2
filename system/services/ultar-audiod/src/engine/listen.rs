@@ -1,10 +1,14 @@
 //! One socket of the engine and who it lets in.
 
-use super::{Engine, Holder, Members, Rights, Uid, NO_UID};
+use super::{Engine, Holder, Members, Rights, Uid, MAX_CONNS, NO_UID};
 use crate::conn::{Conn, Phase};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+use ultar_service::peercred::peer_credentials;
+
+/// How often the engine looks at its sockets although nobody knocked ([`Engine::knock`]).
+const DOORS: Duration = Duration::from_millis(50);
 
 /// A bound socket: the identity of whoever connects, and how the peer is recognised.
 pub(super) struct Lis {
@@ -57,6 +61,37 @@ impl Lis {
 }
 
 impl Engine {
+    /// A program is at one of the sockets: the next step lets it in.
+    pub fn knock(&mut self) {
+        self.doors = None;
+    }
+
+    /// Lets in who is at a socket. Not at every step: that was half of all the engine asked the
+    /// kernel for, and the threads of a program take turns there (N-166).
+    pub(super) fn accept(&mut self, now: Instant) {
+        if self.doors.is_some_and(|t| now < t) {
+            return;
+        }
+        self.doors = Some(now + DOORS);
+        for l in &self.listeners {
+            while let Ok((sock, _)) = l.listener.accept() {
+                // who is on the other end is what the kernel recorded at connect; a
+                // kernel that does not say refuses everybody (fail closed)
+                let peer = peer_credentials(&sock).ok().map(|c| c.uid);
+                let Some(peer) = peer.filter(|u| l.admits(*u)) else {
+                    self.stats.wrong_peer += 1;
+                    continue;
+                };
+                if self.conns.len() >= MAX_CONNS || sock.set_nonblocking(true).is_err() {
+                    continue;
+                }
+                let id = self.next_id;
+                self.next_id += 1;
+                self.conns.push(l.conn(id, peer, sock, now));
+            }
+        }
+    }
+
     /// The sockets once more, to be watched for programs that want in.
     pub fn doors(&self) -> Vec<UnixListener> {
         let doors = self.listeners.iter().map(|l| l.listener.try_clone());
