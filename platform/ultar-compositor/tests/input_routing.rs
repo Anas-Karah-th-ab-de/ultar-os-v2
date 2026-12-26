@@ -153,6 +153,10 @@ fn a_press_without_a_move_comes_after_the_enter() {
     let enter = at(|e| matches!(e, Event::PointerEnter { .. }));
     let press = at(|e| matches!(e, Event::PointerButton { pressed: true, .. }));
     assert!(enter.is_some() && enter < press, "{told:?}");
+    let enters = told
+        .iter()
+        .filter(|e| matches!(e, Event::PointerEnter { .. }));
+    assert_eq!(enters.count(), 1, "{told:?}");
     assert!(a
         .take()
         .iter()
