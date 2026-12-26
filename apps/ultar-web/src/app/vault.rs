@@ -278,8 +278,10 @@ impl<E: WebEngine> Browser<E> {
             login.user.clone()
         });
         self.close_overlay()?;
-        if let Some(page) = self.chrome.page {
-            self.ui.focus(page)?;
+        // (a question of the page is open: its field is not the one the password is for)
+        let page = self.chrome.page.map(|page| self.ui.focus(page));
+        if page.is_some_and(|focus| focus.is_err()) {
+            return Ok(());
         }
         self.text(&value)
     }

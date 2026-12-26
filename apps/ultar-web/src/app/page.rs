@@ -55,9 +55,10 @@ impl<E: WebEngine> Browser<E> {
                 None => return Ok(()),
             }
         }
-        let canvas = Canvas::from_bgrx(frame.width, frame.height, packed)
-            .map_err(|_| ultar_ui::ui::UiError::InvalidSize)?;
-        self.ui.set_picture(page, canvas)?;
+        // (none of a page without room, in a window as low as its bars)
+        if let Ok(canvas) = Canvas::from_bgrx(frame.width, frame.height, packed) {
+            self.ui.set_picture(page, canvas)?;
+        }
         Ok(())
     }
 
@@ -75,15 +76,20 @@ impl<E: WebEngine> Browser<E> {
         let Some(frame) = self.engine.frame(tab) else {
             return Ok(());
         };
+        // (one drawn before the window got smaller reaches beyond what there is now)
+        let (x1, y1) = (d.x1.min(frame.width), d.y1.min(frame.height));
+        if d.x0 >= x1 || d.y0 >= y1 {
+            return Ok(());
+        }
         let pixels = |w: u32, h: u32| u64::from(w) * u64::from(h);
-        let changed = pixels(d.x1.saturating_sub(d.x0), d.y1.saturating_sub(d.y0));
+        let changed = pixels(x1 - d.x0, y1 - d.y0);
         let page_pixels = pixels(frame.width, frame.height);
         self.page.film.frame(Instant::now(), changed, page_pixels);
         let start = d.y0 as usize * frame.stride + d.x0 as usize * 4;
         let Some(rows) = frame.pixels.get(start..) else {
             return Ok(());
         };
-        let area = PixelRect::new(d.x0 as i32, d.y0 as i32, d.x1 as i32, d.y1 as i32);
+        let area = PixelRect::new(d.x0 as i32, d.y0 as i32, x1 as i32, y1 as i32);
         let stride = frame.stride;
         let rows = rows.to_vec();
         self.ui.write_picture(page, area, &rows, stride)?;

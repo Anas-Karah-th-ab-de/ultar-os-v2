@@ -98,7 +98,8 @@ impl<E: WebEngine> Browser<E> {
             if let Some(field) = self.chrome.start_search {
                 self.ui.set_text(field, "")?;
                 let _ = self.ui.set_error(field, None);
-                self.ui.focus(field)?;
+                // (not while something is open above it)
+                let _ = self.ui.focus(field);
             }
             return Ok(());
         };
@@ -259,7 +260,8 @@ impl<E: WebEngine> Browser<E> {
         let moves = self.chrome.is_compact().then_some(moves);
         let places = self.places();
         let menu = panels::menu(self.ui.translator(), on_page, zoom, places, moves);
-        self.ui.open_menu(self.chrome.menu, menu)?;
+        // (not above a question of the page)
+        let _ = self.ui.open_menu(self.chrome.menu, menu);
         Ok(())
     }
 
@@ -305,8 +307,8 @@ impl<E: WebEngine> Browser<E> {
         };
         let items: Vec<MenuItem> = found.iter().enumerate().map(item).collect();
         self.offered = found;
-        self.ui.open_menu(self.chrome.address, Menu::new(items))?;
-        Ok(true)
+        let menu = Menu::new(items);
+        Ok(self.ui.open_menu(self.chrome.address, menu).is_ok())
     }
 
     fn menu_chosen(&mut self, id: u32) -> Result<(), AppError> {

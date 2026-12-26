@@ -129,9 +129,11 @@ jedes 44 Punkte hoch. Vorwärts, Neu laden, Downloads und der Schutz der Seite s
 | Ein anderer Tab kommt nach vorn, während eine Seite fragt | Die Seite bekommt „nein“; sie wartete sonst für immer, und keine andere könnte fragen |
 | 64 Tabs sind offen, mehr hält die Engine nicht | Das Fenster sagt es und öffnet keinen weiteren, auch nicht für eine Seite oder eine andere App; die gezeigte Seite bleibt |
 | Für einen eben geschlossenen Tab kommt noch ein Bild | wird verworfen. Schickt die Engine etwas, das kein Protokoll erlaubt, gilt sie als ausgefallen: Das Fenster bleibt und sagt es |
+| Im Browser selbst geht etwas schief | Das Fenster bleibt mit allen Tabs, der Grund steht im Protokoll. Ließ sich etwas nicht speichern, sagt es das Fenster (`Browser::goes_on`) |
 
-Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/compact.rs`, `narrow_sheets.rs`, `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`: 320, 360,
-480 und 720 Punkte, auch von rechts nach links); am Gerät offen (OFFEN-PLAN 2.10b).
+Beleg: Linux, 25. und 26.12.2026 (`apps/ultar-web/tests/`: `compact.rs` und `narrow_sheets.rs` bei 320, 360, 480 und 720 Punkten, auch von rechts
+nach links; `page_ui.rs`, `many_tabs.rs`, `remote_engine.rs`; `anything.rs` mischt Tasten, Zeiger, Fenstergrößen und Ereignisse der Engine in
+zufälliger Folge); am Gerät offen (OFFEN-PLAN 2.10b).
 Die Tafeln sind Entwürfe (`design/entwuerfe/ober_schmal.py`); die Freigabe des Inhabers steht aus.
 
 ## Bekannte Lücken
