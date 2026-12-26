@@ -232,7 +232,7 @@ wenn Kennwort von :: kennwort
 root n=3; for i in $(seq 200); do [ $(grep -c Kennwort /data/geraet-fremd/ein.log) -ge $n ] || grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; tail -n 2 /data/geraet-fremd/ein.log
 wenn Kennwort von :: kennwort
 root? GERAET-EINBAU: ALLES OK :: for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/ein.log && break; sleep 2; done; cat /data/geraet-fremd/ein.log
-== 9.6d Dateifenster des Systems: GTK 4 und Qt öffnen über „Dateien“
+== 9.6d Dateifenster des Systems: GTK 4, Qt und ein Windows-Programm öffnen über „Dateien“
 # (bis zum Paket mit 71386f356 bekam am Ultar-Kern kein Linux- und kein Windows-Programm das Dateifenster: GTK zeigte sein eigenes, leeres)
 root for p in /proc/[0-9]*; do tr '\0' ' ' < $p/cmdline 2>/dev/null | grep -q '[g]eraet-fremd.sh' && kill ${p#/proc/}; done; for a in $(ulaunch list | awk '$1 ~ /^foreign/ && $6 == "running" { print $1 }'); do ulaunch stop $a; done; true
 root! d=/data/ultar/areas/documents; echo 'gewaehlt 4711' > $d/auswahl.txt; chown $(stat -c %u:%g $d) $d/auswahl.txt; chmod 660 $d/auswahl.txt
@@ -267,6 +267,21 @@ klick auswahl.txt
 klick =Auswählen
 warte gewaehlt 4711 :: 30
 foto qt-offen
+neu
+# Windows-Programme fragen über die comdlg32.dll des Bereichs; der erste Start dauert bis zu einer Minute
+app foreign.exe-notepad
+pause 5
+root for i in $(seq 90); do ulog query --service app-foreign_exe-notepad --limit 1000 | grep -q 'ultar-wayland: window' && break; sleep 2; done
+pause 5
+foto windows
+taste strg+o
+warte bekommt nur die hier :: 60
+warte auswahl.txt
+foto windows-auswahl
+klick auswahl.txt
+klick =Auswählen
+warte gewaehlt 4711 :: 30
+foto windows-offen
 == weg Alle Programme und den Bereich wieder entfernen (vor einem zweiten Durchgang)
 root for a in $(ulaunch list | sed -n 's/^\(foreign\.[^[:space:]]*\).*/\1/p' | sort -u); do ulaunch stop $a; ulaunch uninstall $a; done
 root cd /data/ultar/foreign && mkdir -p /data/ultar/foreign.weg && mv linux linux.old linux.neu state.toml /data/ultar/foreign.weg/ 2>/dev/null; killall ultar-foreign; rm -f /data/ultar/areas/documents/auswahl.txt; cd /data/ultar/areas/downloads && rm -f mousepad.deb x11editor.deb gtk4editor.deb qteditor.deb 7z2409-x64.msi npp.8.7.1.Installer.x64.exe asktest.apk; true
