@@ -674,6 +674,11 @@ app.settings.helper.unconfirmed = لم يُؤكَّد
 app.settings.helper.line = { $ago } · { $what }
 app.settings.helper.ago.minutes = { $n ->
     [0] قبل لحظات
+    [zero] قبل لحظات
+    [one] قبل دقيقة
+    [two] قبل دقيقتين
+    [few] قبل { $n } دقائق
+    [many] قبل { $n } دقيقة
    *[other] قبل { $n } د
 }
 app.settings.helper.ago.hours = قبل { $n } س

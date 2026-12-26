@@ -659,6 +659,7 @@ app.settings.helper.unconfirmed = Not confirmed
 app.settings.helper.line = { $ago } · { $what }
 app.settings.helper.ago.minutes = { $n ->
     [0] just now
+    [one] { $n } min ago
    *[other] { $n } min ago
 }
 app.settings.helper.ago.hours = { $n } h ago
