@@ -1041,6 +1041,14 @@ neu = 'scan[((b - start) / 8) as usize] |= 0 << ((b - start) % 8);'
 rot = 'FAIL  '
 
 [[probe]]
+tor = ["GROSSDATEI"]
+fehler = "blocks that only got their place (fallocate) count as written: a restart shows what a removed file left in them"
+datei = "kernel/ultar-kern/src/ext4/tree.rs"
+alt = 'let (start, len) = sparse::entry(start, len);'
+neu = 'let (start, len) = (start & !sparse::UNWRITTEN, len);'
+rot = 'FAIL  GROSSDATEI \(the file of fallocate after the hard stop\)'
+
+[[probe]]
 tor = ["RECHTETEST-EXT4"]
 fehler = "the owner of a file is not written to the disk"
 datei = "kernel/ultar-kern/src/ext4.rs"

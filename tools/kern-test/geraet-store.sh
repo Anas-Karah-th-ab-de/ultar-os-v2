@@ -20,6 +20,7 @@ nein() { sag "$* FEHLER"; exit 1; }
 [ -r "$L/apps.state" ] || nein "kein $L/apps.state (kein root, kein Ultar?)"
 frei() { df -m "$D" | awk 'END {print $(NF-2)}'; }
 apps() { awk '$1 == "app" && $5 == 1 {print $2, $6, $4}' "$L/apps.state"; }
+ruht() { ! grep -qs "^Uid:[[:space:]]*$(stat -c %u "$A/$1")[[:space:]]" /proc/[0-9]*/status; }   # kein Programm ihrer Kennung läuft
 lage() {
   echo "        frei: $(frei) MiB"
   for c in "$A"/*/.cache; do [ -d "$c" ] && echo "        Zwischenablage: $(basename "$(dirname "$c")") $(du -sm "$c" | cut -f1) MiB"; done
@@ -45,9 +46,9 @@ case ${1:-} in
     H=$L/history/${2:?Kennung}; tail -n 1 "$H" 2>/dev/null | grep -q " rolled-back " || nein "$2 ging zuletzt nicht zurück"
     sed '$d' "$H" > "$H.neu"; chown "$(stat -c %u:%g "$H")" "$H.neu"; chmod 600 "$H.neu"; mv "$H.neu" "$H"; sag "$2: Update wieder offen OK" ;;
   voll)
-    # die erste App des Systems, die schon eigene Daten hat (der Store selbst läuft gerade)
-    rest=${2:-48}; for id in $(apps | awk '$3 == "app.system" && $1 != "store" {print $1}') ""; do [ -d "$A/${id:-/}" ] && break; done
-    [ -n "$id" ] || nein "keine App mit eigenen Daten in $A"; c=$A/$id/.cache
+    # eine App, die ruht: Läuft etwas von ihr, auch nur ihr Dienst wie bei „Datensicherung“, gibt der Starter ihre Ablage nicht frei
+    rest=${2:-48}; for id in $(apps | awk '$3 == "app.system" {print $1}') ""; do [ -n "$id" ] && [ -d "$A/$id" ] && ruht "$id" && break; done
+    [ -n "$id" ] || nein "keine ruhende App mit eigenen Daten in $A"; c=$A/$id/.cache
     mkdir -p "$c" && dd if=/dev/zero of="$c/geraet-store" bs=1M count=200 2>/dev/null && chown -R "$(stat -c %u:%g "$A/$id")" "$c" || nein "Zwischenablage bei $id"
     mkdir -p "$F"; i=$(ls "$F" | wc -l)
     while n=$(($(frei) - rest)); [ "$n" -gt 0 ]; do
