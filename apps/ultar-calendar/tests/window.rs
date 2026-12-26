@@ -171,6 +171,46 @@ fn a_day_is_chosen_in_the_small_month() {
 }
 
 #[test]
+fn the_month_is_turned_and_today_leads_back() {
+    let books = Books::default();
+    let on_a_friday = event("Friseur", on(2027, 2, 5), 900, 30);
+    books.borrow_mut().add(on_a_friday);
+    let mut app = open(Lang::De, WIDE, &books);
+    press(&mut app, Target::Next);
+    app.poll().unwrap();
+    assert_eq!(app.day(), on(2027, 2, 1), "its first day");
+    // February 2027 begins on a Monday: the grid's first day is the 1st
+    act(&mut app, Target::Days, ActionKind::Selected(4));
+    assert_eq!(app.day(), on(2027, 2, 5));
+    assert!(says(&mut app, "Friseur"));
+    press(&mut app, Target::Prev);
+    assert_eq!(app.day(), NOW.today, "today in its own month");
+    press(&mut app, Target::Prev);
+    assert_eq!(app.day(), on(2026, 12, 1));
+    press(&mut app, Target::Today);
+    assert_eq!(app.day(), NOW.today);
+}
+
+#[test]
+fn a_question_that_is_cancelled_changes_nothing() {
+    let books = Books::default();
+    books.borrow_mut().add(weekly("Chor"));
+    let before = books.borrow().events.clone();
+    let mut app = open(Lang::De, WIDE, &books);
+    for asks in [Target::Edit, Target::Remove] {
+        choose(&mut app, "Chor");
+        press(&mut app, asks);
+        assert!(matches!(app.sheet(), Some(Sheet::Which(..))));
+        press(&mut app, Target::Cancel);
+        assert!(app.sheet().is_none());
+    }
+    press(&mut app, Target::New);
+    press(&mut app, Target::Cancel);
+    assert!(app.sheet().is_none());
+    assert_eq!(books.borrow().events, before);
+}
+
+#[test]
 fn a_series_asks_which_one_is_meant() {
     let books = Books::default();
     let id = books.borrow_mut().add(weekly("Chor"));
