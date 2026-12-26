@@ -494,7 +494,8 @@ root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stic
 ort probe =PROBE
 klick =PROBE @0,13 >0.9745
 klick =Vergrößern…
-warte =„PROBE“ vergrößern :: 30
+# (nur der Anfang: „vergrößern“ in der Überschrift liest tesseract nicht)
+warte „PROBE“ vergr :: 30
 foto vergroessern
 ort knopf =Abbrechen
 klick Vergrößern ~knopf
