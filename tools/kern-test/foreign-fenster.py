@@ -33,7 +33,7 @@ EDGE = 24
 KEYS_NO = ("tab", "spc")
 # What is particular to a program: the words its window shows (none: it is there once it has drawn), the menu to open
 # and a word in it, whether it takes text, the answer to its question about text that is not saved (a button, or keys),
-# and what it says before its window comes (`says`), and an app's name by language (`title`).
+# and what it says before its window comes (`says`), and an app's name by language (`title`; its words may differ, too).
 PROGRAMS = {
     "mousepad": {"words": ["File", "Edit", "Search", "Help"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Don't Save"},
@@ -54,7 +54,8 @@ PROGRAMS = {
     "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None,
                        "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
-    "sprachprobe": {"words": [], "menu": None, "text": False, "answer": None,
+    "sprachprobe": {"words": {"en": ["This", "app", "speaks", "English"], "de": ["Diese", "App", "spricht", "Deutsch"]},
+                    "menu": None, "text": False, "answer": None,
                     "title": {"en": "Language sample", "de": "Sprachprobe"}},
     # android-kern.sh STELLVERTRETER=1: a real APK whose runtime is played by a GTK 4 editor
     "asktest": {"words": ["Open", "New", "Document"], "menu": None, "text": True, "answer": "Discard"},
@@ -353,6 +354,8 @@ def main():
     # (any other Android app like the one without words)
     program = next((p for key, p in PROGRAMS.items() if name.startswith(key)), None) or PROGRAMS["org." if name.endswith(".apk") else name]
     m = Tisch(img, disk, prefix, "restrict=on")
+    if isinstance(program["words"], dict):
+        program = {**program, "words": program["words"][LANG]}
     try:
         app = install(m, file)
         # a Windows program installs itself at its first start: the prefix, then its own installer
@@ -362,7 +365,7 @@ def main():
         if "says" in program:
             m.reply(b"FOREIGN-APP: AUS " + program["says"].encode(), 30)
             note("sagt", program["says"])
-        if program["words"]:
+        if program["text"] or program["menu"]:
             typed(m, program, box)
             if program["menu"]:
                 menu(m, program)
