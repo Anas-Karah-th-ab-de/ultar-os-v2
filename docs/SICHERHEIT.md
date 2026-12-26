@@ -75,9 +75,9 @@ Protokoll).
 | Bild für „Text lesen“ | ohnehin ein eigener Dienst (`ultar-ocrd`) | die Antwort; nach zehn Abstürzen, jeder binnen zehn Sekunden nach seinem Start, bleibt er aus, bis das Gerät neu startet |
 | Filme, Musik, Bilder der angeschlossenen Kamera; Word, Excel, Kalender, Archive außer RAR (mit Fuzz-Zielen) | noch die App selbst | die App |
 
-Beleg: Linux, 25.12.2026 (`cargo test` für `ultar-apart` und die genannten Programme, je ein Leser, der am ersten Bild stirbt). Auf dem
-Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): Bilder, PDF und die Galerie der Kamera, in der ein Foto liegt, das mehr
-Speicher braucht, als die App hat; die übrigen dort und alles am Gerät offen.
+Beleg: Linux, 25.12.2026 (a8b20294a, `cargo test` für `ultar-apart` und die genannten Programme außer `ultar-ocrd`: 1658 Prüfungen grün,
+keine rot; je ein Leser, der am ersten Bild stirbt). Auf dem Ultar-Kern in QEMU, 25.12.2026 (`tools/kern-test/apps-funktion.sh`): Bilder,
+PDF und die Galerie der Kamera, in der ein Foto liegt, das mehr Speicher braucht, als die App hat; die übrigen dort und alles am Gerät offen.
 
 ## Schlüssel
 
