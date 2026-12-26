@@ -31,7 +31,7 @@ Start the computer from the installation medium and follow the steps: language, 
 2. Kind: "Desktop" or "Server without interface" (with web administration).
 3. Under "Hardware and drivers" the drivers of the medium are tested on your device. If one is missing, you can still go on.
 4. Components (office apps, developer, media …) can be added or removed later in the Ultar Store.
-5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself.
+5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself. If Ultar OS is on the disk already, "Repair Ultar OS" comes first: it writes only the system anew, your data stays.
 6. Encryption: your data is always encrypted. If the computer has a device chip (TPM), you choose a PIN of 6 to 16 characters; the key then lies in the chip and is handed only to this device with an unchanged Ultar start. The installer also shows a recovery key of 48 digits: write it down and keep it apart from the device. Without a device chip, or if you prefer, a passphrase is used.
 7. Account: user name of small Latin letters, digits and "-"; the password needs at least 8 characters.
 8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
@@ -684,11 +684,17 @@ This keeps your device safe: every update is signed and checked before it is app
 You update apps in the Ultar Store under "Updates".
 
 ## recovery · When the system does not start
-<!-- such: does not start, does not boot, black at start, rescue, recovery, restore, previous version, go back, reinstall, rescue mode -->
+<!-- such: does not start, does not boot, black at start, rescue, recovery, restore, previous version, go back, reinstall, repair, rescue mode -->
 
 The system has two system areas. If a new version does not start or does not report healthy, the loader tries it at most three times and then starts the previous version again – without you doing anything. A trial start that hangs is restarted by the hardware watchdog after a few minutes.
 
-If neither area can be started, the loader starts the signed rescue system. It says that no system could be started. Then a new installation from the installation medium helps. Careful: "Use the whole disk" erases your data too; copy important files to another drive first if you can.
+If neither area can be started, the loader starts the signed rescue system. It says that no system could be started. Then the installation medium helps:
+
+1. Start from the medium and go on to "Disk". The installer finds your Ultar OS and suggests "Repair Ultar OS".
+2. Type the name of the disk as it is shown there, and press "Repair" in the summary.
+3. At the end remove the medium and choose "Restart".
+
+The repair writes the system anew. Your data, accounts and settings stay, and nothing of them is read. Keep the recovery key at hand in case the device chip does not open your data afterwards. The installer refuses a medium that is older than your system. Careful: "Use the whole disk" erases your data too.
 
 If the device runs badly after a driver change: Settings › Drivers and hardware › "Restore previous".
 

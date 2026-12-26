@@ -16,6 +16,7 @@ use ultar_settings::service::system::AppEntry;
 use ultar_settings::App;
 use ultar_ui::event::Key;
 use ultar_ui::tokens::ThemeKind;
+use ultar_ui::widgets::{Label, Tone, Widget};
 
 fn wide(world: &Shared, lang: Lang, area: &str) -> App {
     app(
@@ -174,6 +175,20 @@ fn the_camera_is_taken_back_at_the_camera_service() {
     assert!(!app.state.more.apps[0].permissions[0].1);
 }
 
+/// Whether each badge "costs power" has its sign.
+fn costly(world: &Shared) -> Vec<bool> {
+    let app = wide(world, Lang::Ar, "apps");
+    let (mut found, mut open) = (Vec::new(), vec![app.ui.root()]);
+    while let Some(id) = open.pop() {
+        if let Some(Widget::Badge(badge)) = app.ui.widget(id) {
+            let is_it = badge.label == Label::key("app.settings.apps.rest.badge");
+            found.extend(is_it.then_some(badge.icon && badge.tone == Tone::Warning));
+        }
+        open.extend(app.ui.children(id));
+    }
+    found
+}
+
 /// OFFEN-PLAN 3.2c: apps without a window – the ones that wake too often first, each with what it
 /// does; without any (or where no app is put to sleep) the page has no such card.
 #[test]
@@ -217,6 +232,8 @@ fn apps_that_wake_too_often_are_named_before_those_that_stand_still() {
     let woke = at("Woke 41 times and keeps running").expect("the one that wakes too often");
     let still = at("Stands still until it is needed").expect("the one that sleeps");
     assert!(woke < still && at("Costs power").is_some());
+    // (board SettingsAppsRest: with the sign of a warning, not by its colour alone)
+    assert_eq!(costly(&world), [true]);
     assert_eq!(
         texts
             .iter()

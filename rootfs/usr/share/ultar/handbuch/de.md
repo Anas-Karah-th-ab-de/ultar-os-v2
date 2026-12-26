@@ -31,7 +31,7 @@ Starte den Rechner vom Installationsmedium und folge den Schritten: Sprache, Bar
 2. Art: „Desktop“ oder „Server ohne Oberfläche“ (mit Web-Verwaltung).
 3. Unter „Hardware und Treiber“ werden die Treiber des Mediums auf deinem Gerät getestet. Fehlt einer, kannst du trotzdem weitermachen.
 4. Komponenten (Büro-Apps, Entwickler, Medien …) lassen sich später im Ultar Store hinzufügen oder entfernen.
-5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest.
+5. Datenträger: „Ganzen Datenträger verwenden“ löscht alles darauf. „Neben dem vorhandenen System“ lässt andere Systeme stehen. „Manuell“ legt EFI, Slot A, Slot B und Daten selbst fest. Ist schon ein Ultar OS darauf, steht „Ultar OS reparieren“ an erster Stelle: Das schreibt nur das System neu, deine Daten bleiben.
 6. Verschlüsselung: Deine Daten werden immer verschlüsselt. Hat der Rechner einen Gerätechip (TPM), wählst du eine PIN mit 6 bis 16 Zeichen; der Schlüssel liegt dann im Chip und wird nur diesem Gerät mit unverändertem Ultar-Start herausgegeben. Der Installer zeigt dazu einen Wiederherstellungsschlüssel aus 48 Ziffern: schreib ihn ab und bewahre ihn getrennt vom Gerät auf. Ohne Gerätechip oder auf Wunsch gilt eine Passphrase.
 7. Konto: Benutzername aus kleinen lateinischen Buchstaben, Ziffern und „-“; das Kennwort braucht mindestens 8 Zeichen.
 8. In der Zusammenfassung die Lösch-Zeile anhaken, dann „Installieren“. Das Gerät währenddessen nicht ausschalten.
@@ -684,11 +684,17 @@ So bleibt dein Gerät sicher: Jede Aktualisierung ist signiert und wird vor dem 
 Apps aktualisierst du im Ultar Store unter „Aktualisierungen“.
 
 ## recovery · Wenn das System nicht startet
-<!-- such: startet nicht, bootet nicht, schwarz beim start, rettung, wiederherstellung, recovery, vorige version, zurück, neu installieren, rettungsmodus -->
+<!-- such: startet nicht, bootet nicht, schwarz beim start, rettung, wiederherstellung, recovery, vorige version, zurück, neu installieren, reparieren, reparatur, rettungsmodus -->
 
 Das System hat zwei Systembereiche. Startet eine neue Version nicht oder meldet sich nicht gesund, versucht der Lader es höchstens dreimal und startet dann wieder die vorige Version – ohne dein Zutun. Ein hängender Probestart wird vom Wächter der Hardware nach einigen Minuten neu gestartet.
 
-Lässt sich keiner der beiden Bereiche starten, startet der Lader das signierte Rettungssystem. Es sagt, dass kein System gestartet werden konnte. Dann hilft eine Neuinstallation vom Installationsmedium. Achtung: „Ganzen Datenträger verwenden“ löscht auch deine Daten; sichere wichtige Dateien vorher auf ein anderes Laufwerk, wenn du kannst.
+Lässt sich keiner der beiden Bereiche starten, startet der Lader das signierte Rettungssystem. Es sagt, dass kein System gestartet werden konnte. Dann hilft das Installationsmedium:
+
+1. Vom Medium starten und bis „Datenträger“ weitergehen. Der Installer findet dein Ultar OS und schlägt „Ultar OS reparieren“ vor.
+2. Den Namen des Datenträgers eintippen, wie er dort steht, und in der Zusammenfassung „Reparieren“ drücken.
+3. Am Ende das Medium entfernen und „Neu starten“.
+
+Die Reparatur schreibt das System neu. Deine Daten, Konten und Einstellungen bleiben, ohne dass etwas davon gelesen wird. Halte den Wiederherstellungsschlüssel bereit, falls der Gerätechip deine Daten danach nicht öffnet. Ein Medium, das älter ist als dein System, lehnt der Installer ab. Achtung: „Ganzen Datenträger verwenden“ löscht auch deine Daten.
 
 Läuft das Gerät nach einem Treiberwechsel schlecht: Einstellungen › Treiber und Hardware › „Vorherigen zurückholen“.
 

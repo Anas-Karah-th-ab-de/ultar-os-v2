@@ -4465,10 +4465,10 @@ boards = "PhoneWaiting:1"
 note = "board approved 25.12.2026"
 
 [action."installer.repair.confirm"]
-status = "missing"
-impl = "platform/ultar-installer-ui/src/engine/repair.rs (the engine only)"
+status = "ok"
+impl = "platform/ultar-installer-ui/src/{repair,view/repair}.rs"
+test = "platform/ultar-installer-ui/tests/{repair_ui,design_conformance}.rs"
 boards = "InstallerRepair:1"
-note = "board approved 25.12.2026; the assistant does not offer the repair yet"
 
 # drafts (design/entwuerfe)
 [action."files.locked"]
