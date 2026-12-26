@@ -479,3 +479,28 @@ fn the_app_builder_installs_nothing_but_apps_of_this_device() {
     assert_eq!(times(&s), 1);
     assert!(!s.world.path("state/own-key").exists());
 }
+
+/// Two changes may wait at once, and a place is free again with its answer: two callers that want
+/// one thing after the other are never told "busy" (26 December 2026, on a loaded machine).
+#[test]
+fn a_change_gives_its_place_back_with_its_answer() {
+    let s = setup("places");
+    let one_after_the_other = |store: &Client| {
+        let nothing = Uninstall {
+            app: "store.nothing".into(),
+            keep_data: false,
+        };
+        (0..400).find_map(|n| match store.call(&nothing, common::WAIT) {
+            Err(BusError::Remote(ErrorCode::Service(ERROR_UNKNOWN_APP))) => None,
+            other => Some((n, other.map(|_| ()))),
+        })
+    };
+    let second = client(&s.world, "store.sock");
+    std::thread::scope(|scope| {
+        let beside = scope.spawn(move || one_after_the_other(&second));
+        let first = one_after_the_other(&s.store);
+        let answers = format!("{first:?} {:?}", beside.join().unwrap());
+        assert_eq!(answers, "None None");
+    });
+    assert_eq!(times(&s), 0, "nobody is asked about an app that is not there");
+}
