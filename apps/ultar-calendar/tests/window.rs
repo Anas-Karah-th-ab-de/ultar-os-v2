@@ -313,6 +313,21 @@ fn an_invitation_is_shown_before_it_is_taken_and_called_off_again() {
     }
 }
 
+/// Board *CalendarFile*: each event of a file with its next time below its name; what repeats says
+/// how (a sign in front of it said only that it does).
+#[test]
+fn what_a_file_holds_says_when_and_how_often() {
+    let mut app = open(Lang::De, WIDE, &Books::default());
+    let events = [event("Friseur", on(2027, 2, 2), 900, 30), weekly("Chor")];
+    let text = ultar_ical::write::write(&events, berlin(), NOW.unix);
+    app.file("beide.ics", Some(text.as_bytes())).unwrap();
+    assert!(says(&mut app, "Dienstag, 2. Februar, 15:00–15:30"));
+    let choir = "Dienstag, 5. Januar, 10:00–11:00 · Jede Woche (Di)";
+    assert!(says(&mut app, choir));
+    let once = said(&mut app).iter().any(|t| t.contains("15:30 ·"));
+    assert!(!once, "nothing is said about what happens once");
+}
+
 /// What is written is what is read again.
 #[test]
 fn one_event_or_all_go_into_a_file() {

@@ -37,7 +37,7 @@ Start the computer from the installation medium and follow the steps: language, 
 8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
 9. At the end remove the medium and choose "Restart".
 
-A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen at installation"; you install each from its page, with its permissions.
+A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen"; "Install…" opens their page, where you install them with their permissions. "No package yet" means that this source does not have them so far.
 
 ## first-start · First start, unlocking and signing in
 <!-- such: first start, sign in, log in, login, passphrase, unlock, lock screen, enter password, boot, start up -->
@@ -399,6 +399,7 @@ Without a camera the app says so and tries again. If the camera is unplugged whi
 The calendar shows the month and beside it the events of the chosen day. "New event" creates one: title, start and end or all day, repetition, reminder, place and note.
 
 - A click on an event opens it; there you edit or delete it. "Undo" brings a deleted one back.
+- Write a day in figures, or pick it from the month with the sign in the field. "Cancel" asks first when you have written something.
 - Series: when you edit or delete, the calendar asks whether you mean only this event or all of them.
 - Reminders come as a notification, also while the calendar is closed.
 - Files: "Files" › "Open a calendar file…" reads an .ics file, for example an invitation from an e-mail. You see first what is in it; it goes into the calendar only with "Apply". One event or all of them can be saved as a file the same way.
