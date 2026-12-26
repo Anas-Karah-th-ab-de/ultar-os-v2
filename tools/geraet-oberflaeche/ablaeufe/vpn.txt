@@ -7,7 +7,7 @@
 anmelden
 root! mkdir -p /data/geraet && cp /data/ultar/entwickler-heim/vpnprobe /data/geraet/ && chmod 755 /data/geraet/vpnprobe
 root! P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; setsid $P/vpnprobe server 51821 > $P/vpnfern.log 2>&1 < /dev/null & sleep 1; grep "server on 51821" /data/geraet/vpnfern.log
-root! D=/data/ultar/areas/documents; /data/geraet/vpnprobe conf 127.0.0.1 51821 > $D/probe-tunnel.conf && chown $(stat -c %u:%g $D) $D/probe-tunnel.conf && chmod 660 $D/probe-tunnel.conf
+root! D=/data/ultar/areas/documents; rm -f $D/probe-tunnel.conf; /data/geraet/vpnprobe conf 127.0.0.1 51821 > $D/probe.conf && chown $(stat -c %u:%g $D) $D/probe.conf && chmod 660 $D/probe.conf
 root? ^aus$ :: head -1 /sys/kernel/ultar/vpn
 root? TUNNEL: schweigt :: /data/geraet/vpnprobe ask 93.184.216.34:7
 == anlegen Aus einer Datei: der Tunnel steht da, noch aus
@@ -22,11 +22,11 @@ foto leer
 klick =Aus einer Datei
 warte =Auswählen :: 30
 klick =Dokumente
-warte probe-tunnel.conf :: 30
-klick probe-tunnel.conf
+warte probe.conf :: 30
+klick probe.conf
 klick =Auswählen #-1
 warte Alles geht durch den Tunnel :: 30
-da probe-tunnel
+da probe
 da 127.0.0.1:51821
 foto gespeichert
 == an Einschalten: verbunden, die Antwort kommt durch den Tunnel, am Tunnel vorbei geht nichts
@@ -61,4 +61,4 @@ warte Tunnel entfernen? :: 20
 klick =Entfernen #-1
 warte Kein Tunnel gespeichert :: 20
 foto entfernt
-root P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; rm -f $P/vpnprobe $P/vpnfern.log /data/ultar/areas/documents/probe-tunnel.conf /data/ultar/entwickler-heim/vpnprobe
+root P=/data/geraet; for p in /proc/[0-9]*; do [ "$(tr '\0' ' ' < $p/cmdline 2>/dev/null)" = "$P/vpnprobe server 51821 " ] && kill ${p#/proc/}; done; rm -f $P/vpnprobe $P/vpnfern.log /data/ultar/areas/documents/probe.conf /data/ultar/entwickler-heim/vpnprobe
