@@ -87,6 +87,14 @@ if part fremd; then
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
   cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  # a program that asks for a file with the toolkit's own dialog (step "dialog"): GTK 4 is in every area
+  P="$WORK/dateidialog"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
+  gcc -O2 -Wall -Wextra -s -o "$P/usr/bin/dateidialog" tools/kern-test/dateidialog.c
+  printf 'Package: dateidialog\nVersion: 1\nArchitecture: amd64\nMaintainer: Test <test@example.org>\nDescription: test\n' \
+    >"$P/DEBIAN/control"
+  printf '[Desktop Entry]\nType=Application\nName=File dialog\nExec=/usr/bin/dateidialog\n' \
+    >"$P/usr/share/applications/dateidialog.desktop"
+  dpkg-deb --root-owner-group --build "$P" "$WORK/apptest/daten/downloads/dateidialog.deb" >/dev/null; rm -rf "$P"
   cp tools/foreign/geraet-fremd.sh tools/foreign/geraet-einbau.sh "$APPS_BIN/examples/foreigninstall" "$WORK/apptest/"
   cp "$APPS_BIN/ulaunch" "$APPS_BIN/ulog" "$WORK/bin/"
   export FREMD_DISK="$WORK/fremd.img"
