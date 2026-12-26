@@ -142,7 +142,7 @@ root? OK +9\.8a gross.rar :: sh /data/ultar/entwickler-heim/dateien/geraet-datei
 oeffne files://documents/Dateiprobe/3-Rar-zu-gross
 warte mega.rar :: 30
 doppelklick mega.rar
-warte braucht zum Entpacken mehr Speicher :: 60
+warte Archiv braucht zum Entpacken :: 60
 foto zu-gross
 root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
 
