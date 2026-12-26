@@ -52,6 +52,8 @@ pub struct ShellSession {
     /// The helper's glow along the edges, and the popup that is its figure (`helper_sign.rs`).
     pub(super) glow: ultar_surface::proto::Glow,
     pub(super) figure: Option<SurfaceKey>,
+    /// The sheets that are lower than they want to be, and the size they were told (`sheets.rs`).
+    pub(super) lowered: std::collections::HashMap<SurfaceKey, (i32, i32)>,
 }
 
 impl ShellSession {
@@ -99,11 +101,11 @@ impl State {
             base.x.saturating_add(x).saturating_add(w / 2),
             base.y.saturating_add(y).saturating_add(h / 2),
         );
-        let screen = self
+        let output = self
             .layout
             .output_at(middle.0, middle.1)
-            .or_else(|| self.layout.primary())?
-            .logical_rect();
+            .or_else(|| self.layout.primary())?;
+        let screen = output.logical_rect();
         let (w, h) = (w.min(screen.w).max(1), h.min(screen.h).max(1));
         let cx = base
             .x
@@ -113,7 +115,12 @@ impl State {
             .y
             .saturating_add(y)
             .clamp(screen.y, (screen.max_y() - h).max(screen.y));
-        Some(Rect::new(cx, cy, w, h))
+        let rect = Rect::new(cx, cy, w, h);
+        let role = self.surface(parent).map(|s| s.role);
+        if matches!(role, Some(Role::Panel { .. })) {
+            return Some(self.above_keys(rect, output.id));
+        }
+        Some(rect)
     }
 
     /// `ShellFocus`: gives the keyboard to an own panel or panel popup, or
@@ -494,6 +501,7 @@ impl State {
             self.session.shell.figure = None;
         }
         self.session.shell.on_output.remove(&key);
+        self.session.shell.lowered.remove(&key);
         if self.takes_room(key) {
             self.panel_gone(key);
         }

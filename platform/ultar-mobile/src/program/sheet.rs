@@ -22,7 +22,7 @@ pub(super) struct Sheet {
     pub(super) id: SurfaceId,
     /// What it shows.
     screen: Screen,
-    /// How many requests the helper's page lists: a new one stands at the top.
+    /// How many requests the helper's page lists: a new one stands at its end.
     asked: usize,
 }
 

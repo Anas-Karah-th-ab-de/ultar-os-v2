@@ -9,7 +9,7 @@ use ultar_ui::event::Key;
 use ultar_ui::icon::IconId;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::ui::{Role, UiError};
-use ultar_ui::widgets::{Button, Icon, IconButton, Label, TextField};
+use ultar_ui::widgets::{Button, EmptyState, Icon, IconButton, Label, TextField};
 use ultar_ui::{Lang, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -79,6 +79,18 @@ fn values_and_checked_states_are_exposed() {
     assert_eq!(select.value, Some(chosen));
     let slider = ui.a11y_node(s.brightness).unwrap();
     assert_eq!(slider.value, Some(Label::data("70")));
+}
+
+/// What is awaited: the ring turns where the icon of the empty state stands.
+#[test]
+fn an_empty_state_can_wait() {
+    let mut ui = common::ui(Lang::En, ThemeKind::Dark, SURFACE);
+    let root = ui.root();
+    let waits = EmptyState::new(IconId::KindImage, Label::key("demo.save"));
+    let waits = ui.add(root, waits).unwrap();
+    assert!(!ui.animating());
+    ui.set_loading(waits, true).unwrap();
+    assert!(ui.animating() && ui.a11y_node(waits).unwrap().state.busy);
 }
 
 #[test]

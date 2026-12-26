@@ -531,18 +531,10 @@ impl TextField {
         self.byte_from_display(layout.index_at_x((pos.x - left) * env.scale))
     }
 
-    pub(crate) fn measure(
-        &self,
-        cx: &mut MeasureCx<'_>,
-        avail: f32,
-        error: Option<&Label>,
-    ) -> Size {
-        let width = NATURAL_W.min(avail);
+    /// The field with its visible label; the line of an error comes on top of it.
+    pub(crate) fn measure(&self, cx: &mut MeasureCx<'_>, avail: f32) -> Size {
         let label = if self.show_label { LABEL_BAND } else { 0.0 };
-        Size::new(
-            width,
-            label + cx.mode.min_target() + style::error_height(cx, error, width),
-        )
+        Size::new(NATURAL_W.min(avail), label + cx.mode.min_target())
     }
 
     /// Paints the field; `has_focus` shows the caret (also for pointer focus).

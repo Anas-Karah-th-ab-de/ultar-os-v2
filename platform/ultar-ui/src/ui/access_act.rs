@@ -4,7 +4,7 @@
 
 use super::access::MENU_PARTS;
 use super::{A11yNode, NodeId, Ui};
-use crate::event::{Event, PointerButton};
+use crate::event::{Action, ActionKind, Event, PointerButton};
 use crate::geom::{Point, Rect};
 use crate::widgets::Widget;
 
@@ -101,7 +101,20 @@ impl Ui {
         ] {
             out.extend(self.handle(event).actions);
         }
+        if let Some(line) = part.filter(|line| self.presses(id, *line)) {
+            let kind = ActionKind::Selected(line);
+            out.push(Action { node: id, kind });
+        }
         self.queue(out);
+    }
+
+    /// Line `line` of picture `id` can be pressed (`PictureText::press`).
+    fn presses(&self, id: NodeId, line: usize) -> bool {
+        let Some(Widget::PixelArea(picture)) = self.widget(id) else {
+            return false;
+        };
+        let text = picture.text.as_ref();
+        text.is_some_and(|t| t.press && line < t.lines.len())
     }
 
     /// The part stands above the tree: a command of an open menu, a toast's button, an option

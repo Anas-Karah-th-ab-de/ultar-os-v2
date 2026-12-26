@@ -7,7 +7,7 @@ pub mod warp;
 
 pub use detect::{detect, Quad};
 pub use enhance::{enhance, Tone};
-pub use warp::warp;
+pub use warp::{warp, Plane};
 
 use crate::frame::Frame;
 

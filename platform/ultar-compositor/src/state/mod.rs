@@ -37,6 +37,7 @@ mod reader;
 mod requests;
 pub mod resting;
 mod session;
+mod sheets;
 mod shell;
 mod shortcuts;
 mod slow_keys;

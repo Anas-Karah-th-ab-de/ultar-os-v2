@@ -453,6 +453,16 @@ fn a_tunnel_comes_from_its_file_and_goes_after_a_question() {
     connected(&mut world.borrow_mut().system.connect.rules.net.vpn);
     app.poll().unwrap();
     assert!(said(&mut app).contains("Connected through"));
+    assert!(!said(&mut app).contains("cut off"));
+    // it could not start: nothing goes around it, so the page says why there is no internet and how to go on
+    let failed = |v: &mut Option<VpnState>| v.as_mut().unwrap().status = VpnStatus::Failed;
+    failed(&mut world.borrow_mut().system.connect.rules.net.vpn);
+    app.poll().unwrap();
+    let page = said(&mut app);
+    assert!(page.contains("could not start") && page.contains("cut off from the internet"));
+    toggle(&mut app, net(NetAct::VpnSwitch(1)), false);
+    assert_eq!(last(&world), "vpn.set office-2 false");
+    assert!(!said(&mut app).contains("cut off"));
 
     press(&mut app, net(NetAct::VpnRemove(1)));
     press(&mut app, Act::DialogCancel);

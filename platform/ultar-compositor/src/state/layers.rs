@@ -312,7 +312,9 @@ impl State {
             }
             Role::InputPanel => (screen.w, screen.h * 2 / 5),
             Role::Overlay => (screen.w / 4, screen.h / 8),
-            Role::Popup { .. } | Role::Toplevel | Role::SystemDialog => (0, 0),
+            // its own size, but for a sheet the keyboard on the screen leaves less (`sheets.rs`)
+            Role::Popup { .. } => (self.session.shell.lowered.get(&key).copied()).unwrap_or((0, 0)),
+            Role::Toplevel | Role::SystemDialog => (0, 0),
         };
         let serial = self.next_serial();
         let rtl = self.rtl();

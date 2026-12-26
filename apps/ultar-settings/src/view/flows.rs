@@ -94,9 +94,9 @@ pub(crate) fn entry(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         k("app.settings.flows.title"),
         Some(k("app.settings.flows.sub")),
     )?;
-    let n = cx.state.status.helper.flows.flows().len().to_string();
+    let n = cx.state.status.helper.flows.flows().len() as i64;
     let row = Row::new(k("app.settings.flows.title"))
-        .sublabel(Label::key_with("app.settings.flows.count", &[("n", &n)]))
+        .sublabel(Label::key_count("app.settings.flows.count", "n", n))
         .last();
     let row = cx.ui.add(card, row)?;
     let open = IconButton::new(IconId::Forward, k("app.settings.flows.open_page"));

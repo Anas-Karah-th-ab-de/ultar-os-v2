@@ -192,6 +192,12 @@ fn stopping_keeps_what_was_read() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     picture_now(&mut app, "text-bar-reading-ar");
+    // what waits for the reading stays in its place (board PdfTextReading)
+    for key in ["pdf.text.copy", "pdf.text.copy_table", "pdf.edit.save"] {
+        let there = button_of(&mut app, key).is_some();
+        assert!(there && !can_press(&mut app, key), "{key}");
+    }
+    assert!(can_press(&mut app, "pdf.text.close"));
     press_button(&mut app, "pdf.text.stop");
     go.send(()).expect("the page goes on");
     assert!(pump_until(&mut app, LIMIT, |a| !a.editing_busy()));
