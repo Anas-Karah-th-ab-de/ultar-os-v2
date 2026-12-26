@@ -46,7 +46,7 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 ## Schutz des Kerns
 
 - Kein Speicher des Kerns ist zugleich schreibbar und ausführbar; die CI verlangt null solche Seiten. Für Programme gilt dasselbe
-  (`schutztest`), außer für den Code von Bibliotheken unter 64 KiB (N-163, in Arbeit).
+  (`schutztest`), seit 25.12.2026 auch für den Code von Bibliotheken unter 64 KiB (N-163, `winetest`).
 - Programme und Kern liegen bei jedem Start an anderen Adressen.
 - SMEP, SMAP, UMIP und NX sind Pflicht, KPTI läuft nur auf betroffenen Prozessoren.
 - Zufall kommt aus einem ChaCha20-Generator, der erst nach ausreichender Entropie ausgibt.
