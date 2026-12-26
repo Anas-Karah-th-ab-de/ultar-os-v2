@@ -30,7 +30,8 @@ impl MediaApp {
         self.toggle(rest, Command::Repeat, short)?;
         self.toggle(loud, Command::Mute, short)?;
         let volume = Slider::new(Label::key("media.volume"), 0.0, 100.0, VOLUME_STEP)
-            .value((self.sound.volume * 100.0).round());
+            .value((self.sound.volume * 100.0).round())
+            .bare();
         let width = Sizing::width(VOLUME_WIDTH);
         let volume = self.ui.add_sized(loud, volume, width)?;
         self.ui.set_disabled(volume, self.sound.muted)?;
