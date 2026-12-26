@@ -136,7 +136,7 @@ root rm -rf /data/ultar/areas/documents/Dateiprobe/3-Rar/gross
 oeffne files://documents/Dateiprobe/3-Rar
 warte gross.rar :: 30
 doppelklick gross.rar
-warte wurde in einen neuen Ordner entpackt :: 120
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt gross
 foto entpackt
 root? OK +9\.8a gross.rar :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8a
 oeffne files://documents/Dateiprobe/3-Rar-zu-gross
@@ -194,18 +194,17 @@ klick =Packen #-1
 warte Das Archiv wurde erstellt :: 120
 foto gepackt
 # (es entpackt eines nach dem anderen: Solange eines läuft, tut ein zweiter Doppelklick nichts)
+# (und die Mitteilung steht nur vier Sekunden da: Gewartet wird auf die Dateien)
 doppelklick reise-zip.zip
-warte in einen neuen Ordner entpackt :: 120
-weg in einen neuen Ordner entpackt :: 30
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-zip
 doppelklick reise-tar.tar.zst
-warte in einen neuen Ordner entpackt :: 120
-weg in einen neuen Ordner entpackt :: 30
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-tar
 doppelklick reise-sieben.7z.001
 warte Kennwort des Archivs :: 30
 text Birne-Regal-7
 foto kennwort
 taste enter
-warte in einen neuen Ordner entpackt :: 300
+root? OK .*ist entpackt :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh entpackt reise-sieben 110
 root? GERAET-DATEIEN: ALLES OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh pruefen 9.8b
 foto entpackt
 
@@ -267,7 +266,7 @@ warte Für deine Geräte :: 20
 da Pruefhandy
 da seit
 foto freigegeben
-root? device:.*Dateiprobe/5-Freigeben :: cat $(find /data/ultar -name shares -type f | head -n 1)
+root? mesh:.*Dateiprobe/5-Freigeben :: cat $(find /data/ultar -name shares -type f | head -n 1)
 klick =Beenden
 warte Nichts ist freigegeben :: 20
 foto beendet
