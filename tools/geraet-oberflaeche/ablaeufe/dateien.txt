@@ -310,8 +310,10 @@ pause 1
 ort eintrag Freigeben für
 klick =Pruefhandy ~eintrag
 root? mesh:.*Dateiprobe/5-Freigeben :: sleep 3; cat $(find /data/ultar -name shares -type f | head -n 1)
+neu
 app settings settings://mesh
-klick Pruefhandy
+warte Gerätekennung :: 20
+klick =Pruefhandy
 warte Zurück zum Verbund
 rolle 0.58 0.6 30
 klick =Kopplung aufheben
