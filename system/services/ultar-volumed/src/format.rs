@@ -364,8 +364,9 @@ mod tests {
         let mut drive = Counted { at, size, writes };
         let fat = FileSystem::Fat32;
         erase_and_format(&mut drive, size, "a", false, fat, &mut |_| {}).unwrap();
-        // both ends in pieces of a megabyte, then the tables; sector by sector they were 6000
-        assert!(drive.writes < 64, "{} writes", drive.writes);
+        // (the places behind the last cluster are marked one by one, up to 127 in each of the two
+        // tables; sector by sector it was 6485 writes)
+        assert!(drive.writes < 512, "{} writes", drive.writes);
     }
 
     #[test]
