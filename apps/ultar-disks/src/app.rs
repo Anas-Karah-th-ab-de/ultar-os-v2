@@ -91,7 +91,8 @@ const BODY: Flex = Flex::column().gap(Space::S12).padding(Padding {
     ..Padding::NONE
 });
 
-/// The file systems in the order of the question (board DisksFormat).
+/// The file systems in the order of the question (board DisksFormat), for a new partition too:
+/// cars, television sets and the firmware that starts a computer read nothing but FAT32.
 pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];
 
 /// What the question about formatting holds.

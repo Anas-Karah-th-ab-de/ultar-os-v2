@@ -7,6 +7,7 @@
 #   c) scp of a 1 MiB random file up and back, sha256 equal;  d) sftp `ls`;
 #   e) a different key is rejected;  f) password auth is rejected;
 #   g) three connections one after another and two at the same time work;
+#   n) a shell with a terminal (bash, busybox): Ctrl+C, Ctrl+Z, jobs, bg and fg (N-168);
 #   l) nothing a command started outlives its channel (cut connection, background job of an ended command, with
 #      another connection open), and what left group and parent ends with the last connection;
 #   i) who the access is (SECURITY-AUDIT S-03, plan 5.1): the listener is user 850 (not root, V-15/SA-5) with Rights::DEVELOPER only (308:
@@ -263,6 +264,56 @@ if grep -q par-A "$WORK/parA.out" && grep -q par-B "$WORK/parB.out"; then
 else
   bad "two parallel connections (A: $(cat "$WORK/parA.out" 2>/dev/null | tr '\n' ' '), B: $(cat "$WORK/parB.out" 2>/dev/null | tr '\n' ' '))"
 fi
+
+# n) a shell with a terminal, used as a person does: what is typed reaches the program in the foreground, Ctrl+C ends it and
+#    not the shell, Ctrl+Z stops one, `jobs`, `bg`, `fg` (N-168). bash finds its terminal at its error output, busybox opens
+#    /dev/tty: until 26.12.2026 that was always the kernel's console
+cat > "$WORK/terminal.py" <<'EOF'
+import fcntl, os, pty, select, struct, subprocess, sys, termios, time
+keys, tty = pty.openpty()
+fcntl.ioctl(tty, termios.TIOCSWINSZ, struct.pack("4H", 30, 100, 0, 0))
+ssh = subprocess.Popen(sys.argv[1:], stdin=tty, stdout=tty, stderr=tty, start_new_session=True)
+os.close(tty)
+said, heard = b"", 0
+def fails(text):
+    ssh.kill(); sys.exit(text)
+def more(limit):
+    try: return os.read(keys, 4096) if select.select([keys], [], [], max(0, limit - time.time()))[0] else b""
+    except OSError: return b""
+def step(what, typed, word, never=()):
+    global said, heard
+    time.sleep(0.7)   # as slow as a person: the program before has started or ended
+    os.write(keys, typed)
+    begin, limit = heard, time.time() + 20
+    while (at := said.find(word, heard)) < 0:
+        text = more(limit)
+        if not text: fails("%s: no %r after %r" % (what, word, said[begin:]))
+        said += text
+    heard = at + len(word)
+    if any(n in said[begin:heard] for n in never): fails("%s: %r" % (what, said[begin:heard]))
+step("a shell", b"echo da$((40+2))\n", b"da42")
+step("cat", b"cat\n", b"cat\r\n")
+step("cat reads what is typed", b"hello\n", b"hello\r\nhello\r\n")
+step("Ctrl+C ends cat", b"\x03", b"^C")
+step("and not the shell", b"echo still$((40+2))\n", b"still42")
+step("Ctrl+Z", b"env sleep 100\n", b"sleep 100\r\n")
+step("Ctrl+Z", b"\x1a", b"Stopped")
+step("bg", b"bg\n", b"sleep 100")
+step("jobs", b"jobs\n", b"Running")
+step("fg", b"fg\n", b"sleep 100\r\n")
+step("Ctrl+C after fg", b"\x03", b"^C")
+step("no job is left", b"jobs; echo none$((40+2))\n", b"none42", (b"Running", b"Stopped"))
+os.write(keys, b"exit 5\n")
+while more(time.time() + 10): pass
+sys.exit(0 if ssh.wait(10) == 5 else "exit code of the shell: %s" % ssh.returncode)
+EOF
+for schale in "" "exec busybox sh -i"; do
+  if python3 "$WORK/terminal.py" "${SSH[@]}" -tt ${schale:+"$schale"} > "$WORK/terminal.out" 2>&1; then
+    ok "a terminal (${schale:-the login shell}): typing, Ctrl+C, Ctrl+Z, jobs, bg and fg reach the program"
+  else
+    bad "a terminal (${schale:-the login shell}): $(tail -3 "$WORK/terminal.out" | tr '\n' ' ' | head -c 300)"
+  fi
+done
 
 # l) nothing a command started outlives its channel (device report HW-5f70e717 I3: after a cut connection `dd`
 #    went on filling the disk, and no later session may signal it – the kernel allows only own descendants).

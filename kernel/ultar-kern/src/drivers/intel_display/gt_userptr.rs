@@ -93,16 +93,12 @@ fn covering(list: &[(u64, u64, Backing)], addr: u64, end: u64) -> Option<Vec<(u6
     Some(out)
 }
 
-/// "Device memory" in a GGTT entry (graphics 12 and later, Linux `GEN12_GGTT_PTE_LM`): the
-/// address is an offset into the chip's stolen memory, not a page of RAM.
-const PTE_DEVICE_MEMORY: u64 = 1 << 1;
-
 /// Where the picture of screen `idx` begins: its CPU address and the GGTT address its plane shows it from.
 ///
-/// BAR2 says the second only up to graphics 12.6, where it is a window onto the GGTT. Since 12.70 it is one onto
-/// the chip's own memory: at the G1 the firmware's picture is 8 MiB into BAR2 and at 0xff80_0000 in the GGTT. Until
-/// 26.12.2026 the entry 8 MiB into the GGTT was asked instead, and with it every GPU copy to the screen was refused.
-fn shown(dev: &Device, idx: u8) -> Option<(u64, u64)> {
+/// BAR2 does not say the second: at the G1 the firmware shows its picture from 0xff80_0000 in the GGTT, far outside a
+/// window of 256 MiB, and by the Linux driver BAR2 is one onto the chip's own memory since graphics 12.70. Until
+/// 26.12.2026 the distance from BAR2 was taken for the GGTT address, and with it every GPU copy to the screen was refused.
+fn shown(dev: &Device, idx: u8) -> Option<(u64, u32)> {
     let fb = crate::grafik::fb(idx)?;
     let pipe = match idx {
         0 => super::sleep::first_pipe(dev)?,
@@ -111,22 +107,20 @@ fn shown(dev: &Device, idx: u8) -> Option<(u64, u64)> {
     };
     // (a screen that is off keeps its picture)
     let plane = super::sleep::kept(idx).or(dev.pipes.get(usize::from(pipe))?.plane)?;
-    Some((fb.base, u64::from(plane.surf)))
+    Some((fb.base, plane.surf))
 }
 
 /// The memory page behind CPU address `a` of a screen (through its GGTT entry). A page of stolen memory
 /// (the firmware's picture on bare metal) carries the mark [`DEVICE_MEMORY`]: its entry holds an offset, not a page of
 /// RAM – taken as one, the GPU would reach (and the IOMMU domain would let it reach) whatever RAM
 /// lies at that address.
-fn screen_page(dev: &mut Device, (base, surf): (u64, u64), a: u64) -> Option<u64> {
-    let gtt = u32::try_from(surf + a.checked_sub(base)?).ok()?;
-    let pte = ggtt::read_pte(&mut dev.mmio, gtt);
-    let mark = if pte & PTE_DEVICE_MEMORY != 0 { DEVICE_MEMORY } else { 0 };
-    ggtt::pte_page(pte).map(|p| p | mark)
+fn screen_page(dev: &mut Device, (base, surf): (u64, u32), a: u64) -> Option<u64> {
+    let (page, chip) = ggtt::behind(&mut dev.mmio, surf, a.checked_sub(base)?)?;
+    Some(if chip { page | DEVICE_MEMORY } else { page })
 }
 
 /// For the log, once: where the GPU finds the screen, and how far into BAR2 the CPU does.
-fn tell(idx: u8, (base, surf): (u64, u64), bar2: Option<(u64, u64)>, pages: &[u64]) {
+fn tell(idx: u8, (base, surf): (u64, u32), bar2: Option<(u64, u64)>, pages: &[u64]) {
     static TOLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
     if TOLD.swap(true, core::sync::atomic::Ordering::Relaxed) {
         return;

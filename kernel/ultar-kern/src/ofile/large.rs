@@ -147,10 +147,16 @@ impl Content {
 
     /// Appends `n` zeros; `ENOSPC` before the first one when the disk has no room for them.
     pub(super) fn append_zeros(&mut self, n: u64) -> Result<(), i64> {
+        self.room_for(n)?;
+        self.write_zeros(n)
+    }
+
+    fn room_for(&self, n: u64) -> Result<(), i64> {
         let mount = self.spool.as_ref().ok_or(-EIO)?.mount;
-        if piece::room(mount).is_none_or(|r| r < n) {
-            return Err(-ENOSPC);
-        }
+        if piece::room(mount).is_none_or(|r| r < n) { Err(-ENOSPC) } else { Ok(()) }
+    }
+
+    fn write_zeros(&mut self, n: u64) -> Result<(), i64> {
         let zeros = crate::mem::try_vec(ZEROS.min(n as usize)).ok_or(-ENOMEM)?;
         let mut left = n;
         while left > 0 {
@@ -159,6 +165,28 @@ impl Content {
             left -= k;
         }
         Ok(())
+    }
+
+    /// `fallocate`: like [`Content::append_zeros`], but the whole blocks among them only get their place on the
+    /// disk ([`piece::place`]). Where it cannot do that, they are written.
+    fn append_places(&mut self, n: u64) -> Result<(), i64> {
+        self.room_for(n)?;
+        let block = self.spool.as_ref().ok_or(-EIO)?.block;
+        let now = self.size();
+        // the last block is filled up, and everything in memory goes to the disk before what lies behind it
+        let head = (now.next_multiple_of(block) - now).min(n);
+        self.write_zeros(head)?;
+        let mut left = n - head;
+        if self.spool_out(false) && self.data.is_empty() {
+            let sp = self.spool.as_mut().ok_or(-EIO)?;
+            let placed = piece::place(sp.mount, sp.disk.as_mut().ok_or(-EIO)?, left, block);
+            sp.base += placed;
+            self.dirty |= placed > 0;
+            left -= placed;
+        }
+        self.write_zeros(left)?;
+        // zeros that had to be written: their blocks are taken now, not when more of them come
+        if self.spool_out(false) { Ok(()) } else { Err(-ENOSPC) }
     }
 
     /// Cuts a spooled file to `len` bytes, fewer than it has: what was written becomes the file, that
@@ -207,6 +235,17 @@ impl OpenFile {
     /// `ftruncate` of a file that is not held in memory, or that is not to be with `len` bytes (more than
     /// `limit`). `None`: an ordinary file, the caller does it.
     pub fn resize(&self, len: u64, limit: u64) -> Option<Result<(), i64>> {
+        self.on_disk(len, limit, |c, now| if len < now { c.cut(len) } else { c.append_zeros(len - now) })
+    }
+
+    /// `fallocate` up to byte `len`, for the same files: the blocks behind the end get their place without being
+    /// written. `None`: an ordinary file.
+    pub fn extend(&self, len: u64, limit: u64) -> Option<Result<(), i64>> {
+        self.on_disk(len, limit, |c, now| c.append_places(len.saturating_sub(now)))
+    }
+
+    /// `change` (with the size of now) for a file that is on its disk, or that is too large for memory with `len` bytes.
+    fn on_disk(&self, len: u64, limit: u64, change: impl FnOnce(&mut Content, u64) -> Result<(), i64>) -> Option<Result<(), i64>> {
         let mut c = self.content.lock();
         if c.spool.is_none() {
             if len <= limit {
@@ -216,7 +255,7 @@ impl OpenFile {
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         let now = c.size();
-        Some(if len < now { c.cut(len) } else { c.append_zeros(len - now) })
+        Some(change(&mut c, now))
     }
 
     /// `n` file pages from page `first` on for a mapping, zeros behind the end (`None`: not read).

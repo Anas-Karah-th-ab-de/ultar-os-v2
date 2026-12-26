@@ -69,6 +69,7 @@ strip "$WORK"/bin/* 2>/dev/null || true
 if [ "$PARTS" != fremd ]; then
   bash tools/kern-test/laden-sticks.sh "$APPS_BIN" "$WORK/bin/ultar-manual" "$WORK/sticks"
   mkdir -p "$WORK/apptest/laden" "$WORK/etc/ultar/trusted-keys"
+  cp tools/kern-test/geraet-store.sh "$WORK/apptest/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/apptest/laden/"
   cp "$WORK/sticks/probe.ed25519" "$WORK/etc/ultar/trusted-keys/"
 fi

@@ -184,7 +184,7 @@ pub(super) fn picked(ps: &[Box<Proc>], i: usize) {
     // itself follows when its mark comes back, see above)
     if NAPPING.load(Ordering::SeqCst) != 0 {
         let stands = |p: &Proc| p.needs_turn() && (space(p) == mine || p.g.space.as_ref().is_some_and(|s| s.mark_taken()));
-        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res) && !stands(p);
+        let spare = |p: &Proc| p.state == State::Ready && !p.on_cpu && !p.held() && !stands(p);
         if ps.iter().enumerate().any(|(k, p)| k != i && spare(p)) {
             wake_one(SPARE);
         }

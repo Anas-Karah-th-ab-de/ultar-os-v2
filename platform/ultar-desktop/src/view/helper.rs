@@ -5,7 +5,7 @@
 //! system's dialog. Requests, details and the model's words are data.
 
 use super::geometry::{self, Placement};
-use super::{helper_steps, Look, Target, View};
+use super::{fitted, helper_steps, Look, Target, View};
 use crate::model::helper::{Helper, MODES};
 use crate::model::Desktop;
 use ultar_bus::messages::agent::{Area, AskMode, Brain};
@@ -15,7 +15,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::{Overflow, Weight};
-use ultar_ui::tokens::{size, ColorRole, Space, TypeSize};
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Badge, Button, ButtonVariant, Icon, IconButton, InfoBar, Label, SearchField, Tabs, Text, Tone,
@@ -200,8 +200,8 @@ pub fn build(
 ) -> Result<(View, Placement), UiError> {
     let mut built = assemble(d, look, screen, tr, DENSITY[0])?;
     for density in &DENSITY[1..] {
-        // the surface starts on the screen: nothing of the sheet is cut off
-        if built.1.offset.1 >= -((screen.h - size::BAR_HEIGHT) as i32) {
+        // lower than the most there is: nothing of the sheet scrolls
+        if built.1.sheet_height() < fitted::room(screen) {
             break;
         }
         built = assemble(d, look, screen, tr, *density)?;
@@ -231,16 +231,22 @@ fn assemble(
             welcome(view, card)?;
         }
         let from = helper.turns.len().saturating_sub(shown);
+        // an answer that alone is too long for the screen scrolls; the field stays below it
+        let long = (shown, list_earlier) == DENSITY[DENSITY.len() - 1];
+        let gives = Flex::column().gap(Space::S16);
+        let gives = long.then(|| fitted::part(view, card, gives)).transpose()?;
+        let talk = gives.as_ref().map_or(card, |part| part.content);
         for t in &helper.turns[from..] {
             let loading = helper.loading && helper.brain == Some(Brain::Local);
-            helper_steps::turn(view, card, t, loading, tr)?;
+            helper_steps::turn(view, talk, t, loading, tr)?;
         }
         if !helper.may_act() {
             let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.acts.off"))
                 .message(Label::key("desk.helper.acts.off.text"));
             view.ui.add(card, bar)?;
         }
-        ask(view, card, helper)
+        ask(view, card, helper)?;
+        fitted::fit(view, (card, screen), [gives])
     })
 }
 

@@ -91,6 +91,24 @@ pub fn append(i: usize, p: &mut Piece, data: &[u8]) -> usize {
     done
 }
 
+/// Blocks that get their place under one hold of the file systems' lock ([`place`]): 4 GiB.
+const PLACES: u64 = 1 << 20;
+
+/// Up to `n` bytes of zeros at the end get their blocks without being written; how many (whole blocks of `block` bytes).
+/// Where the disk cannot do that it is nothing: they have to be written.
+pub fn place(i: usize, p: &mut Piece, n: u64, block: u64) -> u64 {
+    let Piece::Ext4(sp) = p else { return 0 };
+    let mut left = n / block;
+    while left > 0 {
+        let blocks = left.min(PLACES);
+        if !matches!(with_ext4(i, |x| x.spool_extend(sp, blocks)), Some(Ok(true))) {
+            break;
+        }
+        left -= blocks;
+    }
+    (n / block - left) * block
+}
+
 /// Reads the bytes from `pos` on (all of them inside the file).
 pub fn read(i: usize, p: &Piece, pos: u64, out: &mut [u8]) -> bool {
     pieces(i, pos, out.len(), p.step(), |at, part| match p {

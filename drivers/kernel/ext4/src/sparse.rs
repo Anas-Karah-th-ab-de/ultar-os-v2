@@ -5,8 +5,17 @@
 //! Blocks that were never written are not kept: when the extent tree is written anew they are given back
 //! (what they would have held reads as zero either way).
 
-use crate::{push_run, Extent, Plan, Refused, Runs, HOLE};
+use crate::{push_run, Extent, Plan, Refused, Runs, EXTENT_MAX, HOLE};
 use alloc::vec::Vec;
+
+/// Added to the first disk block of a run whose blocks are taken but hold nothing yet (`fallocate`): they
+/// read as zeros. [`HOLE`] has this bit, too. (ext4 has 48-bit block numbers.)
+pub const UNWRITTEN: u64 = 1 << 63;
+
+/// Whether a run from `start` on holds nothing to be read from the disk: a hole, or blocks never written.
+pub const fn is_empty(start: u64) -> bool {
+    start & UNWRITTEN != 0
+}
 
 /// Adds `len` blocks without a place on the disk at the end of `runs`.
 pub fn push_hole(runs: &mut Runs, len: u64) {
@@ -70,23 +79,35 @@ pub fn sparse_plan(
     Ok((Plan { runs, blocks, tail_block, tail_bytes }, spare))
 }
 
-/// The runs that have blocks on the disk.
+/// The runs that have blocks on the disk, written or not.
 pub fn placed(runs: &[(u64, u64)]) -> Runs {
-    runs.iter().copied().filter(|r| r.0 != HOLE).collect()
+    runs.iter().filter(|r| r.0 != HOLE).map(|r| (r.0 & !UNWRITTEN, r.1)).collect()
 }
 
 /// The runs that have blocks on the disk, each with its first block in the file:
-/// `(file block, disk block, blocks)`.
+/// `(file block, disk block, blocks)`. One of blocks never written keeps [`UNWRITTEN`] and has a block less than
+/// others at most: an extent says so in its length.
 pub fn located(runs: &[(u64, u64)]) -> Vec<(u64, u64, u64)> {
     let mut at = 0;
     let mut out = Vec::new();
     for &(start, len) in runs {
         if start != HOLE {
-            out.push((at, start, len));
+            let most = if is_empty(start) { EXTENT_MAX - 1 } else { EXTENT_MAX };
+            let mut skip = 0;
+            while skip < len {
+                let n = (len - skip).min(most);
+                out.push((at + skip, start + skip, n));
+                skip += n;
+            }
         }
         at += len;
     }
     out
+}
+
+/// The disk block and the length as an extent has them for the run `(start, len)` of [`located`].
+pub const fn entry(start: u64, len: u64) -> (u64, u64) {
+    if is_empty(start) { (start & !UNWRITTEN, len + EXTENT_MAX) } else { (start, len) }
 }
 
 /// Puts the blocks `new` in the place of the file blocks from `first` on (all of them in `runs`).

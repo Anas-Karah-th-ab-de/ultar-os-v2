@@ -66,6 +66,8 @@ pub struct BootFacts {
     /// Rate of the display time base (`TIMESTAMP_CTR`) in kHz, measured against the CPU clock
     /// (0 = not known yet: blank times are then the time of reading).
     pub ts_khz: u32,
+    /// The CPU reaches through BAR2 what the GGTT maps ([`super::buffer::bar2_shows_ggtt`]).
+    pub bar2_shows_ggtt: bool,
 }
 
 /// `BootFacts::ts_khz` when the display time base does not run at all.
@@ -115,9 +117,8 @@ pub struct Device {
     pub pte_attrs: u64,
     /// GGTT entry of the scratch page (unused entries of the window point there).
     pub scratch: u64,
-    /// Aperture (BAR2): CPU address and size; GGTT addresses below the size are reachable through it up to
-    /// graphics 12.6. (Since 12.70, display 14, it is a window onto the chip's own memory instead: a buffer in RAM is
-    /// not there, OFFEN-PLAN 4.5a. No device has shown a picture drawn that way yet.)
+    /// BAR2: CPU address and size. GGTT addresses below the size are reachable through it where
+    /// [`BootFacts::bar2_shows_ggtt`] says so, else offsets into the chip's own memory.
     pub aperture: Option<(u64, u64)>,
     /// Hot-plug change detection: connections, and Type-C ports going into or out of
     /// Thunderbolt mode (a dock's DisplayPort tunnel).
@@ -148,6 +149,20 @@ struct Taken {
     win: ggtt::Window,
     pte_attrs: u64,
     scratch: u64,
+    bar2_shows_ggtt: bool,
+}
+
+/// For the log: where the chip's own memory and the GGTT lie, and whether the firmware lets the processor go there directly
+/// (1). Linux does so on Meteor Lake, because the way through the BARs can hang the machine there (Wa_22018444074); whether
+/// Arrow Lake has that too is not known. This driver goes through the BARs (OFFEN-PLAN 4.13: entries read too early).
+fn tell_chip_memory(mmio: &mut Mmio) {
+    const DSMBASE: u32 = 0x1080c0;
+    const GSMBASE: u32 = 0x108100;
+    const STOLEN_ACCESS: u32 = 0x138914;
+    let mut base = |r: u32| (u64::from(mmio.read(r + 4)) << 32 | u64::from(mmio.read(r))) & !0xf_ffff;
+    let (chip, table) = (base(DSMBASE), base(GSMBASE));
+    let (ggc, direct) = (mmio.read(ggtt::GGC), mmio.read(STOLEN_ACCESS));
+    crate::kprintln!("[intel-display] chip memory at {chip:#x}, GGTT at {table:#x}, GGC {ggc:#x}, direct access {direct:#x}");
 }
 
 /// Type-C ports of display 14 (DP on each) when the VBT is not available.
@@ -271,6 +286,7 @@ impl Device {
             // our system-memory buffers wrongly – two different patterns gave the same pipe CRC
             // (INTELTEST, device G1 13.12.2026: with this mask A != B, all checks OK)
             crate::kprintln!("[intel-display] firmware GGTT entry {pte_attrs:#x}");
+            tell_chip_memory(mmio);
             pte_attrs &= 3 << 52;
         }
         let entries = ggtt::entries_from_ggc(mmio.read(ggtt::GGC)).max(1 << 18);
@@ -286,14 +302,17 @@ impl Device {
         // one zeroed page behind every unused entry of the window (i915 does the same: the
         // display prefetches past a surface, older parts ignore the valid bit)
         // (DMA memory of the device: the display reads it through every unused entry)
-        let scratch = ggtt::pte(scratch_page(pci)?, pte_attrs)?;
+        let page = scratch_page(pci)?;
+        let scratch = ggtt::pte(page, pte_attrs)?;
         ggtt::unmap(mmio, win.start(), win.pages(), scratch);
+        let bar2_shows_ggtt = aperture.is_some_and(|b| super::buffer::bar2_shows_ggtt(b, win.start(), page));
         Ok(Taken {
             wells,
             found,
             win,
             pte_attrs,
             scratch,
+            bar2_shows_ggtt,
         })
     }
 
@@ -315,6 +334,7 @@ impl Device {
             dc_state_was,
             wells: t.wells,
             ts_khz: 1000,
+            bar2_shows_ggtt: t.bar2_shows_ggtt,
         };
         let mut dev = Device {
             mmio,
