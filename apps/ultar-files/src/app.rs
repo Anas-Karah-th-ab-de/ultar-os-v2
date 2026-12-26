@@ -427,7 +427,6 @@ impl App {
             let target = self.built.targets.get(&a.node).cloned();
             match (&target, &a.kind) {
                 (_, ActionKind::ToastAction(_)) => effects.extend(self.undo()),
-                (_, ActionKind::ToastClosed(_)) => self.state.notice = None,
                 (_, ActionKind::SelectionChanged | ActionKind::Selected(_))
                     if Some(a.node) == self.built.items =>
                 {
