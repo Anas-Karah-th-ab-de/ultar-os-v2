@@ -161,6 +161,7 @@ baut eine eigene:
 |---|---|
 | allein im Fenster | `Label::name` |
 | in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
+| neben anderen Angaben („App · Größe · Stelle“) | erst `plain_name`, dann `Label::line`: jede Angabe behält ihre Richtung, die Reihenfolge folgt der Oberfläche |
 | in einer Mitteilung über den Bus | `TextArg::name` |
 | Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen; woher er kommt: [Laufwerke](laufwerke.md) |
 
