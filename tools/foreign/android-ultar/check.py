@@ -12,8 +12,9 @@ camera service (the bytes of system/services/ultar-camerad/src/proto.rs, over pi
 It shows that the classes and the patched places compile as Java, that the position, the
 contacts and the camera's pictures are read strictly, that Camera hands the app what
 the service sent (preview in NV21, photo as the camera's JPEG, refusal, in use, taken
-back) and that a window without a title carries the app's name. It does not show that they fit the Android Translation Layer: that is the build of
-tools/foreign/make-android-runtime.sh.
+back), that a window without a title carries the app's name, and that an app's texts are looked
+up in the device's language. It does not show that they fit the Android Translation Layer: that
+is the build of tools/foreign/make-android-runtime.sh.
 """
 import hashlib
 import os
@@ -80,6 +81,32 @@ public class ApplicationInfo {
 	}
 }""",
     "android/content/res/Resources.java": "package android.content.res; public class Resources { public static class NotFoundException extends RuntimeException {} }",
+    # the language of an app's texts: English whatever the device speaks, and lost on the way to the native half
+    "android/content/res/Configuration.java": """package android.content.res;
+import java.util.Locale;
+public class Configuration {
+	public int mcc, mnc;
+	public Locale locale;
+	public Configuration() { setToDefaults(); }
+	public void setToDefaults() {
+		mcc = mnc = 0;
+		locale = new Locale("en", "US");
+	}
+}""",
+    "../api-impl-jni/android_content_res_AssetManager.c": """#include <string.h>
+#include "stand-in.h"
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration(
+    JNIEnv *env, jobject this, jint mcc, jint mnc, jstring locale,
+    jint screenLayout, jint uiMode, jint majorVersion)
+{
+	const struct ResTable_config config = {
+		.mcc = mcc,
+		.mnc = mnc,
+		.sdkVersion = majorVersion
+	};
+	AssetManager_setConfiguration(&config);
+}
+""",
     "android/app/Application.java": """package android.app;
 public class Application extends android.content.Context {
 	String get_app_label() {
@@ -325,6 +352,8 @@ public class Probe {
 	}
 	public static void main(String[] a) throws Exception {
 		titles();
+		java.util.Locale.setDefault(java.util.Locale.GERMANY);
+		say("T " + new android.content.res.Configuration().locale);
 		for (int i = 0; i < 3; i++) say("L " + java.util.Arrays.toString(UltarDevices.location()));
 		String[] p = {"_id", "display_name", "data1"};
 		say("C " + rows("phones", p, null, null));
@@ -338,6 +367,43 @@ public class Probe {
 		camera(a[0]);
 	}
 }"""
+
+# the native half of ATL's AssetManager, with as much of JNI and of androidfw as the patched place needs
+NATIVE = """#include <stdio.h>
+#include <stddef.h>
+#define JNIEXPORT
+#define JNICALL
+typedef int jint;
+typedef void *jobject;
+typedef const char *jstring;
+typedef const struct calls *JNIEnv;
+struct calls {
+	const char *(*GetStringUTFChars)(JNIEnv *env, jstring s, void *copied);
+	void (*ReleaseStringUTFChars)(JNIEnv *env, jstring s, const char *chars);
+};
+struct ResTable_config {
+	int mcc, mnc;
+	union { struct { char language[2]; char country[2]; }; unsigned locale; };
+	int sdkVersion;
+};
+static int held;
+static const char *get(JNIEnv *env, jstring s, void *copied) { held++; return s; }
+static void release(JNIEnv *env, jstring s, const char *chars) { held--; }
+static void AssetManager_setConfiguration(const struct ResTable_config *c) {
+	printf("%d %.2s %.2s %d %d|", c->mcc, c->language, c->country, c->sdkVersion, held);
+}
+"""
+NATIVE_MAIN = """#include "android_content_res_AssetManager.c"
+int main(void) {
+	static const struct calls table = {get, release};
+	JNIEnv env = &table;
+	const char *names[] = {"de-DE", "ar", "fa-", "fil-PH", "", NULL};
+	for (int i = 0; i < 6; i++)
+		Java_android_content_res_AssetManager_setConfiguration(&env, NULL, 7, 0, names[i], 0, 0, 30);
+	return 0;
+}
+"""
+NATIVE_SAID = "7 de DE 30 0|7 ar  30 0|7 fa  30 0|7   30 0|7   30 0|7   30 0|"
 
 # what the system answers, in order, and what the app must have made of it
 ANSWERS = [
@@ -362,6 +428,7 @@ ANSWERS = [
 EXPECTED = [
     "W org.example.app org.example.app", "W org.example.app org.example.app", "W Rechner Rechner",
     "W Gravity Defied Gravity Defied, Level 1 Gravity Defied",
+    "T de_DE",
     "L [36.2021, -37.1343, 410.0, NaN, 0.0, 0.0, 1.795173021509E12]", "L null", "L null",
     "C [1, أحمد, +963][2, 112, 112]", "C [2, 112, 112]", "C", "C refused", "C refused",
     "H false",
@@ -405,6 +472,20 @@ def camera_service(pipes, heard):
             hello.read()  # until the app closes
 
 
+def native(at):
+    """The language reaches the native half of the AssetManager: compiled and asked."""
+    if not (cc := shutil.which("gcc") or shutil.which("cc")):
+        return
+    (at / "stand-in.h").write_text(NATIVE, encoding="utf-8")
+    (at / "main.c").write_text(NATIVE_MAIN, encoding="utf-8")
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-o", str(at / "native"), str(at / "main.c")], check=True)
+    said = subprocess.run([str(at / "native")], check=True, capture_output=True, text=True).stdout.replace("\0", "")
+    if said != NATIVE_SAID:
+        sys.exit("android-ultar check: FAILED (the language of an app's texts)\n" + said)
+    for made in ("stand-in.h", "main.c", "native"):
+        (at / made).unlink()
+
+
 def apply(here, api):
     """Applies apply.py twice; the tree must be the same after the second time."""
     said, art = [], api.parent.parent.parent / "art"
@@ -428,6 +509,7 @@ def apply(here, api):
         if subprocess.run([str(vm.with_suffix(""))]).returncode != 42:
             sys.exit("android-ultar check: FAILED (dalvikvm with the room below 2 GiB)")
         vm.with_suffix("").unlink()
+    native(api.parent / "api-impl-jni")
     meson = (api / "meson.build").read_text(encoding="utf-8")
     for java in sorted(p.name for p in here.glob("Ultar*.java")):
         if meson.count("'android/atl/%s'," % java) != 1:

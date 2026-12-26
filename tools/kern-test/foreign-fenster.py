@@ -10,7 +10,8 @@ Steps, one line `FENSTER <step>: …` each: the window is on the screen (compare
 name stands in its title bar, in the language of the machine (LANG_APP: en, de), and nothing was compiled at its start · typed text
 stands in it · a menu opens and goes again · pulled at its corner it gets smaller and larger, and draws itself anew ·
 its own close button ends the program. Last line `FOREIGN-FENSTER: ALLES OK (…)` or `FOREIGN-FENSTER: FEHLER …`.
-Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s)."""
+Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s),
+SPUR=<word> (the kernel logs the failing system calls of processes whose name holds it: why a program ended)."""
 import importlib.util
 import os
 import re
@@ -141,6 +142,8 @@ def install(m, file):
     """Installed and started by the driver in the machine; the empty screen is taken before."""
     if not m.until(af.PROMPT, 180):
         raise Fehler("no shell prompt")
+    if (word := os.environ.get("SPUR")):
+        m.until(af.PROMPT, 30, m.tell(f"spur fehler {word}"))
     m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang {LANG}")
     m.reply(rb"FOREIGN-APP: rights ok", WAIT)
     m.empty = m.shot("0-leer")

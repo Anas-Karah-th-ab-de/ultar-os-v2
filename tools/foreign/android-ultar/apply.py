@@ -4,10 +4,10 @@
     apply.py ATL_SOURCE_DIR ART_SOURCE_DIR
 
 Adds android/atl/UltarSystem.java and UltarDevices.java and wires the permissions, the
-notifications and the name in the window's title in at seven places, each found by the line
-it follows; the programs of ATL and ART ask for room below 2 GiB first of all (ROOM). A place
-that is not found is an error: a new version is then looked at by a person, nothing is
-patched half. Running it twice changes nothing.
+notifications, the name in the window's title and the language of the texts in at ten places,
+each found by the line it follows; the programs of ATL and ART ask for room below 2 GiB first
+of all (ROOM). A place that is not found is an error: a new version is then looked at by a
+person, nothing is patched half. Running it twice changes nothing.
 
 The position (LocationManager.getLastKnownLocation), the contacts (ContentResolver.query)
 and the camera (android.hardware.Camera, which ATL has only as an empty class: ours takes
@@ -183,6 +183,34 @@ def title(api):
     ])
 
 
+def language(api):
+    """An app's texts are those of the device's language, which ART has from the start program
+    (user.locale). ATL began every configuration with English, and its native half dropped the
+    language it was given: every app spoke English."""
+    edit(api / "android" / "content" / "res" / "Configuration.java", [
+        ("\t\tmcc = mnc = 0;", ["\t\tlocale = Locale.getDefault(); // Ultar OS: the device's (android.atl.UltarSystem)"], True),
+    ])
+    edit(api.parent / "api-impl-jni" / "android_content_res_AssetManager.c", [
+        ("jint screenLayout, jint uiMode, jint majorVersion)", [
+            "{",
+            "\t// Ultar OS: \"de-DE\" or \"ar\" as Resources.java writes it (android.atl.UltarSystem); any other form: no language",
+            "\tchar language[2] = {0}, country[2] = {0};",
+            "\tconst char *name = locale ? (*env)->GetStringUTFChars(env, locale, NULL) : NULL;",
+            "\tsize_t length = name ? strlen(name) : 0;",
+            "\tif (length == 2 || (length > 2 && name[2] == '-'))",
+            "\t\tmemcpy(language, name, 2);",
+            "\tif (language[0] && length == 5)",
+            "\t\tmemcpy(country, name + 3, 2);",
+            "\tif (name)",
+            "\t\t(*env)->ReleaseStringUTFChars(env, locale, name);",
+        ], True),
+        ("\t\t.mnc = mnc,", [
+            "\t\t.language = {language[0], language[1]},",
+            "\t\t.country = {country[0], country[1]},",
+        ], False),
+    ])
+
+
 def main():
     if len(sys.argv) != 3:
         fail("usage: apply.py ATL_SOURCE_DIR ART_SOURCE_DIR")
@@ -240,6 +268,7 @@ def main():
         ], False),
     ])
     title(api)
+    language(api)
     edit(dalvikvm, [
         ("#include <signal.h>", ["#include <sys/mman.h>"], False),
         ("int main(int argc, char** argv) {", room("reinterpret_cast<void*>(0x10000000)"), False),
