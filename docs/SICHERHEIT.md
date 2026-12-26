@@ -16,7 +16,7 @@ und am Referenzgerät teilweise belegt. Eine unabhängige Prüfung gab es bisher
 | Geräte | jedes Gerät erreicht per DMA nur seinen eigenen Speicher (VT-d, AMD-Vi); ohne IOMMU bleiben DMA-Geräte gesperrt | Gerät (VT-d, 25.12.2026: 31 Bereiche, kein Verstoß), QEMU (AMD-Vi) |
 | Anschlüsse nach außen | ein Gerät an USB4 bekommt PCIe erst nach einem Ja zu genau diesem Gerät | QEMU (25.12.2026); ein Dock fehlt |
 | Dienste | eigene Benutzerkennung, nur erklärte Rechte, Netz je Dienst abschaltbar | QEMU |
-| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze) |
+| Apps | eigene Zelle und Kennung, Rechte aus signiertem Manifest, Nachfrage im Systemfenster, Dateien nur über das Auswahlfenster | QEMU (25.12.2026: 17 Angriffe aus einer Zelle, 16 abgewehrt; viele Prozesse starten darf sie bis zu ihrer Grenze); Auswahlfenster auch am Gerät (26.12.2026) |
 | Seiten im Browser | eine Seite aus dem Internet erreicht weder dieses Gerät noch das Heimnetz, auch wenn die Person dort eine Adresse geöffnet hat: Die hat ein eigenes Tor, das nur zu ihr führt | QEMU (25.12.2026), am Gerät offen |
 | Personen | Dateien, App-Daten und Rechte je Person getrennt; ohne Anmeldung startet keine App. Eine eigene Verschlüsselung je Person gibt es nicht | Gerät (Trennung, 25.12.2026), QEMU |
 | Mikrofon | läuft nur, solange jemand aufnimmt | Gerät (an einem Headset, 25.12.2026) und QEMU |
@@ -111,13 +111,12 @@ Befundnummern sind fest. `V-` stammt aus dem Audit vom 13.12.2026, `N-` aus spä
 | N-18, N-23 | mittel | Weg für Installationen mit altem Prüfsummenformat | 7.34 |
 | N-46 | hoch | Auf dem Konto-Server gilt die Marke eines entfernten Geräts bis zu 30 Tage weiter; behoben im Code, nicht ausgerollt | 7.9 |
 | N-148 | niedrig bis mittel | Ein Kennwort aus einer Prüfdatei steht in der Git-Geschichte; war es echt, muss der Inhaber es ändern | B37 |
-| N-160 | mittel | Der Helfer speichert einen Ablauf mit einer unbekannten Einstellung, der dann nichts tut | 5.10 |
-| N-162 | mittel | Ein präpariertes Bild im Videoanruf beendet die ganze Telefonie | in Arbeit |
 | N-163 | mittel | Der Code kleiner Bibliotheken ist in Programmen zugleich schreibbar und ausführbar | in Arbeit |
 | N-167 | niedrig | Die Liste der WLAN-Netze rutscht unter dem Zeiger, ein Klick trifft die falsche Zeile | 11.27 |
 | N-168 | niedrig | Programme lassen sich nicht anhalten (`SIGSTOP`, Strg+Z) | 3.40 |
+| N-170 | niedrig | Sind alle Inodes einer ext4-Platte vergeben, meldet der Kern einen Lesefehler statt „kein Platz“ | in Arbeit |
 
-**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 145 weitere Befunde (N-25 bis N-169), 37 davon stehen als hoch
+**Behoben, aber noch nicht ausgeliefert.** Die Arbeit vom 24. und 25.12.2026 fand 146 weitere Befunde (N-25 bis N-170), 37 davon stehen als hoch
 im Register. 57 stammen aus drei gezielten Durchsichten des neuen Codes durch dieselbe KI, von der der meiste Code stammt; eine Prüfung von außen
 ersetzt das nicht. Die schwersten:
 
@@ -128,10 +127,10 @@ ersetzt das nicht. Die schwersten:
 - Ein Programm konnte Dateien anderer löschen, indem es im richtigen Augenblick einen Ordner gegen eine präparierte Datei tauschte (N-147).
 - Daten aus geteilten Dateiabbildungen gingen verloren (N-32).
 
-Offen ist N-148; in Arbeit sind N-160, N-162, N-163, N-167 und N-168. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
+Offen ist N-148; in Arbeit sind N-163, N-167, N-168 und N-170. N-46 ist behoben, aber nicht ausgerollt; N-52 ist hingenommen. Alle übrigen sind im Code
 behoben und in QEMU oder unter Linux geprüft, für die meisten fehlt der Lauf am Gerät.
 
-**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 55 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
+**Die ausgelieferte Version 0.9.9 enthält keine dieser Behebungen.** Mindestens 56 der Befunde ab N-57 stehen in ihr. Wer sie benutzt, stößt Updates
 von Hand an, sperrt den Bildschirm selbst und steckt keine fremden USB-Geräte an.
 
 **Angenommene Restrisiken** (Inhaber, 21.12.2026): V-11 zwei Meldungen zu Abhängigkeiten, N-04 Zufallsquelle von KASLR ohne RDRAND,

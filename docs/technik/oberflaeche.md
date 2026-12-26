@@ -163,6 +163,7 @@ So stehen Dateien, Laufwerke, Geräte, Netze, Drucker und Tonausgaben in Dateien
 (Rechner und Handy) und in Titeln, Fragen und Meldungen von Editor, Dokument, PDF, Bildern, Medien und Tabelle; der Helfer nennt Laufwerke
 und Geräte ebenso. Unverändert bleiben Namen in jeder Schrift, die Verbinder im Persischen und in indischen Schriften, Emoji aus mehreren
 Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein ganzer Satz durch die Funktion.
+Beleg: Linux, 25.12.2026; am Gerät, 26.12.2026, steht `Rechnung�fdp.exe` so in der Liste und beim Umbenennen (`ablaeufe/dateien.txt`).
 
 ## Bekannte Lücken
 

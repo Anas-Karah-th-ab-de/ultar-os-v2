@@ -49,7 +49,7 @@ grün war. `PARTIAL` heißt teilweise belegt, `FAIL` nicht erfüllt.
 | Lieferkette | Bitgleiche Bauten | PASS | `tools/ci/reproduzierbar.sh` | – |
 | Wiederherstellung | Rückfall und Rettung getestet | PASS | `ab-test.sh`, `startbild.py` | – |
 | Dokumentation | Bedrohungen, Restrisiken, Nachweise | PARTIAL | SICHERHEIT.md, STAND.md; keine unabhängige Durchsicht | V-14 |
-| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; mit Laborabbildern Installation, Update und Rettung bestanden (24.12.2026), im Lauf am Schreibtisch rote Befunde ([STAND](../STAND.md#lauf-vom-25122026-abends), 25.12.2026) | N-157 bis N-169 |
+| Hardware | Abnahme eines Release-Kandidaten am Gerät | FAIL | kein Release-Kandidat; mit Laborabbildern Installation, Update und Rettung bestanden (24.12.2026), im Lauf am Schreibtisch rote Befunde ([STAND](../STAND.md#lauf-in-der-nacht-zum-26122026)) | N-157 bis N-169 |
 
 ## Pflegen
 
