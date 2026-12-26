@@ -5,8 +5,8 @@ Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 · Für: alle, die am Projekt a
 Die **einzige** Liste offener Arbeit. Was fertig ist, steht in [STAND.md](STAND.md). Nummern sind fest: Code und Commits verweisen
 darauf, eine Nummer wird nie neu vergeben. Ausführliche Fassung mit Vorgeschichte: [Archiv](archiv/OFFEN-PLAN.md).
 
-**85 offene Punkte:** 36 brauchen nur noch den Lauf am Gerät, 16 fehlende Hardware, 21 den Inhaber, 12 sind in Arbeit.
-Dazu 7 nach 1.0 oder zurückgestellt. 161 Punkte sind erledigt, von den 211 vom 24.12.2026 und den 42 seither dazugekommenen.
+**81 offene Punkte:** 24 brauchen nur noch den Lauf am Gerät, 22 fehlende Hardware, 23 den Inhaber, 12 sind in Arbeit.
+Dazu 7 nach 1.0 oder zurückgestellt. 165 Punkte sind erledigt, von den 211 vom 24.12.2026 und den 42 seither dazugekommenen.
 
 ## In Arbeit
 
@@ -75,7 +75,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 3.7d | Kern-Tore, Installation, Apps und die Bedienung mit nachgestellten VMware-Geräten laufen in der CI. Ein Start in VMware Workstation selbst steht aus: das Programm ist auf dem PC des Inhabers nicht mehr installiert (nur ein leerer Ordner). | mittel | QEMU | Inhaber |
 | 3.18 | IPv6 ist fertig (Adressen vom Router und vom Server, feste Adressen, eigene Netze der Zellen) und bleibt ab Werk aus. Am Gerät lässt es sich ein- und ausschalten; der Router dort bietet kein IPv6 an. Es fehlt ein Anschluss mit IPv6. | mittel | Gerät | Hardware |
 | 3.25 | Der Selbsttest über die Ferne schreibt sein Protokoll laufend mit, und ein Programm sagt danach, ob er zu Ende kam und wo er stand. Es fehlt ein Lauf am Gerät. | mittel | QEMU | Gerät |
-| 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel; dafür muss jemand das Kabel ziehen und wieder stecken. | hoch | QEMU | Gerät |
+| 3.26 | Ohne Bildschirm startet Ultar trotzdem mit allen Diensten und dem Fernzugriff; ein später angesteckter Bildschirm übernimmt das Bild. Am Gerät fehlt der Start ohne Monitorkabel: Du müsstest es ziehen und wieder stecken. | hoch | QEMU | Inhaber |
 | 3.40 | Programme lassen sich nicht anhalten: Strg+Z im Terminal und „kill -STOP“ wirken nicht (N-168). | niedrig | in Arbeit | – |
 | 3.41 | Programme aus anderen Systemen können eigene Zeitgeber stellen (timer_create); „timeout“ aus dem Linux-Bereich endete ohne sie sofort. | niedrig | in Arbeit | – |
 | 3.42 | Programme können Platz auf der Platte vorab belegen (fallocate). | niedrig | in Arbeit | – |
@@ -84,17 +84,14 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 4.1a | Das Mikrofon lässt sich getrennt vom Lautsprecher wählen und ist nur an, solange jemand aufnimmt. Das eines Headsets hört. Das eingebaute des G1 liefert auch mit aufgehobener Stummschaltung nur Stille, ohne einen Fehler; ob es unter Ubuntu hört, ist noch zu prüfen. | niedrig | Gerät | Gerät |
 | 4.3c | 5 GHz wird bevorzugt, 802.11ac mit 80 MHz ist gebaut; bei 2,4 GHz läuft die Verbindung am Gerät mit 72 Mbit/s. Für 5 GHz fehlt ein Zugangspunkt, an dem sich das Gerät anmelden darf. | niedrig | Gerät | Hardware |
 | 4.3d | Eine schwache WLAN-Verbindung sucht nebenbei und wechselt zum besseren Zugangspunkt desselben Netzes, die Adresse bleibt; ab Werk aus. Am Gerät belegt: Kommt ein Zugangspunkt unter anderer Kennung auf einem anderen Kanal wieder, verbindet es sich von selbst. Für den Wechsel fehlen zwei echte Zugangspunkte. | niedrig | Gerät | Hardware |
 | 4.4 | Bildschirme an einem USB-C-Dock (Thunderbolt) sind gebaut. Für jeden Nachweis fehlt ein Dock mit Bildschirm. | niedrig | Gerät | Hardware |
-| 4.5a | Der Bildaufbau kann das Kopieren der Grafikeinheit überlassen. Es fehlt die Messung am Gerät, wie viel schneller das ist und ob das Bild stimmt (geraet-treiber.sh 4.5a). | niedrig | Gerät | Gerät |
-| 4.5b | Der KI-Dienst rechnet auf der Grafikeinheit. Es fehlt der Beleg am Gerät, dass eine Frage im Helfer sie wirklich benutzt; bisher ist nur das Messprogramm gemessen. | niedrig | Gerät | Gerät |
 | 4.5c | Die KI-Einheit (NPU) versteht Sprache, liest Text und erkennt Gesichter, so schnell wie unter Linux. Damit sie beim Kunden läuft, müssen das Laufzeitpaket und das Sprachmodell mit deinem Schlüssel unterschrieben und in den Store gelegt werden; danach ein Lauf des ganzen Dienstes am Gerät. | niedrig | Gerät | Inhaber |
 | 4.7c | SATA-Platten melden sich selbst, statt abgefragt zu werden. Für den Gerätenachweis fehlt ein Rechner mit SATA-Platte. | niedrig | QEMU | Hardware |
 | 4.8b | SD-Karten lesen und beschreiben ist gebaut. Für den Nachweis fehlt eine SD-Karte im Testrechner. | niedrig | QEMU | Hardware |
 | 4.10 | Geräte hinter einem USB4-Dock kommen erst an den Rechner, wenn du im Systemdialog Ja sagst, und zwar nur genau dieses Gerät. Für den Nachweis fehlt ein USB4-Dock oder -Laufwerk. | niedrig | QEMU | Hardware |
-| 4.12 | Neu gebaut: Ton über HDMI und DisplayPort, eingebaute Notebook-Bildschirme und Bildschirme im Betrieb ganz abschalten. Alles ist aus, bis es am Gerät geprüft ist; am G1 geht das für den Ton (geraet-ton-bild.sh), für den Notebook-Bildschirm fehlt ein passendes Notebook. Nach 1.0 kommen der Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020 und 4K mit 60 Hz über HDMI (über DisplayPort geht es). | hoch | Linux | Gerät |
+| 4.12 | Ton über DisplayPort läuft am Gerät, das Bild bleibt dabei stehen; ob er zu hören ist, weiß nur ein Ohr am Monitor. Eingebaute Notebook-Bildschirme und das Abschalten im Betrieb sind gebaut; dafür fehlt ein Notebook. Nach 1.0 kommen der Mauszeiger als eigene Bildebene, Intel-Grafik bis 2020 und 4K mit 60 Hz über HDMI (über DisplayPort geht es). | hoch | Gerät | Hardware |
 | 4.13 | Die Grafikeinheit kann mit den von Intel empfohlenen Grundeinstellungen starten, und ein seltener Lesefehler in ihrer Tabelle wird jetzt gezählt und gemessen. Beides ist am Gerät noch nicht gelaufen; die Grundeinstellungen bleiben bis dahin aus. Videos über die Grafikeinheit zu dekodieren kommt nach 1.0 (Plan, Abschnitt C). | niedrig | Linux | Gerät |
 | 4.22 | Netzkarten und Platten vieler anderer Rechner sind gebaut (Realtek 1 Gbit, IDE, älterer Ton samt Mikrofon). Für den Nachweis fehlt eine Realtek-Karte RTL8168. Karten mit 2,5 und 5 Gbit und schnelleres IDE kommen nach 1.0. | niedrig | QEMU | Hardware |
 | 4.25 | Am Kopfhöreranschluss eines Notebooks erkennt Ultar noch nicht, ob etwas steckt; der Weg des Tons wird dafür selbst gesucht. | niedrig | in Arbeit | – |
@@ -107,7 +104,7 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 5.2a | Der Helfer kann Fenster lesen (Knöpfe, Felder, Texte unter dem Zeiger, Ausschnitte), nur nach deiner Zustimmung; Kennwortfelder sieht er nie. Es fehlt das Bild-Modell am Gerät. | niedrig | Gerät | Gerät |
 | 5.3b | „Merk dir die offenen Apps als Arbeit“ merkt sich auch, wo die Fenster lagen, und stellt sie wieder hin; Vorschläge aus der eigenen Gewohnheit, abschaltbar. Es fehlt am Gerät der Knopf „Machen“ an der Vorschlagskarte. | niedrig | Gerät | Gerät |
 | 5.3c | Fragen zu eigenen Dokumenten mit Quellenstelle gehen am Gerät. Die Suche im Netz über das Tor-Netz ist dort noch nicht gelaufen; der Ablauf dafür ist fertig. | niedrig | Gerät | Gerät |
-| 5.6 | Hört der Helfer eine fremde Stimme, fragt er nach der PIN im Systemdialog. Es fehlt der Lauf am Gerät mit echten Stimmen, auch arabischen. | niedrig | Linux | Gerät |
+| 5.6 | Hört der Helfer eine fremde Stimme, fragt er nach der PIN im Systemdialog. Es fehlt der Lauf am Gerät mit echten Stimmen, auch arabischen: deiner und der einer zweiten Person. | niedrig | Linux | Inhaber |
 | 5.8 | Zähler und Grenzen für das Cloud-Modell und die Seite des Helfers am Handy gehen. Es fehlt nur ein echter Anbieter-Schlüssel von dir. | niedrig | Linux | Inhaber |
 | 5.10 | Abläufe mit Auslösern (Zeit, Nachricht, Gerät, neue Datei): Der Helfer prüft jeden Schritt, bevor er fragt, die Frage steht in Worten da, und ein Ablauf, der stehen bleibt, meldet sich einmal. Am Gerät fehlt noch das zweite Nein und das Ja. | niedrig | Gerät | Gerät |
 | 5.12 | „Schick diese Datei an …“ geht über das Auswahlfenster. Mit dem echten Fenster „Dateien“ am Gerät noch nicht gelaufen. | niedrig | QEMU | Gerät |
@@ -145,7 +142,6 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | 7.31 | Treiber erholen sich nach Absturz und Speicherfehlern, am Gerät für USB, Ton, WLAN und LAN belegt. Es fehlen der Lauf aller Treiberprozesse über 24 Stunden und unter gleichzeitiger Last von Grafik, KI-Einheit und WLAN. | hoch | Gerät | Gerät |
 | 7.32 | Volle Geräteprüfung: Installation, Updates, Rückfall, Angriff von außen und Sicherheitsschalter bestanden. Es fehlt der 72-Stunden-Lauf auf dem endgültigen Stand. | hoch | Gerät | Gerät |
 | 7.34 | Jedes gelieferte Paket trägt Stückliste, Herkunft und Lizenztexte, und vor jeder Lieferung nennt ein Programm die offenen Lizenzpflichten. Es fehlen die Entscheidung des Inhabers zu acht genannten Pflichten, sein Unterschlüssel und die erste echte Lieferung. | hoch | Linux | Inhaber |
-| 7.35 | Alle Befunde der Sitzung vom 23.12. sind behoben, zuletzt die Favoritenzeile am Handy, die bei vielen Apps unter der Leiste lag. Am Gerät nachzumessen: Schreibtempo und Dauerlast (`sh geraet-platte.sh . 30`). | mittel | QEMU | Gerät |
 | 7.37 | Eine Prüfung stellt sicher, dass jedes Programm, das ein Dienst oder eine App aufruft, auch im Abbild liegt (N-169: der RAR-Entpacker fehlte). | niedrig | in Arbeit | – |
 
 ### 8. Netz und Ton
@@ -153,16 +149,16 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
 | 8.3 | Verlorene Pakete werden einzeln nachgeschickt (bei 1 % Verlust keine Aussetzer mehr), und ein Gegenüber ohne Strom fällt auf, wenn das Programm es wünscht (Keep-Alive, Zeitgrenze). Es fehlt die Messung am Gerät über WLAN und schnelles Kabel (`netz-geraet.sh tempo`). | niedrig | QEMU | Gerät |
-| 8.4 | Klingeln, Musik und Gespräche laufen über einen Tondienst, der das Echo jetzt nach der wirklichen Lage des Tons herausrechnet, auch in Sprechpausen. Es fehlt das Echo in einem echten Raum mit Lautsprecher und Mikrofon. | niedrig | Linux | Gerät |
-| 8.5 | Anmeldung am Kabel (802.1X mit PEAP, TTLS, Zertifikat), IPv6 im Tunnel und die Sperre am VPN vorbei sind gebaut; mit vollem Tunnel gibt es keinen Schalter „ohne Sperre“ (Entscheidung der Sitzung, änderbar). Es fehlt ein Lauf am Gerät mit Tunnel; einen Anschluss mit 802.1X gibt es hier nicht. | niedrig | QEMU | Gerät |
+| 8.4 | Klingeln, Musik und Gespräche laufen über einen Tondienst, der das Echo nach der wirklichen Lage des Tons herausrechnet, auch in Sprechpausen. Es fehlt ein Rechner mit Lautsprecher und Mikrofon in einem echten Raum. | niedrig | Linux | Hardware |
+| 8.5 | Ein voller VPN-Tunnel trägt am Gerät, und nichts geht an ihm vorbei, auch wenn der Dienst abstürzt oder die Gegenstelle ausfällt (Gegenstelle auf dem Gerät selbst). Die Anmeldung am Kabel (802.1X) ist gebaut; dafür fehlt ein Anschluss. | niedrig | Gerät | Hardware |
 
 ### 9. Dateien
 
 | Nr | Offen | Vorrang | Stand | Braucht |
 |---|---|---|---|---|
-| 9.2b | Die Frage „Welche Datei?“ geht jetzt auch am Handy: Der Rahmen nennt die App, Suche, Orte und „Neuer Ordner“ sind erreichbar, „Abbrechen“ und „Auswählen“ stehen unten. Am Gerät fehlt der Lauf im Handy-Modus. | mittel | Linux | Gerät |
+| 9.2b | Die Frage „Welche Datei?“ geht auch in der Handy-Oberfläche: Der Rahmen nennt die App, Suche, Orte und „Neuer Ordner“ sind erreichbar, „Abbrechen“ und „Auswählen“ stehen unten. Für den Gerätelauf fehlt ein Handy mit Ultar. | mittel | Linux | Hardware |
 | 9.6a | Verschlüsselte Partitionen eines anderen Systems auf eingebauten Platten lassen sich mit ihrem Kennwort öffnen, nur lesend. Am Gerät fehlt der Lauf mit so einer Partition; eine SD-Karte braucht einen Leser. | niedrig | QEMU | Gerät |
-| 9.6d | Linux-, Windows- und Android-Programme fragen über das Dateifenster des Systems, auch mehrere Dateien und jede Größe; sie sehen nur, was die Person wählt. Es fehlt der Durchgang am Gerät. | niedrig | Linux | Gerät |
+| 9.6d | Linux-, Windows- und Android-Programme fragen über das Dateifenster des Systems, auch mehrere Dateien und jede Größe; sie sehen nur, was die Person wählt. Am Gerät zeigte ein Programm am 26.12. noch sein eigenes, leeres Fenster, und nach „Abbrechen“ hing es; beides ist behoben. Es fehlt der Durchgang am Gerät mit dem nächsten Paket. | niedrig | QEMU | Gerät |
 | 9.9a | „Sicher löschen“ für ganze Platten: Die Platte löscht sich selbst, vernichtet ihren Schlüssel oder wird überschrieben; nie die Startplatte oder eine mit deinen Daten. Zwei der Wege (NVMe Sanitize, ATA Secure Erase) lassen sich nur an einer echten Platte prüfen, die dabei leer wird. | niedrig | QEMU | Hardware |
 | 9.9b | Ein Stick lässt sich mit Kennwort verschlüsseln, fragt beim Einstecken danach und geht auch unter Linux auf; beim Formatieren wird der alte Schlüssel vernichtet. Am Gerät fehlt ein Stick, der dafür leer werden darf. | niedrig | QEMU | Gerät |
 | 9.9d | Ein Stick oder eine Karte lässt sich im Fenster „Datenträger“ auswerfen und neu formatieren (FAT32, exFAT, ext4), auf Wunsch vollständig gelöscht. Auswerfen ist am Gerät gesehen; Formatieren dort fehlt noch (`sh geraet-stick.sh`, braucht einen Stick mit der Datei ultar-probestick). | niedrig | Gerät | Gerät |
@@ -184,8 +180,8 @@ ein Lauf am Referenzgerät; **Hardware**, dass ein Teil fehlt, das hier niemand 
 |---|---|---|---|---|
 | 11.11 | Vibration beim Klingeln ist gebaut; es fehlt ein Gerät mit Motor. | niedrig | Linux | Hardware |
 | 11.15 | Die Wahl der SIM-Karte braucht ein Gerät mit zwei SIM-Karten; alles andere an der Handy-Hülle ist gebaut. | niedrig | Linux | Hardware |
-| 11.18 | Alle System-Apps starten und arbeiten auf dem Ultar-Kern, der Download im Browser ist mit dem echten WebKit geprüft. „Fernansicht“ läuft zwischen zwei Maschinen: koppeln, ablehnen, sehen, bedienen, beenden, auch wenn der Betrachter abstürzt. Es fehlt der Lauf mit zwei echten Geräten. | hoch | QEMU | Gerät |
-| 11.20 | Drucken geht aus Editor, Dokument, Tabelle, Bildern und PDF: Exemplare, Seitenauswahl, beidseitig, Farbe, verschlüsselt mit gemerktem Schlüssel. Es fehlt ein Ausdruck auf einem echten Drucker vom Gerät aus. | niedrig | Linux | Gerät |
+| 11.18 | Alle System-Apps starten und arbeiten auf dem Ultar-Kern, der Download im Browser ist mit dem echten WebKit geprüft. „Fernansicht“ läuft zwischen zwei Maschinen: koppeln, ablehnen, sehen, bedienen, beenden, auch wenn der Betrachter abstürzt. Es fehlt ein zweites echtes Gerät. | hoch | QEMU | Hardware |
+| 11.20 | Drucken geht aus Editor, Dokument, Tabelle, Bildern und PDF: Exemplare, Seitenauswahl, beidseitig, Farbe, verschlüsselt mit gemerktem Schlüssel. Es fehlt ein echter Drucker. | niedrig | Linux | Hardware |
 | 11.21 | Der Helfer programmiert Apps; ihre Tests laufen in einer eigenen Zelle ohne Dateien, Netz und Rechte. Der Ablauf dafür (kleine App bauen, einbauen, starten, entfernen) ist fertig; er braucht die Code-Werkstatt aus dem Store. | niedrig | QEMU | Gerät |
 | 11.28 | Im Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld; Getipptes landet nicht mehr unsichtbar im falschen. | niedrig | in Arbeit | – |
 | 11.29 | Ein Blatt der Leiste war mit vielen Mitteilungen höher als der Bildschirm, wurde gestaucht, und Klicks gingen daneben (N-171). Jetzt rollt es, und der Bildaufbau staucht nichts mehr. | niedrig | in Arbeit | – |
@@ -237,8 +233,7 @@ Was Release 1 davon zusagt, entscheidet der Inhaber (B36).
 ## Große Vorhaben nach Release 1
 
 Akku und Thermik (ACPI-AML), Bereitschaft und tiefe Ruhezustände, TPM-Treiber und Attestierung im Kern, ARM64, Videodekodierung auf
-der Grafikeinheit, ladbare Kernmodule, mehr als 1,2 GB für ein einzelnes 32-Bit-Windows-Programm
-([Plan](archiv/integration/kern-wine.md)), Nachbau von Apps mit Dauerlauf.
+der Grafikeinheit, ladbare Kernmodule, Nachbau von Apps mit Dauerlauf.
 
 ## Erledigt
 
@@ -301,6 +296,7 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 3.37 | Schreibt der Kern sein eigenes Protokoll auf die Startpartition, kommen alle anderen weiter an ihre Dateien (vorher bis 8 s Warten). | QEMU/KVM 25.12.2026, Tor KONSOLE-ZU, bc7e216b3 |
 | 3.38 | Die Schutzseite unter jedem Fadenstapel wirkt auch bei Programmen mit neuer C-Bibliothek; „madvise“ sagt nur noch zu, was der Kern tut. | QEMU/KVM 25.12.2026, Tor PANIK-TEST, 4c2f39bb1 |
 | 3.39 | Programme aus dem Linux-Bereich, die eine vorhandene Datei ausdrücklich nicht ersetzen wollen, ersetzen sie nicht mehr. | QEMU/KVM 25.12.2026, 1945bbafe |
+| 4.1a | Das Mikrofon lässt sich getrennt vom Lautsprecher wählen und ist nur an, solange jemand aufnimmt; das eines Headsets hört. Das eingebaute des G1 liefert auch unter Ubuntu nur Stille: Es ist defekt oder nicht angeschlossen. | Gerät (G1) 26.12.2026, Paket 2426825d9; Gegenprobe unter Ubuntu 26.12.2026 (3 s, 16 und 48 kHz, jeder Wert null); Gerät (G1) 26.12.2026, Paket 2426825d9: geraet-treiber.sh 4.1a (3002 Übertragungen, nur Nullen); Ablauf „ton“ (Headset); Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „ton“ 4.1a (Headset: Pegel da, danach aus); behoben d2d8bd78b; QEMU 25.12.2026 (ton-treiber.sh, pcm-e2e.sh: Aufnahme läuft nur, solange sie offen ist; db52fd16e); Linux 25.12.2026 (ultar-audiod engine_rest_tests); Gerät 24.12.2026 (Auswahl in den Einstellungen) |
 | 4.1c | Videos der Kamera-App bekommen Ton, wenn du im Systemdialog Ja sagst. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „kamera“ (Prüfgerät als USB-Kamera); Linux 21.12.2026 (camera_mic_process.rs, video_sound.rs); Gerät 24.12.2026: Kamera-App sagt richtig „keine Kamera“ |
 | 4.2a | Bluetooth-Tastaturen und -Mäuse lassen sich koppeln, mit einem Klick trennen und verbinden und kommen nach einem Neustart von selbst wieder. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „bluetooth“ (Prüfgerät ESP32-S3 als Tastatur und Maus); Linux (Prüfungen classic.rs, sim.rs); Gerät 05.12.2026: ein Kopfhörer gekoppelt |
 | 4.2b | Der Bluetooth-Dienst schläft in Ruhe wirklich und wacht nur auf, wenn etwas geschieht: 16-mal in der Minute, vorher über 1300-mal. | Gerät (G1) 26.12.2026, Paket 2426825d9: geraet-treiber.sh 4.2b; Gerät (G1) 25.12.2026, Paket 4c2f39bb1: 1324 Weckungen in 60 s vor der Behebung; danach QEMU/KVM bt-e2e.sh, b6cb02849; Gerät 25.12.2026 (23/s, vor e4ddf584e); Linux 21.12.2026 (idle.rs) |
@@ -310,6 +306,8 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 4.3l | Verbindungen von außen kommen auch über WLAN an. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „wlan“ 4.3l (Fernsitzung von außen, Antwort nach 10 ms); Gerät 12.12.2026 (937be42f) |
 | 4.3m | Kabel und WLAN zugleich: Das Kabel trägt das Internet, das WLAN bleibt bereit; auch Namen fragt das Gerät am Kabel. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „wlan“ 4.3m; Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „wlan“ 4.3m (Befund), behoben 6b8baffc4; QEMU/KVM (NETZ-ZWEI, KARTEN-E2E), 24.12.2026 |
 | 4.3o | Startet ein Zugangspunkt still neu, merkt es das Gerät nach 5 Sekunden und verbindet sich neu; vorher kam rund eine Minute lang nichts durch. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „wlan“ neustart; Gerät (G1) 25.12.2026 (Befund, dreimal rund 60 s); Linux an der nachgebildeten Karte, 7a19d7c52 |
+| 4.5a | Der Bildaufbau kann das Kopieren der Grafikeinheit überlassen, und das Bild stimmt. Der Prozessor ist schneller (0,62 statt 0,81 ms je Vollbild), darum bleibt es bei ihm. | Gerät (G1) 26.12.2026, Paket 2426825d9: XEBLIT OK, 60 Runden; Code; Gerät 05.12.2026: der Grafikkern läuft |
+| 4.5b | Der KI-Dienst rechnet auf der Grafikeinheit, auch für eine Frage im Helfer. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „ayo“ 4.5b (4311 ms Rechenzeit je Frage, in Ruhe 0); Gerät 24.12.2026 (ultar-llm bench: 23,5 Token/s auf der Grafikeinheit) |
 | 4.6 | In virtuellen Maschinen meldet die Grafikkarte sich jetzt von selbst, statt ständig gefragt zu werden, und ein zweiter Bildschirm geht. Das betrifft nur virtuelle Maschinen, ein Gerätetest ist nicht nötig. | QEMU/KVM 25.12.2026 (virtio-gpu.sh ALLES OK, 10cbab7d7) |
 | 4.7b | USB-Tastatur und -Maus melden sich selbst, statt abgefragt zu werden; ab Werk an. | Gerät (G1) 26.12.2026, Paket 2426825d9: drei Stunden, 770 000 Unterbrechungen, 909 Berichte, keiner verpasst, auch unter Dauerlast (/proc/ultar/geraet); Gerät 25.12.2026 (Laborkern xhci-irq, 1,13 Mio. Unterbrechungen); QEMU/KVM 25.12.2026 (xhci-kern.sh ALLES OK, 10cbab7d7) |
 | 4.7d | Die eingebaute Tonkarte meldet sich selbst, statt abgefragt zu werden. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: geraet-treiber.sh 4.7d; Gerät 05.12.2026: eingerichtet; Linux 21.12.2026 (Leser) |
@@ -368,6 +366,7 @@ im [Archiv](archiv/OFFEN-PLAN.md), Abschnitt „Erledigt“.
 | 7.26 | Eine ältere, abgelöste Systemversion lässt sich nicht mehr starten: die Untergrenze steht im Sicherheitsbaustein des Beelink (Intel PTT) und wurde dort nach der Installation richtig gelesen (Version 9018). | Gerät 25.12.2026 (tpmnv.py --geraet: ALLES OK, INTC, 9018); QEMU 24.12.2026 (22 Abbrüche) |
 | 7.27 | Stürzt ein Treiber ab, hängt er oder greift er auf fremden Speicher zu, wird er beendet und neu gestartet; das ist für zwölf Treiberarten durchgespielt, auch mit falsch zugeteiltem Speicherbereich. | QEMU/KVM 25.12.2026 (treiber-recovery.sh ALLES OK, 10cbab7d7); QEMU/KVM Nacht 24./25.12.2026 (zwölf Klassen, Gegenprobe rot; 62c7caf97) |
 | 7.33 | Jeder Dienst hat seine Netzsperre, eingehende Prüfsummen werden geprüft, der Browser läuft mit den neuen Antworten des Kerns am Gerät (Seiten, Bilder). | Gerät 24.12.2026 (Browser lädt zwei Seiten); QEMU/KVM 23.12.2026 |
+| 7.35 | Alle Befunde der Sitzung vom 23.12. sind behoben; Schreibtempo und 30 Minuten Dauerlast am Gerät ohne Fehler. | Gerät (G1) 26.12.2026, Paket 2426825d9: GERAET-PLATTE ALLES OK (519 und 700 MiB/s); QEMU/KVM 25.12.2026 (stromausfall, dauerlast, messtest); Linux 25.12.2026 (home_heights, 1c32d1441) |
 | 7.36 | Kern, Lader und Treiber werden in der CI mit Clippy geprüft, in 36 Bauarten; keine Meldung mehr. | Linux 26.12.2026 (server1, WSL), 36 Läufe ohne Befund |
 | 8.1 | Internet teilen geht über ein zweites Kabel und über WLAN: Am Gerät bekam ein Gast eine Adresse, holte eine Seite aus dem Internet und kam weder ins eigene Netz noch auf das Gerät. Über WLAN ist es ab Werk aus. | Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „wlan“ 8.1 (Gast: ESP32-S3); das zweite Kabel QEMU/KVM; QEMU/KVM (HOTSPOT-E2E, 60 Prüfungen und Dienstteil), 25.12.2026, c2bb3f2cb, 6a5d56656; erneut grün auf 269eea86e, 25.12.2026 |
 | 8.2a | Der Dienst misst, wie schnell jedes Netz wirklich ist, und führt mehrere WLAN-Karten. | Gerät (G1) 26.12.2026, Paket 2426825d9: Ablauf „wlan“ 4.3m; QEMU/KVM 24.12.2026, f003d683c; Gerät (G1) 25.12.2026, Paket 4c2f39bb1: Ablauf „wlan“ 4.3m; QEMU/KVM, 24.12.2026, f003d683c |
