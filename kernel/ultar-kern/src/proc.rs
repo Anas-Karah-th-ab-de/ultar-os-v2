@@ -273,7 +273,9 @@ impl Drop for Fd {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wait {
     Input,
-    Child(i64),
+    /// A child (its kernel-wide number; minus that of a group: one of the group; 0: any), and what of it
+    /// (`signal::stop::WSTOPPED` …)
+    Child(i64, u8),
     #[allow(dead_code)] // nothing uses it yet; kept, see docs/referenz/WARNUNGEN.md
     Pipe,
     Sleep(u64),
@@ -296,7 +298,7 @@ pub enum Wait {
 impl Wait {
     /// Whether the thread makes its system call again when it goes on (else the call is done and has its result).
     pub fn again(self) -> bool {
-        matches!(self, Wait::Input | Wait::Child(_) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
+        matches!(self, Wait::Input | Wait::Child(..) | Wait::Pipe | Wait::Net(_) | Wait::Poll(..) | Wait::Tick(_))
     }
 }
 
@@ -372,6 +374,18 @@ pub struct Places {
     pub stack_room: u64,
 }
 
+/// The program a process runs, as it was started.
+#[derive(Clone)]
+pub struct Program {
+    /// Its path as the process itself sees it
+    pub exe: String,
+    /// Its path on the host
+    pub exe_host: String,
+    pub cmdline: Vec<String>,
+    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
+    pub auxv: Vec<u8>,
+}
+
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
 pub struct Group {
     /// Address space; shared (`Arc`) with a `vfork` child (`CLONE_VM|CLONE_VFORK`) until that child
@@ -384,21 +398,22 @@ pub struct Group {
     /// where the next `mmap` goes and where the main stack ends (drawn anew at every start, [`Layout`])
     pub vm: Places,
     pub umask: u32,
-    pub exe: String,
-    pub cmdline: Vec<String>,
+    pub prog: Program,
     pub sigact: [SigAct; 65],
-    /// Hilfsvektor (auxv) wie beim Start auf den Stapel gelegt – für /proc/<pid>/auxv
-    pub auxv: Vec<u8>,
     /// Isolation: mount namespace, root, pid namespace of children, rights (shared by the threads)
     pub iso: crate::isolation::Isolation,
-    /// Host path of the running program (`exe` is the path the process itself sees)
-    pub exe_host: String,
     /// Resource group (see groups.rs) the threads of this process belong to
     pub res: u16,
     /// processor time and wake-ups of this group, and of its children that ended and were waited for
     pub acct: (crate::acct::Acct, crate::acct::Acct),
     /// Grenzen (`getrlimit`/`setrlimit`/`prlimit64`, rlimit.rs): vererbt über `fork`, bleiben über `execve`
     pub rlim: crate::rlimit::Grenzen,
+    /// Session: the kernel-wide number of the process that called `setsid`
+    pub sid: u64,
+    /// Stopped by a signal (`signal/stop.rs`)
+    pub stop: crate::signal::stop::Stop,
+    /// What the `SIGCHLD` that waits for this process tells
+    pub kid: Option<crate::signal::stop::Kid>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -537,6 +552,12 @@ impl Proc {
     /// goes straight into the kernel. Else it was taken off its processor in user code and only goes on there.
     pub fn needs_turn(&self) -> bool {
         self.aside || self.again || self.quit || self.killed.is_some() || self.pending & !self.sigmask != 0
+    }
+
+    /// Whether the thread gets no processor now, though it may be ready: its process is stopped (`signal/stop.rs`), or its
+    /// group is put to sleep or out of time (`groups/share.rs`).
+    pub fn held(&self) -> bool {
+        self.g.stop.on() || crate::groups::share::stands_still(self.g.res)
     }
 
     /// The thread may run again: ready, waiting for a processor from now on (`ready_at`).
@@ -1246,15 +1267,15 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
         vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
-        exe: String::from(path),
+        prog: Program { exe: String::from(path), exe_host: String::from(path), cmdline: argv.clone(), auxv: img.auxv.clone() },
         acct: Default::default(),
-        cmdline: argv.clone(),
         sigact: [SigAct::default(); 65],
-        auxv: img.auxv.clone(),
         iso: crate::isolation::Isolation { rights, ..crate::isolation::Isolation::host() },
-        exe_host: String::from(path),
         res,
         rlim: Default::default(),
+        sid: pid,
+        stop: Default::default(),
+        kid: None,
     };
     let p = Proc {
         pid,
@@ -1355,7 +1376,7 @@ fn run_one() -> Option<bool> {
                 }
             }
             let waits = p.state == State::Ready;
-            if (waits || matches!(p.state, State::Running(_))) && !crate::groups::share::stands_still(p.g.res) {
+            if (waits || matches!(p.state, State::Running(_))) && !p.held() {
                 crate::groups::share::present(p.g.res, p.tune.class(), waits, look);
             }
         }
@@ -1373,8 +1394,8 @@ fn run_one() -> Option<bool> {
             if ps[i].state != State::Ready || ps[i].on_cpu || is_busy(&ps[i]) {
                 continue;
             }
-            // (a thread of a group that is held or out of time runs only to end, groups/freeze.rs, share.rs)
-            let held = ps[i].killed.is_none() && crate::groups::share::stands_still(ps[i].g.res);
+            // (a thread that is held runs only to end)
+            let held = ps[i].killed.is_none() && ps[i].held();
             // (a thread whose sibling works in the kernel on another core is passed: `nap`)
             if !held && !nap::blocked(&ps[i]) {
                 let class = if fair { 0 } else { ps[i].tune.class() as usize };
@@ -1420,6 +1441,14 @@ fn run_one() -> Option<bool> {
         let aside = core::mem::take(&mut p.aside);
         // (the pages its signal frame needs are its group's)
         match if p.again { Ok(false) } else { crate::heap::scope(p.g.res, || crate::signal::deliver(p, &mut fr)) } {
+            Ok(_) if p.g.stop.on() => {
+                // it stands still instead (`signal/stop.rs`)
+                p.aside = aside;
+                let t = p.tgid;
+                crate::signal::stop::settle(&mut ps, t);
+                crate::paging::mark::clear();
+                return Some(true);
+            }
             Ok(handler) => {
                 *p.frame = fr;
                 // straight into the kernel again: nobody gets in between
@@ -1488,8 +1517,10 @@ fn run_one() -> Option<bool> {
         let mut ps = PROCS.lock();
         let mut ended = None;
         let mut left = false;
+        let mut stops = None;
         if let Some(p) = ps.iter_mut().find(|p| p.pid == me) {
             p.on_cpu = false;
+            stops = p.g.stop.on().then_some(p.tgid);
             // a leader that ended itself has left its stack: now its parent can take it
             left = p.pid == p.tgid && p.ended().is_some();
             p.booked(ran, in_kernel);
@@ -1519,6 +1550,9 @@ fn run_one() -> Option<bool> {
         }
         if left {
             tell_parent(&mut ps, me);
+        }
+        if let Some(tgid) = stops {
+            crate::signal::stop::settle(&mut ps, tgid);
         }
     }
     if let Some(over) = crate::apic::sched_stack_deep() {
@@ -1722,7 +1756,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                 }
                 Wait::Net(s) => net_wakes(p, s, now),
                 Wait::Poll(g, t) => poll_wakes(p, g, t, now, input),
-                Wait::Child(_) | Wait::Vfork(_) => over,
+                Wait::Child(..) | Wait::Vfork(_) => over,
                 Wait::Tick(e) => crate::apic::epoch() != e,
             };
             if go {
@@ -1731,7 +1765,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
                     Wait::Net(_) => 1,
                     Wait::Futex(..) => 2,
                     Wait::Sleep(_) => 3,
-                    Wait::Child(_) | Wait::Vfork(_) => 4,
+                    Wait::Child(..) | Wait::Vfork(_) => 4,
                     _ => 5,
                 });
                 p.make_ready();
@@ -1744,7 +1778,7 @@ fn wake_inner(ps: &mut [Box<Proc>]) {
 fn child_wait_over(ps: &[Box<Proc>], kids: &list::Kids, me: u64, w: Wait) -> bool {
     let lives = |c: u64| ps.iter().any(|p| p.pid == c && p.pid == p.tgid && !matches!(p.state, State::Zombie(_)));
     match w {
-        Wait::Child(pid) => kids.over(ps, me, pid),
+        Wait::Child(pid, what) => kids.over(ps, me, pid, what),
         Wait::Vfork(c) => vfork_done(c, lives(c)),
         _ => false,
     }
@@ -1971,6 +2005,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
     // (none of its own threads waits any more: who wakes now is another process)
     robust::group(ps, tgid);
     if let Some(mut g) = g {
+        g.stop.over(0);
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
         let mut fds = core::mem::take(&mut g.fds);
@@ -1990,6 +2025,7 @@ fn end_group(ps: &mut Procs, tgid: u64, status: i32) {
         }
     }
     ENDING.fetch_add(1, Ordering::Relaxed);
+    crate::signal::stop::parent_ended(ps, tgid);
     leave_children(ps, tgid);
     end_pid_namespace(ps, tgid);
     ENDING.fetch_sub(1, Ordering::Relaxed);
@@ -2157,7 +2193,7 @@ fn book_lap(me: u64) -> (Option<i32>, bool) {
         .map(|p| {
             p.booked(ran, in_kernel);
             crate::rlimit::cpu_pruefen(p);
-            (p.killed, crate::groups::share::stands_still(p.g.res))
+            (p.killed, p.held())
         })
         .unwrap_or((None, false))
 }
@@ -2177,7 +2213,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         Some(st) => exit_thread(st, true),
         None => {}
     }
-    // its group was put to sleep or used up its time (groups/freeze.rs, share.rs): off until it goes on
+    // it is stopped, or its group was put to sleep or used up its time (`Proc::held`): off until it goes on
     if held {
         switch_out(f, None);
     }
@@ -2205,7 +2241,7 @@ pub fn on_timer(f: &mut TrapFrame) {
             wake(&mut ps);
             crate::itimer::fire(&mut ps);
         });
-        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::share::stands_still(p.g.res)).count();
+        let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !p.held()).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)
     };
@@ -2618,7 +2654,7 @@ pub fn ns_ref(tgid: u64, kind: &str) -> Option<crate::isolation::NsRef> {
 pub fn each_state(mut each: impl FnMut(&Proc, &TrapFrame, &[String])) {
     if let Some(ps) = PROCS.try_lock() {
         for p in ps.iter() {
-            each(p, &p.frame, &p.g.cmdline);
+            each(p, &p.frame, &p.g.prog.cmdline);
         }
     }
 }

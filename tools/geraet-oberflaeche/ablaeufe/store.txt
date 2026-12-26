@@ -53,17 +53,18 @@ warte Apps aktualisiert
 foto danach
 taste esc
 == 2.6a Kein Platz: vor dem Laden gefragt, freigegeben, eingebaut (dazu 2.6b)
-# In QEMU nur mit einer kleinen Platte: „voll“ schreibt sie wirklich voll, also auch die des Rechners darunter.
-# Am Gerät vorher „sh geraet-store.sh voll 20000“ laufen lassen, etwa neben dem Ablauf wlan (809 GiB: rund 25 Minuten); hier fehlt dann nur der Rest.
-root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; ! grep -q QEMU /proc/ultar/geraet || [ "$f" -lt 16000 ]
+# „voll“ belegt die Platte, ohne sie zu schreiben (Kern ab 26.12.2026). Wo der Kern das nicht kann, nur auf einer kleinen Platte.
+root! f=$(df -m /data | awk 'END {print $(NF-2)}'); echo "frei $f MiB"; [ "$f" -lt 16000 ] || { fallocate -l 4096 /data/platzprobe; r=$?; rm -f /data/platzprobe; [ $r = 0 ]; }
 root ulaunch uninstall sheet; true
 root? voll, .* OK :: sh /data/ultar/entwickler-heim/store/geraet-store.sh voll
 app store store://app/sheet
 warte KM Code Craft :: 40
 klick =Installieren
+# Der Katalog nennt nur die Größe des Pakets; gefragt wird trotzdem vor dem Laden und vor dem Kennwort (26.12.2026 am G1 noch danach).
 warte Nicht genug Platz :: 60
+fehlt Verwalter-Berechtigung
 da Temporäre Dateien
-da Nötig
+da Nötig: mindestens
 foto kein-platz
 lies
 klick =Platz freigeben und fortfahren

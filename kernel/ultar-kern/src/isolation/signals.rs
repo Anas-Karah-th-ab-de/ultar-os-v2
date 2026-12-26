@@ -96,8 +96,8 @@ pub fn verdict(ps: &[Box<Proc>], sender: usize, target: u64, sig: u64) -> Verdic
 
 /// `setpgid(pid, pgid)` of the thread at index `caller` (numbers in its pid namespace, 0 = itself):
 /// a process may move only itself or a child of its own, into a new group named after it or into a
-/// group that already has a living member the caller sees. All threads of the target move. Returns 0
-/// or the negative error number. Joining a group gives no power over its members: `kill(-group)`
+/// group of its session that already has a living member the caller sees (as on Linux). All threads of the target move.
+/// Returns 0 or the negative error number. Joining a group gives no power over its members: `kill(-group)`
 /// still asks [`verdict`] for every one of them.
 pub fn set_group(ps: &mut [Box<Proc>], caller: usize, pid: i64, pgid: i64) -> i64 {
     if pid < 0 || pgid < 0 {
@@ -126,7 +126,8 @@ pub fn set_group(ps: &mut [Box<Proc>], caller: usize, pid: i64, pgid: i64) -> i6
             None => return -EPERM,
         }
     };
-    let exists = ps.iter().any(|p| p.pid == p.tgid && p.pgid == group && alive(p) && ns.local(p.tgid).is_some());
+    let sid = t.g.sid;
+    let exists = ps.iter().any(|p| p.pid == p.tgid && p.pgid == group && p.g.sid == sid && alive(p) && ns.local(p.tgid).is_some());
     if group != target && !exists {
         return -EPERM;
     }
