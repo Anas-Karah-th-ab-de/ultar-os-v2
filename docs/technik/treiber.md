@@ -86,6 +86,17 @@ belegt sind sie nur mit Rechner-Tests.
 
 Ein Bildschirm geht nur aus, wenn der Treiber ihn wieder einschalten kann. Nicht gebaut ist HDMI über 340 MHz; 4K60 braucht DisplayPort.
 
+Auf Rechnern mit Core Ultra (Meteor und Arrow Lake, Grafik ab 12.70) zeigt BAR2 der Grafik den Speicher des Chips, nicht mehr das, was die Anzeige
+über ihre Tabelle (GGTT) liest. Einen neuen Bildpuffer im Arbeitsspeicher erreicht der Prozessor dort nicht. Der Treiber fragt das bei der Übernahme
+(`buffer::bar2_shows_ggtt`): Er schreibt eine Marke in seine leere Seite und liest sie über BAR2. Kommt sie nicht an, bietet er nur die laufende
+Auflösung mit ihren Bildraten an, und ein zweiter Bildschirm bleibt mit Grund im Protokoll aus. Wo ein Bild liegt, sagt deshalb die Tabelle ab der
+Adresse, von der die Ebene liest (`ggtt::behind`), nicht die Adresse des Prozessors; die falsche Rechnung ließ bis zum 26.12.2026 jede Kopie der
+Grafikeinheit zum Bildschirm scheitern (4.5a). Diese Kopie bleibt aus (`ULTAR_GPU_BLIT=1` schaltet sie ein), bis `geraet-treiber.sh 4.5a` am Gerät
+durchläuft.
+
+Der Tonbaustein der Anzeige verbirgt seine Stecker, bis der Treiber alle einschaltet (`digital.rs`, Verb 0x781, Bit 0; Bit 1 gilt nur DisplayPort 1.2).
+Beleg: Rechner-Tests für die Suche in der Tabelle und für die Stecker, 26.12.2026; die Frage an BAR2 und alles am Gerät ist offen (4.5a, 4.12).
+
 Ein Mikrofon läuft nur, solange jemand aufnimmt. Wiedergabe und Aufnahme einer Karte haben je einen Besitzer; AC'97 kann beides
 (QEMU, 25.12.2026).
 
@@ -217,6 +228,8 @@ Das Depot auf dem Installationsmedium baut `drivers/depot/build.sh`.
 | Neustart stiller Geräte, PCIe-Fehler und Steckkarten im Betrieb sind nur in QEMU belegt. Seit N-132 startet ein Rechner mit NVMe mit eingeschalteten Unterbrechungen durch; auch das lief am Gerät noch nicht | OFFEN-PLAN 3.20, 7.18 |
 | Neue USB-Geräte kommen eines nach dem anderen an die Reihe: Neben einem stummen wartet das nächste 6 bis 11 s, und so lange ist ein Prozessor belegt | – |
 | Unter voller Last setzte der Ton über USB in QEMU/KVM kurz aus (1 bis 40 ms) | – |
+| Auf Rechnern mit Core Ultra gehen keine andere Auflösung und kein zweiter Bildschirm, bis der Treiber eigene Bildpuffer an den Caches vorbei abbildet | – |
+| Dort kann der Zugriff auf Chipspeicher und Tabelle über die BARs den Rechner anhalten; Linux umgeht sie (c08c364102d0, Wa_22018444074), Ultar noch nicht. Beim Start nennt der Treiber, ob die Firmware den direkten Weg erlaubt | OFFEN-PLAN 4.13 |
 | Für USB4 fehlt ein Dock, für ältere Karten (RTL8168, SATA, SD) das Gerät | OFFEN-PLAN 4.10, 4.22 |
 
 ## Prüfen
