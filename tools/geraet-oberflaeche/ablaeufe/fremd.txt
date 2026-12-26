@@ -2,7 +2,7 @@
 # (Ein Befehl darf 600 s dauern: lange Einbauten warten in Stücken von 400 s, jede weitere Zeile endet sofort, wenn der Einbau fertig ist.)
 # Vorher das Bündel (linux.tar, android.tar, *.deb, *.msi, *.exe, *.apk, foreigninstall, geraet-*.sh) nach /data/ultar/entwickler-heim/geraet-fremd legen
 # (vmlege.ps1 <ziel> <ordner> geraet-fremd; 3,8 GB). Reihenfolge einhalten: Ein Bereich lässt sich nur tauschen, solange kein Programm darin steckt.
-# Nur das Dateifenster noch einmal: `vor 9.6d-vor 9.6d weg 9.6d-android-vor 9.6d-android weg`.
+# Nur das Dateifenster noch einmal: die Marken `vor 9.6d-android-vor 9.6d-android 9.6d-vor 9.6d weg` nennen (sie laufen in der Reihenfolge dieser Datei).
 == vor Anmelden, Bündel an seinen Platz, Skripte dieses Zweigs
 anmelden
 root! [ -d /data/geraet-fremd ] || mv /data/ultar/entwickler-heim/geraet-fremd /data/geraet-fremd; chown -R 0:0 /data/geraet-fremd; ls -la /data/geraet-fremd; df -m /data | tail -1
@@ -116,7 +116,7 @@ pause 2
 foto spielmenue
 root? GERAET-FREMD: ALLES OK :: ulaunch stop {app}; sleep 3; sh /data/geraet-fremd/geraet-fremd.sh {app}
 root ulaunch stop {app}; ulaunch uninstall {app}; rm -f /data/ultar/areas/downloads/org.happysanta.gd_29.apk
-==! 9.6d-android-vor Nur um 9.6d-android allein zu wiederholen (nach „weg“): Bereich mit der Android-Laufzeit
+==! 9.6d-android-vor Nur um 9.6d-android allein zu wiederholen (sonst tut es „2.23“): Bereich mit der Android-Laufzeit
 root rm -f /data/geraet-fremd/bereich.log; setsid sh /data/geraet-fremd/geraet-einbau.sh bereich /data/geraet-fremd/android.tar > /data/geraet-fremd/bereich.log 2>&1 < /dev/null &
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
 root for i in $(seq 200); do grep -q '^GERAET-EIN' /data/geraet-fremd/bereich.log && break; sleep 2; done
