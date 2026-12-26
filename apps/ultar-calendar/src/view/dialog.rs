@@ -10,14 +10,13 @@ use ultar_bus::messages::calendar::{Date, Entry, Occurrence};
 use ultar_i18n::{Arg, Translator};
 use ultar_ical::read::Found;
 use ultar_ical::{own_zone, DAY};
-use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, InfoBar, Label, List, ListItem, Scroll, Text, Tone,
+    Button, ButtonVariant, Card, Dialog, InfoBar, Label, List, ListItem, Scroll, Text, Tone,
 };
 
 /// Height of the list of a file's events, and how many it names.
@@ -333,30 +332,38 @@ impl CalendarApp {
         Ok(dialog)
     }
 
-    /// The events of a file with their next day, in a list that scrolls when it is long.
+    /// The events of a file with their next day (board *CalendarFile*), in a card that scrolls
+    /// when it is long. What repeats says so behind its time.
     fn file_events(&mut self, dialog: NodeId, found: &Found) -> Result<(), UiError> {
-        let long = found.events.len() > 4;
+        let shown = &found.events[..found.events.len().min(FILE_ROWS)];
+        if shown.is_empty() {
+            return Ok(());
+        }
+        let card = self.ui.add(dialog, Card::new())?;
         let list = List::new().name(Label::key("calendar.file.events"));
-        let list = if long {
+        let list = if shown.len() > 4 {
             let high = FILE_LIST.min(self.ui.size().h / 3.0);
             let sizing = Sizing::AUTO.with_height(high);
-            let scroll = self.ui.add_sized(dialog, Scroll::new(), sizing)?;
+            let scroll = self.ui.add_sized(card, Scroll::new(), sizing)?;
             self.ui.add(scroll, list)?
         } else {
-            self.ui.add(dialog, list)?
+            self.ui.add(card, list)?
         };
-        for e in found.events.iter().take(FILE_ROWS) {
+        for (i, e) in shown.iter().enumerate() {
             let when = ultar_ical::occurrences(e, e.date, 2, self.here);
             let date = when.first().map_or(e.date, |w| w.date);
             let start_minute = when.first().map_or(e.start_minute, |w| w.start_minute);
             let one = occurrence(e, date, start_minute);
-            let icon = if one.series {
-                IconId::Reload
-            } else {
-                IconId::Clock
-            };
-            let item = ListItem::new(Label::data(&e.title)).sublabel(Label::data(&self.span(&one)));
-            self.ui.add(list, item.icon(icon))?;
+            let mut when = self.span(&one);
+            if one.series {
+                when = format!("{when} · {}", self.repeats(e));
+            }
+            let item = ListItem::new(Label::data(&e.title)).sublabel(Label::data(&when));
+            let mut item = item.whole();
+            if i + 1 < shown.len() {
+                item = item.separator();
+            }
+            self.ui.add(list, item)?;
         }
         if found.events.len() > FILE_ROWS {
             let more = (found.events.len() - FILE_ROWS) as i64;
