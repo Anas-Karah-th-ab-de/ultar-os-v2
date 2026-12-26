@@ -42,14 +42,14 @@ warte Verbunden über :: 40
 foto verbunden
 root? ^nur \d+\.\d+\.\d+\.\d+ 51821 :: cat /sys/kernel/ultar/vpn
 root? TUNNEL: antwortet :: /data/geraet/vpnprobe ask 93.184.216.34:7
-# ohne Tunnel erreicht das Gerät diese Seite; durch ihn antwortet dort niemand auf TCP
-root? ^GESCHLOSSEN$ :: busybox wget -q -T 4 -O /dev/null http://1.1.1.1/ && echo OFFEN || echo GESCHLOSSEN
+# ohne Tunnel antwortet 1.1.1.1 (und schickt zu https weiter, das busybox nicht kann); durch ihn antwortet dort niemand auf TCP
+root? ^GESCHLOSSEN$ :: busybox wget -T 4 -O /dev/null http://1.1.1.1/ 2>&1 | grep -qE "timed out|unreachable" && echo GESCHLOSSEN || echo OFFEN
 == sturz Der Netzdienst, der den Tunnel führt, stürzt ab: die Sperre hält, danach trägt der Tunnel wieder
 root? ^(TUNNEL: gesperrt|TUNNEL: antwortet)$ :: for p in /proc/[0-9]*; do read -r n < $p/comm 2>/dev/null; [ "$n" = ultar-netd ] && kill -9 ${p#/proc/}; done; /data/geraet/vpnprobe ask 93.184.216.34:7
 root? ^nur \d+\.\d+\.\d+\.\d+ 51821 :: sleep 3; cat /sys/kernel/ultar/vpn
 root? TUNNEL: antwortet :: for i in $(seq 5); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
 == riss Die Gegenstelle fällt aus: nichts geht am Tunnel vorbei; kommt sie wieder, trägt er wieder
-root? ^STILL$ :: sh /data/geraet/vpnfern.sh aus; sleep 2; busybox wget -q -T 4 -O /dev/null http://1.1.1.1/ && echo OFFEN || echo STILL
+root? ^STILL$ :: sh /data/geraet/vpnfern.sh aus; sleep 2; busybox wget -T 4 -O /dev/null http://1.1.1.1/ 2>&1 | grep -qE "timed out|unreachable" && echo STILL || echo OFFEN
 merke ip address=(\d+\.\d+\.\d+\.\d+)/ :: grep -h ^address= /sys/class/net/eth*/ultar_ipv4
 root! sh /data/geraet/vpnfern.sh an {ip}
 root? TUNNEL: antwortet :: for i in $(seq 8); do o=$(/data/geraet/vpnprobe ask 93.184.216.34:7); [ "$o" = "TUNNEL: antwortet" ] && break; sleep 2; done; echo "$o"
@@ -60,7 +60,7 @@ warte Verbunden über :: 40
 klick =Entfernen @-85,0
 warte Alles geht durch den Tunnel :: 30
 root? ^aus$ :: head -1 /sys/kernel/ultar/vpn
-root? ^OFFEN$ :: for i in 1 2 3 4 5; do busybox wget -q -T 5 -O /dev/null http://1.1.1.1/ && echo OFFEN && break; sleep 1; done
+root? ^OFFEN$ :: busybox wget -T 5 -O /dev/null http://1.1.1.1/ 2>&1 | grep -qE "timed out|unreachable" && echo GESCHLOSSEN || echo OFFEN
 klick =Entfernen
 warte Tunnel entfernen? :: 20
 klick =Entfernen #-1

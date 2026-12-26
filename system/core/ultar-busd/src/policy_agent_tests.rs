@@ -248,7 +248,7 @@ fn only_the_app_builder_installs_what_this_device_made() {
 fn only_the_helper_calls_the_workshop() {
     let policy = policy();
     let helper = id("system.agentd");
-    let workshop = id("app.km-code-craft.codewerk");
+    let workshop = id("app.codewerk");
     assert!(policy.may_register(&workshop, "codewerk"));
     assert!(!policy.may_register(&helper, "codewerk"));
     assert!(policy.may_call(&helper, "codewerk", "act"));
@@ -256,7 +256,7 @@ fn only_the_helper_calls_the_workshop() {
         "app.some-other",
         "system.shell",
         "app.km-code-craft.appbuilder",
-        "app.km-code-craft.codewerk",
+        "app.codewerk",
     ] {
         assert!(!policy.may_call(&id(other), "codewerk", "act"), "{other}");
     }

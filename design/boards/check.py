@@ -26,7 +26,7 @@ class P(HTMLParser):
         self.colors = {v.lower() for v in T['theme'][theme.name].values()}
         self.focusables = []
         st = T['state']
-        self.overlays = {gen.rgba(c, st[k]) for c in self.colors for k in ('hover_overlay', 'pressed_overlay')}
+        self.overlays = {gen.rgba(c, st[k]) for c in self.colors for k in ('hover_overlay', 'pressed_overlay', 'selection_opacity')}
     def e(self, msg): self.err.append(msg)
     def style(self, tag, css):
         for decl in css.split(';'):

@@ -186,7 +186,8 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **VPN:** `ultar-vpnd` spricht WireGuard, auch mit IPv6 im Tunnel. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und
   das eigene Netz hinaus. Die Sperre bleibt, wenn der Dienst abstürzt, und gilt schon ab dem Einschalten: Der Kern liest vor dem ersten
   Paket die Firmware-Variable `UltarVpnSperre`. Nur „VPN aus“ oder das Löschen des Tunnels öffnet sie; einen Schalter „ohne Sperre“
-  gibt es nicht.
+  gibt es nicht. Ein Tunnel, der nicht starten konnte, steht deshalb weiter als eingeschaltet da, und die Einstellungen sagen, dass das
+  Gerät vom Internet getrennt ist (bis 26.12.2026 stand der Schalter auf „aus“, und niemand sah, warum nichts mehr ging).
 - **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
   Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 - **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur

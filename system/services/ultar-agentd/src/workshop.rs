@@ -8,6 +8,7 @@
 //! results as fit [`WORKSHOP_PROMPT`]: older results are left out whole, never cut in the middle,
 //! so a result's data markers always stay a pair.
 
+use crate::clock::Now;
 use crate::model::{self, Thinker};
 use crate::tools::{self, Limits};
 
@@ -45,10 +46,14 @@ pub struct Work {
 }
 
 impl Work {
-    /// The start of a request.
-    pub fn new(request: &str, limits: &Limits, steps: usize) -> Self {
+    /// The start of a request that came at `now` (`None`: the day and the time are not known).
+    pub fn new(request: &str, now: Option<Now>, limits: &Limits, steps: usize) -> Self {
         let tongue = crate::manual::language_name(request).map(spoken);
         let mut prompt = format!("The person asks: {request}");
+        // (behind the request: what a model keeps of the last one, the rules, stays as it was)
+        if let Some(now) = now {
+            prompt.push_str(&format!("\n(It is now {}.)", now.told()));
+        }
         if let Some(tongue) = tongue {
             prompt.push_str(&format!("\n(What you say to them is in {tongue}.)"));
         }
@@ -144,7 +149,7 @@ mod tests {
     #[test]
     fn the_workshop_has_its_own_tools_and_more_steps() {
         let limits = Limits::default();
-        let mut w = Work::new("make me an app", &limits, 6);
+        let mut w = Work::new("make me an app", None, &limits, 6);
         assert!(w.system.contains("- workshop(") && !w.system.contains("- code_write("));
         let told = w.open(&limits);
         assert!(told.contains("Done") && w.workshop && w.budget == WORKSHOP_STEPS);
@@ -162,7 +167,7 @@ mod tests {
             ("Wie laut ist es gerade?", "German (du, never Sie)"),
             ("how full is my disk?", "English"),
         ] {
-            let mut w = Work::new(request, &limits, 6);
+            let mut w = Work::new(request, None, &limits, 6);
             assert!(w
                 .prompt()
                 .starts_with(&format!("The person asks: {request}\n")));
@@ -175,9 +180,27 @@ mod tests {
             w.open(&limits);
             assert!(w.next_ask().contains(&told), "{request}");
         }
-        let w = Work::new("Bluetooth", &limits, 6);
+        let w = Work::new("Bluetooth", None, &limits, 6);
         assert_eq!(w.prompt(), "The person asks: Bluetooth");
         assert!(w.next_ask().contains("the result with {"));
+    }
+
+    /// The day and the time stand behind the request and before the language, and what a model has
+    /// read of the rules stays its beginning.
+    #[test]
+    fn every_ask_says_what_day_and_time_it_is() {
+        let limits = Limits::default();
+        let at = |unix| crate::clock::at(unix, "Europe/Berlin");
+        let ask = |unix| Work::new("Wann ist Neujahr?", at(unix), &limits, 6);
+        let w = ask(1_798_252_019);
+        assert_eq!(
+            w.prompt(),
+            "The person asks: Wann ist Neujahr?\n(It is now Saturday, 26 December 2026, 03:26, \
+             time zone Europe/Berlin (UTC+01:00).)\n(What you say to them is in German (du, never \
+             Sie).)"
+        );
+        let later = ask(1_798_252_019 + 60);
+        assert!(w.system == later.system && w.prompt() != later.prompt());
     }
 
     #[test]
@@ -186,7 +209,7 @@ mod tests {
             off: vec![ultar_bus::messages::agent::Area::Apps],
             ..Limits::default()
         };
-        let mut w = Work::new("x", &limits, 6);
+        let mut w = Work::new("x", None, &limits, 6);
         assert!(w.open(&limits).contains("NotAllowed") && !w.workshop);
     }
 
@@ -253,7 +276,7 @@ mod tests {
     #[test]
     fn old_results_go_whole_and_the_request_stays() {
         let limits = Limits::default();
-        let mut w = Work::new("build it", &limits, 6);
+        let mut w = Work::new("build it", None, &limits, 6);
         w.open(&limits);
         for n in 0..40 {
             w.add(&format!(

@@ -9,9 +9,10 @@ use common::*;
 use std::fs::File;
 use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
-use ultar_images::app::{Command, Shown};
+use ultar_images::app::{Command, ImagesApp, Shown};
 use ultar_images::place::ReadError;
 use ultar_ui::event::{Event, Key, PointerButton};
+use ultar_ui::widgets::Label;
 
 const HEAD: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32">"#;
 
@@ -21,6 +22,17 @@ fn endless() -> String {
     let filter = format!(r#"<filter id="f" x="-9" y="-9" width="99" height="99">{blur}</filter>"#);
     let one = r##"<g filter="url(#f)"><rect width="64" height="32" fill="red"/></g>"##;
     format!("{HEAD}{filter}{}</svg>", one.repeat(4000))
+}
+
+/// Which picture is being opened, and the ring turns (board ImagesOpening).
+fn says_what_it_waits_for(app: &mut ImagesApp, name: &str) {
+    let title = Label::key("images.loading");
+    let tree = app.ui.a11y_tree();
+    let waits = tree.iter().find(|n| n.name.as_ref() == Some(&title));
+    let waits = waits.expect("what it does");
+    assert!(waits.state.busy);
+    let said = [&waits.value, &waits.description].into_iter().flatten();
+    assert_eq!(said.collect::<Vec<_>>(), [&Label::name(name)]);
 }
 
 #[test]
@@ -66,6 +78,7 @@ fn drawings_are_painted_apart_and_endless_ones_end() {
     until(&mut app, "stop is offered", |app| {
         app.button(Command::Stop).is_some()
     });
+    says_what_it_waits_for(&mut app, "endless.svg");
     shot(&mut app, "images-abbrechen-en");
     key(&mut app, Key::Escape);
     assert_eq!(app.shown(), &Shown::Failed(ReadError::Stopped));

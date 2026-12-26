@@ -20,6 +20,8 @@ pub struct Scroll {
     pub(crate) offset: f32,
     /// Natural height of the content, known after layout.
     pub(crate) content: f32,
+    /// Whether its end is shown, for one that stays there ([`Self::from_end`]).
+    pub(crate) at_end: Option<bool>,
 }
 
 /// Thickness of the scrollbar thumb.
@@ -39,6 +41,7 @@ impl Scroll {
             name: None,
             offset: 0.0,
             content: 0.0,
+            at_end: None,
         }
     }
 
@@ -52,6 +55,18 @@ impl Scroll {
     pub fn name(mut self, name: Label) -> Scroll {
         self.name = Some(name);
         self
+    }
+
+    /// The same container for a conversation: it shows its end, also when it grows or gets less
+    /// room, until the person scrolls away from there – and again once they are back.
+    pub fn from_end(mut self) -> Scroll {
+        self.at_end = Some(true);
+        self
+    }
+
+    /// Whether the end of a conversation is shown (`None`: it is none, [`Self::from_end`]).
+    pub fn at_end(&self) -> Option<bool> {
+        self.at_end
     }
 
     /// The current scroll offset in points (0 = top).
@@ -76,6 +91,21 @@ impl Scroll {
         } else {
             offset.max(0.0).min(self.max_offset(viewport))
         }
+    }
+
+    /// Takes the offset it has after a layout that gives it a viewport of that height.
+    pub(crate) fn settle(&mut self, viewport: f32) {
+        self.offset = match self.at_end {
+            Some(true) => self.max_offset(viewport),
+            _ => self.clamp(self.offset, viewport),
+        };
+        self.note_end(viewport);
+    }
+
+    /// Notes whether the end is shown where it stands now.
+    pub(crate) fn note_end(&mut self, viewport: f32) {
+        let there = self.offset + 1.0 >= self.max_offset(viewport);
+        self.at_end = self.at_end.map(|_| there);
     }
 
     /// The strip at the end edge of the viewport that belongs to the scrollbar.
@@ -166,6 +196,32 @@ mod tests {
         assert_eq!(tall(f32::NAN).max_offset(400.0), 0.0);
         assert_eq!(tall(f32::INFINITY).max_offset(400.0), 0.0);
         assert_eq!(Scroll::default().offset(), 0.0);
+    }
+
+    #[test]
+    fn a_conversation_stays_at_its_end_until_somebody_scrolls_away() {
+        let settled = |s: &mut Scroll, viewport| {
+            s.settle(viewport);
+            (s.offset, s.at_end())
+        };
+        let mut s = tall(1000.0).from_end();
+        assert_eq!(settled(&mut s, 400.0), (600.0, Some(true)));
+        // it grew, then the keyboard on the screen took room
+        s.content = 1200.0;
+        assert_eq!(settled(&mut s, 400.0), (800.0, Some(true)));
+        assert_eq!(settled(&mut s, 250.0), (950.0, Some(true)));
+        s.offset = 300.0;
+        s.note_end(250.0);
+        s.content = 1300.0;
+        assert_eq!(settled(&mut s, 250.0), (300.0, Some(false)));
+        // so much room that its end is in sight again: it stays there from now on
+        assert_eq!(settled(&mut s, 1100.0), (200.0, Some(true)));
+        assert_eq!(settled(&mut s, 250.0), (1050.0, Some(true)));
+        let mut list = tall(1000.0);
+        list.offset = 600.0;
+        assert_eq!(settled(&mut list, 400.0), (600.0, None));
+        list.content = 1200.0;
+        assert_eq!(settled(&mut list, 400.0), (600.0, None));
     }
 
     #[test]

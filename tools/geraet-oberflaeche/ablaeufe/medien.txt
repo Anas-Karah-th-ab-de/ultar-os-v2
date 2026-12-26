@@ -1,4 +1,4 @@
-# Bilder, Medien, Büro, Drucken: 9.7a, 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
+# Bilder, Medien, Büro, Drucken: 5.17, 9.7a, 9.7c, 9.12, 9.14, 11.4, 11.20 (Handgriffe und Erwartetes: docs/technik/apps.md)
 == vor Anmelden, Prüfdateien hinlegen
 anmelden
 lege kern-test/geraet-medien.sh geraet-oberflaeche/proben medien
@@ -14,6 +14,29 @@ da 4 Zeilen erkannt
 da Alles kopieren
 foto text
 root? OK +9\.7a Text im Bild gelesen: 4 Zeilen :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+== 5.17 Text auf dem Bild auswählen: eine Zeile antippen, über zwei Zeilen ziehen, „Kopieren“, im Texteditor einfügen
+root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf text
+warte Rechnung Nr :: 20
+klick Rechnung Nr
+taste t
+warte Zeilen erkannt :: 25
+klick Vielen Dank
+warte =Kopiert :: 5
+ziehe Rechnung Nr => Datum :: 900
+warte Wörter markiert :: 5
+foto markiert
+goldklick Wörter markiert
+pause 1
+neu
+app editor
+warte Texteditor :: 25
+taste strg+a
+taste strg+v
+warte 4711 :: 10
+fehlt Vielen Dank
+foto eingefuegt
+taste strg+a
+taste entf
 == 9.7c Film mit Ton und Untertiteln
 root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf film
 warte Untertitel als Bild :: 8

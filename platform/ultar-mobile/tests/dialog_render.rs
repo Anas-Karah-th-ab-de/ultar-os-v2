@@ -327,10 +327,12 @@ fn the_offer_has_accept_above_decline_and_long_titles_are_cut() {
     let accept = ui.rect(built.node(DialogClick::Accept).unwrap()).unwrap();
     let decline = ui.rect(built.node(DialogClick::Safe).unwrap()).unwrap();
     assert!(accept.y + accept.h <= decline.y, "Accept above Decline");
+    // without the marks that keep each part in its own direction
+    let marks = ['\u{2068}', '\u{2069}'];
     let shown: Vec<String> = ui
         .a11y_tree()
         .iter()
-        .map(|n| n.describe(ui.translator()))
+        .map(|n| n.describe(ui.translator()).replace(marks, ""))
         .collect();
     assert!(shown.iter().any(|t| t.contains(&"x".repeat(96))));
     assert!(

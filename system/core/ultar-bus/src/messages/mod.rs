@@ -95,7 +95,7 @@
 //! | `sysdialog.print` | call | – | `ultar-sysdialog`, asked by the print service |
 //! | `office.tools` / `describe` / `read` / `change` | calls | – | the office suite's service for the helper (`ultar-office-agent` in the cell of the app `office-suite`, see [`office`]) |
 //! | `appbuilder.check_project` / `build_package` / `install_package` / `app_templates` / `app_start` / `app_change` / `app_show` | calls | – | the App-Builder's service for the helper (`ultar-appbuilder-agent` in the cell of the app `km-code-craft.appbuilder`, see [`appbuilder`]) |
-//! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `km-code-craft.codewerk`, see [`codewerk`]) |
+//! | `codewerk.act` | call | – | the Code-Werkstatt's service for the helper: programming an app in Rust and rebuilding a Windows program (`ultar-codewerk-agent` in the cell of the app `codewerk`, see [`codewerk`]) |
 //! | `update.progress` | topic | yes | update service (`ultar-updated`, see [`update`]) |
 //! | `camera.prepare` | call | – | camera service for apps from other systems (`ultar-camerad`) |
 //! | `net.state` | topic | yes | network service (`ultar-netd`) |

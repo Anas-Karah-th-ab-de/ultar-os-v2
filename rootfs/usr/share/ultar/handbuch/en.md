@@ -359,7 +359,7 @@ Pictures shows a photo together with the other pictures of its folder. Next and 
 - Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
 - Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
 - As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
-- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
+- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line. Dragging selects words, across lines too, a long press selects one; "Copy" takes them. Beside the text dragging moves the picture. "Copy all" takes the whole text, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
 - Print: Ctrl+P.
 
 Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
@@ -385,7 +385,7 @@ The camera shows the live picture and has tabs for photo, video, document and co
 - Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
 - Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF. Their text is read on the way and lies invisibly in it, so that you can search the PDF. If you do not want to wait, choose "Save without the text".
-- Take over text: in the "Document" tab "Read text" reads the sheet the camera shows. A tap copies one line, "Copy all" all of them; nothing is stored.
+- Take over text: in the "Document" tab "Read text" stops the picture and outlines every line where it stands. A tap copies one line. Dragging selects words, across lines too, a long press selects one; "Copy" takes them. "Copy all" takes the whole text, "As table" rows and columns. "Close" (Esc) shows the live picture again; nothing is stored.
 - Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 

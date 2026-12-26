@@ -3,7 +3,7 @@
 use super::{Node, NodeId, PaintStep, Ui};
 use crate::geom::Size;
 use crate::layout::{distribute, Axis, CrossAlign, Flex, Length, LogicalRect, Slot};
-use crate::widgets::{EmptyState, InfoBar, ListItem, MeasureCx, Widget};
+use crate::widgets::{error_height, EmptyState, InfoBar, ListItem, MeasureCx, Widget};
 
 #[path = "stack.rs"]
 mod stack;
@@ -38,7 +38,10 @@ fn measure(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f32) -
             let inner = measure_flex(nodes, cx, id, &flex, (avail - edges[0] - edges[1]).max(0.0));
             Size::new(inner.w + edges[0] + edges[1], inner.h + edges[2] + edges[3])
         }
-        None => measure_leaf(nodes, cx, id, avail),
+        None => {
+            let size = measure_leaf(nodes, cx, id, avail);
+            with_error_line(&nodes[..], cx, id, avail, size)
+        }
     };
     if matches!(nodes[i].widget, Widget::HeaderBar(_)) {
         size.h = crate::widgets::HeaderBar::height(size.h);
@@ -60,6 +63,41 @@ fn measure(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f32) -
     }
     nodes[i].measured = Some((avail, size));
     size
+}
+
+/// Whether the parent of `id` makes it as wide as the `avail` it is measured for: a column that
+/// stretches its children, a row in which it grows, or a width of its own.
+fn gets_all(nodes: &[Node], id: NodeId) -> bool {
+    let node = &nodes[id.index()];
+    if matches!(node.sizing.width, Length::Points(_)) {
+        return true;
+    }
+    let flex = node.parent.and_then(|p| nodes[p.index()].widget.flex());
+    flex.is_some_and(|f| match f.axis {
+        Axis::Block => !f.stack && f.cross == CrossAlign::Stretch,
+        Axis::Inline => !f.stack && !f.wrap && node.sizing.grow > 0,
+    })
+}
+
+/// `size` of a field with the line below it that says what is wrong, as high as that line is at
+/// the width the field gets (not at the width it would like to have).
+fn with_error_line(
+    nodes: &[Node],
+    cx: &mut MeasureCx<'_>,
+    id: NodeId,
+    avail: f32,
+    size: Size,
+) -> Size {
+    let node = &nodes[id.index()];
+    let field = matches!(
+        node.widget,
+        Widget::TextField(_) | Widget::Select(_) | Widget::Slider(_) | Widget::Checkbox(_)
+    );
+    let Some(error) = node.error.as_ref().filter(|_| field) else {
+        return size;
+    };
+    let width = if gets_all(nodes, id) { avail } else { size.w };
+    Size::new(size.w, size.h + error_height(cx, error, width))
 }
 
 fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f32) -> Size {
@@ -96,15 +134,15 @@ fn measure_leaf(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, avail: f
         Widget::Brick(w) => w.measure(cx),
         Widget::DayGrid(w) => w.measure(cx, avail),
         Widget::Switch(w) => w.measure(cx),
-        Widget::Select(w) => w.measure(cx, avail, error),
-        Widget::Slider(w) => w.measure(cx, avail, error),
-        Widget::TextField(w) => w.measure(cx, avail, error),
+        Widget::Select(w) => w.measure(cx, avail, error.is_some()),
+        Widget::Slider(w) => w.measure(cx, avail),
+        Widget::TextField(w) => w.measure(cx, avail),
         Widget::Row(w) => w.measure(cx, avail, control),
         Widget::Badge(w) => w.measure(cx, avail),
         Widget::Progress(w) => w.measure(cx, avail),
         Widget::Graph(w) => w.measure(cx, avail),
         Widget::Rings(w) => w.measure(avail),
-        Widget::Checkbox(w) => w.measure(cx, avail, error, control),
+        Widget::Checkbox(w) => w.measure(cx, avail, control),
         Widget::RadioGroup(_) => Size::default(),
         Widget::Tabs(_) => Size::default(),
         Widget::QrCode(w) => w.measure(),
@@ -233,7 +271,7 @@ fn arrange(nodes: &mut [Node], cx: &mut MeasureCx<'_>, id: NodeId, frame: Logica
         let mut content = frame;
         if let Widget::Scroll(scroll) = &mut nodes[id.index()].widget {
             // The children keep their natural height; the viewport shows a part of it.
-            scroll.offset = scroll.clamp(scroll.offset, frame.height);
+            scroll.settle(frame.height);
             content.height = scroll.content.max(frame.height);
         }
         let e = border_box(&nodes[id.index()].widget);

@@ -64,7 +64,7 @@ fn an_ordinary_step_is_allowed_or_denied_without_a_password() {
             "Texte aus anderen",
             "Erlauben",
         ),
-        (Lang::Ar, "editor", "نصوصًا من مصدر آخر", "السماح"),
+        (Lang::Ar, "editor", "نصوصًا من مصدر آخر", "سماح"),
     ] {
         let (targets, names, deny_first) = seen("consent", &ask(), Target::Deny, lang);
         assert_eq!(targets, [Target::Deny, Target::AllowOnce], "{lang}");
@@ -77,6 +77,15 @@ fn an_ordinary_step_is_allowed_or_denied_without_a_password() {
             says(action) && says(why) && says(allow),
             "{lang}: {names:?}"
         );
+        // who asks stands alone, and that a yes is for this step only (board SysHelperConsent)
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        for key in [
+            "desk.helper.title",
+            "dialog.consent.once",
+            "dialog.consent.allow",
+        ] {
+            assert!(names.contains(&tr.t(key).into_owned()), "{lang}: {key}");
+        }
         assert!(!names.iter().any(|n| n.contains("agent.")), "{names:?}");
     }
 }

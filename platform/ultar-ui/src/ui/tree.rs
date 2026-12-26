@@ -337,8 +337,9 @@ impl Ui {
     }
 
     /// Shows or hides the loading state (buttons, icon buttons, switches, selects, check
-    /// boxes, list items, sliders, text fields). A loading widget keeps focus but cannot be
-    /// activated; a loading text field (a value being checked) can still be typed into.
+    /// boxes, list items, sliders, text fields, empty states). A loading widget keeps focus but
+    /// cannot be activated; a loading text field (a value being checked) can still be typed into;
+    /// a loading empty state shows the ring in place of its icon.
     /// Radio groups and tabs have no loading state (DESKTOP-SPEC §3 names the exception).
     pub fn set_loading(&mut self, id: NodeId, loading: bool) -> Result<(), UiError> {
         let node = self.node_mut(id)?;

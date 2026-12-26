@@ -98,6 +98,14 @@ impl Label {
         Label::data(&plain_name(name))
     }
 
+    /// Values side by side ("App · size · place"): each keeps its own direction, and they follow
+    /// one another as the interface runs. As one value the first letter of the first would decide
+    /// the order of them all: a Latin name at the front turned an Arabic line around.
+    pub fn line(parts: &[String]) -> Label {
+        let parts = parts.iter().filter(|p| !p.is_empty());
+        Label::Data(parts.map(|p| isolate(p)).collect::<Vec<_>>().join(" · "))
+    }
+
     /// A shortcut named like the keys of the person's keyboard: `Ctrl+S` reads "Strg+S" in
     /// German, as in the manual. `combo` is written as in the code.
     pub fn shortcut(tr: &Translator, combo: &str) -> Label {
@@ -166,6 +174,11 @@ mod tests {
             "\u{2068}Dell 24\u{2069}"
         );
         assert_eq!(Label::data("").resolve(&tr), "");
+        let parts = ["Doc", "", "48.0 KB", "هنا"].map(str::to_owned);
+        assert_eq!(
+            Label::line(&parts).resolve(&tr),
+            "\u{2068}Doc\u{2069} · \u{2068}48.0 KB\u{2069} · \u{2068}هنا\u{2069}"
+        );
         assert_eq!(Label::data("x").key_name(), None);
         // a name that hides something shows it, alone and within a text
         let strange = "60\u{202E}zH\u{200B}\u{7}";

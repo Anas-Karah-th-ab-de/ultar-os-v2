@@ -1,6 +1,7 @@
 use super::*;
 use crate::canvas::PixelFormat;
 use crate::tokens::{ColorRole, TypeSize, DARK};
+use crate::widgets::Label;
 
 const SIZE: f32 = TypeSize::S17.points();
 
@@ -144,6 +145,18 @@ fn isolated_numbers_keep_ltr_order_inside_arabic() {
             "{shown:?}"
         );
     }
+}
+
+/// "App · size · place" in Arabic: the app stands first (at the right) also when its name is Latin.
+#[test]
+fn the_parts_of_a_line_follow_one_another_as_the_interface_runs() {
+    let mut e = engine();
+    let parts = ["Doc", "48.0 KB", "هنا"].map(str::to_owned);
+    let Label::Data(line) = Label::line(&parts) else {
+        panic!("a line is data");
+    };
+    let shown = visual(&e.layout(&line, &ar(), None));
+    assert!(shown.ends_with("48.0 KB · Doc"), "{shown:?}");
 }
 
 #[test]

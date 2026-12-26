@@ -82,7 +82,7 @@ fn the_button_beside_the_search_opens_the_page_only_where_there_is_a_helper() {
 }
 
 #[test]
-fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
+fn asking_shows_the_steps_the_waiting_and_the_answer_from_the_top_down() {
     let mut m = phone();
     m.go(Screen::Helper);
     let mut a = app(Lang::En, ThemeKind::Dark, m);
@@ -117,13 +117,13 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
         .answered("How full is the battery?", Some(answer)));
     a.rebuild().unwrap();
     shows(&mut a, &["It is 87 % full."], "**");
-    // typed with the keyboard, sent with Enter; the newest request stands first
+    // typed with the keyboard, sent with Enter; the newest request stands last
     typed(&mut a, "mute");
     assert_eq!(a.model.status.helper.query, "mute");
     let sent = press(&mut a, Key::Enter);
     assert_eq!(sent, vec![Effect::AskHelper("mute".into())]);
     let shown = said(&mut a);
-    assert!(shown.find("mute") < shown.find("How full is"), "{shown}");
+    assert!(shown.find("How full is") < shown.find("mute"), "{shown}");
     // stopping ends the waiting here and the work of the helper there
     assert_eq!(tap(&mut a, &Click::HelperStop), vec![Effect::StopHelper]);
     shows(&mut a, &["What was already done stays done"], "**");
@@ -135,6 +135,54 @@ fn asking_shows_the_steps_the_waiting_and_the_answer_newest_first() {
         "too late"
     );
     dump(&mut a, "helper-talk-en-dark");
+}
+
+/// Board CompactHelper: the conversation from the top down, the field below it at the lower edge.
+/// A long one shows its end, and with the keyboard on the screen – the page is lower then – both
+/// the last answer and the field stay in sight. A setting is told in words, not by its key.
+#[test]
+fn the_field_stands_below_the_conversation_and_both_stay_in_sight() {
+    let mut m = phone();
+    for n in 1..=9 {
+        let asked = format!("request {n}");
+        m.status.helper.typed(&asked);
+        m.status.helper.send();
+        let light = Step {
+            detail: "appearance.theme · light".into(),
+            ..Step::new("setting_set", StepOutcome::Done, Area::Settings)
+        };
+        let answer = Answer {
+            text: says(&format!("answer {n}")),
+            steps: vec![light],
+            ..Answer::default()
+        };
+        assert!(m.status.helper.answered(&asked, Some(answer)));
+    }
+    m.go(Screen::Helper);
+    let mut a = app(Lang::En, ThemeKind::Dark, m);
+    let parts = ["request 9", "Set Theme to “Light”"];
+    shows(&mut a, &parts, "appearance.theme");
+    dump(&mut a, "helper-long-en-dark");
+    let mut whole = a.ui().size();
+    for keyboard in [0.0, 300.0] {
+        whole.h -= keyboard;
+        a.ui().set_size(whole).unwrap();
+        a.ui().layout();
+        let field = a.built().ask.unwrap();
+        let field = a.ui().rect(field).unwrap();
+        assert!(field.bottom() <= whole.h, "{keyboard}: {field:?}");
+        let tr = a.ui().translator().clone();
+        let tree = a.ui().a11y_tree();
+        let at = |words: &str| {
+            let node = tree.iter().find(|n| n.describe(&tr).contains(words));
+            node.map(|n| n.rect).unwrap()
+        };
+        let last = at("answer 9");
+        assert!(last.bottom() <= field.y && last.y > 0.0, "{keyboard}: {last:?}");
+        assert!(at("answer 8").bottom() <= last.y, "from the top down");
+        assert!(at("request 1").y < 0.0, "long gone by");
+    }
+    dump(&mut a, "helper-long-keyboard-en-dark");
 }
 
 #[test]
@@ -158,7 +206,7 @@ fn a_proposal_is_a_notice_at_home_and_is_answered_once() {
         a.built().node(&Click::HelperProposal(7, true)).is_none(),
         "gone"
     );
-    // on its page it stands under the field, and in the quiet only there
+    // on its page it stands above the field, and in the quiet only there
     m.quick.set(Toggle::Dnd, true);
     let a = app(Lang::En, ThemeKind::Light, m.clone());
     assert!(a.built().node(&Click::HelperProposal(7, false)).is_none());

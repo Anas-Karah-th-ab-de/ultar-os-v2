@@ -341,7 +341,10 @@ app.settings.account.unavailable = The account service is not available
 app.settings.account.offline = Offline
 app.settings.account.offline.sub = The last known state is shown; nothing is lost.
 app.settings.account.failed = Sign-in failed
-app.settings.account.failed.sub = {reason}. {n} attempts left.
+app.settings.account.failed.sub = { $n ->
+    [one] { $reason }. 1 attempt left.
+   *[other] { $reason }. { $n } attempts left.
+}
 app.settings.account.no_server = No account server yet
 app.settings.account.locked = The account is locked for now
 app.settings.account.locked.sub = { $n ->
@@ -653,9 +656,16 @@ app.settings.helper.done = Done
 app.settings.helper.failed = Failed
 app.settings.helper.refused = Not allowed
 app.settings.helper.unconfirmed = Not confirmed
-app.settings.helper.ago.minutes = {n} min ago · {what}
-app.settings.helper.ago.hours = {n} h ago · {what}
-app.settings.helper.ago.days = {n} d ago · {what}
+app.settings.helper.line = { $ago } · { $what }
+app.settings.helper.ago.minutes = { $n ->
+    [0] just now
+   *[other] { $n } min ago
+}
+app.settings.helper.ago.hours = { $n } h ago
+app.settings.helper.ago.days = { $n ->
+    [one] 1 day ago
+   *[other] { $n } days ago
+}
 app.settings.helper.area.help = Help
 app.settings.helper.area.apps = Apps
 app.settings.helper.area.sound = Sound
@@ -1217,7 +1227,10 @@ app.settings.models.error.gone = The pack is no longer there.
 # Assistant › Routines (board HelperFlows, OFFEN-PLAN 5.10)
 app.settings.flows.title = Routines
 app.settings.flows.sub = What you ask for again and again, the assistant keeps as a routine. Dangerous steps ask at every run.
-app.settings.flows.count = { $n } routines
+app.settings.flows.count = { $n ->
+    [one] 1 routine
+   *[other] { $n } routines
+}
 app.settings.flows.open_page = Open routines
 app.settings.flows.back = Back to the assistant
 app.settings.flows.page = Assistant routines
@@ -1282,7 +1295,13 @@ app.settings.memory.sub = The assistant keeps nothing on its own. Everything her
 app.settings.memory.sub.short = The assistant keeps nothing on its own.
 app.settings.memory.back = Back to Assistant
 app.settings.memory.open = Notes and tasks
-app.settings.memory.counts = { $notes } notes · { $tasks } tasks
+app.settings.memory.counts = { $notes ->
+    [one] 1 note
+   *[other] { $notes } notes
+} · { $tasks ->
+    [one] 1 task
+   *[other] { $tasks } tasks
+}
 app.settings.memory.notes = Notes
 app.settings.memory.notes.sub = Kept because you said "remember …"
 app.settings.memory.notes.none = No notes.
@@ -1604,6 +1623,8 @@ app.settings.net.vpn.off = Off
 app.settings.net.vpn.connecting = “{name}” is connecting
 app.settings.net.vpn.up = Connected through “{name}”
 app.settings.net.vpn.failed = “{name}” could not start
+app.settings.net.vpn.shut = This device is cut off from the internet
+app.settings.net.vpn.shut.text = While this tunnel is switched on and not up, nothing goes around it. Switch it off to use the internet without it.
 app.settings.net.vpn.all = Everything goes through the tunnel · {server}
 app.settings.net.vpn.some = Only the other network goes through the tunnel · {server}
 app.settings.net.vpn.switch = Switch the tunnel “{name}” on

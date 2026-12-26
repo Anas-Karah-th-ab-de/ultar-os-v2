@@ -36,6 +36,7 @@ pub(super) fn describe_widget(widget: &Widget) -> Option<(Role, Option<Label>, O
         Widget::Icon(w) => (Role::Image, Some(w.name.clone()?), None),
         Widget::Card(c) if c.tone == CardTone::Danger => (Role::Alert, None, None),
         Widget::Card(_) => (Role::Group, None, None),
+        Widget::Text(w) if w.live => (Role::Status, named(&w.label), None),
         Widget::Text(w) => (Role::Text, named(&w.label), None),
         Widget::Row(w) => (Role::Row, named(&w.label), w.sublabel.clone()),
         Widget::Button(w) if matches!(w.variant, ButtonVariant::Tab(_)) => {

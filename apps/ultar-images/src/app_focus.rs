@@ -13,6 +13,8 @@ use ultar_ui::ui::NodeId;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     Command(Command),
+    /// The picture, while its text can be picked.
+    Picture,
     Cut(CutCommand),
     Ratios,
     Show(ShowCommand),
@@ -38,6 +40,7 @@ impl ImagesApp {
     fn node_at(&self, spot: Spot) -> Option<NodeId> {
         match spot {
             Spot::Command(c) => self.button(c),
+            Spot::Picture => self.picture,
             Spot::Cut(c) => self.cut_button(c),
             Spot::Ratios => self.cut_ratios(),
             Spot::Show(c) => self.show_button(c),
@@ -54,7 +57,7 @@ impl ImagesApp {
             .chain(CUT.map(Spot::Cut))
             .chain(SHOW.map(Spot::Show))
             .chain(ANSWERS.map(Spot::Answer))
-            .chain([Spot::Ratios, Spot::Times]);
+            .chain([Spot::Picture, Spot::Ratios, Spot::Times]);
         let mut all = all.filter(|s| self.node_at(*s) == Some(node));
         all.next()
     }

@@ -89,7 +89,7 @@ pub(super) fn login(ui: &mut Ui, dialog: NodeId, v: &LoginView) -> Result<LoginF
     };
     let field = TextField::password(Label::key("web.vault.password")).labelled();
     let password = ui.add(dialog, field.max_len(MAX_FIELD).text(v.password))?;
-    let make = ui.add(dialog, quiet("web.vault.make"))?;
+    let make = ui.add(dialog, Button::new(Label::key("web.vault.make")))?;
     if v.made {
         ui.add(dialog, small(Label::key("web.vault.made")))?;
     }
@@ -119,7 +119,12 @@ pub(super) fn new(
     };
     let master = ui.add(dialog, field("web.vault.master"))?;
     let again = ui.add(dialog, field("web.vault.again"))?;
-    error_bar(ui, dialog, error)?;
+    // what is wrong with a field is said below it (board BrowserVaultNew)
+    match error {
+        Some(key @ "web.vault.err.short") => ui.set_error(master, Some(Label::key(key)))?,
+        Some(key @ "web.vault.err.differ") => ui.set_error(again, Some(Label::key(key)))?,
+        other => error_bar(ui, dialog, other)?,
+    }
     let (cancel, create) = buttons(ui, dialog, "web.vault.create")?;
     Ok(NewForm {
         master,

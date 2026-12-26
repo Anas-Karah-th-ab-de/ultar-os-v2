@@ -7,8 +7,8 @@
 //! * Video: the button writes the camera's pictures into a video file until it is pressed again.
 //! * Document: the sheet found in the picture is outlined, its corners can be dragged; the
 //!   button straightens and cleans the page and adds it to the document, "Save as PDF" writes
-//!   all pages into one file, with their words as text nobody sees. "Read text" offers what
-//!   stands on the sheet to be copied (`app_text.rs`).
+//!   all pages into one file, with their words as text nobody sees. "Read text" keeps the picture
+//!   and offers what stands on the sheet to be marked and copied there (`app_still.rs`).
 //! * Code: a QR or bar code held into the picture is read (`app_code.rs`): a web address opens
 //!   after a question, a Wi-Fi network and a pairing go to Settings, a text can be copied.
 //! * With more than one camera a button turns to the next.
@@ -449,7 +449,9 @@ impl CameraApp {
 
     /// Paints the newest picture (and the outline of the sheet) into the picture area.
     pub(crate) fn redraw(&mut self) -> Result<(), UiError> {
-        let (Some(node), Some(area)) = (self.nodes.picture, self.area()) else {
+        // (a still picture is drawn when something about it changes)
+        let live = self.nodes.picture.filter(|_| !self.doc.sheet.open());
+        let (Some(node), Some(area)) = (live, self.area()) else {
             return Ok(());
         };
         let Some(frame) = self.live.frame.as_ref() else {
