@@ -19,6 +19,7 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   taste strg+s           Taste oder Kombination           text <zeichen>            pause <s>
                          (`taste` nennt Tasten nach US-Lage: Strg+Z ist auf einer deutschen Tastatur `strg+y`)
   foto <name>            Bildschirmfoto                   da <text> / fehlt <text>  Urteil ohne Abbruch
+                         (`da a | b`: eines von beiden, etwa wenn der Satz an verschiedenen Stellen umbrechen kann)
   wenn <text> :: <schritt>   den Schritt nur, wenn der Text jetzt da ist (etwa einen Schalter, der noch aus ist)
   gilt <a> = <b> :: <schritt>   den Schritt nur, wenn beides gleich ist, etwa ein {name} aus `merke`
   lege <was …> <ordner>  Dateien oder Ordner aus tools/ (dort beginnt der Weg) nach /data/ultar/entwickler-heim/<ordner>
@@ -37,6 +38,13 @@ Zwei Geräte in einem Lauf: GUI_ZIEL2, GUI_PORT2, GUI_KENNWORT2 nennen das zweit
   fertig [s]             ebenso weiter warten, nachdem das System gefragt hat      bild <text>   ins Blatt tippen und mit dem Bildschirm senden
   rand                   der Bildschirmrand leuchtete golden, solange er arbeitete, und jetzt nicht mehr
   gold x0 y0 x1 y1       in diesem Ausschnitt (Anteile 0..1) steht ein gefüllter goldener Knopf oder die Figur des Helfers
+  wartegold x0 y0 x1 y1 [s]   bis dort einer steht (15 s); ohne Texterkennung, also schnell genug für eine Karte, die nach vier Sekunden geht
+  goldklick <text>       auf den gefüllten goldenen Knopf in der Zeile dieses Textes klicken (seine Schrift liest die Texterkennung nicht sicher): Text und
+                         Knopf stammen aus demselben Bild; `goldzeile <text>` urteilt nur, ob dort einer steht
+  blaettere <text>       im Fenster vorn nach unten rollen, bis der Text da ist
+  zusagen [s] [n]        solange der Helfer arbeitet (höchstens s Sekunden), jede Frage des Systems festhalten (Foto) und zusagen: mit Kennwort, wo eines
+                         verlangt ist, sonst „Erlauben“; mehr als n Fragen (12) sind ein Fehler
+  unterschreibe <ordner> die Modellpakete unter diesem Ordner des Geräts mit einem Wegwerfschlüssel unterschreiben; er steht danach in <ordner>/keys
   helfer? <regex>        seine Schritte seit der letzten Frage (Protokoll: `tool=… outcome=…`) und danach seine Antwort (Verlauf: `antwort <schlüssel>
                          <worte>`) müssen passen, je Zeile; `helfer! <regex>` dürfen nicht passen
   neu                    alle Apps beenden, Startmenü zu"""
@@ -234,6 +242,44 @@ def golden(png):   # die gefüllten Knöpfe und ob der rechte Rand leuchtet
     b = Image.open(io.BytesIO(png)).convert("RGB"); r, _, bl = b.getpixel((b.width - 3, b.height // 2)); GR[:] = b.size
     return list(knoepfe(b, 2)), r - bl > 40
 def steht(zl, *worte): return any(suche(w, zl) for w in worte)
+def im_ausschnitt(kn, x0, y0, x1, y1): return any(x0 * GR[0] < (a + c) / 2 < x1 * GR[0] and y0 * GR[1] < (b + d) / 2 < y1 * GR[1] for a, b, c, d in kn)
+def wartegold(x0, y0, x1, y1, s=15.0):
+    t = time.time()
+    while not im_ausschnitt(golden(foto(None))[0], x0, y0, x1, y1):
+        if time.time() - t > s: raise Fehler(f"kein goldener Knopf nach {s:.0f} s")
+        time.sleep(0.2)
+    return time.time() - t
+def goldknopf(phrase, s=15, klicken=True):   # der gefüllte goldene Knopf auf der Höhe dieses Textes, der nächste zuerst
+    t = time.time()
+    while True:
+        png = foto(None); kn = golden(png)[0]
+        nah = sorted((abs((a + c) / 2 - f[0]), a, b, c, d) for f in suche(phrase, tesseract_zeilen(png)) for a, b, c, d in kn if b - 8 <= f[1] <= d + 8)
+        if nah:
+            _, a, b, c, d = nah[0]
+            if klicken: stelle((a + c) / 2 / GR[0], (b + d) / 2 / GR[1])
+            return (a + c) // 2, (b + d) // 2
+        if time.time() - t > s:
+            if klicken: raise Fehler(f"kein goldener Knopf in der Zeile „{phrase}“")
+            return None
+        time.sleep(0.5)
+def blaettere(phrase):
+    for v in range(40):
+        if suche(phrase, tesseract_zeilen(foto(None))): return v
+        bef("rollen 0.6 0.6 6"); time.sleep(0.5)
+    raise Fehler(f"„{phrase}“ kam beim Rollen nicht")
+def unterschreibe(ordner):   # der private Teil bleibt auf diesem Rechner und ist danach weg; Form: ultar-modelpack, sign.rs
+    import base64, hashlib
+    with tempfile.TemporaryDirectory() as t:
+        ssl = lambda *a: subprocess.run(["openssl", *a], check=True, capture_output=True).stdout
+        ssl("genpkey", "-algorithm", "ed25519", "-out", f"{t}/k"); pub = ssl("pkey", "-in", f"{t}/k", "-pubout", "-outform", "DER")[-32:]
+        c, n = f"mkdir -p {ordner}/keys && echo {pub.hex()} > {ordner}/keys/probe.ed25519", 0
+        for z in root(f"find {ordner} -name '*.modelpack.toml' -exec sha256sum {{}} +")[1].splitlines():
+            h, datei = z.split(None, 1); n += 1
+            with open(f"{t}/m", "w") as f: f.write(f"ultar-modelpack-v1\n{h}\n")
+            name = base64.b64encode(ssl("pkeyutl", "-sign", "-rawin", "-inkey", f"{t}/k", "-in", f"{t}/m")).decode()
+            c += f" && printf '%s\\n%s' {hashlib.sha256(pub).hexdigest()[:16]} {name} > {shlex.quote(datei)}.sig"
+        if not n or root(c)[0]: raise Fehler("nichts zu unterschreiben" if not n else "Unterschrift nicht abgelegt")
+    return n
 BLATT, FRAGT = ("Was ist auf dem Bildschirm", "Erst nach deiner Erlaubnis", "Inkognito"), ("Das System fragt dich", "=Erlauben", "=Bestätigen")
 def fertig(s=900, nach=0):   # „Senden“ ist erst wieder golden, wenn die Antwort ganz da ist; ein Systemdialog schließt das Blatt, Super+H zeigt es wieder
     t = time.time(); RAND.clear()
@@ -247,6 +293,16 @@ def fertig(s=900, nach=0):   # „Senden“ ist erst wieder golden, wenn die Ant
             return time.time() - t   # (die Antwort steht im Verlauf: gleich nach dem Senden ist der Knopf noch einen Augenblick golden)
         time.sleep(1)
     raise Fehler(f"der Helfer ist nach {s} s nicht fertig")
+def zusagen(ab, r):
+    s, _, n = r.partition(" "); ende = time.time() + float(s or 900); gefragt = 0
+    while True:
+        fertig(max(1, ende - time.time()), 20 if gefragt else 0)
+        png = foto(f"{ab}-zusage{gefragt + 1}"); zl = tesseract_zeilen(png)
+        if not steht(zl, *FRAGT): return gefragt
+        gefragt += 1; sag(f"   gefragt {gefragt}: " + " / ".join(z[4] for z in zl if len(z[4]) > 12)[:300])
+        if gefragt > int(n or 12): raise Fehler(f"mehr als {n or 12} Fragen")
+        if steht(zl, "=Bestätigen"): kennwort()
+        else: klick("=Erlauben")
 def frage(r, taste="enter"):
     t, _, s = r.partition(" :: "); FRAGE[:] = [t, verlauf()[1].get("at", 0)]
     root("date +%s000 > /tmp/frage-seit")
@@ -330,20 +386,27 @@ def lauf(datei, marken):
             elif w == "pause": time.sleep(float(r))
             elif w == "foto": foto(f"{ab}-{r}"); sag(f"   foto {ab}-{r}")
             elif w in ("da", "fehlt"):
-                f = funde(r); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
+                f = next((g for g in map(funde, r.split(" | ")) if g), []); gut = bool(f) == (w == "da"); sag(f"   {'ok' if gut else 'FEHLER'} {w}: {r}" + (f" ({f[0][2][:70]})" if f else ""))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("frage", "bild"): sag(f"   {w} {r} -> {frage(r, 'enter' if w == 'frage' else 'super+shift+h'):.0f} s")
             elif w == "fertig": sag(f"   fertig nach {fertig(r or 900, 20):.0f} s")
             elif w in ("rand", "gold"):
                 if w == "rand": time.sleep(1.5)
-                kn, hell = golden(foto(None)); u = [float(x) for x in r.split()]
-                gut = any(RAND) and not hell if w == "rand" else any(u[0] * GR[0] < (a + c) / 2 < u[2] * GR[0] and u[1] * GR[1] < (b + d) / 2 < u[3] * GR[1] for a, b, c, d in kn)
+                kn, hell = golden(foto(None))
+                gut = any(RAND) and not hell if w == "rand" else im_ausschnitt(kn, *(float(x) for x in r.split()))
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}" + (f" (leuchtete auf {sum(RAND)} von {len(RAND)} Bildern, jetzt: {hell})" if w == "rand" else f" {kn}"))
                 if not gut: erg[ab] = "FEHLER"
             elif w in ("helfer?", "helfer!"):
                 o = schritte().strip(); gut = bool(re.search(r, o, re.M)) == (w == "helfer?")
                 sag(f"   {'ok' if gut else 'FEHLER'} {w} {r}\n" + "\n".join("      " + l[:400] for l in o.splitlines()[-12:] if l.strip()))
                 if not gut: erg[ab] = "FEHLER"
+            elif w in ("goldklick", "goldzeile"):
+                o = goldknopf(r, klicken=w == "goldklick"); sag(f"   {'FEHLER' if o is None else 'ok' if w == 'goldzeile' else ''} {w} {r} {o or ''}")
+                if o is None: erg[ab] = "FEHLER"
+            elif w == "wartegold": sag(f"   wartegold {r}: nach {wartegold(*(float(x) for x in r.split())):.1f} s")
+            elif w == "blaettere": sag(f"   blaettere {r}: nach {blaettere(r)} Schritten")
+            elif w == "zusagen": sag(f"   zusagen: {zusagen(ab, r)} Fragen, fertig")
+            elif w == "unterschreibe": sag(f"   unterschreibe {r}: {unterschreibe(r)} Pakete")
             elif w == "lies": sag("\n".join("      " + l[4] for l in (tesseract_zeilen(foto(None)) if r == "bild" else zeilen())))
             elif w == "neu": neu()
             elif w in ("esp", "esp?"):

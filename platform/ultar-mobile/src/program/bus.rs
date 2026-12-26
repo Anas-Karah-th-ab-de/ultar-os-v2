@@ -388,7 +388,10 @@ impl Link {
             }
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into()), token),
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None, token),
-            Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
+            Effect::ModelInstall(id) => {
+                let lang = self.look.lang().map_or("en", |lang| lang.code());
+                super::bus_topics::install_model(c, id, lang)
+            }
             Effect::AskHelper(text) => self.ask(text),
             e @ (Effect::StopHelper | Effect::AnswerProposal(..)) => {
                 super::bus_helper::run(c, e);

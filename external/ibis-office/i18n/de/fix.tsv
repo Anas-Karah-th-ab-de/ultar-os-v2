@@ -14,14 +14,14 @@ fix.goto-special.text	Text
 fix.goto-special.logicals	Wahrheitswerte
 fix.goto-special.errors	Fehler
 fix.goto-special.go-special	Inhalte auswählen
-fix.text-columns.enter-break-positions-character	Geben Sie die Trennpositionen als Zeichenanzahl von 1 oder mehr ein, durch Kommas getrennt (z. B. 3, 8).
-fix.text-columns.enter-break-positions-e-g	Geben Sie die Trennpositionen ein (z. B. 3, 8).
-fix.text-columns.select-least-one-delimiter	Wählen Sie mindestens ein Trennzeichen aus.
+fix.text-columns.enter-break-positions-character	Gib die Trennpositionen als Zeichenanzahl von 1 oder mehr ein, durch Kommas getrennt (z. B. 3, 8).
+fix.text-columns.enter-break-positions-e-g	Gib die Trennpositionen ein (z. B. 3, 8).
+fix.text-columns.select-least-one-delimiter	Wähle mindestens ein Trennzeichen aus.
 fix.text-columns.other-1-character	Andere (1 Zeichen)
 fix.text-columns.only-one-column-can-converted	Es kann nur eine Spalte auf einmal konvertiert werden.
-fix.text-columns.enter-destination-cell-e-g	Geben Sie die Zielzelle ein (z. B. B1).
+fix.text-columns.enter-destination-cell-e-g	Gib die Zielzelle ein (z. B. B1).
 fix.text-columns.there-no-data-split	Es sind keine Daten zum Teilen vorhanden.
-fix.text-columns.there-already-data-here-replace	Hier sind bereits Daten vorhanden. Klicken Sie erneut auf „Teilen“, um sie zu ersetzen.
+fix.text-columns.there-already-data-here-replace	Hier sind bereits Daten vorhanden. Klicke erneut auf „Teilen“, um sie zu ersetzen.
 fix.text-columns.delimiters	Trennzeichen
 fix.text-columns.fixed-width	Feste Breite
 fix.text-columns.break-positions-characters-start	Trennpositionen (Zeichen ab Anfang)
@@ -54,7 +54,7 @@ text-columns.format	Datenformat der Spalte: {format}
 goto-special.done	{count} Zellen ausgewählt.
 edit.refused	Das ist nicht möglich ({error}).
 flash-fill.done	Blitzvorschau: {count} Zellen ausgefüllt.
-fix.misc.flash-fill-couldn-t-recognize	Die Blitzvorschau konnte kein Muster erkennen. Geben Sie ein Beispiel in der Spalte ein, und versuchen Sie es erneut.
+fix.misc.flash-fill-couldn-t-recognize	Die Blitzvorschau konnte kein Muster erkennen. Gib ein Beispiel in der Spalte ein, und versuche es erneut.
 fix.validation.any-value	Beliebiger Wert
 fix.validation.whole-number	Ganze Zahl
 fix.validation.decimal	Dezimal
@@ -81,15 +81,15 @@ fix.validation.show-input-message-when-cell	Eingabemeldung anzeigen, wenn die Ze
 fix.validation.show-error-alert-after-invalid	Fehlermeldung anzeigen, nachdem ungültige Daten eingegeben wurden
 fix.validation.value-range-formula-list-comma	Wert, Bereich oder Formel (eine Liste: durch Kommas getrennt)
 fix.validation.second-value-between	Zweiter Wert (für „zwischen“)
-fix.validation.enter-source	Geben Sie die Quelle ein.
-fix.validation.enter-formula	Geben Sie eine Formel ein.
+fix.validation.enter-source	Gib die Quelle ein.
+fix.validation.enter-formula	Gib eine Formel ein.
 fix.validation.validation-rule-set	Die Überprüfungsregel wurde festgelegt.
 fix.validation.validation-rules-cleared	Die Überprüfungsregeln wurden gelöscht.
 xlsx.protect-sheet	Blatt schützen…
 xlsx.unprotect-sheet	Blattschutz aufheben…
 xlsx.lock-cells	Zelle sperren
 xlsx.hide-formulas	Formeln ausblenden
-fix.protection.cell-chart-you-re-trying	Die Zelle oder das Diagramm, die bzw. das Sie ändern möchten, befindet sich auf einem geschützten Blatt. Heben Sie den Blattschutz auf, um eine Änderung vorzunehmen. Möglicherweise werden Sie aufgefordert, ein Kennwort einzugeben.
+fix.protection.cell-chart-you-re-trying	Die Zelle oder das Diagramm, die bzw. das du ändern möchtest, befindet sich auf einem geschützten Blatt. Hebe den Blattschutz auf, um eine Änderung vorzunehmen. Möglicherweise wirst du aufgefordert, ein Kennwort einzugeben.
 fix.protection.select-locked-cells	Gesperrte Zellen auswählen
 fix.protection.select-unlocked-cells	Nicht gesperrte Zellen auswählen
 fix.protection.format-cells	Zellen formatieren
@@ -124,11 +124,11 @@ fix.series.month	Monat
 fix.series.year	Jahr
 fix.series.step-value	Schrittwert
 fix.series.stop-value	Endwert
-fix.series.enter-step-value	Geben Sie einen Schrittwert ein.
-fix.series.enter-number-date-stop-value	Geben Sie eine Zahl oder ein Datum als Endwert ein.
-fix.series.enter-stop-value-fill-one	Geben Sie einen Endwert ein, um ab einer Zelle auszufüllen.
-fix.series.enter-number-date-first-cell	Geben Sie in der ersten Zelle eine Zahl oder ein Datum ein.
-page-setup.bad	Geben Sie für {field} eine Zahl ab 0 (mm) ein.
+fix.series.enter-step-value	Gib einen Schrittwert ein.
+fix.series.enter-number-date-stop-value	Gib eine Zahl oder ein Datum als Endwert ein.
+fix.series.enter-stop-value-fill-one	Gib einen Endwert ein, um ab einer Zelle auszufüllen.
+fix.series.enter-number-date-first-cell	Gib in der ersten Zelle eine Zahl oder ein Datum ein.
+page-setup.bad	Gib für {field} eine Zahl ab 0 (mm) ein.
 fix.help-panels.left-inside	Links (innen)
 fix.help-panels.right-outside	Rechts (außen)
 fix.help-panels.gutter	Bundsteg
@@ -151,7 +151,7 @@ fix.help-panels.numbering	Nummerierung
 fix.help-panels.continuous	Fortlaufend
 fix.help-panels.restart-each-section	In jedem Abschnitt neu beginnen
 fix.help-panels.restart-each-page	Auf jeder Seite neu beginnen
-fix.help-panels.enter-whole-number-1-more	Geben Sie für „Beginnen bei“ eine ganze Zahl ab 1 ein.
+fix.help-panels.enter-whole-number-1-more	Gib für „Beginnen bei“ eine ganze Zahl ab 1 ein.
 fix.help-panels.footnote-endnote-settings-changed	Die Einstellungen für Fußnoten und Endnoten wurden geändert.
 docx.list.format	Zahlenformat
 docx.list.suffix	Nummer folgt auf
@@ -183,7 +183,7 @@ fix.style-new.style-based	Formatvorlage basiert auf
 fix.style-new.style-following-paragraph	Formatvorlage für nächsten Absatz
 fix.style-new.change-base	Basis ändern
 fix.style-new.style-name-based	Formatvorlage „{name}“ basiert auf
-fix.style-new.enter-name-style	Geben Sie einen Namen für die Formatvorlage ein.
+fix.style-new.enter-name-style	Gib einen Namen für die Formatvorlage ein.
 fix.style-new.style-name-already-exists	Eine Formatvorlage mit diesem Namen ist bereits vorhanden.
 fix.style-new.there-no-style-named-name	Es gibt keine Formatvorlage mit dem Namen „{name}“.
 fix.misc.style-name-created	Die Formatvorlage „{name}“ wurde erstellt.
@@ -194,7 +194,7 @@ docx.cstyle.clear	Zeichenformatvorlage löschen
 app.settings	Einstellungen…
 fix.right-tabs.chart-editor	Diagrammeditor
 fix.right-tabs.format	Format
-fix.file-actions.opened-preview-press-p-print	In der Vorschau geöffnet. Drücken Sie ⌘P zum Drucken.
+fix.file-actions.opened-preview-press-p-print	In der Vorschau geöffnet. Drücke ⌘P zum Drucken.
 app.file.print	Drucken…
 fix.symbols.punctuation-symbols	Satzzeichen und Symbole
 fix.symbols.mathematical-operators	Mathematische Operatoren
@@ -212,7 +212,7 @@ fix.picture-panel.flip-horizontal	Horizontal kippen
 fix.picture-panel.flip-vertical	Vertikal kippen
 fix.picture-panel.crop	Zuschneiden
 fix.picture-panel.apply-crop	Zuschnitt anwenden
-fix.picture-panel.enter-crop-number-0-up	Geben Sie den Zuschnitt als Zahl von 0 bis unter 100 (%) ein.
+fix.picture-panel.enter-crop-number-0-up	Gib den Zuschnitt als Zahl von 0 bis unter 100 (%) ein.
 fix.picture-panel.top-plus-bottom-left-plus	Oben plus unten sowie links plus rechts müssen jeweils unter 100 % liegen.
 fix.toolbar.don-t-add-space-between	Keinen Abstand zwischen Absätzen derselben Formatvorlage einfügen
 fix.toolbar.none-0-pt	Keiner (0 pt)
@@ -244,8 +244,8 @@ fix.chart-edit.split-series	Datenreihe teilen nach
 fix.chart-edit.percent	%
 fix.chart-edit.split-position-value	Teilungsposition / Wert
 fix.chart-edit.second-plot-size	Größe des zweiten Diagramms
-fix.chart-edit.enter-number-split-position-value	Geben Sie eine Zahl für die Teilungsposition / den Wert ein.
-fix.chart-edit.enter-integer-between-5-200	Geben Sie eine ganze Zahl zwischen 5 und 200 für die Größe des zweiten Diagramms ein.
+fix.chart-edit.enter-number-split-position-value	Gib eine Zahl für die Teilungsposition / den Wert ein.
+fix.chart-edit.enter-integer-between-5-200	Gib eine ganze Zahl zwischen 5 und 200 für die Größe des zweiten Diagramms ein.
 pptx.insert-chart.stock-hlc	Kurs (Hoch-Tief-Schluss)
 pptx.insert-chart.stock-ohlc	Kurs (Eröffnung-Hoch-Tief-Schluss)
 pptx.insert-chart.stock-vhlc	Kurs (Volumen-Hoch-Tief-Schluss)
@@ -276,7 +276,7 @@ fix.arrange-windows.cascade	Überlappend
 fix.arrange-windows.windows-active-workbook	Fenster der aktiven Arbeitsmappe
 xlsx.new-window	Neues Fenster
 fix.misc.new-window	Neues Fenster
-fix.editor.do-you-want-save-changes	Möchten Sie die Änderungen speichern?
+fix.editor.do-you-want-save-changes	Möchtest du die Änderungen speichern?
 fix.editor.don-t-save	Nicht speichern
 xlsx.sync-scrolling	Synchrones Scrollen
 xlsx.reset-window-position	Fensterposition zurücksetzen
@@ -311,11 +311,11 @@ xlsx.autorecover.disable-workbook-label	AutoWiederherstellen nur für diese Arbe
 xlsx.autorecover.save-now-btn	AutoWiederherstellen-Daten jetzt speichern
 xlsx.autorecover.save-btn	Einstellungen speichern
 xlsx.autorecover.saved-msg	Einstellungen gespeichert.
-xlsx.autorecover.error-interval	Geben Sie ein Intervall zwischen 1 und 120 Minuten an.
+xlsx.autorecover.error-interval	Gib ein Intervall zwischen 1 und 120 Minuten an.
 xlsx.autorecover.error-path	Zielordner konnte nicht erstellt werden
 xlsx.autorecover.now-done	AutoWiederherstellen-Momentaufnahme gespeichert
 xlsx.autorecover.now-failed	AutoWiederherstellen-Momentaufnahme konnte nicht gespeichert werden
-xlsx.autorecover.banner-text	[AutoWiederherstellen] Diese Arbeitsmappe wurde nach einem unerwarteten Schließen wiederhergestellt. Speichern Sie sie, um Ihre Änderungen zu behalten.
+xlsx.autorecover.banner-text	[AutoWiederherstellen] Diese Arbeitsmappe wurde nach einem unerwarteten Schließen wiederhergestellt. Speichere sie, um deine Änderungen zu behalten.
 xlsx.autorecover.save-as	Speichern unter
 xlsx.autorecover.discard	Verwerfen
 xlsx.autorecover.wasm-save-unsupported	AutoWiederherstellen-Momentaufnahmen werden in der Browserversion nicht unterstützt
@@ -336,7 +336,7 @@ xlsx.recover.wasm-unsupported	Das Wiederherstellen nicht gespeicherter Arbeitsma
 xlsx.backup-save-settings	Sicherungs- und Speichereinstellungen…
 xlsx.backupsave.panel-title	Sicherungs- & Speichereinstellungen
 xlsx.backupsave.section-default-loc	Standardspeicherort
-xlsx.backupsave.default-loc-desc	Geben Sie den Standardordner zum Speichern neuer Arbeitsmappen an.
+xlsx.backupsave.default-loc-desc	Gib den Standardordner zum Speichern neuer Arbeitsmappen an.
 xlsx.backupsave.reset-default-loc	Auf Standard zurücksetzen
 xlsx.backupsave.section-backup	Sicherungskopie erstellen
 xlsx.backupsave.always-backup-label	Beim Speichern immer Sicherungskopie erstellen
@@ -357,7 +357,7 @@ xlsx.backupsave.saved-msg	Einstellungen gespeichert.
 xlsx.backupsave.wasm-unsupported	Sicherungseinstellungen werden in der Browserversion nicht unterstützt
 xlsx.backupsave.backup-now-done	Sicherung erstellt
 xlsx.backupsave.backup-now-failed	Sicherung konnte nicht erstellt werden
-xlsx.backupsave.need-save-first	Die Arbeitsmappe ist noch nicht gespeichert. Bitte speichern Sie die Arbeitsmappe zuerst.
+xlsx.backupsave.need-save-first	Die Arbeitsmappe ist noch nicht gespeichert. Bitte speichere die Arbeitsmappe zuerst.
 xlsx.backupsave.save-settings-btn	Einstellungen speichern
 xlsx.open-and-repair	Beschädigte Arbeitsmappe reparieren…
 xlsx.repair.title	Beschädigte Arbeitsmappe reparieren
@@ -379,9 +379,9 @@ xlsx.repair.error-not-found	Die angegebene Datei wurde nicht gefunden.
 xlsx.repair.error-read	Datei konnte nicht gelesen werden
 xlsx.repair.error-failed	Arbeitsmappe konnte nicht repariert werden
 xlsx.repair.success-msg	Arbeitsmappe erfolgreich repariert.
-xlsx.repair.banner-default	[Repariert] Diese Arbeitsmappe wurde nach einer Beschädigung repariert. Bitte überprüfen Sie das Ergebnis und speichern Sie sie als neue Datei.
+xlsx.repair.banner-default	[Repariert] Diese Arbeitsmappe wurde nach einer Beschädigung repariert. Bitte überprüfe das Ergebnis und speichere sie als neue Datei.
 xlsx.repair.banner-tag	Repariert
-xlsx.repair.banner-advice	Bitte überprüfen Sie das Ergebnis und speichern Sie es als neue Datei.
+xlsx.repair.banner-advice	Bitte überprüfe das Ergebnis und speichere es als neue Datei.
 xlsx.repair.show-report-btn	Bericht anzeigen
 xlsx.repair.banner-close	Ausblenden
 xlsx.insert.wordart	WordArt
@@ -428,7 +428,7 @@ fix.chart-template.no-saved-templates-found	Keine gespeicherten Vorlagen gefunde
 fix.chart-template.apply-file	Aus Datei anwenden…
 fix.chart-template.select-chart-template	Diagrammvorlage auswählen
 fix.chart-template.invalid-template-name	Ungültiger Vorlagenname.
-fix.chart-template.please-select-template-apply	Bitte wählen Sie eine Vorlage zum Anwenden aus.
+fix.chart-template.please-select-template-apply	Bitte wähle eine Vorlage zum Anwenden aus.
 fix.chart-edit.surface-type	Oberflächentyp
 fix.chart-edit.3-d-surface	3D-Oberfläche
 fix.chart-edit.3-d-wireframe	3D-Gitternetz
@@ -455,14 +455,14 @@ fix.font-name.ms-gothic	MS Gothic
 fix.font-name.biz-udp-mincho	BIZ UDPMincho
 fix.font-name.biz-udp-gothic	BIZ UDPGothic
 help.update-log	Aktualisierungsprotokoll anzeigen
-fix.update.found	Eine neue Version von ibisOffice ist verfügbar. Möchten Sie aktualisieren?
-fix.update.found.detail	Version {version} (Sie haben {current}). ibisOffice wird beendet und zum Aktualisieren erneut geöffnet.
+fix.update.found	Eine neue Version von ibisOffice ist verfügbar. Möchtest du aktualisieren?
+fix.update.found.detail	Version {version} (du hast {current}). ibisOffice wird beendet und zum Aktualisieren erneut geöffnet.
 fix.update.yes	Ja
 fix.update.open-site	Downloadseite öffnen
 fix.update.no	Nein
 fix.update.failed	ibisOffice konnte nicht aktualisiert werden.
-fix.update.failed.detail	Bitte laden Sie es erneut von der Downloadseite herunter und installieren Sie es: {url}
-fix.update.translocated.detail	Verschieben Sie ibisOffice.app in den Ordner „Programme“ und öffnen Sie es erneut, dann kann es sich automatisch aktualisieren.
+fix.update.failed.detail	Bitte lade es erneut von der Downloadseite herunter und installiere es: {url}
+fix.update.translocated.detail	Verschiebe ibisOffice.app in den Ordner „Programme“ und öffne es erneut, dann kann es sich automatisch aktualisieren.
 fix.update.setting	Beim Start nach Updates suchen
 fix.update.setting.note	Wenn eine neuere Version vorhanden ist, lädt ibisOffice sie herunter und fragt, ob aktualisiert werden soll.
 fix.update.log-path	Aktualisierungsprotokoll: {log}
@@ -471,15 +471,15 @@ fix.formula-bar.collapse	Bearbeitungsleiste reduzieren
 xlsx.chart-type	Diagrammtyp
 fix.validation.continue	Fortfahren?
 fix.validation.cancel	Abbrechen
-fix.move.overwrite	Möchten Sie den Inhalt der Zielzellen ersetzen?
+fix.move.overwrite	Möchtest du den Inhalt der Zielzellen ersetzen?
 fix.move.ok	OK
 fix.menu.search-placeholder	Suchen
 fix.menu.not-found	Nicht gefunden
 help.check-update	Nach Updates suchen
 fix.update.latest	ibisOffice ist auf dem neuesten Stand.
-fix.update.latest.detail	Sie verwenden Version {current}.
+fix.update.latest.detail	Du verwendest Version {current}.
 fix.update.check-failed	Die Suche nach Updates war nicht möglich.
-fix.update.check-failed.detail	Stellen Sie sicher, dass Sie mit dem Internet verbunden sind, und versuchen Sie es erneut.
+fix.update.check-failed.detail	Stelle sicher, dass du mit dem Internet verbunden bist, und versuche es erneut.
 access.file.new	n
 access.file.open	o
 access.file.recent	r
@@ -540,8 +540,8 @@ access.tools.dictionary	d
 access.tools.accessibility	a
 fix.update.user-files	Dieser Ordner enthält {count} Datei(en), die nicht zu ibisOffice gehören. Das Update löscht sie nicht. Zur Sicherheit empfehlen wir, sie in einen anderen Ordner zu verschieben.
 fix.update.manual	Eine neue Version {version} ist verfügbar.
-fix.update.flatpak.detail	Laden Sie von der Downloadseite die .flatpak-Datei für Ihr System (x86_64 oder aarch64) herunter und installieren Sie sie mit diesem Befehl erneut: {command}
-fix.update.source.detail	Aktualisieren Sie den Quellcode und erstellen Sie ihn erneut. Downloadseite: {url}
+fix.update.flatpak.detail	Lade von der Downloadseite die .flatpak-Datei für dein System (x86_64 oder aarch64) herunter und installiere sie mit diesem Befehl erneut: {command}
+fix.update.source.detail	Aktualisiere den Quellcode und erstelle ihn erneut. Downloadseite: {url}
 fix.update.copy-command	Befehl kopieren
 menu.group.wrap-text	Textumbruch
 help.register-desktop	Zur App-Liste hinzufügen
@@ -551,16 +551,16 @@ pptx.print-panel.paper-own	Eigene Foliengröße
 pptx.print-panel.fit-paper	Seiten an Papier anpassen
 docx.show-form-fill	Formulareingabe…
 docx.form-fill.title	Formulareingabe
-docx.form-fill.empty	Dieses Dokument enthält keine Eingabefelder. Setzen Sie den Cursor in ein Nur-Text-Inhaltssteuerelement und geben Sie unten eine Feld-ID ein; sein Feld erscheint dann hier.
+docx.form-fill.empty	Dieses Dokument enthält keine Eingabefelder. Setze den Cursor in ein Nur-Text-Inhaltssteuerelement und gib unten eine Feld-ID ein; sein Feld erscheint dann hier.
 docx.form-fill.count	Eingabefelder: {count}
 docx.form-fill.define	Feldeinrichtung
 docx.form-fill.define-hint	Weist dem Nur-Text-Steuerelement am Cursor eine Feld-ID zu (Buchstaben, Ziffern, . _ -). Steuerelemente mit derselben ID werden gemeinsam ausgefüllt.
 docx.form-fill.tag	Steuerelement am Cursor zu einem Feld machen
 docx.form-fill.tagged	Das Steuerelement ist jetzt ein Eingabefeld.
-docx.form-fill.bad-id	Verwenden Sie in einer Feld-ID nur Buchstaben, Ziffern, . _ -
+docx.form-fill.bad-id	Verwende in einer Feld-ID nur Buchstaben, Ziffern, . _ -
 docx.form-fill.not-in-control	Der Cursor befindet sich nicht in einem Nur-Text-Inhaltssteuerelement.
 docx.form-fill.form-id	Formular-ID des zu schreibenden Datensatzes
-docx.form-fill.bad-form-id	Verwenden Sie in der Formular-ID nur Buchstaben, Ziffern, . _ -
+docx.form-fill.bad-form-id	Verwende in der Formular-ID nur Buchstaben, Ziffern, . _ -
 docx.form-fill.export-csv	Als CSV schreiben
 docx.form-fill.export-json	Als JSON schreiben
 docx.form-fill.exported	Geschrieben
@@ -571,12 +571,12 @@ docx.form-fill.csv-native-only	Das Lesen einer CSV ist im Browser noch nicht ver
 docx.form-fill.prev	Vorherige Zeile
 docx.form-fill.next	Nächste Zeile
 docx.form-fill.write-documents	Ausgefüllte Dokumente schreiben
-docx.form-fill.write-needs-file	Speichern Sie zuerst das Formular; seine Datei ist die Vorlage der Dokumente.
-docx.form-fill.write-needs-csv	Lesen Sie zuerst eine CSV; jede Zeile erzeugt ein Dokument.
+docx.form-fill.write-needs-file	Speichere zuerst das Formular; seine Datei ist die Vorlage der Dokumente.
+docx.form-fill.write-needs-csv	Lies zuerst eine CSV; jede Zeile erzeugt ein Dokument.
 docx.form-fill.write-definition	Formulardefinition auswählen (JSON oder YAML)
 docx.form-fill.write-done	{count} Dokumente (record-1.docx ...) in den Ordner geschrieben.
 docx.form-fill.load-definition	Formulardefinition lesen
 docx.form-fill.definition-loaded	Definition von {count} Feldern gelesen (type, maxChars, format).
 docx.form-fill.too-long	{chars} Zeichen; das Limit ist {max}.
-docx.form-fill.not-number	Geben Sie eine Zahl ein (Ziffern und ein Dezimalpunkt, keine Kommas oder Einheiten).
-docx.form-fill.export-refused	Nicht geschrieben: Korrigieren Sie zuerst diese Felder: {fields}
+docx.form-fill.not-number	Gib eine Zahl ein (Ziffern und ein Dezimalpunkt, keine Kommas oder Einheiten).
+docx.form-fill.export-refused	Nicht geschrieben: Korrigiere zuerst diese Felder: {fields}

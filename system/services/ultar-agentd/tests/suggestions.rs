@@ -214,6 +214,26 @@ fn it_is_off_until_the_person_wants_it_and_off_again_deletes_the_counters() {
     assert!(wait_until(WAIT, || !b.counters.exists()));
 }
 
+/// Off forgets the pause of an hour between two cards as well: on again, what is a habit by then
+/// is proposed at the next look (so the check on the device sees its card twice on one day).
+#[test]
+fn switched_off_and_on_again_it_starts_anew() {
+    let b = bench("suggest-again", true, Some(&habit("files")));
+    b.lock(false);
+    let first = b.card().expect("a card").id;
+    let no = SuggestionAnswer {
+        id: first,
+        yes: false,
+    };
+    assert!(b.call(&no).taken);
+    b.set(SUGGEST_KEY, false);
+    assert!(wait_until(WAIT, || !b.counters.exists()));
+    std::fs::write(&b.counters, habit("files")).unwrap();
+    b.set(SUGGEST_KEY, true);
+    let second = b.card().expect("a second card on the same day").id;
+    assert!(second > first);
+}
+
 /// Another person comes in front (OFFEN-PLAN 1.6): the card goes, and what the first one often
 /// asks for is neither proposed to them nor counted with theirs.
 #[test]

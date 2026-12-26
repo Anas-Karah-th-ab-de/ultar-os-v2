@@ -30,7 +30,7 @@ use ultar_settings::service::mesh::BusMesh;
 use ultar_settings::service::Ports;
 use ultar_settings::state::SubPage;
 use ultar_settings::update::pages::of_uri;
-use ultar_settings::{App, AppError};
+use ultar_settings::{portrait, App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -269,6 +269,11 @@ fn turn(
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that makes a user's picture, without rights
+    if portrait::HELPER.is_helper() {
+        return portrait::serve();
+    }
+    portrait::HELPER.here();
     let uri = std::env::var("ULTAR_OPEN_URI").ok();
     match parse(uri.as_deref(), std::env::args().skip(1)).and_then(run) {
         Ok(()) => ExitCode::SUCCESS,

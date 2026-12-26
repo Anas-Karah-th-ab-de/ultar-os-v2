@@ -1,9 +1,9 @@
 //! # ultar-apart – hostile input read in a process apart
 //!
-//! Some files ask for more work than anybody waits for (a drawing with a thousand blurs), and
-//! some readers are best kept away from everything the app may do (pictures inside a film). A
-//! thread can neither be stopped nor be kept apart. So the app starts **its own program** once
-//! more as a helper ([`Helper::start`]), hands it bytes and gets bytes back ([`Helper::ask`]):
+//! Some files ask for more work than anybody waits for (a drawing with a thousand blurs), some
+//! break their reader, and in the shipped programs nothing catches that. A thread can neither be
+//! stopped nor be kept apart. So the app (or a service) starts **its own program** once more as a
+//! helper ([`Helper::start`]), hands it bytes and gets bytes back ([`Helper::ask`]):
 //!
 //! * The helper gives up its rights before it reads a byte ([`serve`]): no new privileges, no
 //!   right of the Ultar kernel, the system call filter (and no program is started), a bounded
@@ -15,7 +15,8 @@
 //!   ended at once. It also ends itself – when the app is gone, and when a question takes
 //!   longer than it may, whoever still waits for it.
 //! * A photo has a hundred megabytes of pixels: file and pixels lie in memory both share, and
-//!   each file gets a helper of its own ([`Readers`]).
+//!   each file gets a helper of its own ([`Readers`]). Small ones that come one after the other
+//!   go to one helper that stays ([`Warm`]).
 //!
 //! Wire, both ways: a length (four bytes, the lowest first) and so many bytes.
 
@@ -25,12 +26,17 @@
 
 mod helper;
 mod once;
+pub mod picture;
 mod serve;
+#[cfg(feature = "testkit")]
+pub mod testkit;
+mod warm;
 
 pub use helper::{Helper, Lost};
 pub use once::{serve_once, Reader, Readers, Rooms};
 pub use serve::{serve, serve_sharing, Limits, Shared};
 pub use ultar_sys::memory::{Kept, Room};
+pub use warm::{Origin, Warm};
 
 use std::io::{self, Read, Write};
 

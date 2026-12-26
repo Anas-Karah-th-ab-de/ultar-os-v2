@@ -17,6 +17,7 @@ use std::process::ExitCode;
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_camera::app::{CameraApp, Opener, Wish};
+use ultar_camera::gallery;
 use ultar_camera::source::{ServiceCamera, Source, NODE_ENV};
 use ultar_camera::store::Places;
 use ultar_i18n::Lang;
@@ -284,6 +285,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that reads the gallery's files, without rights
+    if gallery::HELPER.is_helper() {
+        return gallery::serve();
+    }
+    gallery::HELPER.here();
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,

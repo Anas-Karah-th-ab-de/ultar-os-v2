@@ -244,6 +244,10 @@ fn removing_a_pack_takes_its_own_files_and_leaves_shared_ones() {
     let files: Vec<std::path::PathBuf> = (0..m.files.len()).map(|i| store.target(&m, i)).collect();
     assert!(files.iter().all(|f| f.is_file()));
     assert!(store.installed_bytes(&m.id) > 0);
+    let kept = store.record().remove(0);
+    assert_eq!((&kept.names, kept.size), (&m.name, m.total_size()));
+    assert_eq!((kept.tier.as_str(), kept.licence), ("klein", m.licences()));
+    assert_eq!(kept.ram_mb, m.needs.ram_mb);
     // a second pack (by hand in the record) that shares the first file
     let record = p.root.join("models/installed.toml");
     let text = std::fs::read_to_string(&record).unwrap();
@@ -258,8 +262,9 @@ fn removing_a_pack_takes_its_own_files_and_leaves_shared_ones() {
     for f in &files[1..] {
         assert!(!f.exists(), "{}", f.display());
     }
-    let ids: Vec<String> = store.record().into_iter().map(|(id, _)| id).collect();
-    assert_eq!(ids, ["other"]);
+    let left = store.record();
+    assert_eq!(left.len(), 1);
+    assert_eq!((left[0].id.as_str(), left[0].names.len()), ("other", 0));
     // the other pack goes too: now the shared file goes
     assert!(store.remove("other").unwrap());
     assert!(!files[0].exists());

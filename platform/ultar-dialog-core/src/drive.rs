@@ -68,7 +68,7 @@ impl Dialogs {
             Some(Question::Authenticate(ask)) => ask.subject.as_ref(),
             _ => None,
         };
-        subject.is_some_and(|s| shown::named(s, &before) != shown::named(s, &self.drives))
+        subject.is_some_and(|s| shown::on_drives(s, &before) != shown::on_drives(s, &self.drives))
     }
 }
 

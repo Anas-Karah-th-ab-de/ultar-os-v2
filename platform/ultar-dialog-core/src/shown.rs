@@ -9,6 +9,7 @@
 //! anything else is shown as it is, so that nothing is agreed to unseen. An address is shown as
 //! the way to the file, and what is very long is cut, with its length named.
 
+use crate::named::{named, steps_of};
 use serde_json::{Map, Value};
 use ultar_bus::doc_service::decoded;
 use ultar_bus::messages::sysdialog::{ActionSubject, Authenticate, ACTION_KEY_PREFIX};
@@ -60,11 +61,14 @@ impl Drives<'_> {
     }
 }
 
-/// The drives the words for `subject` name, as `told` knows them.
-pub(crate) fn named<'a>(
+/// The drives the words for `subject` name, as `told` knows them; for a flow those of its steps.
+pub(crate) fn on_drives<'a>(
     subject: &ActionSubject,
     told: &'a VolumesState,
 ) -> Vec<Option<&'a Mounted>> {
+    if let Some(steps) = steps_of(subject) {
+        return steps.iter().flat_map(|s| on_drives(s, told)).collect();
+    }
     let one = |(name, value): &(String, String)| match name.as_str() {
         "drive" => Some(told.meant(value)),
         name if PLACES.contains(&name) => {
@@ -88,7 +92,8 @@ pub fn asked(ask: &Authenticate, drives: Drives<'_>, say: Say<'_>) -> Text {
 
 /// The words for `subject`.
 pub fn shown(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Text {
-    if let Some(text) = readable(subject, drives, say) {
+    let words = readable(subject, drives, say);
+    if let Some(text) = words.or_else(|| named(subject, drives, say)) {
         return text;
     }
     let mut text = subject.text();
@@ -105,7 +110,7 @@ pub fn shown(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -> Text 
     text
 }
 
-fn words(key: &str, args: Vec<String>) -> Text {
+pub(crate) fn words(key: &str, args: Vec<String>) -> Text {
     let args = args.into_iter().map(TextArg::Verbatim).collect();
     Text {
         key: key.to_owned(),
@@ -114,7 +119,7 @@ fn words(key: &str, args: Vec<String>) -> Text {
 }
 
 /// `text` as far as it is shown; a longer one says how long it is.
-fn cut(text: &str, say: Say<'_>) -> String {
+pub(crate) fn cut(text: &str, say: Say<'_>) -> String {
     let all = text.chars().count();
     if all <= MOST {
         return text.to_owned();

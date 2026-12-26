@@ -58,6 +58,7 @@ mod tongue;
 pub mod toolbox;
 mod toolbox_appbuilder;
 pub mod toolbox_apptest;
+mod toolbox_check;
 mod toolbox_codewerk;
 mod toolbox_device;
 pub mod toolbox_docs;

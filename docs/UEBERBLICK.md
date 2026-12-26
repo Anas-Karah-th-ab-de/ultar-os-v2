@@ -1,6 +1,6 @@
 # Ultar OS – Überblick
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Investoren, Partner, Kunden, neue Mitarbeitende
 
 Auch auf [Englisch](UEBERBLICK.en.md) und [Arabisch](UEBERBLICK.ar.md). Kein Vorwissen nötig, Fachwörter erklärt das [Glossar](GLOSSAR.md).
 
@@ -37,14 +37,15 @@ der PC mit x86-64: Desktop, Server und Workstation für lokale KI. Handy und ARM
 |---|---|
 | Installation, Update, automatischer Rückfall, Rettung und Reparatur mit erhaltenen Daten | Gerät, 24.12.2026 (Laborabbild) |
 | Start mit Secure Boot und eigenen Schlüsseln, Datenschlüssel im TPM | Gerät, 25.12.2026 (Prüfschlüssel) |
-| Desktop mit 17 System-Apps | QEMU, 25.12.2026; 15 davon starteten auch am Gerät, 11.12.2026. Kalender und Datensicherung sind neu und dort noch nicht gelaufen |
-| Mehrere Personen an einem Gerät, jede mit eigenen Dateien | Gerät, 25.12.2026 |
-| Kabelnetz, WLAN, USB, Ton, Kamera, NVMe | Gerät |
-| Helfer mit lokalem Sprachmodell | Gerät, 24.12.2026 (antwortet, liest eigene Dokumente); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
-| Linux- und Windows-Programme in Zellen, mit Fenster | QEMU, einzelne Programme, 25.12.2026; am Gerät nicht belegt |
+| Desktop mit 17 System-Apps | Gerät: 15 starteten am 11.12.2026, Kalender und Datensicherung liefen am 25.12.2026; ganz bedient sind sie nur in QEMU, 25.12.2026 |
+| Mehrere Personen an einem Gerät, jede mit eigenen Dateien | Gerät, 25.12.2026; ein Fehler beim Wechsel ist seitdem behoben, dort aber nicht wiederholt |
+| Kabelnetz, WLAN, USB, Ton, Kamera, Bluetooth-Tastatur, NVMe | Gerät, zum Teil mit einem selbst gebauten Prüfgerät als Gegenstück |
+| Word-, Excel- und PowerPoint-Dateien in Ultar Office öffnen, ändern, speichern | Gerät, 25.12.2026, mit eigenen Prüfdateien |
+| Helfer mit lokalem Sprachmodell | Gerät, 25.12.2026 (liest eigene Dokumente, ändert eine Tabelle nach Rückfrage); Schutz vor eingeschleusten Anweisungen unter Linux geprüft |
+| Linux- und Windows-Programme in Zellen, mit Fenster | QEMU, einzelne Programme, 25.12.2026; am Gerät ist nur der Baustein für Linux eingebaut |
 | Android-Programme | QEMU, 25.12.2026: eine eigene Prüf-App mit der echten Laufzeit; fremde Apps und der Lauf am Gerät stehen aus |
 | Verbund mehrerer Geräte | QEMU mit zwei Installationen, 25.12.2026; zwischen zwei echten Geräten nicht belegt |
-| Verschlüsselte Datensicherung auf ein Laufwerk | QEMU, 25.12.2026 |
+| Verschlüsselte Datensicherung auf ein Laufwerk | Gerät, 25.12.2026 |
 
 Die vollständige Liste steht in [STAND.md](STAND.md).
 
@@ -75,7 +76,7 @@ Bis zur Freigabe fehlen vor allem:
 |---|---|
 | Abhängigkeit von einer Person | Der Inhaber ist alleiniger Verantwortlicher; eine Vertretung gibt es nicht |
 | Nur ein Gerätetyp belegt | Andere PCs können starten, sind aber nicht freigegeben |
-| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 139 Fehler, 37 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
+| Keine externe Prüfung | Alle Sicherheitsaudits sind intern. Die eigenen Durchsichten vom 24. und 25.12.2026 fanden noch 145 Fehler, 37 davon hoch; die Behebungen kommen erst mit der nächsten Ausgabe |
 | Junges Projekt | Dieses Repository besteht seit dem 22.11.2026 und baut auf einem Vorgänger auf |
 | Lizenz von Ultar Office | Die Komponente baut auf ibisOffice (AGPL-3.0) auf; betroffen ist nur diese Komponente |
 

@@ -41,7 +41,6 @@ Außer der Markierungszeile pusht niemand ohne Auftrag des Inhabers.
 |---|---|
 | Abhängigkeiten nur nach unten | `ultar-check layers` |
 | Kein Text im Code; Texte über Sprachschlüssel, Arabisch zuerst | `ultar-check text`, i18n-Prüfung |
-| Deutsche Texte sagen „du“, klein geschrieben, nie „Sie“ oder „Ihr“, auch nicht als Fürwort am Satzanfang. Die Website sagt „Sie“, Ultar Office bisher auch | i18n-Prüfung (`ultar-i18n-check`), Tests für Handbuch und Store-Texte |
 | Keine Abstürze durch `unwrap` oder `expect` außerhalb von Tests | `ultar-check unwrap` |
 | `unsafe` nur mit `// SAFETY:` und Begründung | `ultar-check` |
 | Dateien höchstens 600 Zeilen, Warnung ab 400 | `ultar-check size` |
@@ -53,6 +52,20 @@ Außer der Markierungszeile pusht niemand ohne Auftrag des Inhabers.
 Altlasten stehen in `tools/check-baseline.toml`. Die Zahlen dürfen nur sinken.
 
 Eigene Regeln für Apps: [referenz/APP-REGELN.md](referenz/APP-REGELN.md).
+
+## Regeln für Texte
+
+Sie gelten für Kataloge, Handbuch, Store-Texte und Ultar Office. Nur die Website sagt „Sie“.
+
+| Sprache | Regel | Geprüft von |
+|---|---|---|
+| Deutsch | „du“, klein geschrieben. Nie „Sie“ oder „Ihr“, auch nicht als Fürwort am Satzanfang | `ultar-i18n-check`, Tests für Handbuch, Store-Texte und Office |
+| Deutsch | „Verwalter“, nie „Administrator“ | ebenso |
+| Arabisch | Knöpfe, Schalter und Menüpunkte als Verbalnomen: طباعة، إضافة، اتصال، رفض، إعادة المحاولة | Durchsicht |
+| Arabisch | Anweisungen und Suchfelder als Befehl an eine Person: اختر، أدخل، ابحث في … Keine Mehrzahl, kein „يرجى“ | Durchsicht |
+
+Muss ein deutscher Text eines dieser Wörter benutzen (Zitat, Name, fremdes Programm), steht der Grund direkt darüber im Katalog:
+`# Wortwahl: Grund`.
 
 ## Prüfungen in der CI
 

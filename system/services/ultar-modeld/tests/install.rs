@@ -41,7 +41,7 @@ fn stick_pack(root: &Path, key: &SigningKey, id: &str, len: u64) -> (PathBuf, Ve
         parts.push(format!("\"{sha}\""));
     }
     let body = format!(
-        "format = \"ultar-modelpack-v1\"\nid = \"{id}\"\ntier = \"klein\"\nversion = \"2026.12.15\"\npart_size = {MIN_PART}\n\n[needs]\nram_mb = 3000\n\n[name]\nar = \"m\"\nen = \"Model {id}\"\n\n[[file]]\nrole = \"chat\"\nname = \"{id}.gguf\"\nsize = {len}\nsha256 = \"{}\"\nlicence = \"Apache-2.0\"\nparts = [{}]\n",
+        "format = \"ultar-modelpack-v1\"\nid = \"{id}\"\ntier = \"klein\"\nversion = \"2026.12.15\"\npart_size = {MIN_PART}\n\n[needs]\nram_mb = 3000\n\n[name]\nar = \"m\"\nen = \"Model {id}\"\nde = \"Modell {id}\"\n\n[[file]]\nrole = \"chat\"\nname = \"{id}.gguf\"\nsize = {len}\nsha256 = \"{}\"\nlicence = \"Apache-2.0\"\nparts = [{}]\n",
         hex::encode(Sha256::digest(&chat)),
         parts.join(", ")
     );
@@ -72,7 +72,9 @@ fn a_signed_pack_on_a_stick_is_offered_installed_and_then_shown_as_installed() {
     assert_eq!(first.packs.len(), 1);
     assert_eq!(first.packs[0].fit, Fit::Best);
     assert!(!first.packs[0].installed);
-    assert_eq!(first.packs[0].name, "Model klein-a");
+    let named = |lang: &str| first.packs[0].name_in(lang).to_owned();
+    assert_eq!(named("de"), "Modell klein-a");
+    assert_eq!(named("fr"), "Model klein-a");
     assert_eq!(first.packs[0].licence, "Apache-2.0");
 
     let shared = Shared::default();
@@ -85,6 +87,14 @@ fn a_signed_pack_on_a_stick_is_offered_installed_and_then_shown_as_installed() {
 
     let after = look(&media, &trusted, &store, &device(), &[]);
     assert!(after.packs[0].installed);
+
+    // the stick is gone: the page still says what is installed
+    std::fs::remove_dir_all(&media).unwrap();
+    let alone = look(&media, &trusted, &store, &device(), &[]).packs;
+    let (was, is) = (&after.packs[0], &alone[0]);
+    assert_eq!((is.name_in("de"), is.size), ("Modell klein-a", was.size));
+    assert_eq!((&is.licence, &is.tier), (&was.licence, &was.tier));
+    assert_eq!(is.place, ultar_bus::messages::model::Place::Installed);
 }
 
 #[test]
@@ -132,10 +142,10 @@ fn the_question_tells_a_drive_from_the_server() {
     let store = Store::new(tmp.path().join("models"));
     let seen = look(&tmp.path().join("media"), &trusted, &store, &device(), &[]);
     let mut found = seen.found[0].clone();
-    let whence = subject(&found).args.pop().unwrap();
+    let whence = subject(&found, "en").args.pop().unwrap();
     assert_eq!(whence, ("drive".to_owned(), "usb0-2048".to_owned()));
     found.server = Some("https://modelle.example/".to_owned());
-    let whence = subject(&found).args.pop().unwrap();
+    let whence = subject(&found, "en").args.pop().unwrap();
     assert_eq!(whence, ("server".to_owned(), "modelle.example".to_owned()));
 }
 
@@ -216,7 +226,10 @@ fn installed_pack(root: &Path) -> (PathBuf, PathBuf) {
 fn remove_call(settings: &ultar_bus::Client, id: &str) -> ultar_bus::messages::model::Started {
     use ultar_svckit::testkit::{wait_until, WAIT};
     let mut reply = None;
-    let call = ultar_bus::messages::model::Remove { id: id.into() };
+    let call = ultar_bus::messages::model::Remove {
+        id: id.into(),
+        lang: "de".into(),
+    };
     wait_until(WAIT, || {
         reply = settings.call(&call, WAIT).ok();
         reply.is_some()
@@ -225,8 +238,9 @@ fn remove_call(settings: &ultar_bus::Client, id: &str) -> ultar_bus::messages::m
 }
 
 /// OFFEN-PLAN 5.14a: the service removes an installed pack only after an administrator said yes
-/// in the system dialog (pack and size named), then shows it as no longer installed; a no
-/// removes nothing, an unknown pack is refused without a question.
+/// in the system dialog (which names the pack in the language of the one who asked, and its
+/// size), then shows it as no longer installed; a no removes nothing, an unknown pack is refused
+/// without a question.
 #[test]
 fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -277,7 +291,8 @@ fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
     let question = asked.lock().unwrap()[0].action.clone();
     assert_eq!(question.key, CONFIRM_REMOVE);
     let words = format!("{:?}", question.args);
-    assert!(words.contains("klein-r") && words.contains("GB"), "{words}");
+    let there = |part: &str| words.contains(part);
+    assert!(there("Modell klein-r") && there("GB"), "{words}");
     yes.store(true, Ordering::SeqCst);
     assert!(remove("klein-r").ok);
     until("removed", &|s: &ModelState| {
@@ -397,7 +412,7 @@ fn file_server(dir: PathBuf) -> String {
 /// service has no `--server` and no network.
 #[test]
 fn a_pack_of_the_server_is_offered_and_installed_after_a_yes() {
-    use ultar_bus::messages::model::{Install, ModelState, Place, Started};
+    use ultar_bus::messages::model::{Install, ModelState, Pack, Place, Started};
     use ultar_svckit::testkit::{wait_until, World, WAIT};
 
     let tmp = tempfile::tempdir().unwrap();
@@ -439,19 +454,18 @@ fn a_pack_of_the_server_is_offered_and_installed_after_a_yes() {
         });
         assert!(reached, "{last:?}");
     };
-    until(&|s| {
-        s.packs
-            .iter()
-            .any(|p| p.place == Place::Server && !p.installed)
-    });
+    let offered = |p: &Pack| p.place == Place::Server && !p.installed;
+    until(&|s| s.packs.iter().any(offered));
     let ask = Install {
         id: "klein-s".into(),
+        lang: "de".into(),
     };
     let started: Started = settings.call(&ask, WAIT).unwrap();
     assert!(started.ok, "{started:?}");
     until(&|s| s.phase == Phase::Done && s.packs.iter().any(|p| p.installed));
     let words = format!("{:?}", asked.lock().unwrap()[0].action.args);
-    assert!(words.contains("127.0.0.1"), "{words}");
+    let there = |part: &str| words.contains(part);
+    assert!(there("127.0.0.1") && there("Modell klein-s"), "{words}");
     let file = tmp.path().join("models/llm/klein-s.gguf");
     assert_eq!(std::fs::read(file).unwrap(), chat);
 }

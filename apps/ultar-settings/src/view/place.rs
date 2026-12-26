@@ -4,6 +4,7 @@
 
 use crate::service::system::Drive;
 use ultar_bus::messages::settings::{PanelInfo, SettingValue};
+use ultar_bus::messages::volumes::{Mounted, VolumesState};
 use ultar_bus::messages::volumes_names::some_drive;
 use ultar_i18n::units::drive_name;
 use ultar_i18n::{plain_name, Translator};
@@ -47,6 +48,24 @@ pub fn place_text(path: &str, drives: &[Drive], tr: &Translator) -> String {
     match named.is_empty() {
         true => path.to_owned(),
         false => named.join(" › "),
+    }
+}
+
+/// The mounted ones of `drives` as the drive service tells of them, for words that are made
+/// elsewhere.
+pub fn as_told(drives: &[Drive]) -> VolumesState {
+    let mounted = drives.iter().filter(|d| !d.folder.is_empty());
+    let one = |d: &Drive| Mounted {
+        id: format!("kern:{}", d.folder),
+        uri: format!("file://{DRIVES}{}", d.folder),
+        kind: d.kind,
+        label: d.name.clone(),
+        size_bytes: d.total_bytes,
+        ..Mounted::default()
+    };
+    VolumesState {
+        mounted: mounted.map(one).collect(),
+        ..VolumesState::default()
     }
 }
 

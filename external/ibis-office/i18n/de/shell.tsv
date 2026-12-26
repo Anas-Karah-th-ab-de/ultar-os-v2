@@ -15,7 +15,7 @@ slideshow.presenter	Referentenansicht
 slideshow.settings	Bildschirmpräsentation einrichten…
 slideshow.custom-shows	Benutzerdefinierte Bildschirmpräsentationen
 slideshow.rehearse-timings	Vorführung proben
-slideshow.rehearsal.prompt	Die Gesamtzeit Ihrer Bildschirmpräsentation betrug {time}. Möchten Sie die neuen Folienzeiten speichern, um sie bei der Wiedergabe der Bildschirmpräsentation zu verwenden?
+slideshow.rehearsal.prompt	Die Gesamtzeit deiner Bildschirmpräsentation betrug {time}. Möchtest du die neuen Folienzeiten speichern, um sie bei der Wiedergabe der Bildschirmpräsentation zu verwenden?
 slideshow.rehearsal.yes	Ja
 slideshow.rehearsal.no	Nein
 slideshow.rehearsal.repeat	Wiederholen
@@ -28,7 +28,7 @@ view.zoom-100	100%
 tools.dictionary	Wörterbuch
 tools.word-count	Wörter zählen…
 compare.law-command	Gesetzesvergleich erstellen…
-compare.pick-baseline	Wählen Sie das aktuelle Gesetz (Gesetz-XML, Lawtext oder Gesetz-Markdown)
+compare.pick-baseline	Wähle das aktuelle Gesetz (Gesetz-XML, Lawtext oder Gesetz-Markdown)
 compare.failed	Dokumente konnten nicht verglichen werden
 compare.different-laws	Die beiden Dokumente haben unterschiedliche Gesetzesnummern.
 compare.current	Aktuell
@@ -132,7 +132,7 @@ settings.title	Einstellungen
 settings.general	Allgemein
 settings.language	Sprache
 settings.language.system	Systemeinstellung verwenden
-settings.language.note	Die Sprache der Menüs, Symbolleisten und Bereiche. Sie ändert sich sofort.
+settings.language.note	Die Sprache der Menüs, Symbolleisten und Bereiche. Eine Änderung gilt sofort.
 app.quit	ibisOffice beenden
 app.file.new	Neues Dokument
 app.file.open	Öffnen…
@@ -299,7 +299,7 @@ _shell.cloud	Wolke
 _shell.heart	Herz
 _shell.dark-gray	Dunkelgrau
 _shell.accent-1-blue	Akzent 1 (Blau)
-_shell.press-esc-to-finish-editing	Drücken Sie Esc, um die Bearbeitung zu beenden
+_shell.press-esc-to-finish-editing	Drücke Esc, um die Bearbeitung zu beenden
 _shell.name	Name
 _shell.chart-not-supported	Diagramm (nicht unterstützt)
 _shell.table-not-supported	Tabelle (nicht unterstützt)
@@ -350,7 +350,7 @@ _shell.print-dialog-opened	Druckdialog geöffnet
 _shell.printing-is-not-yet-available-in-this-environmen	Drucken ist in dieser Umgebung noch nicht verfügbar
 _shell.saving-new-documents-is-not-yet-supported	Das Speichern neuer Dokumente wird noch nicht unterstützt
 _shell.saved	Gespeichert
-_shell.click-or-drag-on-the-slide-to-place-a-text-box	Klicken oder ziehen Sie auf der Folie, um ein Textfeld zu platzieren
+_shell.click-or-drag-on-the-slide-to-place-a-text-box	Klicke oder ziehe auf der Folie, um ein Textfeld zu platzieren
 _shell.zoom-levels	Zoomstufen
 _shell.custom-2	Benutzerdefiniert
 _shell.fit-to-screen	An Bildschirm anpassen
@@ -654,7 +654,7 @@ _shell.calculation-compatibility-version	Version der Berechnungskompatibilität
 _shell.paste-special	Inhalte einfügen
 _shell.general	Allgemein
 _shell.use-system-setting	Systemeinstellung verwenden
-_shell.the-language-of-the-menus-toolbars-and-panes-it	Die Sprache der Menüs, Symbolleisten und Bereiche. Sie ändert sich sofort.
+_shell.the-language-of-the-menus-toolbars-and-panes-it	Die Sprache der Menüs, Symbolleisten und Bereiche. Eine Änderung gilt sofort.
 _shell.quit-ibisoffice	ibisOffice beenden
 _shell.new-document	Neues Dokument
 _shell.legend	Legende
@@ -689,9 +689,9 @@ align.left	Linksbündig
 align.center	Zentriert
 align.right	Rechtsbündig
 align.justify	Blocksatz
-status.hint.textbox	Klicken oder ziehen Sie auf der Folie, um ein Textfeld zu platzieren
-status.hint.esc	Drücken Sie die Esc-Taste, um die Bearbeitung zu beenden
-status.hint.shape	Klicken oder ziehen Sie, um die Form zu platzieren (Esc zum Abbrechen)
+status.hint.textbox	Klicke oder ziehe auf der Folie, um ein Textfeld zu platzieren
+status.hint.esc	Drücke die Esc-Taste, um die Bearbeitung zu beenden
+status.hint.shape	Klicke oder ziehe, um die Form zu platzieren (Esc zum Abbrechen)
 _shell.chart-styles	Diagrammformatvorlagen
 file.protect	Mit Kennwort schützen…
 _shell.password	Kennwort
@@ -699,7 +699,7 @@ _shell.enter-password	Kennwort eingeben
 _shell.protect-with-password	Mit Kennwort schützen
 _shell.confirm-password	Kennwort bestätigen
 _shell.the-password-is-not-correct	Das Kennwort ist nicht korrekt
-_shell.enter-a-password	Geben Sie ein Kennwort ein
+_shell.enter-a-password	Gib ein Kennwort ein
 _shell.the-passwords-do-not-match	Die Kennwörter stimmen nicht überein
 _shell.remove-password	Kennwort &entfernen
 OK	OK
@@ -717,9 +717,9 @@ start.select	Auswählen
 start.open	Öffnen…
 start.recent	Zuletzt verwendete Dateien
 start.recent-none	Keine zuletzt verwendeten Dateien
-start.request	Wir brauchen Ihre Hilfe
-start.request-body	ibisOffice ist eine kostenlose Office-Suite. Ihr Ziel ist vollständige Genauigkeit bei Word-, Excel- und PowerPoint-Dateien, sowohl im Layout der Darstellung als auch in der Kompatibilität der Dateistruktur.
-start.request-report	Wenn Sie einen Fehler finden oder einen Wunsch haben, melden Sie ihn bitte unter {link}. Wir sind Ihnen dafür dankbar.
+start.request	Wir brauchen deine Hilfe
+start.request-body	ibisOffice ist eine kostenlose Office-Suite. Das Ziel ist vollständige Genauigkeit bei Word-, Excel- und PowerPoint-Dateien, sowohl im Layout der Darstellung als auch in der Kompatibilität der Dateistruktur.
+start.request-report	Wenn du einen Fehler findest oder einen Wunsch hast, melde ihn bitte unter {link}. Wir sind dir dafür dankbar.
 start.request-link	GitHub Issues
 _app.cannot-write-the-pdf-error	Die PDF-Datei kann nicht geschrieben werden: {error}
 _render.period-point-moving-average	Gleitender Durchschnitt über {period} Punkte
@@ -740,7 +740,7 @@ _render.image-unsupported	Bild (nicht unterstützt)
 _shell.password-required-to-open-the-file-2	Zum Öffnen der Datei ist ein Kennwort erforderlich
 _shell.this-file-is-protected-by-a-password	Diese Datei ist durch ein Kennwort geschützt
 _shell.could-not-create-the-png	Die PNG-Datei konnte nicht erstellt werden.
-_shell.close-slide-master-view-and-notes-formatting-bef	Schließen Sie die Folienmasteransicht und die Notizenformatierung vor dem Speichern.
+_shell.close-slide-master-view-and-notes-formatting-bef	Schließe die Folienmasteransicht und die Notizenformatierung vor dem Speichern.
 _shell.could-not-create-the-gif	Die GIF-Datei konnte nicht erstellt werden.
 _shell.exporting-png	PNG wird exportiert…
 _shell.exporting-gif	GIF wird exportiert…
@@ -754,12 +754,12 @@ shell.autorecover.disable-file	AutoWiederherstellen für diese Datei ausschalten
 shell.autorecover.save-now	Jetzt speichern
 shell.autorecover.save	Einstellungen speichern
 shell.autorecover.saved	Einstellungen gespeichert
-shell.autorecover.error-interval	Geben Sie ein Intervall von 1 bis 120 Minuten ein
+shell.autorecover.error-interval	Gib ein Intervall von 1 bis 120 Minuten ein
 shell.autorecover.error-path	Der Ordner kann nicht erstellt werden
 shell.autorecover.now-done	AutoWiederherstellen-Informationen gespeichert
 shell.autorecover.now-failed	Speichern nicht möglich
 shell.autorecover.wasm	In der Browserversion nicht verfügbar
-shell.autorecover.banner	Diese Datei wurde aus AutoWiederherstellen geöffnet. Speichern Sie sie unter einem Namen
+shell.autorecover.banner	Diese Datei wurde aus AutoWiederherstellen geöffnet. Speichere sie unter einem Namen
 shell.autorecover.save-as	Speichern unter
 shell.autorecover.discard	Verwerfen
 shell.autorecover.recover-title	Nicht gespeicherte Dateien wiederherstellen
@@ -768,7 +768,7 @@ shell.autorecover.empty	Es sind keine Dateien wiederherzustellen
 shell.autorecover.open	Öffnen
 shell.autorecover.deleted	Gelöscht
 shell.autorecover.open-failed	Öffnen nicht möglich
-shell.autorecover.opened	AutoWiederherstellen-Datei geöffnet. Speichern Sie sie unter einem Namen
+shell.autorecover.opened	AutoWiederherstellen-Datei geöffnet. Speichere sie unter einem Namen
 shell.autorecover.recovered-name	[Wiederhergestellt] {file_name}
 file.without-macros-done	Ohne Makros exportiert: {path}
 settings.save	Speichern
@@ -780,17 +780,17 @@ settings.save.interval	Intervall
 settings.save.minutes	Minuten
 settings.save.keep-unsaved	Letzte automatisch gespeicherte Version behalten, wenn ich ohne Speichern schließe
 settings.save.backup	Beim Überschreiben einer Arbeitsmappe immer eine Sicherungskopie erstellen
-settings.save.note	Speicherort für AutoWiederherstellen sowie Format und Speicherort der Sicherung finden Sie im Menü Datei: AutoWiederherstellen-Einstellungen und Speichereinstellungen.
-settings.save.web	Im Browser behält der Browser, was Sie speichern.
+settings.save.note	Speicherort für AutoWiederherstellen sowie Format und Speicherort der Sicherung findest du im Menü Datei: AutoWiederherstellen-Einstellungen und Speichereinstellungen.
+settings.save.web	Im Browser behält der Browser, was du speicherst.
 settings.trust.links-warning	Warnleiste anzeigen, wenn ich eine Arbeitsmappe öffne, die auf andere Arbeitsmappen verweist
-settings.trust.links-note	Die Werte der Verknüpfungen bleiben wie zuletzt gespeichert. Aktualisieren Sie sie über die Leiste oder über Daten > Arbeitsmappenverknüpfungen.
+settings.trust.links-note	Die Werte der Verknüpfungen bleiben wie zuletzt gespeichert. Aktualisiere sie über die Leiste oder über Daten > Arbeitsmappenverknüpfungen.
 settings.trust.macros	Makros
 settings.trust.macros-note	VBA-Makros werden nicht ausgeführt. Eine Datei mit Makros (.xlsm und ähnliche) wird mit ihren Makros unverändert gespeichert.
-settings.qat.note	Wählen Sie die Befehle für die Titelzeile über der Symbolleiste, neben Rückgängig und Wiederholen. Gilt für alle drei Formate; ein Befehl, den ein Dokument nicht hat, wird darin nicht angezeigt.
+settings.qat.note	Wähle die Befehle für die Titelzeile über der Symbolleiste, neben Rückgängig und Wiederholen. Gilt für alle drei Formate; ein Befehl, den ein Dokument nicht hat, wird darin nicht angezeigt.
 settings.qat.order	Ausgewählte Befehle (Reihenfolge)
 settings.qat.add	Hinzufügen
 settings.qat.remove	Entfernen
-settings.qat.empty	Wählen Sie Befehle mit Hinzufügen aus.
+settings.qat.empty	Wähle Befehle mit Hinzufügen aus.
 settings.qat.reset	Auf Standard zurücksetzen
 autocorrect.spell-ignore-upper	Wörter in GROSSBUCHSTABEN überspringen
 autocorrect.spell-ignore-numbers	Wörter mit Zahlen überspringen
@@ -811,8 +811,8 @@ autocorrect.auto-lists	Absätze, die mit * oder 1. beginnen, in Listen umwandeln
 autocorrect.auto-borders	Absatz aus --- oder === mit der Eingabetaste in eine Rahmenlinie umwandeln
 _shell.hide-notes-pane	Notizen ausblenden
 _shell.show-notes-pane	Notizen anzeigen
-shell.linux-desktop.ask	ibisOffice zu Ihrer App-Liste hinzufügen?
-shell.linux-desktop.ask.detail	Sie können es dann aus der App-Liste starten, und es erscheint unter „Mit anderer Anwendung öffnen“ für Dokumente, Arbeitsmappen und Präsentationen (.docx, .xlsx, .pptx und andere). Ohne diesen Eintrag zeigt das Dock möglicherweise kein Symbol für ibisOffice an. Es wird nur Ihr Home-Ordner geändert, und Sie können dies später über Hilfe > Zur App-Liste hinzufügen nachholen.
+shell.linux-desktop.ask	ibisOffice zu deiner App-Liste hinzufügen?
+shell.linux-desktop.ask.detail	Du kannst es dann aus der App-Liste starten, und es erscheint unter „Mit anderer Anwendung öffnen“ für Dokumente, Arbeitsmappen und Präsentationen (.docx, .xlsx, .pptx und andere). Ohne diesen Eintrag zeigt das Dock möglicherweise kein Symbol für ibisOffice an. Es wird nur dein Home-Ordner geändert, und du kannst dies später über Hilfe > Zur App-Liste hinzufügen nachholen.
 shell.linux-desktop.yes	Hinzufügen
 shell.linux-desktop.no	Nicht hinzufügen
 _shell.comma-style	Kommaformat
@@ -853,13 +853,13 @@ window.open-in-word	In Word öffnen
 window.open-in-excel	In Excel öffnen
 window.open-in-powerpoint	In PowerPoint öffnen
 window.open-in-office.confirm-title	Bestätigen
-window.open-in-office.specify-path	Geben Sie den Pfad zu {app} an.
+window.open-in-office.specify-path	Gib den Pfad zu {app} an.
 _shell.find	Suchen
 ui.custom	Benutzerdefiniert
 ui.caption-label	Beschriftung
 ui.merge-row	Empfänger bearbeiten
 ui.add	Hinzufügen
-ui.tab-duplicate	An dieser Position existiert bereits ein Tabstopp. Wählen Sie eine andere Position.
+ui.tab-duplicate	An dieser Position existiert bereits ein Tabstopp. Wähle eine andere Position.
 ui.merge-add-column	Spalte hinzufügen (Seriendruckfeld)
 ui.merge-csv	CSV-Datei laden
 ui.merge-manual	Manuelle Eingabe
@@ -867,8 +867,8 @@ ui.merge-recipient	Empfänger
 field.browse	Durchsuchen…
 field.minutes	min
 autocorrect.entry-title	Ersetzung bearbeiten
-autocorrect.entry-required	Geben Sie den zu ersetzenden Text ein.
-autocorrect.entry-duplicate	Diese Ersetzung existiert bereits. Bearbeiten Sie die vorhandene Regel.
+autocorrect.entry-required	Gib den zu ersetzenden Text ein.
+autocorrect.entry-duplicate	Diese Ersetzung existiert bereits. Bearbeite die vorhandene Regel.
 hyperlink.menu	Link
 hyperlink.open	Link öffnen
 hyperlink.edit	Link bearbeiten…
@@ -878,7 +878,7 @@ autocorrect.tab.dictionary	Ersetzungswörterbuch
 theme.custom-editor	Benutzerdefinierte Farben bearbeiten
 theme.palette-list	Farbschemas
 math.editor.title	Formel
-math.editor.hint	Geben Sie eine Formel in UnicodeMath oder LaTeX ein
+math.editor.hint	Gib eine Formel in UnicodeMath oder LaTeX ein
 ink.panel.title	Zeichnung (Freihand)
 ink.panel.tools	Zeichenwerkzeug
 ink.panel.width	Breite
@@ -893,9 +893,9 @@ start.recent.remove	Aus Liste entfernen
 shell.row.actions	Weitere Aktionen
 color.palette.more	Weitere Farben...
 color.dialog.title	Farbwähler
-color.dialog.invalid	Geben Sie eine sechsstellige hexadezimale Farbe ein.
+color.dialog.invalid	Gib eine sechsstellige hexadezimale Farbe ein.
 shell.start-window	Startfenster
-shell.file-changed.message	Die Datei wurde von einer anderen App geändert. Möchten Sie sie neu laden?
+shell.file-changed.message	Die Datei wurde von einer anderen App geändert. Möchtest du sie neu laden?
 shell.file-changed.yes	Ja
 shell.file-changed.no	Nein
 shell.file-changed.discard	Meine Änderungen verwerfen und neu laden
@@ -924,14 +924,14 @@ shell.comments.new-shape	Kommentar zur ausgewählten Form
 shell.comments.new-slide	Kommentar zur Folie
 shell.comments.hint-select-text	Text markieren, dann Einfügen > Kommentar
 shell.comments.hint-insert	Mit Einfügen > Kommentar wird ein neuer Kommentar hinzugefügt
-shell.comments.no-selection	Es ist nichts ausgewählt. Markieren Sie zuerst ein Wort oder einen Satz, und fügen Sie dann den Kommentar hinzu.
+shell.comments.no-selection	Es ist nichts ausgewählt. Markiere zuerst ein Wort oder einen Satz, und füge dann den Kommentar hinzu.
 shell.comments.title	Kommentar
 shell.comments.placeholder	Kommentar eingeben
 shell.comments.save-hint-mac	+Enter zum Speichern
 shell.comments.save-hint-other	Ctrl+Enter zum Speichern
 shell.menu-search.history	Verlauf
 shell.menu-search.commands	Befehle
-file.modify-locked-no-overwrite	Für diese Datei ist ein Kennwort zum Ändern erforderlich, daher kann sie nicht überschrieben werden. Verwenden Sie Speichern unter
+file.modify-locked-no-overwrite	Für diese Datei ist ein Kennwort zum Ändern erforderlich, daher kann sie nicht überschrieben werden. Verwende Speichern unter
 start.update	ibisOffice aktualisieren
 start.version	Version {version}
 shell.open-failed.title	Die Datei konnte nicht geöffnet werden
@@ -948,14 +948,14 @@ shell.rename-file.name	Dateiname
 shell.rename-file.extension-note	Die Erweiterung „{extension}“ kann nicht geändert werden
 shell.rename-file.apply	Umbenennen
 shell.rename-file.error-title	Die Datei konnte nicht umbenannt werden
-shell.rename-file.error-empty	Geben Sie einen Dateinamen ein
+shell.rename-file.error-empty	Gib einen Dateinamen ein
 shell.rename-file.error-char	Ein Dateiname darf dieses Zeichen nicht enthalten: {char}
 shell.rename-file.error-end	Ein Dateiname darf nicht mit einem Punkt oder einem Leerzeichen enden
 shell.rename-file.error-reserved	„{name}“ ist ein vom System reservierter Name
 shell.rename-file.error-long	Der Dateiname ist zu lang (höchstens 255 Bytes, mit Erweiterung)
-shell.rename-file.error-missing	Die Datei wurde nicht gefunden. Sie wurde möglicherweise verschoben oder gelöscht: {path}
+shell.rename-file.error-missing	Die Datei wurde nicht gefunden. Möglicherweise wurde sie verschoben oder gelöscht: {path}
 shell.rename-file.error-exists	Eine Datei mit demselben Namen existiert bereits (sie wird nicht überschrieben): {name}
-shell.rename-file.error-permission	Sie haben keine Berechtigung, diese Datei umzubenennen: {path}
+shell.rename-file.error-permission	Du hast keine Berechtigung, diese Datei umzubenennen: {path}
 shell.rename-file.error-readonly	Die Datei befindet sich an einem schreibgeschützten Speicherort und kann nicht umbenannt werden: {path}
 shell.rename-file.error-in-use	Eine andere App verwendet die Datei, daher kann sie nicht umbenannt werden: {path}
 shell.rename-file.error-other	Die Datei konnte nicht umbenannt werden: {error}
@@ -1107,16 +1107,16 @@ sidebar.edit-basics	Grundlagen der Bearbeitung
 sidebar.heading.left	Linker Bereich
 sidebar.heading.bottom	Unterer Bereich
 sidebar.heading.right	Rechter Bereich
-sidebar.reason.picture	Wählen Sie ein Bild aus, um es zu verwenden
-sidebar.reason.shape	Wählen Sie ein Textfeld oder eine Form aus, um es zu verwenden
-sidebar.reason.frame	Wählen Sie eine Form oder ein Bild aus, um es zu verwenden
-sidebar.reason.chart	Wählen Sie ein Diagramm aus, um es zu verwenden
-sidebar.reason.sheet-table	Wählen Sie eine Zelle in einer Tabelle aus, um es zu verwenden
-sidebar.reason.pivot	Wählen Sie eine Zelle in einer PivotTable aus, um es zu verwenden
+sidebar.reason.picture	Wähle ein Bild aus, um es zu verwenden
+sidebar.reason.shape	Wähle ein Textfeld oder eine Form aus, um es zu verwenden
+sidebar.reason.frame	Wähle eine Form oder ein Bild aus, um es zu verwenden
+sidebar.reason.chart	Wähle ein Diagramm aus, um es zu verwenden
+sidebar.reason.sheet-table	Wähle eine Zelle in einer Tabelle aus, um es zu verwenden
+sidebar.reason.pivot	Wähle eine Zelle in einer PivotTable aus, um es zu verwenden
 sidebar.reason.outline	In der Gliederungsansicht verfügbar
-sidebar.reason.smartart	Wählen Sie eine SmartArt-Grafik aus, um sie zu verwenden
+sidebar.reason.smartart	Wähle eine SmartArt-Grafik aus, um sie zu verwenden
 sidebar.reason.master	In der Masteransicht verfügbar
-sidebar.reason.automatic	Öffnet sich von selbst, wenn Sie etwas auswählen
+sidebar.reason.automatic	Öffnet sich von selbst, wenn du etwas auswählst
 sidebar.reason.unavailable	Derzeit nicht verfügbar
 menu.search.where-toolbar	Start ▸ Symbolleiste
 menu.search.where-other	Befehlssuche
@@ -1138,14 +1138,14 @@ draw.replay	Freihandwiedergabe
 draw.hide-ink	Freihand ausblenden
 draw.ink-panel	Freihandbereich öffnen…
 draw.reason.not-yet	Noch nicht verfügbar
-draw.reason.ink	Wählen Sie Freihand aus, um es zu verwenden
+draw.reason.ink	Wähle Freihand aus, um es zu verwenden
 draw.reason.document-only	Nur auf dem Dokumentbildschirm verfügbar
 window.tile-side-by-side	Nebeneinander anordnen
 window.tile-stacked	Untereinander anordnen
 window.bring-all-front	Alle in den Vordergrund
 window.close-all	Alle Dokumente schließen
 shell.infobar.cmyk.title	CMYK
-shell.infobar.cmyk.hint.message	Um druckähnliche Farben anzuzeigen, wählen Sie ein Profil (ICC). Derzeit wird eine einfache Umrechnung verwendet.
+shell.infobar.cmyk.hint.message	Um druckähnliche Farben anzuzeigen, wähle ein Profil (ICC). Derzeit wird eine einfache Umrechnung verwendet.
 shell.infobar.cmyk.missing.message	Diese Datei verwendet {name}. Es wurde nicht gefunden.
 shell.infobar.cmyk.choose	Profil auswählen
 shell.infobar.cmyk.choose-short	Auswählen
@@ -1157,14 +1157,14 @@ shell.cmyk.profile.simple	Einfache Umrechnung (kein Profil)
 shell.cmyk.profile.choose-file	Datei auswählen…
 shell.cmyk.profile.not-cmyk	Die ausgewählte Datei ist kein CMYK-ICC-Profil.
 shell.cmyk.profile.in-use	In Verwendung: {name}
-shell.cmyk.profile.steps	Laden Sie ein Profil (ICC-Datei) von der Downloadseite herunter, und wählen Sie diese Datei dann mit „Datei auswählen…“ aus. Auf diesem Computer bereits vorhandene Profile erscheinen in der Liste unten.
+shell.cmyk.profile.steps	Lade ein Profil (ICC-Datei) von der Downloadseite herunter, und wähle diese Datei dann mit „Datei auswählen…“ aus. Auf diesem Computer bereits vorhandene Profile erscheinen in der Liste unten.
 shell.cmyk.profile.reset	Auf Standard zurücksetzen
 shell.cmyk.profile.found	{count} CMYK-Profil(e) auf diesem Computer gefunden (durchsucht: {places}).
-shell.cmyk.profile.none-found	Kein CMYK-Profil auf diesem Computer gefunden (durchsucht: {places}). Wählen Sie stattdessen eine Datei aus.
+shell.cmyk.profile.none-found	Kein CMYK-Profil auf diesem Computer gefunden (durchsucht: {places}). Wähle stattdessen eine Datei aus.
 shell.cmyk.profile.web-note	Der Browser kann nicht nach Profilen auf diesem Computer suchen. Die ausgewählte Datei wird in diesem Browser gespeichert.
 shell.action.cancel	Abbrechen
 shell.ibis-ext.title	ibisOffice-Funktion
-shell.ibis-ext.message	Diese Funktion gibt es in Microsoft Office nicht. Möchten Sie sie aktivieren?
+shell.ibis-ext.message	Diese Funktion gibt es in Microsoft Office nicht. Möchtest du sie aktivieren?
 view.print-colors	In Druckfarben anzeigen
 shell.print.cmyk-heading	Farbe (CMYK)
 shell.print.cmyk-mode	CMYK-Modus (Druckfarbraum)
@@ -1196,7 +1196,7 @@ shell.font-setup.skip	Nicht installieren
 shell.font-setup.cancel	Abbrechen
 shell.font-setup.loading	Die Schriftartenliste wird geladen.
 shell.font-setup.empty	Es gibt keine Schriftarten zum Herunterladen (alle sind installiert).
-shell.font-setup.list-failed	Die Schriftartenliste konnte nicht geladen werden. Prüfen Sie Ihre Netzwerkverbindung. ({error})
+shell.font-setup.list-failed	Die Schriftartenliste konnte nicht geladen werden. Prüfe deine Netzwerkverbindung. ({error})
 shell.font-setup.progress	{name} wird heruntergeladen ({index}/{count}, {received} / {total})
 shell.font-setup.failed	{name} konnte nicht installiert werden ({count} fehlgeschlagen). {error}
 shell.font-setup.cancelled	Abgebrochen.
@@ -1206,11 +1206,11 @@ shell.host.saving	Wird gespeichert…
 shell.host.text-save-values-only	Gespeichert. Eine CSV- oder TSV-Datei enthält nur die Werte des angezeigten Blatts (andere Blätter und Formatierungen werden nicht gespeichert).
 shell.host.exported	Exportiert
 shell.host.error-title	Speichern nicht möglich
-shell.host.error-save-as	Speichern nicht möglich. Bitte verwenden Sie „Speichern unter“.
-shell.host.error-network	Es kann keine Verbindung zum Server hergestellt werden. Bitte versuchen Sie das Speichern erneut, sobald die Verbindung wieder besteht.
-shell.host.error-network-status	Es kann keine Verbindung zum Server hergestellt werden. Bitte versuchen Sie das Speichern erneut, sobald die Verbindung wieder besteht.
-shell.host.error-unauthorized	Ihre Anmeldung ist abgelaufen. Bitte melden Sie sich erneut an und speichern Sie dann.
-shell.host.error-exists	Eine Datei mit demselben Namen ist bereits vorhanden. Bitte ändern Sie den Namen.
+shell.host.error-save-as	Speichern nicht möglich. Bitte verwende „Speichern unter“.
+shell.host.error-network	Es kann keine Verbindung zum Server hergestellt werden. Bitte versuche das Speichern erneut, sobald die Verbindung wieder besteht.
+shell.host.error-network-status	Es kann keine Verbindung zum Server hergestellt werden. Bitte versuche das Speichern erneut, sobald die Verbindung wieder besteht.
+shell.host.error-unauthorized	Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an und speichere dann.
+shell.host.error-exists	Eine Datei mit demselben Namen ist bereits vorhanden. Bitte ändere den Namen.
 shell.host.error-too-large	Die Datei ist zu groß zum Speichern.
 shell.host.error-other	Speichern nicht möglich.
 shell.host-file.title-open	Öffnen
@@ -1238,7 +1238,7 @@ shell.host-file.save	Speichern
 shell.host-file.export	Exportieren
 shell.host-file.open-local	Aus lokalem Speicher öffnen
 shell.host-file.save-local	Lokal speichern (Download)
-shell.host-file.error-empty	Geben Sie einen Dateinamen ein
+shell.host-file.error-empty	Gib einen Dateinamen ein
 shell.host-file.error-char	Der Dateiname enthält ein unzulässiges Zeichen: {char}
 shell.host-file.error-end	Ein Dateiname darf nicht mit einem Leerzeichen beginnen oder mit einem Punkt enden
 shell.host-file.error-long	Der Dateiname ist zu lang
@@ -1247,7 +1247,7 @@ shell.host-file.error-open-title	Öffnen nicht möglich
 shell.host-file.error-open	Die Datei konnte nicht geöffnet werden.
 shell.host-file.error-no-permission	In diesem Ordner kann nicht gespeichert werden (keine Schreibberechtigung)
 shell.host-file.overwrite-title	Überschreiben bestätigen
-shell.host-file.overwrite	{name} ist bereits vorhanden. Möchten Sie die Datei ersetzen?
+shell.host-file.overwrite	{name} ist bereits vorhanden. Möchtest du die Datei ersetzen?
 shell.file-name-menu.get-path	Pfad abrufen
 shell.host-file.error-rename	Die Datei konnte nicht umbenannt werden.
 shell.host-file.error-path-title	Der Pfad kann nicht abgerufen werden
@@ -1262,7 +1262,7 @@ shell.infobar.host.notice.warn	Warnung
 shell.infobar.host.notice.info	Hinweis
 shell.web-pdf.making	PDF wird erstellt…
 shell.web-pdf.exported	Als PDF exportiert
-shell.web-pdf.print-opened	Das PDF wurde in einem neuen Tab geöffnet. Drucken Sie es über den Browser
+shell.web-pdf.print-opened	Das PDF wurde in einem neuen Tab geöffnet. Drucke es über den Browser
 shell.web-pdf.pictures-skipped	In der Browserversion gelten die Druckeinstellungen für Farbe, Rahmen, Handzettel, Notizen und Gliederung nicht für das PDF. Die Seiten wurden unverändert erstellt
 shell.web-pdf.missing-glyphs	Die Schriftartdaten konnten nicht abgerufen werden, daher fehlen {count} Zeichen im PDF
 shell.host.export-not-allowed	Der Export in diesem Format ist deaktiviert.
@@ -1270,8 +1270,8 @@ shell.infobar.signature.title	Digitale Signatur
 shell.infobar.signature.message	Dieses Dokument enthält digitale Signaturen. Beim Bearbeiten und Speichern werden sie entfernt.
 shell.infobar.signature.inspect	Signaturen überprüfen…
 shell.signature.confirm.title	Digitale Signatur
-shell.signature.confirm.save	Dieses Dokument enthält digitale Signaturen. Beim Speichern werden die digitalen Signaturen entfernt. Möchten Sie fortfahren?
-shell.signature.confirm.export	Dieses Dokument enthält digitale Signaturen. Eine exportierte oder in einem anderen Format gespeicherte Datei enthält sie nicht. Möchten Sie fortfahren?
+shell.signature.confirm.save	Dieses Dokument enthält digitale Signaturen. Beim Speichern werden die digitalen Signaturen entfernt. Möchtest du fortfahren?
+shell.signature.confirm.export	Dieses Dokument enthält digitale Signaturen. Eine exportierte oder in einem anderen Format gespeicherte Datei enthält sie nicht. Möchtest du fortfahren?
 shell.signature.report.title	Digitale Signaturen überprüfen
 shell.signature.report.none	Diese Datei enthält keine digitalen Signaturen.
 shell.signature.report.broken	Die digitalen Signaturen sind fehlerhaft gespeichert ({reason}).
@@ -1291,7 +1291,7 @@ shell.signature.trust.failed	die Prüfung ist fehlgeschlagen
 shell.signature.report.digests	Digests der signierten Teile: {matched} von {total} stimmen überein
 shell.signature.report.detail	- {what}: {state}
 shell.signature.report.more	- und {count} weitere
-shell.signature.report.notice	Was geprüft wurde: der Signaturwert, die Digests der von der Signatur abgedeckten Teile und die Vertrauenswürdigkeit des Signaturzertifikats (Kette, Sperrung und Gültigkeitszeitraum, beurteilt vom Vertrauensspeicher des Betriebssystems). Zeitstempel und ob die Signatur das gesamte Dokument abdeckt, wurden nicht geprüft; dies ist daher keine Aussage darüber, dass die Signatur gültig ist. Um das Dokument nach dem Bearbeiten zu prüfen, speichern Sie es und öffnen Sie die gespeicherte Datei erneut.
+shell.signature.report.notice	Was geprüft wurde: der Signaturwert, die Digests der von der Signatur abgedeckten Teile und die Vertrauenswürdigkeit des Signaturzertifikats (Kette, Sperrung und Gültigkeitszeitraum, beurteilt vom Vertrauensspeicher des Betriebssystems). Zeitstempel und ob die Signatur das gesamte Dokument abdeckt, wurden nicht geprüft; dies ist daher keine Aussage darüber, dass die Signatur gültig ist. Um das Dokument nach dem Bearbeiten zu prüfen, speichere es und öffne die gespeicherte Datei erneut.
 shell.signature.result.consistent	Signaturwert und Digests stimmen überein
 shell.signature.result.mismatch	etwas stimmt nicht überein (die Datei wurde möglicherweise nach dem Signieren geändert)
 shell.signature.result.unsupported	ein Algorithmus oder eine Transformation wird nicht unterstützt, daher konnten einige Teile nicht geprüft werden
@@ -1319,7 +1319,7 @@ shell.signature.malformed.no-signature-value	SignatureValue fehlt
 shell.signature.malformed.no-reference	es ist keine Reference vorhanden
 shell.signature.malformed.bad-reference	Eine Reference hat weder DigestMethod noch DigestValue
 shell.signature.malformed.bad-base64	der Signaturwert oder ein Digest ist nicht Base64-codiert
-shell.infobar.signature.message-viewer	Diese Datei enthält digitale Signaturen. Sie wird unverändert angezeigt und hier nicht geändert.
+shell.infobar.signature.message-viewer	Diese Datei enthält digitale Signaturen. Hier wird sie unverändert angezeigt und nicht geändert.
 shell.signature.report.pdf-signer	Unterzeichner (im Signaturfeld eingetragener Name): {name}
 shell.signature.report.pdf-reason	Grund: {reason}
 shell.signature.report.pdf-format	Signaturformat: {name}
@@ -1342,7 +1342,7 @@ toolbar.scene.slide.table	Tabelle
 settings.document	Dokument
 settings.presentation	Präsentation
 settings.toolbar	Symbolleiste
-settings.toolbar.note	Wählen Sie die Schaltflächen der Symbolleiste für diese Dateiart aus und ordnen Sie sie für jeden Kontext neu an.
+settings.toolbar.note	Wähle die Schaltflächen der Symbolleiste für diese Dateiart aus und ordne sie für jeden Kontext neu an.
 settings.toolbar.customize	Symbolleiste anpassen
 settings.toolbar.default	Standard
 settings.toolbar.customized	Angepasst
@@ -1365,7 +1365,7 @@ toolbar.customize.added	Hinzugefügt
 toolbar.customize.hide-added	Hinzugefügte Befehle ausblenden
 toolbar.customize.preview	Vorschau
 toolbar.customize.changed	Geändert
-toolbar.customize.empty	Fügen Sie Befehle aus der Liste links hinzu.
+toolbar.customize.empty	Füge Befehle aus der Liste links hinzu.
 toolbar.customize.no-hit	Kein Befehl entspricht „{q}“.
 toolbar.customize.menu-button	Als Menüschaltfläche (▼) platziert, die das Untermenü öffnet
 toolbar.customize.toolbar-buttons	Schaltflächen der Symbolleiste
@@ -1386,8 +1386,8 @@ dicom.insert.title	Medizinisches Bild (DICOM) anonymisieren und einfügen
 dicom.insert.not-dicom	Die ausgewählte Datei ist keine DICOM-Datei.
 dicom.insert.no-image	Aus dieser DICOM-Datei konnte kein Bild entnommen werden.\n{reason}
 dicom.insert.read-failed	Die Datei konnte nicht gelesen werden: {error}
-dicom.insert.burned-in	Dieses Bild ist (BurnedInAnnotation) als Bild gekennzeichnet, bei dem Name, ID oder Datumsangaben des Patienten in die Pixel eingebrannt sind. Ziehen Sie links über diese Bildbereiche, um sie zu schwärzen, bevor Sie das Bild einfügen.
-dicom.insert.hint	Ziehen Sie über das Bild, um einen zu schwärzenden Bereich hinzuzufügen. Ziehen Sie einen Bereich, um ihn zu verschieben.
+dicom.insert.burned-in	Dieses Bild ist (BurnedInAnnotation) als Bild gekennzeichnet, bei dem Name, ID oder Datumsangaben des Patienten in die Pixel eingebrannt sind. Ziehe links über diese Bildbereiche, um sie zu schwärzen, bevor du das Bild einfügst.
+dicom.insert.hint	Ziehe über das Bild, um einen zu schwärzenden Bereich hinzuzufügen. Ziehe einen Bereich, um ihn zu verschieben.
 dicom.insert.ranges	Zu schwärzende Bereiche
 dicom.insert.none	Es gibt noch keine Bereiche.
 dicom.insert.range-label	Bereich {no}   links {x}   oben {y}   {width} × {height}
@@ -1447,12 +1447,12 @@ file.copy-download	Kopie speichern (Download)
 shell.action.close	Schließen
 pii.remove	Entfernen…
 pii.remove.what	Es werden entfernt: {slides} ausgeblendete Folien, {sheets} ausgeblendete Blätter, {notes} Notizen, {comments} Kommentare.
-pii.remove.confirm	Sie werden aus dem Dokument entfernt. Sie können dies rückgängig machen. Fortfahren?
+pii.remove.confirm	All das wird aus dem Dokument entfernt. Du kannst dies rückgängig machen. Fortfahren?
 xdw.read-only	DocuWorks-Dokumente sind schreibgeschützt.
 xdw.preview	DocuWorks-Vorschau · Schreibgeschützt
 xdw.page-error	Diese DocuWorks-Seite konnte nicht angezeigt werden.
 settings.document.marks	Formatierungszeichen
-settings.document.marks-note	Wählen Sie die Formatierungszeichen, die ein Dokumentfenster immer anzeigt. Die Schaltfläche ¶ zeigt alle an, auch die hier nicht gewählten.
+settings.document.marks-note	Wähle die Formatierungszeichen, die ein Dokumentfenster immer anzeigt. Die Schaltfläche ¶ zeigt alle an, auch die hier nicht gewählten.
 settings.spreadsheet.sheet-list	Blattliste
 settings.spreadsheet.sheet-list-search-min	Suchfeld ab dieser Blattanzahl anzeigen
 settings.spreadsheet.sheet-list-search-min-unit	Blätter
@@ -1503,8 +1503,8 @@ view.jtd-omitted-sheets	{count} weitere(s) Blatt/Blätter werden nicht angezeigt
 view.jtd-omitted-objects	{count} Speicher für eingebettete Objekte werden nicht angezeigt oder konvertiert.
 file.jtd-read-only	Ichitaro-Dokumente sind schreibgeschützt
 file.edit-as-docx	In ein Dokument (DOCX) konvertieren und bearbeiten
-file.edit-as-docx-done	In ein Dokument (DOCX) konvertiert. Nicht unterstützte Formatierung, Bilder und einige Tabellenlinien fehlen. Speichern Sie getrennt von der ursprünglichen Ichitaro-Datei.
-file.jtd-source-protected	Das Speichern als Ichitaro-Datei wird nicht unterstützt. Speichern Sie getrennt von der Originaldatei.
+file.edit-as-docx-done	In ein Dokument (DOCX) konvertiert. Nicht unterstützte Formatierung, Bilder und einige Tabellenlinien fehlen. Speichere getrennt von der ursprünglichen Ichitaro-Datei.
+file.jtd-source-protected	Das Speichern als Ichitaro-Datei wird nicht unterstützt. Speichere getrennt von der Originaldatei.
 file.export.docx	Dokument (DOCX) (Vorschau; teilweise Linien fehlen)
 file.docx-done	In ein Dokument (DOCX) konvertiert. Teilweise Tabellenlinien, nicht unterstützte Formatierung und Bilder fehlen.
 file.export.html	HTML (Vorschau; teilweise Linien fehlen)

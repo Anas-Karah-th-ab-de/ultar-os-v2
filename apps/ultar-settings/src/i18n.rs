@@ -7,9 +7,10 @@ use ultar_i18n::{Lang, Part, Translator};
 use ultar_ui::widgets::Label;
 
 /// The parts whose texts the app shows: its own and those of the services (settingsd, devd,
-/// accountd, update, the test mode). Arabic and English are built in (an app's cell sees no service catalog
-/// folder, and a page must never show a raw key); other languages come from their packs.
-pub const PARTS: [Part; 6] = [
+/// accountd, update, the test mode, the helper). Arabic and English are built in (an app's cell
+/// sees no service catalog folder, and a page must never show a raw key); other languages come
+/// from their packs.
+pub const PARTS: [Part; 7] = [
     ultar_i18n::part!(),
     ultar_i18n::part!(
         "ultar-settingsd",
@@ -22,6 +23,7 @@ pub const PARTS: [Part; 6] = [
     ),
     ultar_i18n::part!("ultar-update", "../../system/core/ultar-update/locales"),
     ultar_bus::messages::apptest::PART,
+    ultar_bus::messages::agent::PART,
 ];
 
 /// The app's own catalog sources (compared by the tests; German comes from its pack).
@@ -34,7 +36,7 @@ pub const CATALOGS: [(Lang, &str); 3] = [
 /// The catalogs of the services whose texts the app shows (panel titles, setting labels and
 /// choices of settingsd, driver texts of devd, account errors of accountd, firmware updates),
 /// built in: an app's cell sees no service catalog folder, and a page must never show a raw key.
-pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 5] = [
+pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 6] = [
     (
         "apptest",
         [
@@ -49,6 +51,23 @@ pub const SERVICE_CATALOGS: [(&str, [(Lang, &str); 3]); 5] = [
             (
                 Lang::De,
                 include_str!("../../../system/core/ultar-bus/locales/apptest/de.ftl"),
+            ),
+        ],
+    ),
+    (
+        "agent",
+        [
+            (
+                Lang::Ar,
+                include_str!("../../../system/core/ultar-bus/locales/agent/ar.ftl"),
+            ),
+            (
+                Lang::En,
+                include_str!("../../../system/core/ultar-bus/locales/agent/en.ftl"),
+            ),
+            (
+                Lang::De,
+                include_str!("../../../system/core/ultar-bus/locales/agent/de.ftl"),
             ),
         ],
     ),

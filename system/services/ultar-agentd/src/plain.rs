@@ -77,11 +77,19 @@ pub fn used_on(call: &Call) -> String {
     text
 }
 
+/// Places in a letter as the office program counts them; the system dialog says "paragraph 3".
+const PLACES: [&str; 3] = ["paragraph", "position", "offset"];
+
 fn values(value: &str, words: &mut Vec<String>) {
     fn inner(value: &Value, words: &mut Vec<String>) {
         match value {
             Value::Array(list) => list.iter().for_each(|v| inner(v, words)),
-            Value::Object(fields) => fields.values().for_each(|v| inner(v, words)),
+            Value::Object(fields) => {
+                let theirs = fields
+                    .iter()
+                    .filter(|(name, _)| !PLACES.contains(&name.as_str()));
+                theirs.for_each(|(_, v)| inner(v, words));
+            }
             Value::String(text) => values(text, words),
             other => words.push(other.to_string()),
         }
@@ -287,7 +295,7 @@ fn lines(told: &str, head: &str, key: &str) -> Option<Text> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::memory::{Book, Which};
 
@@ -338,6 +346,10 @@ mod tests {
         let args = ("args", r#"{"range":"D5","values":[["42"]]}"#);
         let office = [("tool", "xlsx_set_cells"), args, place];
         assert_eq!(on("office_change", &office), "ausgaben.xlsx · D5 · 42");
+        // (the dialog says "paragraph 3"; the office program counts from 0)
+        let args = r#"{"paragraph":2,"position":"after","text":"Best wishes"}"#;
+        let letter = [("tool", "docx_insert_paragraph"), ("args", args)];
+        assert_eq!(on("office_change", &letter), "Best wishes");
         assert_eq!(on("no_such_tool", &[("b", "2"), ("a", "")]), "2");
         assert_eq!(on("recall", &[("about", "[not a list")]), "[not a list");
         assert!(on("recall", &[("about", &"ü".repeat(90))]).len() <= USED_ON);
@@ -467,7 +479,7 @@ mod tests {
     }
 
     /// `text` as a surface shows it.
-    fn shown(text: &Text, lang: &str) -> String {
+    pub(crate) fn shown(text: &Text, lang: &str) -> String {
         let mut tr = ultar_i18n::Translator::new(ultar_i18n::Lang::parse(lang).unwrap());
         tr.add_part(&ultar_bus::messages::agent::PART).unwrap();
         let word = |arg: &TextArg| match arg {

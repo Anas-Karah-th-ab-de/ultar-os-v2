@@ -1,6 +1,6 @@
 # Oberfläche
 
-Stand: 25.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler und Gestalter von Oberflächen
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler und Gestalter von Oberflächen
 
 ## Zweck
 
@@ -109,7 +109,7 @@ seiner Seriennummer (`ultar-compositor`, `state/homes.rs`, `tests/homes.rs`; Lin
   des Arbeitsbereichs; das gewählte füllt sie, Escape lässt sie frei. Aus: `windows.snap_suggest`.
 
 Geprüft am 25.12.2026 unter Linux (`ultar-compositor/tests/{clipboard_history,window_menu,beside}.rs`,
-`ultar-desktop/tests/{e2e_clips,beside}.rs`) und in QEMU/KVM (Tor „APPS-FUNKTION (huelle)“), am Gerät offen.
+`ultar-desktop/tests/{e2e_clips,beside}.rs`), in QEMU/KVM (Tor „APPS-FUNKTION (huelle)“) und am Gerät (`ablaeufe/ober.txt`, 25.12.2026).
 
 ## Bildschirmleser und Sprachausgabe
 
@@ -165,11 +165,11 @@ Zeichen und übersetzte Texte: Die dürfen Marken tragen, darum geht nie ein gan
 
 | Lücke | Nummer |
 |---|---|
-| Der Bildschirmleser ist in QEMU/KVM gelaufen, an keinem Gerät; dort muss jemand hinhören | OFFEN-PLAN 1.5, 1.9 |
-| Mehrere Bildschirme, Zwischenablage-Verlauf und Fenstermenü liefen in QEMU/KVM, der Verlauf und das Menü auch mit dem Gerätepaket; am Gerät offen | OFFEN-PLAN 11.12, 11.14 |
+| Den Bildschirmleser hat am Gerät noch niemand gehört; gemessen ist, dass er spricht und danach schweigt (25.12.2026) | – |
+| Mehrere Bildschirme und die Mitteilung nach dem Absturz einer App liefen nur in QEMU/KVM; am Gerät offen | OFFEN-PLAN 11.12 |
+| Einstellungen › WLAN: Die Liste rutscht unter dem Zeiger, sobald der Suchlauf ein Netz dazutut; ein Klick trifft dann die falsche Zeile (N-167) | – |
 | Die Tasten für Ein/Aus und Lautstärke erreichen kein Programm; die Einstellungen dazu fehlen deshalb | – |
 | Finger in Editor, Dokument, Tabelle, Terminal und Browser: unter Linux mit echten Programmen belegt (25.12.2026, `tools/files-e2e`), an keinem echten Touchbildschirm. Webseiten bekommen Klick und Rollen, keine eigenen Berührungen; kein Nachrollen, kein Vergrößern mit zwei Fingern | – |
-| Helligkeit, Nachtlicht und Farbprofile sind nur in QEMU belegt, nicht an einem echten Monitor | OFFEN-PLAN 4.15 |
 
 ## Entwurf und Umsetzung abgleichen
 
