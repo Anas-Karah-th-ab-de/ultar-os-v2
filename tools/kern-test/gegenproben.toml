@@ -1050,7 +1050,7 @@ fehler = "the answer to a program whose file window was cancelled names no list:
 datei = "platform/ultar-wayland/src/files/portal.rs"
 alt = 'w.entry().text("uris").signature("as").texts(uris)'
 neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
-rot = "dialog: FEHLER .*'cancelled'"
+rot = "dialog: FEHLER .*\\['Choose a file in'\\] .*DATEIDIALOG: asked\\)"
 
 [[probe]]
 tor = ["APPS-FUNKTION (fremd, Windows)"]
