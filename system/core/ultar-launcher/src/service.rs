@@ -25,8 +25,9 @@
 //! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
 //! and the helper's by the bus policy. The file broker ([`crate::places`], OFFEN-PLAN 9.5):
 //! `place_*`, `share_list` and `share_remove` need `launcher.places` (the Files window),
-//! `share_add` also `launcher.choice`; `peer_list` and `peer_ticket` need `launcher.files`
-//! (the device mesh, for a paired device that asks what is shared with it).
+//! `share_add` also `launcher.choice`; `peer_list`, `peer_ticket` and `peer_gone` need
+//! `launcher.files` (the device mesh: a paired device asks what is shared with it, or is none
+//! any more).
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -188,7 +189,7 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "person_front" | "person_end" | "person_none" => admins.holds(caller, SESSION_METHOD),
         "person_remove" => admins.holds(caller, PEOPLE_METHOD),
-        "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
+        "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" | "peer_gone" => {
             admins.allows_files(caller)
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
@@ -476,7 +477,8 @@ fn answer_permitted(request: IncomingRequest, launcher: &Arc<Launcher>, admins: 
         | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
         | "save_end" => return answer_files(request, launcher),
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
-        | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
+        | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket"
+        | "peer_gone" => {
             return crate::places::answer(request, launcher);
         }
         "show_file" => show_file(request, launcher),

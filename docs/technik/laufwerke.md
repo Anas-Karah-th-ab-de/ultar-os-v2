@@ -31,7 +31,8 @@ Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`,
 | nur der Name der ganzen Platte (Aufgaben, Einrichtung) | die Art, bei mehreren mit Nummer: „Festplatte 2“ | ebenda, `disks_called` |
 
 - **Systemdialog:** Er hört `volumes.state` mit (nur lesen) und wartet nie auf den Dienst. Kommt der Name erst nach der Frage, wird sie neu
-  geschrieben. Die Zustimmung gilt der Adresse, nicht dem Namen.
+  geschrieben. Die Zustimmung gilt der Adresse, nicht dem Namen. Die Schritte eines Ablaufs nennen das Laufwerk ebenso, in der Frage und in
+  „Einstellungen › Abläufe“ (`ultar-dialog-core`, `named`).
 - **Store, Offline-Quellen:** Er liest `volumes.state`, wenn er Quellen findet, und wartet höchstens eine Sekunde. Partitionen, von denen ein
   Rechner nur startet, bietet er nicht an.
 - **Rechte:** Nur zum Hören von `volumes.state` kamen dafür `system.sysdialog`, `app.store` und `app.office-suite` dazu (dessen eigenes
@@ -45,6 +46,8 @@ Der Kern benennt den Ordner eines Laufwerks und die Platten selbst (`usb0-2048`,
 - **Öffnen:** Beim Einstecken fragt der Systemdialog einmal nach dem Kennwort, später geht es über „Entsperren“. Das Kennwort geht vom Dialog
   zum Laufwerksdienst und sonst nirgendwohin. Der Kern bekommt nur den Schlüssel. Wird der Stick während einer Kennwortfrage gegen einen
   anderen getauscht, bleibt der andere unberührt (N-83).
+- **Name:** Er steht im Dateisystem und ist damit selbst verschlüsselt. Der Dienst liest ihn mit dem Schlüssel, bevor der Kern diesen bekommt
+  (`crypt.rs`), behält ihn, solange das Laufwerk da ist, und vergisst ihn beim Schließen. Ein geschlossenes Laufwerk heißt nach Art und Größe.
 - **Schließen:** Meldet sich die Person ab oder wechselt sie, wird das Laufwerk geschlossen und der Schlüssel im Kern überschrieben.
 - **Vernichten:** Jedes Formatieren überschreibt zuerst die alten Schlüsselplätze. Den früheren Inhalt liest danach niemand mehr.
 - **Partitionen anderer Systeme** auf eingebauten Platten (LUKS1, LUKS2) öffnen sich nur auf Wunsch und nur lesend. BitLocker wird erkannt,

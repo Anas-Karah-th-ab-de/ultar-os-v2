@@ -190,7 +190,7 @@ pub fn open(ui: &mut Ui, shelf: Shelf, listed: &Listed) -> Result<LibrarySheet, 
     };
     fill(ui, &mut sheet, listed, None)?;
     ui.open_dialog(dialog)?;
-    ui.focus(search)?;
+    let _ = ui.focus(search);
     Ok(sheet)
 }
 
@@ -266,7 +266,7 @@ fn rename(ui: &mut Ui, list: NodeId, page: &Page) -> Result<Renaming, UiError> {
     let cancel = ui.add(row, quiet("web.library.cancel"))?;
     let save = Button::new(Label::key("web.library.save")).variant(ButtonVariant::Primary);
     let save = ui.add(row, save)?;
-    ui.focus(field)?;
+    let _ = ui.focus(field);
     Ok(Renaming {
         url: page.url.clone(),
         field,

@@ -100,7 +100,11 @@ impl VolumeService {
         let disks = self.drives.kernel_disks();
         let modes = self.drives.kernel_mount_modes().into_iter();
         let all = modes.map(|(name, writable)| {
-            let fact = self.memory.places.of(&name);
+            let mut fact = self.memory.places.of(&name);
+            if fact.label.is_empty() {
+                let labels = &self.memory.labels;
+                fact.label = labels.get(&name).cloned().unwrap_or_default();
+            }
             let (kind, internal) = drive_of(&disks, &name);
             let id = kern_id(&name);
             let at = self.root.join("media").join(&name);

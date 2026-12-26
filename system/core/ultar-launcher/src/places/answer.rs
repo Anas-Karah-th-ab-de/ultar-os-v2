@@ -11,7 +11,7 @@ use crate::launcher::Launcher;
 use std::os::fd::AsFd;
 use std::sync::Arc;
 use ultar_bus::messages::launcher::{
-    Listing, PeerList, PeerTicket, PlaceAreas, PlaceList, PlaceLock, PlaceOpen, ShareAdd,
+    Listing, PeerGone, PeerList, PeerTicket, PlaceAreas, PlaceList, PlaceLock, PlaceOpen, ShareAdd,
     ShareAdded, ShareList, ShareRemove, ShareRemoved, Shares, Unlocked,
 };
 use ultar_bus::{BusError, ErrorCode, IncomingRequest};
@@ -130,6 +130,12 @@ pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
         }),
         "peer_ticket" => request.respond::<PeerTicket>(|call| {
             launcher.peer_ticket(&caller, &call).map_err(|r| r.code())
+        }),
+        "peer_gone" => request.respond::<PeerGone>(|call| {
+            let ended = launcher.peer_gone(&caller, &call.devices);
+            ended
+                .map(|n| ShareRemoved { removed: n > 0 })
+                .map_err(|r| r.code())
         }),
         _ => request.fail(ErrorCode::UnknownMethod),
     };
