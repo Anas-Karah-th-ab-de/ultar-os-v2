@@ -39,6 +39,8 @@ pub(super) fn zuruecksetzen(m: u64) -> Result<()> {
     }
     crate::arch::sleep_us(2000);
     w32(m + INTCTL, 0);
+    // a codec may say something without being asked (3.3.7: UNSOL)
+    w32(m + GCTL, r32(m + GCTL) | 1 << 8);
     Ok(())
 }
 
@@ -62,9 +64,9 @@ impl Hda {
         if !wait(|| r16(self.m + STATESTS) & (1 << self.codec) != 0, 100) {
             return Err("codec meldet sich nicht".into());
         }
-        (self.pin, self.dac, _) = self.weg_einrichten()?;
-        if self.adc.is_some() {
-            self.adc = self.afg().and_then(|fg| self.ein_einrichten(fg)).map(|w| w.0);
+        self.ways_again();
+        if self.ringe.deaf {
+            return Err("codec antwortet nicht".into());
         }
         self.pcm_start(self.offen, true);
         self.bild_again();
@@ -78,6 +80,10 @@ pub fn watch(now: u64) {
     let Some(h) = g.as_mut() else { return };
     super::bild::look(h);
     if !h.steht(now) {
+        // (a codec that does not answer is asked again when a program plays)
+        if !h.ringe.deaf {
+            h.look_at_sockets();
+        }
         return;
     }
     if !h.neu.versuche.noch_einmal(now) {

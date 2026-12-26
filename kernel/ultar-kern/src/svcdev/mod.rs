@@ -10,8 +10,8 @@
 //! * `pcm-usbN` (`mic-usbN` for a card that only records) – the streams of USB sound card N (`pcm.rs`, transport `gen_xhci/uac.rs`), same
 //!   contract and right as `pcm`; one open descriptor per card.
 //!   What all of these are (names, sockets): `/proc/ultar/ton` (`tonliste.rs`), same right.
-//! * `pcm-mono` – the switch that sums both channels into each (`pcm.rs`); right
-//!   [`Rights::SOUND`].
+//! * `pcm-mono` – the switch that sums both channels into each, `pcm-weg` – the one between the
+//!   speakers and the socket (`pcm.rs`); right [`Rights::SOUND`].
 //!
 //! * `kamera`, `kamera2` … – the pictures of the USB cameras (`kamera.rs`) for the camera service;
 //!   right [`Rights::CAMERA`]; one open descriptor per camera.
@@ -74,6 +74,9 @@ pub fn node(d: &str) -> Option<&'static str> {
     if d == pcm::MONO_NODE {
         return pcm::present().then_some(pcm::MONO_NODE);
     }
+    if d == pcm::ENDS_NODE {
+        return pcm::present().then_some(pcm::ENDS_NODE);
+    }
     if d == pcm::DISPLAY_NODE {
         return crate::drivers::gen_hda::bild::present().then_some(pcm::DISPLAY_NODE);
     }
@@ -104,6 +107,7 @@ pub fn names() -> Vec<String> {
     if pcm::present() {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
+        v.push(String::from("pcm-weg"));
     }
     if crate::drivers::gen_hda::bild::present() {
         v.push(String::from("pcm-bild"));
@@ -124,7 +128,7 @@ pub fn right_for(path: &str) -> Option<Rights> {
         Some(Rights::INPUT_INJECT)
     } else if d == tun::NODE {
         Some(Rights::NET_ADMIN)
-    } else if d == pcm::NODE || d == pcm::MONO_NODE || d == pcm::DISPLAY_NODE || usb_pcm_index(d).is_some() {
+    } else if [pcm::NODE, pcm::MONO_NODE, pcm::ENDS_NODE, pcm::DISPLAY_NODE].contains(&d) || usb_pcm_index(d).is_some() {
         Some(Rights::SOUND)
     } else if kamera::index(d).is_some() {
         Some(Rights::CAMERA)
@@ -192,6 +196,9 @@ pub fn open(d: &str, rights: Rights, flags: u64) -> Result<crate::proc::FdKind, 
     if d == pcm::MONO_NODE {
         return pcm::open_mono();
     }
+    if d == pcm::ENDS_NODE {
+        return pcm::open_ends();
+    }
     if d == pcm::DISPLAY_NODE {
         return pcm::open_display(Dirs::of_open(flags));
     }
@@ -236,6 +243,10 @@ pub fn rdev(d: &str) -> Option<u64> {
     if d == pcm::MONO_NODE {
         // a control node of the same card
         return Some(116 << 8);
+    }
+    if d == pcm::ENDS_NODE {
+        // another one
+        return Some(116 << 8 | 1);
     }
     if let Some(i) = usb_pcm_index(d) {
         // further cards of the sound major

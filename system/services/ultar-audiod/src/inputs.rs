@@ -10,7 +10,7 @@ use crate::cards::{NodeCard, Nodes};
 use crate::nodecards::BUILT_IN;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
-use ultar_bus::messages::audio::Output;
+use ultar_bus::messages::audio::{card_of, Output};
 
 /// The chosen microphone (shared by the service and the card opener).
 #[derive(Clone, Default)]
@@ -31,9 +31,12 @@ impl Choice {
     }
 }
 
-/// The cards that record: the built-in one, those that play as well, then microphones.
+/// The cards that record: the built-in one (first the end of it that hears now), those that play
+/// as well, then microphones.
 fn recorders(cards: &[NodeCard]) -> Vec<&NodeCard> {
-    cards.iter().filter(|c| c.records.is_some()).collect()
+    let mut all: Vec<&NodeCard> = cards.iter().filter(|c| c.records.is_some()).collect();
+    all.sort_by_key(|c| card_of(&c.id) != BUILT_IN || !c.used[1]);
+    all
 }
 
 /// The microphone of `cards` in use when the card `output` plays (`None`: the default card). An
@@ -41,11 +44,15 @@ fn recorders(cards: &[NodeCard]) -> Vec<&NodeCard> {
 pub fn active(cards: &[NodeCard], choice: &Choice, output: Option<&str>) -> Option<String> {
     let all = recorders(cards);
     let named = |id: &str| all.iter().find(|c| c.id == id);
+    let of_card = |card: &str| {
+        let mut ends = all.iter().filter(|c| card_of(&c.id) == card);
+        ends.find(|c| c.used[1])
+    };
     let card = choice
         .get()
         .and_then(|id| named(&id))
-        .or_else(|| all.iter().find(|c| c.plays.is_none()))
-        .or_else(|| named(output.unwrap_or(BUILT_IN)))
+        .or_else(|| all.iter().find(|c| c.plays.is_none() && c.used[1]))
+        .or_else(|| of_card(output.map_or(BUILT_IN, card_of)))
         .or(all.first());
     card.map(|c| c.id.clone())
 }
@@ -53,7 +60,7 @@ pub fn active(cards: &[NodeCard], choice: &Choice, output: Option<&str>) -> Opti
 /// The node to record from when it is not the card that plays (`None`: record from that card).
 pub fn mic_node(nodes: &Nodes, choice: &Choice, output: Option<&str>) -> Option<PathBuf> {
     let mic = active(&nodes.cards(), choice, output)?;
-    let other = mic != output.unwrap_or(BUILT_IN);
+    let other = card_of(&mic) != output.map_or(BUILT_IN, card_of);
     other.then(|| nodes.input(&mic)).flatten()
 }
 

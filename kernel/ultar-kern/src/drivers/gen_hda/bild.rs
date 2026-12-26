@@ -6,11 +6,12 @@
 //! Off with the display's switch `ton`: then nothing here asks the codec for anything.
 
 use super::strom::{Position, Ring, RING_PAGES};
+use super::wege::Line;
 use super::{r16, Hda, PcmError, FORMAT, GCAP, HDA, STATESTS};
 use crate::drivers::intel_display::ton;
 use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use alloc::vec::Vec;
-use ultar_hda::digital::{self, Codec, Pin, Way};
+use ultar_hda::digital::{self, Pin, Way};
 
 /// Stream tag (output and input of the built-in codec have 1 and 2).
 const TAG: u8 = 3;
@@ -28,21 +29,6 @@ impl Bild {
     /// A program holds the node.
     pub(super) fn in_use(&self) -> bool {
         self.open.is_some()
-    }
-}
-
-/// One codec of the controller as `ultar_hda` talks to it.
-struct Line<'a> {
-    hda: &'a mut Hda,
-    codec: u8,
-}
-
-impl Codec for Line<'_> {
-    fn ask(&mut self, node: u8, verb: u32) -> Option<u32> {
-        let own = core::mem::replace(&mut self.hda.codec, self.codec);
-        let answer = self.hda.cmd(node, verb).ok();
-        self.hda.codec = own;
-        answer
     }
 }
 

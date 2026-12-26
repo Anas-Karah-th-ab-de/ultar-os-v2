@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::account_local::RemovedAccounts;
 use ultar_bus::messages::audio::{
-    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, Outputs,
+    card_of, AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, Outputs,
     OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel, SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
@@ -100,8 +100,8 @@ impl AudioService {
     pub fn with_sound(mut self, engine: Engine) -> Self {
         let mut sound = Sound::new(engine);
         // the output chosen before the restart
-        if let Some(id) = self.mixer.saved().output.clone() {
-            sound.set_output(Some(id));
+        if let Some(id) = &self.mixer.saved().output {
+            sound.set_output(Some(card_of(id).to_owned()));
         }
         // the volume of each app as the person left it
         for (app, percent) in store::load::<Vec<(String, u8)>>(&self.apps_file).unwrap_or_default()
@@ -239,10 +239,12 @@ impl AudioService {
 
     /// The sound goes to the output the state names and comes from the microphone in use: the
     /// chosen ones as soon as they are there (a headset plugged in again, or after the start),
-    /// what is there instead while they are not.
+    /// what is there instead while they are not. It knows cards, not their ends: while headphones
+    /// are plugged in, the sound goes on.
     fn follow(&mut self, output: Option<&String>) {
         let input = self.input_list().into_iter().find(|i| i.active);
-        let now = (output.cloned(), input.map(|i| i.id));
+        let card = |id: &String| card_of(id).to_owned();
+        let now = (output.map(card), input.map(|i| card(&i.id)));
         let Some(sound) = self.sound.as_mut().filter(|_| self.told != now) else {
             return;
         };
@@ -272,6 +274,13 @@ impl AudioService {
         }
     }
 
+    /// Looks what is plugged in, and tells.
+    pub(crate) fn look(&mut self, bus: &Bus<'_, Self>) {
+        self.recognise(bus);
+        self.mixer.rescan();
+        self.publish(bus);
+    }
+
     pub(crate) fn save(&self, bus: &Bus<'_, Self>) {
         if store::save(&self.state_file, self.mixer.saved()).is_err() {
             bus.log(Record::new(Level::Warn, "audiod.not_saved"));
@@ -291,8 +300,9 @@ impl Service for AudioService {
     fn start(&mut self, bus: &Bus<'_, Self>) {
         self.recognise(bus);
         self.mixer.rescan();
+        let nodes = self.followed.as_ref().map(|f| f.nodes.clone());
         if let Some(s) = self.sound.as_mut() {
-            s.start(bus);
+            s.start(bus, nodes);
         }
         if self.mixer.state().present {
             bus.log(Record::new(Level::Info, "audiod.device"));
@@ -339,7 +349,7 @@ impl Service for AudioService {
             // (the sound follows the choice in `publish`)
             m if m == SetOutput::METHOD => request
                 .decode::<SetOutput>()
-                .map(|c| self.mixer.set_output(&c.id)),
+                .map(|c| self.set_output(&c.id)),
             _ => {
                 let _ = request.fail(ErrorCode::UnknownMethod);
                 return;
@@ -424,9 +434,7 @@ impl Service for AudioService {
                 }
             }
         }
-        self.recognise(bus);
-        self.mixer.rescan();
-        self.publish(bus);
+        self.look(bus);
     }
 }
 

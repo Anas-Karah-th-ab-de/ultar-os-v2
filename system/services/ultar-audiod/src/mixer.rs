@@ -193,6 +193,11 @@ impl Mixer {
         AudioOutcome::Done
     }
 
+    /// Nobody chose the output any more: the first card is used.
+    pub fn forget_output(&mut self) {
+        self.saved.output = None;
+    }
+
     /// Keeps the chosen microphone (`None`: the service chooses); the service checks the id.
     pub fn set_input(&mut self, id: Option<String>) {
         self.saved.input = id;

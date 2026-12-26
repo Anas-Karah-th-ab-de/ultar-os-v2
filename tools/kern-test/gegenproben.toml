@@ -1415,6 +1415,15 @@ umgebung = { PARTS = "ton" }
 rot = 'FUNKTION ton leser: FEHLER the letter a: nothing to hear'
 
 [[probe]]
+tor = ["APPS-FUNKTION"]
+fehler = "the sound server keeps nothing ready for a USB card but the packets on their way: music has gaps"
+datei = "system/services/ultar-audiod/src/engine/play.rs"
+alt = 'let least = QUEUE_SEEN.max(dev.committed() + CUSHION);'
+neu = 'let least = dev.committed();'
+umgebung = { PARTS = "umzug" }
+rot = 'FUNKTION ton umzug: FEHLER .*silent, in'
+
+[[probe]]
 tor = ["APPS-FUNKTION (huelle)"]
 fehler = "a chosen entry of the clipboard's history is not pasted"
 datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
@@ -1554,9 +1563,25 @@ rot = 'FAIL  KAMERA two'
 tor = ["PCM-E2E"]
 fehler = "the microphone runs for a program that only plays"
 datei = "kernel/ultar-kern/src/drivers/gen_hda/strom.rs"
-alt = 'if let Some(adc) = self.adc.filter(|_| dirs.records()) {'
-neu = 'if let Some(adc) = self.adc {'
+alt = 'let records = dirs.records() && self.records();'
+neu = 'let records = self.records();'
 rot = 'the microphone runs'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the converters of the built-in sound card do not get the number of the stream they are to carry"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = 'c.ask(node, 0x7_0600 | u32::from(stream) << 4);'
+neu = 'c.ask(node, 0x7_0600 | u32::from(stream) << 5);'
+rot = 'loud|440|WAV|no tone'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the switch between the speakers and the socket takes a letter that means nothing"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = "b'2' => Some(Some(Self::Socket)),"
+neu = "b'2' | b'3' => Some(Some(Self::Socket)),"
+rot = 'pcm-weg 3-'
 
 [[probe]]
 tor = ["PCI-HOTPLUG"]

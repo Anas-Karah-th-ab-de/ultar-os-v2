@@ -4,7 +4,6 @@
 use super::{r16, r32, r8, w16, w32, w8, wait, Hda};
 use crate::driver::Result;
 use alloc::format;
-use alloc::vec::Vec;
 
 const CORBLBASE: u64 = 0x40;
 const CORBUBASE: u64 = 0x44;
@@ -19,6 +18,8 @@ const RINTCNT: u64 = 0x5a;
 const RIRBCTL: u64 = 0x5c;
 const RIRBSTS: u64 = 0x5d;
 const RIRBSIZE: u64 = 0x5e;
+/// Bit of an answer's upper word: the codec sent it without being asked (4.4.2.1).
+const UNASKED: u32 = 1 << 4;
 
 /// The rings of the codec commands and answers, in one page (`corb` is its address).
 #[derive(Clone, Copy)]
@@ -29,6 +30,10 @@ pub(super) struct Befehlsringe {
     n_rirb: u16,
     /// Where the driver reads the next answer.
     rp: u16,
+    /// A codec said something without being asked.
+    said: bool,
+    /// The last command got no answer.
+    pub(super) deaf: bool,
 }
 
 /// Ringgröße aus dem Größenregister wählen (größte unterstützte): Bits 4..6 = 2/16/256 Einträge möglich
@@ -75,54 +80,55 @@ pub(super) fn befehlsringe(m: u64, ringe: u64) -> Befehlsringe {
     // eine Unterbrechung entsteht nicht, weil INTCTL aus ist (Abfragebetrieb)
     w8(m + RIRBCTL, 3);
     w8(m + CORBCTL, 2);
-    Befehlsringe { corb, rirb, n_corb, n_rirb, rp: 0 }
+    Befehlsringe { corb, rirb, n_corb, n_rirb, rp: 0, said: false, deaf: false }
 }
 
 impl Hda {
+    /// The next answer that came, and whether the codec sent it unasked. Acknowledged first (else the controller stops
+    /// after RINTCNT of them): one that comes from now on is reported again.
+    fn answer(&mut self) -> Option<(u32, bool)> {
+        let r = &mut self.ringe;
+        w8(self.m + RIRBSTS, 0x05);
+        if r16(self.m + RIRBWP) & 0xff == r.rp {
+            return None;
+        }
+        r.rp = (r.rp + 1) % r.n_rirb;
+        let at = r.rirb + u64::from(r.rp) * 8;
+        Some((r32(at), r32(at + 4) & UNASKED != 0))
+    }
+
+    /// Whether a codec said something without being asked since the last look: something was plugged in or pulled out.
+    /// Answers that came too late go as well. (At most one ring of them: a controller that is gone reads all ones.)
+    pub(super) fn said(&mut self) -> bool {
+        let mut said = core::mem::take(&mut self.ringe.said);
+        for _ in 0..self.ringe.n_rirb {
+            let Some((_, unasked)) = self.answer() else { break };
+            said |= unasked;
+        }
+        said
+    }
+
     /// Verb (20 Bit) an einen Knoten senden, Antwort aus dem RIRB holen
     pub(super) fn cmd(&mut self, nid: u8, verb: u32) -> Result<u32> {
         let m = self.m;
+        self.ringe.said = self.said();
         let wort = (self.codec as u32) << 28 | (nid as u32) << 20 | (verb & 0xf_ffff);
         let wp = ((r16(m + CORBWP) & 0xff) + 1) % self.ringe.n_corb;
         w32(self.ringe.corb + wp as u64 * 4, wort);
         w16(m + CORBWP, wp);
-        let rp = self.ringe.rp;
-        if !wait(|| r16(m + RIRBWP) & 0xff != rp, 100) {
-            return Err(format!("Codec {} antwortet nicht (Knoten {nid}, Verb {verb:#x})", self.codec));
-        }
-        self.ringe.rp = (self.ringe.rp + 1) % self.ringe.n_rirb;
-        let v = r32(self.ringe.rirb + self.ringe.rp as u64 * 8);
-        // Antwort bestätigen (sonst hält der Controller nach RINTCNT Antworten an)
-        w8(m + RIRBSTS, 0x05);
-        Ok(v)
-    }
-    pub(super) fn param(&mut self, nid: u8, id: u8) -> Result<u32> {
-        self.cmd(nid, 0xF_0000 | id as u32)
-    }
-    /// Verbindungsliste eines Knotens (Abschnitt 7.3.3.3), Bereiche aufgelöst
-    pub(super) fn verbindungen(&mut self, nid: u8) -> Vec<u8> {
-        let mut aus = Vec::new();
-        let Ok(len) = self.param(nid, 0x0e) else { return aus };
-        let lang = len & 0x80 != 0;
-        let n = (len & 0x7f) as usize;
-        let je = if lang { 2 } else { 4 };
-        let mut i = 0;
-        while i < n {
-            let Ok(r) = self.cmd(nid, 0xF_0200 | i as u32) else { break };
-            for k in 0..je {
-                if i + k >= n {
-                    break;
+        let mut answer = None;
+        wait(
+            || {
+                match self.answer() {
+                    Some((_, true)) => self.ringe.said = true,
+                    Some((v, false)) => answer = Some(v),
+                    None => {}
                 }
-                let e = if lang { (r >> (16 * k)) & 0xffff } else { (r >> (8 * k)) & 0xff };
-                let bereich = if lang { e & 0x8000 != 0 } else { e & 0x80 != 0 };
-                let id = (if lang { e & 0x7fff } else { e & 0x7f }) as u8;
-                match aus.last().copied() {
-                    Some(l) if bereich => (l + 1..=id).for_each(|x| aus.push(x)),
-                    _ => aus.push(id),
-                }
-            }
-            i += je;
-        }
-        aus
+                answer.is_some()
+            },
+            100,
+        );
+        self.ringe.deaf = answer.is_none();
+        answer.ok_or_else(|| format!("Codec {} antwortet nicht (Knoten {nid}, Verb {verb:#x})", self.codec))
     }
 }

@@ -100,6 +100,16 @@ ihrerseits nicht öfter: Beides zusammen hielt den Tonfaden so oft auf, dass an 
 25.12.2026). Beleg: Prüfungen `engine_move_tests.rs`, Tor APPS-FUNKTION (ton, „umzug“); am Gerät war das Headset nach dem
 Umzug nicht mehr still (26.12.2026); die Messung über zehn Sekunden (`ton.txt`) steht aus.
 
+Hat die eingebaute Karte neben Lautsprecher und Mikrofon eine Buchse, sind das je zwei Ausgaben und Mikrofone in der Liste, jedes mit eigener
+Lautstärke; in Gebrauch ist eines (4.25). Steckt ein Kopfhörer, schweigen die Lautsprecher; wird er gezogen, spielen sie wieder. Wählt die Person
+das andere Ende, gilt das bis zum nächsten Stecken oder Ziehen. Der Codec meldet beides von selbst, und der Treiber fragt ihn dazu einmal je
+Sekunde. Die Wege vom Wandler zum Anschluss sucht `drivers/kernel/hda/src/ways.rs` für den Kerntreiber und den Treiberprozess gemeinsam; der
+Dienst wählt über `/dev/ultar/pcm-weg` und liest in `/proc/ultar/ton`, was steckt. Gespräche und Apps bekommen die Karte, nicht das Ende. Beleg:
+Rechner-Tests mit Codec-Graphen, die nach der HDA-Spezifikation selbst geschrieben sind (ein Wandler für beide Ausgänge oder zwei, Mischer
+dazwischen, Mikrofon mit Vorspannung, Lautsprecher mit eigenem Verstärker), und der Dienst mit einem nachgestellten Treiber, 26.12.2026. Es sind
+nachgebaute Graphen, kein Notebook hier; QEMU hat keine Buchse. Das Mikrofon eines Headsets am gemeinsamen Anschluss gibt es nur, wenn die
+Firmware ihm einen eigenen Pin zuschreibt; die Schalter der Hersteller dafür fehlen.
+
 Jedes Tongerät heißt überall gleich (4.24): eines am USB, wie es sich selbst nennt, sonst nach Hersteller und Art („Logitech USB-Headset“), ein
 Bildschirm „HDMI: …“ oder „DisplayPort: …“, die eingebaute Karte nach dem, was hinter ihrem Anschluss steckt („Lautsprecher“, „Kopfhöreranschluss“).
 Zwei gleiche bekommen eine Nummer. Die Treiber fragen das Gerät beim Anstecken, `/proc/ultar/ton` sagt es dem Tondienst; ohne das Recht `sound`
