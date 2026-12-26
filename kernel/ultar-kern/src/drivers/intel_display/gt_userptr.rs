@@ -95,9 +95,9 @@ fn covering(list: &[(u64, u64, Backing)], addr: u64, end: u64) -> Option<Vec<(u6
 
 /// Where the picture of screen `idx` begins: its CPU address and the GGTT address its plane shows it from.
 ///
-/// BAR2 says the second only up to graphics 12.6, where it is a window onto the GGTT. Since 12.70 it is one onto
-/// the chip's own memory: at the G1 the firmware's picture is 8 MiB into BAR2 and at 0xff80_0000 in the GGTT. Until
-/// 26.12.2026 the entry 8 MiB into the GGTT was asked instead, and with it every GPU copy to the screen was refused.
+/// BAR2 does not say the second: at the G1 the firmware shows its picture from 0xff80_0000 in the GGTT, far outside a
+/// window of 256 MiB, and by the Linux driver BAR2 is one onto the chip's own memory since graphics 12.70. Until
+/// 26.12.2026 the distance from BAR2 was taken for the GGTT address, and with it every GPU copy to the screen was refused.
 fn shown(dev: &Device, idx: u8) -> Option<(u64, u32)> {
     let fb = crate::grafik::fb(idx)?;
     let pipe = match idx {

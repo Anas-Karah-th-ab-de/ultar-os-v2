@@ -37,11 +37,12 @@ pub fn flush(start: u64, len: u64) {
 }
 
 /// Whether BAR2 (address, size) shows what the GGTT maps. Asked, not assumed: the entry at `gtt` points to the driver's
-/// scratch page `page`, and a mark written there is seen through BAR2 or it is not. Before graphics 12.70 it is; since
-/// then BAR2 shows the chip's own memory (OFFEN-PLAN 4.5a).
+/// scratch page `page`, and a mark written there is seen through BAR2 or it is not. In the Linux driver BAR2 is a window
+/// onto the chip's own memory since graphics 12.70 (Meteor and Arrow Lake); no device has been asked before.
 pub fn bar2_shows_ggtt((bar2, size): (u64, u64), gtt: u32, page: u64) -> bool {
     const MARK: u64 = 0x5a17_c3e9_66d2_0b84;
     if u64::from(gtt) + 4096 > size {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} is too small for a picture");
         return false;
     }
     let write = |v: u64| {
@@ -50,10 +51,21 @@ pub fn bar2_shows_ggtt((bar2, size): (u64, u64), gtt: u32, page: u64) -> bool {
         flush(page, 64);
     };
     write(MARK);
-    // SAFETY: eight aligned bytes inside BAR2 (checked above), mapped uncached by the PCI scan; reading them changes nothing.
-    let seen = unsafe { core::ptr::read_volatile((bar2 + u64::from(gtt)) as *const u64) };
+    let mut seen = 0;
+    // (looked at for a millisecond: at the G1 an entry of the GGTT can be read too early, OFFEN-PLAN 4.13)
+    let shows = (0..20).any(|_| {
+        crate::arch::sleep_us(50);
+        // SAFETY: eight aligned bytes inside BAR2 (checked above), mapped uncached by the PCI scan; reading them changes nothing.
+        seen = unsafe { core::ptr::read_volatile((bar2 + u64::from(gtt)) as *const u64) };
+        seen == MARK
+    });
     write(0);
-    seen == MARK
+    if shows {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} shows the GGTT");
+    } else {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} does not show the GGTT (read {seen:#x}): no other resolution, no second monitor");
+    }
+    shows
 }
 
 impl ScanBuf {

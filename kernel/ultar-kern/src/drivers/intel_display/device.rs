@@ -153,8 +153,8 @@ struct Taken {
 }
 
 /// For the log: where the chip's own memory and the GGTT lie, and whether the firmware lets the processor go there directly
-/// (1). Linux does so on Meteor and Arrow Lake because the way through the BARs is broken there and can hang the machine
-/// (Wa_22018444074). This driver goes through the BARs (OFFEN-PLAN 4.13: entries that read back wrong at first).
+/// (1). Linux does so on Meteor Lake, because the way through the BARs can hang the machine there (Wa_22018444074); whether
+/// Arrow Lake has that too is not known. This driver goes through the BARs (OFFEN-PLAN 4.13: entries read too early).
 fn tell_chip_memory(mmio: &mut Mmio) {
     const DSMBASE: u32 = 0x1080c0;
     const GSMBASE: u32 = 0x108100;
@@ -306,9 +306,6 @@ impl Device {
         let scratch = ggtt::pte(page, pte_attrs)?;
         ggtt::unmap(mmio, win.start(), win.pages(), scratch);
         let bar2_shows_ggtt = aperture.is_some_and(|b| super::buffer::bar2_shows_ggtt(b, win.start(), page));
-        if !bar2_shows_ggtt {
-            crate::kprintln!("[intel-display] BAR2 does not show the GGTT: no other resolution, no second monitor");
-        }
         Ok(Taken {
             wells,
             found,

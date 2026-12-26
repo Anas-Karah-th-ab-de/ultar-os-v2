@@ -1,8 +1,8 @@
 //! The driver behind the kernel's display layer (`grafik.rs`): lists the active output's EDID
 //! modes (with refresh rate) and switches the mode with a DP mode set (stage B, display 14), guarded
 //! by the start guard (`guard.rs`). The kernel console then draws through the aperture (uncached
-//! CPU path into the buffer the display reads), so no cache flush is needed for it. From graphics
-//! 12.70 on the aperture does not reach that buffer (OFFEN-PLAN 4.5a): only refresh rates there.
+//! CPU path into the buffer the display reads), so no cache flush is needed for it. Where the
+//! aperture does not reach that buffer (`buffer::bar2_shows_ggtt`): only refresh rates.
 
 use super::device::Device;
 use super::{guard, second, DEVICE};
