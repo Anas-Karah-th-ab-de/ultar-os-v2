@@ -109,6 +109,8 @@ pub struct ListItem {
     /// The icon is an app's sign: drawn as its app symbol (group colour, white sign) of a
     /// pointer target's size ([`ListItem::app`]).
     pub app: bool,
+    /// The second line goes on below instead of ending in "…" ([`ListItem::whole`]).
+    pub whole: bool,
 }
 
 const PAD_INLINE: Space = Space::S16;
@@ -135,7 +137,16 @@ impl ListItem {
             tile: false,
             thumbnail: None,
             app: false,
+            whole: false,
         }
+    }
+
+    /// The same item with all of its second line: where that is longer than the place beside the
+    /// icon and the control, it goes on below and the item grows. Its text is shaped to know the
+    /// height: for short lists, not for thousands of items.
+    pub fn whole(mut self) -> ListItem {
+        self.whole = true;
+        self
     }
 
     /// The same item with an app's symbol before the label (store, app lists; plan §3.2).
@@ -184,9 +195,36 @@ impl ListItem {
         })
     }
 
+    fn second_spec(&self) -> TextSpec {
+        if self.whole {
+            SUBLABEL.overflow(Overflow::Wrap)
+        } else {
+            SUBLABEL
+        }
+    }
+
+    /// Height of the second line of an item `avail` wide with a control `control` wide: one line,
+    /// or with [`ListItem::whole`] as many as it takes.
+    fn second_height(&self, cx: &mut MeasureCx<'_>, avail: f32, control: f32) -> f32 {
+        let one = line_box(cx.env, TypeSize::S13);
+        let Some(second) = self.sublabel.as_ref().filter(|_| self.whole) else {
+            return one;
+        };
+        let beside = |part: f32| if part > 0.0 { part + GAP.points() } else { 0.0 };
+        let icon = match (self.icon, self.app) {
+            (None, _) => 0.0,
+            (Some(_), true) => size::TARGET_POINTER_MIN,
+            (Some(_), false) => size::ICON,
+        };
+        let end = if self.chevron { size::ICON_SMALL } else { 0.0 };
+        let taken = 2.0 * PAD_INLINE.points() + beside(icon) + beside(end) + beside(control);
+        let room = (avail - taken).max(1.0);
+        cx.text_size(second, self.second_spec(), Some(room)).h.max(one)
+    }
+
     /// Size of an item. No text is shaped: label and sublabel are one line each (cut with
     /// an ellipsis), so the height follows from the type tokens alone and a list of
-    /// thousands of items is laid out without shaping a single label.
+    /// thousands of items is laid out without shaping a single label (but [`ListItem::whole`]).
     pub(crate) fn measure(
         &self,
         cx: &mut MeasureCx<'_>,
@@ -206,7 +244,7 @@ impl ListItem {
         }
         let mut text = line_box(cx.env, typography::BODY);
         if two_lines {
-            text += line_box(cx.env, TypeSize::S13);
+            text += self.second_height(cx, avail, control.w);
         }
         let symbol = if self.app {
             size::TARGET_POINTER_MIN
@@ -254,7 +292,7 @@ impl ListItem {
         let second = error.or(self.sublabel.as_ref());
         let sub = second.map(|s| {
             let text = s.resolve(cx.tr);
-            p.layout(&text, SUBLABEL, Some(inner.w))
+            p.layout(&text, self.second_spec(), Some(inner.w))
         });
         let sub_h = sub.as_ref().map_or(0.0, |l| l.height / scale);
         let top = inner.y + (inner.h - label_h - sub_h) / 2.0;

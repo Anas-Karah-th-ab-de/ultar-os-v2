@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_NAME_TAKEN,
-    ERROR_UNKNOWN_APP,
+    About, History, Install, InstallMade, List, Rollback, Uninstall, ERROR_DECLINED,
+    ERROR_NAME_TAKEN, ERROR_UNKNOWN_APP,
 };
 use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
@@ -43,7 +43,7 @@ call = ["launcher.install_made"]
 
 [[rule]]
 identity = "app.store"
-call = ["launcher.list", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback", "launcher.store"]
+call = ["launcher.list", "launcher.about", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback", "launcher.store"]
 "#;
 
 /// What the stand-in of the system dialog answers, and how often it was asked.
@@ -212,6 +212,11 @@ fn installing(s: &Setup) {
     store.call(&install(same), common::WAIT).unwrap();
     assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
     assert_eq!(version_of(store, "store.good").as_deref(), Some("1.1.0"));
+    // the Store's list calls it as the question did, in the Store's own language
+    let told = store.call(&About { lang: "en".into() }, common::WAIT);
+    let told = told.unwrap().apps;
+    let named: Vec<(&str, &str)> = told.iter().map(|a| (&*a.app, &*a.name)).collect();
+    assert_eq!(named, [("store.good", "Good Game")]);
 
     // an update that wants more: asked, declined – the installed version stays
     let more = "[permissions]\nnetwork = \"ask\"\nbus = [\"settings.get\"]\n";

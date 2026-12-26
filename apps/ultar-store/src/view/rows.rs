@@ -1,7 +1,7 @@
 //! Repeated pieces: the desktop card of one app, the compact row, the
 //! publisher line and the status badge (boards Store / CompactStore).
 
-use super::{app_name, app_sign, icon_by_name, loc_label, summary, HitMap};
+use super::{app_name, app_sign, icon_by_name, loc_label, resolved_name, summary, HitMap};
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
 use crate::state::Store;
@@ -195,13 +195,6 @@ pub(crate) fn launch_row(
     Ok(())
 }
 
-fn resolved_name(store: &Store, id: &str, ui: &Ui) -> String {
-    match store.entry(id) {
-        Some(app) => resolved(&app.name, ui),
-        None => id.to_string(),
-    }
-}
-
 /// A search/category result row: opens the app page; the trailing control
 /// reflects the app state (Open / Update / status pill).
 pub(crate) fn result_row(
@@ -230,11 +223,12 @@ pub(crate) fn result_row(
     Ok(())
 }
 
+/// The sign of an app in a list: the catalogue's; for one it does not carry the app's own in the
+/// family of the system's apps.
 pub(crate) fn catalog_icon(store: &Store, id: &str) -> IconId {
-    store
-        .entry(id)
-        .map(|a| icon_by_name(&a.icon))
-        .unwrap_or(IconId::Package)
+    let listed = store.entry(id).map(|a| icon_by_name(&a.icon));
+    let own = || ultar_ui::icon::family::app_symbol(id).map(|(_, sign)| sign);
+    listed.or_else(own).unwrap_or(IconId::Package)
 }
 
 #[cfg(test)]

@@ -15,6 +15,7 @@ Jede App läuft in einer eigenen Zelle. Sie sieht nur ihre Dateien, bekommt nur 
 | Rechte | aus dem signierten Manifest; Kamera, Mikrofon und Ähnliches fragt das System nach |
 | Zwischenspeicher | eigener Cache-Ordner je App, im Store freigebbar |
 | Platz auf der Platte | gefragt wird, bevor der Store etwas lädt und bevor der Starter nach dem Kennwort fragt: installierte Größe und 64 MiB Rücklage müssen frei sein. Die Größe steht seit dem 26.12.2026 in jedem Katalogeintrag, gemessen am fertigen Paket in Blöcken zu 4 KiB (`tools/release/ausgepackt.py`, auch für die Bereiche fremder Programme). Nennt ein älterer Eintrag nur die Größe des Pakets, gilt sie als Mindestbedarf, und der Store sagt „mindestens“ (`Store::needs`). Reicht es nicht, bietet er an, Zwischenspeicher und Reste freizugeben (QEMU/KVM, 26.12.2026, Tor APPS-FUNKTION, Teil `laden`; am Gerät offen, OFFEN-PLAN 2.6a) |
+| Name und Größe im Store | aus dem signierten Manifest, auch wenn kein Katalog die App führt. Bei einer App des Abbilds steht „Teil des Systems“ und dahinter, was die eigenen Daten belegen (`launcher.about`, seit dem 26.12.2026). Vorher standen dort die 42 Bytes der Notiz im Programmordner und statt des Namens die Kennung (gesehen am G1). Ein älterer Starter kennt den Ruf nicht: Dann zeigt der Store die gemessene Größe und einen Namen aus der Kennung (Linux, 26.12.2026) |
 | Grenzen | Speicher und Prozesszahl aus `[limits]` |
 | Netz | nur mit dem Recht `network` |
 | Dateien der Person | nur, was sie im Auswahlfenster „Dateien“ wählt; der Rahmen nennt die App, die fragt |

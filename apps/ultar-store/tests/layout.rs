@@ -89,7 +89,7 @@ fn with_versions() -> Store {
         id: "media".into(),
         version: "1.4.2".into(),
         size: Some(38 << 20),
-        last_used_ms: None,
+        about: None,
     });
     let line = |at, event, version: &str| HistoryLine {
         at,

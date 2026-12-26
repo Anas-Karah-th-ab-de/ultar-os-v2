@@ -131,8 +131,19 @@ pub struct InstalledApp {
     pub version: String,
     /// Installed size in bytes, when known.
     pub size: Option<u64>,
-    /// Last start in ms, when known.
-    pub last_used_ms: Option<u64>,
+    /// How a person knows it; `None`: the launcher is of an earlier version and does not say.
+    pub about: Option<About>,
+}
+
+/// What the launcher tells of an installed app for a person (`launcher.about`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct About {
+    /// Its name in the Store's language, from its signed manifest.
+    pub name: String,
+    /// Its program is part of the system: [`InstalledApp::size`] is not what it takes.
+    pub in_system: bool,
+    /// Bytes of the person's data in it alone, when measured.
+    pub data: Option<u64>,
 }
 
 /// The size of an installed app with its origin ([`Store::installed_size`]).
@@ -143,6 +154,9 @@ pub enum InstalledSize {
     /// The installed size the signed catalogue names for this version (without the
     /// person's data).
     Catalogue(u64),
+    /// The program is part of the system: only the person's data in it is its own, as far as
+    /// the launcher measured it.
+    InSystem(Option<u64>),
 }
 
 /// One selectable entry of the "what can be freed" list.
@@ -296,9 +310,13 @@ impl Store {
 
     /// The size of an installed app and where the number comes from: measured by the
     /// launcher when it reports one, else the signed catalogue's figure – only for exactly
-    /// the installed version (another version's size would be a guess).
+    /// the installed version (another version's size would be a guess). A program that is part
+    /// of the system has none, only the person's data in it.
     pub fn installed_size(&self, id: &str) -> Option<InstalledSize> {
         let installed = self.installed_app(id)?;
+        if let Some(about) = installed.about.as_ref().filter(|a| a.in_system) {
+            return Some(InstalledSize::InSystem(about.data));
+        }
         if let Some(bytes) = installed.size {
             return Some(InstalledSize::Measured(bytes));
         }
@@ -436,7 +454,7 @@ mod tests {
             id: "media".into(),
             version: "1.0.0".into(),
             size: None,
-            last_used_ms: None,
+            about: None,
         });
         assert!(s.update_available("media"));
         s.installed[0].version = "2.0.0".into();

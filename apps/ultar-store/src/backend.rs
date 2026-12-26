@@ -9,7 +9,7 @@ use crate::source::LoadedCatalog;
 #[cfg(feature = "bus")]
 use crate::source::{trusted_dir_from_env, CatalogSource, FileCatalogSource};
 #[cfg(feature = "bus")]
-use crate::state::InstalledApp;
+use crate::state::{About, InstalledApp};
 #[cfg(feature = "bus")]
 use std::path::PathBuf;
 #[cfg(feature = "bus")]
@@ -254,14 +254,15 @@ impl SystemBackend {
         match self.call(&launcher::List {}) {
             Ok(reply) => {
                 send(StoreEvent::Held(self.held_back(&reply.apps)));
+                let mut about = self.about();
                 let app = |a: launcher::AppStatus| InstalledApp {
+                    about: about.remove(&a.app),
                     id: a.app,
                     version: a.version,
                     // Measured by the launcher (program and own data), or
                     // nothing: the rows then show the catalogue's figure or
-                    // the dash, never a guess. It reports no last use.
+                    // the dash, never a guess.
                     size: a.size_bytes,
-                    last_used_ms: None,
                 };
                 send(StoreEvent::Installed(
                     reply.apps.into_iter().map(app).collect(),
@@ -272,6 +273,24 @@ impl SystemBackend {
                 send(StoreEvent::Installed(Vec::new()));
             }
         }
+    }
+
+    /// How a person knows the installed apps, by id. A launcher of an earlier version has no
+    /// such call: nothing is known then, and the list shows what it showed before.
+    fn about(&self) -> std::collections::BTreeMap<String, About> {
+        let ask = launcher::About {
+            lang: ultar_i18n::Lang::from_env().code().to_owned(),
+        };
+        let told = self.call(&ask).map(|reply| reply.apps).unwrap_or_default();
+        let one = |a: launcher::AppAbout| {
+            let about = About {
+                name: a.name,
+                in_system: a.in_system,
+                data: a.data_bytes,
+            };
+            (a.app, about)
+        };
+        told.into_iter().map(one).collect()
     }
 
     /// A runtime component: its files go into the Downloads area, checked, and the service

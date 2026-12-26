@@ -115,7 +115,7 @@ fn install_waits_when_a_requirement_is_missing() {
         id: "linux".into(),
         version: "0.1".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     });
     let cmds = s.act(StoreAction::Install("ff".into()));
     assert_eq!(cmds.len(), 1);
@@ -259,7 +259,7 @@ fn catalogue_ready_then_installed_refresh() {
         id: "a".into(),
         version: "1".into(),
         size: None,
-        last_used_ms: None,
+        about: None,
     }]));
     assert!(cmds.is_empty());
     assert!(s.is_installed("a"));

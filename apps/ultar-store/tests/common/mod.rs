@@ -51,7 +51,7 @@ pub fn ready_store() -> Store {
                 id: (*id).to_string(),
                 version: "1.0.0".into(),
                 size: None,
-                last_used_ms: None,
+                about: None,
             })
             .collect(),
     ));
@@ -131,7 +131,7 @@ fn ready_installed() -> Vec<InstalledApp> {
             id: (*id).to_string(),
             version: "1.0.0".into(),
             size: None,
-            last_used_ms: None,
+            about: None,
         })
         .collect()
 }

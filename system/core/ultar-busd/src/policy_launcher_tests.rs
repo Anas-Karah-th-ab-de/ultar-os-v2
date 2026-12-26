@@ -30,6 +30,15 @@ fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
     assert!(!policy.may_subscribe(&id("system.shell"), &progress));
 }
 
+#[test]
+fn the_store_hears_what_the_installed_apps_are_called_and_what_their_data_takes() {
+    let policy = policy();
+    assert!(policy.may_call(&id("app.store"), "launcher", "about"));
+    for other in ["app.files", "app.browser", "app.acme.notes", "nobody"] {
+        assert!(!policy.may_call(&id(other), "launcher", "about"), "{other}");
+    }
+}
+
 /// Every identity the policy names, and some it does not.
 pub(crate) fn everyone() -> Vec<Identity> {
     let text = std::fs::read_to_string(etc().join("bus-policy.toml")).unwrap();

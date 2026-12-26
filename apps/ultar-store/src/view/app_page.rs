@@ -5,15 +5,16 @@
 //! it into the content column.
 
 use super::{
-    app_name, icon_by_name, loc_label, main_action, muted, one_line, paragraph, running_progress,
-    size_text, HitMap, MainAction,
+    app_name, icon_by_name, loc_label, main_action, muted, one_line, paragraph, resolved_name,
+    running_progress, size_text, HitMap, MainAction,
 };
 use crate::action::StoreAction;
 use crate::catalog::CatalogApp;
-use crate::state::Store;
+use crate::state::{InstalledSize, Store};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
+use ultar_ui::text::TextAlign;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
@@ -32,7 +33,10 @@ pub(crate) fn build(
     let Some(app) = store.entry(&id).cloned() else {
         return installed_only_page(ui, parent, store, &id, hits);
     };
-    page_header(ui, parent, store, &app, hits)?;
+    let name = resolved_name(store, &app.id, ui);
+    let publisher = super::rows::publisher_line(store, &app);
+    let sign = icon_by_name(&app.icon);
+    page_header(ui, parent, (sign, &name), publisher, hits)?;
     main_button_row(ui, parent, store, &app, hits)?;
     super::component::lines(ui, parent, store, &app.id)?;
     if let Some(err) = failed_reason(store, &app.id) {
@@ -61,14 +65,16 @@ fn back_button(ui: &mut Ui, parent: NodeId, hits: &mut HitMap) -> Result<(), UiE
     Ok(())
 }
 
-/// Back button + icon tile (48 box, centred 24 icon) + name + publisher.
+/// Back button + icon tile (48 box, centred 24 icon) + name + the line under it (`below`: the
+/// publisher).
 fn page_header(
     ui: &mut Ui,
     parent: NodeId,
-    store: &Store,
-    app: &CatalogApp,
+    app: (IconId, &str),
+    below: Label,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
+    let (sign, name) = app;
     back_button(ui, parent, hits)?;
     let head = ui.add(
         parent,
@@ -83,22 +89,16 @@ fn page_header(
         ),
         Sizing::width(48.0).with_height(48.0),
     )?;
-    let name = super::loc_label(&app.name, ui)
-        .resolve(ui.translator())
-        .into_owned();
+    let sign = Icon::new(sign);
     ui.add(
         tile,
-        Icon::new(icon_by_name(&app.icon))
-            .name(Label::key_with("store.aria.app-icon", &[("name", &name)])),
+        sign.name(Label::key_with("store.aria.app-icon", &[("name", name)])),
     )?;
     let names = ui.add_sized(head, Flex::column().gap(Space::S4), Sizing::grow(1))?;
-    ui.add(
-        names,
-        one_line(app_name(store, &app.id, ui), TextSpec::title(TypeSize::S20)),
-    )?;
-    let publisher = crate::view::rows::publisher_line(store, app);
-    let publisher = one_line(publisher, TextSpec::new(TypeSize::S15));
-    ui.add(names, publisher.color(ColorRole::TextMuted))?;
+    let title = TextSpec::title(TypeSize::S20);
+    ui.add(names, one_line(Label::data(name), title))?;
+    let below = one_line(below, TextSpec::new(TypeSize::S15));
+    ui.add(names, below.color(ColorRole::TextMuted))?;
     Ok(())
 }
 
@@ -280,26 +280,39 @@ fn remove_button(
 /// Size · version · source row (board: three centred columns; unknown values
 /// are the dash, as the board footnote defines).
 fn stats_row(ui: &mut Ui, parent: NodeId, store: &Store, app: &CatalogApp) -> Result<(), UiError> {
-    let line = ui.add(parent, Flex::row().gap(Space::S8))?;
-    let size = store
-        .installed_app(&app.id)
-        .and_then(|i| i.size)
-        .or(app.size_installed)
-        // not installed and no installed size in the catalogue: what the download weighs
-        // (signed catalogue), not the dash (OFFEN-PLAN 11.24 (e))
-        .or(app.size_download);
-    stat_cell(ui, line, "store.app.size", &size_text(size, ui))?;
+    let line = Flex::row().gap(Space::S8).cross(CrossAlign::Start);
+    let line = ui.add(parent, line)?;
+    if let Some(InstalledSize::InSystem(data)) = store.installed_size(&app.id) {
+        // no size of its own: a part of the system, and below it what the person's data takes
+        let cell = stat_cell(ui, line, "store.app.size", Label::key("store.app.size.system"))?;
+        let data = Label::key_with("store.app.size.data", &[("size", &size_text(data, ui))]);
+        let data = paragraph(data, TypeSize::S13, ColorRole::TextMuted);
+        ui.add(cell, data.align(TextAlign::Center))?;
+    } else {
+        let size = store
+            .installed_app(&app.id)
+            .and_then(|i| i.size)
+            .or(app.size_installed)
+            // not installed and no installed size in the catalogue: what the download weighs
+            // (signed catalogue), not the dash (OFFEN-PLAN 11.24 (e))
+            .or(app.size_download);
+        let size = Label::data(&size_text(size, ui));
+        stat_cell(ui, line, "store.app.size", size)?;
+    }
     let version = store
         .installed_app(&app.id)
         .map(|i| i.version.clone())
         .or_else(|| app.version.clone())
         .unwrap_or_else(|| super::DASH.to_string());
-    stat_cell(ui, line, "store.app.version", &version)?;
-    stat_cell(ui, line, "store.app.source", app.source.label())?;
+    stat_cell(ui, line, "store.app.version", Label::data(&version))?;
+    let source = Label::data(app.source.label());
+    stat_cell(ui, line, "store.app.source", source)?;
     Ok(())
 }
 
-fn stat_cell(ui: &mut Ui, parent: NodeId, key: &str, value: &str) -> Result<(), UiError> {
+/// One column of the row: what it is, and below it the value. It breaks into lines where the
+/// column of a phone is narrower.
+fn stat_cell(ui: &mut Ui, parent: NodeId, key: &str, value: Label) -> Result<NodeId, UiError> {
     let cell = ui.add_sized(
         parent,
         Flex::column().gap(Space::S4).cross(CrossAlign::Center),
@@ -311,8 +324,9 @@ fn stat_cell(ui: &mut Ui, parent: NodeId, key: &str, value: &str) -> Result<(), 
             .spec(TextSpec::new(TypeSize::S13))
             .color(ColorRole::TextMuted),
     )?;
-    ui.add(cell, Text::new(Label::data(value)))?;
-    Ok(())
+    let value = paragraph(value, TypeSize::S15, ColorRole::Text);
+    ui.add(cell, value.align(TextAlign::Center))?;
+    Ok(cell)
 }
 
 /// "Permissions in plain words" card (board CompactStoreApp): each right
@@ -385,7 +399,8 @@ fn requires_row(
     Ok(())
 }
 
-/// An installed app the catalogue no longer carries: version, Open, Remove.
+/// An installed app this catalogue does not carry: its name and sign as the launcher and the
+/// system's own signs tell them, version, Open, Remove and what it takes.
 fn installed_only_page(
     ui: &mut Ui,
     parent: NodeId,
@@ -393,22 +408,19 @@ fn installed_only_page(
     id: &str,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    back_button(ui, parent, hits)?;
-    ui.add(
-        parent,
-        one_line(app_name(store, id, ui), TextSpec::title(TypeSize::S20)),
-    )?;
+    let name = resolved_name(store, id, ui);
     let Some(entry) = store.installed_app(id) else {
+        back_button(ui, parent, hits)?;
+        ui.add(
+            parent,
+            one_line(Label::data(&name), TextSpec::title(TypeSize::S20)),
+        )?;
         return Ok(());
     };
-    ui.add(
-        parent,
-        Text::new(Label::key_with(
-            "store.app.installed-version",
-            &[("version", &entry.version)],
-        ))
-        .color(ColorRole::TextMuted),
-    )?;
+    let version = [("version", entry.version.as_str())];
+    let version = Label::key_with("store.app.installed-version", &version);
+    let sign = super::rows::catalog_icon(store, id);
+    page_header(ui, parent, (sign, &name), version, hits)?;
     let line = ui.add(parent, Flex::row().gap(Space::S8))?;
     let open = ui.add(
         line,
@@ -416,5 +428,7 @@ fn installed_only_page(
     )?;
     hits.bind(open, StoreAction::Launch(id.to_string()));
     remove_button(ui, line, store, hits, id)?;
+    let size = super::lists::installed_size_label(store, id, ui);
+    muted(ui, parent, size, TypeSize::S15)?;
     super::versions::card(ui, parent, store, id, hits)
 }

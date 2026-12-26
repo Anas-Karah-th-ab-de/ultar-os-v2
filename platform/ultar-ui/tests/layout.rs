@@ -8,7 +8,9 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Length, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{InputMode, SizeClass, Space, ThemeKind};
 use ultar_ui::ui::{NodeId, Ui, UiError, MAX_DEPTH, MAX_NODES};
-use ultar_ui::widgets::{Button, Card, EmptyState, Label, Row, Switch, Text};
+use ultar_ui::widgets::{
+    Button, Card, EmptyState, Label, List, ListItem, Row, Switch, Text,
+};
 use ultar_ui::{Direction, Lang, Rect, Size};
 
 const SURFACE: Size = Size::new(720.0, 760.0);
@@ -286,6 +288,33 @@ fn settings_row_puts_its_control_at_the_end_centred() {
         } else {
             assert_eq!(physical.right(), 500.0 - Space::S16.points() - edge);
         }
+    }
+}
+
+/// The second line of a list item ends in "…"; with `whole` it goes on below, and the item grows by
+/// the lines it takes beside its icon and its control (the Store's installed apps on a phone).
+#[test]
+fn a_list_item_shows_all_of_its_second_line_when_asked() {
+    for lang in common::LANGS {
+        let mut heights = Vec::new();
+        for (width, whole) in [(220.0, false), (220.0, true), (1600.0, true)] {
+            let mut ui = common::ui(lang, ThemeKind::Dark, Size::new(width, 400.0));
+            let root = ui.root();
+            let list = ui.add(root, List::new()).unwrap();
+            let item = ListItem::new(Label::key("demo.night"))
+                .sublabel(Label::key("demo.card.text"))
+                .icon(IconId::Folder);
+            let item = if whole { item.whole() } else { item };
+            let item = ui.add(list, item).unwrap();
+            ui.add(item, Button::new(Label::key("demo.night"))).unwrap();
+            ui.layout();
+            heights.push(ui.rect(item).unwrap().h);
+        }
+        let [cut, whole, wide] = heights[..] else {
+            panic!("{heights:?}");
+        };
+        assert!(whole > cut + 2.0 * Space::S16.points(), "{heights:?}");
+        assert_eq!(wide, cut, "one line where it has the room");
     }
 }
 

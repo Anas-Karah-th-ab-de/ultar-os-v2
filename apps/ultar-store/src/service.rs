@@ -101,7 +101,7 @@ pub fn apps_from(list: launcher::ListReply) -> Apps {
             id: app.app,
             version: app.version,
             size: app.size_bytes,
-            last_used_ms: None,
+            about: None,
         });
     }
     apps

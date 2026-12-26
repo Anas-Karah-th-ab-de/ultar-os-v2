@@ -306,13 +306,7 @@ fn nothing_to_free(ui: &mut Ui, body: NodeId, hits: &mut HitMap) -> Result<(), U
 }
 
 fn no_space_name(store: &Store, ui: &Ui) -> String {
-    let id = no_space_app(store).unwrap_or_default();
-    match store.entry(id) {
-        Some(app) => crate::view::loc_label(&app.name, ui)
-            .resolve(ui.translator())
-            .into_owned(),
-        None => id.to_string(),
-    }
+    super::resolved_name(store, no_space_app(store).unwrap_or_default(), ui)
 }
 
 pub(crate) fn free_item_key(id: &str) -> String {
