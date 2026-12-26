@@ -32,6 +32,11 @@ pub(super) fn of(nic: usize, my: [u8; 6], from: [u8; 4], hop: [u8; 4], now: u64)
     }
 }
 
+/// The Ethernet address `ip` had in the network of interface `n`.
+pub fn known(n: usize, ip: [u8; 4]) -> Option<[u8; 6]> {
+    NEIGHBOURS.lock().mac((n, ip))
+}
+
 /// Interface `n` may be in another network now (cable back in, a new address): who was there is asked for again.
 pub fn moved(n: usize) {
     NEIGHBOURS.lock().retain(|a| a.0 != n);

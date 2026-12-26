@@ -2,14 +2,16 @@
 """The kernel's DHCP client in a network where the offered address is taken (OFFEN-PLAN 8.5): this script is the
 whole network of a QEMU machine – its card's frames come as UDP datagrams (`-netdev dgram`). It gives 192.0.2.50
 first, for which another device answers, then 192.0.2.51. Then another router has the address of the one before, as when
-the box at home is replaced, or a person goes into a network whose box has the same address (every FRITZ!Box has).
+the box at home is replaced; the cable is out for a moment; and it goes into another network whose box has the same
+address (every FRITZ!Box has), where 192.0.2.51 is somebody else's and the server gives 192.0.2.52.
 
    dhcp-konflikt.py <esp.img>
 
 Right is: the machine asks the network for .50 before it uses it (sender 0.0.0.0), declines it (DHCPDECLINE naming the
 address and the server) and never sends anything from it; it takes .51 after its questions stayed unanswered, and says
 so in /sys/class/net/<if>/ultar_ipv4. It writes to the new router after half a minute, and at once when the cable was out.
-Last line `DHCP-KONFLIKT: ALLES OK` or `DHCP-KONFLIKT: FEHLER …`."""
+Back in the same network it has its address as soon as the router answers for itself, also when the server says nothing; in
+the other one it never uses it. Last line `DHCP-KONFLIKT: ALLES OK` or `DHCP-KONFLIKT: FEHLER …`."""
 import os
 import re
 import socket
@@ -20,7 +22,7 @@ import tempfile
 import threading
 import time
 
-SERVER, TAKEN, FREE = "192.0.2.1", "192.0.2.50", "192.0.2.51"
+SERVER, TAKEN, FREE, THERE = "192.0.2.1", "192.0.2.50", "192.0.2.51", "192.0.2.52"
 MY_MAC, OTHER_MAC = bytes.fromhex("020000000001"), bytes.fromhex("020000000050")
 ROUTERS = [MY_MAC, bytes.fromhex("020000000002"), bytes.fromhex("020000000003")]
 WRITES = f"/bin/busybox sh -c 'while :; do /bin/busybox ping -c 1 -W 1 {SERVER}; /bin/busybox sleep 1; done'"
@@ -50,7 +52,9 @@ class Net:
         self.guest = free.getsockname()
         free.close()
         self.said, self.next, self.used = [], TAKEN, []
-        self.router, self.to = MY_MAC, []  # the router's hardware address; when a packet went to which one
+        # the router's hardware address, the devices that are there, whether the server says nothing; every frame with a
+        # sender's address: when, to whom, from which address, IP or ARP
+        self.router, self.there, self.mute, self.sent = MY_MAC, {TAKEN: OTHER_MAC}, False, []
         threading.Thread(target=self.run, daemon=True).start()
 
     def netdev(self):
@@ -68,10 +72,13 @@ class Net:
     def run(self):
         while True:
             f = self.sock.recv(65536)
-            if f[12:14] == b"\x08\x00":
-                self.to.append((time.time(), f[:6]))
+            if f[12:14] in (b"\x08\x00", b"\x08\x06"):
+                arp = f[13] == 6
+                self.sent.append((time.time(), f[:6], socket.inet_ntoa(f[28:32] if arp else f[26:30]), arp))
             if f[12:14] == b"\x08\x06" and len(f) >= 42:
-                self.arp(f)
+                # (a question to one hardware address reaches nobody else)
+                if f[0] & 1 or f[:6] in (self.router, *self.there.values()):
+                    self.arp(f)
             elif f[12:14] == b"\x08\x00" and f[23] == 17:
                 self.udp(f)
 
@@ -83,7 +90,7 @@ class Net:
             return
         if sender == "0.0.0.0":
             self.say(f"probe {target}")
-        who = {TAKEN: OTHER_MAC, SERVER: self.router}.get(target)
+        who = {**self.there, SERVER: self.router}.get(target)
         if who:
             self.send(f[6:12] + who + f[12:20] + b"\0\2" + who + ip(target) + f[22:32])
 
@@ -99,7 +106,7 @@ class Net:
         while p + 1 < len(d) and d[p] != 255:
             options[d[p]] = d[p + 2:p + 2 + d[p + 1]]
             p += 2 + d[p + 1]
-        kind = options.get(53, b"\0")[0]
+        kind = 0 if self.mute else options.get(53, b"\0")[0]
         wanted = socket.inet_ntoa(options[50]) if 50 in options else ""
         if kind == 1:
             self.answer(d, 2, self.next)
@@ -124,9 +131,9 @@ class Net:
         self.send(b"\xff" * 6 + self.router + b"\x08\x00" + head + udp)
 
     def first(self, mac, since, seconds):
-        """Waits at most `seconds` from `since` on for a packet to `mac`; how long it took, None: there was none."""
+        """Waits at most `seconds` from `since` on for an IP packet to `mac`; how long it took, None: there was none."""
         while time.time() < since + seconds:
-            took = [t - since for t, to in list(self.to) if to == mac and t >= since]
+            took = [t - since for t, to, _, arp in list(self.sent) if to == mac and t >= since and not arp]
             if took:
                 return took[0]
             time.sleep(0.2)
@@ -140,8 +147,17 @@ def monitor(path, line):
         time.sleep(0.5)
 
 
-def other_router(net, qemu):
-    """The router is replaced, first behind a cable nobody touches, then while the cable is out; what is wrong."""
+def cable_out(net, qemu, router):
+    """The cable is out for three seconds, then in at `router`; when that was."""
+    monitor(qemu, "set_link nic0 off")
+    time.sleep(3)
+    net.router, since = router, time.time()
+    monitor(qemu, "set_link nic0 on")
+    return since
+
+
+def other_networks(net, qemu):
+    """The router is replaced behind a cable nobody touches, the cable is out and back, then in another network: what is wrong."""
     _, second, third = ROUTERS
     if net.first(MY_MAC, time.time(), 30) is None:
         return ["the machine does not write to its router"]
@@ -150,16 +166,23 @@ def other_router(net, qemu):
     if took is None:
         return ["a new router with the address of the old one gets nothing: everything goes to the old one"]
     net.say(f"another router: written to after {took:.0f} s")
-    monitor(qemu, "set_link nic0 off")
-    time.sleep(3)
-    net.router, since = third, time.time()
-    monitor(qemu, "set_link nic0 on")
+    net.mute = True
+    took = net.first(second, cable_out(net, qemu, second), 20)
+    net.say("the same network again, the server says nothing: " + ("never written to" if took is None else f"after {took:.0f} s"))
+    if took is None:
+        return ["back in its network the machine has no address until the server speaks"]
+    net.mute, net.there, net.next = False, {FREE: OTHER_MAC}, THERE
+    since = cable_out(net, qemu, third)
     took = net.first(third, since, 30)
-    net.say("the router of another network: " + ("never written to" if took is None else f"written to after {took:.0f} s"))
-    late = [t for t, to in list(net.to) if to == second and t >= since]
+    net.say("another network: " + ("its router is never written to" if took is None else f"its router after {took:.0f} s"))
+    then = [x for x in list(net.sent) if x[0] >= since]
+    late = [x for x in then if x[1] == second and not x[3]]
     if took is None or late:
         return [f"in another network the machine writes to the router of the one before ({len(late)} packets)"]
-    return []
+    # (the router of before is asked whether it is there, and nobody else hears that)
+    claims = [x for x in then if x[2] == FREE and x[1] != second]
+    return [f"in another network the machine uses the address it had before, which is another device's there "
+            f"({len(claims)} frames)"] if claims else []
 
 
 def main():
@@ -189,7 +212,7 @@ def main():
             if f"address={FREE}/24" in state:
                 p.stdin.write(WRITES.encode() + b"\r")
                 p.stdin.flush()
-                wrong += other_router(net, f"{work}/mon")
+                wrong += other_networks(net, f"{work}/mon")
         finally:
             p.kill()
     said = [what for _, what in net.said]

@@ -751,6 +751,22 @@ neu = 'NEIGHBOURS.lock().retain(|a| a.0 != n || n < 64);'
 rot = 'DHCP-KONFLIKT: FEHLER in another network the machine writes to the router of the one before'
 
 [[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "the address of the network before is used in the next one until the server has given another"
+datei = "kernel/ultar-kern/src/dhcp/check.rs"
+alt = 's.cfg.filter(|_| s.fixed.is_none())'
+neu = 's.cfg.filter(|_| s.fixed.is_some())'
+rot = 'DHCP-KONFLIKT: FEHLER in another network the machine uses the address it had before'
+
+[[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "after a short cable break in the same network there is no address until the server speaks"
+datei = "kernel/ultar-kern/src/dhcp/check.rs"
+alt = 's.before = router.map(|router| Before { cfg, router, asked: 0 });'
+neu = 's.before = router.map(|router| Before { cfg, router, asked: ROUTER_ASKED });'
+rot = 'DHCP-KONFLIKT: FEHLER back in its network the machine has no address until the server speaks'
+
+[[probe]]
 tor = ["VERBUND-ZWEI"]
 fehler = "the right pairing code is refused"
 datei = "system/services/ultar-mesh/src/trust.rs"

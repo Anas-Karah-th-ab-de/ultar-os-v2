@@ -1,4 +1,5 @@
-//! A new address is looked for in the network before it is used (ARP, RFC 2131 §4.4.1, RFC 5227).
+//! A new address is looked for in the network before it is used (ARP, RFC 2131 §4.4.1, RFC 5227); the one from before the cable
+//! was out counts again when the router it had is there (RFC 4436).
 
 use super::*;
 
@@ -8,22 +9,81 @@ pub(super) const CHECK_MS: u64 = 200;
 /// Wait after an address somebody else has (RFC 2131 §3.1 step 5).
 const DECLINED_MS: u64 = 10_000;
 
+/// Questions to the router of before, one at every look (100 ms).
+const ROUTER_ASKED: u8 = 5;
+
+/// What an interface had before its cable was out: its configuration, and the hardware address of its router.
+#[derive(Clone, Copy)]
+pub(super) struct Before {
+    cfg: Config,
+    router: [u8; 6],
+    asked: u8,
+}
+
+/// The cable of interface `n` went out or came in: where it is next, its address may be somebody else's. Until 26.12.2026 it was
+/// used there until the server had given another, and the router took the packets of whoever has it for this device's.
+pub(super) fn set_aside(n: usize) {
+    let Some(cfg) = with_if(n, |s| s.cfg.filter(|_| s.fixed.is_none())) else { return };
+    let router = crate::socket::arp_known(n, cfg.gw);
+    with_if(n, |s| {
+        s.cfg = None;
+        s.before = router.map(|router| Before { cfg, router, asked: 0 });
+    });
+    settle_active();
+}
+
+/// Is interface `n` in the network of before? Only the router of that one gets the question: elsewhere nobody hears it, and
+/// nobody learns from it that this device had the address.
+pub(super) fn ask_router(n: usize) {
+    let ask = |b: &mut Before| {
+        b.asked += 1;
+        *b
+    };
+    let Some(b) = with_if(n, |s| s.before.as_mut().filter(|b| b.asked < ROUTER_ASKED).map(ask)) else { return };
+    if let Some(mac) = NET.lock().get(n).map(|d| d.mac()) {
+        who_has(n, (b.router, mac), b.cfg.ip, b.cfg.gw);
+    }
+}
+
 /// "Who has `ip`?" without an address of our own (sender 0.0.0.0, RFC 5227 §2.1.1): nobody's table changes.
 pub(super) fn arp_probe(n: usize, mac: [u8; 6], ip: [u8; 4]) {
+    who_has(n, ([0xff; 6], mac), [0; 4], ip);
+}
+
+/// "Who has `ip`? Tell `from`", over interface `n` to one or all (`to`), from `mac`.
+fn who_has(n: usize, (to, mac): ([u8; 6], [u8; 6]), from: [u8; 4], ip: [u8; 4]) {
     let mut a = vec![0, 1, 8, 0, 6, 4, 0, 1];
     a.extend_from_slice(&mac);
-    a.extend_from_slice(&[0; 10]);
+    a.extend_from_slice(&from);
+    a.extend_from_slice(&[0; 6]);
     a.extend_from_slice(&ip);
-    let f = eth([0xff; 6], mac, 0x0806, &a);
+    let f = eth(to, mac, 0x0806, &a);
     crate::net::count_tx(n, f.len());
     if let Some(d) = NET.lock().get_mut(n) {
         let _ = d.send(&f);
     }
 }
 
+/// The router of before answered in frame `f` on interface `n`: the address counts again, as long as its lease lasts.
+fn same_network(n: usize, f: &[u8]) {
+    let now = crate::arch::uptime_ms();
+    let back = with_if(n, |s| {
+        let answers = |b: &Before| f[20..22] == [0, 2] && f[22..28] == b.router && f[28..32] == b.cfg.gw;
+        let b = s.before.take_if(|b| answers(b));
+        let cfg = b.filter(|_| s.cfg.is_none() && s.fixed.is_none() && s.lease.is_some_and(|l| now < l.end)).map(|b| b.cfg);
+        s.cfg = s.cfg.or(cfg);
+        cfg.is_some()
+    });
+    if back {
+        settle_active();
+        NET_GEN.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// An ARP frame on interface `n` while a new address is checked: whoever speaks for it – or asks for it
 /// the same way at the same time – has it. The address is declined, DHCP starts again later.
 pub(super) fn arp_seen(n: usize, f: &[u8]) {
+    same_network(n, f);
     let Some(ip) = with_if(n, |s| s.candidate.filter(|_| s.phase == Phase::Checking)).map(|c| c.ip) else { return };
     let Some(mac) = NET.lock().get(n).map(|d| d.mac()) else { return };
     let taken = f[28..32] == ip || f[28..32] == [0; 4] && f[38..42] == ip;
@@ -54,6 +114,7 @@ pub(super) fn take_checked(n: usize, now: u64) {
         let over = s.phase == Phase::Checking && s.tries >= CHECKS && now >= s.next_tx;
         if over {
             s.cfg = s.candidate.take();
+            s.before = None;
             s.phase = Phase::Bound;
         }
         over

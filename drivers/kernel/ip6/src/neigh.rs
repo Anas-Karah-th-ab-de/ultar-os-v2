@@ -150,9 +150,8 @@ impl<A: Copy + PartialEq> Table<A> {
         true
     }
 
-    /// Whether `ip` answered lately or has not been asked in vain.
-    #[cfg(test)]
-    pub(crate) fn mac(&self, ip: A) -> Option<[u8; 6]> {
+    /// The Ethernet address of `ip` as it is known; nobody is asked.
+    pub fn mac(&self, ip: A) -> Option<[u8; 6]> {
         self.all.iter().find(|e| e.ip == ip).and_then(|e| e.mac)
     }
 }

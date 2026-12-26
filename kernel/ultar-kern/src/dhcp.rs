@@ -178,6 +178,8 @@ struct IfState {
     cfg: Option<Config>,
     /// the configuration that comes into force when nobody answers for its address
     candidate: Option<Config>,
+    /// the one from before the cable was out ([`check::set_aside`])
+    before: Option<Before>,
     /// link as seen at the last look (`None`: not looked yet)
     link: Option<bool>,
     link_changes: u32,
@@ -188,7 +190,7 @@ struct IfState {
 }
 
 impl IfState {
-    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, candidate: None, link: None, link_changes: 0, metric_fixed: None, metric: 25 };
+    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, candidate: None, before: None, link: None, link_changes: 0, metric_fixed: None, metric: 25 };
 }
 
 static IFS: Mutex<Vec<IfState>> = Mutex::new(Vec::new());
@@ -453,6 +455,7 @@ pub fn tick() {
         }
         let (was, phase, fixed) = with_if(n, |s| (s.link, s.phase, s.fixed));
         if was != Some(link) {
+            set_aside(n);
             with_if(n, |s| {
                 s.link = Some(link);
                 if was.is_some() {
@@ -475,6 +478,7 @@ pub fn tick() {
             continue;
         }
         refresh_metric(n);
+        ask_router(n);
         dhcp_timers(n, now);
     }
 }
@@ -590,6 +594,6 @@ pub fn if_config(n: usize) -> Option<Config> {
 }
 
 mod check;
-use check::{arp_probe, arp_seen, granted, take_checked, CHECK_MS};
+use check::{arp_probe, arp_seen, ask_router, granted, set_aside, take_checked, Before, CHECK_MS};
 mod text;
 pub use text::{ipv4_text, ipv4_write};
