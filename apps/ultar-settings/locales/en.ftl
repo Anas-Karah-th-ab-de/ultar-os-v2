@@ -1486,7 +1486,10 @@ app.settings.apptest.never = No test yet
 app.settings.apptest.asking = Waiting for the confirmation in the system dialog
 app.settings.apptest.asking.sub = No request goes out before that.
 app.settings.apptest.running = The test is running
-app.settings.apptest.count = {sent} of at most {most} requests · {found} findings
+app.settings.apptest.count = { $found ->
+    [one] { $sent } of at most { $most } requests · one finding
+   *[other] { $sent } of at most { $most } requests · { $found } findings
+}
 app.settings.apptest.stop = Stop
 app.settings.apptest.own = Only for applications that are yours
 app.settings.apptest.own.sub = Or when the owner asked you to. Testing other people’s computers is a crime in many countries. An application on the internet has to show your code first.
@@ -1498,10 +1501,14 @@ app.settings.apptest.start = Test
 app.settings.apptest.last = Last test
 app.settings.apptest.nothing = Nothing found
 app.settings.apptest.nothing.sub = That does not mean it is safe: open ports and what the pages give away were looked at.
-app.settings.apptest.sent = {sent} requests, every decision written down
+app.settings.apptest.sent = { $sent ->
+    [one] One request, every decision written down
+   *[other] { $sent } requests, every decision written down
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = Journal
-app.settings.apptest.journal.show = Show
-app.settings.apptest.journal.hide = Hide
+app.settings.apptest.journal.hide = Hide the journal
 app.settings.apptest.weight.high = Urgent
 app.settings.apptest.weight.medium = Important
 app.settings.apptest.weight.low = Advisable

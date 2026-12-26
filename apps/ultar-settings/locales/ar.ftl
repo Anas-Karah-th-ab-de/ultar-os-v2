@@ -1513,7 +1513,14 @@ app.settings.apptest.never = لا يوجد فحص بعد
 app.settings.apptest.asking = بانتظار التأكيد في مربع حوار النظام
 app.settings.apptest.asking.sub = لا يخرج أي طلب قبل ذلك.
 app.settings.apptest.running = الفحص جارٍ
-app.settings.apptest.count = {sent} من {most} طلبًا كحد أقصى · {found} من الملاحظات
+app.settings.apptest.count = { $found ->
+    [zero] { $sent } من { $most } طلبًا كحد أقصى · لا ملاحظات
+    [one] { $sent } من { $most } طلبًا كحد أقصى · ملاحظة واحدة
+    [two] { $sent } من { $most } طلبًا كحد أقصى · ملاحظتان
+    [few] { $sent } من { $most } طلبًا كحد أقصى · { $found } ملاحظات
+    [many] { $sent } من { $most } طلبًا كحد أقصى · { $found } ملاحظة
+   *[other] { $sent } من { $most } طلبًا كحد أقصى · { $found } ملاحظة
+}
 app.settings.apptest.stop = إيقاف
 app.settings.apptest.own = للتطبيقات التي تملكها فقط
 app.settings.apptest.own.sub = أو إذا كلّفك مالكها بذلك. فحص حواسيب الآخرين جريمة في بلدان كثيرة. وعلى التطبيق الموجود على الإنترنت أن يعرض رمزك أولًا.
@@ -1525,10 +1532,18 @@ app.settings.apptest.start = فحص
 app.settings.apptest.last = آخر فحص
 app.settings.apptest.nothing = لم يُعثر على شيء
 app.settings.apptest.nothing.sub = هذا لا يعني أنه آمن: فُحصت المنافذ المفتوحة وما تكشفه الصفحات.
-app.settings.apptest.sent = {sent} طلبًا، وكل قرار مسجّل
+app.settings.apptest.sent = { $sent ->
+    [zero] لا طلبات، وكل قرار مسجّل
+    [one] طلب واحد، وكل قرار مسجّل
+    [two] طلبان، وكل قرار مسجّل
+    [few] { $sent } طلبات، وكل قرار مسجّل
+    [many] { $sent } طلبًا، وكل قرار مسجّل
+   *[other] { $sent } طلب، وكل قرار مسجّل
+}
+app.settings.apptest.ended = { $end } · { $sent }
+app.settings.apptest.finding = { $place } · { $advice }
 app.settings.apptest.journal = السجل
-app.settings.apptest.journal.show = إظهار
-app.settings.apptest.journal.hide = إخفاء
+app.settings.apptest.journal.hide = إخفاء السجل
 app.settings.apptest.weight.high = عاجل
 app.settings.apptest.weight.medium = مهم
 app.settings.apptest.weight.low = مستحسن

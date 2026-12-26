@@ -16,6 +16,7 @@ use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
 use ultar_settings::state::SubPage;
 use ultar_settings::App;
+use ultar_ui::widgets::{ButtonVariant, Widget};
 
 const PAGE: Act = Act::OpenPage(SubPage::AppTest);
 
@@ -127,6 +128,11 @@ fn the_wish_goes_to_the_service_and_the_page_follows_the_test() {
         "{running}"
     );
     shot(&mut app, "ayo-pruefmodus-laeuft-de");
+    let Some(Widget::Button(stop)) = app.ui.widget(node(&app, Act::TestStop)) else {
+        panic!("no button");
+    };
+    assert_eq!(stop.variant, ButtonVariant::Plain, "it takes nothing away");
+    assert_eq!(bars(&app), [12.0 / 2_000.0]);
     press(&mut app, Act::TestStop);
     assert_eq!(last(&world), "apptest.stop");
     world.borrow_mut().system.accounts.app_test.report = Some(report());
@@ -142,6 +148,77 @@ fn the_wish_goes_to_the_service_and_the_page_follows_the_test() {
     );
     press(&mut app, Act::TestStart);
     assert_eq!(log(&world).len(), calls + 2, "the next test may begin");
+}
+
+/// How far the bars of the page are.
+fn bars(app: &App) -> Vec<f32> {
+    let (mut found, mut open) = (Vec::new(), vec![app.ui.root()]);
+    while let Some(id) = open.pop() {
+        open.extend(app.ui.children(id));
+        if let Some(Widget::Progress(p)) = app.ui.widget(id) {
+            found.extend(p.value);
+        }
+    }
+    found
+}
+
+/// Draft board *SettingsAppTest*: the fields and "Test" in one line, the journal in the head of the
+/// card, at the end of each find how much it matters. On a phone the fields stand one below another.
+#[test]
+fn the_page_is_laid_out_as_drawn() {
+    let ports = |app: &mut App| {
+        [Act::TestAddress, Act::TestPorts, Act::TestStart].map(|act| place_of(app, act))
+    };
+    for lang in LANGS {
+        let mut app = page(&world(report()), lang);
+        let [address, more, start] = ports(&mut app);
+        assert!(in_line(address, more) && in_line(more, start), "{lang:?}");
+        let last = word(&app, "app.settings.apptest.last");
+        let title = places(&mut app, &last)[0];
+        let journal = place_of(&mut app, Act::TestJournal);
+        let first = word(&app, "app.settings.apptest.weight.high");
+        let mark = places(&mut app, &first)[0];
+        assert!(
+            journal.y < mark.y && (journal.y - title.y).abs() < 30.0,
+            "{lang:?}"
+        );
+        // the mark at the end of its line, as the journal is at the end of the head
+        let ends = match lang == Lang::Ar {
+            true => mark.x - journal.x,
+            false => mark.right() - journal.right(),
+        };
+        assert!(ends.abs() < 1.0, "{lang:?}: {mark:?} {journal:?}");
+    }
+    let mut app = phone(&world(report()), Lang::De, "sharing", 2200.0);
+    press(&mut app, PAGE);
+    let [address, more, start] = ports(&mut app);
+    assert!(address.bottom() < more.y && more.bottom() < start.y);
+    assert!((start.w - address.w).abs() < 1.0, "as wide as the page");
+}
+
+/// A test that did not go through says so; one request and one find are not said in the plural.
+#[test]
+fn how_a_test_ended_and_one_of_a_kind_are_said_right() {
+    let mut stopped = report();
+    (stopped.end, stopped.sent) = (Some(End::Stopped), 1);
+    let world = world(stopped);
+    let mut app = page(&world, Lang::De);
+    let words = said(&mut app);
+    let ended = "Die Prüfung wurde angehalten · Eine Anfrage, jede Entscheidung aufgeschrieben";
+    assert!(words.contains(ended), "{words}");
+    let state = TestState {
+        phase: Phase::Running,
+        sent: 18,
+        approved: 200,
+        findings: 1,
+    };
+    world.borrow_mut().system.accounts.app_test.told = Some(state);
+    app.poll().unwrap();
+    let words = said(&mut app);
+    assert!(
+        words.contains("18 von höchstens 200 Anfragen · ein Fund"),
+        "{words}"
+    );
 }
 
 #[test]
