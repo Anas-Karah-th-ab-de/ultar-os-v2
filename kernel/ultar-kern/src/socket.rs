@@ -32,7 +32,7 @@ mod family;
 mod icmp;
 pub mod names;
 mod way;
-pub use arp::text as arp_text;
+pub use arp::{forget as arp_forget, text as arp_text};
 pub use family::{bind, is_v6, make_addr, only_v6, parse_addr, set_only_v6, tcp6_text, too_big};
 pub use icmp::{create as icmp_socket, reply_in as icmp_reply, Icmp};
 

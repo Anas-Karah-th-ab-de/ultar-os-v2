@@ -513,6 +513,14 @@ fn release_detached(n: usize) {
     NET_GEN.fetch_add(1, Ordering::Relaxed);
 }
 
+/// Another card has place `n` from now on: it begins without the address, the fixed one or the metric of the one before.
+pub fn forget(n: usize) {
+    with_if(n, |s| *s = IfState { link_changes: s.link_changes + 1, ..IfState::NEW });
+    crate::route::forget(n);
+    settle_active();
+    NET_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
 /// How long `dhcp` waits for an answer; the start shortens it, `tick` goes on in the background.
 pub static DHCP_WAIT_MS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(4500);
 

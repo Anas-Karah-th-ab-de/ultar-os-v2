@@ -1043,6 +1043,22 @@ rot = 'FAIL  RNDIS: unplugged and replugged under load'
 
 [[probe]]
 tor = ["USBNET"]
+fehler = "each plugging in of a USB network card takes a new place and a new name for good"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'let place = usb_place(&NET.lock(), mac);'
+neu = 'let place = usb_place(&NET.lock(), mac).filter(|_| false);'
+rot = "OFT-FEHLER round 1: the card is called 'usb"
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "a USB network card in the place of another one has the fixed address that one was given"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'crate::net::forget(*n);'
+neu = 'let _ = n;'
+rot = 'OFT-FEHLER round [0-9]*: the card has the fixed address'
+
+[[probe]]
+tor = ["USBNET"]
 fehler = "a network card that was pulled out is still named over netlink"
 datei = "kernel/ultar-kern/src/rtnl.rs"
 alt = '.enumerate().filter(|(_, d)| !d.detached()) {'

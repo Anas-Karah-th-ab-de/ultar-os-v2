@@ -44,7 +44,7 @@ pub fn tx_full(n: usize) -> bool {
 }
 
 /// Interfaces with their own traffic counters (more share the last ones).
-const COUNTED: usize = 8;
+pub const COUNTED: usize = 8;
 
 /// Traffic of one network interface: bytes and frames received and sent.
 struct Traffic {
@@ -73,6 +73,20 @@ pub fn set_mtu(n: usize, mtu: u32) {
     if let Some(m) = MTUS.get(n) {
         m.store(mtu as usize, Ordering::Relaxed);
     }
+}
+
+/// Another card takes place `n`: what the one before it was given or counted there holds for nobody any more. (What a
+/// person set for the name, the network service sets again.)
+pub fn forget(n: usize) {
+    if let Some(t) = TRAFFIC.get(n) {
+        [&t.rx_bytes, &t.rx_frames, &t.tx_bytes, &t.tx_frames].into_iter().for_each(|c| c.store(0, Ordering::Relaxed));
+    }
+    set_mtu(n, 0);
+    crate::karten::set_local(n, false);
+    let _ = crate::weiter::control(n, Some(crate::karten::Share::No.word()));
+    crate::socket::arp_forget(n);
+    crate::ip6::forget(n);
+    crate::dhcp::forget(n);
 }
 
 /// A frame of `len` bytes was received on interface `n`.

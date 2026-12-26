@@ -96,6 +96,13 @@ pub(super) fn input(nic: Option<usize>, f: &[u8]) {
     }
 }
 
+/// Another card has place `n` from now on: it is counted from zero.
+pub fn forget(n: usize) {
+    if let Some(s) = STATS.lock().get_mut(n) {
+        *s = Stats::default();
+    }
+}
+
 /// The ARP lines of interface `n` for `ultar_ipv4`.
 pub fn text(n: usize) -> String {
     let s = STATS.lock().get(n).copied().unwrap_or_default();
