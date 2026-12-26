@@ -59,6 +59,7 @@ root! ls /data/ultar/models/*.gguf
 root! usettings set assistant.enabled true && usettings set assistant.act true
 root! rm -rf /data/gegenstelle/inbox/* && : > /data/gegenstelle/nimmt
 root! cd /data/ultar/areas/documents && echo "Gruß vom Schreibtisch, $(date)" > Handyprobe.txt && chgrp 836 Handyprobe.txt && chmod 660 Handyprobe.txt
+zuletzt rm -f /data/ultar/areas/documents/Handyprobe.txt /data/gegenstelle/inbox/Handyprobe.txt
 merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Handyprobe.txt
 # die erste Frage lädt das Modell; die zweite wartet auf die Person, darum hier nicht `frage` (es wartete, bis er fertig ist)
 frage Nenne mir drei Obstsorten. :: 1500
@@ -79,7 +80,6 @@ root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/gegenstelle/inbox/Ha
 root? tool=send_file .*outcome=done :: for i in $(seq 60); do o=$(ulog query --service system.agentd --since "$(cat /tmp/frage-seit)" --limit 200 | grep tool=send_file); case "$o" in *outcome=done*) break;; esac; sleep 2; done; echo "$o"
 foto geschickt
 wenn Erst nach deiner Erlaubnis :: taste super+h
-root rm -f /data/ultar/areas/documents/Handyprobe.txt /data/gegenstelle/inbox/Handyprobe.txt
 neu
 == 6.1c Eine Datei vom Handy: das System fragt, „Annehmen“ legt sie in die Downloads
 root rm -f /tmp/gegenstelle-datei; (sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh datei > /tmp/gegenstelle-datei 2>&1 &); echo unterwegs

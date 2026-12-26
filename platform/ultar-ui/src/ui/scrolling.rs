@@ -50,6 +50,7 @@ impl Ui {
             return false;
         };
         let target = scroll.clamp(offset, height);
+        scroll.note_end(target, height);
         if target == scroll.offset {
             return false;
         }

@@ -151,6 +151,7 @@ fn a_step_is_told_in_the_words_of_its_question_never_by_a_key() {
         ("setting_set", Area::Settings, "appearance.theme · light"),
         ("mute", Area::Sound, "true"),
         ("open_app", Area::Apps, "files"),
+        ("list_apps", Area::Apps, "a word of the person"),
     ] {
         let mut step = Step::new(tool, StepOutcome::Done, area);
         step.detail = detail.to_owned();
@@ -158,7 +159,12 @@ fn a_step_is_told_in_the_words_of_its_question_never_by_a_key() {
     }
     h.apply(Outcome::surfaces());
     let text = shown(&h).replace("\\u{2068}", "").replace("\\u{2069}", "");
-    for wanted in ["Set Theme to “Light”", "Switch the sound off", "Files"] {
+    for wanted in [
+        "Set Theme to “Light”",
+        "Switch the sound off",
+        "Data(\"Files\")",
+        "a word of the person",
+    ] {
         assert!(text.contains(wanted), "{wanted}: {text}");
     }
     assert!(!text.contains("appearance.theme"), "{text}");

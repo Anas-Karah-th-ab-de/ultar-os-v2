@@ -1,5 +1,5 @@
 //! What the helper proposes by itself (`agent.suggestion`, OFFEN-PLAN 5.3b; board
-//! HelperSuggestion): one card among the shell's own notices, with "Do it" and "Not now". There
+//! HelperSuggestion): one card of the assistant among the notices, with "Do it" and "Not now". There
 //! is never more than one; the helper takes it back when its time is over or the screen is
 //! locked. It is nothing important: the banner goes after a few seconds as every other, the list
 //! keeps it with its buttons, and while do not disturb is on it only waits there.
@@ -17,6 +17,8 @@ use ultar_ui::widgets::Label;
 /// The number of the card among the shell's own notices (those count down from
 /// [`LOCAL_IDS`] and never reach it).
 pub const NOTE: u64 = LOCAL_IDS - 1024;
+/// Who proposes: the assistant, with its name and sign.
+const HELPER: &str = "org.ultar.helper";
 /// The buttons.
 const YES: &str = "suggest.yes";
 const NO: &str = "suggest.no";
@@ -57,7 +59,7 @@ pub fn show(d: &mut Desktop, card: Suggestion, now: u64) {
         post: Post {
             urgency: Urgency::Normal,
             category: Category::System,
-            app_id: super::helper::SHELL.to_owned(),
+            app_id: HELPER.to_owned(),
             title: Text::key("desk.helper.suggestion"),
             body: Body::Localized(text),
             actions: vec![

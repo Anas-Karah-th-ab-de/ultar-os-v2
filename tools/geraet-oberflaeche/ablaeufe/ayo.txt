@@ -4,13 +4,15 @@
 # wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
 # Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
 # Einzeln gehen (mit „vor“ davor und „weg“ danach): 5.10, 5.3b-v, 5.3c-n (Internet), 5.14b (30 GB frei), 5.2a-c (nur mit einem Bild-Modell) und
-# 11.21 (Internet, Code-Werkstatt aus dem Store, bis zu einer Stunde). Sie stellen ihre Schalter selbst und räumen hinter sich auf.
+# 11.21 (Code-Werkstatt im Abbild, bis zu einer Stunde). Sie stellen ihre Schalter selbst und räumen hinter sich auf, auch nach einem Abbruch (`zuletzt`).
 == vor Anmelden, Schalter, Prüfskripte
 anmelden
 lege helfer/geraet-dateien.sh helfer/geraet-helfer.sh helfer/geraet-modell.sh helfer/geraet-modellprobe.sh pr-helfer
 root! chmod 644 /data/ultar/models/*.gguf && ls -la /data/ultar/models
 root! for k in enabled=true act=true suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
 root! usettings set appearance.theme dark && usettings set bar.autohide false && usettings set search.history true
+# (ein Ablauf „Hell“ von einem Lauf, der mittendrin endete, fragte sonst alle fünf Minuten)
+root rm -f /data/ultar/agentd/people/*/flows/hell.*
 root! printf 'sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
 foto schreibtisch
 == schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
@@ -144,6 +146,9 @@ da Archiv
 foto ringe
 == 5.10 Ein Ablauf, der von selbst startet: angelegt mit Kennwort, beim Lauf eine Frage; nach einem Nein meldet er sich einmal
 root! usettings set assistant.enabled true && usettings set assistant.act true && usettings set appearance.theme dark
+root! rm -f /data/ultar/agentd/people/*/flows/hell.*
+# Wo der Abschnitt auch endet, der Ablauf ist danach aus: er fragte sonst alle fünf Minuten in die nächsten hinein (G1, 26.12.). „nach“ liest ihn noch.
+zuletzt sed -i 's/"enabled": true/"enabled": false/' /data/ultar/agentd/people/*/flows/hell.uflow; rm -f /data/ultar/agentd/people/*/flows/hell.stuck; usettings set appearance.theme dark
 frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
 warte =Bestätigen :: 60
 da alle 5 | 5 Minuten
@@ -187,7 +192,6 @@ pause 3
 root? light :: usettings get appearance.theme
 root? ^weg$ :: ls /data/ultar/agentd/people/*/flows/hell.stuck 2>/dev/null || echo weg
 foto hell
-root! rm -f /data/ultar/agentd/people/*/flows/hell.stuck; sed -i 's/"enabled": true/"enabled": false/' /data/ultar/agentd/people/*/flows/hell.uflow && usettings set appearance.theme dark
 == 5.12 An ein Handy schicken, das es nicht gibt
 frage Schick helferbrief.docx an mein Handy.
 foto antwort
@@ -229,6 +233,7 @@ frage Merk dir die offenen Apps als Probe.
 root? gleich :: cd /data/ultar/agentd/people/$(ls /data/ultar/agentd/people | head -n 1); cat usual.json; tr -d '\n' < usual.json | sed 's/"name":"[^"]*"//g; s/},"[a-z0-9-]*":{/\n/g' | grep -o '"places":.*\]' | sort -u | wc -l | grep -qx 1 && echo gleich
 == 5.3b-v Vorschlag aus der Gewohnheit: „Machen“ an der Karte und in der Liste hinter der Uhr
 root! usettings set assistant.enabled true && usettings set assistant.act true && usettings set assistant.suggest false; sleep 3
+zuletzt usettings set assistant.suggest false
 root? HELFER gewohnheit: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh gewohnheit
 root! usettings set assistant.suggest true
 wartegold 0.78 0 1 0.2 150
@@ -255,7 +260,6 @@ goldklick Nicht jetzt
 pause 5
 foto liste-danach
 root? files.*running :: ulaunch list | grep '^files'
-root! usettings set assistant.suggest false
 == 5.4 Die Figur bleibt ohne Leiste
 root! usettings set bar.autohide true
 pause 3
@@ -292,6 +296,7 @@ taste esc
 == 5.2a-c Ein Bild beschreiben: nur mit einem Bild-Modell in /data/ultar/models (docs/technik/helfer.md, „Bild-Modell am Gerät“)
 root! chmod 644 /data/ultar/models/*.gguf; ls -la /data/ultar/models/mmproj*.gguf
 root! usettings set assistant.enabled true && usettings set assistant.see_screen true
+zuletzt rm -f /data/ultar/areas/media-pictures/bild-probe.png
 root? HELFER bild: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh bild
 app images files://media-pictures/bild-probe.png
 warte bild-probe.png :: 60
@@ -304,7 +309,6 @@ foto antwort
 helfer? tool=see_screen .*outcome=done
 helfer? ^antwort .*[Kk]reis
 helfer? ^antwort .*([Qq]uadrat|[Vv]iereck)
-root rm -f /data/ultar/areas/media-pictures/bild-probe.png
 == 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
 app files files://documents
 warte helferbrief.docx :: 25
@@ -322,6 +326,7 @@ taste esc
 # Probe installiert es in einen eigenen Ordner (tools/helfer/geraet-modellprobe.sh). Mit dem Schlüssel des Stores ist es dieselbe Seite.
 # (ohne Figur: sie steht unten am Rand und lag am G1 über „Zu wenig Arbeitsspeicher“)
 root! usettings set assistant.figure false
+zuletzt usettings set assistant.figure true; [ ! -e /data/ultar/modellprobe ] || sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus
 root? MODELLPROBE paket: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh paket; sleep 1
 unterschreibe /data/ultar/modellprobe
 root? MODELLPROBE an: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh an
@@ -346,7 +351,6 @@ foto fertig
 root? MODELLPROBE nachher: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh nachher
 neu
 root? MODELLPROBE aus: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus
-root! usettings set assistant.figure true
 # (eine Frage, die das Modell beantwortet; nach der Uhrzeit fragt sie nicht, die sagt die Uhr)
 frage Nenne mir drei Obstsorten.
 helfer? ^antwort agent\.says
@@ -381,4 +385,5 @@ root? Empfohlen: :: ultar-llm recommend </dev/null
 == nach Was wirklich entstanden ist
 root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == weg Aufräumen
+root rm -f /data/ultar/agentd/people/*/flows/hell.*
 root sh /data/ultar/entwickler-heim/hd.sh weg; [ ! -e /data/ultar/modellprobe ] || sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus; usettings set appearance.theme dark; usettings set assistant.suggest false; usettings set assistant.figure true; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer

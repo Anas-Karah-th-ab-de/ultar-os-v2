@@ -336,6 +336,9 @@ pub struct IconButton {
     /// It carries the round mark of something that waits for the person, at the icon's top
     /// corner at the end (place and shape, not only colour).
     pub calls: bool,
+    /// It stands for something that is on now, as the pin of what is pinned: a ground of its own
+    /// (what a press does says its name).
+    pub on: bool,
 }
 
 impl IconButton {
@@ -346,7 +349,14 @@ impl IconButton {
             name,
             status: None,
             calls: false,
+            on: false,
         }
+    }
+
+    /// The same button for something that is on or off ([`IconButton::on`]).
+    pub fn on(mut self, on: bool) -> IconButton {
+        self.on = on;
+        self
     }
 
     /// The same button with the mark of something that waits ([`IconButton::calls`]).
@@ -381,8 +391,10 @@ impl IconButton {
 
     pub(crate) fn paint(&self, p: &mut Painter<'_>, cx: &PaintCx<'_>, rect: Rect, v: &Visual) {
         let previous = p.set_opacity(v.opacity());
-        if v.hovered || v.pressed {
-            let bg = p.color(style::neutral_background(v));
+        let touched = v.hovered || v.pressed;
+        let ground = touched.then(|| style::neutral_background(v));
+        if let Some(ground) = ground.or(self.on.then_some(ColorRole::Hover)) {
+            let bg = p.color(ground);
             p.fill(rect, Some(Radius::Control), bg);
         }
         if v.error {

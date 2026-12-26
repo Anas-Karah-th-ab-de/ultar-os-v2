@@ -86,14 +86,24 @@ impl Shown {
         found
     }
 
+    /// Whether the conversation in the scroll container `node` shows its end (`None`: it is none).
+    fn at_end(&self, node: NodeId) -> Option<bool> {
+        match self.ui.widget(node) {
+            Some(Widget::Scroll(scroll)) => scroll.at_end(),
+            _ => None,
+        }
+    }
+
     /// Goes on where the person is in `old`, the tree of the same page before: each list shows
-    /// the same part (`from_top`: it begins again), and the helper's field keeps the keyboard.
-    pub fn go_on(&mut self, old: &Shown, from_top: bool) {
-        if !from_top {
-            for (was, now) in old.scrollers().into_iter().zip(self.scrollers()) {
-                let offset = old.ui.scroll_offset(was).unwrap_or(0.0);
-                let _ = self.ui.set_scroll_offset(now, offset);
+    /// the same part, a conversation its end when it did (`asked`: something new was asked, that
+    /// is there in any case), and the helper's field keeps the keyboard.
+    pub fn go_on(&mut self, old: &Shown, asked: bool) {
+        for (was, now) in old.scrollers().into_iter().zip(self.scrollers()) {
+            if self.at_end(now).is_some() && (asked || old.at_end(was) != Some(false)) {
+                continue;
             }
+            let offset = old.ui.scroll_offset(was).unwrap_or(0.0);
+            let _ = self.ui.set_scroll_offset(now, offset);
         }
         let ask = Control::Part("ask");
         let (was, now) = (old.nodes(&ask).next(), self.nodes(&ask).next());
@@ -136,7 +146,7 @@ mod tests {
     use super::*;
     use crate::model::{Mobile, Screen};
     use crate::view::{self, metrics, Part};
-    use ultar_bus::messages::agent::AgentState;
+    use ultar_bus::messages::agent::{AgentState, Answer};
     use ultar_ui::event::{ActionKind, Event, PointerButton};
     use ultar_ui::geom::{Point, Size};
     use ultar_ui::paint::PaintEnv;
@@ -185,9 +195,6 @@ mod tests {
         assert_eq!((at(&old), at(&new)), (120.0, 0.0));
         new.go_on(&old, false);
         assert_eq!(at(&new), 120.0);
-        let (mut new, _) = page(Screen::Apps);
-        new.go_on(&old, true);
-        assert_eq!(at(&new), 0.0, "what is new stands at the top");
         // the helper's field: only when it had the keyboard before
         let (mut old, built) = page(Screen::Helper);
         let (mut new, field) = page(Screen::Helper);
@@ -196,6 +203,40 @@ mod tests {
         old.focus(built.ask.unwrap()).unwrap();
         new.go_on(&old, false);
         assert_eq!(new.focused(), field.ask);
+    }
+
+    /// The helper's page after `turns` requests.
+    fn talk(turns: usize) -> Shown {
+        let mut model = Mobile::default();
+        model.unlocked();
+        model.status.helper.state = Some(AgentState::default());
+        for n in 0..turns {
+            let asked = format!("request {n}");
+            model.status.helper.typed(&asked);
+            model.status.helper.send();
+            let answer = Some(Answer::default());
+            assert!(model.status.helper.answered(&asked, answer));
+        }
+        model.go(Screen::Helper);
+        tree(&model, Part::Body, 320.0).0
+    }
+
+    #[test]
+    fn a_conversation_built_again_shows_its_end_unless_the_person_reads_further_up() {
+        let list = |shown: &Shown| shown.scrollers()[0];
+        let at = |shown: &Shown| shown.scroll_offset(list(shown)).unwrap();
+        let (mut old, end) = (talk(8), at(&talk(9)));
+        assert!(at(&old) > 0.0 && end > at(&old), "too long for the page");
+        let mut new = talk(9);
+        new.go_on(&old, false);
+        assert_eq!(at(&new), end);
+        old.set_scroll_offset(list(&old), 40.0).unwrap();
+        let mut new = talk(9);
+        new.go_on(&old, false);
+        assert_eq!(at(&new), 40.0, "what comes does not pull it down");
+        let mut new = talk(9);
+        new.go_on(&old, true);
+        assert_eq!(at(&new), end, "what was asked is there");
     }
 
     #[test]
