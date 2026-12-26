@@ -1,4 +1,4 @@
-//! What an app or the shell draws is never squeezed or stretched (N-170, seen on 26 December 2026: a sheet of the bar,
+//! What an app or the shell draws is never squeezed or stretched (N-171, seen on 26 December 2026: a sheet of the bar,
 //! higher than the screen, was squeezed into it – lines were missing, and clicks went beside what they showed). A popup
 //! larger than the room it gets is cut off at its edge, and the pointer and touch find the point that is drawn there.
 

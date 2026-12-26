@@ -4,10 +4,11 @@ from html.parser import HTMLParser
 import gen
 from actions import ACTIONS
 T = gen.TOK
-SPACE = set(T['space']['values']); RADIUS = set(T['radius'].values()); SIZES = set(T['type']['sizes']); WEIGHTS = set(T['type']['weights'])
+SPACE = set(T['space']['values']); RADIUS = set(T['radius'].values()); WEIGHTS = set(T['type']['weights'])
 LH = {str(T['type']['line_height_latin']), str(T['type']['line_height_arabic'])}
 BORDER = {T['size']['border'], 2 * T['size']['border'], T['size']['focus_ring']}
-ICON = {T['size']['icon_small'], T['size']['icon']}
+SIZES = {rtl: {v + (T['type']['arabic_offset'] if rtl else 0) for v in T['type']['sizes']} for rtl in (False, True)}   # Arabic text is drawn larger
+ICON = {T['size']['icon_small'], T['size']['icon']} | {int(side * gen.SIGN_SHARE + 0.5) for side in (gen.SYMBOL, max(SPACE))}   # and the signs of app symbols
 BASE = T['space']['values'][0]
 FAMILIES = {gen.FF_TEXT, gen.FF_TITLE, gen.FF_MONO}
 VOID = {'meta', 'link', 'input'}
@@ -22,7 +23,7 @@ class P(HTMLParser):
     def __init__(self, name, theme):
         super().__init__(convert_charrefs=True)
         self.name = name; self.th = theme; self.err = []; self.stack = []; self.ids = {}; self.bdi = 0; self.btn = None; self.clicks = 0; self.in_style = False; self.in_script = False
-        self.colors = {v.lower() for k, v in vars(theme).items() if isinstance(v, str) and v.startswith('#')}
+        self.colors = {v.lower() for v in T['theme'][theme.name].values()}
         self.focusables = []
         st = T['state']
         self.overlays = {gen.rgba(c, st[k]) for c in self.colors for k in ('hover_overlay', 'pressed_overlay')}
@@ -45,7 +46,7 @@ class P(HTMLParser):
             if prop == 'font-family' and val not in FAMILIES: self.e('font-family %s' % val)
             for n in PX.findall(val):
                 n = float(n)
-                if prop == 'font-size': ok = n in SIZES
+                if prop == 'font-size': ok = n in SIZES[self.rtl]
                 elif prop == 'border-radius': ok = n in RADIUS
                 elif SPACING.match(prop): ok = n in SPACE
                 elif EDGE.match(prop): ok = n in BORDER
@@ -169,7 +170,7 @@ def run(layout):
         if b['rtl']:
             for w in BANNED_AR:
                 if re.search(w, s): p.e('banned wording: %s' % w)
-            if name.startswith('Installer') and 'رجوع' in s: p.e('installer uses رجوع instead of السابق')
+            if name.startswith('Installer') and 'رجوع' in [label for label, _ in gen.CLICKS[name]]: p.e('installer uses رجوع instead of السابق')
         if p.clicks != len(gen.CLICKS[name]): p.e('click register (%d) and HTML (%d) differ' % (len(gen.CLICKS[name]), p.clicks))
         total += p.clicks
         for m in sorted(set(p.err)): report.append('%s: %s' % (name, m))
@@ -177,7 +178,7 @@ def run(layout):
     # sources: no literal visual value in the board scripts
     for f in sorted(glob.glob(os.path.join(gen.HERE, 'b[0-9]*.py'))):
         src = open(f, encoding='utf-8').read()
-        for pat, what in ((r'\d\s*px', 'px literal'), (r'#[0-9A-Fa-f]{6}\b', 'hex colour'), (r'rgba?\(', 'rgb()'), (r'opacity', 'opacity'), (r'font-size: \d', 'font size literal'), (r'(?<![\w-])\d+(\.\d+)?(rem|em|pt)\b', 'unit literal')):
+        for pat, what in ((r'\d\s*px', 'px literal'), (r'#[0-9A-Fa-f]{6}\b', 'hex colour'), (r'rgba?\(\s*\d', 'rgb()'), (r'opacity', 'opacity'), (r'font-size: \d', 'font size literal'), (r'(?<![\w-])\d+(\.\d+)?(rem|em|pt)\b', 'unit literal')):
             for m in re.finditer(pat, src):
                 fails += 1; report.append('%s: %s in source: %s' % (os.path.basename(f), what, src[max(0, m.start() - 20):m.end() + 5].replace('\n', ' ')))
     # layout: keys = files, no overlap, 80 in a row, 120 between rows

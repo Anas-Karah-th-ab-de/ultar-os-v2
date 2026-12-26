@@ -1354,7 +1354,7 @@ app.settings.memory.error.gone = هذا الإدخال لم يعد موجودا�
 app.settings.memory.asking = سؤال آخر ينتظر جوابك في نافذة النظام.
 app.settings.memory.error.text = النص فارغ أو طويل جداً (سطر واحد، 400 بايت على الأكثر).
 
-# Entwicklerzugang (Entwurf Welle 4), Seiten unter einem Bereich, Grenzen des Cloud-Modells
+# Entwicklerzugang, Seiten unter einem Bereich, Grenzen des Cloud-Modells
 app.settings.page.back = رجوع
 app.settings.developer.title = وصول المطوّر
 app.settings.developer.sub = سطر أوامر عبر الشبكة (SSH) لمن سُمح لمفتاحه فقط.
@@ -1409,7 +1409,7 @@ app.settings.cloud.limit.reached.month = لا يسأل المساعد النمو
 app.settings.cloud.limit.helper = الطلبات بمفتاح المساعد المشترى هذا الشهر
 app.settings.cloud.limit.saved = حُفظ الحدّ.
 
-# Ton: Geräte für Gespräche, Ausgabe je App (Entwurf Welle 4)
+# Ton: Geräte für Gespräche, Ausgabe je App
 app.settings.sound.calls = المكالمات
 app.settings.sound.calls.sub = مثلاً سماعة الرأس للمكالمات بينما تبقى الموسيقى في مكبّرات الصوت.
 app.settings.sound.calls.output = مخرج المكالمات
@@ -1419,7 +1419,7 @@ app.settings.sound.as_output = كما في المخرج المستخدم
 app.settings.sound.unplugged = { $device } (غير موصول)
 app.settings.sound.apps.output = مخرج { $app }
 
-# IPv6 auf der Netzseite (Entwurf Welle 4)
+# IPv6 auf der Netzseite
 app.settings.net.ipv6 = IPv6
 app.settings.net.ipv6.sub = العناوين الأحدث للإنترنت، إلى جانب IPv4.
 app.settings.net.ipv6.waiting = لا عنوان بعد
@@ -1444,7 +1444,7 @@ app.settings.net.ipv6.error.address = هذا ليس عنواناً صالحاً 
 app.settings.net.ipv6.error.router = عنوان الموجّه غير صالح.
 app.settings.net.ipv6.error.dns = خوادم الأسماء: أربعة عناوين IPv6 على الأكثر.
 
-# Bildschirmleser auf der Seite Bedienhilfen (Entwurf Welle 4)
+# Bildschirmleser auf der Seite Bedienhilfen
 app.settings.reader.no_voice = لا يوجد صوت لقارئ الشاشة على هذا الجهاز
 app.settings.reader.no_voice.sub = لم تُثبَّت حزمة النطق (espeak-ng). بدونها لا يُسمع شيء عند تشغيل قارئ الشاشة.
 app.settings.reader.keys = مفاتيح قارئ الشاشة
@@ -1493,7 +1493,7 @@ app.settings.permission.ui_overlay = الظهور فوق نوافذ أخرى
 app.settings.permission.ui_system-dialog = عرض أسئلة النظام
 app.settings.permission.ui_client-header = رسم رأس نافذته بنفسه
 
-# Benachrichtigungen je App (Entwurf Welle 4)
+# Benachrichtigungen je App
 app.settings.notify.apps = التطبيقات
 app.settings.notify.apps.sub = اختر لكل تطبيق كيف تصلك إشعاراته.
 app.settings.notify.open = إشعارات { $app }
@@ -1506,7 +1506,7 @@ app.settings.notify.state.silent = بلا صوت
 app.settings.notify.state.no_banner = بصوت، لكن لا تظهر على الشاشة
 app.settings.notify.state.list = في القائمة فقط
 app.settings.notify.state.important = مهمة: تظهر أيضاً في وضع عدم الإزعاج
-# المشاركة › فحص تطبيقك (مسودة الموجة 4، ‏OFFEN-PLAN 5.16)
+# المشاركة › فحص تطبيقك (‏OFFEN-PLAN 5.16)
 app.settings.apptest.title = فحص تطبيقك
 app.settings.apptest.sub = يبيّن أي منافذ التطبيق مفتوحة وما تكشفه صفحاته.
 app.settings.apptest.open = فتح وضع الفحص

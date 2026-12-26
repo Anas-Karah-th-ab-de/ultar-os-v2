@@ -1,4 +1,4 @@
-//! Keeping logins in the password vault (draft boards *BrowserVaultSave*, *BrowserVaultNew*,
+//! Keeping logins in the password vault (boards *BrowserVaultSave*, *BrowserVaultNew*,
 //! OFFEN-PLAN 11.8): a new vault made by the browser, a login kept for the page and typed into
 //! it, another password for one, a password made here; a refusal leaves what was typed, and only
 //! a page over https offers any of it. Headless over the test engine; what is written into the

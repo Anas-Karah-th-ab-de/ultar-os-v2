@@ -21,11 +21,12 @@ Parts:
    neustart    the machine restarted over the same data disk: what was saved is still there
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
-               publisher and a package that is not the catalogue's are refused
+               publisher and a package that is not the catalogue's are refused; without room the Store says so before
+               the password, frees temporary files and installs (OFFEN-PLAN 2.6a, 2.6b)
    fremd       apps from other systems with the real service and the Linux area on a disk of its own (FREMD_DISK; OFFEN-PLAN
                2.20): a .deb opened in Files with its sheet, declined and confirmed in the system dialog, opened; its page
                in Settings, a folder allowed with the administrator's password, the app removed; between them the check for a
-               device (tools/foreign/geraet-fremd.sh)
+               device (tools/foreign/geraet-fremd.sh); a GTK 4 program asks for a file (9.6d)
    dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
                ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
                answered, the phone app shows it and dials one itself
@@ -37,7 +38,7 @@ Parts:
                picture, a photo in the person's pictures, the camera off again (OFFEN-PLAN 11.18)
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
-Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
+Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (parts funktion and fremd only)."""
 import hashlib
 import http.server
 import importlib.util
@@ -1621,15 +1622,45 @@ def shop_remove(m):
     return "asked, confirmed with the password; program and data gone"
 
 
+def shop_full(m):
+    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, like the shop's: that is asked for
+    all the same, before anybody types a password. The temporary files of an app that rests go, then it is installed."""
+    # the script for a device, with the folders of this launcher; an app that was there once has data of its own
+    data = f"{WORK_SHOP}/data"
+    script = f"ULTAR_DATEN={data} sh /apptest/geraet-store.sh"
+    m.must(f"sh mkdir -p {data}/appdata/editor")
+    begin = time.time()
+    said = m.sh(f"{script} voll", 120)
+    took = time.time() - begin
+    app = next((x.split()[-2] for x in said if "voll, Zwischenablage bei" in x and x.endswith(" OK")), None)
+    if not app:
+        raise Fehler(f"the partition was not filled: {said}")
+    page(m, "Install")
+    m.click_filled("laden-kein-platz", ACCENT)
+    # (until the launcher answered, the lines of the board stand there without a size)
+    text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files", "200.0 MB"], 60)
+    if "administrator" in text.lower():
+        raise Fehler("asked for a password although there is no room")
+    m.click_filled("laden-freigeben", ACCENT)  # "Free the space and continue"
+    password(m)
+    m.wait("not installed after room was made", lambda: version(m) is not None, 60)
+    left = [x for x in ls(m, f"{data}/appdata/{app}/.cache") if x.startswith("geraet")]
+    if left:
+        raise Fehler(f"the temporary files are still there: {left}")
+    m.must(f"sh {script} leer")
+    return f"no room (filled in {took:.0f} s): said before the password; 200 MiB of temporary files freed, installed"
+
+
 WORK_SHOP = "/data/laden"
 SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": shop_refused,
-        "entfernen": shop_remove}
+        "entfernen": shop_remove, "platz": shop_full}
 
 
 # ---- fremd -------------------------------------------------------------------------------------------------------
 
 WORK_FOREIGN = "/data/fremd"
 PAD = "foreign.deb-mousepad"
+DIALOG = "foreign.deb-dateidialog"  # a small package of its own (apps-funktion.sh)
 
 
 def there(m, app):
@@ -1723,10 +1754,10 @@ def foreign_device(m):
     return " / ".join(said)
 
 
-def foreign_script(m):
+def foreign_script(m, package="mousepad.deb", app=PAD):
     """The way onto a device without Files' window (tools/foreign/geraet-einbau.sh), for the package just removed."""
-    m.must("sh cp /data/ultar/areas/downloads/mousepad.deb /tmp/mousepad.deb")
-    m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/mousepad.deb > /tmp/einbau.txt 2>&1 &")
+    m.must(f"sh cp /data/ultar/areas/downloads/{package} /tmp/{package}")
+    m.must(f"sh FOREIGN_ROOT={WORK_FOREIGN}/data/foreign sh /apptest/geraet-einbau.sh /tmp/{package} > /tmp/einbau.txt 2>&1 &")
     said = lambda: m.sh("cat /tmp/einbau.txt")
     try:
         m.says("fremd-skript", ["Administrator permission", "comes from another system"], 180)
@@ -1735,12 +1766,51 @@ def foreign_script(m):
     m.type(PASSWORD)
     m.key("ret")
     m.wait("the script did not end", lambda: any(x.startswith("GERAET-EINBAU:") for x in said()), 900)
-    if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, PAD):
+    if not said()[-1].startswith("GERAET-EINBAU: ALLES OK") or not there(m, app):
         raise Fehler(f"the script: {' / '.join(said()[-3:])}")
     return " / ".join(x.strip() for x in said())
 
 
-FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script}
+def foreign_dialog(m, package, app, words, ask, then):
+    """A program of another system asks for a file: the system's file window comes, not the toolkit's own, which sees an
+    empty folder (9.6d: on the kernel no Linux and no Windows program had it until 26.12.2026). Cancelled, the program goes
+    on (GTK 4 hung for good); the file chosen then is read. `ask`: a key, or words to press; `then`: what stands in it."""
+    foreign_script(m, package, app)
+    letter = f"{AREAS}/documents/auswahl.txt"
+    m.must(f"sh printf 'gewaehlt 4711\\n' > {letter} && chown 805:836 {letter} && chmod 660 {letter}")
+    question = lambda name: m.click_text(name, ask) if " " in ask else m.key(ask)
+    try:
+        m.must(f"start {app}")  # (a Windows program makes its folder at the first start: minutes)
+        m.says("dialog-fenster", words, 900 if app.startswith("foreign.exe") else 120)
+        question("dialog-fenster")
+        picker(m, "dialog-abbruch", ["Choose a file in", "gets only the file chosen"])
+        press(m, "dialog-abbruch", 1)
+        picker_gone(m, "cancelled")
+        m.pump(2)
+        question("dialog-weiter")
+        picker(m, "dialog-oeffnen", ["Choose a file in"])
+        m.key("ctrl+2")
+        m.pump(0.5)
+        choose_file(m, "dialog-oeffnen", "auswahl")
+        m.pump(0.5)
+        press(m, "dialog-gewaehlt", 0)
+        picker_gone(m, "chosen")
+        m.says("dialog-gelesen", [then], 30)
+        if app == DIALOG:  # (it writes a line into the file)
+            m.wait(f"not written: {cat(m, letter)!r}", lambda: "written by the program" in cat(m, letter), 20)
+    except Fehler as e:
+        said = [x for x in m.ask(f"ausgabe {app}")[2] if "DATEIDIALOG" in x or "ultar-wayland" in x]
+        raise Fehler(f"{e} (the program: {' / '.join(said[-6:])})") from e
+    return f"{app} asks: the system's file window; cancelled, it goes on; the chosen file is read"
+
+
+# Programs that ask for a file (FREMD_MEHR brings the packages beside the first; APPS_ONLY names the step)
+ASKING = {"dialog": ("dateidialog.deb", DIALOG, ["Press to open"], "ret", "read gewaehlt 4711"),
+          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "gewaehlt 4711"),
+          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open a file", "Save a file"], "Open a file",
+                             "gewaehlt 4711")}
+FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script,
+           **{name: (lambda m, what=what: foreign_dialog(m, *what)) for name, what in ASKING.items()}}
 
 
 def foreign(m, run):
@@ -2125,8 +2195,9 @@ def main():
             latin(m)
             m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
             for name, run in FOREIGN.items():
-                verdict(m, "fremd", name, lambda: foreign(m, run))
-                for app in ("files", "settings", PAD):
+                if name in (ONLY or [n for n in FOREIGN if n == "dialog" or n not in ASKING]):
+                    verdict(m, "fremd", name, lambda: foreign(m, run))
+                for app in ("files", "settings", PAD, *(what[1] for what in ASKING.values())):
                     m.ask(f"stop {app}")
 
         machine("fremd", WORK_FOREIGN, "/apptest", others, " --fremd", own=os.environ["FREMD_DISK"])

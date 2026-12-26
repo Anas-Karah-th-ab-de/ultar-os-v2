@@ -1,4 +1,4 @@
-//! Sharing › "Test your application" (OFFEN-PLAN 5.16, draft board *SettingsAppTest*): the wish
+//! Sharing › "Test your application" (OFFEN-PLAN 5.16, board *SettingsAppTest*): the wish
 //! goes to the service, which asks an administrator; the page follows the test, shows what was
 //! found with its weight, and stops it.
 mod common;
@@ -162,7 +162,7 @@ fn bars(app: &App) -> Vec<f32> {
     found
 }
 
-/// Draft board *SettingsAppTest*: the fields and "Test" in one line, the journal in the head of the
+/// Board *SettingsAppTest*: the fields and "Test" in one line, the journal in the head of the
 /// card, at the end of each find how much it matters. On a phone the fields stand one below another.
 #[test]
 fn the_page_is_laid_out_as_drawn() {

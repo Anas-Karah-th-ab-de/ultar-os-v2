@@ -60,7 +60,7 @@ struct State {
     locked: bool,
     /// the first slave took over the placeholder ends the master held for it
     slave_seen: bool,
-    /// foreground process group and session (0: none yet)
+    /// foreground process group and session, by the kernel's numbers (0: none yet)
     pgrp: u64,
     sid: u64,
     /// canonical mode: the line being typed
@@ -94,6 +94,15 @@ pub struct End {
     pub master: bool,
 }
 
+impl End {
+    /// Whether a process of this group and session stands in the background of its terminal: another group of the
+    /// session is in the foreground.
+    pub fn in_background(&self, (pgid, sid): (u64, u64)) -> bool {
+        let st = self.pty.state.lock();
+        !self.master && st.sid != 0 && st.sid == sid && st.pgrp != 0 && st.pgrp != pgid
+    }
+}
+
 static PTYS: Mutex<BTreeMap<u32, Weak<Pty>>> = Mutex::new(BTreeMap::new());
 
 /// One end opened: what it reads from, what it writes to, the end itself.
@@ -125,6 +134,13 @@ pub fn open_master(uid: u32) -> Result<Opened, i64> {
 pub fn open_slave(num: u32, uid: u32, admin: bool) -> Result<Opened, i64> {
     let pty = PTYS.lock().get(&num).and_then(Weak::upgrade).ok_or(-ENOENT)?;
     open_slave_of(&pty, uid, admin)
+}
+
+/// `open("/dev/tty")`: the slave end of the terminal that the session `sid` has. Who belongs to the session may open it,
+/// whoever opened the master. `None`: the session has none.
+pub fn of_session(sid: u64) -> Option<Result<Opened, i64>> {
+    let pty = PTYS.lock().values().filter_map(Weak::upgrade).find(|p| p.state.lock().sid == sid)?;
+    Some(open_slave_of(&pty, pty.owner, false))
 }
 
 fn open_slave_of(pty: &Arc<Pty>, uid: u32, admin: bool) -> Result<Opened, i64> {
@@ -248,16 +264,18 @@ fn canonical(st: &mut State, b: u8, echo: bool, c: &mut Cooked) {
 }
 
 /// Terminal requests. `peer` opens the slave for `TIOCGPTPEER` (the caller adds the descriptor);
-/// `caller_pgid`: the caller's process group (session and foreground group default to it).
+/// `pgid`, `sid`: the caller's process group and session (those of the terminal default to them).
 pub enum Answer {
     Val(i64),
     Bytes(Vec<u8>),
     OpenPeer,
+    /// a process group or session, by the kernel's number
+    Group(u64),
     /// the window size changed: SIGWINCH for this group
     Resized(u64),
 }
 
-pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, caller_pgid: u64, pending: usize) -> Answer {
+pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, (pgid, sid): (u64, u64), pending: usize) -> Answer {
     let mut st = end.pty.state.lock();
     let word = |b: Option<&[u8]>| b.and_then(|b| b.get(0..4)).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
     match req {
@@ -296,19 +314,21 @@ pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, caller_pgid: u64, pendi
             Answer::Val(0)
         }
         0x5441 if end.master => Answer::OpenPeer,
-        // TIOCSCTTY: becomes the session's terminal; TIOCNOTTY
+        // TIOCSCTTY: becomes the session's terminal (it is already: nothing changes, as on Linux); TIOCNOTTY
         0x540E => {
-            st.sid = caller_pgid;
-            st.pgrp = caller_pgid;
+            if st.sid != sid {
+                (st.sid, st.pgrp) = (sid, pgid);
+            }
             Answer::Val(0)
         }
         0x5422 => Answer::Val(0),
-        0x540F => Answer::Bytes((if st.pgrp != 0 { st.pgrp } else { caller_pgid } as u32).to_le_bytes().to_vec()),
+        0x540F => Answer::Group(if st.pgrp != 0 { st.pgrp } else { pgid }),
+        // (the caller gives the kernel's number, `syscall::pty_ioctl`)
         0x5410 => {
-            st.pgrp = word(arg_in).unwrap_or(0) as u64;
+            st.pgrp = arg_in.and_then(|b| crate::le::u64_at(b, 0)).unwrap_or(0);
             Answer::Val(0)
         }
-        0x5429 => Answer::Bytes((if st.sid != 0 { st.sid } else { caller_pgid } as u32).to_le_bytes().to_vec()),
+        0x5429 => Answer::Group(if st.sid != 0 { st.sid } else { sid }),
         0x541B => Answer::Bytes((pending as u32).to_le_bytes().to_vec()),
         // TCSBRK, TCXONC, TCFLSH
         0x5409..=0x540B => Answer::Val(0),

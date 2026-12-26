@@ -25,8 +25,8 @@
 //! bleibt – ein Medium unter ihr startet nicht (`integration/boot-ab.md`). Die Antworten der
 //! Ersteinrichtung bleiben leer: Konten und Einstellungen liegen auf `/data`.
 //!
-//! Die Tafel dazu (`design/entwuerfe`, `InstallerRepair`) ist ein Entwurf; der Assistent bietet den
-//! Modus erst nach ihrer Freigabe an (OFFEN-PLAN P5.7).
+//! Die Tafel dazu (`InstallerRepair`) ist seit dem 25.12.2026 freigegeben; der Assistent bietet den
+//! Modus noch nicht an (OFFEN-PLAN P5.7).
 
 use super::answers::Answers;
 use super::device::{BlockDevice, FileDevice};

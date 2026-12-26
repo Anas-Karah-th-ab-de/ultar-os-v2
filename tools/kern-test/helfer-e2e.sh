@@ -55,5 +55,7 @@ if grep -aq "HELFER: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG
   if [ "${VERBOSE:-0}" = 1 ]; then grep -aE "^HELFER" "$LOG"; fi
   echo "ok    HELFER: ALLES OK (document apps through the launcher, changed only after a yes)"
 else
-  echo "FAIL  HELFER"; grep -aE "HELFER|ultar-init|refused|verweigert|exit " "$LOG" | tail -40; exit 1
+  echo "FAIL  HELFER"; grep -aE "HELFER|ultar-init|refused|verweigert|exit " "$LOG" | tail -40
+  # (a message of several lines: its rest)
+  grep -aA40 "[A-Z]: FEHLER" "$LOG" | tail -n +2; exit 1
 fi

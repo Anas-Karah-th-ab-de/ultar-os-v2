@@ -89,7 +89,7 @@ fn volume(cx: &Cx<'_>, app: &str, percent: u8) -> Slider {
     Slider::new(label, 0.0, 100.0, 1.0).value(f32::from(percent))
 }
 
-/// The line of the draft board *SettingsSoundRoutes*: sign, name, volume, output.
+/// The line of the board *SettingsSoundRoutes*: sign, name, volume, output.
 fn one_line(cx: &mut Cx<'_>, card: NodeId, one: &Playing<'_>) -> Result<(), UiError> {
     let sign = Some(names::sign(one.app));
     let words = (names::app(cx.tr, one.app), None);

@@ -59,7 +59,7 @@ fn the_use_is_shown_with_its_limit_in_every_language() {
     }
 }
 
-/// Draft board *AssistantCloudLimits*: the limits have a card of their own below the one of the key,
+/// Board *AssistantCloudLimits*: the limits have a card of their own below the one of the key,
 /// and what is reached stands right above it.
 #[test]
 fn the_limits_have_a_card_of_their_own() {

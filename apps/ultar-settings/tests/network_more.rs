@@ -1,6 +1,6 @@
-//! Settings › Network beside the connection itself (drafts of wave 4): the rules per network
-//! (OFFEN-PLAN 8.2b), an app's networks and the question for a right (3.18), the VPN, sharing the
-//! internet (8.1). The sign-in (802.1X) is in `sign_in.rs`.
+//! Settings › Network beside the connection itself: the rules per network (OFFEN-PLAN 8.2b), an
+//! app's networks and the question for a right (3.18), the VPN, sharing the internet (8.1). The
+//! sign-in (802.1X) is in `sign_in.rs`.
 mod common;
 mod groups_world;
 mod pages_world;
@@ -207,7 +207,7 @@ fn without_rules_in_the_service_the_page_offers_none() {
     assert!(app.view.node(net(NetAct::AppNetworks(0))).is_none());
 }
 
-/// Draft board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
+/// Board *SettingsNetworkMore*: the line says how things stand, and all of it on a phone too;
 /// what the arrow opens is the arrow's name.
 #[test]
 fn the_way_to_a_page_says_how_things_stand() {
@@ -237,7 +237,7 @@ fn the_way_to_a_page_says_how_things_stand() {
     assert!(places(&mut app, &none)[0].h > 30.0);
 }
 
-/// Draft board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
+/// Board *SettingsAppNetworks*: a card for each app, in it a line for each permission; the line
 /// of the network has the choice and the switch.
 #[test]
 fn every_app_has_a_card_with_a_line_for_each_permission() {

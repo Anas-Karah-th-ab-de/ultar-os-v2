@@ -16,7 +16,9 @@ use std::time::Duration;
 use ultar_bus::messages::agent::StepOutcome;
 use ultar_bus::messages::filepick::{split_request, Choice, Picked};
 use ultar_bus::messages::launcher::{FileSend, InstanceState};
-use ultar_bus::messages::mesh::{DeviceKind, SendFile, SendOutcome, Stage, Target};
+use ultar_bus::messages::mesh::{
+    DeviceKind, MeshState, Peer, SendFile, SendOutcome, Stage, Target,
+};
 use ultar_bus::{Client, ClientOptions, ErrorCode, IncomingRequest};
 
 const OFFER: &str = "files://documents/offer.docx";
@@ -94,10 +96,31 @@ pub fn office(b: &Bench, uid: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// What the mesh tells of itself: one paired device, connected. The helper settles which device is
+/// meant before it asks for a file (since 25.12.2026, `toolbox_device.rs`).
+fn one_phone() -> MeshState {
+    MeshState {
+        enabled: true,
+        peers: vec![Peer {
+            id: "phone-1".into(),
+            name: "Phone".into(),
+            kind: DeviceKind::Phone,
+            capabilities: Vec::new(),
+            paired: true,
+            reachable: true,
+            rights: Vec::new(),
+        }],
+        ..MeshState::default()
+    }
+}
+
 /// The mesh: redeems the ticket at the launcher and reads the file it gets.
 fn mesh(run: &Run) -> Result<Got, String> {
     let got = Got::default();
     let (seen, redeemer) = (Arc::clone(&got), client(run, "mesh")?);
+    redeemer
+        .publish(&one_phone())
+        .map_err(|e| format!("mesh.state {e}"))?;
     stand_in(run, "mesh", "mesh", move |request: IncomingRequest| {
         let Ok(call) = request.decode::<SendFile>() else {
             let _ = request.fail(ErrorCode::UnknownMethod);
