@@ -79,14 +79,26 @@ geht verloren.
 
 Er liest ein Bild zur Zeit. Kommt eine zweite Frage dazwischen, wartet die App bis zu 20 Sekunden auf ihren Platz.
 
-Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz.
+Die Apps teilen sich `apps/ultar-textscan`: die Frage an den Dienst, die Karte mit den Zeilen, die Worte mit ihrem Platz und die
+Auswahl auf dem Bild selbst (`pick.rs`, `mark.rs`):
+
+| Handgriff auf dem Bild (Kamera und Bilder) | Was geschieht |
+|---|---|
+| Zeile antippen | Sie wird kopiert und kurz gezeigt; markiert ist danach nichts |
+| Ziehen, mit Maus oder Finger | Von Wort zu Wort markiert, über Zeilen hinweg, in Leserichtung (Arabisch von rechts), auch auf einem schrägen oder gedrehten Blatt |
+| Langes Drücken | Ein Wort markiert; nach dem Finger lassen sich die runden Enden der Markierung greifen |
+| Tastatur | Pfeile, Pos1 und Ende von Zeile zu Zeile, mit Umschalt markieren, Strg+A alles, Eingabe oder Strg+C kopieren; Esc hebt erst die Markierung auf |
+| Sprachausgabe und Helfer | Jede Zeile liegt als Schaltfläche an ihrer Stelle (`PictureText::press`); gedrückt wird sie kopiert |
+
+„Kopieren“ und „Als Tabelle“ nehmen das Markierte, ohne Markierung alles. Die Größe der Leiste hängt nicht davon ab, sonst rückte das Bild
+unter der Hand weg.
 
 | App | Was die Person damit kann |
 |---|---|
 | Dateien | „Text scannen“ im Menü eines Bildes |
-| Kamera | „Text erkennen“ liest das Blatt vor der Kamera; gescannte Seiten werden ein durchsuchbares PDF |
+| Kamera | „Text erkennen“ hält das Bild an, der Text wird [darauf ausgewählt](apps.md#kamera); gescannte Seiten werden ein durchsuchbares PDF |
 | PDF-Leser | „Text erkennen“ liest Seiten, die nur ein Bild sind; danach lassen sie sich durchsuchen und markieren, „Speichern“ legt die Worte unsichtbar über das Bild |
-| Bilder | erkannte Zeilen antippen; [Schwärzen](apps.md#schwärzen) |
+| Bilder | der Text wird auf dem Bild ausgewählt, daneben verschiebt Ziehen das Bild; [Schwärzen](apps.md#schwärzen) übernimmt, was markiert ist |
 
 „Als Tabelle kopieren“ macht aus Zeilen gleicher Höhe eine Reihe und trennt die Spalten mit Tabulatoren (`table`).
 

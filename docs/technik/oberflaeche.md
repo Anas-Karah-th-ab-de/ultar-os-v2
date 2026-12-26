@@ -84,7 +84,9 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
 (`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt. Gefragt meldet die App sie vor jedem Zeichnen, auch wenn sie selbst etwas
-geändert hat (`ultar-compositor/tests/tree.rs`).
+geändert hat (`ultar-compositor/tests/tree.rs`). Zeilen, die eine App in ein Bild zeichnet, kann sie als Schaltflächen anbieten
+(`PictureText::press`, gemeldet als `Selected` am Bild); eine Zeile, die sagt, wie es steht, liest der Vorleser bei jeder Änderung vor
+(`Text::live`; `ultar-ui/tests/a11y_act.rs`).
 
 ## Mehrere Bildschirme
 
