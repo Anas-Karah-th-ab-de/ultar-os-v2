@@ -64,6 +64,12 @@ def expected_sound(app):
 CARD = "QEMU USB Audio"  # what QEMU's card calls itself
 
 
+def open_list(m):
+    """The list of the outputs. The name of the one in use stands below the page's title too: the click goes to the one
+    in the row of the choice (CI 25.12.2026: the list stayed closed)."""
+    m.click_text("ton-geraet", "Line out", m.row("ton-geraet", "Output device"))
+
+
 def two_cards(m):
     """Two sound cards of the same kind, told apart by their serial numbers only: Settings › Sound calls both by the name
     they give themselves. The chosen one is the output in use again when it comes back in another socket, and the other
@@ -88,7 +94,7 @@ def two_cards(m):
     m.says("ton-geraet", ["for calls"], 60)  # (there is a choice only with a second device)
     plug("B", 4)
     m.pump(8)
-    m.click_text("ton-geraet", "Line out")
+    open_list(m)
     m.says("ton-liste", [CARD, CARD + " 2"], 30)
     m.click_text("ton-liste", CARD + " 2")
     used("the chosen card is not the output in use", CARD + " 2", "Line out")
@@ -113,7 +119,7 @@ def moves(m, first, second):
     m.wait("no music at the built-in card", lambda: heard(first, 523) >= 2, 30)
     m.start("settings", "settings://sound")
     m.says("ton-geraet", ["for calls"], 60)
-    m.click_text("ton-geraet", "Line out")
+    open_list(m)
     m.says("ton-liste", [CARD], 30)
     m.click_text("ton-liste", CARD)
     m.wait("no music at the other card", lambda: heard(second, None) >= 2, 60)
