@@ -347,7 +347,7 @@ impl Turn {
     /// something, or they are not in the person's language (small models, 5.1a). There the
     /// system's own sentence for what was done or read goes first.
     fn ending(&mut self, request: &str, words: &str, limits: &Limits) -> Ending {
-        if let Some(why) = self.planner.object(words) {
+        if let Some(why) = self.planner.object(request, words) {
             return Ending::Again(why);
         }
         let tongue = tongue::of_answer(request, &self.told, words);
