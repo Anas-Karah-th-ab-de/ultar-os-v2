@@ -141,6 +141,8 @@ impl Driver for Drv {
             .map_err(|e| format!("{e}"))?;
         dev.collect_modes();
         second::light_at_probe(&mut dev);
+        // (the sound controller comes later on the bus: it finds the display's codec at its own start)
+        dev.sound_power();
         // the GT with GMD_ID and GuC submission came with display 14 (Meteor Lake)
         if plat.display_ver >= 14 {
             gt::probe(&mut dev.mmio);

@@ -3,7 +3,7 @@
 //! that plays sound shows a picture (`intel_display::ton`); an output stream and a ring of its own, so that the
 //! built-in microphone and speakers stay usable beside it.
 //!
-//! Off with the display's switch `ton`: then nothing here asks the codec for anything.
+//! Without a monitor that plays, or with the display's word `-ton`, nothing here asks the codec for anything.
 
 use super::strom::{Position, Ring, RING_PAGES};
 use super::wege::Line;
@@ -19,7 +19,10 @@ const TAG: u8 = 3;
 /// The display's codec and the way to the monitor.
 pub(super) struct Bild {
     codec: u8,
+    /// Its plugs; none: it is not there, or does not answer.
     pins: Vec<Pin>,
+    /// The clock it came up with (`ton::clock`).
+    clock: u32,
     pub(super) ring: Ring,
     /// Open: the way, and the monitor it leads to (`ton::sink`).
     open: Option<(Way, u64)>,
@@ -30,38 +33,67 @@ impl Bild {
     pub(super) fn in_use(&self) -> bool {
         self.open.is_some()
     }
+
+    /// The registers of its stream while that plays to the monitor it was opened for.
+    pub(super) fn playing(&self) -> Option<u64> {
+        let (serial, ..) = ton::sink()?;
+        self.open.filter(|o| o.1 == serial).map(|_| self.ring.sd)
+    }
 }
 
 impl Hda {
-    /// Looks for the display's codec once a monitor plays sound: a controller that came up before the display's
-    /// clock ran does not see it and is started anew, unless a program holds it.
-    fn look(&mut self) {
-        let others = |h: &Hda| r16(h.m + STATESTS) & 0x7fff & !(1 << h.codec);
-        if others(self) == 0 && !self.offen.any() && self.neustart().is_err() {
-            return;
-        }
-        let codecs = others(self);
-        let gcap = r16(self.m + GCAP);
-        let (iss, oss) = (u64::from(gcap >> 8 & 0xf), gcap >> 12 & 0xf);
-        if oss < 2 {
-            return;
-        }
-        for codec in (0..15u8).filter(|c| codecs & 1 << c != 0) {
+    /// The display's codec among the others at this controller, and its plugs.
+    fn display_codec(&mut self) -> Option<(u8, Vec<Pin>)> {
+        let others = r16(self.m + STATESTS) & 0x7fff & !(1 << self.codec);
+        (0..15u8).filter(|c| others & 1 << c != 0).find_map(|codec| {
             let mut line = Line { hda: self, codec };
             digital::wake(&mut line);
             let pins = digital::pins(&mut line);
-            if pins.is_empty() {
-                continue;
-            }
-            let dma = DmaDev::of(self.neu.device());
-            let Some(bdl) = dma_alloc(dma, 1) else { return };
-            let Some(buf) = dma_alloc(dma, RING_PAGES) else { return dma_free(bdl, 1) };
-            self.tell(codec, &pins);
-            // the second output stream
-            let ring = Ring::new(self.m + 0x80 + (iss + 1) * 0x20, bdl, buf);
-            self.bild = Some(Bild { codec, pins, ring, open: None });
-            return;
+            (!pins.is_empty()).then_some((codec, pins))
+        })
+    }
+
+    /// The second output stream and a ring for it; `None`: the controller has one stream only, or there is no memory.
+    fn second_ring(&self) -> Option<Ring> {
+        let gcap = r16(self.m + GCAP);
+        let (iss, oss) = (u64::from(gcap >> 8 & 0xf), gcap >> 12 & 0xf);
+        if oss < 2 {
+            return None;
         }
+        let dma = DmaDev::of(self.neu.device());
+        let bdl = dma_alloc(dma, 1)?;
+        let Some(buf) = dma_alloc(dma, RING_PAGES) else {
+            dma_free(bdl, 1);
+            return None;
+        };
+        Some(Ring::new(self.m + 0x80 + (iss + 1) * 0x20, bdl, buf))
+    }
+
+    /// Looks for the display's codec. One whose clock (`clock`) started after this controller did not say that it is there,
+    /// and one that lost its power knows nothing any more: then the controller starts anew. (A program that plays notices a
+    /// short gap.)
+    fn look(&mut self, clock: u32) {
+        let before = self.bild.take();
+        before.iter().for_each(|b| b.ring.stop());
+        let mut found = if before.is_none() { self.display_codec() } else { None };
+        if found.is_none() && self.neustart().is_ok() {
+            found = self.display_codec();
+        }
+        let Some((codec, pins)) = found else {
+            crate::kprintln!("[hda] no codec of the display (codecs {:#x})", r16(self.m + STATESTS));
+            self.bild = before.map(|b| Bild { pins: Vec::new(), clock, ..b });
+            return;
+        };
+        self.tell(codec, &pins);
+        // (who still holds the stream of before learns with the next sound that its monitor is gone)
+        let (ring, open) = match before {
+            Some(b) => (b.ring, b.open),
+            None => match self.second_ring() {
+                Some(ring) => (ring, None),
+                None => return,
+            },
+        };
+        self.bild = Some(Bild { codec, pins, clock, ring, open });
     }
 
     /// For the log: the plugs, and what the codec sees at the one the monitor should be at.
@@ -76,15 +108,16 @@ impl Hda {
         crate::kprintln!("[hda] codec {codec}: plugs {nodes:?} of the display, port {port} is {node}: {at:?}");
     }
 
-    /// The controller was reset: its codec forgot the way, an open stream starts again.
+    /// The controller was reset: its codec forgot the way, an open stream starts again and counts on.
     pub(super) fn bild_again(&mut self) {
-        let Some(b) = self.bild.as_mut() else { return };
-        if b.open.take().is_some() {
-            let _ = self.bild_open();
+        let Some((way, _)) = self.bild.as_mut().and_then(|b| b.open.take()) else { return };
+        if self.bild_open(Ring::again).is_err() {
+            // (its holder learns it with the next sound, and closes it)
+            self.bild.iter_mut().for_each(|b| b.open = Some((way, 0)));
         }
     }
 
-    fn bild_open(&mut self) -> Result<(), PcmError> {
+    fn bild_open(&mut self, start: fn(&mut Ring, u8)) -> Result<(), PcmError> {
         let (serial, port, eld) = ton::sink().ok_or(PcmError::Gone)?;
         let b = self.bild.as_ref().ok_or(PcmError::Gone)?;
         if b.open.is_some() {
@@ -94,18 +127,25 @@ impl Hda {
         let pin = b.pins.iter().find(|p| p.node == node).cloned().ok_or(PcmError::Gone)?;
         let mut line = Line { codec: b.codec, hda: self };
         digital::wake(&mut line);
-        let way = digital::play(&mut line, &pin, eld.plug, TAG, FORMAT).ok_or(PcmError::Gone)?;
-        if let Some(b) = self.bild.as_mut() {
-            b.ring.start(TAG);
-            b.open = Some((way, serial));
-        }
+        let way = digital::play(&mut line, &pin, eld.plug, TAG, FORMAT);
+        let b = self.bild.as_mut().ok_or(PcmError::Gone)?;
+        let Some(way) = way else {
+            // (it is silent: there is no node until it was looked for anew, and the sound goes elsewhere)
+            b.pins.clear();
+            self.looked = (0, 0);
+            return Err(PcmError::Gone);
+        };
+        start(&mut b.ring, TAG);
+        b.open = Some((way, serial));
         Ok(())
     }
 
     pub(super) fn bild_close(&mut self) {
         let Some(b) = self.bild.as_mut() else { return };
         b.ring.stop();
-        if let Some((way, _)) = b.open.take() {
+        // (a codec without its clock does not answer, and every silence takes its time)
+        let answers = ton::clock() == Some(b.clock);
+        if let Some((way, _)) = b.open.take().filter(|_| answers) {
             let codec = b.codec;
             digital::stop(&mut Line { hda: self, codec }, &way);
         }
@@ -113,10 +153,7 @@ impl Hda {
 
     /// The ring while the monitor it was opened for is there.
     fn bild_ring(&mut self) -> Option<&mut Ring> {
-        let b = self.bild.as_mut()?;
-        let (serial, ..) = ton::sink()?;
-        b.open.filter(|o| o.1 == serial)?;
-        Some(&mut b.ring)
+        self.bild.as_mut().filter(|b| b.playing().is_some()).map(|b| &mut b.ring)
     }
 }
 
@@ -131,7 +168,7 @@ pub fn present() -> bool {
 
 /// Opens the stream for one program.
 pub fn open() -> Result<(), PcmError> {
-    HDA.lock().as_mut().ok_or(PcmError::Gone)?.bild_open()
+    HDA.lock().as_mut().ok_or(PcmError::Gone)?.bild_open(Ring::start)
 }
 
 /// The program let go.
@@ -159,13 +196,18 @@ pub fn position() -> Option<Position> {
     Some(Position::of_rings(ring.place(), (0, 0)))
 }
 
-/// About once a second (`neustart::watch`): a monitor plays sound and nobody looked for its codec yet.
-pub(super) fn look(h: &mut Hda) {
-    if h.bild.is_none() && !h.looked && ton::sink().is_some() {
-        h.looked = true;
-        h.look();
-        if h.bild.is_none() {
-            crate::kprintln!("[hda] no codec of the display (codecs {:#x})", r16(h.m + STATESTS));
-        }
+/// About once a second (`neustart::watch`): a monitor plays sound. Its codec is looked for when nobody did since its clock
+/// runs; one that was not there with every monitor that comes, one that fell silent as often as the card may start anew.
+pub(super) fn look(h: &mut Hda, now: u64) {
+    let (Some(clock), Some((serial, ..))) = (ton::clock(), ton::sink()) else { return };
+    let same = h.bild.as_ref().filter(|b| b.clock == clock);
+    if same.is_some_and(|b| !b.pins.is_empty()) || h.looked == (clock, serial) {
+        return;
     }
+    let silent = same.is_some() && h.looked == (0, 0);
+    if silent && !h.neu.versuche.noch_einmal(now) {
+        return;
+    }
+    h.looked = (clock, serial);
+    h.look(clock);
 }

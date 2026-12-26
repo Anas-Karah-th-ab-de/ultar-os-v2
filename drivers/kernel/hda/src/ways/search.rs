@@ -12,6 +12,9 @@ use alloc::vec::Vec;
 const SIDE_BY_SIDE: usize = 3;
 /// Most entries of a connection list.
 const ENTRIES: usize = 64;
+/// Bits of a pin's parameter 12: a plug of the display, HDMI or DisplayPort. Its codec is no built-in card, also where it
+/// is the only one ([`crate::digital`]).
+const DISPLAY: u32 = 1 << 7 | 1 << 24;
 
 /// The connection list of a node (section 7.3.3.3): `length` is its parameter 0x0e, `entry(i)` the answer to "get
 /// connection list entry" at index `i`. Ranges are resolved; at most 64 entries.
@@ -48,7 +51,7 @@ pub(super) struct Candidate {
 
 impl Candidate {
     /// A part of the computer itself, not a socket.
-    fn built_in(&self) -> bool {
+    pub(super) fn built_in(&self) -> bool {
         self.config >> 31 == 1
     }
 
@@ -83,7 +86,9 @@ impl<'a, C: Codec> Search<'a, C> {
                     // (01: nothing is behind it)
                     if config >> 30 != 1 {
                         let able = parameter(c, node, 0xc).unwrap_or(0);
-                        pins.push(Candidate { node, config, able });
+                        if able & DISPLAY == 0 {
+                            pins.push(Candidate { node, config, able });
+                        }
                     }
                 }
                 _ => {}
@@ -214,6 +219,7 @@ impl<'a, C: Codec> Search<'a, C> {
             first,
             socket,
             plugged: None,
+            empty: None,
             wish: Wish::ByPlug,
         }
     }
@@ -266,6 +272,7 @@ impl<'a, C: Codec> Search<'a, C> {
                         first,
                         socket,
                         plugged: None,
+                        empty: None,
                         wish: Wish::ByPlug,
                     };
                     found = Some((adc, side));

@@ -419,41 +419,6 @@ fn the_microphone_of_a_headset_is_found_behind_another_converter() {
     }
 }
 
-/// The green socket at the back and the headphones' at the front; no microphone of its own.
-#[test]
-fn a_desktop_computer_plays_at_the_back_until_headphones_are_at_the_front() {
-    let (dac, mix, adc, pin, mic) = (0x41d, 0x20_010b, 0x10_011b, 0x40_058d, 0x40_058f);
-    let outs: &[u8] = &[0x0c, 0x0d, 0x0e, 0x0f];
-    let mut c = Memory::of(&[
-        (0x02, dac, &[], 0, 0),
-        (0x03, dac, &[], 0, 0),
-        (0x04, dac, &[], 0, 0),
-        (0x05, dac, &[], 0, 0),
-        (0x08, adc, &[0x23], 0, 0),
-        (0x0b, mix, &[0x18, 0x19, 0x1a, 0x1b], 0, 0),
-        (0x0c, mix, &[0x02, 0x0b], 0, 0),
-        (0x0d, mix, &[0x03, 0x0b], 0, 0),
-        (0x0e, mix, &[0x04, 0x0b], 0, 0),
-        (0x0f, mix, &[0x05, 0x0b], 0, 0),
-        (0x14, pin, outs, 0x1_003e, 0x0101_4010),
-        (0x15, pin, outs, 0x36, 0x0101_1012),
-        (0x18, mic, outs, 0x373e, 0x01a1_9040),
-        (0x19, mic, outs, 0x373e, 0x02a1_9050),
-        (0x1a, mic, outs, 0x373e, 0x0181_304f),
-        (0x1b, mic, outs, 0x1_373e, 0x0221_4020),
-        (0x23, mix, &[0x18, 0x19, 0x1a, 0x1b, 0x0b], 0, 0),
-    ]);
-    let mut ways = Ways::find(&mut c, STREAMS).unwrap();
-    assert_eq!((c.heard(), c.hears()), (vec![0x14], vec![0x18]));
-    assert!(ways
-        .about()
-        .starts_with("ausgang=line-out\nausgang-fest=line-out\nausgang-buchse=kopfhoerer\n"));
-    assert!(ways.about().ends_with("eingang=mikrofon-buchse\n"));
-    c.plug(&[0x1b, 0x14]);
-    assert!(ways.look(&mut c));
-    assert_eq!(c.heard(), [0x1b]);
-}
-
 #[test]
 fn a_card_with_one_way_each_is_as_before() {
     let mut c = Memory::of(&[
@@ -591,3 +556,6 @@ fn connection_lists_are_read_in_both_forms() {
         "it stopped answering"
     );
 }
+
+#[path = "ways_unheard_tests.rs"]
+mod unheard;

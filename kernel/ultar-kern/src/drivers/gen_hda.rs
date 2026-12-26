@@ -58,9 +58,11 @@ struct Hda {
     /// A program holds `/dev/ultar/pcm`.
     offen: Dirs,
     neu: neustart::Neuanfang,
-    /// The codec of the display beside this controller, once it was looked for.
+    /// The codec of the display beside this controller, once it was found.
     bild: Option<bild::Bild>,
-    looked: bool,
+    /// For which clock and which sound of a monitor it was looked for last (`ton::clock`, `ton::sink`); zeros: for none, or
+    /// it fell silent since.
+    looked: (u32, u64),
 }
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
@@ -201,7 +203,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, ringe, codec: 0, ways: None, name: String::new(), out, inn, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
+        let h = Hda { m, ringe, codec: 0, ways: None, name: String::new(), out, inn, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: (0, 0) };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {

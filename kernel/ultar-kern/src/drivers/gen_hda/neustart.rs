@@ -3,6 +3,7 @@
 //! streams. The program notices a short gap; before 24.12.2026 the sound was gone until the machine was started
 //! again. At most three times in ten minutes.
 
+use super::bild::Bild;
 use super::{befehlsringe, r16, r32, w32, wait, Hda, GCTL, HDA, INTCTL, STATESTS};
 use crate::driver::Result;
 use crate::pci::PciDev;
@@ -13,7 +14,7 @@ use ultar_ringe::wache::{Wache, TON_MS};
 pub(super) struct Neuanfang {
     dev: PciDev,
     wache: Wache,
-    versuche: Versuche,
+    pub(super) versuche: Versuche,
 }
 
 impl Neuanfang {
@@ -46,14 +47,17 @@ pub(super) fn zuruecksetzen(m: u64) -> Result<()> {
 
 impl Hda {
     /// Whether the card stands still although a program plays: the position of the output is where it was a second ago,
-    /// and does not move while it is watched for a moment (a running ring can be at the same place by chance).
+    /// and does not move while it is watched for a moment (a running ring can be at the same place by chance). Looked at is
+    /// the built-in output, while that is closed the monitor's.
     fn steht(&mut self, now: u64) -> bool {
         if r32(self.m + GCTL) == u32::MAX {
             return true;
         }
-        let (sd, offen) = (self.out.sd, self.offen.plays());
+        let own = self.offen.plays().then_some(self.out.sd);
+        let playing = own.or_else(|| self.bild.as_ref().and_then(Bild::playing));
+        let sd = playing.unwrap_or(self.out.sd);
         let at = r32(sd + 4);
-        self.neu.wache.blick(now, offen, at as u64, TON_MS) && !wait(|| r32(sd + 4) != at, 60)
+        self.neu.wache.blick(now, playing.is_some(), at as u64, TON_MS) && !wait(|| r32(sd + 4) != at, 60)
     }
 
     /// Resets the controller and sets it up as it was: rings, codec, streams of the program that holds it.
@@ -78,7 +82,7 @@ impl Hda {
 pub fn watch(now: u64) {
     let Some(mut g) = HDA.try_lock() else { return };
     let Some(h) = g.as_mut() else { return };
-    super::bild::look(h);
+    super::bild::look(h, now);
     if !h.steht(now) {
         // (a codec that does not answer is asked again when a program plays)
         if !h.ringe.deaf {

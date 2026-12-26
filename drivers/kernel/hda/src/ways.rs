@@ -146,6 +146,8 @@ struct End {
     ways: Vec<Way>,
     /// Its first pin tells whether something is plugged in; with the pin's abilities.
     senses: Option<(u8, u32)>,
+    /// It is a part of the computer, not a socket.
+    built_in: bool,
 }
 
 impl End {
@@ -160,6 +162,7 @@ impl End {
             word: word(p.config),
             ways,
             senses: p.senses().then_some((pin, p.able)),
+            built_in: p.built_in(),
         })
     }
 }
@@ -172,6 +175,8 @@ pub struct Side {
     socket: Option<End>,
     /// Whether something is in the socket; `None`: the codec cannot tell.
     plugged: Option<bool>,
+    /// Where `first` is a socket as well: nothing is in it. `None`: it is none, or cannot tell.
+    empty: Option<bool>,
     wish: Wish,
 }
 
@@ -200,6 +205,18 @@ impl Side {
             first: !socket,
             socket,
         }
+    }
+
+    /// Whether nobody hears the card: it has no loudspeakers of its own, and nothing is in any socket it plays to. `None`:
+    /// it has some, or cannot tell.
+    fn unheard(&self) -> Option<bool> {
+        let beside = self.socket.is_some() && self.plugged != Some(false);
+        self.empty.map(|empty| empty && !beside)
+    }
+
+    /// The pin of `first` where that is a socket that tells what is plugged in, with its abilities.
+    fn first_socket(&self) -> Option<(u8, u32)> {
+        self.first.senses.filter(|_| !self.first.built_in)
     }
 
     /// The word of what is in use.
@@ -278,6 +295,14 @@ fn sense(c: &mut impl Codec, pin: u8, able: u32) -> Option<bool> {
     c.ask(pin, 0xf_0900).map(|v| v >> 31 != 0)
 }
 
+/// The same, and from now on it says by itself when that changes.
+fn watch(c: &mut impl Codec, (pin, able): (u8, u32)) -> Option<bool> {
+    if parameter(c, pin, 9).unwrap_or(0) & REPORTS != 0 {
+        c.ask(pin, 0x7_0880 | REPORT);
+    }
+    sense(c, pin, able)
+}
+
 impl Ways {
     /// Finds the ways of the codec and switches them on for `streams`; `None`: it has no way to play.
     pub fn find(c: &mut impl Codec, streams: Streams) -> Option<Self> {
@@ -309,13 +334,13 @@ impl Ways {
         self.carry(c, streams);
         for side in core::iter::once(&mut self.out).chain(&mut self.inn) {
             let socket = side.socket.as_ref().and_then(|s| s.senses);
-            side.plugged = socket.and_then(|(pin, able)| {
-                if parameter(c, pin, 9).unwrap_or(0) & REPORTS != 0 {
-                    c.ask(pin, 0x7_0880 | REPORT);
-                }
-                sense(c, pin, able)
-            });
+            side.plugged = socket.and_then(|s| watch(c, s));
         }
+        self.out.empty = self
+            .out
+            .first_socket()
+            .and_then(|s| watch(c, s))
+            .map(|plugged| !plugged);
         self.play(c);
         self.hear(c);
     }
@@ -333,8 +358,8 @@ impl Ways {
         }
     }
 
-    /// Asks the sockets whether something was plugged in or pulled out, and follows. `true`: it was. Without an answer
-    /// everything is as it was.
+    /// Asks the sockets whether something was plugged in or pulled out, and follows. `true`: [`Ways::about`] says something
+    /// else than before. Without an answer everything is as it was.
     pub fn look(&mut self, c: &mut impl Codec) -> bool {
         let mut changed = [false; 2];
         let sides = core::iter::once(&mut self.out).chain(&mut self.inn);
@@ -350,7 +375,15 @@ impl Ways {
                 *changed = true;
             }
         }
-        self.follow(c, changed)
+        let before = self.out.unheard();
+        if let Some(plugged) = self
+            .out
+            .first_socket()
+            .and_then(|(pin, able)| sense(c, pin, able))
+        {
+            self.out.empty = Some(!plugged);
+        }
+        self.follow(c, changed) | (self.out.unheard() != before)
     }
 
     /// Somebody chooses where it plays and what it hears (`None`: as it is). It holds until something is plugged in or
@@ -411,7 +444,9 @@ impl Ways {
     }
 
     /// What `/proc/ultar/ton` says of the card: where it plays and what it hears now; where there is a socket beside
-    /// that, both ends of the side, whether something is plugged in, and which of them is in use.
+    /// that, both ends of the side, whether something is plugged in, and which of them is in use. `ausgang-leer=ja`: nobody
+    /// hears the card (a monitor may play in its place), `nein`: something is plugged in; not there: it has loudspeakers, or
+    /// cannot tell.
     pub fn about(&self) -> String {
         let mut out = String::new();
         for (what, side) in [("ausgang", Some(&self.out)), ("eingang", self.inn.as_ref())] {
@@ -432,6 +467,13 @@ impl Ways {
             let (first, socket) = (side.first.word, socket.word);
             out += &format!("{what}-fest={first}\n{what}-buchse={socket}\n");
             out += &format!("{what}-steckt={plugged}\n{what}-nutzt={used}\n");
+        }
+        if let Some(unheard) = self.out.unheard() {
+            out += if unheard {
+                "ausgang-leer=ja\n"
+            } else {
+                "ausgang-leer=nein\n"
+            };
         }
         out
     }
