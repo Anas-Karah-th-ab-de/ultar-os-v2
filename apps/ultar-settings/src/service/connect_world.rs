@@ -55,6 +55,8 @@ pub struct ConnectWorld {
 pub struct RulesWorld {
     /// `audio.routes` (`None`: the call fails).
     pub sound: Option<RoutesReply>,
+    /// Nobody chose the output in use.
+    pub output_automatic: bool,
     /// `net.ipv6` (`None`: no such topic).
     pub ipv6: Option<Ipv6State>,
     /// The rules, the sign-in, the VPN and sharing the internet.

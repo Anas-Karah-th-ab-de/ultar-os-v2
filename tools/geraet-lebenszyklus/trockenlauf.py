@@ -5,8 +5,9 @@
 
 Kein Gerät: Zielplatte, Stick und Ubuntu-Platte sind Abbilddateien, das TPM ist ein swtpm; vorbereiten.py, auswerten.py
 und auftrag.sh laufen unverändert (GL_TROCKEN), der Neustart ist ein QEMU-Start. Zuerst die Fälle, in denen der
-Wächter abbrechen muss, dann der ganze Ablauf mit einem von paket.sh gebauten Paket."""
-import json, os, shutil, struct, subprocess, sys, time
+Wächter abbrechen muss, dann der ganze Ablauf mit einem von paket.sh gebauten Paket und einem kleinen Modell auf dem Stick
+(5.14c); eines, das jemand anderes unterschrieben hat, nimmt der Installer nicht."""
+import contextlib, io, json, os, shutil, struct, subprocess, sys, time
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HIER, "..", "kern-test"))
@@ -149,24 +150,94 @@ def startfolge_faelle():
         check(f"Startreihenfolge: {name} -> {'weiter' if gut else 'Abbruch'}", ist == gut)
 
 
-def ablauf(dev, stick):
-    ende = []
-    start = {"installieren": r"\[install-headless\] (installed|failed)[^\n]*\n",
-             "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
+START = {"installieren": r"\[install-headless\] (installed|failed)[^\n]*\n",
+         "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
+
+
+def vom_stick(dev, stick, phase):
+    """Startet das Medium; dieser Test installiert mit dem Dienst install-headless, der die Spec woanders sucht."""
+    at, _ = lz.part(stick, "ULTAR-INSTALL")
+    spec = os.path.join(W, "spec.txt")
+    subprocess.run(["mcopy", "-n", "-o", "-i", f"{stick}@@{at}", "::/ultar-fern.conf", spec], check=True)
+    subprocess.run(["mcopy", "-o", "-i", f"{stick}@@{at}", spec, "::/ultar-install.conf"], check=True)
+    return dev.start(phase, until=START[phase], medium=stick, pin=False)[0]
+
+
+def urteil_faelle(m):
+    """auswerten.py: Nur das gewählte Paket, Datei für Datei eingebaut, ist gut."""
+    import auswerten
+    (name, laenge, pruefsumme), = m["dateien"]
+    gut = f'WAHL [models] pack = "{m["kennung"]}" source = "stick" voice = false \nMODELL installed 4\nMODELLDATEI {name} {laenge} {pruefsumme}\n'
+    faelle = [("alles, wie es soll", gut, True), ("andere Prüfsumme", gut.replace(pruefsumme, "0" * 64), False),
+              ("nicht eingebaut", gut.replace("installed", "failed"), False), ("eine Datei fehlt", gut.replace("MODELLDATEI", "MODELL"), False),
+              ("andere Quelle gewählt", gut.replace('"stick"', '"net"'), False), ("nichts gesagt", "", False)]
+    for fall, text, soll in faelle:
+        auswerten.ERGEBNIS.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            auswerten.modell_pruefen(m, text)
+        check(f"Modell, Urteil: {fall} -> {'gut' if soll else 'FAIL'}", all(auswerten.ERGEBNIS) == soll)
+
+
+def modell_faelle(dev, stick):
+    """Das Modellpaket (5.14c): was nicht auf den Stick kommt, das Urteil, und ein Paket, dem das Gerät nicht traut: Dann schreibt
+    der Installer nichts. Liefert die Modelldatei für den ganzen Ablauf."""
+    sys.path.insert(0, HIER)
+    import gemeinsam, modell
+    gemeinsam.ABLAGE = ABLAGE
+    datei, paket = os.path.join(W, "probe-klein.gguf"), os.path.join(W, "modellpaket")
+    ordner = os.path.join(paket, modell.ORDNER)
+    os.makedirs(ordner)
+    with open(datei, "wb") as f:
+        f.write(b"GGUF" + os.urandom((65 << 20) - 4))  # zwei Teile
+    m = modell.aus_gguf(datei)
+    for pruefsumme, *woher in m["teile"]:
+        with open(os.path.join(ordner, pruefsumme), "wb") as f:
+            f.writelines(modell.stuecke(*woher))
+    etikett = f"{m['kennung']}{modell.ENDUNG}"
+    with open(os.path.join(ordner, etikett), "w") as f:
+        f.write(m["manifest"])
+    urteil_faelle(m)
+    kaputt = shutil.copytree(paket, paket + "-kaputt")
+    with open(os.path.join(kaputt, modell.ORDNER, m["teile"][1][0]), "r+b") as f:
+        f.write(b"anders")
+    vorher, laenge = summe(stick), os.path.getsize(stick)
+    for fall, aufruf, grund in [("ein Teil verändert", ["installieren", "--modell", kaputt], "hat eine andere Prüfsumme"),
+                                ("kein Modell", ["installieren", "--modell", stick], "noch ein Sprachmodell"),
+                                ("andere Phase", ["erststart", "--modell", datei], "gehört zu „installieren“")]:
+        rc, out = rufe("vorbereiten.py", *aufruf)
+        check(f"Modell: {fall} -> Abbruch", rc == 1 and grund in out, out[-300:])
+    check("Modell: der Stick blieb dabei, wie er war", summe(stick) == vorher)
+    os.truncate(stick, laenge - (200 << 20))
+    rc, out = rufe("vorbereiten.py", "installieren", "--modell", paket)
+    check("Modell: der Stick ist zu klein -> Abbruch", rc == 1 and "der Stick ist zu klein" in out, out[-300:])
+    os.truncate(stick, laenge)
+    rc, out = rufe("vorbereiten.py", "installieren", "--modell", paket)
+    check("Modell: ein fertiges Paket liegt auf dem Stick", rc == 0 and f"STICK Modellpaket {m['kennung']}" in out, out[-600:])
+    fremd = os.path.join(W, "fremd.pem")
+    subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", fremd], check=True, stderr=subprocess.DEVNULL)
+    at, _ = lz.part(stick, modell.PARTITION)
+    subprocess.run(["mcopy", "-o", "-i", f"{stick}@@{at}", "-", f"::/{modell.ORDNER}/{etikett}.sig"], check=True,
+                   input=modell.unterschrift(m["manifest"].encode(), fremd))
+    vorher = summe(dev.disk)
+    log = vom_stick(dev, stick, "installieren")
+    check("Modell: von jemand anderem unterschrieben -> der Installer lehnt ab und schreibt nichts",
+          "failed: no signed model pack on the stick" in log and summe(dev.disk) == vorher, log[-600:])
+    rc, out = rufe("auswerten.py", "installieren")
+    check("Modell: danach gibt auswerten.py nichts frei", rc == 1, out[-300:])
+    return datei
+
+
+def ablauf(dev, stick, datei):
+    ende, mehr = [], {"installieren": ["--modell", datei], "dauer": ["--stunden", "0.05"]}
     sys.path.insert(0, HIER)
     import gemeinsam
     for phase in gemeinsam.PHASEN + ["dauer"]:  # „geraet“ misst echte Hardware
-        rc, out = rufe("vorbereiten.py", phase, *(["--stunden", "0.05"] if phase == "dauer" else []))
+        rc, out = rufe("vorbereiten.py", phase, *mehr.get(phase, []))
         check(f"{phase}: vorbereitet", rc == 0, out[-600:])
         if rc:
             return False
-        if phase in start:
-            # das Medium dieses Tests installiert mit dem Dienst install-headless, der die Spec woanders sucht
-            at, _ = lz.part(stick, "ULTAR-INSTALL")
-            spec = os.path.join(W, "spec.txt")
-            subprocess.run(["mcopy", "-n", "-o", "-i", f"{stick}@@{at}", "::/ultar-fern.conf", spec], check=True)
-            subprocess.run(["mcopy", "-o", "-i", f"{stick}@@{at}", spec, "::/ultar-install.conf"], check=True)
-            log, _ = dev.start(phase, until=start[phase], medium=stick, pin=False)
+        if phase in START:
+            log = vom_stick(dev, stick, phase)
         else:
             log, ended = dev.start(phase, zweit=stick, pin=False, timeout=2000)
             check(f"{phase}: der Start endet von selbst (Frist oder Neustart)", ended, log[-400:])
@@ -201,12 +272,13 @@ def main():
     os.symlink(dev.tpm, os.path.join(TR, "tpm"))
     stick, ubuntu = os.path.join(W, "stick-geraet.img"), os.path.join(W, "ubuntu.img")
     with open(stick, "wb") as f:
-        f.truncate(os.path.getsize(os.path.join(paket, "stick-n.img")) + (64 << 20))
+        f.truncate(os.path.getsize(os.path.join(paket, "stick-n.img")) + (256 << 20))
     gpt(ubuntu, 256, "EFI System", "ubuntu")
     startfolge_faelle()
     ubuntu_vorher = waechter_faelle(dev, stick, ubuntu, paket)
+    datei = modell_faelle(dev, stick)
     if all(lz.sb.RESULTS):
-        check("der ganze Ablauf mit den Skripten des Geräts", ablauf(dev, stick))
+        check("der ganze Ablauf mit den Skripten des Geräts", ablauf(dev, stick, datei))
     rc, out = rufe("vorbereiten.py", "aufraeumen")
     reste = [x for x in ("schluessel", "kennwort", "lauf.json") if os.path.exists(os.path.join(ABLAGE, x))]
     check("aufraeumen: Schlüsselabschrift, Prüfkennwort und Lauf weg", rc == 0 and not reste, f"{reste} {out[-300:]}")

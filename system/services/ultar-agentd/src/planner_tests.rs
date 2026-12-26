@@ -85,6 +85,39 @@ fn a_bare_no_is_sent_back_once_and_the_second_answer_stands() {
     assert_eq!(firm.lines.borrow().len(), 1);
 }
 
+/// G1, 26.12.2026: the sentence was asked for, the file was found – and the answer was whether it
+/// should be written. The person has said what they want; their yes is asked for by the system.
+#[test]
+fn who_asked_for_something_is_not_asked_in_words_whether_it_should_be_done() {
+    let request = "Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.";
+    let found = r#"{"tool":"find_files","args":{"name":"brief.docx"}}"#;
+    let asks = r#"{"say":"Soll ich den Satz am Ende von brief.docx einfügen?"}"#;
+    let writes = r#"{"tool":"doc_insert","args":{"place":"files://documents/brief.docx","text":"Grüße aus Ultar."}}"#;
+    let device = Device::default();
+    let told = r#"{"say":"Der Satz steht jetzt im Brief."}"#;
+    let model = script(&[found, asks, writes, told]);
+    let a = ask_for(request, &model, &device, &Limits::default());
+    assert_eq!(*device.used.borrow(), ["find_files", "doc_insert"]);
+    assert!(words(&a).contains("steht jetzt"));
+    assert!(model.told.borrow()[2].contains(leave::DO_IT));
+    // it is told once: a model that has a reason to ask again is heard
+    let firm = script(&[asks, asks, writes]);
+    let b = ask_for(request, &firm, &Device::default(), &Limits::default());
+    assert!(words(&b).contains("Soll ich"));
+    assert_eq!(firm.lines.borrow().len(), 1);
+    // what the person refused is not pressed on them, and what is done may be followed by an offer
+    let refuses = Device {
+        refused: vec!["doc_insert"],
+        ..Device::default()
+    };
+    for device in [refuses, Device::default()] {
+        let model = script(&[writes, asks, writes]);
+        let c = ask_for(request, &model, &device, &Limits::default());
+        assert!(words(&c).contains("Soll ich"));
+        assert_eq!(*device.used.borrow(), ["doc_insert"]);
+    }
+}
+
 #[test]
 fn a_no_is_recognised_in_three_languages_and_an_answer_is_not_mistaken_for_one() {
     for no in [

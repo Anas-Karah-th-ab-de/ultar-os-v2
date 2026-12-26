@@ -132,6 +132,10 @@ esp BT ART tastatur
 esp BT ADRESSE privat
 app settings settings://bluetooth
 warte Bluetooth-Adapter :: 20
+pause 2
+# (die Kopplung aus dem Abschnitt davor steht noch in der Liste; der Klick unten träfe sonst sie)
+wenn Ultar-Pruef-Funk :: klick Ultar-Pruef-Funk @690,6
+weg zum Verbinden klicken :: 10
 klick Nach Geräten suchen @664,8
 esp BT AN
 klick Ultar-Pruef-Funk @400,0

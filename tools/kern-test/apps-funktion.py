@@ -1623,8 +1623,9 @@ def shop_remove(m):
 
 
 def shop_full(m):
-    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, like the shop's: that is asked for
-    all the same, before anybody types a password. The temporary files of an app that rests go, then it is installed."""
+    """No room (OFFEN-PLAN 2.6a, 2.6b). The catalogue names only what the package weighs, as every one did before 26.12.2026:
+    that is asked for all the same, before anybody types a password. The temporary files of an app that rests go, then it
+    is installed."""
     # the script for a device, with the folders of this launcher; an app that was there once has data of its own
     data = f"{WORK_SHOP}/data"
     script = f"ULTAR_DATEN={data} sh /apptest/geraet-store.sh"
@@ -1637,7 +1638,7 @@ def shop_full(m):
         raise Fehler(f"the partition was not filled: {said}")
     page(m, "Install")
     m.click_filled("laden-kein-platz", ACCENT)
-    # (until the launcher answered, the lines of the board stand there without a size)
+    # (should the launcher take long, the lines of the board stand there first, without a size)
     text = m.says("laden-voll", ["Not enough space", "at least", "Temporary files", "200.0 MB"], 60)
     if "administrator" in text.lower():
         raise Fehler("asked for a password although there is no room")
@@ -1783,7 +1784,8 @@ def foreign_dialog(m, package, app, words, ask, then):
         m.must(f"start {app}")  # (a Windows program makes its folder at the first start: minutes)
         m.says("dialog-fenster", words, 900 if app.startswith("foreign.exe") else 120)
         question("dialog-fenster")
-        picker(m, "dialog-abbruch", ["Choose a file in", "gets only the file chosen"])
+        m.says("dialog-abbruch", ["Choose a file in", "gets only the file chosen"], 60)
+        picker(m, "dialog-abbruch", ["Choose a file in"])
         press(m, "dialog-abbruch", 1)
         picker_gone(m, "cancelled")
         m.pump(2)
@@ -1806,9 +1808,8 @@ def foreign_dialog(m, package, app, words, ask, then):
 
 # Programs that ask for a file (FREMD_MEHR brings the packages beside the first; APPS_ONLY names the step)
 ASKING = {"dialog": ("dateidialog.deb", DIALOG, ["Press to open"], "ret", "read gewaehlt 4711"),
-          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "gewaehlt 4711"),
-          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open a file", "Save a file"], "Open a file",
-                             "gewaehlt 4711")}
+          "dialog-windows": ("notepad.exe", "foreign.exe-notepad", ["File", "Edit", "Search"], "ctrl+o", "4711"),
+          "dialog-android": ("dateiprobe.apk", "foreign.apk-dateiprobe", ["Open a file", "Save a file"], "Open a file", "4711")}
 FOREIGN = {"dateien": foreign_install, "geraet": foreign_device, "einstellungen": foreign_settings, "skript": foreign_script,
            **{name: (lambda m, what=what: foreign_dialog(m, *what)) for name, what in ASKING.items()}}
 

@@ -217,12 +217,12 @@ pub fn take_option(units: &mut [u16]) -> (usize, Option<bool>) {
     (write, found)
 }
 
-/// File on the start partition (UEFI path) with the functions that no machine has proven yet: words of
-/// [`More::WORDS`], separated by spaces. No file: all of them stay off.
+/// File on the start partition (UEFI path) that switches functions of the driver for every start: words of
+/// [`More::WORDS`], separated by spaces, each switched on, or off with a `-` in front. No file: [`More::SHIPPED`].
 pub const MORE_PATH: &str = "\\ultar\\intel-display-mehr";
 
-/// Functions of the driver that are switched on one by one.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// Functions of the driver that are switched one by one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct More(u8);
 
 impl More {
@@ -235,6 +235,9 @@ impl More {
     /// Contexts of the graphics unit start with the recommended settings (`ultar_intel_gt::prime`).
     pub const GROUND: More = More(16);
 
+    /// What is on without a word: the functions a machine has proven (the sound: Beelink GTi15 Ultra, 26.12.2026).
+    pub const SHIPPED: More = More::SOUND;
+
     /// Their words.
     pub const WORDS: [(&'static str, More); 4] = [
         ("ton", More::SOUND),
@@ -243,11 +246,22 @@ impl More {
         ("grafik", More::GROUND),
     ];
 
-    /// The functions named in a file; words nobody knows count for nothing.
+    /// The functions that are on with a file; words nobody knows count for nothing.
     pub fn read(bytes: &[u8]) -> More {
         let words = bytes.split(|b| b.is_ascii_whitespace());
-        let known = words.filter_map(|w| More::WORDS.iter().find(|k| k.0.as_bytes() == w));
-        More(known.fold(0, |all, k| all | k.1 .0))
+        let words = words.filter_map(|w| core::str::from_utf8(w).ok());
+        words.fold(More::SHIPPED, |all, w| all.with(w).unwrap_or(all))
+    }
+
+    /// With `word` switched on, with `-word` off (`+word` is `word`); `None`: no such word.
+    fn with(self, word: &str) -> Option<More> {
+        let off = word.strip_prefix('-');
+        let name = off.unwrap_or(word.strip_prefix('+').unwrap_or(word));
+        let (_, what) = More::WORDS.iter().find(|k| k.0 == name)?;
+        Some(match off {
+            Some(_) => More(self.0 & !what.0),
+            None => More(self.0 | what.0),
+        })
     }
 
     /// Whether all of `what` is on.
@@ -255,18 +269,13 @@ impl More {
         self.0 & what.0 == what.0
     }
 
-    /// After `+word` or `-word`; `None`: no such word.
+    /// After `+word` or `-word`; `None`: no such word, or no sign.
     pub fn after(self, change: &str) -> Option<More> {
-        let word = change.strip_prefix(['+', '-'])?;
-        let (_, what) = More::WORDS.iter().find(|k| k.0 == word)?;
-        Some(match change.starts_with('+') {
-            true => More(self.0 | what.0),
-            false => More(self.0 & !what.0),
-        })
+        change.starts_with(['+', '-']).then(|| self.with(change))?
     }
 
     /// As one number, for a kernel's atomic variable, and back.
-    pub fn bits(self) -> u8 {
+    pub const fn bits(self) -> u8 {
         self.0
     }
 

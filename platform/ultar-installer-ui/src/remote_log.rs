@@ -186,6 +186,7 @@ mod tests {
             HeadlessError::EraseNotConfirmed.to_string(),
             HeadlessError::Required.to_string(),
             HeadlessError::Ambiguous.to_string(),
+            HeadlessError::NoModel.to_string(),
             EngineError::TargetChanged.to_string(),
             EngineError::Gpt.to_string(),
             format!("spec: {}", SpecError::Missing("password")),
@@ -194,8 +195,9 @@ mod tests {
             assert!(tr.has(reason_key(r)), "{r}: {}", reason_key(r));
         }
         assert_eq!(reason_key(&reasons[0]), "installer.reason.tpm");
-        assert_eq!(reason_key(&reasons[5]), "installer.error.target_changed");
-        assert_eq!(reason_key(&reasons[7]), "installer.remote.spec");
+        assert_eq!(reason_key(&reasons[5]), "installer.remote.model");
+        assert_eq!(reason_key(&reasons[6]), "installer.error.target_changed");
+        assert_eq!(reason_key(&reasons[8]), "installer.remote.spec");
     }
 
     /// The next process sees the mark; without a directory there is none, and one that cannot be written is said.

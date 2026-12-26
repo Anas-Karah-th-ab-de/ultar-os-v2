@@ -70,6 +70,20 @@ static int refused_calls(void) {
     if (k == 0) _exit(3);
     int st = -1;
     check("Grenze 8 MiB: Kindprozess läuft und endet", k > 0 && waitpid(k, &st, 0) == k && WIFEXITED(st) && WEXITSTATUS(st) == 3);
+    /* the kernel read a program whole before it looked at it: until 26.12.2026 this one got ENOMEM, and so did every
+     * program of 2 MiB once the free memory lay in pieces. (The gate puts it there: `hallo` with 12 MiB behind it.) */
+    if (access("/bin/lang", F_OK) != 0) {
+        say("       (ohne /bin/lang: der Start eines Programms mit langer Datei ist nicht geprüft)\n");
+        return fails ? 1 : 0;
+    }
+    k = fork();
+    if (k == 0) {
+        execl("/bin/lang", "lang", (char *)0);
+        _exit(errno == ENOMEM ? 4 : 5);
+    }
+    st = -1;
+    ok = k > 0 && waitpid(k, &st, 0) == k && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    check(pf("Grenze 8 MiB: ein Programm startet, dessen Datei länger ist (12 MiB; Status %d, 4: ENOMEM)", WIFEXITED(st) ? WEXITSTATUS(st) : -1), ok);
     return fails ? 1 : 0;
 }
 

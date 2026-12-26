@@ -7,6 +7,8 @@
   vorbereiten.py PHASE [--neustart]
         Phasen in dieser Reihenfolge, nach jeder auswerten.py PHASE:
           installieren  Paket N auf den Stick, Zielplatte GANZ neu (alles darauf ist weg), startet vom Stick
+                        --modell PFAD: dazu ein Modell für den Helfer (Paket oder .gguf, modell.py). Der Installer
+                        wählt es ohne Hand, „erststart“ baut es ein und prüft jede Datei
           erststart  update  probe  defekt  defekt-1  defekt-2  defekt-3  rueckkehr
           rettung       ein Byte in jedem der zwei Kerne geändert
           reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
@@ -17,6 +19,8 @@
          sitzung --stunden H --schluessel DATEI.pub
                              Entwicklerzugang (SSH, Port 2222) mit genau diesem Schlüssel, Fernsteuerung und Aufträge als
                              root über den Ordner auftrag im Heim der Sitzung (höchstens 6 h); danach ist alles wieder zu
+                 --schalter NAME=WÖRTER   nur für diesen Start: treiberprozess="ton wlan", intel-display-mehr="grafik".
+                             Von hier aus, denn Ultar selbst legt auf seiner Startpartition keine neue Datei an.
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
   vorbereiten.py wiederherstellen
         nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
@@ -32,6 +36,7 @@ Kaltstart (Laborkern mit `ferntest`), auch wenn nichts antwortet; BootOrder blei
 import argparse, hashlib, json, os, re, shutil, sys, tempfile
 
 import gemeinsam as g
+import modell
 from gemeinsam import Abbruch, protokoll
 
 # Sekunden bis zum Kaltstart (ultar/ferntest); Update-Phasen lesen das Bündel vom Stick
@@ -44,6 +49,7 @@ GERAETESKRIPTE = ["../kern-test/geraet-kern.sh", "../kern-test/geraet-paket.sh",
 HOECHSTENS = int(os.environ.get("GL_FRIST", "3600"))  # der Trockenlauf wartet nicht so lange
 SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
         "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")
+MIT_MODELL = "assistant = stick\n"  # der Installer nimmt das Modellpaket vom Stick (headless_spec.rs)
 REPARATUR = "disk = *\nrepair = *\nrequire = ultar-data\n"
 
 
@@ -98,11 +104,16 @@ def pruefen(a):
     g.sichere(z)
 
 
-def stick_schreiben(z, phase, abbild, spec):
-    """Das Stickabbild, dann die Spec auf ULTAR-INSTALL; zurückgelesen. Zerstört den Inhalt des Sticks."""
+def stick_schreiben(z, phase, abbild, spec, paket=None):
+    """Das Stickabbild, dahinter das Modellpaket, dann die Spec auf ULTAR-INSTALL; zurückgelesen. Zerstört den Inhalt des
+    Sticks."""
     _, stick = g.waechter(z, stick=True)
     quelle = os.path.join(z["paket"], abbild)
     n, h, zurueck = os.path.getsize(quelle), hashlib.sha256(), hashlib.sha256()
+    with open(stick, "rb") as f:
+        fehlt = n + (modell.platz(paket) + (2 << 20) if paket else 0) - f.seek(0, 2)
+    if fehlt > 0:
+        raise Abbruch(f"der Stick ist zu klein: es fehlen {(fehlt >> 20) + 1} MiB")
     with open(quelle, "rb") as q, g.zum_schreiben(stick) as f:
         for b in iter(lambda: q.read(1 << 22), b""):
             h.update(b)
@@ -120,6 +131,8 @@ def stick_schreiben(z, phase, abbild, spec):
             rest -= len(b)
     if h.digest() != zurueck.digest():
         raise Abbruch("der Stick liest sich anders zurück, als er geschrieben wurde")
+    if paket:
+        modell.beilegen(z, paket)
     if not g.TROCKEN:
         g.lauf("blockdev", "--rereadpt", stick, ok=False)
         g.lauf("udevadm", "settle", ok=False)
@@ -144,9 +157,21 @@ def kopieren(z, text, nach, stick=False):
         g.fat(z, "mcopy", "-o", t.name, nach, stick=stick)
 
 
+# Wörter, die der Kern beim Start liest (drivers::SWITCH_PATH, optin::MORE_PATH); jeder nächste Start beginnt ohne sie
+SCHALTER = ("treiberprozess", "intel-display-mehr")
+
+
+def schalter_lesen(angaben):
+    paare = [x.partition("=")[::2] for x in angaben]
+    for name, worte in paare:
+        if name not in SCHALTER or not re.fullmatch(r"[a-z0-9:+-]+( [a-z0-9:+-]+)*", worte):
+            raise Abbruch(f"--schalter: {name}={worte!r}; möglich: {', '.join(SCHALTER)}")
+    return paare
+
+
 def pruefdateien_weg(z):
     """Ohne sie läuft keine Frist: eine Reparatur darf nicht mitten im Schreiben neu gestartet werden."""
-    for name in ("ferntest", "pruefung.sh", "kernlog.txt", "labor-pin"):
+    for name in ("ferntest", "pruefung.sh", "kernlog.txt", "labor-pin", *SCHALTER):
         try:
             g.fat(z, "mdel", f"::/ultar/{name}")
         except Abbruch:
@@ -155,12 +180,16 @@ def pruefdateien_weg(z):
         raise Abbruch("ultar/ferntest liegt noch auf der Startpartition")
 
 
-def ultar_start(z, phase):
+def ultar_start(z, phase, schalter=()):
     """Ein Start des installierten Ultar: Frist, Prüfauftrag, leeres Protokoll auf ULTAR-EFI, BootNext."""
-    auftrag = ""
+    auftrag, frist = "", FRIST.get(phase, 300)
     if phase in FRIST and phase != "rettung":
+        warten = ""
+        if z.get("modell") and phase in ("erststart", "abschluss"):
+            warten = f"MODELL={modell.sekunden(z['modell'])}\n"
+            frist += 2 * modell.sekunden(z["modell"])  # einbauen, dann jede Datei lesen
         with open(os.path.join(g.HIER, "auftrag.sh")) as f:
-            auftrag = f"PHASE={phase}\n" + f.read()
+            auftrag = f"PHASE={phase}\n{warten}" + f.read()
         if len(auftrag.encode()) > 16 * 1024:
             raise Abbruch("auftrag.sh ist länger als 16 KiB")
     pruefdateien_weg(z)
@@ -175,8 +204,10 @@ def ultar_start(z, phase):
     kopieren(z, "labor\n", "::/ultar/labor-pin")
     if auftrag:
         kopieren(z, auftrag, "::/ultar/pruefung.sh")
+    for name, worte in schalter:
+        kopieren(z, worte + "\n", f"::/ultar/{name}")
     kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
-    kopieren(z, f"{min(FRIST.get(phase, 300), FRIST[phase] if phase in ('dauer', 'sitzung') else HOECHSTENS)} kalt\n", "::/ultar/ferntest")
+    kopieren(z, f"{min(frist, frist if phase in ('dauer', 'sitzung') else HOECHSTENS)} kalt\n", "::/ultar/ferntest")
     ziel, _ = g.waechter(z)
     g.eintrag_setzen(z, ziel, g.gpt(ziel)["ULTAR-EFI"][0][2])
 
@@ -239,7 +270,12 @@ def pruefkennwort():
     return pw
 
 
-def phase(name, neustart, stunden=0, schluessel=None):
+def phase(name, neustart, stunden=0, schluessel=None, paket=None, schalter=()):
+    paare = schalter_lesen(schalter)
+    if paare and name != "sitzung":
+        raise Abbruch("--schalter: nur mit der Phase sitzung")
+    if paket and name != "installieren":
+        raise Abbruch("--modell gehört zu „installieren“: nur dann entsteht der Stick, von dem der Installer es nimmt")
     z = g.lade()
     offen = [p for p in g.PHASEN if p not in z["erledigt"]]
     bereit = z["erledigt"][-1:] in (["erststart"], ["abschluss"])
@@ -251,7 +287,9 @@ def phase(name, neustart, stunden=0, schluessel=None):
         raise Abbruch(f"TPM kurz vor der Sperre ({tpm['sperrzaehler']} von {tpm['sperre_ab']}): warten oder zurücksetzen")
     protokoll(f"PHASE {name}: vorbereiten; " + json.dumps(g.zustand(z)))
     if name == "installieren":
-        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw=pruefkennwort()))
+        m = modell.lesen(paket) if paket else None
+        z["modell"] = m and {x: m[x] for x in ("kennung", "dateien")}
+        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw=pruefkennwort()) + (MIT_MODELL if m else ""), m)
     elif name == "reparieren":
         pruefdateien_weg(z)
         stick_schreiben(z, name, "stick-n1.img", REPARATUR)
@@ -264,7 +302,7 @@ def phase(name, neustart, stunden=0, schluessel=None):
             geraet_vorbereiten(z)
         if name == "sitzung":
             sitzung_vorbereiten(z, stunden, schluessel)
-        ultar_start(z, name)
+        ultar_start(z, name, paare)
     z["vorbereitet"] = name
     g.sichere(z)
     protokoll(f"PHASE {name}: bereit")
@@ -306,10 +344,12 @@ def main():
     p.add_argument("--neustart", action="store_true")
     p.add_argument("--stunden", type=float, default=0)
     p.add_argument("--schluessel")
+    p.add_argument("--schalter", action="append", default=[])
+    p.add_argument("--modell")
     a = p.parse_args()
     if a.phase == "wiederherstellen":
         return wiederherstellen()
-    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart, a.stunden, a.schluessel)
+    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart, a.stunden, a.schluessel, a.modell, a.schalter)
 
 
 if __name__ == "__main__":

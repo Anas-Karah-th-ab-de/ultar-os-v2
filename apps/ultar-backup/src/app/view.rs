@@ -22,8 +22,8 @@ use ultar_ui::widgets::{
 
 /// Widest the column gets.
 const WIDE: f32 = 640.0;
-/// Room for the empty state.
-const EMPTY: f32 = 260.0;
+/// Least room for the empty state: its texts and buttons as they break on a phone.
+const EMPTY: f32 = 320.0;
 
 pub(super) type Done = Result<(), UiError>;
 
@@ -148,14 +148,20 @@ impl BackupApp {
         Ok(())
     }
 
-    /// There is no backup yet.
+    /// There is no backup yet (board *BackupStart*): said in the middle of the window, with the
+    /// ways to one right below. A message about what happened stands above it.
     fn nothing_yet(&mut self, page: NodeId) -> Done {
         self.told(page)?;
+        let gap = Space::S16.points();
+        self.ui.layout();
+        let told = self.ui.rect(page).map_or(0.0, |r| r.h);
+        let told = if told > 0.0 { told + gap } else { 0.0 };
+        let high = (self.ui.size().h - 2.0 * gap - told).max(EMPTY);
         let empty = EmptyState::new(IconId::Backup, Label::key("backup.empty.title"));
         let empty = empty.message(Label::key("backup.empty.message"));
-        self.ui
-            .add_sized(page, empty, Sizing::AUTO.with_height(EMPTY))?;
-        let row = self.row(page, MainAlign::Center)?;
+        let sizing = Sizing::AUTO.with_height(high);
+        let empty = self.ui.add_sized(page, empty, sizing)?;
+        let row = self.row(empty, MainAlign::Center)?;
         self.button(row, "backup.other", ButtonVariant::Plain, Target::Other)?;
         self.button(row, "backup.setup", ButtonVariant::Primary, Target::SetUp)?;
         Ok(())
@@ -433,7 +439,9 @@ impl BackupApp {
         let folders = chosen.folders.iter().map(|f| Label::key(area_key(f)));
         let folders = RadioGroup::new(Label::key("backup.versions.folder"), folders.collect());
         self.head(page, "backup.versions.folder")?;
-        let folders = folders.layout(RadioLayout::List).selected(self.form.folder);
+        let folders = folders
+            .layout(RadioLayout::Cards)
+            .selected(self.form.folder);
         let folders = self.ui.add(page, folders)?;
         self.targets.push((folders, Target::Folder));
         self.text(page, Label::key("backup.versions.where"))?;

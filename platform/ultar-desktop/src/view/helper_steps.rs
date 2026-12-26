@@ -5,10 +5,12 @@
 use super::calendar::label_of;
 use super::helper::area_icon;
 use super::{Target, View};
+use crate::dialog::view::asker_name;
 use crate::model::helper::{verdict, Helper, Live, Turn};
-use ultar_bus::messages::agent::{Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, Step, StepOutcome, Why};
 use ultar_bus::messages::agent_words::{parts, words_of};
 use ultar_bus::{Text as BusText, TextArg};
+use ultar_dialog_core::named::told;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -34,12 +36,13 @@ pub fn outcome(outcome: StepOutcome) -> (&'static str, Tone) {
 }
 
 /// Why a step did not happen (`None`: it was done).
-pub fn reason(outcome: StepOutcome) -> Option<&'static str> {
-    match outcome {
-        StepOutcome::Done => None,
-        StepOutcome::Failed => Some("desk.helper.why.failed"),
-        StepOutcome::NotConfirmed => Some("desk.helper.why.unconfirmed"),
-        StepOutcome::NotAllowed => Some("desk.helper.why.refused"),
+pub fn reason(step: &Step) -> Option<&'static str> {
+    match (step.outcome, step.why) {
+        (StepOutcome::Done, _) => None,
+        (StepOutcome::Failed, Why::NoFile) => Some("desk.helper.why.no_file"),
+        (StepOutcome::Failed, Why::Unsaid) => Some("desk.helper.why.failed"),
+        (StepOutcome::NotConfirmed, _) => Some("desk.helper.why.unconfirmed"),
+        (StepOutcome::NotAllowed, _) => Some("desk.helper.why.refused"),
     }
 }
 
@@ -65,6 +68,23 @@ fn row(view: &mut View, list: NodeId, icon: IconId) -> Result<NodeId, UiError> {
     Ok(row)
 }
 
+/// What the step was about: a setting or a switch in the words the system asks for it, an app by
+/// its name – never an id (plan B6) –, else what the helper wrote down.
+fn about(step: &Step, tr: &Translator) -> String {
+    let say = |text: &BusText| label_of(text, tr).resolve(tr).into_owned();
+    if let Some(words) = told(step, &|_| None, &say) {
+        return words;
+    }
+    // (an app of the system is called by its last part: "files")
+    if step.area == Area::Apps && !step.detail.contains(['.', ',']) {
+        let name = asker_name(&format!("app.{}", step.detail), tr);
+        if name != tr.t(crate::model::apps::UNKNOWN_APP_KEY) {
+            return name;
+        }
+    }
+    asker_name(&step.detail, tr)
+}
+
 fn step(view: &mut View, list: NodeId, step: &Step, tr: &Translator) -> Result<(), UiError> {
     let row = row(view, list, state_icon(step.outcome))?;
     let icon = Icon::new(area_icon(step.area)).small();
@@ -73,14 +93,12 @@ fn step(view: &mut View, list: NodeId, step: &Step, tr: &Translator) -> Result<(
     let area =
         Text::new(Label::key(area)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
     view.ui.add(row, area)?;
-    // an app the step was about is named, never shown by its id (plan B6)
-    let detail = crate::dialog::view::asker_name(&step.detail, tr);
-    let detail: String = detail.chars().take(DETAIL).collect();
+    let detail: String = about(step, tr).chars().take(DETAIL).collect();
     view.ui
         .add_sized(row, muted(Label::data(&detail)), Sizing::grow(1))?;
     let (key, tone) = outcome(step.outcome);
     view.ui.add(row, Badge::new(Label::key(key)).tone(tone))?;
-    if let Some(why) = reason(step.outcome) {
+    if let Some(why) = reason(step) {
         view.ui.add(list, muted(Label::key(why)))?;
     }
     Ok(())

@@ -13,12 +13,26 @@
   "h": 640,
   "title": "Dateien · hell · Englisch: ein gesperrtes Laufwerk steht mit Schloss in der Seitenleiste und als Kachel; ein Klick fragt nach dem Kennwort (OFFEN-PLAN 9.9b)"
  },
- "CompactCameraText.dc.html": {
+ "CompactCameraDocument.dc.html": {
   "x": 0,
   "y": 1520,
   "w": 360,
   "h": 800,
-  "title": "Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten (OFFEN-PLAN 5.2b)"
+  "title": "Kamera am Handy, Dokument · hell · Arabisch: „Text erkennen“ hält das Bild an und liest das Blatt; „Als PDF speichern“ schreibt die gescannten Seiten (OFFEN-PLAN 5.2b)"
+ },
+ "CompactCameraText.dc.html": {
+  "x": 440,
+  "y": 1520,
+  "w": 360,
+  "h": 800,
+  "title": "Kamera am Handy, Dokument · dunkel · Arabisch: Nach „Text erkennen“ steht das Bild still, jede Zeile hat ihren Rahmen, wo sie liegt. Antippen kopiert eine Zeile, Ziehen markiert Wörter von rechts nach links über Zeilen hinweg, langes Drücken eines; „Kopieren“ nimmt das Markierte (OFFEN-PLAN 5.17)"
+ },
+ "CameraText.dc.html": {
+  "x": 880,
+  "y": 1520,
+  "w": 960,
+  "h": 640,
+  "title": "Kamera im Fenster, Dokument · hell · Englisch: dieselbe Auswahl auf dem Standbild, die Leiste oben. Ein Klick hat „Coffee“ kopiert; ohne Markierung kopiert der erste Knopf alles (OFFEN-PLAN 5.17)"
  },
  "BackupSetup.dc.html": {
   "x": 0,
@@ -89,5 +103,12 @@
   "w": 360,
   "h": 800,
   "title": "Browser, alle Tabs (Knopf neben den Tabs, sobald nicht alle Platz haben) · hell · Englisch: ein Tipp zeigt den Tab, der Knopf am Ende der Zeile schließt ihn, die Liste bleibt offen; „Neuer Tab“ bleibt immer im Fenster (OFFEN-PLAN 2.10b)"
+ },
+ "SettingsSoundOutput.dc.html": {
+  "x": 6320,
+  "y": 5492,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Ton · dunkel · Arabisch: „Automatisch“ ist beim Ausgabegerät der erste Eintrag, wie beim Mikrofon, und nennt das Gerät, das gerade spielt; ohne Kopfhörer und ohne eigene Lautsprecher ist das der Bildschirm (OFFEN-PLAN 4.12)"
  }
 }

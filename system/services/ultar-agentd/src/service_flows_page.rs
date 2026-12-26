@@ -239,6 +239,7 @@ impl AgentService {
                 client,
                 reach,
                 lately,
+                now: None,
                 id: next,
                 shown: flow.name.clone(),
                 limits,

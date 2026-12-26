@@ -1,24 +1,22 @@
-//! Sharing › "Test your application" (board *SettingsAppTest*, OFFEN-PLAN 5.16): the
-//! address of an application of one's own and more ports, "Test" – an administrator confirms
-//! what is tested in the system dialog –, the test while it runs with "Stop", and what was
-//! found: how much it matters, what, where and what helps. Places and names from outside are
-//! data.
+//! Sharing › "Test your application" (boards *SettingsAppTest*, *CompactAppTest*, OFFEN-PLAN
+//! 5.16): the address of an application of one's own and more ports, "Test" – an administrator
+//! confirms what is tested in the system dialog –, the test while it runs with "Stop", and what was
+//! found: what, where, what helps and how much it matters. Places and names from outside are data.
 
-use super::{k, muted, pages, section, shell, spec, Cx};
+use super::line::line;
+use super::{k, muted, narrow, pages, section, shell, spec, Cx};
 use crate::action::Act;
 use crate::i18n;
 use crate::state::app_test::AppTestView;
 use crate::state::SubPage;
-use ultar_bus::messages::apptest::{Finding, JournalLine, Phase, TestState, Weight};
+use ultar_bus::messages::apptest::{End, Finding, JournalLine, Phase, Report, TestState, Weight};
 use ultar_i18n::numbers::format_uint;
-use ultar_ui::icon::IconId;
+use ultar_i18n::Translator;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
-use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight as FontWeight;
-use ultar_ui::tokens::{typography, Space};
+use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Badge, BarEdge, Button, ButtonVariant, Card, InfoBar, Label, Row, Text, TextField, Tone,
+    Badge, Button, ButtonVariant, Card, InfoBar, Label, Progress, Row, Text, TextField, Tone,
 };
 
 /// Longest address and list of ports typed.
@@ -57,7 +55,7 @@ pub(crate) fn entry(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     )
 }
 
-/// The wish: the address, more ports and "Test".
+/// The wish: the address, more ports and "Test", in one line where the page is wide enough.
 fn wish(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), UiError> {
     let title = k("app.settings.apptest.new");
     let sub = Some(k("app.settings.apptest.new.sub"));
@@ -66,6 +64,11 @@ fn wish(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), UiEr
         .gap(Space::S12)
         .padding(Padding::all(Space::S16));
     let form = cx.ui.add(card, form)?;
+    let (fields, width) = match narrow(cx.ui) {
+        true => (Flex::column(), Sizing::AUTO),
+        false => (Flex::row().cross(CrossAlign::End), Sizing::grow(1)),
+    };
+    let fields = cx.ui.add(form, fields.gap(Space::S12))?;
     let field = |key: &str, example: &str, typed: &str| {
         let field = TextField::new(k(key)).placeholder(Label::data(example));
         field.max_len(MAX_TYPED).text(typed)
@@ -85,18 +88,14 @@ fn wish(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), UiEr
             Act::TestPorts,
         ),
     ] {
-        let one = cx.ui.add(form, Flex::column().gap(Space::S4))?;
+        let one = cx
+            .ui
+            .add_sized(fields, Flex::column().gap(Space::S4), width)?;
         cx.ui.add(one, Text::new(k(key)).spec(spec::small()))?;
         nodes.push(cx.act(one, field(key, example, typed), act)?);
     }
-    let start = Button::new(k("app.settings.apptest.start"))
-        .icon(IconId::Shield)
-        .variant(ButtonVariant::Primary);
-    // as wide as its words, on a phone as wide as the page
-    let place = match shell::compact(cx.ui) {
-        true => form,
-        false => cx.ui.add(form, Flex::row())?,
-    };
+    let start = Button::new(k("app.settings.apptest.start")).variant(ButtonVariant::Primary);
+    let place = of_its_words(cx, fields)?;
     nodes.push(cx.act(place, start, Act::TestStart)?);
     for node in nodes {
         cx.ui.set_disabled(node, view.busy())?;
@@ -108,6 +107,14 @@ fn wish(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), UiEr
     Ok(())
 }
 
+/// Where a button in `parent` is as wide as its words; on a phone it is as wide as the page.
+fn of_its_words(cx: &mut Cx<'_>, parent: NodeId) -> Result<NodeId, UiError> {
+    match shell::compact(cx.ui) {
+        true => Ok(parent),
+        false => cx.ui.add(parent, Flex::row()),
+    }
+}
+
 /// The question that waits, or the test that runs.
 fn now(cx: &mut Cx<'_>, content: NodeId, state: TestState) -> Result<(), UiError> {
     match state.phase {
@@ -116,42 +123,43 @@ fn now(cx: &mut Cx<'_>, content: NodeId, state: TestState) -> Result<(), UiError
                 .message(k("app.settings.apptest.asking.sub"));
             cx.ui.add(content, bar).map(|_| ())
         }
-        Phase::Running => {
-            let card = cx.ui.add(content, Card::new())?;
-            let lang = cx.tr.lang();
-            let number = |n: u32| format_uint(n.into(), lang);
-            let (sent, most) = (number(state.sent), number(state.approved));
-            let found = number(state.findings);
-            let args = [("sent", &*sent), ("most", &*most), ("found", &*found)];
-            let count = Label::key_with("app.settings.apptest.count", &args);
-            let row = Row::new(k("app.settings.apptest.running")).sublabel(count);
-            let row = cx.ui.add(card, row.last())?;
-            let stop = Button::new(k("app.settings.apptest.stop")).variant(ButtonVariant::Danger);
-            cx.act(row, stop, Act::TestStop).map(|_| ())
-        }
+        Phase::Running => running(cx, content, state),
         _ => Ok(()),
     }
 }
 
-/// One thing that was found: how much it matters and what, where, and what helps.
-fn finding(cx: &mut Cx<'_>, card: NodeId, f: &Finding) -> Result<(), UiError> {
+/// The test while it runs: how far it is, and "Stop".
+fn running(cx: &mut Cx<'_>, content: NodeId, state: TestState) -> Result<(), UiError> {
+    let card = cx.ui.add(content, Card::new())?;
     let column = Flex::column()
-        .gap(Space::S4)
-        .padding(Padding::symmetric(Space::S16, Space::S12));
-    let item = cx.ui.add(card, Card::rule(BarEdge::Bottom).flex(column))?;
-    let head = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
-    let head = cx.ui.add(item, head)?;
+        .gap(Space::S12)
+        .padding(Padding::all(Space::S16));
+    let column = cx.ui.add(card, column)?;
+    let title = "app.settings.apptest.running";
+    cx.ui.add(column, Text::new(k(title)))?;
+    let number = |n: u32| format_uint(n.into(), cx.tr.lang());
+    let (sent, most) = (number(state.sent), number(state.approved));
+    let args = [("sent", &*sent), ("most", &*most)];
+    let count = Label::key_with("app.settings.apptest.count", &args);
+    muted(cx.ui, column, count.count("found", state.findings.into()))?;
+    let part = state.sent as f32 / state.approved.max(1) as f32;
+    let bar = Progress::new(k(title)).value(part.min(1.0));
+    cx.ui.add(column, bar)?;
+    let place = of_its_words(cx, column)?;
+    let stop = Button::new(k("app.settings.apptest.stop"));
+    cx.act(place, stop, Act::TestStop).map(|_| ())
+}
+
+/// One thing that was found: what, below it where and what helps, at the end how much it matters.
+fn finding(cx: &mut Cx<'_>, card: NodeId, f: &Finding, last: bool) -> Result<(), UiError> {
+    let advice = i18n::label(&f.advice, cx.tr);
+    let args = [("place", &*f.place), ("advice", &*advice.resolve(cx.tr))];
+    let sub = Label::key_with("app.settings.apptest.finding", &args);
+    let what = i18n::label(&f.what, cx.tr);
+    let row = line(cx, card, None, (what, Some(sub)), last)?;
     let (word, tone) = weight(f.weight);
-    cx.ui.add(head, Badge::new(k(word)).tone(tone))?;
-    let what = Text::new(i18n::label(&f.what, cx.tr))
-        .spec(TextSpec::new(typography::BODY).weight(FontWeight::Medium));
-    cx.ui.add_sized(head, what, Sizing::grow(1))?;
-    muted(cx.ui, item, Label::data(&f.place))?;
-    cx.ui.add(
-        item,
-        Text::new(i18n::label(&f.advice, cx.tr)).spec(spec::small()),
-    )?;
-    Ok(())
+    let badge = Badge::new(k(word)).tone(tone).with_icon();
+    cx.ui.add(row, badge).map(|_| ())
 }
 
 /// The decisions of the gate, the newest [`MAX_LINES`].
@@ -171,6 +179,21 @@ fn journal(cx: &mut Cx<'_>, card: NodeId, lines: &[JournalLine]) -> Result<(), U
     Ok(())
 }
 
+/// The line under the title of a report: how many requests, and how it ended when it did not go
+/// through.
+fn summary(report: &Report, tr: &Translator) -> Label {
+    let sent = Label::key_count("app.settings.apptest.sent", "sent", report.sent.into());
+    match report.end {
+        None => k("app.settings.apptest.running"),
+        Some(End::Done) => sent,
+        Some(end) => {
+            let end = i18n::label(&end.text(), tr);
+            let args = [("end", &*end.resolve(tr)), ("sent", &*sent.resolve(tr))];
+            Label::key_with("app.settings.apptest.ended", &args)
+        }
+    }
+}
+
 /// The test that ended or runs: what was confirmed, what was found, the journal on demand.
 fn report(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), UiError> {
     let report = &view.report;
@@ -178,35 +201,43 @@ fn report(cx: &mut Cx<'_>, content: NodeId, view: &AppTestView) -> Result<(), Ui
         return Ok(());
     }
     let title = k("app.settings.apptest.last");
-    let end = report.end.map(|end| i18n::label(&end.text(), cx.tr));
-    let end = end.unwrap_or_else(|| k("app.settings.apptest.running"));
-    let (card, _) = section(cx.ui, content, Sizing::AUTO, title, Some(end))?;
+    let sub = Some(summary(report, cx.tr));
+    let (card, header) = section(cx.ui, content, Sizing::AUTO, title, sub)?;
+    let open = view.journal && !report.journal.is_empty();
+    if !report.journal.is_empty() {
+        let word = match open {
+            true => "app.settings.apptest.journal.hide",
+            false => "app.settings.apptest.journal",
+        };
+        cx.act(header, Button::new(k(word)), Act::TestJournal)?;
+    }
+    let nothing = report.findings.is_empty() && report.end.is_some();
+    // the last of all these lines has no rule under it
+    let mut left = report.apps.len() + report.findings.len() + usize::from(nothing);
+    left += usize::from(open);
+    let mut is_last = || {
+        left -= 1;
+        left == 0
+    };
     for app in &report.apps {
-        cx.ui.add(card, Row::new(Label::data(app)))?;
+        let row = Row::new(Label::data(app));
+        let row = if is_last() { row.last() } else { row };
+        cx.ui.add(card, row)?;
     }
     for f in &report.findings {
-        finding(cx, card, f)?;
+        finding(cx, card, f, is_last())?;
     }
-    if report.findings.is_empty() && report.end.is_some() {
-        let none = Row::new(k("app.settings.apptest.nothing"));
-        cx.ui
-            .add(card, none.sublabel(k("app.settings.apptest.nothing.sub")))?;
+    if nothing {
+        let words = (
+            k("app.settings.apptest.nothing"),
+            Some(k("app.settings.apptest.nothing.sub")),
+        );
+        line(cx, card, None, words, is_last())?;
     }
-    let number = format_uint(report.sent.into(), cx.tr.lang());
-    let sent = Label::key_with("app.settings.apptest.sent", &[("sent", &number)]);
-    let open = view.journal && !report.journal.is_empty();
-    let row = Row::new(k("app.settings.apptest.journal")).sublabel(sent);
-    let row = cx.ui.add(card, if open { row } else { row.last() })?;
-    let word = match open {
-        true => "app.settings.apptest.journal.hide",
-        false => "app.settings.apptest.journal.show",
-    };
-    let show = Button::new(k(word)).variant(ButtonVariant::Quiet);
-    cx.act(row, show, Act::TestJournal)?;
-    if open {
-        journal(cx, card, &report.journal)?;
+    match open {
+        true => journal(cx, card, &report.journal),
+        false => Ok(()),
     }
-    Ok(())
 }
 
 /// Builds the page.

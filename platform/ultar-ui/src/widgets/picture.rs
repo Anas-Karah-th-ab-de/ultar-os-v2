@@ -32,6 +32,10 @@ pub struct PictureText {
     pub lines: Vec<PictureLine>,
     /// The caret or selection: the line and the first and last place in characters.
     pub caret: Option<(usize, usize, usize)>,
+    /// A line can be pressed: the reader offers it as a button, and its press is reported as
+    /// [`crate::event::ActionKind::Selected`] of the picture. (The pointer and fingers are the
+    /// application's own.)
+    pub press: bool,
 }
 
 /// One line of a [`PictureText`].

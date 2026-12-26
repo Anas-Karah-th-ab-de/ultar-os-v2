@@ -4,9 +4,10 @@
 //! <port>` runs in the guest and drives [`VpnService`] as the network service does. Verdict line of the
 //! client: `VPNPROBE: ALLES OK`. The keys are made up for this test and stand here.
 //!
-//! On a device (`tools/geraet-oberflaeche/ablaeufe/vpn.txt`) the far side runs beside the real service: `vpnprobe
-//! conf <ip> <port>` prints the file of the tunnel, `vpnprobe ask <address:port>` says whether one datagram is
-//! answered (`TUNNEL: antwortet`), not let out (`TUNNEL: gesperrt`) or gets nothing (`TUNNEL: schweigt`).
+//! On a device (`tools/geraet-oberflaeche/ablaeufe/vpn.txt`) the far side runs beside the real service, `vpnprobe
+//! server <port> <address of the device>` (the kernel takes no loopback address for a server); `vpnprobe conf <ip>
+//! <port>` prints the file of the tunnel, `vpnprobe ask <address:port>` says whether one datagram is answered
+//! (`TUNNEL: antwortet`), not let out (`TUNNEL: gesperrt`) or gets nothing (`TUNNEL: schweigt`).
 
 use boringtun::noise::{Tunn, TunnResult};
 use boringtun::x25519::{PublicKey, StaticSecret};
@@ -47,8 +48,8 @@ fn turned(p: &[u8]) -> Option<Vec<u8>> {
     Some(a)
 }
 
-fn server(port: u16) -> std::io::Result<()> {
-    let udp = UdpSocket::bind(("127.0.0.1", port))?;
+fn server(ip: &str, port: u16) -> std::io::Result<()> {
+    let udp = UdpSocket::bind((ip, port))?;
     let mut tunn = Tunn::new(
         StaticSecret::from(SERVER),
         PublicKey::from(public(CLIENT)),
@@ -58,7 +59,7 @@ fn server(port: u16) -> std::io::Result<()> {
         None,
     );
     let (mut a, mut b, mut c) = (vec![0; 65536], vec![0; 65536], vec![0; 65536]);
-    println!("server on {port}");
+    println!("server on {ip} {port}");
     loop {
         let (n, from) = udp.recv_from(&mut a)?;
         let mut data = &a[..n];
@@ -233,8 +234,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
-        ["server", port] => {
-            if let Err(e) = server(port.parse().unwrap_or(0)) {
+        ["server", port] | ["server", port, _] => {
+            let ip = args.get(2).copied().unwrap_or("127.0.0.1");
+            if let Err(e) = server(ip, port.parse().unwrap_or(0)) {
                 eprintln!("server: {e}");
                 std::process::exit(1);
             }

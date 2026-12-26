@@ -9,7 +9,7 @@
 use super::free_dma_page;
 use super::net_common::{controllers, RX_MAX};
 use super::{config_ep, w32, Hc, TRB_NORMAL};
-use crate::driver::{NetDev, Result, NET};
+use crate::driver::{NetDev, Result};
 use crate::iommu::{dma_alloc, dma_free};
 use alloc::boxed::Box;
 use alloc::collections::VecDeque;
@@ -277,12 +277,11 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), chip: Baustei
     let mac = start::starten(chip, &mut Ep0 { hc: &mut *hc, slot, buf }, ctx.2 >= 4)?;
     let seiten = Seiten::neu(hc.dma).ok_or("kein Speicher")?;
     let (tx, ep0) = (seiten.tx, seiten.ep0);
-    let mut nl = NET.lock();
-    let name = format!("usb{}", nl.len());
-    let karte = Karte { name: name.clone(), hc_index: hc.index, slot, chip, in_dci, out_dci, out_mp: v.aus.1, mac, tx, ep0, rufe: 0, voll: false };
-    crate::kprintln!("[usb-net] {name}: {} (slot {slot}) MAC {}", karte.driver(), mac.map(|b| format!("{b:02x}")).join(":"));
-    nl.push(Box::new(karte));
-    drop(nl);
+    let name = crate::driver::add_usb(mac, |name| {
+        let karte = Karte { name: String::from(name), hc_index: hc.index, slot, chip, in_dci, out_dci, out_mp: v.aus.1, mac, tx, ep0, rufe: 0, voll: false };
+        crate::kprintln!("[usb-net] {name}: {} (slot {slot}) MAC {}", karte.driver(), mac.map(|b| format!("{b:02x}")).join(":"));
+        Box::new(karte)
+    });
     let mut nic = Nic {
         hc_index: hc.index,
         slot,

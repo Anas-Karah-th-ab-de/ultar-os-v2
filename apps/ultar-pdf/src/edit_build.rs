@@ -144,7 +144,8 @@ impl App {
         let next = ui.add(bar, plain("pdf.held.next"))?;
         ui.set_disabled(next, !things)?;
         let undo = ui.add(bar, plain("pdf.edit.undo"))?;
-        let save = ui.add(bar, Button::new(Label::key("pdf.edit.save")))?;
+        let save = Button::new(Label::key("pdf.edit.save")).variant(ButtonVariant::Primary);
+        let save = ui.add(bar, save)?;
         ui.set_disabled(undo, busy || self.edit.steps.is_empty())?;
         ui.set_disabled(save, busy || !self.edit.dirty())?;
         let n = &mut self.nodes.edit;
@@ -202,11 +203,13 @@ impl App {
             self.ui.set_disabled(remove, kept || self.edit.busy())?;
             self.nodes.edit.ask.remove = Some(remove);
         }
-        let ok = self.ui.add(row, Button::new(Label::key(ok)))?;
-        self.nodes.edit.ask.ok = Some(ok);
-        self.ui.set_default_action(dialog, Some(ok))?;
+        let ok = Button::new(Label::key(ok)).variant(ask.look());
+        let ok = *self.nodes.edit.ask.ok.insert(self.ui.add(row, ok)?);
+        // Enter alone takes nothing out of the document: "Cancel" has the focus then
+        let safe = self.nodes.edit.ask.cancel.filter(|_| ask == EditAsk::Black);
+        self.ui.set_default_action(dialog, safe.or(Some(ok)))?;
         self.ui.open_dialog(dialog)?;
-        self.ui.focus(focus.unwrap_or(ok))
+        self.ui.focus(focus.or(safe).unwrap_or(ok))
     }
 
     fn ask_title(&self, ask: &EditAsk) -> Label {

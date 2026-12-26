@@ -19,7 +19,7 @@ use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::{plain_name, Weight};
+use ultar_ui::text::{plain_name, Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
@@ -265,21 +265,26 @@ pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
     Ok(())
 }
 
-/// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
+/// `sysdialog.consent`: may the helper do this one thing (board CompactHelperConsent)? Who asks,
+/// what is done, and that a yes is for this step alone, once. No password; "Deny" has the focus.
 pub fn consent(b: &mut Sheet<'_>, a: &AskConsent, told: &VolumesState) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let say = |text: &BusText| said(text, &tr);
     let action = say(&shown(&a.subject, Drives { told, tr: &tr }, &say));
     let app = asker(&a.app_name, &tr);
-    let args = [("app", app.as_str()), ("action", action.as_str())];
-    let text = Label::key_with("mobile.dialog.auth.text", &args);
-    b.texts(Label::key("mobile.dialog.consent.title"), text)?;
-    if let Some(why) = &a.why {
-        let body = b.body;
-        let why = Text::new(label_of(why, &tr)).spec(super::sheet::SMALL);
-        b.add(body, why.color(ColorRole::TextMuted), Sizing::AUTO)?;
+    let title = Label::key("mobile.dialog.consent.title");
+    b.texts(title, Label::data(&app))?;
+    let body = b.body;
+    let long = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    let action = Text::new(Label::data(&action)).spec(long);
+    b.add(body, action, Sizing::AUTO)?;
+    let why = a.why.as_ref().map(|why| label_of(why, &tr));
+    let once = Label::key("mobile.dialog.consent.once");
+    for line in why.into_iter().chain([once]) {
+        let line = Text::new(line).spec(super::sheet::SMALL);
+        b.add(body, line.color(ColorRole::TextMuted), Sizing::AUTO)?;
     }
-    let allow = Some(("mobile.dialog.allow", DialogClick::Accept));
+    let allow = Some(("mobile.dialog.consent.allow", DialogClick::Accept));
     b.yes_no(allow, "mobile.dialog.deny")?;
     Ok(())
 }

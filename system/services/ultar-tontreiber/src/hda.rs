@@ -1,6 +1,7 @@
 //! The HDA controller through the device handle: reset, command rings (CORB/RIRB, section 4.4),
 //! one output and one input stream as rings the controller walks round and round (section
-//! 3.3.35–3.3.42), the stream interrupts. What the codec answers is checked in `codec.rs`.
+//! 3.3.35–3.3.42), the interrupts of the streams and of what a codec says without being asked. What a
+//! codec answers is checked in `ultar_hda::ways`.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -25,6 +26,11 @@ const RINTCNT: usize = 0x5a;
 const RIRBCTL: usize = 0x5c;
 const RIRBSTS: usize = 0x5d;
 const RIRBSIZE: usize = 0x5e;
+/// Bit of an answer's upper word: the codec sent it without being asked (section 4.4.2.1).
+const UNASKED: u32 = 1 << 4;
+/// GCTL: such answers are let in (section 3.3.7). INTCTL and INTSTS: the answers' interrupt.
+const UNSOL: u32 = 1 << 8;
+const CIE: u32 = 1 << 30;
 /// DMA position buffer base (bit 0: on).
 const DPLBASE: usize = 0x70;
 /// Stream control bit: interrupt when a part of the buffer list ends; status bit: one ended.
@@ -67,6 +73,10 @@ pub struct Controller<'a> {
     n_corb: u16,
     n_rirb: u16,
     rp: u16,
+    /// A codec said something without being asked.
+    said: bool,
+    /// The last command got no answer.
+    pub deaf: bool,
     /// The codec this process talks to.
     pub codec: u8,
     /// Codecs that answered the reset (bit per address).
@@ -122,6 +132,8 @@ impl<'a> Controller<'a> {
             n_corb: 2,
             n_rirb: 2,
             rp: 0,
+            said: false,
+            deaf: false,
             codec: 0,
             codecs: 0,
             out,
@@ -164,33 +176,65 @@ impl<'a> Controller<'a> {
         r.write16(RIRBWP, 0x8000);
         r.write16(RINTCNT, 1);
         r.write8(RIRBSTS, 0x05);
-        // DMA of both rings on; the response counter reports in RIRBSTS, no interrupt (CIE off)
+        // DMA of both rings on; the response counter reports in RIRBSTS
         r.write8(RIRBCTL, 3);
         r.write8(CORBCTL, 2);
         self.rp = 0;
     }
 
+    /// The next answer that came, and whether the codec sent it unasked. Acknowledged first: one that
+    /// comes from now on reports again.
+    fn answer(&mut self) -> Option<(u32, bool)> {
+        self.regs.write8(RIRBSTS, 0x05);
+        if self.regs.read16(RIRBWP).unwrap_or(self.rp) & 0xff == self.rp {
+            return None;
+        }
+        self.rp = (self.rp + 1) % self.n_rirb;
+        let at = 2048 + self.rp as usize * 8;
+        let word = |at| self.rings.read32(at).unwrap_or(0);
+        Some((word(at), word(at + 4) & UNASKED != 0))
+    }
+
+    /// Whether a codec said something without being asked since the last look: something was plugged in
+    /// or pulled out. Answers that came too late go as well (at most one ring of them).
+    pub fn said(&mut self) -> bool {
+        let mut said = std::mem::take(&mut self.said);
+        for _ in 0..self.n_rirb {
+            let Some((_, unasked)) = self.answer() else {
+                break;
+            };
+            said |= unasked;
+        }
+        said
+    }
+
     /// Sends a verb to node `nid` of the current codec and waits for its answer.
     pub fn cmd(&mut self, nid: u8, verb: u32) -> io::Result<u32> {
+        self.said = self.said();
         let r = &self.regs;
         let wp = ((r.read16(CORBWP).unwrap_or(0) & 0xff) + 1) % self.n_corb;
         self.rings
             .write32(wp as usize * 4, command(self.codec, nid, verb));
         r.write16(CORBWP, wp);
-        let rp = self.rp;
-        if !wait(100, || r.read16(RIRBWP).unwrap_or(rp) & 0xff != rp) {
-            return Err(io::Error::new(
+        let mut answer = None;
+        wait(100, || {
+            match self.answer() {
+                Some((_, true)) => self.said = true,
+                Some((v, false)) => answer = Some(v),
+                None => {}
+            }
+            answer.is_some()
+        });
+        self.deaf = answer.is_none();
+        answer.ok_or_else(|| {
+            io::Error::new(
                 io::ErrorKind::TimedOut,
                 format!(
                     "codec {} antwortet nicht (knoten {nid}, verb {verb:#x})",
                     self.codec
                 ),
-            ));
-        }
-        self.rp = (self.rp + 1) % self.n_rirb;
-        let v = self.rings.read32(2048 + self.rp as usize * 8).unwrap_or(0);
-        r.write8(RIRBSTS, 0x05);
-        Ok(v)
+            )
+        })
     }
 
     /// Whether the controller still answers (a removed or broken one reads all ones).
@@ -200,9 +244,9 @@ impl<'a> Controller<'a> {
             .is_some_and(|g| g != u32::MAX && g & 1 != 0)
     }
 
-    /// Lets every stream that may ask for interrupts do so (MSI only, no line).
+    /// Lets every stream that may ask for interrupts do so, and the codecs' answers (MSI only, no line).
     pub fn interrupts_on(&self) {
-        let mut bits = 1u32 << 31 | 1 << self.out.index;
+        let mut bits = 1u32 << 31 | CIE | 1 << self.out.index;
         if let Some(s) = &self.inn {
             bits |= 1 << s.index;
         }
@@ -311,6 +355,7 @@ fn reset(r: &Registers) -> io::Result<()> {
         return Err(untrusted("controller kommt nicht aus dem ruecksetzen"));
     }
     std::thread::sleep(Duration::from_millis(2));
+    r.write32(GCTL, r.read32(GCTL).unwrap_or(1) | UNSOL);
     Ok(())
 }
 

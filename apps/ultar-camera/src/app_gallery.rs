@@ -176,6 +176,7 @@ impl CameraApp {
         let mut list = List::new().name(Label::key("camera.gallery"));
         list.flex = Flex::row()
             .wrap()
+            .cross(CrossAlign::Start)
             .gap(Space::S8)
             .padding(Padding::all(Space::S12));
         let list = self.ui.add(scroll, list)?;

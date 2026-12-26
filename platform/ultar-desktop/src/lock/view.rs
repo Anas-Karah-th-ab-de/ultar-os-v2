@@ -319,8 +319,10 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
         (Method::Password, true) => Label::key("lock.password.hint"),
         (Method::Pin, true) => Label::key("lock.pin.hint"),
     };
+    // Boards Login, LockedOthers: the show button stands beside the field.
     let field = TextField::password(label)
         .labelled()
+        .eye_beside()
         .max_len(ultar_bus::messages::auth::MAX_SECRET);
     let field = view
         .ui
@@ -342,7 +344,8 @@ fn sign_in(view: &mut View, middle: NodeId, s: &LockState, now: u64) -> Result<(
     let submit = Button::new(Label::key("lock.submit")).variant(ButtonVariant::Primary);
     let submit = view.ui.add(middle, submit)?;
     view.mark(submit, Target::Submit);
-    view.ui.set_disabled(submit, busy)?;
+    // while it works it turns in full colour (board LoginOpening); a second press does nothing
+    view.ui.set_disabled(submit, busy && !s.busy())?;
     view.ui.set_loading(submit, s.busy())?;
     if s.stage == Stage::Opening {
         // the files are put in place; after a change of persons that waits for apps that save

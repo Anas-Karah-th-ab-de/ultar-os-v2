@@ -1,6 +1,6 @@
 //! The password of an encrypted drive as a sheet of the phone (OFFEN-PLAN 9.9b): one field to
-//! open a drive, two for a new password; the same texts as the desktop's dialog. Boards
-//! CompactDriveUnlock and CompactDrivePassword.
+//! open a drive, two for a new password; the same texts as the desktop's dialog (boards
+//! CompactDriveUnlock and CompactDrivePassword).
 
 use super::sheet::Sheet;
 use super::DialogClick;
@@ -64,6 +64,6 @@ pub fn ask(b: &mut Sheet<'_>, d: &Dialogs, a: &AskDrivePassword) -> Result<(), U
 
 fn secret(b: &mut Sheet<'_>, label: &str) -> Result<NodeId, UiError> {
     let body = b.body;
-    let field = TextField::password(Label::key(label)).max_len(MAX_SECRET);
-    b.add(body, field, Sizing::AUTO)
+    let field = TextField::password(Label::key(label)).labelled();
+    b.add(body, field.max_len(MAX_SECRET), Sizing::AUTO)
 }

@@ -34,11 +34,7 @@ pub struct Part {
 }
 
 /// Adds `content` to `column` as the part that gives way.
-pub fn part(
-    view: &mut View,
-    column: NodeId,
-    content: impl Into<Widget>,
-) -> Result<Part, UiError> {
+pub fn part(view: &mut View, column: NodeId, content: impl Into<Widget>) -> Result<Part, UiError> {
     let scroll = view.ui.add(column, Scroll::new())?;
     let content = view.ui.add(scroll, content)?;
     Ok(Part {

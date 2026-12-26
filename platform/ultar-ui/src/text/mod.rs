@@ -48,6 +48,9 @@ pub enum Overflow {
     /// Break into lines at word boundaries, at most this many; what does not fit is cut with
     /// an ellipsis at the end of the last line.
     Lines(u8),
+    /// [`Overflow::Lines`] for the name of a file: what does not fit is cut before its end, so
+    /// that the ending (`.conf`) and the letters before it are always seen.
+    Name(u8),
 }
 
 /// Horizontal placement of lines in their box, in logical terms.

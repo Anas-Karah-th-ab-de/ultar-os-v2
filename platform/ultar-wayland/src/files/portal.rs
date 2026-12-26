@@ -189,9 +189,9 @@ impl Portal {
         // The list is in every answer, empty without a file: GTK reads it without looking whether it
         // is there, and a GTK 4 program hangs for good if it is not
         let uris = uris.iter().map(String::as_str).filter(|_| code == CHOSEN);
-        let body = Writer::default().u32(code).array(8, |w| {
-            w.entry().text("uris").signature("as").texts(uris)
-        });
+        let body = Writer::default()
+            .u32(code)
+            .array(8, |w| w.entry().text("uris").signature("as").texts(uris));
         let msg = Msg::signal(PORTAL_UNIQUE, &to, &handle, REQUEST, "Response");
         self.ended.push((Instant::now(), msg.body("ua{sv}", body)));
         self.deliver(bus);

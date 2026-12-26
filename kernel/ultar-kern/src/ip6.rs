@@ -139,7 +139,7 @@ fn carry(n: usize, mac: [u8; 6], line: &str) -> Result<(), ()> {
     Ok(())
 }
 
-/// The tunnel `n` is gone, and what it carried with it.
+/// The tunnel `n` is gone, and what it carried with it; or another card has place `n`, without what the one before had.
 pub fn forget(n: usize) {
     with(n, |i| *i = Iface::default());
 }

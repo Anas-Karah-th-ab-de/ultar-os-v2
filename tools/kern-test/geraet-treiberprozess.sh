@@ -1,21 +1,18 @@
 #!/bin/sh
 # Drivers as processes on the installed device, class by class (OFFEN-PLAN 7.24; docs/archiv/integration/treiber-sicherheit.md, „Umstellweg“).
-# Run as root in a shell of the device (developer access). The switch holds from the next start on, so it takes three calls:
-#   sh geraet-treiberprozess.sh an "ton wlan npu"     writes the classes into \ultar\treiberprozess (netz wlan ton usb usb4 npu); then restart
+# Run as root in a shell of the device (developer access). The switch \ultar\treiberprozess (netz wlan ton usb usb4 npu) is
+# read at the start and has to be written from outside: Ultar makes no new file on its start partition, it only changes what
+# is there (fs.rs, `Mnt::Fat`; a new one is in memory and gone with the restart: G1, 26.12.2026). On the test device, from Ubuntu:
+#   vorbereiten.py sitzung --stunden H --schluessel DATEI.pub --schalter treiberprozess="ton wlan npu"    the next start without it has none
 #   sh geraet-treiberprozess.sh pruefen               two minutes after the start: every device given away has its process; each process is
 #                                                     killed once and holds its device again within 40 s (`usb`: keyboard and mouse are gone
 #                                                     that long; the network card this shell came over is left alone)
-#   sh geraet-treiberprozess.sh aus                   takes the file away; then restart
 # A device no process gets along with is back with the kernel 60 s after the services started, so nobody is locked out.
 # Expected last line of `pruefen`: GERAET-TREIBERPROZESS: ALLES OK
 G=/proc/ultar/pci-griffe; [ -r $G ] && [ "$(id -u)" = 0 ] || { echo "kein Ultar-Kern oder nicht root"; exit 1; }
 E=/boot/efi; [ -d $E/ultar ] || E=
 F=$E/ultar/treiberprozess
 case "${1:-}" in
-  an) [ -n "${2:-}" ] || { echo "welche Klassen?"; exit 1; }
-    for w in $2; do case $w in netz|wlan|ton|usb|usb4|npu) ;; *) echo "keine Klasse: $w"; exit 1 ;; esac; done
-    echo "$2" > "$F" && sync && echo "geschrieben: $(cat "$F") - jetzt neu starten"; exit $? ;;
-  aus) rm -f "$F" && sync && echo "Datei weg - jetzt neu starten"; exit $? ;;
   pruefen) ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;
 esac

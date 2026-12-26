@@ -68,6 +68,7 @@ schemes     = ["store"]
 # administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 bus         = [
     "launcher.list",
+    "launcher.about",          # their names (also of one no catalogue lists), and what of their room is data
     "launcher.start",
     "shell.sign",              # the window the pressed button of the update notification opens
     "launcher.install",

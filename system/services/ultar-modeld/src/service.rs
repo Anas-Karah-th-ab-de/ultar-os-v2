@@ -64,6 +64,8 @@ pub struct ModelD {
     online: Vec<Found>,
     /// Tick at which the server is asked next; `None`: it is being asked.
     ask_at: Option<u32>,
+    /// The running job is the installer's choice, which is not marked as taken yet.
+    following: bool,
 }
 
 /// The size for the question, in gigabytes with one decimal.
@@ -120,6 +122,7 @@ impl ModelD {
             ticks: 0,
             online: Vec::new(),
             ask_at: Some(0),
+            following: false,
         }
     }
 
@@ -310,7 +313,8 @@ impl ModelD {
     }
 
     /// The installer's choice, once: the pack from the installation stick is installed when the
-    /// stick is there ([`crate::choice`]).
+    /// stick is there ([`crate::choice`]). It counts as taken when that has ended, so a device that
+    /// was switched off in the middle goes on at its next start.
     fn follow_choice(&mut self) {
         let Some(path) = self.paths.selection.clone() else {
             return;
@@ -318,6 +322,11 @@ impl ModelD {
         let models = &self.paths.models;
         let waits = self.paths.server.is_some() && crate::choice::waits_for_server(models);
         if self.busy() || (crate::choice::taken(models) && !waits) {
+            return;
+        }
+        // (what failed is said in the state; it is not tried again every few seconds)
+        if std::mem::take(&mut self.following) && self.progress().phase == Phase::Failed {
+            crate::choice::mark(models, crate::choice::FAILED);
             return;
         }
         let Some(choice) = ultar_modelpack::selection::read(&path, self.paths.selection_owner)
@@ -334,10 +343,14 @@ impl ModelD {
             crate::choice::Step::Done(how) => how,
             crate::choice::Step::Install(found) => {
                 self.state.job = found.manifest.id.clone();
-                if job::start(*found, self.store(), self.progress.clone()).is_err() {
-                    self.set_progress(Phase::Failed, Failure::Io);
+                // (busy from here on, not only once the job's thread runs)
+                self.set_progress(Phase::Copying, Failure::None);
+                if job::start(*found, self.store(), self.progress.clone()).is_ok() {
+                    self.following = true;
+                    return;
                 }
-                "stick"
+                self.set_progress(Phase::Failed, Failure::Io);
+                crate::choice::FAILED
             }
         };
         crate::choice::mark(&self.paths.models, how);

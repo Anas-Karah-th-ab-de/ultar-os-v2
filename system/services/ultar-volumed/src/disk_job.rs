@@ -94,7 +94,7 @@ fn io<E>(_: E) -> FormatError {
 /// Blocks spread over the disk, and its first ones.
 fn samples(disk: &File, size: u64) -> Result<Vec<Vec<u8>>, FormatError> {
     use std::os::unix::fs::FileExt;
-    let spread = (0..SAMPLES).map(|i| size / SAMPLES * i & !4095);
+    let spread = (0..SAMPLES).map(|i| (size / SAMPLES * i) & !4095);
     let mut blocks = Vec::new();
     for at in spread.chain((1..8).map(|i| i * 4096)) {
         let mut block = vec![0; 4096];
@@ -410,7 +410,9 @@ impl VolumeService {
         let started = bus.later(move |client| {
             let who = (caller.as_str(), &*ledger);
             let done = job.run(client, who, &mut |state| tell(&poster, state));
-            let end = done.as_ref().map_or_else(|state| *state, |_| WorkState::Done);
+            let end = done
+                .as_ref()
+                .map_or_else(|state| *state, |_| WorkState::Done);
             if let Some(post) = jobs::disk_post(end, erases) {
                 let _ = client.call(&post, CALL_TIME);
             }

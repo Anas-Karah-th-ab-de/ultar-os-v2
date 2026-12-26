@@ -83,12 +83,19 @@ python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/gross.rar" 2
 python3 tools/kern-test/rar_gross.py "$WORK/apptest/daten/downloads/mega.rar" 512 8 >/dev/null
 if part fremd; then
   AREA="${AREA:-out/foreign-linux}"
-  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; }; then
+  if [ -z "${AREA_TAR:-}" ] && { [ ! -f "$AREA/linux/etc/ultar-runtime" ] || [ ! -f "$AREA/mousepad.deb" ]; } \
+    && [ "${WINDOWS:-0}" = 0 ]; then
     root=(); [ "$(id -u)" = 0 ] || root=(sudo -n)
     "${root[@]}" env TEST_PACKAGE=mousepad tools/foreign/make-linux-runtime.sh "$AREA"
   fi
-  cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
-  # FREMD_MEHR=<files>: packages for the steps APPS_ONLY names (dialog-windows, dialog-android)
+  [ ! -f "${AREA_TAR:-$AREA}/mousepad.deb" ] || cp "${AREA_TAR:-$AREA}/mousepad.deb" "$WORK/apptest/daten/downloads/"
+  # WINDOWS=1 (step "dialog-windows"): Wine's own editor out of an area with the component "windows", so that nothing is
+  # loaded; FREMD_MEHR=<files>: packages for other steps APPS_ONLY names (dialog-android)
+  if [ "${WINDOWS:-0}" = 1 ]; then
+    exe=usr/lib/x86_64-linux-gnu/wine/x86_64-windows/notepad.exe
+    if [ -n "${AREA_TAR:-}" ]; then tar -xOf "$AREA_TAR/linux.tar" "linux/$exe"; else cat "$AREA/linux/$exe"; fi \
+      >"$WORK/apptest/daten/downloads/notepad.exe" || { echo "FAIL  the area has no Wine (COMPONENTS=windows)"; exit 1; }
+  fi
   for f in ${FREMD_MEHR:-}; do cp "$f" "$WORK/apptest/daten/downloads/"; done
   # a program that asks for a file with the toolkit's own dialog (step "dialog"): GTK 4 is in every area
   P="$WORK/dateidialog"; mkdir -p "$P/DEBIAN" "$P/usr/bin" "$P/usr/share/applications"
@@ -132,8 +139,8 @@ LOG="${LOG:-$WORK/lauf.log}"
 timeout "${LIMIT:=5400}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" $PARTS \
   2>&1 | tee "$LOG" || [ "${PIPESTATUS[0]}" != 124 ] || echo "FEHLER: nach $LIMIT s abgebrochen, die Teile danach liefen nicht"
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
-if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
-  grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1
-fi
+# (a Windows program that may not use the Internet: Wine looks for network cards, and `socket`, call 41, is refused as it must be)
+refused() { grep -ah "\[filter\].*verweigert" "$SHOTS"-*.log | grep -av "/wine/wine: Aufruf 41 verweigert" || true; }
+if [ -n "$(refused)" ]; then refused | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1; fi
 if grep -aq "^APPS-FUNKTION: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^APPS-FUNKTION: ALLES OK' "$LOG")"
 else echo "FAIL  APPS-FUNKTION"; exit 1; fi

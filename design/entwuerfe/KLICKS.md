@@ -1,8 +1,8 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**13 Tafeln, gebaut, die Freigabe durch den Inhaber steht aus** (freigegebene stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
+**16 Tafeln, gebaut, die Freigabe durch den Inhaber steht aus** (freigegebene stehen in `design/boards`). Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
-207 klickbare Elemente, davon 11 neue Aktionen. **vorhanden** = Aktion einer freigegebenen Tafel; **NEU** = kommt mit der Freigabe nach `design/boards/actions.py`.
+266 klickbare Elemente, davon 16 neue Aktionen. **vorhanden** = Aktion einer freigegebenen Tafel; **NEU** = kommt mit der Freigabe nach `design/boards/actions.py`.
 
 Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).
 
@@ -10,7 +10,9 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 |---|---|---|---|
 | [SheetBeyond](vorschau/SheetBeyond.png) | 9.14 | Tabelle · dunkel · Arabisch: eine CSV mit mehr Zeilen oder Spalten, als ein Blatt zeigt; der Hinweis kommt einmal beim Öffnen | 4 |
 | [ExplorerLocked](vorschau/ExplorerLocked.png) | 9.9b | Dateien · hell · Englisch: ein gesperrtes Laufwerk steht mit Schloss in der Seitenleiste und als Kachel; ein Klick fragt nach dem Kennwort | 18 |
-| [CompactCameraText](vorschau/CompactCameraText.png) | 5.2b | Kamera am Handy, Dokument · dunkel · Arabisch: „Text erkennen“ liest das Blatt, das die Kamera gerade zeigt, und legt den Text in ein Blatt von unten | 20 |
+| [CompactCameraDocument](vorschau/CompactCameraDocument.png) | 5.2b | Kamera am Handy, Dokument · hell · Arabisch: „Text erkennen“ hält das Bild an und liest das Blatt; „Als PDF speichern“ schreibt die gescannten Seiten | 13 |
+| [CompactCameraText](vorschau/CompactCameraText.png) | 5.17 | Kamera am Handy, Dokument · dunkel · Arabisch: Nach „Text erkennen“ steht das Bild still, jede Zeile hat ihren Rahmen, wo sie liegt. Antippen kopiert eine Zeile, Ziehen markiert Wörter von rechts nach links über Zeilen hinweg, langes Drücken eines; „Kopieren“ nimmt das Markierte | 13 |
+| [CameraText](vorschau/CameraText.png) | 5.17 | Kamera im Fenster, Dokument · hell · Englisch: dieselbe Auswahl auf dem Standbild, die Leiste oben. Ein Klick hat „Coffee“ kopiert; ohne Markierung kopiert der erste Knopf alles | 13 |
 | [BackupSetup](vorschau/BackupSetup.png) | 11.23 | Datensicherung · hell · Englisch: Laufwerk, Bereiche und Passphrase, zweimal; erst was sich abziehen lässt, das mit dem meisten Platz ist gewählt; was nicht reicht, sagt es und ist nicht wählbar; Startpartitionen und Platten anderer Systeme stehen nicht da | 13 |
 | [TasksPerformance](vorschau/TasksPerformance.png) | 11.22 | Aufgaben, Leistung · dunkel · Arabisch: je Messwert eine Karte mit den letzten zwei Minuten; zwei Ströme (Netz, Platte) stehen über und unter der Grundlinie, die Seite unterscheidet sie, nicht nur die Farbe | 7 |
 | [HelperGlow](vorschau/HelperGlow.png) | 5.4 | Desktop · dunkel · Arabisch: ruhiges Licht am Rand, solange der Helfer zuhört oder arbeitet (Akzentfarbe); nie bei Sperre oder Systemdialog; abschaltbar (assistant.glow) | 40 |
@@ -21,6 +23,7 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | [BrowserCompactTyping](vorschau/BrowserCompactTyping.png) | 2.10b | Browser in einem schmalen Fenster · hell · Englisch: getippt wird in der ganzen Breite, die Adresse steht vollständig da und ist markiert; Eingabe, Esc, „Zurück“ oder ein Druck daneben, und die Knöpfe sind wieder da | 8 |
 | [BrowserCompactMenu](vorschau/BrowserCompactMenu.png) | 2.10b | Browser in einem schmalen Fenster, Menü · dunkel · Arabisch: „Vorwärts“ und „Neu laden“ (während des Ladens „Laden abbrechen“) stehen oben im Menü, Downloads und der Schutz der Seite wie immer darin (hier ohne die Zeile „Zoom“) | 20 |
 | [BrowserTabs](vorschau/BrowserTabs.png) | 2.10b | Browser, alle Tabs (Knopf neben den Tabs, sobald nicht alle Platz haben) · hell · Englisch: ein Tipp zeigt den Tab, der Knopf am Ende der Zeile schließt ihn, die Liste bleibt offen; „Neuer Tab“ bleibt immer im Fenster | 24 |
+| [SettingsSoundOutput](vorschau/SettingsSoundOutput.png) | 4.12 | Einstellungen › Ton · dunkel · Arabisch: „Automatisch“ ist beim Ausgabegerät der erste Eintrag, wie beim Mikrofon, und nennt das Gerät, das gerade spielt; ohne Kopfhörer und ohne eigene Lautsprecher ist das der Bildschirm | 40 |
 
 ## SheetBeyond (4)
 
@@ -54,11 +57,11 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | 17 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 18 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## CompactCameraText (20)
+## CompactCameraDocument (13)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | التعرّف على النص | `camera.text` | Reads the sheet the camera shows now; what stands on it can be copied. Nothing is stored. | vorhanden |
+| 1 | التعرّف على النص | `camera.text` | The picture stands still and the sheet on it is read; the text is picked there, on the picture. Nothing is stored. | vorhanden |
 | 2 | حفظ كملف PDF | `camera.finish` | Saves the pages as one PDF; their words lie invisibly over the pictures. | NEU (OFFEN-PLAN 5.7) |
 | 3 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
 | 4 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | vorhanden |
@@ -69,15 +72,44 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | 9 | 4× | `camera.zoom` | Shows the middle of the picture larger; photos and videos keep that part. Not while a video is recorded. | vorhanden |
 | 10 | كيف تُحفظ الصفحات | `camera.tone` | How the pages are stored: in colour, in grey, or black writing on white paper. | vorhanden |
 | 11 | مسح الصفحة | `camera.shoot` | Takes a photo, or one more page of a document. With the self-timer it counts first; pressed again it stops the timer. | vorhanden |
-| 12 | شاي | `text.line` | Copies this one line. | vorhanden |
-| 13 | 3.50 | `text.line` | Copies this one line. | vorhanden |
-| 14 | قهوة | `text.line` | Copies this one line. | vorhanden |
-| 15 | 4.20 | `text.line` | Copies this one line. | vorhanden |
-| 16 | نسخ الكل | `text.copy` | Copies all of the text, in reading order; in a document the marked words, or the page when none are marked. | vorhanden |
-| 17 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | vorhanden |
-| 18 | إغلاق | `text.close` | Puts the text away (Escape). | vorhanden |
-| 19 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 20 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CompactCameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | مقهى الميناء | `text.line` | Copies this one line. | vorhanden |
+| 2 | شاي | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (OFFEN-PLAN 5.17) |
+| 3 | بالنعناع | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (OFFEN-PLAN 5.17) |
+| 4 | 3.50 | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (OFFEN-PLAN 5.17) |
+| 5 | قهوة | `text.mark` | Dragging marks words from here to there, across lines; a long press marks one word, and the round ends can be moved. "Copy" then copies what is marked. | NEU (OFFEN-PLAN 5.17) |
+| 6 | 4.20 | `text.line` | Copies this one line. | vorhanden |
+| 7 | المجموع | `text.line` | Copies this one line. | vorhanden |
+| 8 | 7.70 | `text.line` | Copies this one line. | vorhanden |
+| 9 | إغلاق | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | vorhanden |
+| 10 | نسخ | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | vorhanden |
+| 11 | نسخ كجدول | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | vorhanden |
+| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## CameraText (13)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | Harbour Café | `text.line` | Copies this one line. | vorhanden |
+| 2 | Tea with milk | `text.line` | Copies this one line. | vorhanden |
+| 3 | 3.50 | `text.line` | Copies this one line. | vorhanden |
+| 4 | Coffee | `text.line` | Copies this one line. | vorhanden |
+| 5 | 4.20 | `text.line` | Copies this one line. | vorhanden |
+| 6 | Total | `text.line` | Copies this one line. | vorhanden |
+| 7 | 7.70 | `text.line` | Copies this one line. | vorhanden |
+| 8 | Copy all | `text.copy` | Copies what is marked, in reading order; when nothing is marked, all of the text (in a document: of the page). | vorhanden |
+| 9 | As table | `text.table` | Copies rows and columns: what stands below one another on the paper lands below one another in the cells of a spreadsheet. | vorhanden |
+| 10 | Close | `text.close` | Puts the text away (Escape); the camera shows its live picture again. | vorhanden |
+| 11 | Minimize | `win.min` | Minimises the window. | vorhanden |
+| 12 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 13 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
 ## BackupSetup (13)
 
@@ -293,3 +325,48 @@ Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vo
 | 22 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | vorhanden |
 | 23 | Quick settings | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 24 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+
+## SettingsSoundOutput (40)
+
+| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
+|---|---|---|---|---|
+| 1 | جهاز الإخراج | `sound.output` | Where everything is heard. “Automatic” leaves it to the system: the computer itself, or a monitor while nobody would hear that. | NEU (OFFEN-PLAN 4.12) |
+| 2 | مستوى الصوت | `sound.volume` | The volume of the output in use; every output keeps its own. | NEU (OFFEN-PLAN 4.12) |
+| 3 | كتم الصوت | `sound.mute` | Silences the output in use. | NEU (OFFEN-PLAN 4.12) |
+| 4 | الميكروفون | `sound.input` | The microphone apps record from; “Automatic” names the one it took. | NEU (OFFEN-PLAN 4.1a) |
+| 5 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
+| 6 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 7 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 8 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 9 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 10 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 11 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 12 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 13 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 14 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 15 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 16 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 17 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 18 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 19 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 20 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 21 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 22 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 23 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 24 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 25 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 26 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 27 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 28 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 29 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 30 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 31 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 32 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 33 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 34 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 35 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 36 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 37 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
+| 38 | تصغير | `win.min` | Minimises the window. | vorhanden |
+| 39 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
+| 40 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |

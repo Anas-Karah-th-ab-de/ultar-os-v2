@@ -874,6 +874,22 @@ neu = 'if f[22..28] == mac || !taken || ip[0] != 0 {'
 rot = 'FAIL  DHCP-KONFLIKT'
 
 [[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "the hardware address of a router is learned once and counts until the next start"
+datei = "drivers/kernel/ip6/src/neigh.rs"
+alt = 'Some(mac) if now < e.seen.saturating_add(FRESH) ||'
+neu = 'Some(mac) if now < e.seen.saturating_add(FRESH) || e.seen > 0 ||'
+rot = 'DHCP-KONFLIKT: FEHLER a new router with the address of the old one gets nothing'
+
+[[probe]]
+tor = ["DHCP-KONFLIKT"]
+fehler = "with the cable in another network the router of the one before is still written to"
+datei = "kernel/ultar-kern/src/socket/arp.rs"
+alt = 'NEIGHBOURS.lock().retain(|a| a.0 != n);'
+neu = 'NEIGHBOURS.lock().retain(|a| a.0 != n || n < 64);'
+rot = 'DHCP-KONFLIKT: FEHLER in another network the machine writes to the router of the one before'
+
+[[probe]]
 tor = ["VERBUND-ZWEI"]
 fehler = "the right pairing code is refused"
 datei = "system/services/ultar-mesh/src/trust.rs"
@@ -1051,12 +1067,28 @@ neu = '|v| v.checked_add(n).filter(|&v| v <= max.max(NO_LIMIT - 1))'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
 
 [[probe]]
+tor = ["GRENZTEST (512 MiB)"]
+fehler = "a program starts only if there is one unbroken run of free memory as long as its file"
+datei = "kernel/ultar-kern/src/proc/source.rs"
+alt = 'crate::bigfile::open_refused(&file).map(|f| Source::Pages(f.0)).ok_or(-EACCES)'
+neu = 'Err(-EACCES)'
+rot = 'FEHLER Grenze 8 MiB: ein Programm startet'
+
+[[probe]]
 tor = ["GRENZTEST (ein Prozessor)"]
 fehler = "a group that comes back is not put where the others stand: it takes the processor alone until it caught up"
 datei = "kernel/ultar-kern/src/groups/share.rs"
 alt = 'line.clock.fetch_max(at, Relaxed);'
 neu = 'line.clock.fetch_max(at & 0, Relaxed);'
 rot = 'FAIL  .*GRENZTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRENZTEST (ein Prozessor)"]
+fehler = "the weight of a group is set and read, but its time is booked as if all weighed the same"
+datei = "kernel/ultar-kern/src/groups/share.rs"
+alt = 'scaled(ran / COARSE, WEIGHT, if own { weight(x) } else { WEIGHT })'
+neu = 'scaled(ran / COARSE, WEIGHT, if own { WEIGHT.max(weight(x) & 1) } else { WEIGHT })'
+rot = 'FEHLER Anteil: Gewicht 100 gegen 300'
 
 # ---- programs of other systems ----
 
@@ -1146,7 +1178,15 @@ fehler = "the answer to a program whose file window was cancelled names no list:
 datei = "platform/ultar-wayland/src/files/portal.rs"
 alt = 'w.entry().text("uris").signature("as").texts(uris)'
 neu = 'if code == CHOSEN { w.entry().text("uris").signature("as").texts(uris) } else { w }'
-rot = "dialog: FEHLER .*'cancelled'"
+rot = "dialog: FEHLER .*\\['Choose a file in'\\] .*DATEIDIALOG: asked\\)"
+
+[[probe]]
+tor = ["APPS-FUNKTION (fremd, Windows)"]
+fehler = "the bridge does not take the question of a Windows program for one: its file window never comes"
+datei = "platform/ultar-wayland/src/files/slips.rs"
+alt = '"open" => Purpose::Edit,'
+neu = '"opened" => Purpose::Edit,'
+rot = 'dialog-windows: FEHLER .*Choose a file in'
 
 [[probe]]
 tor = ["FOREIGN (Windows)"]
@@ -1179,6 +1219,30 @@ datei = "kernel/ultar-kern/src/net.rs"
 alt = '.filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name()))'
 neu = '.map(|(n, d)| (n, d.name()))'
 rot = 'FAIL  RNDIS: unplugged and replugged under load'
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "each plugging in of a USB network card takes a new place and a new name for good"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'let place = usb_place(&NET.lock(), mac);'
+neu = 'let place = usb_place(&NET.lock(), mac).filter(|_| false);'
+rot = "OFT-FEHLER round 1: the card is called 'usb"
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "a USB network card in the place of another one has the fixed address that one was given"
+datei = "kernel/ultar-kern/src/driver.rs"
+alt = 'crate::net::forget(*n);'
+neu = 'let _ = n;'
+rot = 'OFT-FEHLER round [0-9]*: the card has the fixed address'
+
+[[probe]]
+tor = ["USBNET"]
+fehler = "a network card that was pulled out is still named over netlink"
+datei = "kernel/ultar-kern/src/rtnl.rs"
+alt = '.enumerate().filter(|(_, d)| !d.detached()) {'
+neu = '.enumerate() {'
+rot = 'LAST-FEHLER ip link names a card'
 
 [[probe]]
 tor = ["USBNET"]
@@ -1599,6 +1663,15 @@ umgebung = { PARTS = "ton" }
 rot = 'FUNKTION ton leser: FEHLER the letter a: nothing to hear'
 
 [[probe]]
+tor = ["APPS-FUNKTION"]
+fehler = "the sound server keeps nothing ready for a USB card but the packets on their way: music has gaps"
+datei = "system/services/ultar-audiod/src/engine/play.rs"
+alt = 'let least = QUEUE_SEEN.max(dev.committed() + CUSHION);'
+neu = 'let least = dev.committed();'
+umgebung = { PARTS = "umzug" }
+rot = 'FUNKTION ton umzug: FEHLER .*silent, in'
+
+[[probe]]
 tor = ["APPS-FUNKTION (huelle)"]
 fehler = "a chosen entry of the clipboard's history is not pasted"
 datei = "platform/ultar-compositor/src/state/clipboard_history.rs"
@@ -1738,9 +1811,25 @@ rot = 'FAIL  KAMERA two'
 tor = ["PCM-E2E"]
 fehler = "the microphone runs for a program that only plays"
 datei = "kernel/ultar-kern/src/drivers/gen_hda/strom.rs"
-alt = 'if let Some(adc) = self.adc.filter(|_| dirs.records()) {'
-neu = 'if let Some(adc) = self.adc {'
+alt = 'let records = dirs.records() && self.records();'
+neu = 'let records = self.records();'
 rot = 'the microphone runs'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the converters of the built-in sound card do not get the number of the stream they are to carry"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = 'c.ask(node, 0x7_0600 | u32::from(stream) << 4);'
+neu = 'c.ask(node, 0x7_0600 | u32::from(stream) << 5);'
+rot = 'loud|440|WAV|no tone'
+
+[[probe]]
+tor = ["PCM-E2E"]
+fehler = "the switch between the speakers and the socket takes a letter that means nothing"
+datei = "drivers/kernel/hda/src/ways.rs"
+alt = "b'2' => Some(Some(Self::Socket)),"
+neu = "b'2' | b'3' => Some(Some(Self::Socket)),"
+rot = 'pcm-weg 3-'
 
 [[probe]]
 tor = ["PCI-HOTPLUG"]
@@ -2011,6 +2100,6 @@ rot = 'FAIL they go before it is slowed down at memory.high'
 tor = ["GRUNDLAUF"]
 fehler = "a process that ends moves the event descriptors it shared, and edge-triggered epoll tells of the last event again"
 datei = "kernel/ultar-kern/src/proc.rs"
-alt = '            d.kind = FdKind::Null;'
-neu = '            let _ = &d.kind;'
+alt = '        d.kind = FdKind::Null;'
+neu = '        let _ = &d.kind;'
 rot = 'FAIL  FDTEST: ALLES OK'

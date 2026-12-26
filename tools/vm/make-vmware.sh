@@ -44,7 +44,7 @@
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # LICENCE_TEXTS (0: a missing licence text is only a warning, for an image nobody gets),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
-# WEB_BUNDLE (the browser's full engine, see step 2), OFFICE_STAGING (Ultar Office, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
+# WEB_BUNDLE (the browser's full engine, see step 2), OFFICE_STAGING (Ultar Office, see step 2), WERKSTATT_STAGING (the Code-Werkstatt, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
 # Needs: rustc/cargo 1.97 (+ rust-src), gcc, make, qemu-system-x86, qemu-utils (qemu-img), ovmf, mtools,
@@ -384,24 +384,21 @@ rights = ["file_admin"]
 "pids.max" = "8"
 SERVICE
 done
-# Ultar Office, the desktop's office suite (external/ibis-office: ibisOffice with its own runtime, in a cell without
-# network): OFFICE_STAGING=<a staging of tools/release/build-apps.sh holding the package office-suite>
-# (tools/release/office-teile.sh builds what it needs). Signed with the system key like the apps above and installed
-# the same way at every start; it opens .docx/.xlsx/.pptx (and the OpenDocument formats) before the small apps
-# (launcher: office_suite_of_uri). Without it the desktop image has no app for documents and workbooks: a release
-# (tools/release/build-release.sh) does not go on without it.
-if [ "$EDITION" = desktop ] && [ -n "${OFFICE_STAGING:-}" ]; then
-  office=$(awk -F'\t' '$1 == "office-suite" { print $4 }' "$OFFICE_STAGING/apps.tsv" 2>/dev/null)
-  [ -n "$office" ] && [ -f "$OFFICE_STAGING/$office.payload.tar.gz" ] || fail "OFFICE_STAGING: no package office-suite in $OFFICE_STAGING"
-  rm -rf "$W/office"; mkdir -p "$W/office"
-  tar -xzf "$OFFICE_STAGING/$office.payload.tar.gz" -C "$W/office" || fail "OFFICE_STAGING: unpacking"
-  [ -x "$W/office/ultar-office-suite" ] && [ -x "$W/office/assets/libexec/ibisOffice" ] || fail "OFFICE_STAGING: not the office package"
-  "$TOOL_BIN/upkg-sign" "$OFFICE_STAGING/$office.manifest.toml" "$W/office" "$R/usr/lib/ultar/apps/office-suite.uap" "$KEY" >/dev/null \
-    || fail "package office-suite"
-  sed -e 's/@ID@/office-suite/g' >"$R/etc/ultar/services/app-office-suite.toml" <<'SERVICE'
-# Installs (or confirms) Ultar Office (@ID@) with the launcher at every start: a registration step that ends at
-# once (not the app itself; the app starts when a document is opened).
-description = "registers Ultar Office (@ID@) with the launcher (signed package; the app starts when opened)"
+# staged_app <id> <staging of tools/release/build-apps.sh> <name> <program that must be in it>...: the package <id> of the
+# staging, signed with the system key like the apps above and installed the same way at every start.
+staged_app() {
+  local id=$1 staging=$2 name=$3 stem p; shift 3
+  stem=$(awk -F'\t' -v id="$id" '$1 == id { print $4 }' "$staging/apps.tsv" 2>/dev/null)
+  [ -n "$stem" ] && [ -f "$staging/$stem.payload.tar.gz" ] || fail "no package $id in $staging"
+  rm -rf "$W/staged"; mkdir -p "$W/staged"
+  tar -xzf "$staging/$stem.payload.tar.gz" -C "$W/staged" || fail "$id: unpacking"
+  for p in "$@"; do [ -x "$W/staged/$p" ] || fail "$id: not its package ($p is missing in $staging)"; done
+  "$TOOL_BIN/upkg-sign" "$staging/$stem.manifest.toml" "$W/staged" "$R/usr/lib/ultar/apps/$id.uap" "$KEY" >/dev/null \
+    || fail "package $id"
+  sed -e "s/@ID@/$id/g" -e "s/@NAME@/$name/g" >"$R/etc/ultar/services/app-$id.toml" <<'SERVICE'
+# Installs (or confirms) @NAME@ (@ID@) with the launcher at every start: a registration step that ends at once
+# (not the app itself; it starts when it is needed).
+description = "registers @NAME@ (@ID@) with the launcher (signed package; the app starts when it is needed)"
 exec = "/usr/bin/ulaunch"
 args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/@ID@.uap"]
 oneshot = true
@@ -413,8 +410,24 @@ rights = ["file_admin"]
 "memory.max" = "32M"
 "pids.max" = "8"
 SERVICE
-  rm -rf "$W/office"
-  echo "   Ultar Office: $office ($(stat -c %s "$R/usr/lib/ultar/apps/office-suite.uap") bytes)"
+  rm -rf "$W/staged"
+  echo "   $name: $stem ($(stat -c %s "$R/usr/lib/ultar/apps/$id.uap") bytes)"
+}
+# Ultar Office, the desktop's office suite (external/ibis-office: ibisOffice with its own runtime, in a cell without
+# network): OFFICE_STAGING=<a staging of tools/release/build-apps.sh holding the package office-suite>
+# (tools/release/office-teile.sh builds what it needs). Signed with the system key like the apps above and installed
+# the same way at every start; it opens .docx/.xlsx/.pptx (and the OpenDocument formats) before the small apps
+# (launcher: office_suite_of_uri). Without it the desktop image has no app for documents and workbooks: a release
+# (tools/release/build-release.sh) does not go on without it.
+if [ "$EDITION" = desktop ] && [ -n "${OFFICE_STAGING:-}" ]; then
+  staged_app office-suite "$OFFICE_STAGING" "Ultar Office" ultar-office-suite assets/libexec/ibisOffice
+fi
+# The Code-Werkstatt, the helper's tools for programming apps (docs/technik/helfer.md), only when asked for: WERKSTATT_STAGING=
+# <a staging of tools/release/build-apps.sh holding the package codewerk>. It carries a Rust toolchain of its own (hundreds of
+# megabytes), so a release leaves it to the store; an image for a test takes it along – the build key of the image is the only
+# system key such a build has.
+if [ "$EDITION" = desktop ] && [ -n "${WERKSTATT_STAGING:-}" ]; then
+  staged_app codewerk "$WERKSTATT_STAGING" "Code-Werkstatt" ultar-codewerk-agent ultar-codewerk-zelle rust/bin/cargo
 fi
 # The shipped session services are not started by the ordinary system (`manual = true`, or
 # `[profiles] system = "manual"`) because the legacy ultar-shell would drive the same display; this image
@@ -515,7 +528,8 @@ awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   }' rootfs/etc/ultar/ids.toml
 programs_there() { # [--ohne <program>]…: what this tree leaves out on purpose
   [ "${OHNE_VERBUND:-0}" != 1 ] || set -- "$@" --ohne ultar-mesh
-  python3 -I tools/vm/programme-pruefen.py "$R" "$@" || fail "a program is missing in the image"
+  [ -z "${SYSTEM_KEY:-}" ] || set -- "$@" --schluessel "$W/system.pub"
+  python3 -I tools/vm/programme-pruefen.py "$R" "$@" || fail "a program is missing in the image, or it trusts another's key"
 }
 if [ -n "$TREE_ONLY" ]; then
   programs_there --ohne ultar-updated --ohne uupdate

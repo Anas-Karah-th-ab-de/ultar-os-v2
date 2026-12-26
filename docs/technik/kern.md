@@ -69,7 +69,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   endet mit `ECHILD`, wenn alle weg sind (`proc/grave.rs`, seit 25.12.2026; davor blieben sie stehen). Prüfung: `spawntest`.
 - **Große Dateien** (`bigfile.rs`): Eine Datei unter 64 MiB liest der Kern beim Öffnen ganz, eine größere seitenweise. Reicht der Speicher
   für das Ganze nicht – eine kleine Gruppe, oder der freie Speicher liegt in Stücken –, geht es bei jeder Größe seitenweise (seit
-  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher.
+  25.12.2026; davor `ENOMEM`). Ausgenommen ist eine Datei, die schon jemand offen hat: Ihre Bytes stehen im Speicher. Seit dem
+  26.12.2026 gilt das auch für den Start eines Programms (`proc/source.rs`). Davor startete nach einigen Minuten Netzlast keines
+  von 2 MiB mehr, obwohl 70 % des Speichers frei waren. Prüfung: `grenztest grenzen`.
 - **Platz im Voraus** (`fallocate`, `fdcalls.rs`; auf ext4 seit 26.12.2026): Eine große Datei bekommt ihre Blöcke, ohne dass sie geschrieben
   werden; sie lesen sich als Nullen, und was hineingeschrieben wird, liegt darin. Der Platz ist sicher, solange die Datei offen ist. Nach
   `fsync` oder `close` gibt die nächste Änderung zurück, was noch leer ist. Auf ext3 und FAT werden Nullen geschrieben. Eine Datei, die ganz im
@@ -211,11 +213,16 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
 - **VPN:** `ultar-vpnd` spricht WireGuard, auch mit IPv6 im Tunnel. Bei einem vollen Tunnel lässt der Kern nur den Tunnel, den Server und
   das eigene Netz hinaus. Die Sperre bleibt, wenn der Dienst abstürzt, und gilt schon ab dem Einschalten: Der Kern liest vor dem ersten
   Paket die Firmware-Variable `UltarVpnSperre`. Nur „VPN aus“ oder das Löschen des Tunnels öffnet sie; einen Schalter „ohne Sperre“
-  gibt es nicht.
+  gibt es nicht. Ein Tunnel, der nicht starten konnte, steht deshalb weiter als eingeschaltet da, und die Einstellungen sagen, dass das
+  Gerät vom Internet getrennt ist (bis 26.12.2026 stand der Schalter auf „aus“, und niemand sah, warum nichts mehr ging).
 - **Netz ringsum:** Eine App mit „nur Internet“ erreicht nichts, was am Netz einer Karte hängt, auch dann nicht, wenn dort öffentliche
   Adressen vergeben sind (bei IPv6 der Normalfall). Hinter dem Router beginnt das Internet (`isolation/net.rs`, `zell-netz-e2e.sh`).
 - **Internet teilen:** Der Kern gibt Geräten hinter einer zweiten Karte seinen Weg ins Internet (NAT, `weiter.rs`), ins eigene Netz nur
   mit Erlaubnis. Sperren und VPN gelten mit. Ab Werk aus.
+- **Netzwechsel:** Welches Gerät im eigenen Netz eine IPv4-Adresse hat (ARP), merkt sich der Kern je Karte und fragt nach 30 s neben dem
+  nächsten Paket nach; nach einem Wechsel von Kabel, WLAN oder Adresse fragt er gleich (`socket/arp.rs`, `ip6/src/neigh.rs`). Bis zum
+  26.12.2026 galt die erste Antwort bis zum Neustart: In einem anderen Netz, dessen Router dieselbe Adresse hat (etwa zwei FRITZ!Boxen ab
+  Werk), oder nach dem Tausch des Routers kam über IPv4 nichts mehr zurück. Prüfung: Tor DHCP-KONFLIKT.
 - **Verlust:** TCP schickt verlorene Segmente einzeln nach (SACK, Zeitstempel).
 - **Fälschung:** Wer nur Adressen und Ports einer Verbindung kennt, bringt nichts hinein: Ein Segment gilt nur mit passender Bestätigung (RFC 5961)
   und ohne Zeitangabe weit in der Zukunft (seit 25.12.2026). Prüfung: Tor TCP-VERLUST.
@@ -256,6 +263,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Gesetzte Zeiten nach hartem Halt und neuem Einhängen gleich, auf ext4, FAT und exFAT; `e2fsck` und `fsck` ohne Befund | QEMU/KVM, 25.12.2026 (`ext4-durable.sh`, `stick-schreiben.sh`); Gerät offen |
 | Internet teilen | über WLAN: Gerät, 25.12.2026; über ein zweites Kabel: QEMU/KVM, 25.12.2026 |
 | IPv6, Sperre des VPN, TCP mit Verlust | QEMU/KVM, 24. und 25.12.2026. Am Gerät ließ sich IPv6 ein- und ausschalten und bildete seine eigene Adresse; ein Anschluss mit IPv6 fehlt dort (OFFEN-PLAN 3.18), VPN und Verlust sind offen (8.3, 8.5) |
+| In einem Netz, dessen Router die Adresse des vorigen hat, geht IPv4 gleich weiter; nach dem Tausch des Routers bei stehendem Kabel nach gut 30 s | QEMU/KVM, 26.12.2026 (`dhcp-konflikt.sh`); WLAN am Gerät offen |
 | Präparierte USB-Geräte, Sticks, Funkrahmen und Segmente halten den Kern nicht an (N-57 bis N-80) | QEMU/KVM und Rechner-Tests, 25.12.2026; Gerät offen |
 | Ein Ordner mit Sockets zieht um, auch beim Wechsel der Person (N-158) | QEMU/KVM, 25.12.2026 (`fdtest`, `stick-schreiben.sh`, `personen.sh`); Gerät offen |
 | „Nur lesbar“ sagen `statfs`, `/proc/mounts` und `EROFS` gleich, auch bei einem ext4, dessen Journal nicht mehr schreibt (N-159) | QEMU/KVM, 25.12.2026 (`fdtest`, `zelltest`, `fremd-platten.sh`, `platten-fehler.sh`); Gerät offen |
@@ -275,7 +283,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Bekannte Lücke | Nummer |
 |---|---|
 | ext4 schreibt jede Datei beim Schließen sofort auf die Platte, zwei Flushes je neue Datei. Ausgenommen ist das Auspacken fremder Programme: Der Baustein mit 14 842 Dateien (2,6 GB) braucht auf `/data` mit Prüfsummen 118 s statt 409 s und 1 401 statt 56 331 Flushes (QEMU/KVM, NVMe, 25.12.2026) | OFFEN-PLAN 3.34 |
-| Öffnen Programme oft große Dateien, zerfällt der freie Speicher; Schreiben kann dann mit `ENOMEM` scheitern | – |
+| Unter Last zerfällt der freie Speicher in Stücke: In QEMU mit 1 GiB fand sich nach gut zwei Minuten Netzlast und Programmstarts kein freier Block von 4 MiB mehr, bei 718 MB frei. Was mehr am Stück braucht, etwa eine große Datei zum Schreiben, kann dann mit `ENOMEM` scheitern | – |
 | ext4 mit `bigalloc` oder verschlüsselten Ordnern bleibt nur lesbar | – |
 | Fragt ein Faden den Kern ständig, kommt ein zeitkritischer Faden desselben Programms zu selten dran: der Tonfaden von `ultar-audiod` am G1 nur etwa alle 50 ms (25.12.2026, abgeleitet aus 20 Aussetzern je Sekunde). Ein Dienst mit so einem Faden fragt den Kern daneben selten und hält Vorrat (aufgefallen bei N-166) | – |
 

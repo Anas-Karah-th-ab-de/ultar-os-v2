@@ -1,4 +1,4 @@
-# Verbund am Schreibtisch mit einem zweiten Gerät auf demselben Rechner, dem Programm „Pruefhandy“: 6.3c, 6.10, dazu Übergabe einer Datei (6.1c, 6.12).
+# Verbund am Schreibtisch mit einem zweiten Gerät auf demselben Rechner, dem Programm „Pruefhandy“: 6.3c, 6.10, dazu Übergabe einer Datei (6.1c, 6.12) und „Schick eine Datei an mein Handy“ (5.12-b).
 # Es kommt aus /boot/efi/ultar/geraet/verbund-proben.tgz und muss vom selben Stand sein wie das Abbild (docs/technik/verbund.md).
 == vor Anmelden, Verbund einschalten (am Schalter: nur er schaltet den Dienst), Gegenstelle starten
 anmelden
@@ -53,6 +53,34 @@ foto danach
 taste esc
 taste strg+a
 taste entf
+== 5.12-b „Schick eine Datei an mein Handy.“: Das Dateifenster geht auf, die Person wählt, und genau diese Datei liegt drüben
+# (braucht ein Sprachmodell unter /data/ultar/models; ohne bricht der Abschnitt hier ab. Das Handy nimmt an, solange /data/gegenstelle/nimmt da ist)
+root! ls /data/ultar/models/*.gguf
+root! usettings set assistant.enabled true && usettings set assistant.act true
+root! rm -rf /data/gegenstelle/inbox/* && : > /data/gegenstelle/nimmt
+root! cd /data/ultar/areas/documents && echo "Gruß vom Schreibtisch, $(date)" > Handyprobe.txt && chgrp 836 Handyprobe.txt && chmod 660 Handyprobe.txt
+zuletzt rm -f /data/ultar/areas/documents/Handyprobe.txt /data/gegenstelle/inbox/Handyprobe.txt
+merke summe ([0-9a-f]{64}) :: sha256sum /data/ultar/areas/documents/Handyprobe.txt
+# die erste Frage lädt das Modell; die zweite wartet auf die Person, darum hier nicht `frage` (es wartete, bis er fertig ist)
+frage Nenne mir drei Obstsorten. :: 1500
+neu
+wenn Erst nach deiner Erlaubnis :: taste super+h
+root! date +%s000 > /tmp/frage-seit
+taste super+h
+warte Erst nach deiner Erlaubnis :: 30
+text Schick eine Datei an mein Handy.
+taste enter
+warte Datei auswählen :: 1200
+pause 1
+foto auswahl
+blaettere Handyprobe.txt
+klick Handyprobe.txt
+klick =Auswählen #-1
+root? {summe} :: for i in $(seq 60); do s=$(sha256sum /data/gegenstelle/inbox/Handyprobe.txt 2>/dev/null); case "$s" in {summe}*) echo "$s"; break;; esac; sleep 1; done
+root? tool=send_file .*outcome=done :: for i in $(seq 60); do o=$(ulog query --service system.agentd --since "$(cat /tmp/frage-seit)" --limit 200 | grep tool=send_file); case "$o" in *outcome=done*) break;; esac; sleep 2; done; echo "$o"
+foto geschickt
+wenn Erst nach deiner Erlaubnis :: taste super+h
+neu
 == 6.1c Eine Datei vom Handy: das System fragt, „Annehmen“ legt sie in die Downloads
 root rm -f /tmp/gegenstelle-datei; (sh /boot/efi/ultar/geraet/geraet-gegenstelle.sh datei > /tmp/gegenstelle-datei 2>&1 &); echo unterwegs
 warte Datei von Pruefhandy empfangen :: 40

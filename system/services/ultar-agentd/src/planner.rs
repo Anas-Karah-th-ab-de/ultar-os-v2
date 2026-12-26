@@ -14,6 +14,9 @@
 //! - **No empty no.** A first answer that only declines, before any tool was used, is sent back
 //!   once ([`gives_up`]). The second answer stands, whatever it is: a model that has a reason to
 //!   say no keeps it.
+//! - **No asking twice.** An answer that only asks in words whether it should do what the person
+//!   asked for is sent back once ([`crate::leave`]): a yes, where one is needed, is for the system
+//!   to ask for.
 //! - **No false yes.** An answer after a change that failed is sent back once with what failed; so
 //!   is one that comes when fewer steps worked than the plan has.
 //!
@@ -22,6 +25,7 @@
 //! the model is told to leave it. Rights, confirmation and the audit log are checked for every
 //! step in [`crate::session::run`] and the toolbox, outside of the model and of this planner.
 
+use crate::leave;
 use crate::toolbox_store::STORE_SEARCH;
 use crate::tools::{self, Call, Limits, Outcome, Risk, TOOLS};
 use ultar_bus::messages::agent::StepOutcome;
@@ -95,6 +99,7 @@ pub struct Planner {
     /// Failures since the last thing that worked.
     in_a_row: usize,
     sent_back: bool,
+    asked_leave: bool,
     checked: bool,
     counted: bool,
     pushed: bool,
@@ -231,12 +236,18 @@ impl Planner {
         text
     }
 
-    /// What is wrong with `text` as the last word of this request; asked at most once for each
+    /// What is wrong with `text` as the last word on `request`; asked at most once for each
     /// reason, so the model's second answer always stands.
-    pub fn object(&mut self, text: &str) -> Option<String> {
+    pub fn object(&mut self, request: &str, text: &str) -> Option<String> {
         if self.tried.is_empty() && !self.sent_back && gives_up(text) {
             self.sent_back = true;
             return Some(TRY.to_owned());
+        }
+        // (once a change was tried, a question is about something more, or about its failure)
+        let only_looked = !self.tried.iter().any(|(call, _)| changes(&call.tool));
+        if only_looked && !self.asked_leave && leave::asked_for(request, text) {
+            self.asked_leave = true;
+            return Some(leave::DO_IT.to_owned());
         }
         let open = self.not_done().join(", ");
         if !open.is_empty() && !self.checked {

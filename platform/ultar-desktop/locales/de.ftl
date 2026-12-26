@@ -254,6 +254,8 @@ dialog.auth.text = „{app}“ möchte: {action}
 dialog.auth.title = Verwalter-Berechtigung nötig
 dialog.cancel = Abbrechen
 dialog.consent.title = Erlaubst du das?
+dialog.consent.once = Das gilt nur für diesen Schritt, und nur einmal.
+dialog.consent.allow = Erlauben
 dialog.owner.title = Warst du das?
 dialog.owner.voice = Die Sprachsteuerung hat eine Anfrage in einer anderen Stimme gehört und nichts davon ausgeführt. Warst du es, dann bestätige es hier. Danach gilt deine nächste Anfrage.
 dialog.owner.pin = PIN von {user}
@@ -538,6 +540,7 @@ desk.helper.step.refused = Nicht erlaubt
 desk.helper.step.running = Läuft
 desk.helper.step.waiting = Wartet auf dich
 desk.helper.why.failed = Das System hat den Schritt abgelehnt oder er ging schief.
+desk.helper.why.no_file = Die Datei gibt es nicht.
 desk.helper.why.unconfirmed = Du hast nicht bestätigt, also ist nichts passiert.
 desk.helper.why.refused = Ausgeschaltet in „Was der Helfer darf“.
 desk.helper.earlier = Früher
@@ -825,6 +828,7 @@ dialog.drive.repeat = Kennwort wiederholen
 dialog.drive.encrypt = Verschlüsseln
 dialog.drive.short = Mindestens {count} Zeichen
 dialog.drive.different = Die beiden Kennwörter sind verschieden
+dialog.drive.wrong = Falsches Kennwort. Prüfe die Tastatursprache und die Feststelltaste.
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“

@@ -111,6 +111,27 @@ fn switch_lights_the_new_mode() {
     assert!(s.get(0x70008) & regs::TRANSCONF_STATE != 0);
 }
 
+/// The cable was pulled and is back: the monitor forgot the link, the pipe runs on. The same mode set
+/// again tells the monitor rate and lanes anew and trains them, with the same buffer.
+#[test]
+fn the_same_mode_again_trains_the_link_of_a_monitor_that_forgot_it() {
+    let (mut s, sink) = engine();
+    let caps = read_caps(&mut s, TC4, 14).unwrap();
+    let ran = request(caps);
+    enable_dp(&mut s, &ran).unwrap();
+    let link: Vec<u8> = sink.borrow().dpcd[0x100..0x102].to_vec();
+    assert_ne!(link, [0, 0]);
+    sink.borrow_mut().dpcd[0x100..0x107].fill(0);
+    assert!(switch_dp(&mut s, Some(&ran), &ran).is_ok());
+    assert_eq!(sink.borrow().dpcd[0x100..0x102], link[..]);
+    assert_eq!(s.get(0x7019c), ran.plane.surf);
+    assert_eq!(
+        s.get(ddi::dp_tp_ctl(0)) & ddi::TP_TRAIN_MASK,
+        ddi::TrainPattern::Normal.bits()
+    );
+    assert!(s.get(0x70008) & regs::TRANSCONF_STATE != 0);
+}
+
 /// `Sim` answers 0 for registers it does not model, so a wait for a bit to clear passes at once.
 /// Here the port's D2D link never reports off: the disable path must notice (a missing wait
 /// would not).

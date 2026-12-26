@@ -31,13 +31,13 @@ Start the computer from the installation medium and follow the steps: language, 
 2. Kind: "Desktop" or "Server without interface" (with web administration).
 3. Under "Hardware and drivers" the drivers of the medium are tested on your device. If one is missing, you can still go on.
 4. Components (office apps, developer, media …) can be added or removed later in the Ultar Store.
-5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself.
+5. Disk: "Use the whole disk" erases everything on it. "Beside the existing system" leaves other systems as they are. "Manual" lets you set EFI, slot A, slot B and data yourself. If Ultar OS is on the disk already, "Repair Ultar OS" comes first: it writes only the system anew, your data stays.
 6. Encryption: your data is always encrypted. If the computer has a device chip (TPM), you choose a PIN of 6 to 16 characters; the key then lies in the chip and is handed only to this device with an unchanged Ultar start. The installer also shows a recovery key of 48 digits: write it down and keep it apart from the device. Without a device chip, or if you prefer, a passphrase is used.
 7. Account: user name of small Latin letters, digits and "-"; the password needs at least 8 characters.
 8. In the summary tick the erase line, then "Install". Do not switch the device off meanwhile.
-9. At the end remove the medium and choose "Restart".
+9. At the end remove the medium and choose "Restart". If the helper's model comes from the medium, plug it in once more after the start: the model sets itself up.
 
-A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen at installation"; you install each from its page, with its permissions.
+A network is not needed. The Ultar Store shows the components you chose after the first start with the badge "Chosen"; "Install…" opens their page, where you install them with their permissions. "No package yet" means that this source does not have them so far.
 
 ## first-start · First start, unlocking and signing in
 <!-- such: first start, sign in, log in, login, passphrase, unlock, lock screen, enter password, boot, start up -->
@@ -359,7 +359,7 @@ Pictures shows a photo together with the other pictures of its folder. Next and 
 - Save: "Save as …" (Ctrl+S) writes the picture as you see it into a new file. The original stays as it is. Before a change that is not saved gets lost, Pictures asks.
 - Slide show (F5): the pictures of the folder on the whole screen, 3 to 60 seconds each. The space bar pauses, Esc ends it.
 - As background: puts the picture on the desktop as it is shown now. The way back to the system picture is Settings › Appearance › "Wallpaper type".
-- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line, "Copy all" all of them, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
+- Text (T): recognises text in the picture (Arabic and Latin script), slanted lines too, and outlines it. A tap copies one line. Dragging selects words, across lines too, a long press selects one; "Copy" takes them. Beside the text dragging moves the picture. "Copy all" takes the whole text, "Copy as table" rows and columns. "Black out" beside it makes words you tap or areas you drag black for good; that too goes into a new file.
 - Print: Ctrl+P.
 
 Files that cannot be shown name the reason; HEIC and AVIF are among them. When a drawing (SVG) takes too long you can stop opening it; after 20 seconds it stops by itself.
@@ -385,7 +385,7 @@ The camera shows the live picture and has tabs for photo, video, document and co
 - Self-timer: choose "Timer 3 s" or "10 s" and press the round button; the seconds stand large in the picture. Esc or the button stops it.
 - Several cameras: the button with the two arrows turns to the next one. It appears only with more than one camera connected.
 - Document scan: the page is found and straightened; corners can be dragged, pages discarded; all pages become one PDF. Their text is read on the way and lies invisibly in it, so that you can search the PDF. If you do not want to wait, choose "Save without the text".
-- Take over text: in the "Document" tab "Read text" reads the sheet the camera shows. A tap copies one line, "Copy all" all of them; nothing is stored.
+- Take over text: in the "Document" tab "Read text" stops the picture and outlines every line where it stands. A tap copies one line. Dragging selects words, across lines too, a long press selects one; "Copy" takes them. "Copy all" takes the whole text, "As table" rows and columns. "Close" (Esc) shows the live picture again; nothing is stored.
 - Code: hold a QR code or a bar code into the picture. A web address opens only after you confirmed the name of the site. A Wi-Fi code opens Settings; you connect there. Texts and numbers can be copied.
 - Gallery: beside the shutter a small picture shows the latest shot; a tap on it or on "Gallery" shows all photos and videos of the camera, newest first. A photo opens in Pictures, a video in Media. "Back to camera" (or Esc) returns.
 
@@ -399,6 +399,7 @@ Without a camera the app says so and tries again. If the camera is unplugged whi
 The calendar shows the month and beside it the events of the chosen day. "New event" creates one: title, start and end or all day, repetition, reminder, place and note.
 
 - A click on an event opens it; there you edit or delete it. "Undo" brings a deleted one back.
+- Write a day in figures, or pick it from the month with the sign in the field. "Cancel" asks first when you have written something.
 - Series: when you edit or delete, the calendar asks whether you mean only this event or all of them.
 - Reminders come as a notification, also while the calendar is closed.
 - Files: "Files" › "Open a calendar file…" reads an .ics file, for example an invitation from an e-mail. You see first what is in it; it goes into the calendar only with "Apply". One event or all of them can be saved as a file the same way.
@@ -684,11 +685,17 @@ This keeps your device safe: every update is signed and checked before it is app
 You update apps in the Ultar Store under "Updates".
 
 ## recovery · When the system does not start
-<!-- such: does not start, does not boot, black at start, rescue, recovery, restore, previous version, go back, reinstall, rescue mode -->
+<!-- such: does not start, does not boot, black at start, rescue, recovery, restore, previous version, go back, reinstall, repair, rescue mode -->
 
 The system has two system areas. If a new version does not start or does not report healthy, the loader tries it at most three times and then starts the previous version again – without you doing anything. A trial start that hangs is restarted by the hardware watchdog after a few minutes.
 
-If neither area can be started, the loader starts the signed rescue system. It says that no system could be started. Then a new installation from the installation medium helps. Careful: "Use the whole disk" erases your data too; copy important files to another drive first if you can.
+If neither area can be started, the loader starts the signed rescue system. It says that no system could be started. Then the installation medium helps:
+
+1. Start from the medium and go on to "Disk". The installer finds your Ultar OS and suggests "Repair Ultar OS".
+2. Type the name of the disk as it is shown there, and press "Repair" in the summary.
+3. At the end remove the medium and choose "Restart".
+
+The repair writes the system anew. Your data, accounts and settings stay, and nothing of them is read. Keep the recovery key at hand in case the device chip does not open your data afterwards. The installer refuses a medium that is older than your system. Careful: "Use the whole disk" erases your data too.
 
 If the device runs badly after a driver change: Settings › Drivers and hardware › "Restore previous".
 

@@ -297,8 +297,8 @@ tor DEVD-QEMU 12 braucht=kern,programme -- bash tools/kern-test/devd-qemu.sh
 # host, renew, static address, cable out and in; two cards in two networks: the metric and a pulled cable move the default route
 tor NETZ 49 aus=NETZ braucht=kern -- bash tools/kern-test/netz-e2e.sh
 tor NETZ-ZWEI 6 aus=NETZ braucht=kern -- bash tools/kern-test/netz-zwei.sh
-# DHCP: an address another device has is declined, the next one taken (8.5); two machines: found, paired, files, one loses its power (6.2)
-tor DHCP-KONFLIKT 15 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
+# DHCP: an address another device has is declined, the next one taken (8.5), and a router that was replaced is noticed; two machines: found, paired, files, one loses its power (6.2)
+tor DHCP-KONFLIKT 60 braucht=kern -- bash tools/kern-test/dhcp-konflikt.sh
 tor VERBUND-ZWEI 130 'urteil=^ok +VERBUND-ZWEI' braucht=kern,programme -- bash tools/kern-test/verbund-zwei.sh
 # IPv6: autoconfiguration, sockets, namespaces, barrier, firewall against a played network (3.18); the VPN and its lock (8.5)
 tor IPV6-E2E 39 braucht=kern -- bash tools/kern-test/ipv6-e2e.sh
@@ -337,9 +337,11 @@ tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
 # Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
 # shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
 grenztest() { # MiB [part]
+  # a small program in a file longer than the memory limit it starts under (grenztest-grenzen.c)
+  mcopy -n -o -i "$IMG" ::/bin/hallo "$TMPDIR/lang"; truncate -s 12M "$TMPDIR/lang"; mcopy -o -i "$IMG" "$TMPDIR/lang" ::/bin/lang
   MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
-  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
+  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK" ${2:-"ein Programm startet, dessen Datei"}; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
@@ -366,6 +368,9 @@ tor "FOREIGN (Windows)" 600 aus=WINE_E2E frist=2700 kvm root werkzeug=mmdebstrap
 # … and the window of one, used as a person uses it: typed into, a menu, pulled larger and smaller, closed (OFFEN-PLAN 2.19)
 tor "FOREIGN-FENSTER (Windows)" 180 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
   -- env HAND=1 WINDOWS=1 SHOT=out/foreign-fenster/windows bash tools/kern-test/foreign-app-kern.sh
+# … and one that asks for a file: the system's file window comes instead of Wine's own (OFFEN-PLAN 9.6d)
+tor "APPS-FUNKTION (fremd, Windows)" 240 aus=WINE_E2E frist=2700 kvm root werkzeug=tesseract,mmdebstrap braucht=kern,programme,fremdwindows \
+  -- env PARTS=fremd APPS_ONLY=dialog-windows WINDOWS=1 MEM=4096 SHOTS=out/apps-funktion-windows/bild bash tools/kern-test/apps-funktion.sh
 # USB network: bind, MAC, DHCP, ping, TCP, unplug and replug on RNDIS; CDC-ECM cannot be driven in QEMU (the driver, like Linux,
 # picks the device's RNDIS configuration first): "TEILWEISE cdc-ecm"
 tor USBNET 16 aus=USBNET 'urteil=^USBNET: (ALLES OK|TEILWEISE cdc-ecm)' braucht=kern -- bash tools/kern-test/usb-net-e2e.sh

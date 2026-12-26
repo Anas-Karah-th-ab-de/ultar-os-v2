@@ -400,7 +400,7 @@ jobs:
         run: bash tools/release/test-sign-dienst.sh
 
       - name: Components end to end (write, pack, publish, read with ultar-catalog and ultar-pkg)
-        run: bash tools/release/component-e2e.sh
+        run: bash tools/release/test-ausgepackt.sh && bash tools/release/component-e2e.sh
 
   test:
     name: Clippy, tests, i18n
@@ -409,7 +409,7 @@ jobs:
     # the owner's build runners: target/ stays between runs, 16 processors instead of 2, no hosted minutes; needs no QEMU
     # and held one of the QEMU runners for 20 to 33 minutes until 24.12.2026. Without the variable a hosted runner
     runs-on: ${{ fromJSON(vars.ULTAR_KLEIN_RUNNER && vars.ULTAR_BAU_RUNNER || vars.ULTAR_NETZ_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       # The workspace's debug test binaries outgrew the hosted runner's disk (rustc/ld: "No space left on
       # device" from 12.12.2026 on; with line tables only and the SDKs removed still 22 MB left at the end):

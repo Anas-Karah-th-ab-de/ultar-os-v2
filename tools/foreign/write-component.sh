@@ -70,7 +70,8 @@ ARCHIVE="$DEST/$STEM.tar.gz"
    --exclude='./dev/*' --exclude='./run/*' --exclude='./tmp/*' -cf - .) | gzip -6n >"$ARCHIVE"
 SIZE=$(stat -c %s "$ARCHIVE")
 SUM=$(sha256sum "$ARCHIVE" | cut -d' ' -f1)
-UNPACKED=$(du -sb "$TREE" | cut -f1)
+# what the archive takes on the device's disk, in whole blocks (its many small files take far more than their bytes)
+UNPACKED=$(python3 -I "$REPO/tools/release/ausgepackt.py" "$ARCHIVE") || fail "how much the archive takes unpacked"
 {
   echo "id = \"foreign.linux-runtime\""
   echo "name = \"$NAME\""

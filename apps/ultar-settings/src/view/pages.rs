@@ -1,6 +1,7 @@
 //! What the pages below an area share ([`crate::update`] `pages`): the head with the back
 //! button, and the row on the area's page that leads to one.
 
+use super::line::line;
 use super::{k, muted, section, shell, spec, Cx};
 use crate::action::Act;
 use crate::state::SubPage;
@@ -8,7 +9,7 @@ use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::{size, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{IconButton, Label, Row, Text};
+use ultar_ui::widgets::{IconButton, Label, Text};
 
 /// The head of such a page: back, its title and one line about it.
 pub(crate) fn head(
@@ -34,7 +35,8 @@ pub(crate) fn head(
     Ok(())
 }
 
-/// The row on the area's page that leads to `page`: its title and the state it has.
+/// The card on the area's page that leads to `page` (board *SettingsNetworkMore*): its title,
+/// below it how things stand, and the arrow that opens it (`open` is the arrow's name).
 pub(crate) fn entry(
     cx: &mut Cx<'_>,
     content: NodeId,
@@ -43,7 +45,7 @@ pub(crate) fn entry(
     page: SubPage,
 ) -> Result<(), UiError> {
     let (card, _) = section(cx.ui, content, Sizing::AUTO, k(title), Some(k(sub)))?;
-    let row = cx.ui.add(card, Row::new(k(open)).sublabel(state).last())?;
+    let row = line(cx, card, None, (state, None), true)?;
     let button = IconButton::new(IconId::Forward, k(open));
     cx.act(row, button, Act::OpenPage(page))?;
     Ok(())

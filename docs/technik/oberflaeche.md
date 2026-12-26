@@ -16,8 +16,8 @@ nachahmen, bedienen oder mitlesen.
 | Sperre und Anmeldung | `ultar-desktop` (`lock/`), `ultar-lock-core`, `ultar-unlock` | Entsperren, Wartezeit nach Fehlversuchen |
 | Systemdialoge | `ultar-dialog-core` | Rechtefragen und Bestätigungen |
 | Baukasten | `platform/ultar-ui` | alle Bausteine der Oberfläche |
-| Tastatur | `platform/ultar-ime` | Bildschirmtastatur. Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog rückt so weit hoch, dass sie nichts von ihm verdeckt (`tests/ime_keyboard.rs`) |
-| Installer | `platform/ultar-installer-ui` | grafische Installation |
+| Tastatur | `platform/ultar-ime`, `ultar-desktop` `osk/` | Bildschirmtastatur. Eine Taste ist so hoch wie ihre Reihe, ihr Zeichen hat die ganze Breite: So ist es auch auf einem Handy zu lesen (`osk/view.rs`). Fenster über den ganzen Schirm enden über ihr, das Feld mit dem Schreibstrich rollt ins Bild; ein Systemdialog und ein Blatt der Hülle rücken so weit hoch, dass sie nichts von ihnen verdeckt; hat ein Blatt dort keinen Platz (die Seite des Handys zwischen den Leisten), wird es niedriger und bekommt seine Höhe zurück, wenn sie geht (`state/sheets.rs`, `tests/ime_keyboard.rs`) |
+| Installer | `platform/ultar-installer-ui` | grafische Installation; repariert ein Ultar OS, das schon auf der Platte ist (`repair.rs`, [Ablauf](../INSTALLATION.md#reparieren)) |
 | Brücke für fremde Fenster | `platform/ultar-wayland` | Wayland- und X11-Programme |
 | Bildschirmleser | `platform/ultar-reader` | liest Fenster, Felder und Meldungen vor, auch am Sperrbildschirm |
 | Handy-Oberfläche | `platform/ultar-mobile` | nicht Teil des heutigen Produkts |
@@ -50,6 +50,9 @@ nachahmen, bedienen oder mitlesen.
   Programm, dessen Begrüßung sagt, dass es Unbekanntes überliest (`Request::Hello`, Fassung 2 seit 25.12.2026); jedes andere hört nur die
   Ereignisse bis `Event::READ_BY_ALL` und läuft damit wie bisher. Vorher endete eine App aus dem Store von vor dem 24.12.2026 beim Start
   (`ultar-compositor/tests/app_look.rs`, `drag_windows.rs`; Linux). Ein neues Ereignis bekommt immer eine eigene Nummer.
+- Der Name unter einem Symbol (Symbolansicht und Auswahlfenster von „Dateien“, Fotos der Kamera) hat zwei Zeilen; ein längerer wird vor
+  seinem Ende gekürzt, die Endung bleibt zu sehen: „Abrechnung_der_R…2026.xlsx“ (`Overflow::Name`; `ultar-ui/tests/table_marks.rs`,
+  `ultar-files/tests/explorer.rs`). Die Symbole einer Reihe stehen auf einer Höhe.
 - Ein Systemdialog ist so groß wie seine Frage, höchstens so groß wie der Bildschirm: jede Antwort ist zu sehen, ohne zu rollen
   (`ultar-compositor/tests/open_size.rs`, `ultar-desktop/tests/look_live.rs`).
 - Der Compositor staucht und streckt nichts (N-171, 26.12.2026). Ein Blatt oder Menü, das größer ist als sein Platz, endet an dessen Rand;
@@ -73,8 +76,13 @@ nachahmen, bedienen oder mitlesen.
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
 - In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
   schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
+- Über einem Feld für ein Kennwort oder eine PIN steht, wessen es ist (`ultar-mobile/tests/whose_secret.rs`). Bei der Anmeldung steht das
+  Auge neben dem Feld (`TextField::eye_beside`); es zeigt das Kennwort nur, solange es gedrückt ist. Ein Blatt vom unteren Rand trägt oben
+  in der Mitte seine Marke; sie hat keine Funktion.
+- Der Bildschirmleser sagt von einer Wahlkarte alles, was darauf steht: Name, Hinweis und was die Wahl bewirkt. Bis zum 26.12.2026 fehlte der
+  zweite Satz; wer nichts sieht, erfuhr nicht, dass „Ganzen Datenträger verwenden“ alles löscht (`ultar-ui/tests/w9_board_bricks.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`. Was schon gebaut und noch nicht freigegeben ist, liegt in
-  `design/entwuerfe`: 13 Tafeln (26.12.2026).
+  `design/entwuerfe`: 16 Tafeln (26.12.2026).
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.
 - Die Sperre hebt sich nie über dem Schreibtisch einer anderen Person.
 
@@ -93,7 +101,9 @@ Diese Anfragen an den Compositor nimmt er nur von einem Programm mit dem Recht d
 
 Welche Texte und Knöpfe ein Fenster hat, sagt nur seine App, nur dem Compositor und nur auf Frage des Vorlesers oder des Helfers
 (`proto/tree.rs`); ein Kennwortfeld hat darin keinen Inhalt. Gefragt meldet die App sie vor jedem Zeichnen, auch wenn sie selbst etwas
-geändert hat (`ultar-compositor/tests/tree.rs`).
+geändert hat (`ultar-compositor/tests/tree.rs`). Zeilen, die eine App in ein Bild zeichnet, kann sie als Schaltflächen anbieten
+(`PictureText::press`, gemeldet als `Selected` am Bild); eine Zeile, die sagt, wie es steht, liest der Vorleser bei jeder Änderung vor
+(`Text::live`; `ultar-ui/tests/a11y_act.rs`).
 
 ## Mehrere Bildschirme
 
@@ -165,6 +175,7 @@ baut eine eigene:
 |---|---|
 | allein im Fenster | `Label::name` |
 | in einem Satz der Oberfläche | `Label::key_seen`: jeder eingesetzte Wert ist ein Name |
+| neben anderen Angaben („App · Größe · Stelle“) | erst `plain_name`, dann `Label::line`: jede Angabe behält ihre Richtung, die Reihenfolge folgt der Oberfläche |
 | in einer Mitteilung über den Bus | `TextArg::name` |
 | Name eines Laufwerks | `ultar_i18n::units::drive_name`, auch für eines ohne Namen; woher er kommt: [Laufwerke](laufwerke.md) |
 

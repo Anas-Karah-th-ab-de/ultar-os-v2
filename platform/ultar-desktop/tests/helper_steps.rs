@@ -6,7 +6,7 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::agent::{Area, AskMode, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::agent::{Area, AskMode, Brain, Progress, Step, StepOutcome, Why};
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::Open;
 use ultar_desktop::shell::{Effect, Outcome};
@@ -103,6 +103,26 @@ fn five_steps_and_a_wait(h: &mut Harness) {
     );
 }
 
+/// G1, 26.12.2026: a letter that was not there, and the sheet said that the system had refused the
+/// step or it went wrong.
+#[test]
+fn a_file_that_is_not_there_is_said_to_be_missing() {
+    let mut h = open(Lang::Ar, Brain::Local);
+    h.type_popup("read letter.docx");
+    h.key_popup(Key::Enter);
+    let look = Step::new("find_files", StepOutcome::Failed, Area::Documents);
+    let gone = Step {
+        why: Why::NoFile,
+        ..look.clone()
+    };
+    for (step, says) in [(gone, "no_file"), (look, "failed")] {
+        let helper = &mut h.shell.d.overview.helper;
+        assert!(helper.progress(Progress::Step(step)));
+        h.apply(Outcome::surfaces());
+        assert!(shown(&h).contains(&format!("desk.helper.why.{says}")));
+    }
+}
+
 #[test]
 fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
     let mut h = open(Lang::Ar, Brain::Local);
@@ -139,6 +159,35 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
         "what was done stays"
     );
     assert!(disabled(&h, Target::HelperStop) && !disabled(&h, Target::HelperSend));
+}
+
+/// `appearance.theme · light` stood under a step (G1, 26.12.2026): a setting and a switch are told
+/// in the words the system asks for them, an app by its name.
+#[test]
+fn a_step_is_told_in_the_words_of_its_question_never_by_a_key() {
+    let mut h = open(Lang::En, Brain::Local);
+    h.shell.d.overview.helper.ask("make it light");
+    for (tool, area, detail) in [
+        ("setting_set", Area::Settings, "appearance.theme · light"),
+        ("mute", Area::Sound, "true"),
+        ("open_app", Area::Apps, "files"),
+        ("list_apps", Area::Apps, "a word of the person"),
+    ] {
+        let mut step = Step::new(tool, StepOutcome::Done, area);
+        step.detail = detail.to_owned();
+        assert!(h.shell.d.overview.helper.progress(Progress::Step(step)));
+    }
+    h.apply(Outcome::surfaces());
+    let text = shown(&h).replace("\\u{2068}", "").replace("\\u{2069}", "");
+    for wanted in [
+        "Set Theme to “Light”",
+        "Switch the sound off",
+        "Data(\"Files\")",
+        "a word of the person",
+    ] {
+        assert!(text.contains(wanted), "{wanted}: {text}");
+    }
+    assert!(!text.contains("appearance.theme"), "{text}");
 }
 
 #[test]

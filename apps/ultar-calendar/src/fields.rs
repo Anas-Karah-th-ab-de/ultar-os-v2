@@ -2,8 +2,10 @@
 
 use crate::app::CalendarApp;
 use crate::days::{shift, Month};
-use crate::form::{Repeat, DAY_REMINDERS, REMINDERS};
+use crate::form::{Fault, Repeat, DAY_REMINDERS, REMINDERS};
 use crate::sheet::{Editing, Pick, Sheet};
+use crate::typed::day_of_text;
+use crate::view::Target;
 use ultar_ui::event::ActionKind;
 use ultar_ui::ui::{NodeId, UiError};
 
@@ -18,7 +20,8 @@ pub enum Field {
     Note,
     /// Whole days.
     AllDay,
-    /// The day of the start, the end or the end of the series.
+    /// The day of the start, the end or the end of the series: typed, or chosen in the small
+    /// month that its sign opens.
     Day(Pick),
     /// The time of the start (`true`) or the end.
     Time(bool),
@@ -38,7 +41,36 @@ pub enum Field {
     Keep,
 }
 
+/// The field a fault stands at; `None`: it is none of a single one.
+pub(crate) fn field_of(fault: Fault, all_day: bool) -> Option<Field> {
+    Some(match fault {
+        Fault::Title => Field::Title,
+        Fault::Start => Field::Time(true),
+        Fault::End if all_day => Field::Day(Pick::To),
+        Fault::End => Field::Time(false),
+        Fault::Day(pick) => Field::Day(pick),
+        Fault::Until => Field::Day(Pick::Until),
+        Fault::Other => return None,
+    })
+}
+
 impl CalendarApp {
+    /// What could not be kept is in view, with the keyboard on it.
+    pub(crate) fn show_fault(&mut self) -> Result<(), UiError> {
+        let Some(Sheet::Form(editing)) = &self.sheet else {
+            return Ok(());
+        };
+        let field = editing
+            .fault
+            .and_then(|f| field_of(f, editing.form.all_day));
+        let node = field.and_then(|f| self.nodes.node(&Target::Form(f)));
+        let Some(node) = node else {
+            return Ok(());
+        };
+        self.ui.focus(node)?;
+        self.ui.scroll_into_view(node)
+    }
+
     /// Something happened to a field of the form.
     pub(crate) fn field(
         &mut self,
@@ -50,34 +82,29 @@ impl CalendarApp {
             ActionKind::TextChanged => self.ui.text(node)?.to_owned(),
             _ => String::new(),
         };
-        let week = self.week;
+        let (week, today) = (self.week, self.now.today);
+        let order = ultar_i18n::session::reading().date;
         let Some(Sheet::Form(editing)) = &mut self.sheet else {
             return Ok(());
         };
-        match (field, kind) {
-            (Field::Keep, ActionKind::Activated) | (_, ActionKind::Submitted) => self.keep(),
-            (Field::Title, ActionKind::TextChanged) => {
-                editing.form.title = text;
-                return Ok(());
+        let anew = match (field, kind) {
+            (Field::Keep, ActionKind::Activated) | (_, ActionKind::Submitted) => {
+                self.keep();
+                self.rebuild()?;
+                return self.show_fault();
             }
-            (Field::Place, ActionKind::TextChanged) => {
-                editing.form.place = text;
-                return Ok(());
-            }
-            (Field::Note, ActionKind::TextChanged) => {
-                editing.form.note = text;
-                return Ok(());
-            }
-            (Field::Time(false), ActionKind::TextChanged) => {
-                editing.form.to.time = text;
-                return Ok(());
-            }
-            (Field::Time(true), ActionKind::TextChanged) => {
-                let before = editing.form.to.clone();
-                editing.form.starts_at(&text);
-                if editing.form.to == before {
-                    return Ok(());
+            (Field::Day(pick), ActionKind::TextChanged) => {
+                let settled = editing.typed.settle(Some(pick), order, today);
+                let before = editing.form.clone();
+                editing.typed.set(pick, &text);
+                if let Some(day) = day_of_text(&text, order, today) {
+                    choose(editing, pick, day);
                 }
+                settled || editing.form != before
+            }
+            (field, ActionKind::TextChanged) => {
+                let settled = editing.typed.settle(None, order, today);
+                write(editing, field, text) || settled
             }
             (Field::Days, ActionKind::Selected(i)) => {
                 let Some((pick, month)) = editing.pick else {
@@ -86,27 +113,55 @@ impl CalendarApp {
                 let first = month.grid(week).first().copied();
                 if let Some(day) = first.and_then(|f| shift(f, *i as i64)) {
                     choose(editing, pick, day);
+                    editing.typed.clear(pick);
+                    editing.pick = None;
                 }
+                true
             }
             // (a list that opens or closes changes nothing: built anew, it would be gone again)
             (field, kind) => {
-                if !chosen(editing, field, kind) {
-                    return Ok(());
+                let done = chosen(editing, field, kind);
+                if done {
+                    editing.typed.settle(None, order, today);
                 }
+                done
             }
+        };
+        if anew {
+            self.rebuild()?;
         }
-        self.rebuild()
+        Ok(())
     }
 }
 
-/// A day was chosen for `pick`; the small month closes.
+/// `text` was typed into `field`. `true`: another field changed with it.
+fn write(editing: &mut Editing, field: Field, text: String) -> bool {
+    let form = &mut editing.form;
+    match field {
+        Field::Title => form.title = text,
+        Field::Place => form.place = text,
+        Field::Note => form.note = text,
+        Field::Time(false) => form.to.time = text,
+        Field::Time(true) => {
+            let before = form.to.clone();
+            form.starts_at(&text);
+            return form.to != before;
+        }
+        _ => {}
+    }
+    false
+}
+
+/// `day` was chosen or typed for `pick`; a small month that is open for it shows it.
 fn choose(editing: &mut Editing, pick: Pick, day: ultar_bus::messages::calendar::Date) {
     match pick {
         Pick::From => editing.form.starts_on(day),
         Pick::To => editing.form.to.date = day,
         Pick::Until => editing.form.until = Some(day),
     }
-    editing.pick = None;
+    if let Some((_, month)) = editing.pick.as_mut().filter(|(open, _)| *open == pick) {
+        *month = Month::of(day);
+    }
 }
 
 /// The choices of the form. `false`: nothing was chosen.
@@ -131,6 +186,7 @@ fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) -> bool {
             form.repeat = Repeat::at(*i, form.from.date, form.first_rule());
             if form.repeat == Repeat::Never {
                 form.until = None;
+                editing.typed.clear(Pick::Until);
             }
         }
         (Field::Weekday(i), ActionKind::Toggled(on)) => {
@@ -142,6 +198,7 @@ fn chosen(editing: &mut Editing, field: Field, kind: &ActionKind) -> bool {
             let from = editing.form.from.date;
             // three months, until the person chooses another day
             editing.form.until = (*i == 1).then(|| shift(from, 91).unwrap_or(from));
+            editing.typed.clear(Pick::Until);
             editing.pick = None;
         }
         (Field::Reminder, ActionKind::Selected(i)) => {

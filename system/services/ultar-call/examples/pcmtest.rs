@@ -6,7 +6,8 @@
 //! `pcmtest [NODE] [--output-only] [--mono]` (`--output-only`: a machine whose card records
 //! nothing; `--sekunden=N`: plays that long instead of 2 s; `--neustart`: the card stands still and is started again
 //! meanwhile, it plays fewer frames, but its places never go back; `--mono`: switches `/dev/ultar/pcm-mono` on, plays the tone on the left channel only
-//! – the card must play it on both – and switches it off again).
+//! – the card must play it on both – and switches it off again; `--weg`: before the tone the letters of
+//! `/dev/ultar/pcm-weg`, the switch between the speakers and the socket, right ones and wrong ones).
 //! `pcmtest NODE --nur-aufnehmen`: records alone and says how loud it was. Verdict line: `MIKROFON: ALLES OK`,
 //! or `MIKROFON: STUMM` (frames came, all of them zero; a microphone that works hears its own noise).
 
@@ -18,6 +19,9 @@ use ultar_hal_linux::sound::node::{self, Position};
 /// Most the node may hold: 200 ms a writer may be ahead, 50 ms of silence in front of the first
 /// sound, 48 ms of packets on their way to a USB card, and what this program lags (frames).
 const HOLDS_MOST: u64 = 9600 + 2400 + 2304 + 960;
+
+/// What a node without a microphone (a display) answers to someone who wants to record.
+const ENODEV: i32 = 19;
 
 /// What the node said about its places while the tone played.
 #[derive(Default)]
@@ -96,7 +100,7 @@ fn first_node() -> String {
     node.to_string_lossy().into_owned()
 }
 
-fn stop(what: &str) {
+fn stop(what: &str) -> ! {
     println!("PCM: FEHLER {what}");
     std::process::exit(1);
 }
@@ -120,6 +124,7 @@ fn main() {
     }
     directions(&node, output_only).unwrap_or_else(|what| stop(&what));
     let mut f = open_streams(&node);
+    ends_switch(has("--weg")).unwrap_or_else(|what| stop(&what));
     if mono {
         mono_switch(b"1");
     }
@@ -216,7 +221,13 @@ fn directions(node: &str, output_only: bool) -> Result<(), String> {
     if records(&play) {
         return Err("the microphone runs although nobody records".into());
     }
-    let mut mic = open(true, false).map_err(|e| format!("open {node} to record beside it: {e}"))?;
+    let mut mic = match open(true, false) {
+        Err(e) if output_only && e.raw_os_error() == Some(ENODEV) => {
+            println!("PCM: a display, it plays only");
+            return Ok(());
+        }
+        opened => opened.map_err(|e| format!("open {node} to record beside it: {e}"))?,
+    };
     if !bad(mic.write(&[0; 64])) {
         return Err("a descriptor that only records can be written".into());
     }
@@ -250,23 +261,20 @@ fn records(f: &std::fs::File) -> bool {
         .is_some_and(|(now, before)| now > before + 4_800)
 }
 
-/// Opens the streams without blocking; a second open must be refused (one opener).
+/// Opens the streams without blocking; a second open must be refused (one opener). A display has only the one to play.
 fn open_streams(node: &str) -> std::fs::File {
-    let f = match std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .custom_flags(0o4000)
-        .open(node)
-    {
-        Ok(f) => f,
-        Err(e) => {
-            println!("PCM: FEHLER open {node}: {e}");
-            std::process::exit(1);
-        }
+    let open = |read: bool| {
+        let mut how = std::fs::OpenOptions::new();
+        how.read(read).write(true).custom_flags(0o4000).open(node)
     };
-    if std::fs::OpenOptions::new().read(true).open(node).is_ok() {
-        println!("PCM: FEHLER a second open was allowed");
-        std::process::exit(1);
+    let (records, f) = match open(true) {
+        Err(e) if e.raw_os_error() == Some(ENODEV) => (false, open(false)),
+        f => (true, f),
+    };
+    let f = f.unwrap_or_else(|e| stop(&format!("open {node}: {e}")));
+    let mut again = std::fs::OpenOptions::new();
+    if again.read(records).write(!records).open(node).is_ok() {
+        stop("a second open was allowed");
     }
     f
 }
@@ -282,6 +290,28 @@ fn mono_switch(byte: &[u8]) {
         println!("PCM: FEHLER mono switch {}: {e}", node.display());
         std::process::exit(1);
     }
+}
+
+/// The switch between the ends of the card: letters that mean nothing are refused (`EINVAL`), the
+/// others are taken, also by a card that has no socket to go to.
+fn ends_switch(asked: bool) -> Result<(), String> {
+    let switch = ultar_hal_system::seat_nodes::pcm_ends_node(std::path::Path::new("/"));
+    let say = |letters: &[u8]| {
+        let mut node = std::fs::OpenOptions::new();
+        let node = node.write(true).open(&switch);
+        let took = node.and_then(|mut f| f.write(letters));
+        took.map_err(|e| e.raw_os_error().unwrap_or(0))
+    };
+    let wrong = [&b"2"[..], b"3-", b"-x"].map(|l| (l, Err(22)));
+    let right = [&b"2-"[..], b"-2", b"11", b"00"].map(|l| (l, Ok(2)));
+    for (letters, expected) in wrong.into_iter().chain(right).filter(|_| asked) {
+        let took = say(letters);
+        if took != expected {
+            let letters = String::from_utf8_lossy(letters);
+            return Err(format!("pcm-weg {letters}: {took:?}, not {expected:?}"));
+        }
+    }
+    Ok(())
 }
 
 /// 1 s of 440 Hz, 48 kHz 16 bit stereo (`left_only`: the right channel silent; louder, as

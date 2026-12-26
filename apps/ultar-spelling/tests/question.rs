@@ -43,7 +43,7 @@ fn shown(ui: &mut Ui) -> String {
 
 fn answer(ui: &mut Ui, check: &Spelling, events: &[Event]) -> Option<Answer> {
     ui.layout();
-    let actions = events.iter().flat_map(|e| ui.handle(e.clone()).actions);
+    let actions = events.iter().flat_map(|e| ui.handle(*e).actions);
     let actions: Vec<_> = actions.collect();
     actions.iter().find_map(|a| check.answer(a))
 }

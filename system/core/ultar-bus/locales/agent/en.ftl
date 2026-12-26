@@ -13,11 +13,12 @@ agent.says_sources = {arg0}
 agent.says_checked_sources = {arg0}
     {arg1}
     {arg2} {arg3}
+agent.tells.now = It is {arg0}. Today is {arg1}, {arg2} {arg3} {arg4}.
 agent.tells.battery = Battery: {arg0}%
 agent.tells.battery_charging = Battery: {arg0}%, charging
 agent.tells.no_battery = This device has no battery.
-agent.tells.sound = Volume: {arg0}%
-agent.tells.sound_muted = Muted (volume {arg0}%)
+agent.tells.sound = Volume: {arg0}% · Output: {arg1}
+agent.tells.sound_muted = Muted (volume {arg0}%) · Output: {arg1}
 agent.tells.apps = Installed apps: {arg0}
 agent.tells.storage = Free space:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}
@@ -178,7 +179,10 @@ agent.manual = From the handbook, "{arg0}": {arg1}
 agent.manual_instead = From the handbook, "{arg0}": {arg1}
     {arg2}
 agent.undo.button = Undo
-agent.undo.done = Taken back: {arg0} of {arg1} changes.
+agent.undo.done = {arg1 ->
+    [one] Taken back: {arg0} of 1 change.
+   *[other] Taken back: {arg0} of {arg1} changes.
+}
 agent.undo.nothing = There is nothing the helper can take back.
 agent.screen.text = The screen shows this text:
     {arg0}{arg1}{arg2}{arg3}{arg4}{arg5}{arg6}{arg7}{arg8}

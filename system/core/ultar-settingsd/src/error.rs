@@ -77,7 +77,9 @@ pub const fn message_key_of(code: ErrorCode) -> &'static str {
         ErrorCode::Service(code::APPLY_FAILED) => "settingsd.error.apply_failed",
         ErrorCode::Service(code::STORE_FAILED) => "settingsd.error.store_failed",
         ErrorCode::Service(code::BAD_REQUEST) => "settingsd.error.bad_request",
-        ErrorCode::UnknownService | ErrorCode::ServiceGone => "settingsd.error.no_service",
+        ErrorCode::UnknownService | ErrorCode::ServiceGone | ErrorCode::ServiceDown => {
+            "settingsd.error.no_service"
+        }
         _ => "settingsd.error.bus",
     }
 }

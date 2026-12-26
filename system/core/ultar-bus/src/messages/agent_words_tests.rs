@@ -151,6 +151,7 @@ fn a_request_is_judged_by_its_answer() {
         outcome,
         area: Default::default(),
         detail: String::new(),
+        why: Default::default(),
     };
     let (done, failed) = (step(StepOutcome::Done), step(StepOutcome::Failed));
     let asked = step(StepOutcome::NotConfirmed);

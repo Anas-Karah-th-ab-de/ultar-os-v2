@@ -463,24 +463,47 @@ fn with_ellipsis(text: &str, shaped: &Shaped, style: &TextStyle) -> String {
     out
 }
 
-/// Cuts the wrapped `layout` of `text` to `most` lines of `max` pixels, the last one ending in
-/// an ellipsis.
+/// Where the end of a file's name begins that is kept when its middle is cut: its ending and the
+/// four letters before it, without an ending the last four letters.
+fn kept_end(text: &str, shaped: &Shaped) -> usize {
+    let name = text.trim_end_matches('\u{2069}');
+    let ending = name.rfind('.').filter(|at| name.len() - at <= 8);
+    let before = |at: usize| {
+        let mut starts = (0..at).rev();
+        starts.find(|i| shaped.cluster_start.get(*i).copied().unwrap_or(false))
+    };
+    let mut at = ending.unwrap_or(name.len());
+    for _ in 0..4 {
+        at = before(at).unwrap_or(at);
+    }
+    at
+}
+
+/// Cuts the wrapped `layout` of `text` to `most` lines of `max` pixels with an ellipsis: at the
+/// end of the last one, or before the bytes `kept..`, which stay.
 fn shorten(
     fonts: &Fonts,
     buffer: &mut Option<UnicodeBuffer>,
     (text, shaped, layout): (&str, &Shaped, &TextLayout),
     style: &TextStyle,
-    (most, max): (usize, f32),
+    (most, max, kept): (usize, f32, usize),
 ) -> TextLayout {
-    let end = layout.lines.get(most - 1).map_or(0, |line| line.bytes.end);
+    let last = layout.lines.get(most - 1).map_or(0..0, |l| l.bytes.clone());
+    let end = last.end.min(kept);
     let boundary =
         |cut: usize| cut == end || shaped.cluster_start.get(cut).copied().unwrap_or(false);
+    let rest = text.get(kept..).unwrap_or("");
+    // (what stays needs room on the last line: found from the widths, not by shaping each try)
+    let room = max - shaped.width(kept..text.len());
     let mut cut = end;
+    while cut > last.start && !rest.is_empty() && shaped.width(last.start..cut) > room {
+        cut -= 1;
+    }
     loop {
         while cut > 0 && !boundary(cut) {
             cut -= 1;
         }
-        let candidate = with_ellipsis(text.get(..cut).unwrap_or(""), shaped, style);
+        let candidate = with_ellipsis(text.get(..cut).unwrap_or(""), shaped, style) + rest;
         let (mut short, _) = build(fonts, buffer, &candidate, style, Some(max));
         if short.lines.len() <= most || cut == 0 {
             short.truncated = true;
@@ -500,7 +523,7 @@ pub(crate) fn layout_text(
     max_width: Option<f32>,
 ) -> TextLayout {
     let most = match style.overflow {
-        Overflow::Lines(n) => Some(usize::from(n.max(1))),
+        Overflow::Lines(n) | Overflow::Name(n) => Some(usize::from(n.max(1))),
         _ => None,
     };
     let wraps = style.overflow == Overflow::Wrap || most.is_some();
@@ -508,7 +531,16 @@ pub(crate) fn layout_text(
     match (max_width, most) {
         (Some(max), Some(most)) if layout.lines.len() > most => {
             let whole = (text, &shaped, &layout);
-            shorten(fonts, buffer, whole, style, (most, max))
+            let kept = match style.overflow {
+                Overflow::Name(_) => kept_end(text, &shaped),
+                _ => text.len(),
+            };
+            let short = shorten(fonts, buffer, whole, style, (most, max, kept));
+            if short.lines.len() <= most || kept == text.len() {
+                return short;
+            }
+            // (no room even for the end alone)
+            shorten(fonts, buffer, whole, style, (most, max, text.len()))
         }
         (Some(max), _)
             if style.overflow == Overflow::Ellipsis

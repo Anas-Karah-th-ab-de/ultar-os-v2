@@ -14,6 +14,9 @@
 //! `read` mask says that something changed for the process: a program opened or closed the node,
 //! or wrote sound.
 //!
+//! Which end of the card somebody chose (`/dev/ultar/pcm-weg`) comes with `UPCI_SND_STATE` too, numbered: a process
+//! that was restarted learns it again.
+//!
 //! Where the sound is (`PCM_POSITION` of the node, for the echo cancellation of a call): the process
 //! says after every turn where its card is (`UPCI_SND_POSITION`); the kernel adds its own queues
 //! and the time since then.
@@ -33,8 +36,9 @@ use alloc::collections::VecDeque;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use spin::Mutex;
+use ultar_hda::ways::{Chosen, Wish};
 use ultar_ringe::richtung::Dirs;
 use ultar_uac::who;
 
@@ -45,7 +49,8 @@ pub const UPCI_SND_ATTACH: u64 = 0x5550_430c;
 pub const UPCI_SND_FETCH: u64 = 0x5550_430d;
 /// Hand over recorded sound; argument `buffer | length << 48` (whole frames). Returns the length.
 pub const UPCI_SND_DELIVER: u64 = 0x5550_430e;
-/// Returns the directions programs hold ([`Dirs::bits`]: 1 plays, 2 records); the process runs them only then.
+/// Returns the directions programs hold ([`Dirs::bits`]: 1 plays, 2 records); the process runs them only then. From bit 4
+/// on which end of the card somebody chose ([`Chosen::bits`]).
 pub const UPCI_SND_STATE: u64 = 0x5550_430f;
 /// The card of this handle is gone (a USB sound card unplugged): its node goes.
 pub const UPCI_SND_DETACH: u64 = 0x5550_4316;
@@ -87,6 +92,15 @@ pub enum Refused {
     Busy,
 }
 
+/// Bytes that went through the bridge.
+#[derive(Default)]
+struct Moved {
+    played: AtomicU64,
+    recorded: AtomicU64,
+    /// Recorded and dropped.
+    lost: AtomicU64,
+}
+
 /// The card behind a driver process.
 struct Card {
     /// `bus << 8 | device << 3 | function`.
@@ -110,10 +124,9 @@ struct Card {
     /// Where the process said its card is, and when (`uptime_ns`; 0: never). Locked after `out`/`inn`.
     /// The third: what programs were told last (`ultar_ringe::lage`: never back).
     place: Mutex<(u64, Position, Position)>,
-    /// Bytes played and recorded through the bridge, recorded bytes dropped.
-    played: AtomicU64,
-    recorded: AtomicU64,
-    lost: AtomicU64,
+    moved: Moved,
+    /// Which end of it somebody chose ([`Chosen::bits`]).
+    chosen: AtomicU16,
 }
 
 impl Card {
@@ -268,6 +281,15 @@ pub fn position(i: usize) -> Option<Position> {
     Some(p)
 }
 
+/// Somebody chooses which end of card `i` plays and which one hears (`None`: as it is). `false`: no such card.
+pub fn choose(i: usize, out: Option<Wish>, inn: Option<Wish>) -> bool {
+    let Some(c) = card(i) else { return false };
+    let next = |bits| Some(Chosen::of_bits(bits).then(out, inn).bits());
+    let _ = c.chosen.fetch_update(Ordering::AcqRel, Ordering::Acquire, next);
+    c.nudge();
+    true
+}
+
 /// Whether recorded sound waits.
 pub fn readable(i: usize) -> bool {
     card(i).is_some_and(|c| c.inn.lock().len() >= 4)
@@ -325,9 +347,8 @@ fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
                 inn: Mutex::new(VecDeque::new()),
                 about: Mutex::new(String::new()),
                 place: Mutex::new((0, Position::default(), Position::default())),
-                played: AtomicU64::new(0),
-                recorded: AtomicU64::new(0),
-                lost: AtomicU64::new(0),
+                moved: Moved::default(),
+                chosen: AtomicU16::new(0),
             });
             *slot = Some(c.clone());
             Some(c)
@@ -411,7 +432,7 @@ fn fetch(c: &Card, arg: u64) -> i64 {
         place.1.written = place.1.written.saturating_sub(n as u64 / 4);
         return -EFAULT;
     }
-    c.played.fetch_add(n as u64, Ordering::Relaxed);
+    c.moved.played.fetch_add(n as u64, Ordering::Relaxed);
     // room in the queue: a writer that waited may go on
     proc::device_wake();
     n as i64
@@ -433,10 +454,10 @@ fn deliver(c: &Card, arg: u64) -> i64 {
     if over > 0 {
         // whole frames: IN_MAX and every delivery are multiples of 4
         q.drain(..over);
-        c.lost.fetch_add(over as u64, Ordering::Relaxed);
+        c.moved.lost.fetch_add(over as u64, Ordering::Relaxed);
     }
     drop(q);
-    c.recorded.fetch_add(len as u64, Ordering::Relaxed);
+    c.moved.recorded.fetch_add(len as u64, Ordering::Relaxed);
     proc::device_wake();
     len as i64
 }
@@ -502,7 +523,7 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
         _ => {
             let held = c.held().bits();
             c.told.store(held, Ordering::Release);
-            i64::from(held)
+            i64::from(held) | i64::from(c.chosen.load(Ordering::Acquire)) << 4
         }
     })
 }
@@ -534,9 +555,9 @@ pub fn text(out: &mut String) {
             out,
             "ton {} {state} abgespielt:{} aufgenommen:{} verworfen:{}",
             c.id,
-            c.played.load(Ordering::Relaxed),
-            c.recorded.load(Ordering::Relaxed),
-            c.lost.load(Ordering::Relaxed)
+            c.moved.played.load(Ordering::Relaxed),
+            c.moved.recorded.load(Ordering::Relaxed),
+            c.moved.lost.load(Ordering::Relaxed)
         );
     }
 }

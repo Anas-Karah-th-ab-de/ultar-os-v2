@@ -5,12 +5,47 @@
 //! with test keys of the same roles, installed through the launcher and started: the id
 //! fits its signer, the manifest passes, the payload is unpacked and holds the program the
 //! manifest names. What passes here installs on a device once the release server signed it.
+//! The catalogue's entry names the room the app takes then: the Store asks for it beforehand.
 
 mod common;
 
 use common::World;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use ultar_bus::messages::launcher::Role;
+
+/// The room the catalogue made by build-apps.sh names for `id` (it has placeholders still, so it
+/// is no TOML yet).
+fn room_named(catalogue: &str, id: &str) -> Option<u64> {
+    let of_app = |entry: &&str| entry.contains(&format!("\nid = \"{id}\"\n"));
+    let entry = catalogue.split("\n[[app]]").find(of_app)?;
+    let line = |l: &str| l.strip_prefix("size_installed = ")?.parse().ok();
+    entry.lines().find_map(line)
+}
+
+/// The bytes of all files below `dir`, and how many files, folders and links there are.
+fn held(dir: &Path) -> (u64, u64) {
+    let entries = std::fs::read_dir(dir).unwrap().flatten();
+    entries.fold((0, 1), |(bytes, count), entry| {
+        let meta = entry.path().symlink_metadata().unwrap();
+        let (more, inside) = match meta.is_dir() {
+            true => held(&entry.path()),
+            false => (meta.len(), 1),
+        };
+        (bytes + more, count + inside)
+    })
+}
+
+/// The catalogue names the room of `id`, unpacked in `dir`, in whole blocks of 4 KiB: at least its
+/// bytes, at most a block more for each thing in it.
+fn assert_room(catalogue: &str, id: &str, dir: &Path) {
+    let (bytes, things) = held(dir);
+    let room = room_named(catalogue, id)
+        .unwrap_or_else(|| panic!("{id}: the catalogue names no size_installed"));
+    assert!(
+        (bytes..=bytes + (things + 1) * 4096).contains(&room),
+        "{id}: the catalogue names {room} bytes, unpacked are {bytes} in {things} things"
+    );
+}
 
 #[test]
 #[ignore = "needs ULTAR_STORE_STAGING (tools/release/build-apps.sh)"]
@@ -23,6 +58,8 @@ fn every_staged_store_package_installs_and_starts() {
     let config = world.config_text(&["ids", "cell", "groups", "net"], None);
     let launcher = world.open(&config);
     let list = std::fs::read_to_string(staging.join("apps.tsv")).expect("apps.tsv");
+    let catalogue =
+        std::fs::read_to_string(staging.join("ultar-catalog.in.toml")).expect("the catalogue");
     let mut count = 0;
     for line in list.lines().filter(|l| !l.trim().is_empty()) {
         let fields: Vec<&str> = line.split('\t').collect();
@@ -61,6 +98,7 @@ fn every_staged_store_package_installs_and_starts() {
             world.path(&format!("programs/{id}/{rel}")).is_file(),
             "{stem}: {rel} was not unpacked"
         );
+        assert_room(&catalogue, id, &world.path(&format!("programs/{id}")));
         let started = launcher.start(id, Role::Ui, None);
         assert!(started.is_ok(), "{stem}: start: {started:?}");
         println!("STAGED {stem}: installed as {expected}, program {rel}, started");

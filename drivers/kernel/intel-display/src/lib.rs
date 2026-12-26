@@ -55,6 +55,7 @@ pub mod platform;
 pub mod power;
 pub mod readout;
 pub mod regs;
+pub mod replug;
 pub mod rest;
 pub mod tc;
 pub mod vblank;

@@ -136,13 +136,7 @@ impl Checkbox {
         Rect::new(rect.x, rect.y, rect.w, ROW.max(cx_min).min(rect.h))
     }
 
-    pub(crate) fn measure(
-        &self,
-        cx: &mut MeasureCx<'_>,
-        avail: f32,
-        error: Option<&Label>,
-        control: Size,
-    ) -> Size {
+    pub(crate) fn measure(&self, cx: &mut MeasureCx<'_>, avail: f32, control: Size) -> Size {
         if self.wide {
             let (label, sub) = self.text_heights(cx, self.text_width(avail, control.w));
             let pad = 2.0 * Space::S8.points();
@@ -150,14 +144,14 @@ impl Checkbox {
                 .max(control.h + pad)
                 .max(ROW)
                 .max(cx.mode.min_target());
-            return Size::new(avail, row + style::error_height(cx, error, avail));
+            return Size::new(avail, row);
         }
         let spec = style::CONTROL_TEXT.weight(Weight::Medium);
         let text = cx.text_size(&self.label, spec, None);
         let natural = BOX + 3.0 * GAP.points() + text.w;
         let width = natural.min(avail).max(BOX);
         let row = ROW.max(cx.mode.min_target());
-        Size::new(width, row + style::error_height(cx, error, width))
+        Size::new(width, row)
     }
 
     pub(crate) fn paint(

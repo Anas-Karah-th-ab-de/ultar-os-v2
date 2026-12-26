@@ -1,0 +1,18 @@
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+InstallerRepair	1	installer.step	button	الخطوة 1: اللغة (مكتمل)	0	-	1041	81.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	2	installer.step	button	الخطوة 2: تسهيلات الاستخدام (مكتمل)	0	-	1041	117.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	3	installer.step	button	الخطوة 3: لوحة المفاتيح (مكتمل)	0	-	1041	153.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	4	installer.step	button	الخطوة 4: الشبكة (مكتمل)	0	-	1041	189.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	5	installer.step	button	الخطوة 5: تجربة أو تثبيت (مكتمل)	0	-	1041	225.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	6	installer.step	button	الخطوة 6: نوع التثبيت (مكتمل)	0	-	1041	261.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	7	installer.step	button	الخطوة 7: العتاد والتعريفات (مكتمل)	0	-	1041	297.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	8	installer.step	button	الخطوة 8: المكوّنات (مكتمل)	0	-	1041	333.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	9	installer.step	button	الخطوة 9: إضافات (مكتمل)	0	-	1041	369.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerRepair	10	installer.disk.select	button	القرص: Samsung SSD 980 · 476 GB	0	-	505	125.78	251.31	32	27,31,39	1280	800	dark	ar	0	511
+InstallerRepair	11	installer.disk.mode	radio	إصلاح Ultar OSيُكتب النظام من جديد، وتبقى بياناتك وحساباتك وإعداداتك.وُجد Ultar OS 0.9.9 على هذا القرص	0	true	505	200.38	470	105.98	35,40,51	1280	800	dark	ar	0	511
+InstallerRepair	12	installer.disk.mode	radio	استخدام القرص كاملاًيُمحى كل ما على القرص، ومنه بياناتك على Ultar OS.	0	false	505	318.36	470	73.98	20,23,29	1280	800	dark	ar	0	511
+InstallerRepair	13	installer.disk.mode	radio	يدويالأقسام ونقاط الضمّ ونظام الملفات وقسم الإقلاع.	0	false	505	404.34	470	73.98	20,23,29	1280	800	dark	ar	0	511
+InstallerRepair	14	installer.repair.confirm	input	اكتب اسم القرص للتأكيد	0	-	62	418.7	380	30	27,31,39	1280	800	dark	ar	0	68
+InstallerRepair	15	installer.cancel	button	إلغاء التثبيت	0	-	884.77	752	107.23	32	20,23,29	1280	800	dark	ar	0	890.77
+InstallerRepair	16	installer.prev	button	السابق	0	-	108.39	752	71.7	32	27,31,39	1280	800	dark	ar	0	114.39
+InstallerRepair	17	installer.next	button	التالي	0	-	32	752	68.39	32	212,167,44	1280	800	dark	ar	0	38

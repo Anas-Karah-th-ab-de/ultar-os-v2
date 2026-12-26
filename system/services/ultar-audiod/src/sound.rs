@@ -7,7 +7,9 @@
 //! * `audio.mic`: the microphone as chunks of 20 ms at 16 kHz, while somebody leases it;
 //! * `audio.mic_state`: who records, for the mark in the shell.
 
+use crate::cards::Nodes;
 use crate::conn::Rights;
+use crate::ends::Follower;
 use crate::engine::{known_uid, Engine, Event, ListenerSpec, Members, Uid, NO_UID};
 use crate::service::AudioService;
 use std::collections::{BTreeMap, HashMap};
@@ -321,8 +323,8 @@ impl Sound {
         }
     }
 
-    /// Starts the engine thread.
-    pub fn start(&mut self, bus: &Bus<'_, AudioService>) {
+    /// Starts the engine thread; on a card of `nodes` it looks where that plays as well.
+    pub fn start(&mut self, bus: &Bus<'_, AudioService>, nodes: Option<Nodes>) {
         bus.retain(&self.mic);
         self.streams.tell(bus);
         let (Some(engine), Some(rx)) = (self.engine.take(), self.rx.take()) else {
@@ -334,11 +336,15 @@ impl Sound {
             bus.log(record.id_or_invalid("identity", identity));
         }
         let poster = bus.poster();
+        let follower = nodes.map(Follower::new);
         let (doors, tx) = (engine.doors(), self.tx.clone());
         let named = |name: &str| std::thread::Builder::new().name(name.into());
         let started = named("audiod-door")
             .spawn(move || door_loop(&doors, &tx))
-            .and_then(|_| named("audiod-engine").spawn(move || engine_loop(engine, &rx, &poster)));
+            .and_then(|_| {
+                let run = move || engine_loop(engine, &rx, &poster, follower);
+                named("audiod-engine").spawn(run)
+            });
         if started.is_err() {
             bus.log(Record::new(Level::Error, "audiod.engine_not_started"));
         }
@@ -516,7 +522,12 @@ fn door_loop(doors: &[UnixListener], tx: &Sender<Cmd>) {
     }
 }
 
-fn engine_loop(mut eng: Engine, rx: &Receiver<Cmd>, poster: &Poster<AudioService>) {
+fn engine_loop(
+    mut eng: Engine,
+    rx: &Receiver<Cmd>,
+    poster: &Poster<AudioService>,
+    mut follower: Option<Follower>,
+) {
     loop {
         let wait = if eng.idle() { IDLE } else { BUSY };
         match rx.recv_timeout(wait) {
@@ -528,6 +539,11 @@ fn engine_loop(mut eng: Engine, rx: &Receiver<Cmd>, poster: &Poster<AudioService
             apply(&mut eng, cmd);
         }
         eng.step(Instant::now());
+        // headphones plugged in while something plays: their volume must not wait for the next look
+        let follower = follower.as_mut().filter(|_| !eng.idle());
+        if follower.is_some_and(|f| f.moved(Instant::now())) {
+            poster.post(Box::new(|s: &mut AudioService, bus| s.look(bus)));
+        }
         for ev in eng.drain_events() {
             let posted = poster.post(Box::new(move |s: &mut AudioService, bus| {
                 s.sound_event(ev, bus)

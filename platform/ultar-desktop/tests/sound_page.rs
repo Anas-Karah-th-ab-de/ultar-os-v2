@@ -68,9 +68,9 @@ fn the_sound_page_shows_each_state_in_words() {
 fn the_outputs_go_by_their_names() {
     let mut h = Harness::new(Lang::De, ThemeKind::Dark);
     sound(&mut h);
-    let tv = DeviceName {
-        kind: DeviceKind::Hdmi,
-        ..DeviceName::called("LG TV")
+    let monitor = DeviceName {
+        kind: DeviceKind::DisplayPort,
+        ..DeviceName::called("VX3218")
     };
     let made = DeviceName {
         maker: "Logitech".into(),
@@ -83,7 +83,7 @@ fn the_outputs_go_by_their_names() {
     let speakers = DeviceName::from(DeviceKind::Speakers);
     let named = [
         ("hw0", speakers),
-        ("bild", tv),
+        ("bild", monitor),
         ("usb-1", made),
         ("usb-2", second),
     ];
@@ -95,7 +95,11 @@ fn the_outputs_go_by_their_names() {
     let tr = h.shell.tr.clone();
     h.shell.d.svc.outputs_said(outputs.to_vec(), &tr);
     h.apply(Outcome::surfaces());
-    for name in ["Lautsprecher", "HDMI: LG TV", "Logitech USB-Headset 2"] {
+    for name in [
+        "Lautsprecher",
+        "DisplayPort: VX3218",
+        "Logitech USB-Headset 2",
+    ] {
         assert!(says(&mut h, name), "{name}");
     }
     assert!(!says(&mut h, "usb-1"), "an id is nobody's name");

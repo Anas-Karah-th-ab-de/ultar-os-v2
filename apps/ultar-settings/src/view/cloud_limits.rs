@@ -1,12 +1,15 @@
 //! How much the person's own key of the cloud model was used and may be used (board
-//! *AssistantCloudLimits*, OFFEN-PLAN 5.8): the requests of today and the tokens of this month,
-//! each with the most allowed. The service counts and refuses beyond a limit
-//! (`ultar-llm-cloud` `usage.rs`); the bought helper key is counted apart, without a limit.
+//! *AssistantCloudLimits*, OFFEN-PLAN 5.8), a card of its own under the one of the key: the requests
+//! of today and the tokens of this month, each with the most allowed. The service counts and refuses
+//! beyond a limit (`ultar-llm-cloud` `usage.rs`); the bought helper key is counted apart, without a
+//! limit.
 
-use super::{k, Cx};
+use super::{k, section, Cx};
 use crate::action::Act;
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_i18n::numbers::format_uint;
+use ultar_ui::layout::Sizing;
+use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{InfoBar, Label, Row, Select, Text, Tone};
 
@@ -54,11 +57,11 @@ fn used(cx: &Cx<'_>, used: u64, most: u64) -> Label {
 fn limit(
     cx: &mut Cx<'_>,
     card: NodeId,
-    (title, sub): (&str, Label),
+    row: Row,
     (offered, now): (Vec<u64>, u64),
     act: Act,
 ) -> Result<(), UiError> {
-    let row = cx.ui.add(card, Row::new(k(title)).sublabel(sub))?;
+    let row = cx.ui.add(card, row)?;
     let lang = cx.tr.lang();
     let word = |n: &u64| match *n {
         0 => k("app.settings.cloud.limit.none"),
@@ -71,43 +74,44 @@ fn limit(
     Ok(())
 }
 
-/// The rows of the cloud-model card, while a key of the person's own is stored; the line for
-/// the bought helper key once it was used.
-pub(crate) fn rows(cx: &mut Cx<'_>, card: NodeId, cloud: &CloudState) -> Result<(), UiError> {
+/// Adds the card while there is something to count: a key of the person's own is stored, or the
+/// bought helper key was used. Above it stands whether a limit is reached.
+pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId, cloud: &CloudState) -> Result<(), UiError> {
     let (usage, most) = (cloud.usage, cloud.limits);
+    let helper = usage.month_helper_requests;
+    if !cloud.configured && helper == 0 {
+        return Ok(());
+    }
+    if let Some(until) = reached(cloud).filter(|_| cloud.configured) {
+        let bar = InfoBar::new(Tone::Warning, k("app.settings.cloud.limit.reached"));
+        cx.ui.add(content, bar.message(k(until)))?;
+    }
+    let title = k("app.settings.cloud.limit.title");
+    let (card, _) = section(cx.ui, content, Sizing::AUTO, title, None)?;
     if cloud.configured {
         let today = used(cx, usage.day_requests.into(), most.day_requests.into());
+        let row = Row::new(k("app.settings.cloud.limit.requests")).sublabel(today);
         let offered = choices(&REQUESTS, most.day_requests);
-        let offered: Vec<u64> = offered.into_iter().map(u64::from).collect();
-        let title = "app.settings.cloud.limit.requests";
+        let offered = offered.into_iter().map(u64::from).collect();
         let now = most.day_requests.into();
-        limit(cx, card, (title, today), (offered, now), Act::CloudRequests)?;
+        limit(cx, card, row, (offered, now), Act::CloudRequests)?;
         let tokens = usage
             .month_input_tokens
             .saturating_add(usage.month_output_tokens);
         let month = used(cx, tokens, most.month_tokens);
-        let offered = choices(&TOKENS, most.month_tokens);
-        let title = "app.settings.cloud.limit.tokens";
-        let now = most.month_tokens;
-        limit(cx, card, (title, month), (offered, now), Act::CloudTokens)?;
+        let row = Row::new(k("app.settings.cloud.limit.tokens")).sublabel(month);
+        let row = if helper == 0 { row.last() } else { row };
+        let offered = (choices(&TOKENS, most.month_tokens), most.month_tokens);
+        limit(cx, card, row, offered, Act::CloudTokens)?;
     }
-    if usage.month_helper_requests > 0 {
-        let row = cx
-            .ui
-            .add(card, Row::new(k("app.settings.cloud.limit.helper")))?;
-        let count = format_uint(usage.month_helper_requests.into(), cx.tr.lang());
-        cx.ui.add(row, Text::new(Label::data(&count)))?;
+    if helper > 0 {
+        let row = Row::new(k("app.settings.cloud.limit.helper")).last();
+        let row = cx.ui.add(card, row)?;
+        let count = Label::data(&format_uint(helper.into(), cx.tr.lang()));
+        let count = Text::new(count).color(ColorRole::TextMuted);
+        cx.ui.add(row, count)?;
     }
     Ok(())
-}
-
-/// Above the card: a limit is reached (nothing otherwise).
-pub(crate) fn notice(cx: &mut Cx<'_>, content: NodeId, cloud: &CloudState) -> Result<(), UiError> {
-    let Some(until) = reached(cloud).filter(|_| cloud.configured) else {
-        return Ok(());
-    };
-    let bar = InfoBar::new(Tone::Warning, k("app.settings.cloud.limit.reached"));
-    cx.ui.add(content, bar.message(k(until))).map(|_| ())
 }
 
 #[cfg(test)]

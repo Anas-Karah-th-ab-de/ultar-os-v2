@@ -5,7 +5,7 @@
 
 mod common;
 
-use common::{no_space_store, Scene};
+use common::{no_space_just_now, no_space_numbers, no_space_store, Scene};
 use ultar_store::action::{Command, StoreAction, StoreEvent};
 use ultar_store::error::{BackendError, StoreError};
 use ultar_store::state::{FreeEntry, OpState};
@@ -47,7 +47,39 @@ fn the_launchers_error_opens_the_surface_and_asks_what_can_be_freed() {
         }]
     );
     assert!(shows(&mut s, "Not enough space to install"));
+    assert!(s.store.free_items_late());
+    s.rebuild();
     assert!(shows(&mut s, "What can be freed"));
+}
+
+/// The launcher answers within a moment: until then no line stands there that would go again (a
+/// trash, sizes that are not known), and not "nothing can be freed" either.
+#[test]
+fn nothing_flashes_by_while_the_launcher_is_asked() {
+    for lang in [Lang::En, Lang::Ar, Lang::De] {
+        let mut s = Scene::new(no_space_just_now(), lang, common::dark(), common::WIDE);
+        let title = [
+            "Not enough space",
+            "لا توجد مساحة كافية",
+            "Nicht genug Platz",
+        ];
+        assert!(title.iter().any(|t| shows(&mut s, t)), "{lang:?}");
+        let ids = ["store.free.go", "store.free.item", "store.storage.open"];
+        assert!(!ids.iter().any(|id| bound(&s, id)), "{lang:?}");
+        // the answer: exactly its lines; the versions to go back to are not chosen by themselves
+        let line = |id: &str| FreeEntry {
+            id: id.into(),
+            size: Some(700),
+            selected: true,
+        };
+        let listed = vec![line("staging"), line("old-updates")];
+        let _ = s.answer(StoreEvent::FreeItems(listed, Some(900), Some(100)));
+        let chosen: Vec<bool> = s.store.free.entries.iter().map(|e| e.selected).collect();
+        assert_eq!(chosen, [true, false]);
+        assert!(ids[..2].iter().all(|id| bound(&s, id)), "{lang:?}");
+        // it is there: nothing stands in for it any more
+        assert!(!s.store.free_items_late());
+    }
 }
 
 #[test]
@@ -98,6 +130,30 @@ fn the_launchers_lines_replace_the_placeholders_in_every_language() {
         let _ = s.click(&StoreAction::FreeItem("old-updates".into()));
         let both = go(&["staging", "old-updates"]);
         assert_eq!(s.click(&StoreAction::FreeGo), [both]);
+    }
+}
+
+/// On a phone the answers and the names of the lines are read whole (before 26.12.2026: "Platz
+/// freigeben und f…", "Geladene Paketdateie…").
+#[test]
+fn on_a_phone_every_answer_and_every_line_is_read_whole() {
+    let nothing = || {
+        let mut s = no_space_just_now();
+        let _ = s.event(StoreEvent::FreeItems(Vec::new(), Some(900), Some(100)));
+        s
+    };
+    for lang in [Lang::En, Lang::Ar, Lang::De] {
+        for store in [no_space_store(), no_space_numbers(), nothing()] {
+            let mut s = Scene::new(store, lang, common::dark(), common::COMPACT);
+            let (_, drawn) = ultar_ui::audit::record(|| s.render());
+            // (above it the strip of the areas goes on beyond the window)
+            let title = drawn.texts.iter().position(|t| t.text.contains("Media"));
+            let title =
+                title.or_else(|| drawn.texts.iter().position(|t| t.text.contains("الوسائط")));
+            let below = drawn.texts.iter().skip(title.expect("the title"));
+            let cut: Vec<&str> = below.filter(|t| t.truncated).map(|t| &*t.text).collect();
+            assert_eq!(cut, [""; 0], "{lang:?}");
+        }
     }
 }
 

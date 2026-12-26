@@ -907,6 +907,11 @@ identity  = "app.camera"
 call      = ["ocr.read", "camera.prepare", "launcher.start", "launcher.resolve", "audio.prepare_mic"]
 
 [[rule]]
+# apps/ultar-codewerk/ultar-app.toml
+identity  = "app.codewerk"
+register  = ["codewerk"]
+
+[[rule]]
 # apps/ultar-disks/ultar-app.toml
 identity  = "app.disks"
 subscribe = ["volumes.state"]
@@ -952,11 +957,6 @@ pass_fd   = ["shell.wallpaper", "print.print"]
 identity  = "app.km-code-craft.appbuilder"
 register  = ["appbuilder"]
 call      = ["launcher.install_made"]
-
-[[rule]]
-# apps/ultar-codewerk/ultar-app.toml
-identity  = "app.km-code-craft.codewerk"
-register  = ["codewerk"]
 
 [[rule]]
 # apps/ultar-manual/ultar-app.toml
@@ -1054,10 +1054,10 @@ pass_fd   = ["launcher.file_offer", "print.print"]
 identity  = "app.store"
 register  = ["store"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress", "volumes.state"]
-call      = ["launcher.list", "launcher.start", "shell.sign", "launcher.install", "launcher.install_cancel",
-             "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.cache_items",
-             "launcher.cache_free", "launcher.history", "launcher.rollback", "launcher.store", "settings.get",
-             "foreign.runtime_state", "foreign.runtime_update"]
+call      = ["launcher.list", "launcher.about", "launcher.start", "shell.sign", "launcher.install",
+             "launcher.install_cancel", "launcher.uninstall", "launcher.free_items", "launcher.free",
+             "launcher.cache_items", "launcher.cache_free", "launcher.history", "launcher.rollback",
+             "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 
 [[rule]]
 # apps/ultar-tasks/ultar-app.toml

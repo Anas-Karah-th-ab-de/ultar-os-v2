@@ -5,8 +5,9 @@
 //! [pcm]
 //! spielt=ja
 //! nimmt_auf=ja
-//! ausgang=lautsprecher
-//! eingang=mikrofon
+//! ausgang=kopfhoerer
+//! eingang=mikrofon-buchse
+//! ausgang-leer=ja
 //! [pcm-bild]
 //! spielt=ja
 //! nimmt_auf=nein
@@ -21,6 +22,8 @@
 //! name=USB Headset
 //! serie=0123
 //! ```
+//!
+//! What the built-in card says of its ends: `ultar_hda::ways::Ways::about` (`ausgang-leer=ja`: nobody hears it).
 //!
 //! Only who holds the right [`Rights::SOUND`] reads it: a serial number tells one computer from every other. What a
 //! device or a monitor says of itself is a stranger's text; here nothing in it ends a line (`ultar_uac::who`).

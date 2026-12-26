@@ -12,6 +12,7 @@
 //! * [`AlsaDevice`]: the ALSA streams of a Linux card ([`ultar_hal_linux::sound::pcm`]); the
 //!   engine takes every card through the same trait ([`Device`]).
 
+use crate::cards::DISPLAY_NODE;
 use std::fs::{File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -71,7 +72,8 @@ pub trait Device: Send {
     fn committed(&self) -> u64 {
         0
     }
-    /// Nobody has played anything for a while: the output stops until the next write.
+    /// Nobody has played anything for a while: the output stops until the next write. (A monitor's
+    /// goes on in silence, [`NodeDevice`].)
     fn rest(&mut self) {}
     /// The output is stopped, or never ran yet.
     fn resting(&self) -> bool {
@@ -142,6 +144,9 @@ fn read_frames(file: &mut File, carry: &mut Vec<u8>, out: &mut [i16]) -> io::Res
 
 /// The kernel's node of a card. Its two directions are opened apart: the output with the first
 /// sound, the microphone while somebody hears it.
+///
+/// A monitor's output stays open from then on and plays silence: screens are silent for a moment
+/// when a stream starts, and would swallow the short sound of a message.
 pub struct NodeDevice {
     path: PathBuf,
     play: Option<File>,
@@ -165,6 +170,12 @@ impl NodeDevice {
             mic: None,
             rcarry: Vec::new(),
         })
+    }
+
+    /// The name of its node.
+    fn name(&self) -> &str {
+        let name = self.path.file_name().and_then(|n| n.to_str());
+        name.unwrap_or_default()
     }
 }
 
@@ -246,10 +257,10 @@ impl Device for NodeDevice {
     }
 
     fn committed(&self) -> u64 {
-        let name = self.path.file_name().and_then(|n| n.to_str());
-        match name {
-            Some(n) if n.starts_with("pcm-usb") => USB_PACKETS,
-            _ => 0,
+        if self.name().starts_with("pcm-usb") {
+            USB_PACKETS
+        } else {
+            0
         }
     }
 
@@ -266,7 +277,9 @@ impl Device for NodeDevice {
     }
 
     fn rest(&mut self) {
-        self.play = None;
+        if self.name() != DISPLAY_NODE {
+            self.play = None;
+        }
     }
 
     fn resting(&self) -> bool {
@@ -506,6 +519,28 @@ mod tests {
         assert_eq!(dev.read(&mut buf).unwrap(), 4);
         assert_eq!(&buf[..4], &[30, 40, 50, 60]);
         assert_eq!(dev.read(&mut buf).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_card_that_rests_is_closed_a_monitor_goes_on() {
+        let d = std::env::temp_dir().join(format!("audiod-rest-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for (node, goes_on) in [("pcm", false), ("pcm-usb0", false), ("pcm-bild", true)] {
+            let path = d.join(node);
+            std::fs::write(&path, b"").unwrap();
+            let mut card = NodeDevice::open(&path).unwrap();
+            assert!(card.resting(), "{node}: nothing played yet");
+            assert_eq!(card.write(&[1, 1]).unwrap(), 2);
+            card.rest();
+            assert_eq!(card.resting(), !goes_on, "{node}");
+            // the next sound goes through what is open: here a file nobody else sees any more
+            std::fs::remove_file(&path).unwrap();
+            std::fs::write(&path, b"").unwrap();
+            assert_eq!(card.write(&[2, 2]).unwrap(), 2);
+            assert_eq!(std::fs::read(&path).unwrap().is_empty(), goes_on, "{node}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 

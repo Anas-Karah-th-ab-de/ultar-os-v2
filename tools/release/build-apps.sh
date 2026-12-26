@@ -7,7 +7,9 @@
 #   <out>/<id>-<version>.cdx.json        what is in it: SBOM of this one package (tools/ci/paket_sbom.py, OFFEN-PLAN 7.34 e);
 #                                        the licence texts of what is linked into it travel in the payload (lizenzen/)
 #   <out>/apps.tsv                       id, version, key role, file stem
-#   <out>/ultar-catalog.in.toml          the catalogue with @SIZE:/@SHA256: placeholders
+#   <out>/ultar-catalog.in.toml          the catalogue with @SIZE:/@SHA256: placeholders; every entry names what its app
+#                                        takes once it is unpacked (size_installed, ausgepackt.py): the Store asks for
+#                                        that much room before it loads anything
 # Signing happens only on the release server (tools/release/vps/publish-store.sh through the
 # signing service); no key is ever on the build machine.
 # Runs on a builder (B2): `bash tools/release/build-apps.sh [out-dir] [app ...]` from the repo root.
@@ -113,8 +115,11 @@ PY
   tar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C "$P" -cf - . | gzip -9n >"$OUT/$stem.payload.tar.gz"
   entry="tools/release/catalog/$id.toml"
   [ -f "$entry" ] || fail "no catalogue entry $entry"
-  { echo; sed -e "s/@VERSION@/$ver/" -e "s/@PACKAGE@/$stem.uap/" \
-      -e "s/@SIZE@/@SIZE:$stem.uap@/" -e "s/@SHA256@/@SHA256:$stem.uap@/" "$entry"; } >>"$OUT/ultar-catalog.in.toml"
+  room=$(python3 -I tools/release/ausgepackt.py "$OUT/$stem.payload.tar.gz") || fail "$id: how much it takes unpacked"
+  { echo; sed -e "s/@VERSION@/$ver/" -e "s/@PACKAGE@/$stem.uap/" -e "s/^size_download *=.*/&\nsize_installed = $room/" \
+      -e "s/@SIZE@/@SIZE:$stem.uap@/" -e "s/@SHA256@/@SHA256:$stem.uap@/" "$entry"; } >"$W/entry"
+  [ "$(grep -c '^size_installed = ' "$W/entry")" = 1 ] || fail "$entry: exactly one size_download and no size_installed"
+  cat "$W/entry" >>"$OUT/ultar-catalog.in.toml"
   printf '%s\t%s\t%s\t%s\n' "$id" "$ver" "$role" "$stem" >>"$OUT/apps.tsv"
   echo "BUILD-APPS: $stem ($role) $(stat -c %s "$OUT/$stem.payload.tar.gz") bytes"
 done < "$LIST"

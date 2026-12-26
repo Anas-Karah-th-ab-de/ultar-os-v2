@@ -76,7 +76,9 @@ fn header(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError
 
 /// The two cards: the next appointment and the device (processor, memory, battery).
 fn cards(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError> {
-    let row = b.flex(parent, Flex::row().gap(Space::S8), Sizing::AUTO)?;
+    // (boards: both cards are as high as the higher one)
+    let row = Flex::row().gap(Space::S8).cross(CrossAlign::Stretch);
+    let row = b.flex(parent, row, Sizing::AUTO)?;
     let inner = Flex::column()
         .padding(Padding::all(Space::S12))
         .gap(Space::S4);

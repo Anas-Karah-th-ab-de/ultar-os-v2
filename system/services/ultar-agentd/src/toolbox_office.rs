@@ -57,6 +57,11 @@ pub fn refused(call: &ToolCall) -> Option<&'static str> {
         Some("args must be one JSON object, e.g. {\"find\":\"old\",\"replace\":\"new\"}")
     } else if !office::place_ok(call.arg("place")) {
         Some(NO_PLACE)
+    } else if call.arg("tool") == "docx_replace_text" {
+        let args: serde_json::Value = serde_json::from_str(&args_of(call)).unwrap_or_default();
+        args["find"]
+            .as_str()
+            .and_then(crate::toolbox_docs::no_words)
     } else {
         None
     }
@@ -272,6 +277,9 @@ mod tests {
                 "{args}"
             );
         }
+        // (every blank of a letter was replaced by the sentence to add)
+        let blank = "{\"find\":\" \",\"replace\":\"a\"}";
+        assert!(refused(&call("docx_replace_text", place, blank)).is_some());
         for bad in ["/home/amal/a.docx", "a.docx", "file:///etc/passwd"] {
             assert_eq!(
                 refused(&call("docx_get_text", bad, "{}")),

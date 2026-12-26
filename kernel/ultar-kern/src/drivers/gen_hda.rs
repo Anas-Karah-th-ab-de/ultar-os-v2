@@ -1,8 +1,9 @@
 //! Ultar-Kern – Treiber „gen-hda“ (Treiber-Werkstatt).
 //! Gerät: Intel High Definition Audio (Klasse 04.03) · Norm: „High Definition Audio Specification 1.0a“ (Intel, offen):
 //! Abschnitt 3 (Register), 4.4 (CORB/RIRB), 4.5 (Ströme, Pufferliste), 7 (Codec-Verben und -Parameter).
-//! Umfang: Controller zurücksetzen, Codecs über CORB/RIRB befragen, Ausgabeweg Pin ← … ← DAC finden und einschalten,
-//! ein Ausgabestrom 48 kHz / 16 Bit / Stereo im Abfragebetrieb. Schnittstelle: `spiele()`, `ton()`.
+//! Umfang: Controller zurücksetzen, Codecs über CORB/RIRB befragen, ihre Wege zwischen Pins und Wandlern einschalten
+//! (`gen_hda/wege.rs`: Lautsprecher und Mikrofon, dazu die Buchsen), ein Ausgabestrom 48 kHz / 16 Bit / Stereo im
+//! Abfragebetrieb. Schnittstelle: `spiele()`, `ton()`.
 //! Dazu laufende Ströme für Programme (`/dev/ultar/pcm`, svcdev/pcm.rs): Ausgabe und Eingabe
 //! (Mikrofon oder Line-In) als Ringe, siehe `gen_hda/strom.rs`.
 //! Auftrag: werkstatt/auftraege/hda.md · Status: ausgeschrieben, in QEMU (ich9-intel-hda + hda-duplex) geprüft.
@@ -14,7 +15,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use spin::Mutex;
-use ultar_hda::pins;
+use ultar_hda::ways::Ways;
 use ultar_ringe::richtung::Dirs;
 
 mod befehle;
@@ -22,8 +23,10 @@ pub mod bild;
 pub mod irq;
 mod neustart;
 mod strom;
+mod wege;
 pub use neustart::{mute, watch};
 pub use strom::Position;
+pub use wege::{about, choose};
 use befehle::{befehlsringe, Befehlsringe};
 use strom::Ring;
 
@@ -38,7 +41,6 @@ const INTCTL: u64 = 0x20;
 /// Abspielpuffer: 64 Seiten = 256 KB ≈ 1,36 s bei 48 kHz/16 Bit/Stereo
 const BUF_SEITEN: usize = 64;
 const RATE: u64 = 48_000;
-const STROM: u8 = 1;
 /// 48 kHz, 16 Bit, 2 Kanäle (Abschnitt 3.7.1)
 const FORMAT: u16 = 0x0011;
 
@@ -46,22 +48,21 @@ struct Hda {
     m: u64,
     ringe: Befehlsringe,
     codec: u8,
-    dac: u8,
-    pin: u8,
+    /// The ways through that codec (`None`: not found yet).
+    ways: Option<Ways>,
     name: String,
-    /// What is behind the two pins (`ultar_hda::pins`).
-    wo: (&'static str, &'static str),
     /// Output ring for programs (first pages of `buf`, same buffer list).
     out: Ring,
-    /// Input ring and its ADC, if the codec has a way in.
+    /// Input ring, if the controller has one.
     inn: Option<Ring>,
-    adc: Option<u8>,
     /// A program holds `/dev/ultar/pcm`.
     offen: Dirs,
     neu: neustart::Neuanfang,
-    /// The codec of the display beside this controller, once it was looked for.
+    /// The codec of the display beside this controller, once it was found.
     bild: Option<bild::Bild>,
-    looked: bool,
+    /// For which clock and which sound of a monitor it was looked for last (`ton::clock`, `ton::sink`); zeros: for none, or
+    /// it fell silent since.
+    looked: (u32, u64),
 }
 
 static HDA: Mutex<Option<Hda>> = Mutex::new(None);
@@ -108,99 +109,6 @@ fn wait(mut f: impl FnMut() -> bool, ms: u64) -> bool {
 }
 
 impl Hda {
-    /// Weg von `nid` bis zu einem DAC suchen (Tiefensuche), unterwegs die Eingänge passend wählen
-    fn suche(&mut self, nid: u8, tiefe: u8, weg: &mut Vec<u8>) -> bool {
-        let typ = (self.param(nid, 0x09).unwrap_or(0xf0_0000) >> 20) & 0xf;
-        weg.push(nid);
-        if typ == 0 {
-            return true;
-        }
-        if tiefe > 0 && typ != 1 {
-            let c = self.verbindungen(nid);
-            for (i, &n) in c.iter().enumerate() {
-                if self.suche(n, tiefe - 1, weg) {
-                    if c.len() > 1 && typ != 2 {
-                        let _ = self.cmd(nid, 0x7_0100 | i as u32);
-                    }
-                    return true;
-                }
-            }
-        }
-        weg.pop();
-        false
-    }
-    /// Knoten einschalten und Verstärker auf 0 dB, nicht stumm
-    fn laut(&mut self, nid: u8, afg: u8) {
-        let _ = self.cmd(nid, 0x7_0500);
-        let caps = self.param(nid, 0x09).unwrap_or(0);
-        let typ = (caps >> 20) & 0xf;
-        let eigen = caps & (1 << 3) != 0;
-        if caps & (1 << 2) != 0 {
-            let a = self.param(if eigen { nid } else { afg }, 0x12).unwrap_or(0);
-            let _ = self.cmd(nid, 0x3_0000 | 0xb000 | (a & 0x7f));
-        }
-        if caps & (1 << 1) != 0 && (typ == 2 || typ == 3) {
-            let a = self.param(if eigen { nid } else { afg }, 0x0d).unwrap_or(0);
-            let n = self.verbindungen(nid).len().clamp(1, 16) as u32;
-            for i in 0..n {
-                let _ = self.cmd(nid, 0x3_0000 | 0x7000 | i << 8 | (a & 0x7f));
-            }
-        }
-    }
-    /// Ausgabeweg in diesem Codec suchen und einschalten: (Pin, DAC)
-    fn weg_einrichten(&mut self) -> Result<(u8, u8, u32)> {
-        let kennung = self.param(0, 0x00)?;
-        let gruppen = self.param(0, 0x04)?;
-        for fg in (gruppen >> 16) as u8..((gruppen >> 16) as u8).saturating_add(gruppen as u8) {
-            if self.param(fg, 0x05)? & 0xff != 1 {
-                continue;
-            }
-            let _ = self.cmd(fg, 0x7_0500);
-            crate::arch::sleep_us(10_000);
-            let knoten = self.param(fg, 0x04)?;
-            let (start, anzahl) = ((knoten >> 16) as u8, knoten as u8);
-            // Ausgänge nach Vorrang: Lautsprecher, Kopfhörer, Line-Out, dann jeder ausgabefähige Pin
-            let mut pins: Vec<(u8, u8)> = Vec::new();
-            for nid in start..start.saturating_add(anzahl) {
-                if (self.param(nid, 0x09).unwrap_or(0) >> 20) & 0xf != 4 || self.param(nid, 0x0c).unwrap_or(0) & (1 << 4) == 0 {
-                    continue;
-                }
-                let cfg = self.cmd(nid, 0xF_1C00).unwrap_or(0);
-                if cfg >> 30 == 1 {
-                    continue; // nicht bestückt
-                }
-                let rang = match (cfg >> 20) & 0xf {
-                    1 => 0,
-                    2 => 1,
-                    0 => 2,
-                    _ => 3,
-                };
-                pins.push((rang, nid));
-            }
-            pins.sort();
-            for (_, pin) in pins {
-                let mut weg = Vec::new();
-                if !self.suche(pin, 5, &mut weg) {
-                    continue;
-                }
-                // `suche` found a way: it ends at the converter (none: this pin is skipped)
-                let Some(&dac) = weg.last() else { continue };
-                for &n in &weg {
-                    self.laut(n, fg);
-                }
-                // Pin: Ausgang an (Kopfhörerverstärker mit), EAPD falls vorhanden
-                let _ = self.cmd(pin, 0x7_0700 | 0xc0);
-                if self.param(pin, 0x0c).unwrap_or(0) & (1 << 16) != 0 {
-                    let _ = self.cmd(pin, 0x7_0c00 | 0x02);
-                }
-                let _ = self.cmd(dac, 0x2_0000 | FORMAT as u32);
-                let _ = self.cmd(dac, 0x7_0600 | (STROM as u32) << 4);
-                return Ok((pin, dac, kennung));
-            }
-        }
-        Err("kein Ausgabeweg (Pin ← DAC) gefunden".into())
-    }
-
     /// Abtastwerte (16 Bit, Stereo verschachtelt) abspielen; wartet bis zum Ende. Liefert gespielte Bytes.
     fn spiele(&mut self, werte: &[i16]) -> Result<usize> {
         if self.offen.any() {
@@ -233,10 +141,9 @@ impl Hda {
         w32(sd + 0x08, bytes as u32);
         w16(sd + 0x0c, 1);
         w16(sd + 0x12, FORMAT);
-        w8(sd + 2, STROM << 4);
+        w8(sd + 2, strom::TAG_OUT << 4);
         w8(sd + 3, 0x1c);
-        let _ = self.cmd(self.dac, 0x2_0000 | FORMAT as u32);
-        let _ = self.cmd(self.dac, 0x7_0600 | (STROM as u32) << 4);
+        self.carry();
         w8(sd, 2);
         let dauer = bytes as u64 * 1000 / (RATE * 4);
         let fertig = wait(|| r8(sd + 3) & 0x04 != 0, dauer + 1500);
@@ -296,7 +203,7 @@ impl Driver for Drv {
             None
         };
         let out = Ring::new(sd, bdl, buf);
-        let h = Hda { m, ringe, codec: 0, dac: 0, pin: 0, name: String::new(), wo: ("", ""), out, inn, adc: None, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: false };
+        let h = Hda { m, ringe, codec: 0, ways: None, name: String::new(), out, inn, offen: Dirs::NONE, neu: neustart::Neuanfang::new(d), bild: None, looked: (0, 0) };
         h.codec_suchen(codecs, iss, oss)
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -340,43 +247,21 @@ impl Driver for Drv {
 impl Hda {
     /// Den ersten Codec mit Ausgabeweg (und, wenn vorhanden, Eingang) einrichten und eintragen.
     fn codec_suchen(mut self, codecs: u16, iss: u16, oss: u16) -> Result<()> {
-        let mut fehler = String::from("kein Codec mit Ausgabe");
-        for c in 0..15u8 {
-            if codecs & (1 << c) == 0 {
-                continue;
-            }
+        for c in (0..15u8).filter(|c| codecs & 1 << c != 0) {
             self.codec = c;
-            match self.weg_einrichten() {
-                Ok((pin, dac, kennung)) => {
-                    self.pin = pin;
-                    self.dac = dac;
-                    self.wo.0 = pins::out_word(self.cmd(pin, 0xF_1C00).unwrap_or(u32::MAX));
-                    self.name = format!("Codec {c} {:04x}:{:04x}", kennung >> 16, kennung & 0xffff);
-                    crate::kprintln!("[hda] {}: Ausgang Pin {pin} ← DAC {dac}, 48 kHz 16 Bit Stereo ({iss} Ein-/{oss} Ausgabeströme)", self.name);
-                    if self.inn.is_some() {
-                        match self.afg().and_then(|fg| self.ein_einrichten(fg)) {
-                            Some((adc, ein)) => {
-                                self.adc = Some(adc);
-                                self.wo.1 = pins::in_word(self.cmd(ein, 0xF_1C00).unwrap_or(u32::MAX));
-                                crate::kprintln!("[hda] {}: Eingang Pin {ein} → ADC {adc}", self.name);
-                            }
-                            None => crate::kprintln!("[hda] {}: kein Eingang (Mikrofon/Line-In) gefunden", self.name),
-                        }
-                    }
-                    *HDA.lock() = Some(self);
-                    return Ok(());
-                }
-                Err(e) => fehler = e,
+            let Some(ways) = self.find_ways() else { continue };
+            let name = format!("Codec {c} {:04x}:{:04x}", ways.id >> 16, ways.id & 0xffff);
+            let (pin, dac) = (ways.out.pin(), ways.dac);
+            crate::kprintln!("[hda] {name}: Ausgang Pin {pin} ← DAC {dac}, 48 kHz 16 Bit Stereo ({iss} Ein-/{oss} Ausgabeströme)");
+            match (&ways.inn, ways.adc) {
+                (Some(side), Some(adc)) => crate::kprintln!("[hda] {name}: Eingang Pin {} → ADC {adc}", side.pin()),
+                _ => crate::kprintln!("[hda] {name}: kein Eingang (Mikrofon/Line-In) gefunden"),
             }
+            self.name = name;
+            *HDA.lock() = Some(self);
+            return Ok(());
         }
-        Err(fehler)
-    }
-
-    /// The audio function group of the codec.
-    fn afg(&mut self) -> Option<u8> {
-        let gruppen = self.param(0, 0x04).ok()?;
-        let erste = (gruppen >> 16) as u8;
-        (erste..erste.saturating_add(gruppen as u8)).find(|&fg| self.param(fg, 0x05).is_ok_and(|t| t & 0xff == 1))
+        Err("kein Codec mit Ausgabeweg (Pin ← DAC)".into())
     }
 }
 
@@ -472,17 +357,12 @@ pub fn pcm_present() -> bool {
     HDA.lock().is_some() || super::gen_ac97::pcm_present()
 }
 
-/// The card for `/proc/ultar/ton`: whether it records, what is behind its pins (`None`: no card).
-pub fn about() -> Option<(bool, String)> {
-    let hda = HDA.lock().as_ref().map(|h| (h.adc.is_some(), format!("ausgang={}\neingang={}\n", h.wo.0, h.wo.1)));
-    hda.or_else(|| super::gen_ac97::pcm_present().then(|| (true, String::new())))
-}
-
 /// Beschreibung der Tonausgabe (für `ton` ohne Angaben und die Geräteliste)
 pub fn info() -> Option<String> {
     HDA.lock()
         .as_ref()
-        .map(|h| format!("{} · Pin {} ← DAC {} · 48 kHz 16 Bit Stereo", h.name, h.pin, h.dac))
+        .and_then(|h| h.ways.as_ref().map(|w| (&h.name, w)))
+        .map(|(name, w)| format!("{name} · Pin {} ← DAC {} · 48 kHz 16 Bit Stereo", w.out.pin(), w.dac))
         .or_else(super::gen_ac97::info)
 }
 

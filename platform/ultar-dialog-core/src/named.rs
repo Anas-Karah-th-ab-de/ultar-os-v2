@@ -4,6 +4,7 @@
 //! ("ui_theme" and "every 5m" stood in the dialog, G1, 25.12.2026).
 
 use crate::shown::{cut, on_drives, shown, words, Drives, Say};
+use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::agent_flows::FlowTrigger;
 use ultar_bus::messages::settings::{ACTION_RESET, ACTION_SET};
 use ultar_bus::messages::sysdialog::ActionSubject;
@@ -16,6 +17,20 @@ const SETTING: &str = "setting_set";
 const FLOW: &str = "flow_save";
 /// Tools whose one argument switches something on or off.
 const SWITCHES: [&str; 4] = ["wifi", "bluetooth", "airplane", "mute"];
+/// The tools whose steps are told in the words of their question, with the arguments the detail of
+/// a step has, in its order (`ultar-agentd`: `plain::used_on`). What the others were used on is a
+/// name or the person's own words already.
+pub const TOLD: [(&str, &[&str]); 7] = [
+    (SETTING, &["key", "value"]),
+    ("wifi", &["on"]),
+    ("bluetooth", &["on"]),
+    ("airplane", &["on"]),
+    ("mute", &["on"]),
+    ("media", &["button"]),
+    ("set_volume", &["percent"]),
+];
+/// What stands between two values in the detail of a step.
+const BETWEEN: &str = " · ";
 
 fn arg<'a>(subject: &'a ActionSubject, name: &str) -> Option<&'a str> {
     let found = subject.args.iter().find(|(n, _)| n == name);
@@ -33,20 +48,21 @@ pub(crate) fn named(subject: &ActionSubject, drives: Drives<'_>, say: Say<'_>) -
     match subject.tool.as_str() {
         SETTING | ACTION_SET | ACTION_RESET => setting(subject, say),
         FLOW => flow(subject, drives, say),
-        "media" => {
-            let key = format!("agent.change.media_{}", arg(subject, "button")?);
-            known(&key, say).map(|_| Text::key(&key))
-        }
-        tool if SWITCHES.contains(&tool) => {
-            let on = if on_of(arg(subject, "on")?)? {
-                "on"
-            } else {
-                "off"
-            };
-            Some(Text::key(&format!("agent.change.{tool}_{on}")))
-        }
-        _ => None,
+        _ => switched(subject, say),
     }
+}
+
+/// The words for a switch and for a button of the playback.
+fn switched(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
+    let tool = subject.tool.as_str();
+    let what = match tool {
+        "media" => arg(subject, "button")?,
+        _ if !SWITCHES.contains(&tool) => return None,
+        _ if on_of(arg(subject, "on")?)? => "on",
+        _ => "off",
+    };
+    let key = format!("agent.change.{tool}_{what}");
+    known(&key, say).map(|_| Text::key(&key))
 }
 
 fn on_of(value: &str) -> Option<bool> {
@@ -115,6 +131,40 @@ fn setting(subject: &ActionSubject, say: Say<'_>) -> Option<Text> {
     };
     let args = [Some(place), gets].into_iter().flatten().collect();
     Some(words(&subject.tool, args))
+}
+
+/// What a step of the helper did, in the words of the question for it: `Aussehen › Farbwelt auf
+/// „Hell“ stellen`, not `appearance.theme · light`. `None`: there are none, its detail says it.
+/// `panel`: the panel a setting stands in, where the caller knows it.
+pub fn told(step: &Step, panel: &dyn Fn(&str) -> Option<String>, say: Say<'_>) -> Option<String> {
+    let (tool, names) = TOLD.iter().find(|(tool, _)| *tool == step.tool)?;
+    let values: Vec<&str> = step.detail.splitn(names.len(), BETWEEN).collect();
+    if values.len() != names.len() || values.contains(&"") {
+        return None;
+    }
+    let mut args: Vec<(&str, &str)> = names.iter().copied().zip(values).collect();
+    let mut stands = None;
+    if let [(_, key), (name, value)] = args.as_mut_slice() {
+        let (stem, _) = stem_of(key, say)?;
+        let choice = known(&format!("settings.{stem}.choice.{value}"), say);
+        if on_of(value).is_some() && choice.is_none() {
+            *name = "on";
+        }
+        stands = panel(key);
+    }
+    args.extend(stands.as_deref().map(|panel| ("panel", panel)));
+    let subject = ActionSubject::new(tool, &args);
+    let text = match *tool {
+        SETTING => setting(&subject, say)?,
+        "set_volume" => subject.text(),
+        _ => switched(&subject, say)?,
+    };
+    known_text(&text, say)
+}
+
+/// `text` in the person's language, when the catalogue has it.
+fn known_text(text: &Text, say: Say<'_>) -> Option<String> {
+    known(&text.key, say).map(|_| say(text))
 }
 
 /// When a flow runs, in words.

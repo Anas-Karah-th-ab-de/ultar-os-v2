@@ -24,8 +24,8 @@ static MODE: AtomicU8 = AtomicU8::new(1);
 static ARMED: AtomicBool = AtomicBool::new(false);
 /// The word found in the file at start (0 = no file), for the report.
 static FOUND: AtomicU8 = AtomicU8::new(0);
-/// Functions no machine has proven yet that are switched on ([`More`]).
-static MORE: AtomicU8 = AtomicU8::new(0);
+/// The functions that are switched on ([`More`]).
+static MORE: AtomicU8 = AtomicU8::new(More::SHIPPED.bits());
 
 fn encode(m: Mode) -> u8 {
     match m {
@@ -66,7 +66,7 @@ pub fn boot_option(on: Option<bool>) {
     BOOT.store(v, Ordering::Relaxed);
 }
 
-/// The functions beyond the proven ones that are on.
+/// The functions with a word of their own that are on.
 pub fn more() -> More {
     More::from_bits(MORE.load(Ordering::Relaxed))
 }

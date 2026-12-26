@@ -124,10 +124,9 @@ impl Desk {
         use std::os::unix::fs::MetadataExt;
         let key = |m: std::fs::Metadata| (m.dev(), m.ino());
         let shown = file.metadata().map(key).ok()?;
-        let given = self.given.iter();
+        let mut given = self.given.iter();
         given
-            .filter(|p| p.metadata().map(key).ok() == Some(shown))
-            .last()
+            .rfind(|p| p.metadata().map(key).ok() == Some(shown))
             .cloned()
     }
 

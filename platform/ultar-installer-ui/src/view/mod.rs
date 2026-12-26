@@ -1,11 +1,12 @@
 //! Widget trees of the installer, from `ultar-ui` only (boards *Installer*, *InstallerDisk*,
-//! *InstallerDrivers*, *InstallerSummary*).
+//! *InstallerDrivers*, *InstallerRepair*, *InstallerSummary*).
 
 mod assistant;
 mod disk;
 mod drivers;
 mod frame;
 mod pages;
+mod repair;
 mod summary;
 
 use crate::action::{Act, Registry};
@@ -53,6 +54,17 @@ pub(crate) struct Cx<'a> {
 }
 
 impl Cx<'_> {
+    /// The key of the title of the page of `step`: a repair has its own where the installation's
+    /// would say something else.
+    pub(crate) fn page_key(&self, step: crate::wizard::Step) -> String {
+        let n = step.page().number();
+        let own = format!("installer.repair.page.{n}");
+        match self.model.wizard.repairs() && self.tr.has(&own) {
+            true => own,
+            false => format!("installer.page.{n}"),
+        }
+    }
+
     pub(crate) fn act(
         &mut self,
         parent: NodeId,
