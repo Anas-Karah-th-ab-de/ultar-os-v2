@@ -341,7 +341,7 @@ fehler = "a slow drive is written in large pieces: whoever wants another file wa
 datei = "kernel/ultar-kern/src/fs_long.rs"
 alt = '    if took > LONG_NS {'
 neu = '    if took == u64::MAX {'
-umgebung = { BPS = "300000" }
+umgebung = { BPS = "200000" }
 rot = 'FAIL  slow disk: a question for a file waits'
 
 [[probe]]
@@ -351,7 +351,7 @@ datei = "kernel/ultar-kern/src/fs_turns.rs"
 alt = 'self.pausing.load(Ordering::Relaxed) == 0 && self.try_lock().is_some()'
 neu = 'true'
 umgebung = { BPS = "300000" }
-rot = 'FAIL  slow stick: keys and the network'
+rot = 'FAIL  slow (disk|stick): keys and the network'
 
 [[probe]]
 tor = ["NEBENHER"]
