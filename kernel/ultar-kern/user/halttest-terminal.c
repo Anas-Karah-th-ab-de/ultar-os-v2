@@ -1,5 +1,6 @@
 /* halttest, part 5: the terminal stops programs. A small shell on a pseudo-terminal of its own puts groups into the
- * foreground and hears of them; then busybox `ash`, as a person uses it: ^Z, `jobs`, `bg`, `fg`, ^C. */
+ * foreground and hears of them; the terminal hangs up, and the shell ends; then busybox `ash`, as a person uses it: ^Z,
+ * `jobs`, `bg`, `fg`, ^C. */
 #define _GNU_SOURCE
 #include "halttest.h"
 #include <errno.h>
@@ -112,6 +113,15 @@ static void changes_the_terminal(void) {
     tcsetattr(0, TCSANOW, &t);
 }
 
+static void writes(void) {
+    if (write(1, "behind\n", 7) < 0) _exit(1);
+}
+
+static void writes_without_sigttou(void) {
+    signal(SIGTTOU, SIG_IGN);
+    if (write(1, "ahead\n", 6) < 0) _exit(1);
+}
+
 /* What the small shell says of each step; the test reads it at the master end. */
 static void step(const char *what, int ok) {
     printf("%s:%s\n", what, ok ? "yes" : "no");
@@ -149,7 +159,117 @@ static void small_shell(void) {
     step("change", stopped(st, SIGTTOU) && tcgetattr(0, &t) == 0 && t.c_lflag & ICANON);
     kill(-pid, SIGKILL);
     waitpid(pid, NULL, 0);
+
+    t.c_lflag |= TOSTOP;
+    tcsetattr(0, TCSANOW, &t);
+    pid = job(writes, 0);
+    step("tostop", stopped(news(pid, WUNTRACED, 5000), SIGTTOU));
+    kill(-pid, SIGKILL);
+    waitpid(pid, NULL, 0);
+    pid = job(writes_without_sigttou, 0);
+    waitpid(pid, NULL, 0);
     step("shell", 1);
+}
+
+/* ---------------------------------------------------------------- the terminal hangs up */
+
+/* Who got SIGHUP says so here, by its letter; '+': it is ready. */
+static int wire[2];
+static char letter;
+
+static void tells(int sig) {
+    (void)sig;
+    _exit(write(wire[1], &letter, 1) != 1);
+}
+
+static void waits_as(char as) {
+    letter = as;
+    signal(SIGHUP, tells);
+    if (write(wire[1], "+", 1) == 1)
+        for (;;) pause();
+}
+
+static void in_front(void) { waits_as('F'); }
+
+static void behind(void) {
+    alarm(4); /* (nobody tells it anything) */
+    waits_as('B');
+}
+
+static void shell_until_hangup(void) {
+    signal(SIGTTOU, SIG_IGN);
+    job(behind, 0);
+    job(in_front, 1);
+    waits_as('S');
+}
+
+static void shell_that_leaves(void) {
+    signal(SIGTTOU, SIG_IGN);
+    job(behind, 0);
+    job(in_front, 1);
+    nap_ms(300);
+}
+
+/* What came over the wire within `ms`, at most `n` letters. */
+static const char *heard_there(int n, long ms) {
+    static char b[16];
+    int k = 0;
+    for (long end = now_ms() + ms; k < n && now_ms() < end;) {
+        struct pollfd p = {.fd = wire[0], .events = POLLIN};
+        if (poll(&p, 1, 50) > 0 && read(wire[0], b + k, 1) == 1) k++;
+    }
+    b[k] = 0;
+    return b;
+}
+
+static void hangs_up(void) {
+    int m;
+    if (pipe(wire) != 0) return check(0, "a pipe");
+    pid_t pid = on_terminal(&m, shell_until_hangup);
+    check(pid > 0 && strcmp(heard_there(3, 5000), "+++") == 0, "a shell with a job in the foreground and one behind");
+    close(m);
+    check(strcmp(heard_there(2, 5000), "SF") == 0, "the terminal closes: the shell gets SIGHUP, and when it ends its foreground");
+    waitpid(pid, NULL, 0);
+    pid = on_terminal(&m, shell_that_leaves);
+    check(strcmp(heard_there(3, 5000), "++F") == 0, "the shell ends, the terminal stays: its foreground gets SIGHUP");
+    waitpid(pid, NULL, 0);
+    check(strcmp(heard_there(1, 500), "") == 0, "who is in the background hears nothing");
+    close(m);
+    close(wire[0]);
+    close(wire[1]);
+}
+
+static void sessions(void) {
+    int st = -1;
+    pid_t pid = fork();
+    if (pid == 0) {
+        int first = setsid() == getpid() && getpgrp() == getpid(), again = setsid() == -1 && errno == EPERM;
+        pid = fork();
+        if (pid == 0) _exit(!(setpgid(0, 0) == 0 && setsid() == -1 && errno == EPERM));
+        _exit(!(first && again && waitpid(pid, &st, 0) == pid && st == 0));
+    }
+    check(waitpid(pid, &st, 0) == pid && st == 0, "setsid: once, and not for who leads a group");
+}
+
+/* When a terminal hangs up, who leads its session gets SIGHUP: so nobody but that leader makes it the session's. */
+static void takes(void) {
+    int st = -1, m[2], s[2];
+    for (int i = 0; i < 2; i++) {
+        m[i] = posix_openpt(O_RDWR | O_NOCTTY);
+        if (m[i] < 0 || grantpt(m[i]) != 0 || unlockpt(m[i]) != 0) return check(0, "two terminals");
+        s[i] = open(ptsname(m[i]), O_RDWR | O_NOCTTY);
+    }
+    pid_t pid = fork();
+    if (pid == 0) {
+        int follows = ioctl(s[0], TIOCSCTTY, 0) == -1 && errno == EPERM;
+        int leads = setsid() == getpid() && ioctl(s[0], TIOCSCTTY, 0) == 0 && ioctl(s[0], TIOCSCTTY, 0) == 0;
+        int second = ioctl(s[1], TIOCSCTTY, 0) == -1 && errno == EPERM;
+        pid = fork();
+        if (pid == 0) _exit(!(setsid() == getpid() && ioctl(s[0], TIOCSCTTY, 0) == -1 && errno == EPERM));
+        _exit(!(follows && leads && second && waitpid(pid, &st, 0) == pid && st == 0));
+    }
+    check(waitpid(pid, &st, 0) == pid && st == 0, "TIOCSCTTY: only who leads a session, one terminal, and none that has a session");
+    for (int i = 0; i < 2; i++) close(m[i]), close(s[i]);
 }
 
 void terminal_checks(void) {
@@ -167,10 +287,15 @@ void terminal_checks(void) {
     check(hears(m, "read 6 hello", 5000), "in the foreground it reads on");
     check(hears(m, "ignored: EIO", 5000), "one that ignores SIGTTIN gets EIO");
     check(hears(m, "change:yes", 6000), "one that changes the terminal is stopped before it does (SIGTTOU)");
+    check(hears(m, "tostop:yes", 6000), "stty tostop: one that writes is stopped before it does (SIGTTOU)");
+    check(hears(m, "ahead", 5000) && !strstr(said, "behind"), "one that ignores SIGTTOU writes");
     check(hears(m, "shell:yes", 5000), "the shell ends");
     waitpid(pid, NULL, 0);
     close(m);
     close(other);
+    sessions();
+    takes();
+    hangs_up();
 }
 
 /* ---------------------------------------------------------------- busybox ash */

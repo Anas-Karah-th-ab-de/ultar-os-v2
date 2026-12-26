@@ -161,8 +161,11 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   immer die Kernkonsole), `ttyname` nennt es (davor keines). Am Pseudoterminal hält Strg+Z den Vordergrund an; wer aus dem Hintergrund liest
   oder das Terminal umstellt, wird angehalten. So gehen `fg` und `bg` einer Shell. Strenger als Linux, wie bei `kill`: Dieses Anhalten und
   das `SIGHUP` am Ende einer Shell treffen nur, was sie gestartet hat, nicht jeden in derselben Gruppe. Ein
-  angehaltener Treiber bedient einen Kern, der auf ihn wartet, trotzdem. `ultar-init` schickt einem Dienst nach `SIGTERM` auch `SIGCONT`. Es
-  fehlen `tostop` und das `SIGHUP`, wenn die andere Seite des Terminals schließt. Prüfung: `halttest`, Tor SSH.
+  angehaltener Treiber bedient einen Kern, der auf ihn wartet, trotzdem. `ultar-init` schickt einem Dienst nach `SIGTERM` auch `SIGCONT`.
+  Schließt die andere Seite des Terminals (das Fenster, die Verbindung), bekommt die Shell `SIGHUP`; endet sie, bekommt es, wer im Vordergrund
+  steht. Darum nimmt sich nur, wer eine Sitzung führt, ein Terminal für sie, eines und nur ein freies (`TIOCSCTTY`, sonst `EPERM`; davor jedes
+  Programm jedes). Nach `stty tostop` hält auch an, wer aus dem Hintergrund schreibt. Wer eine Gruppe führt, kann keine Sitzung beginnen
+  (`setsid`: `EPERM`; alles seit 26.12.2026). Prüfung: `halttest`, Tor SSH.
 - **Programmlader:** Sein Name in der Programmdatei endet am ersten Nullbyte, wie unter Linux (`proc/loader.rs`).
 - **Warten auf ein Wort im Speicher:** `futex` wie unter Linux, auch zwei Wörter auf einmal, Umhängen und Masken (`syscall/futex.rs`);
   Sperren, die Vorrang vererben, lehnt der Kern ab. Endet der Halter einer Sperre der C-Bibliothek, erfährt es der Nächste

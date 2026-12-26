@@ -1389,9 +1389,7 @@ fn run_one() -> Option<bool> {
         if ps.is_empty() {
             return None;
         }
-        wake(&mut ps);
-        // due interval timers: SIGALRM (`alarm`, `setitimer`)
-        crate::itimer::fire(&mut ps);
+        pass(&mut ps);
         // what runs on other cores in which address space: a `vfork` child (CLONE_VM) is a group of
         // its own inside its parent's address space and runs instead of the parent's threads,
         // never beside them (it stands on the parent's stack)
@@ -1725,6 +1723,15 @@ pub fn device_wake() {
     DEVICE_WAKES.fetch_add(1, Ordering::Relaxed);
     crate::apic::wake_waiters();
 }
+
+/// Who may go on does ([`wake`]), due interval timers send `SIGALRM` (`alarm`, `setitimer`), and who leads a session whose
+/// terminal hung up hears of it.
+fn pass(ps: &mut Procs) {
+    wake(ps);
+    crate::itimer::fire(ps);
+    crate::signal::stop::terminals(ps);
+}
+
 /// Shortest time between two wake passes when no event came in between: every core's scheduler
 /// calls `wake` on every timer tick and IPI, 16 cores made that thousands of passes a second, all
 /// under the process lock.
@@ -2270,10 +2277,7 @@ pub fn on_timer(f: &mut TrapFrame) {
         // ready in a wake pass, and only the scheduler ran one: with a busy thread on every core and
         // nobody ready no core ever came through the scheduler, and every sleeper of the machine slept
         // on until one of the busy threads blocked (OFFEN-PLAN K-8). The same for due interval timers.
-        crate::heap::kernel(|| {
-            wake(&mut ps);
-            crate::itimer::fire(&mut ps);
-        });
+        crate::heap::kernel(|| pass(&mut ps));
         let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !p.held()).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)

@@ -535,22 +535,31 @@ static void joins_and_ends(void) {
     _exit(stopped(st, SIGSTOP) ? 0 : 1);
 }
 
-/* Leaves the group of this test program, its child stays there and reads from a terminal in whose background it is. */
-static void leaves_and_reads(void) {
-    int m = posix_openpt(O_RDWR | O_NOCTTY), st = -1;
-    if (m < 0 || grantpt(m) != 0 || unlockpt(m) != 0) _exit(2);
-    int s = open(ptsname(m), O_RDWR | O_NOCTTY);
+/* Leaves the group of who leads the session on the terminal `s` and stands in the foreground there; its child stays in that
+ * group and reads from there. */
+static void leaves_and_reads(int s) {
     pid_t pid = fork();
     if (pid == 0) {
         char c;
         await(&shared->stage, 1);
         _exit(read(s, &c, 1) == 1 ? 3 : 4);
     }
+    signal(SIGTTOU, SIG_IGN);
     setpgid(0, 0);
-    if (ioctl(s, TIOCSCTTY, 0) == 0) shared->stage = 1;
-    st = news(pid, WUNTRACED, 3000);
+    if (tcsetpgrp(s, getpid()) == 0) shared->stage = 1;
+    int st = news(pid, WUNTRACED, 3000);
     kill(pid, SIGKILL);
     _exit(stopped(st, SIGTTIN) ? 0 : 5);
+}
+
+static void leads(void) {
+    int m = posix_openpt(O_RDWR | O_NOCTTY), st = -1;
+    if (m < 0 || grantpt(m) != 0 || unlockpt(m) != 0) _exit(2);
+    int s = open(ptsname(m), O_RDWR | O_NOCTTY);
+    if (setsid() < 0 || ioctl(s, TIOCSCTTY, 0) != 0) _exit(6);
+    pid_t pid = fork();
+    if (pid == 0) leaves_and_reads(s);
+    _exit(waitpid(pid, &st, 0) == pid && st == 0 ? 0 : 7);
 }
 
 static void neighbours(void) {
@@ -568,8 +577,10 @@ static void neighbours(void) {
     while (waitpid(-1, &st, WNOHANG) > 0) {}
     memset((void *)shared, 0, sizeof *shared);
     pid = fork();
-    if (pid == 0) leaves_and_reads();
-    check(waitpid(pid, &st, 0) == pid && st == 0, "one reads from the background: it is stopped, its group is not (this program runs on)");
+    if (pid == 0) leads();
+    st = news(pid, WUNTRACED, 8000);
+    check(st == 0, "one reads from the background: it is stopped, who started it long ago and leads its group is not");
+    if (st != 0) kill(pid, SIGKILL);
 }
 
 static void too_long(int sig) {

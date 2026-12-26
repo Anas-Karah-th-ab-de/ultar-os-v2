@@ -757,11 +757,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
 
         110 => Res::Val(with(|p| shown(p, p.ppid)).unwrap_or(0)),
         111 => Res::Val(with(|p| shown(p, p.pgid)).unwrap_or(0)),
-        // setsid: a new session, and a new group in it that the caller leads (Linux refuses it to who leads a group already)
-        112 => {
-            let _ = sys_setpgid(0, 0);
-            Res::Val(with(|p| { p.g.sid = p.tgid; shown(p, p.tgid) }).unwrap_or(0))
-        }
+        112 => Res::Val(sys_setsid()),
         124 => Res::Val(sys_getsid(a[0] as i32 as i64)),
         158 => Res::Val(sys_arch_prctl(a[0], a[1])),
         200 => Res::Val(sys_tgkill(None, a[0], a[1])),
@@ -1418,15 +1414,25 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     };
     // RLIMIT_FSIZE (rlimit.rs): eine Datei wächst nicht über die Grenze; wer schon dort steht,
     // bekommt EFBIG und SIGXFSZ, sonst wird der Auftrag gekürzt
+    let mut held = false;
     let fsize = with(|p| {
         let grenze = p.g.rlim.weich(crate::rlimit::FSIZE);
+        let who = (p.pgid, p.g.sid);
         match p.fd(fd).map(|d| &d.kind) {
+            Some(FdKind::Pty(_, _, end)) => {
+                held = end.holds_writes(who);
+                None
+            }
             Some(FdKind::File { of, write: true, append, .. }) if grenze != crate::rlimit::INF => Some((if *append { of.len() } else { of.pos() }, grenze)),
             Some(FdKind::Mem(_, d)) if grenze != crate::rlimit::INF => Some((d.pos.load(Ordering::SeqCst), grenze)),
             _ => None,
         }
     })
     .flatten();
+    // `stty tostop`: a program in the background is stopped before it writes, unless it takes no notice of SIGTTOU
+    if let Some(r) = held.then(|| at_terminal(stop::SIGTTOU)).flatten() {
+        return r;
+    }
     let piece = match fsize.map(|(start, grenze)| crate::rlimit::regel::schreiben_kuerzen(grenze, start, piece)) {
         Some(None) => {
             with(|p| p.pending |= 1 << (25 - 1));
@@ -2847,15 +2853,16 @@ const AGAIN: i64 = i64::MIN + 1;
 
 /// Terminal requests on a pseudo-terminal end (`None`: the descriptor is not one).
 fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
-    let (end, pending, who) = with(|p| {
-        let who = (p.pgid, p.g.sid);
+    let (end, pending, who, leads) = with(|p| {
+        let (who, leads) = ((p.pgid, p.g.sid), p.tgid == p.g.sid);
         match p.fd(fd).map(|d| &d.kind) {
-            Some(FdKind::Pty(rx, _, e)) => Some((e.clone(), rx.buf.lock().len(), who)),
+            Some(FdKind::Pty(rx, _, e)) => Some((e.clone(), rx.buf.lock().len(), who, leads)),
             _ => None,
         }
     })
     .flatten()?;
     let mut input = match req {
+        0x540E => return Some(crate::pty::take(&end, who, leads)),
         0x5402..=0x5404 => get(arg, 36),
         0x402c_542b..=0x402c_542d => get(arg, 44),
         0x5414 => get(arg, 8),
@@ -5318,6 +5325,20 @@ fn sys_getsid(pid: i64) -> i64 {
         Some(p) => ns.local(p.g.sid).unwrap_or(0) as i64,
         None => -ESRCH,
     }
+}
+
+/// `setsid`: a new session, and a new group in it that the caller leads. Refused to who leads a group already – its number is
+/// that of the group, and the others in it would be in two sessions (`EPERM`).
+fn sys_setsid() -> i64 {
+    let mut ps = proc::PROCS.lock();
+    let Some(i) = proc::my_index(&ps) else { return -ESRCH };
+    let tgid = ps[i].tgid;
+    if ps.iter().any(|p| p.pgid == tgid && p.pid == p.tgid) {
+        return -EPERM;
+    }
+    ps[i].g.sid = tgid;
+    ps.iter_mut().filter(|p| p.tgid == tgid).for_each(|p| p.pgid = tgid);
+    shown(&ps[i], tgid)
 }
 
 /// `setpgid(pid, pgid)`: the rules are in isolation::signals::set_group.

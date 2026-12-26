@@ -14,9 +14,10 @@ use crate::pipe::{Pipe, PIPE_DEFAULT};
 use alloc::collections::BTreeMap;
 use alloc::sync::{Arc, Weak};
 use alloc::vec::Vec;
-use core::sync::atomic::Ordering;
+use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
 
+const EPERM: i64 = 1;
 const EIO: i64 = 5;
 const EACCES: i64 = 13;
 const ENOENT: i64 = 2;
@@ -34,6 +35,7 @@ const ONLCR: u32 = 0x4;
 const ISIG: u32 = 0x1;
 const ICANON: u32 = 0x2;
 const ECHO: u32 = 0x8;
+const TOSTOP: u32 = 0x100;
 // indices into c_cc (offset 17 in struct termios)
 const VINTR: usize = 0;
 const VQUIT: usize = 1;
@@ -101,6 +103,82 @@ impl End {
         let st = self.pty.state.lock();
         !self.master && st.sid != 0 && st.sid == sid && st.pgrp != 0 && st.pgrp != pgid
     }
+
+    /// Whether it may not even write from there (`stty tostop`).
+    pub fn holds_writes(&self, who: (u64, u64)) -> bool {
+        self.in_background(who) && self.pty.state.lock().flag(12) & TOSTOP != 0
+    }
+}
+
+impl Drop for End {
+    /// With the last descriptor of the master the terminal hangs up, and is nobody's from then on. Who led its session hears
+    /// of it in the next pass over the processes ([`hung_up`]): their table may be locked here.
+    fn drop(&mut self) {
+        if !self.master {
+            return;
+        }
+        let (sid, group) = {
+            let mut st = self.pty.state.lock();
+            (core::mem::take(&mut st.sid), core::mem::take(&mut st.pgrp))
+        };
+        if sid != 0 {
+            crate::heap::kernel(|| hangs_up(sid, group));
+        }
+    }
+}
+
+/// The terminal of the session `sid` hung up. (One entry for a session, however many terminals it takes one after another.)
+fn hangs_up(sid: u64, group: u64) {
+    let mut all = HUNG.lock();
+    if let Some(h) = all.iter_mut().find(|h| h.sid == sid) {
+        (h.group, h.told) = (group, false);
+    } else if crate::mem::try_reserve(&mut all, 1) {
+        all.push(Hung { sid, group, told: false });
+    }
+    NEWS.store(true, Ordering::Release);
+}
+
+/// A session whose terminal hung up, and the group that was in the foreground there: kept until its leader ends ([`left`]).
+struct Hung {
+    sid: u64,
+    group: u64,
+    told: bool,
+}
+
+static HUNG: Mutex<Vec<Hung>> = Mutex::new(Vec::new());
+/// Somebody in [`HUNG`] was not told yet.
+static NEWS: AtomicBool = AtomicBool::new(false);
+
+/// The next session whose leader is to hear that its terminal hung up; each is named once.
+pub fn hung_up() -> Option<u64> {
+    if !NEWS.load(Ordering::Acquire) {
+        return None;
+    }
+    let mut all = HUNG.lock();
+    let next = all.iter_mut().find(|h| !h.told);
+    if next.is_none() {
+        NEWS.store(false, Ordering::Release);
+    }
+    next.map(|h| {
+        h.told = true;
+        h.sid
+    })
+}
+
+/// The session `sid` has no leader any more: its terminal is nobody's. The group that was in the foreground there, if any,
+/// and whether the terminal hung up before.
+pub fn left(sid: u64) -> Option<(u64, bool)> {
+    let hung = {
+        let mut all = HUNG.lock();
+        all.iter().position(|h| h.sid == sid).map(|i| all.swap_remove(i).group)
+    };
+    let pty = PTYS.lock().values().filter_map(Weak::upgrade).find(|p| p.state.lock().sid == sid);
+    let there = pty.map(|p| {
+        let mut st = p.state.lock();
+        st.sid = 0;
+        core::mem::take(&mut st.pgrp)
+    });
+    there.or(hung).filter(|g| *g != 0).map(|g| (g, hung.is_some()))
 }
 
 static PTYS: Mutex<BTreeMap<u32, Weak<Pty>>> = Mutex::new(BTreeMap::new());
@@ -275,6 +353,25 @@ pub enum Answer {
     Resized(u64),
 }
 
+/// `TIOCSCTTY` by a process of the group `pgid` in the session `sid`: the terminal is that session's from now on, with this
+/// group in the foreground. Only who leads a session takes one (`leads`), when it has none and this one is nobody's
+/// (`EPERM`): when it hangs up its leader gets `SIGHUP`, which nobody else may bring about. The one it has is no error.
+pub fn take(end: &End, (pgid, sid): (u64, u64), leads: bool) -> i64 {
+    let table = PTYS.lock();
+    if let Some(has) = table.values().filter_map(Weak::upgrade).find(|p| p.state.lock().sid == sid) {
+        return if Arc::ptr_eq(&has, &end.pty) { 0 } else { -EPERM };
+    }
+    let mut st = end.pty.state.lock();
+    if end.pty.inp.write_closed() {
+        return -EIO;
+    }
+    if !leads || st.sid != 0 {
+        return -EPERM;
+    }
+    (st.sid, st.pgrp) = (sid, pgid);
+    0
+}
+
 pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, (pgid, sid): (u64, u64), pending: usize) -> Answer {
     let mut st = end.pty.state.lock();
     let word = |b: Option<&[u8]>| b.and_then(|b| b.get(0..4)).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
@@ -314,13 +411,7 @@ pub fn ioctl(end: &End, req: u64, arg_in: Option<&[u8]>, (pgid, sid): (u64, u64)
             Answer::Val(0)
         }
         0x5441 if end.master => Answer::OpenPeer,
-        // TIOCSCTTY: becomes the session's terminal (it is already: nothing changes, as on Linux); TIOCNOTTY
-        0x540E => {
-            if st.sid != sid {
-                (st.sid, st.pgrp) = (sid, pgid);
-            }
-            Answer::Val(0)
-        }
+        // TIOCNOTTY
         0x5422 => Answer::Val(0),
         0x540F => Answer::Group(if st.pgrp != 0 { st.pgrp } else { pgid }),
         // (the caller gives the kernel's number, `syscall::pty_ioctl`)

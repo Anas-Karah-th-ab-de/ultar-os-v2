@@ -296,6 +296,30 @@ rot = 'FAIL  ZELLTEST: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "who leads a group begins a session of its own"
+datei = "kernel/ultar-kern/src/syscall.rs"
+alt = 'if ps.iter().any(|p| p.pgid == tgid && p.pid == p.tgid) {'
+neu = 'if ps.iter().any(|p| p.pgid == tgid && p.pid != p.tgid) {'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "the other side of a terminal closes, and its shell hears nothing"
+datei = "kernel/ultar-kern/src/signal/stop.rs"
+alt = 'while let Some(sid) = crate::pty::hung_up() {'
+neu = 'while let Some(sid) = crate::pty::hung_up().filter(|_| false) {'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
+fehler = "a program in the background writes, whatever stty tostop says"
+datei = "kernel/ultar-kern/src/pty.rs"
+alt = 'self.in_background(who) && self.pty.state.lock().flag(12) & TOSTOP != 0'
+neu = 'self.in_background(who) && self.pty.state.lock().flag(12) & TOSTOP == u32::MAX'
+rot = 'FAIL  HALTTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a program that was stopped computes on"
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'

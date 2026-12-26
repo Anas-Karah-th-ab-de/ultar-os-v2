@@ -15,6 +15,9 @@
 //! their session (POSIX: orphaned – what a terminal starts directly) only by `SIGSTOP`. When a shell ends and leaves such a
 //! group with somebody stopped in it, the group goes on, and what the shell started there gets `SIGHUP` first.
 //!
+//! A terminal hangs up when its other side closes (the window, the connection): who leads the session there gets `SIGHUP`
+//! ([`terminals`]). When the leader ends, for that or any other reason, who stands in the foreground gets it (`leader_ended`).
+//!
 //! Stricter than Linux, as `kill` is here (`isolation/signals.rs`): what a terminal or the end of a shell does to a group
 //! reaches only what that shell started, not everybody who is in the group.
 
@@ -149,12 +152,46 @@ fn orphaned(ps: &[Box<Proc>], pgid: u64) -> bool {
     !ps.iter().any(|m| leads(m) && m.pgid == pgid && m.ppid > 1 && outside(m))
 }
 
+/// Terminals that hung up (`pty.rs`): who leads the session there gets `SIGHUP`, and `SIGCONT`, so that it hears of it when it
+/// is stopped, too. A shell passes it on to its jobs and ends.
+pub fn terminals(ps: &mut Procs) {
+    while let Some(sid) = crate::pty::hung_up() {
+        if sid > 1 && ps.iter().any(|p| p.pid == sid && p.g.sid == sid && lives(p)) {
+            send_locked(ps, sid, 0, SIGHUP);
+            send_locked(ps, sid, 0, SIGCONT);
+        } else {
+            crate::pty::left(sid);
+        }
+    }
+}
+
+/// The process `tgid` ended. If it led a session, the terminal there is nobody's from now on, and who stands in its
+/// foreground gets `SIGHUP` (and `SIGCONT` when it hung up before) – of that group only who descends from the leader, as
+/// everywhere here.
+fn leader_ended(ps: &mut Procs, tgid: u64) {
+    if !ps.iter().any(|p| p.pid == tgid && p.g.sid == tgid) {
+        return;
+    }
+    let Some((group, hung)) = crate::pty::left(tgid) else { return };
+    for k in 0..ps.len() {
+        let to = ps[k].tgid;
+        if to == tgid || !member(&ps[k], group, tgid) || !is_descendant(ps, tgid, to) {
+            continue;
+        }
+        send_locked(ps, to, 0, SIGHUP);
+        if hung {
+            send_locked(ps, to, 0, SIGCONT);
+        }
+    }
+}
+
 /// The process `tgid` ended (its place in the table still names its parent, group and session). A child of it, or a member
 /// of its own group, that stands still would do so for ever if it was the last one to let that group go on.
 ///
 /// Everybody in that group goes on. `SIGHUP`, which ends a program, gets only who descends from the process that ended: it
 /// could have sent the signal itself (`isolation/signals.rs`), and nobody ends others by joining their group.
 pub fn parent_ended(ps: &mut Procs, tgid: u64) {
+    leader_ended(ps, tgid);
     if STOPPED.load(Relaxed) == 0 {
         return;
     }
