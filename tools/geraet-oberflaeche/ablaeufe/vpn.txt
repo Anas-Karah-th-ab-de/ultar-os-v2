@@ -33,7 +33,8 @@ foto gespeichert
 anmelden
 app settings settings://network/vpn
 warte Alles geht durch den Tunnel :: 40
-klick Alles geht durch den Tunnel >0.86
+# (der Schalter steht links neben „Entfernen“)
+klick =Entfernen @-85,0
 warte Verbunden über :: 40
 foto verbunden
 root? ^nur 127.0.0.1 51821 :: cat /sys/kernel/ultar/vpn
@@ -52,7 +53,7 @@ root? TUNNEL: antwortet :: for i in $(seq 20); do o=$(/data/geraet/vpnprobe ask 
 anmelden
 app settings settings://network/vpn
 warte Verbunden über :: 40
-klick Verbunden über #-1 >0.86
+klick =Entfernen @-85,0
 warte Alles geht durch den Tunnel :: 30
 root? ^aus$ :: head -1 /sys/kernel/ultar/vpn
 root? ^OFFEN$ :: for i in 1 2 3 4 5; do busybox wget -q -T 5 -O /dev/null http://1.1.1.1/ && echo OFFEN && break; sleep 1; done
