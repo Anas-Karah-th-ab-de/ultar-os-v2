@@ -38,7 +38,7 @@ flowchart LR
 7. Der Dienst selbst hat keine Kernrechte und kein Netz.
 8. Ein Fenster, in dem gerade ein Kennwort- oder PIN-Feld bedient wird, ist in der Aufnahme schwarz (Linux, 24.12.2026).
 9. Im Systemdialog gibt es genau zwei Fragen: „Erlauben“ ohne Kennwort für einen gewöhnlichen Schritt, das Kennwort für alles, was
-   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal.
+   löscht, sendet, einrichtet oder Rechte betrifft. Beide sind an genau diesen Schritt gebunden und gelten einmal; „Erlauben“ sagt es dazu.
 10. Passt eine Stimme nicht zum Stimmprofil, geschieht nichts. Bei offenem Bildschirm fragt der Systemdialog die Person vorn nach
     ihrer PIN; danach gilt genau eine neue Anfrage, höchstens zwei Minuten lang.
 11. Was ein Modell in der Code-Werkstatt programmiert, prüft zuerst der Richter an seinen Worten (`rules.rs`). Seine Tests laufen

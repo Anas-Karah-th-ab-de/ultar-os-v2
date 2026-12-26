@@ -172,6 +172,7 @@ mobile.dialog.permission.overlay = das Erscheinen über anderen Fenstern
 mobile.dialog.permission.window_header = eine eigene Kopfzeile des Fensters
 dialog.permission.settings = Du hast das Recht in den Einstellungen eingeschaltet. Dort lässt es sich jederzeit wieder ausschalten.
 mobile.dialog.consent.title = Erlaubst du das?
+mobile.dialog.consent.once = Das gilt nur für diesen Schritt, und nur einmal.
 mobile.dialog.owner.title = Warst du das?
 mobile.dialog.owner.voice = Die Sprachsteuerung hat eine Anfrage in einer anderen Stimme gehört und nichts davon ausgeführt. Warst du es, dann bestätige es hier. Danach gilt deine nächste Anfrage.
 mobile.dialog.owner.pin = PIN von {user}

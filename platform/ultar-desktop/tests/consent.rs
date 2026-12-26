@@ -77,6 +77,11 @@ fn an_ordinary_step_is_allowed_or_denied_without_a_password() {
             says(action) && says(why) && says(allow),
             "{lang}: {names:?}"
         );
+        // who asks stands alone, and that a yes is for this step only (board SysHelperConsent)
+        let tr = ultar_desktop::i18n::translator(lang).unwrap();
+        for key in ["desk.helper.title", "dialog.consent.once"] {
+            assert!(names.contains(&tr.t(key).into_owned()), "{lang}: {key}");
+        }
         assert!(!names.iter().any(|n| n.contains("agent.")), "{names:?}");
     }
 }
