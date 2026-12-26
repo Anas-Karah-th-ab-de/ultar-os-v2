@@ -334,9 +334,11 @@ tor ZUTEILFEHLER 20 braucht=kern -- bash tools/kern-test/zuteilfehler.sh
 # Resource groups: the test brings the machine to its memory limits on purpose, once with 512 MiB and once with 2 GiB; the
 # shares of the groups (part `anteile`) also with one processor, where their order alone decides who runs (OFFEN-PLAN 7.7)
 grenztest() { # MiB [part]
+  # a small program in a file longer than the memory limit it starts under (grenztest-grenzen.c)
+  mcopy -n -o -i "$IMG" ::/bin/hallo "$TMPDIR/lang"; truncate -s 12M "$TMPDIR/lang"; mcopy -o -i "$IMG" "$TMPDIR/lang" ::/bin/lang
   MEM=$1 WAIT=1500 timeout 1800 python3 tools/kern-test/qtest.py "$IMG" "/bin/grenztest${2:+ $2}" > "$TMPDIR/grenz.log" 2>&1 || true
   grep -aE "FEHLER|GRENZTEST" "$TMPDIR/grenz.log" | tail -40 || true
-  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK"; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
+  erwartet "$TMPDIR/grenz.log" "$1 MiB: " "GRENZTEST: ALLES OK" ${2:-"ein Programm startet, dessen Datei"}; echo "GRENZTEST: ALLES OK ($(grep -ac '^ok ' "$TMPDIR/grenz.log") checks)"
 }
 tor "GRENZTEST (512 MiB)" 37 braucht=kern -- grenztest 512
 [ "${GRENZ_MEM:-512 2048}" = 512 ] || tor "GRENZTEST (2 GiB)" 41 braucht=kern -- grenztest 2048
