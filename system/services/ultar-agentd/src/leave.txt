@@ -5,23 +5,17 @@ ask	möchtest du
 ask	willst du
 ask	möchten sie
 ask	wollen sie
-ask	bist du sicher
 ask	shall i
 ask	should i
 ask	may i
 ask	do you want
 ask	would you like
-ask	are you sure
 ask	هل تريد
 ask	هل تود
 ask	هل ترغب
-ask	هل توافق
-ask	هل تؤكد
 ask	هل يمكنني
 ask	هل ينبغي
 ask	هل علي أن
-ask	هل أنت متأكد
-ask	هل أنت موافق
 ask	هل أقوم
 ask	هل أضيف
 ask	هل أكتب
@@ -37,6 +31,16 @@ ask	هل أفعل
 ask	هل أبدأ
 ask	هل أتابع
 ask	أتريد
+sure	bist du sicher
+sure	are you sure
+sure	هل توافق
+sure	هل تؤكد
+sure	هل أنت متأكد
+sure	هل أنت موافق
+sure	sind sie sicher
+sure	bestätigst du
+sure	do you confirm
+sure	do you agree
 polite	kannst du
 polite	könntest du
 polite	würdest du

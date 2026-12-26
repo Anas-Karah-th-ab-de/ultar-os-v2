@@ -19,7 +19,7 @@ use ultar_surface::proto::{Request, WindowEntry};
 impl DialogApp {
     /// The questions of the services and the apps.
     pub(super) fn questions(&mut self) {
-        while let Some(request) = self.offer.as_mut().and_then(Offer::next) {
+        while let Some(request) = self.offer.as_mut().and_then(Offer::next_question) {
             let caller = request.caller().to_owned();
             if let Ok(p) = request.decode::<AskPermission>() {
                 let p = ultar_dialog_core::permission_from(p, &caller);

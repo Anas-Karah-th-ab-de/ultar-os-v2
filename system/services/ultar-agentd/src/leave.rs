@@ -12,9 +12,10 @@ should: do it now, with its tool where it takes one. Where their yes is needed t
 them itself, in its own dialog. Ask back only for what is missing and you cannot look up, or when \
 the request can mean two things.";
 
-/// How such a question begins, how a request that is put as a question begins, what makes a
-/// question a choice, and what offers to tell more, in the three languages of the system (data to
-/// recognise, never shown): one a line, behind `ask`, `polite`, `or` or `more`.
+/// How such a question begins, how one begins that wants nothing but a yes, how a request that is
+/// put as a question begins, what makes a question a choice, and what offers to tell more, in the
+/// three languages of the system (data to recognise, never shown): one a line, behind `ask`,
+/// `sure`, `polite`, `or` or `more`.
 const WORDS: &str = include_str!("leave.txt");
 
 /// Longest question looked at, in characters.
@@ -40,16 +41,33 @@ pub fn asked_for(request: &str, answer: &str) -> bool {
     }
     let wanted = manual::words(request);
     let answer = manual::fold(answer);
-    phrases("ask").any(|begins| {
-        answer.match_indices(&begins).any(|(at, _)| {
+    // ("Are you sure that …?" asks for nothing but a yes, however it goes on)
+    let sure = questions(&answer, "sure");
+    let sure = sure.into_iter().any(|q| known(q, &wanted).0 > 0);
+    sure || (questions(&answer, "ask").into_iter()).any(|q| about(q, &wanted))
+}
+
+/// What follows the phrases of `kind` that begin a question in `answer`, up to its mark.
+fn questions<'a>(answer: &'a str, kind: &'static str) -> Vec<&'a str> {
+    let mut found = Vec::new();
+    for begins in phrases(kind) {
+        for (at, _) in answer.match_indices(&begins) {
             // (the question starts with these words: not "what name should I give it")
             let before = answer[..at].trim_end().chars().next_back();
             let starts = before.is_none_or(|c| !c.is_alphanumeric());
             let rest = &answer[at + begins.len()..];
-            let end = rest.find(['?', '؟']).filter(|end| *end <= LONG);
-            starts && end.is_some_and(|end| about(&rest[..end], &wanted))
-        })
-    })
+            let end = rest.find(['?', '؟']).filter(|end| starts && *end <= LONG);
+            found.extend(end.map(|end| &rest[..end]));
+        }
+    }
+    found
+}
+
+/// How many words of `question` are among those `wanted`, and how many it has.
+fn known(question: &str, wanted: &[String]) -> (usize, usize) {
+    let words = manual::words(question);
+    let same = |w: &&String| wanted.iter().any(|x| manual::same_word(x, w));
+    (words.iter().filter(same).count(), words.len())
 }
 
 /// Whether a question is about nothing but what was `wanted`: at least half of its words are, and
@@ -57,11 +75,9 @@ pub fn asked_for(request: &str, answer: &str) -> bool {
 fn about(question: &str, wanted: &[String]) -> bool {
     let padded = format!(" {question} ");
     let has = |kind| phrases(kind).any(|word| padded.contains(&format!(" {word} ")));
-    let words = manual::words(question);
-    let same = |w: &&String| wanted.iter().any(|x| manual::same_word(x, w));
-    let known = words.iter().filter(same).count();
+    let (known, all) = known(question, wanted);
     let own = has("or") || has("more");
-    !own && known > 0 && 2 * known >= words.len()
+    !own && known > 0 && 2 * known >= all
 }
 
 #[cfg(test)]
