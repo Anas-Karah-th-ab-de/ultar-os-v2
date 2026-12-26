@@ -186,6 +186,7 @@ impl MeshService {
 
     /// Does what is left for the host: tell the shell, open an app, publish the state.
     pub(crate) fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
+        self.tell_partings(bus);
         let mut changed = false;
         for effect in effects {
             match effect {
@@ -227,7 +228,7 @@ impl MeshService {
     }
 
     fn publish(&mut self, bus: &Bus<'_, Self>) {
-        let now = self.runtime.node.state();
+        let now = self.shown_state();
         self.last.late = false;
         if self.last.state.as_ref() != Some(&now) {
             bus.retain(&now);
@@ -488,7 +489,10 @@ impl Service for MeshService {
     /// While the mesh is on the other devices reach this one at any moment. Off, its port is
     /// closed and there is nothing to keep but what the apps said is open in them.
     fn in_use(&self) -> bool {
-        self.net.is_some() || self.runtime.node.enabled() || !self.acting.is_empty()
+        self.net.is_some()
+            || self.runtime.node.enabled()
+            || !self.acting.is_empty()
+            || self.has_partings()
     }
 
     fn leaving(&mut self) {

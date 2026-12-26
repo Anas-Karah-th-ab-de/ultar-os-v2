@@ -29,6 +29,10 @@ use crate::jobs;
 use crate::service::{VolumeService, CALL_TIME};
 use crate::state::KERN;
 
+/// What came of it: whether the drive dropped its blocks itself, and the label of the new file
+/// system where it was opened with its key.
+type Made = (Discarded, Option<String>);
+
 /// One drive to erase and format.
 struct Work {
     /// The drive's raw node.
@@ -44,8 +48,8 @@ struct Work {
 
 impl Work {
     /// Opens the drive's node for reading and writing, erases and formats it; `progress` gets the
-    /// per cent done. Says whether the drive dropped its blocks itself (asked only with `wipe`).
-    fn run(&self, drives: &Drives, progress: &mut dyn FnMut(u8)) -> Result<Discarded, FormatError> {
+    /// per cent done. (The drive is asked to drop its blocks only with `wipe`.)
+    fn run(&self, drives: &Drives, progress: &mut dyn FnMut(u8)) -> Result<Made, FormatError> {
         let mut drive = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
@@ -67,7 +71,7 @@ impl Work {
             let (label, wipe) = (self.label.as_str(), self.wipe);
             erase_and_format(&mut drive, size, label, wipe, self.fs, progress)?;
             drive.sync_all().map_err(|_| FormatError::Io)?;
-            return Ok(dropped);
+            return Ok((dropped, None));
         };
         if self.wipe {
             erase(&mut drive, size, progress)?;
@@ -79,11 +83,11 @@ impl Work {
         let key = sealed.finish().map_err(|_| FormatError::Io)?;
         // the kernel opens no volume whose node is open
         drop(drive);
-        if let Some(name) = &self.name {
-            crypt::open_new(drives, name, &key).map_err(|_| FormatError::Format)?;
-        }
+        let open = |name: &String| crypt::open_new(drives, name, &key);
+        let label = self.name.as_ref().map(open).transpose();
+        let label = label.map_err(|_| FormatError::Format)?;
         progress(100);
-        Ok(dropped)
+        Ok((dropped, label))
     }
 }
 
@@ -98,7 +102,8 @@ pub fn run(node: &Path, label: &str, wipe: bool, fs: FileSystem) -> Result<Disca
         fs,
         password: None,
     };
-    work.run(&Drives::new("/"), &mut |_| {})
+    let made = work.run(&Drives::new("/"), &mut |_| {});
+    made.map(|(dropped, _)| dropped)
 }
 
 /// Hands the per cent done to the service's loop, which publishes them in `volumes.state`.
@@ -299,7 +304,7 @@ impl VolumeService {
     pub(crate) fn formatted(
         &mut self,
         id: &str,
-        result: Result<Discarded, FormatError>,
+        result: Result<Made, FormatError>,
         bus: &Bus<'_, Self>,
     ) {
         self.doing.formatting = None;
@@ -308,6 +313,9 @@ impl VolumeService {
         if let Some(name) = id.strip_prefix(KERN) {
             // (pulled out meanwhile, or nothing on it the kernel knows: no such place then)
             let _ = self.drives.mount_by_kernel(name);
+            if let Ok((_, Some(label))) = &result {
+                self.opened(name.to_owned(), label.clone());
+            }
         }
         let level = if result.is_ok() {
             Level::Info
@@ -315,9 +323,9 @@ impl VolumeService {
             Level::Warn
         };
         // (what the drive itself did before the overwrite: its erase, a note, nothing)
-        let dropped = match result {
-            Ok(Discarded::Secure) => "erased",
-            Ok(Discarded::Plain) => "told",
+        let dropped = match &result {
+            Ok((Discarded::Secure, _)) => "erased",
+            Ok((Discarded::Plain, _)) => "told",
             _ => "no",
         };
         bus.log(

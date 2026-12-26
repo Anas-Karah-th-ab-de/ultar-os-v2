@@ -67,6 +67,8 @@ nachahmen, bedienen oder mitlesen.
 - Findet eine Suche etwas, während die Maus über der Seite steht, bleibt unter ihr, was dort steht (Einstellungen › WLAN, `app/places.rs`):
   Die Seite rollt um das, was darüber dazukam, und behält unten so viel Platz, wie vorher frei war. Tippt ein Finger, zählt 500 ms lang nur,
   was schon vorher dort stand. Eine neue Suche leert die Liste nicht; ihr Knopf zeigt, dass sie läuft.
+- In einem Kennwortfeld führt die Tabulatortaste gleich zum nächsten Feld, Umschalt+Tab hält zuerst auf dem Auge. Was man dort tippt,
+  schreibt nichts: Vorher stand das wiederholte Kennwort als Punkte hinter dem ersten (`ultar-ui/tests/round4.rs`).
 - Eine neue Fläche braucht einen freigegebenen Entwurf in `design/boards`.
 - Die Tafeln vom 24. und 25.12.2026 liegen in `design/entwuerfe`; sie sind gebaut, ihre Freigabe durch den Inhaber steht aus.
 - Die Regel für Fenster ohne Zeichen ist unter Linux geprüft (25.12.2026, `ultar-compositor/tests/without_sign.rs`), am Gerät offen.

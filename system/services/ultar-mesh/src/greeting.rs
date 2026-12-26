@@ -66,6 +66,7 @@ impl Node {
         }
         let mut effects = Vec::new();
         if ended && self.trust.get(peer).is_some() {
+            self.trust.over(peer);
             effects.extend(self.drop_offers(peer));
         }
         effects.push(Effect::Changed);
