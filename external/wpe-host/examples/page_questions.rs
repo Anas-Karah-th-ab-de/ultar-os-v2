@@ -344,36 +344,43 @@ fn pasted(r: &mut Run) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Serves one attachment to every request; gives the address of the page that links to it.
+/// Serves one attachment to every request; gives the address of the page that links to it. Every
+/// connection has a thread of its own: WebKit opens one in store and asks nothing on it.
 fn serve() -> Result<String, Failure> {
-    use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
     let address = format!("http://{}/", listener.local_addr()?);
     std::thread::spawn(move || {
-        for stream in listener.incoming() {
-            let Ok(mut stream) = stream else { continue };
-            let mut asked = [0u8; 4096];
-            let n = stream.read(&mut asked).unwrap_or(0);
-            let page = asked[..n].starts_with(b"GET / ");
-            let (kind, body) = if page {
-                let html = "<!doctype html><title>server</title><body style=\"margin:0\">\
-<a href=\"/datei\" style=\"font-size:60px\">Laden</a>";
-                ("text/html".to_owned(), html.as_bytes().to_vec())
-            } else {
-                let kind = "application/octet-stream\r\nContent-Disposition: attachment; \
-filename=\"bericht.bin\"";
-                (kind.to_owned(), content())
-            };
-            let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-Connection: close\r\n\r\n",
-                body.len()
-            );
-            let _ = stream.write_all(head.as_bytes());
-            let _ = stream.write_all(&body);
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || answer(stream));
         }
     });
     Ok(address)
+}
+
+/// The page is called "server" once it is drawn: a click before that would hit nothing.
+fn answer(mut stream: std::net::TcpStream) {
+    use std::io::{Read, Write};
+    let mut asked = [0u8; 4096];
+    let n = stream.read(&mut asked).unwrap_or(0);
+    let page = asked[..n].starts_with(b"GET / ");
+    let (kind, body) = if page {
+        let html = "<!doctype html><title>-</title><body style=\"margin:0\">\
+<a href=\"/datei\" style=\"font-size:60px\">Laden</a><script>let twice=f=>\
+requestAnimationFrame(()=>requestAnimationFrame(f));\
+onload=()=>twice(()=>document.title='server')</script>";
+        ("text/html".to_owned(), html.as_bytes().to_vec())
+    } else {
+        let kind = "application/octet-stream\r\nContent-Disposition: attachment; \
+filename=\"bericht.bin\"";
+        (kind.to_owned(), content())
+    };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+Connection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(head.as_bytes());
+    let _ = stream.write_all(&body);
 }
 
 fn content() -> Vec<u8> {
