@@ -338,6 +338,7 @@ files.shared.apps = For apps
 files.shared.apps.hint = Each app gets a copy from the moment you shared it. When the share ends, the copy is gone at once.
 files.shared.devices = For your devices
 files.shared.devices.hint = The device reads the current state while it is connected. What it already fetched stays there.
+files.shared.device.away = Device not in your mesh now
 files.shared.row = {target} · {place} · since {date}
 files.shared.gone = {target} · original no longer there
 files.shared.again = Copy “{name}” again for {target}

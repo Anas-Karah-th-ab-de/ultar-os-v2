@@ -378,6 +378,7 @@ files.shared.apps = للتطبيقات
 files.shared.apps.hint = يحصل كل تطبيق على نسخة من وقت المشاركة. عند إنهاء المشاركة تُحذف النسخة فوراً.
 files.shared.devices = لأجهزتك
 files.shared.devices.hint = يقرأ الجهاز الحالة الحالية ما دام متصلاً. ما جلبه من قبل يبقى عنده.
+files.shared.device.away = جهاز ليس بين أجهزتك المقترنة الآن
 files.shared.row = {target} · {place} · منذ {date}
 files.shared.gone = {target} · الأصل لم يعد موجوداً
 files.shared.again = نسخ «{name}» من جديد إلى {target}

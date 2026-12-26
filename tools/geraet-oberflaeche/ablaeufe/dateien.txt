@@ -258,12 +258,14 @@ pause 1
 rechts 5-Freigeben
 klick Freigeben für
 pause 1
+ort eintrag Freigeben für
 foto menue
-klick =Pruefhandy #-1
+# (der Name steht auch in der Leiste an der Seite: Gemeint ist der auf der Höhe des Menüs)
+klick =Pruefhandy ~eintrag
 pause 2
 klick =Freigegebene Ordner
 warte Für deine Geräte :: 20
-da Pruefhandy
+merke zeile (Pruefhandy.{1,4}Dokumente)
 da seit
 foto freigegeben
 root? mesh:.*Dateiprobe/5-Freigeben :: cat $(find /data/ultar -name shares -type f | head -n 1)

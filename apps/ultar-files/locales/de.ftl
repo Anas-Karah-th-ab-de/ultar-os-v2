@@ -338,6 +338,7 @@ files.shared.apps = Für Apps
 files.shared.apps.hint = Jede App bekommt eine Kopie vom Zeitpunkt der Freigabe. Endet die Freigabe, ist die Kopie sofort weg.
 files.shared.devices = Für deine Geräte
 files.shared.devices.hint = Das Gerät liest den aktuellen Stand, solange es verbunden ist. Was es schon geholt hat, bleibt dort.
+files.shared.device.away = Gerät, das gerade nicht im Verbund ist
 files.shared.row = {target} · {place} · seit {date}
 files.shared.gone = {target} · Original nicht mehr da
 files.shared.again = „{name}“ für {target} neu kopieren
