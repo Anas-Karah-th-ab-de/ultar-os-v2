@@ -295,9 +295,10 @@ fn mono_switch(byte: &[u8]) {
 /// The switch between the ends of the card: letters that mean nothing are refused (`EINVAL`), the
 /// others are taken, also by a card that has no socket to go to.
 fn ends_switch(asked: bool) -> Result<(), String> {
+    let switch = ultar_hal_system::seat_nodes::pcm_ends_node(std::path::Path::new("/"));
     let say = |letters: &[u8]| {
         let mut node = std::fs::OpenOptions::new();
-        let node = node.write(true).open("/dev/ultar/pcm-weg");
+        let node = node.write(true).open(&switch);
         let took = node.and_then(|mut f| f.write(letters));
         took.map_err(|e| e.raw_os_error().unwrap_or(0))
     };

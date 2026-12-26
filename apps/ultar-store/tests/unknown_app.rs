@@ -54,7 +54,10 @@ fn the_page_says_why_there_is_nothing_and_what_to_do() {
                 let title = [("name", "Codewerk")];
                 assert!(says(&mut s, "store.unknown.title", &title), "{at}");
                 assert!(says(&mut s, &format!("store.unknown.{why}"), &[]), "{at}");
-                assert!(!says(&mut s, &format!("store.unknown.{other}"), &[]), "{at}");
+                assert!(
+                    !says(&mut s, &format!("store.unknown.{other}"), &[]),
+                    "{at}"
+                );
                 assert!(texts(&mut s).iter().any(|t| t.contains(APP)), "{at}");
                 for action in [first, StoreAction::Offline, StoreAction::Back] {
                     assert!(s.hits.node_for(&action).is_some(), "{at}: {action:?}");
@@ -78,7 +81,11 @@ fn trying_again_is_seen_at_once_and_an_app_that_came_has_its_page() {
     s.answer(StoreEvent::Reached(true));
     s.answer(StoreEvent::CatalogLoaded(Ok(loaded)));
     assert!(s.hits.node_for(&StoreAction::Install(APP.into())).is_some());
-    assert!(!says(&mut s, "store.unknown.title", &[("name", "Codewerk")]));
+    assert!(!says(
+        &mut s,
+        "store.unknown.title",
+        &[("name", "Codewerk")]
+    ));
 }
 
 #[test]

@@ -38,11 +38,11 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::{with_places, Picked};
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    About, Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
-    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Rests,
-    ShowFile, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD,
-    FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD, SERVICE,
-    SESSION_METHOD, STORE_METHOD,
+    About, Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel,
+    InstallCancelReply, JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve,
+    ResolveReply, Rests, ShowFile, Start, StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD,
+    CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PEOPLE_METHOD, PLACES_METHOD,
+    SERVICE, SESSION_METHOD, STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};

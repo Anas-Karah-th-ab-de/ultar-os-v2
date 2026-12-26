@@ -165,7 +165,12 @@ mod tests {
         let quad = Quad(corners);
         let plane = Plane::of(&quad).unwrap();
         let (w, h) = size(&quad).unwrap();
-        let page = [(0.0, 0.0), (w - 1.0, 0.0), (w - 1.0, h - 1.0), (0.0, h - 1.0)];
+        let page = [
+            (0.0, 0.0),
+            (w - 1.0, 0.0),
+            (w - 1.0, h - 1.0),
+            (0.0, h - 1.0),
+        ];
         let near = |a: (f32, f32), b: (f32, f32)| (a.0 - b.0).hypot(a.1 - b.1) < 0.05;
         for (p, corner) in page.into_iter().zip(corners) {
             assert!(near(plane.on(p), corner), "{p:?}: {:?}", plane.on(p));

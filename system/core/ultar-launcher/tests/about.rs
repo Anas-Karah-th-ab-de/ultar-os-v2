@@ -44,9 +44,16 @@ fn an_app_of_the_image_is_part_of_the_system_and_only_its_data_counts() {
     write(&world.path("appdata/store.tool/notes"), 40);
 
     let good = about(&launcher, "de", "good");
-    assert_eq!((good.name.as_str(), good.in_system), ("Datensicherung", true));
+    assert_eq!(
+        (good.name.as_str(), good.in_system),
+        ("Datensicherung", true)
+    );
     assert_eq!(good.data_bytes, Some(300));
-    assert_eq!(size(&launcher, "good"), Some(308), "the sum has the note in it");
+    assert_eq!(
+        size(&launcher, "good"),
+        Some(308),
+        "the sum has the note in it"
+    );
     // the same after `launcher.list` measured, and in the language that is asked for
     assert_eq!(about(&launcher, "de", "good"), good);
     assert_eq!(about(&launcher, "ar", "good").name, "النسخ الاحتياطي");
@@ -87,8 +94,14 @@ fn a_program_of_another_system_and_a_language_pack_are_no_part_of_the_system() {
         .unwrap();
 
     let program = about(&launcher, "de", "foreign.deb-mousepad");
-    assert_eq!((program.name.as_str(), program.in_system), ("Mousepad", false));
+    assert_eq!(
+        (program.name.as_str(), program.in_system),
+        ("Mousepad", false)
+    );
     let language = about(&launcher, "de", "fa");
-    assert_eq!((language.name.as_str(), language.in_system), ("فارسی", false));
+    assert_eq!(
+        (language.name.as_str(), language.in_system),
+        ("فارسی", false)
+    );
     assert_eq!(language.data_bytes, None);
 }

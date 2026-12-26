@@ -61,11 +61,20 @@ fn the_list_names_the_apps_and_calls_what_is_part_of_the_system_that() {
         s.act(StoreAction::Area(Area::Installed));
         let lines = shown(s, size);
         assert!(has(&lines, "Datensicherung"), "{lines:?}");
-        assert!(has(&lines, "Teil des Systems · deine Daten: 2,0 MB"), "{lines:?}");
+        assert!(
+            has(&lines, "Teil des Systems · deine Daten: 2,0 MB"),
+            "{lines:?}"
+        );
         // not measured is the dash, nothing is nothing
         assert!(has(&lines, "Handbuch"), "{lines:?}");
-        assert!(has(&lines, "Teil des Systems · deine Daten: —"), "{lines:?}");
-        assert!(has(&lines, "Teil des Systems · deine Daten: 0 B"), "{lines:?}");
+        assert!(
+            has(&lines, "Teil des Systems · deine Daten: —"),
+            "{lines:?}"
+        );
+        assert!(
+            has(&lines, "Teil des Systems · deine Daten: 0 B"),
+            "{lines:?}"
+        );
         let bare = |t: &String| t.contains("42 B") || t.contains("backup") || t.contains("manual");
         assert!(!lines.iter().any(bare), "{lines:?}");
     }
@@ -101,16 +110,25 @@ fn a_program_of_its_own_keeps_its_measured_size() {
     let mut app = installed("media", Some(("Medien", false, Some(8))));
     app.size = Some(5 << 20);
     s.event(StoreEvent::Installed(vec![app]));
-    assert_eq!(s.installed_size("media"), Some(InstalledSize::Measured(5 << 20)));
+    assert_eq!(
+        s.installed_size("media"),
+        Some(InstalledSize::Measured(5 << 20))
+    );
     s.act(StoreAction::Area(Area::Installed));
     let lines = shown(s, WIDE);
-    assert!(has(&lines, "Größe: 5,0 MB (gemessen, mit deinen Daten)"), "{lines:?}");
+    assert!(
+        has(&lines, "Größe: 5,0 MB (gemessen, mit deinen Daten)"),
+        "{lines:?}"
+    );
 }
 
 #[test]
 fn an_older_launcher_leaves_a_readable_id_and_the_measured_size() {
     let mut s = store(false);
-    assert_eq!(s.installed_size("backup"), Some(InstalledSize::Measured(NOTE)));
+    assert_eq!(
+        s.installed_size("backup"),
+        Some(InstalledSize::Measured(NOTE))
+    );
     s.act(StoreAction::Area(Area::Installed));
     let lines = shown(s, WIDE);
     assert!(has(&lines, "Backup") && has(&lines, "Manual"), "{lines:?}");

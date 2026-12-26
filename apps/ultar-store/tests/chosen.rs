@@ -73,7 +73,10 @@ fn a_chosen_one_has_a_button_and_one_without_a_package_says_so() {
     let mut s = Scene::new(half(), Lang::En, common::dark(), WIDE);
     assert_eq!(s.store.chosen_missing().len(), 1);
     assert_eq!(s.store.chosen_absent().len(), 1);
-    assert!(has(&mut s, "One component chosen at installation is not installed yet"));
+    assert!(has(
+        &mut s,
+        "One component chosen at installation is not installed yet"
+    ));
     assert!(has(&mut s, "No package in this source yet: Mesh."));
     // the card of Media: its head and its button lead to its page, and that one installs it
     let ways = |s: &Scene, id: &str| {

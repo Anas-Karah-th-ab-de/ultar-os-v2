@@ -164,7 +164,9 @@ impl CameraApp {
         if let Some(Still { frame, quad, .. }) = &sheet.still {
             let (frame, quad) = (frame.clone(), *quad);
             let page = move || scan::page(&frame, quad, Tone::Color);
-            sheet.scan.start(move || Some(crate::app_text::shot(page())));
+            sheet
+                .scan
+                .start(move || Some(crate::app_text::shot(page())));
         }
         sheet.pick.clear();
         sheet.copied = None;
@@ -236,7 +238,8 @@ impl CameraApp {
                 _ if wide => self.ui.add(top, button)?,
                 _ => self.ui.add_sized(below, button, Sizing::grow(1))?,
             };
-            self.ui.set_disabled(node, reading && press != Press::Close)?;
+            self.ui
+                .set_disabled(node, reading && press != Press::Close)?;
             sheet.nodes.push((node, press));
         }
         Ok(())

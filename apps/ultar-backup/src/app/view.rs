@@ -439,7 +439,9 @@ impl BackupApp {
         let folders = chosen.folders.iter().map(|f| Label::key(area_key(f)));
         let folders = RadioGroup::new(Label::key("backup.versions.folder"), folders.collect());
         self.head(page, "backup.versions.folder")?;
-        let folders = folders.layout(RadioLayout::Cards).selected(self.form.folder);
+        let folders = folders
+            .layout(RadioLayout::Cards)
+            .selected(self.form.folder);
         let folders = self.ui.add(page, folders)?;
         self.targets.push((folders, Target::Folder));
         self.text(page, Label::key("backup.versions.where"))?;

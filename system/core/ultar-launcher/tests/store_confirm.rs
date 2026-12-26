@@ -502,5 +502,9 @@ fn a_change_gives_its_place_back_with_its_answer() {
         let answers = format!("{first:?} {:?}", beside.join().unwrap());
         assert_eq!(answers, "None None");
     });
-    assert_eq!(times(&s), 0, "nobody is asked about an app that is not there");
+    assert_eq!(
+        times(&s),
+        0,
+        "nobody is asked about an app that is not there"
+    );
 }

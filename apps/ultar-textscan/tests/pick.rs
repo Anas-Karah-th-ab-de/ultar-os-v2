@@ -150,7 +150,10 @@ fn a_drag_marks_words_across_lines() {
 
 #[test]
 fn arabic_is_marked_from_the_right() {
-    let lines = [line("شاي بالنعناع ساخن", 100, 100), line("كعك طازج", 190, 150)];
+    let lines = [
+        line("شاي بالنعناع ساخن", 100, 100),
+        line("كعك طازج", 190, 150),
+    ];
     let mut pick = pick(&lines);
     // the first word stands on the right: from there to the middle
     drag(&mut pick, &[(262.0, 110.0), (200.0, 110.0)], false);
@@ -170,18 +173,11 @@ fn arabic_is_marked_from_the_right() {
 #[test]
 fn on_a_turned_sheet_the_marks_lie_as_the_lines_do() {
     for degrees in [12, 45, 90, 180, 345] {
-        let lines: Vec<TextLine> = receipt()
-            .iter()
-            .map(|l| turned_line(l, degrees))
-            .collect();
+        let lines: Vec<TextLine> = receipt().iter().map(|l| turned_line(l, degrees)).collect();
         let mut pick = pick(&lines);
         let on = |p| turned(p, f32::from(degrees));
         drag(&mut pick, &[on((155.0, 110.0)), on((195.0, 160.0))], false);
-        assert_eq!(
-            pick.text(),
-            "mit Milch\n3,50 EUR\nKuchen vom",
-            "{degrees}°"
-        );
+        assert_eq!(pick.text(), "mit Milch\n3,50 EUR\nKuchen vom", "{degrees}°");
         assert_eq!(pick.table(), "mit Milch\t3,50 EUR\nKuchen vom");
         // the marked words are tinted where they lie, the others are not, the frames go around
         let area = (700, 700);

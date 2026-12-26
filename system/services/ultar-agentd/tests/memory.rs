@@ -9,11 +9,11 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_agentd::service::ZONE_KEY;
 use ultar_bus::messages::agent::{
     Activity, Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind,
     StepOutcome, ACT_KEY, INCOGNITO_KEY,
 };
-use ultar_agentd::service::ZONE_KEY;
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{
