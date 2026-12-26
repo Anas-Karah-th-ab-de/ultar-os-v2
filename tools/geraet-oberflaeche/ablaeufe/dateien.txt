@@ -358,9 +358,10 @@ klick Mit Kennwort verschlüsseln
 foto frage
 ort knopf =Abbrechen
 klick Formatieren ~knopf
+# (die Tabulatortaste geht erst auf das Auge im ersten Feld, und was man dann tippt, landet wieder darin)
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
-taste tab
+klick Kennwort wiederholen @0,30
 text Birne-Regal-7
 foto neues-kennwort
 taste enter
@@ -484,7 +485,7 @@ warte Verwalter-Berechtigung :: 30
 kennwort
 warte Kennwort für „PROBE“ festlegen :: 30
 text Birne-Regal-7
-taste tab
+klick Kennwort wiederholen @0,30
 text Birne-Regal-7
 taste enter
 root? STICK: OK :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh stick ist ' {gross} Files Luks eingehaengt'
