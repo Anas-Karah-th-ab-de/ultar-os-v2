@@ -282,13 +282,8 @@ fn remap_shared(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, 
 fn remap_own(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, new_addr: u64) -> i64 {
     let s = p.space();
     if new_len <= old_len && flags & MREMAP_FIXED == 0 {
-        if !s.unreserve(old + new_len, old_len - new_len) {
+        if !s.clear(old + new_len, old_len - new_len) {
             return -ENOMEM;
-        }
-        let mut a = old + new_len;
-        while a < old + old_len {
-            s.unmap(a);
-            a += 4096;
         }
         s.prune(old + new_len, old + old_len, p.g.vm.mmap_next);
         return old as i64;
@@ -307,6 +302,8 @@ fn remap_own(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, new
         return -ENOMEM;
     }
     let keep = old_len.min(new_len);
+    // (own pages without a range lie in one from here on)
+    let loose = s.loose_in(old, keep);
     let mut i = 0;
     while i < keep {
         if !s.move_page(old + i, va + i) {
@@ -314,13 +311,9 @@ fn remap_own(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, new
         }
         i += 4096;
     }
+    s.loose_goes(loose);
     // what is left of the old range (and its reservation) goes away
-    let _ = s.unreserve(old, old_len);
-    let mut a = old;
-    while a < old + old_len {
-        s.unmap(a);
-        a += 4096;
-    }
+    s.clear(old, old_len);
     s.prune(old, old + old_len, p.g.vm.mmap_next);
     va as i64
 }

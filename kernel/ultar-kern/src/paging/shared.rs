@@ -28,7 +28,7 @@ impl AddrSpace {
                 let from = e & super::ADDR;
                 let x = e & super::NX == 0;
                 self.unmap(a);
-                let Some(to) = self.map(a, false, x) else { return false };
+                let Some(to) = self.map_inner(a, false, x) else { return false };
                 // SAFETY: `from` is a page of the file object (still held by the mapping's entry) and
                 // `to` the own page just made for `a`; both 4 KiB, identity-mapped for the kernel.
                 unsafe { core::ptr::copy_nonoverlapping(from as *const u8, to as *mut u8, 4096) };
@@ -51,6 +51,7 @@ impl AddrSpace {
                 return false;
             }
             l.push((va, end, what));
+            self.peak.more(end - va);
         }
         for (i, &pa) in frames.iter().enumerate() {
             let a = va + i as u64 * 4096;
@@ -103,7 +104,13 @@ impl AddrSpace {
         }
         // no other core may still reach the pages of an object that is let go here
         self.settle();
-        l.retain(|r| !(r.0 >= va && r.1 <= end));
+        l.retain(|r| {
+            let gone = r.0 >= va && r.1 <= end;
+            if gone {
+                self.peak.less(r.1 - r.0);
+            }
+            !gone
+        });
     }
 
     /// Take out the shared mapping that starts at `va` and lies in `[va, va + len)` (its pages leave the
@@ -112,6 +119,7 @@ impl AddrSpace {
         let mut l = self.shared.lock();
         let i = l.iter().position(|r| r.0 == va && r.1 <= va + len)?;
         let (_, end, what) = l.swap_remove(i);
+        self.peak.less(end - va);
         drop(l);
         let mut a = va;
         while a < end {

@@ -62,6 +62,9 @@ pub struct Info {
     /// It stands still after a signal (`signal/stop.rs`)
     pub stopped: bool,
     pub pages: u64,
+    /// Most own pages at once; bytes of address space now, and at most (`paging/peak.rs`)
+    pub most: u64,
+    pub size: (u64, u64),
     /// Resource group of the process
     pub res: u16,
     /// Processor time and wake-ups: the group's own, and its waited-for children's
@@ -87,9 +90,11 @@ fn counts(t: &Proc) -> bool {
 /// `p`, a group's first thread, in the view of `ns`; `None`: not visible there. (The threads are not counted.)
 fn seen(p: &Proc, ns: &PidNs) -> Option<Info> {
     let local = |n: u64| ns.local(n).unwrap_or(0);
-    let pages = p.g.space.as_ref().map_or(0, |s| s.resident.load(core::sync::atomic::Ordering::Relaxed));
+    let space = p.g.space.as_ref();
+    let pages = space.map_or(0, |s| s.resident.load(core::sync::atomic::Ordering::Relaxed));
+    let (most, size) = space.map_or((0, (0, 0)), |s| (s.most_pages(), s.size()));
     let (ppid, pgid, sid) = (local(p.ppid), local(p.pgid), local(p.g.sid));
-    Some(Info { global: p.pid, pid: ns.local(p.pid)?, ppid, pgid, sid, name: Name::of(&p.name), state: p.state, stopped: p.g.stop.stands(), pages, res: p.g.res, acct: p.g.acct, threads: 0 })
+    Some(Info { global: p.pid, pid: ns.local(p.pid)?, ppid, pgid, sid, name: Name::of(&p.name), state: p.state, stopped: p.g.stop.stands(), pages, most, size, res: p.g.res, acct: p.g.acct, threads: 0 })
 }
 
 /// Every process the reader sees. `None`: no memory for the list.

@@ -73,7 +73,7 @@ fn timeval(ns: u64) -> [u8; 16] {
 /// `getrusage(who, usage)`: RUSAGE_SELF 0, RUSAGE_CHILDREN −1, RUSAGE_THREAD 1.
 fn rusage(who: i64, out: u64) -> i64 {
     let got = crate::syscall::with(|p| {
-        let rss = p.g.space.as_ref().map(|s| s.resident.load(core::sync::atomic::Ordering::Relaxed) * 4).unwrap_or(0);
+        let rss = p.g.space.as_ref().map(|s| s.most_pages() * 4).unwrap_or(0);
         match who {
             0 => {
                 let mut a = p.g.acct.0;
@@ -89,8 +89,8 @@ fn rusage(who: i64, out: u64) -> i64 {
     if crate::syscall::put(out, &usage(&a, rss)) { 0 } else { -EFAULT }
 }
 
-/// `struct rusage` (144 bytes) of the counters `a`; `rss`: memory in use now (KiB), counted if it
-/// is more than the largest `a` saw. Also what `wait4` gives for a child it took.
+/// `struct rusage` (144 bytes) of the counters `a`; `rss`: the most memory in use so far (KiB),
+/// counted if it is more than the largest `a` saw. Also what `wait4` gives for a child it took.
 pub fn usage(a: &crate::acct::Acct, rss: u64) -> [u8; 144] {
     let (user, sys) = a.times();
     let mut b = [0u8; 144];

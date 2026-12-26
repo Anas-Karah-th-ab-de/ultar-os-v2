@@ -19,8 +19,8 @@ pub struct Acct {
     /// time stamp ticks its threads were ready but waited for a processor (from becoming ready
     /// – woken, preempted, created – until a processor took them; `Proc::ready_at`)
     pub delay: u64,
-    /// most memory in use at once (KiB, resident pages), as far as seen when a thread left a
-    /// processor and when the process ended (`ru_maxrss`)
+    /// most memory in use at once (KiB, own pages), as far as seen when a thread left a processor, at
+    /// `execve` and when the process ended (`ru_maxrss`)
     pub maxrss: u64,
     /// bytes read from and written to the disks for it (`diskstat.rs`)
     pub io: [u64; 2],
@@ -67,10 +67,10 @@ pub fn disk(way: usize, bytes: u64) {
     core().io[way].fetch_add(bytes, Ordering::Relaxed);
 }
 
-/// Notes the memory the process `g` has in use now for its largest so far (`Acct::maxrss`).
+/// Notes the most memory the process `g` had in use so far (`Acct::maxrss`).
 pub fn note_rss(g: &mut crate::proc::Group) {
     if let Some(s) = g.space.as_ref() {
-        let kib = s.resident.load(Ordering::Relaxed) * 4;
+        let kib = s.most_pages() * 4;
         g.acct.0.maxrss = g.acct.0.maxrss.max(kib);
     }
 }

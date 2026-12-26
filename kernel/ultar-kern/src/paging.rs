@@ -223,6 +223,8 @@ pub struct AddrSpace {
     pub shared: spin::Mutex<alloc::vec::Vec<(u64, u64, crate::memfd::Backing)>>,
     /// several cores in one address space (`mark.rs`)
     smp: mark::Smp,
+    /// how large it is and was (`peak.rs`)
+    peak: peak::Peak,
 }
 
 /// Most reserved ranges (anonymous mappings) of one address space, like Linux' `max_map_count`.
@@ -232,6 +234,7 @@ mod cow;
 mod frames;
 mod guard;
 pub mod mark;
+mod peak;
 mod ranges;
 mod shared;
 mod sicht;
@@ -265,7 +268,7 @@ impl AddrSpace {
     pub fn new(own: bool) -> Option<AddrSpace> {
         let (p, sicht) = sicht::Sicht::neu(own)?;
         tab(p).copy_from_slice(tab(kernel_pml4()));
-        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), stack: (0, 0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default() })
+        Some(AddrSpace { pml4: p, sicht, lazy: spin::Mutex::new(alloc::vec::Vec::new()), resident: AtomicU64::new(0), lazy_end: AtomicU64::new(0), fault_hint: AtomicUsize::new(0), stack: (0, 0), shared: spin::Mutex::new(alloc::vec::Vec::new()), smp: mark::Smp::default(), peak: peak::Peak::default() })
     }
 
     /// Eintrag der nächsten Ebene holen; geteilte Kern-Tabellen/2-MB-Seiten werden für den Prozess ersetzt
@@ -336,8 +339,14 @@ impl AddrSpace {
 
     /// Benutzerseite bei `va` (genullt) bereitstellen; liefert die physische Adresse.
     /// `None`: no memory (limit of the group or the machine) – nothing was mapped at `va`.
+    /// For a page outside every reserved range (image, heap, stack); [`Self::fault_in`] puts the others in place.
     pub fn map(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
-        self.map_inner(va, writable, exec)
+        let there = self.walk(va).is_some_and(|e| *e & P != 0);
+        let pa = self.map_inner(va, writable, exec)?;
+        if !there {
+            self.peak.loose_page();
+        }
+        Some(pa)
     }
 
     fn map_inner(&self, va: u64, writable: bool, exec: bool) -> Option<u64> {
@@ -455,7 +464,7 @@ impl AddrSpace {
                 let old = core::mem::take(e);
                 crate::kpti::invlpg_benutzer(va);
                 if old & OWN != 0 {
-                    self.resident.fetch_sub(1, Ordering::Relaxed);
+                    self.peak.page_goes(self.resident.fetch_sub(1, Ordering::Relaxed));
                     self.retire(old & ADDR);
                 } else {
                     self.went_stale();
@@ -498,6 +507,7 @@ impl AddrSpace {
         }
         l.push((va, va + len, w, x));
         self.lazy_end.fetch_max(va + len, Ordering::Relaxed);
+        self.peak.more(len);
         true
     }
 
@@ -514,6 +524,7 @@ impl AddrSpace {
         if splits > 0 && (l.len() + splits > MAX_RANGES || !crate::mem::try_reserve(&mut l, splits)) {
             return false;
         }
+        self.peak.less(l.iter().map(|r| r.1.min(end).saturating_sub(r.0.max(va))).sum());
         for i in 0..l.len() {
             let (a, b, w, x) = l[i];
             if a < va && b > end {

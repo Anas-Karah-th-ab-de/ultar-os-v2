@@ -264,6 +264,14 @@ rot = 'FAIL  RECHTETEST-INIT: ALLES OK'
 
 [[probe]]
 tor = ["GRUNDLAUF"]
+fehler = "the most memory a program had is forgotten when it gives some back"
+datei = "kernel/ultar-kern/src/paging/peak.rs"
+alt = '        if before > self.pages.load(Relaxed) {'
+neu = '        if before == u64::MAX {'
+rot = 'FAIL  SPITZENTEST: ALLES OK'
+
+[[probe]]
+tor = ["GRUNDLAUF"]
 fehler = "a program that was stopped computes on"
 datei = "kernel/ultar-kern/src/proc.rs"
 alt = 'self.g.stop.on() || crate::groups::share::stands_still(self.g.res)'

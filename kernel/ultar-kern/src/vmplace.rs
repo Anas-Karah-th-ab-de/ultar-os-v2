@@ -88,6 +88,7 @@ pub fn own_view_first(addr: u64, len: u64, flags: u64) {
             return None;
         }
         let new = Arc::new(p.space().with_own_view()?);
+        new.goes_on_from(p.space());
         p.g.space = Some(new.clone());
         new.activate();
         Some(new)
@@ -120,11 +121,9 @@ fn place_fixed(p: &mut Proc, addr: u64, len: u64) -> Result<u64, i64> {
     if addr & 0xfff != 0 || !p.space().user_range(addr, len) {
         return Err(-EINVAL);
     }
-    if !p.space().unreserve(addr, len) {
+    if !p.space().clear(addr, len) {
         return Err(-ENOMEM);
     }
-    p.space().unmap_shared(addr, len);
-    p.space().unmap_range(addr, addr + len);
     Ok(addr)
 }
 

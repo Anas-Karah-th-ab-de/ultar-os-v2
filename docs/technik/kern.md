@@ -97,6 +97,10 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
   sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Was da ist, bleibt lesbar, aber Neues nimmt er nur
   in den Speicher. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+- **Speicher eines Programms:** `/proc/<pid>/status` nennt `VmSize` und `VmRSS` und die Höchststände `VmPeak` und `VmHWM`, `getrusage` und
+  `wait4` nennen `ru_maxrss` (`paging/peak.rs`, seit 26.12.2026; davor fehlten die Höchststände, und `ru_maxrss` kannte nur, was beim
+  Verlassen eines Prozessors da war). `VmRSS` und `VmHWM` zählen die eigenen Seiten; was sich Programme teilen (Bibliotheken, `MAP_SHARED`),
+  steht nur in `VmSize`. `VmHWM` beginnt mit `execve` neu, `ru_maxrss` gehört zum Prozess. Prüfung: `spitzentest`.
 - **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
   mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
   heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
@@ -248,6 +252,7 @@ rechnet, wartet nicht. Nur eine Ausnahme des Prozessors (etwa eine Division durc
 | Große Dateien an jeder Stelle ändern | Gerät, 25.12.2026 (Phase `geraet`, OFFEN-PLAN 3.9) |
 | Platz im Voraus (`fallocate`) auf ext4 und ext3, auch nach hartem Stopp | QEMU/KVM, 26.12.2026 (`platztest`, Tor GROSSDATEI); Gerät offen |
 | Anhalten und Weiterlaufen mit allen Fäden, aus dem Warten, in Gruppen und am Terminal; Strg+C, Strg+Z, `jobs`, `bg` und `fg` über SSH mit bash und busybox (N-168). `halttest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`halttest`, `ssh-e2e.sh`); Gerät offen |
+| Speicher eines Programms: Größe, Belegung und Höchststand stimmen nach Abbilden, Halde, Verschieben, `fork` und `execve`. `spitzentest` besteht unverändert unter Linux 6.18 | QEMU/KVM, 26.12.2026 (`spitzentest`); Gerät offen |
 
 ## Grenzen
 

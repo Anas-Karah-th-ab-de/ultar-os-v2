@@ -262,7 +262,7 @@ pub fn open(path: &str) -> Option<Node> {
                     p.acct.1.times().0 / 10_000_000,
                     p.acct.1.times().1 / 10_000_000,
                     p.threads,
-                    p.pages * 4096,
+                    p.size.0,
                     p.pages
                 )),
                 // time on a processor (ns), time ready but waiting for one (ns), times put on one
@@ -279,12 +279,15 @@ pub fn open(path: &str) -> Option<Node> {
                 // without end – the kernel stack ran over by megabytes into whatever lay below it
                 "exe" => exe_file(&list::exe(p.global)?).and_then(|f| crate::fs::open(&f)),
                 "status" => file(format!(
-                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\n{}VmRSS:\t{} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
+                    "Name:\t{}\nState:\t{}\nPid:\t{}\nPPid:\t{}\n{}VmPeak:\t{:8} kB\nVmSize:\t{:8} kB\nVmHWM:\t{:8} kB\nVmRSS:\t{:8} kB\nThreads:\t{}\nvoluntary_ctxt_switches:\t{}\nnonvoluntary_ctxt_switches:\t{}\n",
                     &*p.name,
                     state_char(&p),
                     p.pid,
                     p.ppid,
                     status_ids(p.global),
+                    p.size.1 / 1024,
+                    p.size.0 / 1024,
+                    p.most * 4,
                     p.pages * 4,
                     p.threads,
                     p.acct.0.waits,

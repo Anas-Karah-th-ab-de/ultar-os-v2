@@ -55,6 +55,7 @@ impl AddrSpace {
     fn twin(&self, own_view: bool) -> Option<AddrSpace> {
         let mut n = AddrSpace::new(own_view)?;
         n.stack = self.stack;
+        n.count_as(self);
         {
             let from = self.lazy.lock();
             let mut to = crate::mem::try_with_capacity(from.len())?;

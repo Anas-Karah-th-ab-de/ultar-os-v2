@@ -4535,18 +4535,13 @@ fn sys_brk(addr: u64) -> i64 {
             if p.space_mut().map(a, true, false).is_none() {
                 // no memory: like Linux the break stays where it was
                 let old = p.g.brk.end;
-                while a > old {
-                    a -= 4096;
-                    p.space_mut().unmap(a);
-                }
+                p.space().clear(old, a - old);
                 return old as i64;
             }
             a += 4096;
         }
-        let mut a = new;
-        while a < p.g.brk.end {
-            p.space_mut().unmap(a);
-            a += 4096;
+        if new < p.g.brk.end && !p.space().clear(new, p.g.brk.end - new) {
+            return p.g.brk.end as i64;
         }
         p.g.brk.end = new;
         addr as i64
@@ -4750,10 +4745,7 @@ fn map_copy(p: &mut Proc, va: u64, len: u64, (w, x): (bool, bool), data: Option<
     while a < va + len {
         let Some(pa) = p.space_mut().map(a, w, x) else {
             // no memory: take back what this call mapped
-            while a > va {
-                a -= 4096;
-                p.space_mut().unmap(a);
-            }
+            p.space().clear(va, a - va);
             return -ENOMEM;
         };
         if noexec {
@@ -4863,14 +4855,13 @@ fn sys_munmap(addr: u64, len: u64) -> i64 {
     }
     // shared file mappings in the range are written to their files before the process lock is taken for
     // the unmapping (filemap.rs: the store may wait for a disk behind a driver process)
-    crate::filemap::sync_range(addr, (len + 4095) & !4095);
+    let len = (len + 4095) & !4095;
+    crate::filemap::sync_range(addr, len);
     with(|p| {
-        if !p.space().unreserve(addr, (len + 4095) & !4095) {
+        if !p.space().clear(addr, len) {
             return -ENOMEM;
         }
-        p.space().unmap_shared(addr, (len + 4095) & !4095);
-        p.space().unmap_range(addr, addr + ((len + 4095) & !4095));
-        p.space().prune(addr, addr + ((len + 4095) & !4095), p.g.vm.mmap_next);
+        p.space().prune(addr, addr + len, p.g.vm.mmap_next);
         // the pages are freed once no other core can reach them any more (paging/mark.rs)
         0
     })
@@ -5164,6 +5155,8 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
     let closed: Vec<Fd> = with(|p| {
         p.g.prog.auxv = img.auxv.clone();
+        // (`VmHWM` begins anew with the program, `ru_maxrss` belongs to the process, as in Linux)
+        crate::acct::note_rss(&mut p.g);
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
         p.g.space = Some(Arc::new(img.space.with_stack(img.stack_top, stack_room)));
