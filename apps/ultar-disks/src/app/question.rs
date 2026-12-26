@@ -2,15 +2,16 @@
 //! (board DisksFormatProgress).
 
 use super::*;
+use ultar_i18n::unseen::without_unseen;
 
 impl DisksApp {
     /// "Format…": only a removable drive is ever asked about (the service refuses others too).
     /// One that has a password now is offered one again.
     pub(super) fn ask_format(&mut self, id: String) {
         let locked = self.encrypted.iter().any(|e| e.id == id);
-        // it keeps its label, when it has one that can be read
+        // it keeps its label, when it has one that can be read, but nothing in it nobody sees
         let drive = self.drives.iter().find(|d| d.id == id);
-        let name = drive.map(|d| d.label.clone()).unwrap_or_default();
+        let name = drive.map(|d| without_unseen(&d.label)).unwrap_or_default();
         self.asking = self.formats(&id).then_some(Ask {
             id,
             name,

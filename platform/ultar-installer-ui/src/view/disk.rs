@@ -2,12 +2,14 @@
 
 use super::{k, muted, Cx};
 use crate::action::Act;
-use crate::engine::{EngineError, PartRole, Plan};
+use crate::engine::{DiskInfo, EngineError, PartRole, Plan};
 use crate::wizard::{DiskMode, Encryption};
+use ultar_bus::messages::volumes_names::disks_called;
+use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -25,6 +27,13 @@ pub fn size_text(bytes: u64) -> String {
     } else {
         format!("{} MB", bytes / 1_000_000)
     }
+}
+
+/// What the disks are called, in their order: the medium's nodes have the kernel's names
+/// (`nvme0n1`), which say nothing to a person.
+pub fn disk_names(disks: &[DiskInfo], tr: &Translator) -> Vec<String> {
+    let names: Vec<&str> = disks.iter().map(|d| d.name.as_str()).collect();
+    disks_called(&names, tr)
 }
 
 /// A card with a head (title, description, optional end control) set off by a hairline.
@@ -76,7 +85,8 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let mut options: Vec<Label> = w
         .disks
         .iter()
-        .map(|d| Label::data(&format!("{} · {}", d.name, size_text(d.bytes))))
+        .zip(disk_names(&w.disks, cx.tr))
+        .map(|(d, name)| Label::name(&format!("{name} · {}", size_text(d.bytes))))
         .collect();
     if options.is_empty() {
         options.push(k("installer.disk.none"));
@@ -258,7 +268,7 @@ fn manual_row(
         .and_then(|e| d?.table.as_ref()?.iter().find(|x| x.index == e))
         .map_or_else(
             || cx.tr.t("installer.manual.new").into_owned(),
-            |e| e.name.clone(),
+            |e| plain_name(&e.name).into_owned(),
         );
     let label = Label::data(&format!("{name} · {}", size_text(p.sectors * 512)));
     let mut row = Row::new(label).sublabel(Label::key_with(

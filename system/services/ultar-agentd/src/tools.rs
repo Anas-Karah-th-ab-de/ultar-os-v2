@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use ultar_bus::messages::agent::{
     Area, AreaReach, Progress, Reach, StepOutcome, ToolInfo, ToolRisk,
 };
+use ultar_bus::Text;
 
 /// How much a tool can change.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -114,9 +115,9 @@ pub const TOOLS: [Tool; 93] = [
     tool("doc_insert", Documents, Dangerous, &["place", "text"], "adds text as new paragraphs at the end of a .docx document and saves it; the person confirms it first"),
     tool("doc_replace", Documents, Dangerous, &["place", "find", "with"], "replaces the exact words find everywhere in a .docx document with the words with and saves it; the person confirms it first"),
     tool("devices", Devices, Reads, &[], "lists the person's paired devices and whether they are connected (how to pair one: help)"),
-    tool("continue_on", Devices, Changes, &["device"], "offers what is open here to another paired device (device id, or empty for the only one); that device asks its person"),
-    tool("send_file", Devices, Changes, &["device"], "opens the Files window for the person to choose a file and offers the chosen file to a paired device; that device asks its person"),
-    tool("ask_device", Devices, Changes, &["device", "request"], "asks the helper of another, paired device (its id from devices) to do the request there, never for this one; works only when that device allows control"),
+    tool("continue_on", Devices, Changes, &["device"], "offers what is open here to another paired device (its name or id, or empty for the only one); that device asks its person"),
+    tool("send_file", Devices, Changes, &["device"], "opens the Files window for the person to choose a file and offers the chosen file to a paired device (its name or id); that device asks its person"),
+    tool("ask_device", Devices, Changes, &["device", "request"], "asks the helper of another, paired device (its name or id) to do the request there, never for this one; works only when that device allows control"),
     tool("battery", Power, Reads, &[], "says the battery charge and whether the device is charging"),
     tool("suspend", Power, Dangerous, &[], "puts this device to sleep"),
     tool("sign_out", Power, Dangerous, &[], "ends the session of the person; open apps are closed"),
@@ -322,6 +323,27 @@ pub fn reach(limits: &Limits) -> Reach {
     }
 }
 
+/// [`reach`] in words, for the model.
+pub fn reach_told(limits: &Limits) -> String {
+    let ids = |open: bool| -> String {
+        let kept = Area::ALL
+            .into_iter()
+            .filter(|a| limits.off.contains(a) != open);
+        kept.map(Area::id).collect::<Vec<_>>().join(", ")
+    };
+    let acts = if limits.read_only {
+        "you may only look, not act"
+    } else {
+        "you may act"
+    };
+    // (an empty list at the end was read as "all of these are switched off", G1, 25.12.2026)
+    let closed = match ids(false).as_str() {
+        "" => "the person switched none of them off".to_owned(),
+        closed => format!("switched off by the person, closed to you: {closed}"),
+    };
+    format!("{acts}; areas open to you: {}; {closed}", ids(true))
+}
+
 /// The tool called `name`.
 pub fn find(name: &str) -> Option<&'static Tool> {
     TOOLS.iter().find(|t| t.name == name)
@@ -428,6 +450,13 @@ pub trait Toolbox {
     /// Whether the person told the helper to keep something with a word of `request` in it.
     fn may_recall(&self, _request: &str) -> bool {
         false
+    }
+
+    /// The system's own sentence for why a step cannot be done as the person said it (none,
+    /// unless overridden). `true`: the model was told so and goes on against it, the sentence is
+    /// the answer; `false`: it is, when the model finds no words of its own.
+    fn no_way(&self) -> Option<(Text, bool)> {
+        None
     }
 
     /// Tells whoever watches that the request moved on (nobody, unless overridden).

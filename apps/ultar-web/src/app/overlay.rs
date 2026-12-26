@@ -25,6 +25,8 @@ pub enum Overlay {
     Vault(crate::chrome::vault::VaultPanel),
     /// The bookmarks and the history.
     Library(crate::chrome::library::LibrarySheet),
+    /// All tabs.
+    Tabs(crate::chrome::tab_list::TabList),
 }
 
 impl Overlay {
@@ -37,6 +39,7 @@ impl Overlay {
             Overlay::Settings(d) => Some(d.dialog),
             Overlay::Vault(p) => Some(p.dialog),
             Overlay::Library(p) => Some(p.dialog),
+            Overlay::Tabs(p) => Some(p.dialog),
         }
     }
 
@@ -52,6 +55,23 @@ impl<E: WebEngine> Browser<E> {
         let overlay = std::mem::take(&mut self.overlay);
         if let Some(dialog) = overlay.dialog() {
             panels::close(&mut self.ui, dialog);
+        }
+        Ok(())
+    }
+
+    /// What is open stays so when the window gets another width: a panel hangs on the button it
+    /// belongs to in the new bars, and the list of a sheet has its room.
+    pub(super) fn fit_overlay(&mut self) -> Result<(), AppError> {
+        let anchor = match &self.overlay {
+            Overlay::Shield(_) | Overlay::Vault(_) => self.chrome.shield,
+            Overlay::Downloads(_) => self.chrome.downloads,
+            Overlay::Library(sheet) => return Ok(sheet.fit(&mut self.ui)?),
+            Overlay::Tabs(list) => return Ok(list.fit(&mut self.ui)?),
+            Overlay::Settings(_) | Overlay::None => return Ok(()),
+        };
+        if let Some(panel) = self.overlay.dialog() {
+            self.ui.open_panel(panel, anchor)?;
+            self.ui.invalidate_layout();
         }
         Ok(())
     }
@@ -87,6 +107,7 @@ impl<E: WebEngine> Browser<E> {
     /// every page open instead.
     pub fn open_shield(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
+        self.whole_bar()?;
         match self.shield_view() {
             Some(view) => {
                 let panel = panels::open_shield(&mut self.ui, self.chrome.shield, &view)?;
@@ -100,6 +121,7 @@ impl<E: WebEngine> Browser<E> {
     /// Opens the download list (`browser.downloads`).
     pub fn open_downloads(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
+        self.whole_bar()?;
         let panel = panels::open_downloads(
             &mut self.ui,
             self.chrome.downloads,
@@ -203,6 +225,7 @@ impl<E: WebEngine> Browser<E> {
             Overlay::Settings(d) => return self.settings_action(&d, action),
             Overlay::Vault(p) => return self.vault_action(&p, action),
             Overlay::Library(p) => return self.library_action(&p, action),
+            Overlay::Tabs(p) => return self.tabs_action(&p, action),
         }
         Ok(true)
     }

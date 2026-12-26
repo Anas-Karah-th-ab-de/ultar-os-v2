@@ -216,7 +216,7 @@ The Files app (Super+E) shows your places (Documents, Pictures, Downloads …), 
 
 Full disk, missing permissions and taken names are told in plain words.
 
-> Planned: sending several files or folders to a device at once, and "Show in folder" from the browser.
+> Planned: sending several files or folders to a device at once.
 
 ## app-store · Ultar Store
 <!-- such: store, app store, install apps, download app, remove app, delete app, uninstall, update app, catalogue, catalog, offline -->
@@ -238,16 +238,17 @@ Every app and every catalogue is signed; what does not match or is revoked is re
 ## app-browser · Browser
 <!-- such: browser, internet, web page, website, surf, tab, tabs, private, incognito browser, download, search engine, history, bookmarks -->
 
-Type an address or a search term into the address field. Back, Forward, Reload and Stop are in the bar. Ctrl+T opens a tab, Ctrl+W closes it, Ctrl+Tab switches; a middle click closes a tab.
+Type an address or a search term into the address field. Back, Forward, Reload and Stop are in the bar. In a narrow window and on a phone only Back is there; everything else is in the menu beside it (three dots). Ctrl+T opens a tab, Ctrl+W closes it, Ctrl+Tab switches; a middle click closes a tab. When not all tabs have room, the arrow beside them shows the whole list.
 
 - Private mode: nothing is kept in the history; permissions you grant last only until closing.
 - The shield icon shows the protection and permissions of the page. If a page wants camera, microphone or location, the system asks in its own window.
-- Downloads: list with progress, Open, Cancel and Clear.
+- Downloads: list with progress, Open, Show in folder, Cancel and Clear.
+- Bookmarks and history are in the library (Ctrl+Shift+O, Ctrl+H): search, rename, delete.
+- If you want, it keeps passwords in a vault (KeePass file) and fills them in only on encrypted pages they belong to.
 - You choose the search engine in the browser's settings; you clear the history there too.
+- It opens routers and other devices in your home network only after you choose "Open in home network" and agree in the system window. Pages from the internet cannot reach them even then.
 
-Without a network the browser shows an error page with the reason.
-
-> Planned: bookmarks, a history page and saved passwords. "Show in folder" on a download does not work yet; open the Downloads folder in Files.
+Without a network the browser shows an error page with the reason. If a page cannot prove who it is, the browser does not open it and says why: its ID (certificate) has expired, belongs to another name, or nobody vouches for it. There is no way past that, on purpose. If only the clock of the device is wrong, it says so.
 
 ## app-phone · Phone
 <!-- such: phone, call, calling, dial, contacts, call history, missed, block number, unblock, ringtone, vibration, vibrate, do not disturb, imei, sim, mobile network, emergency call -->
@@ -517,7 +518,7 @@ The wallpaper is shown on every display, the icons are on the main one. If every
 ## sound · Sound
 <!-- such: sound, volume, speaker, speakers, headphones, microphone, mute, audio, output device, level -->
 
-You set volume and mute in the quick settings; the arrow next to the slider chooses the output device. Settings › Sound also has output and input device, microphone, volume per app and a level meter to check.
+You set volume and mute in the quick settings; the arrow next to the slider chooses the output device. Settings › Sound also has output and input device, microphone, volume per app and a level meter to check. Every device is listed by its name; of two that are the same, one has a 2. A headset you chose stays chosen, in another socket too.
 
 The helper understands "mute", "sound on" and "volume 40". If you hear nothing: section "No sound".
 

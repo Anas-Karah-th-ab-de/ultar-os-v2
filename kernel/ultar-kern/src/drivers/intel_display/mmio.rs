@@ -23,7 +23,7 @@ impl Mmio {
     /// `base` must be the identity-mapped BAR0 of an Intel graphics device of at least
     /// [`BAR0_SIZE`] bytes; [`Mmio::new`] checks size and alignment.
     pub fn new(base: u64, size: u64) -> Option<Mmio> {
-        (base != 0 && size >= BAR0_SIZE && base % 4096 == 0).then_some(Mmio { base })
+        (base != 0 && size >= BAR0_SIZE && base.is_multiple_of(4096)).then_some(Mmio { base })
     }
 
     /// A second handle on the same BAR0, for the interrupt handler (it touches only the
@@ -42,7 +42,7 @@ impl Mmio {
 
 impl Hw for Mmio {
     fn read(&mut self, reg: u32) -> u32 {
-        if reg as u64 >= BAR0_SIZE || reg % 4 != 0 {
+        if reg as u64 >= BAR0_SIZE || !reg.is_multiple_of(4) {
             return u32::MAX;
         }
         // SAFETY: `reg` is a 4-byte aligned offset inside the 16 MiB BAR0, identity-mapped and
@@ -54,7 +54,7 @@ impl Hw for Mmio {
     /// Registers only: the GGTT half of BAR0 is refused (written through `write_gtt` by
     /// `ultar_intel_display::ggtt` alone).
     fn write(&mut self, reg: u32, val: u32) {
-        if reg >= GGTT_OFFSET || reg % 4 != 0 {
+        if reg >= GGTT_OFFSET || !reg.is_multiple_of(4) {
             crate::kprintln!(
                 "[intel-display] write to {reg:#x} refused (outside the register half of BAR0)"
             );
@@ -64,7 +64,7 @@ impl Hw for Mmio {
     }
 
     fn write_gtt(&mut self, reg: u32, val: u32) {
-        if reg < GGTT_OFFSET || reg as u64 >= BAR0_SIZE || reg % 4 != 0 {
+        if reg < GGTT_OFFSET || reg as u64 >= BAR0_SIZE || !reg.is_multiple_of(4) {
             crate::kprintln!("[intel-display] GGTT write to {reg:#x} refused (outside the table)");
             return;
         }

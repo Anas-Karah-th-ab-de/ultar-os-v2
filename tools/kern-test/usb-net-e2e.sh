@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # USB-Netz des Ultar-Kerns in QEMU: Bind, MAC, DHCP-Lease von slirp, ping 10.0.2.2, TCP zum Host
-# (nettest mit Treiber-Argument), Abziehen (device_del) und erneutes Anstecken (device_add).
+# (nettest mit Treiber-Argument), Abziehen (device_del) und erneutes Anstecken (device_add); beides noch dreimal, während
+# Programme auf den anderen Prozessoren ständig am Netz sind (bis 25.12.2026 konnte das Gerät dabei stehen bleiben).
 #   RNDIS  QEMUs usb-net Konfiguration 1 (Handy-Tethering): vollständig geprüft.
 #   CDC-ECM QEMUs usb-net Konfiguration 2: der Treiber wählt – wie Linux – zuerst die RNDIS-
 #          Konfiguration, wenn das Gerät beide anbietet; weil die kerninterne Auswahl der
@@ -64,6 +65,33 @@ if [ "$(grep -ac '^NETTEST: ALLES OK' "$LOG" || true)" = 2 ] \
 else
   echo "FAIL  RNDIS"; fail=1
 fi
+
+# --- pulled out and put in again while programs use the network all the time
+LOG="$WORK/last.log"
+cat > "$WORK/last.sh" <<'EOS'
+b=/bin/busybox
+for i in 1 2; do while [ ! -e /tmp/ende ]; do /bin/weckziel netz 48 100 > /dev/null; done & done
+# until grep finds a card (0) or finds none (1). Anything else is a program that did not run and says nothing about the card: until
+# 26.12.2026 such a one counted as "none", and only for want of memory did this ever go on
+bis() {
+  while :; do
+    $b grep -q "usb[0-9]*:" /proc/net/dev; r=$?
+    [ $r = "$1" ] && return
+    [ $r -gt 1 ] && echo "LAST-FEHLER grep $r"
+    $b sleep 0.1
+  done
+}
+$b sleep 2; echo LAST-LAEUFT
+for i in 1 2 3; do bis 1; echo "WEG-$i"; bis 0; echo "DA-$i"; done
+$b touch /tmp/ende; wait; echo LAST-ENDE
+EOS
+cp "$IMG" "$WORK/esp.img"; mcopy -o -i "$WORK/esp.img" "$WORK/last.sh" ::/bin/last.sh
+steps=("@/bin/busybox sh /bin/last.sh" "?LAST-LAEUFT")
+for i in 1 2 3; do steps+=("!device_del unet" "?WEG-$i" "!device_add usb-net,bus=xhci.0,id=unet,netdev=n" "?DA-$i"); done
+IMG="$WORK/esp.img" SMP=4 WAIT=60 run "$LOG" "${steps[@]}" "?LAST-ENDE"
+if grep -aq "^LAST-ENDE" "$LOG" && ! grep -aqiE "kernel panic|PANIK|LAST-FEHLER|cannot allocate memory" "$LOG"; then
+  echo "ok    RNDIS: unplugged and replugged three times under load"
+else echo "FAIL  RNDIS: unplugged and replugged under load"; tail -c 1500 "$LOG"; fail=1; fi
 
 # --- CDC-ECM: an QEMUs usb-net nicht vollständig prüfbar (siehe Kopf) → ehrlicher Skip
 skipped+=("cdc-ecm (QEMU usb-net bindet zuerst RNDIS-Konfiguration 1; ECM braucht einen echten ECM-Dongle)")

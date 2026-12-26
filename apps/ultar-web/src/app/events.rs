@@ -52,34 +52,21 @@ impl<E: WebEngine> Browser<E> {
             | EngineEvent::Security { .. }
             | EngineEvent::Blocked { .. }) => self.tab_state(event)?,
             EngineEvent::Frame { tab, damage } => self.frame_arrived(tab, damage)?,
+            EngineEvent::BadCertificate {
+                tab,
+                url,
+                certificate,
+            } => self.bad_certificate(tab, url, certificate)?,
+            EngineEvent::FormFault { tab, fault } => self.form_fault(tab, &fault),
             EngineEvent::Permission {
                 tab,
                 request,
                 host,
                 kind,
             } => self.permission(tab, request, host, kind)?,
-            EngineEvent::DownloadStarted {
-                download,
-                url,
-                name,
-            } => {
-                self.state.downloads.start(download, &url, &name);
-                self.save_started(download, &url);
-            }
-            EngineEvent::DownloadProgress {
-                download,
-                received,
-                total,
-            } => self.state.downloads.progress(download, received, total),
-            EngineEvent::DownloadFinished { download, ok } => {
-                self.state.downloads.finish(download, ok);
-                if self.save_finished(download, ok) {
-                    return Ok(());
-                }
-                if ok {
-                    self.readable_download(download);
-                }
-            }
+            event @ (EngineEvent::DownloadStarted { .. }
+            | EngineEvent::DownloadProgress { .. }
+            | EngineEvent::DownloadFinished { .. }) => self.download_event(event),
             EngineEvent::NewTab { opener, url } => self.open_from(opener, &url)?,
             EngineEvent::TextField { tab, field } => self.page_text_field(tab, field),
             EngineEvent::PageAsk { tab, request, ask } => self.page_ask(tab, request, ask)?,
@@ -98,6 +85,31 @@ impl<E: WebEngine> Browser<E> {
             }
         }
         Ok(())
+    }
+
+    fn download_event(&mut self, event: EngineEvent) {
+        match event {
+            EngineEvent::DownloadStarted {
+                download,
+                url,
+                name,
+            } => {
+                self.state.downloads.start(download, &url, &name);
+                self.save_started(download, &url);
+            }
+            EngineEvent::DownloadProgress {
+                download,
+                received,
+                total,
+            } => self.state.downloads.progress(download, received, total),
+            EngineEvent::DownloadFinished { download, ok } => {
+                self.state.downloads.finish(download, ok);
+                if !self.save_finished(download, ok) && ok {
+                    self.readable_download(download);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// A finished download readable for the system services that open it (the service for
@@ -188,6 +200,10 @@ impl<E: WebEngine> Browser<E> {
             }
             return Ok(());
         }
+        // (late word of the empty page behind an address the person has left for the start page)
+        if t.on_start_page() && url == NOTHING {
+            return Ok(());
+        }
         // the same with a site that the gate did not reach. (Over TLS: a plain request gets a
         // page of the gate that says so)
         if (t.loading || url.is_empty()) && url != t.url {
@@ -207,8 +223,7 @@ impl<E: WebEngine> Browser<E> {
         // the address the person asked for and say why, with the engine's last line – an empty
         // address showed the start page again as if nothing had been asked (G1, 15.12.2026)
         if url.is_empty() && !t.url.is_empty() {
-            (t.loading, t.crashed) = (false, true);
-            self.given_up();
+            self.given_up(tab);
             return Ok(());
         }
         t.url = url.clone();
@@ -261,8 +276,11 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Says that the engine gave an address up, with its last line.
-    fn given_up(&mut self) {
+    /// Says that the engine gave the address of `tab` up, with its last line.
+    fn given_up(&mut self, tab: TabId) {
+        if let Some(t) = self.state.tabs.by_engine(tab) {
+            (t.loading, t.crashed) = (false, true);
+        }
         let why = self.engine.last_words();
         let _ = std::io::Write::write_fmt(
             &mut std::io::stderr(),
@@ -341,7 +359,9 @@ impl<E: WebEngine> Browser<E> {
         if let Some(i) = self.state.tabs.index_of(opener) {
             self.state.tabs.select(i);
         }
-        self.new_tab(private)?;
-        self.load_for(&target.url, by)
+        match self.opens_tab(private)? {
+            true => self.load_for(&target.url, by),
+            false => self.refresh(),
+        }
     }
 }

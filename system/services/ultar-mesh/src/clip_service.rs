@@ -42,7 +42,7 @@ pub fn notice(from_name: &str) -> Post {
         urgency: Urgency::Low,
         category: Category::System,
         app_id: APP_ID.to_owned(),
-        title: Text::key(NOTICE_TITLE).with(TextArg::Verbatim(from_name.to_owned())),
+        title: Text::key(NOTICE_TITLE).with(TextArg::name(from_name)),
         body: Body::Localized(Text::key(NOTICE_BODY)),
         actions: vec![Action {
             id: IGNORE_ACTION.to_owned(),

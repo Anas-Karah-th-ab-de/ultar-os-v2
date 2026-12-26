@@ -59,6 +59,9 @@ mod find_tests;
 #[path = "../../../../kernel/ultar-kern/src/ext4/asked.rs"]
 #[rustfmt::skip]
 mod asked;
+/// Names in folders, kept over changes.
+#[cfg(test)]
+mod names_tests;
 /// What paths name, kept until the file system changes.
 #[cfg(test)]
 mod paths_tests;
@@ -71,6 +74,12 @@ mod sparse_tests;
 /// ext2, ext3 and what an ext4 has from there (3.9).
 #[cfg(test)]
 mod old_tests;
+/// A disk that was used before: what nobody wrote since is not read.
+#[cfg(test)]
+mod used_disk_tests;
+/// A full disk: what is deleted is room at once (N-170).
+#[cfg(test)]
+mod full_disk_tests;
 /// Content in the inode, and features the writer does not know (3.9).
 #[cfg(test)]
 mod inline_tests;
@@ -128,8 +137,10 @@ macro_rules! kprintln {
 
 /// Block devices: disks in memory, read and written in 512-byte sectors.
 pub mod driver {
+    use alloc::collections::BTreeSet;
     use alloc::string::String;
     use alloc::vec::Vec;
+    use core::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
     /// A block device's error, as in the kernel.
     pub type Result<T> = core::result::Result<T, String>;
@@ -195,12 +206,34 @@ pub mod driver {
         }
     }
 
+    /// The sectors that were being written with [`write_new`] when the power went, on a partition with checksums:
+    /// none matches there until they are written again.
+    pub static TORN: spin::Mutex<BTreeSet<u64>> = spin::Mutex::new(BTreeSet::new());
+
+    /// Whether one of the sectors of `len` bytes from `lba` on is torn.
+    fn torn(lba: u64, len: usize) -> bool {
+        let sectors = lba..lba + len as u64 / 512;
+        TORN.lock().range(sectors).next().is_some()
+    }
+
+    /// Sectors read since the start: what a change costs the disk (`find_tests.rs`).
+    pub static READ: AtomicU64 = AtomicU64::new(0);
+
     /// Reads whole sectors from `lba` on.
     pub fn read_dev(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<()> {
+        match read_torn(bl, disk, lba, buf)? {
+            true => Ok(()),
+            false => Err(String::from("integrity: block changed")),
+        }
+    }
+
+    /// The same where a torn sector is no damage: `Ok(false)`.
+    pub fn read_torn(bl: &mut [Vec<u8>], disk: usize, lba: u64, buf: &mut [u8]) -> Result<bool> {
         let dev = bl.get(disk).ok_or_else(|| String::from("no such device"))?;
         let r = range(dev, lba, buf.len())?;
+        READ.fetch_add(buf.len() as u64 / 512, Relaxed);
         buf.copy_from_slice(&dev[r]);
-        Ok(())
+        Ok(!torn(lba, buf.len()))
     }
 
     /// Writes whole sectors from `lba` on; drops the cached ext4 blocks they touch, as the kernel.
@@ -229,6 +262,12 @@ pub mod driver {
         let r = range(dev, lba, data.len())?;
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
+        let sectors = lba..lba + data.len() as u64 / 512;
+        let mut torn = TORN.lock();
+        sectors.for_each(|s| {
+            torn.remove(&s);
+        });
+        drop(torn);
         if let Some(t) = TOLD.lock().as_mut() {
             t.push(how(lba, data.to_vec()));
         }
@@ -361,6 +400,10 @@ pub mod msg {
     pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
         alloc::format!("journal {disk}: {blocks} blocks")
     }
+    /// A block that a search for a free place cannot read.
+    pub fn ext4_block_skipped(disk: usize, block: u64) -> alloc::string::String {
+        alloc::format!("disk {disk}: block {block} skipped")
+    }
     /// The journal could not be written.
     pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
         alloc::format!("journal {disk}: broken")
@@ -381,6 +424,7 @@ pub mod msg {
 /// from the same state.
 pub fn set_disk(image: Vec<u8>) {
     kern::ext4::cache_clear();
+    driver::TORN.lock().clear();
     *driver::BLOCK.lock() = vec![image];
 }
 
@@ -413,6 +457,15 @@ pub mod reclock_table;
 
 #[cfg(test)]
 mod reclock_tests;
+
+/// What an `inotify` instance watches and tells (`kernel/ultar-kern/src/notify/watch.rs`), unchanged
+/// (`notify_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/notify/watch.rs"]
+#[rustfmt::skip]
+pub mod notify_watch;
+
+#[cfg(test)]
+mod notify_tests;
 
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).

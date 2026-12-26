@@ -52,7 +52,7 @@ impl Editor {
         let mut items = vec![cut, copy];
         match &self.tools.paste_from {
             Some(from) => {
-                let paste = Label::key_with("ui.edit.paste_from", &[("device", &from.device)]);
+                let paste = Label::key_seen("ui.edit.paste_from", &[("device", &from.device)]);
                 items.push(
                     MenuItem::new(item::PASTE, paste)
                         .icon(IconId::Clipboard)

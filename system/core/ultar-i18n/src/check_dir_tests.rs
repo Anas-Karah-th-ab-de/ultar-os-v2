@@ -31,7 +31,10 @@ fn reports_every_kind_of_problem() {
             "ar.ftl",
             "a = أ {x}\nb = ب\nn = {n -> [one] ١ *[other] {n}}\n",
         ),
-        ("de.ftl", "a = A {y}\nc = C\nn = {n -> *[other] {n}}\n"),
+        (
+            "de.ftl",
+            "a = A {y}\nc = Wählen Sie C\nn = {n -> *[other] {n}}\n",
+        ),
         ("en.ftl", "a = {broken\n"),
     ]))
     .unwrap();
@@ -44,6 +47,7 @@ fn reports_every_kind_of_problem() {
             Problem::Extra { .. } => "extra",
             Problem::Placeholders { .. } => "placeholders",
             Problem::Plurals { .. } => "plurals",
+            Problem::Wording { .. } => "wording",
         })
         .collect();
     assert_eq!(
@@ -54,6 +58,7 @@ fn reports_every_kind_of_problem() {
             "extra",
             "placeholders",
             "plurals",
+            "wording",
             "parse"
         ]
     );
@@ -61,7 +66,7 @@ fn reports_every_kind_of_problem() {
     assert!(
         matches!(&report.problems[1], Problem::Missing { file, key } if file == "de.ftl" && key == "b")
     );
-    assert!(matches!(&report.problems[5], Problem::Parse { file, error }
+    assert!(matches!(&report.problems[6], Problem::Parse { file, error }
         if file == "en.ftl" && error.kind == ParseErrorKind::UnclosedBrace));
 }
 
@@ -86,6 +91,40 @@ fn files_with_unknown_language_skip_the_plural_check() {
     ]))
     .unwrap();
     assert!(report.is_clean());
+}
+
+#[test]
+fn a_word_the_system_does_not_use_is_a_finding_in_german_only() {
+    let texts = |de: &str, en: &str| {
+        check_sources(&sources(&[
+            ("ar.ftl", "a = اختر ملفاً\n"),
+            ("de.ftl", de),
+            ("en.ftl", en),
+        ]))
+        .unwrap()
+    };
+    for (de, word, instead) in [
+        ("a = Wählen Sie eine Datei\n", "Sie", "du"),
+        (
+            "a = Frag einen Administrator\n",
+            "Administrator",
+            "Verwalter",
+        ),
+    ] {
+        let report = texts(de, "a = Choose a file\n");
+        assert_eq!(report.problems.len(), 1);
+        let said = report.problems[0].describe(&Translator::new(Lang::En));
+        let want = format!("de.ftl: key “a” says “{word}”; the system says “{instead}” ");
+        assert!(said.starts_with(&want), "{said}");
+    }
+    for (de, en) in [
+        ("a = Wähle eine Datei, sie wird geöffnet\n", "a = Choose\n"),
+        ("# Wortwahl: Zitat\na = „Wählen Sie“\n", "a = Choose\n"),
+        ("a = Wähle eine Datei\n", "a = Sie, the administrator\n"),
+    ] {
+        let report = texts(de, en);
+        assert!(report.is_clean(), "{:?}", report.problems);
+    }
 }
 
 #[test]

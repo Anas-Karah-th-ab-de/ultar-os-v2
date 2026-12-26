@@ -206,7 +206,7 @@ impl PermissionSet {
 
 /// Names of the kernel rights in bit order (the Ultar kernel's
 /// `PR_ULTAR_RIGHTS_*` bits, the same as `ultar_service::Right`).
-pub const KERNEL_RIGHT_NAMES: [&str; 19] = [
+pub const KERNEL_RIGHT_NAMES: [&str; 20] = [
     "mount",
     "net_admin",
     "load_driver",
@@ -226,6 +226,7 @@ pub const KERNEL_RIGHT_NAMES: [&str; 19] = [
     "device_nodes",
     "device_handle",
     "device_consent",
+    "late_files",
 ];
 
 /// The kernel right `sound`: the sound card's running streams `/dev/ultar/pcm`.
@@ -236,10 +237,15 @@ pub const KERNEL_CAMERA: u64 = 1 << 13;
 
 /// Kernel rights no package can name: they belong to services fixed at the factory
 /// (`compute`: the model service alone; `device_nodes`: the seat service alone; `device_handle`:
-/// the driver processes alone; `device_consent`: the device service alone; `ultar-init`), never to an app or
-/// a person's choice.
-pub const INTERNAL_RIGHTS: [&str; 4] =
-    ["compute", "device_nodes", "device_handle", "device_consent"];
+/// the driver processes alone; `device_consent`: the device service alone; `late_files`: the
+/// service that unpacks Linux areas alone; `ultar-init`), never to an app or a person's choice.
+pub const INTERNAL_RIGHTS: [&str; 5] = [
+    "compute",
+    "device_nodes",
+    "device_handle",
+    "device_consent",
+    "late_files",
+];
 
 /// The bit mask of the kernel rights named in `names`; `None` for an
 /// unknown name and for a right that is internal to the system.
@@ -308,6 +314,8 @@ mod tests {
         // no package drives a PCI device by naming the right
         assert_eq!(kernel_rights(&["device_handle".into()]), None);
         assert_eq!(kernel_rights(&["device_consent".into()]), None);
+        // no package's files may wait: `close` brings what an app saves to the medium
+        assert_eq!(kernel_rights(&["late_files".into()]), None);
         assert_eq!(kernel_rights(&["sound".into()]), Some(KERNEL_SOUND));
         assert_eq!(kernel_rights(&["camera".into()]), Some(KERNEL_CAMERA));
         assert_eq!(KERNEL_RIGHT_NAMES.len(), ultar_service::Right::ALL.len());

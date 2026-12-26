@@ -18,7 +18,7 @@ const MASK: char = '\u{2022}';
 /// height, 18–19.2, and its 4-point gap; 24 keeps both languages within a point).
 const LABEL_BAND: f32 = Space::S16.points() + Space::S8.points();
 const NATURAL_W: f32 = 4.0 * Space::S48.points();
-const FIELD_TEXT: TextSpec = TextSpec::new(typography::BODY);
+pub(super) const FIELD_TEXT: TextSpec = TextSpec::new(typography::BODY);
 
 /// The paragraph direction of a field's content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

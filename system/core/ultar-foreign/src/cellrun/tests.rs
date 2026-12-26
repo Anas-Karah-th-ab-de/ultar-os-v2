@@ -1,11 +1,21 @@
 //! The cells of the foreign service without a cell: arguments, mount points, the filter.
 
+use super::view::mount_point;
 use super::*;
 
 #[test]
 fn the_cells_of_foreign_packages_are_filtered_on_the_ultar_kernel() {
     assert_eq!(cell_filter(true), Some(ultar_sys::sysfilter::Profil::App));
     assert_eq!(cell_filter(false), None);
+}
+
+#[test]
+fn only_the_cell_that_unpacks_keeps_the_right_to_later_files() {
+    assert_eq!(kept(Mode::Inspect), 0);
+    // what apt and dpkg close in the installation cell is on the medium, as everywhere
+    assert_eq!(kept(Mode::Install), CELL_CHOWN);
+    assert_eq!(kept(Mode::Clear), CELL_CHOWN);
+    assert_eq!(kept(Mode::Unpack), CELL_CHOWN | LATE_FILES);
 }
 
 #[test]

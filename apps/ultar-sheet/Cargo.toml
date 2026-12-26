@@ -29,5 +29,7 @@ ultar-printing = { path = "../ultar-printing" }
 ultar-spelling = { path = "../ultar-spelling" }
 
 [dev-dependencies]
+# The computing time of the test's own thread (tests/window_input.rs).
+rustix = { version = "1", default-features = false, features = ["std", "time"] }
 spellbook = "=0.4.2"
 ultar-ui = { path = "../../platform/ultar-ui" }

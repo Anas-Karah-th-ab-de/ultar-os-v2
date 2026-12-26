@@ -39,8 +39,10 @@ mod reader;
 pub mod results;
 pub use more::has_top;
 pub(crate) mod panel;
+pub(crate) mod place;
 pub mod security;
-pub use panel::{control_of, is_place_format, place_text, Control};
+pub use panel::{control_of, is_place_format, Control};
+pub use place::place_text;
 mod memory;
 pub mod memory_rings;
 mod models;
@@ -73,6 +75,9 @@ pub use display::{format_hz, inches};
 pub use memory::{entries as memory_entries, shown as memory_shown, Shown as MemoryShown};
 pub(crate) use shell::compact;
 
+/// Between the parts of a page.
+pub(crate) const GAP: Space = Space::S16;
+
 /// Handles of the shown tree.
 #[derive(Debug, Default)]
 pub struct View {
@@ -90,6 +95,10 @@ pub struct View {
     pub main: Option<NodeId>,
     /// The content column inside it.
     pub content: Option<NodeId>,
+    /// Empty space to keep below the page: it can scroll on when it grows (`app/places.rs`).
+    pub room: f32,
+    /// The node that keeps it.
+    pub below: Option<NodeId>,
     /// The open dialog and its fields.
     pub dialog: Option<NodeId>,
     /// Text fields of the open dialog in order.
@@ -139,7 +148,7 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     }
     view.page = Registry::default();
     view.live.clear();
-    (view.highlight, view.warning) = (None, None);
+    (view.highlight, view.warning, view.below) = (None, None, None);
     view.dialog = None;
     view.dialog_fields.clear();
     let Some(main) = view.main else {
@@ -148,11 +157,11 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     // Boards: wide pages 24 / 32 padded; compact pages (phone) 16 at the sides, the page
     // starts right under the status bar.
     let column = if shell::compact(ui) {
-        Flex::column().padding(compact_padding()).gap(Space::S16)
+        Flex::column().padding(compact_padding()).gap(GAP)
     } else {
         Flex::column()
             .padding(Padding::symmetric(Space::S32, Space::S24))
-            .gap(Space::S16)
+            .gap(GAP)
     };
     let content = ui.add(main, column)?;
     view.content = Some(content);
@@ -176,6 +185,11 @@ pub fn rebuild_content(ui: &mut Ui, state: &State, view: &mut View) -> Result<()
     page(cx, content)?;
     if state.sub == SubPage::None {
         troubleshoot::entry(cx, content)?;
+    }
+    let room = cx.view.room - GAP.points();
+    if room > 0.0 {
+        let height = Sizing::AUTO.with_height(room);
+        cx.view.below = Some(cx.ui.add_sized(content, Flex::column(), height)?);
     }
     Ok(())
 }

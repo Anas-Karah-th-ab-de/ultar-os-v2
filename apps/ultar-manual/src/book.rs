@@ -248,6 +248,15 @@ mod tests {
     }
 
     #[test]
+    fn the_german_handbook_uses_the_words_of_the_system() {
+        let (_, text) = SOURCES.iter().find(|(lang, _)| *lang == "de").unwrap();
+        // the hidden search words are those people type
+        let shown = text.lines().filter(|line| !line.starts_with("<!--"));
+        let other: Vec<_> = shown.filter_map(ultar_i18n::wording::avoided).collect();
+        assert!(other.is_empty(), "{other:?}");
+    }
+
+    #[test]
     fn planned_paragraphs_are_blocks_of_their_own() {
         for (lang, _) in SOURCES {
             let help = sections(lang)

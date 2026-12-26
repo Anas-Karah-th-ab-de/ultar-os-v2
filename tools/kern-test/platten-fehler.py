@@ -6,7 +6,11 @@ The start disk is on virtio-blk; beside it an NVMe and a SATA drive (every secto
    (QEMU's AHCI goes on by itself after an error; real controllers stop the command list, AHCI 1.3.1 6.2.2.)
 2. a drive that does not answer (QEMU holds its requests back for longer than the driver waits): the controller or the
    port is restarted, the command given again, and the data are those of the sector asked for. Not for SATA before
-   QEMU 11: QEMU 8.2 itself crashes when a port is stopped with a transfer under way (versions between were not tried)."""
+   QEMU 11: QEMU 8.2 itself crashes when a port is stopped with a transfer under way (versions between were not tried).
+Then a machine whose /data (ext4 on NVMe) cannot write its journal: from the first change on nothing is written any more, and
+every program is told so (`fdtest nurlesen`: EROFS, statfs, /proc/mounts), as on Linux; what is there is read. (Until
+25.12.2026 files were taken into memory instead, "stored", and gone at the next start.)"""
+import os
 import re
 import subprocess
 import sys
@@ -26,6 +30,23 @@ def image(name):
     with open(f"{WORK}/{name}.conf", "w") as f:
         f.write(f'[inject-error]\nevent = "read_aio"\nerrno = "5"\nsector = "{BAD}"\nonce = "off"\n')
     return ["-drive", f"if=none,id={name},driver=raw,file.driver=blkdebug,file.config={WORK}/{name}.conf,file.image.filename={WORK}/{name}.img"]
+
+
+def data_disk(name):
+    """A disk with the ext4 `ultar-data` (/data) and QEMU's order to fail every write to the second block of its journal,
+    the one the first change goes to."""
+    part, conf, tree = f"{WORK}/{name}.ext4", f"{WORK}/{name}.conf", f"{WORK}/{name}.tree"
+    os.mkdir(tree)
+    with open(f"{tree}/vorher.txt", "w") as f:
+        f.write("steht da\n")
+    subprocess.run(["mke2fs", "-q", "-t", "ext4", "-b", "4096", "-d", tree, part, "64M"], check=True)
+    said = subprocess.run(["debugfs", "-R", "bmap <8> 1", part], capture_output=True, text=True, check=True).stdout
+    subprocess.run([sys.executable, "tools/kern-test/gptimg.py", f"{WORK}/{name}.img", f"ultar-data:linux:{part}"],
+                   check=True, stdout=subprocess.DEVNULL)
+    with open(conf, "w") as f:  # (the partition begins at sector 2048, a block has 8)
+        f.write(f'[inject-error]\nevent = "write_aio"\niotype = "write"\nerrno = "5"\nsector = "{2048 + int(said) * 8}"\nonce = "off"\n')
+    return ["-drive", f"if=none,id={name},driver=raw,file.driver=blkdebug,file.config={conf},file.image.filename={WORK}/{name}.img",
+            "-device", f"nvme,drive={name},serial={name}"]
 
 
 def qemu():
@@ -62,6 +83,24 @@ def disk(vm, name, number, word, wait):
     check(f"{name}: reads go on", all(read(vm, number, n) for n in (1, 30000, 65535)))
 
 
+def broken_journal():
+    """/data stops at its first change (the second machine)."""
+    vm = Vm(IMG, WORK, data_disk("td"), boot=["virtio-blk-pci,drive=b,disable-legacy=on,iommu_platform=on"])
+    shell = lambda cmd, seconds=60: vm.run(f"/bin/busybox sh -c '{cmd}'", seconds) or ""
+    try:
+        if check("the kernel starts beside the data disk", vm.read(90, PROMPT, 0)):
+            check("/data is written at first", " /data ext4 rw " in shell("cat /proc/mounts"))
+            shell("echo neu > /data/neu.txt; sync")
+            check("a journal that cannot be written: the kernel stops writing", "Journal nicht schreibbar".encode() in vm.all)
+            said = shell("/bin/fdtest nurlesen /data")
+            bad = [z.strip() for z in said.split("\n") if z.startswith("FEHLER")]
+            check("/data says that nothing is written any more", "FDTEST: ALLES OK" in said, "; ".join(bad))
+            check("what is there is read", "steht da" in shell("cat /data/vorher.txt"))
+        check("no kernel stop beside the data disk", not re.search(rb"kernel panic|PANIK|AUSNAHME", vm.all))
+    finally:
+        vm.end(f"{LOG}.journal")
+
+
 devices = image("tn") + ["-device", "nvme,drive=tn,serial=fehler"] + image("ta") + ["-device", "ide-hd,bus=ide.1,drive=ta"]
 vm = Vm(IMG, WORK, devices, boot=["virtio-blk-pci,drive=b,disable-legacy=on,iommu_platform=on"])
 try:
@@ -73,4 +112,5 @@ try:
     check("no kernel stop", not re.search(rb"kernel panic|PANIK|AUSNAHME", vm.all))
 finally:
     vm.end(LOG)
+broken_journal()
 sys.exit(1 if check.failed else 0)

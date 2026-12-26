@@ -5,7 +5,9 @@
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
-use super::{w32, Hc, TRB_NORMAL};
+use super::{shared, w32, Hc, TRB_NORMAL};
+use alloc::vec::Vec;
+use spin::MutexGuard;
 
 /// Gleichzeitig armierte Bulk-IN-Übertragungen (eine Seite je Übertragung).
 pub(super) const TDS: usize = 8;
@@ -13,6 +15,24 @@ pub(super) const TDS: usize = 8;
 pub(super) const TD: u32 = 4096;
 /// Höchstens so viele empfangene Rahmen je Karte warten auf den Netzstapel.
 pub(super) const RX_MAX: usize = 256;
+
+/// Looks for the controllers before a card goes without them (some microseconds: another core takes their events, a
+/// stick queues its next transfer).
+const LOOKS: usize = 400;
+
+/// The controllers, for a card whose caller has the list of the network cards: they are not waited for. Who sets a
+/// device up has the controllers and wants that list – a card that was put in or pulled out while a program used the
+/// network stopped the machine until 25.12.2026. A frame that cannot go out now goes with the next round
+/// (`NetDev::tx_full`); what arrived is taken by the one who has the controllers.
+pub(super) fn controllers() -> Option<MutexGuard<'static, Vec<Hc>>> {
+    (0..LOOKS).find_map(|_| {
+        let all = shared::try_all();
+        if all.is_none() {
+            crate::arch::pause();
+        }
+        all
+    })
+}
 
 pub(super) fn rd8(p: u64, off: usize) -> u8 {
     // SAFETY: callers pass a buffer (a DMA page or a local array) holding at least `off + 1` bytes; unaligned access.
@@ -46,8 +66,7 @@ pub(super) struct InEp {
 impl InEp {
     pub fn new(dma: crate::iommu::DmaDev, dci: u32) -> Option<InEp> {
         let mut bufs = [0u64; TDS];
-        let mut n = 0;
-        for b in &mut bufs {
+        for (n, b) in bufs.iter_mut().enumerate() {
             let Some(p) = dma_alloc(dma, 1) else {
                 for x in &bufs[..n] {
                     free_dma_page(*x);
@@ -55,7 +74,6 @@ impl InEp {
                 return None;
             };
             *b = p;
-            n += 1;
         }
         Some(InEp { dci, bufs, trb: [0; TDS] })
     }

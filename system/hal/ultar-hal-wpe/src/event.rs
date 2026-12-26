@@ -49,6 +49,13 @@ pub mod kind {
     pub const COPIED: u32 = 18;
     /// The content filter: `a` 0 none, 1 being compiled, 2 at work (`Wpe::filter`).
     pub const FILTER: u32 = 19;
+    /// A page was not loaded in `tab` because its certificate is not taken: `text` its address,
+    /// `a` what is wrong with it (bits of `GTlsCertificateFlags`), `n0`/`n1` since and until when
+    /// it counts (seconds since 1970, 0 unknown).
+    pub const CERTIFICATE: u32 = 20;
+    /// A form of `tab`'s page was not sent: `a` what the field with the keyboard lacks (1 to 15,
+    /// `shim/uw.h`), `text` a number or words of the page.
+    pub const FORM: u32 = 21;
 }
 
 /// One thing that happened; which fields count depends on [`Event::kind`] (see [`kind`]).

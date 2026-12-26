@@ -59,6 +59,8 @@ pub fn of_uri(uri: &str) -> SubPage {
         "sharing/app-test" => SubPage::AppTest,
         "network/rules" => SubPage::NetRules,
         "network/vpn" => SubPage::NetVpn,
+        "assistant/routines" => SubPage::HelperFlows,
+        "assistant/memory" => SubPage::HelperMemory,
         _ => SubPage::None,
     }
 }

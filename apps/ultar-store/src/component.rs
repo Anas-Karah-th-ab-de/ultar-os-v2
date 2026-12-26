@@ -121,6 +121,8 @@ pub enum ComponentError {
     Damaged,
     /// Not enough space for the area.
     NoSpace,
+    /// The device could not write the area though there is room (its disk, its file system).
+    NotWritten,
     /// The service did not take the component (unknown publisher, other device type).
     NotAccepted,
     /// Something else failed in the service.
@@ -129,7 +131,7 @@ pub enum ComponentError {
 
 impl ComponentError {
     /// Every reason.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::NoService,
         Self::Download,
         Self::Signature,
@@ -139,6 +141,7 @@ impl ComponentError {
         Self::Kept,
         Self::Damaged,
         Self::NoSpace,
+        Self::NotWritten,
         Self::NotAccepted,
         Self::Failed,
     ];
@@ -155,6 +158,7 @@ impl ComponentError {
             Self::Kept => "store.error.component.kept",
             Self::Damaged => "store.error.component.damaged",
             Self::NoSpace => "store.error.component.no-space",
+            Self::NotWritten => "store.error.component.not-written",
             Self::NotAccepted => "store.error.component.not-accepted",
             Self::Failed => "store.error.component.failed",
         }

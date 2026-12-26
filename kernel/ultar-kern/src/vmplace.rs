@@ -3,14 +3,17 @@
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
-//! upper area lies the kernel's identity map; nothing of a process may go there. `MAP_FIXED_NOREPLACE`
-//! there answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
+//! upper area lies the kernel's identity map; nothing of a process may go there – unless it has a view of its
+//! own (`paging/sicht.rs`): then everything from 4 GiB on is its own as well. It gets one when it insists on an address
+//! there ([`own_view_first`]). Where that is not possible, `MAP_FIXED_NOREPLACE`
+//! in the identity map answers `ENOMEM` above 4 GiB (as Linux for an address outside the process's address space) and
 //! `EEXIST` below: Wine searches a gap in 64-KiB steps while it gets `EEXIST` and gives a gap up on any
 //! other error – from 4 GiB up to the upper area that search would take hundreds of millions of steps
 //! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
 use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
-use crate::proc::Proc;
+use crate::proc::{Proc, State, PROCS};
+use alloc::sync::Arc;
 
 const EEXIST: i64 = 17;
 const ENOMEM: i64 = 12;
@@ -34,14 +37,14 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
         if addr & 0xfff != 0 {
             return Err(-EINVAL);
         }
-        if usable(p, addr, len) {
+        if wish_free(p, addr, len) {
             return Ok(addr);
         }
-        return Err(if outside_above_4g(addr, len) { -ENOMEM } else { -EEXIST });
+        return Err(if outside_above_4g(p, addr, len) { -ENOMEM } else { -EEXIST });
     }
     let hint = addr & !0xfff;
     let below = |a: u64| flags & MAP_32BIT == 0 || a + len <= LIMIT_32BIT;
-    if hint != 0 && below(hint) && usable(p, hint, len) {
+    if hint != 0 && below(hint) && wish_free(p, hint, len) {
         return Ok(hint);
     }
     if flags & MAP_32BIT != 0 {
@@ -67,17 +70,54 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     Ok(v)
 }
 
+/// Before the calling program is given a place: does it insist on an address that only a view of its own has
+/// (`paging/sicht.rs`), it gets one, with all that it has mapped so far. Windows programs are bound to addresses above
+/// 4 GiB, most of the 64-bit ones to 0x140000000, and share one page at 0x7ffe0000 with the system; Android's runtime needs
+/// room below 2 GiB (OFFEN-PLAN 2.22, 2.23). Everybody else keeps the common view: in one of their own the tables change
+/// twice in every system call. Only while it is the one task in its address space – Wine asks for its low addresses first
+/// of all –, else, or without memory for the tables, [`place`] refuses as before.
+pub fn own_view_first(addr: u64, len: u64, flags: u64) {
+    if flags & (MAP_FIXED | MAP_FIXED_NOREPLACE) == 0 || !paging::only_own_view(addr, addr.saturating_add(len)) {
+        return;
+    }
+    if !alone() {
+        return;
+    }
+    let moved = crate::syscall::with(|p| {
+        if p.space().own_view() {
+            return None;
+        }
+        let new = Arc::new(p.space().with_own_view()?);
+        p.g.space = Some(new.clone());
+        new.activate();
+        Some(new)
+    });
+    // (the old one goes here, as in `execve`)
+    if let Some(new) = moved.flatten() {
+        paging::mark::exec(new);
+    }
+}
+
+/// Whether nobody but the calling thread is at work in its address space: no other thread, no child of a `vfork` (as
+/// `posix_spawn` makes one) that has not started its program yet. Only the caller could change that meanwhile.
+fn alone() -> bool {
+    let (ps, me) = (PROCS.lock(), crate::proc::current());
+    let Some(sp) = ps.iter().find(|p| p.pid == me).and_then(|p| p.g.space.as_ref()) else { return false };
+    let there = |t: &Proc| t.on_cpu || !matches!(t.state, State::Dead | State::Zombie(_));
+    !ps.iter().any(|t| t.pid != me && there(t) && t.g.space.as_ref().is_some_and(|s| Arc::ptr_eq(s, sp)))
+}
+
 /// Whether `[addr, addr + len)` reaches above 4 GiB and is no user range at all (the kernel's identity
 /// map below the upper user area, or beyond the user half).
-fn outside_above_4g(addr: u64, len: u64) -> bool {
-    addr.saturating_add(len) > 1 << 32 && !paging::user_range(addr, len)
+fn outside_above_4g(p: &Proc, addr: u64, len: u64) -> bool {
+    addr.saturating_add(len) > 1 << 32 && !p.space().user_range(addr, len)
 }
 
 /// `MAP_FIXED`: whatever the range held (pages, reservations, shared mappings) is removed.
 fn place_fixed(p: &mut Proc, addr: u64, len: u64) -> Result<u64, i64> {
     // outside the user areas the page-table index wraps (non-canonical addresses) or names the
     // kernel's identity map: a mapping there would replace the kernel's own pages in this address space
-    if addr & 0xfff != 0 || !paging::user_range(addr, len) {
+    if addr & 0xfff != 0 || !p.space().user_range(addr, len) {
         return Err(-EINVAL);
     }
     if !p.space().unreserve(addr, len) {
@@ -97,10 +137,19 @@ pub const STACK_GAP: u64 = 1 << 20;
 /// Whether `[va, va + len)` may hold a new mapping without removing anything: a user area, nothing
 /// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
+    clear_of(p, (va, len), p.g.brk.limit)
+}
+
+/// [`usable`] for an address the program names itself: into the room its break has not taken yet it may go, as on Linux
+/// – the break ends there then (`sys_brk`). A program bound to the second low window finds 0x7ffe0000 there.
+fn wish_free(p: &Proc, va: u64, len: u64) -> bool {
+    clear_of(p, (va, len), p.g.brk.end)
+}
+
+fn clear_of(p: &Proc, (va, len): (u64, u64), brk_end: u64) -> bool {
     let end = va.saturating_add(len);
     let stack = (p.g.vm.stack_top - p.g.vm.stack_room - STACK_GAP, p.g.vm.stack_top);
-    let brk = (p.g.brk.start, p.g.brk.limit);
-    paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
+    p.space().user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), (p.g.brk.start, brk_end)) && p.space().range_free(va, len)
 }
 
 fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
@@ -116,7 +165,7 @@ fn overlaps(a: (u64, u64), b: (u64, u64)) -> bool {
 fn low_gap(p: &Proc, len: u64) -> Result<Option<u64>, i64> {
     let windows = [(BIG_LOW, BIG_END), (USER_LOW, USER_LOW_END), (USER_LOW, BIG_END), (WIN_LOW, WIN_END)];
     for (lo, hi) in windows {
-        if len > hi - lo || paging::low_window(lo, hi).is_none() {
+        if len > hi - lo || p.space().low_window(lo, hi).is_none() {
             continue;
         }
         let found = p.space().gap_at(lo, hi, len, GRANULE, 0, (p.g.brk.start, p.g.brk.limit))?;

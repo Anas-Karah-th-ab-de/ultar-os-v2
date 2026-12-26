@@ -2,6 +2,9 @@
 # es misst, was im Kopfhörer ankommt (`esp TON STAND`: Pegel je Seite, Höhe, Aussetzer), und spricht einen Dauerton ins Mikrofon. Die Musik des Laufs
 # ist ein Ton von 523 Hz; kommt er im Kopfhörer an, ist es diese Musik. Was die Lautsprecher spielen, hört hier niemand: belegt ist, dass es nicht im
 # Kopfhörer ist. `still=` (Millisekunden ohne Ton je halbe Sekunde) ist am Gerät 0; auf einem vollen Rechner setzt der Ton in der Probe-VM aus.
+# `aussetzer=` zählt, seit der Ton im Headset begann, auch nach jedem Umzug dorthin: eins ist die Stille davor, mehr darf es auch nach zehn Sekunden
+# nicht sein (N-166: nach einem Umzug bei offener Tonseite waren zwei Drittel der Musik Stille, und der Ablauf merkte es nicht).
+# Es heißt überall, wie es selbst sagt: „Ultar-Pruef-HID“; die eingebaute Karte „Lautsprecher“, „Kopfhöreranschluss“ oder „Audioausgang“ (4.24).
 # Ein Gespräch gibt es ohne Modem nicht, dafür nur die Wahl des Geräts. `pcmtest` (ultar-call, Beispiel) liegt in /data/geraet oder
 # /data/ultar/entwickler-heim/geraet.
 == da Headset stecken: Ausgabe und Mikrofon kommen dazu, die Ausgabe in Gebrauch bleibt
@@ -18,14 +21,13 @@ root? ^pcm-usb\d+$ :: for i in $(seq 25); do ls /dev/ultar | grep '^pcm-usb' | g
 pause 7
 app settings settings://sound
 warte Ausgabegerät :: 20
+merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
-merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
-warte USB Audio {karte} :: 10
+warte Ultar-Pruef-HID :: 10
 foto ausgaben
-klick =Audio #1
+klick ={eingebaut} #1
 esp? spielt=0 nimmt_auf=\d links=-99 :: TON STAND
 == 8.2c Nur die Musik wandert ins Headset, alles andere bleibt; umgekehrt ebenso
-merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 anmelden
 root usettings reset accessibility.screen_reader; true
 app media files://media-music/Ultar-Tonprobe.wav
@@ -34,18 +36,21 @@ warte Pause :: 10
 esp? spielt=0 nimmt_auf=\d links=-99 :: TON STAND
 oeffne settings://sound
 warte Ausgabegerät :: 20
+merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
 rolle 0.6 0.6 60
 warte =Medien :: 10
 klick Ausgabegerät #-1 @640,0
-klick USB Audio {karte} #-1
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+klick Ultar-Pruef-HID #-1
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-im-headset
+pause 10
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 # Die Sprachausgabe geht an die Ausgabe in Gebrauch: im Kopfhörer bleibt der reine Ton
 root usettings set accessibility.screen_reader true
 root? ^\d+ :: for i in $(seq 100); do pidof espeak-ng && break; sleep 0.1; done
-esp? hz=52[23] :: TON STAND
-esp? hz=52[23] :: TON STAND
-esp? hz=52[23] :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
+esp? hz=52[23]\.\d :: TON STAND
 root usettings reset accessibility.screen_reader
 klick Ausgabegerät #-1 @640,0
 klick Wie die Ausgabe in Gebrauch #-1
@@ -55,13 +60,15 @@ foto zurueck
 rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0
-klick USB Audio {karte}
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+klick Ultar-Pruef-HID
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto alles-im-headset
+pause 10
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 rolle 0.6 0.6 60
 warte =Medien :: 10
 klick Ausgabegerät #-1 @640,0
-klick =Audio #-1
+klick ={eingebaut} #-1
 esp? links=-99 :: TON STAND
 root usettings set accessibility.screen_reader true
 esp? spielt=1 nimmt_auf=\d links=-[1-6]?\d\.\d :: TON STAND
@@ -72,74 +79,75 @@ klick Wie die Ausgabe in Gebrauch #-1
 rolle 0.6 0.6 -60
 warte Lautstärke :: 10
 klick Ausgabegerät @640,0
-klick =Audio #1
+klick ={eingebaut} #1
 esp? links=-99 :: TON STAND
 foto wie-vorher
 == stecken Das gewählte Headset spielt, sobald es wieder steckt; fehlt es, spielen die Lautsprecher
-merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 anmelden
 app settings settings://sound
 warte Ausgabegerät :: 20
+merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
-klick USB Audio {karte}
+klick Ultar-Pruef-HID
 esp U 0
-warte =Audio :: 20
+warte ={eingebaut} :: 20
 foto abgezogen
 esp U 3
-warte USB Audio {karte} :: 30
+warte Ultar-Pruef-HID :: 30
 foto wieder-gesteckt
 neu
 app media files://media-music/Ultar-Tonprobe.wav
 warte Pause :: 20
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto wieder-da
 # mitten in der Musik abziehen und wieder anstecken
 esp U 0
 pause 12
 foto musik-ohne-headset
 esp U 3
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 foto musik-mit-headset
+pause 10
+# zwei: die Stille vor der Musik und die Lücke, in der das Headset fehlte; danach kommt keine dazu
+esp? spielt=1 .* still=0 aussetzer=[0-2]\b :: TON STAND
 neu
 app settings settings://sound
 warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
-klick =Audio #1
+klick ={eingebaut} #1
 pause 1
 == sauber Zehn Sekunden Musik im Headset ohne einen Aussetzer (nur am Gerät ein Urteil: auf einem vollen Rechner setzt die Probe-VM aus)
-merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 anmelden
 neu
 pause 12
 app settings settings://sound
 warte Ausgabegerät :: 20
+merke eingebaut (Lautsprecher|Kopfh.reranschluss|Audioausgang)
 klick Ausgabegerät @640,0
-klick USB Audio {karte}
+klick Ultar-Pruef-HID
 neu
 app media files://media-music/Ultar-Tonprobe.wav
 warte Pause :: 20
-esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23] :: TON STAND
+esp? spielt=1 nimmt_auf=\d links=-[1-5]?\d\.\d rechts=-[1-5]?\d\.\d hz=52[23]\.\d :: TON STAND
 pause 10
-# (der Zähler beginnt mit dem Ton; eins ist die Stille davor)
-esp? spielt=1 .* still=0 aussetzer=[01] :: TON STAND
+esp? spielt=1 .* still=0 aussetzer=[01]\b :: TON STAND
 neu
 app settings settings://sound
 warte Ausgabegerät :: 20
 klick Ausgabegerät @640,0
-klick =Audio #1
+klick ={eingebaut} #1
 pause 1
 == gespraech Das Headset für Gespräche wählen: die Musik bleibt, wo sie ist
-merke karte pcm-usb(\d+) :: cat /tmp/ton-neu
 anmelden
 app settings settings://sound
 warte Ausgabegerät :: 20
 rolle 0.6 0.6 60
 warte Ausgabe für Gespräche :: 10
 klick Ausgabe für Gespräche @640,0
-klick USB Audio {karte} #-1
+klick Ultar-Pruef-HID #-1
 pause 1
 foto gewaehlt
-da USB Audio {karte}
+da Ultar-Pruef-HID
 esp? links=-99 :: TON STAND
 klick Ausgabe für Gespräche @640,0
 klick Wie die Ausgabe in Gebrauch #-1
@@ -151,7 +159,7 @@ esp? nimmt_auf=0 :: TON STAND
 app settings settings://sound
 warte Mikrofon :: 20
 klick =Mikrofon @640,0
-klick USB Audio {karte}
+klick Ultar-Pruef-HID
 esp? nimmt_auf=1 :: TON STAND
 pause 2
 foto pegel

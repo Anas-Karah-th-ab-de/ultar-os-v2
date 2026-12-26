@@ -119,6 +119,10 @@ fn bars_names_and_tile_lines() {
     );
     assert_eq!(tile_phase(WifiPhase::Off), None);
     assert_eq!(shown_name(&"x".repeat(40)).chars().count(), MAX_SSID);
+    // whoever runs the access point chose the name
+    let strange = "KM\u{202E}eciffO\u{200B}\u{7}";
+    assert_eq!(shown_name(strange), "KM\u{FFFD}eciffO\u{FFFD}\u{FFFD}");
+    assert_eq!(shown_name("شبكة البيت"), "شبكة البيت");
     let mut w = Wifi::default();
     w.set_networks(
         (0..100)

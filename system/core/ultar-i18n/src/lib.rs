@@ -18,7 +18,10 @@
 //! * how the person reads dates, times and numbers (`session`, with the `std` feature),
 //! * time zones (`tz`) and a stretch of every day by their clock (`daily`, both with `std`),
 //! * Arabic text utilities for search and sorting ([`arabic`], [`collation`]),
-//! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature).
+//! * names of strangers – files, drives, devices – in which nothing is hidden ([`plain_name`]),
+//!   and what a sound device is called ([`sound`]),
+//! * catalog completeness checks ([`check`], and [`check_dir`] with the `std` feature),
+//! * words the German texts do not use ([`wording`]).
 //!
 //! The core is `no_std` + `alloc`; the default feature `std` only adds environment detection and the
 //! directory checker used by the `ultar-i18n-check` binary.
@@ -61,12 +64,15 @@ pub mod plural;
 pub mod registry;
 #[cfg(feature = "std")]
 pub mod session;
+pub mod sound;
 #[cfg(feature = "std")]
 pub mod tooling;
 pub mod translator;
 #[cfg(feature = "std")]
 pub mod tz;
 pub mod units;
+pub mod unseen;
+pub mod wording;
 #[cfg(feature = "std")]
 mod zones;
 
@@ -83,3 +89,4 @@ pub use packs::Part;
 pub use pattern::{Arg, Message};
 pub use plural::PluralCategory;
 pub use translator::Translator;
+pub use unseen::plain_name;

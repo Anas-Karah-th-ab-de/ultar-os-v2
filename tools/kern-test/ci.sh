@@ -154,22 +154,23 @@ tor UI-REGRESS 60 lauf=test -- bash tools/kern-test/ui-regress.sh
 #   spawntest, fenstertest, bttest uinput, avxtest, schutztest, fdtest   what programs, a compositor and Bluetooth need
 #   filtertest            the system call filter per process narrows only; aslrtest: eight starts at eight places (V-01)
 #   eigentmp, weckziel    links only in an own tmpfs (3.13); an event wakes the threads waiting for exactly this object
+#   marktest              threads that want into the kernel while a sibling is at work there (3.32)
 #   abbildtest            what a process writes into a file through a shared mapping is there when it has ended
 grundlauf() {
   local log=$TMPDIR/grundlauf.log
   QARGS="-netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" timeout 360 python3 tools/kern-test/qtest.py "$IMG" "geraete" "sicherheit" \
-    "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" \
+    "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/marktest" \
     "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" \
     "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" "/bin/abbildtest -r 20" > "$log" 2>&1 || true
   erwartet "$log" "" "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" \
     "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" \
-    "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
+    "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "MARKTEST: ALLES OK" "FENSTERTEST: ALLES OK" \
     "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" \
     "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK" "ABBILDTEST: ALLES OK"
   grep -ao "\[kern\] bereit nach [0-9]* ms" "$log" || true
   echo "GRUNDLAUF: ALLES OK"
 }
-tor GRUNDLAUF 45 allein braucht=kern -- grundlauf
+tor GRUNDLAUF 55 allein braucht=kern -- grundlauf
 # The same with KPTI forced (\ultar\kpti = an): W^X count over both views, the SMAP/SMEP probes and the KPTI self-check of
 # the user view (remediation plan 3.4)
 kpti() {
@@ -201,8 +202,9 @@ viele_geraete() {
   echo "VIELE-GERAETE: ALLES OK (device table $big bytes, read in pieces)"
 }
 tor VIELE-GERAETE 8 braucht=kern -- viele_geraete
-# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10)
+# a waiting reader of an input device sleeps (OFFEN-PLAN 3.10); keys and the network while a program stores on a slow drive (3.30)
 tor EINGABE-WARTEN 20 braucht=kern -- python3 tools/kern-test/eingabe-warten.py "${IMG:-}"
+tor NEBENHER 130 werkzeug=mke2fs,mkfs.fat braucht=kern -- bash tools/kern-test/nebenher.sh
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception
 tor AUSSCHALTEN 26 braucht=kern -- bash tools/kern-test/ausschalten.sh
 # The kernel console runs every command with the kernel's rights and without a login: an installed system offers it only with
@@ -261,7 +263,8 @@ tor PLATTEN-TREIBER 160 braucht=kern,programme -- bash tools/kern-test/platten-t
 # garbage in its DMA buffers, real DMA faults, a crash loop - the device works again after each, nothing leaks (7.27)
 tor TREIBER-RECOVERY 220 aus=TREIBER_RECOVERY braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-recovery.sh
 # Drivers of the kernel taken off their devices and given back 40 times through sysfs (OFFEN-PLAN 3.20); the kernel's xHCI driver
-# with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18)
+# with its interrupt and with a controller that gives up (4.7b, 7.18); NVMe and SATA drives that fail or do not answer (7.18),
+# a data disk whose journal cannot be written
 tor TREIBER-ABBAU 47 braucht=kern -- bash tools/kern-test/treiber-abbau.sh
 # PCI Express while the system runs: hot-plug slots, a port to the outside (nothing behind it before a yes, 4.10), errors of the
 # link (AER), devices that forget what they were told (3.20, 7.18). Driver processes class by class under the service manager:
@@ -270,7 +273,7 @@ tor PCI-HOTPLUG 520 frist=1800 braucht=kern,kern-recovery,programme -- bash tool
 tor TREIBER-PROZESS 180 braucht=kern,kern-recovery,programme -- bash tools/kern-test/treiber-prozess.sh
 tor HELLIGKEIT-VM 30 braucht=kern,kern-recovery,programme -- bash tools/kern-test/helligkeit.sh
 tor XHCI-KERN 190 braucht=kern,kern-xhci -- bash tools/kern-test/xhci-kern.sh
-tor PLATTEN-FEHLER 25 darf="a drive that does not answer" braucht=kern -- bash tools/kern-test/platten-fehler.sh
+tor PLATTEN-FEHLER 45 darf="a drive that does not answer" werkzeug=mke2fs,debugfs braucht=kern -- bash tools/kern-test/platten-fehler.sh
 # The boot disk driven by a process: a kernel that carries the block driver starts from virtio-blk, NVMe and AHCI through the
 # block bridge, the driver is killed while a program writes; fallback to the kernel driver
 tor START-PLATTE 230 braucht=kern,kern-start -- env -u IMG ESP="${IMG:-}" bash tools/kern-test/start-platte.sh
@@ -343,7 +346,7 @@ tor "GRENZTEST (ein Prozessor)" 40 braucht=kern -- grenztest_allein
 # What programs of other systems need (exec signal reset, rmdir/unlink, close_range, fchdir, ptys) and what Wine needs (mmap
 # address wishes and the second low window, fault siginfo, waitid, the GS base, sigaltstack, MAP_SHARED on files)
 tor FREMD-KERN 4 aus=FREMD_KERN braucht=kern -- bash tools/kern-test/fremd-kern.sh
-tor WINE-KERN 4 aus=WINE_KERN braucht=kern -- bash tools/kern-test/wine-kern.sh
+tor WINE-KERN 4 aus=WINE_KERN darf="no memory for another program" braucht=kern -- bash tools/kern-test/wine-kern.sh
 # A program from another system the way a person gets it: install through the service, start through the launcher in its cell
 # behind the bridge, screenshot, stop, removal
 tor FOREIGN-APP-KERN 215 aus=FOREIGN_APP root werkzeug=mmdebstrap braucht=kern,programme,fremdbereich -- bash tools/kern-test/foreign-app-kern.sh
@@ -371,6 +374,8 @@ tor "EXT4TEST (1 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debug
 tor "EXT4TEST (4 KiB)" 13 'urteil=^ok +EXT4TEST: ALLES OK' werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- env EXT4_BLOCK=4096 bash tools/kern-test/ext4-durable.sh
 tor GROSSDATEI 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern -- bash tools/kern-test/ext4-gross.sh
 tor GROWTEST 13 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/ext4-grow.sh
+# … and grown on a disk that was used before, behind the checksums per block: what nobody wrote cannot be read there
+tor GEBRAUCHT 90 werkzeug=mke2fs,e2fsck braucht=kern,programme -- bash tools/kern-test/gebraucht.sh
 # threads of one program run on several cores at once (measures the gain)
 tor MEHRKERN 130 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-test/mehrkern.sh
 # encrypted data partition (LUKS2): the format against cryptsetup, kernel decryption against dm-crypt, the unlock at start on the
@@ -378,6 +383,8 @@ tor MEHRKERN 130 allein 'urteil=^ok +MEHRKERN' braucht=kern -- bash tools/kern-t
 tor LUKS2-Interop 9 root 'urteil=^LUKS2-Interop: bestanden' werkzeug=cryptsetup,mke2fs braucht=programme -- sh tools/kern-test/luks-interop.sh
 tor CRYPTTEST 330 root 'urteil=^ok +PRUEFSUMME: damaged marks' werkzeug=cryptsetup,debugfs braucht=kern,programme -- bash tools/kern-test/crypt-data.sh
 tor STROMAUSFALL 64 'urteil=^ok +STROMAUSFALL: every sector' werkzeug=mke2fs,debugfs braucht=kern,programme -- bash tools/kern-test/stromausfall.sh
+# … and while a Linux area is unpacked, whose files are not waited for one by one; and onto a disk without room (3.34)
+tor AUSPACKEN 150 werkzeug=mke2fs,debugfs,e2fsck braucht=kern,programme -- bash tools/kern-test/auspacken.sh
 # disks of other systems: NTFS and exFAT mounted read-only below /media (9.10e); sticks written by the kernel (9.10c, 9.9d):
 # FAT32, exFAT and ext4, fsck on the host, a hard stop in the middle of writing repaired at the next mount. Both make their
 # file systems through loop mounts (until 24.12.2026 they were skipped in every run of the CI)

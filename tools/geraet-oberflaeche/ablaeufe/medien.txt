@@ -100,7 +100,7 @@ root! sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf powerpoint
 warte Ultar-Powerpointprobe.pptx :: 60
 warte Hier steht der alte Text :: 30
 foto powerpoint
-klick Hier steht der alte Text #2
+klick Hier steht der alte Text #-1
 pause 1
 foto klick
 taste strg+ende
@@ -117,6 +117,14 @@ root sh /data/ultar/entwickler-heim/medien/geraet-medien.sh auf ablehnen
 warte Ultar Office kann diese Datei nicht :: 20
 foto ablehnung
 root? OK +11\.4 Ablehnung :: sh /data/ultar/entwickler-heim/medien/geraet-medien.sh nach
+# Ultar Office hat es selbst gesagt: der Starter sagt nicht dazu „konnte nicht geöffnet werden“ (bis 25.12.2026 stand beides da). In der Liste
+# bleibt alles stehen, was in den letzten Sekunden kam
+taste super+n
+warte Ultar Office kann diese Datei nicht :: 20
+fehlt Noch einmal versuchen
+fehlt bevor ihr Fenster erschien
+foto nur-eine
+taste esc
 == 11.20 Drucken auf den Ersatzdrucker: hinzufügen, 2 Exemplare, Seiten 1-2, beidseitig, schwarzweiß
 # Vorher auf einem anderen Rechner im selben Netz: python3 tools/druck/ersatzdrucker.py --ordner druck; seine Adresse <IP>:8631 am Gerät nach
 # /data/ultar/entwickler-heim/drucker schreiben (fehlt die Datei: 10.0.2.2:8631, der Rechner, auf dem die Probe-VM läuft).

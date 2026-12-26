@@ -40,7 +40,7 @@ pub fn pill(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let sign = Icon::new(IconId::ScreenShare).color(ColorRole::Info);
     b.add(card, sign, Sizing::AUTO)?;
     let who = short(who);
-    let line = Label::key_with("mobile.watched.title", &[("who", who.as_str())]);
+    let line = Label::key_seen("mobile.watched.title", &[("who", who.as_str())]);
     let spec = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
     let line = Text::new(line).spec(spec);
     b.add(card, line, Sizing::AUTO)?;

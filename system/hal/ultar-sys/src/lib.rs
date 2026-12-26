@@ -24,6 +24,8 @@
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
 //! | an app's cell ([`cell`]): mounts, root switch, signals | `rustix::mount::*`, `rustix::process::{pivot_root, kill_process}` |
 //! | open descriptors over a Unix socket ([`fdpass`]) | `rustix::net::{sendmsg, recvmsg}` (`SCM_RIGHTS`, close-on-exec on arrival) |
+//! | what a process prints goes nowhere ([`silence`]) | `rustix::stdio::{dup2_stdout, dup2_stderr}` |
+//! | memory one program fills and another one reads ([`memory`]) | `rustix::fs::{memfd_create, fcntl_add_seals, fcntl_get_seals}` |
 //!
 //! What `rustix` 1.1 cannot do safely is in the module `raw` – the only
 //! file with `unsafe`, every block with a `SAFETY` comment:
@@ -37,6 +39,7 @@
 //! | [`kernel_log`] | `syslog(2)` is not in `rustix` |
 //! | [`seccomp`], [`pipe`]: a Linux system call filter for a process that cannot be put into a cell | `rustix::thread::set_secure_computing_mode` passes the mode only, not the filter program |
 //! | [`key_bits`], [`cellnet::set_link_up`] | `EVIOCGBIT` and `SIOC[GS]IFFLAGS`: `rustix` has the generic `ioctl`, but this crate keeps all `unsafe` in `raw` |
+//! | [`memory::Kept`] | `rustix::mm::mmap` is unsafe: whoever maps a file must know that nobody shrinks or changes it. Here the seals of a memory file say so, and they are asked before |
 //! | [`is_open`], [`take_inherited`] | work on descriptor *numbers* inherited from the parent; turning a number into an owned descriptor is `unsafe` in `std` and `rustix` alike. The safe API is one call per process ([`inherit`]) – no function hands out an owner for an arbitrary number |
 //!
 //! x86_64 and aarch64, Linux system call ABI (which the Ultar kernel
@@ -62,6 +65,7 @@ pub mod fdpass;
 mod identity;
 pub mod inherit;
 pub mod machine;
+pub mod memory;
 pub mod pipe;
 pub mod procs;
 pub mod seccomp;
@@ -132,6 +136,8 @@ pub enum Resource {
     OpenFiles,
     /// `RLIMIT_AS`: address space in bytes.
     AddressSpace,
+    /// `RLIMIT_FSIZE`: length in bytes up to which files are written.
+    FileSize,
 }
 
 impl Resource {
@@ -141,6 +147,7 @@ impl Resource {
             Self::Processes => rustix::process::Resource::Nproc,
             Self::OpenFiles => rustix::process::Resource::Nofile,
             Self::AddressSpace => rustix::process::Resource::As,
+            Self::FileSize => rustix::process::Resource::Fsize,
         }
     }
 }
@@ -164,6 +171,15 @@ pub fn set_limit(resource: Resource, soft: u64, hard: u64) -> Result<(), Errno> 
         maximum: value(hard),
     };
     setrlimit(resource.kernel(), new).map_err(Errno::from)
+}
+
+/// Sends what this process prints nowhere from now on. For one whose standard output or error is
+/// something else: no word of a library may get into that.
+pub fn silence() -> std::io::Result<()> {
+    let nowhere = std::fs::File::options().write(true).open("/dev/null")?;
+    rustix::stdio::dup2_stdout(&nowhere)?;
+    rustix::stdio::dup2_stderr(&nowhere)?;
+    Ok(())
 }
 
 /// Sets the file mode creation mask and returns the previous one.

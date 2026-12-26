@@ -7,7 +7,7 @@ use crate::wizard::{Step, KEYBOARDS, TIMEZONES};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Card, Checkbox, Icon, Label, Row, Text};
@@ -144,7 +144,7 @@ fn product(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 
 fn names(cx: &Cx<'_>, list: &[crate::engine::Existing]) -> String {
     let sep = format!("{} ", cx.tr.t("installer.list_sep"));
-    let names: Vec<&str> = list.iter().map(|e| e.name.as_str()).collect();
+    let names: Vec<_> = list.iter().map(|e| plain_name(&e.name)).collect();
     if names.is_empty() {
         cx.tr.t("installer.erase.nothing").into_owned()
     } else {
@@ -155,10 +155,14 @@ fn names(cx: &Cx<'_>, list: &[crate::engine::Existing]) -> String {
 /// The lines of the "what will be erased" card for the chosen way of using the disk.
 fn erase_lines(cx: &Cx<'_>) -> Vec<Label> {
     let w = &cx.model.wizard;
-    let disk = w.disk.and_then(|i| w.disks.get(i));
-    let name = disk.map_or_else(String::new, |d| {
-        format!("{} · {}", d.name, super::disk::size_text(d.bytes))
+    let chosen = w.disk.unwrap_or(usize::MAX);
+    let disk = w.disks.get(chosen);
+    let called = super::disk::disk_names(&w.disks, cx.tr);
+    let name = disk.zip(called.get(chosen)).map(|(d, called)| {
+        let size = super::disk::size_text(d.bytes);
+        format!("{called} · {size}")
     });
+    let name = name.unwrap_or_default();
     let plan = match &w.plan {
         Some(Ok(p)) => Some(p),
         _ => None,
@@ -169,7 +173,7 @@ fn erase_lines(cx: &Cx<'_>) -> Vec<Label> {
                 names(cx, d.table.as_deref().unwrap_or_default())
             });
             vec![
-                Label::key_with("installer.erase.disk", &[("disk", &name)]),
+                Label::key_seen("installer.erase.disk", &[("disk", &name)]),
                 Label::key_with("installer.erase.lost", &[("parts", &lost)]),
                 k("installer.erase.safe"),
             ]

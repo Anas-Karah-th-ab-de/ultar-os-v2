@@ -409,7 +409,9 @@ fn search_by_name_and_content_tolerates_arabic_variants() {
 
 #[test]
 fn thumbnails_are_decoded_within_limits() {
-    use ultar_files::fs::thumb::{self, ThumbError};
+    use ultar_files::fs::pictures::Pictures;
+    use ultar_files::fs::thumb::{self, ThumbError, THUMB_EDGE};
+    let small = |file: &[u8]| thumb::from_bytes(file, THUMB_EDGE);
     // a 200 × 100 red PNG
     let mut png_bytes = Vec::new();
     {
@@ -419,15 +421,12 @@ fn thumbnails_are_decoded_within_limits() {
         let mut w = enc.write_header().unwrap();
         w.write_image_data(&[255, 0, 0].repeat(200 * 100)).unwrap();
     }
-    let p = thumb::from_bytes(&png_bytes).unwrap();
+    let p = small(&png_bytes).unwrap();
     assert_eq!((p.width, p.height), (96, 48));
     assert_eq!(&p.rgba[..4], &[255, 0, 0, 255]);
-    assert_eq!(thumb::from_bytes(b"GIF89a"), Err(ThumbError::Unsupported));
-    assert_eq!(
-        thumb::from_bytes(&png_bytes[..40]),
-        Err(ThumbError::Damaged)
-    );
-    assert!(thumb::from_bytes(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0]).is_err());
+    assert_eq!(small(b"GIF89a"), Err(ThumbError::Unsupported));
+    assert_eq!(small(&png_bytes[..40]), Err(ThumbError::Damaged));
+    assert!(small(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 0]).is_err());
     // fuzz: mutated pictures never panic (fixed seed)
     let mut x: u64 = 42;
     for _ in 0..300 {
@@ -439,7 +438,7 @@ fn thumbnails_are_decoded_within_limits() {
             let i = (x as usize) % b.len();
             b[i] = (x >> 32) as u8;
         }
-        let _ = thumb::from_bytes(&b);
+        let _ = small(&b);
     }
     // an oversize header is refused before decoding
     let mut huge = Vec::new();
@@ -449,10 +448,12 @@ fn thumbnails_are_decoded_within_limits() {
         let mut w = enc.write_header().unwrap();
         w.write_image_data(&vec![0; 9000]).unwrap();
     }
-    assert_eq!(thumb::from_bytes(&huge), Err(ThumbError::TooLarge));
+    assert_eq!(small(&huge), Err(ThumbError::TooLarge));
     let r = Root::new();
     r.write("media-pictures/مخطط.png", &png_bytes);
-    assert!(thumb::thumbnail(&r.fs(), &loc(AreaId::Pictures, &["مخطط.png"])).is_ok());
+    let place = loc(AreaId::Pictures, &["مخطط.png"]);
+    let read = Pictures::default().at(&r.fs(), &place, THUMB_EDGE);
+    assert_eq!(read, Ok(p));
 }
 
 /// 6 folders of 50 small files below `documents/src`.

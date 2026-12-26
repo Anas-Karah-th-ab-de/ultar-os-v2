@@ -9,13 +9,14 @@
 //! <root>/.staging/<pack-id>/<part-sha>.partial    part being received (resume point = its length)
 //! <root>/<folder>/.<name>.tmp                     file being assembled
 //! <root>/<folder>/<name>                          installed file (0644; llm/ for ultar-llm, voice/ for ultar-voiced)
-//! <root>/installed.toml                           the installed packs (id, version, files)
+//! <root>/installed.toml                           the installed packs (see [`Installed`], files)
 //! ```
 
 use crate::manifest::{plain_name, Manifest};
 use crate::source::Source;
 use crate::Error;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -38,6 +39,26 @@ pub struct PartRef {
     pub len: u64,
     /// Bytes of it already received (resume from here).
     pub have: u64,
+}
+
+/// An installed pack as the record keeps it: its manifest went with the drive. What a version
+/// before 26 December 2026 installed has only id, version, tier and files there.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Installed {
+    /// Its id.
+    pub id: String,
+    /// Its version.
+    pub version: String,
+    /// Its tier (`klein`).
+    pub tier: String,
+    /// Its names by language.
+    pub names: BTreeMap<String, String>,
+    /// The licences of its files.
+    pub licence: String,
+    /// Memory it needs in megabytes.
+    pub ram_mb: u64,
+    /// Bytes of its files on this device.
+    pub size: u64,
 }
 
 /// Progress: bytes of the pack present so far, bytes in total.
@@ -109,22 +130,33 @@ impl Store {
 
     /// Whether the record says this pack in this version is installed.
     pub fn installed(&self, m: &Manifest) -> bool {
-        self.record()
-            .iter()
-            .any(|(id, v)| *id == m.id && *v == m.version)
+        let same = |p: &Installed| p.id == m.id && p.version == m.version;
+        self.record().iter().any(same)
     }
 
-    /// The installed packs (id, version), from the record.
-    pub fn record(&self) -> Vec<(String, String)> {
-        let text = fs::read_to_string(self.root.join(RECORD)).unwrap_or_default();
-        let table: toml::Table = text.parse().unwrap_or_default();
-        table
-            .iter()
-            .filter_map(|(id, v)| {
-                let version = v.get("version")?.as_str()?.to_owned();
-                plain_name(id).then(|| (id.clone(), version))
-            })
-            .collect()
+    /// The installed packs, from the record.
+    pub fn record(&self) -> Vec<Installed> {
+        let table = self.read_table();
+        let packs = table.iter().filter(|(id, _)| plain_name(id));
+        packs.filter_map(|(id, e)| self.entry(id, e)).collect()
+    }
+
+    fn entry(&self, id: &str, entry: &toml::Value) -> Option<Installed> {
+        let text = |name: &str| entry.get(name).and_then(toml::Value::as_str);
+        let names = entry.get("names").and_then(toml::Value::as_table);
+        let names = names.into_iter().flatten();
+        let ram = entry.get("ram_mb").and_then(toml::Value::as_integer);
+        Some(Installed {
+            id: id.to_owned(),
+            version: text("version")?.to_owned(),
+            tier: text("tier").unwrap_or_default().to_owned(),
+            names: names
+                .filter_map(|(lang, name)| Some((lang.clone(), name.as_str()?.to_owned())))
+                .collect(),
+            licence: text("licence").unwrap_or_default().to_owned(),
+            ram_mb: ram.and_then(|mb| u64::try_from(mb).ok()).unwrap_or(0),
+            size: self.installed_bytes(id),
+        })
     }
 
     /// How many leading parts of file `i` are already in its assembly file (they need not be
@@ -387,6 +419,12 @@ impl Store {
         let mut entry = toml::Table::new();
         entry.insert("version".into(), m.version.clone().into());
         entry.insert("tier".into(), m.tier.id().into());
+        // (the manifest goes with the drive: what the person is shown of the pack stays here)
+        entry.insert("licence".into(), m.licences().into());
+        let ram = i64::try_from(m.needs.ram_mb).unwrap_or(i64::MAX);
+        entry.insert("ram_mb".into(), ram.into());
+        let names = m.name.iter().map(|(l, n)| (l.clone(), n.clone().into()));
+        entry.insert("names".into(), names.collect::<toml::Table>().into());
         let files: Vec<toml::Value> = (0..m.files.len())
             .map(|i| {
                 let f = &m.files[i];

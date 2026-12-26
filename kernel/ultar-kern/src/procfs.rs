@@ -1,6 +1,7 @@
 //! /proc – Prozess- und Systemangaben im Linux-Format (für ps, free, uptime, top …)
 
 use crate::fs::{DirEnt, Kind, Node};
+use crate::isolation::mount::Opts;
 use crate::proc::list::{self, Which};
 use crate::proc::{self, State};
 use crate::trybuf::Text;
@@ -9,6 +10,10 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt::Write;
+
+/// `/proc/sys/fs/inotify`: what a program may watch (some look before they do, to say why a file is not followed).
+const NOTIFY_BOUNDS: [(&str, usize); 3] =
+    [("max_queued_events", crate::notify::MOST_EVENTS), ("max_user_instances", crate::notify::INSTANCES.user), ("max_user_watches", crate::notify::WATCHES.user)];
 
 fn file(s: String) -> Option<Node> {
     Some(Node::File(Arc::new(s.into_bytes())))
@@ -32,6 +37,39 @@ fn state_char(s: State) -> char {
     }
 }
 
+/// `/proc/mounts` in the Linux layout: the type alone, its mode in the options (HW-8d7b36cb ZB6: every place was "ro",
+/// the writable /data too, and "(nur lesen)" stood in the type field) – "ro" where `statfs` says so too. A process in its
+/// own mount namespace reads that namespace's table, and after it the disks it sees through a bind of a folder above them.
+fn mounts() -> Option<Node> {
+    let mode = |rw: bool, o: Opts| match (rw && !o.read_only, o.no_exec) {
+        (true, false) => "rw",
+        (true, true) => "rw,noexec",
+        (false, false) => "ro",
+        (false, true) => "ro,noexec",
+    };
+    let mut s = Text::new();
+    let Some(ns) = proc::reader_mount_ns() else {
+        for (p, t, rw) in crate::fs::mounts() {
+            let _ = writeln!(s, "ultar {p} {t} {} 0 0", mode(rw, Opts::default()));
+        }
+        let _ = s.write_str("proc /proc proc rw 0 0\nram / ramfs rw 0 0\n");
+        return file(s.done()?);
+    };
+    for (at, t, o, host) in ns.table() {
+        let _ = writeln!(s, "{t} {at} {t} {} 0 0", mode(!crate::fs::fs_late::only_read(&host), o));
+    }
+    for (p, t, rw) in crate::fs::mounts() {
+        for at in ns.paths_of(&p) {
+            // (not where a later mount covers the path, and not a mount point: that has its line)
+            let seen = ns.translate(&at);
+            if seen.host == p && !seen.mount_point {
+                let _ = writeln!(s, "ultar {at} {t} {} 0 0", mode(rw, seen.opts));
+            }
+        }
+    }
+    file(s.done()?)
+}
+
 pub fn open(path: &str) -> Option<Node> {
     let rest = path.strip_prefix("/proc").unwrap_or("").trim_start_matches('/');
     let mut it = rest.splitn(2, '/');
@@ -53,7 +91,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pcie", "acpi", "pci-griffe", "ausgeworfen", "absturz", "energie"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
+            "" => Some(Node::Dir(["firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "ident_key", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "gpu_bytes", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pcie", "acpi", "pci-griffe", "ausgeworfen", "absturz", "energie", "ton"].iter().filter(|n| **n != "gpu_bytes" || crate::svcdev::dri::present()).map(|n| DirEnt::new(*n, Kind::File)).collect())),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
             "ident" => file(crate::ident::text()),
@@ -79,6 +117,8 @@ pub fn open(path: &str) -> Option<Node> {
             // ejected drives that are still put in (fs_late.rs)
             "ausgeworfen" => file(crate::fs::ejected_text()),
             "wlan" => file(crate::drivers::gen_iwl::text()),
+            // what the sound nodes are; with the right `sound` only
+            "ton" => file(crate::svcdev::tonliste::text()?),
             // USB4/Thunderbolt: domains, routers, port states, tunnels, recent events
             "usb4" => file(crate::drivers::usb4_cmd::text()),
             "sicherheit" => file(crate::sicherheit_text()),
@@ -105,12 +145,16 @@ pub fn open(path: &str) -> Option<Node> {
             "protokoll" => Some(Node::File(Arc::new(crate::klog::text()?))),
             _ => None,
         },
-        // kernel settings in the Linux layout: only the largest pipe size (see pipe.rs)
+        // kernel settings in the Linux layout: the largest pipe size (pipe.rs) and the bounds of inotify (notify.rs)
         "sys" => match sub {
             "" => Some(Node::Dir(alloc::vec![DirEnt::new("fs", Kind::Dir)])),
-            "fs" => Some(Node::Dir(alloc::vec![DirEnt::new("pipe-max-size", Kind::File)])),
+            "fs" => Some(Node::Dir(alloc::vec![DirEnt::new("pipe-max-size", Kind::File), DirEnt::new("inotify", Kind::Dir)])),
             "fs/pipe-max-size" => file(format!("{}\n", crate::pipe::max_size())),
-            _ => None,
+            "fs/inotify" => Some(Node::Dir(NOTIFY_BOUNDS.iter().map(|(name, _)| DirEnt::new(*name, Kind::File)).collect())),
+            _ => {
+                let bound = NOTIFY_BOUNDS.iter().find(|(name, _)| sub.strip_prefix("fs/inotify/") == Some(name))?;
+                file(format!("{}\n", bound.1))
+            }
         },
         "meminfo" => {
             // an app in its cell sees its group's memory limit, not the machine; a system
@@ -136,25 +180,7 @@ pub fn open(path: &str) -> Option<Node> {
         // room below 2 GiB for `MAP_32BIT` (paging.rs): the Android runtime's start program reads it
         "ultar_low_mb" if sub.is_empty() => file(format!("{}\n", crate::paging::low_room_mb())),
         "version" => file(String::from(concat!("Linux version 6.8.0-ultar-kern (Ultar-Kern 0.4, ", ultar_brand::vendor!(), ") #1\n"))),
-        "mounts" => {
-            let mut s = Text::new();
-            // a process in its own mount namespace reads that namespace's table
-            if let Some(ns) = proc::reader_mount_ns() {
-                for (at, fstype, o) in ns.table() {
-                    let mode = if o.read_only { "ro" } else { "rw" };
-                    let exec = if o.no_exec { ",noexec" } else { "" };
-                    let _ = writeln!(s, "{fstype} {at} {fstype} {mode}{exec} 0 0");
-                }
-                return file(s.done()?);
-            }
-            // the Linux layout: the type alone, its mode in the options (HW-8d7b36cb ZB6: every place
-            // was "ro", the writable /data too, and "(nur lesen)" stood in the type field)
-            for (p, t, rw) in crate::fs::mounts() {
-                let _ = writeln!(s, "ultar {p} {t} {} 0 0", if rw { "rw" } else { "ro" });
-            }
-            let _ = s.write_str("proc /proc proc rw 0 0\nram / ramfs rw 0 0\n");
-            file(s.done()?)
-        }
+        "mounts" => mounts(),
         "stat" => {
             // busy time as user time, idle time: the load of all cores (Linux layout)
             let mut s = Text::new();
@@ -378,6 +404,7 @@ pub fn fd_link(d: &crate::proc::Fd, view: &crate::isolation::path::View) -> Stri
         K::Pty(..) => String::from("/dev/pts/0"),
         K::EventFd(..) => String::from("anon_inode:[eventfd]"),
         K::Epoll(..) => String::from("anon_inode:[eventpoll]"),
+        K::Inotify(..) => String::from("anon_inode:inotify"),
         K::TimerFd(..) => String::from("anon_inode:[timerfd]"),
         K::SigFd(..) => String::from("anon_inode:[signalfd]"),
         K::Mem(_, d) => d.file.as_ref().map_or_else(|| String::from("/memfd: (deleted)"), |n| file_link(n, view)),
@@ -409,7 +436,7 @@ fn maps() -> Option<String> {
             };
             let perms = format!("r{}{}{}", if w { 'w' } else { '-' }, if x { 'x' } else { '-' }, if shared { 's' } else { 'p' });
             let gap = if name.is_empty() { "" } else { "                          " };
-            if writeln!(s, "{a:012x}-{b:012x} {perms} 00000000 00:00 0 {gap}{name}").is_err() || s.len() > 4 << 20 {
+            if writeln!(s, "{a:08x}-{b:08x} {perms} 00000000 00:00 0 {gap}{name}").is_err() || s.len() > 4 << 20 {
                 break;
             }
         }

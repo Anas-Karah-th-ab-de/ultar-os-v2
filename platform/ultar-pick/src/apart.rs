@@ -5,7 +5,9 @@
 //! at that moment ([`Saves::start`]) and goes on; its event loop asks with [`Saves::ended`]
 //! whether the save has ended. Until then the document counts as unsaved, and it stays
 //! unsaved when it was changed in between ([`Ended::revision`]). A save that takes its time is
-//! told of in the window ([`Saves::telling`]).
+//! told of in the window ([`Saves::telling`]). Where already the bytes of a large document take
+//! seconds, they are made on that thread, too ([`Saves::start_made`]); one that has a path here
+//! is written there by the app's own way ([`Saves::start_own`]).
 
 use crate::Kept;
 use std::io;
@@ -18,8 +20,8 @@ pub const TELL_AFTER: Duration = Duration::from_millis(400);
 
 /// How a save ended. `T` is what the app does afterwards; its default is "nothing".
 pub struct Ended<T> {
-    /// The file: a save replaces it, so the next one needs this handle. Missing only when
-    /// the thread itself was lost.
+    /// The file: a save replaces it, so the next one needs this handle. Missing after
+    /// [`Saves::start_own`], and when the thread itself was lost.
     pub kept: Option<Kept>,
     /// Whether it was saved.
     pub result: io::Result<()>,
@@ -37,7 +39,7 @@ pub struct Ended<T> {
 
 /// The save under way: everything of [`Ended`] that is known at the start.
 struct Running<T> {
-    answer: Receiver<(Kept, io::Result<()>)>,
+    answer: Receiver<Answer>,
     revision: u64,
     name: String,
     then: T,
@@ -49,6 +51,28 @@ struct Running<T> {
     /// What the window tells already: `Some(true)`, that something follows the save.
     told: Option<bool>,
 }
+
+impl<T> Running<T> {
+    fn of(answer: Receiver<Answer>, revision: u64, (name, then): (String, T)) -> Running<T> {
+        Running {
+            answer,
+            revision,
+            name,
+            then,
+            again: false,
+            new: false,
+            started: Instant::now(),
+            asked: false,
+            told: None,
+        }
+    }
+}
+
+/// How the bytes of a save are made.
+pub type Make = Box<dyn FnOnce() -> io::Result<Vec<u8>> + Send>;
+
+/// What a save says at its end: the file it was handed, and whether it is saved.
+type Answer = (Option<Kept>, io::Result<()>);
 
 /// A new file to save into, chosen while another save still ran.
 pub struct Next<T> {
@@ -85,23 +109,35 @@ impl<T: Default + PartialEq> Saves<T> {
     /// moves into. The app starts none while one is [`Saves::running`]. Without a launcher
     /// (a file saved in place) it is done at once and [`Saves::ended`] says so.
     pub fn start(&mut self, to: Next<T>, bytes: Vec<u8>, revision: u64, new: bool) {
-        self.running = Some(Running {
-            answer: save_apart(to.kept, bytes),
-            revision,
-            name: to.name,
-            then: to.then,
-            again: false,
-            new,
-            started: Instant::now(),
-            asked: false,
-            told: None,
-        });
+        self.start_made(to, Box::new(move || Ok(bytes)), revision, new);
+    }
+
+    /// Like [`Saves::start`] with bytes that are only made there, on the save's thread.
+    pub fn start_made(&mut self, to: Next<T>, make: Make, revision: u64, new: bool) {
+        let run = Running::of(save_apart(to.kept, make), revision, (to.name, to.then));
+        self.running = Some(Running { new, ..run });
+    }
+
+    /// Lets `write` save the document called `name`, the state number `revision`, where it has
+    /// its place (no file was handed over); `then` follows.
+    pub fn start_own<F>(&mut self, (name, then): (String, T), revision: u64, write: F)
+    where
+        F: FnOnce() -> io::Result<()> + Send + 'static,
+    {
+        let (done, answer) = channel();
+        let run = move || {
+            let _ = done.send((None, write()));
+        };
+        // (without a thread nobody answers: the save has failed)
+        let thread = std::thread::Builder::new().name("ultar-save".into());
+        let _ = thread.spawn(run);
+        self.running = Some(Running::of(answer, revision, (name, then)));
     }
 
     /// How the save under way ended; `None` while it runs or when there is none.
     pub fn ended(&mut self) -> Option<Ended<T>> {
         let (kept, result) = match self.running.as_ref()?.answer.try_recv() {
-            Ok((kept, result)) => (Some(kept), result),
+            Ok(answer) => answer,
             Err(TryRecvError::Empty) => return None,
             Err(TryRecvError::Disconnected) => (None, Err(io::ErrorKind::BrokenPipe.into())),
         };
@@ -198,10 +234,10 @@ impl Kept {
     }
 }
 
-type Work = (Kept, Vec<u8>);
+type Work = (Kept, Make);
 
 /// [`Kept::save`] on a thread of its own; at once without a launcher or without a thread.
-fn save_apart(kept: Kept, bytes: Vec<u8>) -> Receiver<(Kept, io::Result<()>)> {
+fn save_apart(kept: Kept, make: Make) -> Receiver<Answer> {
     let (done, answer) = channel();
     let (hand, work) = channel::<Work>();
     let tell = done.clone();
@@ -213,9 +249,9 @@ fn save_apart(kept: Kept, bytes: Vec<u8>) -> Receiver<(Kept, io::Result<()>)> {
     let thread = std::thread::Builder::new().name("ultar-save".into());
     let apart = kept.bus.is_some() && thread.spawn(run).is_ok();
     let here = if apart {
-        hand.send((kept, bytes)).err().map(|unsent| unsent.0)
+        hand.send((kept, make)).err().map(|unsent| unsent.0)
     } else {
-        Some((kept, bytes))
+        Some((kept, make))
     };
     if let Some(work) = here {
         save(work, &done);
@@ -223,7 +259,7 @@ fn save_apart(kept: Kept, bytes: Vec<u8>) -> Receiver<(Kept, io::Result<()>)> {
     answer
 }
 
-fn save((mut kept, bytes): Work, done: &Sender<(Kept, io::Result<()>)>) {
-    let result = kept.save(&bytes);
-    let _ = done.send((kept, result));
+fn save((mut kept, make): Work, done: &Sender<Answer>) {
+    let result = make().and_then(|bytes| kept.save(&bytes));
+    let _ = done.send((Some(kept), result));
 }

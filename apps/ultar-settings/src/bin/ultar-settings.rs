@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::Instant;
 use ultar_bus::messages::mesh::PairJoin;
 use ultar_bus::messages::net::NetCode;
 use ultar_bus::{Client as Bus, ClientOptions};
@@ -30,7 +30,7 @@ use ultar_settings::service::mesh::BusMesh;
 use ultar_settings::service::Ports;
 use ultar_settings::state::SubPage;
 use ultar_settings::update::pages::of_uri;
-use ultar_settings::{App, AppError};
+use ultar_settings::{portrait, App, AppError};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::proto::Request;
 use ultar_surface::ui::UiWindow;
@@ -42,9 +42,6 @@ use ultar_ui::Size;
 /// App id towards compositor and bus: the desktop shell's name of Settings, so the window belongs
 /// to the bar button of Settings (found in VMware: a second, nameless button appeared).
 const APP_ID: &str = "org.ultar.settings";
-/// How often services are followed while idle.
-const POLL: Duration = Duration::from_millis(500);
-
 struct Options {
     compositor: Option<PathBuf>,
     bus: Option<PathBuf>,
@@ -242,7 +239,7 @@ fn turn(
 ) -> Result<bool, AppError> {
     let mut front = window.borrow_mut();
     let size = front.ui_mut().size();
-    let actions = front.dispatch(Some(POLL)).map_err(surface_err)?;
+    let actions = front.dispatch(Some(app.patience())).map_err(surface_err)?;
     let keys = front.take_unhandled_keys();
     if front.window().close_requested() {
         return Ok(false);
@@ -259,7 +256,7 @@ fn turn(
         app.open_address(asked.as_deref())?;
         // Escape the widget tree did not use, and the shortcuts: back (S15).
         keys.into_iter().try_for_each(|key| app.key(key))?;
-        app.poll()
+        app.turn(Instant::now())
     })();
     let mut front = window.borrow_mut();
     std::mem::swap(front.ui_mut(), &mut app.ui);
@@ -272,6 +269,11 @@ fn turn(
 }
 
 fn main() -> ExitCode {
+    // the same program is the helper that makes a user's picture, without rights
+    if portrait::HELPER.is_helper() {
+        return portrait::serve();
+    }
+    portrait::HELPER.here();
     let uri = std::env::var("ULTAR_OPEN_URI").ok();
     match parse(uri.as_deref(), std::env::args().skip(1)).and_then(run) {
         Ok(()) => ExitCode::SUCCESS,

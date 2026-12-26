@@ -1,16 +1,18 @@
 //! The output and the microphone of calls and the outputs of single apps (`audio.routes`,
 //! OFFEN-PLAN 8.2c T2): what the person chose, kept across restarts, and which of it holds now.
 //! A card that is not plugged in makes no route, nor does the output in use; both keep their
-//! place in the choice.
+//! place in the choice, and the name of the one that is gone is kept for the settings.
 
+use crate::cards::guessed;
 use crate::engine::{Holder, Routes as EngineRoutes};
 use crate::service::AudioService;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use ultar_bus::messages::app_set::MAX_APP_ID;
 use ultar_bus::messages::audio::{
-    AppOutput, AudioOutcome, AudioReply, Output, Routes, RoutesReply, SetAppOutput, SetCallDevice,
-    MAX_APP_OUTPUTS,
+    AppOutput, AudioOutcome, AudioReply, DeviceName, Output, Routes, RoutesReply, SetAppOutput,
+    SetCallDevice, MAX_APP_OUTPUTS,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_service::log::{Level, Record};
@@ -32,6 +34,9 @@ pub struct Kept {
     file: PathBuf,
     chosen: Chosen,
     told: Option<EngineRoutes>,
+    /// What the chosen devices are called (a file of its own beside `file`: an earlier version
+    /// goes on reading that one).
+    names: BTreeMap<String, DeviceName>,
 }
 
 fn in_use(devices: &[Output]) -> Option<&str> {
@@ -71,6 +76,24 @@ impl Chosen {
         }
     }
 
+    /// The devices chosen here.
+    pub fn ids(&self) -> Vec<String> {
+        let calls = self.call_output.iter().chain(&self.call_input);
+        let apps = self.apps.iter().map(|(_, output)| output);
+        calls.chain(apps).cloned().collect()
+    }
+
+    /// The device kept as `old` is `new` now.
+    pub fn rename(&mut self, old: &str, new: &str) {
+        let calls = [&mut self.call_output, &mut self.call_input];
+        let apps = self.apps.iter_mut().map(|(_, output)| output);
+        for id in calls.into_iter().flatten().chain(apps) {
+            if id == old {
+                new.clone_into(id);
+            }
+        }
+    }
+
     fn reply(&self) -> RoutesReply {
         let apps = self.apps.iter().map(|(app, output)| AppOutput {
             app: app.clone(),
@@ -80,6 +103,7 @@ impl Chosen {
             call_output: self.call_output.clone(),
             call_input: self.call_input.clone(),
             apps: apps.collect(),
+            absent: Vec::new(),
         }
     }
 
@@ -126,9 +150,52 @@ impl Kept {
     pub fn load(file: PathBuf) -> Kept {
         Kept {
             chosen: store::load(&file).unwrap_or_default(),
+            names: store::load(&file.with_extension("names")).unwrap_or_default(),
             file,
             told: None,
         }
+    }
+
+    /// The device kept as `old` is `new` now.
+    pub(crate) fn rename(&mut self, old: &str, new: &str) {
+        self.chosen.rename(old, new);
+    }
+
+    /// Keeps the choice.
+    pub(crate) fn save(&self) -> bool {
+        store::save(&self.file, &self.chosen).is_ok()
+    }
+
+    /// Notes what the chosen devices are called while they are there (`devices`).
+    pub(crate) fn note_names(&mut self, devices: &[Output]) {
+        let ids = self.chosen.ids();
+        let name = |id: String| {
+            let there = devices.iter().find(|d| d.id == id).map(|d| d.name.clone());
+            let name = there.or_else(|| self.names.get(&id).cloned())?;
+            Some((id, name))
+        };
+        let names: BTreeMap<_, _> = ids.into_iter().filter_map(name).collect();
+        if names != self.names {
+            // (without the file a device that is gone is called by what it was)
+            let _ = store::save(&self.file.with_extension("names"), &names);
+            self.names = names;
+        }
+    }
+
+    /// The choice for the bus; `devices` are there now.
+    fn reply(&self, devices: &[Output]) -> RoutesReply {
+        let mut reply = self.chosen.reply();
+        for id in self.chosen.ids() {
+            if !there(devices, &id) && !there(&reply.absent, &id) {
+                let name = self.names.get(&id).cloned();
+                reply.absent.push(Output {
+                    name: name.unwrap_or_else(|| guessed(&id)),
+                    id,
+                    active: false,
+                });
+            }
+        }
+        reply
     }
 
     /// The routes to tell the engine, when they changed.
@@ -154,12 +221,15 @@ impl AudioService {
         bus: &Bus<'_, Self>,
     ) -> Option<IncomingRequest> {
         let method = request.method();
+        if ![Routes::METHOD, SetCallDevice::METHOD, SetAppOutput::METHOD].contains(&method) {
+            return Some(request);
+        }
+        let (outputs, inputs) = (self.output_list(), self.input_list());
         if method == Routes::METHOD {
-            let reply = self.routes.chosen.reply();
+            let reply = self.routes.reply(&[&outputs[..], &inputs].concat());
             let _ = request.respond::<Routes>(|_| Ok(reply));
             return None;
         }
-        let (outputs, inputs) = (self.output_list(), self.input_list());
         let chosen = &mut self.routes.chosen;
         let outcome = if method == SetCallDevice::METHOD {
             let wish = request.decode::<SetCallDevice>();
@@ -176,9 +246,10 @@ impl AudioService {
         };
         if outcome == AudioOutcome::Done {
             // kept before it is confirmed
-            if store::save(&self.routes.file, &self.routes.chosen).is_err() {
+            if !self.routes.save() {
                 bus.log(Record::new(Level::Warn, "audiod.not_saved"));
             }
+            self.routes.note_names(&[outputs, inputs].concat());
             self.send_routes();
         }
         let _ = request.reply(&AudioReply { outcome });
@@ -211,7 +282,7 @@ mod tests {
     fn devices(ids: &[&str], active: &str) -> Vec<Output> {
         let one = |id: &&str| Output {
             id: (*id).to_owned(),
-            name: (*id).to_owned(),
+            name: DeviceName::called(id),
             active: *id == active,
         };
         ids.iter().map(one).collect()

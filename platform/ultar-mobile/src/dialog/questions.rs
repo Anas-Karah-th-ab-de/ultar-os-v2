@@ -11,14 +11,15 @@ use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::{AskPrint, Connection};
 use ultar_bus::messages::settings::SettingValue;
 use ultar_bus::messages::sysdialog::{AskConsent, AskPermission};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{Text as BusText, TextArg};
-use ultar_dialog_core::shown::shown;
+use ultar_dialog_core::shown::{shown, Drives};
 use ultar_dialog_core::KEEP_SECONDS;
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::Sizing;
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{plain_name, Weight};
 use ultar_ui::tokens::{ColorRole, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{ButtonVariant, InfoBar, Label, Progress, Text, TextField, Tone};
@@ -98,7 +99,8 @@ pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result
 
 /// `sysdialog.bt_pair`: consent, the number to compare, or the number to type on the device.
 pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), UiError> {
-    let name = p.device_name.chars().take(MAX_DEVICE).collect::<String>();
+    let name = plain_name(&p.device_name);
+    let name: String = name.chars().take(MAX_DEVICE).collect();
     let who = [("name", name.as_str())];
     if p.question == PairQuestion::Type {
         return bt_type(b, body, &who);
@@ -190,8 +192,9 @@ fn bt_type(b: &mut Sheet<'_>, body: NodeId, who: &[(&str, &str)]) -> Result<(), 
 /// signature? Names are data, shown as plain text; "Cancel" has the focus.
 pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
     let app = asker(&a.app_name, b.ui.translator());
-    let document: String = a.document.chars().take(MAX_DOCUMENT_NAME).collect();
-    let signer: String = a.signer.chars().take(64).collect();
+    let document = plain_name(&a.document);
+    let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
+    let signer: String = plain_name(&a.signer).chars().take(64).collect();
     let args = [("app", app.as_str()), ("document", document.as_str())];
     let title = Label::key_with("mobile.dialog.docsign.title", &args);
     let text = Label::key_with("mobile.dialog.docsign.text", &[("signer", signer.as_str())]);
@@ -206,8 +209,8 @@ pub fn doc_sign(b: &mut Sheet<'_>, a: &AskDocSign) -> Result<(), UiError> {
 /// The words of `sysdialog.print`: title, text and the button that says yes.
 fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
     let app = asker(&a.app_name, tr);
-    let address: String = a.address.chars().take(64).collect();
-    let printer: String = a.printer.chars().take(64).collect();
+    let address: String = plain_name(&a.address).chars().take(64).collect();
+    let printer: String = plain_name(&a.printer).chars().take(64).collect();
     if a.connection == Connection::NewKey {
         return (
             Label::key_with("mobile.dialog.print.key_title", &[("printer", &printer)]),
@@ -223,6 +226,7 @@ fn print_words(a: &AskPrint, tr: &Translator) -> (Label, Label, &'static str) {
             "mobile.dialog.print.add",
         );
     };
+    let document = plain_name(document);
     let document: String = document.chars().take(MAX_DOCUMENT_NAME).collect();
     let (pages, copies) = (a.pages.to_string(), a.copies.to_string());
     let args = [("app", app.as_str()), ("document", document.as_str())];
@@ -262,10 +266,10 @@ pub fn print(b: &mut Sheet<'_>, a: &AskPrint) -> Result<(), UiError> {
 }
 
 /// `sysdialog.consent`: may the helper do this one thing? No password; "Deny" has the focus.
-pub fn consent(b: &mut Sheet<'_>, a: &AskConsent) -> Result<(), UiError> {
+pub fn consent(b: &mut Sheet<'_>, a: &AskConsent, told: &VolumesState) -> Result<(), UiError> {
     let tr = b.ui.translator().clone();
     let say = |text: &BusText| said(text, &tr);
-    let action = say(&shown(&a.subject, &say));
+    let action = say(&shown(&a.subject, Drives { told, tr: &tr }, &say));
     let app = asker(&a.app_name, &tr);
     let args = [("app", app.as_str()), ("action", action.as_str())];
     let text = Label::key_with("mobile.dialog.auth.text", &args);

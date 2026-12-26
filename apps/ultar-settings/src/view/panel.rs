@@ -1,6 +1,7 @@
 //! Pages without a board of their own: a `settingsd` panel as rows (switches, choices, sliders
 //! and text fields), an area no service offers, and Displays > Night light.
 
+use super::place::place_text;
 use super::{k, muted, title, Cx};
 use crate::action::Act;
 use crate::areas::AREAS;
@@ -43,41 +44,6 @@ pub enum Control {
 /// a path (`docs/archiv/integration/file-picker.md`).
 pub fn is_place_format(format: &str) -> bool {
     matches!(format, "path" | "file")
-}
-
-/// Where the person's areas and the mounted drives are on the device.
-const AREAS_ROOT: &str = "/data/ultar/areas/";
-const DRIVES_ROOT: &str = "/run/ultar/media/";
-
-/// A stored place as the person reads it: the name of the area or drive and the folders
-/// below it ("Documents › Contracts"), not a path. A value from elsewhere is shown as it is.
-pub fn place_text(path: &str, tr: &ultar_i18n::Translator) -> String {
-    let parts = |rest: &str| -> Vec<String> {
-        rest.split('/')
-            .filter(|p| !p.is_empty())
-            .map(str::to_owned)
-            .collect()
-    };
-    let named = if let Some(rest) = path.strip_prefix(AREAS_ROOT) {
-        let mut names = parts(rest);
-        if let Some(area) = names.first_mut() {
-            let key = format!("app.settings.place.{area}");
-            if tr.has(&key) {
-                *area = tr.t(&key).into_owned();
-            }
-        }
-        names
-    } else if let Some(rest) = path.strip_prefix(DRIVES_ROOT) {
-        // below the drives' root comes the person, then the drive
-        parts(rest).into_iter().skip(1).collect()
-    } else {
-        Vec::new()
-    };
-    if named.is_empty() {
-        path.to_owned()
-    } else {
-        named.join(" › ")
-    }
 }
 
 /// Longest text typed into a generic row (bytes; settingsd checks the real limits).
@@ -455,7 +421,7 @@ fn place(
     let names: Vec<String> = paths
         .iter()
         .filter(|p| !p.is_empty())
-        .map(|p| place_text(p, cx.tr))
+        .map(|p| place_text(p, &cx.state.more.drives, cx.tr))
         .collect();
     let chosen = !names.is_empty();
     let shown = match chosen {

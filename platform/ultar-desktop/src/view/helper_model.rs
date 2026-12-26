@@ -3,11 +3,12 @@
 //! the language model with how each fits (one that does not fit is shown disabled with the
 //! reason), the installed model with "Remove", "Later" and "Install". Installing and removing
 //! ask in the system dialog of the model-pack service; every pack is signed and checked before
-//! use. Pack names and sizes are data.
+//! use. A pack goes by its size class ([`pack_name`]); sizes are data.
 
 use super::{Target, View};
 use crate::model::helper::{Helper, ModelCard};
 use ultar_bus::messages::model::{Fit, ModelState, Pack, Phase};
+use ultar_shell_host::pack_name::{self, Words};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
@@ -42,9 +43,15 @@ fn muted(label: Label) -> Text {
         .color(ColorRole::TextMuted)
 }
 
-fn name(p: &Pack) -> String {
-    let n = if p.name.is_empty() { &p.id } else { &p.name };
-    n.chars().take(48).collect()
+/// The text `key` with what `p` is called.
+fn named(view: &View, model: &ModelCard, key: &str, args: &[(&str, &str)], p: &Pack) -> Label {
+    let state = model.state.as_ref();
+    let words = Words {
+        packs: state.map_or(&[], |s| s.packs.as_slice()),
+        prefix: "desk.helper.model.tier",
+        lang: view.ui.env().lang,
+    };
+    pack_name::label(key, args, p, words)
 }
 
 fn facts(state: &ModelState) -> Label {
@@ -79,7 +86,10 @@ fn tiers(view: &mut View, card: NodeId, model: &ModelCard) -> Result<(), UiError
     }
     let labels = offered
         .iter()
-        .map(|p| Label::data(&format!("{} · {}", name(p), gigabytes(p.size))))
+        .map(|p| {
+            let size = gigabytes(p.size);
+            named(view, model, "desk.helper.model.size", &[("size", &size)], p)
+        })
         .collect();
     let mut group =
         RadioGroup::new(Label::key("desk.helper.model.tiers"), labels).layout(RadioLayout::Cards);
@@ -105,7 +115,7 @@ fn installed(view: &mut View, card: NodeId, model: &ModelCard) -> Result<(), UiE
         return Ok(());
     };
     let box_ = view.ui.add(card, Card::new())?;
-    let what = Label::key_with("desk.helper.model.installed", &[("name", &name(p))]);
+    let what = named(view, model, "desk.helper.model.installed", &[], p);
     let size = Label::key_with(
         "desk.helper.model.installed.sub",
         &[("size", &gigabytes(p.size))],
@@ -142,7 +152,7 @@ fn buttons(view: &mut View, card: NodeId, model: &ModelCard) -> Result<(), UiErr
     let Some(choice) = model.choice() else {
         return Ok(());
     };
-    let label = Label::key_with("desk.helper.model.install", &[("name", &name(choice))]);
+    let label = named(view, model, "desk.helper.model.install", &[], choice);
     let install = Button::new(label)
         .variant(ButtonVariant::Primary)
         .icon(IconId::Download);

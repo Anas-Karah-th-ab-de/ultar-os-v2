@@ -6,7 +6,7 @@ mod common;
 
 use std::os::unix::fs::PermissionsExt;
 
-use common::{root, wait_state, Collector, World};
+use common::{root, wait_state, wait_until_ok, Collector, World};
 use ultar_bus::messages::launcher::{Exit, InstanceState as S, Role};
 use ultar_launcher::error::{LaunchError, PackageError};
 use ultar_launcher::manifest::ManifestError;
@@ -45,6 +45,46 @@ fn start_is_single_instance_and_stop_ends_the_cell() {
         launcher.start("Bad Id", Role::Ui, None),
         Err(LaunchError::Invalid)
     );
+}
+
+/// State and parent of process `pid`; `None` when there is none.
+fn stat(pid: u32) -> Option<(String, u32)> {
+    let line = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // the name in parentheses may hold anything
+    let mut words = line.rsplit_once(')')?.1.split_whitespace();
+    Some((words.next()?.to_owned(), words.next()?.parse().ok()?))
+}
+
+/// The processes `parent` started.
+fn children(parent: u32) -> Vec<u32> {
+    std::fs::read_dir("/proc")
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
+        .filter(|pid| stat(*pid).is_some_and(|(_, of)| of == parent))
+        .collect()
+}
+
+/// The launcher's bus service starts apps on threads of its own, and a cell ends with the thread
+/// that started it. The test app has to go with it, also without root where nothing else ends it:
+/// every run of the tests left ten of them behind.
+#[test]
+fn the_test_app_ends_with_the_thread_that_started_it() {
+    let mut world = World::new("outlive");
+    let collector = Collector::listen(&world.path("out.sock"));
+    let launcher = world.open_default();
+    launcher
+        .install(&world.package("good", "1.0.0", "", true))
+        .unwrap();
+    let start = || {
+        let cell = launcher.start("good", Role::Ui, None).unwrap().pid;
+        assert!(collector.wait_for("app-good", "TESTAPP running").is_some());
+        children(cell)
+    };
+    let apps = std::thread::scope(|scope| scope.spawn(start).join().unwrap());
+    assert_eq!(apps.len(), 1, "{apps:?}");
+    let runs = |pid: &u32| stat(*pid).is_some_and(|(state, _)| state != "Z");
+    let gone = wait_until_ok(|| !apps.iter().any(runs));
+    assert!(gone, "{apps:?} still runs");
 }
 
 #[test]

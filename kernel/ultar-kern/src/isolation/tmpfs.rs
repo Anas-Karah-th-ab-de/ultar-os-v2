@@ -130,6 +130,7 @@ impl Drop for Tmpfs {
         LINKS.lock().retain(|k, _| !k.starts_with(&pre));
         crate::perm::forget_tree(&self.host_root());
         crate::ftime::forget_tree(&self.host_root());
+        crate::notify::unmounted(&self.host_root());
     }
 }
 
@@ -190,6 +191,34 @@ impl Usage {
     fn forget(&mut self, path: &str) {
         if let Some(c) = self.counted.remove(path) {
             self.used -= c;
+        }
+    }
+
+    /// The entries of the directory `dir` and below it (its own too), with their bytes.
+    fn below(&self, dir: &str) -> Vec<(String, u64)> {
+        let pre = format!("{dir}/");
+        self.counted.range(pre.clone()..).take_while(|(k, _)| k.starts_with(&pre)).map(|(k, c)| (k.clone(), *c)).collect()
+    }
+
+    /// Gives `own`, the entries below `old`, their paths below `new`.
+    fn renamed(&mut self, own: Vec<(String, u64)>, old: &str, new: &str) {
+        // both at once: nobody finds half of it in one place and half in the other
+        let (mut links, mut ram) = (LINKS.lock(), RAM.lock());
+        for (from, bytes) in own {
+            let to = format!("{new}{}", &from[old.len()..]);
+            self.forget(&from);
+            // (an entry costs its path)
+            let bytes = bytes - from.len() as u64 + to.len() as u64;
+            self.used += bytes;
+            crate::heap::kernel(|| {
+                if let Some(v) = ram.remove(&from) {
+                    ram.insert(to.clone(), v);
+                }
+                if let Some(t) = links.remove(&from) {
+                    links.insert(to.clone(), t);
+                }
+                self.counted.insert(to, bytes);
+            });
         }
     }
 }
@@ -329,34 +358,28 @@ pub fn same_tree(a: &str, b: &str) -> bool {
 pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
-    let below = format!("{old}/");
     let done = with_tree(old, |u| {
-        let own: Vec<(String, u64)> = u.counted.range(below.clone()..).take_while(|(k, _)| k.starts_with(&below)).map(|(k, c)| (k.clone(), *c)).collect();
+        let own = u.below(old);
         let (more, less) = (own.len() * new.len(), own.len() * old.len());
         if more > less && u.used + (more - less) as u64 > u.quota {
             return Err(-ENOSPC);
         }
-        // both at once: nobody finds half of it in one place and half in the other
-        let (mut links, mut ram) = (LINKS.lock(), RAM.lock());
-        for (from, bytes) in own {
-            let to = format!("{new}{}", &from[old.len()..]);
-            u.forget(&from);
-            // (an entry costs its path)
-            let bytes = bytes - from.len() as u64 + to.len() as u64;
-            u.used += bytes;
-            crate::heap::kernel(|| {
-                if let Some(v) = ram.remove(&from) {
-                    ram.insert(to.clone(), v);
-                }
-                if let Some(t) = links.remove(&from) {
-                    links.insert(to.clone(), t);
-                }
-                u.counted.insert(to, bytes);
-            });
-        }
+        u.renamed(own, old, new);
         Ok(())
     });
     done.unwrap_or(Err(-EIO))
+}
+
+/// A disk has moved the folder `old` to `new`: what this layer holds below it – sockets, whatever file system the
+/// folder is on – goes along. Nothing is refused any more, the folder has its new name. (Until 25.12.2026 a folder
+/// with a socket in it was not moved at all, `EXDEV`: nobody could sign in after an app had left one behind.)
+pub fn carry(old: &str, new: &str) {
+    crate::heap::undo(|| {
+        with_tree(old, |u| {
+            let own = u.below(old);
+            u.renamed(own, old, new);
+        })
+    });
 }
 
 /// Create a symbolic link at `path`. Returns false if something exists there, the tree is gone or full.

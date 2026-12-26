@@ -5,6 +5,7 @@
 
 use crate::hda::{Controller, TAG_IN, TAG_OUT};
 use std::io;
+use ultar_hda::pins;
 use ultar_tontreiber::{connections, output_rank, FORMAT};
 
 /// Node types (parameter 0x09, bits 20..24).
@@ -23,6 +24,8 @@ pub struct Ways {
     pub way_in: Option<u8>,
     /// Vendor and device id of the codec.
     pub id: u32,
+    /// What is behind the two pins, as the kernel's report on the sound nodes says it.
+    pub about: String,
 }
 
 impl Controller<'_> {
@@ -198,12 +201,16 @@ impl Controller<'_> {
             } else {
                 None
             };
+            let mut config = |pin: u8| self.cmd(pin, 0xF_1C00).unwrap_or(u32::MAX);
+            let plays = pins::out_word(config(pin));
+            let hears = inn.map_or("", |(_, pin)| pins::in_word(config(pin)));
             return Ok(Ways {
                 pin,
                 dac,
                 adc: inn.map(|x| x.0),
                 way_in: inn.map(|x| x.1),
                 id,
+                about: format!("ausgang={plays}\neingang={hears}\n"),
             });
         }
         Err(why)

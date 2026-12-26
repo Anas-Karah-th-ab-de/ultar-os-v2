@@ -21,7 +21,7 @@ pub const MIN_SIDE: f32 = 8.0;
 const LOCKED: u32 = 64 | 128;
 
 /// What an annotation that can be moved is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum PieceKind {
     /// A note's icon: its size is fixed.
     Note,
@@ -36,7 +36,7 @@ pub enum PieceKind {
 }
 
 /// An annotation that can be moved.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Piece {
     pub id: FieldId,
     pub page: usize,

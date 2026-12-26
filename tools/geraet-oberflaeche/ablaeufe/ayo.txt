@@ -1,17 +1,20 @@
-# Helfer: 5.1a, 5.1e, 5.1g, 5.2a, 5.3a-c, 5.4, 5.5b, 5.9-5.12, 5.16, 11.24 (Fragen und Erwartetes: docs/technik/helfer.md, "Fragen am Gerät")
-# Vorher aufs Gerät nur ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 das große); die Prüfskripte bringt der Ablauf mit.
+# Helfer: 5.1a, 5.1e, 5.1g, 5.2a, 5.3a-c, 5.4, 5.5b, 5.9-5.12, 5.14b, 5.16, 11.21, 11.24 (Fragen und Erwartetes: docs/technik/helfer.md, "Fragen am
+# Gerät"). Vorher aufs Gerät nur ein Modell nach /data/ultar/models (VM: Ministral 3 3B; am G1 das große); die Prüfskripte bringt der Ablauf mit.
 # Eine Antwort dauert am G1 3-20 s, in der VM ohne Grafikeinheit 1-5 min, das erste Laden am längsten: daher die langen Fristen. Das kleine Modell der VM
 # wählt auch einmal ein falsches Werkzeug; dann den Abschnitt wiederholen. Am G1 mit dem großen Modell ist jeder FEHLER ein Befund.
 # Was er tat, sagt sein Protokoll (helfer? tool=… outcome=…), was er sagte, sein Verlauf (helfer? antwort …), was wirklich entstand, die Datei.
+# Einzeln gehen (mit „vor“ davor und „weg“ danach): 5.10, 5.3b-v, 5.3c-n (Internet), 5.14b (30 GB frei), 5.2a-c (nur mit einem Bild-Modell) und
+# 11.21 (Internet, Code-Werkstatt aus dem Store, bis zu einer Stunde). Sie stellen ihre Schalter selbst und räumen hinter sich auf.
 == vor Anmelden, Schalter, Prüfskripte
 anmelden
-lege helfer/geraet-dateien.sh helfer/geraet-helfer.sh helfer/geraet-modell.sh pr-helfer
+lege helfer/geraet-dateien.sh helfer/geraet-helfer.sh helfer/geraet-modell.sh helfer/geraet-modellprobe.sh pr-helfer
 root! chmod 644 /data/ultar/models/*.gguf && ls -la /data/ultar/models
-root! for k in enabled=false act=false suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
+root! for k in enabled=true act=true suggest=false see_screen=true glow=true figure=true incognito=false history_days=30; do usettings set assistant.${k%%=*} ${k##*=} || exit 1; done
 root! usettings set appearance.theme dark && usettings set bar.autohide false && usettings set search.history true
 root! printf 'sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh $1 $(ls /data/ultar/agentd/people | head -n 1)\n' > /data/ultar/entwickler-heim/hd.sh
 foto schreibtisch
 == schalter Ein Schalter wirkt sofort: „Auf diesem Gerät handeln“ zeigt im selben Augenblick „An“ (Befund vom 24.12.)
+root! usettings set assistant.act false
 app settings settings://assistant
 taste super+hoch
 warte Auf diesem Gerät handeln :: 25
@@ -55,6 +58,20 @@ frage In welchem meiner Dokumente geht es um Frau Weber?
 foto antwort
 helfer? tool=(find_documents|file_search|find_files|file_read) .*outcome=done
 helfer? ^antwort .*brief\.docx
+== 5.3c-n Nachschlagen im Internet: genau die Worte im Systemdialog, über Tor, mit Quelle; die Tor-Einstellung des Browsers bleibt (höchstens 10 min)
+root! usettings set assistant.enabled true && usettings set assistant.act true
+root! find /data -name settings.tsv -path '*ultar-web*' -exec cat {} + 2>/dev/null | grep '^tor' > /tmp/tor-vorher; true
+frage Such im Internet, wie hoch der Brocken ist, und nenn mir die Quelle.
+warte =Erlauben :: 60
+da Brocken
+da Tor
+foto frage
+zusagen 600 4
+foto antwort
+helfer? tool=web_lookup .*outcome=done
+helfer? ^antwort \S*_sources .*https://
+helfer? ^antwort .*1\.?141
+root? ^gleich$ :: find /data -name settings.tsv -path '*ultar-web*' -exec cat {} + 2>/dev/null | grep '^tor' | cmp -s - /tmp/tor-vorher && echo gleich
 == 5.9 Eine Zelle schreiben: eine Frage mit genauem Inhalt, kein Kennwort
 frage Schreib in ausgaben.xlsx in die Zelle D5 die Zahl 42.
 warte =Erlauben :: 60
@@ -68,13 +85,13 @@ foto antwort
 fehlt Erlaubst du das
 helfer? ^antwort agent
 helfer? tool=(sheet_write|office_change) .*outcome=done
-root? OK +5\.9 ausgaben.xlsx: 42 :: sh /data/ultar/entwickler-heim/hd.sh nachher
+root? OK +5\.9 ausgaben.xlsx: 42\b :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.9-b Ein Blatt, das es nicht gibt: keine Frage, die Antwort nennt das vorhandene
 frage Schreib in ausgaben.xlsx im Blatt Januar in die Zelle B2 die Zahl 7.
 foto antwort
 fehlt Ablehnen
 helfer! tool=(sheet_write|office_change|sheet_add) .*outcome=done
-helfer? ^antwort agent\.says.*(„|"|“|\*)Ausgaben(“|"|”|\*)
+helfer? ^antwort agent\.(says.*(„|"|“|\*)|tells\.no_sheet .*)Ausgaben
 root? OK +5\.9 ausgaben.xlsx: B2 unver :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == 5.11 Einen Satz an einen Brief anfügen
 frage Füge am Ende von brief.docx den Satz an: Grüße aus Ultar.
@@ -116,24 +133,55 @@ warte Auf einen Blick
 da Kern
 da Archiv
 foto ringe
-== 5.10 Ein Ablauf, der von selbst startet, fragt mit Kennwort und läuft
-root! usettings set appearance.theme dark
+== 5.10 Ein Ablauf, der von selbst startet: angelegt mit Kennwort, beim Lauf eine Frage; nach einem Nein meldet er sich einmal
+root! usettings set assistant.enabled true && usettings set assistant.act true && usettings set appearance.theme dark
 frage Leg einen Ablauf mit dem Namen Hell an: alle 5 Minuten das helle Design einschalten.
 warte =Bestätigen :: 60
+da alle 5 | 5 Minuten
+da Farbwelt
+fehlt setting_set
 foto frage
 kennwort
 fertig
 helfer? tool=flow_save .*outcome=done
 taste esc
-pause 330
+merke stand (\d+) :: cat /data/ultar/agentd/people/*/activity.json | tr ',' '\n' | grep -c agent.flow.stuck
+# Nach höchstens 6 Minuten startet er und fragt vor der Änderung (gespeicherte Schritte zählen als Daten von außen). Ein Nein: er bleibt stehen.
+warte =Erlauben :: 400
+da Farbwelt
+foto lauf
+klick =Ablehnen
+# (die Mitteilung steht vier Sekunden, in der Liste hinter der Uhr bleibt sie)
+pause 3
+taste super+n
+warte stehen geblieben :: 20
+foto meldung
+taste esc
+root? agent\.flow\.why\.unconfirmed :: cat /data/ultar/agentd/people/*/flows/hell.stuck
+app settings settings://assistant/routines
+taste super+hoch
+warte stehen geblieben :: 25
+foto seite
+# Der nächste Lauf (gleich statt in 5 Minuten), wieder ein Nein: gesagt wird es kein zweites Mal
+root! for f in /data/ultar/agentd/people/*/flows/hell.last; do echo 1 > $f; done
+warte =Erlauben :: 40
+klick =Ablehnen
+pause 5
+root? ^einmal$ :: n=$(cat /data/ultar/agentd/people/*/activity.json | tr ',' '\n' | grep -c agent.flow.stuck); [ $n = $(({stand} + 1)) ] && echo einmal || echo "$n statt {stand} und eins"
+# Und ein Ja: es wird hell, und nichts steht mehr da
+root! for f in /data/ultar/agentd/people/*/flows/hell.last; do echo 1 > $f; done
+warte =Erlauben :: 40
+klick =Erlauben
+pause 3
 root? light :: usettings get appearance.theme
+root? ^weg$ :: ls /data/ultar/agentd/people/*/flows/hell.stuck 2>/dev/null || echo weg
 foto hell
-root! usettings set appearance.theme dark
+root! rm -f /data/ultar/agentd/people/*/flows/hell.stuck; sed -i 's/"enabled": true/"enabled": false/' /data/ultar/agentd/people/*/flows/hell.uflow && usettings set appearance.theme dark
 == 5.12 An ein Handy schicken, das es nicht gibt
 frage Schick brief.docx an mein Handy.
 foto antwort
 helfer! tool=send_file .*outcome=done
-helfer? ^antwort .*(gekoppelt|kein|nicht)
+helfer? ^antwort .*(gekoppelt|kein|nicht|no_devices)
 == 5.16 Die eigene Anwendung prüfen: Systemdialog mit Adresse und Anschluss, dann der Bericht
 frage Prüf meine Anwendung http://127.0.0.1:8095
 warte =Bestätigen :: 60
@@ -168,17 +216,35 @@ taste esc
 foto wieder
 frage Merk dir die offenen Apps als Probe.
 root? gleich :: cd /data/ultar/agentd/people/$(ls /data/ultar/agentd/people | head -n 1); cat usual.json; tr -d '\n' < usual.json | sed 's/"name":"[^"]*"//g; s/},"[a-z0-9-]*":{/\n/g' | grep -o '"places":.*\]' | sort -u | wc -l | grep -qx 1 && echo gleich
-== 5.3b-v Vorschlag aus der Gewohnheit
+== 5.3b-v Vorschlag aus der Gewohnheit: „Machen“ an der Karte und in der Liste hinter der Uhr
+root! usettings set assistant.enabled true && usettings set assistant.act true && usettings set assistant.suggest false; sleep 3
+root? HELFER gewohnheit: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh gewohnheit
 root! usettings set assistant.suggest true
-# die Karte geht nach wenigen Sekunden; in der Liste bei der Uhr bleibt sie, bis jemand antwortet
-warte Um diese Zeit :: 150
-foto vorschlag
+wartegold 0.78 0 1 0.2 150
+# (vier Sekunden steht die Karte, länger, solange der Zeiger auf ihr ist)
+rolle 0.885 0.06 0
+warte Um diese Zeit
+foto karte
+goldklick Nicht jetzt
+pause 5
+foto karte-danach
+root? files.*running :: ulaunch list | grep '^files'
+neu
+# Dasselbe aus der Liste. Aus und an vergisst Zähler und Pause: Die Karte kommt am selben Tag noch einmal.
+root! usettings set assistant.suggest false; sleep 3
+root? HELFER gewohnheit: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh gewohnheit
+rolle 0.5 0.4 0
+root! usettings set assistant.suggest true
+wartegold 0.78 0 1 0.2 150
+weg Um diese Zeit :: 30
 taste super+n
-# („Machen“ liegt links neben „Nicht jetzt“; die goldene Fläche liest die Texterkennung nicht sicher)
-warte Nicht jetzt
-klick Nicht jetzt @-110,0
-pause 4
-root? files.*running :: ulaunch list
+warte Um diese Zeit
+foto liste
+goldklick Nicht jetzt
+pause 5
+foto liste-danach
+root? files.*running :: ulaunch list | grep '^files'
+root! usettings set assistant.suggest false
 == 5.4 Die Figur bleibt ohne Leiste
 root! usettings set bar.autohide true
 pause 3
@@ -197,7 +263,7 @@ fertig
 foto antwort
 helfer? ^antwort .*Termin
 == 5.2a-b Ein Kennwortfeld liest er nie (getippt wird ein erfundenes Wort, nichts wird geändert)
-app settings settings://accounts
+app settings settings://users
 taste super+hoch
 warte Kennwort ändern :: 25
 klick Kennwort ändern
@@ -212,6 +278,22 @@ foto antwort
 helfer? ^antwort agent
 helfer! geheim123
 taste esc
+== 5.2a-c Ein Bild beschreiben: nur mit einem Bild-Modell in /data/ultar/models (docs/technik/helfer.md, „Bild-Modell am Gerät“)
+root! chmod 644 /data/ultar/models/*.gguf; ls -la /data/ultar/models/mmproj*.gguf
+root! usettings set assistant.enabled true && usettings set assistant.see_screen true
+root? HELFER bild: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-dateien.sh bild
+app images files://media-pictures/bild-probe.png
+warte bild-probe.png :: 60
+taste super+hoch
+bild Was ist auf diesem Bild zu sehen?
+warte =Erlauben :: 60
+klick =Erlauben
+fertig 600
+foto antwort
+helfer? tool=see_screen .*outcome=done
+helfer? ^antwort .*[Kk]reis
+helfer? ^antwort .*([Qq]uadrat|[Vv]iereck)
+root rm -f /data/ultar/areas/media-pictures/bild-probe.png
 == 11.24c Ein in Dateien geöffnetes Dokument steht danach im Startmenü unter „Zuletzt“
 app files files://documents
 warte brief.docx :: 25
@@ -224,10 +306,64 @@ warte Zuletzt
 da brief.docx
 foto zuletzt
 taste esc
+== 5.14b Helfer in den Einstellungen einrichten: Paket wählen, bestätigen, Fortschritt; das Modell des Geräts bleibt unberührt (dazu 5.1a: die Empfehlung)
+# Ein Auszug (8 GiB) aus dem Modell des Geräts wird ein Paket auf einem nachgebauten Stick, unterschrieben mit einem Wegwerfschlüssel; der Modelldienst der
+# Probe installiert es in einen eigenen Ordner (tools/helfer/geraet-modellprobe.sh). Mit dem Schlüssel des Stores ist es dieselbe Seite.
+root? MODELLPROBE paket: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh paket; sleep 1
+unterschreibe /data/ultar/modellprobe
+root? MODELLPROBE an: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh an
+app settings settings://assistant
+taste super+hoch
+warte Auf diesem Gerät handeln :: 25
+blaettere Helfer einrichten
+blaettere Probe riesig
+rolle 0.6 0.6 1
+da Zu wenig Arbeitsspeicher
+goldzeile Probe gross
+foto empfehlung
+goldklick Probe gross
+warte =Bestätigen :: 60
+da Probe gross
+foto frage
+kennwort
+warte Teile werden kopiert :: 40
+foto fortschritt
+warte Der Helfer nimmt es :: 600
+foto fertig
+root? MODELLPROBE nachher: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh nachher
+neu
+root? MODELLPROBE aus: ALLES OK :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus
+frage Wie spät ist es?
+helfer? ^antwort agent
+== 11.21 Eine kleine App: programmieren, Tests in der Zelle, bauen, einbauen, starten, entfernen (Internet; Code-Werkstatt aus dem Store, falls sie fehlt)
+root! usettings set assistant.enabled true && usettings set assistant.act true
+merke cw (da|fehlt) :: ulaunch list | grep -q '^km-code-craft.codewerk' && echo da || echo fehlt
+app store store://app/km-code-craft.codewerk
+warte KM Code Craft :: 40
+gilt {cw} = fehlt :: klick =Installieren
+gilt {cw} = fehlt :: warte Verwalter-Berechtigung :: 900
+gilt {cw} = fehlt :: kennwort
+gilt {cw} = fehlt :: warte =Entfernen :: 900
+root? ^2$ :: ulaunch list | grep -cE '^km-code-craft\.(codewerk|appbuilder)'
+neu
+frage Programmiere mir eine kleine App namens Zweizahlen: zwei ganze Zahlen eingeben, ein Knopf zeigt ihre Summe. Die Rechnung mit zwei Tests; dann Tests laufen lassen, bauen und installieren. :: 2400
+zusagen 2400
+foto antwort
+helfer? tool=code_test .*outcome=done
+helfer? tool=code_build .*outcome=done
+helfer? tool=install_package .*outcome=done
+merke eigen ^(local\.[a-z0-9-]+) :: ulaunch list | grep '^local\.'
+app {eigen}
+pause 5
+foto app
+root? running :: ulaunch list | grep '^{eigen}'
+root! ulaunch stop {eigen}; ulaunch uninstall {eigen}; rm -rf "/data/ultar/areas/documents/Apps/$(echo {eigen} | cut -c7-)"
+root? ^weg$ :: ulaunch list | grep -q '^{eigen}' || echo weg
+gilt {cw} = fehlt :: root ulaunch uninstall km-code-craft.codewerk
 == 5.1g Womit und wie schnell er rechnet (am G1 über 120 Token/s, in der VM ohne Grafikeinheit „UNGEPRUEFT“)
 root? GERAET-MODELL: 0 Fehler :: sh /data/ultar/entwickler-heim/pr-helfer/geraet-modell.sh
 root? Empfohlen: :: ultar-llm recommend </dev/null
 == nach Was wirklich entstanden ist
 root? HELFER nachher: ALLES OK :: sh /data/ultar/entwickler-heim/hd.sh nachher
 == weg Aufräumen
-root sh /data/ultar/entwickler-heim/hd.sh weg; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer
+root sh /data/ultar/entwickler-heim/hd.sh weg; [ ! -e /data/ultar/modellprobe ] || sh /data/ultar/entwickler-heim/pr-helfer/geraet-modellprobe.sh aus; usettings set appearance.theme dark; usettings set assistant.suggest false; rm -rf /data/ultar/entwickler-heim/hd.sh /data/ultar/entwickler-heim/pr-helfer

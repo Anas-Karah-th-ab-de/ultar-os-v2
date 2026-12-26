@@ -16,16 +16,18 @@
 //! * 0: a configuration descriptor, read by every function finder;
 //! * 1: a HID report descriptor (first piece), then input reports (further pieces) – both readers;
 //! * 2: transfers: each piece goes through the stream assemblers and the small readers
-//!   (hub descriptor, BOT status, capacity, sense, ECM notice and MAC string, RNDIS, boot reports).
+//!   (hub descriptor, BOT status, capacity, sense, ECM notice and MAC string, RNDIS, boot reports);
+//! * 3: a device descriptor (first piece) and the strings of a sound card, answer by answer.
 //!
 //! A sequence is `[control u8][length u16 LE][bytes]…`, as in `netproto`.
 //!
 //! Besides "no panic, no overflow" a few properties are checked: the interface reader keeps its
 //! limits; a field the kernel's HID reader reports is 1 to 32 bits wide (it reads it bit by bit);
-//! a sound format offers the rate it calls its best.
+//! a sound format offers the rate it calls its best; what a card says of itself adds no line to
+//! the kernel's report about it.
 
 use ultar_fuzz_kern::hid as kern_hid;
-use ultar_uac::desc as uac;
+use ultar_uac::{desc as uac, who};
 use ultar_usbtreiber::{bot, ecm, hci, hid, hub, input, interfaces, rndis, uvc, MAX_INTERFACES};
 
 /// The pieces of a sequence: (control, bytes).
@@ -190,8 +192,25 @@ fn transfers(items: &[(u8, &[u8])]) {
     }
 }
 
+/// What a sound card says of itself: the report has its own lines, each once, and no other.
+fn who(items: &[(u8, &[u8])]) {
+    let Some((_, device)) = items.first() else {
+        return;
+    };
+    let mut said = items[1..].iter();
+    let strings = who::strings(device, |_| said.next().map(|(_, b)| b.to_vec()));
+    let report = who::report(device, "1", &strings);
+    let mut known = ["kennung", "ort", "hersteller", "name", "serie"].iter();
+    for line in report.lines() {
+        let key = line.split('=').next();
+        assert!(known.any(|k| key == Some(*k)), "{line:?} in {report:?}");
+    }
+    let taken = who::checked(&report, "0");
+    assert_eq!(taken, report.replacen("\nort=1", "\nort=0-1", 1));
+}
+
 /// Start inputs: a boot keyboard's configuration, a tablet's report descriptor with reports, and
-/// transfers (an H4 event, a hub descriptor, a BOT status).
+/// transfers (an H4 event, a hub descriptor, a BOT status), a headset with a name.
 pub fn seeds() -> Vec<Vec<u8>> {
     let mut config = vec![0];
     config.extend_from_slice(&KEYBOARD_CONFIG);
@@ -207,7 +226,14 @@ pub fn seeds() -> Vec<Vec<u8>> {
         (4, &[0x09, 0x29, 0x04, 0x00, 0x00, 0x32, 0x64, 0x00, 0xff]),
         (0, &[0x55, 0x53, 0x42, 0x53, 7, 0, 0, 0, 0, 0, 0, 0, 0]),
     ]));
-    vec![config, mouse, xfer]
+    let mut headset = vec![3];
+    headset.extend(sequence(&[
+        (0, &[18, 1, 0, 2, 0, 0, 0, 64, 0x6d, 4, 0x8f, 0x0a, 0, 1, 1, 2, 0, 1]),
+        (0, &[4, 3, 9, 4]),
+        (0, &[8, 3, b'L', 0, b'o', 0, b'g', 0]),
+        (0, &[8, 3, b'H', 0, b'\n', 0, b'4', 0]),
+    ]));
+    vec![config, mouse, xfer, headset]
 }
 
 /// A boot keyboard: configuration, interface 03/01/01, HID descriptor, interrupt-IN endpoint.
@@ -234,6 +260,7 @@ pub fn run(data: &[u8]) {
     match flags & 3 {
         0 => configuration(rest),
         1 => reports(&pieces(rest)),
+        3 => who(&pieces(rest)),
         _ => transfers(&pieces(rest)),
     }
 }

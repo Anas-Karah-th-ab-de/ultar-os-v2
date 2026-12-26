@@ -201,20 +201,34 @@ impl Mapping {
     }
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
-        if len as u64 % SECTOR != 0 || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
+        if !(len as u64).is_multiple_of(SECTOR) || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
             return Err(String::from("outside the encrypted area"));
         }
         Ok(self.first + lba)
     }
 
     pub fn read(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<()> {
+        self.checked(bl, lba, buf)?.map_err(integ_error)
+    }
+
+    /// See [`crate::driver::read_torn`].
+    pub fn read_torn(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<bool> {
+        match self.checked(bl, lba, buf)? {
+            Ok(()) => Ok(true),
+            Err(ultar_integritaet::Fehler::Manipuliert(_)) => Ok(false),
+            Err(e) => Err(integ_error(e)),
+        }
+    }
+
+    /// Reads and decrypts; the inner answer is that of the checksums, if the segment has them.
+    fn checked(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<core::result::Result<(), ultar_integritaet::Fehler>> {
         if let Some(integ) = &self.integ {
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
             let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
-            return integ.lesen(&mut Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, xts, lba, buf, &mut scratch).map_err(integ_error);
+            return Ok(integ.lesen(&mut Segment { dev: dev.as_mut(), disk: self.inner, first: self.first }, xts, lba, buf, &mut scratch));
         }
         let at = self.place(lba, buf.len())?;
         let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
@@ -222,7 +236,7 @@ impl Mapping {
         let xts = self.xts.lock();
         let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
         xts.entschluesseln(lba, buf);
-        Ok(())
+        Ok(Ok(()))
     }
 
     /// Writes the sectors from `lba` on; `new`: see [`crate::driver::write_new`].
@@ -425,7 +439,7 @@ pub fn control(text: &str) -> core::result::Result<(), i64> {
 
 fn open(l: Locked, off: &str, hex: &str) -> core::result::Result<(), i64> {
     let off: u64 = off.parse().map_err(|_| -EINVAL)?;
-    if off % SECTOR != 0 || off / SECTOR >= l.sectors || hex.len() != 128 {
+    if !off.is_multiple_of(SECTOR) || off / SECTOR >= l.sectors || hex.len() != 128 {
         return Err(-EINVAL);
     }
     let mut key = [0u8; 64];
@@ -445,7 +459,7 @@ fn open(l: Locked, off: &str, hex: &str) -> core::result::Result<(), i64> {
 
 /// Maps the data segment at byte `off` with `key` (wiped here) and mounts it as `/data`.
 fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(), i64> {
-    if off % SECTOR != 0 || off / SECTOR >= l.sectors {
+    if !off.is_multiple_of(SECTOR) || off / SECTOR >= l.sectors {
         wipe(&mut key[..]);
         return Err(-EINVAL);
     }

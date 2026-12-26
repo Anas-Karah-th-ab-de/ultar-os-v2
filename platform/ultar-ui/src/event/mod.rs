@@ -264,6 +264,11 @@ pub struct Response {
 }
 
 impl Ui {
+    /// Where the mouse is on the surface (`None`: it is not there).
+    pub fn pointer(&self) -> Option<Point> {
+        self.input.pointer
+    }
+
     /// The key of the last key press with its modifiers, until a pointer or touch press comes
     /// after it: an app tells Space on an item (a look at it) from Enter (open it) with it.
     pub fn last_key(&self) -> Option<(Key, Modifiers)> {

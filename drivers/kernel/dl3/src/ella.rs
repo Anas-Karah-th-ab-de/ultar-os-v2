@@ -134,7 +134,7 @@ impl Timing {
 }
 
 /// CTA modes 1 to 59 that are 16:9 (one bit per mode); the others are 4:3.
-const WIDE: u64 = 0x055_575e_beaa_ed55c;
+const WIDE: u64 = 0x0555_75eb_eaae_d55c;
 /// Bytes of the dock's frame memory a connector gets.
 const MEMORY: u32 = 48 * 1024 * 1024;
 
@@ -183,6 +183,33 @@ pub fn set_mode(connector: u8, t: &Timing, token: &[u8; 6]) -> [u8; 80] {
     b[70..74].copy_from_slice(&(t.clock_khz / 10).to_le_bytes());
     b[74..].copy_from_slice(token);
     b
+}
+
+/// One encoded strip: the 64×16 pixels at (`x`, `y`) (multiples of the strip size); `pixel` is
+/// asked with picture coordinates.
+pub fn strip(
+    x: usize,
+    y: usize,
+    mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8),
+) -> Option<Vec<u8>> {
+    let mut px = |px: usize, py: usize| {
+        let (r, g, b) = pixel(px, py);
+        (u16::from(r), u16::from(g), u16::from(b))
+    };
+    let blocks = haar::colour_strip_blocks(geometry(), x, y, &mut px).ok()?;
+    haar::colour_strip(geometry(), &blocks, x as u16, y as u16)
+        .ok()
+        .map(|v| v.0)
+}
+
+/// The records of a frame that carries only `strips` (encoded by [`strip`], in raster order:
+/// rows top to bottom, left to right within a row).
+pub fn records(strips: &[&[u8]], connector: u8) -> Option<Vec<u8>> {
+    use crate::vino::kernel::KVec;
+    let list = KVec(strips.iter().map(|s| KVec(s.to_vec())).collect());
+    haar::frame_records(geometry(), &list, connector)
+        .ok()
+        .map(joined)
 }
 
 #[cfg(test)]
@@ -270,31 +297,4 @@ mod tests {
         assert_eq!(&config[..26], &h);
         assert_eq!(stream_open(&[7; 10])[..6], [4, 0, 8, 4, 1, 0]);
     }
-}
-
-/// One encoded strip: the 64×16 pixels at (`x`, `y`) (multiples of the strip size); `pixel` is
-/// asked with picture coordinates.
-pub fn strip(
-    x: usize,
-    y: usize,
-    mut pixel: impl FnMut(usize, usize) -> (u8, u8, u8),
-) -> Option<Vec<u8>> {
-    let mut px = |px: usize, py: usize| {
-        let (r, g, b) = pixel(px, py);
-        (u16::from(r), u16::from(g), u16::from(b))
-    };
-    let blocks = haar::colour_strip_blocks(geometry(), x, y, &mut px).ok()?;
-    haar::colour_strip(geometry(), &blocks, x as u16, y as u16)
-        .ok()
-        .map(|v| v.0)
-}
-
-/// The records of a frame that carries only `strips` (encoded by [`strip`], in raster order:
-/// rows top to bottom, left to right within a row).
-pub fn records(strips: &[&[u8]], connector: u8) -> Option<Vec<u8>> {
-    use crate::vino::kernel::KVec;
-    let list = KVec(strips.iter().map(|s| KVec(s.to_vec())).collect());
-    haar::frame_records(geometry(), &list, connector)
-        .ok()
-        .map(joined)
 }

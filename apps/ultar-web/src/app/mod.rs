@@ -6,10 +6,13 @@
 
 mod actions;
 pub mod activity;
+mod address;
 pub mod ask;
+mod certificate;
 mod events;
 mod film;
 mod fingers;
+mod forms;
 pub mod handoff;
 mod home;
 mod input;
@@ -20,6 +23,7 @@ pub mod page_context;
 pub mod page_ui;
 mod paste;
 mod places;
+mod tab_list;
 mod text;
 mod vault;
 mod vault_keep;
@@ -32,7 +36,7 @@ pub use overlay::Overlay;
 pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::protection::Protection;
-use crate::chrome::{Chrome, TabView, View};
+use crate::chrome::{Anew, Chrome, TabView, View};
 use crate::engine::{EngineError, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::bookmarks::Bookmarks;
 use crate::model::downloads::Downloads;
@@ -408,20 +412,38 @@ impl<E: WebEngine> Browser<E> {
     /// and the shown page's size in step with the window.
     pub fn refresh(&mut self) -> Result<(), AppError> {
         let view = self.view();
-        if self.chrome.update(&mut self.ui, &view)? {
-            self.overlay.forget();
-            self.page.size = None;
-            self.show_page_frame()?;
+        match self.chrome.update(&mut self.ui, &view)? {
+            Anew::Window => {
+                self.overlay.forget();
+                self.page.size = None;
+                self.show_page_frame()?;
+                self.ask_again()?;
+            }
+            Anew::Bars => self.fit_overlay()?,
+            Anew::Nothing => {}
         }
+        self.make_room()?;
         self.resize_page()?;
         self.show_next_prompt()?;
         self.report_page();
         Ok(())
     }
 
-    /// Opens a tab on the start page after the shown one.
+    /// Opens a tab on the start page after the shown one, if there is room for one more.
     pub fn new_tab(&mut self, private: bool) -> Result<(), AppError> {
-        let id = self.engine.create_tab(private)?;
+        self.opens_tab(private).map(drop)
+    }
+
+    /// [`Browser::new_tab`]; `false` when as many are open as the engine keeps: the window says
+    /// so. What was to be shown in the new tab is then not loaded in place of the shown page.
+    fn opens_tab(&mut self, private: bool) -> Result<bool, AppError> {
+        let id = match self.engine.create_tab(private) {
+            Err(EngineError::Limit) => {
+                self.notify("web.tab.many");
+                return Ok(false);
+            }
+            made => made?,
+        };
         if let Some(old) = self.state.tabs.active() {
             self.engine.set_visible(old.engine, false)?;
         }
@@ -431,7 +453,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(field) = self.chrome.start_search {
             let _ = self.ui.focus(field);
         }
-        Ok(())
+        Ok(true)
     }
 
     /// Shows tab `index`.

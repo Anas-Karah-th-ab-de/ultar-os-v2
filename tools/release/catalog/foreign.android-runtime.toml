@@ -44,4 +44,4 @@ de = "Android-Apps (.apk) auf Ultar nutzen, jede in ihrer eigenen Zelle, ohne Go
 [component.description]
 ar = "منطقة لينكس مع بيئة تشغيل Android (Android Translation Layer و ART) و Wine: تطبيقات لمعالجات x86-64 فقط، بلا خدمات Google ولا متجر Play. كل تطبيق بمستخدمه الخاص وبلا شبكة إلا بإذنك. التثبيت يحتاج تأكيد المسؤول."
 en = "The Linux area with the Android runtime (Android Translation Layer and ART) and Wine: apps for x86-64 processors only, without Google services or a Play store. Each app runs as its own user, without network unless you allow it. Installing needs an administrator's confirmation."
-de = "Der Linux-Bereich mit der Android-Laufzeit (Android Translation Layer und ART) und Wine: nur Apps für x86-64-Prozessoren, ohne Google-Dienste und ohne Play Store. Jede App läuft als eigener Benutzer, ohne Netz, außer Sie erlauben es. Die Installation bestätigt ein Administrator."
+de = "Der Linux-Bereich mit der Android-Laufzeit (Android Translation Layer und ART) und Wine: nur Apps für x86-64-Prozessoren, ohne Google-Dienste und ohne Play Store. Jede App läuft als eigener Benutzer, ohne Netz, außer du erlaubst es. Die Installation bestätigt ein Verwalter."

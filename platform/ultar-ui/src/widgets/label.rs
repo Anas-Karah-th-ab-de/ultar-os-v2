@@ -12,6 +12,8 @@ pub enum LabelArg {
     Text(String),
     /// A whole number (drives plural selection).
     Int(i64),
+    /// A catalog key: its own text stands in the message ("Install Standard").
+    Word(String),
 }
 
 /// A text shown by a widget.
@@ -48,6 +50,14 @@ impl Label {
         }
     }
 
+    /// The same with the names of strangers among them – a file, a drive, a device, a network:
+    /// everything in them is seen ([`plain_name`]).
+    pub fn key_seen(key: impl Into<String>, names: &[(&str, &str)]) -> Label {
+        let seen: Vec<_> = names.iter().map(|(n, v)| (*n, plain_name(v))).collect();
+        let args: Vec<(&str, &str)> = seen.iter().map(|(n, v)| (*n, v.as_ref())).collect();
+        Label::key_with(key, &args)
+    }
+
     /// A label from a catalog key with one number argument.
     pub fn key_count(key: impl Into<String>, name: &str, count: i64) -> Label {
         Label::Key {
@@ -65,6 +75,14 @@ impl Label {
         self
     }
 
+    /// The same label with the text of another catalog key as one more argument.
+    pub fn word(mut self, name: &str, key: &str) -> Label {
+        if let Label::Key { args, .. } = &mut self {
+            args.push((name.to_string(), LabelArg::Word(key.to_string())));
+        }
+        self
+    }
+
     /// A label showing a data value such as `3840 × 2160` or a device name.
     pub fn data(value: &str) -> Label {
         Label::Data(if value.is_empty() {
@@ -74,7 +92,8 @@ impl Label {
         })
     }
 
-    /// The name of a file: marks of direction in it are seen ([`plain_name`]).
+    /// The name of a file, a drive, a device, a network: everything in it is seen
+    /// ([`plain_name`]).
     pub fn name(name: &str) -> Label {
         Label::data(&plain_name(name))
     }
@@ -99,16 +118,20 @@ impl Label {
             Label::Data(value) => Cow::Borrowed(value),
             Label::Key { key, args } if args.is_empty() => tr.t(key),
             Label::Key { key, args } => {
-                let list: Vec<(&str, Arg<'_>)> = args
-                    .iter()
-                    .map(|(name, value)| {
-                        let arg = match value {
-                            LabelArg::Text(text) => Arg::Str(text),
-                            LabelArg::Int(n) => Arg::Int(*n),
-                        };
-                        (name.as_str(), arg)
-                    })
-                    .collect();
+                let said = |value: &'a LabelArg| match value {
+                    LabelArg::Text(text) => Cow::Borrowed(text.as_str()),
+                    LabelArg::Word(key) => tr.t(key),
+                    LabelArg::Int(_) => Cow::Borrowed(""),
+                };
+                let texts: Vec<Cow<'_, str>> = args.iter().map(|(_, v)| said(v)).collect();
+                let list = args.iter().zip(&texts).map(|((name, value), text)| {
+                    let arg = match value {
+                        LabelArg::Int(n) => Arg::Int(*n),
+                        LabelArg::Text(_) | LabelArg::Word(_) => Arg::Str(text),
+                    };
+                    (name.as_str(), arg)
+                });
+                let list: Vec<(&str, Arg<'_>)> = list.collect();
                 Cow::Owned(tr.t_args(key, &list))
             }
         }
@@ -135,6 +158,8 @@ mod tests {
             .resolve(&tr)
             .into_owned();
         assert_eq!(with, "الدقة \u{2068}60 Hz\u{2069}");
+        let word = Label::key("b").word("value", "a");
+        assert_eq!(word.resolve(&tr), "الدقة مرحبا");
         assert_eq!(Label::key_count("c", "n", 5).resolve(&tr), "5 ملفات");
         assert_eq!(
             Label::data("Dell 24").resolve(&tr),
@@ -142,6 +167,14 @@ mod tests {
         );
         assert_eq!(Label::data("").resolve(&tr), "");
         assert_eq!(Label::data("x").key_name(), None);
+        // a name that hides something shows it, alone and within a text
+        let strange = "60\u{202E}zH\u{200B}\u{7}";
+        let seen = "60\u{FFFD}zH\u{FFFD}\u{FFFD}";
+        assert_eq!(Label::name(strange), Label::data(seen));
+        for (name, shown) in [(strange, seen), ("هاتف أحمد", "هاتف أحمد")] {
+            let within = Label::key_seen("b", &[("value", name)]);
+            assert_eq!(within, Label::key_with("b", &[("value", shown)]));
+        }
         assert_eq!(Label::key("missing.key").resolve(&tr), "missing.key");
         tr.set_lang(Lang::En);
         assert_eq!(Label::key("a").resolve(&tr), "Hello");

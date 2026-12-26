@@ -7,6 +7,7 @@
 //!   configuration descriptor and choosing a format and alternate setting ([`desc`]), how many
 //!   frames each isochronous packet carries ([`pace`]), and the conversion between the card's
 //!   format and what the system's sound nodes speak: 48 kHz, 16 bit, stereo ([`conv`]);
+//! * and who the card says it is ([`who`]);
 //! * the kernel module (`kernel/ultar-kern/src/drivers/gen_xhci/uac.rs`): endpoints, transfers
 //!   and the node `/dev/ultar/pcm-usb<N>`.
 //!
@@ -14,6 +15,7 @@
 //! Audio Data Formats" 1.0 (USB-IF, public). Only PCM (format type I, 16 bit, one or two
 //! channels) is taken. Audio Class 2.0 (protocol 0x20) is read by [`v2`]: the clock entities and
 //! the class requests for their rates (RANGE, CUR); [`desc::layout_with`] chooses over both.
+//! Mute and volume of the card itself, which may stand shut when it is plugged in: [`units`].
 //!
 //! Everything is `no_std` with `alloc`, without `unsafe`.
 #![cfg_attr(not(test), no_std)]
@@ -25,7 +27,9 @@ extern crate alloc;
 pub mod conv;
 pub mod desc;
 pub mod pace;
+pub mod units;
 pub mod v2;
+pub mod who;
 
 /// The sample rate of the system's sound nodes.
 pub const SYSTEM_RATE: u32 = 48_000;

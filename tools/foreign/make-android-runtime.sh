@@ -43,6 +43,8 @@
 set -eu
 
 fail() { echo "make-android-runtime: $*" >&2; exit 1; }
+# A TMPDIR of the caller is no folder inside the trees: configure stops there ("cannot guess build type"), package scripts, too
+chroot() { env -u TMPDIR chroot "$@"; }
 [ "$(id -u)" = 0 ] || fail "run as root"
 [ "$(uname -s)" = Linux ] || fail "Linux only"
 case " $(hostname -I 2>/dev/null) " in *" 194.62.29.64 "*) fail "not on the VPS" ;; esac
@@ -51,8 +53,8 @@ command -v mmdebstrap >/dev/null || fail "mmdebstrap missing"
 # the build tree runs its own compilers). The arm64 build has not been run yet.
 ARCH=$(dpkg --print-architecture)
 case "$ARCH" in
-  amd64) TRIPLET=x86_64-linux-gnu; PKG_ARCH=x86_64; LD_WORD=x86-64 ;;
-  arm64) TRIPLET=aarch64-linux-gnu; PKG_ARCH=aarch64; LD_WORD=AArch64 ;;
+  amd64) TRIPLET=x86_64-linux-gnu; PKG_ARCH=x86_64; LD_WORD=x86-64; ISA=x86_64 ;;
+  arm64) TRIPLET=aarch64-linux-gnu; PKG_ARCH=aarch64; LD_WORD=AArch64; ISA=arm64 ;;
   *) fail "amd64 or arm64 (this machine: $ARCH)" ;;
 esac
 
@@ -76,10 +78,18 @@ libopensles-standalone $GL/libopensles-standalone.git c6982620c7dadeb90220b23c57
 wolfssl https://github.com/wolfSSL/wolfssl.git v5.8.2-stable GPL-3.0-or-later
 "
 # Ultar's additions to ATL (permissions asked in the system dialog, notifications through the
-# system): tools/foreign/android-ultar, applied to the copy that is built; part of the pin
+# system, the app's name in its window): tools/foreign/android-ultar, applied to the copy that is
+# built; and the code every app needs, compiled here (boot-image.sh). Part of the pin
 ULTAR_ADD=$(cd "$(dirname "$0")" && pwd)/android-ultar
-[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] || fail "no $ULTAR_ADD"
-PIN=$({ echo "$SOURCES"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java; } | sha256sum | cut -c1-8)
+[ -f "$ULTAR_ADD/apply.py" ] && [ -f "$ULTAR_ADD/UltarSystem.java" ] && [ -f "$ULTAR_ADD/UltarDevices.java" ] \
+  && [ -f "$ULTAR_ADD/boot-image.sh" ] || fail "no $ULTAR_ADD"
+# Where ART puts the core libraries' code: at a random place between 128 and 256 MiB, and right behind it 64 MiB of its
+# heap. Its usual place around 0x60000000 belongs to the kernel on Ultar, and ART then ran without that code (OFFEN-PLAN
+# 2.23); up to 0x50000000 is the programs' own, and above this the rest of the heap still fits in one piece. The upper end
+# may be twice the lower one at most: ART takes a longer way down for a way up and crashes (image_space.cc, RelocateImage)
+IMAGE_AT="LIBART_IMG_HOST_BASE_ADDRESS=0xc000000 LIBART_IMG_HOST_MIN_BASE_ADDRESS_DELTA=-0x4000000 LIBART_IMG_HOST_MAX_BASE_ADDRESS_DELTA=0x4000000"
+additions() { echo "$IMAGE_AT"; cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java "$ULTAR_ADD/boot-image.sh"; }
+PIN=$({ echo "$SOURCES"; additions; } | sha256sum | cut -c1-8)
 VERSION=0.$(date -u +%Y%m%d).$PIN
 
 fetch() { # name url commit
@@ -106,7 +116,7 @@ done
   echo "$SOURCES" | while read -r name url commit licence; do
     if [ -n "$name" ]; then echo "$name $url $(git -C "$SRC/$name" rev-parse HEAD) $licence"; fi
   done
-  echo "ultar-additions tools/foreign/android-ultar $(cat "$ULTAR_ADD/apply.py" "$ULTAR_ADD"/*.java | sha256sum | cut -c1-16) GPL-3.0-or-later"
+  echo "ultar-additions tools/foreign/android-ultar $(additions | sha256sum | cut -c1-16) GPL-3.0-or-later"
 } >"$OUT/SOURCES"
 
 # --- the build tree (its own Ubuntu, the same release as the area) ---------------------------
@@ -142,16 +152,18 @@ if [ "$(cat "$BUILD/.built" 2>/dev/null)" = "$PIN" ] && [ -x "$BUILD/stage/usr/b
 else
 rm -rf "$BUILD/src" "$BUILD/stage" "$BUILD/.built"
 cp -a "$SRC" "$BUILD/src"
-python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" || fail "Ultar additions to ATL"
+python3 "$ULTAR_ADD/apply.py" "$BUILD/src/android_translation_layer" "$BUILD/src/art_standalone" || fail "Ultar additions to ATL and ART"
+cp "$ULTAR_ADD/boot-image.sh" "$BUILD/src/boot-image.sh"
 cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 #!/bin/sh
 # Runs in the build tree: builds and installs everything into / and lists what came new.
 set -eux
 # The caller's JAVA_HOME (sudo -E on a GitHub runner: temurin, not in this tree) made meson's jni
-# dependency point at missing headers: "jni.h: No such file or directory" in libandroid (DEMO-1, 20.12.2026)
+# dependency point at missing headers: "jni.h: No such file or directory" in libandroid (DEMO-1, 20.12.2026).
 unset JAVA_HOME JDK_HOME
 J=$1
 LIB=lib/$2   # the machine's library directory (x86_64-linux-gnu, aarch64-linux-gnu)
+IMAGE_AT=$5
 touch /.stamp
 sleep 1
 cd /src/wolfssl
@@ -171,8 +183,10 @@ for p in bionic_translation libopensles-standalone; do
   meson install -C builddir >/dev/null
 done
 cd /src/art_standalone
-make -j"$J" ____PREFIX=/usr ____LIBDIR=$LIB >/tmp/art-build.log 2>&1 || { tail -40 /tmp/art-build.log; exit 1; }
-make ____PREFIX=/usr ____LIBDIR=$LIB install >/dev/null
+# shellcheck disable=SC2086 # one word per variable
+make -j"$J" ____PREFIX=/usr ____LIBDIR=$LIB $IMAGE_AT >/tmp/art-build.log 2>&1 || { tail -40 /tmp/art-build.log; exit 1; }
+# shellcheck disable=SC2086
+make ____PREFIX=/usr ____LIBDIR=$LIB $IMAGE_AT install >/dev/null
 ldconfig
 cd /src/android_translation_layer
 rm -rf builddir
@@ -182,6 +196,7 @@ meson setup builddir --prefix=/usr --libdir=$LIB --buildtype=release \
 meson compile -C builddir -j "$J" >/tmp/atl-build.log 2>&1 || { tail -40 /tmp/atl-build.log; exit 1; }
 meson install -C builddir >/dev/null
 ldconfig
+sh /src/boot-image.sh "/usr/$LIB" "$4"
 # everything installed since the stamp (by creation time: installers keep the sources'
 # modification times), without development files
 mkdir -p /stage
@@ -205,7 +220,7 @@ INSIDE
 mount -t proc proc "$BUILD/proc"
 mount --bind /dev "$BUILD/dev"
 set +e
-chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" >"$OUT/build.log" 2>&1
+chroot "$BUILD" sh /src/build-inside.sh "$JOBS" "$TRIPLET" "$LD_WORD" "$ISA" "$IMAGE_AT" >"$OUT/build.log" 2>&1
 built=$?
 set -e
 umount "$BUILD/dev" "$BUILD/proc"
@@ -242,9 +257,22 @@ if [ ! -L "$data/lib" ] || [ "$(readlink "$data/lib")" != "$app/lib" ]; then
   ln -s "$app/lib" "$data/lib"
 fi
 export ATL_SKIP_NATIVES_EXTRACTION=1
-# ART's cache (compiled code is not mapped from noexec data: ART falls back to its interpreter/JIT)
 export ANDROID_DATA="$ANDROID_APP_DATA_DIR/art"
-mkdir -p "$ANDROID_DATA/dalvik-cache"
+# ART looks for code of the app in <cache>/art/<processor>. It makes only the last two folders of that itself, and where
+# there is none it ends at the app's first line (signal 11, the name of no file): the cache of an app begins empty.
+case "$(uname -m)" in aarch64) isa=arm64 ;; *) isa=x86_64 ;; esac
+mkdir -p "$ANDROID_DATA/dalvik-cache" "${XDG_CACHE_HOME:-$HOME/.cache}/art/$isa"
+# Nothing is compiled when an app starts. What all of them need lies compiled in the component (boot-image.sh); of the
+# app itself ART would make code at every start and could not use it: its data is not executable. Without a compiler it
+# interprets the app and compiles in memory what runs often (OFFEN-PLAN 2.23).
+set -- -X -Xcompiler:/usr/bin/false
+# the language of the device (LANG as the launcher sets it, de_DE.UTF-8); without this every app spoke English
+lang=${LANG:-}
+lang=${lang%%[.@]*}
+case "$lang" in
+  "" | C | POSIX | *[!A-Za-z_]*) ;;
+  *) set -- "$@" -X "-Duser.locale=$(echo "$lang" | tr _ -)" ;;
+esac
 # location and WebView stay off: Android apps cannot reach these on this version (the service
 # answers "unavailable"; docs/archiv/integration/ultar-foreign.md)
 unset ATL_UGLY_ENABLE_LOCATION ATL_UGLY_ENABLE_WEBVIEW JDWP_LISTEN
@@ -267,9 +295,9 @@ case "$(uname -r 2>/dev/null)" in
     if [ "$room" -ge 1024 ]; then heap=-Xmx256m; else heap=-Xmx64m; fi
     # in the app's log: what an app that ran out of memory had (the person is told by the system)
     echo "ultar-apk-run: heap ${heap#-Xmx}, room below 2 GiB: $room MiB" >&2
-    exec /usr/bin/android-translation-layer -X "$heap" "$app/base.apk" -l "$act" ;;
+    set -- "$@" -X "$heap" ;;
 esac
-exec /usr/bin/android-translation-layer "$app/base.apk" -l "$act"
+exec /usr/bin/android-translation-layer "$@" "$app/base.apk" -l "$act"
 RUN
 chmod 0755 "$P/opt/ultar-android/bin/ultar-apk-run"
 depends=$(grep -v '^$' "$BUILD/stage.depends" | grep -v -- '-dev$' | paste -sd, | sed 's/,/, /g')
@@ -332,12 +360,36 @@ fi
 grep -qs 'bwrap (Ultar cell)' "$TREE/usr/bin/bwrap" \
   || fail "the Linux area has no bwrap stand-in (build it with tools/foreign/make-linux-runtime.sh)"
 
-# --- self-test: ART runs a program of its own in the area (also used on the Ultar kernel) ----
+# --- self-test: ART runs a program of its own in the area (also used on the Ultar kernel), and with
+# the code the component brings instead of making its own ("ultar-art-image component") --------
 H="$BUILD/hello"
 rm -rf "$H"; mkdir -p "$H"
 cat >"$H/Hello.java" <<'JAVA'
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileReader;
 public class Hello {
-  public static void main(String[] args) { System.out.println("ultar-art-ok " + (6 * 7)); }
+  // Whether ART made an image itself: it lies in the cache in its home, beside the code of this program
+  static boolean made(File at) {
+    File[] in = at.listFiles();
+    if (in == null) return at.getName().endsWith(".art");
+    for (File f : in)
+      if (made(f)) return true;
+    return false;
+  }
+
+  public static void main(String[] args) throws Exception {
+    System.out.println("ultar-art-ok " + (6 * 7));
+    // The image's code lies below 2 GiB, as nothing else that is executable and private; its name stands in maps on Linux
+    // only
+    String image = "none";
+    try (BufferedReader maps = new BufferedReader(new FileReader("/proc/self/maps"))) {
+      for (String l = maps.readLine(); l != null; l = maps.readLine())
+        if (l.contains(" r-xp ") && Long.parseLong(l.substring(0, l.indexOf('-')), 16) < 1L << 31) image = "component";
+    }
+    if (made(new File(System.getenv("HOME") + "/.cache/art"))) image = "own";
+    System.out.println("ultar-art-image " + image);
+  }
 }
 JAVA
 mount -t proc proc "$BUILD/proc"
@@ -350,7 +402,7 @@ if [ -f "$H/hello.dex" ]; then
   cp "$H/hello.dex" "$TREE/tmp/art/hello.dex"
   mount -t proc proc "$TREE/proc"
   mount --bind /dev "$TREE/dev"
-  chroot "$TREE" env ANDROID_DATA=/tmp/art /usr/bin/dalvikvm -cp /tmp/art/hello.dex Hello >>"$OUT/selftest.log" 2>&1 || true
+  chroot "$TREE" env HOME=/tmp/art ANDROID_DATA=/tmp/art /usr/bin/dalvikvm -cp /tmp/art/hello.dex Hello >>"$OUT/selftest.log" 2>&1 || true
   umount "$TREE/dev" "$TREE/proc"
   rm -rf "$TREE/tmp/art"
 fi

@@ -3,7 +3,7 @@
 //! ([`Call`], run by the app through the ports). A service that never reported stays `None`:
 //! its controls are disabled with their reason.
 
-use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::audio::{AudioState, Output};
 use ultar_bus::messages::auth::Secret;
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::DayEvent;
@@ -13,6 +13,7 @@ use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::volumes::Mounted;
 use ultar_bus::messages::vpn::VpnState;
+use ultar_i18n::{Lang, Translator};
 
 /// Most drives kept (a bound on what a message can ask for; each is an icon on the desktop).
 pub const MAX_DRIVES: usize = 32;
@@ -117,11 +118,11 @@ pub enum Call {
     StopHelper,
     /// `agent.suggestion_answer`: "Do it" (`true`) or "Not now" to what the helper proposed.
     AnswerSuggestion(u64, bool),
-    /// `model.install {id}`: install the helper's language model (the model-pack service
-    /// asks an administrator first; board HelperModelSheet).
-    ModelInstall(String),
-    /// `model.remove {id}`: remove the installed model (the service asks first).
-    ModelRemove(String),
+    /// `model.install {id, lang}`: install the helper's language model (the model-pack service
+    /// asks an administrator first and names it in that language; board HelperModelSheet).
+    ModelInstall(String, Lang),
+    /// `model.remove {id, lang}`: remove the installed model (the service asks first).
+    ModelRemove(String, Lang),
     /// `mesh.view_stop`: end the remote view this device takes part in (S34).
     ViewStop,
     /// `mesh.call_answer {id, accept}`: answer or decline a call another device offers.
@@ -209,7 +210,7 @@ pub struct BtFound {
 /// Further answers the shell keeps (the sound page, the start surface, the hidden network).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MoreReports {
-    /// Audio outputs (id, name, active) from the last `audio.outputs`.
+    /// Audio outputs (id, name as it is read, active) from the last `audio.outputs`.
     pub outputs: Vec<(String, String, bool)>,
     /// The day whose appointments the calendar service did not say when it was asked.
     pub day_unread: Option<(u16, u8, u8)>,
@@ -278,6 +279,13 @@ impl Services {
     pub fn set_outputs(&mut self, mut outputs: Vec<(String, String, bool)>) {
         outputs.truncate(MAX_OUTPUTS);
         self.more.outputs = outputs;
+    }
+
+    /// The same from the sound service's answer: each by the name it is read with.
+    pub fn outputs_said(&mut self, outputs: Vec<Output>, tr: &Translator) {
+        let named = outputs.into_iter();
+        let named = named.map(|o| (o.id, o.name.text(tr), o.active));
+        self.set_outputs(named.collect());
     }
 
     /// The power menu's entries that work now: (suspend, restart, power off, sign out).

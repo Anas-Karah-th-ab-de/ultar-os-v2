@@ -3217,7 +3217,7 @@ status = "ok"
 impl = "apps/ultar-images/src/load.rs"
 test = "apps/ultar-images/tests/files.rs"
 boards = "ImagesOpening:1"
-note = "the helper process that paints drawings is ended (ultar-apart)"
+note = "the helper process that reads the file is ended (ultar-apart)"
 
 [action."images.turn"]
 status = "ok"
@@ -3466,7 +3466,7 @@ note = "Cmd::Losses"
 
 # medien-w4: Ende
 
-# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py)
+# browser-w4: Anfang (Tafeln design/entwuerfe/ober_apps.py, ober_schmal.py)
 
 [action."browser.settings.search"]
 status = "ok"
@@ -3517,6 +3517,20 @@ test = "apps/ultar-web/tests/local.rs (a_page_at_home_that_leads_out_of_it_is_st
 boards = "BrowserLocalOutside:1"
 note = "Entwurf Welle 4"
 
+[action."browser.refused.back"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (leave_refused)"
+test = "apps/ultar-web/tests/certificate.rs (back_leads_to_the_page_before_and_has_the_keyboard, without_a_page_before_it_back_leads_to_the_start_page)"
+boards = "BrowserCertificate:1, BrowserCertificateClock:1, BrowserCertificateHome:1"
+note = "Entwurf Welle 4; no button opens the page all the same"
+
+[action."browser.local.address"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/refused.rs + app/certificate.rs (open_address)"
+test = "apps/ultar-web/tests/certificate.rs (a_device_at_home_that_was_opened_by_its_name_is_opened_at_its_address)"
+boards = "BrowserCertificateHome:1"
+note = "Entwurf Welle 4"
+
 [action."browser.local.keep"]
 status = "ok"
 impl = "apps/ultar-web/src/chrome/panels.rs (open_shield) + app/home.rs (keep_home)"
@@ -3536,6 +3550,20 @@ status = "ok"
 impl = "apps/ultar-web/src/app/overlay.rs (shield_action)"
 test = "apps/ultar-web/tests/clicks.rs"
 boards = "BrowserLocalPage:1"
+note = "Entwurf Welle 4"
+
+[action."browser.tabs"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome/bars.rs (add_tabs) + app/tab_list.rs (open_tabs)"
+test = "apps/ultar-web/tests/compact.rs (every_tab_can_be_reached_however_many_there_are, tabs_are_closed_from_the_list)"
+boards = "BrowserTabs:1"
+note = "Entwurf Welle 4; there only while not all tabs have room, in a window of any width"
+
+[action."browser.tabs.close"]
+status = "ok"
+impl = "apps/ultar-web/src/app/tab_list.rs (tabs_action)"
+test = "apps/ultar-web/tests/compact.rs (tabs_are_closed_from_the_list)"
+boards = "BrowserTabs:1"
 note = "Entwurf Welle 4"
 
 [action."perm.once"]

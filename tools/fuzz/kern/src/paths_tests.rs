@@ -1,7 +1,7 @@
 //! What a path names, kept from one look to the next (`ext4/paths.rs`): asked again it costs nothing, and after every
 //! change it is what a walk from the root finds.
 
-use crate::kern::ext4::{cache_clear, cache_text};
+use crate::kern::ext4::{cache_clear, cache_drop, cache_text};
 use crate::writer_tests::{e2fsck, mkfs, on_disk, scratch, ONE};
 use crate::Ext4;
 
@@ -17,15 +17,17 @@ impl Rng {
     }
 }
 
-/// Blocks asked for since the start, from the cache or from the disk.
-fn blocks() -> u64 {
+/// The number behind `name` in `/proc/ultar/ext4`.
+pub(crate) fn counted(name: &str) -> u64 {
     let text = cache_text();
-    let words: Vec<&str> = text.split_whitespace().collect();
-    let after = |name: &str| -> u64 {
-        let at = words.iter().position(|w| *w == name).expect(name);
-        words[at + 1].parse().unwrap()
-    };
-    after("treffer") + after("fehlgriffe")
+    let mut words = text.split_whitespace();
+    words.find(|w| *w == name).expect(name);
+    words.next().unwrap().parse().unwrap()
+}
+
+/// Blocks asked for since the start, from the cache or from the disk.
+pub(crate) fn blocks() -> u64 {
+    counted("treffer") + counted("fehlgriffe")
 }
 
 /// The deepest folder of the first two tests, and every path on the way there.
@@ -193,7 +195,7 @@ fn change(fs: &Ext4, rng: &mut Rng) {
         11 => fs.set_attr(&p, mode, n as u32, 7),
         12 => fs.truncate(&p, n / 3).map(|_| ()),
         // piece by piece, and a change that is taken back as a whole
-        _ if n % 2 == 0 => fs.spool_begin(&p).and_then(|mut s| {
+        _ if n.is_multiple_of(2) => fs.spool_begin(&p).and_then(|mut s| {
             fs.spool_append(&mut s, &vec![b'p'; 8192])?;
             fs.spool_finish(s, 8192)
         }),
@@ -228,10 +230,14 @@ fn after_every_change_a_path_says_what_a_new_look_finds() {
                 fs.mkdir(f).unwrap();
             }
             let paths = watched();
-            let mut rng = Rng(0x25_12_2026 + i as u64);
+            let mut rng = Rng(0x2512_2026 + i as u64);
             let mut found = 0;
             for step in 0..200 {
                 change(fs, &mut rng);
+                // (the machine is short of memory now and then)
+                if step % 17 == 0 {
+                    cache_drop();
+                }
                 let known: Vec<String> = paths.iter().map(|p| says(fs, p)).collect();
                 for (p, known) in paths.iter().zip(known) {
                     cache_clear();

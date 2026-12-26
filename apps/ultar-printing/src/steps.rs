@@ -179,6 +179,9 @@ impl Printing {
         let feeding = Feeding(self.feeding.clone());
         let feed: Feed = Box::new(move |out: &mut dyn Write| {
             let _until_written = feeding;
+            if let (Some(drawing), Some(open)) = (&drawing, &paper.open) {
+                return raster::write(&mut *open()?, &printer, drawing, out);
+            }
             let bytes = match made {
                 Some(bytes) => bytes,
                 None => Arc::new((paper.pdf)()?),
@@ -186,8 +189,9 @@ impl Printing {
             let Some(drawing) = drawing else {
                 return out.write_all(&bytes);
             };
-            let bytes = Arc::try_unwrap(bytes).unwrap_or_else(|b| b.to_vec());
-            raster::write(bytes, paper.password.as_deref(), &printer, &drawing, out)
+            let doc = PdfDoc::open_whole(bytes, paper.password.as_deref().unwrap_or(""));
+            let mut doc = doc.map_err(|_| std::io::Error::from(ErrorKind::InvalidData))?;
+            raster::write(&mut doc, &printer, &drawing, out)
         });
         self.wrong = false;
         self.status = Some("print.printing");

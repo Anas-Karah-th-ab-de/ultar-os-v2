@@ -3,6 +3,7 @@
 //! is asked by the program ([`BackupApp::poll`]) every moment.
 
 use crate::job::{Job, Order, Outcome};
+use crate::offer::{offers, Offer, Weights};
 use crate::others::Other;
 use crate::outside::{Known, Outside};
 use crate::places::{area_of, stamp, Places, Stick, AREAS};
@@ -84,7 +85,9 @@ pub enum Page {
 /// What was typed and chosen on the page.
 #[derive(Default)]
 struct Form {
-    place: usize,
+    /// The folder of the drive or the backup that is chosen. It stays chosen whatever else is
+    /// put in or pulled out: its place in the list would stand for another one then.
+    place: Option<PathBuf>,
     words: Secret,
     again: Secret,
     /// What is wrong with the first and the second field (text keys).
@@ -99,6 +102,7 @@ struct Seen {
     kept: Kept,
     known: Known,
     sticks: Vec<Stick>,
+    offers: Vec<Offer>,
     backups: Vec<PathBuf>,
     /// The device's backup is on a drive that is there.
     there: bool,
@@ -140,6 +144,8 @@ pub struct BackupApp {
     page: Page,
     form: Form,
     versions: Vec<Version>,
+    /// What the areas hold, while a new backup is set up.
+    weights: Weights,
     job: Option<Job>,
     notice: Option<Notice>,
     wish: Wish,
@@ -165,6 +171,7 @@ impl BackupApp {
             page: Page::Home,
             form: Form::default(),
             versions: Vec::new(),
+            weights: Weights::default(),
             job: None,
             notice: None,
             wish: Wish::default(),
@@ -208,13 +215,15 @@ impl BackupApp {
     }
 
     fn look(&self) -> Seen {
-        let kept = self.store.read();
+        let (kept, known) = (self.store.read(), self.outside.known());
+        let sticks = self.places.sticks();
         Seen {
             there: self.places.backup(&kept.name).is_some(),
             elsewhere: self.job.is_none() && self.store.busy(),
-            sticks: self.places.sticks(),
+            offers: offers(&sticks, &known),
+            sticks,
             backups: self.places.backups(),
-            known: self.outside.known(),
+            known,
             kept,
         }
     }
@@ -227,10 +236,41 @@ impl BackupApp {
     fn called(&self, path: &Path) -> String {
         let mut above = path.ancestors();
         let sticks = &self.seen.sticks;
-        let stick = above.find_map(|a| sticks.iter().find(|s| s.root == a));
-        let folder = stick.and_then(|s| s.root.file_name());
-        let folder = folder.unwrap_or_default().to_string_lossy();
-        self.seen.known.called(&folder, self.tr())
+        let stick = above.find(|a| sticks.iter().any(|s| s.root == *a));
+        self.seen.known.called(stick.unwrap_or(path), self.tr())
+    }
+
+    /// What the chosen areas hold; `None`: not counted yet.
+    fn needs(&self) -> Option<u64> {
+        self.weights.of(self.chosen_areas())
+    }
+
+    /// The areas that are backed up.
+    fn chosen_areas(&self) -> impl Iterator<Item = &'static str> + '_ {
+        let skipped = |a: &&str| self.seen.kept.skipped.iter().any(|s| s == a);
+        let areas = self.places.areas().into_iter();
+        areas.filter(move |a| !skipped(a))
+    }
+
+    /// What the chosen areas need where `offer` has too little room.
+    fn too_small(&self, offer: &Offer) -> Option<u64> {
+        self.needs().filter(|needs| *needs > offer.free)
+    }
+
+    /// The drive that is chosen and large enough.
+    fn drive(&self) -> Option<&Offer> {
+        let chosen = self.form.place.as_ref()?;
+        let offer = self.seen.offers.iter().find(|o| o.root == *chosen)?;
+        self.too_small(offer).is_none().then_some(offer)
+    }
+
+    /// The person chose the drive or the backup at place `i` of the list.
+    fn choose(&mut self, i: usize) {
+        let place = match self.page {
+            Page::Other => self.seen.backups.get(i).cloned(),
+            _ => self.seen.offers.get(i).map(|o| o.root.clone()),
+        };
+        self.form.place = place.or(self.form.place.take());
     }
 
     /// Looks what changed outside and how far the job is. `false`: the window may close now.
@@ -244,6 +284,9 @@ impl BackupApp {
             self.seen = self.look();
             self.build()?;
             return Ok(!self.wish.close);
+        }
+        if !busy && self.weights.poll() {
+            self.build()?;
         }
         if let (Some(job), Some(bar)) = (&self.job, self.bar) {
             let share = job.meter.share();
@@ -323,6 +366,7 @@ impl BackupApp {
     }
 
     fn home(&mut self) {
+        self.weights.end();
         self.page = Page::Home;
         self.form = Form::default();
         self.versions.clear();
@@ -340,7 +384,10 @@ impl BackupApp {
                     self.typed(target, node)?;
                 }
                 (Target::Words | Target::Again, ActionKind::Submitted) => self.press(Target::Go)?,
-                (Target::Place, ActionKind::Selected(i)) => self.form.place = i,
+                (Target::Place, ActionKind::Selected(i)) => {
+                    self.choose(i);
+                    self.build()?;
+                }
                 (Target::Folder, ActionKind::Selected(i)) => self.form.folder = i,
                 (Target::Version, ActionKind::Selected(i)) => {
                     (self.form.version, self.form.folder) = (i, 0);
@@ -419,6 +466,9 @@ impl BackupApp {
         self.home();
         self.notice = None;
         self.page = page;
+        if page == Page::SetUp {
+            self.weights = Weights::count(&self.places);
+        }
     }
 
     /// What the page is for.
@@ -438,20 +488,19 @@ impl BackupApp {
             () if *words != self.form.again => (None, Some("backup.setup.differ")),
             () => (None, None),
         };
-        let stick = self.seen.sticks.get(self.form.place);
-        let (Some(stick), (None, None)) = (stick, self.form.wrong) else {
+        let (Some(drive), (None, None)) = (self.drive(), self.form.wrong) else {
             return;
         };
         let order = Order::Create {
-            drive: stick.root.clone(),
-            called: self.called(&stick.root),
+            drive: drive.root.clone(),
+            called: self.called(&drive.root),
             passphrase: words.clone(),
         };
         self.start(order);
     }
 
     fn unlock(&mut self) {
-        let Some(dir) = self.seen.backups.get(self.form.place).cloned() else {
+        let Some(dir) = self.form.place.clone() else {
             return;
         };
         if self.form.words.show().is_empty() {

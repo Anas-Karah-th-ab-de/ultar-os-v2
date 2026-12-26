@@ -43,20 +43,21 @@ tempo() {
   sag "nachher $(tr '\n' ' ' < /sys/kernel/ultar/wlan | tail -c 600)"
 }
 
+# über die Einstellung, nicht am Kern vorbei: der Netzdienst stellt dort jederzeit wieder her, was die Einstellung sagt
 ipv6() {
-  grep -q '^ipv6 an' $F && war=an || war=aus
-  echo "ipv6 an" > $F; sleep 20
+  war=$(an network.ipv6); sag "Schalter an: $(schalter set network.ipv6 true)"; sleep 20
   for k in $(karten); do [ -f $S/$k/ultar_ipv6 ] && sed "s/^/netz-geraet: $k /" $S/$k/ultar_ipv6; done
+  if grep -hq '^state=on' $S/*/ultar_ipv6; then sag "IPv6 eingeschaltet OK"; else sag "keine Karte schaltete IPv6 ein FEHLER"; fi
   if grep -hq '^address=2.*preferred' $S/*/ultar_ipv6; then sag "oeffentliche Adresse OK"; else sag "keine oeffentliche Adresse (bietet der Router IPv6 an?)"; fi
   busybox wget -q -T 8 -O /dev/null "http://[2606:4700:4700::1111]/" && sag "Internet ueber IPv6 OK" || sag "Internet ueber IPv6: keine Antwort"
-  [ $war = an ] || echo "ipv6 aus" > $F
-  sag "wieder $war"
+  schalter set network.ipv6 "$war" > /dev/null; sleep 2; sag "Schalter wieder $(an network.ipv6)"
 }
 
 hotspot() {
   p=${2:-$(dirname "$0")/zugangspunkt}; [ -x "$p" ] || { sag "hotspot: $p fehlt FEHLER"; return 1; }
   sag "vorher $(grep -h '^state' /sys/kernel/ultar/wlan)"
-  "$p" wlan0 "${1:-60}" | sed 's/^/netz-geraet: /'
+  # (Zeile für Zeile: sed gibt in eine Datei erst am Ende aus, die Bedienung liest aber mit)
+  "$p" wlan0 "${1:-60}" | while IFS= read -r z; do sag "$z"; done
   sag "nachher $(grep -h '^state' /sys/kernel/ultar/wlan)"
 }
 

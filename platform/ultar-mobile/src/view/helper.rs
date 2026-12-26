@@ -67,7 +67,7 @@ fn brain(helper: &Helper) -> Option<Badge> {
         Brain::Minimal => ("mobile.helper.brain.minimal", Tone::Neutral),
     };
     let device: String = state.lender.chars().take(DETAIL).collect();
-    Some(Badge::new(Label::key_with(key, &[("device", &device)])).tone(tone))
+    Some(Badge::new(Label::key_seen(key, &[("device", &device)])).tone(tone))
 }
 
 /// Back, the title, the way to the settings, and where the helper thinks.

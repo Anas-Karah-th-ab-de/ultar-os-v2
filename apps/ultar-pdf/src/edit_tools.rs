@@ -2,11 +2,9 @@
 //! take the highlight away again), leave a note, sign by hand with the pointer or a finger.
 
 use crate::app::App;
-use crate::edit::{
-    error_key, now, ChangeWork, Changed, Drawn, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN,
-};
-use ultar_office::pdf::PdfDoc;
-use ultar_office::pdfedit::{self, Change, EditError, FieldId, Mark, NoteMark};
+use crate::edit::{now, plain_change, Drawn, EditAsk, Strokes, Tool, MAX_NOTE, MIN_STEP, PEN};
+use crate::wire::Work;
+use ultar_office::pdfedit::{self, Change, Mark};
 use ultar_ui::ui::UiError;
 
 impl App {
@@ -22,20 +20,7 @@ impl App {
         self.pick.selection = None;
         let page = sel.page;
         let stamp = now();
-        // decided on the bytes that are changed: what the window knows of the document's
-        // marks may still be from before the last change
-        let work: ChangeWork = Box::new(move |b| {
-            let doc = PdfDoc::open(b.to_vec()).map_err(|_| error_key(EditError::Unreadable))?;
-            let change = match highlight_over(&doc.marks().highlights, page, &boxes) {
-                Some(id) => Change::Remove { page, id },
-                None => Change::Mark {
-                    page,
-                    mark: Mark::Highlight(boxes),
-                },
-            };
-            let new = pdfedit::update(&b, &[change], &stamp);
-            new.map(Changed::from).map_err(error_key)
-        });
+        let work = plain_change(Work::Highlight { page, boxes, stamp });
         let say = ("pdf.edit.working", "pdf.edit.unsaved");
         self.run_change(work, Some(page), say);
         self.rebuild()
@@ -142,18 +127,4 @@ impl App {
             }
         }
     }
-}
-
-/// The highlight on `page` that holds the middle of every one of `boxes`.
-fn highlight_over(marks: &[NoteMark], page: usize, boxes: &[[f32; 4]]) -> Option<FieldId> {
-    let mid = |b: &[f32; 4]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
-    let holds = |r: &[f32; 4]| {
-        boxes
-            .iter()
-            .map(mid)
-            .all(|(x, y)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])
-    };
-    let mut over = marks.iter().rev().filter(|h| h.page == page);
-    over.find(|h| h.id.is_some() && !boxes.is_empty() && holds(&h.rect))
-        .and_then(|h| h.id)
 }

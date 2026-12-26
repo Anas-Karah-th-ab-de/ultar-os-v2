@@ -1,6 +1,6 @@
 # Start, Update und Secure Boot
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Entwickler, Verantwortliche für Startkette und Updates
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Entwickler, Verantwortliche für Startkette und Updates
 
 ## Zweck
 
@@ -70,7 +70,7 @@ Der Ablauf für das Referenzgerät samt Firmware-Eigenheiten steht in [secure-bo
 Jede Installation hat ein zufälliges Geheimnis. Daraus entstehen der Gerätecode (`UGK-…`) und eine eigene Kennung je App. Mit TPM liegt das
 Geheimnis verschlüsselt auf der Platte, und den Schlüssel dazu hält nur das TPM dieses Rechners: Eine Kopie der Platte öffnet es nicht. Der
 Code ist ein Name, kein Beweis. Für verkaufte Geräte stellt `tools/fertigung` eine Urkunde aus; dafür fehlt die Hersteller-Wurzel des Inhabers.
-Beleg: QEMU/KVM, 25.12.2026 (21 Prüfungen über neun Starts); Gerät offen (OFFEN-PLAN 7.17).
+Beleg: QEMU/KVM, 25.12.2026 (21 Prüfungen über neun Starts); am Gerät abgelesen, dass die Kennung am TPM hängt, 25.12.2026.
 
 ## Fallstricke
 

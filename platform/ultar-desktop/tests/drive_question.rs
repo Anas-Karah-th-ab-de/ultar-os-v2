@@ -1,10 +1,13 @@
 //! `sysdialog.drive_password` (OFFEN-PLAN 9.9b): the password of an encrypted drive. One field to
 //! open a drive, two for a new password; what is wrong is said at the field it is about, the
-//! person types on at once, and what was typed never stands readable in the dialog. With
+//! person types on at once, and what was typed never stands readable in the dialog. And what a
+//! drive is called in the other questions. With
 //! `ULTAR_SHOTS_DIR=<dir>` the pictures are written there.
 
 use ultar_bus::messages::auth::Secret;
-use ultar_bus::messages::volumes::DriveKind;
+use ultar_bus::messages::bluetooth::{DeviceKind, PairConfirm, PairQuestion};
+use ultar_bus::messages::sysdialog::{ActionSubject, AskConsent, Authenticate};
+use ultar_bus::messages::volumes::{DriveKind, Mounted};
 use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DriveSecret};
 use ultar_desktop::dialog::view::{build, frame_title};
 use ultar_desktop::dialog::{Answer, DialogEffect, Dialogs, DriveProblem, Question};
@@ -135,6 +138,86 @@ fn a_new_password_is_typed_twice_and_a_slip_is_said_at_its_field() {
         let answer = Answer::DrivePassword(Some(long("lang genug")));
         assert_eq!(effects, [DialogEffect::Reply(1, answer)]);
         assert!(d.current().is_none());
+    }
+}
+
+/// The name of a drive or of a device comes from outside: a mark of direction, a blank without a
+/// width and a control character are to be seen in the question, and an Arabic name is as it was.
+#[test]
+fn the_name_in_a_question_hides_nothing() {
+    let strange = "FOTOS\u{202E}PYEK\u{200B}\u{7}";
+    let seen = "FOTOS\u{FFFD}PYEK\u{FFFD}\u{FFFD}";
+    for (name, seen) in [(strange, seen), ("قرص أنس", "قرص أنس")] {
+        let mut pairing = Dialogs::default();
+        let device = PairConfirm {
+            device_name: name.into(),
+            address: "AA:BB:CC:DD:EE:FF".into(),
+            kind: DeviceKind::Other,
+            question: PairQuestion::Consent,
+        };
+        pairing.ask(1, Question::BtPair(device), 0);
+        for (lang, d) in LANGS.map(|l| (l, ask(DriveSecret::Open, name))) {
+            for d in [&d, &pairing] {
+                let text = said(&mut shown(d, lang, ThemeKind::Dark));
+                let hidden = text.find(['\u{202E}', '\u{200B}', '\u{7}']);
+                assert!(hidden.is_none() && text.contains(seen), "{lang}: {text:?}");
+            }
+        }
+    }
+}
+
+/// A step of the helper on a drive, asked without a password and with an administrator's: `drive`
+/// is what the drive service told of it, if it told already.
+fn step(args: &[(&str, &str)], tool: &str, drive: Option<Mounted>) -> [Dialogs; 2] {
+    let subject = ActionSubject::new(tool, args);
+    let consent = Question::Consent(AskConsent {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        subject: subject.clone(),
+        why: None,
+    });
+    let admin = Question::Authenticate(Authenticate {
+        app_id: "org.ultar.helper".into(),
+        app_name: "helper".into(),
+        action: subject.text(),
+        subject: Some(subject),
+    });
+    [consent, admin].map(|question| {
+        let mut d = Dialogs::default();
+        d.drives.mounted.extend(drive.clone());
+        d.ask(1, question, 0);
+        d
+    })
+}
+
+/// The person reads the name of the stick, not the kernel's (`usb0-2048`); while nobody told of the
+/// stick it is just a USB drive.
+#[test]
+fn a_step_on_a_drive_names_the_drive() {
+    let stick = Mounted {
+        id: "kern:usb0-2048".into(),
+        uri: "file:///media/usb0-2048".into(),
+        kind: DriveKind::Usb,
+        label: "URLAUB".into(),
+        ..Mounted::default()
+    };
+    let place = "files://removable/usb0-2048/Fotos/a.pdf";
+    let file: &[(&str, &str)] = &[("place", place), ("page", "")];
+    let eject: &[(&str, &str)] = &[("drive", "kern:usb0-2048")];
+    for (lang, some) in [
+        (Lang::De, "USB-Speicher"),
+        (Lang::En, "USB drive"),
+        (Lang::Ar, "ذاكرة USB"),
+    ] {
+        for (drive, name) in [(Some(stick.clone()), "URLAUB"), (None, some)] {
+            for (tool, args) in [("file_open", file), ("eject", eject)] {
+                for d in step(args, tool, drive.clone()) {
+                    let text = said(&mut shown(&d, lang, ThemeKind::Dark));
+                    assert!(text.contains(name), "{lang} {tool}: {text}");
+                    assert!(!text.contains("usb0"), "{lang} {tool}: {text}");
+                }
+            }
+        }
     }
 }
 

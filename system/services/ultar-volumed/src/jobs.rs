@@ -65,7 +65,7 @@ pub fn low_space_post(percent: u8) -> Post {
 fn named(key: &str, label: &str) -> Text {
     match label.trim() {
         "" => Text::key(&format!("{key}_plain")),
-        label => Text::key(key).with(TextArg::Verbatim(label.to_owned())),
+        label => Text::key(key).with(TextArg::name(label)),
     }
 }
 

@@ -52,7 +52,9 @@ want() { # <log> <count> <text>
 }
 # 1. driver, sound both ways, crash and restart
 qrun "$LOG" "none,id=snd" "$START" "/bin/tonproz warte" "/bin/pcmtest" "/bin/tonproz absturz" \
-  "$START" "/bin/tonproz warte" "/bin/pcmtest" "zeige /proc/ultar/pci-griffe"
+  "$START" "/bin/tonproz warte" "/bin/pcmtest" "/bin/tonproz liste pcm spielt=ja nimmt_auf=ja ausgang=line-out eingang=line-in" \
+  "zeige /proc/ultar/pci-griffe"
+want "$LOG" 1 "TONPROZ-LISTE: ALLES OK"
 want "$LOG" 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
 want "$LOG" 2 "nur das recht device_handle"
 want "$LOG" 2 "(ausgabe und eingabe, treiberprozess, tonbruecke)"
@@ -90,8 +92,9 @@ print("ok    ton-treiber: 440 Hz in what the card played (%d loud frames)" % len
 PY
 # 3. counter-check: without VT-d the kernel keeps its driver, the process has nothing to take
 env MACHINE="q35" DEV="virtio-blk-pci" QARGS="-audiodev none,id=snd $CARD" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
-  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/pcmtest" > "$LOG.ohne" 2>&1 || true
-for expect in "-> gen-hda (werkstatt) ok" "behaelt der kern) - nichts zu tun" "PCM: ALLES OK"; do
+  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/pcmtest" \
+  "/bin/tonproz liste pcm spielt=ja nimmt_auf=ja ausgang=line-out eingang=line-in" > "$LOG.ohne" 2>&1 || true
+for expect in "-> gen-hda (werkstatt) ok" "behaelt der kern) - nichts zu tun" "PCM: ALLES OK" "TONPROZ-LISTE: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    ton-treiber ohne iommu: $expect"; else echo "FAIL  ton-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  ton-treiber ohne iommu: controller handed over without isolation"; fail=1; fi

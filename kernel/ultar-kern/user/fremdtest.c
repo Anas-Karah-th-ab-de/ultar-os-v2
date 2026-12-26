@@ -1,7 +1,8 @@
 // What programs of other systems need from the Ultar kernel (docs/archiv/integration/ultar-foreign.md, kernel
 // gaps found with dpkg/apt): execve resets caught signals; rmdir/unlink each remove only their own kind;
 // a directory named with a trailing slash lists its entries; close_range, sync_file_range, msync, fchdir;
-// pseudo-terminals (/dev/ptmx, /dev/pts/N: line discipline, raw mode, TIOCGPTPEER, owner check).
+// pseudo-terminals (/dev/ptmx, /dev/pts/N: line discipline, raw mode, TIOCGPTPEER, owner check);
+// a program without rights asks for its capabilities and hears that it has none.
 // Verdict line: "FREMDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <sys/prctl.h>
@@ -9,6 +10,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,9 +19,14 @@
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
+#include <linux/capability.h>
 #include <termios.h>
 #include <time.h>
 #include <unistd.h>
+
+#define OTHER_USER 4242
+// Ultar: gives up the rights; unknown to Linux
+#define PR_ULTAR_RIGHTS_DROP 0x554c5201
 
 static int failures;
 
@@ -192,6 +199,51 @@ static void terminals(void) {
 
 // The Android runtime keeps its heap twice below 2 GiB, plus 64 MiB that never move; ultar-apk-run gives it 256 MiB
 // when /proc/ultar_low_mb says at least 1024, else 64 (OFFEN-PLAN 3.22). What it is given must really fit.
+static long capget(void *head, void *data) { return syscall(SYS_capget, head, data); }
+static long capset(void *head, void *data) { return syscall(SYS_capset, head, data); }
+
+// capget and capset of a program without rights: none, for each of the three layouts; none can be taken
+static int no_capabilities(void) {
+    static const uint32_t layouts[] = {_LINUX_CAPABILITY_VERSION_1, _LINUX_CAPABILITY_VERSION_2, _LINUX_CAPABILITY_VERSION_3};
+    if (setresgid(OTHER_USER, OTHER_USER, OTHER_USER) != 0 || setresuid(OTHER_USER, OTHER_USER, OTHER_USER) != 0) return 99;
+    prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0);
+    int bad = 0;
+    struct __user_cap_header_struct h = {7, 0};
+    struct __user_cap_data_struct d[3], none[3] = {0};
+    if (capget(&h, NULL) != 0 || h.version != _LINUX_CAPABILITY_VERSION_3) bad |= 1;
+    h.version = 7;
+    if (capget(&h, d) != -1 || errno != EINVAL || h.version != _LINUX_CAPABILITY_VERSION_3) bad |= 1;
+    for (int i = 0; i < 3; i++) {
+        int groups = i == 0 ? 1 : 2;
+        memset(d, 0x55, sizeof d);
+        h.version = layouts[i], h.pid = i == 2 ? getpid() : 0;
+        if (capget(&h, d) != 0 || memcmp(d, none, groups * sizeof *d) != 0) bad |= 2;
+        if (((unsigned char *)d)[groups * sizeof *d] != 0x55 || h.version != layouts[i]) bad |= 4;
+        if (capset(&h, none) != 0) bad |= 8;
+        d[0].effective = d[0].permitted = 1 << CAP_CHOWN;
+        if (capset(&h, d) != -1 || errno != EPERM) bad |= 8;
+    }
+    h.pid = 999999;
+    if (capget(&h, d) != -1 || errno != ESRCH) bad |= 16;
+    h.pid = -1;
+    if (capget(&h, d) != -1 || errno != EINVAL) bad |= 16;
+    h.pid = 0;
+    if (capget(&h, (void *)16) != -1 || errno != EFAULT || capget(NULL, d) != -1 || errno != EFAULT) bad |= 32;
+    return bad;
+}
+
+static void capabilities(void) {
+    int st = -1;
+    pid_t c = fork();
+    if (c == 0) _exit(no_capabilities());
+    int bad = waitpid(c, &st, 0) == c && WIFEXITED(st) ? WEXITSTATUS(st) : 99;
+    check(bad != 99, "capget: tried as another user without rights");
+    check(!(bad & 1), "capget: an unknown layout is answered with the one the kernel likes best");
+    check(!(bad & 6), "capget: no capability, in every layout, and not a byte more is written");
+    check(!(bad & 8), "capset: none stays allowed, one is EPERM");
+    check(!(bad & 48), "capget: no such process, a bad pointer");
+}
+
 static void heap_below_2g(void) {
     FILE *f = fopen("/proc/ultar_low_mb", "r");
     long room = 0;
@@ -294,6 +346,7 @@ int main(int argc, char **argv) {
     if (access("/data", W_OK) == 0) remove_kinds("/data");
     descriptors();
     terminals();
+    capabilities();
     heap_below_2g();
     largest_piece_below_2g();
     many_below_2g();

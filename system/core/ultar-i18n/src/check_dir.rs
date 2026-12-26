@@ -2,6 +2,7 @@
 //!
 //! The Arabic file `ar.ftl` is the reference. Every other `<lang>.ftl` must have exactly the same
 //! keys with the same placeholders, and plural messages must carry the forms their language needs.
+//! `de.ftl` must not use the words of [`crate::wording`].
 
 use std::fmt;
 use std::io;
@@ -15,6 +16,7 @@ use crate::error::ParseError;
 use crate::lang::Lang;
 use crate::pattern::Arg;
 use crate::translator::Translator;
+use crate::wording::{avoided_in, Avoided};
 
 /// Name of the reference catalog inside a locales directory.
 pub const REFERENCE_FILE: &str = "ar.ftl";
@@ -56,6 +58,13 @@ pub enum Problem {
         file: String,
         /// The missing forms.
         gap: PluralGap,
+    },
+    /// A German message uses a word the system does not use ([`crate::wording`]).
+    Wording {
+        /// File name.
+        file: String,
+        /// The word and its message.
+        found: Avoided,
     },
 }
 
@@ -105,11 +114,8 @@ impl Problem {
                 ],
             ),
             Problem::Plurals { file, gap } => {
-                let names: Vec<String> = gap
-                    .missing
-                    .iter()
-                    .map(|c| c.keyword().to_string())
-                    .collect();
+                let names = gap.missing.iter().map(|c| c.keyword().to_string());
+                let names: Vec<String> = names.collect();
                 translator.t_args(
                     "check.plurals",
                     &[
@@ -119,6 +125,15 @@ impl Problem {
                     ],
                 )
             }
+            Problem::Wording { file, found } => translator.t_args(
+                "check.wording",
+                &[
+                    ("file", Arg::Str(file)),
+                    ("key", Arg::Str(&found.key)),
+                    ("word", Arg::Str(&found.word)),
+                    ("instead", Arg::Str(found.instead)),
+                ],
+            ),
         }
     }
 }
@@ -210,6 +225,16 @@ fn check_plurals(file: &str, catalog: &Catalog, problems: &mut Vec<Problem>) {
     }
 }
 
+fn check_wording(file: &str, source: &str, problems: &mut Vec<Problem>) {
+    if file.strip_suffix(".ftl").and_then(Lang::parse) != Some(Lang::De) {
+        return;
+    }
+    for found in avoided_in(source) {
+        let file = file.to_string();
+        problems.push(Problem::Wording { file, found });
+    }
+}
+
 fn check_against_reference(
     file: &str,
     reference: &Catalog,
@@ -276,6 +301,7 @@ pub fn check_sources(sources: &[(String, String)]) -> Option<Report> {
                     check_against_reference(file, reference, &catalog, &mut report.problems);
                 }
                 check_plurals(file, &catalog, &mut report.problems);
+                check_wording(file, content, &mut report.problems);
             }
         }
     }

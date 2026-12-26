@@ -125,7 +125,7 @@ fn admin_reaches(path: &str, write: bool) -> bool {
 }
 
 /// The calling process's ids `cred` as they count for the entry at host path `path`: a cell's root is
-/// root on the cell's own mounts only (`Isolation::cred_at`, SA-3b N-10).
+/// root on the cell's own mounts only (SA-3b N-10).
 pub(crate) fn at(path: &str, cred: &Cred) -> Cred {
     with(|p| {
         let iso = &p.g.iso;
@@ -172,7 +172,7 @@ pub(crate) fn fd_writable(path: &str) -> Result<(), i64> {
 }
 
 /// The kernel's own trees: no modes, their gates are rights.
-fn exempt(path: &str) -> bool {
+pub(crate) fn exempt(path: &str) -> bool {
     ["/proc", "/dev", "/sys"].iter().any(|d| crate::isolation::mount::below(path, d).is_some())
 }
 
@@ -425,7 +425,7 @@ fn target(dirfd: i64, path: u64, follow: bool) -> Result<String, i64> {
 
 /// What the link at `loc` leads to. Outside a cell the walk ends at a link that the disk follows by itself: a change of
 /// mode or owner is meant for the entry behind it, never for the link.
-fn behind_link(mut loc: Loc) -> Result<Loc, i64> {
+pub(crate) fn behind_link(mut loc: Loc) -> Result<Loc, i64> {
     for _ in 0..MAX_LINKS {
         let Some(to) = link_at(&loc) else { return Ok(loc) };
         let to = if to.starts_with('/') { to } else { alloc::format!("{}/{to}", parent(&loc.view)) };
@@ -470,6 +470,7 @@ fn chmod_host(path: &str, mode: u64) -> i64 {
     }
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
     store(path, Attr { mode: a.mode & S_IFMT | mode as u32 & ids, ..a });
+    crate::notify::attributes(path);
     0
 }
 
@@ -513,6 +514,9 @@ fn chown_host(path: &str, uid: u32, gid: u32) -> i64 {
     }
     let mode = if admin { a.mode } else { a.mode & !0o6000 };
     store(path, Attr { mode, uid: new_uid, gid: new_gid });
+    if uid != KEEP || gid != KEEP {
+        crate::notify::attributes(path);
+    }
     0
 }
 

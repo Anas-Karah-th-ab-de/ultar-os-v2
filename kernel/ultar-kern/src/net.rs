@@ -106,8 +106,9 @@ pub fn dev_text(ns: u64) -> String {
         out += "    lo: 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n";
         return out;
     }
-    let names: Vec<String> = NET.lock().iter().map(|d| d.name()).collect();
-    for (n, name) in names.iter().enumerate().take(COUNTED) {
+    // (a card that was pulled out keeps its place in the list, so the others keep their numbers: it is not shown)
+    let names: Vec<(usize, String)> = NET.lock().iter().enumerate().take(COUNTED).filter(|(_, d)| !d.detached()).map(|(n, d)| (n, d.name())).collect();
+    for (n, name) in names {
         let t = &TRAFFIC[n];
         let (rb, rf) = (t.rx_bytes.load(Ordering::Relaxed), t.rx_frames.load(Ordering::Relaxed));
         let (tb, tf) = (t.tx_bytes.load(Ordering::Relaxed), t.tx_frames.load(Ordering::Relaxed));
@@ -151,11 +152,13 @@ pub(crate) fn udp(sport: u16, dport: u16, payload: &[u8]) -> Vec<u8> {
     u
 }
 
+/// A wait for an answer: number, interface, the frames that came meanwhile.
+type Waiting = (u64, usize, Vec<Vec<u8>>);
 /// The kernel's own waits for an answer (`ping`, ARP before it): number, interface and the ARP and ICMP frames that
 /// `socket::poll` took from the card meanwhile. That one runs on any core as soon as programs run (a driver process
 /// that hands its frames over): it took the answer first and the ping reported none, although the card worked - what
 /// looked like a card dead after DMA faults (OFFEN-PLAN 7.27, e1000e "1 of 7").
-static WAITS: Mutex<Vec<(u64, usize, Vec<Vec<u8>>)>> = Mutex::new(Vec::new());
+static WAITS: Mutex<Vec<Waiting>> = Mutex::new(Vec::new());
 static WAIT_NR: AtomicU64 = AtomicU64::new(1);
 /// Frames kept for one wait at most.
 const WAIT_FRAMES: usize = 32;

@@ -3,6 +3,7 @@
 //! - FAT32/FAT16 lesen (lange Dateinamen) – Startpartition `ULTAR-EFI` oder ein ganzer FAT-Datenträger.
 //! - Arbeitsspeicher-Schicht: neue/geänderte Dateien landen im RAM (nicht dauerhaft) und überdecken FAT.
 //! - Geräte: /dev/null, /dev/zero, /dev/tty, /dev/console, /dev/urandom.
+//!
 //! Ein Dateibaum: Pfade werden zuerst im RAM, dann auf FAT gesucht.
 
 use crate::driver::BLOCK;
@@ -38,7 +39,7 @@ mod fs_turns;
 pub(crate) use fs_turns::Turns;
 #[path = "fs_long.rs"]
 mod fs_long;
-pub(crate) use fs_long::give_way;
+pub(crate) use fs_long::{give_way, one_piece};
 use fs_long::Long;
 
 /// What an entry of a directory is, as `d_type` of `getdents64` says it (the type bits of its mode, `mode >> 12`).
@@ -108,6 +109,7 @@ struct Fat {
     overwrite: bool,
 }
 
+#[allow(clippy::large_enum_variant)] // a handful of mounts at most; a box would cost every access a step
 enum Mnt {
     Fat(Fat),
     /// exFAT, read-only (`fs_exfat`)
@@ -1338,9 +1340,6 @@ pub fn grow(path: &str, len: u64) -> bool {
     tmpfs::grow(path, len)
 }
 
-/// Used and allowed bytes of the RAM tree that holds `path` (a tmpfs, or the host's RAM layer for a
-/// path that is not on a writable disk); `None` for disk files and the kernel's own trees.
-/// `statfs` of a path on an ext4: (block size, blocks, free, free for everyone, inodes, free inodes).
 /// The mount point of the disk mount `path` lies in (longest match); `None`: no mount at all.
 fn mount_of(path: &str) -> Option<String> {
     let m = MOUNTS.lock();
@@ -1374,11 +1373,14 @@ pub fn mount_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
     }
 }
 
+/// `statfs` of a path on an ext4: (block size, blocks, free, free for everyone, inodes, free inodes).
 pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
     let (i, _) = ext4_at(path)?;
     with_ext4(i, |x| x.space()).flatten()
 }
 
+/// Used and allowed bytes of the RAM tree that holds `path` (a tmpfs, or the host's RAM layer for a
+/// path that is not on a writable disk); `None` for disk files and the kernel's own trees.
 pub fn ram_usage(path: &str) -> Option<(u64, u64)> {
     if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && (ext4_target(path).is_some() || rw_target(path).is_some()) {
         return None;
@@ -1404,7 +1406,16 @@ pub fn store_file(path: &str, data: Arc<Vec<u8>>) -> bool {
 /// place is **not** kept in memory instead: `Err(-ENOSPC)` (no space) or `Err(-EIO)`, and the
 /// disk keeps the old content. RAM trees: `Err(-ENOSPC)` when their quota is exhausted.
 pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
-    let stored = store_file_inner(path, data, true);
+    store_whole(path, data, true)
+}
+
+/// Like [`store_file_res`], but an ext4 is not waited for (`ofile/late.rs`).
+pub fn store_file_late(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
+    store_whole(path, data, false)
+}
+
+fn store_whole(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
+    let stored = store_file_inner(path, data, durable);
     if stored.is_ok() {
         crate::ftime::touch(path);
         crate::bigfile::forget(path);
@@ -1421,11 +1432,7 @@ pub fn is_made(path: &str) -> bool {
 /// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
 /// The kernel's control files hold nothing to empty.
 pub fn store_empty(path: &str) -> Result<(), i64> {
-    let stored = store_file_inner(path, Arc::new(Vec::new()), false);
-    if stored.is_ok() {
-        crate::ftime::touch(path);
-        crate::bigfile::forget(path);
-    }
+    let stored = store_whole(path, Arc::new(Vec::new()), false);
     if is_made(path) { Ok(()) } else { stored }
 }
 
@@ -1546,7 +1553,7 @@ pub fn mounts() -> Vec<(String, &'static str, bool)> {
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
             Mnt::Rw(x) => (x.kind(), true),
-            Mnt::Ext4(_, rw) => ("ext4", *rw),
+            Mnt::Ext4(x, rw) => ("ext4", *rw && !x.stopped()),
             Mnt::Gone => ("none", false),
         };
         (p.clone(), t, rw)
@@ -1707,17 +1714,13 @@ fn remove(path: &str) -> bool {
 }
 
 /// Whether `rename_dir` can move `old` to `new`: within one tree in memory, or both on the same writable
-/// file system and nothing of the memory layer below `old` (that would stay behind).
+/// file system.
 pub fn dir_movable(old: &str, new: &str) -> bool {
     if in_memory(old) && in_memory(new) {
         return tmpfs::same_tree(old, new);
     }
-    if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
-        return i == j;
-    }
-    let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else { return false };
-    let below = alloc::format!("{old}/");
-    i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
+    let one = |a: Option<(usize, String)>, b: Option<(usize, String)>| matches!((a, b), (Some((i, _)), Some((j, _))) if i == j);
+    one(rw_target(old), rw_target(new)) || one(ext4_target(old), ext4_target(new))
 }
 
 /// Whether what is at `path` lives in memory and nowhere else.
@@ -1734,34 +1737,41 @@ pub fn rename_dir(old: &str, new: &str) -> Result<(), i64> {
     })
 }
 
-/// The moving itself ([`rename_dir`]).
+/// The moving itself ([`rename_dir`]). What the memory layer holds below a folder on a disk goes along once the disk has
+/// moved it, before anybody else gets at that disk; a move that the disk refuses changes neither.
 fn move_dir(old: &str, new: &str) -> Result<(), i64> {
     if in_memory(old) {
         return tmpfs::rename_dir(old, new);
     }
     crate::bigfile::forget_below(old);
-    if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
-        return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
-    }
-    let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else { return Err(-18) };
-    match with_ext4(i, |x| x.rename_dir(&rel_old, &rel_new)) {
-        Some(Ok(())) => Ok(()),
-        Some(Err(e)) => {
+    let done = if let (Some((i, from)), Some((_, to))) = (rw_target(old), rw_target(new)) {
+        with_rw(i, |x| x.rename(&from, &to).inspect(|()| tmpfs::carry(old, new)))
+    } else if let (Some((i, from)), Some((_, to))) = (ext4_target(old), ext4_target(new)) {
+        let moved = with_ext4(i, |x| x.rename_dir(&from, &to).inspect(|()| tmpfs::carry(old, new)));
+        moved.map(|m| m.map_err(|e| {
             crate::kprintln!("[fs] {old} -> {new}: {e} - Verzeichnis nicht verschoben");
-            Err(ext4_errno(e))
-        }
+            ext4_errno(e)
+        }))
+    } else {
+        None
+    };
+    match done {
+        // the disk knows no such folder (or none to put it in): that lies in memory alone, and the caller copies
+        Some(Err(-2)) if ram_is_dir(old) => Err(-18),
+        Some(done) => done,
         None => Err(-18),
     }
 }
 
 /// Moves a file within one writable file system by its name alone (`rename`): `None` when that is not
 /// possible there – another file system, no journal, the memory layer holds it, a FAT where somebody has the
-/// new name – the caller copies.
-pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
+/// new name – the caller copies. `keep`: `EEXIST` when an entry stands at the new name by now (on ext4 seen under the
+/// lock of the move itself).
+pub fn rename_disk_file(old: &str, new: &str, keep: bool) -> Option<Result<(), i64>> {
     if RAM.lock().contains_key(old) {
         return None;
     }
-    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new))?;
+    let done = rename_on_fat(old, new).or_else(|| rename_on_ext4(old, new, keep))?;
     if done.is_ok() {
         crate::ftime::forget(old);
         crate::ftime::forget(new);
@@ -1774,12 +1784,15 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
     Some(done)
 }
 
-fn rename_on_ext4(old: &str, new: &str) -> Option<Result<(), i64>> {
+fn rename_on_ext4(old: &str, new: &str, keep: bool) -> Option<Result<(), i64>> {
     let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
     if i != j {
         return None;
     }
-    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    let done = with_ext4(i, |x| match x.ino_links(&rel_new) {
+        Some(_) if keep => Some(Err(crate::ext4::EXISTS)),
+        _ => x.rename_file(&rel_old, &rel_new),
+    })??;
     if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
         crate::kprintln!("[fs] {old} -> {new}: {e}");
     }

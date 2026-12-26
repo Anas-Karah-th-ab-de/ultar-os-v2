@@ -11,6 +11,7 @@ use ultar_bus::messages::mesh::{Grant, MeshState, Peer, RefusalReason, Refused, 
 use ultar_bus::messages::mesh_received::inbox_folders;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::text::plain_name;
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
@@ -105,6 +106,7 @@ pub fn inbox_text(place: &str, tr: &ultar_i18n::Translator) -> String {
     } else {
         area
     };
+    let folders = folders.iter().map(|f| plain_name(f).into_owned());
     std::iter::once(area)
         .chain(folders)
         .collect::<Vec<_>>()
@@ -193,7 +195,7 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         if let Some(i) = place {
             let again = Button::new(k("app.settings.mesh.refused.pair"));
             let again = cx.act(line, again, Act::MeshNearPair(i))?;
-            let who = Label::key_with("app.settings.mesh.refused.pair.name", &[("name", &p.name)]);
+            let who = Label::key_seen("app.settings.mesh.refused.pair.name", &[("name", &p.name)]);
             cx.ui.set_accessible_name(again, Some(who))?;
         } else {
             let away = Text::new(k("app.settings.mesh.refused.away")).color(ColorRole::TextMuted);
@@ -201,7 +203,7 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         }
         let gone = Button::new(k("app.settings.mesh.refused.remove")).variant(ButtonVariant::Quiet);
         let gone = cx.act(line, gone, Act::MeshForget(n))?;
-        let who = Label::key_with(
+        let who = Label::key_seen(
             "app.settings.mesh.refused.remove.name",
             &[("name", &p.name)],
         );

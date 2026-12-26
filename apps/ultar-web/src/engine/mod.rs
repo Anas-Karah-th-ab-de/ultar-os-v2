@@ -4,6 +4,7 @@
 //! [`offline::OfflineEngine`] (no engine installed: the window works, pages fail) and
 //! [`test_engine::TestEngine`] (headless tests).
 
+pub mod certificate;
 pub mod choice;
 pub mod offline;
 pub mod page_ui;
@@ -220,6 +221,16 @@ pub enum EngineEvent {
         /// `true` for a verified encrypted connection.
         secure: bool,
     },
+    /// The engine did not load an address: it does not take the certificate of its site. The tab
+    /// shows what it showed before.
+    BadCertificate {
+        /// Tab.
+        tab: TabId,
+        /// The address.
+        url: String,
+        /// What is wrong with it.
+        certificate: certificate::BadCertificate,
+    },
     /// New pixels; read them with [`WebEngine::frame`].
     Frame {
         /// Tab.
@@ -303,6 +314,14 @@ pub enum EngineEvent {
         /// What.
         ask: page_ui::PageAsk,
     },
+    /// The person sent a form off, and a field of it is not filled in as the page wants it: the
+    /// field has the keyboard now, the window says what it lacks (OFFEN-PLAN 2.26).
+    FormFault {
+        /// Tab.
+        tab: TabId,
+        /// What.
+        fault: page_ui::FormFault,
+    },
     /// The page's context menu is asked for (secondary click, menu key).
     PageContext(page_ui::PageContext),
     /// What a page copied ("Copy" in its context menu, Ctrl+C): text for the system's
@@ -323,9 +342,9 @@ pub const TEXT_FIELD_KINDS: u8 = 10;
 pub enum EngineError {
     /// No such tab (closed or never made).
     UnknownTab(TabId),
-    /// A limit was reached (tabs, message size).
+    /// As many tabs as the engine keeps are open ([`MAX_TABS`]).
     Limit,
-    /// The engine host is gone or speaks out of protocol.
+    /// The engine host is gone, or it sends what no host may.
     Disconnected,
     /// Starting the engine host failed.
     Start(std::io::Error),

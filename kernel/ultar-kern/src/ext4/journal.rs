@@ -31,6 +31,7 @@ use ultar_ext4::journal::{Format, Super};
 
 mod open;
 mod rest;
+pub use rest::any_stopped;
 
 pub(super) const WRITE_FAILED: &str = "Schreibfehler";
 /// `s_feature_incompat`: the journal holds changes that are not in their places.
@@ -67,7 +68,7 @@ pub(super) struct Log {
     format: Format,
     /// The file system is marked "journal in use" on the disk.
     armed: bool,
-    /// Writing the journal failed: no change is made any more.
+    /// Writing the journal failed: no change is made any more ([`Ext4::stopped`]).
     broken: bool,
     /// Next journal block to write, and how many are in use.
     head: u32,
@@ -253,8 +254,9 @@ impl Ext4 {
         let t = l.txn.take().unwrap_or_default();
         if r.is_err() {
             drop(log);
-            // descriptors the change had written are in the cache only
+            // descriptors the change had written are in the cache only, and so are the names it gave
             self.gd_cache.lock().clear();
+            self.forget_paths();
             return r;
         }
         if t.blocks.is_empty() {
@@ -372,7 +374,7 @@ impl Ext4 {
             if let Some(l) = self.log.lock().as_mut() {
                 l.txn = None;
                 l.open = Txn::default();
-                l.broken = true;
+                l.stop();
             }
             self.gd_cache.lock().clear();
             self.forget_paths();
@@ -417,11 +419,16 @@ impl Ext4 {
             let commit_at = l.place(l.sup.after(l.head, need - 1), 1).ok_or(WRITE_FAILED)?;
             (body, commit, body_at, commit_at[0].0)
         };
+        // Nothing counts on what is written here before the flush after it: a transaction without its commit block is
+        // none, and neither is one whose commit block nobody waited for. So on a partition with checksums per sector
+        // both go out without a flush of its own each time ([`crate::driver::write_new`]; until 25.12.2026 a file with
+        // `fsync` cost four flushes there instead of two), and the next start reads a torn end as the end.
         self.write_runs_at(&body_at, &body)?;
         // body and data first; this also makes the changes before this one durable
         self.flush_disk()?;
         self.durable();
-        wr(self.disk, self.lba(commit_at, 1).ok_or(WRITE_FAILED)?, &commit[..512]).ok_or(WRITE_FAILED)?;
+        let commit_at = self.lba(commit_at, 1).ok_or(WRITE_FAILED)?;
+        super::wr_with(crate::driver::write_new, self.disk, commit_at, &commit[..512]).ok_or(WRITE_FAILED)?;
         self.committed(need)
     }
 
@@ -451,13 +458,15 @@ impl Ext4 {
         Ok(())
     }
 
+    /// Puts `data` into the journal's blocks `runs`: nothing on the disk names them yet.
     fn write_runs_at(&self, runs: &[(u64, u64)], data: &[u8]) -> WResult<()> {
         let mut at = 0;
         for &(start, len) in runs {
             let bytes = &data[at..at + (len * self.bs) as usize];
             for (k, part) in bytes.chunks(PIECE).enumerate() {
                 let b = start + (k * PIECE) as u64 / self.bs;
-                wr(self.disk, self.lba(b, part.len() as u64 / self.bs).ok_or(WRITE_FAILED)?, part).ok_or(WRITE_FAILED)?;
+                let lba = self.lba(b, part.len() as u64 / self.bs).ok_or(WRITE_FAILED)?;
+                super::wr_with(crate::driver::write_new, self.disk, lba, part).ok_or(WRITE_FAILED)?;
             }
             at += bytes.len();
         }

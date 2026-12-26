@@ -227,3 +227,25 @@ fn sees_only_when_allowed(tool: &Tool) {
     };
     assert!(off.closes(tool).is_some());
 }
+
+/// The large model took "switched off by the person: " with nothing behind it for a heading and
+/// told the person that every area was switched off (G1, 25.12.2026).
+#[test]
+fn what_is_open_and_what_is_closed_cannot_be_mixed_up() {
+    let open = reach_told(&Limits::default());
+    assert!(open.starts_with("you may act; areas open to you: "));
+    assert!(
+        open.ends_with("; the person switched none of them off"),
+        "{open}"
+    );
+    let limits = Limits {
+        off: vec![Area::Network],
+        read_only: true,
+        ..Limits::default()
+    };
+    let closed = reach_told(&limits);
+    assert!(closed.starts_with("you may only look, not act; "));
+    let (areas, off) = closed.split_once("; switched off").unwrap();
+    assert!(off.ends_with(&format!("closed to you: {}", Area::Network.id())));
+    assert!(!areas.contains(Area::Network.id()), "{closed}");
+}

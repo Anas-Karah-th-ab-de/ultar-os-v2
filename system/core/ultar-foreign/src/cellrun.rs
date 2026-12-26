@@ -4,21 +4,27 @@
 //! | Cell | Linux area | User | Network | Used for |
 //! |---|---|---|---|---|
 //! | `inspect` | read-only | `nobody` | none (own namespace) | `dpkg-deb --field` of a file |
+//! | `unpack` | new, writable | as `install` | none | the service unpacks a component itself |
+//! | `clear` | writable, beside a root in memory | as `install` | none | it empties an area |
 //! | `install` | writable | root of the cell, every kernel right dropped | none; with [`CellJob::net`] the kernel's barrier "internet only", to load packages, never to install them (`sources.rs`) | `apt-get install`/`remove`, `upgrade` |
 //!
-//! Both: mount + pid namespaces, the area as `/` (`nosuid`, `nodev`), private `/run` and
-//! `/tmp`, own `/proc`, only the harmless device nodes, the file in `/run/inbox`
-//! (read-only), no new privileges. On Linux (development) the capability bounding set
+//! `inspect` and `install`: mount + pid namespaces, the area as `/` (`nosuid`, `nodev`),
+//! private `/run` and `/tmp`, own `/proc`, only the harmless device nodes, the file in
+//! `/run/inbox` (read-only), no new privileges. On Linux (development) the capability bounding set
 //! is cut down to what the package manager needs inside the cell.
 //!
 //! Like the launcher, the service executes **itself** as a helper in two stages
 //! (`--cell`: namespaces; `--cell-init`: pid 1, view, identity, rights, the program).
 
+use crate::fault::{Cause, Fault};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
+use ultar_sys::cell::{self as sys_cell, Namespaces};
+
+mod view;
+pub(crate) use view::OLD_IN_AREA;
 
 /// First argument of stage 1.
 pub const CELL_ARG: &str = "--cell";
@@ -32,6 +38,9 @@ const NOBODY: u32 = 65534;
 const MAX_OUTPUT: usize = 256 * 1024;
 /// Exit code of a stage that failed before the program ran.
 pub const SETUP_FAILED: i32 = 120;
+/// Exit code of the service's own work in a cell (unpacking, emptying) that failed; the last line
+/// of the output says why ([`crate::fault::Fault`]).
+pub const WORK_FAILED: i32 = SETUP_FAILED + 3;
 /// Exit codes `SETUP_STEP + n`: which step of building the cell failed (`Step` below), so
 /// that a kernel without a feature says which one.
 pub const SETUP_STEP: i32 = 140;
@@ -112,7 +121,7 @@ pub enum Mode {
     /// archive (shown read-only at [`INBOX_IN_CELL`]) into it; no `/proc`, no devices, no
     /// program of the area runs (`component.rs`).
     Unpack,
-    /// An area, writable, root of the cell: the service itself empties it.
+    /// An area, writable, beside a root of the cell in memory: the service itself empties it.
     Clear,
 }
 
@@ -134,7 +143,8 @@ pub struct CellJob {
     pub mode: Mode,
     /// The Linux area on the host.
     pub runtime: PathBuf,
-    /// A host directory shown read-only at [`INBOX_IN_CELL`].
+    /// A host directory shown read-only at [`INBOX_IN_CELL`]; with [`Mode::Clear`] the directory of
+    /// the service over which the cell's root in memory lies.
     pub inbox: Option<PathBuf>,
     /// The cell reaches the internet, and nothing else, behind the kernel's barrier (never the
     /// device, never the local network). Without the barrier such a cell is not built. Only for
@@ -283,121 +293,6 @@ pub fn stage_one(words: &[String]) -> i32 {
     }
 }
 
-fn mount_point(root: &Path, inside: &str) -> Result<PathBuf, ()> {
-    use std::os::unix::fs::PermissionsExt;
-    let at = root.join(inside.trim_start_matches('/'));
-    // each directory made here is 0755 whatever the umask: the service runs with 077, and the
-    // cell's root (not the service's user) could not pass a 0700 `/run` to the inbox – the
-    // unpacking cell failed with „permission denied“ (G1, 17.12.2026). Existing ones stay.
-    let mut dir = root.to_path_buf();
-    for part in Path::new(inside.trim_start_matches('/')).components() {
-        dir.push(part);
-        if std::fs::symlink_metadata(&dir).is_err() {
-            std::fs::create_dir(&dir).map_err(|_| ())?;
-            std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755))
-                .map_err(|_| ())?;
-        }
-    }
-    Ok(at)
-}
-
-/// The area writable and executable (the installation cell): bind, then remount
-/// without set-id programs and devices.
-fn bind_writable(runtime: &Path) -> Result<(), ()> {
-    use rustix::mount::{mount_bind, mount_remount, MountFlags};
-    mount_bind(runtime, runtime).map_err(|_| ())?;
-    mount_remount(
-        runtime,
-        MountFlags::BIND | MountFlags::NOSUID | MountFlags::NODEV,
-        "",
-    )
-    .map_err(|_| ())
-}
-
-/// Only the harmless device nodes, each bound on its own (never the kernel's device tree;
-/// a kernel that cannot bind a single node builds no cell). Nodes the kernel lacks (the
-/// Ultar kernel has no `full`) are left out.
-fn devices(root: &Path) -> Result<(), ()> {
-    let dev = mount_point(root, "/dev")?;
-    sys_cell::mount_tmpfs(&dev, &shared("65536")).map_err(|_| ())?;
-    for node in sys_cell::DEV_NODES {
-        let source = Path::new(sys_cell::DEV).join(node);
-        if std::fs::symlink_metadata(&source).is_err() {
-            continue;
-        }
-        let at = dev.join(node);
-        std::fs::File::create(&at).map_err(|_| ())?;
-        sys_cell::bind(&source, &at, BindMode::Device).map_err(|_| ())?;
-    }
-    // apt logs dpkg through a terminal; without one it only warns
-    let _ = sys_cell::mount_ptys(&dev);
-    Ok(())
-}
-
-/// Kernel switches under `/proc` that belong to root by owner alone: the installation
-/// cell's root keeps no capability that matters, but on Linux a write there is checked
-/// by owner only, so they are bound read-only (as container runtimes do).
-const PROC_READ_ONLY: [&str; 5] = ["sys", "sysrq-trigger", "irq", "bus", "fs"];
-
-fn protect_proc(proc: &Path) -> Result<(), ()> {
-    for name in PROC_READ_ONLY {
-        let at = proc.join(name);
-        if std::fs::symlink_metadata(&at).is_err() {
-            continue;
-        }
-        if sys_cell::bind(&at, &at, BindMode::ReadOnly).is_err() {
-            // the Ultar kernel: root without rights passes no permission check there;
-            // Linux: a cell that cannot protect them does not start
-            if ultar_sys::ultar_rights().is_err() {
-                return Err(());
-            }
-        }
-    }
-    Ok(())
-}
-
-/// The options of a tmpfs of `size` bytes that belongs to the cell's root and in which the service, too,
-/// may make entries, through its group: until [`confine`] it is the service's own user that puts the
-/// nodes, the inbox and the old root there. A tmpfs that names no owner belongs to who mounts it,
-/// on the Ultar kernel until 25.12.2026 to root alone – no file of the person could be read or
-/// installed where the service runs as itself (a device; every test had it run as root).
-fn shared(size: &str) -> String {
-    format!("size={size},mode=0775,uid=0,gid={}", ultar_sys::gid())
-}
-
-/// Builds the view (stage 2, pid 1, own mount namespace) and switches into it.
-fn build_view(job: &CellJob) -> Result<(), SetupStep> {
-    use SetupStep as S;
-    let root = &job.runtime;
-    sys_cell::make_mounts_private().map_err(|_| S::Private)?;
-    match job.mode {
-        Mode::Install | Mode::Unpack | Mode::Clear => bind_writable(root).map_err(|()| S::Area)?,
-        Mode::Inspect => sys_cell::bind(root, root, BindMode::ReadOnly).map_err(|_| S::Area)?,
-    }
-    // the cells that unpack or empty an area run nothing of it: the area alone (and the
-    // archive), nothing of the kernel's
-    if matches!(job.mode, Mode::Install | Mode::Inspect) {
-        let run = mount_point(root, "/run").map_err(|()| S::Tmpfs)?;
-        sys_cell::mount_tmpfs(&run, &shared("8388608")).map_err(|_| S::Tmpfs)?;
-        let tmp = mount_point(root, "/tmp").map_err(|()| S::Tmpfs)?;
-        sys_cell::mount_tmpfs(&tmp, "size=268435456,mode=1777").map_err(|_| S::Tmpfs)?;
-        let proc = mount_point(root, "/proc").map_err(|()| S::Proc)?;
-        sys_cell::mount_proc(&proc).map_err(|_| S::Proc)?;
-        protect_proc(&proc).map_err(|()| S::ProcReadOnly)?;
-        devices(root).map_err(|()| S::Devices)?;
-    }
-    if let Some(inbox) = &job.inbox {
-        let at = mount_point(root, INBOX_IN_CELL).map_err(|()| S::Inbox)?;
-        sys_cell::bind(inbox, &at, BindMode::ReadOnly).map_err(|_| S::Inbox)?;
-    }
-    let old = mount_point(root, "/run/.old").map_err(|()| S::Root)?;
-    sys_cell::pivot_root(root, &old).map_err(|_| S::Root)?;
-    std::env::set_current_dir("/").map_err(|_| S::Root)?;
-    sys_cell::detach(Path::new("/run/.old")).map_err(|_| S::Root)?;
-    let _ = std::fs::remove_dir("/run/.old");
-    Ok(())
-}
-
 /// Capabilities the installation cell keeps on Linux: owners and modes of the packages'
 /// files. No set-id: apt runs with `APT::Sandbox::User "root"` (the cell is its sandbox).
 pub fn install_caps() -> rustix::thread::CapabilitySet {
@@ -409,6 +304,21 @@ pub fn install_caps() -> rustix::thread::CapabilitySet {
 /// of entries on the cell's own writable mounts only. The only right the installation
 /// cell keeps there.
 pub const CELL_CHOWN: u64 = 1 << 14;
+
+/// The Ultar kernel's right `late_files` (bit 19, `kernel/ultar-kern/src/ofile/late.rs`): `close`
+/// need not wait for the medium for the files made new in `linux.new`. Only the unpacking cell
+/// keeps it, in which nothing but this program runs; the service asks for all of them at once
+/// before the area gets its name (`component/place.rs`).
+pub const LATE_FILES: u64 = 1 << 19;
+
+/// The kernel rights the program in a cell keeps.
+const fn kept(mode: Mode) -> u64 {
+    match mode {
+        Mode::Inspect => 0,
+        Mode::Install | Mode::Clear => CELL_CHOWN,
+        Mode::Unpack => CELL_CHOWN | LATE_FILES,
+    }
+}
 
 /// Linux: cuts the bounding set (and with it what any program started here can ever
 /// get) to `keep`. The Ultar kernel has no capabilities (it answers `EINVAL`): its
@@ -453,8 +363,7 @@ fn confine(mode: Mode) -> Result<(), SetupStep> {
         ultar_sys::switch_identity(&identity).map_err(|_| S::Identity)?;
     }
     if ultar {
-        // every right but `cell_chown` in the installation cell; none in the inspection cell
-        let keep = if mode == Mode::Inspect { 0 } else { CELL_CHOWN };
+        let keep = kept(mode);
         ultar_sys::ultar_drop_rights(!keep).map_err(|_| S::Rights)?;
         if ultar_sys::ultar_rights().map_err(|_| S::Rights)? & !keep != 0 {
             return Err(S::Rights);
@@ -496,6 +405,22 @@ fn environment() -> [(&'static str, &'static str); 6] {
     ]
 }
 
+/// What the service itself does in a cell; `None`: the cell runs a program.
+fn own_work(job: &CellJob) -> Option<Result<(), Fault>> {
+    match job.mode {
+        Mode::Unpack => Some({
+            let archive = Path::new(&job.program[0]);
+            if archive.starts_with(INBOX_IN_CELL) {
+                crate::component::unpack(archive, Path::new("/"), true)
+            } else {
+                Err(Fault::new(Cause::Cell, "an archive beside the inbox"))
+            }
+        }),
+        Mode::Clear => Some(crate::component::empty(Path::new(view::AREA))),
+        Mode::Inspect | Mode::Install => None,
+    }
+}
+
 /// Stage 2 (`--cell-init`): pid 1 of the cell. Builds the view, confines itself, runs the
 /// program as its child and ends with its code; the kernel then ends the rest of the cell.
 pub fn stage_two(words: &[String]) -> i32 {
@@ -506,36 +431,22 @@ pub fn stage_two(words: &[String]) -> i32 {
     if job.net && !guarded() {
         return SetupStep::NetGuard.code();
     }
-    if let Err(step) = build_view(&job).and_then(|()| confine(job.mode)) {
+    if let Err(step) = view::build_view(&job).and_then(|()| confine(job.mode)) {
         return step.code();
     }
     // the service's own readers (APK files) run here, confined, in this very process
     if job.program[0].starts_with(crate::apk::internal::PREFIX) {
         return crate::apk::run_internal(&job.program);
     }
-    match job.mode {
-        Mode::Unpack => {
-            let archive = Path::new(&job.program[0]);
-            if !archive.starts_with(INBOX_IN_CELL) {
-                return SETUP_FAILED + 3;
-            }
-            // the reason goes to the service with the output (its log names it)
-            return match crate::component::unpack(archive, Path::new("/"), true) {
-                Ok(()) => 0,
-                Err(e) => {
-                    println!("unpack: {:?}: {e}", e.kind());
-                    SETUP_FAILED + 3
-                }
-            };
-        }
-        Mode::Clear => {
-            return if crate::component::empty(Path::new("/")).is_ok() {
-                0
-            } else {
-                SETUP_FAILED + 3
-            };
-        }
-        Mode::Inspect | Mode::Install => {}
+    if let Some(done) = own_work(&job) {
+        return done.map_or_else(
+            |fault| {
+                // (its log names it)
+                println!("{fault}");
+                WORK_FAILED
+            },
+            |()| 0,
+        );
     }
     let mut command = Command::new(&job.program[0]);
     // the installation cell's messages (apt and dpkg write their errors there) go with its

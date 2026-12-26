@@ -10,10 +10,11 @@ the system on the other end: the line to the system (standard output and input) 
 camera service (the bytes of system/services/ultar-camerad/src/proto.rs, over pipes).
 
 It shows that the classes and the patched places compile as Java, that the position, the
-contacts and the camera's pictures are read strictly, and that Camera hands the app what
+contacts and the camera's pictures are read strictly, that Camera hands the app what
 the service sent (preview in NV21, photo as the camera's JPEG, refusal, in use, taken
-back). It does not show that they fit the Android Translation Layer: that is the build of
-tools/foreign/make-android-runtime.sh.
+back), that a window without a title carries the app's name, and that an app's texts are looked
+up in the device's language. It does not show that they fit the Android Translation Layer: that
+is the build of tools/foreign/make-android-runtime.sh.
 """
 import hashlib
 import os
@@ -46,10 +47,88 @@ public class ProbeDoor {
 		};
 	}
 }""",
+    # the window's title: ATL's own answer is the package (Window), or resources only (Application)
+    "../main-executable/main.c": """#include <dlfcn.h>
+	if (!d->apk_instrumentation_class)
+		gtk_window_set_title(GTK_WINDOW(window), package_name);
+	gtk_window_set_default_size(GTK_WINDOW(window), d->window_width, d->window_height);
+static void pregrow_stack()
+	pregrow_stack();
+""",
+    # ART's own program, as it is there
+    "../../../art/art/dalvikvm/dalvikvm.cc": """#include <signal.h>
+#include <stdio.h>
+static int dalvikvm(int argc, char** argv) { return argc == 1 && argv[0] != nullptr ? 42 : 1; }
+int main(int argc, char** argv) {
+  return dalvikvm(argc, argv);
+}
+""",
+    "android/content/Context.java": """package android.content;
+public class Context {
+	public android.content.pm.ApplicationInfo app = new android.content.pm.ApplicationInfo();
+	public android.content.pm.ApplicationInfo getApplicationInfo() { return app; }
+	public android.content.pm.PackageManager getPackageManager() { return new android.content.pm.PackageManager(); }
+	public String getPackageName() { return "org.example.app"; }
+}""",
+    "android/content/pm/ApplicationInfo.java": """package android.content.pm;
+public class ApplicationInfo {
+	public int labelRes;
+	public CharSequence nonLocalizedLabel;
+	public CharSequence loadLabel(PackageManager pm) {
+		if (nonLocalizedLabel != null) return nonLocalizedLabel;
+		if (labelRes != 7) throw new android.content.res.Resources.NotFoundException();
+		return "Rechner";
+	}
+}""",
+    "android/content/res/Resources.java": "package android.content.res; public class Resources { public static class NotFoundException extends RuntimeException {} }",
+    # the language of an app's texts: English whatever the device speaks, and lost on the way to the native half
+    "android/content/res/Configuration.java": """package android.content.res;
+import java.util.Locale;
+public class Configuration {
+	public int mcc, mnc;
+	public Locale locale;
+	public Configuration() { setToDefaults(); }
+	public void setToDefaults() {
+		mcc = mnc = 0;
+		locale = new Locale("en", "US");
+	}
+}""",
+    "../api-impl-jni/android_content_res_AssetManager.c": """#include <string.h>
+#include "stand-in.h"
+JNIEXPORT void JNICALL Java_android_content_res_AssetManager_setConfiguration(
+    JNIEnv *env, jobject this, jint mcc, jint mnc, jstring locale,
+    jint screenLayout, jint uiMode, jint majorVersion)
+{
+	const struct ResTable_config config = {
+		.mcc = mcc,
+		.mnc = mnc,
+		.sdkVersion = majorVersion
+	};
+	AssetManager_setConfiguration(&config);
+}
+""",
+    "android/app/Application.java": """package android.app;
+public class Application extends android.content.Context {
+	String get_app_label() {
+		return getString(app.labelRes);
+	}
+	public String label() { return get_app_label(); }
+	String getString(int id) { throw new IllegalStateException(); }
+}""",
+    "android/view/Window.java": """package android.view;
+import android.content.Context;
+public class Window {
+	public String shown;
+	private long native_window;
+	private Context context;
+	public Window(Context context) { this.context = context; }
+	public void setTitle(CharSequence title) {
+		set_title(native_window, title != null ? title.toString() : context.getPackageName());
+	}
+	private void set_title(long native_window, String title) { shown = title; }
+}""",
     "android/app/Activity.java": """package android.app;
-public class Activity {
-	public android.content.pm.PackageManager getPackageManager() { return null; }
-	public String getPackageName() { return null; }
+public class Activity extends android.content.Context {
 	public void runOnUiThread(Runnable r) {}
 	public void requestPermissions(String[] permissions, int requestCode) {
 		throw new UnsupportedOperationException();
@@ -256,7 +335,25 @@ public class Probe {
 		c.release();
 		try { Camera.open(0); say("O FAIL"); } catch (RuntimeException e) { say("O refused"); }
 	}
+	static String title(android.app.Application app, String own) {
+		android.view.Window w = new android.view.Window(app);
+		w.setTitle(own);
+		return w.shown + " " + app.label();
+	}
+	static void titles() {
+		android.app.Application app = new android.app.Application();
+		say("W " + title(app, null));
+		app.app.labelRes = 8;
+		say("W " + title(app, null));
+		app.app.labelRes = 7;
+		say("W " + title(app, null));
+		app.app.nonLocalizedLabel = "Gravity Defied";
+		say("W " + title(app, null) + ", " + title(app, "Level 1"));
+	}
 	public static void main(String[] a) throws Exception {
+		titles();
+		java.util.Locale.setDefault(java.util.Locale.GERMANY);
+		say("T " + new android.content.res.Configuration().locale);
 		for (int i = 0; i < 3; i++) say("L " + java.util.Arrays.toString(UltarDevices.location()));
 		String[] p = {"_id", "display_name", "data1"};
 		say("C " + rows("phones", p, null, null));
@@ -270,6 +367,43 @@ public class Probe {
 		camera(a[0]);
 	}
 }"""
+
+# the native half of ATL's AssetManager, with as much of JNI and of androidfw as the patched place needs
+NATIVE = """#include <stdio.h>
+#include <stddef.h>
+#define JNIEXPORT
+#define JNICALL
+typedef int jint;
+typedef void *jobject;
+typedef const char *jstring;
+typedef const struct calls *JNIEnv;
+struct calls {
+	const char *(*GetStringUTFChars)(JNIEnv *env, jstring s, void *copied);
+	void (*ReleaseStringUTFChars)(JNIEnv *env, jstring s, const char *chars);
+};
+struct ResTable_config {
+	int mcc, mnc;
+	union { struct { char language[2]; char country[2]; }; unsigned locale; };
+	int sdkVersion;
+};
+static int held;
+static const char *get(JNIEnv *env, jstring s, void *copied) { held++; return s; }
+static void release(JNIEnv *env, jstring s, const char *chars) { held--; }
+static void AssetManager_setConfiguration(const struct ResTable_config *c) {
+	printf("%d %.2s %.2s %d %d|", c->mcc, c->language, c->country, c->sdkVersion, held);
+}
+"""
+NATIVE_MAIN = """#include "android_content_res_AssetManager.c"
+int main(void) {
+	static const struct calls table = {get, release};
+	JNIEnv env = &table;
+	const char *names[] = {"de-DE", "ar", "fa-", "fil-PH", "", NULL};
+	for (int i = 0; i < 6; i++)
+		Java_android_content_res_AssetManager_setConfiguration(&env, NULL, 7, 0, names[i], 0, 0, 30);
+	return 0;
+}
+"""
+NATIVE_SAID = "7 de DE 30 0|7 ar  30 0|7 fa  30 0|7   30 0|7   30 0|7   30 0|"
 
 # what the system answers, in order, and what the app must have made of it
 ANSWERS = [
@@ -292,6 +426,9 @@ ANSWERS = [
     ("camera", "denied"),  # Camera.open after the person took it back
 ]
 EXPECTED = [
+    "W org.example.app org.example.app", "W org.example.app org.example.app", "W Rechner Rechner",
+    "W Gravity Defied Gravity Defied, Level 1 Gravity Defied",
+    "T de_DE",
     "L [36.2021, -37.1343, 410.0, NaN, 0.0, 0.0, 1.795173021509E12]", "L null", "L null",
     "C [1, أحمد, +963][2, 112, 112]", "C [2, 112, 112]", "C", "C refused", "C refused",
     "H false",
@@ -335,17 +472,44 @@ def camera_service(pipes, heard):
             hello.read()  # until the app closes
 
 
+def native(at):
+    """The language reaches the native half of the AssetManager: compiled and asked."""
+    if not (cc := shutil.which("gcc") or shutil.which("cc")):
+        return
+    (at / "stand-in.h").write_text(NATIVE, encoding="utf-8")
+    (at / "main.c").write_text(NATIVE_MAIN, encoding="utf-8")
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Werror", "-o", str(at / "native"), str(at / "main.c")], check=True)
+    said = subprocess.run([str(at / "native")], check=True, capture_output=True, text=True).stdout.replace("\0", "")
+    if said != NATIVE_SAID:
+        sys.exit("android-ultar check: FAILED (the language of an app's texts)\n" + said)
+    for made in ("stand-in.h", "main.c", "native"):
+        (at / made).unlink()
+
+
 def apply(here, api):
     """Applies apply.py twice; the tree must be the same after the second time."""
-    said = []
+    said, art = [], api.parent.parent.parent / "art"
     for _ in range(2):
-        run = subprocess.run([sys.executable, str(here / "apply.py"), str(api.parent.parent)], check=True, capture_output=True, text=True)
+        run = subprocess.run([sys.executable, str(here / "apply.py"), str(api.parent.parent), str(art)], check=True, capture_output=True, text=True)
         said.append(run.stdout.strip())
-        digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(api.rglob("*")) if p.is_file())).hexdigest()
+        digest = hashlib.sha256(b"".join(p.read_bytes() for p in sorted(api.parent.parent.parent.rglob("*")) if p.is_file() and "pristine" not in p.parts)).hexdigest()
         said.append(digest)
     wired = "android-ultar: applied; bridges wired: location, contacts, camera"
     if said[0] != wired or said[2] != wired or said[1] != said[3]:
         sys.exit("android-ultar check: FAILED (apply.py)\n%r" % said)
+    main_c = (api.parent / "main-executable" / "main.c").read_text(encoding="utf-8")
+    if main_c.count("J__Application__get_app_label(") != 1:
+        sys.exit("android-ultar check: FAILED (the window's first title)\n" + main_c)
+    # the room below 2 GiB, asked for before anything else; ART's program still builds and runs with it
+    vm = art / "art" / "dalvikvm" / "dalvikvm.cc"
+    if main_c.count("ultar_room = mmap(") != 1 or main_c.count("#include <sys/mman.h>") != 1 or vm.read_text(encoding="utf-8").count("ultar_room = mmap(") != 1:
+        sys.exit("android-ultar check: FAILED (the room below 2 GiB)\n" + main_c)
+    if shutil.which("g++"):
+        subprocess.run(["g++", "-Wall", "-Werror", "-o", str(vm.with_suffix("")), str(vm)], check=True)
+        if subprocess.run([str(vm.with_suffix(""))]).returncode != 42:
+            sys.exit("android-ultar check: FAILED (dalvikvm with the room below 2 GiB)")
+        vm.with_suffix("").unlink()
+    native(api.parent / "api-impl-jni")
     meson = (api / "meson.build").read_text(encoding="utf-8")
     for java in sorted(p.name for p in here.glob("Ultar*.java")):
         if meson.count("'android/atl/%s'," % java) != 1:
@@ -355,7 +519,7 @@ def apply(here, api):
     shutil.copytree(api.parent.parent.parent / "pristine", bare)
     (bare / "src/api-impl/android/hardware/Camera.java").write_text("package android.hardware; public class Camera { public class Parameters {} }")
     (bare / "src/api-impl/android/location/Location.java").write_text("package android.location; public class Location { public Location(String provider) {} }")
-    run = subprocess.run([sys.executable, str(here / "apply.py"), str(bare)], check=True, capture_output=True, text=True)
+    run = subprocess.run([sys.executable, str(here / "apply.py"), str(bare), str(art)], check=True, capture_output=True, text=True)
     left = [l.split(": ", 2)[2].split(" ")[0] for l in run.stdout.split("\n") if "NOT WIRED" in l]
     untouched = "Ultar" not in (bare / "src/api-impl/android/hardware/Camera.java").read_text() and "camera" not in (bare / "src/api-impl/android/content/pm/PackageManager.java").read_text()
     if left != ["location", "camera"] or not untouched or "UltarCamera" in (bare / "src/api-impl/meson.build").read_text():

@@ -1,6 +1,7 @@
 //! The pictures of a page. They are fetched like the page itself (the same client: guard,
 //! persona, route; no cookie, no referrer), a few at a time on worker threads, decoded in
-//! pure Rust within hard bounds, scaled down to the column and kept per tab as opaque pixels
+//! pure Rust within hard bounds and in a process apart ([`read`]: a picture that breaks its reader
+//! is not shown, the tabs stay), scaled down to the column and kept per tab as opaque pixels
 //! until the tab shows another page. An animated picture shows its first picture; vector
 //! drawings (SVG) and AVIF are not shown. All tabs together keep a bounded amount of pixels:
 //! a tab in the background gives its pictures up for the one being looked at and fetches
@@ -13,8 +14,11 @@ use super::{Arrival, ReaderEngine};
 use crate::engine::TabId;
 use crate::media::Picture;
 use std::collections::{BTreeMap, VecDeque};
+use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use ultar_apart::{picture, Limits, Lost, Origin, Warm};
 
 /// Largest picture file fetched.
 pub const MAX_FILE: u64 = 6 * 1024 * 1024;
@@ -22,6 +26,10 @@ pub const MAX_FILE: u64 = 6 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 /// Most memory decoding one picture may take (one picture is decoded at a time).
 const MAX_DECODE: u64 = 64 * 1024 * 1024;
+/// Longest work on one picture: the others wait for it.
+const MOST: Duration = Duration::from_secs(10);
+/// Address space of the helper: a file, what decoding takes, the pixels, the program.
+const SPACE: u64 = 384 * 1024 * 1024;
 /// Widest and highest picture kept, in pixels (larger ones are scaled down).
 const MAX_KEPT: (u32, u32) = (1024, 2048);
 /// A picture smaller than this on a side is decoration (a counting pixel, a spacer).
@@ -32,6 +40,9 @@ const WORKERS: usize = 3;
 pub const TAB_BUDGET: usize = 48 * 1024 * 1024;
 /// Most bytes of pixels all tabs keep together.
 pub const ENGINE_BUDGET: usize = 96 * 1024 * 1024;
+
+/// The program's helpers that read the pictures of pages.
+pub static HELPER: Origin = Origin::new("--read-picture");
 
 /// A picture that came: its own size and its pixels, scaled down for the page.
 pub(super) struct Loaded {
@@ -171,18 +182,66 @@ fn fetch_all(
                 break;
             };
             let bytes = client.get_image(&src, MAX_FILE, &stop).ok();
-            let loaded = bytes.and_then(|b| decode(&b, max_w));
+            let loaded = bytes.and_then(|b| read(&b, max_w, &stop));
             tell(src, loaded);
         });
+    }
+}
+
+/// The helper: what the program does when it was started as one. A question is the width of the
+/// column (four bytes) and a file, an answer the picture's own size (two times four bytes) and
+/// the picture as it is kept.
+pub fn serve() -> ExitCode {
+    let limits = Limits {
+        question: 4 + MAX_FILE as usize,
+        space: SPACE,
+        time: MOST * 2,
+    };
+    ultar_apart::serve(&limits, |question| answer(question).unwrap_or_default())
+}
+
+fn answer(question: &[u8]) -> Option<Vec<u8>> {
+    let (max_w, file) = question.split_first_chunk()?;
+    let l = decode(file, u32::from_le_bytes(*max_w))?;
+    let natural = [l.natural.0.to_le_bytes(), l.natural.1.to_le_bytes()].concat();
+    let kept = (l.picture.width, l.picture.height, l.picture.xrgb);
+    Some([natural, picture::put(Some(kept))].concat())
+}
+
+/// What the helper answered.
+fn loaded(mut answer: Vec<u8>) -> Option<Loaded> {
+    let side = |at: usize| Some(u32::from_le_bytes(answer.get(at..at + 4)?.try_into().ok()?));
+    let natural = (side(0)?, side(4)?);
+    let (width, height, xrgb) = picture::take(answer.split_off(8), 4)?;
+    let picture = Picture {
+        width,
+        height,
+        shape: (width, height),
+        xrgb,
+    };
+    Some(Loaded { natural, picture })
+}
+
+/// As [`decode`], in a process apart, one after the other for all tabs; given up when `stop` is
+/// set.
+fn read(bytes: &[u8], max_w: u32, stop: &AtomicBool) -> Option<Loaded> {
+    static READER: Mutex<Option<Warm>> = Mutex::new(None);
+    let mut reader = READER.lock().unwrap_or_else(|e| e.into_inner());
+    let reader = reader.get_or_insert_with(|| HELPER.warm());
+    let question = [&max_w.to_le_bytes()[..], bytes].concat();
+    let most = 8 + picture::longest(MAX_KEPT.0 as usize * MAX_KEPT.1 as usize, 4);
+    match reader.ask(&question, most, MOST, &|| stop.load(Ordering::Relaxed)) {
+        Ok(answer) => loaded(answer),
+        // (a system that starts no second process shows the pictures all the same)
+        Err(Lost::Start) => decode(bytes, max_w),
+        Err(_) => None,
     }
 }
 
 /// Decodes a picture file and scales it down for a column `max_w` pixels wide. `None` for
 /// what is no picture this browser shows, is too large to decode within the bounds, or is
 /// decoration ([`TINY`]). Input is hostile: sizes and memory are bounded by the decoder.
-pub(super) fn decode(bytes: &[u8], max_w: u32) -> Option<Loaded> {
-    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
-    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+fn decode(bytes: &[u8], max_w: u32) -> Option<Loaded> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -346,6 +405,18 @@ mod tests {
         let s = decode(&png(40, 30, [0, 0, 255, 255]), 760).unwrap();
         assert_eq!((s.picture.width, s.picture.height), (40, 30));
         assert_eq!(s.picture.xrgb[..4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_picture_comes_over_from_the_helper_as_it_was_read() {
+        let file = png(400, 200, [0, 0, 255, 255]);
+        let question = [&100u32.to_le_bytes()[..], &file].concat();
+        let l = loaded(answer(&question).unwrap()).unwrap();
+        assert_eq!(l.natural, (400, 200));
+        assert_eq!((l.picture.width, l.picture.height), (100, 50));
+        assert_eq!(l.picture.xrgb, decode(&file, 100).unwrap().picture.xrgb);
+        assert!(answer(b"abc").is_none() && answer(&question[..40]).is_none());
+        assert!(loaded(Vec::new()).is_none() && loaded(vec![1; 15]).is_none());
     }
 
     #[test]

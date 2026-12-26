@@ -5,6 +5,7 @@
 use super::{k, muted, View};
 use crate::action::{Act, NetAct};
 use crate::state::{DialogPurpose, State};
+use ultar_i18n::Translator;
 use ultar_ui::layout::Flex;
 use ultar_ui::paint::TextSpec;
 use ultar_ui::tokens::{Space, TypeSize};
@@ -90,7 +91,7 @@ fn forget(purpose: DialogPurpose) -> Spec {
     plain(title, k(text), ok, &[], true)
 }
 
-fn spec(state: &State, purpose: DialogPurpose) -> Spec {
+fn spec(state: &State, purpose: DialogPurpose, tr: &Translator) -> Spec {
     let d = "app.settings.dialog.";
     match purpose {
         DialogPurpose::DriverSwitch { row, alt } => {
@@ -106,7 +107,7 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
         }
         DialogPurpose::RemoveDevice(n) => {
             let name = device_name(state, n);
-            let text = Label::key_with(format!("{d}remove.text"), &[("name", &name)]);
+            let text = Label::key_seen(format!("{d}remove.text"), &[("name", &name)]);
             let ok = "app.settings.account.device.remove";
             plain("app.settings.dialog.remove", text, ok, &[], true)
         }
@@ -138,7 +139,8 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
         DialogPurpose::NetRuleMore => super::net_rules::dialog(state),
         DialogPurpose::VpnRemove(n) => super::net_vpn::dialog(state, n),
         DialogPurpose::Fix => fix(state),
-        DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
+        DialogPurpose::FlowOpen(n) => super::flows::opened(state, n, tr),
+        DialogPurpose::FlowSteps => flow_steps(state),
         other => fixed(other),
     }
 }
@@ -181,28 +183,9 @@ fn ssh_key() -> Spec {
     }
 }
 
-/// "New routine": name, time (time trigger) and steps; or one routine with Delete.
-fn flow(state: &State, purpose: DialogPurpose) -> Spec {
+/// "New routine": name, time (time trigger) and steps.
+fn flow_steps(state: &State) -> Spec {
     let f = &state.status.helper.flows;
-    if let DialogPurpose::FlowOpen(n) = purpose {
-        let flow = f.flows().get(n);
-        let name = flow.map_or("", |f| f.name.as_str());
-        let steps = flow.map_or_else(String::new, |f| f.steps.join(" · "));
-        let (kind, arg) = flow.map_or(("manual", String::new()), |f| {
-            super::flows::trigger_parts(&f.trigger)
-        });
-        let text = Label::key_with(
-            format!("app.settings.flows.open.text.{kind}"),
-            &[("name", name), ("steps", &steps), ("arg", &arg)],
-        );
-        return plain(
-            "app.settings.flows.open.title",
-            text,
-            "app.settings.flows.delete",
-            &[],
-            true,
-        );
-    }
     const TIMED: [(&str, bool); 3] = [
         ("app.settings.flows.name", false),
         ("app.settings.flows.time", false),
@@ -237,7 +220,7 @@ fn foreign_remove(state: &State) -> Spec {
     };
     plain(
         "app.settings.foreign.remove.title",
-        Label::key_with(text, &[("name", name)]),
+        Label::key_seen(text, &[("name", name)]),
         "app.settings.foreign.remove",
         &[],
         true,
@@ -255,7 +238,7 @@ fn mesh(state: &State, purpose: DialogPurpose) -> Spec {
         DialogPurpose::MeshPairShow => m.state.as_ref().map_or("", |s| s.name.as_str()),
         _ => m.leaving().map_or("", |p| p.name.as_str()),
     };
-    let text = |key: &str| Label::key_with(key, &[("name", name)]);
+    let text = |key: &str| Label::key_seen(key, &[("name", name)]);
     match purpose {
         DialogPurpose::MeshPairShow => plain(
             "app.settings.mesh.pair.show",
@@ -481,7 +464,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         DialogPurpose::AppNetworks(n) => return super::net_apps::open(ui, state, view, parent, n),
         _ => {}
     }
-    let s = spec(state, dialog.purpose);
+    let s = spec(state, dialog.purpose, ui.translator());
     let mut widget = Dialog::new(k(s.title)).flex(Flex::column().gap(Space::S16));
     if s.danger {
         widget = widget.alert();

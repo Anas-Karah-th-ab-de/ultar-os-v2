@@ -263,6 +263,25 @@ drive.card.plain = Memory card
 drive.disk = Disk {size}
 drive.disk.plain = Disk
 
+# Sound devices without a name of their own, and what stands around one (`sound::sound_name`)
+sound.speakers = Speakers
+sound.headphones = Headphone socket
+sound.line_out = Line out
+sound.digital_out = Digital output
+sound.hdmi = HDMI
+sound.displayport = DisplayPort
+sound.microphone = Microphone
+sound.built_in_microphone = Built-in microphone
+sound.microphone_socket = Microphone socket
+sound.line_in = Line in
+sound.usb_headset = USB headset
+sound.usb_microphone = USB microphone
+sound.usb_speakers = Speakers (USB)
+sound.other = Sound device
+sound.monitor = {plug}: {name}
+sound.made_by = {maker} {device}
+sound.numbered = {name} {number}
+
 # Counts (plural forms; Arabic needs all six)
 count.items = {count ->
     [one] {count} item
@@ -386,6 +405,7 @@ check.missing = {file}: key “{key}” is missing
 check.extra = {file}: key “{key}” is not in the reference file {reference}
 check.placeholders = {file}: placeholders of key “{key}” differ from the reference (missing: {missing}; unexpected: {unexpected})
 check.plurals = {file}: key “{key}” lacks plural forms: {categories}
+check.wording = {file}: key “{key}” says “{word}”; the system says “{instead}” (does not fit: rephrase, or a line “# Wortwahl: reason” directly above)
 check.parse = {file}: line {line}: {reason}
 check.no_reference = The reference file {reference} is missing in {dir}
 check.no_catalogs = No .ftl files in {dir}

@@ -54,7 +54,7 @@ fn key_row(
     let name: String = key.comment.chars().take(MAX_NAME).collect();
     let name = match name.trim() {
         "" => k("app.settings.developer.key.unnamed"),
-        name => Label::data(name),
+        name => Label::name(name),
     };
     let mut row = Row::new(name).sublabel(Label::data(&key.fingerprint));
     if last {

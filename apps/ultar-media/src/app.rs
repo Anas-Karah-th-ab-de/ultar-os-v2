@@ -518,9 +518,9 @@ impl MediaApp {
             )),
             Some(_) if self.seen.has_picture => None,
             Some(_) if files::is_video_name(name) => {
-                Some(state(Label::data(name)).message(Label::key("media.error.video")))
+                Some(state(Label::name(name)).message(Label::key("media.error.video")))
             }
-            Some(_) => Some(state(Label::data(name))),
+            Some(_) => Some(state(Label::name(name))),
         }
     }
 

@@ -274,6 +274,26 @@ fn sort_keeps_the_frozen_header_and_moves_whole_rows() {
     assert_eq!(col(&c, 1), ["name", "a", "b", "c"]);
 }
 
+/// A postal code is what was typed: in its cell, for another app, and among its neighbours.
+#[test]
+fn a_zero_in_front_stays() {
+    let mut c = core();
+    for (r, code) in (0..).zip(["10115", "01067", "00340434161094015902"]) {
+        put(&mut c, r, 0, code);
+        assert_eq!(c.book.shown(r, 0).text, code);
+    }
+    assert!(c.book.shown(0, 0).number && !c.book.shown(1, 0).number);
+    c.sel.select(0, 0);
+    c.sort(true);
+    c.sel.select(0, 0);
+    c.sel.extend_to(2, 0);
+    let copied = c.copy().unwrap();
+    assert_eq!(copied, "01067\n10115\n00340434161094015902\n");
+    c.sel.select(0, 1);
+    c.paste("0151 2345678\t007");
+    assert_eq!(c.book.shown(0, 2).text, "007");
+}
+
 #[test]
 fn arabic_text_sorts_by_the_alphabet() {
     let mut c = core();

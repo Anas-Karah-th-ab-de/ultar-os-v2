@@ -6,9 +6,12 @@
 //   - fcntl: record locks (fdtest-bereich.c),
 //   - MAP_SHARED: stored where the file is by then, nowhere when it was removed or replaced; seen by who
 //     has the file open; a file that was cut stays cut; fsync stores what a mapping changed,
-//   - statfs: of the disk the file lies on now,
+//   - statfs: of the disk the file lies on now, and whether it is written (fdtest-nurlesen.c),
 //   - /proc/self/fd/N: a directory leads on (`/proc/self/fd/N/name`), stat and lstat, the name after a rename,
-//   - rename of a folder with what is in it: names, modes, times, links and listening sockets go along,
+//   - rename of a folder with what is in it: names, modes, times, links and sockets – which lie only in memory,
+//     whatever disk holds the folder (`fdtest dosen <dir>` runs this alone, on a stick: stick-schreiben.sh) – go along,
+//   - renameat2: "only if nothing is there" replaces nothing; what it cannot do it refuses,
+//   - syncfs: of the file system of a descriptor, which must be one,
 //   - getdents64: the kind of every entry; rewinddir reads again,
 //   - storing and renaming at once leaves one file.
 #define _GNU_SOURCE
@@ -390,13 +393,66 @@ static int reached(const char *name) {
     return ok;
 }
 
-// a folder with entries is renamed within its file system; `memory`: also what a disk cannot hold (here)
+// `name` itself is a node of this kind
+static int is_node(const char *name, mode_t kind) {
+    struct stat st;
+    return lstat(name, &st) == 0 && (st.st_mode & S_IFMT) == kind;
+}
+
+// A folder with sockets in it – one that listens, one whose program is gone – and a pipe (the Ultar kernel makes none
+// yet) is renamed like any other; `disk`: where a name may not be too long. (Until 25.12.2026 this was EXDEV on a disk:
+// the office app had left a socket among its data, and no second person could sign in, G1.)
+static void sockets_move(int disk) {
+    struct stat a, b;
+    char lang[300] = {0};
+    memset(lang, 'n', sizeof lang - 1);
+    mkdir("laden", 0755), mkdir("laden/tief", 0755), mkdir("ziel", 0755), mkdir("nur", 0755);
+    close(made("laden/tief/datei", "inhalt", 6));
+    int s = listening("laden/tief/dose"), t = listening("nur/dose"), p = mkfifo("laden/rohr", 0600) == 0;
+    close(listening("laden/rest"));
+    check(s >= 0 && t >= 0 && chmod("laden/tief/dose", 0620) == 0 && stat("laden/tief/dose", &a) == 0, "sockets in a folder");
+    usleep(2100000);
+    if (disk) check(rename("laden", lang) == -1 && (errno == ENAMETOOLONG || errno == EINVAL) && reached("laden/tief/dose") && is_node("laden/rest", S_IFSOCK), "a name the disk refuses: the folder stays, with its sockets");
+    check(rename("laden", "ziel/umzug") == 0 && gone("laden") && is("ziel/umzug/tief/datei", "inhalt", 6, 6), "a folder with sockets in it is renamed");
+    check(reached("ziel/umzug/tief/dose") && !reached("laden/tief/dose"), "who listens there is reached at the new place, not at the old one");
+    check(stat("ziel/umzug/tief/dose", &b) == 0 && S_ISSOCK(b.st_mode) && (b.st_mode & 0777) == 0620 && b.st_mtime == a.st_mtime, "a socket keeps its mode and time");
+    check(is_node("ziel/umzug/rest", S_IFSOCK) && (!p || is_node("ziel/umzug/rohr", S_IFIFO)), "what an ended program left behind went along");
+    check(kind("ziel/umzug", "rest") == DT_SOCK && kind("ziel/umzug", "tief") == DT_DIR, "and is listed there");
+    check(rename("nur", "ziel/nur") == 0 && gone("nur") && reached("ziel/nur/dose"), "a folder with nothing but a socket in it");
+    check(mkdir("laden", 0755) == 0 && kind("laden", "tief") == -1 && kind("laden", "rest") == -1, "a new folder at the old name is empty");
+    close(s), close(t);
+    unlink("ziel/umzug/tief/datei"), unlink("ziel/umzug/tief/dose"), rmdir("ziel/umzug/tief"), unlink("ziel/umzug/rest"), unlink("ziel/umzug/rohr");
+    unlink("ziel/nur/dose"), rmdir("ziel/nur"), rmdir("laden");
+    check(rmdir("ziel/umzug") == 0 && rmdir("ziel") == 0, "removed one by one, nothing is left");
+}
+
+// The memory the sockets of a folder take is counted under their names: it is given back with them also after the folder
+// got another name (22 blocks for these; what else the machine does with its memory meanwhile stays below 8).
+static void sockets_counted(void) {
+    char name[120];
+    struct statfs a, b;
+    int left = 0;
+    statfs("/tmp", &a), mkdir("viele", 0755);
+    for (int i = 0; i < 400; i++) snprintf(name, sizeof name, "viele/%03d-%080d", i, i), close(listening(name));
+    check(rename("viele", "umgezogen") == 0, "a folder with 400 sockets in it is renamed");
+    for (int i = 0; i < 400; i++) snprintf(name, sizeof name, "umgezogen/%03d-%080d", i, i), left += unlink(name) != 0;
+    left += rmdir("umgezogen") != 0, statfs("/tmp", &b);
+    check(!left && labs((long)a.f_bfree - (long)b.f_bfree) < 8, "they are removed there, and their memory is free again");
+}
+
+void sockets_in(const char *dir) {
+    if (chdir(dir) != 0) return check(0, "the working directory of the sockets");
+    sockets_move(1);
+    sockets_counted();
+}
+
+// a folder with entries is renamed within its file system; `memory`: with a link (here no disk holds one)
 static void folder_moves(int memory) {
     struct stat a, b;
     mkdir("alt", 0750), mkdir("alt/tief", 0700), mkdir("voll", 0755), mkdir("leer", 0755);
     close(made("alt/tief/datei", "inhalt", 6)), close(made("voll/x", "x", 1)), close(made("alten", "n", 1));
     chmod("alt/tief/datei", 0640);
-    int s = memory ? listening("alt/tief/dose") : -1, l = memory && symlink("datei", "alt/tief/zeiger") == 0;
+    int l = memory && symlink("datei", "alt/tief/zeiger") == 0;
     stat("alt/tief/datei", &a);
     usleep(1100000);
     check(rename("alt", "voll") == -1 && errno == ENOTEMPTY, "a folder onto one with entries: ENOTEMPTY");
@@ -407,13 +463,28 @@ static void folder_moves(int memory) {
     check(is("leer/tief/datei", "inhalt", 6, 6) && stat("leer/tief/datei", &b) == 0 && b.st_mode == a.st_mode && b.st_mtime == a.st_mtime, "what is in it has its bytes, mode and time");
     check(stat("leer", &b) == 0 && (b.st_mode & 0777) == 0750 && stat("leer/tief", &b) == 0 && (b.st_mode & 0777) == 0700, "the folders keep their modes");
     check(is("alten", "n", 1, 1), "a name that only begins alike stays");
-    if (memory) check(s >= 0 && reached("leer/tief/dose") && !reached("alt/tief/dose"), "a listener is reached at its new place");
     if (l) check(readlink("leer/tief/zeiger", (char[64]){0}, 63) == 5 && is("leer/tief/zeiger", "inhalt", 6, 6), "a link went along");
     mkdir("alt", 0755);
     check(kind("alt", "tief") == -1 && kind("leer", "tief") == DT_DIR, "a new folder at the old name is empty");
-    close(s);
-    unlink("leer/tief/datei"), unlink("leer/tief/dose"), unlink("leer/tief/zeiger"), rmdir("leer/tief"), rmdir("leer"), rmdir("alt");
+    unlink("leer/tief/datei"), unlink("leer/tief/zeiger"), rmdir("leer/tief"), rmdir("leer"), rmdir("alt");
     unlink("voll/x"), rmdir("voll"), unlink("alten");
+}
+
+// a rename that may not replace anything (renameat2, RENAME_NOREPLACE), and wishes nobody here can fulfil
+static void replaces_nothing(void) {
+    close(made("meins", "neu", 3)), close(made("deins", "alt", 3)), mkdir("fach", 0755);
+    int l = symlink("nirgends", "zeiger") == 0;
+    const char *taken[] = {"deins", "fach", "zeiger"};
+    int kept = 1;
+    for (int i = 0; i < 2 + l; i++) kept = kept && renameat2(AT_FDCWD, "meins", AT_FDCWD, taken[i], RENAME_NOREPLACE) == -1 && errno == EEXIST;
+    check(kept && is("deins", "alt", 3, 3) && is("meins", "neu", 3, 3), "renameat2 that may replace nothing: EEXIST, both files stay");
+    check(renameat2(AT_FDCWD, "fehlt", AT_FDCWD, "deins", RENAME_NOREPLACE) == -1 && errno == ENOENT, "a name that is not there: ENOENT");
+    int r = renameat2(AT_FDCWD, "meins", AT_FDCWD, "deins", 1 << 5) == -1 && errno == EINVAL;
+    check(r && is("deins", "alt", 3, 3), "a wish it does not know: EINVAL, nothing is replaced");
+    check(renameat2(AT_FDCWD, "meins", AT_FDCWD, "frei", RENAME_NOREPLACE) == 0 && gone("meins") && is("frei", "neu", 3, 3), "to a name that is free: moved");
+    int dir = open(".", O_RDONLY | O_DIRECTORY);
+    check(syncfs(dir) == 0 && close(dir) == 0 && syncfs(dir) == -1 && errno == EBADF, "syncfs of a folder; of no descriptor: EBADF");
+    unlink("frei"), unlink("deins"), unlink("zeiger"), rmdir("fach");
 }
 
 static volatile int storing;
@@ -457,10 +528,14 @@ void files(const char *dir) {
     record_locks();
     mappings();
     file_systems(dir);
+    writable_place(dir);
     nowhere();
     numbers();
     through_proc(dir);
     kinds();
     folder_moves(!strncmp(dir, "/tmp", 4));
+    sockets_move(strncmp(dir, "/tmp", 4) != 0);
+    sockets_counted();
+    replaces_nothing();
     at_once();
 }

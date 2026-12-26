@@ -1,6 +1,6 @@
 # Hardware und Treiber
 
-Stand: 25.12.2026 · Grundlage: `main` 1a8748b6 und PR #236 · Für: Kunden, Tester, Treiberentwickler
+Stand: 26.12.2026 · Grundlage: `main` bca20d3b8 und PR #238 · Für: Kunden, Tester, Treiberentwickler
 
 **Freigegeben ist nur das Referenzgerät Beelink GTi15 Ultra** (Intel Core Ultra 9 285H, intern „G1“). Andere PCs können starten,
 sind aber nicht geprüft.
@@ -23,16 +23,16 @@ sind aber nicht geprüft.
 | Gerät | Ab Werk | Höchster Beleg | Was fehlt |
 |---|---|---|---|
 | Intel E610 (10 GbE) | Prozess | Gerät, auch Absturz und Neustart | Durchsatz bei 10 Gbit/s ohne Messwert |
-| Intel BE200 WLAN | Kern; Prozess mit Schalter | Gerät (WPA2, 5 GHz; 18.12.2026) | Lauf mit dem heutigen Stand, WPA3 im Prozess, 802.11ax/be. Eigenes WLAN, Wechsel zwischen Zugangspunkten, Stromsparen und Länderregeln sind gebaut und ab Werk aus |
-| Intel BE200 Bluetooth | Dienst `ultar-btd` | Gerät (Firmware, eine Kopplung); Tastatur und Maus in QEMU mit der echten Karte und dem Prüfgerät (25.12.2026) | eine Tastatur aus dem Handel; Ton kommt nach 1.0 |
+| Intel BE200 WLAN | Kern; Prozess mit Schalter | Gerät: 2,4 GHz mit 72 Mbit/s, WPA2 und WPA3, 48 von 48 Beitritten, Stromsparen, eigenes WLAN mit Internet für einen Gast (25.12.2026, Gegenstelle: Prüfgerät); 5 GHz mit WPA2 (18.12.2026) | 5 GHz und 802.11ac mit dem heutigen Stand, WPA3 im Prozess, 802.11ax/be, Wechsel zwischen zwei Zugangspunkten. **Am 25.12.2026 rot:** Startete der Zugangspunkt still neu, kam 65 s lang nichts durch (N-165; behoben, nicht wiederholt). Eigenes WLAN, Wechsel, Stromsparen und Länderregeln sind ab Werk aus |
+| Intel BE200 Bluetooth | Dienst `ultar-btd` | Gerät: Tastatur und Maus koppeln, tippen, zeigen, trennen und verbinden (25.12.2026, Prüfgerät); nach einem Neustart und unter wechselnder Adresse in QEMU mit der echten Karte (25.12.2026) | eine Tastatur aus dem Handel; Ausschalten (N-156) und Ruhe des Dienstes sind behoben und am Gerät offen; Ton kommt nach 1.0 |
 | USB (xHCI) | Kern; Prozess mit Schalter | Gerät, Dauerlauf 2 h | Unterbrechung statt Abfrage: 40 Minuten am Gerät ohne Einfrieren (25.12.2026), ab Werk aus, bis ein zweiter Lauf gut ist |
-| Ton Intel HDA | Kern; Prozess mit Schalter | Gerät | Wiedergabe über den Prozess; hören, was das Mikrofon aufnimmt |
+| Ton Intel HDA | Kern; Prozess mit Schalter | Gerät (meldet sich selbst, statt abgefragt zu werden, 25.12.2026) | Wiedergabe über den Prozess; hören, was das Mikrofon aufnimmt |
 | Älterer Ton (AC'97) | Kern; Prozess mit Schalter | QEMU, Wiedergabe und Aufnahme | echte Karte |
-| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät (Logitech C920, 21.12.2026); Kamera-App, Codes, Kameras ohne MJPEG und Headset in QEMU mit dem Prüfgerät (25.12.2026) | eine USB-Tonkarte je Prozess; Kamera-App am Gerät |
+| USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät: Logitech C920 (21.12.2026); Kamera-App mit Foto, Video und Ton, Codes, Kamera ohne MJPEG, Headset mit Mikrofon (25.12.2026, Prüfgerät) | eine USB-Tonkarte je Prozess. **Am 25.12.2026 rot:** Musik, die ins Headset umzog, war dort zum größten Teil still (N-166), und das eingebaute Mikrofon des Referenzgeräts lieferte nur Stille (OFFEN-PLAN 4.1a); beides ist behoben, dort aber nicht wiederholt |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
 | Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
-| Intel-Grafik rechnen | Kern | Gerät (Sprachmodell mit 23,5 Token je Sekunde, 24.12.2026) | Neustart nach Absturz |
-| Helligkeit, Farbprofile und Nachtlicht externer Bildschirme | Dienst `ultar-displayd` | QEMU (25.12.2026) | echter Monitor |
+| Intel-Grafik rechnen | Kern | Gerät (Sprachmodell: 23,5 Token je Sekunde schreiben, 24.12.2026; 296 einlesen, 25.12.2026) | Neustart nach Absturz |
+| Helligkeit, Farbprofile und Nachtlicht externer Bildschirme | Dienst `ultar-displayd` | Gerät: Helligkeit und Nachtlicht an einem Monitor (25.12.2026); Farbprofile in QEMU (25.12.2026) | weitere Monitore |
 | Intel NPU | Kern; Prozess mit Schalter | Gerät (14.12.2026) | ganzer Dienst; dafür muss der Inhaber Laufzeit und Sprachmodell unterschreiben |
 | VT-d | Kern | Gerät (25.12.2026: 31 Bereiche, kein Verstoß) | – |
 | AMD-Vi | Kern | QEMU | Gerät |
@@ -59,10 +59,10 @@ bestimmte Kamera, Tastatur oder ein bestimmter Router verhält; das bleibt offen
 | Bildet nach | Belegt damit | Grenze |
 |---|---|---|
 | USB-Tastatur und -Maus | Firmware-Menü und System am Referenzgerät bedient (Gerät, seit 19.12.2026) | US-Belegung |
-| USB-Kamera mit Mikrofon: MJPEG 640 × 480 oder nur unkomprimiert (YUY2, 320 × 240) | Bild, Foto, Video mit Ton, Codes (QEMU mit dem Gerätepaket, 25.12.2026) | je eine feste Bildgröße |
-| USB-Headset | Musik, Sprachausgabe und Mikrofon, auch nach dem Abziehen und Anstecken mitten in der Musik (QEMU/KVM, 25.12.2026) | misst Pegel und Tonhöhe, beurteilt keinen Klang; unter voller Last setzte der Ton in der virtuellen Maschine 1 bis 40 ms aus |
-| Bluetooth-Tastatur mit Maus (LE) | koppeln, tippen, zeigen, von selbst wiederkommen, auch unter wechselnden Adressen (QEMU mit der echten Karte BE200, 25.12.2026) | kein klassisches Bluetooth |
-| WLAN-Zugangspunkt und WLAN-Gast (2,4 GHz, 802.11n, WPA2 und WPA3) | noch kein Ergebnis | kein 5 GHz, kein 802.11ac, nicht zwei Zugangspunkte zugleich; sein Netz führt nicht ins Internet |
+| USB-Kamera mit Mikrofon: MJPEG 640 × 480 oder nur unkomprimiert (YUY2, 320 × 240) | Bild, Foto mit Zoom und Selbstauslöser, Video mit Ton, Codes, Koppeln über den Code eines zweiten Geräts (Gerät, 25.12.2026) | je eine feste Bildgröße |
+| USB-Headset | Musik, Sprachausgabe und Mikrofon, auch nach dem Abziehen und Anstecken mitten in der Musik; dabei fand es die Aussetzer nach dem Umzug (N-166) (Gerät, 25.12.2026) | misst Pegel und Tonhöhe, beurteilt keinen Klang |
+| Bluetooth-Tastatur mit Maus (LE) | koppeln, tippen, zeigen, trennen und verbinden (Gerät, 25.12.2026); nach einem Neustart und unter wechselnden Adressen von selbst wiederkommen (QEMU mit der echten Karte BE200, 25.12.2026) | kein klassisches Bluetooth |
+| WLAN-Zugangspunkt und WLAN-Gast (2,4 GHz, 802.11n, WPA2 und WPA3) | als Zugangspunkt: 48 Beitritte hintereinander, Wiederfinden auf einem anderen Kanal, eine Verbindung von außen, Regeln je Netz; als Gast im eigenen WLAN des Geräts: Anmeldung mit WPA3 und eine Seite aus dem Internet (Gerät, 25.12.2026) | kein 5 GHz, kein 802.11ac, nicht zwei Zugangspunkte zugleich; sein Netz führt nicht ins Internet |
 
 Befehle und Abläufe: [technik/start-und-update.md](technik/start-und-update.md#prüfen).
 

@@ -37,6 +37,8 @@ pub struct Drive {
     pub own: bool,
     /// USB drive, memory card or built-in disk.
     pub kind: volumes::DriveKind,
+    /// The folder below `/media` its files are in, as the kernel named it (never shown).
+    pub folder: String,
     /// The drive's label; empty when it has none.
     pub name: String,
     /// Size in bytes.
@@ -352,6 +354,7 @@ impl SystemPort for BusSystem {
         let reply = call(&self.client, &volumes::Usage {}, CALL_TIMEOUT)?;
         let drive = |s: volumes::Space| Drive {
             own: s.id == volumes::INTERNAL,
+            folder: s.folder().unwrap_or_default().to_owned(),
             kind: s.kind,
             name: s.name,
             total_bytes: s.total_bytes,

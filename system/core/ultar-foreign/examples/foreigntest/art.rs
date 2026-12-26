@@ -36,7 +36,7 @@ fn run_limited(program: &str, args: &[&str], secs: u64) -> (String, String, Stri
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break format!("exit {:?}", s.code()),
-            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(200)),
+            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(20)),
             Ok(None) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -68,23 +68,36 @@ fn done(out: &str) -> bool {
     out.lines().any(|l| l == "ultar-art-ok 42")
 }
 
+/// Whether ART ran with the code the component brings (`android-ultar/boot-image.sh`): without
+/// it every start of an app compiles for 24 to 27 s (OFFEN-PLAN 2.23).
+fn image(out: &str) -> bool {
+    out.lines().any(|l| l == "ultar-art-image component")
+}
+
 /// Runs `hello.dex` with ART; on failure what went wrong, and whether ART gets further when
 /// the loader is named the program itself (glibc's `$ORIGIN` needs the kernel's view of it).
 fn hello(proc_mounted: bool, tmpfs: bool) -> Result<(), String> {
     // the usual heap (256 MiB, twice, below 2 GiB) fits only with the kernel's big low window
+    let started = Instant::now();
     let (end, out, err) = run_limited("/usr/bin/dalvikvm", &HELLO, 300);
-    if done(&out) {
-        println!("FOREIGN:   art: runs with its usual heap");
+    let took = started.elapsed().as_millis();
+    if done(&out) && image(&out) {
+        println!("FOREIGN:   art: usual heap, the component's start image, {took} ms");
         return Ok(());
     }
-    // ART's heap must lie below 2 GiB (`MAP_32BIT`) and the kernel's low windows are small: the
-    // start program caps the heap on the Ultar kernel (`ultar-apk-run`, 64 MiB). The JIT stays on:
-    // its code heap is the process's own memory object made executable (kernel: `sys_mprotect`).
+    if done(&out) {
+        let why = first_lines(&err);
+        return Err(format!(
+            "(not the component's start image, {took} ms) {why}"
+        ));
+    }
+    // On a small machine the start program caps the heap (`ultar-apk-run`, 64 MiB). The JIT stays
+    // on: its code heap is the process's own memory object made executable (`sys_mprotect`).
     let _ = std::fs::create_dir_all(format!("{DATA}/dalvik-cache"));
     let mut small = vec!["-Xms4m", "-Xmx64m"];
     small.extend(HELLO);
     let (s_end, s_out, s_err) = run_limited("/usr/bin/dalvikvm", &small, 300);
-    if done(&s_out) {
+    if done(&s_out) && image(&s_out) {
         println!("FOREIGN:   art: runs with the capped heap only (-Xmx64m)");
         return Ok(());
     }
@@ -130,7 +143,10 @@ pub fn apart(me: &Path, area: &Path, dex: &str) -> Result<(), String> {
         .args(["--dex", dex])
         .output();
     match out {
-        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) if o.status.success() => {
+            print!("{}", String::from_utf8_lossy(&o.stdout));
+            Ok(())
+        }
         Ok(o) => Err(String::from_utf8_lossy(&o.stderr).trim().to_owned()),
         Err(e) => Err(e.to_string()),
     }

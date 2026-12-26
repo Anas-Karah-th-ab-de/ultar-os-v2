@@ -197,6 +197,7 @@ files.foreign.failed.refused = The Linux area refused the package (missing parts
 files.foreign.failed.no_programs = The package brings no program with a window. Nothing was installed.
 files.foreign.failed.network = A download for the installation failed. Nothing was installed.
 files.foreign.failed.space = There is not enough space. Nothing was installed.
+files.foreign.failed.not_written = The device could not write to its storage. Nothing was installed.
 files.foreign.failed.launcher = The app could not be added. Nothing was installed.
 files.foreign.failed.no_confirmation = The confirmation could not be asked. Nothing was installed.
 files.foreign.failed.signer_changed = The update is signed by someone else than the installed app; it was not installed.

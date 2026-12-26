@@ -17,8 +17,8 @@
 //!
 //! * `CONNECT host:port` (HTTPS, WebSocket over TLS): `200`, then a tunnel.
 //! * A request in absolute form (`GET http://host/path`, plain HTTP): it goes on in origin
-//!   form with `Connection: close` – one request per connection – and the proxy's own headers
-//!   are taken away.
+//!   form with `Connection: close`, and the proxy's own headers are taken away. One request per
+//!   connection: the engine is told so, and nothing else gets through on it ([`once`]).
 //! * Anything else `400`, an address off the internet `403`, a name that cannot be reached
 //!   `502`, each of these two with a page that says so ([`pages::Pages`]); a connection of another
 //!   user is closed without an answer.
@@ -32,19 +32,25 @@
 //! pages of that address alone ([`home`]).
 
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 #[path = "gate_home.rs"]
 pub mod home;
+#[path = "gate_once.rs"]
+mod once;
 #[path = "gate_pages.rs"]
 pub mod pages;
 #[path = "gate_sites.rs"]
 pub mod sites;
 #[path = "gate_socks.rs"]
 mod socks;
+#[path = "gate_tunnel.rs"]
+mod tunnel;
+#[path = "gate_turns.rs"]
+mod turns;
 use home::{Home, Net, System};
 use pages::Pages;
 use sites::Sites;
@@ -58,8 +64,6 @@ const MAX_HEAD: usize = 16 * 1024;
 const HEAD_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long one address of a site may take to answer.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// Bytes copied at a time (fewer system calls on the slow CPU of the box).
-const CHUNK: usize = 64 * 1024;
 /// Stack of the threads of a connection: they only copy (the box is 32 bit, 1 GiB).
 const STACK: usize = 128 * 1024;
 
@@ -86,6 +90,15 @@ impl Reach {
             Reach::Internet(net) => reach(&**net, host, port),
             Reach::Tor(socks, net) => reach_via(socks, &**net, host, port),
             Reach::Home(home) => home.reach(host, port),
+        }
+    }
+
+    /// The place of a new tunnel to `port`, over `site`, among those to the same device: one in
+    /// the home network may serve only one at a time.
+    fn turn(&self, port: u16, site: &TcpStream) -> Option<turns::Turn> {
+        match self {
+            Reach::Home(home) => home.turn(port, site),
+            Reach::Internet(_) | Reach::Tor(..) => None,
         }
     }
 }
@@ -242,6 +255,13 @@ fn tracing() -> bool {
     *ON.get_or_init(|| std::env::var("ULTAR_WEB_GATE_TRACE").is_ok_and(|v| v == "1"))
 }
 
+/// One line of the trace.
+fn trace(line: impl FnOnce() -> String) {
+    if tracing() {
+        let _ = writeln!(io::stderr(), "gate-trace: {}", line());
+    }
+}
+
 /// Whether the other end of `client` belongs to the user the gate runs as.
 fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
     let Ok(SocketAddr::V4(peer)) = client.peer_addr() else {
@@ -258,11 +278,12 @@ fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
 enum Ask {
     /// A tunnel to `host:port`.
     Tunnel { host: String, port: u16 },
-    /// One plain HTTP request; `head` is what goes on to the site.
+    /// One plain HTTP request; `head` is what goes on to the site, and `body` behind it.
     Plain {
         host: String,
         port: u16,
         head: Vec<u8>,
+        body: once::Body,
     },
 }
 
@@ -307,13 +328,7 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
         Ok(site) => (site, way.sites.reached(host)),
         Err(refusal) => {
             way.sites.note(host, &refusal);
-            if tracing() {
-                let _ = writeln!(
-                    io::stderr(),
-                    "gate-trace: {target} refused {}",
-                    refusal.status()
-                );
-            }
+            trace(|| format!("{target} refused {}", refusal.status()));
             // (a tunnel that is not made and `HEAD` have no page)
             let page = match &ask {
                 Ask::Plain { head, .. } if !head.starts_with(b"HEAD ") => way.pages.of(&refusal),
@@ -325,23 +340,22 @@ fn serve(mut client: TcpStream, way: &Way) -> io::Result<()> {
     client.set_read_timeout(None)?;
     let _ = client.set_nodelay(true);
     let _ = site.set_nodelay(true);
-    match ask {
-        Ask::Tunnel { .. } => client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?,
-        Ask::Plain { head, .. } => site.write_all(&head)?,
-    }
-    site.write_all(&rest)?;
-    if tracing() {
-        let ms = started.elapsed().as_millis();
-        let _ = writeln!(io::stderr(), "gate-trace: {target} open ms {ms}");
-    }
-    let (up, down) = splice(client, site)?;
-    if tracing() {
-        let ms = started.elapsed().as_millis();
-        let _ = writeln!(
-            io::stderr(),
-            "gate-trace: {target} ms {ms} | up {up} | down {down}"
-        );
-    }
+    let ms = || started.elapsed().as_millis();
+    let (up, down) = match ask {
+        Ask::Tunnel { port, .. } => {
+            let turn = way.reach.turn(port, &site);
+            client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")?;
+            site.write_all(&rest)?;
+            trace(|| format!("{target} open ms {}", ms()));
+            tunnel::splice(client, site, turn)?
+        }
+        Ask::Plain { head, body, .. } => {
+            site.write_all(&head)?;
+            trace(|| format!("{target} open ms {}", ms()));
+            tunnel::once(client, site, body, rest)?
+        }
+    };
+    trace(|| format!("{target} ms {} | up {up} | down {down}", ms()));
     Ok(())
 }
 
@@ -399,10 +413,11 @@ fn parse(head: &[u8]) -> Result<Ask, Refusal> {
         path.to_string()
     };
     let (host, port) = authority(auth, Some(80))?;
-    let mut out = format!("{method} {path} {version}\r\n");
+    let body = once::Body::of(lines.clone())?;
+    let mut out = format!("{method} {path} {version}\r\nHost: {auth}\r\n");
     for header in lines.filter(|l| !l.is_empty()) {
         let name = header.split(':').next().unwrap_or_default().trim();
-        if HOP_BY_HOP.iter().any(|h| name.eq_ignore_ascii_case(h)) {
+        if NOT_ON.iter().any(|h| name.eq_ignore_ascii_case(h)) {
             continue;
         }
         out.push_str(header);
@@ -413,11 +428,14 @@ fn parse(head: &[u8]) -> Result<Ask, Refusal> {
         host,
         port,
         head: out.into_bytes(),
+        body,
     })
 }
 
-/// Headers between the engine and the proxy, not for the site.
-const HOP_BY_HOP: [&str; 4] = [
+/// Headers between the engine and the proxy, not for the site; and `Host`, which the proxy says
+/// itself, as the address has it (RFC 9112, 3.2.2).
+const NOT_ON: [&str; 5] = [
+    "host",
     "proxy-authorization",
     "proxy-connection",
     "connection",
@@ -524,67 +542,6 @@ fn answer(client: &mut TcpStream, refusal: &Refusal, page: &str) -> io::Result<(
         }
     }
     Ok(())
-}
-
-/// Copies both ways. Either end closing ends the connection: the engine closing its side ends
-/// the tunnel at once (else a site keeping an idle HTTP/2 connection open held two threads and
-/// a place of [`MAX_CONNECTIONS`] for minutes, until new connections were refused).
-fn splice(client: TcpStream, site: TcpStream) -> io::Result<(Flow, Flow)> {
-    let (mut client_in, mut site_out) = (client.try_clone()?, site.try_clone()?);
-    let up = std::thread::Builder::new()
-        .name("gate-up".into())
-        .stack_size(STACK)
-        .spawn(move || {
-            let sent = pump(&mut client_in, &mut site_out);
-            let _ = site_out.shutdown(Shutdown::Both);
-            sent
-        })?;
-    let (mut site_in, mut client_out) = (site, client);
-    let down = pump(&mut site_in, &mut client_out);
-    let _ = client_out.shutdown(Shutdown::Both);
-    let _ = site_in.shutdown(Shutdown::Both);
-    let up = up.join().unwrap_or_default();
-    Ok((up, down))
-}
-
-/// What one direction carried: bytes, and (for the trace) the first reads with their time.
-#[derive(Default)]
-struct Flow {
-    bytes: u64,
-    first: Vec<(u128, usize)>,
-}
-
-impl std::fmt::Display for Flow {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{}", self.bytes)?;
-        for (ms, n) in &self.first {
-            write!(f, " {n}@{ms}")?;
-        }
-        Ok(())
-    }
-}
-
-/// Copies until the end or an error.
-fn pump(from: &mut TcpStream, to: &mut TcpStream) -> Flow {
-    let mut buf = vec![0u8; CHUNK];
-    let mut flow = Flow::default();
-    let start = std::time::Instant::now();
-    loop {
-        let n = match from.read(&mut buf) {
-            Ok(0) => return flow,
-            Ok(n) => n,
-            // a signal is no end of the connection
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-            Err(_) => return flow,
-        };
-        if tracing() && flow.first.len() < 6 {
-            flow.first.push((start.elapsed().as_millis(), n));
-        }
-        if to.write_all(&buf[..n]).is_err() {
-            return flow;
-        }
-        flow.bytes += n as u64;
-    }
 }
 
 #[cfg(test)]
