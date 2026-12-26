@@ -242,7 +242,8 @@ root? ^camera$ :: for i in $(seq 30); do grep -x camera /data/ultar/camerad/peop
 pause 3
 oeffne settings://apps
 warte Installierte Apps :: 60
-klick Kamera verwenden @683,-12
+blaettere Kamera verwenden
+klick Kamera verwenden @678,0
 root? ^weg$ :: for i in $(seq 30); do grep -qx camera /data/ultar/camerad/people/pruefer/apps || { echo weg; break; }; sleep 1; done
 foto zurueckgenommen
 neu
