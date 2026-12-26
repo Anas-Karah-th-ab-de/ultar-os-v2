@@ -11,8 +11,8 @@ use super::DEVICE;
 use crate::efi::Framebuffer;
 use crate::pci::PciDev;
 use alloc::string::String;
-use ultar_intel_display::leave;
 use ultar_intel_display::plane::{self, PlaneConfig};
+use ultar_intel_display::{ggtt, leave};
 
 /// Whether a program uses the device.
 pub(super) fn in_use() -> bool {
@@ -68,6 +68,9 @@ impl Device {
     /// The first running pipe shows a buffer of the driver in the size it runs.
     fn own_picture(&mut self) -> Option<Framebuffer> {
         let p = self.pipes.iter().position(|r| r.active && r.plane.is_some())?;
+        if !self.boot.bar2_shows_ggtt {
+            return self.chip_picture(p);
+        }
         let (w, h) = self.pipes[p].plane.map(|c| (c.width, c.height))?;
         let mut buf = self.new_buffer(w, h).ok()?;
         buf.draw(|_, _| 0);
@@ -83,6 +86,18 @@ impl Device {
         let fb = Framebuffer { base, width: w, height: h, stride: buf.pitch / 4, bgr: true };
         self.hold(buf);
         Some(fb)
+    }
+
+    /// The picture pipe `p` shows, where all of it lies in one piece in the chip's own memory (the firmware's does) and
+    /// inside BAR2.
+    fn chip_picture(&mut self, p: usize) -> Option<Framebuffer> {
+        let c = self.pipes[p].plane.filter(|c| c.format == plane::XRGB8888)?;
+        let (bar2, size) = self.aperture?;
+        let (at, true) = ggtt::behind(&mut self.mmio, c.surf, 0)? else { return None };
+        let bytes = u64::from(c.pitch) * u64::from(c.height);
+        let whole = (0..bytes).step_by(4096).all(|o| ggtt::behind(&mut self.mmio, c.surf, o) == Some((at + o, true)));
+        let fb = Framebuffer { base: bar2 + at, width: c.width, height: c.height, stride: c.pitch / 4, bgr: true };
+        (whole && at + bytes <= size).then_some(fb)
     }
 }
 

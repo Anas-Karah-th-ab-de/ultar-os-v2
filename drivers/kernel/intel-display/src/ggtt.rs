@@ -15,6 +15,9 @@ pub const GGC: u32 = 0x108040;
 pub const GFX_FLSH_CNTL: u32 = 0x101008;
 /// Entry: present.
 pub const PTE_PRESENT: u64 = 1;
+/// Entry: the address is an offset into the chip's own (stolen) memory, not a page of RAM (graphics
+/// 12.70 and later, Linux `XE_GGTT_PTE_DM`).
+pub const PTE_DEVICE_MEMORY: u64 = 1 << 1;
 /// Entry: address bits 45:12.
 pub const PTE_ADDR_MASK: u64 = 0x0000_3fff_ffff_f000;
 /// Page size.
@@ -40,6 +43,14 @@ pub fn pte(phys: u64, attrs: u64) -> Result<u64> {
 /// The physical page of an entry, if present.
 pub fn pte_page(pte: u64) -> Option<u64> {
     (pte & PTE_PRESENT != 0).then_some(pte & PTE_ADDR_MASK)
+}
+
+/// The memory behind byte `off` of the picture a plane shows from GGTT address `surf`: its page,
+/// and whether that is an offset into the chip's own memory. This is how the display engine finds
+/// it; the address the CPU draws at says it only where BAR2 is a window onto the GGTT.
+pub fn behind<H: Hw>(hw: &mut H, surf: u32, off: u64) -> Option<(u64, bool)> {
+    let pte = read_pte(hw, u32::try_from(u64::from(surf) + off).ok()?);
+    pte_page(pte).map(|p| (p, pte & PTE_DEVICE_MEMORY != 0))
 }
 
 /// Register offset of the entry for GGTT address `gtt`.
@@ -271,6 +282,24 @@ mod tests {
         assert_eq!(pte(0x1001, 0), Err(Error::Invalid("page address")));
         assert_eq!(pte(1 << 50, 0), Err(Error::Invalid("page address")));
         assert_eq!(entry_reg(0x0175_b000), 0x80_0000 + 0x175b * 8);
+    }
+
+    /// The G1 on 11.12.2026: the firmware shows its picture from 0xff80_0000, and the entry there
+    /// holds 0x80_0003 (8 MiB into the chip's memory). What the GGTT has at 8 MiB is not it.
+    #[test]
+    fn a_picture_is_found_where_the_plane_reads_it() {
+        const SURF: u32 = 0xff80_0000;
+        let mut s = Sim::new();
+        for page in 0..2025 {
+            write_pte(&mut s, SURF + page * 4096, u64::from(0x80_0003 + page * 4096));
+        }
+        assert_eq!(behind(&mut s, SURF, 0), Some((0x80_0000, true)));
+        let last = 2024 * 4096;
+        assert_eq!(behind(&mut s, SURF, last), Some((0x80_0000 + last, true)));
+        assert_eq!(pte_page(read_pte(&mut s, 0x80_0000)), None, "nothing there");
+        write_pte(&mut s, 0x100_0000, 0x1_2345_6001);
+        assert_eq!(behind(&mut s, 0x100_0000, 0), Some((0x1_2345_6000, false)), "RAM");
+        assert_eq!(behind(&mut s, SURF, 1 << 40), None);
     }
 
     #[test]

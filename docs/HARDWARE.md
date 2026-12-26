@@ -30,7 +30,7 @@ sind aber nicht geprüft.
 | Älterer Ton (AC'97) | Kern; Prozess mit Schalter | QEMU, Wiedergabe und Aufnahme | echte Karte |
 | USB-Ton, Kamera (UVC) | Kern; Prozess mit Schalter | Gerät: Logitech C920 (21.12.2026); Kamera-App mit Foto, Video und Ton, Codes, Kamera ohne MJPEG, Headset mit Mikrofon (25.12.2026, Prüfgerät) | eine USB-Tonkarte je Prozess. **Am 25.12.2026 rot:** Musik, die ins Headset umzog, war dort zum größten Teil still (N-166), und das eingebaute Mikrofon des Referenzgeräts lieferte nur Stille (OFFEN-PLAN 4.1a); beides ist behoben, dort aber nicht wiederholt |
 | NVMe | Kern (Startplatte) | Gerät | Prozess als Vorgabe |
-| Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | zweiter Bildschirm, HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
+| Intel-Anzeige (Arc 140T) | Kern | Gerät, ein Bildschirm | andere Auflösung, zweiter Bildschirm (beides vermutlich noch nicht möglich, siehe Treiber), HDMI, 4K60; Ton über HDMI/DisplayPort und Notebook-Bildschirm (gebaut, ab Werk aus) |
 | Intel-Grafik rechnen | Kern | Gerät (Sprachmodell: 23,5 Token je Sekunde schreiben, 24.12.2026; 296 einlesen, 25.12.2026) | Neustart nach Absturz |
 | Helligkeit, Farbprofile und Nachtlicht externer Bildschirme | Dienst `ultar-displayd` | Gerät: Helligkeit und Nachtlicht an einem Monitor (25.12.2026); Farbprofile in QEMU (25.12.2026) | weitere Monitore |
 | Intel NPU | Kern; Prozess mit Schalter | Gerät (14.12.2026) | ganzer Dienst; dafür muss der Inhaber Laufzeit und Sprachmodell unterschreiben |

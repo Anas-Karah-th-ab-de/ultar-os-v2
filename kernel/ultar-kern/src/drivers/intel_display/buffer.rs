@@ -36,6 +36,38 @@ pub fn flush(start: u64, len: u64) {
     unsafe { core::arch::x86_64::_mm_mfence() };
 }
 
+/// Whether BAR2 (address, size) shows what the GGTT maps. Asked, not assumed: the entry at `gtt` points to the driver's
+/// scratch page `page`, and a mark written there is seen through BAR2 or it is not. In the Linux driver BAR2 is a window
+/// onto the chip's own memory since graphics 12.70 (Meteor and Arrow Lake); no device has been asked before.
+pub fn bar2_shows_ggtt((bar2, size): (u64, u64), gtt: u32, page: u64) -> bool {
+    const MARK: u64 = 0x5a17_c3e9_66d2_0b84;
+    if u64::from(gtt) + 4096 > size {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} is too small for a picture");
+        return false;
+    }
+    let write = |v: u64| {
+        // SAFETY: `page` is the driver's scratch page, 4096 bytes of identity-mapped RAM that only the driver writes.
+        unsafe { core::ptr::write_volatile(page as *mut u64, v) };
+        flush(page, 64);
+    };
+    write(MARK);
+    let mut seen = 0;
+    // (looked at for a millisecond: at the G1 an entry of the GGTT can be read too early, OFFEN-PLAN 4.13)
+    let shows = (0..20).any(|_| {
+        crate::arch::sleep_us(50);
+        // SAFETY: eight aligned bytes inside BAR2 (checked above), mapped uncached by the PCI scan; reading them changes nothing.
+        seen = unsafe { core::ptr::read_volatile((bar2 + u64::from(gtt)) as *const u64) };
+        seen == MARK
+    });
+    write(0);
+    if shows {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} shows the GGTT");
+    } else {
+        crate::kprintln!("[intel-display] BAR2 at {bar2:#x} does not show the GGTT (read {seen:#x}): no other resolution, no second monitor");
+    }
+    shows
+}
+
 impl ScanBuf {
     /// Allocates an XRGB8888 buffer of `width` × `height` and maps it at a free GGTT place (on
     /// failure the entries written so far point at the scratch page `scratch` again).
@@ -119,7 +151,7 @@ impl Device {
 
     /// CPU address of a buffer through the aperture, if it is reachable there.
     pub fn aperture_addr(&self, b: &ScanBuf) -> Option<u64> {
-        let (base, size) = self.aperture?;
+        let (base, size) = self.aperture.filter(|_| self.boot.bar2_shows_ggtt)?;
         let end = b.gtt as u64 + b.pitch as u64 * b.height as u64;
         (end <= size).then_some(base + b.gtt as u64)
     }
