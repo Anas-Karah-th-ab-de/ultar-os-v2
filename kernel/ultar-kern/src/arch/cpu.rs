@@ -26,16 +26,6 @@ pub unsafe fn inb(port: u16) -> u8 {
     v
 }
 
-/// Writes the word `v` to the I/O port `port`.
-///
-/// # Safety
-/// As for [`outb`].
-// SAFETY: (contract) the port is the caller's – see `# Safety`; `out` touches no memory.
-#[inline]
-pub unsafe fn outw(port: u16, v: u16) {
-    asm!("out dx, ax", in("dx") port, in("ax") v, options(nomem, nostack, preserves_flags));
-}
-
 /// Reads a word from the I/O port `port`.
 ///
 /// # Safety
@@ -46,6 +36,25 @@ pub unsafe fn inw(port: u16) -> u16 {
     let v: u16;
     asm!("in ax, dx", out("ax") v, in("dx") port, options(nomem, nostack, preserves_flags));
     v
+}
+
+/// Reads words from the I/O port `port` until `to` is full (a last odd byte stays as it is): one instruction, which a
+/// virtual machine answers at once instead of leaving for every word.
+///
+/// # Safety
+/// As for [`inb`].
+// SAFETY: (contract) the port is the caller's – see `# Safety`; only `to` is written.
+pub unsafe fn inw_all(port: u16, to: &mut [u8]) {
+    asm!("rep insw", in("dx") port, inout("rdi") to.as_mut_ptr() => _, inout("rcx") to.len() / 2 => _, options(nostack, preserves_flags));
+}
+
+/// Writes the words of `from` to the I/O port `port` (as [`inw_all`]).
+///
+/// # Safety
+/// As for [`outb`].
+// SAFETY: (contract) the port is the caller's – see `# Safety`; `from` is only read.
+pub unsafe fn outw_all(port: u16, from: &[u8]) {
+    asm!("rep outsw", in("dx") port, inout("rsi") from.as_ptr() => _, inout("rcx") from.len() / 2 => _, options(nostack, preserves_flags, readonly));
 }
 
 /// Writes the double word `v` to the I/O port `port`.

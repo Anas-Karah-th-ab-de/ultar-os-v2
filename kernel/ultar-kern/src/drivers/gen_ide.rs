@@ -8,7 +8,7 @@
 //! Controller macht keine DMA – es gibt keinen Speicher, den das Gerät erreichen könnte. ATAPI-Laufwerke
 //! (CD/DVD) werden erkannt und übergangen.
 
-use crate::arch::{inb, inw, outb, outw};
+use crate::arch::{inb, inw, inw_all, outb, outw_all};
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
@@ -58,9 +58,13 @@ fn rd16(p: u16) -> u16 {
     // SAFETY: as for `rd` (the data register of the channel).
     unsafe { inw(p) }
 }
-fn wr16(p: u16, v: u16) {
-    // SAFETY: as for `rd`.
-    unsafe { outw(p, v) }
+fn rd_sector(p: u16, to: &mut [u8]) {
+    // SAFETY: as for `rd16`.
+    unsafe { inw_all(p, to) }
+}
+fn wr_sector(p: u16, from: &[u8]) {
+    // SAFETY: as for `rd16`.
+    unsafe { outw_all(p, from) }
 }
 
 impl Kanal {
@@ -266,9 +270,7 @@ impl BlockDev for Disk {
             k.command(self.slave, self.lba48, c, lba + (i * CHUNK) as u64, n)?;
             for sector in chunk.chunks_mut(512) {
                 k.data_ready()?;
-                for pair in sector.chunks_mut(2) {
-                    pair.copy_from_slice(&rd16(k.cmd).to_le_bytes());
-                }
+                rd_sector(k.cmd, sector);
             }
         }
         Ok(())
@@ -282,9 +284,7 @@ impl BlockDev for Disk {
             k.command(self.slave, self.lba48, c, lba + (i * CHUNK) as u64, n)?;
             for sector in chunk.chunks(512) {
                 k.data_ready()?;
-                for pair in sector.chunks(2) {
-                    wr16(k.cmd, u16::from_le_bytes([pair[0], pair[1]]));
-                }
+                wr_sector(k.cmd, sector);
             }
             let s = k.not_busy(TIMEOUT_MS)?;
             if s & (ST_ERR | ST_DF) != 0 {
