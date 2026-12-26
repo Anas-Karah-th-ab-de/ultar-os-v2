@@ -459,6 +459,7 @@ merke modell (.+) :: sh /data/ultar/entwickler-heim/dateien/geraet-dateien.sh st
 app disks
 warte =Partitionen :: 30
 taste super+hoch
+pause 3
 klick =Partitionen
 warte Zustand :: 60
 rolle 0.5 0.6 30
