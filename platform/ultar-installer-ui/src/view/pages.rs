@@ -16,14 +16,11 @@ use ultar_ui::widgets::{
 
 /// Title and subtitle of a page.
 pub(crate) fn header(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
-    let n = step.page().number();
+    let key = cx.page_key(step);
     let col = cx.ui.add(content, Flex::column())?;
     let title = TextSpec::title(TypeSize::S20);
-    cx.ui.add(
-        col,
-        Text::new(k(&format!("installer.page.{n}"))).spec(title),
-    )?;
-    body_muted(cx.ui, col, k(&format!("installer.page.{n}.sub")))?;
+    cx.ui.add(col, Text::new(k(&key)).spec(title))?;
+    body_muted(cx.ui, col, k(&format!("{key}.sub")))?;
     Ok(())
 }
 
@@ -295,10 +292,18 @@ fn account(cx: &mut Cx<'_>, card: NodeId) -> Result<(), UiError> {
 
 fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let card = cx.ui.add(content, Card::padded())?;
+    let repairs = cx.model.wizard.repairs();
     if let Some(failure) = &cx.model.failure {
-        let bar = InfoBar::new(Tone::Danger, k("installer.failed"))
-            .message(crate::i18n::label(failure, cx.tr));
+        let failed = match repairs {
+            true => "installer.repair.failed",
+            false => "installer.failed",
+        };
+        let bar = InfoBar::new(Tone::Danger, k(failed));
+        let bar = bar.message(crate::i18n::label(failure, cx.tr));
         cx.ui.add(card, bar)?;
+        if repairs {
+            body_muted(cx.ui, card, k("installer.repair.failed.sub"))?;
+        }
         // the way out: the same restart as on the last page (started from the medium, it installs again)
         let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
         cx.act(card, restart, Act::Restart)?;
@@ -324,10 +329,12 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         )?;
     }
     if step == Step::Done {
-        cx.ui.add(
-            card,
-            InfoBar::new(Tone::Success, k("installer.done")).message(k("installer.done.sub")),
-        )?;
+        let done = match repairs {
+            true => "installer.repair.done",
+            false => "installer.done",
+        };
+        let bar = InfoBar::new(Tone::Success, k(done));
+        cx.ui.add(card, bar.message(k(&format!("{done}.sub"))))?;
         let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
         cx.act(card, restart, Act::Restart)?;
         return Ok(());

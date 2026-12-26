@@ -25,6 +25,8 @@ pub enum DiskMode {
     Beside,
     /// Manual partitioning: create, delete and assign partitions (ESP, slot A/B, data).
     Manual,
+    /// The system of the Ultar OS on the disk written anew, its data left alone ([`crate::repair`]).
+    Repair,
 }
 
 /// Encryption of the data (VS-1: the graphical installer always encrypts).
@@ -94,6 +96,8 @@ pub struct DiskUse {
     pub share: u8,
     /// The partitions of a manual layout.
     pub manual: Vec<ManualPart>,
+    /// The repair of the Ultar OS on the disk, where there is one.
+    pub repair: crate::repair::RepairAsk,
 }
 
 /// Everything entered.
@@ -235,6 +239,7 @@ impl Wizard {
                 Some("installer.reason.ssh_key")
             }
             Step::Account => self.password_blocked(),
+            Step::Summary if self.repairs() => self.repair_blocked(),
             Step::Summary if !self.erase_confirmed => Some("installer.reason.confirm"),
             Step::Summary if !matches!(self.plan, Some(Ok(_))) => Some("installer.reason.disk"),
             // the encryption secrets once more before anything is erased (VS-1: a PIN the loader
@@ -246,6 +251,9 @@ impl Wizard {
     }
 
     fn disk_blocked(&self) -> Option<&'static str> {
+        if self.repairs() {
+            return self.repair_blocked();
+        }
         match &self.plan {
             None => return Some("installer.reason.disk"),
             Some(Err(EngineError::TooSmall(..))) => return Some("installer.reason.space"),
@@ -330,7 +338,7 @@ impl Wizard {
         let next = if self.editing {
             Step::Summary
         } else {
-            self.step.next()
+            self.after()
         };
         self.editing = false;
         self.step = next;
@@ -356,14 +364,15 @@ impl Wizard {
             }
         }
         if self.step > Step::Language && self.step < Step::Install {
-            self.step = self.step.prev();
+            self.step = self.before();
             self.editing = false;
         }
     }
 
     /// Jumps back to a finished step (later steps cannot be jumped to).
     pub fn jump(&mut self, step: Step) -> bool {
-        if step < self.reached && self.step < Step::Install && step < Step::Install {
+        let open = step < self.reached && !self.skips(step);
+        if open && self.step < Step::Install && step < Step::Install {
             self.prefs.assistant.page = None;
             self.step = step.page();
             self.editing = false;
@@ -388,12 +397,17 @@ impl Wizard {
             .disk
             .map(|i| manual_from(&self.disks[i]))
             .unwrap_or_default();
+        self.look_for_ultar();
         self.replan();
     }
 
     /// Plans again after the disk, the mode, the share or the manual layout changed.
     pub fn replan(&mut self) {
         self.erase_confirmed = false;
+        self.plan = None;
+        if self.repairs() {
+            return;
+        }
         let answers = self.answers();
         let encrypt = self.encryption != Encryption::None;
         self.plan = self.disk.map(|i| {
@@ -406,6 +420,7 @@ impl Wizard {
                 DiskMode::Manual => {
                     Plan::manual(&self.machine.source, d, &self.layout.manual, answers)
                 }
+                DiskMode::Repair => Err(EngineError::Repair("installer.reason.disk")),
             };
             // room for the LUKS2 metadata; the passphrase itself is taken at confirmation
             match plan.and_then(|p| p.above(self.machine.floor)) {
@@ -517,10 +532,13 @@ impl Wizard {
         if self.prefs.auto_login {
             a.set("auto_login", "on");
         }
-        a.set(
-            "disk_mode",
-            ["whole", "beside", "manual"][self.layout.mode as usize],
-        );
+        let mode = match self.layout.mode {
+            DiskMode::Whole => "whole",
+            DiskMode::Beside => "beside",
+            DiskMode::Manual => "manual",
+            DiskMode::Repair => "repair",
+        };
+        a.set("disk_mode", mode);
         a.set(
             "timezone",
             TIMEZONES.get(self.prefs.timezone).copied().unwrap_or("UTC"),

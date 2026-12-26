@@ -34,7 +34,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
-use ultar_installer_ui::engine::{inspect, write};
+use ultar_installer_ui::engine::{inspect, repair, write, EngineError};
 use ultar_installer_ui::headless;
 use ultar_installer_ui::headless_repair::{self, RepairSpec};
 use ultar_installer_ui::ports::{BusDevices, FolderStore};
@@ -189,18 +189,25 @@ fn mark(begun: &Begun) {
     }
 }
 
-/// Starts writing the confirmed plan on its own thread.
+/// Starts writing what was confirmed, an installation or a repair, on its own thread.
 fn start(app: &mut InstallerApp, begun: &Begun) -> Option<mpsc::Receiver<Report>> {
-    let (confirm, plan) = app.take_install()?;
-    mark(begun);
     let (tx, rx) = mpsc::channel();
+    let progress_tx = tx.clone();
+    let mut progress = move |d: u64, t: u64| {
+        let _ = progress_tx.send(Ok((d, t)));
+    };
+    let work: Box<dyn FnOnce() -> Result<(), EngineError> + Send> = match app.take_install() {
+        Some((confirm, plan)) => {
+            Box::new(move || write::execute(&plan, &confirm, &mut progress))
+        }
+        None => {
+            let (confirm, plan) = app.take_repair()?;
+            Box::new(move || repair::execute(&plan, &confirm, &mut progress))
+        }
+    };
+    mark(begun);
     std::thread::spawn(move || {
-        let progress_tx = tx.clone();
-        let mut progress = move |d: u64, t: u64| {
-            let _ = progress_tx.send(Ok((d, t)));
-        };
-        let result = write::execute(&plan, &confirm, &mut progress);
-        let _ = tx.send(Err(result));
+        let _ = tx.send(Err(work()));
     });
     Some(rx)
 }
@@ -259,9 +266,13 @@ fn hear_worker(app: &mut InstallerApp, rx: &mpsc::Receiver<Report>, report: bool
             Ok((d, t)) => app.progress(d, t).is_ok(),
             Err(result) => {
                 if report {
+                    let what = match app.model.wizard.repairs() {
+                        true => "repair",
+                        false => "installation",
+                    };
                     match &result {
-                        Ok(()) => say("[installer-ui] installation written"),
-                        Err(e) => say(&format!("[installer-ui] installation failed: {e}")),
+                        Ok(()) => say(&format!("[installer-ui] {what} written")),
+                        Err(e) => say(&format!("[installer-ui] {what} failed: {e}")),
                     }
                 }
                 app.finished(result).is_ok()

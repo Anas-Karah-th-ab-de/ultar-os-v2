@@ -1,4 +1,5 @@
-//! Steps 10 and 11: disk and encryption (board *InstallerDisk*).
+//! Steps 10 and 11: disk and encryption (board *InstallerDisk*; *InstallerRepair* where Ultar OS
+//! is on the disk already).
 
 use super::{k, muted, Cx};
 use crate::action::Act;
@@ -41,7 +42,7 @@ fn card(
     cx: &mut Cx<'_>,
     parent: NodeId,
     title: &str,
-    sub: &str,
+    sub: Label,
 ) -> Result<(NodeId, NodeId), UiError> {
     let card = cx.ui.add_sized(parent, Card::new(), Sizing::grow(1))?;
     let head = cx.ui.add(
@@ -56,7 +57,7 @@ fn card(
     let texts = cx.ui.add_sized(head, Flex::column(), Sizing::grow(1))?;
     let h2 = TextSpec::title(TypeSize::S17).weight(Weight::Semibold);
     cx.ui.add(texts, Text::new(k(title)).spec(h2))?;
-    muted(cx.ui, texts, k(sub))?;
+    muted(cx.ui, texts, sub)?;
     Ok((card, head))
 }
 
@@ -76,12 +77,20 @@ pub fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         Flex::row().gap(Space::S16).cross(CrossAlign::Start),
     )?;
     disk(cx, row)?;
-    encryption(cx, row)
+    match cx.model.wizard.repairs() {
+        true => super::repair::side(cx, row),
+        false => encryption(cx, row),
+    }
 }
 
 fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let w = cx.model.wizard.clone();
-    let (card, head) = card(cx, row, "installer.disk", "installer.disk.sub")?;
+    // (the board says which disk it is about where Ultar OS was found)
+    let sub = match w.finds_ultar() {
+        true => Label::name(&super::repair::disk_line(&w, cx.tr)),
+        false => k("installer.disk.sub"),
+    };
+    let (card, head) = card(cx, row, "installer.disk", sub)?;
     let mut options: Vec<Label> = w
         .disks
         .iter()
@@ -103,6 +112,7 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     cx.act(body, group, Act::DiskMode)?;
     match w.layout.mode {
         DiskMode::Manual => manual(cx, body)?,
+        _ if w.finds_ultar() => {}
         _ => {
             let share = Slider::new(k("installer.disk.share"), 0.0, 100.0, 5.0)
                 .value(f32::from(w.layout.share))
@@ -113,9 +123,16 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
             }
         }
     }
-    if let Some(Err(e)) = &w.plan {
+    let refused = match w.repairs() {
+        true => w.layout.repair.plan.as_ref().and_then(|p| p.as_ref().err()),
+        false => w.plan.as_ref().and_then(|p| p.as_ref().err()),
+    };
+    if let Some(e) = refused {
         let bar = InfoBar::new(Tone::Danger, k(e.key())).message(error_detail(e));
         cx.ui.add(body, bar)?;
+    }
+    if w.finds_ultar() {
+        return Ok(());
     }
     let note = cx
         .ui
@@ -128,25 +145,33 @@ fn disk(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
-/// The three ways of using the disk; "beside" shows the split, both need a GPT.
+/// A way of using the disk: its name, and what it does – the whole disk says what is lost where
+/// Ultar OS was `found` on it.
+fn mode_keys(mode: DiskMode, found: bool) -> (&'static str, &'static str) {
+    match mode {
+        DiskMode::Whole if found => ("installer.disk.whole", "installer.disk.whole.found"),
+        DiskMode::Whole => ("installer.disk.whole", "installer.disk.whole.sub"),
+        DiskMode::Beside => ("installer.disk.beside", "installer.disk.beside.sub"),
+        DiskMode::Manual => ("installer.disk.manual", "installer.disk.manual.sub"),
+        DiskMode::Repair => ("installer.repair.page.10", "installer.disk.repair.sub"),
+    }
+}
+
+/// The ways of using the disk; "beside" shows the split, it and "manual" need a GPT. Where Ultar OS
+/// is on the disk its repair comes first.
 fn mode_group(w: &crate::wizard::Wizard) -> RadioGroup {
-    let index = match w.layout.mode {
-        DiskMode::Whole => 0,
-        DiskMode::Beside => 1,
-        DiskMode::Manual => 2,
-    };
-    let modes = ["whole", "beside", "manual"];
-    let mut group = RadioGroup::new(
-        k("installer.disk.mode"),
-        modes
-            .iter()
-            .map(|m| k(&format!("installer.disk.{m}")))
-            .collect(),
-    )
-    .selected(index)
-    .layout(RadioLayout::Cards);
-    for (i, m) in modes.iter().enumerate() {
-        group = group.detail(i, k(&format!("installer.disk.{m}.sub")));
+    let found = w.finds_ultar();
+    let keys: Vec<_> = w.modes().iter().map(|m| mode_keys(*m, found)).collect();
+    let names = keys.iter().map(|(name, _)| k(name)).collect();
+    let mut group = RadioGroup::new(k("installer.disk.mode"), names).layout(RadioLayout::Cards);
+    if let Some(i) = w.modes().iter().position(|m| *m == w.layout.mode) {
+        group = group.selected(i);
+    }
+    for (i, (_, does)) in keys.iter().enumerate() {
+        group = group.detail(i, k(does));
+    }
+    if found {
+        return group.badge(0, super::repair::found(w));
     }
     let chosen = w.disk.and_then(|i| w.disks.get(i));
     if let Some(d) = chosen {
@@ -306,7 +331,7 @@ fn manual_row(
 
 fn encryption(cx: &mut Cx<'_>, row: NodeId) -> Result<(), UiError> {
     let w = cx.model.wizard.clone();
-    let (card, _) = card(cx, row, "installer.enc", "installer.enc.sub")?;
+    let (card, _) = card(cx, row, "installer.enc", k("installer.enc.sub"))?;
     let body = body(cx, card)?;
     // VS-1: always encrypted – device chip + PIN where there is a TPM, else the passphrase
     let offered = Encryption::offered(w.machine.tpm);
