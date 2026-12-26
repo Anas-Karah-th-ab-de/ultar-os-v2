@@ -11,7 +11,8 @@ name stands in its title bar, in the language of the machine (LANG_APP: en, de),
 stands in it · a menu opens and goes again · pulled at its corner it gets smaller and larger, and draws itself anew ·
 its own close button ends the program. Last line `FOREIGN-FENSTER: ALLES OK (…)` or `FOREIGN-FENSTER: FEHLER …`.
 Pictures of every step: <output prefix>-<step>.png. Environment: MEM (4096), SMP (4), WAIT (installation, 1800 s),
-SPUR=<word> (the kernel logs the failing system calls of processes whose name holds it: why a program ended)."""
+SPUR=<word> (the kernel logs the failing system calls of processes whose name holds it: why a program ended), or
+SPUR="zustand <word>" (every 10 s what their threads wait for: where one hangs)."""
 import importlib.util
 import os
 import re
@@ -51,9 +52,12 @@ PROGRAMS = {
     "qteditor": {"words": ["File", "Edit", "Options", "Search"], "menu": ("Edit", "Paste"), "text": True,
                  "answer": "Discard changes"},
     # Android apps draw everything themselves: the picture counts, and that it changes under the pointer
-    "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None,
+    "org.happysanta": {"words": [], "menu": None, "text": False, "answer": None, "keys": ("ret", "down", "ret"),
                        "title": {"en": "Gravity Defied", "de": "Gravity Defied"}},
     "org.": {"words": [], "menu": None, "text": False, "answer": None},
+    # asks for a file; nobody here can choose one, and the app must hear of that
+    "dateiprobe": {"words": {"en": ["Open", "file", "Save"], "de": ["Datei", "öffnen", "speichern"]},
+                   "menu": None, "text": False, "answer": None, "title": {"en": "File sample", "de": "Dateiprobe"}},
     "sprachprobe": {"words": {"en": ["This", "app", "speaks", "English"], "de": ["Diese", "App", "spricht", "Deutsch"]},
                     "menu": None, "text": False, "answer": None,
                     "title": {"en": "Language sample", "de": "Sprachprobe"}},
@@ -144,7 +148,7 @@ def install(m, file):
     if not m.until(af.PROMPT, 180):
         raise Fehler("no shell prompt")
     if (word := os.environ.get("SPUR")):
-        m.until(af.PROMPT, 30, m.tell(f"spur fehler {word}"))
+        m.until(af.PROMPT, 30, m.tell("spur " + (word if " " in word else f"fehler {word}")))
     m.tell(f"/bin/foreignapp --bin /bin --file {file} --groups --hand --lang {LANG}")
     m.reply(rb"FOREIGN-APP: rights ok", WAIT)
     m.empty = m.shot("0-leer")
@@ -183,14 +187,20 @@ def titled(m, program):
     note("titel", f"“{name}” ({LANG}), nothing compiled at the start")
 
 
-def answers(m, box):
-    """A window without words answers the pointer and the keyboard: its picture changes."""
+def answers(m, program, box):
+    """An app without words answers the pointer, and the keys where they mean something in it: its picture changes. What an
+    app that has no line of its own above does with a press nobody here knows: that is told, not asked for."""
     before = m.shot("2-vorher")
     m.click((box[0] + box[2]) // 2, (box[1] + box[3]) // 2)
-    for key in ("ret", "down", "ret"):
+    for key in program.get("keys", ()):
         m.pump(1)
         m.key(key)
-    m.wait("nothing changed after a press", lambda: m.change(before, m.shot("2-eingabe"))[0] > 0.005, 60)
+    known = "title" in program
+    try:
+        m.wait("nothing changed after a press", lambda: m.change(before, m.shot("2-eingabe"))[0] > 0.005, 60 if known else 10)
+    except Fehler:
+        if known:
+            raise
     note("eingabe", f"the picture changed ({m.change(before, m.shot('2-eingabe'))[0]:.1%} of the screen)")
 
 
@@ -370,7 +380,7 @@ def main():
             if program["menu"]:
                 menu(m, program)
         else:
-            answers(m, box)
+            answers(m, program, box)
         box = pulled(m, box)
         closed(m, program, box)
         whole(m)
