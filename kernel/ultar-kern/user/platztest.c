@@ -65,7 +65,19 @@ static int beside(int fd) {
          all(fd, AT[1] + sizeof mine, 5000, 0) && all(fd, 33 * MB, 16384, 0) && all(fd, AT[2] - 5000, 5000, 0);
 }
 
+// the free blocks hold what a removed file left in them: nobody is to read that in the zeros of the next one
+static int litter(const char *path) {
+  static char old[1 << 20];
+  int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600), ok = fd >= 0;
+  memset(old, 0x5a, sizeof old);
+  for (uint64_t done = 0; ok && done < SIZE + MORE; done += sizeof old) ok = write(fd, old, sizeof old) == (ssize_t)sizeof old;
+  ok = fsync(fd) == 0 && close(fd) == 0 && unlink(path) == 0 && ok;
+  sync();
+  return ok;
+}
+
 static int make(const char *dir, const char *path, int slow) {
+  line(litter(path), "a file of that size was there before, and was removed");
   uint64_t before = room(dir);
   int fd = open(path, O_RDWR | O_CREAT | O_TRUNC, 0644);
   if (fd < 0) return printf("PLATZTEST: FEHLER open: %s\n", strerror(errno)), 1;
