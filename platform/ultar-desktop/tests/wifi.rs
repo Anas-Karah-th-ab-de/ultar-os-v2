@@ -67,7 +67,11 @@ fn vpn(profiles: &[&str], status: VpnStatus) -> VpnState {
                 full_tunnel: true,
             })
             .collect(),
-        active: profiles.first().map(|n| (*n).into()),
+        // (as the service tells it: none while it is switched off)
+        active: profiles
+            .first()
+            .filter(|_| status != VpnStatus::Off)
+            .map(|n| (*n).into()),
         status,
         handshake_age_secs: None,
         rx_bytes: 0,
