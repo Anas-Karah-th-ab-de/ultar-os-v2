@@ -52,6 +52,24 @@ fn every_text_is_there_in_arabic_english_and_german() {
     }
 }
 
+/// The menus and dialogs of the office itself (`i18n/de`: key, tab, text) are the system's texts
+/// too: they say „du“ and „Verwalter“ like the rest.
+#[test]
+fn the_german_texts_of_the_office_use_the_words_of_the_system() {
+    let mut read = 0;
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../i18n/de");
+    for file in std::fs::read_dir(dir).unwrap() {
+        let path = file.unwrap().path();
+        let table = std::fs::read_to_string(&path).unwrap();
+        for (key, text) in table.lines().filter_map(|line| line.split_once('\t')) {
+            let other = ultar_i18n::wording::avoided(text);
+            assert_eq!(other, None, "{}: {key}: {text}", path.display());
+            read += 1;
+        }
+    }
+    assert!(read > 10_000, "only {read} texts found");
+}
+
 #[test]
 fn the_code_and_the_catalogs_name_the_same_keys() {
     let catalog = keys(Lang::Ar);

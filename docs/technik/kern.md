@@ -92,6 +92,9 @@ ist und `kill_any` hat (`PR_ULTAR_CELL_SIGNALS`, `isolation/signals.rs`, Entsche
   (`ext4/journal.rs`; davor vier: Die Marken machten je Auftrag einen eigenen). Nach einem Stromausfall darf dort das Ende des Journals unlesbar
   sein; der nächste Start nimmt es als Ende. Ein älterer Kern hält das für einen Schaden: Er bindet `/data` nur lesbar ein, verloren geht
   nichts. Das endet, sobald ein Kern ab diesem Stand einmal gestartet hat. Prüfung: Tor STROMAUSFALL, `tools/fuzz/kern`.
+- **Volle Platte:** Die Blöcke einer gelöschten Datei gibt der Kern erst weiter, wenn das Löschen auf der Platte steht. Ist sonst nichts
+  mehr frei, bringt er es vorher dorthin; die nächste Datei geht also sofort (`ext4/journal.rs`, `make_room`). Sind alle Inodes vergeben,
+  heißt die Antwort `ENOSPC` (seit 26.12.2026; davor `EIO`). Prüfung: `ext4-durable.sh`, `tools/fuzz/kern`.
 - **Gebrauchte Platten:** Wohin niemand geschrieben hat, stehen dort alte Bytes, und hinter den Prüfsummen von `/data` sind sie nicht
   lesbar. Der Kern liest deshalb nichts, was nie geschrieben wurde: Ein Block der Inode-Tabelle ohne benutzten Inode beginnt mit Nullen
   (`ext4/inodes.rs`, N-157, seit 25.12.2026; davor nahm ein installiertes Gerät nach 32 768 Dateien auf `/data` keine neue mehr an). Ist

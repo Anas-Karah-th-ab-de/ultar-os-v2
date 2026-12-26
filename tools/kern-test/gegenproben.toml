@@ -1043,6 +1043,14 @@ rot = 'FAIL  EXT4TEST \(times after the hard stop\)'
 
 [[probe]]
 tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
+fehler = "what was removed on a full disk is no room before the change is on the medium by itself"
+datei = "kernel/ultar-kern/src/ext4.rs"
+alt = '        self.make_room(n, le32(&sb, 12) | le32(&sb, 0x158) << 32);'
+neu = ''
+rot = 'FAIL  EXT4TEST \(write\)'
+
+[[probe]]
+tor = ["EXT4TEST (1 KiB)", "EXT4TEST (4 KiB)"]
 fehler = "a file the disk has no room for counts as stored"
 datei = "kernel/ultar-kern/src/fs.rs"
 alt = 'let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };'

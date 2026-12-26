@@ -29,7 +29,7 @@ pub struct Document {
 pub fn document(request: &Request, roots: &Roots, answer: &Answer) -> Option<Document> {
     let mut paths = answer.stdout.lines().map(Path::new);
     let (path, new) = match &request.mode {
-        Mode::Open(open) if open.title == Title::Open && !open.folders => (paths.last()?, false),
+        Mode::Open(open) if open.title == Title::Open && !open.folders => (paths.next_back()?, false),
         Mode::Open(_) => return None,
         Mode::Save(_) => (paths.next()?, true),
     };
