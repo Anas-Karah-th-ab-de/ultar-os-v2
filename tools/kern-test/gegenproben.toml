@@ -762,8 +762,8 @@ rot = 'DHCP-KONFLIKT: FEHLER in another network the machine uses the address it 
 tor = ["DHCP-KONFLIKT"]
 fehler = "after a short cable break in the same network there is no address until the server speaks"
 datei = "kernel/ultar-kern/src/dhcp/check.rs"
-alt = 's.before = router.map(|router| Before { cfg, router, asked: 0 });'
-neu = 's.before = router.map(|router| Before { cfg, router, asked: ROUTER_ASKED });'
+alt = 'const ROUTER_ASKED: u8 = 5;'
+neu = 'const ROUTER_ASKED: u8 = 0;'
 rot = 'DHCP-KONFLIKT: FEHLER back in its network the machine has no address until the server speaks'
 
 [[probe]]
