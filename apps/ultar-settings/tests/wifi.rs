@@ -453,13 +453,19 @@ fn forget_of(app: &mut App, ssid: &str) -> Point {
     center(app, button)
 }
 
-/// "Search again" is pressed, and the mouse lies where `at` says after that.
-fn search_again(app: &mut App, world: &Shared, at: impl Fn(&mut App) -> Point) -> Point {
-    world.borrow_mut().system.connect.searching = true;
-    press(app, Act::WifiRescan);
-    let pos = at(app);
+/// The mouse goes to the button of `act`, scrolled to first.
+fn point(app: &mut App, act: Act) -> Point {
+    let button = node(app, act);
+    app.ui.scroll_into_view(button).expect("scroll");
+    let pos = center(app, button);
     app.handle(Event::PointerMove { pos }).expect("move");
     pos
+}
+
+/// "Search again" is pressed; what it finds is not there yet.
+fn search_again(app: &mut App, world: &Shared) {
+    world.borrow_mut().system.connect.searching = true;
+    press(app, Act::WifiRescan);
 }
 
 /// The search is over, the page takes what it found.
@@ -476,32 +482,35 @@ fn found(app: &mut App, world: &Shared, networks: Vec<NetworkInfo>) {
 /// not fill, and through the next search.
 #[test]
 fn what_the_mouse_lies_on_stays_under_it_when_networks_are_found() {
-    let world = saved_and_searching(true);
-    let mut app = open(&world, "wifi");
-    let at = forget_of(&mut app, "office");
-    app.handle(Event::PointerMove { pos: at }).expect("move");
-    world.borrow_mut().system.connect.searching = false;
-    app.poll().expect("poll");
-    assert!(app.view.node(Act::WifiJoin(2)).is_some(), "four more rows");
-    assert_eq!(forget_of(&mut app, "office"), at);
-    // two more are found, one is gone
+    // two more are found then, one is gone
     let around = |ssid: &str, signal| net(ssid, signal, WifiSecurity::Wpa2Personal);
-    let of_office = |app: &mut App| forget_of(app, "office");
-    let at = search_again(&mut app, &world, of_office);
-    let networks = [
+    let near = [
         ("near", 90),
         ("home", 70),
         ("yard", 60),
         ("guest", 55),
         ("lab", 20),
     ];
-    let networks = networks.map(|(ssid, signal)| around(ssid, signal));
-    found(&mut app, &world, networks.to_vec());
-    assert!(app.view.node(Act::WifiJoin(4)).is_some());
-    assert_eq!(forget_of(&mut app, "office"), at);
-    settle(&mut app, 3600);
-    click_at(&mut app, at);
-    assert_eq!(forgotten(&world), ["office"]);
+    let near = near.map(|(ssid, signal)| around(ssid, signal)).to_vec();
+    // a window the page is too long for, and one with room below it
+    for height in [768.0, 1600.0] {
+        let world = saved_and_searching(true);
+        let size = content_size(1024.0, height);
+        let mut app = app(&world, Lang::En, ThemeKind::Dark, size, "wifi");
+        let at = point(&mut app, Act::WifiForget(2));
+        let first = world.borrow().system.connect.networks.clone().unwrap();
+        found(&mut app, &world, first);
+        assert!(app.view.node(Act::WifiJoin(2)).is_some(), "more rows");
+        assert_eq!(forget_of(&mut app, "office"), at);
+        search_again(&mut app, &world);
+        let at = point(&mut app, Act::WifiForget(2));
+        found(&mut app, &world, near.clone());
+        assert!(app.view.node(Act::WifiJoin(4)).is_some());
+        assert_eq!(forget_of(&mut app, "office"), at);
+        settle(&mut app, 3600);
+        click_at(&mut app, at);
+        assert_eq!(forgotten(&world), ["office"]);
+    }
 }
 
 /// The same for "Connect": the network under the mouse, not the row it was in.
@@ -516,7 +525,9 @@ fn connect_stays_with_its_network_when_a_stronger_one_is_found() {
     let mut networks = world.borrow().system.connect.networks.clone().unwrap();
     let fewer = networks.clone();
     networks.push(net("near", 90, WifiSecurity::Wpa2Personal));
-    let at = search_again(&mut app, &world, |app| of(app, "guest"));
+    search_again(&mut app, &world);
+    let guest = Act::WifiJoin(row_of(&app, "guest"));
+    let at = point(&mut app, guest);
     found(&mut app, &world, networks);
     assert_eq!(of(&mut app, "guest"), at);
     click_at(&mut app, at);
@@ -531,7 +542,7 @@ fn connect_stays_with_its_network_when_a_stronger_one_is_found() {
     assert_eq!(asked(&app).as_deref(), Some("guest"));
     // the keyboard stays with the network too
     press(&mut app, Act::DialogCancel);
-    search_again(&mut app, &world, |app| of(app, "guest"));
+    search_again(&mut app, &world);
     let button = node(&app, Act::WifiJoin(row_of(&app, "guest")));
     app.ui.focus(button).expect("focus");
     found(&mut app, &world, fewer);
