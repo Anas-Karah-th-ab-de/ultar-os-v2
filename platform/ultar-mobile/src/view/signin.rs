@@ -81,13 +81,15 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, s: &LockState, now_ms: u64) -> Re
     )?;
     people(b, main, s, &name)?;
     let pin = s.method == ultar_bus::messages::auth::Method::Pin;
-    let key = if pin {
-        "mobile.signin.pin"
-    } else {
-        "mobile.signin.password"
+    let key = match (pin, name.is_empty()) {
+        (true, false) => "mobile.signin.pin",
+        (false, false) => "mobile.signin.password",
+        (true, true) => "mobile.signin.pin_hint",
+        (false, true) => "mobile.signin.password_hint",
     };
+    // Board CompactSignIn: whose it is stands above the field.
     let field = TextField::password(Label::key_with(key, &[("user", &name)]))
-        .placeholder(Label::key(key_hint(pin)))
+        .labelled()
         .max_len(MAX_SECRET);
     let width = b.screen().w - 2.0 * Space::S24.points();
     let field = b.add(main, field, Sizing::width(width))?;
@@ -163,12 +165,4 @@ fn actions(
         b.click(main, method, Sizing::AUTO, Click::Method)?;
     }
     Ok(())
-}
-
-fn key_hint(pin: bool) -> &'static str {
-    if pin {
-        "mobile.signin.pin_hint"
-    } else {
-        "mobile.signin.password_hint"
-    }
 }
